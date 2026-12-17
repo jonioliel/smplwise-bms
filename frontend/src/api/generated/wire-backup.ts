@@ -236,6 +236,7 @@ export interface BackupRestoreBackup {
   sensitive: BackupRestoreBackupSensitive;
   passwords: BackupRestoreBackupPasswords | null;
   safety_archive: BackupRestoreBackupSafetyArchive | null;
+  tenants: BackupRestoreBackupTenants;
 }
 
 export interface BackupRestoreBackupCaptureLeaseSettings {
@@ -273,6 +274,17 @@ export interface BackupRestoreBackupSensitive {
   skipped: string | null;
   plaintext_ignored: number;
   settings_kept_current: string[];
+}
+
+/**
+ * TENANTS-PRIVACY-2690: phones whose pairing the restore ended; residents erased / purged again because the log says so; cards
+ * whose re-erasure failed (the next hourly retention pass tries them again).
+ */
+export interface BackupRestoreBackupTenants {
+  phones_ended: number;
+  erased: number;
+  purged: number;
+  failed: number;
 }
 
 export interface BackupRestoreBackupUpdateApplyEnabled {

@@ -28,13 +28,13 @@ def overview(request: Request, principal: Principal = Depends(current_principal_
     state (`ha_not_configured`, `connecting`, `ha_unavailable`, `not_installed`, `forbidden`, `error`, `ready`).
     `overview` is null whenever there is nothing honest to show; `fresh` is false for a copy from before a disconnect.
     `camera_access` says, per station with a camera, whether its still can be had (`ready`) or why not (`no_media`,
-    `no_host`, `no_credentials`) - see wiskey_camera.camera_access."""
+    `no_host`, `no_credentials`; AKUVOX-MEDIA-2700: `bridge_too_old`, `needs_admin`) - see wiskey_camera.camera_access."""
     require(conn, principal, READ, INSTALLATION)
     settings = settings_of(request)
     body = intercom_sync.SYNC.snapshot(settings)
     if body["overview"] is not None:  # CR-036 S3: a station denied on its chain is omitted (CR-033 station scope)
         body["overview"] = {**body["overview"], "stations": _visible_stations(ia.Authority(conn, principal), body["overview"]["stations"])}
-    body["camera_access"] = wiskey_camera.camera_access(conn, settings, body["overview"])
+    body["camera_access"] = wiskey_camera.camera_access(conn, settings, body["overview"], principal)
     # CR-033 D3: per station, whether this caller may open a door there (the one door rule) - the screen offers the open
     # button only then; the release route decides again
     stations = [s["id"] for s in (body["overview"] or {}).get("stations", [])]

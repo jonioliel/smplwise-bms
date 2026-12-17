@@ -51,7 +51,7 @@ def active_calls(request: Request, principal: Principal = Depends(_caller_ro), c
     state, overview = _stations(request)
     stations = {s["id"]: s for s in (overview or {}).get("stations") or [] if isinstance(s, dict) and s.get("id")}
     settings = settings_of(request)
-    camera = wiskey_camera.camera_access(conn, settings, overview) if overview else {}
+    camera = wiskey_camera.camera_access(conn, settings, overview, principal) if overview else {}
     open_ids = [c.station_id for c in intercom_calls.BOOK.open_calls() if c.station_id in stations]
     doors = door_authority.door_access_map(conn, principal, open_ids, dev_mode=bool(settings.dev_user)) if open_ids else {}
     body = intercom_calls.active_for(conn, principal, stations=stations, camera=camera, doors=doors)

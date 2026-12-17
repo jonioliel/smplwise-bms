@@ -2482,7 +2482,8 @@
       },
       "dependents": [
         "mobile/android-shell/app/build.gradle.kts",
-        "mobile/android-shell/app/src/main/java/com/smplwise/arx/app/WebActivity.kt"
+        "mobile/android-shell/app/src/operator/java/com/smplwise/arx/app/WebActivity.kt",
+        "mobile/android-shell/app/src/resident/java/com/smplwise/resident/ResidentActivity.kt"
       ],
       "watch_keywords": [
         "WebView",
@@ -2525,7 +2526,7 @@
       },
       "dependents": [
         "mobile/android-shell/app/build.gradle.kts",
-        "mobile/android-shell/app/src/main/java/com/smplwise/arx/app/AppLock.kt",
+        "mobile/android-shell/app/src/operator/java/com/smplwise/arx/app/AppLock.kt",
         "docs/changes/CR-011-SECOND-FACTOR.md"
       ],
       "watch_keywords": [

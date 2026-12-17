@@ -94,18 +94,50 @@ def test_the_callers_own_hebrew_comparison_is_kept_and_never_applied_to_the_engl
     assert cw.typed_lang("installer_host_clock", " Server Clock ", he_norm=collapse) == "en"
 
 
+# Fixed words of another kind that happen to spell a confirmation word: (module, the one constant that lists them). They are never a typed
+# confirmation and must not follow a change of the table, so they stay in their module. Only the elements of that one constant pass.
+# RELEASE-2690-TRAIN: Tenant Relations' WhatsApp opt-out replies (services/tenants/wa.py OPT_OUT_WORDS, matched on a resident's incoming
+# message; "הסר" is the agreed opt-out word the messages name) - not the `nvr_remove` word an operator types.
+NOT_CONFIRM_WORDS: dict[str, str] = {"services/tenants/wa.py": "OPT_OUT_WORDS"}
+
+
+def _listed_elsewhere(tree: ast.AST, name: str) -> set[int]:
+    """The ids of the string constants inside the module-level assignment of `name`."""
+    out: set[int] = set()
+    for node in ast.walk(tree):
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
+        if any(isinstance(t, ast.Name) and t.id == name for t in targets) and getattr(node, "value", None) is not None:
+            out |= {id(c) for c in ast.walk(node.value) if isinstance(c, ast.Constant) and isinstance(c.value, str)}
+    return out
+
+
 def test_no_router_or_service_keeps_its_own_copy_of_a_word():
     """One shared table: outside services/confirm_words.py no string constant of the backend is one of the words (a docstring that
-    names a word inside a sentence is not a copy)."""
+    names a word inside a sentence is not a copy; neither is an element of a NOT_CONFIRM_WORDS list)."""
     words = {w.he for w in cw.WORDS.values()} | {w.en for w in cw.WORDS.values() if " " in w.en}
     copies = []
     for path in sorted(ROOT.rglob("*.py")):
         if path.name == "confirm_words.py":
             continue
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value.strip() in words:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        rel = path.relative_to(ROOT).as_posix()
+        other = _listed_elsewhere(tree, NOT_CONFIRM_WORDS[rel]) if rel in NOT_CONFIRM_WORDS else set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value.strip() in words and id(node) not in other:
                 copies.append(f"{path.relative_to(ROOT)}:{node.lineno} {node.value!r}")
     assert copies == []
+
+
+def test_the_words_of_another_kind_are_still_where_they_are_listed():
+    """Each NOT_CONFIRM_WORDS entry still names a live list that holds a word of the table (else remove the entry)."""
+    from smplwise.services.tenants import wa
+
+    words = {w.he for w in cw.WORDS.values()}
+    for rel, name in NOT_CONFIRM_WORDS.items():
+        tree = ast.parse((ROOT / rel).read_text(encoding="utf-8"))
+        listed = {c.value for c in ast.walk(tree) if isinstance(c, ast.Constant) and id(c) in _listed_elsewhere(tree, name)}
+        assert listed & words, (rel, name)
+    assert wa.is_opt_out_word(" הסר! ") and wa.is_opt_out_word("STOP") and not wa.is_opt_out_word(cw.en("nvr_remove"))
 
 
 def test_every_check_of_a_typed_word_goes_through_the_table():

@@ -1,0 +1,190 @@
+/**
+ * TENANTS-STRUCT-2690: the pure logic of the structure editor (no element, so tests/unit-tenants-structure-2690.spec.ts runs it in
+ * Node) - the quick start's form to the wizard's request, the picture's rows (the stored structure, or a dry run's plan with its
+ * marks), the floors' paging (a control screen never scrolls), the plan's summary, and the file of an import's rows with errors.
+ * The server checks and decides everything again; nothing here writes.
+ */
+import type { TenantsEditorFloor, TenantsImportPreview, TenantsImportRow, TenantsStructurePlan, UnitKind, WizardInput } from '../api/tenants-structure';
+
+/** How many floors one page of the picture shows (a tall building pages its floors instead of scrolling). */
+export const FLOORS_PER_PAGE = 10;
+/** The per-floor stepper's bound (the server's own bound is `limits.per_floor`). */
+export const STEPPER_MAX = 30;
+
+export type Ground = 'same' | 'shops' | 'none';
+export type Mark = '' | 'new' | 'renamed' | 'changed' | 'blocked';
+
+export interface WizardForm {
+  perFloor: number;
+  /** the top floor's count (null: like the other floors) */
+  topCount: number | null;
+  /** the ground floor (level 0), when the building has one */
+  ground: Ground;
+  numbering: 'run' | 'floor' | 'keep';
+  addFloors: { level: number; name: string }[];
+}
+
+/** One cell of the picture. */
+export interface PicUnit {
+  key: string;
+  id: string | null;
+  label: string;
+  kind: UnitKind;
+  cards: number;
+  mark: Mark;
+  revision: number;
+}
+/** One row (floor) of the picture. */
+export interface PicFloor {
+  key: string;
+  id: string | null;
+  level: number;
+  name: string;
+  fresh: boolean;
+  /** an empty floor this screen added to the tree and nothing else uses - the editor may remove it (stored rows only) */
+  removable?: boolean;
+  units: PicUnit[];
+}
+
+/** The floors as the picture draws them (highest first) from the stored structure. */
+export function storedRows(floors: readonly TenantsEditorFloor[]): PicFloor[] {
+  return [...floors]
+    .sort((a, b) => b.level - a.level)
+    .map((f) => ({
+      key: f.id, id: f.id, level: f.level, name: f.name, fresh: false, removable: !!f.removable,
+      units: f.units.map((u) => ({ key: u.id, id: u.id, label: u.label, kind: u.kind, cards: u.cards, mark: '' as Mark, revision: u.revision })),
+    }));
+}
+
+/** The floors as a dry run will leave them (highest first): removed units are left out, the rest marked by what happens to them. */
+export function planRows(plan: Pick<TenantsStructurePlan, 'floors'>): PicFloor[] {
+  return [...plan.floors]
+    .sort((a, b) => b.level - a.level)
+    .map((f) => ({
+      key: f.floor_id ?? `new:${f.level}`, id: f.floor_id, level: f.level, name: f.name, fresh: f.new,
+      units: f.units.filter((u) => u.action !== 'remove').map((u, i) => ({
+        key: u.id ?? `new:${f.level}:${i}`, id: u.id, label: u.label, kind: u.kind, cards: u.cards, revision: 0,
+        mark: (u.action === 'create' ? 'new' : u.action === 'blocked' ? 'blocked' : u.action === 'change'
+          ? (u.from_label !== null && u.from_label !== u.label ? 'renamed' : 'changed') : '') as Mark,
+      })),
+    }));
+}
+
+/** The building as an import preview will leave it (highest first): the stored floors and units, the new floors (fresh) and the new
+ * units marked new at the end of their floor. An import never removes or renames anything. */
+export function importRows(floors: readonly TenantsEditorFloor[], preview: Pick<TenantsImportPreview, 'floors_new' | 'units_new'>): PicFloor[] {
+  const rows = storedRows(floors);
+  for (const f of preview.floors_new) {
+    if (!rows.some((r) => r.level === f.level)) rows.push({ key: `new:${f.level}`, id: null, level: f.level, name: f.name, fresh: true, units: [] });
+  }
+  rows.sort((a, b) => b.level - a.level);
+  preview.units_new.forEach((u, i) => {
+    const row = rows.find((r) => r.level === u.level);
+    row?.units.push({ key: `new:${u.level}:${i}`, id: null, label: u.label, kind: u.kind, cards: 0, mark: 'new', revision: 0 });
+  });
+  return rows;
+}
+
+/** One page of floors (page 0 = the top of the building). */
+export function floorsPage<T>(rows: readonly T[], page: number, size = FLOORS_PER_PAGE): { rows: T[]; page: number; pages: number } {
+  const pages = Math.max(1, Math.ceil(rows.length / size));
+  const p = Math.min(Math.max(0, page), pages - 1);
+  return { rows: rows.slice(p * size, p * size + size), page: p, pages };
+}
+
+/** The page that holds the floor with this key (the picture follows the chosen floor). */
+export function pageOfFloor(rows: readonly { key: string }[], key: string, size = FLOORS_PER_PAGE): number {
+  const i = rows.findIndex((r) => r.key === key);
+  return i < 0 ? 0 : Math.floor(i / size);
+}
+
+/** The level a new floor most likely has: one above the top floor (the tree's levels and the floors already queued). */
+export function nextLevel(levels: readonly number[]): number {
+  return levels.length ? Math.max(...levels) + 1 : 1;
+}
+
+/** The quick start's request: the per-floor default, the top floor's and the ground floor's exceptions, the floors to add. */
+export function wizardInput(form: WizardForm, floors: readonly Pick<TenantsEditorFloor, 'id' | 'level'>[], kind: UnitKind = 'apartment'): WizardInput {
+  const levels = [...floors.map((f) => f.level), ...form.addFloors.map((f) => f.level)];
+  const exceptions: NonNullable<WizardInput['exceptions']> = [];
+  const ref = (level: number) => {
+    const f = floors.find((x) => x.level === level);
+    return f ? { floor_id: f.id } : { level };
+  };
+  const top = levels.length ? Math.max(...levels) : null;
+  const ground = levels.includes(0) ? 0 : null;
+  if (ground !== null && form.ground !== 'same') {
+    exceptions.push({ ...ref(ground), count: form.ground === 'none' ? 0 : form.perFloor, kind: form.ground === 'shops' ? 'shop' : null });
+  }
+  if (top !== null && top !== ground && form.topCount !== null && form.topCount !== form.perFloor) {
+    exceptions.push({ ...ref(top), count: form.topCount, kind: null });
+  }
+  return {
+    per_floor: form.perFloor, default_kind: kind, numbering: form.numbering, start: 1,
+    add_floors: form.addFloors.map((f) => ({ level: f.level, name: f.name })), exceptions,
+  };
+}
+
+/** The labels a numbering gives one floor, for the example under the control (the server computes the real ones). */
+export function numberingExample(numbering: WizardForm['numbering'], level: number, perFloor: number, below: number): string {
+  const n = Math.max(1, Math.min(3, perFloor));
+  if (numbering === 'floor') return Array.from({ length: n }, (_, k) => `${level}${k + 1}`).join(', ');
+  if (numbering === 'run') return Array.from({ length: n }, (_, k) => String(below + k + 1)).join(', ');
+  return '';
+}
+
+interface SummaryTag {
+  key: 'plan.floors' | 'plan.created' | 'plan.renamed' | 'plan.changed' | 'plan.removed' | 'plan.blocked';
+  n: number;
+  tone: '' | 'acc' | 'warn' | 'bad';
+}
+
+/** The plan's totals as tags (only what happens). */
+export function planTags(totals: TenantsStructurePlan['totals']): SummaryTag[] {
+  const all: SummaryTag[] = [
+    { key: 'plan.floors', n: totals.floors_added, tone: 'acc' },
+    { key: 'plan.created', n: totals.created, tone: 'acc' },
+    { key: 'plan.renamed', n: totals.renamed, tone: '' },
+    { key: 'plan.changed', n: Math.max(0, totals.changed - totals.renamed), tone: '' },
+    { key: 'plan.removed', n: totals.removed, tone: 'warn' },
+    { key: 'plan.blocked', n: totals.blocked, tone: 'bad' },
+  ];
+  return all.filter((t) => t.n > 0);
+}
+
+/** Whether a plan changes anything at all. */
+export const planEmpty = (totals: TenantsStructurePlan['totals']): boolean => planTags(totals).length === 0;
+
+/** The units of the building a removed unit's cards may move to (every other unit that is not vacant - a vacant unit takes no card -
+ * floor by floor from the top). */
+export function moveTargets(rows: readonly PicFloor[], unitId: string): { id: string; label: string; floor: string }[] {
+  return rows.flatMap((f) => f.units.filter((u) => u.id && u.id !== unitId && u.kind !== 'vacant')
+    .map((u) => ({ id: u.id as string, label: u.label, floor: f.name })));
+}
+
+/** The quick start's numbering on opening a building: keep the labels of a building that already has units (renumbering is a choice,
+ * never the default), one running number on an empty building. */
+export const defaultNumbering = (floors: readonly Pick<TenantsEditorFloor, 'units'>[]): WizardForm['numbering'] =>
+  floors.some((f) => f.units.length) ? 'keep' : 'run';
+
+/** A cell of a CSV file: quoted when it holds a separator, a quote or a line break; a leading formula sign is neutralised. */
+export function csvCell(value: string): string {
+  const v = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+}
+
+/** The rows with an error, as a CSV file the user fixes and imports again (UTF-8 with a BOM, so Excel reads the Hebrew). The phone
+ * number is not in it: the preview only ever had the masked one. */
+export function errorRowsCsv(rows: readonly TenantsImportRow[], head: readonly string[], errorText: (code: string) => string): string {
+  const lines = [head.map(csvCell).join(',')];
+  for (const r of rows) {
+    if (!r.errors.length) continue;
+    lines.push([String(r.row), r.floor, r.unit, r.name, r.errors.map(errorText).join('; ')].map(csvCell).join(','));
+  }
+  return `﻿${lines.join('\r\n')}\r\n`;
+}
+
+/** The file name of that download: `<word>-<building>.csv`, without characters a file system refuses. */
+export function errorsFileName(word: string, building: string): string {
+  return `${word}-${building}`.replace(/[\\/:*?"<>|\s]+/g, '-').replace(/-+/g, '-').slice(0, 80) + '.csv';
+}

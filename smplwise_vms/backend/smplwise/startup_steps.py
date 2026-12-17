@@ -237,6 +237,7 @@ def messaging_uses(app: FastAPI, settings: Settings) -> None:
     from .services import shift_delivery as _shift_delivery  # noqa: F401 - SHIFT-AUTO-2670: the same for the shift summary that sends itself
     from .services import access_grants as _access_grants  # noqa: F401 - REGSTART-295: the "access" messaging use joins at import; import it at startup, not via whichever router or worker ran first
     from .services import local_reset as _local_reset  # noqa: F401 - REGSTART-295: the "identity" messaging use joins at import; it was imported only by the housekeeping step and the identity router
+    from .services.tenants import wa as _tenants_wa  # noqa: F401 - TENANTS-WA-2690: the two residents' WhatsApp uses join the account mapping at startup (shown while the module is on)
 
 
 def assetlinks_route(app: FastAPI, settings: Settings) -> None:

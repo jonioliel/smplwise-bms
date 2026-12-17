@@ -1,0 +1,238 @@
+import { LitElement, html, css, nothing } from 'lit';
+import { customElement, property, query, state } from 'lit/decorators.js';
+import '../components/sw-state-panel';
+import '../components/sw-segmented';
+import '../components/sw-field';
+import '../components/sw-button';
+import '../components/sw-icon';
+import './structure-picture';
+import type { SegmentedChange } from '../components/sw-segmented';
+import { ApiError, describeError } from '../api/client';
+import { saveBlob } from '../api/download';
+import { importApply, importPreview, type TenantsImportPreview, type TenantsImportRow, type TenantsStructureEditor } from '../api/tenants-structure';
+import { errorRowsCsv, errorsFileName, importRows } from './structure-logic';
+import { sw, tw, twAny, type SiteKind, type TsKey } from '../i18n/tenants-structure';
+
+/** The file's rows page inside their panel (a control screen never scrolls). */
+const ROWS_PER_PAGE = 6;
+type Step = 'file' | 'building' | 'will';
+
+/**
+ * TENANTS-STRUCT-2690: the file import of the structure editor (the "ייבוא מקובץ" mode of tenants/tenants-structure.ts). The user picks a
+ * CSV or Excel file; the server reads it against the building and answers what it will create and which rows are wrong - nothing is
+ * stored. Three panels: the file (the columns it found, its rows with what each does or why it is wrong, paged), the building as the
+ * import will leave it (new floors and units marked new), and what saving creates, with the one save button and the rows with errors
+ * as a file to fix and import again. A preview the building no longer matches is refused by the server; the screen reads the same
+ * file again and says so. Numbers are masked here as everywhere. Fires `imported` ({ structure }) after a save.
+ */
+@customElement('tenants-import')
+export class TenantsImport extends LitElement {
+  @property({ attribute: false }) view: TenantsStructureEditor | null = null;
+  @property({ attribute: 'building-name' }) buildingName = '';
+  @property() kind: SiteKind = 'residential';
+  @state() private file: File | null = null;
+  @state() private preview: TenantsImportPreview | null = null;
+  @state() private busy = false;
+  @state() private error = '';
+  @state() private note = '';
+  @state() private page = 0;
+  @state() private step: Step = 'file';
+  @query('input[type=file]') private input!: HTMLInputElement;
+
+  static styles = css`
+    :host { display: block; min-inline-size: 0; }
+    .cols { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 0.9fr); gap: var(--sw-gap-lg); align-items: stretch; }
+    .panel { display: flex; flex-direction: column; gap: var(--sw-s-2); background: var(--sw-surface-solid, var(--sw-surface)); border: thin solid var(--sw-border);
+      border-radius: var(--sw-r-lg); padding: var(--sw-s-3); min-inline-size: 0; }
+    .panel h3 { display: flex; align-items: baseline; gap: var(--sw-s-2); margin: 0; font-size: var(--sw-fs-md); color: var(--sw-heading); font-weight: var(--sw-fw-semibold); min-inline-size: 0; }
+    .panel h3 .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-inline-size: 0; }
+    .panel h3 small { color: var(--sw-text-2); font-weight: var(--sw-fw-regular); font-size: var(--sw-fs-xs); white-space: nowrap; }
+    .sp { flex: 1; }
+    .tags { display: flex; flex-wrap: wrap; gap: var(--sw-s-1); }
+    .tag { display: inline-flex; align-items: center; gap: var(--sw-s-1); min-block-size: var(--sw-s-6); padding: 0 var(--sw-s-2); border-radius: var(--sw-r-pill); background: var(--sw-surface-3);
+      color: var(--sw-text-2); font-size: var(--sw-fs-xs); font-weight: var(--sw-fw-semibold); white-space: nowrap; }
+    .tag[data-tone='ok'] { background: var(--sw-success-soft); color: var(--sw-success-text); }
+    .tag[data-tone='acc'] { background: var(--sw-accent-soft); color: var(--sw-accent-text); }
+    .tag[data-tone='bad'] { background: var(--sw-danger-soft); color: var(--sw-danger-text); }
+    .tag[data-tone='off'] { text-decoration: line-through; }
+    .list { display: grid; gap: var(--sw-s-1); }
+    .row { display: flex; align-items: center; gap: var(--sw-s-2); padding: var(--sw-s-1) var(--sw-s-2); border-radius: var(--sw-r-md); background: var(--sw-surface-2); min-inline-size: 0; }
+    .row .tx { flex: 1; display: grid; min-inline-size: 0; }
+    .row .tx b { font-size: var(--sw-fs-sm); color: var(--sw-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .row .tx small { font-size: var(--sw-fs-xs); color: var(--sw-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; }
+    .row .no { flex: none; min-inline-size: var(--sw-s-6); font-size: var(--sw-fs-xs); color: var(--sw-text-3); font-variant-numeric: tabular-nums; }
+    .will { display: flex; align-items: center; gap: var(--sw-s-2); padding: var(--sw-s-1) var(--sw-s-2); border-radius: var(--sw-r-md); background: var(--sw-surface-2); }
+    .will b.n { flex: none; min-inline-size: var(--sw-s-8); text-align: center; font-size: var(--sw-fs-2xl); font-weight: var(--sw-fw-bold); color: var(--sw-heading); font-variant-numeric: tabular-nums; }
+    .will .tx { display: grid; min-inline-size: 0; }
+    .will .tx b { font-size: var(--sw-fs-sm); color: var(--sw-heading); }
+    .will .tx small { font-size: var(--sw-fs-xs); color: var(--sw-text-2); }
+    .will[data-tone='bad'] b.n { color: var(--sw-danger-text); }
+    .hint, .who { margin: 0; font-size: var(--sw-fs-xs); color: var(--sw-text-2); line-height: var(--sw-lh-tight); }
+    .note { margin: 0; font-size: var(--sw-fs-sm); color: var(--sw-text); }
+    .grow { flex: 1; }
+    .pager { display: flex; align-items: center; justify-content: space-between; font-size: var(--sw-fs-xs); color: var(--sw-text-3); }
+    .pick { display: grid; gap: var(--sw-s-2); justify-items: start; }
+    input[type='file'] { display: none; }
+    input.in { font: inherit; min-block-size: var(--sw-ctl-h-sm); padding: 0 var(--sw-s-2); border-radius: var(--sw-r-md); border: thin solid var(--sw-border-strong);
+      background: var(--sw-surface); color: var(--sw-text); inline-size: 100%; box-sizing: border-box; }
+    .steps { display: none; margin-block-end: var(--sw-s-2); }
+    @media (max-width: 63.9375em) {
+      .steps { display: block; }
+      .cols { grid-template-columns: minmax(0, 1fr); }
+      .cols > [data-step]:not([data-on]) { display: none; }
+    }
+  `;
+
+  private t(key: TsKey, vars?: Record<string, string | number>) {
+    return tw(key, this.kind, vars);
+  }
+
+  private floorWord = '';
+
+  private get word(): string {
+    return this.floorWord || this.t('floorNameDefault', { n: '' }).trim();
+  }
+
+  private async read(file: File) {
+    if (!this.view) return;
+    this.file = file;
+    this.busy = true;
+    this.error = '';
+    this.note = '';
+    this.preview = null;
+    this.page = 0;
+    try {
+      this.preview = await importPreview(this.view.building_id, file, this.word);
+      this.step = 'will';
+    } catch (err) {
+      this.error = describeError(err);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private async save() {
+    const p = this.preview;
+    const file = this.file;
+    if (!p || !file) return;
+    this.busy = true;
+    try {
+      const done = await importApply(p.plan_id);
+      this.preview = null;
+      this.file = null;
+      this.note = this.t('imp.done');
+      this.dispatchEvent(new CustomEvent('imported', { detail: { structure: done.structure }, bubbles: true, composed: true }));
+    } catch (err) {
+      const code = err instanceof ApiError ? err.code : '';
+      if (code === 'tenants_import_stale' || code === 'tenants_import_gone') {
+        this.busy = false;
+        await this.read(file);
+        this.note = this.t('imp.stale');
+        return;
+      }
+      this.error = describeError(err);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private downloadErrors() {
+    const p = this.preview;
+    if (!p) return;
+    const unitW = sw('unit', this.kind);
+    const csv = errorRowsCsv(p.rows, ['#', this.t('col.floor'), unitW, this.t('col.name'), this.t('act.error')], (c) => twAny(`e.${c}`, this.kind));
+    saveBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), errorsFileName(this.t('errorsFile'), this.buildingName));
+  }
+
+  private rowLine(r: TenantsImportRow) {
+    const unitW = sw('unit', this.kind);
+    const person = [r.name, r.phone_masked ?? (r.name ? this.t('noPhone') : ''), r.role ? twAny(`role.${r.role}`, this.kind) : ''].filter(Boolean).join(' · ');
+    const tag = r.errors.length ? { tone: 'bad', text: twAny(`e.${r.errors[0]}`, this.kind) }
+      : r.action === 'create' ? { tone: 'acc', text: r.creates.map((c) => this.t(`cr.${c}`)).join(' + ') }
+        : r.action === 'update' ? { tone: '', text: this.t('act.update') } : { tone: 'ok', text: this.t('act.unchanged') };
+    return html`<div class="row" data-import-row=${r.row} data-action=${r.action}><span class="no">${r.row}</span>
+      <div class="tx"><b dir="auto">${this.t('rowPlace', { floor: r.floor || '—', unit: unitW, label: r.unit || '—' })}</b>${person ? html`<small>${person}</small>` : nothing}</div>
+      <span class="tag" data-tone=${tag.tone} title=${r.warnings.map((w) => twAny(`w.${w}`, this.kind)).join(' · ')}>${tag.text}</span></div>`;
+  }
+
+  private filePanel() {
+    const p = this.preview;
+    const v = this.view!;
+    const pages = p ? Math.max(1, Math.ceil(p.rows.length / ROWS_PER_PAGE)) : 1;
+    const page = Math.min(this.page, pages - 1);
+    const shown = p ? p.rows.slice(page * ROWS_PER_PAGE, page * ROWS_PER_PAGE + ROWS_PER_PAGE) : [];
+    return html`<section class="panel" data-step="file" ?data-on=${this.step === 'file'} data-import-file>
+      <h3><sw-icon name="upload" size="18"></sw-icon><span class="t" dir="auto">${this.file?.name ?? this.t('mode.import')}</span>
+        ${p ? html`<small>${this.t('imp.fileRows', { n: p.file.rows })}${p.file.sheet ? html` · <span dir="auto">${p.file.sheet}</span>` : nothing}</small>` : nothing}<span class="sp"></span>
+        <sw-button size="sm" icon=${this.file ? 'refresh' : 'upload'} ?disabled=${this.busy} data-import-pick @click=${() => this.input.click()}>${this.file ? this.t('imp.other') : this.t('imp.pick')}</sw-button></h3>
+      <input type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-import-input
+        @change=${(e: Event) => { const f = (e.target as HTMLInputElement).files?.[0]; (e.target as HTMLInputElement).value = ''; if (f) void this.read(f); }} />
+      ${!p ? html`<div class="pick">
+          <p class="hint">${this.t('imp.empty')}</p>
+          <p class="hint">${this.t('imp.formats', { kb: Math.floor(v.limits.import_bytes / 1024), rows: v.limits.import_rows })}</p>
+          <sw-field label=${this.t('imp.floorWord')}><input class="in" dir="auto" maxlength="30" data-import-floor-word .value=${this.word}
+            @input=${(e: Event) => (this.floorWord = (e.target as HTMLInputElement).value)} /></sw-field>
+          ${this.busy ? html`<sw-state-panel state="loading" compact heading=${this.t('imp.reading')}></sw-state-panel>` : nothing}
+          ${this.error ? html`<p class="note" role="alert" data-import-error>${this.error}</p>` : nothing}
+        </div>`
+        : html`<div class="tags" role="group" aria-label=${this.t('imp.columns')} data-import-columns>${p.columns.map((c) => html`<span class="tag" data-tone=${c.field ? 'ok' : 'off'}
+            data-column=${c.field ?? ''} title=${c.field ? '' : this.t('imp.ignored')}>${c.field ? html`<sw-icon name="check" size="12"></sw-icon>` : nothing}<span dir="auto">${c.header || '—'}</span></span>`)}</div>
+          <div class="list" data-import-rows>${shown.map((r) => this.rowLine(r))}</div>
+          ${pages > 1 ? html`<div class="pager" data-import-pager><sw-button size="sm" variant="ghost" icon="chevronUp" iconOnly label=${this.t('floorsUp')} ?disabled=${page === 0} @click=${() => (this.page = page - 1)}></sw-button>
+            <span>${page + 1} / ${pages}</span><sw-button size="sm" variant="ghost" icon="chevronDown" iconOnly label=${this.t('floorsDown')} ?disabled=${page >= pages - 1} @click=${() => (this.page = page + 1)}></sw-button></div>` : nothing}
+          <div class="grow"></div>
+          <p class="hint">${this.t('imp.rowsShown', { shown: p.rows_shown, n: p.totals.rows })}</p>`}
+    </section>`;
+  }
+
+  private willPanel() {
+    const p = this.preview;
+    const items = p ? [
+      { n: p.totals.floors_new, t: this.t('imp.floorsNew'), s: this.t('imp.floorsNewHint'), tone: 'acc', key: 'floors' },
+      { n: p.totals.units_new, t: this.t('imp.unitsNew'), s: p.units_new.slice(0, 4).map((u) => u.label).join(', '), tone: 'acc', key: 'units' },
+      { n: p.totals.cards_new, t: this.t('imp.cardsNew'), s: this.t('imp.cardsNewHint'), tone: 'ok', key: 'cards' },
+      { n: p.totals.cards_updated, t: this.t('imp.cardsUpdated'), s: this.t('imp.cardsUpdatedHint'), tone: '', key: 'updated' },
+      { n: p.totals.unchanged, t: this.t('imp.unchanged'), s: '', tone: '', key: 'unchanged' },
+      { n: p.totals.errors, t: this.t('imp.errors'), s: this.t('imp.errorsHint'), tone: 'bad', key: 'errors' },
+    ].filter((x) => x.n > 0 || x.key === 'errors' || x.key === 'cards') : [];
+    const nothingToSave = !!p && p.totals.floors_new + p.totals.units_new + p.totals.cards_new + p.totals.cards_updated === 0;
+    const allowed = !!p && p.can_apply;
+    return html`<section class="panel" data-step="will" ?data-on=${this.step === 'will'} data-import-summary>
+      <h3>${this.t('imp.will')}</h3>
+      ${p ? html`<div class="list">${items.map((x) => html`<div class="will" data-tone=${x.tone} data-will=${x.key}><b class="n">${x.n}</b>
+          <div class="tx"><b>${x.t}</b>${x.s ? html`<small dir="auto">${x.s}</small>` : nothing}</div></div>`)}</div>`
+        : html`<p class="hint">${this.t('imp.empty')}</p>`}
+      ${this.note ? html`<p class="note" role="status" data-import-note>${this.note}</p>` : nothing}
+      ${p && this.error ? html`<p class="note" role="alert" data-import-error>${this.error}</p>` : nothing}
+      <div class="grow"></div>
+      <p class="who">${this.t('imp.who')}</p>
+      ${p && !allowed && !nothingToSave ? html`<p class="hint" data-import-no-right>${this.t('imp.noRight')}</p>` : nothing}
+      <sw-button variant="primary" ?disabled=${!p || this.busy || nothingToSave || !allowed} data-import-save @click=${() => void this.save()}>
+        ${nothingToSave ? this.t('imp.saveNothing') : this.t('imp.save')}</sw-button>
+      ${p && p.totals.errors ? html`<sw-button icon="download" ?disabled=${this.busy} data-import-errors @click=${() => this.downloadErrors()}>${this.t('imp.downloadErrors')}</sw-button>` : nothing}
+    </section>`;
+  }
+
+  render() {
+    if (!this.view) return html`<sw-state-panel state="loading"></sw-state-panel>`;
+    const rows = this.preview ? importRows(this.view.floors, this.preview) : importRows(this.view.floors, { floors_new: [], units_new: [] });
+    const n = rows.reduce((s, f) => s + f.units.length, 0);
+    return html`<sw-segmented class="steps" size="sm" block label=${this.t('steps')} data-import-steps .value=${this.step}
+        .options=${(['file', 'building', 'will'] as const).map((s) => ({ value: s, label: this.t(s === 'will' ? 'step.will' : s === 'file' ? 'step.file' : 'step.building'), attrs: { 'data-step-key': s } }))}
+        @change=${(e: CustomEvent<SegmentedChange>) => (this.step = e.detail.value as Step)}></sw-segmented>
+      <div class="cols" data-import-view>
+        ${this.filePanel()}
+        <section class="panel" data-step="building" ?data-on=${this.step === 'building'} data-import-building>
+          <h3><span class="t">${this.buildingName}</span><small>${this.t('picTitle', { n, floors: rows.length })}</small></h3>
+          <tenants-structure-picture .rows=${rows} kind=${this.kind} .interactive=${false} label=${this.buildingName}></tenants-structure-picture>
+        </section>
+        ${this.willPanel()}
+      </div>`;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'tenants-import': TenantsImport;
+  }
+}

@@ -70,6 +70,8 @@ const ALLOWED: Record<string, { n: number; why: string }> = {
   'components/wk-door-tech.ts': { n: 1, why: 'an inline confirmation block inside an sw-dialog (the dialog is the layer); it has no key listener' },
   'maintenance/task-sheet.ts': { n: 2, why: 'inline confirmation alerts inside an sw-dialog (the dialog is the layer); they have no key listener' },
   'screens/door-automation-block.ts': { n: 1, why: 'an inline confirmation block of a form section (no scrim, no key listener)' },
+  // RELEASE-2690-TRAIN (row TENANTS-STRUCT-2690)
+  'tenants/tenants-structure.ts': { n: 2, why: 'inline confirmation blocks of the structure editor\'s side panel - remove a floor, remove or merge an apartment (no scrim, no key listener; the page stays in use)' },
   'components/sw-popover.ts': { n: 1, why: 'a non-modal card (aria-modal="false") beside the page; its Escape acts only with focus inside it and skips a key already taken' },
   'components/sw-recorded-month.ts': { n: 1, why: 'a native popover="auto": the browser owns its top layer, Escape and light dismiss' },
   'map/room-pill-view.ts': { n: 1, why: 'a hover / focus popover of a map pill (non-modal, leaves with the pointer)' },

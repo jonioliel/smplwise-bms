@@ -65,6 +65,25 @@ test.describe('TKUI1 drawer evidence', () => {
     await expect(d(page).locator('[data-strip], [data-move]')).toHaveCount(0);
   });
 
+  // TENANTS-ANSWERS-B-2690 Q29: a request opened from a resident's inquiry names the resident and the apartment; the number only masked,
+  // and only for a viewer the server sent it to
+  test('a request opened from a resident inquiry names the resident and the apartment', async ({ page }) => {
+    await go(page, '/tickets/all?t=0000000000000a01', { resident: { name: 'דנה לדוגמה', unit: '5', building: 'בניין הדקל', phone_masked: '050-•••-••01' } });
+    await d(page).locator('[data-tab-panel="overview"]').waitFor();
+    const line = d(page).locator('[data-ticket-resident]');
+    await expect(line).toContainText('דנה לדוגמה · דירה 5');
+    await expect(line).toContainText('בניין הדקל');
+    await expect(line).toContainText('••01'); // bidi() may isolate the number's run: the parts, not one string
+    await shot(page, 'resident');
+    await go(page, '/tickets/all?t=0000000000000a01', { resident: { name: 'דנה לדוגמה', unit: '5', building: 'בניין הדקל', phone_masked: null } });
+    await d(page).locator('[data-tab-panel="overview"]').waitFor();
+    await expect(d(page).locator('[data-ticket-resident]')).toContainText('דנה לדוגמה · דירה 5');
+    await expect(d(page).locator('[data-ticket-resident]')).not.toContainText('••'); // no number for a viewer the server sent none
+    await go(page, '/tickets/all?t=0000000000000a01');
+    await d(page).locator('[data-tab-panel="overview"]').waitFor();
+    await expect(d(page).locator('[data-ticket-resident]')).toHaveCount(0); // any other request: no line
+  });
+
   test('the sizes 520 / 640 / full (remembered per browser) and the other tabs', async ({ page }) => {
     test.skip(isPhone(page), 'desktop');
     await go(page, '/tickets/all?t=0000000000000a01');

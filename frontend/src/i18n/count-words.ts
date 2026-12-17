@@ -9,8 +9,8 @@
  */
 export const COUNT_WORDS = {
   /** Hebrew nouns, masculine, plural + ים */
-  heM: 'אזור אירוע אריח אתחול אתר ביקור בניין ברז גיבוי גנרטור דבר דיסק התקן זרם חבר חג חדר חור חיבור חיישן חיפוש חלק חסם טווח טריגר ייצוא יומן כינוי כרטיס כשל מבחן מועד מכשיר מנהל מנעול מסך מסמך מספר מפסק '
-    + 'מקטע מקליט מחבר כלל משדר משפט משתמש משתתף מתג נגן נמען עוגן סוג סימון סעיף ספק עדכון עותק עמוד ענף עצם ערוץ ערך פיקסל פריט פתח צבע צלצול צעד קישור קשר רכיב שיוך שינוי שיר שלב שרת תא תאריך תג תהליך תזמון תיק '
+  heM: 'אזור אירוע אריח אתחול אתר ביקור בניין ברז גיבוי גנרטור דבר דייר דיסק התקן זרם חבר חג חדר חור חיבור חיישן חיפוש חלק חסם טווח טלפון טריגר ייצוא יומן כינוי כרטיס כשל מבחן מועד מכשיר מנהל מנעול מסך מסמך מספר מפסק '
+    + 'מקטע מקליט מחבר כלל משדר משפט משתמש משתתף מתג נגן נמען עוגן סוג סימון סעיף ספק עדכון עותק עמוד ענף עסק עצם ערוץ ערך פיקסל פריט פתח צבע צלצול צעד קישור קשר רכיב שיוך שינוי שיר שלב שרת תא תאריך תג תהליך תזמון תיק '
     + 'תפקיד תריס תשלום ארגומנט זיהוי',
   /** Hebrew nouns, feminine in ה, plural ות */
   heF: 'אזהרה אזעקה הגדרה בדיקה דגימה בעיה בקשה גישה דקה דרישה הגעה הודעה הורדה הזמנה החלטה הפעלה הפסקה הצעה הקלטה הרצה הרשאה הרשמה התאמה התראה חזרה חריגה טיוטה טריבונה יחידה כניסה מדרגה מחלקה מנורה מצלמה נקודה ספרה '
@@ -29,7 +29,7 @@ export const COUNT_WORDS = {
   /** Hebrew adjectives and participles: + ה / ים / ות */
   heAdjA: 'אחרון ארוך גלוי דרוך זמין זר חדש חי חם חסום חסר ידוע יכול ישיר ישן כבוי כפול מגיע מוכן מלא ממתין מפעיל מצביע מקליד מתאים מתחיל נעול סגור סמוך עלול עקוף פגום פנוי פעיל פתוח צריך קר קרוב ראשון רגיש ריק רשום שגוי שמור תקול תקוע תקין',
   /** + ת / ים / ות */
-  heAdjB: 'אחר מנוטרל נוצר דולק דורש חוסם חופף מאושר מאשר מבקש מדווח מוגדר מוגן מוזמן מונע מוסבר מוסתר מופעל מוצב מוצג מוצע מוצפן מושבת מושפע מותאם מחובר מיובא מיוחד מכויל ממוקם מנגן מנותב מנותק מסומן מסונכרן מסונן מפורט מפורש מוסר מצויר '
+  heAdjB: 'אחר מנוטרל נוצר דולק דורש חוסם חופף מאושר מאשר מבקש מדווח מוגדר מוגן מוזמן מונע מוסבר מוסתר מופעל מוצב מוצג מוצע מוצפן מושבת מצומד מושפע מותאם מחובר מיובא מיוחד מכויל ממוקם מנגן מנותב מנותק מסומן מסונכרן מסונן מפורט מפורש מוסר מצויר '
     + 'מקוון מקושר נדרש נספר משוחרר משויך משותף מתוזמן מתנגן מתקדם נבחר נוסף ניתן נמצא נמשך נשמר עובר עודף פועל קודם קיים שייך תואם תומך',
   /** in ה for both: ים / ות */
   heAdjH: 'דומה מורשה מושהה מזוהה מחכה ממופה משתנה שונה',
@@ -55,12 +55,12 @@ export const COUNT_WORDS = {
   heNamed: 'אזור בניין דירה דלת חדר יחידה כרטיס מסך מעלית מצלמה מקליט משבצת עמדה עמוד ערוץ קומה תא',
   enNamed: 'apartment area building camera card channel door elevator floor page recorder room screen slot station unit',
   /** English nouns, the singular only (the plural by the usual rules) */
-  en: 'account action address administrator aisle alarm alert alias anchor anomaly approver area argument assignment attempt attendee backup blind blocker booking bookmark branch building byte calendar call camera camera-day card case battery beacon board digit nvr song status '
+  en: 'account action address administrator aisle alarm alert alias anchor anomaly approver area argument assignment attempt attendee backup blind blocker booking bookmark branch building business byte calendar call camera camera-day card case battery beacon board digit nvr song status '
     + 'category cell change channel character check checkpoint claim class code colour column component condition conditioner connection connector contact copy corner crash date day decision degree department detection device '
     + 'disconnection disk document door download draft duplicate elevator entry error event excursion export failure fault field file fire fix floor gap generator grant group holiday hour id image incident instalment item '
-    + 'iteration job key kind layer level light line link list litre lock manager mark match member message meter minute month name network night notification object opening outage package page pair panel part password '
-    + 'permission photo phrase picture pixel place plan player point position priority problem profile question quote range read reading recipient reconnect reconnection record recorder recording region registration '
-    + 'reminder repeat request reset restart result role room row rule run sample scene schedule screen search season seat second section segment send sensor server session set setting shade sign-in site slide slot source '
+    + 'iteration job key kind layer level light line link list litre lock manager mark match member message meter minute month name network night notification number object opening outage package page pair panel part password '
+    + 'permission phone photo phrase picture pixel place plan player point position priority problem profile question quote range read reading recipient reconnect reconnection record recorder recording region registration '
+    + 'reminder repeat request resident reset restart result role room row rule run sample scene schedule screen search season seat second section segment send sensor server session set setting shade sign-in site slide slot source '
     + 'station step still stop stream suggestion switch tab table tag task test thing ticket tile time track tribune trigger type unit update user value valve variable vendor version visit wall warning week window word '
     + 'year zone',
   /** English nouns written out: singular:plural */

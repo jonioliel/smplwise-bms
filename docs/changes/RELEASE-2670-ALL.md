@@ -474,9 +474,13 @@ with `~/.gate-pending` held by the release agent (no new slotc job starts; no Wi
 | run2670r1 | `c6ab850ad` | full | 10:13:20 / - | **aborted**: the runner went down at about 12:31 and came back at 16:24 with a new boot. Read-only inquiry: the journal of the previous boot ends at 12:31:09 with no OOM, panic, watchdog, thermal or machine-check line (the last kernel lines are docker's at 10:17, no warning after 11:30); `last -x` has no shutdown record; no pstore entry from that day; the cleanup sampler saw 7.7 GB available at 12:30:02. A hard freeze or a power cut; not memory, so the workers stay as they were. Cleanup: the run's gate_holder / runner_queue records released, `gate_status.json` set to `aborted` with that explanation, the old `~/.gate-pending` removed |
 | run2670r2 | `c6ab850ad` | full (anchor) | 16:30:05 / 19:36:23 (186 min) | **FAIL**, 0 hard failures, 7 test failures in three groups, 3 flaky (passed on retry), 0 quarantined. Backend 50,658 passed / 0 failed / 2 flaky; preview 31,095 / 5; dev 1,193 / 0; fixture 323 / 0 / 1 flaky; pixel 538 / 2; visual 72 / 0; requirements, tsc, build, static checks (3), release_check, add-on build: all passed |
 
-Flaky in run2670r2 (each passed on its retry; none is in a 2.67 row's code): `evidence-arx-second-factor.spec.ts:90` [desktop],
+Flaky in run2670r2 (each failed once and passed when run again alone; the three test files did not change in 2.67): `evidence-arx-second-factor.spec.ts:90` [desktop],
 `test_bridge_cast_policy::test_an_origin_not_heard_of_for_too_long_counts_as_unknown`,
 `test_recdb_card_2600::test_recordings_by_camera_cache_fresh_and_estimate`.
+The two backend tests' product code did not change in 2.67. The second-factor spec drives the local sign-in, which SUPPORT-WINDOW-2670
+did change (`auth.py`, `services/local_identity.py`, `frontend/src/arx/local-auth.ts`, `arx-login.ts`); its failure was `sw-app` not
+visible within 5 s after the sign-in (a 24 s test under the full run's load), and it passed alone. It did not run in run2670r3 (not
+selected). Kept under watch: a second failure of it is examined, not retried.
 
 The seven failures, each failed again alone; all three groups are stale expectations of 2.67 rows, none a product defect:
 
@@ -500,7 +504,8 @@ desktop + mobile, `--workers=2 --retries=0`, nice 19, while `~/.gate-pending` wa
 |---|---|---|---|---|
 | run2670r3 | `3d0a9a454` | targeted, `--after ~/smplwise-results/gate_release-2670-all_c6ab850ad.json` (run2670r2, a completed full run: CD5-01; the anchor 2 commits and 0 product source files behind) | 19:51:23 / 20:03:18 (11 min) | **PASS**: 0 hard failures, 0 test failures, 0 flaky, 0 quarantined. Selection: backend 172 of 1,336 files, frontend 54 of 1,571 specs. Backend 4,607 passed; preview 1,016; dev 18; pixel 18; fixture 1; requirements, tsc, build, static checks (3), backend lint (0 findings), release_check (ready but for the tag), add-on build: all passed. The three fixed groups ran and passed: `evidence-alarm.spec.ts:101` on desktop, tablet and mobile, `evidence-public-ui5.spec.ts:224` on desktop and mobile, `pixel-wiskey-messaging.spec.ts:155` on desktop and mobile |
 
-Published from the release commit (docs and registry only after `3d0a9a454`): tag `v2.67.0`, `main` and `addon` in one atomic push
-(`publish_2670.sh`, the 2.66 script with the version and the worktree changed). INBOX line `arx-2.67.0-released`; release notes in the
+Published on 16.12 at 22:08 (+02:00) from the release commit `137fa9ffc` (docs and registry only after `3d0a9a454`): tag `v2.67.0`,
+`main` `fca8e8c13` and `addon` `0e8cf1cd0` in one atomic push (`publish_2670.sh`, the 2.66 script with the version and the worktree
+changed; its secret scan found only the Supervisor's own network constants `172.30.32.0/23`, already in `main`). INBOX line `arx-2.67.0-released`; release notes in the
 private planning folder. `~/.gate-pending` was held by the release agent from run2670r2 to the publish; then `~/work/rel2670.closed`
 (the signal a queued WisKey acceptance waits for). No install, no restart.

@@ -70,7 +70,6 @@
       "src/access-control/people-writes-logic.ts#PHOTO_MAX_SIDE",
       "src/access-external/model.ts#WindowError",
       "src/access-external/pending-model.ts#CAP_MAX",
-      "src/announce/model.ts#ID_RE",
       "src/api/access.ts#CustomRoleBody",
       "src/api/automations.ts#ITEM_KINDS",
       "src/api/automations.ts#ModelError",

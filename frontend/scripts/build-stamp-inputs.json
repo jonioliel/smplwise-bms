@@ -6,8 +6,10 @@
     "frontend/index.html",
     "frontend/notice-tv.html",
     "frontend/public-ticket.html",
+    "frontend/resident.html",
     "frontend/vite.config.ts",
     "frontend/vite.public.config.ts",
+    "frontend/vite.resident.config.ts",
     "frontend/package.json",
     "frontend/package-lock.json",
     "frontend/tsconfig.json"

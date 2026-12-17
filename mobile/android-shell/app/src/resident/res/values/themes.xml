@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The residents' app: one screen; the page draws everything, the window shows the page's background until it paints. -->
+    <style name="Theme.Resident" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">@color/resident_brand</item>
+        <item name="colorOnPrimary">@android:color/white</item>
+        <item name="colorSecondary">@color/resident_brand</item>
+        <item name="android:colorBackground">@color/resident_background</item>
+        <item name="colorSurface">@android:color/white</item>
+        <item name="android:windowBackground">@color/resident_background</item>
+    </style>
+</resources>

@@ -67,6 +67,9 @@ const STILL_TEXT: Record<Exclude<IntercomCameraAccess, 'ready'> | 'offline' | 'u
   no_credentials: tr('לא הוגדרו פרטי גישה למצלמות העמדות (הגדרות ה־Add-on)'),
   no_host: tr('WisKey לא מסר את כתובת העמדה, ולכן אין ממנה תמונה'),
   no_media: tr('שרת המדיה לא הוגדר, ולכן אין תמונות מצלמה'),
+  // AKUVOX-MEDIA-2700: the station's camera through the system's own camera (no host from WisKey)
+  bridge_too_old: tr('רכיב החיבור ישן מדי להצגת מצלמת העמדה - יש לעדכן אותו לגרסה 0.3.1 ומעלה'),
+  needs_admin: tr('מצלמת העמדה תוצג אחרי שמנהל יפתח אותה פעם אחת או יפעיל לה שידור חי בהגדרות המצלמות'),
 };
 const ARM_MS = 4000; // a call control's second tap must follow the first within this long ...
 const ARM_MIN_MS = 500; // ... and not sooner: a double-click / double-tap is one gesture, not a confirmation

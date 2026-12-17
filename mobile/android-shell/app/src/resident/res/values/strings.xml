@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The residents' app, Hebrew (the default). The page itself words everything else; these are only the app's own screens. -->
+<resources>
+    <!-- the app's name (owner answer Q61 of 16.12, TENANTS-ANSWERS-A-2690): "SmplWise Resident" in English in the Hebrew interface too;
+         a branded build passes -PresidentAppName=... instead (per developer branding: follow-up row TENANTS-WHITELABEL) -->
+    <string name="resident_app_name" translatable="false">SmplWise Resident</string>
+    <string name="retry">נסו שוב</string>
+    <string name="cancel">ביטול</string>
+    <string name="need_link_title">חסר הקישור של הבניין</string>
+    <string name="need_link">פתחו את הקישור שההנהלה שלחה בוואטסאפ, או סרקו את הקוד שבלובי, ובחרו \"פתיחת האפליקציה\".</string>
+    <!-- every hand-off is confirmed on a dialog that names the site's full host (security review 2026-12-16 M1) -->
+    <string name="first_bind_title">להתחבר לאתר הזה?</string>
+    <string name="first_bind_message">האפליקציה תתחבר לאתר %1$s ותציג רק אותו. המשיכו רק אם הקישור הגיע מהנהלת הבניין שלכם.</string>
+    <string name="first_bind_ok">התחברות</string>
+    <string name="relink_title">להחליף את קישור הבניין?</string>
+    <string name="relink_message">הקישור פותח את האתר %1$s עם קישור בניין שונה מהשמור. החליפו רק אם הקישור הגיע מהנהלת הבניין שלכם.</string>
+    <string name="relink_ok">החלפה</string>
+    <string name="switch_site_title">לעבור לאתר אחר?</string>
+    <string name="switch_site_message">הקישור שייך לאתר %1$s. המעבר מוחק מהטלפון את כל הנתונים של האתר הנוכחי, ואחריו מתחברים שוב עם מספר הטלפון וקוד בוואטסאפ. עברו רק אם הקישור הגיע מהנהלת הבניין שלכם.</string>
+    <string name="switch_site">מעבר</string>
+    <string name="switch_site_failed">המעבר לא בוצע: לא הצלחנו להכין את הטלפון למעבר מהאתר הנוכחי. נסו שוב.</string>
+    <string name="move_failed_title">המעבר לא הושלם</string>
+    <string name="move_failed">לא הצלחנו למחוק מהטלפון את הנתונים של האתר הקודם, ולכן שום אתר לא ייפתח עד שהמעבר יושלם. לחצו על \"נסה שוב\". אם זה חוזר, מחקו את נתוני האפליקציה בהגדרות הטלפון (או הסירו אותה והתקינו מחדש), ופתחו שוב את הקישור מדף הבניין.</string>
+    <string name="webview_outdated">רכיב התצוגה של הטלפון (Android System WebView) ישן מדי לאפליקציה. עדכנו אותו מחנות Google Play ונסו שוב.</string>
+    <string name="no_app_for_link">אין בטלפון אפליקציה שיכולה לפתוח את הקישור.</string>
+    <string name="error_offline_title">אין חיבור לאינטרנט</string>
+    <string name="error_offline">הטלפון לא מחובר לרשת. בדקו Wi-Fi או נתונים סלולריים ונסו שוב.</string>
+    <string name="error_not_found_title">הדף של הבניין לא נמצא</string>
+    <string name="error_not_found">ייתכן שהשירות כבוי באתר או שהקישור ישן. נסו שוב מאוחר יותר, או בקשו מההנהלה קישור חדש.</string>
+    <string name="error_timeout_title">האתר לא עונה</string>
+    <string name="error_timeout">לא התקבלה תשובה מהאתר. ייתכן שהחיבור איטי. נסו שוב בעוד רגע.</string>
+    <string name="error_tls_title">החיבור אינו מאובטח</string>
+    <string name="error_tls">אישור האבטחה של האתר אינו תקין, ולכן החיבור נחסם. פנו להנהלת הבניין.</string>
+    <string name="error_server_title">האתר אינו זמין כרגע</string>
+    <string name="error_server">האתר מחזיר שגיאה. נסו שוב בעוד כמה דקות.</string>
+    <string name="error_other_title">לא ניתן לפתוח את הדף</string>
+    <string name="error_other">משהו השתבש בטעינה. נסו שוב.</string>
+    <string name="update_downloading">מורידים את הגרסה החדשה…</string>
+    <string name="update_refused">העדכון לא הותקן: הקובץ שהתקבל לא עבר את הבדיקה של האפליקציה.</string>
+    <string name="update_failed">העדכון לא הורד. נסו שוב מאוחר יותר.</string>
+    <string name="update_allow">כדי לעדכן, אשרו לאפליקציה להתקין עדכונים (פעם אחת) ולחצו שוב על העדכון.</string>
+</resources>

@@ -536,9 +536,10 @@ def git_tags(root: Path) -> list[str]:
 
 def shipped_source_maps(addon: Path) -> list[str]:
     """CR-BUILD-GUARDS-2438 (review 07:F7, owner Q-CODE-3 a): debug maps stay on the runner (npm run build:addon moves them to
-    ~/smplwise-results/sourcemaps/<version>/). Any `.map` in www / www-public, or a JS/CSS file still pointing at one, is a finding."""
+    ~/smplwise-results/sourcemaps/<version>/). Any `.map` in www / www-public / www-resident, or a JS/CSS file still pointing at one, is
+    a finding (TENANTS-PAGE-2690: the residents' page is shipped too)."""
     bad: list[str] = []
-    for folder in ("www", "www-public"):
+    for folder in ("www", "www-public", "www-resident"):
         d = addon / folder
         if not d.is_dir():
             continue
@@ -554,6 +555,15 @@ def shipped_source_maps(addon: Path) -> list[str]:
                     if b"sourceMappingURL=" in fh.read():
                         bad.append(rel + " (sourceMappingURL comment)")
     return bad
+
+
+def resident_bundle_present(addon: Path) -> bool:
+    """TENANTS-PAGE-2690 (security review L5): the residents' page built into the add-on - www-resident/index.html and the page's
+    entry script (vite.resident.config.ts names it assets/resident-<hash>.js). The tracked README placeholder alone is not a build: the
+    gate would serve its short fallback page. Whether the build is of THIS source is the build stamp's check (its inputs list the
+    page's entry and config; its sources are under frontend/src)."""
+    res = addon / "www-resident"
+    return (res / "index.html").is_file() and (res / "assets").is_dir() and any((res / "assets").glob("resident-*.js"))
 
 
 _RATCHET_CACHE: dict[str, dict[str, Any]] = {}
@@ -857,12 +867,15 @@ def run_checks(root: Path, require_green: bool = False, green_dirs: list[Path] |
     pub = addon / "www-public"
     pub_built = (pub / "index.html").exists() and any((pub / "assets").glob("public-ticket-*.js")) if (pub / "assets").exists() else False
     check("handler page bundle present in the add-on (www-public)", pub_built, str(pub))
+    # TENANTS-PAGE-2690: the residents' page's own bundle (the Dockerfile copies it; npm run build:addon builds it next to www-public)
+    check("residents' page bundle present in the add-on (www-resident)", resident_bundle_present(addon),
+          str(addon / "www-resident") + ("" if resident_bundle_present(addon) else " - only the placeholder: run npm run build:addon and commit it"))
     bundle = shipped_bundle_version(addon, cfg_v, released=ch_v is not None and ch_v == cfg_v)
     check("shipped UI bundle built for this version (www/arx-sw.js shell cache)", bundle["ok"], bundle["detail"], warn=bundle["warn"])
     stamp = shipped_build_stamp(root, cfg_v, released=ch_v is not None and ch_v == cfg_v)
     check("shipped UI bundle built from these sources (www/build-stamp.json)", stamp["ok"], stamp["detail"], warn=stamp["warn"])
     maps = shipped_source_maps(addon)
-    check("no debug source map shipped in the add-on (www, www-public)", not maps,
+    check("no debug source map shipped in the add-on (www, www-public, www-resident)", not maps,
           "none" if not maps else f"{len(maps)}: " + ", ".join(maps[:4]) + (" ..." if len(maps) > 4 else "") + " (run npm run build:addon: it moves them out)")
     dr = design_ratchet(root)
     where = "; ".join(f"{m}: {it['file']} {it['base']}->{it['now']}" for m, items in dr.get("where", {}).items() for it in items[:5])

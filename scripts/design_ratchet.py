@@ -75,7 +75,8 @@ _DEFINED_TOKEN_JS = re.compile(r"[\"'`](--sw-[\w-]+)[\"'`]")   # tokens set from
 
 
 def _not_design_or_data(rel: str) -> bool:
-    return not (rel.startswith("design/") or rel.startswith("fixtures/") or rel.endswith("-mock.ts"))
+    # TENANTS-PAGE-2690: the residents' page bundle cannot import src/design/; its token definitions file is the same kind of file
+    return not (rel.startswith("design/") or rel.startswith("fixtures/") or rel.endswith("-mock.ts") or rel == "resident/tokens.css")
 
 
 def _colour_counted(rel: str) -> bool:

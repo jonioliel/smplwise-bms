@@ -1,0 +1,310 @@
+"""TENANTS-GATE-2690: paired devices of the residents' gate - their state, how they end, the cards they reach, the caps and the pause
+of a number (docs/security/TENANTS_RESIDENT_GATE.md sections 5, 6, 9, 10, 11; T5, T6, T14).
+
+* A device is bound to the number's keyed hash, never to a card: the cards it reaches are resolved again at every request
+  (`cards_of_number`), so a number on cards in two apartments reaches both, and a card that loses the number stops being reached.
+* A device ends (`end`) by the management, by the resident (sign-out, "end my other phone"), by the device limit, by credential reuse,
+  by idleness or its total lifetime, when its number leaves the last live card (the card hooks below), when the module or the gate is
+  switched off (a trigger of migration 0244) and when the module key is replaced. Every end writes `device.revoked` /
+  `device.signed_out` on the number's cards (audited) with the reason in words.
+* The per-number caps (1 a minute, 3 an hour, 6 a day) and the pause (three dead attempts within 24 hours pause new pairings for 24
+  hours) are counted over the attempts in the database (`number_state`); the management lifts them (`lift_pause`).
+
+Times are the gate's clock (`now_s`; a test seam), stored as UTC ISO seconds."""
+from __future__ import annotations
+
+import datetime as dt
+import re
+import sqlite3
+import time
+from typing import Any, Callable, Iterable
+
+from ...db import new_id
+from ...test_reset import register_reset
+from . import activity, registry
+
+LIVE_STATES: tuple[str, ...] = ("active", "pending_approval")
+END_STATES: tuple[str, ...] = ("revoked", "signed_out", "expired")
+REASONS: frozenset[str] = frozenset({"management", "resident", "signout", "limit", "reuse", "idle", "expired", "number_changed",
+                                     "card_removed", "no_card", "switched_off", "key_replaced", "refused"})
+CAP_WINDOWS: tuple[tuple[str, int, int], ...] = (("minute", 60, 1), ("hour", 3600, 3), ("day", 86400, 6))
+WAITING_MIN = 3  # approval mode: phones that may wait at once per number - the device limit, but at least this many (N5)
+PAUSE_DEAD = 3
+PAUSE_S = 86400
+ATTEMPT_KEEP_S = 86400
+DEVICE_KEEP_S = 30 * 86400
+
+_CLOCK: list[Callable[[], float]] = [time.time]
+# the kind shown to the management and the resident, in SQL (see rules_kind)
+SHOWN_KIND_SQL = "CASE WHEN kind = 'android' AND attested = 1 THEN 'android' ELSE 'browser' END"
+_DIGIT_RUN = re.compile(r"\d{7}")
+
+
+def use_clock(clock: Callable[[], float]) -> None:
+    """Test seam: the gate's clock (the public app built with a clock sets it)."""
+    _CLOCK[0] = clock
+
+
+def now_s() -> float:
+    return float(_CLOCK[0]())
+
+
+def iso(t: float) -> str:
+    return dt.datetime.fromtimestamp(int(t), dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def hour_iso(t: float) -> str:
+    return iso(int(t) - int(t) % 3600)
+
+
+def parse_iso(text: str | None) -> float | None:
+    if not text:
+        return None
+    try:
+        return dt.datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc).timestamp()
+    except ValueError:
+        return None
+
+
+# ---------------------------------------------------------------- cards of a number
+
+_CARDS_SQL = ("SELECT c.id, c.name, c.role, c.lang, c.wa_consent, c.unit_id, u.label AS unit_label, f.building_id, b.name AS building_name "
+              "FROM tenant_cards c JOIN tenant_units u ON u.id = c.unit_id JOIN floors f ON f.id = u.floor_id "
+              "JOIN buildings b ON b.id = f.building_id "
+              "WHERE c.phone_key = ? AND c.phone_key != '' AND c.removed_at IS NULL AND u.deleted_at IS NULL AND f.deleted_at IS NULL "
+              "AND b.deleted_at IS NULL")
+
+
+def cards_of_number(conn: sqlite3.Connection, phone_key: str, building_id: str | None = None) -> list[dict[str, Any]]:
+    """The live cards of a number (in one building when given), in a stable order."""
+    if building_id is None:
+        rows = conn.execute(f"{_CARDS_SQL} ORDER BY b.name, u.label, c.id", (phone_key,)).fetchall()
+    else:
+        rows = conn.execute(f"{_CARDS_SQL} AND f.building_id = ? ORDER BY u.label, c.id", (phone_key, building_id)).fetchall()
+    return [dict(r) for r in rows]
+
+
+# ---------------------------------------------------------------- ending a device
+
+def _write_end(conn: sqlite3.Connection, device: dict[str, Any], *, state: str, reason: str, actor: activity.Actor,
+               cards: Iterable[dict[str, Any]] | None = None) -> bool:
+    if reason not in REASONS or state not in END_STATES:
+        raise ValueError("unknown end")
+    cur = conn.execute("UPDATE tenant_devices SET state = ?, ended_reason = ?, ended_by = ?, ended_at = ? WHERE id = ? AND state IN (?, ?)",
+                       (state, reason, actor.kind, iso(now_s()), device["id"], *LIVE_STATES))
+    if cur.rowcount != 1:
+        return False
+    action = "device.signed_out" if state == "signed_out" else "device.revoked"
+    targets = list(cards) if cards is not None else cards_of_number(conn, device["phone_key"])
+    detail = {"reason": reason, "device": device["id"], "kind": rules_kind(device)}
+    if not targets:
+        activity.record(conn, action=action, actor=actor, detail=detail)
+    for card in targets:
+        activity.record(conn, action=action, actor=actor, card_id=card["id"], unit_id=card.get("unit_id"), building_id=card.get("building_id"),
+                        detail=detail)
+    return True
+
+
+def rules_kind(device: dict[str, Any]) -> str:
+    """The kind whose rules a device lives by and is shown as: `android` only for an app key that a Key Attestation vouched for at
+    pairing (`attested`, gate_pairing.key_attested), else `browser` - the browser switch, the browser lifetimes (security review
+    M1). The stored `kind` stays the transport: an app sends its credential in the body and signs the exchange."""
+    return "android" if device.get("kind") == "android" and device.get("attested") else "browser"
+
+
+def device_limit(conn: sqlite3.Connection, cards: list[dict[str, Any]], doc: dict[str, Any] | None = None) -> tuple[int, str]:
+    """Limit Y of a number - the smallest value of its cards' buildings - and what happens at it (`release_oldest` / `refuse`)."""
+    from . import settings_doc as sd
+
+    doc = sd.read(conn) if doc is None else doc
+    buildings = sorted({c["building_id"] for c in cards}) or [None]
+    limit = min(int(sd.effective(conn, "pairing.devices_per_phone", b, doc=doc)) for b in buildings)
+    return limit, str(sd.effective(conn, "pairing.at_limit", None, doc=doc))
+
+
+def waiting_cap(limit: int, least: int = WAITING_MIN) -> int | None:
+    """Approval mode: how many phones of one number may wait for the management at once. A pairing never releases a waiting phone
+    (delta review N5), so this bound keeps the rows few; past it a new pairing is refused (`device_limit`). TENANTS-ANSWERS-A-2690
+    (owner Q56): `least` is the setting `pairing.pending_max` - the device limit, but at least that many (default 3); 0 = no limit
+    (None; every waiting phone still needed a code sent to the number, so the code caps bound them)."""
+    if int(least) == 0:
+        return None
+    return max(int(limit), int(least))
+
+
+def approve(conn: sqlite3.Connection, device: dict[str, Any], actor: activity.Actor) -> bool:
+    """The management approves a phone that waits (approval mode). First the phone is made active - only if it still waits (False
+    otherwise, and nothing else changes: delta review N6). Then the device limit over the number's other ACTIVE phones applies - a
+    pairing never releases an approved phone (security review H1): the active phone seen longest ago is released (`limit`) whatever
+    `pairing.at_limit` says, since the approval is the management's own choice."""
+    cur = conn.execute("UPDATE tenant_devices SET state = 'active' WHERE id = ? AND state = 'pending_approval'", (device["id"],))
+    if cur.rowcount != 1:
+        return False
+    cards = cards_of_number(conn, device["phone_key"])
+    limit, _at_limit = device_limit(conn, cards)
+    active = [dict(r) for r in conn.execute("SELECT * FROM tenant_devices WHERE phone_key = ? AND state = 'active' AND id != ? "
+                                            "ORDER BY last_seen_at, paired_at, id", (device["phone_key"], device["id"])).fetchall()]
+    for old in active[: max(0, len(active) - limit + 1)]:
+        _write_end(conn, old, state="revoked", reason="limit", actor=activity.Actor("system", "device_limit"), cards=cards)
+    for c in cards:
+        activity.record(conn, action="device.approved", actor=actor, card_id=c["id"], unit_id=c["unit_id"], building_id=c["building_id"],
+                        detail={"result": "approved", "device": device["id"], "kind": rules_kind(device)})
+    return True
+
+
+def new_device_id() -> str:
+    """An opaque row id (16 hex, like db.new_id) without a run of seven digits: the device id is the actor of every resident row, and
+    the activity log refuses an actor that could be a phone number (about one hex id in six has such a run)."""
+    while True:
+        value = new_id()
+        if not _DIGIT_RUN.search(value):
+            return value
+
+
+def get(conn: sqlite3.Connection, device_id: str) -> dict[str, Any] | None:
+    row = conn.execute("SELECT * FROM tenant_devices WHERE id = ?", (device_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def end(conn: sqlite3.Connection, device_id: str, *, reason: str, actor: activity.Actor, state: str | None = None,
+        cards: Iterable[dict[str, Any]] | None = None) -> bool:
+    """End one live device (False when it is not live). `state`: revoked (default), signed_out or expired."""
+    device = get(conn, device_id)
+    if device is None or device["state"] not in LIVE_STATES:
+        return False
+    if state is None:
+        state = "signed_out" if reason == "signout" else ("expired" if reason in ("idle", "expired") else "revoked")
+    return _write_end(conn, device, state=state, reason=reason, actor=actor, cards=cards)
+
+
+def end_number(conn: sqlite3.Connection, phone_key: str, *, reason: str, actor: activity.Actor,
+               cards: Iterable[dict[str, Any]] | None = None) -> int:
+    rows = conn.execute("SELECT * FROM tenant_devices WHERE phone_key = ? AND state IN (?, ?)", (phone_key, *LIVE_STATES)).fetchall()
+    cards = list(cards) if cards is not None else None
+    return sum(1 for r in rows if _write_end(conn, dict(r), state="revoked", reason=reason, actor=actor, cards=cards))
+
+
+def lifetime_end(device: dict[str, Any], doc_value: Callable[[str], Any], now: float) -> str | None:
+    """`idle` / `expired` when a live device is past its lifetime now, else None. `doc_value(key)`: the effective setting."""
+    seen = parse_iso(device["last_seen_at"]) or 0.0
+    paired = parse_iso(device["paired_at"]) or 0.0
+    if rules_kind(device) == "browser":  # an app key without an attestation lives by the browser's lifetimes (M1)
+        if now - paired > int(doc_value("pairing.browser_max_days")) * 86400:
+            return "expired"
+        if now - seen > int(doc_value("pairing.browser_idle_days")) * 86400 + 3600:  # last seen is rounded down to the hour
+            return "idle"
+        return None
+    days = int(doc_value("pairing.idle_revoke_days"))
+    if days and now - seen > days * 86400 + 3600:
+        return "idle"
+    return None
+
+
+def expire_idle(conn: sqlite3.Connection, now: float | None = None) -> int:
+    """The janitor's pass: every live device past its lifetime ends (`idle` / `expired`). Returns how many ended."""
+    from . import settings_doc as sd
+
+    now = now_s() if now is None else now
+    doc = sd.read(conn)
+    n = 0
+    for row in conn.execute("SELECT * FROM tenant_devices WHERE state IN (?, ?)", LIVE_STATES).fetchall():
+        device = dict(row)
+        why = lifetime_end(device, lambda k: sd.effective(conn, k, None, doc=doc), now)
+        if why and _write_end(conn, device, state="expired", reason=why, actor=activity.Actor("system", "lifetime")):
+            n += 1
+    return n
+
+
+def retention(conn: sqlite3.Connection, now: float | None = None) -> dict[str, int]:
+    """Attempts are kept 24 hours, ended devices 30 days, replayed answers 24 hours (section 11)."""
+    now = now_s() if now is None else now
+    attempts = conn.execute("DELETE FROM tenant_pair_attempts WHERE created_at < ?", (iso(now - ATTEMPT_KEEP_S),)).rowcount
+    devices = conn.execute("DELETE FROM tenant_devices WHERE state NOT IN (?, ?) AND ended_at < ?", (*LIVE_STATES, iso(now - DEVICE_KEEP_S))).rowcount
+    requests = conn.execute("DELETE FROM tenant_gate_requests WHERE created_at < ?", (iso(now - 86400),)).rowcount
+    # TENANTS-ANSWERS-A-2690 Q58: the administrator's join codes, a day after they ended
+    join_codes = conn.execute("DELETE FROM tenant_join_codes WHERE expires_at < ?", (iso(now - 86400),)).rowcount
+    return {"attempts": attempts, "devices": devices, "requests": requests, "join_codes": join_codes}
+
+
+# ---------------------------------------------------------------- caps and pause of a number
+
+_ATTEMPTS_SQL = ("SELECT created_at, state, ended_at FROM tenant_pair_attempts WHERE phone_key = ? AND lifted_at IS NULL "
+                 "AND (created_at > ? OR ended_at > ?) ORDER BY created_at")
+
+
+def number_state(conn: sqlite3.Connection, phone_key: str, now: float) -> dict[str, Any]:
+    """{"minute", "hour", "day" (attempts in each window), "capped", "paused_until" (UTC ISO or None), "last_attempt_at"}. One read,
+    the same for a number on a card and for any other number."""
+    since = iso(now - 2 * PAUSE_S)
+    rows = conn.execute(_ATTEMPTS_SQL, (phone_key, since, since)).fetchall()
+    out: dict[str, Any] = {}
+    created = [parse_iso(r["created_at"]) or 0.0 for r in rows]
+    for name, window, _most in CAP_WINDOWS:
+        out[name] = sum(1 for t in created if t > now - window)
+    out["capped"] = any(out[name] >= most for name, _w, most in CAP_WINDOWS)
+    dead = sorted(t for t in (parse_iso(r["ended_at"]) for r in rows if r["state"] == "dead") if t is not None)
+    until = None
+    for i in range(len(dead) - PAUSE_DEAD + 1):
+        if dead[i + PAUSE_DEAD - 1] - dead[i] <= PAUSE_S:
+            end_at = dead[i + PAUSE_DEAD - 1] + PAUSE_S
+            if end_at > now and (until is None or end_at > until):
+                until = end_at
+    out["paused_until"] = iso(until) if until else None
+    out["last_attempt_at"] = rows[-1]["created_at"] if rows else None
+    return out
+
+
+def lift_pause(conn: sqlite3.Connection, phone_key: str, cards: list[dict[str, Any]], actor: activity.Actor) -> int:
+    """The management lifts the pause and the caps of a number: its attempts no longer count."""
+    n = conn.execute("UPDATE tenant_pair_attempts SET lifted_at = ? WHERE phone_key = ? AND lifted_at IS NULL", (iso(now_s()), phone_key)).rowcount
+    for card in cards:
+        activity.record(conn, action="pair.resumed", actor=actor, card_id=card["id"], unit_id=card.get("unit_id"),
+                        building_id=card.get("building_id"), detail={"attempts": n})
+    return n
+
+
+# ---------------------------------------------------------------- the CORE hooks
+
+def _number_still_on_a_card(conn: sqlite3.Connection, phone_key: str) -> bool:
+    return bool(cards_of_number(conn, phone_key))
+
+
+def card_hook(conn: sqlite3.Connection, event: str, before: dict[str, Any], after: dict[str, Any] | None) -> None:
+    """A changed number or a removed card ends the pairings of the old number - unless another live card still holds it (that card's
+    resident keeps the phone). A moved card changes nothing: the cards are resolved at the next request."""
+    key = (before or {}).get("phone_key") or ""
+    if not key or event == "moved":
+        return
+    if event == "phone_changed" and after is not None and after.get("phone_key") == key:
+        return
+    if _number_still_on_a_card(conn, key):
+        return
+    reason = "number_changed" if event == "phone_changed" else "card_removed"
+    card = {"id": before["id"], "unit_id": before.get("unit_id"), "building_id": before.get("building_id")}
+    end_number(conn, key, reason=reason, actor=activity.Actor("system", f"card.{event}"[:40]), cards=[card])
+
+
+def device_counter(conn: sqlite3.Connection, card_ids: list[str]) -> dict[str, int]:
+    """{card id: active paired devices of its number} for the card views (`app.devices`, `app.state = paired`)."""
+    if not card_ids:
+        return {}
+    marks = ",".join("?" * len(card_ids))
+    rows = conn.execute(f"SELECT c.id, COUNT(d.id) FROM tenant_cards c LEFT JOIN tenant_devices d ON d.phone_key = c.phone_key "
+                        f"AND c.phone_key != '' AND d.state = 'active' WHERE c.id IN ({marks}) GROUP BY c.id", card_ids).fetchall()
+    return {r[0]: int(r[1]) for r in rows}
+
+
+def register() -> None:
+    registry.register_card_hook(card_hook)
+    registry.register_device_counter(device_counter)
+
+
+register()
+
+
+def _reset() -> None:
+    _CLOCK[0] = time.time
+    register()
+
+
+register_reset(__name__, ("_CLOCK",), _reset)

@@ -53,6 +53,10 @@ SETTINGS: dict[str, tuple[Any, ...]] = {
     # ALARM-PROCEDURE-2660: the operator's procedure (checklist per incident type, assignment, classified closing); OFF by default -
     # while off the page and the closing work exactly as before (services/incident_procedures.py)
     "incident.procedures.enabled": ("bool", False),
+    # TENANTS-ANSWERS-B-2690 Q31 (owner 16.12): the alarm statistics' "needs a look" thresholds (services/incident_stats.py) - at least
+    # this many false alarms or faults of one detector in the period, and at least this percent of its rated alarms
+    "incident.stats.look_min": ("int", 3, 1, 50),
+    "incident.stats.look_share": ("int", 50, 1, 100),
 }
 # what any reader of the page needs (no secret, no person); the full set is the same values
 CLIENT_KEYS = tuple(SETTINGS)

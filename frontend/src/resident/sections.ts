@@ -1,0 +1,9 @@
+// TENANTS-PAGE-2690: the one list of the page's sections. Each row adds ONE line for its own module (it registers itself on import):
+// row MSG './section-messages', row INBOX './section-inquiries', row PAY './section-payments', row LINK './download-page'.
+import './section-home';
+import './section-messages'; // row MSG: the residents' messages feed, a home part (order 10)
+import './section-inquiries'; // row INBOX: residents' inquiries
+import './section-settings';
+import './section-payments';
+import './download-page'; // row LINK: the download page, the entry page of /<prefix>/d (RELEASE-2690-TRAIN)
+import './section-privacy'; // row PRIVACY: "my data" in settings (a copy, erasure)

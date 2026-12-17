@@ -2,3 +2,4 @@
 # out of www / www-public (frontend/scripts/sourcemaps-archive.mjs); this is the second line of defence for a hand-made build.
 www/**/*.map
 www-public/**/*.map
+www-resident/**/*.map

@@ -5,14 +5,15 @@ import '../components/sw-state-panel';
 import '../components/sw-segmented';
 import type { SegmentedChange } from '../components/sw-segmented';
 import { describeError } from '../api/client';
-import { DEFAULT_BOUNDS, incidentSettings, saveIncidentSettings, type IncidentSettingKey, type IncidentSettings, type SettingBound } from '../api/incidents';
+import { DEFAULT_BOUNDS, DEFAULT_SETTINGS, incidentSettings, saveIncidentSettings, type IncidentSettingKey, type IncidentSettings, type SettingBound } from '../api/incidents';
 import { it } from '../i18n/incidents';
 import { refreshIncidents, setStationAutoOpen, startIncidents, stationAutoOpen } from './store';
 import '../components/sw-toggle';
 import { switchPress } from '../components/sw-toggle';
 import { live } from 'lit/directives/live.js';
 
-type IntKey = Extract<IncidentSettingKey, 'incident.merge_window_s' | 'incident.max_live' | 'incident.max_live_phone' | 'incident.snapshot_refresh_s' | 'incident.refresh_s' | 'incident.hidden_stop_s' | 'incident.door_window_s' | 'incident.near_radius_pct' | 'incidents.retention_days'>;
+type IntKey = Extract<IncidentSettingKey, 'incident.merge_window_s' | 'incident.max_live' | 'incident.max_live_phone' | 'incident.snapshot_refresh_s' | 'incident.refresh_s' | 'incident.hidden_stop_s' | 'incident.door_window_s' | 'incident.near_radius_pct' | 'incidents.retention_days'
+  | 'incident.stats.look_min' | 'incident.stats.look_share'>;
 type BoolKey = Extract<IncidentSettingKey, 'incident.enabled' | 'incident.auto_open.alarm' | 'incident.header_clock' | 'incident.procedures.enabled'>;
 /** Shown in minutes, stored in seconds. */
 const MINUTE_KEYS = new Set<IntKey>(['incident.merge_window_s', 'incident.door_window_s']);
@@ -20,7 +21,8 @@ const MINUTE_KEYS = new Set<IntKey>(['incident.merge_window_s', 'incident.door_w
 /**
  * CR-LIVEEVENT100: every option of the live event mode, in one card - the module switch, the automatic opening from the burglary alarm,
  * the merge window, the live budget (desktop / phone), the refresh and stop timers, the door window, the "nearby" radius, the red dot,
- * the header clock and the retention; the recipients are the notification policy (a link). Editable by system.configure only (the server
+ * the header clock and the retention; the recipients are the notification policy (a link). TENANTS-ANSWERS-B-2690 Q31: the statistics'
+ * "needs a look" thresholds - on the settings page only (the page's sheet stays as short as it was). Editable by system.configure only (the server
  * checks it again); everyone else sees the values read-only. Used by הגדרות › אבטחה › מצב אירוע חי and by the page's settings sheet.
  */
 @customElement('incident-settings-form')
@@ -98,7 +100,7 @@ export class IncidentSettingsForm extends LitElement {
   private async load() {
     try {
       const r = await incidentSettings();
-      this.values = r.settings;
+      this.values = { ...DEFAULT_SETTINGS, ...r.settings }; // a key an older server lacks shows its default (Q31's thresholds)
       this.bounds = { ...DEFAULT_BOUNDS, ...(r.bounds ?? {}) };
       this.canEdit = r.can_edit;
       this.draft = {};
@@ -134,7 +136,7 @@ export class IncidentSettingsForm extends LitElement {
     this.saving = true;
     try {
       const r = await saveIncidentSettings(this.draft);
-      this.values = r.settings;
+      this.values = { ...DEFAULT_SETTINGS, ...r.settings };
       this.draft = {};
       this.error = '';
       startIncidents(r.settings['incident.enabled']);
@@ -196,6 +198,7 @@ export class IncidentSettingsForm extends LitElement {
         ${this.row(it('sClock'), it('sClockHint'), this.toggle('incident.header_clock', it('sClock')))}
         ${this.row(it('sRetention'), it('sRetentionHint'), this.num('incidents.retention_days', it('sRetention')))}
         ${this.row(it('sProcedures'), it('sProceduresHint'), this.toggle('incident.procedures.enabled', it('sProcedures')))}
+        ${this.sheet ? nothing : this.row(it('sLook'), it('sLookHint'), html`<span class="unit">${it('sLookMin')}</span>${this.num('incident.stats.look_min', it('sLookMin'))}<span class="unit">${it('sLookShare')}</span>${this.num('incident.stats.look_share', it('sLookShare'))}`)}
         ${this.row(it('sStation'), it('sStationHint'), html`<sw-toggle .checked=${live(this.station)} label=${it('sStation')} labelHidden data-station-auto-open
           @change=${switchPress(this.station, () => { this.station = !this.station; setStationAutoOpen(this.station); })}></sw-toggle>`)}
         ${this.row(it('sRecipients'), it('sRecipientsHint'), html`<a href="#/system/notifications" data-recipients-link>${it('sRecipientsLink')}</a>`)}

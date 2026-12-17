@@ -1,0 +1,364 @@
+# Tenant Relations - security design of the residents' gate and of device pairing
+
+Status: **design, before any code.** Nothing here has been built, run or reviewed. It binds the rows of
+`docs/changes/CR-TENANTS-2690.md` that touch the gate (GATE, PAGE, LINK, ANDROID and the gate routers of MSG, INBOX, PAY, PRIVACY). A
+security review of the built code is a release condition; its findings go into a separate `SECURITY_REVIEW_*` document. Every number
+below is a starting value that the review may tighten.
+
+Scope: the outside-facing route family that serves residents (`/<gate prefix>/...` on the public listener), the pairing of a phone to
+resident cards, the device credential, the download and update of the residents' app, and what the operator side must do so that the
+residents' data stays private. Out of scope: door grants (phase 1B, with its own review), the WhatsApp integration itself (existing),
+the operator application's own sign-in.
+
+Related reading: `docs/security/HA_IDENTITY_RBAC_HE.md` (the identity rule, unchanged), `docs/security/TICKETS_PUBLIC_SURFACE_REVIEW_CHECKLIST.md`
+(the listener this gate lives on, and its review checklist), `docs/security/CR021_SELF_UPDATE_SECURITY_NOTES.md` (style and the update
+threat model of the add-on itself).
+
+## 1. The model in one page
+
+* A **resident is a card**, not a user. A card has a phone number.
+* A **building link** (one per building) opens the gate's first screen. It identifies a building. It is not a secret that grants
+  anything.
+* **Pairing**: the person types a phone number; if a card holds that number, a **one-time code** goes to it by WhatsApp; typing the
+  code back binds **this device** to the cards of that number. The result is a **device credential**.
+* The device credential is exchanged for a short **gate session**. A gate session can call the residents' routes and nothing else.
+* The management company sees the paired phones on the card and can end any of them at once. After sign-out or revoke the person
+  pairs again the same way.
+
+What a paired phone is **not**: it is not a principal of the product. It has no role, no scope, no binding, no platform account, no
+operator session, and there is no code path that turns it into one.
+
+## 2. Assets
+
+| Asset | Why it matters |
+|---|---|
+| The residents' list (names, apartments, phone numbers) | personal data of every household; also a target for fraud and harassment |
+| Who lives where, and whether a number belongs to a resident | membership itself is sensitive |
+| Payment state per apartment | private between the apartment and the treasurer |
+| Inquiry texts and photos | private conversation |
+| The personal door code and door grants (from phase 1B) | physical access |
+| The device credential and the gate session | whoever holds them reads and writes as that resident |
+| The shared WhatsApp number | tickets and notifications depend on it; abuse of the gate must not burn it |
+| The operator application | must stay unreachable from the gate |
+| The app package and its update path | a forged package runs on hundreds of phones |
+
+## 3. Trust boundaries
+
+1. **Internet -> the public listener.** Everything that arrives is hostile until proven otherwise. The listener is the isolated one that
+   already serves the public ticket pages: own port, own thread and event loop, own thread and connection budgets, a closed route table,
+   one uniform "not found", strict response headers, no access to the operator API.
+2. **The gate family -> the tenants services.** Gate handlers call only the gate service modules of the tenants package. They never
+   import a router or a service of the operator application outside a short allow-list (ticket creation is **not** on it: a resident
+   cannot open a ticket; only a manager turns an inquiry into one, on the operator side).
+3. **The tenants services -> the messaging channel.** One-way: a send request with a use key. An inbound WhatsApp event is
+   unauthenticated and can only withdraw consent.
+4. **The Android app -> its page.** The page is content from the site; the app gives it one frozen object and a short session, never
+   the device credential.
+
+## 4. Threats and controls
+
+| # | Threat | Control | Residual |
+|---|---|---|---|
+| T1 | **Enumeration of residents or phone numbers**: an outsider tries numbers to learn who lives in a building | `pair/start` answers the **same body, status and timing** for a number on a card and for any other number; the WhatsApp send happens after the answer, off the request; an unknown number gets a decoy attempt that behaves like a real one in `pair/verify`; rate limits count known and unknown numbers alike; no route lists or searches cards; the download page and the first screen show the building's public name only | someone who controls a number can test **that** number (they receive a code or not) - this is inherent |
+| T2 | **Guessing the code** | 6 digits from a cryptographic source; 5 minutes; single use; **5 wrong tries end the attempt for good**; at most 1 code a minute, 3 an hour, 6 a day per number; three dead attempts in a day pause pairing for that number for 24 hours; constant-time compare; the count is written in the same transaction as the compare | at the caps: about 30 guesses a day per number, a chance of 3 in 100,000 a day, visible to the management as failed pairings |
+| T3 | **Using a code that was seen elsewhere** (a glance at a notification, a forwarded message) | the code works only together with the **attempt value** that `pair/start` handed to the device that asked; another device with only the code cannot use it | a person who is talked into reading the code to a caller who started the attempt (T4) |
+| T4 | **Social engineering of the code**: an attacker types a resident's number and asks the resident for the code | the message text says the code is for signing in to the building's app on the reader's own phone and that nobody will ever ask for it; a completed pairing is shown at once to the card's other paired phones and on the card in the management's screen; optional setting "a new phone needs the management's approval when the card already has one"; the management ends the pairing in one press | cannot be removed in a code-by-message design; kept visible and reversible |
+| T5 | **Number moved to another person** (a recycled or transferred number) | a code goes only to a number that is on a live card; removing the card or changing its number ends its pairings; `lives_until` and the purge take a resident who left off the list; idle pairings are ended after 180 days; a quarterly reminder asks the management to go over the cards; every new pairing is visible (T4) | until the management updates the card, the new holder of the number can pair as the old resident. With phase 1B this reaches door data, so 1B must add its own control (section 12) |
+| T6 | **Stolen or lost phone** | the device credential sits in hardware-backed storage; the app lock (the phone's biometric or screen lock) can be required by the site; the resident can end their other devices from any of their devices; the management ends any device at once; the session is 15 minutes | an unlocked stolen phone works until someone presses revoke |
+| T7 | **Copy of the device credential** (malware, a backup of app data, a rooted phone) | the credential **rotates on every exchange** and each value works once; using an old value ends the device and is logged; on Android each exchange is also **signed by a key that cannot leave the phone's secure hardware**; app data is excluded from phone backups and transfers | a compromised phone is a compromised resident, bounded to that resident's own data |
+| T8 | **Replay** of a captured request | transport encryption end to end to the site's address; session values are random 256-bit and short-lived; every write carries a `client_request_id` and is stored once; a pairing code and a credential value are single-use; the signed exchange carries a timestamp accepted for two minutes | - |
+| T9 | **A resident reaches operator routes** | separate listener and route table: operator routes do not exist on the gate; the operator application has **no** code that accepts a device credential or a gate session; different cookie name and path; gate handlers cannot import operator routers; the Android app opens one origin and path only | a flaw in the shared listener edge would affect both public families - hence the shared review checklist |
+| T10 | **A resident reads another resident's data** | no gate route decides "whose data" from a client-supplied id: the session resolves the cards, and an id only selects among them; unknown and foreign ids give the same "not found"; payment rows show the apartment's state, never which co-resident reported; no route returns another person's name or number | co-residents of one apartment see that apartment's demands, by design |
+| T11 | **Committee abuse** | committee users are ordinary users with a building scope; what they see beyond that is a setting the management turns off in one press; they never see another building; reveals, exports and sends are logged with the actor; the log cannot be edited | a committee member who may see phone numbers (owner decision, default on) can copy them |
+| T12 | **Insider at the management company** | masked numbers with logged "show"; file exports logged; the activity log is append-only and mirrored to the installation audit log; step-up confirmation is available for the sensitive actions when the administrator switched it on | a manager is trusted with the list they maintain |
+| T13 | **Flooding**: burning the WhatsApp budget or the site by pairing requests | rate limits per client network, per number, per building link and for the whole installation, all before any database read; pairing codes have their own small allowance on the number; a code that cannot leave in two minutes is dropped; the listener's connection and in-flight budgets | a determined flood can delay pairing for real residents; it cannot starve tickets and notifications of the number |
+| T14 | **Locking a resident out** by failing their pairing on purpose | the 24-hour pause affects new pairings only; existing paired phones keep working; the management sees the pause on the card and can lift it | a nuisance, visible and reversible |
+| T15 | **A leaked building link** | the link grants nothing; it can be replaced at once (old value dead); it travels in the address fragment and then in a request header, never in a path or query, so it is not in a server or proxy log | the building's public name is visible to whoever has the link |
+| T16 | **A forged app package or a look-alike download page** | section 9 | a person who installs a package from another address was not protected by anything we control |
+| T17 | **Cross-site request forgery and script injection on the page** | no CORS headers; writes need a session value in a custom header that a foreign page cannot set; the browser cookie is `HttpOnly`, `Secure`, `SameSite=Strict` and limited to the gate's API path; strict content security policy without inline script; every text from a resident or a manager is rendered as text | - |
+| T18 | **Secrets or personal data in logs** | the gate writes no access log; no log line, audit row or activity row ever carries a number, a code, a link, a credential, a session or a message text; numbers appear as their last two digits at most | - |
+| T19 | **Restore of an old backup revives access** | devices, tokens, attempts and link generations are never in a backup; after a restore every phone pairs again | - |
+| T20 | **A malicious import file or photo** | the import is parsed with size, row and cell caps, treats every cell as text, and stores nothing before the preview is applied; photos pass the existing image intake (decode, re-encode, strip metadata, size cap) | - |
+
+## 5. The device credential
+
+### 5.1 Values and storage
+
+| Value | Form | Where it lives on the client | What the server stores |
+|---|---|---|---|
+| Building link | 192 bits derived from the module key, the building id and a generation number | in the link and the printed code; in the app's settings after the first opening | the SHA-256 of the current value and the generation. Deriving lets the management re-display and re-print the same link; raising the generation replaces it |
+| Attempt value | 256 random bits, returned by `pair/start` | memory of the page or app, for minutes | SHA-256 |
+| Pairing code | 6 decimal digits | the WhatsApp message | a keyed hash over the attempt id and the code, under the module key |
+| Device credential | a marked prefix plus 256 random bits; a new value at every exchange | **Android**: encrypted under a key in the phone's secure hardware, never given to the page. **Browser**: an `HttpOnly` `Secure` `SameSite=Strict` cookie limited to the gate's API path | SHA-256 of the current value and of the one before it (for the retry grace) |
+| Device key (Android) | an ES256 key generated in secure hardware, not exportable | the phone's key store | the public key |
+| Gate session | 256 random bits, 15 minutes | memory of the page | SHA-256 |
+
+The module key is a key of this module in the installation's secret store, separate from the tickets and messaging keys; every
+derivation names its purpose so that a value of one kind can never be accepted as another. Replacing the module key ends every link,
+attempt and pairing.
+
+### 5.2 Tables (migration 0251)
+
+* `tenant_building_links` - building id, generation, hash of the current value, created by, created at, replaced at.
+* `tenant_pair_attempts` - id, hash of the attempt value, building id, the keyed phone hash, `card_found` (0 for a decoy), the code's
+  keyed hash, wrong tries, state (`open` / `used` / `dead` / `expired` / `undelivered`), the client kind in words, times. No number.
+* `tenant_devices` - id, the keyed phone hash it was paired for, kind (`android` / `browser`), a label in words ("Android · Chrome";
+  anything unknown is "other"), the public key if any, state (`active` / `pending_approval` / `revoked` / `signed_out` / `expired`),
+  why it ended, paired at, last seen at (rounded to the hour), app version.
+* `tenant_device_tokens` - device id, hash of the current credential, hash of the previous one, rotated at, the grace deadline.
+* `tenant_gate_requests` - the idempotency rows of gate writes (scope: device id; only successful answers are replayed).
+
+A device is bound to a **phone number's keyed hash**, and its cards are resolved at every session exchange: the live cards that hold
+that number. So a card that was removed, or whose number was changed, drops out by itself; a number with cards in two apartments or two
+buildings gets both in one app; and a device whose number no longer matches any live card is ended at its next exchange.
+
+### 5.3 Life cycle
+
+1. **Pair.** `pair/verify` with the attempt value and the right code, inside one write transaction: mark the attempt used, apply the
+   limits (5.4), create the device and its first credential, set the card's "number confirmed", write the activity and audit rows.
+   The credential is returned exactly once.
+2. **Exchange.** `POST /r/api/session` presents the credential (Android: plus a signature by the device key over a fixed label, the
+   device id, a timestamp and the credential's hash). The server checks state and signature, issues a session and a **new** credential,
+   and keeps the old one valid for a 20-second retry grace only if the new one was never used.
+3. **Reuse.** A credential that was already replaced and is past the grace: the device is ended (`reuse`), logged, and shown on the
+   card. The legitimate phone pairs again by number and code.
+4. **Revoke.** By the management on the card, by the resident from another of their devices, by sign-out, by a change of the card's
+   number, by removing the card, by the idle limit, by switching the gate or the module off, by replacing the module key. Every gate
+   request checks the device's state in the database, so access ends on the **next request**; there is no cached "still valid".
+5. **Browser pairings** additionally end after 30 idle days or 90 days in all, because a browser has no hardware-held key.
+
+### 5.4 The limits X and Y
+
+* **X - phone numbers per apartment** (default 4): enforced when a card is created, edited or imported - the server refuses the card
+  that would exceed it.
+* **Y - devices per phone number** (default 2): enforced inside the pairing transaction, counted over active devices of that number.
+  At the limit, by setting: the device that was seen longest ago is released (default), or the pairing is refused with a clear answer.
+  A clear answer is safe here: the caller has already proven the number by the code.
+
+Both are settings of the management company with a per-building override; two parallel pairings can never both pass (the count and the
+insert share one write transaction).
+
+## 6. The one-time code by WhatsApp
+
+| Property | Value |
+|---|---|
+| Entropy | 6 decimal digits, uniform, from the operating system's cryptographic source |
+| Lifetime | 5 minutes (setting, 2-10) |
+| Use | once (compare-and-set) |
+| Wrong tries | 5, then the attempt is dead; there is no pause to wait out |
+| Sending caps per number | 1 a minute, 3 an hour, 6 a day - counted over attempts, so a restart does not reset them |
+| Pause | three dead attempts in 24 hours pause new pairings for that number for 24 hours |
+| Delivery deadline | a code that did not leave within 2 minutes is cancelled (`undelivered`); it is never delivered late |
+| Channel | the use `tenants.codes` on the shared number, with its own small allowance, ahead of queued broadcasts |
+| Text | the code, its lifetime, one sentence that it is for signing in on the reader's own phone and is never to be given to anyone; **no link**, no building address, no name. Hebrew or English by the card's language |
+| What is never sent | the personal door code; a credential; a link together with a code |
+
+**Uniform answers.** `pair/start` always answers `{attempt, expires_in, resend_in}` with status 200. For a number that is on no live
+card, that reached a cap, that is paused, or whose card has no WhatsApp delivery, the server still creates an attempt - a decoy with a
+random code hash - and sends nothing. `pair/verify` treats a decoy exactly like a real attempt with a wrong code: the same answers, the
+same counting, the same end after five tries. The caps and the pause are keyed by the number's keyed hash, so they apply to unknown
+numbers in the same way and give the same answers. The request path performs the same reads and writes in both cases and never waits
+for the send.
+
+The one deliberate difference: after a **correct** code, the answer may be `pending_approval` or `device_limit`. Both are given only to
+a caller who has proven the number.
+
+Consent: a pairing code is sent at the person's own request to the number the management wrote on their card. Whether that needs a
+stored consent is a point for the legal review; the design does not depend on the answer (a setting can require the management to
+record consent on the card before the first code).
+
+## 7. Rate limits
+
+All checked before any database read, by the listener's scoped limiter; all answer the same generic "slow down" body.
+
+| Limit | Start value |
+|---|---|
+| Unknown or dead building links, per client network | 20 a minute; installation-wide 300 a minute (the listener's existing values) |
+| `pair/start`, per client network | 5 in 10 minutes, 20 a day |
+| `pair/start`, per building link | 60 an hour |
+| `pair/start`, whole installation | 300 an hour |
+| `pair/start`, per number | 1 a minute, 3 an hour, 6 a day (section 6) |
+| `pair/verify`, per client network | 10 a minute |
+| Session exchange, per device | 12 an hour |
+| Writes (inquiry, reply, "I paid", consent), per device | 20 an hour; photos 10 an hour |
+| Reads, per device | 120 a minute |
+| App package download, per client network | 6 an hour |
+| Decoy and real attempt rows kept | 24 hours; a hard cap on open rows, the oldest expired first |
+
+The client network is taken as the listener already takes it (the configured header from a trusted peer only).
+
+## 8. Separation from the operator identity
+
+| Rule | How it is held |
+|---|---|
+| No platform user is created, read or changed for a resident | the tenants package has no call into the user or identity services; a repository test fails on such an import |
+| No operator session | the gate issues only gate sessions; the operator application's authentication accepts none of the gate's values (prefix, cookie name and path differ; a test presents each gate value to operator routes and expects the normal "not signed in") |
+| Only the residents' surface | the gate's route table is closed and listed in one place; anything else on the prefix is the uniform "not found"; a test walks the operator route inventory against the gate and expects "not found" for every one |
+| No authority from the client | role, building, apartment and "committee" are read from the card on the server at each exchange; a client flag changes nothing |
+| Committee members at a computer | are ordinary users (platform or Arx-only remote users) with the delegated roles of the change request, signed in through the existing remote sign-in with its own protections. Their card and their user are **not linked automatically**: binding a role is an administrator's act |
+| The operator bundle never reaches a resident's phone | separate build output; a repository test checks that neither bundle contains the other's modules; the Android resident flavor has no operator source set |
+
+## 9. The app package: download and update chain of trust
+
+**Root of trust: the release signing certificate of the residents' app.** The key is the owner's, separate from the operator app's
+key, kept in the owner's vault with two offline copies. It is never in the repository, a build log, the add-on image or a test machine.
+The repository holds only a signing configuration that reads the key's location and passwords from the environment.
+
+| Step | Check |
+|---|---|
+| Build | a release build without the owner's key is not possible; a debug-signed package is refused by the download offer |
+| Publish to a site | the package ships in the add-on's downloads folder with a sidecar (version code and name, application id, SHA-256, size). The server validates the sidecar on every read, computes the hash and size itself, and offers the file only when the application id is the residents' one |
+| First download | from the site's own address over an encrypted connection, linked only from the download page. The page shows the version and the SHA-256, and states honestly why the phone warns about installing from outside the store |
+| Install | the phone's own installer verifies the package signature |
+| Update offer | the app asks **its own origin** only; the address cannot be changed by the page |
+| Before installing an update | the app checks: size and SHA-256 match the offer; the application id is its own; the version code is **higher** (no downgrade); the package is signed by the **same certificate** as the running app. Then the phone's installer enforces the same-signer rule again |
+| Building link hand-off | the link reaches the app from the download page or by a scan; the app accepts only a well-formed link for an https origin and shows the building's public name before the person types a number |
+
+A site that was taken over could offer a package, but not one that passes the same-certificate check; it could only withhold updates.
+A look-alike page on another address can offer a different app; residents are told that the link always arrives from the building's
+own WhatsApp number, and the management can replace a link.
+
+The rule of the phone platform for apps installed outside its store (developer verification) is an open check in the change request;
+if it applies, the owner registers the application id and the certificate.
+
+## 10. Audit and activity rows
+
+Written to the module's activity log; the rows marked **A** also go to the installation's audit log. Details are content-free: ids,
+closed vocabularies, counts - never a number, code, link, credential, session, message text or network address.
+
+| Event | Row | A |
+|---|---|---|
+| Pairing asked (known number only), code left / not left | `pair.started` with the outcome | |
+| Wrong code; attempt dead; number paused | `pair.failed` with the reason | A (dead and paused) |
+| Pairing completed; pending approval; approved; refused | `pair.completed` ... | A |
+| Device released by the limit; ended by reuse; idle; number changed; card removed | `device.revoked` with the reason | A |
+| Device ended by the management or by the resident; sign-out | `device.revoked` / `device.signed_out` with the actor | A |
+| Building link replaced | `link.replaced` | A |
+| Gate or module switched on or off; a gate setting changed | settings audit "from -> to" | A |
+| Phone number shown; hidden value shown; file or log exported | `reveal.*`, `file.exported` | A |
+| Consent given or withdrawn, and through which way | `consent.changed` | |
+| Privacy request asked, made ready, declined, withdrawn (number changed, card purged), copy handed over, erased | `privacy.*` | A |
+| A copy handed over with the full number in it | `reveal.phone` (beside `privacy.export`) | A |
+| A restore: phones ended, residents erased or purged again | audit `tenants.restore.after` with the counts | A |
+| Rate limit closed a network or the surface | one row per window and kind | A |
+
+Decoy attempts (unknown numbers) write no activity row - there is no card to write about - and are counted only in the rate-limit row.
+
+## 11. Retention, export and erasure
+
+* Pairing attempts: 24 hours. Ended devices: the row is kept 30 days for the card's history, then deleted; its activity rows follow
+  the activity retention.
+* A person's request for **a copy** (from the app or through the management): built from an allow-list of columns per table - their
+  cards, their messages and read marks, their inquiries with photos, their apartment's payment rows **from their move-in month**
+  (the payments tab's own rule; a card without "lives from" starts at the month it was created) without the treasurer's means,
+  reference or decision, their own payment reports, their devices in words, their consent history, and the activity rows where they
+  are the subject (without the acting user's name). Never another person's data, never a hash, key or credential.
+* **Who carries a request out (review 16.12, P1).** A request the resident made in the app needs one manager (`tenants.manage` on
+  the card's building **now** - a card that moved goes with its request). A request the management **recorded** (at the office, by
+  phone) is carried out - a copy made ready, an erasure done - by **another** manager than the one who recorded it: no single person
+  produces a copy of a resident's data, or erases a resident, without the resident. Chosen over a separate "approve" permission because
+  the built-in management role holds every permission of the module, so a permission would be held by the same people and separate
+  nobody; there is no four-eyes mechanism elsewhere to reuse. The waiting row and the refusal say who can do it ("another manager or
+  the system administrator"). An installation with one manager: the resident asks in the app, or a
+  second user (the system administrator) carries it out. There is no "erase now" route.
+* **The management's hand-over** of a ready copy needs `tenants.file.export`, the step-up hook, and carries a part only when the
+  caller may see it on the card's building: the full number (`tenants.phones`, or the committee rule), the inquiries to the
+  management (`tenants.inbox`) and to the committee (`tenants.inbox.committee`), the payments (`tenants.payments.view` / the
+  committee rule), the messages with their read marks (`tenants.receipts`). A part left out is named in the file (`omitted`) and in
+  the export's log row; a full number in the file also writes a `reveal.phone` row. Only inside the request's window, never for a
+  purged card. The app reads its ready copy at most 5 times an hour.
+* **Requests close with the card**: a new number on the card (it may now be the next tenant) withdraws its open and ready requests;
+  the purge withdraws them too.
+* **Erasure**: the card is removed and purged ahead of the period; the tombstone keeps old rows readable as "former resident"; rows
+  that must stay for the building's records stay without the person's details (the list below). The card's activity rows keep **what**
+  changed but never a value: a rename writes "the name changed", and the purge rewrites the card's older rows that still hold a value
+  (a name of an earlier version, the number's last two digits, a date) to "changed" inside the log's one delete window - the row's id,
+  time and action stay. The installation audit log is never edited. An erased card is never used again (it cannot be edited, moved
+  or given a number); the next tenant gets a new card.
+* **What stays after an erasure** (the screens' "what stays" texts say the same): the tombstone (card id, apartment, created and
+  removed dates); the apartment's payment rows, with the treasurer's own short note; a service ticket opened from an inquiry (its title
+  and description were written by staff and may quote the person); the activity rows without values; photos uploaded but never
+  attached to an inquiry, until the inquiries janitor removes them; the shared send ledger's keyed hash of the number (its own
+  retention) and the tickets module's inbound store when it took the same WhatsApp event (the opt-out word and its sender, 30 days);
+  a photo file removed before a later file of the same erasure failed (the transaction rolls back, the file does not - the retry
+  tolerates it); every archive made before the erasure, until it is rotated.
+* **Retention pass**: hourly, one transaction, each step and each card in a savepoint of its own (one failure is counted and logged
+  without a value; the rest runs). A card whose "lives until" passed is removed; every removed card is purged
+  `retention.former_resident_days` after its removal (so a mistyped date leaves the same grace as a removal by hand). A card of a
+  deleted apartment, floor, building or site counts as removed at that deletion. A period is never shorter than the system
+  administrator's floor, also when a broken stored set reads as the defaults.
+* Backups: section 5.9 of the change request; pairings are never in an archive. A restore ends every phone pairing and **erases again**
+  whoever the log (merged, never replaced) says was erased or purged after the archive was made; the restore's answer (`tenants`) and
+  one audit row carry the counts (phones ended, erased, purged, failed). A card whose re-erasure failed is not left behind: every
+  hourly retention pass runs the same reconciliation - a card the log says was erased or purged that still holds data is erased again
+  (`erased_again`, `purged_again`; a failure counted in `failed`) - so it is tried again by itself.
+
+## 12. Notes for phase 1B (doors)
+
+Door data raises the stakes of T4 and T5: a paired phone will show a door code. Phase 1B must decide, in its own review: whether the
+door card needs a hardware-keyed device (Android app) and is absent in a plain browser; whether showing the code needs the phone's
+lock; whether a **new** pairing must wait a period or an approval before door data appears; and that the code is fetched one at a
+time with a log row and never travels with the file.
+
+## 13. How each threat maps to a test
+
+Planned tests; none exists yet. Names are the functions of `tests/test_tenants_gate_attacks_2690.py` unless another file is given.
+
+| Threat | Test |
+|---|---|
+| T1 | `test_start_same_answer_known_and_unknown` (bytes, status, headers); `test_start_same_database_work` (statement count for both paths); `test_start_never_waits_for_send`; `test_verify_decoy_behaves_as_wrong_code`; `test_no_route_lists_cards`; `test_first_screen_shows_only_public_names` |
+| T2 | `test_code_five_wrong_ends_attempt`; `test_parallel_guesses_get_no_extra_try`; `test_code_single_use`; `test_code_expires`; `test_send_caps_per_number_survive_restart`; `test_three_dead_attempts_pause_number`; `test_compare_is_constant_time_call` |
+| T3 | `test_code_without_attempt_value_refused`; `test_code_of_one_attempt_refused_on_another` |
+| T4 | `test_new_pairing_visible_to_other_devices_and_card`; `test_approval_mode_holds_new_device`; `test_code_text_has_no_link` |
+| T5 | `test_number_change_ends_pairings`; `test_card_removed_ends_pairings`; `test_no_live_card_ends_device_at_exchange`; `test_idle_device_expires` |
+| T6 | `test_management_revoke_ends_next_request`; `test_resident_ends_own_other_device`; `test_resident_cannot_end_foreign_device` |
+| T7 | `test_credential_rotates_each_exchange`; `test_old_credential_reuse_ends_device`; `test_retry_grace_only_for_unused_child`; `test_android_exchange_needs_valid_signature`; Android JVM test of the credential store |
+| T8 | `test_write_replayed_once`; `test_stale_signed_exchange_refused`; `test_session_expires` |
+| T9 | `test_gate_values_rejected_by_operator_routes`; `test_operator_inventory_not_found_on_gate`; `test_gate_modules_import_allow_list`; the bundle-separation repository test; Android JVM test of the single-origin rule |
+| T10 | `test_foreign_ids_not_found_everywhere` (messages, inquiries, charges, devices); `test_payment_row_hides_reporter`; `test_me_returns_only_own_cards` |
+| T11 | `tests/test_tenants_core_2690.py::test_committee_visibility_matrix`; `::test_building_scope_never_crosses` |
+| T12 | `tests/test_tenants_core_2690.py::test_reveal_logs_before_answer`; `::test_activity_cannot_be_updated`; `tests/test_tenants_file_2690.py::test_export_logged` |
+| T13 | `test_rate_gate_before_database`; `test_start_caps_network_link_installation`; `tests/test_tenants_wa_2690.py::test_codes_cannot_starve_other_uses`; `::test_undelivered_code_cancelled` |
+| T14 | `test_pause_keeps_existing_devices`; `test_management_lifts_pause` |
+| T15 | `test_link_replaced_dead_at_once`; `test_link_never_in_path_or_query`; `test_unknown_link_uniform_not_found` |
+| T16 | `tests/test_tenants_link_2690.py::test_offer_refuses_wrong_id_or_debug_package`; `::test_sidecar_validated_each_read`; Android JVM tests: hash mismatch, lower version, other signer, other origin |
+| T17 | `test_no_cors_headers`; `test_write_needs_session_header`; `test_cookie_attributes_and_path`; the page's content-security-policy test |
+| T18 | `test_no_secret_in_logs_audit_activity` (a run of the whole pairing flow, then a search of every log sink and table for the number, code, link and credential) |
+| T19 | `tests/test_tenants_privacy_2690.py::test_backup_never_carries_pairings` |
+| T20 | `tests/test_tenants_import_2690.py::test_caps_and_text_cells`; `tests/test_tenants_inquiries_2690.py::test_photo_through_intake` |
+
+The review of the built gate also runs the listener's existing checklist (isolation, request hardening, headers, limits) against the
+new route family, and records what was **not** run.
+
+## 14. Residual risks, stated plainly
+
+1. A code sent by message can be talked out of a person (T4). The design keeps this visible and reversible; it does not prevent it.
+2. A recycled number pairs as the previous resident until the card is corrected (T5).
+3. The shared WhatsApp number is a single point: if it is restricted, pairing stops for new phones (paired phones keep working).
+4. A browser pairing is weaker than an app pairing (no hardware key); it is shorter-lived and, from phase 1B, should not show door data.
+5. The gate shares a listener with the public ticket pages; a flaw in the shared edge affects both.
+6. Committee members may see residents' phone numbers by default (owner decision); the setting turns it off.
+7. **A number is one identity.** The gate's session is the number: a number on several cards (a parent's number on a child's card)
+   reaches every one of them - their copy, an erasure request for each, and the `devices` section lists every phone of the number.
+   Consistent with the pairing model; the management decides which number a card holds.
+8. **A card given to the next tenant by editing it** (name and number instead of remove + add) hands the card's history to the new
+   number in the app (its inquiries, deliveries). The new number withdraws the card's open and ready privacy requests, ends the old
+   number's phones and clears consent; the history itself stays with the card. Recommended follow-up (row CORE): the card editor warns
+   when name and number change together on a card with history ("remove this resident and add a new one").
+9. **A restore outside the product** (an add-on snapshot, a copy of the database file, the local safety copy) brings pairings and
+   erased residents back and never reaches the product's restore code; only the product's own restore ends the phones and erases
+   again. Archives made before an erasure keep the person until they are rotated. **The product's own restore erases again only whom
+   the log still names** - there is no separate list of erased people:
+   * an archive **older than the activity log's period** (`retention.activity_months`, 24 months by default, 6 at the floor): the
+     erasure's log row has expired, so an erased resident comes back in full (a purged former resident is caught by the next pass
+     anyway, its removal date being old; an erased **live** resident is not);
+   * a restore on a **new installation** (an empty log): everybody the archive holds comes back.
+   **What the management does then:** right after such a restore, go over the erasures carried out since the archive's date - its own
+   record of the residents' requests and, on the same installation while still kept, the installation audit log's
+   `tenants.privacy.erase` rows (the card id) - and record an erasure request for each returned resident; another manager (or the
+   system administrator) carries it out. To avoid the case: keep project archives no longer than the activity log's period.
+   Also by design: a resident removed **after** the archive and purged since is purged at once by the restore, without the grace
+   period (the log wins; a restore cannot bring a purged person back).
+10. **An opt-out word that matches no card** (WhatsApp delivers the sender as a non-phone id) or meets a full queue (a flood) changes
+    nothing; it is counted (`unchanged`, `dropped`) in the management's retention view, never logged with the number. A job that
+    fails is tried again three times (30 s, 2 min, 10 min) before it is counted as `failed`.

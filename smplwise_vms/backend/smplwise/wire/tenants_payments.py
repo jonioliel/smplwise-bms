@@ -1,0 +1,151 @@
+"""Response models of routers/tenants_payments.py (TENANTS-PAY-2690; design docs/changes/CR-TENANTS-2690.md sections 5.5, 8.1, 12, 13
+"Payments"). Money is an integer of minor units (`amount_minor`, `expected_minor`, `collected_minor`); there is no card, bank or
+standing-order field in any answer. `reporters` (who reported a row) is served to a holder of `tenants.payments.manage` only and never
+to the residents' gate."""
+from __future__ import annotations
+
+from typing import Literal
+
+from . import ExactModel
+
+# routes without a JSON body
+NO_JSON: frozenset[str] = frozenset({"GET /tenants/charges/{charge_id}/export"})
+# JSON routes without a model yet (counted by scripts/wire_ratchet.py)
+UNMODELLED: frozenset[str] = frozenset()
+
+ShownState = Literal["unpaid", "late", "reported", "paid", "exempt"]
+Means = Literal["cash", "cheque", "transfer", "app", "other"]
+
+
+class TenantChargeAudience(ExactModel):
+    """The audience rule as given: exactly these `units`, else these `floors` (all when absent) x these unit `kinds` (apartments, shops
+    and offices when absent)."""
+    floors: list[str] = []
+    units: list[str] = []
+    kinds: list[str] = []
+
+
+class TenantChargeCounts(ExactModel):
+    """The rows of one period by state, their total, the money expected (every row but the exempt ones) and the money marked paid."""
+    unpaid: int
+    late: int
+    reported: int
+    paid: int
+    exempt: int
+    total: int
+    expected_minor: int
+    collected_minor: int
+
+
+class TenantCharge(ExactModel):
+    """A demand of one building; `period` / `counts` are its newest period's."""
+    id: str
+    building_id: str
+    building_name: str
+    title: str
+    amount_minor: int
+    currency: Literal["ILS", "USD", "EUR"]
+    due_date: str
+    recurrence: Literal["once", "monthly"]
+    audience: TenantChargeAudience
+    payee: str
+    pay_link: str
+    state: Literal["open", "closed"]
+    created_at: str
+    closed_at: str | None
+    revision: int
+    period: str
+    counts: TenantChargeCounts
+
+
+class TenantChargeBuilding(ExactModel):
+    """A building whose payments this caller sees (its tab on), and whether he may open demands and mark rows there."""
+    id: str
+    name: str
+    site_name: str
+    can_manage: bool
+
+
+class TenantChargeList(ExactModel):
+    """GET /tenants/charges: the buildings and one page of their demands (`state` open by default)."""
+    buildings: list[TenantChargeBuilding]
+    total: int
+    offset: int
+    limit: int
+    charges: list[TenantCharge]
+
+
+class TenantChargeReporter(ExactModel):
+    """A card that pressed "I paid" for the row (management only; a purged card has an empty name). `note`: the resident's short text
+    of "I paid" ('' = none; TENANTS-ANSWERS-B-2690 Q14) - the treasurer and the management only, never another resident."""
+    card_id: str
+    name: str
+    at: str
+    note: str = ""
+
+
+class TenantChargeUnit(ExactModel):
+    """One unit's row of one period: the state as shown (`late` = unpaid after the due date), the treasurer's means and reference, when
+    the last report and the last decision were made."""
+    id: str
+    unit_id: str
+    unit_label: str
+    unit_kind: str
+    floor_id: str
+    floor_name: str
+    period: str
+    due_date: str
+    state: ShownState
+    paid_via: Literal["approval", "report"] | None
+    means: Means | None
+    reference: str
+    reported_at: str | None
+    decided_at: str | None
+    revision: int
+    reporters: list[TenantChargeReporter] = []
+
+
+class TenantChargeCell(ExactModel):
+    """One unit on the building picture: its row's state, `none` when the unit is not in the demand's audience."""
+    id: str
+    label: str
+    kind: str
+    row_id: str | None
+    state: Literal["unpaid", "late", "reported", "paid", "exempt", "none"]
+
+
+class TenantChargeFloor(ExactModel):
+    id: str
+    name: str
+    level: int
+    units: list[TenantChargeCell]
+
+
+class TenantChargeDetail(ExactModel):
+    """GET /tenants/charges/{id}: the demand, its periods (newest first), the chosen period's rows in the screen's order, the building
+    picture of that period, its counts, the paid-mark setting and what this caller may do."""
+    charge: TenantCharge
+    periods: list[str]
+    period: str
+    rows: list[TenantChargeUnit]
+    floors: list[TenantChargeFloor]
+    counts: TenantChargeCounts
+    mode: Literal["report_then_approve", "treasurer_only", "report_enough"]
+    can_manage: bool
+    can_delete: bool  # no row paid, exempted or reported yet, and this caller manages the building's payments
+
+
+class TenantChargeDeleted(ExactModel):
+    """DELETE /tenants/charges/{id}: the demand and its rows are gone."""
+    ok: bool
+    id: str
+
+
+class TenantChargeAnswer(ExactModel):
+    """A demand after a write (create, close)."""
+    charge: TenantCharge
+
+
+class TenantChargeUnitAnswer(ExactModel):
+    """A row after the treasurer's mark."""
+    row: TenantChargeUnit

@@ -162,6 +162,8 @@ FAMILIES.update(FAMILIES_D)
 # holding the tuple of models, in their order). The error envelope is built as a dict by the handlers; its models exist for these types.
 NON_ROUTE: dict[str, tuple[str, str]] = {
     "wire-errors.ts": ("smplwise.wire.errors", "MODELS"),
+    # TENANTS-GATE-2690: the residents' gate answers (its own inner app, no operator router) - the residents' page and app read them
+    "wire-tenants-resident.ts": ("smplwise.wire.tenants_resident", "MODELS"),
 }
 # RESPONSE-MODELS-E-2480: every other router module, one generated file each (tests/test_wire_routers_e_2480.py checks the block; the
 # ratchet scripts/wire_ratchet.py counts what is still unmodelled across the whole application). Kept as its own block like FAMILIES_D.
@@ -189,6 +191,16 @@ FAMILIES_E: dict[str, tuple[str, tuple[str, ...]]] = {
     "Settings": ("wire-settings.ts", ("settings",)),
     "ShiftHandover": ("wire-shift-handover.ts", ("shift_handover",)),  # SHIFT-HANDOVER-2640: write, acknowledge, history, settings
     "ShiftSummary": ("wire-shift-summary.ts", ("shift_summary",)),  # SHIFT-HANDOVER-2640: the CR-SHIFT114 summary, now read by a screen
+    "Tenants": ("wire-tenants.ts", ("tenants",)),  # TENANTS-CORE-2690: Tenant Relations - settings, summary, building picture, resident cards
+    "TenantsStructure": ("wire-tenants-structure.ts", ("tenants_structure",)),  # TENANTS-STRUCT-2690: the structure editor and the file import
+    "TenantsResidents": ("wire-tenants-residents.ts", ("tenants_residents",)),  # TENANTS-RESIDENTS-2690: the residents screen's reads
+    "TenantsGate": ("wire-tenants-gate.ts", ("tenants_devices",)),  # TENANTS-GATE-2690: residents' paired phones, pairing state, residents' link
+    "TenantsMessages": ("wire-tenants-messages.ts", ("tenants_messages",)),  # TENANTS-MSG-2690: messages to residents
+    "TenantsLink": ("wire-tenants-link.ts", ("tenants_link",)),  # TENANTS-LINK-2690: the app link, the release offer, sending the link
+    "TenantsInquiries": ("wire-tenants-inquiries.ts", ("tenants_inquiries",)),  # TENANTS-INBOX-2690: residents' inquiries, conversation, canned replies
+    "TenantsPayments": ("wire-tenants-payments.ts", ("tenants_payments",)),  # TENANTS-PAY-2690: payment demands, unit rows, the building picture
+    "TenantsFile": ("wire-tenants-file.ts", ("tenants_file",)),  # TENANTS-FILE-2690: the resident file and the apartment file
+    "TenantsPrivacy": ("wire-tenants-privacy.ts", ("tenants_privacy",)),  # TENANTS-PRIVACY-2690: privacy requests, erasure, the retention view
     "VideoServices": ("wire-video-services.ts", ("video_services",)),  # RELEASE-2590-ALL: the WEBRTC-REACH-2590 route
     "WiskeyInstallerClock": ("wire-wiskey-installer-clock.ts", ("wiskey_installer_clock",)),
     "WiskeyInstallerLifecycle": ("wire-wiskey-installer-lifecycle.ts", ("wiskey_installer_lifecycle",)),

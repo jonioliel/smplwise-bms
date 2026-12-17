@@ -1,0 +1,287 @@
+import { LitElement, html, css, nothing, type PropertyValues } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import '../components/sw-icon';
+import '../components/sw-pager';
+import './tenants-invite'; // TENANTS-LINK-2690: the card's "send the link" key
+import { confirmDialog } from '../components/confirm-dialog';
+import { describeError } from '../api/client';
+import { can } from '../api/session';
+import { LongListsController, perPageFor } from '../api/long-lists';
+import type { TenantCardDetail } from '../api/generated/wire-tenants';
+import { deviceSource, makeJoinCode, revealPhone } from './residents-api';
+import { appState, COMMITTEE_ROLES, dayText, instantDay, isoToday, liveDevices, pageCountOf, phoneCell, REVEAL_MS, statusOf, type TenantDevice } from './residents-logic';
+import { CONSENT_TEXT, CONSENT_VIA_TEXT, ROLE_TEXT, STATUS_TEXT } from './residents-words';
+import { residentsCss } from './residents-styles';
+import { tr } from '../i18n/msg/tenants-residents';
+
+const DEVICES_PER_PAGE = 2;
+
+/**
+ * TENANTS-RESIDENTS-2690 `<tenants-resident-card>`: one resident CARD (a resident is a card of the list, never a user of the system).
+ * Name, role and status; the number masked to its last two digits with "show" (the core's POST .../phone/reveal writes its activity and
+ * audit rows before the number leaves; the number goes back behind the dots after 20 seconds, a new "show" is a new log row); the
+ * WhatsApp consent and where it came from; the dates; the residents' app: the link never sent / sent, or the PAIRED PHONES with their
+ * version and last use, each with "end pairing". The paired phones come from the gate row (TENANTS-GATE-2690) through the device source
+ * of residents-api.ts and are asked for only when the card counts one (`app.devices`), so the panel is whole before the gate merges.
+ * A committee holder sees what the settings allow: no number at all when "committee sees numbers" is off, and no editing.
+ * A manager's keys (edit / move / remove) sit in the card's title row as named icon keys (the card keeps its rows for the data).
+ * Events (bubbling, composed): `card-edit`, `card-move`, `card-remove` (the screen opens its dialog), `card-changed` (a pairing ended).
+ */
+@customElement('tenants-resident-card')
+export class TenantsResidentCard extends LitElement {
+  @property({ attribute: false }) card: TenantCardDetail | null = null;
+  @property({ type: Boolean }) seesPhones = false;
+  @property({ type: Boolean }) canManage = false;
+  /** TENANTS-FILE-2690: the address of this resident's file (empty: no file key - the caller may not open one, or the card is in the file). */
+  @property() fileHref = '';
+  @state() private shown = '';
+  @state() private revealError = '';
+  @state() private revealing = false;
+  @state() private devices: TenantDevice[] | null = null;
+  @state() private devicesError = '';
+  @state() private devPage = 1;
+  @state() private busyDevice = '';
+  /** TENANTS-ANSWERS-A-2690 Q58: the join code just made - in memory only, shown once, gone with the card or after its minutes */
+  @state() private joinCode: { card: string; code: string; minutes: number } | null = null;
+  @state() private joinError = '';
+  @state() private joinBusy = false;
+  private joinTimer = 0;
+  private lists = new LongListsController(this, () => (this.devPage = 1));
+  private hideTimer = 0;
+  private loadedFor = '';
+
+  static styles = [residentsCss, css`
+    :host { display: flex; padding: 0; gap: 0; block-size: auto; flex: 1; min-block-size: 0; overflow: hidden; }
+    .rcard { display: flex; flex-direction: column; gap: var(--sw-s-1); padding: var(--sw-s-3) var(--sw-s-3h); border-radius: var(--sw-r-md); background: var(--sw-surface-2); min-inline-size: 0; flex: 1; min-block-size: 0; overflow: hidden; }
+    h3 { margin: 0 0 var(--sw-s-1); display: flex; align-items: center; gap: var(--sw-s-1h); font-size: var(--sw-fs-lg); color: var(--sw-heading); min-inline-size: 0; flex: none; }
+    h3 .nm { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .kv { display: grid; grid-template-columns: calc(var(--sw-s-10) * 2) minmax(0, 1fr) auto; align-items: center; gap: var(--sw-s-2); min-block-size: var(--sw-ctl-h-lg); font-size: var(--sw-fs-sm); border-block-start: thin solid color-mix(in srgb, var(--sw-border) 60%, transparent); flex: none; }
+    .kv .k { color: var(--sw-text-2); line-height: 1.2; }
+    .kv .v { min-inline-size: 0; color: var(--sw-heading); font-weight: var(--sw-fw-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .kv .v.muted { font-weight: var(--sw-fw-regular); color: var(--sw-text-2); }
+    .kv .v.ph { font-variant-numeric: tabular-nums; unicode-bidi: isolate; direction: ltr; text-align: end; justify-self: start; letter-spacing: 0.04em; }
+    .kv .v.note { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-weight: var(--sw-fw-regular); }
+    .devs { display: flex; flex-direction: column; min-block-size: 0; flex: 0 1 auto; }
+    .dev { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: var(--sw-s-2); padding-block: var(--sw-s-1); border-block-start: thin solid color-mix(in srgb, var(--sw-border) 60%, transparent); }
+    .dev sw-icon { color: var(--sw-text-2); }
+    .dev b { display: block; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--sw-fs-sm); color: var(--sw-heading); unicode-bidi: plaintext; }
+    .dev small { display: block; color: var(--sw-text-2); font-size: var(--sw-fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .acts { display: inline-flex; gap: var(--sw-s-1); flex: none; margin-inline-start: var(--sw-s-1); }
+    .pill.icon { padding: 0; inline-size: var(--sw-ctl-h-md); justify-content: center; }
+    .err { color: var(--sw-danger-text); font-size: var(--sw-fs-sm); }
+    .dpager { display: flex; justify-content: flex-end; flex: none; }
+  `];
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    window.clearTimeout(this.hideTimer);
+    window.clearTimeout(this.joinTimer);
+    this.joinCode = null;
+  }
+
+  /** TENANTS-ANSWERS-A-2690 (owner Q58): the system administrator's one-time join code for a number that refused WhatsApp. */
+  private async makeJoin(c: TenantCardDetail) {
+    const ok = await confirmDialog({
+      heading: tr('קוד חיבור ידני'),
+      body: tr('המספר הזה סירב לקבל וואטסאפ, ולכן קוד החיבור לא נשלח אליו. אפשר ליצור קוד חד־פעמי ולמסור אותו לדייר באופן אישי. הקוד יוצג פעם אחת בלבד ויירשם ביומן. הסירוב לוואטסאפ נשאר בתוקף.'),
+      confirmLabel: tr('יצירת קוד'),
+    });
+    if (!ok) return;
+    this.joinBusy = true;
+    this.joinError = '';
+    try {
+      const r = await makeJoinCode(c.id);
+      if (this.card?.id !== c.id) return;
+      this.joinCode = { card: c.id, code: r.code, minutes: r.minutes };
+      window.clearTimeout(this.joinTimer);
+      this.joinTimer = window.setTimeout(() => (this.joinCode = null), r.minutes * 60_000);
+    } catch (e) {
+      this.joinError = describeError(e);
+    } finally {
+      this.joinBusy = false;
+    }
+  }
+
+  private joinRow(c: TenantCardDetail) {
+    if (c.wa_consent !== 'no' || !c.phone_masked || !can('system.configure')) return nothing;
+    const made = this.joinCode?.card === c.id ? this.joinCode : null;
+    const value = made
+      ? html`<span class="v ph" data-join-code>${made.code}</span>`
+      : html`<span class="v muted">${tr('לדייר שסירב לוואטסאפ')}</span>`;
+    const action = made
+      ? html`<span class="muted" data-join-valid>${tr('בתוקף {n} דקות', { n: made.minutes })}</span>`
+      : html`<button type="button" class="pill mini" data-join-make ?disabled=${this.joinBusy} @click=${() => void this.makeJoin(c)}><sw-icon name="lock" size="14"></sw-icon>${tr('יצירה')}</button>`;
+    return html`<div class="kv" data-join-row><span class="k">${tr('קוד חיבור ידני')}</span>${value}${action}</div>
+      ${this.joinError ? html`<div class="err" role="alert">${this.joinError}</div>` : nothing}`;
+  }
+
+  protected willUpdate(changed: PropertyValues<this>): void {
+    if (changed.has('card')) {
+      const key = this.card ? `${this.card.id}:${this.card.revision}:${this.card.app.devices}` : '';
+      const prev = changed.get('card') as TenantCardDetail | null | undefined;
+      if (!prev || !this.card || prev.id !== this.card.id) {
+        this.shown = '';
+        this.revealError = '';
+        this.devPage = 1;
+        window.clearTimeout(this.hideTimer);
+      }
+      if (key !== this.loadedFor) {
+        this.loadedFor = key;
+        void this.loadDevices();
+      }
+    }
+  }
+
+  private fire(name: string) {
+    this.dispatchEvent(new CustomEvent(name, { detail: { card: this.card }, bubbles: true, composed: true }));
+  }
+
+  /** The paired phones - only when the card counts one (before the gate row merges the count is always 0: nothing is asked). */
+  private async loadDevices() {
+    const c = this.card;
+    this.devicesError = '';
+    if (!c || c.app.devices <= 0) {
+      this.devices = null;
+      return;
+    }
+    try {
+      const list = await deviceSource().list(c.id);
+      if (this.card?.id === c.id) this.devices = liveDevices(list);
+    } catch (e) {
+      if (this.card?.id === c.id) {
+        this.devices = [];
+        this.devicesError = describeError(e);
+      }
+    }
+  }
+
+  private async reveal() {
+    const c = this.card;
+    if (!c || this.revealing) return;
+    this.revealing = true;
+    this.revealError = '';
+    try {
+      const r = await revealPhone(c.id);
+      if (this.card?.id !== c.id) return;
+      this.shown = r.display;
+      window.clearTimeout(this.hideTimer);
+      this.hideTimer = window.setTimeout(() => (this.shown = ''), REVEAL_MS);
+    } catch (e) {
+      this.revealError = describeError(e);
+    } finally {
+      this.revealing = false;
+    }
+  }
+
+  private async revoke(d: TenantDevice) {
+    const ok = await confirmDialog({
+      heading: tr('ניתוק טלפון מצומד'),
+      body: tr('הטלפון "{label}" יפסיק לקבל את עדכוני הבניין מהבקשה הבאה שלו. כדי לחזור, הדייר יתחבר שוב עם מספר הטלפון וקוד חד־פעמי.', { label: d.label }),
+      confirmLabel: tr('ניתוק'),
+      danger: true,
+    });
+    if (!ok) return;
+    this.busyDevice = d.id;
+    this.devicesError = '';
+    try {
+      await deviceSource().revoke(d.id);
+      this.devices = (this.devices ?? []).filter((x) => x.id !== d.id);
+      this.fire('card-changed');
+    } catch (e) {
+      this.devicesError = describeError(e);
+    } finally {
+      this.busyDevice = '';
+    }
+  }
+
+  private phoneRow(c: TenantCardDetail) {
+    const shown = this.shown || c.phone_shown || '';
+    const cell = phoneCell(c, this.seesPhones);
+    let value;
+    let action: unknown = nothing;
+    if (shown) {
+      value = html`<span class="v ph" data-phone-shown>${shown}</span>`;
+      action = this.shown ? html`<span class="tag" data-reveal-logged>${tr('החשיפה נרשמה ביומן')}</span>` : html`<span class="tag">${tr('מוצג לפי ההגדרות')}</span>`;
+    } else if (cell.kind === 'masked') {
+      value = html`<span class="v ph" data-phone-masked>${cell.text}</span>`;
+      action = html`<button type="button" class="pill mini" data-reveal ?disabled=${this.revealing} @click=${() => this.reveal()}><sw-icon name="eye" size="14"></sw-icon>${tr('הצגה')}</button>`;
+    } else if (cell.kind === 'hidden') {
+      value = html`<span class="v muted" data-phone-hidden>${tr('מוסתר לפי הגדרות הוועד')}</span>`;
+    } else {
+      value = html`<span class="v muted" data-phone-none>${tr('אין מספר')}</span>`;
+    }
+    return html`<div class="kv"><span class="k">${tr('נייד')}</span>${value}${action}</div>
+      ${this.revealError ? html`<div class="err" role="alert">${this.revealError}</div>` : nothing}`;
+  }
+
+  private appRows(c: TenantCardDetail) {
+    const st = appState(c.app);
+    if (st.kind !== 'paired') {
+      const text = st.kind === 'link_sent'
+        ? tr('קישור נשלח {date} · אין טלפון מצומד', { date: instantDay(st.at) || '—' })
+        : tr('הקישור לאפליקציה עוד לא נשלח');
+      return html`<div class="kv" data-app-state=${st.kind}><span class="k">${tr('אפליקציה')}</span><span class="v muted">${text}</span>${this.canManage ? html`<tenants-invite-card .card=${c}></tenants-invite-card>` : html`<span></span>`}</div>`;
+    }
+    const all = this.devices;
+    const per = perPageFor(this.lists.paged, DEVICES_PER_PAGE, all?.length ?? 0);
+    const pages = pageCountOf(all?.length ?? 0, per);
+    const page = Math.min(this.devPage, pages);
+    const slice = (all ?? []).slice((page - 1) * per, page * per);
+    return html`<div class="kv" data-app-state="paired"><span class="k">${tr('אפליקציה')}</span>
+        <span class="v">${tr('{n} טלפונים מצומדים', { n: all ? all.length : st.devices })}</span><span></span></div>
+      <div class="devs scrollable" data-devices role="list" aria-label=${tr('טלפונים מצומדים')}>
+        ${all === null ? html`<div class="dev"><span></span><small>${tr('טוען…')}</small><span></span></div>` : nothing}
+        ${all && !all.length && !this.devicesError ? html`<div class="dev"><span></span><small>${tr('אין טלפון מצומד פעיל.')}</small><span></span></div>` : nothing}
+        ${slice.map((d) => html`<div class="dev" role="listitem" data-device=${d.id}>
+          <sw-icon name=${d.kind === 'browser' ? 'globe' : 'phone'} size="15"></sw-icon>
+          <span><b title=${d.label}>${d.label}</b><small>${this.deviceLine(d)}</small></span>
+          ${this.canManage
+            ? html`<button type="button" class="pill mini danger" data-revoke=${d.id} ?disabled=${this.busyDevice === d.id} @click=${() => this.revoke(d)}>${tr('ניתוק')}</button>`
+            : html`<span></span>`}
+        </div>`)}
+      </div>
+      ${pages > 1 ? html`<div class="dpager"><sw-pager .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.devPage = e.detail.page)}></sw-pager></div>` : nothing}
+      ${this.devicesError ? html`<div class="err" role="alert">${this.devicesError}</div>` : nothing}`;
+  }
+
+  private deviceLine(d: TenantDevice): string {
+    const parts: string[] = [];
+    if (d.state === 'pending_approval') parts.push(tr('ממתין לאישור ההנהלה'));
+    parts.push(d.kind === 'browser' ? tr('בדפדפן') : d.app_version ? tr('גרסה {v}', { v: d.app_version }) : tr('אפליקציה'));
+    if (d.update_available) parts.push(tr('יש עדכון'));
+    if (d.last_seen_at) parts.push(tr('פעיל {date}', { date: instantDay(d.last_seen_at) }));
+    parts.push(tr('צומד {date}', { date: instantDay(d.paired_at) }));
+    return parts.join(' · ');
+  }
+
+  render() {
+    const c = this.card;
+    if (!c) return nothing;
+    const status = statusOf(c, isoToday());
+    const dates = c.lives_from || c.lives_until;
+    return html`<div class="rcard" data-tenants-card=${c.id}>
+      <h3><span class="nm" title=${c.name}>${c.name}</span><span class="tag ${COMMITTEE_ROLES.has(c.role) ? 'warn' : ''}">${ROLE_TEXT()[c.role]}</span>
+        ${status !== 'current' ? html`<span class="tag ${status === 'former' ? 'bad' : 'acc'}" data-status=${status}>${STATUS_TEXT()[status]}</span>` : nothing}
+        ${this.fileHref ? html`<a class="pill mini icon" data-open-file href=${this.fileHref} aria-label=${tr('תיק הדייר')} title=${tr('תיק הדייר')}><sw-icon name="case" size="15"></sw-icon></a>` : nothing}
+        ${this.canManage ? html`<span class="acts">
+          <button type="button" class="pill mini icon" data-edit aria-label=${tr('עריכה')} title=${tr('עריכה')} @click=${() => this.fire('card-edit')}><sw-icon name="edit" size="15"></sw-icon></button>
+          <button type="button" class="pill mini icon" data-move aria-label=${tr('העברה')} title=${tr('העברה')} @click=${() => this.fire('card-move')}><sw-icon name="move" size="15"></sw-icon></button>
+          <button type="button" class="pill mini icon danger" data-remove aria-label=${tr('הסרה')} title=${tr('הסרה')} @click=${() => this.fire('card-remove')}><sw-icon name="trash" size="15"></sw-icon></button>
+        </span>` : nothing}</h3>
+      ${this.phoneRow(c)}
+      ${c.wa_consent ? html`<div class="kv"><span class="k">${tr('וואטסאפ')}</span>
+        <span class="v"><span class="tag ${c.wa_consent === 'yes' ? 'ok' : c.wa_consent === 'no' ? 'bad' : ''}" data-consent=${c.wa_consent}>${CONSENT_TEXT()[c.wa_consent]}</span></span>
+        <span class="muted">${c.wa_consent_via ? CONSENT_VIA_TEXT()[c.wa_consent_via] : ''}</span></div>` : nothing}
+      ${dates ? html`<div class="kv"><span class="k">${tr('מגורים')}</span><span class="v muted">${c.lives_from ? tr('מ־{d}', { d: dayText(c.lives_from) }) : ''}${c.lives_from && c.lives_until ? ' · ' : ''}${c.lives_until ? tr('עד {d}', { d: dayText(c.lives_until) }) : ''}</span><span></span></div>` : nothing}
+      ${this.joinRow(c)}
+      ${this.appRows(c)}
+      ${c.note ? html`<div class="kv"><span class="k">${tr('הערה')}</span><span class="v note" title=${c.note}>${c.note}</span><span></span></div>` : nothing}
+    </div>`;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'tenants-resident-card': TenantsResidentCard;
+  }
+}

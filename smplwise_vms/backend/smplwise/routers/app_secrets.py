@@ -148,6 +148,7 @@ def _probe_wiskey(conn: sqlite3.Connection, settings: Settings, value: str) -> s
     that did not answer: `station_failed` says so."""
     from ..services import go2rtc as g2
     from ..services import intercom_sync
+    from ..services import station_camera_source as scs
 
     if not settings.go2rtc_url:
         return "not_configured"
@@ -168,9 +169,12 @@ def _probe_wiskey(conn: sqlite3.Connection, settings: Settings, value: str) -> s
         probe = g2.wiskey_probe_stream_name()
         client = g2.Go2rtc(settings)
         try:
-            source = g2.wiskey_rtsp_url(host, settings.wiskey_user, value)
+            # AKUVOX-MEDIA-2700: the station's own still source - WisKey's published RTSP route, else the path of its maker - after the
+            # camera-source policy (a refused source is `station_failed`; the candidate password never reaches go2rtc)
+            source = scs.sources_with(settings, station["id"], host, settings.wiskey_user, value)[1]
             with unlocked(conn):
                 try:
+                    scs.admit(client, probe, source)
                     client.frame_jpeg(probe, source)
                 finally:
                     client.discard_probe_stream(probe)

@@ -5,6 +5,7 @@
 export const en = {
   title: 'WhatsApp sending policy',
   allowTitle: 'Allow-list: handlers and providers',
+  exemptUses: 'The list does not apply to: {uses} - their basis is the resident\'s card and consent',
   enforce: 'Send only to the list',
   enforceOff: 'Off: every recipient may be messaged',
   blocksAll: 'Enforcement is on and the list is empty: no message will be sent',

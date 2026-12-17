@@ -14,6 +14,8 @@ import {
 } from '../i18n/nav-labels';
 import { navGeneratorPage, navRfqTitle } from '../i18n/nav-label-bridges'; // the two labels whose dictionaries (i18n/he.ts, tickets/rfq-text.ts) stay as they are
 import { tr } from '../i18n/msg/shell'; // I18N-EN-SWITCH-2438: the shell's own words (areas, sections, tabs written here)
+import { TENANTS_SETTINGS_HREF, TENANTS_SETTINGS_NEED, TENANTS_TABS, TENANTS_TAB_PERMISSIONS, tenantsAreaLabel, tenantsModuleOn } from '../tenants/shell'; // TENANTS-CORE-2690
+import { TENANTS_BOARD_HREF, tenantsBoardRedirect } from '../tenants/shell'; // TENANTS-BOARD-2690: the board tab's address and its redirects
 
 /** The WisKey area's tabs before (or without) a WisKey embed API handshake: the older panel's tabs. The first three are
  * the screens SMPLWISE built (CR-005 phase 1b and 2); each renders either that screen or WisKey's own Home Assistant
@@ -766,6 +768,7 @@ export function applyNoticesHidden(on: boolean | null | undefined): boolean {
   const was = HIDDEN_HREFS.has(NOTICES_HREF);
   if (NOTICES_OFF) HIDDEN_HREFS.add(NOTICES_HREF);
   else HIDDEN_HREFS.delete(NOTICES_HREF);
+  if (NOTICES_OFF) HIDDEN_HREFS.add(TENANTS_BOARD_HREF); else HIDDEN_HREFS.delete(TENANTS_BOARD_HREF); // TENANTS-BOARD-2690: the board's tab in Tenant Relations follows the same switch
   if (was !== NOTICES_OFF) for (const l of tabsListeners) l();
   return NOTICES_OFF;
 }
@@ -1172,7 +1175,8 @@ export function areaDot(id: string): boolean {
 }
 
 // NOTICEADD-295: 'notices' is the rail entry of the notice board (NOTICES_AREA) - not a movable tab (NavTabId) and without a tab row
-type AreaId = 'security' | 'explore' | 'system' | 'wiskey' | 'devices' | 'multimedia' | 'infra' | 'tickets' | 'notices' | 'calendars';
+// TENANTS-CORE-2690: 'tenants' is the rail entry of Tenant Relations (TENANTS_AREA) - it replaces 'notices' while that module is on
+type AreaId = 'security' | 'explore' | 'system' | 'wiskey' | 'devices' | 'multimedia' | 'infra' | 'tickets' | 'notices' | 'calendars' | 'tenants';
 type SecuritySection = 'live' | 'investigate' | 'alarm';
 
 export interface AreaEntry {
@@ -1213,6 +1217,11 @@ export const NAV_TAB_IDS: NavTabId[] = NAV_A.map((n) => n.id as NavTabId);
  * Its page stays #/devices/notices (route ids unchanged); `areaOf` names that route 'notices' so the entry lights. It is not one of the
  * movable tabs (NAV_TAB_IDS, the server's nav.order list): it follows מולטימדיה wherever the user put that. */
 export const NOTICES_AREA: AreaEntry = { id: 'notices', icon: 'pin', label: tr('לוח הודעות'), href: '#/devices/notices' };
+
+/** TENANTS-CORE-2690 (CR-TENANTS-2690 sections 5.10, 12): while the Tenant Relations module is on, its category takes the notice board's
+ * place in the rail and holds the board as its last tab (tenants/shell.ts); its label follows the site kind ("קשרי דיירים" / "פרסום").
+ * Module off: this entry never appears and the rail is exactly today's. Not a movable tab, like the notice board's entry. */
+export const TENANTS_AREA: AreaEntry = { id: 'tenants', icon: 'users', get label() { return tenantsAreaLabel(); }, href: '#/tenants/residents' };
 
 /** "מערכת" (the settings area): a route area of its own (crumbs, tabs) but, since CR-013, reached from the user menu. */
 const SYSTEM_AREA: AreaEntry = { id: 'system', icon: 'system', label: tr('מערכת'), href: '#/system/diagnostics' };
@@ -1274,6 +1283,7 @@ export const AREA_TABS: Record<AreaId, TabItem[]> = {
   infra: INFRA_TABS,
   tickets: TICKETS_TABS,
   notices: [], // NOTICEADD-295: one page, no tab row
+  tenants: TENANTS_TABS, // TENANTS-CORE-2690: the sections that have a screen, then the notice board
   calendars: [], // CALENDARS-UI-2310: the screen draws its own view tabs (the approved mock-up)
   system: [
     { id: 'general', label: tr('כללי'), href: '#/system/diagnostics' },
@@ -1296,6 +1306,8 @@ export const AREA_TABS: Record<AreaId, TabItem[]> = {
     { id: 'wall', label: tr('מסכי קיר'), href: WALL_SETTINGS_HREF },
     // CR-NOTICE106: the notice board's switch, defaults and TV boards (system.configure / notices.boards)
     { id: 'notices', label: tr('לוח הודעות'), href: NOTICES_SETTINGS_HREF },
+    // TENANTS-CORE-2690: the Tenant Relations module - its switch, the management's settings and each building's overrides (answers while off)
+    { id: 'tenants', get label() { return tenantsAreaLabel(); }, href: TENANTS_SETTINGS_HREF },
     // BUSTIMES-295: nearby public-transport times on the notice boards - the module switch, up to four stops and the general rules
     { id: 'transit', get label() { return navTr('tab'); }, href: TRANSIT_SETTINGS_HREF },
     // CR-017: every option of the automations, scenes and scripts (system.configure, installation scope)
@@ -1342,7 +1354,8 @@ export function sectionOf(r: RouteState | null): SecuritySection | null {
 export function areaOf(r: RouteState | null): AreaId | null {
   if (!r?.mode) return null;
   if (r.mode === 'live' || r.mode === 'investigate' || r.mode === 'security') return 'security';
-  if (r.mode === 'devices' && r.segments[1] === 'notices') return 'notices'; // NOTICEADD-295: the rail's notice board entry
+  // NOTICEADD-295: the rail's notice board entry; TENANTS-CORE-2690: a tab of Tenant Relations while that module is on
+  if (r.mode === 'devices' && r.segments[1] === 'notices') return tenantsModuleOn() ? 'tenants' : 'notices';
   if (r.mode === 'calendars') return 'calendars'; // CALENDARS-UI-2310: the rail entry (the home tab's address stays in the home area)
   if (r.mode === 'home') return null; // HOME-SIMPLE-2420: the home interface has its own shell, no rail area
   return r.mode;
@@ -1376,6 +1389,8 @@ export function activeAreaTab(r: RouteState | null): string {
       return ticketsSectionOf(r);
     case 'multimedia':
       return s[1] === 'players' ? 'players' : s[1] === 'groups' ? 'groups' : 'screens';
+    case 'tenants':
+      return r.mode === 'devices' ? 'board' : (s[1] ?? ''); // TENANTS-CORE-2690: the notice board keeps its own address
     default:
       return '';
   }
@@ -1412,7 +1427,7 @@ export function crumbsOf(r: RouteState | null, api = false): string[] {
     const area = NAV_A.find((n) => n.id === 'tickets');
     return [area?.label ?? '', secTab?.label ?? '', page && page.label !== secTab?.label ? page.label : ''].filter(Boolean);
   }
-  const area = a === 'system' ? SYSTEM_AREA : a === 'notices' ? NOTICES_AREA : NAV_A.find((n) => n.id === a);
+  const area = a === 'system' ? SYSTEM_AREA : a === 'notices' ? NOTICES_AREA : a === 'tenants' ? TENANTS_AREA : NAV_A.find((n) => n.id === a);
   const sec = a === 'security' ? SECURITY_SECTIONS.find((x) => x.id === sectionOf(r)) : undefined;
   const tabs = sec ? SECTION_TABS[sec.id] : AREA_TABS[a];
   const tab = tabs.find((x) => x.id === activeAreaTab(r));
@@ -1536,6 +1551,10 @@ export const TAB_PERMISSIONS: Record<string, string[]> = {
   // CR-NOTICE106: the notice board page needs no entry (every signed-in user reads the notices of his audience; the server decides),
   // its settings page: the module switch and defaults need system.configure, the TV boards notices.boards (each part by its own right)
   [NOTICES_SETTINGS_HREF]: ['system.configure', 'notices.boards'],
+  // TENANTS-CORE-2690: the settings page (tenants.configure: the management, at any scope; system.configure: the system administrator) and
+  // the category's tabs (tenants/shell.ts: any one of each tab's permissions, anywhere - the screens judge each building again)
+  [TENANTS_SETTINGS_HREF]: [...TENANTS_SETTINGS_NEED],
+  ...Object.fromEntries(Object.entries(TENANTS_TAB_PERMISSIONS).map(([h, need]) => [h, [...need]])),
   // CALENDARS-UI-2310: the module's settings (calendar.configure; holders of calendar.view read them) and its connections (calendar.connect)
   [CALENDARS_SETTINGS_HREF]: ['calendar.configure'],
   [CALENDAR_SYNC_SETTINGS_HREF]: ['calendar.connect'],
@@ -1688,7 +1707,7 @@ for (const h of [CALENDAR_SYNC_SETTINGS_HREF, '#/investigate/rules']) INSTALLATI
 
 /** Screens that read the backend only, never offered in the static demo: the shift screen and its settings (SHIFT-HANDOVER-2640), the
  * recording certificates (REPORTS-ACCESS-2660). */
-const NO_DEMO_HREFS = new Set<string>([SHIFT_HREF, SHIFT_SETTINGS_HREF, RECORDING_CERTS_HREF]);
+const NO_DEMO_HREFS = new Set<string>([SHIFT_HREF, SHIFT_SETTINGS_HREF, RECORDING_CERTS_HREF, TENANTS_SETTINGS_HREF]);  // TENANTS-CORE-2690: the module's settings read the backend only
 
 export function visibleTabs(items: TabItem[], api: boolean, can?: Can): TabItem[] {
   // SERVICEIA1-295: the tickets sections are derived from their pages - a section is offered while one of its pages is (with or without a
@@ -1703,7 +1722,8 @@ export function visibleTabs(items: TabItem[], api: boolean, can?: Can): TabItem[
   // the static demo shows the defaults)
   // FIX2200: the הכרזות tab follows the announcements switch in the static demo too (OFF there, like the notice board)
   // CALENDARS-UI-2310 / CAL-SWITCH-REACH-2321: "חיבורי יומן" follows the module in the static demo too (off there); "יומנים" (the switch) stays
-  if (!api && items === AREA_TABS.system && !CALENDARS_ON) return offered.filter((t) => t.href !== CALENDAR_SYNC_SETTINGS_HREF);
+  // TENANTS-CORE-2690: the Tenant Relations settings read the backend only - never in the static demo
+  if (!api && items === AREA_TABS.system && !CALENDARS_ON) return offered.filter((t) => t.href !== CALENDAR_SYNC_SETTINGS_HREF && t.href !== TENANTS_SETTINGS_HREF);
   // CALENDARS-UI-2310: the home tab "יומנים" only while the module is on and placed in the home menu (home_tab / both) - the demo too
   if (!api && items === DEVICES_TABS) {
     const calTab = CALENDARS_ON && CALENDARS_PLACEMENT !== 'rail';
@@ -1791,7 +1811,7 @@ export function visibleAreas(api: boolean, can?: Can, order: readonly string[] =
   });
   // ui.tabs "areas": areas the admin hid leave the rail and the bottom bar (the order stays the user's)
   // answer 25: a viewer who cannot read the building's devices has no real home screen - a tenant of the calendars only
-  return withCalendarsArea(withNoticesArea(api ? configureTabs('areas', list, false) : list, rank), api && !!can && !can('devices.read'));
+  return withCalendarsArea(withNoticesArea(api ? configureTabs('areas', list, false) : list, rank, api, can), api && !!can && !can('devices.read'));
 }
 
 /** CALENDARS-UI-2310: the rail entry "יומנים" right after ראשי (the approved mock-up, nav B) while the module is on and the installation puts
@@ -1806,12 +1826,17 @@ function withCalendarsArea(list: AreaEntry[], tenant = false): AreaEntry[] {
 
 /** NOTICEADD-295: the notice board's rail entry joins while the module is on (applyNoticesHidden; the static demo keeps it off like the
  * module), right after מולטימדיה - or, when מולטימדיה is not in the list, before the first entry the user's order puts after it. */
-export function withNoticesArea(list: AreaEntry[], rank: (id: string) => number = (id) => NAV_TAB_IDS.indexOf(id as NavTabId)): AreaEntry[] {
-  if (!noticesModuleOn()) return list;
+export function withNoticesArea(list: AreaEntry[], rank: (id: string) => number = (id) => NAV_TAB_IDS.indexOf(id as NavTabId), api = false, can?: Can): AreaEntry[] {
+  // TENANTS-CORE-2690: while Tenant Relations is on, its category stands here instead (shown while one of its tabs is visible to this user,
+  // opening on the first: a notices-only user gets the board alone); off, nothing below differs from before
+  const tenants = tenantsModuleOn() ? visibleTabs(TENANTS_TABS, api, can) : [];
+  if (!noticesModuleOn() && !tenants.length) return list;
+  const entry = tenantsModuleOn() ? (tenants.length ? { ...TENANTS_AREA, href: tenants[0].href ?? TENANTS_AREA.href } : null) : NOTICES_AREA;
+  if (!entry) return list;
   const at = list.findIndex((n) => n.id === 'multimedia');
   const after = at >= 0 ? at + 1 : list.findIndex((n) => rank(n.id) > rank('multimedia'));
   const i = after < 0 ? list.length : after;
-  return [...list.slice(0, i), NOTICES_AREA, ...list.slice(i)];
+  return [...list.slice(0, i), entry, ...list.slice(i)];
 }
 
 /** The rail's default order for everyone: the admin's `ui.tabs` order of the areas, else the built-in one. A user's own
@@ -1958,6 +1983,9 @@ export function legacyRedirect(r: RouteState | null, access?: LegacyAccess): str
   // (a signed-in person only; the server resolves the token for THIS person or answers the same 404)
   if (r && !r.mode && r.segments[0] === 'm' && /^[A-Za-z0-9_-]{16,64}$/.test(r.segments[1] ?? '')) return `/tickets/maintenance/scan/${r.segments[1]}`;
   if (!r?.mode) return null;
+  // TENANTS-BOARD-2690: the notice board's two addresses follow the Tenant Relations switch (on: the category's tab; off: its own page)
+  const board = tenantsBoardRedirect(r, access ? access.ready : true);
+  if (board) return board;
   const q = r.params.toString() ? `?${r.params.toString()}` : '';
   const s = r.segments;
   // the device catalogue left the map for הגדרות › קטלוג התקנים: holders of system.configure land there (the search query
@@ -2051,6 +2079,9 @@ export const TAB_SECTIONS: TabSectionDef[] = [
     () => plain(TICKETS_PAGE_ROWS[sec].filter((t) => t.id !== 'external' || EXTERNAL_PLACEMENT !== 'access')), 2, { available: () => ticketsModuleOn() })),
   // SERVICEIA3-295: the scopes of the request list (שלי · המחלקה · הכול) - one card, each scope hidden separately
   tabSection('tickets.scopes', () => tst('ticketsScopesLabel', { name: tt('area') }), () => tst('ticketsScopesWhere'), () => plain(TICKETS_SCOPE_TABS), 2, { available: () => ticketsModuleOn() }),
+  // RELEASE-2690-TRAIN (TABSET-293's rule, row TENANTS-CORE-2690's area): the category's tab row while the module is on; its card says
+  // "The {name} tabs" like the tickets area, named by the site kind ("קשרי דיירים" / "פרסום")
+  tabSection('tenants', () => tenantsAreaLabel(), () => tst('ticketsWhere', { name: tenantsAreaLabel() }), () => plain(TENANTS_TABS), 1, { available: () => tenantsModuleOn() }),
   tabSection('system', () => tst('systemLabel'), () => tst('systemWhere'), () => plain(AREA_TABS.system), 1),
   tabSection('system.security', () => tst('systemSecurityLabel'), () => tst('systemSecurityWhere'), () => plain(SECURITY_SETTINGS_TABS), 2),
 ];
@@ -2091,6 +2122,7 @@ export function sectionIdOf(items: readonly TabItem[]): string | null {
     [TICKETS_REQUESTS_PAGES, 'tickets.requests'], // SERVICEIA1-295: the sections' page rows
     [TICKETS_VENDORS_PAGES, 'tickets.vendors'],
     [TICKETS_SCOPE_TABS, 'tickets.scopes'], // SERVICEIA3-295: the list's scope segment
+    [TENANTS_TABS, 'tenants'], // RELEASE-2690-TRAIN: the Tenant Relations category's row
     [AREA_TABS.system, 'system'],
     [SECURITY_SETTINGS_TABS, 'system.security'],
   ]);

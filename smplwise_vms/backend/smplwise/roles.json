@@ -380,7 +380,23 @@
         "calendar.maintenance",
         "calendar.guests",
         "calendar.configure",
-        "calendar.connect"
+        "calendar.connect",
+        "tenants.view",
+        "tenants.manage",
+        "tenants.structure",
+        "tenants.phones",
+        "tenants.file",
+        "tenants.file.export",
+        "tenants.reveal",
+        "tenants.messages.send",
+        "tenants.messages.urgent",
+        "tenants.receipts",
+        "tenants.inbox",
+        "tenants.inbox.committee",
+        "tenants.payments.view",
+        "tenants.payments.manage",
+        "tenants.committee",
+        "tenants.configure"
       ]
     },
     {
@@ -601,6 +617,51 @@
       "permissions": [
         "calendar.connect"
       ]
+    },
+    {
+      "id": "tenants_manager",
+      "name_he": "קשרי דיירים: חברת הניהול",
+      "permissions": [
+        "tenants.view",
+        "tenants.manage",
+        "tenants.structure",
+        "tenants.phones",
+        "tenants.file",
+        "tenants.file.export",
+        "tenants.reveal",
+        "tenants.messages.send",
+        "tenants.messages.urgent",
+        "tenants.receipts",
+        "tenants.inbox",
+        "tenants.inbox.committee",
+        "tenants.payments.view",
+        "tenants.payments.manage",
+        "tenants.configure"
+      ]
+    },
+    {
+      "id": "tenants_committee",
+      "name_he": "קשרי דיירים: חבר ועד",
+      "permissions": [
+        "tenants.view",
+        "tenants.committee",
+        "tenants.inbox.committee",
+        "tenants.messages.send",
+        "notices.view"
+      ]
+    },
+    {
+      "id": "tenants_treasurer",
+      "name_he": "קשרי דיירים: יו״ר וגזבר",
+      "permissions": [
+        "tenants.view",
+        "tenants.committee",
+        "tenants.inbox.committee",
+        "tenants.messages.send",
+        "notices.view",
+        "tenants.payments.view",
+        "tenants.payments.manage"
+      ]
     }
   ],
   "sensitive_permissions_not_implied": [
@@ -692,7 +753,15 @@
     "partner.manage",
     "calendar.maintenance",
     "calendar.guests",
-    "calendar.connect"
+    "calendar.connect",
+    "tenants.phones",
+    "tenants.file",
+    "tenants.file.export",
+    "tenants.reveal",
+    "tenants.messages.urgent",
+    "tenants.receipts",
+    "tenants.payments.manage",
+    "tenants.configure"
   ],
   "evaluation": "Evaluate each action+scope binding together. Default deny. Apply explicit denies, actor status, scope membership, revision and HA permission intersection. No HA account mutations."
 }

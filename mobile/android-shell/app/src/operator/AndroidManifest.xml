@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    SmplWise Arx (own-WebView shell), the operator flavor (TENANTS-ANDROID-2690 moved it here from src/main unchanged): a native
+    server list (ServersActivity, the launcher) and one full-screen WebView per server (WebActivity). No browser, no Trusted Web
+    Activity, no Digital Asset Links, no Google Play services. The shared part (network, WebView switches, backup exclusions) is
+    src/main/AndroidManifest.xml.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- two-way audio only: asked at run time when the page requests the microphone (WebRTC); never for playback -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- the app lock: fingerprint / face (androidx.biometric) -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+
+    <!-- a phone without a microphone can still install the app -->
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
+    <application
+        android:name=".ArxApplication"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="@string/app_name"
+        android:theme="@style/Theme.Arx">
+
+        <!-- WebActivity.open replaces a running site itself instead of using task flags (taskAffinity="", src/main). -->
+        <activity
+            android:name=".ServersActivity"
+            android:launchMode="singleTop"
+            android:exported="true"
+            android:theme="@style/Theme.Arx.Starting"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- "החלף שרת" inside the site, and the icon's long-press shortcut -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="arx" android:host="servers" />
+            </intent-filter>
+            <!-- arx://open?url=https://<server>/arx/#/... : a link to a stored server (plain https links open in the
+                 browser: there is no verified https filter, because the servers are known only at run time) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="arx" android:host="open" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity>
+
+        <!-- configChanges: rotation and resizing keep the same WebView (a playing video is not reloaded) -->
+        <activity
+            android:name=".WebActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Arx.Web"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:windowSoftInputMode="adjustResize" />
+    </application>
+</manifest>
