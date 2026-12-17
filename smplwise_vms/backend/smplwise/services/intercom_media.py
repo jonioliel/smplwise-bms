@@ -364,7 +364,7 @@ class LocalProvider:
             except ApiError as exc:
                 raise Unavailable("no_credentials") from exc
         elif path != scs.HA:  # AKUVOX-MEDIA-2700: no host - the station's Home Assistant camera when the bridge can read its source
-            raise Unavailable(path)  # `no_host` | `bridge_too_old`
+            raise Unavailable(path)  # `no_host` | `bridge_too_old` | `no_media_route` (AKUVOX-MEDIA-NOMEDIA-2700)
         now = time.time()
         raw = {
             "schema": SCHEMA,
@@ -383,17 +383,19 @@ class LocalProvider:
         """The stills' in-memory stream (no go2rtc configuration write): registered once through a frame grab (go2rtc's
         GetOrPatch with the source), then named only. The source never leaves this function."""
         from . import go2rtc as g2
-        from . import intercom_sync
         from . import station_camera_source as scs
 
         if profile != "main":
             raise ApiError(409, "intercom_media_profile_unavailable", "האיכות הזו אינה זמינה לעמדה.")
         sid = station["id"]
         name = scs.stream_name(station)  # review N2: a station id that is not a plain station stream name is a 422 code
-        host = intercom_sync.SYNC.station_host(settings, sid)
+        host = scs.own_host(settings, sid)  # AKUVOX-MEDIA-NOMEDIA-2700: None for a contract row without a media route
         if not host:
             # AKUVOX-MEDIA-2700: the station's Home Assistant camera, read through the bridge (station_camera_source)
-            if not station.get("camera_entity") or scs.route(conn, settings, station) != scs.HA:
+            path = scs.route(conn, settings, station)
+            if path == scs.NO_MEDIA_ROUTE:
+                raise scs.no_media_route()
+            if path != scs.HA:
                 raise ApiError(503, "intercom_camera_host_unknown", "כתובת העמדה אינה ידועה.")
             return scs.stream(conn, settings, station, scs.viewer_of(actor))
         # WisKey's published `media.rtsp` route first, else the path of the station's maker on port 554 (Akuvox /live/ch00_0); the

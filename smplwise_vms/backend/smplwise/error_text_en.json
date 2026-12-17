@@ -2538,5 +2538,6 @@
 "מצלמת העמדה מוצגת דרך מצלמה של תשתית המערכת; מנהל צריך לפתוח אותה פעם אחת או להפעיל לה שידור חי.": "The station camera is shown through a platform camera; an administrator needs to open it once or turn on its live video.",
 "מקור מצלמת העמדה אינו זמין כרגע.": "The station camera source is not available right now.",
 "לעמדה הזו יש תמונה בלבד, בלי וידאו חי.": "This station has a still image only, without live video.",
+"WisKey לא מפרסם כרגע נתיב וידאו לעמדה (למשל המצלמה כבויה או שהעמדה אינה מחוברת), ולכן אין ממנה תמונה.": "WisKey is not publishing a video route for the station right now (for example, its camera is off or the station is offline), so there is no image from it.",
 "כתובת המקליט נדחתה.": "The recorder address was refused."
 }

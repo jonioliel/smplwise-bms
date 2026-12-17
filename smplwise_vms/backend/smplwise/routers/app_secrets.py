@@ -161,7 +161,7 @@ def _probe_wiskey(conn: sqlite3.Connection, settings: Settings, value: str) -> s
     for station in overview.get("stations", []):
         if not station.get("camera_entity") or not station.get("online") or station["id"] in overrides:
             continue
-        host = intercom_sync.SYNC.station_host(settings, station["id"])
+        host = scs.own_host(settings, station["id"])  # AKUVOX-MEDIA-NOMEDIA-2700: never a source guessed for a contract row without a route
         if not host:
             continue
         # Delta review S-4: a THROWAWAY stream name (smplwise_ namespace), never the station's live stream - a candidate password

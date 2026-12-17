@@ -14,7 +14,6 @@ from typing import Any
 from ..config import Settings
 from ..db import now_iso
 from ..errors import ApiError
-from . import intercom_sync
 from .connection_store import SecretError, open_station_secret, seal_station_secret
 
 log = logging.getLogger("smplwise.wiskey_camera")
@@ -96,7 +95,9 @@ def camera_access(conn: sqlite3.Connection, settings: Settings, overview: dict[s
     AKUVOX-MEDIA-2700: a station WisKey sent no host for is shown from its Home Assistant camera when the bridge can read that
     camera's source (services/station_camera_source.py): then `ready` without any Arx credential, `bridge_too_old` when the bridge
     is too old for it, `needs_admin` when neither the camera's live-video opt-in nor `viewer` (the caller, a Principal) may read
-    the source and go2rtc holds no earlier read. `no_host` stays what it was: no host, and no way through Home Assistant either."""
+    the source and go2rtc holds no earlier read. `no_host` stays what it was: no host, and no way through Home Assistant either.
+    AKUVOX-MEDIA-NOMEDIA-2700: `unavailable` for an Akuvox row of WisKey's media contract with a host but no media route (WisKey
+    publishes none now) and no way through Home Assistant: the entry center says "no picture from the camera right now"."""
     from . import station_camera_source as scs
 
     stations = [s for s in (overview or {}).get("stations", []) if s.get("camera_entity")]
@@ -110,7 +111,7 @@ def camera_access(conn: sqlite3.Connection, settings: Settings, overview: dict[s
         sid = s["id"]
         if not settings.go2rtc_url:
             out[sid] = "no_media"
-        elif not intercom_sync.SYNC.station_host(settings, sid):
+        elif not scs.own_host(settings, sid):  # AKUVOX-MEDIA-NOMEDIA-2700: a contract row without a media route has no host of its own
             if bridge is None:
                 bridge = scs.bridge_state(conn, settings)  # once per answer, not per station
             out[sid] = scs.access(conn, settings, s, viewer, bridge=bridge)

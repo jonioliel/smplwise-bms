@@ -56,7 +56,8 @@ def camera_snapshot(
 
     Errors: 404 `intercom_station_not_found` / `intercom_no_camera`; 503 `ha_not_configured` / `intercom_unavailable`
     (no served copy), `intercom_camera_host_unknown`, `source_not_configured` (no credentials), `media_not_configured`
-    (no go2rtc), `intercom_camera_bridge_too_old`, `intercom_camera_needs_admin` (the Home Assistant path) - these
+    (no go2rtc), `intercom_camera_bridge_too_old`, `intercom_camera_needs_admin` (the Home Assistant path),
+    `intercom_camera_no_media_route` (AKUVOX-MEDIA-NOMEDIA-2700: WisKey publishes no media route for the station now) - these
     configuration gaps are answered before any cached copy is looked at - and, with no cached copy,
     `intercom_station_offline`, `media_unavailable` / `media_error` / `snapshot_unavailable` from go2rtc, and on the Home
     Assistant path the bridge's refusal codes (`ha_admin_required`, `source_not_allowed`, ...) and
@@ -84,7 +85,7 @@ def camera_snapshot(
             return Response(installed[0], media_type=installed[1], headers={"Cache-Control": "private, no-store", "X-Snapshot-Stale": "false"})
     # AKUVOX-MEDIA-2700 review N2: a station id that would not give a plain station stream name is a 422 code on both paths, never a 500
     name = scs.stream_name(station)
-    host = intercom_sync.SYNC.station_host(settings, station_id)
+    host = scs.own_host(settings, station_id)  # AKUVOX-MEDIA-NOMEDIA-2700: None for a contract row without a media route
     if host:
         # AKUVOX-MEDIA-2700: the station's own source - WisKey's published RTSP route first, else the path of the station's maker on
         # port 554 (Akuvox /live/ch00_0, else Hikvision's); refused here when the camera-source policy refuses it (a 422 code, never the value)
@@ -95,7 +96,8 @@ def camera_snapshot(
             return client.frame_jpeg(name, source)
     else:
         # AKUVOX-MEDIA-2700: no host from WisKey - the station's Home Assistant camera through the bridge (no Arx credential needed);
-        # these gaps (no way through Home Assistant, a bridge too old, nobody who may read the source) come before any cached copy
+        # these gaps (no way through Home Assistant, a bridge too old, nobody who may read the source) come before any cached copy.
+        # AKUVOX-MEDIA-NOMEDIA-2700: the same for a contract row without a media route (`intercom_camera_no_media_route` without one)
         scs.require_ha(conn, settings, station)
         scs.require_reader(conn, settings, station, principal)
 

@@ -15,9 +15,12 @@ Arx's order of the source (services/station_camera_source.py):
 1. the published RTSP route (`media.rtsp`: scheme, port and path as given, after Arx's own checks and the camera-source policy). A
    published still route (`media.snapshot`) is http(s), a class that policy refuses: it is never used (review of 16.12, F1) - the still
    comes from the station's RTSP stream, and a station with a still only offers no live video;
-2. a host without published routes - the maker's default path (Akuvox `/live/ch00_0`, else Hikvision's) on port 554, as before;
-3. no host (WisKey rc.23 at the site) - the station's Home Assistant camera through the bridge (tests/test_akuvox_media_2700.py);
-4. `no_host`.
+2. a host without published routes - the maker's default path (Akuvox `/live/ch00_0`, else Hikvision's) on port 554, as before - but
+   not on an Akuvox row of this contract (`provider` + `api_profile`): there no route Arx accepts means WisKey has no media route now
+   (WisKey's answer of 17.12; tests/test_akuvox_media_nomedia_2700.py) - no source from the host, 503 `intercom_camera_no_media_route`;
+3. no host (WisKey rc.23 at the site), or a contract row without a route - the station's Home Assistant camera through the bridge
+   (tests/test_akuvox_media_2700.py);
+4. `no_host` (`no_media_route` for the contract row; `unavailable` in `camera_access`).
 The signed W10 path (`media/station_descriptor` + `media/stream_lease`) is unchanged and maker-agnostic: an Akuvox lease is registered as
 WisKey gives it; a lease WisKey cannot give falls back to step 1.
 
@@ -161,16 +164,20 @@ def test_a_station_with_a_still_only_shows_its_picture_and_offers_no_video(contr
         assert err.value.status == 503 and err.value.code == "intercom_camera_no_video"
 
 
-# ---------------------------------------------------------------- 2. a host without published routes: the default, as before
+# ---------------------------------------------------------------- 2. a host without published routes: Hikvision's default, as before
 
-def test_without_published_routes_the_makers_default_stays(contract):
-    assert grab_of(contract, "ak-off")["src"] == f"rtsp://{CRED}@192.0.2.32:554/live/ch00_0"
+def test_without_published_routes_hikvision_keeps_its_default_and_a_contract_akuvox_row_has_no_video_now(contract):
+    # AKUVOX-MEDIA-NOMEDIA-2700 (WisKey's answer of 17.12): the host of a contract row is the station's connection, not an RTSP source
+    r = contract.c.get(SNAP.format("ak-off"))
+    assert (r.status_code, r.json()["code"]) == (503, "intercom_camera_no_media_route"), r.text
+    assert not any(f.get("name") == "smplwise_wiskey_ak-off" for f in contract.go.frames())
     assert grab_of(contract, "hk-door")["src"] == f"rtsp://{CRED}@192.0.2.10:554/Streaming/Channels/101"
 
 
 def test_published_routes_arx_refuses_are_ignored_and_never_reach_go2rtc(contract):
-    src = grab_of(contract, "ak-bad")["src"]
-    assert src == f"rtsp://{CRED}@192.0.2.33:554/live/ch00_0"
+    r = contract.c.get(SNAP.format("ak-bad"))  # nothing left Arx accepts: no route now, and no source guessed from the host either
+    assert (r.status_code, r.json()["code"]) == (503, "intercom_camera_no_media_route"), r.text
+    assert not any(f.get("name") == "smplwise_wiskey_ak-bad" for f in contract.go.frames())
     assert all("198.51.100.9" not in json.dumps(f) and not f.get("src", "").startswith("ftp") for f in contract.go.frames())
 
 
@@ -178,8 +185,8 @@ def test_published_routes_arx_refuses_are_ignored_and_never_reach_go2rtc(contrac
 
 def test_the_order_published_then_host_then_home_assistant_then_no_host(contract):
     before = access(contract)
-    assert {k: before[k] for k in ("ak-r20k", "ak-tls", "ak-r29s", "ak-off", "ak-bad", "hk-door")} == dict.fromkeys(
-        ("ak-r20k", "ak-tls", "ak-r29s", "ak-off", "ak-bad", "hk-door"), "ready")
+    assert {k: before[k] for k in ("ak-r20k", "ak-tls", "ak-r29s", "hk-door")} == dict.fromkeys(("ak-r20k", "ak-tls", "ak-r29s", "hk-door"), "ready")
+    assert before["ak-off"] == before["ak-bad"] == "unavailable", "a contract row without a route Arx accepts (AKUVOX-MEDIA-NOMEDIA-2700)"
     assert before["ak-site"] == "no_host", "no host and no bridge"
     pair_bridge(contract)
     contract.c.get("/api/v1/me")
@@ -194,8 +201,9 @@ def test_the_order_published_then_host_then_home_assistant_then_no_host(contract
 
 def test_no_published_route_reaches_an_answer_the_served_copy_or_a_log(contract, caplog):
     caplog.set_level(logging.DEBUG)
-    for sid in ("ak-r20k", "ak-tls", "ak-r29s", "ak-off"):
+    for sid in ("ak-r20k", "ak-tls", "ak-r29s"):
         grab_of(contract, sid)
+    assert contract.c.get(SNAP.format("ak-off")).status_code == 503  # no route now (AKUVOX-MEDIA-NOMEDIA-2700)
     texts = [json.dumps(intercom_sync.SYNC.served(contract.s)[1])]
     for path in ("/api/v1/intercom/overview", "/api/v1/access-control/stations"):
         r = contract.c.get(path)

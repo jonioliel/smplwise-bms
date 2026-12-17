@@ -59,7 +59,8 @@ HOSTILE = {"rtsp": {"scheme": "rtsp", "port": 8554, "path": "/door-1"}}  # go2rt
 REFUSED_HOSTS = {"ev-loop": "127.0.0.1", "ev-localhost": "localhost", "ev-go2rtc": "go2rtc.test", "ev-v6loop": "::1", "ev-linklocal": "169.254.10.1"}
 REVIEW_STATIONS = [akuvox(sid, host, media=HOSTILE) for sid, host in REFUSED_HOSTS.items()] + [
     akuvox("ev-go2rtc-port", "go2rtc.test", media={"rtsp": {"scheme": "rtsp", "port": 10554, "path": "/live/ch00_0"}}),  # go2rtc's host, any port
-    akuvox("ev-zone", "fe80::1%eth0"),
+    # a published route, so the zone id is judged on the host path (a contract row without one never builds a source: NOMEDIA-2700)
+    akuvox("ev-zone", "fe80::1%eth0", media={"rtsp": {"scheme": "rtsp", "port": 554, "path": "/live/ch00_0"}}),
     akuvox("ev-alias", "192.0.2.40", media=HOSTILE),  # an address the policy allows (an alias of go2rtc it cannot know) naming another stream
     akuvox("ev-snap", "192.0.2.41", media={"snapshot": {"scheme": "http", "port": 8080, "path": "/picture.jpg"}}),
     akuvox("ev-snap-tls", "192.0.2.42", media={"snapshot": {"scheme": "https", "port": 443, "path": "/picture.jpg"}}),
