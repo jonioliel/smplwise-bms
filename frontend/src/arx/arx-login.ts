@@ -455,6 +455,12 @@ export class ArxLogin extends LitElement {
     this.dispatchEvent(new CustomEvent('arx-signed-in', { bubbles: true, composed: true }));
   }
 
+  /** FLAKES-2700: a sign-in through the platform's own login (its password step, second factor or passkey). It can never be a local user's, so the
+   * shell is mounted at once; the event says so and boot.ts skips the extra identity lookup that only a local sign-in needs. */
+  private signedInPlatform() {
+    this.dispatchEvent(new CustomEvent('arx-signed-in', { bubbles: true, composed: true, detail: { platform: true } }));
+  }
+
   /** USR2: after a local sign-in - a gated session (enrolment required / new password required) stays on this page. */
   private async afterLocal(mustChange: boolean) {
     const me = await localMe();
@@ -502,7 +508,7 @@ export class ArxLogin extends LitElement {
     if (this.busy) return;
     await this.run(async () => {
       await completeSecondFactorPasskey();
-      this.dispatchEvent(new CustomEvent('arx-signed-in', { bubbles: true, composed: true }));
+      this.signedInPlatform();
     });
   }
 
@@ -511,7 +517,7 @@ export class ArxLogin extends LitElement {
     if (this.busy) return;
     await this.run(async () => {
       await completeEnrolmentPasskey();
-      this.dispatchEvent(new CustomEvent('arx-signed-in', { bubbles: true, composed: true }));
+      this.signedInPlatform();
     });
   }
 
@@ -652,7 +658,7 @@ export class ArxLogin extends LitElement {
           this.step = 'enrol'; // MFA-SCREENS-2510 Q14 hook (off by default)
           return;
         }
-        this.dispatchEvent(new CustomEvent('arx-signed-in', { bubbles: true, composed: true }));
+        this.signedInPlatform();
       });
       return;
     }
@@ -685,7 +691,7 @@ export class ArxLogin extends LitElement {
         }
         throw err;
       }
-      this.dispatchEvent(new CustomEvent('arx-signed-in', { bubbles: true, composed: true }));
+      this.signedInPlatform();
       return;
     }
     if (step.step === 'mfa' || step.step === 'select_mfa_module') {

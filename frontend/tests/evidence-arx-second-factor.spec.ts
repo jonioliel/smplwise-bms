@@ -52,7 +52,7 @@ async function device(browser: import('@playwright/test').Browser) {
 async function credentials(page: Page, username: string, password: string) {
   await page.goto(ARX);
   const login = page.locator('arx-login');
-  await expect(login).toBeVisible();
+  await expect(login).toBeVisible({ timeout: ANSWER_MS }); // the page's first answer (remote-config) comes before the form
   await login.locator('#username').fill(username);
   await login.locator('#password').fill(password);
   await login.locator('[data-arx-submit]').click();
@@ -69,6 +69,21 @@ async function resetDana(page: Page): Promise<{ status: number; body: unknown }>
     const r = await fetch('api/v1/auth/second-factor/users/u-viewer', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: 'dana' }) });
     return { status: r.status, body: await r.json().catch(() => null) };
   });
+}
+
+/**
+ * FLAKES-2700: the application is on screen after a sign-in. Wait for that state, and say what the sign-in page showed if it never came.
+ * From the click to the shell the page makes about eight requests one after the other (the platform's login flow, the token, the Arx session,
+ * then `me` and the shell's chunks); measured on the fixture, 0.7-1.2 s alone and 3.6 s with the machine's cores all busy, so the 5 s default of a
+ * bare `toBeVisible()` is spent on server answers, as ANSWER_MS says above. Nothing in the page's own sign-in code (boot.ts, arx-login.ts) waits
+ * for a request it does not need on this path (checked, FLAKES-2700), so the product is not slowed by the wait, only the test's budget was short.
+ */
+async function shellShown(page: Page) {
+  const shell = page.locator('sw-app');
+  const refused = page.locator('arx-login [data-arx-error]');
+  await expect
+    .poll(async () => ((await shell.isVisible()) ? 'shell' : (await refused.isVisible()) ? `the sign-in page says: ${await refused.innerText()}` : 'waiting'), { timeout: ANSWER_MS })
+    .toBe('shell');
 }
 
 const resetCount = (audit: unknown) => (JSON.stringify(audit).match(/auth\.second_factor\.reset/g) ?? []).length;
@@ -95,9 +110,9 @@ test('enrol, sign in with the code, no replay, administrator reset', async ({ br
   const first = await device(browser);
   first.page.on('pageerror', (e) => errors.push(e.message));
   await credentials(first.page, 'dana', 'pw-dana');
-  await expect(first.page.locator('sw-app')).toBeVisible();
+  await shellShown(first.page);
   await first.page.reload(); // let the shell settle (a late permission refresh closes an open menu)
-  await expect(first.page.locator('sw-app')).toBeVisible();
+  await shellShown(first.page);
   const menu = first.page.locator('sw-app sw-user-menu [data-profile-menu-panel]');
   // a late refresh of the shell can close a menu that was just opened: open it again until the account level shows
   // GATE-RUN3-FIX-2570: ... and until the second-factor section is open (on a loaded PC the refresh came after the account level showed,
@@ -150,7 +165,7 @@ test('enrol, sign in with the code, no replay, administrator reset', async ({ br
   const adminDev = await device(browser);
   adminDev.page.on('pageerror', (e) => errors.push(e.message));
   await credentials(adminDev.page, 'joni', 'pw-joni');
-  await expect(adminDev.page.locator('sw-app')).toBeVisible();
+  await shellShown(adminDev.page);
   // FIX-SECURITY2-2570 (SA2-05 c, the spec joined the gate): since MFA-RESET-HARDENING-2510 the administrator types the user's name
   // (`{"confirm"}`), and the answer also names each factor kind removed (MFA-SECFIX-2500 SR-2)
   // GATE-RUN3-FIX-2570: counted before and after, so a reset left by an earlier attempt (the afterEach above) never satisfies the check
@@ -164,7 +179,7 @@ test('enrol, sign in with the code, no replay, administrator reset', async ({ br
   // 4. dana signs in again without a code
   const third = await device(browser);
   await credentials(third.page, 'dana', 'pw-dana');
-  await expect(third.page.locator('sw-app')).toBeVisible();
+  await shellShown(third.page);
   await expect(third.page.locator('arx-login')).toHaveCount(0);
 
   expect(errors).toEqual([]);
