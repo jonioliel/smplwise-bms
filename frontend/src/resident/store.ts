@@ -73,10 +73,22 @@ const ROLES: readonly Role[] = ['tenant', 'owner', 'business', 'committee', 'com
 const roleOf = (v: unknown): Role => (ROLES as readonly unknown[]).includes(v) ? (v as Role) : 'other';
 const langOf = (v: unknown): Card['lang'] => (v === 'en' ? 'en' : 'he');
 
+/** TENANTS-MULTI-UNIT: the saved units of a card, rebuilt field by field (an older record without them: none, the home unit is read). */
+function unitsOf(v: unknown): NonNullable<Card['units']> | null {
+  if (!Array.isArray(v)) return null;
+  const out = v.slice(0, 21).flatMap((u) => {
+    const id = isObj(u) ? str(u.id, 64) : null;
+    return id && isObj(u) ? [{ id, label: str(u.label, 80) ?? '', extra: u.extra === true }] : [];
+  });
+  return out.length ? out : null;
+}
+
 function cardOf(v: unknown): Card | null {
   if (!isObj(v)) return null;
   const id = str(v.id, 64);
-  return id ? { id, name: str(v.name) ?? '', role: roleOf(v.role), building: str(v.building) ?? '', unit: str(v.unit, 80) ?? '', lang: langOf(v.lang) } : null;
+  if (!id) return null;
+  const units = unitsOf(v.units);
+  return { id, name: str(v.name) ?? '', role: roleOf(v.role), building: str(v.building) ?? '', unit: str(v.unit, 80) ?? '', lang: langOf(v.lang), ...(units ? { units } : {}) };
 }
 
 /** The person as saved, rebuilt field by field: a damaged or foreign record reads as nothing (never a page that throws). */

@@ -140,4 +140,6 @@ export const en = {
   'עותק המידע מוכן': 'Data copy ready',
   'בקשת פרטיות נדחתה': 'Privacy request declined',
   'בקשה בוטלה': 'Request withdrawn',
+  // TENANTS-MULTI-UNIT: a payment row of a person with several units names its unit
+  'יחידה {u}': 'Unit {u}',
 };

@@ -23,7 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
 from ..auth import current_principal_ro, get_read_conn
 from ..errors import ApiError, not_found
 from ..rbac import Principal
-from ..services.tenants import activity
+from ..services.tenants import activity, card_units
 from ..services.tenants import residents as R
 from ..services.tenants.access import Viewer, live_buildings
 from ..services.tenants.model import MANAGE, VIEW
@@ -52,7 +52,7 @@ def residents_overview(building_id: str, principal: Principal = Depends(current_
     return R.overview(conn, v, building_id)
 
 
-def _row(v: Viewer, c: dict[str, Any], devices: int, status: str, channel: str) -> dict[str, Any]:
+def _row(v: Viewer, c: dict[str, Any], devices: int, status: str, channel: str, extras: dict[str, list[dict[str, Any]]] | None = None) -> dict[str, Any]:
     if c["removed_at"]:
         mgmt = v.holds(MANAGE, c["building_id"])  # the list shows removed cards to the management only; the fields follow the core's rule
         out: dict[str, Any] = {"id": c["id"], "unit_id": c["unit_id"], "name": "" if c["purged_at"] else c["name"], "role": c["role"], "phone_masked": None,
@@ -60,7 +60,7 @@ def _row(v: Viewer, c: dict[str, Any], devices: int, status: str, channel: str) 
                                "lives_from": c["lives_from"] if mgmt else None, "lives_until": c["lives_until"] if mgmt else None,
                                "lang": c["lang"] if mgmt else None, "revision": c["revision"]}
     else:
-        out = _card_view(v, c, devices)
+        out = _card_view(v, c, devices, extras, bool(c.get("extra_unit")))  # TENANTS-MULTI-UNIT: the row of an extra unit is marked
     out.update(unit_label=c["unit_label"], floor_id=c["floor_id"], floor_name=c["floor_name"], floor_level=int(c["floor_level"] or 0), status=status,
                channel=channel, removed=bool(c["removed_at"]), removed_at=c["removed_at"])
     return out
@@ -105,4 +105,5 @@ def search_cards(building_id: str, body: CardSearch, request: Request, principal
     page = R.search(conn, v, building_id, **body.model_dump())
     if by_number:
         _log_number_search(request, principal, building_id, hit=page["total"] > 0)
-    return {"total": page["total"], "offset": page["offset"], "limit": page["limit"], "rows": [_row(v, *t) for t in page["rows"]]}
+    extras = card_units.extra_units(conn, [t[0]["id"] for t in page["rows"] if not t[0]["removed_at"]])
+    return {"total": page["total"], "offset": page["offset"], "limit": page["limit"], "rows": [_row(v, *t, extras) for t in page["rows"]]}

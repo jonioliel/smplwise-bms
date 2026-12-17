@@ -480,7 +480,7 @@ export class TenantsFile extends LitElement {
       }
       case 'payments':
         return html`<div class="well item" data-file-row=${row.id}><sw-icon class="ic" name="case" size="18"></sw-icon>
-          <div class="tx"><b>${row.title}${this.whose(row)}</b><small>${row.period} · ${tr('לתשלום עד {d}', { d: whenText(row.due_date) })}${row.means ? ` · ${MEANS_TEXT()[row.means] ?? ''}` : ''}</small></div>
+          <div class="tx"><b>${row.title}${this.whose(row)}</b><small>${row.unit_label ? html`<span data-row-unit>${tr('יחידה {u}', { u: row.unit_label })}</span> · ` : nothing}${row.period} · ${tr('לתשלום עד {d}', { d: whenText(row.due_date) })}${row.means ? ` · ${MEANS_TEXT()[row.means] ?? ''}` : ''}</small></div>
           <span class="end"><span class="num">${moneyText(row.amount_minor)} ${row.currency === 'ILS' ? '₪' : row.currency ?? ''}</span>
             <span class="tag ${stateTag(row.state)}">${stateText(row.state)}</span></span></div>`;
       case 'messages': {

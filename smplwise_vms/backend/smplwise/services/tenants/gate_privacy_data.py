@@ -72,6 +72,7 @@ EXPORT_COLUMNS: dict[str, tuple[str, ...]] = {
     "tenant_payment_reports": ("means", "reported_at", "note"),
     "tenant_link_sends": ("channel", "state", "created_at", "settled_at"),
     "tenant_privacy_requests": ("kind", "state", "via", "reason", "created_at", "handled_at", "ready_until"),
+    "tenant_card_units": ("lives_from", "created_at"),  # TENANTS-MULTI-UNIT: the person's extra units (the unit's label under "apartment")
 }
 EXCLUDED_COLUMNS: dict[str, tuple[str, ...]] = {
     # ids and links between rows, the keyed number hash, the management's internal note, bookkeeping
@@ -102,6 +103,7 @@ EXCLUDED_COLUMNS: dict[str, tuple[str, ...]] = {
     "tenant_payment_reports": ("id", "charge_unit_id", "card_id"),
     "tenant_link_sends": ("id", "batch_id", "card_id", "building_id", "reason", "actor_ref", "link_ref"),
     "tenant_privacy_requests": ("id", "card_id", "building_id", "asked_by", "device_id", "client_request_id", "handled_by", "revision"),
+    "tenant_card_units": ("id", "card_id", "unit_id"),
 }
 # tables a copy never reads: keyed hashes and credentials of the gate, the installation's own texts, counts without a person
 NOT_ABOUT_A_PERSON: frozenset[str] = frozenset({
@@ -262,6 +264,28 @@ def _move_in(conn: sqlite3.Connection, cards: list[dict[str, Any]]) -> dict[str,
         first = move_in_periods(conn, {c["unit_id"]: c}).get(c["unit_id"]) or str(c.get("created_at") or "")[:7]
         if first and (c["unit_id"] not in out or first < out[c["unit_id"]]):
             out[c["unit_id"]] = first
+    # TENANTS-MULTI-UNIT: an extra unit counts from the month of its own "lives from", else the month it was added to the card
+    from .gate_card_units import extra_units
+
+    for units in extra_units(conn, _ids(cards)).values():
+        for u in units:
+            first = str(u["lives_from"] or "")[:7] or str(u["added_at"] or "")[:7]
+            if first and (u["unit_id"] not in out or first < out[u["unit_id"]]):
+                out[u["unit_id"]] = first
+    return out
+
+
+def _extra_units(conn: sqlite3.Connection, cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """TENANTS-MULTI-UNIT: the person's extra units - the date and the unit's label, kind and entrance (never an id)."""
+    ids = _ids(cards)
+    rows = conn.execute(f"SELECT {_cols('l', 'tenant_card_units')}, {', '.join(f'u.{c} AS u_{c}' for c in EXPORT_COLUMNS['tenant_units'])} "
+                        f"FROM tenant_card_units l JOIN tenant_units u ON u.id = l.unit_id WHERE l.card_id IN ({_marks(ids)}) "
+                        "ORDER BY l.created_at, l.id", ids).fetchall()
+    out = []
+    for r in rows:
+        d = dict(r)
+        apartment = {c: d.pop(f"u_{c}") for c in EXPORT_COLUMNS["tenant_units"]}
+        out.append({**d, "apartment": apartment})
     return out
 
 
@@ -299,6 +323,7 @@ def _devices(conn: sqlite3.Connection, cards: list[dict[str, Any]]) -> list[dict
 
 for _part in (
     CopyPart("cards", "tenant_cards", EXPORT_COLUMNS["tenant_cards"] + ("building",), _cards, (("apartment", "tenant_units"),)),
+    CopyPart("extra_units", "tenant_card_units", EXPORT_COLUMNS["tenant_card_units"], _extra_units, (("apartment", "tenant_units"),)),
     CopyPart("consent_history", "tenant_activity", EXPORT_COLUMNS["tenant_activity"] + DERIVED_KEYS["tenant_activity"], _consent_history),
     CopyPart("messages", "tenant_message_recipients", EXPORT_COLUMNS["tenant_message_recipients"], _messages, (("message", "tenant_messages"),)),
     CopyPart("inquiries", "tenant_inquiries", EXPORT_COLUMNS["tenant_inquiries"], _inquiries,

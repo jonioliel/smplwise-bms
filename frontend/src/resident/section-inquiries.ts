@@ -11,7 +11,7 @@
 import type { Result } from './api';
 import { h, icon, ICONS } from './dom';
 import {
-  OUTBOX_MAX, SUBJECT_MAX, TEXT_MAX, W, addresseesOf, afterTry, authorLine, createBody, draftProblems, enqueue, freshDraft, outboxOf, requestId, say, sendBody, stateLine,
+  OUTBOX_MAX, SUBJECT_MAX, TEXT_MAX, W, addresseesOf, optionKey, afterTry, authorLine, createBody, draftProblems, enqueue, freshDraft, outboxOf, requestId, say, sendBody, stateLine,
   type Conversation, type Draft, type InquiryList, type OutboxItem, type WordKey,
 } from './inquiries-logic';
 import { registerSection, type SectionCtx } from './registry';
@@ -199,8 +199,11 @@ function newView(ctx: SectionCtx): HTMLElement {
   const root = h('div', { class: 'section', attrs: { 'data-section': 'inquiries', 'data-view': 'new' } }, header(ctx, say(ctx.lang, 'newInquiry'), true));
   const form = h('form', { class: 'stack', attrs: { novalidate: true } });
   if ((list?.options.length ?? 0) > 1) {
-    const sel = h('select', { class: 'field', attrs: { 'data-field': 'card' }, on: { change: (e) => { d.card_id = (e.target as HTMLSelectElement).value; d.to = addresseesOf(list, d.card_id)[0] ?? ''; ctx.rerender(); } } },
-      ...(list?.options ?? []).map((o) => h('option', { attrs: { value: o.card_id, selected: o.card_id === d.card_id } }, `${o.building} · ${o.unit}`)));
+    // TENANTS-MULTI-UNIT: one choice per unit of the person (the card and the unit)
+    const sel = h('select', { class: 'field', attrs: { 'data-field': 'card' }, on: { change: (e) => {
+      const o = list?.options.find((x) => optionKey(x) === (e.target as HTMLSelectElement).value);
+      d.card_id = o?.card_id ?? ''; d.unit_id = o?.unit_id; d.to = addresseesOf(list, d.card_id)[0] ?? ''; ctx.rerender(); } } },
+      ...(list?.options ?? []).map((o) => h('option', { attrs: { value: optionKey(o), selected: optionKey(o) === optionKey(d) } }, `${o.building} · ${o.unit}`)));
     form.append(field(say(ctx.lang, 'card'), sel, shown.card_id, ctx));
   }
   const tos = addresseesOf(list, d.card_id);

@@ -88,6 +88,8 @@ RULES: dict[str, Rule] = {
     "tenant_join_codes": Rule("gate", "one-time join codes are kept a day after they expire (gate_devices.retention); a purged resident's "
                                       "codes at the purge"),  # RELEASE-2690-TRAIN: row ANSWERS-A's table (0250)
     "tenant_privacy_requests": Rule("clock", "retention.activity_months after it was handled; a ready copy closes after its window"),
+    "tenant_card_units": Rule("purge", "a card's extra units go at its purge or erasure (a removed card's links are read by nothing until "
+                                       "then)"),  # TENANTS-MULTI-UNIT (0252)
 }
 
 TEMPLATE_KEEP_DAYS = 30

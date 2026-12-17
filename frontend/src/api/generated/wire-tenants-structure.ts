@@ -69,7 +69,7 @@ export interface TenantsImportApplied {
 export interface TenantsImportColumn {
   index: number;
   header: string;
-  field: "building" | "entrance" | "floor" | "kind" | "lang" | "marketing_consent" | "name" | "note" | "phone" | "role" | "unit" | "wa_consent" | null;
+  field: "building" | "entrance" | "extra_units" | "floor" | "kind" | "lang" | "marketing_consent" | "name" | "note" | "phone" | "role" | "unit" | "wa_consent" | null;
 }
 
 export interface TenantsImportFile {
@@ -124,7 +124,7 @@ export interface TenantsImportRow {
   creates: ("card" | "floor" | "unit")[];
   errors: string[];
   warnings: string[];
-  sets?: ("marketing_consent" | "note" | "wa_consent")[];
+  sets?: ("extra_units" | "marketing_consent" | "note" | "wa_consent")[];
 }
 
 export interface TenantsImportTotals {
@@ -138,6 +138,7 @@ export interface TenantsImportTotals {
   warnings: number;
   consents?: number;
   notes?: number;
+  links?: number;
 }
 
 export interface TenantsImportUnit {

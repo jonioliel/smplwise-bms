@@ -135,7 +135,8 @@ function extraParts(ctx: SectionCtx): Node[] {
 
 function mainView(ctx: SectionCtx): HTMLElement {
   const details = part('details', ICONS.user, say(ctx, 'detailsTitle'),
-    h('ul', { class: 'facts' }, ...ctx.me.cards.map((c) => h('li', null, h('b', null, c.name), h('span', null, `${c.building} · ${say(ctx, 'unitLine', { unit: c.unit })}`)))));
+    h('ul', { class: 'facts' }, ...ctx.me.cards.map((c) => h('li', null, h('b', null, c.name),
+      h('span', null, `${c.building} · ${(c.units?.length ? c.units.map((u) => u.label) : [c.unit]).map((unit) => say(ctx, 'unitLine', { unit })).join(' · ')}`)))));
   const language = part('language', ICONS.globe, say(ctx, 'languageTitle'),
     h('div', { class: 'seg wide', attrs: { role: 'group', 'aria-label': say(ctx, 'languageTitle') } },
       ...LANGS.map((l) => h('button', {
