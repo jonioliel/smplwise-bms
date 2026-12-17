@@ -1,6 +1,6 @@
 # Project status — generated view
 
-Generated: 2026-12-17T13:58:30.025328+00:00
+Generated: 2026-12-17T14:20:04.263067+00:00
 
 Tasks: 1007 | Requirements: 1123 | Tests: 1140 | Screens: 32
 
@@ -11,8 +11,8 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 ## Status counts
 - BACKLOG: 14
 - BLOCKED: 27
-- DONE: 546
-- IN_PROGRESS: 9
+- DONE: 547
+- IN_PROGRESS: 8
 - REVIEW: 411
 
 ## Release scope counts
@@ -1061,4 +1061,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [TENANTS-PRIVACY-ON-BEHALF](tasks/TENANTS-PRIVACY-ON-BEHALF.md) | V2 | BACKLOG | Tenant Relations: an operator screen to record a privacy request (a copy or erasure) on behalf of a resident | TENANTS-PRIVACY-2690 |
 | [AKUVOX-MEDIA-NOMEDIA-2700](tasks/AKUVOX-MEDIA-NOMEDIA-2700.md) | V1 | BACKLOG | A WisKey contract row with a host and no published video route means 'no video now': no default path guessed and the station stream removed (the 2.70 train) | AKUVOX-MEDIA-2700 |
 | [TENANTS-WA-AUDIT-FLAKE](tasks/TENANTS-WA-AUDIT-FLAKE.md) | V2 | BACKLOG | test_tenants_wa_2690 met 'database is locked' under the runner's load (full gate run 1 of 2.69): a deterministic wait and a 20-run proof | TENANTS-WA-2690 |
-| [RELEASE-2690-TRAIN](tasks/RELEASE-2690-TRAIN.md) | V1 | IN_PROGRESS | RELEASE-2690-TRAIN - 2.69.0 (2.67.0 plus Tenant Relations phase 1A: CORE, WA, STRUCT, RESIDENTS, GATE, BOARD, PAGE, MSG, LINK, INBOX, PAY, ANDROID, FILE, PRIVACY, ANSWERS-A, ANSWERS-B; and AKUVOX-MEDIA-2700) | — |
+| [RELEASE-2690-TRAIN](tasks/RELEASE-2690-TRAIN.md) | V1 | DONE | RELEASE-2690-TRAIN - 2.69.0 (2.67.0 plus Tenant Relations phase 1A: CORE, WA, STRUCT, RESIDENTS, GATE, BOARD, PAGE, MSG, LINK, INBOX, PAY, ANDROID, FILE, PRIVACY, ANSWERS-A, ANSWERS-B; and AKUVOX-MEDIA-2700) | — |

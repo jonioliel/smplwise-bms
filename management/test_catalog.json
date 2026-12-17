@@ -29401,11 +29401,11 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The train cut from release/2670-all (5b6464cdf, later 2.67.0 at c75a1f33e merged in) passes ONE full release gate with targeted re-runs; the migrations stay contiguous (0243-0248 the module's six, renumbered from 0250-0255; 0249 PRIVACY; 0250 ANSWERS-A; 0251 ANSWERS-B); the lead tags and publishes it only after a green gate, and installs or restarts only with the owner's approval.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-17; NOT_RUN as a catalog record (the release gate is the proof).",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-17; NOT_RUN as a catalog record (the release gate is the proof). | 2026-12-17: PASS recorded from targeted release gate tr2690r5 at f9160b3de green in 12 min 47 s after the full run tr2690r3 at 399bc5b1c. Full gate tr2690r1 at c1785102f an environment failure (backend shards out of memory, Playwright timeouts); tr2690r2 at 399bc5b1c cut off when the runner restarted; tr2690r3 at 399bc5b1c (--full --resume) no hard failure, 32 test failures (each failed again alone), 3 flaky, all 32 fixed on the train (2ae1683e0, 76c86ab87, f76638545); targeted re-run tr2690r4 at 2fb02bfd9 red only by the shipped UI's build stamp (closed by the release rebuild f9160b3de); targeted release gate tr2690r5 at f9160b3de (--after the tr2690r3 report): 0 hard failures, 0 test failures, 0 flaky, 0 quarantined; backend 4,974 passed, preview 3,045, visual 72, pixel 79, dev 18, fixture 1; release_check ready but for the tag; add-on build passed.",
+    "commit": "f9160b3de",
+    "environment": "release gate, Linux runner",
+    "evidence": "docs/changes/RELEASE-2690-TRAIN.md section 9.4; tag v2.69.0",
+    "executed_at": "2026-12-17"
   }
 ]

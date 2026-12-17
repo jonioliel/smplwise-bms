@@ -8,6 +8,12 @@ times (each moved after its first merge), BOARD twice; then `release/2670-all` a
 
 ## State and next step
 
+**State (17.12 evening, section 9.4): released as v2.69.0 under the owner's standing approval - tag `v2.69.0`, `main` and `addon`
+in one atomic push. The full gate's run 3 (`tr2690r3` at `399bc5b1c`) was red only by 32 test failures, all fixed on the train
+(section 6); the targeted re-run `tr2690r4` at `2fb02bfd9` was red only by the shipped UI's build stamp, closed by the release
+rebuild; the targeted gate `tr2690r5` at the release head `f9160b3de`, anchored to run 3, was green (section 9.4). No install, no
+restart.** The states below are kept for the record.
+
 **State (17.12, section 9): the release prep is done - version 2.69.0, its CHANGELOG section, the API inventory, the registry of the
 train's rows, and `smplwise_vms/www` rebuilt on the PC and committed (`www-public` and `www-resident` came out of the build
 byte-identical to the committed ones). The PC's `release_check.py` on the pushed tree: ready but for the tag. Next: the targeted re-run `tr2690r4`
@@ -523,3 +529,19 @@ record; the branch runs are in the task evidence; the test files of the row name
 
 NOT_RUN here: the runner (no gate, no targeted run on the release head yet); the pixel specs; the whole backend and browser suites;
 everything of section 8.
+
+### 9.4 The targeted gates on the runner and the publish (17.12)
+
+Both runs are `~/gate2/release_gate2.sh release/2690-all --after ~/smplwise-results/gate_release-2690-all_399bc5b1c.json` (run 3, a
+completed full run: CD5-01), 3 backend shards, 10 Playwright slots; selection against `399bc5b1c`: backend 179 of 1,361 files,
+frontend 138 of 1,600 specs, pixel 12 of 77 spec files.
+
+| Run | Commit | Started / ended (UTC) | Result |
+|---|---|---|---|
+| tr2690r4 | `2fb02bfd9` (run 3's fixes, before the release commits; anchor 4 commits and 2 product source files behind) | 13:04:07 / 13:17:07 (13 min) | FAIL, as expected: 2 hard failures - `release_check` (the shipped UI's build stamp `87d293489`: `www` not yet rebuilt for the two frontend fixes) and the release-check floor from the same failure; 1 test failure from the same cause (`test_release_check.py::test_repository_is_release_consistent`); everything else passed (backend 4,973, preview 3,045, pixel 79), 0 flaky. Closed by the release rebuild (`f9160b3de`, section 9.3) |
+| tr2690r5 | `f9160b3de` (the release head; anchor 7 commits and 3 product source files behind) | 14:01:25 / 14:14:13 (12 min 47 s) | **PASS**: 0 hard failures, 0 test failures, 0 flaky, 0 quarantined. Backend 4,974 passed (9 skipped); preview 3,045 (1,024 skipped, environment-gated); visual 72 (0 changed); pixel 79 (9 skipped); dev 18 (2 skipped); fixture 1; requirements, tsc, build, static checks (3), backend lint (ruff F, 0 findings), release_check (ready but for the tag; the shipped UI built for 2.69.0 and from these sources; TR-03 warns that no full tier-L report is green at an ancestor - required at `--tag` only), add-on build as the Supervisor builds it: all passed. Report `~/smplwise-results/gate_release-2690-all_f9160b3de.gate2.md` |
+
+Published from the release commit (docs and registry only after `f9160b3de`): tag `v2.69.0`, `main` and `addon` in one atomic push
+(`publish_2690.sh`, the 2.67 script with the version, the worktree and the gated commit changed; after the push it starts the runner's
+auto-clean, RUNNER-AUTO-CLEAN). INBOX line `arx-2.69.0-released`; release notes in the private planning folder. The sixteen `TENANTS-*-2690` rows and
+AKUVOX-MEDIA-2700 stay REVIEW in the registry (section 9.2). No install, no restart.
