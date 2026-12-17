@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from ...db import database_of, new_id, now_iso
-from . import activity, registry
+from . import activity, card_units, registry
 from . import settings_doc as sd
 from .activity import Actor
 from .model import (CARD_ROLES, CONSENT, ENTRANCE_MAX, LABEL_MAX, LANGS, NAME_MAX, NOTE_MAX, UNIT_KINDS, FieldInvalid, choice,
@@ -150,7 +150,7 @@ def remove_unit(conn: sqlite3.Connection, unit_id: str, revision: int, *, actor:
         raise TenantsError("tenants_unit_gone", 404)
     if unit["revision"] != revision:
         raise TenantsError("tenants_unit_moved", 409)
-    if conn.execute("SELECT 1 FROM tenant_cards WHERE unit_id = ? AND removed_at IS NULL", (unit_id,)).fetchone():
+    if conn.execute("SELECT 1 FROM tenant_cards WHERE unit_id = ? AND removed_at IS NULL", (unit_id,)).fetchone() or card_units.live_link_count(conn, unit_id):
         raise TenantsError("tenants_unit_has_cards", 409)
     now = now_iso()
     conn.execute("UPDATE tenant_units SET deleted_at = ?, updated_at = ?, revision = revision + 1 WHERE id = ?", (now, now, unit_id))
@@ -159,11 +159,13 @@ def remove_unit(conn: sqlite3.Connection, unit_id: str, revision: int, *, actor:
 
 def structure(conn: sqlite3.Connection, building_id: str) -> dict[str, Any]:
     """The building picture: its live floors from the tree in level order (the screen draws the highest on top), their live units
-    with the live card count of each, and a revision token of the whole structure (any unit write changes it)."""
+    with the live card count of each (the cards that hold the unit as an extra unit included - TENANTS-MULTI-UNIT), and a revision
+    token of the whole structure (any unit write changes it)."""
     floors = conn.execute("SELECT id, name, level FROM floors WHERE building_id = ? AND deleted_at IS NULL ORDER BY level, sort_order, name",
                           (building_id,)).fetchall()
     units = conn.execute(
-        "SELECT u.*, (SELECT COUNT(*) FROM tenant_cards c WHERE c.unit_id = u.id AND c.removed_at IS NULL) AS cards "
+        "SELECT u.*, (SELECT COUNT(*) FROM tenant_cards c WHERE c.unit_id = u.id AND c.removed_at IS NULL) "
+        "+ (SELECT COUNT(*) FROM tenant_card_units l JOIN tenant_cards c ON c.id = l.card_id WHERE l.unit_id = u.id AND c.removed_at IS NULL) AS cards "
         "FROM tenant_units u JOIN floors f ON f.id = u.floor_id WHERE f.building_id = ? AND f.deleted_at IS NULL AND u.deleted_at IS NULL "
         "ORDER BY u.sort_order, u.label", (building_id,)).fetchall()
     by_floor: dict[str, list[dict[str, Any]]] = {}
@@ -205,11 +207,14 @@ def cards_of_unit(conn: sqlite3.Connection, unit_id: str) -> list[dict[str, Any]
 
 
 def check_phone_rules(conn: sqlite3.Connection, unit: dict[str, Any], key: str, *, exclude_card: str | None = None) -> None:
-    """Once per apartment, and at most X distinct numbers per apartment (the building's effective `pairing.phones_per_unit`)."""
+    """Once per apartment, and at most X distinct numbers per apartment (the building's effective `pairing.phones_per_unit`). The
+    apartment's people are its live cards and the live cards that hold it as an extra unit (TENANTS-MULTI-UNIT)."""
     if not key:
         return
-    others = conn.execute("SELECT phone_key FROM tenant_cards WHERE unit_id = ? AND removed_at IS NULL AND phone_key != '' AND id != ?",
-                          (unit["id"], exclude_card or "")).fetchall()
+    others = conn.execute("SELECT phone_key FROM tenant_cards WHERE unit_id = ? AND removed_at IS NULL AND phone_key != '' AND id != ? "
+                          "UNION ALL SELECT c.phone_key FROM tenant_card_units l JOIN tenant_cards c ON c.id = l.card_id "  # TENANTS-MULTI-UNIT
+                          "WHERE l.unit_id = ? AND c.removed_at IS NULL AND c.phone_key != '' AND c.id != ?",
+                          (unit["id"], exclude_card or "", unit["id"], exclude_card or "")).fetchall()
     keys = {r[0] for r in others}
     if key in keys:
         raise TenantsError("tenants_phone_taken", 409, {"field": "phone"})
@@ -305,6 +310,7 @@ def update_card(conn: sqlite3.Connection, card_id: str, revision: int, patch: di
     if phone_changed:
         key = phone_key(conn, clean["phone"])
         check_phone_rules(conn, {"id": card["unit_id"], "building_id": card["building_id"]}, key, exclude_card=card_id)
+        card_units.check_number_everywhere(conn, card, key)  # TENANTS-MULTI-UNIT: the rules of every extra unit too
         sets.update(phone=clean["phone"], phone_key=key, phone_confirmed_at=None, wa_consent="unknown", wa_consent_at=None, wa_consent_via=None,
                     wa_consent_notice=None)
         detail["phone"] = {"from": tail2(card["phone"]), "to": tail2(clean["phone"])}
@@ -339,6 +345,7 @@ def move_card(conn: sqlite3.Connection, card_id: str, revision: int, unit_id: st
         raise TenantsError("tenants_unit_gone", 404)
     if target["id"] == card["unit_id"]:
         return card
+    card_units.on_move(conn, card, target)  # TENANTS-MULTI-UNIT: another building is refused while extra units are held
     check_phone_rules(conn, target, card["phone_key"], exclude_card=card_id)
     conn.execute("UPDATE tenant_cards SET unit_id = ?, updated_at = ?, revision = revision + 1 WHERE id = ?", (unit_id, now_iso(), card_id))
     activity.record(conn, action="card.moved", actor=actor, card_id=card_id, unit_id=unit_id, building_id=target["building_id"],

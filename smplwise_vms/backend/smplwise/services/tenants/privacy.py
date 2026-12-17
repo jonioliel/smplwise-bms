@@ -44,7 +44,7 @@ from ...db import now_iso
 from ...i18n import Msg, register, t
 from ...test_reset import register_reset
 from ..delayed_worker import DelayedWorker
-from . import activity, gate_devices, registry, retention, store, wa
+from . import activity, card_units, gate_devices, registry, retention, store, wa
 from . import gate_privacy_data as pd
 from . import settings_doc as sd
 from .gate_inquiry_store import delete_inquiry, remove_file
@@ -271,6 +271,7 @@ def purge_card(conn: sqlite3.Connection, card_id: str, *, why: str, keep_request
     _forget_number(conn, c["phone_key"])
     conn.execute("DELETE FROM tenant_payment_reports WHERE card_id = ?", (card_id,))  # with the note of "I paid" (ANSWERS-B Q14)
     conn.execute("DELETE FROM tenant_join_codes WHERE card_id = ?", (card_id,))  # RELEASE-2690-TRAIN: row ANSWERS-A's join codes
+    card_units.delete_for_card(conn, card_id)  # TENANTS-MULTI-UNIT: the links to its extra units go with the person
     retention.forget_card_values(conn, card_id)
     withdraw_requests(conn, card_id, why="card_purged", keep=keep_request)
     activity.record(conn, action="card.purged", actor=activity.Actor("system", "privacy"), card_id=card_id, unit_id=c["unit_id"],

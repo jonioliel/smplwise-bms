@@ -56,7 +56,9 @@ class TenantsResidentsOverview(ExactModel):
 class TenantResidentRow(TenantCard):
     """One row of the residents list: the core's card view plus its unit and floor, its status (`former` = removed, purged or moved
     out; a purged card has an empty name), how it is reached, and whether it was removed (a tombstone: no number, no app state). For a
-    caller without `tenants.manage` on the building: no former rows, `incoming` / `leaving` read `current`, `wa` reads `none`."""
+    caller without `tenants.manage` on the building: no former rows, `incoming` / `leaving` read `current`, `wa` reads `none`.
+    TENANTS-MULTI-UNIT: a person with extra units has one row per unit; on the row of an extra unit `extra_unit` is true and `unit_id`,
+    `unit_label` and the floor are that unit's."""
     unit_label: str
     floor_id: str
     floor_name: str

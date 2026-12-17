@@ -119,8 +119,10 @@ def media(feed, monkeypatch):  # noqa: F811
 def media_env(feed: Any, monkeypatch: Any, overview: dict[str, Any], *, fast: bool = True) -> Any:  # noqa: F811
     """The environment of these tests over a given WisKey overview (tests/test_akuvox_media_contract_2700.py uses another one).
     Every station's camera entity is in the catalogue (a standalone camera, not an NVR channel). `fast`: a test may ask again at once
-    (the read interval 0); tests/test_akuvox_media_review_2700.py keeps the real interval and moves a fake clock instead."""
+    (the read interval 0); tests/test_akuvox_media_review_2700.py keeps the real interval and moves a fake clock instead. The fake
+    serves its own copy of `overview` (`m.overview`), which `republish` changes."""
     app, s, install = feed
+    overview = copy.deepcopy(overview)
     install(lambda msg, fake: normal(msg, fake, overview))
     intercom_sync.SYNC.start(s)
     wait_for(lambda: intercom_sync.STATE.state == "ready")
@@ -144,13 +146,35 @@ def media_env(feed: Any, monkeypatch: Any, overview: dict[str, Any], *, fast: bo
     with hls._LOCK:
         hls._REREADS.clear()
     c = TestClient(create_app(s2))
-    out = SimpleNamespace(c=c, s=s2, go=go, bridge=bridge, db=Database(s2.db_path))
+    out = SimpleNamespace(c=c, s=s2, go=go, bridge=bridge, db=Database(s2.db_path), overview=overview)
     for st in overview.get("stations", []):
         entity = (st.get("entities") or {}).get("camera")
         if entity:
             seed_camera(out, entity)
     yield out
     hls.set_transport(None)
+
+
+DROP = object()  # edit_raw: remove the field
+
+
+def edit_raw(sid: str, **fields: Any) -> Any:
+    """A change of WisKey's raw station rows for `republish`: the station's fields set (DROP removes one)."""
+    def change(stations: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        out = []
+        for st in stations:
+            if st.get("id") == sid:
+                st = {k: v for k, v in {**st, **fields}.items() if v is not DROP}
+            out.append(st)
+        return out
+    return change
+
+
+def republish(m: Any, change: Any) -> None:
+    """WisKey's next copy through the REAL feed path (intercom_sync._store - the host, maker, `api_profile` and media routes are
+    stored with it, under one lock); the fake serves the same copy from now on (AKUVOX-MEDIA-NOMEDIA-2700 review finding 5)."""
+    m.overview["stations"] = change(copy.deepcopy(m.overview["stations"]))
+    intercom_sync.SYNC._store(copy.deepcopy(m.overview))
 
 
 def seed_camera(m: Any, entity: str) -> None:
@@ -312,8 +336,7 @@ def test_a_host_that_arrives_later_takes_over(media, monkeypatch):
     pair_bridge(media)
     no_still_cache(monkeypatch)
     assert media.c.get(SNAP.format("ak-lobby")).status_code == 200
-    real = intercom_sync.SYNC.station_host
-    monkeypatch.setattr(intercom_sync.SYNC, "station_host", lambda settings, sid: "192.0.2.21" if sid == "ak-lobby" else real(settings, sid))
+    republish(media, edit_raw("ak-lobby", host="192.0.2.21"))
     assert access(media)["ak-lobby"] == "ready"
     assert media.c.get(SNAP.format("ak-lobby")).status_code == 200
     assert media.go.frames()[-1] == {"src": "rtsp://door:p%40ss%20word@192.0.2.21:554/live/ch00_0", "name": "smplwise_wiskey_ak-lobby"}

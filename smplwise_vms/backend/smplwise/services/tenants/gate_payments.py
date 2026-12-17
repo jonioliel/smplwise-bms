@@ -46,7 +46,7 @@ from fastapi.responses import Response
 
 from ...audit import audit
 from ...db import get_setting, new_id, now_iso
-from . import activity
+from . import activity, gate_card_units
 from . import gate_payments_store as pstore
 from . import settings_doc as sd
 from .gate_app import GateAnswer, resident, write_once
@@ -391,9 +391,9 @@ def _resident_units(conn: Any, cards: list[dict[str, Any]], doc: dict[str, Any])
     if not on_buildings:
         return None
     units: dict[str, dict[str, Any]] = {}
-    for c in cards:
-        if c["building_id"] in on_buildings:
-            units.setdefault(c["unit_id"], c)
+    for u in gate_card_units.units_of_cards(conn, cards):  # TENANTS-MULTI-UNIT: the home unit and every extra unit, once per unit
+        if u["building_id"] in on_buildings and u["unit_id"] not in units:
+            units[u["unit_id"]] = {**u["card"], "since_date": u["lives_from"]} if u["extra"] else u["card"]
     return units
 
 
@@ -403,7 +403,8 @@ def move_in_periods(conn: Any, units: dict[str, dict[str, Any]]) -> dict[str, st
     if not ids:
         return {}
     found = {r[0]: (r[1] or "")[:7] for r in pstore.cards_lives_from(conn, ids)}
-    return {unit_id: found.get(card["id"], "") for unit_id, card in units.items()}
+    # TENANTS-MULTI-UNIT: an extra unit starts at its own date ('' = every period), never at the home unit's
+    return {unit_id: ((card["since_date"] or "")[:7] if "since_date" in card else found.get(card["id"], "")) for unit_id, card in units.items()}
 
 
 def resident_rows(conn: Any, cards: list[dict[str, Any]], doc: dict[str, Any]) -> list[dict[str, Any]] | None:

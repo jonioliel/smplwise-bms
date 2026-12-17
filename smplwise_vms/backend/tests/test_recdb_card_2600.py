@@ -6,6 +6,7 @@ from __future__ import annotations
 import datetime as dt
 import sqlite3
 import threading
+import time
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -185,6 +186,21 @@ def _match(track: int, s: dt.datetime, e: dt.datetime, size: int | None) -> nvr.
 @pytest.fixture
 def rec_app(settings, monkeypatch):
     s = replace(settings, nvr_host="nvr.example", nvr_user="u", nvr_password="p")
+    # FLAKES-2700: the app's startup runs a discovery of "nvr.example" (it fails), and after it two things that touch what these tests read:
+    # `events_derive.run_once` searches the recordings of TODAY through `recordings.list_matches` (the fake below, so a call lands in `calls`
+    # with another day's window), and `storage.warm(force=True)` rebuilds the storage report and then REPLACES `storage._cache["report"]`. How
+    # long the failing discovery takes depends on the machine's load, so on a loaded one these landed in the middle of a test: the camera's
+    # retention was gone, or `calls` held one search more than the report made (test_recordings_by_camera_cache_fresh_and_estimate failed both
+    # ways, 2 of 18 runs under load). These tests are about the recordings report, not the startup work: none of it runs here, and a warm
+    # left running by an earlier test has ended first.
+    from smplwise.services import autosync, events_derive
+
+    monkeypatch.setattr(autosync, "run_once", lambda *_a, **_k: None)
+    monkeypatch.setattr(events_derive, "run_once", lambda *_a, **_k: 0)
+    monkeypatch.setattr(storage, "warm", lambda *_a, **_k: False)
+    deadline = time.monotonic() + 30
+    while storage._warm_state.get("running") and time.monotonic() < deadline:
+        time.sleep(0.05)
     app = create_app(s)
     c = TestClient(app)
     c.__enter__()
@@ -248,6 +264,18 @@ def test_recordings_by_camera_measures_yesterday(rec_app):
     assert rep["measured_cameras"] == 3 and rep["total_bytes"] == 13500 and rep["partial"] is True
     assert [c["camera_id"] for c in rep["cameras"][:3]] == [ids["מחסן"], ids["כניסה"], ids["חניה"]], "largest first"
     assert all(c["held_estimate_bytes"] is None for c in rep["cameras"]), "no measured retention in memory: no estimate"
+
+
+def test_the_startup_work_never_runs_beside_these_tests(rec_app):
+    """FLAKES-2700: the fixture's app runs none of the startup work that reads the recorder or rewrites the storage cache, so nothing lands
+    in `calls` or replaces a report a test put in the cache."""
+    assert storage.warm(rec_app.app.state.db, rec_app.settings, force=True) is False
+    assert storage._warm_state.get("running") is not True
+    from smplwise.services import autosync, events_derive
+
+    assert autosync.run_once(rec_app.app.state.db, rec_app.settings, "startup") is None
+    assert events_derive.run_once(rec_app.app.state.db, rec_app.settings, TZ) == 0
+    assert rec_app.calls == []
 
 
 def test_recordings_by_camera_cache_fresh_and_estimate(rec_app):
