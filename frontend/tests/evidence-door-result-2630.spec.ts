@@ -87,13 +87,13 @@ test.describe('the incoming-call banner says what the release answer says', () =
 
 // ------------------------------------------------------------------------------------------------ the home door (the door tile route)
 
-interface TileCase { name: string; answer: (r: Route) => Promise<void>; text: string; tone: '' | 'warn' }
+interface TileCase { name: string; answer: (r: Route) => Promise<void>; text: string; tone: '' | 'warn' | 'err' }
 const record = (x: Record<string, unknown>) => ({ id: 'a1', entity_id: 'lock.front', action_id: 'lock.unlock', status: 'confirmed', confirmation: 'none', ...x });
 const TILE_CASES: TileCase[] = [
   { name: 'completed', answer: (r) => json(r, record({ via: 'trusted_door', release: { accepted: true, outcome: 'completed', verification: FACTS } }), 202), text: 'דלת הכניסה · פתיחה נשלחה · הפקודה התקבלה בעמדה והושלמה: הממסר נקרא שוב במצבו ההתחלתי', tone: '' },
   { name: 'accepted', answer: (r) => json(r, record({ via: 'trusted_door', release: { accepted: true } }), 202), text: 'דלת הכניסה · פתיחה נשלחה · הפקודה התקבלה בעמדה', tone: '' },
   { name: 'repeat', answer: (r) => json(r, record({ via: 'trusted_door' }), 202), text: 'דלת הכניסה · פתיחה נשלחה · הפקודה התקבלה', tone: '' },
-  { name: 'refused', answer: (r) => fail(r, 409, 'intercom_firmware_too_old', 'קושחת העמדה ישנה מדי לפתיחה מכאן (בדיקה).', { outcome: 'refused' }), text: 'דלת הכניסה · קושחת העמדה ישנה מדי לפתיחה מכאן (בדיקה).', tone: '' },
+  { name: 'refused', answer: (r) => fail(r, 409, 'intercom_firmware_too_old', 'קושחת העמדה ישנה מדי לפתיחה מכאן (בדיקה).', { outcome: 'refused' }), text: 'דלת הכניסה · קושחת העמדה ישנה מדי לפתיחה מכאן (בדיקה).', tone: 'err' }, // RELEASE-2700-TRAIN: a refusal wraps on the phone like the amber line (same look)
   { name: 'unknown', answer: (r) => fail(r, 504, 'door_outcome_unknown', 'לא ידוע אם הפקודה בוצעה (בדיקה).', { outcome: 'unknown' }), text: `דלת הכניסה · ${UNKNOWN}`, tone: 'warn' },
 ];
 

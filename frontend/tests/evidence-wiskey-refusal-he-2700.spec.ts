@@ -60,6 +60,16 @@ for (const [code, words] of [['door_exotic_code', 'מסיבה שאינה מוכ�
     await expect(toast).toContainText('WisKey דחה את הפעולה', { timeout: 15_000 });
     await expect(toast).toContainText(words);
     expect(await toast.innerText()).not.toMatch(CODE);
+    // RELEASE-2700-TRAIN: the refusal sentence wraps inside the screen like the amber line - on the phone it ran past the left edge,
+    // cut without an ellipsis (a nowrap line in a grid column that grew with the text)
+    const fit = await toast.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const s = el.querySelector('span') as HTMLElement;
+      return { left: r.left, right: r.right, vw: document.documentElement.clientWidth, cut: s.scrollWidth - s.clientWidth };
+    });
+    expect(fit.left, 'the toast starts inside the screen').toBeGreaterThanOrEqual(0);
+    expect(fit.right, 'the toast ends inside the screen').toBeLessThanOrEqual(fit.vw);
+    expect(fit.cut, 'the sentence is not cut').toBeLessThanOrEqual(1);
     await shot(page, info.project.name, `home-door-${code}`);
   });
 }
