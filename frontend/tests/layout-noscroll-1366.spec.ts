@@ -139,7 +139,13 @@ test.describe('control screens fit 1366x768 and 1440x900 (NOSCROLL-1366-2437)', 
           await open(page, c, skin, scheme);
           // screens size their grids after the first draw (ResizeObserver, async data): let the overflow settle
           let o = await overflow(page);
-          await expect.poll(async () => { o = await overflow(page); return worstOf(o); }, { timeout: 6_000 }).toBeLessThanOrEqual(1).catch(() => undefined);
+          // FLAKES-2700: the poll ends the moment the layout fits, so a longer ceiling costs a passing run nothing and only a screen that really
+          // overflows waits it out (TICKETS-NOSCROLL-FLAKE-2670: the board failed once in a loaded full run and passed alone; it was not reproduced in 20 loaded runs, and this 6 s ceiling was the one wait load could run out). The fit is then
+          // measured once more a few frames later: what counts is a layout that holds, not one that was seen once on the way.
+          await expect.poll(async () => { o = await overflow(page); return worstOf(o); }, { timeout: 20_000 }).toBeLessThanOrEqual(1).catch(() => undefined);
+          await page.waitForTimeout(150); // a few frames (not rAF: the page clock is installed above)
+          const again = await overflow(page);
+          if (worstOf(again) > worstOf(o)) o = again;
           const worst = worstOf(o);
           if (process.env.NOSCROLL_LOG) console.log(`${c.id} ${vp.name} ${skin} ${scheme}: doc ${o.doc} main ${o.main} wrap ${o.wrap} screen ${o.screen} panel ${o.panel} ${o.panelTag} (${o.tag})`);
           if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${c.id}-${skin}-${scheme}-${vp.name}.png`) });
@@ -179,7 +185,7 @@ test.describe('the long lists set to scroll: the page still never scrolls (PAGIN
         await open(page, c, 'classic', 'light', '&long_lists=scroll');
         let o = await overflow(page);
         const pageOver = (x: typeof o) => Math.max(x.doc, x.main, x.wrap, x.screen);
-        await expect.poll(async () => { o = await overflow(page); return pageOver(o); }, { timeout: 6_000 }).toBeLessThanOrEqual(1).catch(() => undefined);
+        await expect.poll(async () => { o = await overflow(page); return pageOver(o); }, { timeout: 20_000 }).toBeLessThanOrEqual(1).catch(() => undefined); // FLAKES-2700: ends when it fits
         if (process.env.NOSCROLL_LOG) console.log(`${c.id} ${vp.name} scroll: doc ${o.doc} main ${o.main} wrap ${o.wrap} screen ${o.screen} panel ${o.panel} ${o.panelTag} (${o.tag})`);
         if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${c.id}-long-lists-scroll-${vp.name}.png`) });
         expect(pageOver(o), `page overflow of ${c.id} at ${vp.name} with the long lists scrolling (doc ${o.doc}, main ${o.main}, wrap ${o.wrap}, ${o.tag} ${o.screen})`).toBeLessThanOrEqual(1);

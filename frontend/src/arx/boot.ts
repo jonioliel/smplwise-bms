@@ -72,9 +72,10 @@ function showLogin(notice: string, kind: 'info' | 'error', mode: '' | 'local' = 
   login.presetUser = username;
   login.passkeyFirst = !!remoteConfig().local_passkey_first; // USR2 phase 4: "כניסה עם מפתח גישה", only while the server allows it
   login.recoveryReenrol = remoteConfig().recovery_reenrol === true; // MFA-SCREENS-2510: the Q14 hook, off unless a server says on
-  login.addEventListener('arx-signed-in', () => {
+  login.addEventListener('arx-signed-in', (e) => {
     login.remove();
-    void startApp();
+    // FLAKES-2700: a sign-in through the platform's own login is never a local user's (null = no lookup); only a local sign-in is looked up
+    void startApp((e as CustomEvent<{ platform?: boolean } | null>).detail?.platform ? null : undefined);
   });
   document.body.appendChild(login);
 }
