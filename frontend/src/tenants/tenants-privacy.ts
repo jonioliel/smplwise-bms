@@ -16,6 +16,11 @@ import {
   type DeclineReason, type PrivacyFilter, type TenantPrivacyRequest, type TenantRetention,
 } from './privacy-api';
 import { TENANTS_SETTINGS_HREF, tenantsKind } from './shell';
+import { tenantsSummary } from '../api/tenants';
+import type { TenantsBuilding } from '../api/generated/wire-tenants';
+import { behalfBuildings, behalfSource } from './privacy-behalf-logic';
+import './privacy-behalf';
+import type { BehalfRecorded } from './privacy-behalf';
 
 /** Rows of the list on one page (control screens never scroll: the list pages; an open row is three lines, so five fit a tablet). */
 const PAGE = 5;
@@ -39,6 +44,8 @@ const day = (iso: string | null | undefined): string => {
  * management is carried out by another manager (`second_needed`: the row says so instead of offering the action). Beside it, the retention periods the
  * hourly pass applies and how many rows are due now (the periods are changed in the module's settings). Two columns on a wide screen;
  * on a phone the list, and the retention as its own view. Nothing scrolls inside the tab: the list pages.
+ * TENANTS-PRIVACY-ON-BEHALF: "a request on behalf of a resident" (privacy-behalf.ts) records one for a resident without the app or who
+ * asked for help - offered where this user manages a building; a row the management recorded names who recorded it.
  */
 @customElement('tenants-privacy')
 export class TenantsPrivacy extends LitElement {
@@ -55,6 +62,9 @@ export class TenantsPrivacy extends LitElement {
   @state() private declining: TenantPrivacyRequest | null = null;
   @state() private reason: DeclineReason = 'not_verified';
   @state() private narrowView: 'requests' | 'retention' = 'requests';
+  /** TENANTS-PRIVACY-ON-BEHALF: the buildings this user manages (a request on a resident's behalf is offered only then). */
+  @state() private managed: TenantsBuilding[] = [];
+  @state() private behalfOpen = false;
   private seq = 0;
 
   static styles = css`
@@ -97,6 +107,32 @@ export class TenantsPrivacy extends LitElement {
     super.connectedCallback();
     void this.load();
     void this.loadRetention();
+    void this.loadBuildings();
+  }
+
+  private async loadBuildings() {
+    try {
+      this.managed = behalfBuildings((await tenantsSummary()).buildings);
+    } catch {
+      this.managed = []; // the on-behalf button waits for the buildings; the list itself does not
+    }
+  }
+
+  private recorded(e: CustomEvent<BehalfRecorded>) {
+    const { outcome, name } = e.detail;
+    this.behalfOpen = false;
+    this.note = outcome === 'recorded' ? tr('הבקשה נרשמה בשם {name}. מנהל נוסף או מנהל המערכת יטפל בה.', { name })
+      : outcome === 'open_app' ? tr('ל{name} כבר יש בקשה פתוחה כזו מהאפליקציה. לא נרשמה בקשה נוספת.', { name })
+        : tr('ל{name} כבר יש בקשה פתוחה כזו שנרשמה בהנהלה. לא נרשמה בקשה נוספת.', { name });
+    this.pageNo = 1;
+    void this.load();
+  }
+
+  private source(r: TenantPrivacyRequest): string {
+    const s = behalfSource(r);
+    if (s.by === 'app') return tr('מהאפליקציה');
+    const resident = tenantsWord('resident', tenantsKind()).toLowerCase(); // inside an English sentence (Hebrew has no case)
+    return s.name ? tr('הוגשה בשם ה{resident} על ידי {name}', { resident, name: s.name }) : tr('הוגשה בשם ה{resident} על ידי ההנהלה', { resident });
   }
 
   private async load() {
@@ -183,7 +219,7 @@ export class TenantsPrivacy extends LitElement {
       </div>
       <div class="meta">
         <span>${r.building}${r.card.unit ? ` · ${unit} ${r.card.unit}` : ''}</span>
-        <span>${r.via === 'app' ? tr('מהאפליקציה') : tr('נרשמה בהנהלה')}</span>
+        <span data-source=${r.via}>${this.source(r)}</span>
         <span>${tr('התקבלה {date}', { date: day(r.created_at) })}</span>
         ${r.state === 'ready' && r.ready_until ? html`<span>${tr('אפשר לצפות עד {date}', { date: day(r.ready_until) })}</span>` : nothing}
         ${r.state === 'declined' && r.reason ? html`<span>${reasonText(r.reason)}</span>` : nothing}
@@ -262,6 +298,8 @@ export class TenantsPrivacy extends LitElement {
         .options=${[{ value: 'open', label: tr('פתוחות'), attrs: { 'data-filter': 'open' } }, { value: 'all', label: tr('הכול'), attrs: { 'data-filter': 'all' } }]}
         @change=${(e: CustomEvent<SegmentedChange>) => this.setFilter(String(e.detail.value) as PrivacyFilter)}></sw-segmented>
       <span class="grow"></span>
+      ${this.managed.length ? html`<sw-button size="sm" icon="plus" data-behalf-open ?disabled=${!!this.busy}
+        @click=${() => { this.note = ''; this.behalfOpen = true; }}>${tr('בקשה בשם {resident}', { resident: tenantsWord('resident', tenantsKind()).toLowerCase() })}</sw-button>` : nothing}
       <sw-button class="switch" size="sm" variant="ghost" data-privacy-view
         @click=${() => (this.narrowView = this.narrowView === 'requests' ? 'retention' : 'requests')}>${this.narrowView === 'requests' ? tr('שמירת מידע') : tr('בקשות פרטיות')}</sw-button>
     </div>`;
@@ -275,7 +313,9 @@ export class TenantsPrivacy extends LitElement {
               hint=${tr('בקשות של {residents} לעותק של המידע עליהם או למחיקתו יופיעו כאן.', { residents })} data-privacy-state="empty"></sw-state-panel>`}
         </section>
         <section class="panel retention" data-privacy-retention>${this.retentionPanel()}</section>
-      </div>${this.eraseDialog()}${this.declineDialog()}`;
+      </div>${this.eraseDialog()}${this.declineDialog()}
+      ${this.behalfOpen ? html`<tenants-privacy-behalf .buildings=${this.managed} @close=${() => (this.behalfOpen = false)}
+        @recorded=${(e: CustomEvent<BehalfRecorded>) => this.recorded(e)}></tenants-privacy-behalf>` : nothing}`;
   }
 }
 

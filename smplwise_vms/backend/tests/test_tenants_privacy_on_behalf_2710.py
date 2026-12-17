@@ -20,7 +20,6 @@ import datetime as dt
 import json
 
 import pytest
-from conftest import as_user
 from tenants_gate_world import API, PHONE_A, build_gate, crid
 
 UTC = dt.timezone.utc

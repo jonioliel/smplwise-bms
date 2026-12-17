@@ -30,11 +30,14 @@ class TenantPrivacyCard(ExactModel):
 
 class TenantPrivacyRequest(ExactModel):
     """One request. `ready_until`: a ready copy can be downloaded until then. `reason`: why it was declined. `building_id`: the card's
-    building now. `second_needed`: the caller recorded this open request in the management - another manager carries it out."""
+    building now. `second_needed`: the caller recorded this open request in the management - another manager carries it out.
+    `asked_by_name` (TENANTS-PRIVACY-ON-BEHALF): who recorded it in the management on the resident's behalf ("" for a request from the
+    app, or a user no longer known)."""
     id: str
     kind: PrivacyKind
     state: PrivacyState
     via: PrivacyVia
+    asked_by_name: str
     reason: DeclineReason | None
     created_at: str
     handled_at: str | None
@@ -52,6 +55,13 @@ class TenantPrivacyRequests(ExactModel):
 
 class TenantPrivacyRequestOne(ExactModel):
     request: TenantPrivacyRequest
+
+
+class TenantPrivacyRecorded(ExactModel):
+    """A request recorded on a resident's behalf (TENANTS-PRIVACY-ON-BEHALF). `existing`: an open request of that kind was there already
+    (asked in the app, or recorded earlier) - it is the answer, and nothing new was recorded or logged."""
+    request: TenantPrivacyRequest
+    existing: bool
 
 
 class TenantRetentionValues(ExactModel):

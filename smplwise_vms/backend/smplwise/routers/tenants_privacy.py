@@ -121,17 +121,20 @@ class RequestIn(BaseModel):
     kind: StrictStr
 
 
-@router.post("/tenants/privacy/requests", status_code=200, **wire(W.TenantPrivacyRequestOne))
+@router.post("/tenants/privacy/requests", status_code=200, **wire(W.TenantPrivacyRecorded))
 def record_request(request: Request, body: RequestIn, principal: Principal = Depends(current_principal),
                    conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    """Record a request a resident made to the management (at the office, by phone); one open request per kind and card."""
+    """Record a request a resident made to the management (at the office, by phone) on the resident's behalf (TENANTS-PRIVACY-ON-BEHALF:
+    logged with who, for whom and when; the resident's page says it was recorded on their behalf); one open request per kind and card -
+    `existing` says the answer is the open one."""
     v = Viewer(conn, principal)
     c = _readable_card(v, body.card_id)
     require(conn, principal, MANAGE, ("building", c["building_id"]))
     try:
-        return {"request": P.record(conn, c, body.kind, _actor(request, principal))}
+        one, existing = P.record(conn, c, body.kind, _actor(request, principal))
     except FieldInvalid as e:
         raise _invalid(e) from None
+    return {"request": one, "existing": existing}
 
 
 class FulfilIn(BaseModel):

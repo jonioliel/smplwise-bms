@@ -1,0 +1,53 @@
+import { test, expect } from '@playwright/test';
+import {
+  BEHALF_RESULTS, behalfBuildings, behalfMissing, behalfMore, behalfOutcome, behalfSearchBody, behalfSource, type BehalfDraft,
+} from '../src/tenants/privacy-behalf-logic';
+
+// TENANTS-PRIVACY-ON-BEHALF (docs/changes/TENANTS-PRIVACY-ON-BEHALF.md): the pure logic of "a request on behalf of a resident" in the
+// privacy tab - which buildings offer it, the picker's search body (a body, five at most), what is still missing before it can be
+// recorded, the record's answer in the screen's words, and who a request came from. Node only:
+//   npx playwright test -c playwright.unit.config.ts tests/unit-tenants-privacy-behalf.spec.ts
+// Invented data only.
+
+const draft = (o: Partial<BehalfDraft> = {}): BehalfDraft => ({ buildingId: 'b1', cardId: 'c1', kind: 'copy', confirmed: true, busy: false, ...o });
+
+test.describe('TENANTS-PRIVACY-ON-BEHALF pure logic', () => {
+  test('only the buildings this user manages offer a request on behalf, in the summary\'s order', () => {
+    const b = (id: string, can_manage: boolean) => ({ id, name: `בניין ${id}`, can_manage });
+    expect(behalfBuildings([b('a', false), b('b', true), b('c', true)]).map((x) => x.id)).toEqual(['b', 'c']);
+    expect(behalfBuildings([b('a', false)])).toEqual([]);
+    expect(behalfBuildings(null)).toEqual([]);
+  });
+
+  test('the search is a short body (never an address): the trimmed text, five residents at most', () => {
+    expect(BEHALF_RESULTS).toBe(5);
+    expect(behalfSearchBody('  דנה  ')).toEqual({ q: 'דנה', offset: 0, limit: 5 });
+    expect(behalfSearchBody('   ')).toEqual({ offset: 0, limit: 5 });
+    expect(behalfSearchBody('א'.repeat(200)).q).toHaveLength(80);
+    expect(behalfMore(9, 5)).toBe(true);
+    expect(behalfMore(5, 5)).toBe(false);
+  });
+
+  test('nothing is recorded before a building, a resident, a kind and the confirmation that the resident asked', () => {
+    expect(behalfMissing(draft())).toBe('');
+    expect(behalfMissing(draft({ buildingId: '' }))).toBe('building');
+    expect(behalfMissing(draft({ cardId: '' }))).toBe('resident');
+    expect(behalfMissing(draft({ kind: '' }))).toBe('kind');
+    expect(behalfMissing(draft({ confirmed: false }))).toBe('confirm');
+    expect(behalfMissing(draft({ busy: true }))).toBe('busy'); // a second press while the first is on its way
+    expect(behalfMissing(draft({ kind: 'erase' }))).toBe(''); // an erasure is only a request: another manager carries it out
+  });
+
+  test('the answer: a new request, or the open one of that kind - from the app or recorded earlier', () => {
+    expect(behalfOutcome({ existing: false, request: { via: 'management' } })).toBe('recorded');
+    expect(behalfOutcome({ existing: true, request: { via: 'app' } })).toBe('open_app');
+    expect(behalfOutcome({ existing: true, request: { via: 'management' } })).toBe('open_management');
+  });
+
+  test('a row says where the request came from: the app, or a manager on the resident\'s behalf by name', () => {
+    expect(behalfSource({ via: 'app', asked_by_name: '' })).toEqual({ by: 'app' });
+    expect(behalfSource({ via: 'app', asked_by_name: 'נועה' })).toEqual({ by: 'app' }); // the app's own request never names a user
+    expect(behalfSource({ via: 'management', asked_by_name: ' נועה כהן ' })).toEqual({ by: 'management', name: 'נועה כהן' });
+    expect(behalfSource({ via: 'management', asked_by_name: '' })).toEqual({ by: 'management', name: '' }); // a user no longer known
+  });
+});

@@ -26,14 +26,26 @@ export interface TenantPrivacyCard {
 }
 
 /**
+ * A request recorded on a resident's behalf (TENANTS-PRIVACY-ON-BEHALF). `existing`: an open request of that kind was there already
+ * (asked in the app, or recorded earlier) - it is the answer, and nothing new was recorded or logged.
+ */
+export interface TenantPrivacyRecorded {
+  request: TenantPrivacyRequest;
+  existing: boolean;
+}
+
+/**
  * One request. `ready_until`: a ready copy can be downloaded until then. `reason`: why it was declined. `building_id`: the card's
  * building now. `second_needed`: the caller recorded this open request in the management - another manager carries it out.
+ * `asked_by_name` (TENANTS-PRIVACY-ON-BEHALF): who recorded it in the management on the resident's behalf ("" for a request from the
+ * app, or a user no longer known).
  */
 export interface TenantPrivacyRequest {
   id: string;
   kind: "copy" | "erase";
   state: "declined" | "done" | "open" | "ready" | "withdrawn";
   via: "app" | "management";
+  asked_by_name: string;
   reason: "duplicate" | "not_verified" | "other" | "records_kept" | null;
   created_at: string;
   handled_at: string | null;
@@ -83,7 +95,7 @@ export interface TenantRetentionValues {
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */
 export interface TenantsPrivacyRoutes {
   "GET /api/v1/tenants/privacy/requests": TenantPrivacyRequests;
-  "POST /api/v1/tenants/privacy/requests": TenantPrivacyRequestOne;
+  "POST /api/v1/tenants/privacy/requests": TenantPrivacyRecorded;
   "POST /api/v1/tenants/privacy/requests/{request_id}/fulfil": TenantPrivacyRequestOne;
   "POST /api/v1/tenants/privacy/requests/{request_id}/decline": TenantPrivacyRequestOne;
   "GET /api/v1/tenants/privacy/retention": TenantRetention;

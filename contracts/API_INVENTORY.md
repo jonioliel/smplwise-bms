@@ -1830,7 +1830,7 @@ Ingress identity and the scoped role check named in its handler; errors use the 
 | tenants | POST | `/api/v1/tenants/messages/{message_id}/remind/preview` | TENANTS-MSG-2690: who the reminder reaches - the recipients who did not press "read" (removed cards are left out); who it will |
 | tenants | POST | `/api/v1/tenants/messages/{message_id}/withdraw` | TENANTS-MSG-2690: take the message out of the residents' app, archive its board item, cancel its WhatsApp messages not yet sent. |
 | tenants | GET | `/api/v1/tenants/privacy/requests` | The privacy requests (a copy, an erasure) of the residents of the buildings the caller manages; `open` = open or ready. |
-| tenants | POST | `/api/v1/tenants/privacy/requests` | Record a request a resident made to the management (at the office, by phone); one open request per kind and card. |
+| tenants | POST | `/api/v1/tenants/privacy/requests` | Record a request a resident made to the management (at the office, by phone) on the resident's behalf (TENANTS-PRIVACY-ON-BEHALF: |
 | tenants | POST | `/api/v1/tenants/privacy/requests/{request_id}/copy` | The ready copy of a request, handed over by the management (logged and audited, sensitive class, before it leaves). The parts the |
 | tenants | POST | `/api/v1/tenants/privacy/requests/{request_id}/decline` | Close an open request without carrying it out, with one of the fixed reasons (the resident's app shows it). |
 | tenants | POST | `/api/v1/tenants/privacy/requests/{request_id}/fulfil` | Carry a request out: a copy becomes ready for the resident's app; an erasure (with `confirm` ERASE) purges the person. A request |

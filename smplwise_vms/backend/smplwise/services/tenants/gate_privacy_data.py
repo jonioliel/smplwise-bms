@@ -400,8 +400,10 @@ _REQUEST_COLS = ("id", "card_id", "building_id", "kind", "state", "via", "reason
 
 
 def request_view(r: dict[str, Any]) -> dict[str, Any]:
-    """The resident's view of one request (the app): no card, no handler."""
-    return {"id": r["id"], "kind": r["kind"], "state": r["state"], "created_at": r["created_at"], "handled_at": r["handled_at"],
+    """The resident's view of one request (the app): no card, no handler. `via` (TENANTS-PRIVACY-ON-BEHALF): `management` = the
+    management recorded it on the resident's behalf - the page says so; who recorded it is never named to the resident (section 11:
+    the gate never names staff)."""
+    return {"id": r["id"], "kind": r["kind"], "state": r["state"], "via": r["via"], "created_at": r["created_at"], "handled_at": r["handled_at"],
             "ready_until": r["ready_until"], "reason": r["reason"]}
 
 
@@ -420,7 +422,8 @@ def open_request(conn: sqlite3.Connection, card_id: str, kind: str) -> dict[str,
 
 def ask(conn: sqlite3.Connection, *, cards: list[dict[str, Any]], kind: str, via: str, actor: activity.Actor, asked_by: str,
         device_id: str = "", client_request_id: str = "") -> list[dict[str, Any]]:
-    """One open request of `kind` for each card (an open one is kept, never doubled). On the caller's write connection; returns them."""
+    """One open request of `kind` for each card (an open one is kept, never doubled). On the caller's write connection; returns them.
+    A request the management records (`via` management) is on the resident's behalf: its activity row says `on_behalf`."""
     if kind not in KINDS or via not in VIA:
         raise ValueError("kind")
     out = []
@@ -435,8 +438,11 @@ def ask(conn: sqlite3.Connection, *, cards: list[dict[str, Any]], kind: str, via
             except sqlite3.IntegrityError:
                 pass  # another ask of the same card and kind came first (the unique open index): its request is the answer
             else:
+                # TENANTS-PRIVACY-ON-BEHALF: a request the management records is on the resident's behalf - said in the row itself
+                # (and so in the audit row): who (the actor), for whom (the card), when (the row's time), on whose behalf
+                behalf = {"on_behalf": True} if via == "management" else {}
                 activity.record(conn, action="privacy.requested", actor=actor, card_id=c["id"], unit_id=c.get("unit_id"),
-                                building_id=c["building_id"], detail={"kind": kind, "via": via})
+                                building_id=c["building_id"], detail={"kind": kind, "via": via, **behalf})
             r = open_request(conn, c["id"], kind)
         out.append(r)
     return [r for r in out if r]

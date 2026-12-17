@@ -6,6 +6,8 @@
  * decides by the session (GET privacy, POST privacy {kind}, GET privacy/copy) - the page never names a card.
  * The part exists only where the installation carries the gate's privacy router (`feature: 'privacy'`). Its state belongs to one
  * generation of the page: after a sign-out the next person starts with none of it.
+ * TENANTS-PRIVACY-ON-BEHALF: a request the management recorded on the resident's behalf (`via: 'management'`) says so under its line -
+ * "made on your behalf by the management"; the gate never names the staff member.
  */
 import { h, icon, ICONS, twoStep } from './dom';
 import { registerSettingsPart, type SectionCtx } from './registry';
@@ -13,7 +15,11 @@ import { dateText, type Words } from './text';
 
 type Kind = 'copy' | 'erase';
 type State = 'open' | 'ready' | 'done' | 'declined' | 'withdrawn';
-interface PrivacyRequest { id: string; kind: Kind; state: State; created_at: string; handled_at: string | null; ready_until: string | null; reason: string | null }
+interface PrivacyRequest {
+  id: string; kind: Kind; state: State; created_at: string; handled_at: string | null; ready_until: string | null; reason: string | null;
+  /** TENANTS-PRIVACY-ON-BEHALF: `management` = recorded by the management on the resident's behalf (absent from an older gate: the app's own). */
+  via?: 'app' | 'management';
+}
 interface PrivacyAnswer { requests: PrivacyRequest[]; copy_ready: boolean }
 type SectionName = 'cards' | 'extra_units' | 'consent_history' | 'messages' | 'inquiries' | 'payments' | 'payment_reports' | 'devices' | 'activity'
   | 'link_sends' | 'privacy_requests';
@@ -48,6 +54,8 @@ const PRIVACY_WORDS = {
   eraseBody: { he: 'במחיקה יוסרו השם, מספר הטלפון, הפניות וההודעות שלכם, והטלפון יתנתק. נשארים: תשלומי הדירה, קריאות שירות שנפתחו מפנייה שלכם, ויומן פעולות בלי פרטים. גיבויים קודמים נשמרים עד שיוחלפו.', en: 'Erasure removes your name, phone number, inquiries and messages, and signs this phone out. What stays: the apartment\'s payments, service calls opened from your inquiries, and a log of actions without your details. Earlier backups are kept until they are replaced.' },
   eraseConfirm: { he: 'כן, לבקש מחיקה', en: 'Yes, ask to erase' },
   eraseAsked: { he: 'בקשת המחיקה התקבלה ב־{date}. חברת הניהול תטפל בה.', en: 'Your erasure request was received on {date}. The management will handle it.' },
+  // TENANTS-PRIVACY-ON-BEHALF: the request was recorded by the management on the resident's behalf (no staff name: the gate never names one)
+  onBehalf: { he: 'הבקשה הוגשה בשמך על ידי חברת הניהול. אם לא ביקשת אותה, אפשר לפנות לחברת הניהול.', en: 'This request was made on your behalf by the management. If you did not ask for it, contact the management.' },
   declined: { he: 'הבקשה האחרונה לא אושרה ({reason}). אפשר לפנות לחברת הניהול.', en: 'Your last request was not approved ({reason}). You can contact the management.' },
   not_verified: { he: 'לא ניתן היה לאמת את הבקשה', en: 'the request could not be verified' },
   records_kept: { he: 'יש רישומים שהבניין חייב לשמור', en: 'some records must be kept by the building' },
@@ -184,24 +192,35 @@ function copyView(ctx: SectionCtx, c: CopyAnswer): HTMLElement {
 
 const open = (kind: Kind): PrivacyRequest | undefined => answer?.requests.find((r) => r.kind === kind && (r.state === 'open' || r.state === 'ready'));
 
+/** The mark of a request the management recorded on the resident's behalf (null for the resident's own). */
+function behalfMark(ctx: SectionCtx, req: PrivacyRequest | undefined): HTMLElement | null {
+  return req?.via === 'management' ? h('p', { class: 'hint', attrs: { 'data-role': 'privacy-on-behalf', 'data-kind': req.kind } }, say(ctx, 'onBehalf')) : null;
+}
+
 function copyRow(ctx: SectionCtx): HTMLElement {
   const off = busy || !ctx.online;
   const req = open('copy');
   if (answer?.copy_ready && req?.state === 'ready') {
     return h('div', { class: 'stack', attrs: { 'data-role': 'privacy-copy' } },
-      h('p', { class: 'state' }, say(ctx, 'copyReady', { date: dateText(ctx.lang, req.ready_until) })),
+      h('p', { class: 'state' }, say(ctx, 'copyReady', { date: dateText(ctx.lang, req.ready_until) })), behalfMark(ctx, req),
       copy ? copyView(ctx, copy)
         : h('button', { class: 'btn', attrs: { type: 'button', 'data-action': 'privacy-show', disabled: off }, on: { click: () => fetchCopy(ctx) } },
           icon(ICONS.download), say(ctx, 'download')));
   }
-  if (req) return h('p', { class: 'state', attrs: { 'data-role': 'privacy-copy' } }, say(ctx, 'copyAsked', { date: dateText(ctx.lang, req.created_at) }));
+  if (req) {
+    return h('div', { class: 'stack', attrs: { 'data-role': 'privacy-copy' } },
+      h('p', { class: 'state' }, say(ctx, 'copyAsked', { date: dateText(ctx.lang, req.created_at) })), behalfMark(ctx, req));
+  }
   return h('button', { class: 'btn soft', attrs: { type: 'button', 'data-action': 'privacy-copy', disabled: off }, on: { click: () => ask(ctx, 'copy') } },
     say(ctx, 'askCopy'));
 }
 
 function eraseRow(ctx: SectionCtx): HTMLElement {
   const req = open('erase');
-  if (req) return h('p', { class: 'state', attrs: { 'data-role': 'privacy-erase' } }, say(ctx, 'eraseAsked', { date: dateText(ctx.lang, req.created_at) }));
+  if (req) {
+    return h('div', { class: 'stack', attrs: { 'data-role': 'privacy-erase' } },
+      h('p', { class: 'state' }, say(ctx, 'eraseAsked', { date: dateText(ctx.lang, req.created_at) })), behalfMark(ctx, req));
+  }
   const step = twoStep({
     label: say(ctx, 'askErase'), confirm: say(ctx, 'eraseConfirm'), cancel: say(ctx, 'cancel'), action: 'privacy-erase', danger: true,
     run: () => ask(ctx, 'erase'),

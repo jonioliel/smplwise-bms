@@ -87,10 +87,14 @@ class PrivacyError(Exception):
 
 # the card's building NOW (through its apartment's floor, also when the floor or the building was deleted) decides who handles it
 _CARD_BUILDING = "COALESCE(f.building_id, r.building_id)"
+# TENANTS-PRIVACY-ON-BEHALF: a request the management recorded names its recorder to the management (the user's name now, as the
+# resident file's log does - services/tenants/file._names); a request from the app has none
 _LIST_SQL = ("SELECT r.*, c.name AS card_name, c.removed_at AS card_removed_at, c.purged_at AS card_purged_at, u.label AS unit_label, "
-             f"{_CARD_BUILDING} AS card_building_id, b.name AS building_name FROM tenant_privacy_requests r "
+             f"{_CARD_BUILDING} AS card_building_id, b.name AS building_name, "
+             "CASE WHEN r.via = 'management' THEN COALESCE(NULLIF(ua.display_name, ''), ua.username, '') ELSE '' END AS asked_by_name "
+             "FROM tenant_privacy_requests r "
              "LEFT JOIN tenant_cards c ON c.id = r.card_id LEFT JOIN tenant_units u ON u.id = c.unit_id LEFT JOIN floors f ON f.id = u.floor_id "
-             f"LEFT JOIN buildings b ON b.id = {_CARD_BUILDING}")
+             f"LEFT JOIN buildings b ON b.id = {_CARD_BUILDING} LEFT JOIN users ua ON ua.id = r.asked_by")
 
 
 def _second_needed(r: Mapping[str, Any], me: str | None) -> bool:
@@ -100,8 +104,10 @@ def _second_needed(r: Mapping[str, Any], me: str | None) -> bool:
 
 def view(r: Mapping[str, Any], me: str | None = None) -> dict[str, Any]:
     """The management's view of one request: the person by name and apartment ("" once the card was purged); `building_id` is the
-    card's building now. `second_needed`: `me` (the caller's user id) recorded it - another manager carries it out."""
-    return {"id": r["id"], "kind": r["kind"], "state": r["state"], "via": r["via"], "reason": r["reason"], "created_at": r["created_at"],
+    card's building now. `second_needed`: `me` (the caller's user id) recorded it - another manager carries it out. `asked_by_name`
+    (TENANTS-PRIVACY-ON-BEHALF): who recorded it on the resident's behalf ("" for a request from the app, or a user no longer known)."""
+    return {"id": r["id"], "kind": r["kind"], "state": r["state"], "via": r["via"], "asked_by_name": r.get("asked_by_name") or "",
+            "reason": r["reason"], "created_at": r["created_at"],
             "handled_at": r["handled_at"], "ready_until": r["ready_until"], "revision": int(r["revision"]),
             "building_id": r.get("card_building_id") or r["building_id"], "building": r.get("building_name") or "",
             "second_needed": _second_needed(r, me),
@@ -144,12 +150,15 @@ def _settle(conn: sqlite3.Connection, r: Mapping[str, Any], state: str, actor: a
                  (state, now_iso(), actor.ref or actor.kind, *extra.values(), r["id"], r["revision"]))
 
 
-def record(conn: sqlite3.Connection, card: Mapping[str, Any], kind: str, actor: activity.Actor) -> dict[str, Any]:
-    """The management records a resident's request (by phone, at the office). An open one of that kind is returned as it is."""
+def record(conn: sqlite3.Connection, card: Mapping[str, Any], kind: str, actor: activity.Actor) -> tuple[dict[str, Any], bool]:
+    """The management records a resident's request on their behalf (by phone, at the office, in writing) - the same request the app
+    asks: it opens, waits and is carried out by another manager. An open one of that kind (asked in the app, or recorded earlier) is
+    returned as it is: (the request, True); a new one: (the request, False)."""
     if kind not in pd.KINDS:
         raise FieldInvalid("kind", "choice")
+    existing = pd.open_request(conn, card["id"], kind) is not None
     asked = pd.ask(conn, cards=[dict(card)], kind=kind, via="management", actor=actor, asked_by=actor.ref)
-    return view(get_request(conn, asked[0]["id"]) or {}, actor.ref)
+    return view(get_request(conn, asked[0]["id"]) or {}, actor.ref), existing
 
 
 def fulfil(conn: sqlite3.Connection, data_dir: Path, r: Mapping[str, Any], revision: Any, actor: activity.Actor, *, confirm: Any = None) -> dict[str, Any]:
