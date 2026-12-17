@@ -8,6 +8,27 @@ times (each moved after its first merge), BOARD twice; then `release/2670-all` a
 
 ## State and next step
 
+**State (17.12 evening, section 9.4): released as v2.69.0 under the owner's standing approval - tag `v2.69.0`, `main` and `addon`
+in one atomic push. The full gate's run 3 (`tr2690r3` at `399bc5b1c`) was red only by 32 test failures, all fixed on the train
+(section 6); the targeted re-run `tr2690r4` at `2fb02bfd9` was red only by the shipped UI's build stamp, closed by the release
+rebuild; the targeted gate `tr2690r5` at the release head `f9160b3de`, anchored to run 3, was green (section 9.4). No install, no
+restart.** The states below are kept for the record.
+
+**State (17.12, section 9): the release prep is done - version 2.69.0, its CHANGELOG section, the API inventory, the registry of the
+train's rows, and `smplwise_vms/www` rebuilt on the PC and committed (`www-public` and `www-resident` came out of the build
+byte-identical to the committed ones). The PC's `release_check.py` on the pushed tree: ready but for the tag. Next: the targeted re-run `tr2690r4`
+ran at `2fb02bfd9`, before the release commits - read it, then the last check on the release head (the release check with the
+rebuilt UI runs there); green -> tag `v2.69.0`, main, addon, INBOX line (standing approval); no install, no restart.** The state below is kept for the record.
+
+**State on 2026-12-17 (before the release prep): the full gate's run 3 (`tr2690r3` at `399bc5b1c`, no hard failure) left 32 test failures and 3 flakes; all
+32 are fixed on the train (section 6, "The full gate, run 3, and its fixes") and the targeted re-run (`tr2690r4`,
+`release_gate2.sh release/2690-all --after ...399bc5b1c.json`) was started on the runner. The shipped UI (`www`) is NOT rebuilt
+for the two frontend fixes (`npm run build:addon` belongs to the release), so that run's release check fails on the build stamp
+until the release rebuild.**
+
+Next step: read `~/smplwise-results/gate2_2690_tr2690r4.log`; then rebuild the shipped UI at the release and run
+`scripts/release_check.py` on the runner. The text below is the state before run 3.
+
 **State: every Tenant Relations row is merged, the module's migrations are renumbered to follow 2.67 (0243-0248, contiguous), the
 merged tree's static gates are clean, and the PC lanes ran on the final tree (section 5): what they found - in the merge and the
 rows' own defects - is fixed on the train, and so is every item of the runner's results on the rows' heads (section 5, the last
@@ -398,6 +419,43 @@ the bundle budget, every `test_tenants_*.py` (core and the rows). Red, each read
 `release/2670-all` was merged again at `6696a14fd` after the 2.66 merge into it was pushed (section 1); the job was queued again at
 the new head.
 
+### The full gate, run 3, and its fixes (17.12; `~/smplwise-results/gate_release-2690-all_399bc5b1c.gate2.md`)
+
+`tr2690r3` (`--full --resume`, 3 backend shards, 10 Playwright slots) at `399bc5b1c`, ended 12:21 UTC: no hard failure, 32 test
+failures (each failed again alone), 3 flakes. Every failure was a 2.69 change the older specs did not know, or a 2.69 screen that
+missed a rule:
+
+| failure | cause | fix |
+|---|---|---|
+| `unit-empty-state-icons.spec.ts:30` x3 projects | `tenants/tenants-file.ts`: the shared part list's empty panel (`:463`) and the committee's "history is the management's" notice (`:527`) had no `icon=` (the neutral tray) | product (`2ae1683e0`): each part's empty list names its own icon (`EMPTY_ICON`: history, ticket, list, mail, activity; door for access); the notice the lock |
+| `unit-uxfix-rtl.spec.ts:60` x3 projects | `i18n/tenants-screens.ts:219`, the developer-logo hint, joined the Hebrew path with U+203A | product (`2ae1683e0`): the shared left-pointing U+2039 (`CRUMB_SEP`); the English text keeps its separator |
+| `test_wiskey_door_path.py::test_d3_grant_card_switches_users_groups_and_custom_roles` | the door-grant card lists the three new built-in roles as `per_user`; they hold `tenants.*` and `notices.view` only | spec (`76c86ab87`): the expected map lists them as `per_user` |
+| `test_wiskey_managed_install_2382.py::test_no_code_path_writes_the_managed_switches_except_the_owners_writer` | the static scan matched `services/tenants/settings_doc.py`'s own `SWITCH_KEYS` (the module's switches) | spec (`76c86ab87`): the closed-list names count only in the WisKey module and the files that import it (the scoping the spec already uses for `set_switch`); the key constants and the literal keys are still matched everywhere |
+| 24 desktop pixel tests in 9 files (`evidence-wiskey-installer` x4, `pixel-access-s12`, `pixel-wiskey-messaging` x3, `evidence-audit30c-tickets`, `evidence-wiskey-live-validation-2390` x2, `pixel-access-status` x5, `pixel-access-wiskey-status-2520` x3, `pixel-settings-intercom-cards-2401` x2, `pixel-skin-qa-2403` x3) | TENANTS-CORE's new Settings tab "קשרי דיירים" (`screens/system-index.ts`), after "לוח הודעות" in the Settings section strip | baselines (`f76638545`), below |
+
+The pixel diffs, read before any refresh: every diff image and every re-taken PNG compared with HEAD by a script (pixels that differ by
+more than 16 levels). In all 35 the change is inside the strip's text line only (y 25-38 of 1440x900); the side column and the page
+did not move. 29 baselines show the strip at its start: the item under the scroll key's fade was "תחבורה ציבורית", now "קשרי דיירים"
+(288-350 px). 6 show the strip scrolled to its end (the installer x4, the tickets settings light / dark): the tabs before the new one
+move one tab towards the scroll key (665 and 2112-2148 px). No clipped text, overlap or colour change beyond the strip's existing
+overflow. Re-taken on the runner in `~/work/fix2690` (this tree; build, vite preview with no API, desktop, one worker):
+
+| run | result |
+|---|---|
+| the 9 files, without `-u` (the diffs above) | 13 passed, 3 skipped, **24 failed** - the gate's 24 |
+| `--update-snapshots=changed`, the 9 files | 37 passed, 3 skipped; **35 PNG written** (the 24, and 11 later screenshots of the same tests that the first failure had hidden) |
+| the 9 files, without `-u`, after the update | **37 passed, 3 skipped, 0 failed** |
+| backend: `test_wiskey_door_path`, `test_wiskey_managed_install_2382`, `test_tenants_core_2690`, `test_rbac_matrix` | **138 passed** |
+
+On the PC (`run_heavy`, at `76c86ab87`): tsc app exit 0; eslint `src` exit 0; `unused-exports.mjs --enforce` OK (46 / 51 = the
+baseline); `npm run build` exit 0; `unit-empty-state-icons` + `unit-uxfix-rtl` on desktop, tablet and mobile **51 passed**;
+the same two and `unit-tenants-file-2690` under `playwright.unit.config.ts` **21 passed**.
+
+`scripts/release_check.py` on this tree: one FAIL, the shipped UI's build stamp (`tenants-file.ts` and `tenants-screens.ts` changed after
+the rebuild at `8487e9207`). Not rebuilt here (`npm run build:addon` belongs to the release). The three flakes are recorded, not
+fixed: `layout-alarm-pill-2641.spec.ts:231` on tablet and on mobile, and
+`test_adoptr6_295.py::test_wr6_01_a_previous_receipt_is_never_the_receipt_of_a_later_local_mismatch[first0-result]`.
+
 ## 7. Red, and not made by this train
 
 Each was checked on the 2.67 base (a worktree at `b0310cbcc`) or at the row's own head; none is fixed here, so the owner of each can
@@ -415,7 +473,75 @@ fixed on the 2.67 train (`bb09d3ad7`, merged here: 813 passed).
 
 ## 8. NOT_RUN
 
+* Run 3's fixes (17.12): the re-taken pixel files on tablet and mobile (the 24 failures and the strip are desktop only; the gate ran
+  the files on their projects and only desktop failed); the shipped UI rebuild and the release check after it; the targeted re-run
+  `tr2690r4` was started, its result is not read here.
 * The runner: ran once at `81a3503ce` (section 6, the first run); the messages spec's fix is not yet run there.
 * WisKey: nothing of this train touches it; no WisKey run.
 * The whole backend suite and the whole browser suite: the release gate's job.
 * A real phone, the residents' Android app on a device, a real WhatsApp send, a real tunnel.
+
+## 9. Release prep: 2.69.0, the registry, the UI rebuild (17.12)
+
+Made by the release agent in this worktree on `train/2690-all` at `2fb02bfd9` (= `origin/release/2690-all`), on the PC only; the
+runner was not used (`tr2690r4` was running there).
+
+### 9.1 Version, CHANGELOG, API inventory (`ffeab463a`)
+2.69.0 in `config.yaml`, the Dockerfile label and the backend `__version__`; `contracts/API_INVENTORY.md` regenerated (2142 routes;
+only the version line changed - 76 routes more than 2.67.0's 2066, all under `/api/v1/tenants`, none removed). The CHANGELOG section is
+written from the change notes of every row (CR-TENANTS-2690, the sixteen TENANTS notes, AKUVOX-MEDIA-2700) and this note, Hebrew and
+English, row names left out, security items in neutral words. Said to be off by default: the module, the residents' gate (it also needs
+the add-on option `tickets_public` with a public address), residents' inquiries by WhatsApp, WhatsApp reminders, the names in the
+message preview; how the module is turned on (Settings > Tenant Relations, by a system administrator) and that the residents' Android
+app is not offered yet; the station source order (WisKey's published route, the station's address with the maker's default path, the
+station's camera in the home system through bridge 0.3.1+) and the link-local behaviour change (also under Install); rollback to 2.67.0
+by the auto-pre-upgrade backup. AKUVOX-MEDIA-NOMEDIA-2700's limit (contract rows only) is not in the public text; it is in the owner's
+notes. The What's new card (`services/whats_new.py` on the section): **17 items (14 new, 2 improved, 1 fixed), none cut** (the longest
+half 879 characters of 900; summary 708 / 1013 characters); no row-id token.
+
+### 9.2 Registry (`c431a0a11`)
+None of the train's rows was in `management/tasks.json`. Registered, each with one requirement and one catalog record (NOT_RUN as a
+record; the branch runs are in the task evidence; the test files of the row named in the procedure):
+* REVIEW, commit = the row head merged: the sixteen `TENANTS-*-2690` rows (the fourteen of the change request's draft
+  `ROWS_DRAFT_2690.json`, their migration numbers moved to the train's 0243-0249, and ANSWERS-A / ANSWERS-B) and AKUVOX-MEDIA-2700.
+  They stay REVIEW until the 2.69 release gate.
+* RELEASE-2690-TRAIN: IN_PROGRESS (sections 1-6 and this section in its evidence).
+* FLAKES-2700: REVIEW; merged into the 2.70 train (`ab25bf5c7`), not into 2.69.
+* TICKETS-NOSCROLL-FLAKE-2670: DONE as not reproduced, its acceptance PASS with FLAKES-2700's recorded runs (40 passed with the unchanged
+  spec under load, 40 with the hardened settle, at `83f2ad264`); the hardened spec rides the 2.70 train; reopen on the next failure.
+* BACKLOG: TENANTS-PRIVACY-ON-BEHALF (an operator screen for a privacy request on behalf of a resident), AKUVOX-MEDIA-NOMEDIA-2700
+  (for the 2.70 train; branch head `990d966e7`), TENANTS-WA-AUDIT-FLAKE ('database is locked' in run 1).
+
+`scripts/project_status.py --write`: PASS, 1007 tasks, 1123 requirements; the views back to LF.
+
+### 9.3 UI rebuild on the PC (`run_heavy.sh npm run build:addon`, Node 24.21.0)
+
+| check | result |
+|---|---|
+| `npm run build:addon` (tsc app, the app, public and residents' builds, source maps archived, build stamp) | rc 0; stamp version 2.69.0, 2449 input files, sha256 `d71379b34e95`, source commit `c431a0a11`; shell cache `arx-shell-2.69.0`; 442 source maps moved to `frontend/.sourcemaps/2.69.0` (ignored), none shipped |
+| the tree after the build | changes only under `smplwise_vms/www` (399 files replaced, 3 changed); `www-public` and `www-resident` byte-identical to the committed builds (their sources did not change after `399bc5b1c`) |
+| `release_check.py` | ready but for the tag (one version everywhere; migrations contiguous to 0251; the shipped bundle built for 2.69.0 and from these sources; no source map in `www`, `www-public`, `www-resident`; the green-gate row NOT_CHECKED off the runner) |
+| `bundle-budget.mjs --enforce` (on `www`) | OK: entry gzip 662.7 KB of 682.6 KB (699000 B), raw within budget; 0 `.map` |
+| `unused-exports.mjs --enforce` | OK (46 / 51 = the baseline) |
+| eslint `src` / tsc app / tsc tests and scripts | 0 / 0 / 0 |
+| `unit-resident-2690.spec.ts` with `SW_RESIDENT_BUNDLE=smplwise_vms/www-resident`, three projects, two workers | 105 passed |
+| `test_release_check`, `test_version`, `test_whats_new_2640`, `test_release_notes_marker`, `test_build_guards_2438` | 81 passed (twice: in the run above and again to read the count) |
+
+NOT_RUN here: the runner (no gate, no targeted run on the release head yet); the pixel specs; the whole backend and browser suites;
+everything of section 8.
+
+### 9.4 The targeted gates on the runner and the publish (17.12)
+
+Both runs are `~/gate2/release_gate2.sh release/2690-all --after ~/smplwise-results/gate_release-2690-all_399bc5b1c.json` (run 3, a
+completed full run: CD5-01), 3 backend shards, 10 Playwright slots; selection against `399bc5b1c`: backend 179 of 1,361 files,
+frontend 138 of 1,600 specs, pixel 12 of 77 spec files.
+
+| Run | Commit | Started / ended (UTC) | Result |
+|---|---|---|---|
+| tr2690r4 | `2fb02bfd9` (run 3's fixes, before the release commits; anchor 4 commits and 2 product source files behind) | 13:04:07 / 13:17:07 (13 min) | FAIL, as expected: 2 hard failures - `release_check` (the shipped UI's build stamp `87d293489`: `www` not yet rebuilt for the two frontend fixes) and the release-check floor from the same failure; 1 test failure from the same cause (`test_release_check.py::test_repository_is_release_consistent`); everything else passed (backend 4,973, preview 3,045, pixel 79), 0 flaky. Closed by the release rebuild (`f9160b3de`, section 9.3) |
+| tr2690r5 | `f9160b3de` (the release head; anchor 7 commits and 3 product source files behind) | 14:01:25 / 14:14:13 (12 min 47 s) | **PASS**: 0 hard failures, 0 test failures, 0 flaky, 0 quarantined. Backend 4,974 passed (9 skipped); preview 3,045 (1,024 skipped, environment-gated); visual 72 (0 changed); pixel 79 (9 skipped); dev 18 (2 skipped); fixture 1; requirements, tsc, build, static checks (3), backend lint (ruff F, 0 findings), release_check (ready but for the tag; the shipped UI built for 2.69.0 and from these sources; TR-03 warns that no full tier-L report is green at an ancestor - required at `--tag` only), add-on build as the Supervisor builds it: all passed. Report `~/smplwise-results/gate_release-2690-all_f9160b3de.gate2.md` |
+
+Published from the release commit (docs and registry only after `f9160b3de`): tag `v2.69.0`, `main` and `addon` in one atomic push
+(`publish_2690.sh`, the 2.67 script with the version, the worktree and the gated commit changed; after the push it starts the runner's
+auto-clean, RUNNER-AUTO-CLEAN). INBOX line `arx-2.69.0-released`; release notes in the private planning folder. The sixteen `TENANTS-*-2690` rows and
+AKUVOX-MEDIA-2700 stay REVIEW in the registry (section 9.2). No install, no restart.
