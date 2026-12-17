@@ -4,20 +4,23 @@ Prepared on 2026-12-17. Branch `release/2700-all` (local `train/2700-all`, workt
 is a junction to the main checkout, removed only with `cmd /c rmdir`), cut from `origin/release/2690-all` at `399bc5b1c` (the 2.69
 train head, under its full gate while this branch was made). Four rows merged with `--no-ff`, no rebase, no force. Everything ran on the
 PC through `run_heavy.sh`; the test server (runner) was not used at all (the 2.69 full gate runs there). No install, no site or device
-contact. Not tagged, not published, no release gate started: this is not a release.
+contact. Not tagged, not published, no release gate started: this is not a release. After 2.69.0 was published (tag `v2.69.0` on
+`f6e398a47`), its `release/2690-all` head was merged into the train (`32e1e1dca`, section 8) and the train's first full gate
+(`tr2700r1`) was started on the runner.
 
 ## State and next step
 
 **State: the four rows are merged, three fixes are on the train (the design-debt ratchet; then, on the lead's decisions 1-a and 2-a,
-the phone's refusal toast and the WhatsApp test's race), the PC checks of section 4 ran.** The residents' page is inside its 42 KB
-budget (section 5).
+the phone's refusal toast and the WhatsApp test's race), the PC checks of section 4 ran. The published 2.69.0 is merged
+(`32e1e1dca`, no conflict) and the PC checks re-ran on it (section 8). The full gate `tr2700r1` (`--full`) runs on the runner.** The
+residents' page is inside its 42 KB budget (section 5). The version is still 2.69.0.
 
 Next step:
-1. When 2.69 is published, merge the published `release/2690-all` head (and its gate fixes) into this branch (`--no-ff`), then
-   re-run the checks of section 4 that its changes touch.
-2. The release agent runs `build:addon` (www, www-public, www-resident and the stamp) after the version bump; until then
-   `test_release_check` stays red on the shipped-UI stamp only (section 4).
-3. Full gate on the runner when it is free (section 6 lists what only the runner runs).
+1. Read the full gate's result: `~/smplwise-results/gate2_2700_tr2700r1.log` on the runner (the last line is
+   `==== dd.mm HH:MM:SS UTC tr2700r1 exit=N`; the start file is `~/work/r2700g1_start.txt`). If red: fix on the train and run a
+   targeted `--after` gate on that report.
+2. The release agent bumps the version to 2.70.0 and runs `build:addon` (www, www-public, www-resident and the stamp); until then
+   `test_release_check` stays red on the shipped-UI stamp only (sections 4 and 8).
 
 ## 1. Contents
 
@@ -40,6 +43,7 @@ Train commits after the merges of rows 1-3: `b5fc350f9`, `537915dc0`, `ac6a1de5a
 | WISKEY-REFUSAL-HE | `frontend/src/i18n/lang/en.ts` | no textual conflict, but the row registered its English pack in this GENERATED index by hand (`tWkRef`). Regenerated with `node scripts/i18n-split-langs.mjs` (0 tables moved): the pack takes its generated place (`t2`) and the aliases after it are renumbered; the pack keys are unchanged. |
 | FLAKES-2700 | - | clean; `release/2670-all` is already in the train, the 8 files of the row are the only change. |
 | AKUVOX-MEDIA-NOMEDIA-2700 | - | clean (cut from the train's base `399bc5b1c`; no file shared with rows 1-3 or the fixes). Generated wire types: `--check` exit 0. |
+| published 2.69 (`release/2690-all` at `f6e398a47`) | `frontend/src/tenants/tenants-file.ts` | merged by git without a conflict: the only file both sides changed since `399bc5b1c`; 2.69's topical empty-state icons (`2ae1683e0`) and MULTI-UNIT's unit label on a payment row are separate hunks. Everything else is 2.69's exactly (section 8). |
 
 Checked after the MULTI-UNIT merge: `test_router_sql_ratchet_2620.py` 4 passed with the baseline unchanged (2 WisKey entries only);
 the row adds no SQL to `routers/tenants.py` or `routers/tenants_residents.py` (they call `card_units`). Generated wire types:
@@ -144,7 +148,8 @@ next change to the residents' page should measure first.
 
 ## 6. NOT_RUN
 
-* The release gate and the full gate on the runner (forbidden while the 2.69 gate runs; none started).
+* The release gate and the full gate on the runner before 2.69 was published (forbidden while the 2.69 gate ran; none started then).
+  After the 2.69 merge the full gate `tr2700r1` was started (section 8); its result is not in this note.
 * Everything only the runner runs: the sharded full backend suite, the full Playwright lanes (preview, dev, a11y), the pixel lane and
   the pixel baselines. No baseline is refreshed: MULTI-UNIT and WISKEY-REFUSAL-HE add no pixel spec, FLAKES changes no UI,
   `b5fc350f9` renders the same values, and no pixel spec shows the home screen's toast (`537915dc0`; searched `tests/pixel-*`).
@@ -163,3 +168,44 @@ next change to the residents' page should measure first.
 1. The home screen's toast cut on the phone - **decided 1-a: fixed on the train** (`537915dc0`, section 3).
 2. `test_tenants_wa_2690` under load - **decided 2-a: test-only fix on the train** (`ac6a1de5a`, section 3).
 3. The generated pack index - **decided 3-a: keep the regenerated `en.ts`.**
+
+## 8. Merge of the published 2.69 (17.12)
+
+2.69.0 was published (tag `v2.69.0` on `f6e398a47`, the head of `release/2690-all`). After `git fetch origin` it was merged into the
+train with `git merge --no-ff origin/release/2690-all`: **`32e1e1dca`** (parents `8ab5e864e`, `f6e398a47`). It brings the 8 commits
+2.69 made after the train was cut from `399bc5b1c`: the gate fixes `2ae1683e0` (the resident file's topical empty-state icons, the
+Hebrew path separator) and `76c86ab87` (two WisKey backend tests), the 35 refreshed desktop pixel baselines `f76638545`, the gate
+notes `2fb02bfd9`, the version bump with the 2.69.0 CHANGELOG section and API inventory `ffeab463a`, the registry of its rows
+`c431a0a11`, the rebuilt www `f9160b3de` and the release notes `f6e398a47`.
+
+* **No conflict.** Only `frontend/src/tenants/tenants-file.ts` was changed on both sides; git merged its separate hunks (section 2).
+  The train itself never touched the CHANGELOG, `management/*`, `PROJECT_BOARD.html`, www, www-public, www-resident or the pixel
+  baselines, so they are 2.69's exactly: checked with `git diff` against `origin/release/2690-all` (empty), including the 35
+  baselines of `f76638545`.
+* **The version stays 2.69.0** (`config.yaml`, `smplwise/__init__.py`); the bump to 2.70.0 is a release step.
+* `python scripts/project_status.py --write` after the merge: PASS (1007 tasks, 1123 requirements); the regenerated views differ
+  only in line endings (put back to LF) and in the "Generated:" time of `management/STATUS.md` (left as committed). Nothing to commit.
+* Migrations: `0001`-`0252` contiguous, 252 files, no gap or duplicate; the last is MULTI-UNIT's `0252_tenants_card_units.sql`.
+
+**Checks on this PC after the merge** (at `32e1e1dca`; every heavy command through `run_heavy.sh`, Python from the main checkout's
+`.venv`, Node 24.21.0)
+
+| run | result |
+|---|---|
+| `npx eslint src --pass-on-unpruned-suppressions` | exit 0 (196 s) |
+| `npx tsc --noEmit -p tsconfig.json` / `-p tsconfig.tests.json` | 0 errors / 0 errors (126 s / 275 s) |
+| `node scripts/unused-exports.mjs --enforce` | OK: unreferenced 46, file-local 51 = baseline 46 / 51 |
+| `npm run build` (tsc + vite build) / `npm run build:resident` | exit 0 (320 s) / exit 0 (12 s) |
+| `unit-resident-2690` (`-c playwright.unit.config.ts`, `SW_RESIDENT_BUNDLE` = this worktree's `frontend/dist-resident`) | **35 passed**; the page is 41,828 bytes gzip (js 38,537 + css 3,291), headroom 1,180 under 43,008 - unchanged by the merge |
+| backend batch 1 (section 4's 16 files, `test_migrations` and `test_migration_downgrade_check` among them) + the two test files 2.69 changed (`test_wiskey_door_path`, `test_wiskey_managed_install_2382`) | **936 passed, 1 failed, 1 skipped** (652 s). The failure: `test_release_check::test_repository_is_release_consistent`; `release_check.run_checks` gives 29 checks and **only "shipped UI bundle built from these sources (www/build-stamp.json)" fails** - www is the 2.69 build at `c431a0a11`, the train's frontend changes after it (`build:addon` is the release step). "migrations contiguous" passes |
+| backend batch 2 (section 4's 24 files: every `test_tenants_*.py` + `test_sql_boundary_report`) | **728 passed, 0 failed, 1 skipped** (1892 s) |
+| `python ../../scripts/gen_wire_types.py --check` | exit 0 |
+
+NOT_RUN after the merge: the full backend suite on the PC (rule), the evidence and pixel specs on the PC (2.69's frontend change is two
+empty-state icons and one Hebrew separator; the runner's full gate covers them), `build:addon` (release step).
+
+**Full gate on the runner.** `~/work/r2700g1.sh`, a copy of `r2690g4.sh` with: branch `release/2700-all`, `--full` instead of
+`--after`, log `~/smplwise-results/gate2_2700_tr2700r1.log`, last line `==== dd.mm HH:MM:SS UTC tr2700r1 exit=N`, start file
+`~/work/r2700g1_start.txt`, `GATE_BACKEND_SHARDS=3 GATE_PW_SLOTS=10` kept. Like the 2.69 scripts it waits (up to 4 h) for a free
+runner and the exclusive tests lock. Started with `setsid nohup` after this note was pushed; nothing else was run on the runner beside
+it. The nightly run (cron 02:00 runner time) waits for the lock and starts when the gate ends.
