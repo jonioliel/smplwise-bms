@@ -400,7 +400,7 @@ class LocalProvider:
             return scs.stream(conn, settings, station, scs.viewer_of(actor))
         # WisKey's published `media.rtsp` route first, else the path of the station's maker on port 554 (Akuvox /live/ch00_0); the
         # camera-source policy ran on it (422 when refused), the foreign-stream rule runs right before go2rtc is given it
-        source = scs.host_video_source(conn, settings, sid, host)
+        source = scs.host_video_source(conn, settings, sid)  # built from one copy of WisKey's reply, the rule checked again there
         if source is None:
             raise ApiError(503, "intercom_camera_no_video", "לעמדה הזו יש תמונה בלבד, בלי וידאו חי.")
         digest = hashlib.sha256(source.encode()).hexdigest()

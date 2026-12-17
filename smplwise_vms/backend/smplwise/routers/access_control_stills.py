@@ -89,7 +89,7 @@ def camera_snapshot(
     if host:
         # AKUVOX-MEDIA-2700: the station's own source - WisKey's published RTSP route first, else the path of the station's maker on
         # port 554 (Akuvox /live/ch00_0, else Hikvision's); refused here when the camera-source policy refuses it (a 422 code, never the value)
-        source = scs.host_still_source(conn, settings, station_id, host)
+        source = scs.host_still_source(conn, settings, station_id)  # built from one copy of WisKey's reply, the rule checked again there
 
         def grab(client: g2.Go2rtc) -> bytes:
             scs.admit(client, name, source)  # the foreign-stream rule, right before go2rtc may be given the source

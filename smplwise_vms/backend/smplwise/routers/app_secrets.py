@@ -171,7 +171,7 @@ def _probe_wiskey(conn: sqlite3.Connection, settings: Settings, value: str) -> s
         try:
             # AKUVOX-MEDIA-2700: the station's own still source - WisKey's published RTSP route, else the path of its maker - after the
             # camera-source policy (a refused source is `station_failed`; the candidate password never reaches go2rtc)
-            source = scs.sources_with(settings, station["id"], host, settings.wiskey_user, value)[1]
+            source = scs.sources_with(settings, station["id"], settings.wiskey_user, value)[1]
             with unlocked(conn):
                 try:
                     scs.admit(client, probe, source)

@@ -3,8 +3,8 @@
 F1 - a station host and a published media route come from WisKey's row: untrusted. Before go2rtc is given a station source, the camera-
      source policy (services/source_policy.py: rtsp(s) only, no loopback / localhost / link-local / IPv6 zone id, never go2rtc's own
      host - on any port) and the foreign-stream rule (go2rtc.names_foreign_stream) apply, as on the Home Assistant path. A published
-     still route is http(s), a class the policy refuses: it is never used (Arx's password never travels in an http URL); the still comes
-     from the station's RTSP stream.
+     still route is http(s), a class the policy refuses: it is never used (Arx's password never travels in an http URL); on a contract
+     row a still route alone is no route (AKUVOX-MEDIA-NOMEDIA-2700): nothing is guessed from the host.
 F2 - a station stream go2rtc holds is removed once nothing wants it: the station left WisKey, its camera changed or went, its host appeared
      or went, the live-video opt-in it was read under was turned off, or the person it was read as lost `sources.configure`.
 F3 - a read records the viewer who caused it; the camera must be in Arx's catalogue and not an NVR channel (enable()'s checks); an Arx-only
@@ -34,8 +34,8 @@ from typing import Any, Callable
 
 import pytest
 from conftest import as_user, bind
-from test_akuvox_media_2700 import (FOREIGN, HA_PASSWORD, HA_USER, JPEG, MEDIA_OVERVIEW, access, assert_no_secret, audit_rows, media_env,
-                                    no_still_cache, opt_in, pair_bridge, station)
+from test_akuvox_media_2700 import (FOREIGN, HA_PASSWORD, HA_USER, JPEG, MEDIA_OVERVIEW, access, assert_no_secret, audit_rows, edit_raw,
+                                    media_env, no_still_cache, opt_in, pair_bridge, republish, station)
 from test_akuvox_media_contract_2700 import CRED, akuvox
 from test_intercom import OVERVIEW, feed, normal  # noqa: F401 - the WisKey feed fixture
 
@@ -109,12 +109,6 @@ def edit(sid: str, **fields: Any) -> Callable[[list[dict[str, Any]]], list[dict[
     return lambda stations: [{**s, **fields} if s["id"] == sid else s for s in stations]
 
 
-def hosts_of(m: Any, monkeypatch: Any, hosts: dict[str, str | None]) -> None:
-    """The station hosts WisKey reports from now on (`hosts` may be changed by the test afterwards)."""
-    real = intercom_sync.SYNC.station_host
-    monkeypatch.setattr(intercom_sync.SYNC, "station_host", lambda settings, sid: hosts[sid] if sid in hosts else real(settings, sid))
-
-
 def read_lobby(m: Any, headers: dict[str, str] | None = None) -> None:
     r = m.c.get(SNAP.format("ak-lobby"), headers=headers)
     assert r.status_code == 200 and r.content == JPEG, r.text
@@ -178,17 +172,17 @@ def test_a_station_route_that_names_another_go2rtc_stream_is_refused(review):
     assert sent_for(review, "ev-alias") == [] and review.go.streams["door-1"] == FOREIGN["door-1"]
 
 
-@pytest.mark.parametrize("sid,host", [("ev-snap", "192.0.2.41"), ("ev-snap-tls", "192.0.2.42")])
-def test_a_published_still_route_is_never_used_the_still_comes_from_the_rtsp_stream(review, sid, host):
+@pytest.mark.parametrize("sid", ["ev-snap", "ev-snap-tls"])
+def test_a_published_still_route_is_never_used_and_nothing_is_guessed_beside_it(review, sid):
+    # AKUVOX-MEDIA-NOMEDIA-2700 (the lead's decision of 17.12): a contract row with a still route only has no route at all
     r = review.c.get(SNAP.format(sid))
-    assert r.status_code == 200 and r.content == JPEG, r.text
-    [grab] = sent_for(review, sid)
-    assert grab == {"src": f"rtsp://{CRED}@{host}:554/live/ch00_0", "name": f"smplwise_wiskey_{sid}"}
+    assert (r.status_code, r.json()["code"]) == (503, "intercom_camera_no_media_route"), r.text
+    assert sent_for(review, sid) == []
     assert not any(f.get("src", "").startswith(("http://", "https://")) for f in review.go.frames()), "no password in an http(s) URL"
-    with review.db.connection(mode="read") as conn:  # WisKey published no live video for the station: still none
+    with review.db.connection(mode="read") as conn:
         with pytest.raises(im.Unavailable) as e:
             im._local.describe(conn, review.s, station(review, sid))
-    assert e.value.code == "no_video"
+    assert e.value.code == "no_media_route"
 
 
 def test_a_station_source_the_policy_allows_is_used(review):
@@ -243,13 +237,12 @@ def test_a_host_that_appears_replaces_and_a_host_that_goes_removes_the_stream(re
     pair_bridge(review)
     no_still_cache(monkeypatch)
     read_lobby(review)  # the Home Assistant camera's source under the station's name
-    hosts: dict[str, str | None] = {"ak-lobby": "192.0.2.21"}
-    hosts_of(review, monkeypatch, hosts)
+    republish(review, edit_raw("ak-lobby", host="192.0.2.21"))  # WisKey's next copy reports a host
     reconcile(review)
     assert LOBBY not in review.go.streams and removed(review) == [(LOBBY, "host_reported")]
     assert review.c.get(SNAP.format("ak-lobby")).status_code == 200  # the station's own source takes the name
     assert review.go.streams[LOBBY] == f"rtsp://{CRED}@192.0.2.21:554/live/ch00_0"
-    hosts["ak-lobby"] = None  # WisKey stops sending the host: Arx's credentials do not stay in go2rtc
+    republish(review, edit_raw("ak-lobby", host=None))  # WisKey stops sending the host: Arx's credentials do not stay in go2rtc
     reconcile(review)
     assert LOBBY not in review.go.streams and removed(review)[-1] == (LOBBY, "not_held")
 
