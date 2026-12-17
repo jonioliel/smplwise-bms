@@ -4,14 +4,20 @@
 
 - Branch `pilot/AKUVOX-MEDIA-2700`, cut from `origin/release/2670-all` (`c6ab850ad`, 2.67.0); the base's later commits (up to
   `c75a1f33e`: release notes, two gate specs, two pixel baselines - no file of this row) are merged in. Not merged into a train.
-- Built, in three parts:
+- Built, in four parts:
   1. the station source by maker (Akuvox `/live/ch00_0`), the Home Assistant camera fallback when WisKey sends no host, the
      `bridge_too_old` / `needs_admin` states and their words on the entry center (commit `086d3e312`);
   2. WisKey's published media routes of an Akuvox station (WisKey candidate of 16.12, `AKUVOX_ARX_MEDIA_WIRE_HE.md`): `media.rtsp`
      first, the maker's default only when it is missing (commit `6bb7314a9`);
   3. the review round of 16.12 (section 3a): the camera-source policy and the foreign-stream rule on the host path, the published
      still route no longer used, removal of station streams nothing wants, the reader and catalogue rules, per-station delays and a
-     read budget of its own, wider secret checks (commit `66322abcc`).
+     read budget of its own, wider secret checks (commit `66322abcc`);
+  4. the light fixes of the second review (17.12): a refusal of the reading identity is not a failure of the station, and delays are
+     kept per reading identity; the foreign-stream rule by the exact stream name; a station id that is not a plain stream name gets a
+     code; the Frigate answer for a refused recorder address; the missing translations of this row's refusal texts; tests of what the
+     cleanup never deletes and of a cleanup that starts during a read (the commit after `d71eab014`).
+- Release notes line (for the version that carries this branch): "A door station whose address is link-local (`169.254.x.x`) is now
+  refused by the camera-source policy, like any other camera source; it used to get a picture from its default path."
 - Results: section 6 (real runs only).
 - Next: the lead reviews the open questions (section 7); the branch boards the next train. On the site: WisKey rc.23 sends no host, so
   the Home Assistant path is what shows the Akuvox camera there - bridge 0.3.1 or later, and an administrator opens the entry center
@@ -63,8 +69,9 @@ Arx (`services/intercom_sync.py`):
    Steps 1 and 2 build the source from WisKey's row (host, port, path), so before go2rtc sees it the source passes the camera-source
    policy (`services/source_policy.py`: `rtsp`/`rtsps` only; no loopback, `localhost`, link-local, multicast or IPv6 zone id, in any
    spelling or behind a name; never go2rtc's own host, on any port) and, right before go2rtc is given it, the foreign-stream rule (its
-   path must not name another go2rtc stream). A refused source is `422 source_not_allowed` (a code, never the value), in the still
-   route, the live video and the WisKey password test alike.
+   path must not name another go2rtc stream - compared by the exact name, so station `st1` may not name `smplwise_wiskey_st10`). A
+   refused source is `422 source_not_allowed` (a code, never the value), in the still route, the live video and the WisKey password
+   test alike.
 3. **No host, a camera entity in Arx's catalogue (present, enabled) that is not an NVR channel, and a bridge that answers
    `stream_source`** (>= 0.3.1): the entity's stream source, read through the bridge (the `ha_camera_streams` transport, source
    policy and refusal codes, plus the foreign-stream rule), registered in go2rtc's memory under the station's own
@@ -81,12 +88,21 @@ kept for a viewer with `access.read` on the station); else the viewer when they 
 identity; else nobody - a stream go2rtc already holds is shown by name while that read may still be served (`held`), otherwise
 `needs_admin`.
 
-Reads: after a success a station is read again at most once per 30 s; after a failure it waits 30 s, doubling with every failure in a
-row up to 10 minutes (`503 intercom_camera_source_unavailable` with `retry_after_s` meanwhile; a registered stream is still asked for by
-name, without a new read). At most 10 reads a minute over all stations - a budget of its own; the standalone cameras' re-read budget is
-never used. Audited as `intercom.station_camera.source` (ids and codes only): one row per successful read and one per failure streak
-(its first failure; the next success carries the streak's length in `failures`). The row's actor is the viewer who caused the read;
-`read_as` / `read_by` say whose identity it was read as.
+Reads: the delays are kept per station and reading identity, so one identity's failures never hold back another's read. After a
+success the source is read again at most once per 30 s; after a failure that identity waits 30 s, doubling with every failure in a row
+up to 10 minutes (`503 intercom_camera_source_unavailable` with `retry_after_s` meanwhile; a registered stream is still asked for by
+name, without a new read). A refusal of the identity itself (`ha_admin_required`, `ha_user_unknown`: an Arx administrator who is not a
+Home Assistant administrator) is not a failure of the station: it builds no streak - that identity waits the plain 30 s - and while
+the opt-in's identity is refused that way, a viewer who may read sources reads as themself. At most 10 reads a minute over all
+stations - a budget of its own; the standalone cameras' re-read budget is never used. Audited as `intercom.station_camera.source`
+(ids and codes only): one row per successful read and one per failure streak or run of identity refusals (its first; the next success
+carries the streak's length in `failures`). The row's actor is the viewer who caused the read; `read_as` / `read_by` say whose
+identity it was read as.
+
+The station's stream name is `smplwise_wiskey_<station id>`, and it must be a plain station stream name: no dot (the spelling of a
+leased `.w10.` or a sub-profile name) and not in the probe namespace. A station id that would give another name is refused with
+`422 intercom_station_id_unsupported` on the still, the live video and the thumbnail; the overview still answers, and the cleanup
+never takes such an id's name for a station stream.
 
 ### 3a. Removing a station stream nothing wants
 
@@ -99,6 +115,9 @@ host holds no read this process may serve (`not_held`: a host WisKey stopped sen
 a read of an earlier run); the identity it was read as may no longer read it (`reader_revoked`: the opt-in was turned off, or that
 person lost `sources.configure`). `held` turns false at once, so nothing serves such a stream by name in the meantime. Each removal is
 audited (`intercom.station_camera.stream_removed`, with the reason). The per-station tables of stations that left are pruned.
+The removal re-checks the name (a name that is not a plain station stream name is left alone, never an error) and deletes only when
+the stream is still what the cleanup judged, under the station's lock: a read that registers the stream meanwhile is never dropped
+(tested with a cleanup started during a read).
 
 | Place | File | Change |
 |---|---|---|
@@ -110,6 +129,9 @@ audited (`intercom.station_camera.stream_removed`, with the reason). The per-sta
 | WisKey camera password test | `routers/app_secrets.py` | the probe uses the station's still source, after the source checks (a refused source: `station_failed`, nothing sent) |
 | `GET /media/streams` | `services/go2rtc.py` `redact_source` | a station stream shows its path only when it is a known one (`/Streaming/Channels/101`, `/live/ch00_0`, `/picture.jpg`), else the scheme only |
 | Station host | `services/go2rtc.py` `rtsp_host` | an IPv6 address with a zone id is not a host (affects every caller: WisKey stations and the Frigate restream host) |
+| Frigate restream address | `services/recorders/frigate_restream.py` `source_url` | a set recorder address `rtsp_host` refuses answers `409 frigate_restream_refused` "כתובת המקליט נדחתה." (reason `source_not_supported`, as the policy answered before), not "not set" |
+| Foreign-stream rule | `services/go2rtc.py` `names_foreign_stream(exact=True)` | the station paths compare the exact stream name |
+| English of the refusal texts | `smplwise/error_text_en.json` | this row's seven Hebrew refusal texts |
 | Cleanup | `services/station_camera_source.py` `reconcile`, `services/janitors.py` | section 3a |
 | Live validation words | `services/wiskey_live_validation.py` | `no_video` |
 | Screen words | `frontend/src/screens/wiskey-overview.ts`, `api/intercom.ts`, `i18n/lang/en/i18n/msg/wiskey.ts` | `bridge_too_old`, `needs_admin` in Hebrew and English |
@@ -141,7 +163,14 @@ audited (`intercom.station_camera.stream_removed`, with the reason). The per-sta
   and stream name (test `test_a_hikvision_station_with_a_host_is_unchanged_in_live_video_too`).
 - Intentional (display only): `GET /media/streams` shows a leased station stream (`smplwise_wiskey_<station>.w10.*`) or a path Arx
   does not know as the scheme only, where it used to show `rtsp://***/<path>`.
-- Intentional: an IPv6 host with a zone id is refused everywhere `rtsp_host` is used.
+- Intentional: an IPv6 host with a zone id is refused everywhere `rtsp_host` is used. For the Frigate restream address that answer is
+  the one it had before (`409 frigate_restream_refused`, now with the words "the recorder address was refused").
+- Intentional: a station on a link-local address (`169.254.x.x`) used to get a picture from the default path; the camera-source
+  policy refuses it now (`422 source_not_allowed`) - the release notes line above.
+- Intentional: a station id with a dot (or one that falls in the probe namespace) used to get a stream named after it on the host
+  path; it is now refused with `422 intercom_station_id_unsupported` (a leased `.w10.` name could be spelled by such an id). WisKey's
+  station ids have no dot today.
+- Not changed: the leased (W10) stream names of the signed WisKey path still start from the station id as before.
 - Not changed: a station read holds its station's lock across the bridge call and one frame grab, so concurrent viewers of the same
   station wait for one read (as before).
 - No device, site, WisKey, Home Assistant or go2rtc contact.
@@ -191,6 +220,24 @@ listing), `test_secrets_store` 15 (its fake lists no streams), `test_intercom_me
 `test_lows_backend_2550_core` 9, `test_get_routes_read_conn` 792. No frontend file changed in this round (the round-1
 frontend results stand).
 
+Second review round (17.12), red first - nine new tests in `tests/test_akuvox_media_review_2700.py` and one in
+`tests/test_frigate_restream.py`, on the round-2 code: red for N1 (the right administrator got `intercom_camera_source_unavailable`
+after another identity's refusal; the opt-in case the same), N6 (a station path naming `smplwise_wiskey_ev-pre0` was served), N2 (three
+odd station ids served a picture; the cleanup raised on a station id spelling a leased name) and N4 (503 `source_not_configured` for a
+zone-id recorder address). `tests/test_i18n_errors_en_2520.py` was red too: five refusal texts of rounds 1-2 had no English (a gap of
+those rounds, fixed here with the two new ones). Green from the start, as proofs of existing behaviour: the cleanup never deletes a
+leased, sub-profile, probe, camera or foreign stream, and a cleanup started during a read never drops what the read registers. Green on
+the final code, each file in its own pytest process (34 files): `test_akuvox_media_review_2700` 38, `test_akuvox_media_2700` 20,
+`test_akuvox_media_contract_2700` 31, `test_janitor` 12, `test_i18n_errors_en_2520` 9, `test_frigate_restream` 19, `test_intercom` 184,
+`test_intercom_media` 35, `test_akuvox_contract_2631` 57, `test_lows_backend_2550_video` 6, `test_stylize` 4, `test_wkf01f02_295` 28,
+`test_wiskey_media_v11` 67, `test_redact_table` 103, `test_secrets_store` 15, `test_ha_camera_live` 86, `test_go2rtc_owned_streams` 21,
+`test_singletons_registered` 4, `test_station_media_readiness_2382` 29, `test_wiskey_live_validation_2390` 58,
+`test_intercom_calls_2382` 17, `test_frigate_api` 40, `test_frigate_wire_0182` 58, `test_wiskey_r2_align_2272_contracts` 9 (+1
+skipped, as before), `test_video_transport_2400` 49, `test_wiskey_media_v2_2530` 39, `test_wkdirect_295` 53, `test_media` 7,
+`test_go2rtc_stream_sync_2436` 52, `test_wa4_2580_validation_ops` 4, `test_akuvox_readonly_round2_2610` 30,
+`test_service_identity_extended` 89, `test_lows_backend_2550_core` 9, `test_get_routes_read_conn` 792. ruff (the gate's lane, the
+`smplwise/` package): clean. No frontend file changed.
+
 NOT_RUN: the whole backend suite and the full Playwright gate (by rule, on the runner with the next train); a look at the real
 station (no site access by rule).
 
@@ -205,3 +252,8 @@ station (no site access by rule).
    itself over `https` (a new fetch path, with its own checks).
 4. A station camera outside the catalogue or an NVR channel - (a, recommended, built) the existing `no_host` state and words; (b) a
    state of its own with new words on the entry center.
+5. While the bridge refuses the opt-in administrator's identity (no longer a Home Assistant administrator) - (a, recommended, built) a
+   viewer who holds `sources.configure` reads as themself, and the opt-in is tried again by the next viewer who may not; (b) nobody
+   reads until the opt-in is turned off or the administrator is restored.
+6. A station id with a dot - (a, recommended, built, the lead's rule) refused with a code; (b) a digest name for such an id, as for
+   ids that are not plain names.

@@ -14,6 +14,16 @@ F5 - a failing station backs off (30 s, doubling, at most 10 min), writes one au
      own (the standalone cameras' re-read budget is never used).
 F6 - the secret sweep covers live video, the thumbnail and the opt-in path.
 
+Round 3 (the second review, 17.12):
+N1 - a refusal of the reading identity by the bridge is not a failure of the station: the right administrator reads at once, identity
+     refusals never double, a streak belongs to the identity that built it, and while the opt-in's identity is refused a viewer who may
+     read sources reads as themself.
+N6 - the foreign-stream rule compares the exact stream name (`ev-pre` may not name `smplwise_wiskey_ev-pre0`).
+N2 - a station id that is not a plain stream name (a dot, a leased `.w10.` name, the probe namespace) gets a 422 code, never a 500, and
+     never breaks the cleanup.
+The cleanup's limits: it never deletes a leased, sub-profile, probe, camera or foreign stream, and a cleanup that starts during a read
+never drops what the read registers. (N4, the Frigate answer: tests/test_frigate_restream.py.)
+
 The fakes are those of tests/test_akuvox_media_2700.py. Every address, user and password is made up (RFC 5737 / example names)."""
 from __future__ import annotations
 
@@ -519,3 +529,184 @@ def test_no_source_leaves_through_live_video_the_thumbnail_or_the_opt_in_path(re
     assert rows
     assert_no_secret(json.dumps(rows), "the audit")
     assert_no_secret(db_text(review), "the database")
+
+
+# ================================================================ round 3: the light fixes of the second review (17.12)
+
+R3_STATIONS = [
+    # names another station's stream whose name merely starts with its own (`ev-pre` / `ev-pre0`): foreign all the same (N6)
+    akuvox("ev-pre", "192.0.2.44", media={"rtsp": {"scheme": "rtsp", "port": 8554, "path": "/smplwise_wiskey_ev-pre0"}}),
+    # station ids whose stream name would not be a plain station stream name (N2): a leased name, a dot, the probe namespace
+    akuvox("ev-odd.w10.0123456789abcdef", "192.0.2.45", entities={"camera": "camera.ev_odd_snapshot", "online": "binary_sensor.ev_odd_online"}),
+    akuvox("ev-dot.1", None, entities={"camera": "camera.ev_dot_1_snapshot", "online": "binary_sensor.ev_dot_1_online"}),
+    akuvox("probe_ev", "192.0.2.46"),
+]
+R3_OVERVIEW = {**OVERVIEW, "stations": [*MEDIA_OVERVIEW["stations"], *R3_STATIONS]}
+ODD_IDS = ["ev-odd.w10.0123456789abcdef", "ev-dot.1", "probe_ev"]
+HA_URL_R3 = "rtsp://198.51.100.33:554/live"  # the dotted station's Home Assistant camera source (made up)
+
+
+@pytest.fixture()
+def r3(feed, monkeypatch):  # noqa: F811
+    yield from media_env(feed, monkeypatch, R3_OVERVIEW)
+
+
+# ---------------------------------------------------------------- N1: an identity the bridge refuses is not the station's failure
+
+def test_an_identity_the_bridge_refuses_never_holds_back_the_right_administrator(slow, monkeypatch):
+    pair_bridge(slow)
+    no_still_cache(monkeypatch)
+    bind(slow.c, slow.s, "ada", "system_admin", "installation", "*")  # an Arx administrator who is not a Home Assistant administrator
+    slow.bridge.refuse_users["dev-ada"] = "admin_required"
+    r = slow.c.get(SNAP.format("ak-lobby"), headers=as_user("ada"))
+    assert (r.status_code, r.json()["code"]) == (403, "ha_admin_required"), r.text
+    r = slow.c.get(SNAP.format("ak-lobby"))  # the right administrator, at once (the clock has not moved)
+    assert r.status_code == 200 and r.content == JPEG, r.text
+    assert [p["user_id"] for p in slow.bridge.payloads] == ["dev-ada", "dev-joni"]
+    # identity refusals in a row never double: the refused identity waits the plain interval, and one audit row per run
+    ada = scs.viewer_of(w10.Actor("dev-ada", "ada"))
+    joni = scs.viewer_of(w10.Actor("dev-joni", "joni"))
+    st = station(slow, "hk-nohost")
+    with slow.db.connection(mode="read") as conn:
+        for _ in range(3):
+            with pytest.raises(ApiError) as e:
+                scs.frame(conn, slow.s, st, ada)
+            assert e.value.code == "ha_admin_required"
+            with pytest.raises(ApiError) as e:
+                scs.frame(conn, slow.s, st, ada)
+            assert (e.value.code, e.value.details["retry_after_s"]) == ("intercom_camera_source_unavailable", 30)
+            slow.clock.t += 30
+    refused = [r for r in audit_rows(slow, scs.AUDIT_ACTION) if r["reason"] == "ha_admin_required"]
+    assert [r["resource_id"] for r in refused] == ["ak-lobby", "hk-nohost"], "one row per refusal run"
+    # a failure streak belongs to the identity that built it: another identity reads at once
+    slow.bridge.refuse_users.clear()
+    slow.bridge.refuse = "camera_offline"
+    with slow.db.connection(mode="read") as conn:
+        with pytest.raises(ApiError) as e:
+            scs.frame(conn, slow.s, st, ada)
+        assert e.value.code == "bridge_error"
+        with pytest.raises(ApiError) as e:
+            scs.frame(conn, slow.s, st, ada)
+        assert e.value.code == "intercom_camera_source_unavailable", "the same identity waits its delay"
+        reads = len(slow.bridge.payloads)
+        with pytest.raises(ApiError) as e:
+            scs.frame(conn, slow.s, st, joni)
+        assert e.value.code == "bridge_error", "another identity: a streak of its own"
+    assert len(slow.bridge.payloads) == reads + 1
+
+
+def test_an_opt_in_whose_identity_the_bridge_refuses_lets_an_administrator_read_as_themself(slow, monkeypatch):
+    pair_bridge(slow)
+    no_still_cache(monkeypatch)
+    bind(slow.c, slow.s, "ada", "system_admin", "installation", "*")
+    bind(slow.c, slow.s, "vera", "viewer", "installation", "*")
+    opt_in(slow, ENTITY, by="dev-ada")  # ada chose to show the camera live, and is no longer a Home Assistant administrator
+    slow.bridge.refuse_users["dev-ada"] = "admin_required"
+    r = slow.c.get(SNAP.format("ak-lobby"), headers=as_user("vera"))
+    assert (r.status_code, r.json()["code"]) == (403, "ha_admin_required"), r.text
+    r = slow.c.get(SNAP.format("ak-lobby"))  # an administrator who may read sources, at once: read as themself
+    assert r.status_code == 200 and r.content == JPEG, r.text
+    assert [p["user_id"] for p in slow.bridge.payloads] == ["dev-ada", "dev-joni"]
+    [ok] = [r for r in audit_rows(slow, scs.AUDIT_ACTION) if r["decision"] == "allowed"]
+    assert json.loads(ok["details_json"])["read_as"] == "viewer"
+    assert slow.c.get(SNAP.format("ak-lobby"), headers=as_user("vera")).status_code == 200, "and the viewer sees it by name"
+    assert len(slow.bridge.payloads) == 2
+
+
+# ---------------------------------------------------------------- N6: the foreign-stream rule compares the exact stream name
+
+def test_a_station_may_not_name_a_stream_whose_name_only_starts_with_its_own(r3):
+    pair_bridge(r3)
+    r3.go.streams["smplwise_wiskey_ev-pre0"] = "rtsp://198.51.100.30/other"  # another station's stream on the same go2rtc
+    r = r3.c.get(SNAP.format("ev-pre"))
+    assert (r.status_code, r.json()["code"]) == (422, "source_not_allowed"), r.text
+    with r3.db.connection(mode="read") as conn:
+        with pytest.raises(ApiError) as e:
+            im._local.video_stream(conn, r3.s, station(r3, "ev-pre"), "main")
+    assert e.value.code == "source_not_allowed"
+    assert sent_for(r3, "ev-pre") == []
+    # the Home Assistant path, the same rule
+    r3.go.streams["smplwise_wiskey_ak-lobby0"] = "rtsp://198.51.100.31/other"
+    r3.bridge.sources[ENTITY] = "rtsp://198.51.100.9:8554/smplwise_wiskey_ak-lobby0"
+    r = r3.c.get(SNAP.format("ak-lobby"))
+    assert (r.status_code, r.json()["code"]) == (422, "source_not_allowed"), r.text
+    assert LOBBY not in r3.go.streams
+    assert r3.go.streams["smplwise_wiskey_ev-pre0"] == "rtsp://198.51.100.30/other"
+
+
+# ---------------------------------------------------------------- N2: a station id that is not a plain stream name
+
+@pytest.mark.parametrize("sid", ODD_IDS)
+def test_a_station_id_that_is_not_a_plain_stream_name_gets_a_code_not_a_500(r3, sid):
+    pair_bridge(r3)
+    r3.bridge.sources["camera.ev_dot_1_snapshot"] = HA_URL_R3
+    r = r3.c.get(SNAP.format(sid))
+    assert (r.status_code, r.json()["code"]) == (422, "intercom_station_id_unsupported"), r.text
+    with r3.db.connection(mode="read") as conn:
+        with pytest.raises(ApiError) as e:
+            im._local.video_stream(conn, r3.s, station(r3, sid), "main")
+    assert (e.value.status, e.value.code) == (422, "intercom_station_id_unsupported")
+    assert r3.go.frames() == [] and r3.bridge.payloads == [], "nothing read, nothing handed to go2rtc"
+    assert sid in access(r3), "the overview still answers"
+
+
+def test_the_station_reconcile_survives_an_odd_station_id_and_leaves_the_lease_it_names(r3, monkeypatch):
+    lease = "smplwise_wiskey_ak-lobby.w10.0123456789abcdef"  # a leased stream (W10) of ak-lobby
+    r3.go.streams[lease] = "rtsp://198.51.100.32/lease"
+    serve(r3, monkeypatch, lambda stations: [*stations, {**station(r3, "ak-lobby"), "id": "ak-lobby.w10.0123456789abcdef"}])
+    assert reconcile(r3) == {"deleted": 0, "forgotten": 0}
+    assert r3.go.streams[lease] == "rtsp://198.51.100.32/lease" and deletes(r3) == []
+
+
+# ---------------------------------------------------------------- the cleanup's limits: what it never deletes; a read in progress
+
+def test_the_station_reconcile_never_touches_a_lease_a_probe_a_camera_stream_or_another_project(review):
+    others = {
+        "smplwise_wiskey_ak-gone.w10.0123456789abcdef": "rtsp://198.51.100.20/lease",  # a leased stream (W10) of a station that is gone
+        "smplwise_wiskey_ak-gone.sub": "rtsp://198.51.100.20/sub",  # a sub-profile name
+        "smplwise_wiskey_probe_0123456789ab": "rtsp://198.51.100.21/probe",  # a password test in progress
+        "smplwise_ha_camera_front": "rtsp://198.51.100.22/ha",  # a standalone camera's live stream
+        "door-1": FOREIGN["door-1"],  # the other project's door station
+    }
+    review.go.streams.update(others)
+    review.go.streams["smplwise_wiskey_ak-gone"] = "rtsp://198.51.100.20/main"  # the one stream nothing wants
+    assert reconcile(review)["deleted"] == 1
+    assert deletes(review) == ["smplwise_wiskey_ak-gone"], "exactly the station stream nothing wants"
+    for name, src in others.items():
+        assert review.go.streams.get(name) == src, name
+
+
+def test_a_cleanup_that_starts_during_a_read_never_drops_what_the_read_registers(review, monkeypatch):
+    import threading
+    from types import SimpleNamespace
+
+    pair_bridge(review)
+    review.go.streams[LOBBY] = "rtsp://198.51.100.23/earlier-run"  # left by an earlier run: nothing here holds it, so it is judged unwanted
+    cleaner: list[threading.Thread] = []
+    waiting = threading.Event()
+    result: dict[str, Any] = {}
+    real_lock = scs._station_lock
+
+    def station_lock(station_id: str) -> Any:
+        if threading.current_thread() in cleaner:
+            waiting.set()  # the cleanup judged the stream and now waits for the station the read holds
+        return real_lock(station_id)
+
+    monkeypatch.setattr(scs, "_station_lock", station_lock)
+    real_source = review.bridge.stream_source
+
+    def source_mid_read(settings: Any, payload: dict[str, Any]) -> dict[str, Any]:
+        t = threading.Thread(target=lambda: result.update(out=reconcile(review)), daemon=True)
+        cleaner.append(t)
+        t.start()
+        assert waiting.wait(5), "the cleanup reached the station while the read held it"
+        return real_source(settings, payload)
+
+    hls.set_transport(SimpleNamespace(stream_source=source_mid_read))
+    read_lobby(review)
+    cleaner[0].join(5)
+    assert not cleaner[0].is_alive() and result["out"] == {"deleted": 0, "forgotten": 0}
+    assert review.go.streams[LOBBY] != "rtsp://198.51.100.23/earlier-run", "the read's own source took the name"
+    assert deletes(review) == [] and removed(review) == []
+    assert LOBBY in scs._RECS
+    assert review.c.get(SNAP.format("ak-lobby")).status_code == 200 and len(review.bridge.payloads) == 1, "served by name afterwards"

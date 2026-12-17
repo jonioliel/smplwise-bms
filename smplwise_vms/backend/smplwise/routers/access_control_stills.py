@@ -82,12 +82,13 @@ def camera_snapshot(
             installed = wai.route_snapshot(settings, station_id)
         if installed is not None:
             return Response(installed[0], media_type=installed[1], headers={"Cache-Control": "private, no-store", "X-Snapshot-Stale": "false"})
+    # AKUVOX-MEDIA-2700 review N2: a station id that would not give a plain station stream name is a 422 code on both paths, never a 500
+    name = scs.stream_name(station)
     host = intercom_sync.SYNC.station_host(settings, station_id)
     if host:
         # AKUVOX-MEDIA-2700: the station's own source - WisKey's published RTSP route first, else the path of the station's maker on
         # port 554 (Akuvox /live/ch00_0, else Hikvision's); refused here when the camera-source policy refuses it (a 422 code, never the value)
         source = scs.host_still_source(conn, settings, station_id, host)
-        name = g2.wiskey_stream_name(station_id)
 
         def grab(client: g2.Go2rtc) -> bytes:
             scs.admit(client, name, source)  # the foreign-stream rule, right before go2rtc may be given the source

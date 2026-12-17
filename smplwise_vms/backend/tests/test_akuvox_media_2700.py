@@ -98,11 +98,13 @@ class BridgeFake:
         self.sources: dict[str, str] = {"camera.ak_lobby_snapshot": HA_URL, "camera.hk_nohost": HA_URL}
         self.payloads: list[dict[str, Any]] = []
         self.refuse: str | None = None
+        self.refuse_users: dict[str, str] = {}  # user id -> the bridge's refusal for that identity only (e.g. `admin_required`)
 
     def stream_source(self, settings: Any, payload: dict[str, Any]) -> dict[str, Any]:
         self.payloads.append(dict(payload))
-        if self.refuse:
-            return {"ok": False, "request_id": payload["request_id"], "error": self.refuse}
+        refusal = self.refuse or self.refuse_users.get(str(payload.get("user_id")))
+        if refusal:
+            return {"ok": False, "request_id": payload["request_id"], "error": refusal}
         src = self.sources.get(payload["entity_id"])
         if src is None:
             return {"ok": False, "request_id": payload["request_id"], "error": "no_stream_source"}

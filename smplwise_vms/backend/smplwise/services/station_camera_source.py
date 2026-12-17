@@ -16,7 +16,8 @@ The order:
    built into anything go2rtc sees (`source_refusal`: services/source_policy.py - rtsp(s) only; no loopback, localhost, link-local,
    multicast or IPv6 zone id, in any spelling or behind a name; and never go2rtc's own host, on ANY port: a station is a device, not
    the machine go2rtc runs on), and right before go2rtc is given it, the foreign-stream rule (`admit`: its path must not name another
-   go2rtc stream - an alias of go2rtc's RTSP restream the address check cannot know).
+   go2rtc stream - an alias of go2rtc's RTSP restream the address check cannot know; compared by the exact name, so station `st1` may
+   not name `smplwise_wiskey_st10` either).
 2. HA - no host, but the station names a Home Assistant camera entity (`camera_entity`) that is in Arx's catalogue (present, enabled)
    and is not an NVR channel (ha_camera_streams.enable's checks: `eligible`), and the bridge can answer `stream_source` (installed,
    paired, >= ha_camera_streams.BRIDGE_REQUIRED): that entity's stream source, read through the bridge exactly as
@@ -34,12 +35,20 @@ Whose identity reads the source (the bridge answers an active Home Assistant adm
 - else nobody: a stream go2rtc already holds from an earlier read is still shown, by name, while that read may still be served
   (`held`); otherwise `needs_admin`.
 
-Reads: after a success a station's source is read again at most once per REREAD_MIN_INTERVAL_S; after a failure the station waits
-REREAD_MIN_INTERVAL_S, doubling with every failure in a row up to BACKOFF_MAX_S (`intercom_camera_source_unavailable` with
-`retry_after_s` meanwhile); at most READ_BUDGET_PER_MIN reads a minute over all stations - this feature's own budget, never
-ha_camera_streams' re-read budget of the standalone cameras. Audited (`intercom.station_camera.source`, ids and codes only): one row per
-successful read and one per failure streak (its first failure; the next success carries the streak's length in `failures`). The row's
-actor is the viewer who caused the read; `read_as` / `read_by` say whose identity it was read as.
+Reads: the delays are kept per station AND reading identity, so one identity's failures never hold back another's read. After a
+success the source is read again at most once per REREAD_MIN_INTERVAL_S; after a failure that identity waits REREAD_MIN_INTERVAL_S,
+doubling with every failure in a row up to BACKOFF_MAX_S (`intercom_camera_source_unavailable` with `retry_after_s` meanwhile). A
+refusal of the identity itself (the bridge: `ha_admin_required`, `ha_user_unknown` - an Arx administrator who is not a Home Assistant
+administrator) is not a failure of the station: it builds no streak - that identity waits the plain REREAD_MIN_INTERVAL_S - and while
+the opt-in's identity is refused that way, a viewer who may read sources reads as themself. At most READ_BUDGET_PER_MIN reads a minute
+over all stations - this feature's own budget, never ha_camera_streams' re-read budget of the standalone cameras. Audited
+(`intercom.station_camera.source`, ids and codes only): one row per successful read and one per failure streak or run of identity
+refusals (its first; the next success carries the streak's length in `failures`). The row's actor is the viewer who caused the read;
+`read_as` / `read_by` say whose identity it was read as.
+
+The station's stream name (`stream_name`): `smplwise_wiskey_<station id>`, which must be a plain station stream name - no dot (that is
+how a leased `.w10.` or a sub-profile name is spelled) and not in the probe namespace. A station id that would give another name is
+refused with 422 `intercom_station_id_unsupported` on every path (the still, live video, the thumbnail); the overview still answers.
 
 Cleanup (`reconcile`, run by the janitor; `frame` / `stream` revoke on the way): a station stream go2rtc holds is deleted - by exact
 name, inside `smplwise_wiskey_` only, never a leased (`.w10.`) or probe stream - once nothing wants it: the station left WisKey's
@@ -86,6 +95,7 @@ BACKOFF_MAX_S = 600.0  # the longest delay after failures in a row (30 s, 60 s, 
 READ_BUDGET_PER_MIN = 10  # reads over all stations per minute: this feature's own budget
 RECONCILE_EVERY_S = 60.0  # the janitor runs every 30 s; the reconcile itself at most this often
 _STATION_STREAM_RE = re.compile(r"smplwise_wiskey_(?!probe_)[A-Za-z0-9_-]{1,64}")  # no dot: never a leased (.w10.) or sub-profile stream
+IDENTITY_REFUSALS = frozenset({"ha_admin_required", "ha_user_unknown"})  # the bridge refused the identity, not the camera (review N1)
 
 _now = time.monotonic  # the clock of the delays and the budget (a test moves a fake one)
 
@@ -175,9 +185,10 @@ def host_still_source(conn: Any, settings: Settings, station_id: str, host: str)
 
 def admit(client: g2.Go2rtc, name: str, src: str) -> None:
     """Right before go2rtc is given a station source under `name`: the foreign-stream rule (go2rtc.names_foreign_stream - the source's
-    path must not name a go2rtc stream outside the station's own name, e.g. another project's door station behind an address the
-    policy cannot recognise as go2rtc). ApiError 422 `source_not_allowed`; a go2rtc that cannot list its streams refuses too (its error)."""
-    if g2.names_foreign_stream(src, client.list_streams(), name):
+    path must not name any go2rtc stream but `name` itself, e.g. another project's door station behind an address the policy cannot
+    recognise as go2rtc - compared by the exact name, so station `st1` may not name `smplwise_wiskey_st10`: review N6). ApiError 422
+    `source_not_allowed`; a go2rtc that cannot list its streams refuses too (its error)."""
+    if g2.names_foreign_stream(src, client.list_streams(), name, exact=True):
         raise _not_allowed()
 
 
@@ -279,20 +290,36 @@ class _Rec:
 
 @dataclass
 class _Tries:
-    failures: int = 0  # failed reads in a row
+    failures: int = 0  # failed reads in a row (the camera, the bridge, go2rtc: not a refusal of the identity)
+    refused: int = 0  # refusals of the identity in a row (IDENTITY_REFUSALS: no doubling)
     next_at: float = 0.0  # no read before this (the `_now` clock)
 
 
 _LOCK = threading.Lock()
 _RECS: dict[str, _Rec] = {}  # stream name -> the Home Assistant source this process registered under it (its digest only)
-_TRIES: dict[str, _Tries] = {}  # station id -> its delay
+_TRIES: dict[tuple[str, str], _Tries] = {}  # (station id, reading identity) -> its delay
 _READS: deque[float] = deque()  # the reads of the last minute, all stations (READ_BUDGET_PER_MIN)
 _STATION_LOCKS: dict[str, threading.Lock] = {}
 _last_reconcile = float("-inf")
 
 
+def _name_of(station_id: str) -> str | None:
+    """The station's stream name when it is a plain station stream name (`_STATION_STREAM_RE`: no dot - a leased `.w10.` or a sub-profile
+    name - and not the probe namespace), else None."""
+    try:
+        name = g2.wiskey_stream_name(station_id)
+    except ValueError:
+        return None
+    return name if _STATION_STREAM_RE.fullmatch(name) else None
+
+
 def stream_name(station: dict[str, Any]) -> str:
-    return g2.wiskey_stream_name(station["id"])
+    """The station's go2rtc stream name; ApiError 422 `intercom_station_id_unsupported` for a station id that would not give a plain
+    station stream name (review N2: never a 500, never a name the cleanup could mistake for a leased or probe stream)."""
+    name = _name_of(station["id"])
+    if name is None:
+        raise ApiError(422, "intercom_station_id_unsupported", "מזהה העמדה שמסר WisKey אינו נתמך להצגת המצלמה שלה.")
+    return name
 
 
 def _station_lock(station_id: str) -> threading.Lock:
@@ -362,7 +389,8 @@ def _why_not(conn: Any, settings: Settings, station: dict[str, Any], rec: _Rec) 
 def held(conn: Any, settings: Settings, station: dict[str, Any]) -> bool:
     """go2rtc holds a Home Assistant source of this station from an earlier read that may still be served (anyone may then see it, by
     name). False at once when it may not (`_why_not`): the stream itself is removed by `frame` / `stream` / `reconcile`."""
-    rec = _registered_rec(stream_name(station))
+    name = _name_of(station["id"])  # an unsupported station id holds nothing (the overview still answers)
+    rec = _registered_rec(name) if name else None
     return rec is not None and _why_not(conn, settings, station, rec) is None
 
 
@@ -411,8 +439,9 @@ def _remove(db: Any, client: g2.Go2rtc, name: str, reason: str, *, station_id: s
     here. Under the station's lock, and only when it is still what the caller judged (`expect`: that very record; None: no record), so a
     read registered meanwhile is never dropped. True when go2rtc confirmed it (or no longer knew it); a refused delete keeps everything
     (the next reconcile tries again)."""
-    if not name.startswith(f"{g2.STREAM_PREFIX}wiskey_") or name.startswith(f"{g2.STREAM_PREFIX}wiskey_probe_") or ".w10." in name:
-        raise ValueError("refusing to remove a stream that is not a station stream")
+    if not _STATION_STREAM_RE.fullmatch(name):  # review N2: a name that is not a plain station stream is left alone (never raises)
+        log.warning("station camera stream not removed: not a station stream name")
+        return False
     lock = _station_lock(station_id) if station_id else threading.Lock()
     with lock:
         with _LOCK:
@@ -488,10 +517,9 @@ def reconcile(db: Any, settings: Settings, *, force: bool = False) -> dict[str, 
         if stations is not None:
             by_name: dict[str, dict[str, Any]] = {}
             for sid, st in stations.items():
-                try:
-                    by_name[g2.wiskey_stream_name(sid)] = st
-                except ValueError:
-                    continue
+                own = _name_of(sid)  # an unsupported station id owns no stream (its name may be another station's leased stream)
+                if own:
+                    by_name[own] = st
             judged = {v[0] for v in verdicts}
             with _LOCK:
                 known = set(_RECS)
@@ -509,8 +537,8 @@ def reconcile(db: Any, settings: Settings, *, force: bool = False) -> dict[str, 
             out["deleted"] += 1
     if stations is not None:  # the per-station tables of stations that left
         with _LOCK:
-            for sid in [s for s in _TRIES if s not in stations]:
-                _TRIES.pop(sid, None)
+            for key in [k for k in _TRIES if k[0] not in stations]:
+                _TRIES.pop(key, None)
             for sid in [s for s, lock in _STATION_LOCKS.items() if s not in stations and not lock.locked()]:
                 _STATION_LOCKS.pop(sid, None)
     return out
@@ -527,26 +555,39 @@ def backoff(failures: int) -> float:
     return min(REREAD_MIN_INTERVAL_S * 2 ** min(max(failures, 1) - 1, 16), BACKOFF_MAX_S)
 
 
-def _wait(station_id: str) -> float:
+def _wait(station_id: str, user_id: str) -> float:
     with _LOCK:
-        tries = _TRIES.get(station_id)
+        tries = _TRIES.get((station_id, user_id))
         return 0.0 if tries is None else tries.next_at - _now()
 
 
-def _failed(station_id: str) -> int:
-    """One more failure in the station's streak; returns the streak's length."""
+def _refused_identity(station_id: str, user_id: str) -> bool:
+    """The bridge's last answer for this station and identity refused the identity itself (IDENTITY_REFUSALS)."""
     with _LOCK:
-        tries = _TRIES.setdefault(station_id, _Tries())
+        tries = _TRIES.get((station_id, user_id))
+        return tries is not None and tries.refused > 0
+
+
+def _failed(station_id: str, user_id: str, code: str) -> int:
+    """One more failure for the station and identity; returns how many in a row (the audit writes the first). A refusal of the identity
+    (IDENTITY_REFUSALS) builds no streak: the plain interval, no doubling (review N1)."""
+    with _LOCK:
+        tries = _TRIES.setdefault((station_id, user_id), _Tries())
+        if code in IDENTITY_REFUSALS:
+            tries.refused += 1
+            tries.next_at = _now() + REREAD_MIN_INTERVAL_S
+            return tries.refused
+        tries.refused = 0
         tries.failures += 1
         tries.next_at = _now() + backoff(tries.failures)
         return tries.failures
 
 
-def _succeeded(station_id: str) -> int:
+def _succeeded(station_id: str, user_id: str) -> int:
     """The streak ends; returns its length (0: there was none)."""
     with _LOCK:
-        tries = _TRIES.setdefault(station_id, _Tries())
-        failures, tries.failures = tries.failures, 0
+        tries = _TRIES.setdefault((station_id, user_id), _Tries())
+        failures, tries.failures, tries.refused = tries.failures, 0, 0
         tries.next_at = _now() + REREAD_MIN_INTERVAL_S
         return failures
 
@@ -611,7 +652,10 @@ def _read(conn: Any, settings: Settings, station: dict[str, Any], viewer: Princi
         if held(conn, settings, station) and not _stale(name):  # another viewer registered it while this one waited
             return client.frame_existing(name)
         who = reader(conn, settings, entity, viewer)
-        wait = _wait(sid)
+        if (who is not None and who.kind == "camera_opt_in" and _refused_identity(sid, who.user_id)
+                and _viewer_may_read(conn, settings, viewer)):
+            who = Reader(viewer.user_id, "viewer")  # type: ignore[union-attr] - review N1: the bridge refuses the opt-in's identity
+        wait = _wait(sid, who.user_id) if who is not None else 0.0
         if who is None or wait > 0 or not _budget():
             if held(conn, settings, station):  # stale, but go2rtc still holds a read that may be served: by name, nothing read again
                 return client.frame_existing(name)
@@ -641,10 +685,10 @@ def _read(conn: Any, settings: Settings, station: dict[str, Any], viewer: Princi
                     src = None  # noqa: F841 - the source lives on only inside go2rtc
         except Exception as exc:
             code = exc.code if isinstance(exc, ApiError) else "source_error"
-            if _failed(sid) == 1:  # one row per failure streak
+            if _failed(sid, who.user_id, code) == 1:  # one row per failure streak (or run of identity refusals)
                 _audit(conn, viewer, who, station, name, "allowed" if registered else "denied", code, "registered" if registered else None)
             raise
-        _audit(conn, viewer, who, station, name, "allowed", None, "registered", failures=_succeeded(sid))
+        _audit(conn, viewer, who, station, name, "allowed", None, "registered", failures=_succeeded(sid, who.user_id))
         return data
 
 

@@ -917,10 +917,12 @@ class Go2rtc:
 # (when the feature gives one) of its exact shape - the intercom project's streams and every other foreign name stay untouchable.
 
 
-def names_foreign_stream(src: str, stream_names: Any, own_prefix: str) -> bool:
+def names_foreign_stream(src: str, stream_names: Any, own_prefix: str, *, exact: bool = False) -> bool:
     """True when the first path segment (or any longer "/"-ending prefix, or the whole path) of `src` (raw, percent-decoded twice, dot segments resolved, case-insensitive) is the name of a
     go2rtc stream outside `own_prefix`: an alias of go2rtc's RTSP restream (`rtsp://<go2rtc, by any name>:8554/<another stream>`) that
-    would re-publish someone else's stream under one of our names. An address that does not parse counts as foreign (refused)."""
+    would re-publish someone else's stream under one of our names. An address that does not parse counts as foreign (refused).
+    `exact` (AKUVOX-MEDIA-2700 review N6): `own_prefix` is one stream's whole name, and every other name is foreign - a WisKey station's
+    stream `smplwise_wiskey_st1` may not name `smplwise_wiskey_st10`."""
     try:
         path = urlsplit(src).path
     except ValueError:
@@ -934,7 +936,10 @@ def names_foreign_stream(src: str, stream_names: Any, own_prefix: str) -> bool:
         segs = form.strip("/").split("/")
         names.update("/".join(segs[:i]).lower() for i in range(1, len(segs) + 1))
     names.discard("")
-    return bool(names & {str(n).lower() for n in stream_names if not str(n).startswith(own_prefix)})
+    def own(n: str) -> bool:
+        return n == own_prefix if exact else n.startswith(own_prefix)
+
+    return bool(names & {str(n).lower() for n in stream_names if not own(str(n))})
 
 
 def refuse_foreign(src: str, own_prefix: str, refusal: Callable[[], ApiError]) -> Callable[[dict[str, StreamInfo]], None]:

@@ -389,6 +389,7 @@ class LocalProvider:
         if profile != "main":
             raise ApiError(409, "intercom_media_profile_unavailable", "האיכות הזו אינה זמינה לעמדה.")
         sid = station["id"]
+        name = scs.stream_name(station)  # review N2: a station id that is not a plain station stream name is a 422 code
         host = intercom_sync.SYNC.station_host(settings, sid)
         if not host:
             # AKUVOX-MEDIA-2700: the station's Home Assistant camera, read through the bridge (station_camera_source)
@@ -400,7 +401,6 @@ class LocalProvider:
         source = scs.host_video_source(conn, settings, sid, host)
         if source is None:
             raise ApiError(503, "intercom_camera_no_video", "לעמדה הזו יש תמונה בלבד, בלי וידאו חי.")
-        name = g2.wiskey_stream_name(sid)
         digest = hashlib.sha256(source.encode()).hexdigest()
         with g2._REGISTERED_LOCK:
             known = g2._REGISTERED.get(name) == digest
