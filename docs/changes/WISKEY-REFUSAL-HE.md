@@ -51,3 +51,20 @@ When WisKey refused an action (opening a door, a door check, pairing, station op
 - Hebrew sentences the backend builds with the code inside while `details.wiskey_code` is absent are not detected (none found).
 - Toasts cannot hold a folded block, so a refusal toast shows the sentence only; the code stays in the audit log.
 - Arabic and Russian packs have no entry yet (they fall back to Hebrew like other new catalogues).
+
+## Train gate tr2700r1 follow-up (17.12, branch `fix/2700-gate`, merged into `release/2700-all`)
+- **Defect found by the gate** (`evidence-wiskey-capture.spec.ts:297`, the fixture WisKey): an answer with an UNKNOWN outcome (504
+  `intercom_outcome_unknown`, "WisKey did not confirm the command (<code>). It may ...") names WisKey's code in its sentence, so
+  `describeError` replaced it with the refusal sentence "WisKey refused the action ... The action was not done" - a false "nothing
+  happened" on a physical action (card capture start, people writes, any unknown outcome read through `describeError`).
+  Fix: `wiskeyRefusalOf` keeps an unknown outcome's own sentence and only takes the code out of it; a sentence that was only the code
+  reads as the new general sentence `ui_unknown` ("WisKey did not confirm the action. It may or may not have been done - check before
+  trying again", Hebrew and English). Refusals are unchanged. Regression test: `unit-wiskey-refusal-he-2700.spec.ts` (the 7th test;
+  red before the fix, green after).
+- `unit-akuvox-unlock-2621.spec.ts:104` pinned the stub sentence `msg <arx code>`; the stub names WisKey's code
+  (`msg intercom_release_preflight_failed` holds `release_preflight_failed`), so it now reads as the catalogue's words, as designed. The
+  spec expects `describeError`'s reading and that the line never holds the code.
+- `pixel-wiskey-r8-2520.spec.ts` (classic and domus, refused): the line "the code WisKey returned: Unauthorized" became the closed
+  "Technical details" fold, as this row intended; the baselines were refreshed on the runner (the note above said no baseline of this
+  row existed - these four did).
+- `evidence-wiskey-refusal-he-2700.spec.ts`: the toast is measured after `settle(page)` (the gate's spec lint).

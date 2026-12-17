@@ -149,3 +149,11 @@ Real runs only.
 4. Import: (a, built) a column "extra units" with labels separated by commas; an unknown label refuses the row; (b) a row per unit with
    the same phone number.
 5. Merging units: (a, built) a card's link to an extra unit moves with the unit; (b) the link is dropped and the management re-adds it.
+
+## 8. Train gate tr2700r1 (17.12)
+`evidence-resident-multi-unit-2700.spec.ts:100` and `:131` failed in all three views on the train's full gate (`583dfd457`), also
+alone: the header showed only "דירה 23" and the inquiry form had no unit choices. **Not a product defect.** The spec reads the BUILT
+residents' page (`SW_RESIDENT_BUNDLE`, else `frontend/dist-resident`, else the committed `smplwise_vms/www-resident`); the gate builds
+only `frontend/dist`, so it read `www-resident`, last built for 2.69 (`399bc5b1c`) without this row's code (no `data-unit-picker` in
+the bundle). The release step `npm run build:addon` rebuilds `www-resident` from the train's sources; the specs were re-run on the
+runner on that tree (results in `docs/changes/RELEASE-2700-TRAIN.md` section 10).
