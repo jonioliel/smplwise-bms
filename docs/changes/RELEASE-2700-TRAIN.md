@@ -259,3 +259,54 @@ commits do not touch it). Nothing ran on the runner. Not built, not tagged, not 
 
 NOT_RUN in this step: `build:addon` (by the task: after the full gate's fixes), the release gate, any runner run, the frontend checks
 (no frontend file changed in this step), the full backend suite on the PC (rule).
+
+## 10. Fixes after the full gate tr2700r1 (17.12)
+
+`tr2700r1` (`--full` at `583dfd457`, 186 min): **FAIL** - 3 hard failures, 15 test failures, 28 flaky. Fixed on branch
+`fix/2700-gate` (worktree `C:\cloude\wt-fix-2700`, cut from `origin/release/2700-all` at `27002cb01`, rebased on `4febc48d1`), then
+rebased on and pushed to `release/2700-all` without force.
+
+| failure (views) | cause | change |
+|---|---|---|
+| [lint] `evidence-wiskey-refusal-he-2700.spec.ts:66` | the toast measured right after the click | `settle(page)` before the measure (`test(merge)` commit) |
+| `evidence-wiskey-capture.spec.ts:297` (desktop, fixture WisKey) | **product defect**: an UNKNOWN outcome whose sentence names WisKey's code read as WISKEY-REFUSAL-HE's "WisKey refused ... The action was not done" - a false "nothing happened" | `wiskeyRefusalOf` keeps an unknown outcome's own sentence without the code (or the new `ui_unknown` sentence, he/en); regression test `unit-wiskey-refusal-he-2700` (7th test, red first) (`fix(merge)` commit) |
+| `unit-akuvox-unlock-2621.spec.ts:104` (3 views) | stale spec: the stub `msg intercom_release_preflight_failed` names WisKey's code, so it reads as the catalogue's Hebrew words, as designed | the spec expects `describeError`'s reading and no code in the line |
+| `pixel-wiskey-r8-2520.spec.ts:50` classic / domus refused (desktop, phone) | WISKEY-REFUSAL-HE's intended change: the line "the code WisKey returned: Unauthorized" became the closed "Technical details" fold. Diff 840 / 478 px (desktop), 755 / 513 px (phone): that line only, same height, nothing cut or overlapping | the 4 baselines refreshed on the runner (`--update-snapshots=changed`, refused only) |
+| `evidence-resident-multi-unit-2700.spec.ts:100` / `:131` (3 views) | not a product defect: the spec reads the committed `www-resident` (the gate builds no `dist-resident`), last built for 2.69 | `npm run build:addon` (below) |
+| [release_check], [baseline] release_check, `test_release_check` | www was the 2.69 build | `npm run build:addon` |
+
+**Flaky (28), not fixed:** 26 x `tests/test_door_automation_295.py` (one shard, every one an ERROR in setup:
+`sqlite3.OperationalError: unable to open database file` at the template database copy `src.backup(dst)`; the retry alone: 26 passed),
+1 x `evidence-mfa-screens-2510.spec.ts:48` (desktop), 1 x `layout-alarm-pill-2641.spec.ts:231` (tablet). All passed alone.
+
+**`build:addon`** (PC, `run_heavy.sh`, Node 24.21.0) at `c4c38e41a`: exit 0; stamp version **2.70.0**, 2452 inputs, digest
+`713e68233b42...`; `arx-sw.js` `arx-shell-2.70.0`; no `.map` file and no `sourceMappingURL` in www / www-public / www-resident (443 maps
+moved to the ignored `frontend/.sourcemaps/2.70.0`). www and www-resident changed, www-public did not. The runner's own build of
+`www-resident` gives the same file (`resident-C8wpCW7I.js`, same md5).
+
+**Checks on this PC** (fix tree; `run_heavy.sh`)
+
+| run | result |
+|---|---|
+| `npm run lint` (eslint src) | exit 0 |
+| `tsc --noEmit -p tsconfig.json` / `npm run typecheck` (tests + scripts) | exit 0 / exit 0 |
+| `node scripts/unused-exports.mjs --enforce` | OK: 46 / 51 = baseline |
+| `lint_spec_waits.py --new-since origin/release/2690-all` | 0 findings in 6 files |
+| unit specs (`-c playwright.unit.config.ts`): `unit-wiskey-refusal-he-2700`, `unit-akuvox-unlock-2621`, `unit-door-result-2630` | 22 passed (the new test red before the fix: 1 failed, 6 passed) |
+| 11 neighbouring WisKey / error unit specs + the i18n / Hebrew unit specs | 234 passed, 8 skipped |
+| `python scripts/release_check.py` | **ready for the owner's approval**; only the tag `v2.70.0` missing; TR-03 NOT_CHECKED (PC) |
+| `pytest tests/test_release_check.py tests/test_version.py tests/test_build_guards_2438.py` (backend) | **16 passed**, exit 0 (`test_repository_is_release_consistent` among them) |
+
+**On the runner** (worktree `~/work/fix2700`, `~/work/slotb.sh`, job `~/work/fix2700_job.sh`; final run at `9b6df59fa`)
+
+| run | result |
+|---|---|
+| `evidence-resident-multi-unit-2700`, `unit-akuvox-unlock-2621`, `evidence-wiskey-refusal-he-2700` - desktop, tablet, phone, on the committed www-resident | **36 passed** |
+| `evidence-wiskey-capture.spec.ts` (fixture WisKey, `scripts/fixture_job.py`, desktop) | **6 passed** (`:297` among them) |
+| `pixel-wiskey-r8-2520.spec.ts` before the refresh / after it, without `-u`, 3 views | 4 failed (the refused blocks, the gate's diff) / **16 passed, 8 skipped** (no tablet baseline) |
+
+NOT_RUN: the full backend suite and the evidence / pixel specs beyond the failed ones on the PC (rule; the targeted gate covers them),
+`npm run build` on its own (`build:addon` ran the same tsc and vite build). Next: the targeted gate `tr2700r2`
+(`~/work/r2700g2.sh`, a copy of `r2690g4.sh`: `release/2700-all`, `--after /home/sw/smplwise-results/gate_release-2700-all_583dfd457.json`,
+log `~/smplwise-results/gate2_2700_tr2700r2.log`, last line `==== dd.mm HH:MM:SS UTC tr2700r2 exit=N`, start file
+`~/work/r2700g2_start.txt`), started with `setsid nohup` after this push.
