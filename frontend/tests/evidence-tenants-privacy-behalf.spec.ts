@@ -9,10 +9,12 @@ import type { TenantResidentRow } from '../src/api/generated/wire-tenants-reside
 // TENANTS-PRIVACY-ON-BEHALF evidence (docs/changes/TENANTS-PRIVACY-ON-BEHALF.md): "a request on behalf of a resident" in the operator's
 // privacy tab, on the REAL build against mocked routes, and the residents' page from its BUILT bundle (npm run build:resident) - invented
 // buildings and names only. The manager picks the building, finds the resident (five at most, a narrower search for more - nothing
-// scrolls), picks a copy or erasure and confirms the resident asked; the dialog says the request is logged under their name, another
+// scrolls), picks a copy or erasure, says how the request came (in person, by phone, in writing) and confirms the resident asked (round 2,
+// review M2: both reach the server and its log); the dialog says the request is logged under their name, another
 // manager handles it and the resident sees it was made on their behalf. The row then names who recorded it; recording again answers the
 // open request and says so; a user who manages no building is not offered it. On the residents' page the request reads "made on your
-// behalf by the management" - never a staff name. Three sizes; screenshots in docs/design/evidence/TENANTS-PRIVACY-ON-BEHALF/.
+// behalf by the management" - never a staff name - also once it was declined (review L1); an older gate without `via` shows no mark.
+// Three sizes; screenshots in docs/design/evidence/TENANTS-PRIVACY-ON-BEHALF/.
 //   npm run build && npm run build:resident && npx playwright test tests/evidence-tenants-privacy-behalf.spec.ts --workers=2
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(HERE, '../../docs/design/evidence/TENANTS-PRIVACY-ON-BEHALF');
@@ -128,14 +130,20 @@ test.describe('Tenant Relations: a privacy request on behalf of a resident (oper
     await expect(d.locator('sw-button[data-behalf-run]')).toHaveAttribute('disabled', ''); // not before the confirmation
     await d.locator('[data-behalf-kind] [data-kind="erase"]').click();
     await expect(d.locator('[data-behalf-erase-note]')).toContainText('מנהל נוסף יבצע אותה אחרי הקלדת ERASE');
+    // how the request came: nothing is chosen for the manager (review M2)
+    await expect(d.locator('[data-behalf-channel] [data-channel]')).toHaveText(['באופן אישי', 'בטלפון', 'בכתב']);
+    await expect(d.locator('[data-behalf-channel] [aria-checked="true"]')).toHaveCount(0);
     await d.locator('sw-checkbox[data-behalf-confirm]').click();
+    await expect(d.locator('sw-button[data-behalf-run]')).toHaveAttribute('disabled', ''); // not before the channel
+    await d.locator('[data-behalf-channel] [data-channel="written"]').click();
     await expect(d.locator('sw-button[data-behalf-run]')).not.toHaveAttribute('disabled', '');
     await noScroll(page);
     await shot(page, info, 'dialog');
     await d.locator('[data-behalf-run]').click();
     await expect(d).toHaveCount(0);
     const sent = calls.filter((c) => c.method === 'POST' && c.path === 'tenants/privacy/requests');
-    expect(sent.map((c) => c.body)).toEqual([{ card_id: 'c7', kind: 'erase' }]); // only the card and the kind: the server takes who and when
+    // the card, the kind, how it came and the manager's word: the server takes who and when itself
+    expect(sent.map((c) => c.body)).toEqual([{ card_id: 'c7', kind: 'erase', attested: true, channel: 'written' }]);
     const search = calls.find((c) => c.path.endsWith('/cards/search') && (c.body as { q?: string }).q === 'רינה');
     expect(search?.path).toBe('tenants/buildings/b1/cards/search'); // the text in the body, never in the address
     await expect(s.locator('[data-privacy-note]')).toContainText('הבקשה נרשמה בשם רינה לדוגמה');
@@ -154,6 +162,7 @@ test.describe('Tenant Relations: a privacy request on behalf of a resident (oper
     await s.locator('[data-behalf-open]').click();
     const d = page.locator('sw-dialog[data-behalf-dialog]');
     await d.locator('[data-card="c1"]').click();
+    await d.locator('[data-behalf-channel] [data-channel="in_person"]').click();
     await d.locator('sw-checkbox[data-behalf-confirm]').click();
     await d.locator('[data-behalf-run]').click();
     await expect(s.locator('[data-privacy-note]')).toContainText('לרות לדוגמה כבר יש בקשה פתוחה כזו מהאפליקציה');
@@ -234,5 +243,41 @@ test.describe('Tenant Relations: a request made on the resident\'s behalf, on th
     expect(over, 'no sideways scroll').toBeLessThanOrEqual(0);
     await mark.scrollIntoViewIfNeeded();
     await shot(page, info, 'resident');
+  });
+
+  test('a declined request made on the resident\'s behalf still says so (review L1); an older gate without `via` shows no mark', async ({ page }, info) => {
+    const at = '2026-12-17T08:00:00Z';
+    await serveResident(page, [
+      { id: 'p3', kind: 'erase', state: 'declined', via: 'management', created_at: at, handled_at: at, ready_until: null, reason: 'not_verified' },
+    ]);
+    await page.goto(`${ORIGIN}/home/`);
+    await expect(page.locator('[data-screen="home"]')).toBeVisible({ timeout: 30_000 });
+    await page.locator('nav [data-tab="settings"]').click();
+    const part = page.locator('[data-part="privacy"]');
+    await expect(part.locator('[data-role="privacy-declined"]')).toContainText('הבקשה האחרונה לא אושרה');
+    const mark = part.locator('[data-role="privacy-on-behalf"]');
+    await expect(mark).toHaveCount(1);
+    await expect(mark).toHaveAttribute('data-kind', 'erase');
+    await expect(mark).toContainText('הבקשה הוגשה בשמך על ידי חברת הניהול');
+    await expect(part).not.toContainText(ME);
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(over, 'no sideways scroll').toBeLessThanOrEqual(0);
+    await mark.scrollIntoViewIfNeeded();
+    await shot(page, info, 'resident-declined');
+
+    // an older gate (2.69) sends no `via`: its requests are the resident's own - no mark, the rows as before
+    await page.goto('about:blank');
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await serveResident(page, [
+      { id: 'p5', kind: 'copy', state: 'declined', created_at: at, handled_at: at, ready_until: null, reason: 'duplicate' },
+      { id: 'p4', kind: 'erase', state: 'open', created_at: at, handled_at: null, ready_until: null, reason: null },
+    ]);
+    await page.goto(`${ORIGIN}/home/`);
+    await expect(page.locator('[data-screen="home"]')).toBeVisible({ timeout: 30_000 });
+    await page.locator('nav [data-tab="settings"]').click();
+    const old = page.locator('[data-part="privacy"]');
+    await expect(old.locator('[data-role="privacy-erase"]')).toContainText('בקשת המחיקה התקבלה');
+    await expect(old.locator('[data-role="privacy-declined"]')).toBeVisible();
+    await expect(old.locator('[data-role="privacy-on-behalf"]')).toHaveCount(0);
   });
 });

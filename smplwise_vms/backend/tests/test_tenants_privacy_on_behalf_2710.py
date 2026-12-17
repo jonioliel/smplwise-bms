@@ -13,6 +13,16 @@ What is pinned here:
   only by another manager;
 * asking twice answers the open request and says so.
 
+Round 2 (review REVIEW_TENANTS_PRIVACY_ON_BEHALF_2710, lead decisions):
+* M2 - the manager's word that the resident asked (`attested: true`) and how (`channel`: in_person / phone / written) are required and
+  kept in the activity row and the audit row; anything else is 422 and nothing is written;
+* L1 is pinned in the residents' page evidence; L2 - two records at once: the one that did not write says `existing`; L3 - an empty
+  user id never records and never passes the "another manager" rule; L4 - the recorder reads "display name (username)" and a purged
+  account is no longer named; L6 - the exact answer per role; note 8 - the recorder may decline what they recorded;
+* the review's missing cases: a removed card, a card of a deleted unit or building, extra fields, the system administrator and an
+  installation manager as recorders, the resident's copy, another building's list, a card that moved, a new number (P7 withdraws the
+  request - the review expected it to go on; recorded in the change note), and the module off.
+
 Every name, number and address here is invented (the 050-000-0xxx block and example.test hosts)."""
 from __future__ import annotations
 
@@ -20,7 +30,7 @@ import datetime as dt
 import json
 
 import pytest
-from tenants_gate_world import API, PHONE_A, build_gate, crid
+from tenants_gate_world import API, PHONE_A, build_gate, crid, set_switch
 
 UTC = dt.timezone.utc
 DANA, ELI = "דנה לוי", "אלי מזרחי"
@@ -45,8 +55,25 @@ def _custom_role(g, role_id: str, permissions: list[str]) -> None:
         bump_permission_revision(conn)
 
 
-def _record(g, who: str, kind: str, headers: dict | None = None):
-    return g.c.post(f"{API}/tenants/privacy/requests", json={"card_id": g.cards[who]["id"], "kind": kind}, headers=headers)
+def _body(g, who: str, kind: str, channel: str = "phone", **extra) -> dict:
+    """The record's body: the card, the kind, the manager's word that the resident asked (M2) and how it reached the management."""
+    return {"card_id": g.cards[who]["id"], "kind": kind, "attested": True, "channel": channel, **extra}
+
+
+def _record(g, who: str, kind: str, headers: dict | None = None, channel: str = "phone"):
+    return g.c.post(f"{API}/tenants/privacy/requests", json=_body(g, who, kind, channel), headers=headers)
+
+
+def _decline(g, req: dict, headers: dict | None = None, reason: str = "not_verified"):
+    return g.c.post(f"{API}/tenants/privacy/requests/{req['id']}/decline", json={"revision": req["revision"], "reason": reason}, headers=headers)
+
+
+def _requests(g) -> list[dict]:
+    return g.rows("SELECT id, card_id, kind, state, via, asked_by FROM tenant_privacy_requests ORDER BY created_at, id")
+
+
+def _logged(g, action: str = "privacy.requested") -> list[dict]:
+    return g.rows("SELECT actor_ref, card_id, detail_json FROM tenant_activity WHERE action = ? ORDER BY id", action)
 
 
 def _listed(g, headers: dict | None = None) -> list[dict]:
@@ -83,13 +110,19 @@ def test_only_a_manager_of_the_cards_building_records_on_behalf_and_a_refusal_is
     viewer = g.bind("vered", "tenants_viewer_only", "building", g.ids["building"])
     committee = g.bind("kobi", "tenants_committee", "building", g.ids["building"])
     other = g.bind("mara", "tenants_manager", "building", g.ids["building_b"])
-    for who, headers in (("vered", viewer), ("kobi", committee), ("mara", other)):
+    # review L6: the exact answer per role - a viewer and a committee member of the building see the card and get the audited 403;
+    # a manager of another building gets the uniform 404, the very answer of a card that does not exist (no card is confirmed to exist)
+    for who, headers, status in (("vered", viewer, 403), ("kobi", committee, 403), ("mara", other, 404)):
         r = _record(g, DANA, "copy", headers)
-        assert r.status_code in (403, 404), (who, r.status_code, r.text)
-    # a viewer of the building is refused with the audited 403 (it may see the card, never act for the resident)
+        assert r.status_code == status, (who, r.status_code, r.text)
     assert _record(g, DANA, "erase", viewer).status_code == 403
     denied = g.rows("SELECT actor_username, action, resource_type, resource_id FROM audit_log WHERE decision = 'denied' AND action = 'tenants.manage'")
-    assert {"actor_username": "vered", "action": "tenants.manage", "resource_type": "building", "resource_id": g.ids["building"]} in denied
+    for who in ("vered", "kobi"):
+        assert {"actor_username": who, "action": "tenants.manage", "resource_type": "building", "resource_id": g.ids["building"]} in denied, who
+    assert not [d for d in denied if d["actor_username"] == "mara"], "the uniform 404 is not a refusal: it says nothing"
+    foreign = _record(g, DANA, "copy", other).json()
+    missing = g.c.post(f"{API}/tenants/privacy/requests", json={**_body(g, DANA, "copy"), "card_id": "0123456789abcdef"}, headers=other).json()
+    assert {k: v for k, v in foreign.items() if k != "correlation_id"} == {k: v for k, v in missing.items() if k != "correlation_id"}
     # nothing was written: no request, no activity row
     assert g.rows("SELECT id FROM tenant_privacy_requests") == []
     assert g.rows("SELECT id FROM tenant_activity WHERE action = 'privacy.requested'") == []
@@ -110,12 +143,14 @@ def test_recording_on_behalf_is_logged_who_for_whom_and_when(g):
     assert len(log) == 1
     row = log[0]
     assert (row["card_id"], row["building_id"], row["actor_kind"], row["actor_ref"]) == (g.cards[DANA]["id"], g.ids["building"], "user", noa_id)
-    assert json.loads(row["detail_json"]) == {"kind": "erase", "via": "management", "on_behalf": True}
+    # M2: the manager's word that the resident asked, and how it reached the management, are kept with the row
+    assert json.loads(row["detail_json"]) == {"kind": "erase", "via": "management", "on_behalf": True, "attested": True, "channel": "phone"}
     at = dt.datetime.strptime(row["at"][:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=UTC)
     assert before <= at <= after
     audit = g.rows("SELECT actor_user_id, resource_type, resource_id, details_json FROM audit_log WHERE action = 'tenants.privacy.requested'")
     assert len(audit) == 1 and (audit[0]["actor_user_id"], audit[0]["resource_type"], audit[0]["resource_id"]) == (noa_id, "tenant_card", g.cards[DANA]["id"])
-    assert json.loads(audit[0]["details_json"])["on_behalf"] is True
+    details = json.loads(audit[0]["details_json"])
+    assert (details["on_behalf"], details["attested"], details["channel"]) == (True, True, "phone")
     # a request the resident asked in the app is not "on behalf"
     eli = _signed_in(g, "050-000-0102")
     assert g.post(eli, "/api/privacy", {"kind": "copy", "client_request_id": crid()}).status_code == 200
@@ -196,3 +231,246 @@ def test_an_erasure_recorded_on_behalf_waits_for_another_manager_and_its_typed_w
     assert g.rows("SELECT purged_at FROM tenant_cards WHERE id = ?", g.cards[ELI]["id"])[0]["purged_at"]
     # the erased person can no longer get a request recorded (the card is gone: the uniform not-found)
     assert _record(g, ELI, "copy", noa).status_code == 404
+
+
+# ================================================================ round 2: the manager's word (review M2)
+
+def test_the_record_needs_the_managers_word_that_the_resident_asked_and_how(g):
+    """M2: `attested: true` and a `channel` of the closed list are required; anything else is 422 and nothing is written."""
+    noa = _manager(g)
+    card = g.cards[DANA]["id"]
+    base = {"card_id": card, "kind": "copy"}
+    bad = [
+        ({**base, "channel": "phone"}, "attested"),
+        ({**base, "attested": False, "channel": "phone"}, "attested"),
+        ({**base, "attested": "true", "channel": "phone"}, "attested"),
+        ({**base, "attested": 1, "channel": "phone"}, "attested"),
+        ({**base, "attested": None, "channel": "phone"}, "attested"),
+        ({**base, "attested": True}, "channel"),
+        ({**base, "attested": True, "channel": "office"}, "channel"),
+        ({**base, "attested": True, "channel": ""}, "channel"),
+        ({**base, "attested": True, "channel": "PHONE"}, "channel"),
+        ({**base, "attested": True, "channel": ["phone"]}, "channel"),
+    ]
+    for body, field_name in bad:
+        r = g.c.post(f"{API}/tenants/privacy/requests", json=body, headers=noa)
+        assert r.status_code == 422, (body, r.status_code, r.text)
+        assert field_name in json.dumps(r.json().get("details", {})), (body, r.text)
+    assert _requests(g) == [] and _logged(g) == []
+    # each channel of the list is kept as it was given, in the activity row and in the audit row
+    for who, kind, channel in ((DANA, "copy", "in_person"), (DANA, "erase", "written"), (ELI, "copy", "phone")):
+        r = _record(g, who, kind, noa, channel=channel)
+        assert r.status_code == 200 and r.json()["existing"] is False, r.text
+    kept = [(x["card_id"], json.loads(x["detail_json"])["kind"], json.loads(x["detail_json"])["channel"], json.loads(x["detail_json"])["attested"])
+            for x in _logged(g)]
+    assert kept == [(card, "copy", "in_person", True), (card, "erase", "written", True), (g.cards[ELI]["id"], "copy", "phone", True)]
+    audit = g.rows("SELECT details_json FROM audit_log WHERE action = 'tenants.privacy.requested' ORDER BY rowid")
+    assert [(json.loads(a["details_json"])["channel"], json.loads(a["details_json"])["attested"]) for a in audit] == [
+        ("in_person", True), ("written", True), ("phone", True)]
+
+
+def test_extra_fields_never_say_who_asked_or_on_whose_behalf(g):
+    """Review case 3: `on_behalf`, `via` and `asked_by` are the server's to say - a body that carries one is 422 and writes nothing."""
+    noa = _manager(g)
+    for extra in ({"on_behalf": False}, {"via": "app"}, {"asked_by": "dev-kobi"}, {"via": "management"}):
+        r = g.c.post(f"{API}/tenants/privacy/requests", json=_body(g, DANA, "copy", **extra), headers=noa)
+        assert r.status_code == 422, (extra, r.status_code, r.text)
+    assert _requests(g) == [] and _logged(g) == []
+
+
+# ================================================================ round 2: which card (review cases 2 and 10)
+
+def test_a_removed_card_or_one_of_a_deleted_unit_or_building_answers_the_uniform_not_found(g):
+    dana = g.card_now(DANA)
+    assert g.c.delete(f"{API}/tenants/cards/{dana['id']}?revision={dana['revision']}").status_code == 200
+    assert _record(g, DANA, "copy").status_code == 404, "a former resident: the uniform not-found"
+    # an apartment deleted under the card (the catalogue; the units screen refuses an apartment with residents)
+    from smplwise.db import now_iso
+
+    with g.db.connection() as conn:
+        conn.execute("UPDATE tenant_units SET deleted_at = ? WHERE id = ?", (now_iso(), g.ids["a9"]))
+    assert _record(g, ELI, "copy").status_code == 404
+    # the building deleted (its floor first)
+    assert g.c.delete(f"{API}/floors/{g.ids['floor_b1']}").status_code == 204
+    assert g.c.delete(f"{API}/buildings/{g.ids['building_b']}").status_code == 204
+    assert _record(g, "בינה כץ", "erase").status_code == 404
+    assert _requests(g) == [] and _logged(g) == []
+
+
+def test_the_record_route_answers_the_uniform_not_found_while_the_module_is_off(g):
+    noa = _manager(g)
+    set_switch(g.db, "tenants.enabled", False)
+    for headers in (noa, None):
+        r = _record(g, DANA, "erase", headers)
+        assert r.status_code == 404, (r.status_code, r.text)
+    assert _requests(g) == [] and _logged(g) == []
+
+
+# ================================================================ round 2: who carries it out (review cases 4, 5, 8, L3)
+
+def test_the_system_administrator_or_an_installation_manager_who_recorded_it_does_not_carry_it_out(g):
+    ira = g.bind("ira", "tenants_manager")  # the whole installation
+    mine = _record(g, DANA, "erase").json()["request"]  # the system administrator recorded it
+    refused = _fulfil(g, mine, confirm="ERASE")
+    assert refused.status_code == 409 and refused.json()["code"] == "tenants_privacy_second_manager"
+    theirs = _record(g, ELI, "copy", ira).json()["request"]
+    refused = _fulfil(g, theirs, ira)
+    assert refused.status_code == 409 and refused.json()["code"] == "tenants_privacy_second_manager"
+    # each carries out the other's
+    assert _fulfil(g, theirs).status_code == 200
+    assert _fulfil(g, mine, ira, confirm="ERASE").status_code == 200
+
+
+def test_the_recorder_may_decline_the_request_they_recorded(g):
+    """Review note 8 (lead decision: kept): declining carries nothing out - the recorder may close what they recorded by mistake; the
+    decline is logged under their name like any other."""
+    noa = _manager(g)
+    req = _record(g, DANA, "erase", noa).json()["request"]
+    r = _decline(g, req, noa, reason="duplicate")
+    assert r.status_code == 200, r.text
+    assert (r.json()["request"]["state"], r.json()["request"]["reason"]) == ("declined", "duplicate")
+    assert [x["actor_ref"] for x in _logged(g, "privacy.declined")] == [_user_id("noa")]
+    assert g.rows("SELECT purged_at FROM tenant_cards WHERE id = ?", g.cards[DANA]["id"])[0]["purged_at"] is None
+
+
+def test_an_empty_user_id_never_records_and_never_passes_the_another_manager_rule(g):
+    """Review L3 (hardening - no route makes such an identity today): the rule fails closed. A recorder without an id records nothing;
+    a request of the management whose recorder is unknown, or a caller without an id, never counts as "another manager"."""
+    from smplwise.db import new_id, now_iso
+    from smplwise.services.tenants import activity, privacy, store
+
+    with g.db.connection() as conn:
+        card = store.get_card(conn, g.cards[DANA]["id"])
+        with pytest.raises(privacy.PrivacyError) as refused:
+            privacy.record(conn, card, "copy", activity.Actor("user", ""), attested=True, channel="phone")
+        assert refused.value.status == 403
+    assert _requests(g) == [] and _logged(g) == []
+    # a request of the management with no recorder on it (an old or a restored row): nobody can be shown to be "another" manager
+    rid = new_id()
+    with g.db.connection() as conn:
+        conn.execute("INSERT INTO tenant_privacy_requests(id, card_id, building_id, kind, via, asked_by, device_id, client_request_id, created_at) "
+                     "VALUES (?, ?, ?, 'copy', 'management', '', '', '', ?)", (rid, g.cards[ELI]["id"], g.ids["building"], now_iso()))
+    req = [x for x in _listed(g) if x["id"] == rid][0]
+    assert req["second_needed"] is True
+    r = _fulfil(g, req)
+    assert r.status_code == 409 and r.json()["code"] == "tenants_privacy_second_manager"
+    assert _decline(g, req).status_code == 200, "it can still be declined and recorded again"
+    # a caller without an id never carries out a request of the management
+    noa_req = _record(g, DANA, "copy", _manager(g)).json()["request"]
+    with g.db.connection() as conn:
+        row = privacy.get_request(conn, noa_req["id"])
+        with pytest.raises(privacy.PrivacyError) as blocked:
+            privacy.fulfil(conn, g.settings.data_dir, row, row["revision"], activity.Actor("user", ""))
+        assert blocked.value.code == "tenants_privacy_second_manager"
+
+
+def test_a_card_that_moved_goes_with_its_request_to_the_manager_of_its_new_building(g):
+    """Review case 8: the card's building NOW decides (review P6) - the old building's manager no longer sees or handles it; the new
+    one sees who recorded it and carries it out (they are not the recorder)."""
+    noa = _manager(g)
+    req = _record(g, DANA, "copy", noa).json()["request"]
+    dana = g.card_now(DANA)
+    assert g.c.post(f"{API}/tenants/cards/{dana['id']}/move", json={"revision": dana["revision"], "unit_id": g.ids["b1"]}).status_code == 200
+    mara = g.bind("mara", "tenants_manager", "building", g.ids["building_b"])
+    assert [x for x in _listed(g, noa) if x["id"] == req["id"]] == []
+    assert _fulfil(g, req, noa).status_code == 404
+    assert _decline(g, req, noa).status_code == 404
+    theirs = [x for x in _listed(g, mara) if x["id"] == req["id"]]
+    assert len(theirs) == 1 and (theirs[0]["asked_by_name"], theirs[0]["second_needed"], theirs[0]["building_id"]) == ("noa", False, g.ids["building_b"])
+    assert _fulfil(g, req, mara).status_code == 200
+
+
+def test_a_new_number_on_the_card_withdraws_a_request_recorded_on_behalf_too(g):
+    """Review case 9. The review expected the request to go on; the security review's P7 (TENANTS_RESIDENT_GATE.md section 11) decides
+    otherwise for every request - a new number may mean another person on the card, and a ready copy of the previous one must never
+    reach it. A request recorded on the resident's behalf follows the same rule; the management records it again if it still stands."""
+    noa = _manager(g)
+    req = _record(g, DANA, "copy", noa).json()["request"]
+    dana = g.card_now(DANA)
+    assert g.c.patch(f"{API}/tenants/cards/{dana['id']}", json={"revision": dana["revision"], "phone": "050-000-0199"}).status_code == 200
+    assert g.rows("SELECT state, handled_by FROM tenant_privacy_requests WHERE id = ?", req["id"]) == [{"state": "withdrawn", "handled_by": "system"}]
+    assert [json.loads(x["detail_json"]) for x in _logged(g, "privacy.withdrawn")] == [{"kind": "copy", "why": "number_changed"}]
+    again = _record(g, DANA, "copy", noa)
+    assert again.status_code == 200 and again.json()["existing"] is False
+
+
+# ================================================================ round 2: who sees what (review cases 6, 7, 13, L4)
+
+def test_the_residents_copy_names_no_staff_member_after_a_request_on_their_behalf(g):
+    noa = _manager(g)
+    req = _record(g, DANA, "copy", noa).json()["request"]
+    assert _fulfil(g, req).status_code == 200  # the system administrator (joni) made it ready
+    p = _signed_in(g)
+    r = g.get(p, "/api/privacy/copy")
+    assert r.status_code == 200, r.text
+    for staff in ("noa", _user_id("noa"), "joni", _user_id("joni")):
+        assert staff not in r.text, staff
+    assert [x["via"] for x in r.json()["sections"]["privacy_requests"]] == ["management"]
+
+
+def test_another_buildings_manager_never_sees_the_request_or_who_recorded_it(g):
+    noa = _manager(g)
+    _record(g, DANA, "erase", noa)
+    _record(g, "בינה כץ", "copy")  # building B has its own request (the system administrator recorded it)
+    mara = g.bind("mara", "tenants_manager", "building", g.ids["building_b"])
+    r = g.c.get(f"{API}/tenants/privacy/requests", headers=mara)
+    assert r.status_code == 200
+    assert [x["card"]["name"] for x in r.json()["requests"]] == ["בינה כץ"]
+    assert "noa" not in r.text and DANA not in r.text
+
+
+def test_the_recorder_reads_display_name_and_username_and_a_purged_account_is_no_longer_named(g):
+    """Review L4: a display name can change or repeat - the list adds the username (unique) when it differs. Review case 13: an
+    account purged since (or unknown here) is no longer named - the screen reads "by the management"; a deleted account keeps its
+    name until its purge, like every other log of the installation."""
+    from smplwise.db import new_id, now_iso
+
+    noa = _manager(g)
+    first = _record(g, DANA, "copy", noa).json()["request"]
+    assert first["asked_by_name"] == "noa", "display name = username: said once"
+    with g.db.connection() as conn:
+        conn.execute("UPDATE users SET display_name = ? WHERE id = ?", ("נועה כהן", _user_id("noa")))
+    named = {x["id"]: x["asked_by_name"] for x in _listed(g)}
+    assert named[first["id"]] == "נועה כהן (noa)"
+    with g.db.connection() as conn:
+        conn.execute("UPDATE users SET deleted_at = ?, active = 0 WHERE id = ?", (now_iso(), _user_id("noa")))
+    assert {x["id"]: x["asked_by_name"] for x in _listed(g)}[first["id"]] == "נועה כהן (noa)", "deleted, not purged: still named"
+    with g.db.connection() as conn:  # the purge's tombstone (services/local_privacy.purge_user)
+        conn.execute("UPDATE users SET username = 'purged-0000noa', display_name = 'Deleted user', purged_at = ? WHERE id = ?", (now_iso(), _user_id("noa")))
+        gone = new_id()
+        conn.execute("INSERT INTO tenant_privacy_requests(id, card_id, building_id, kind, via, asked_by, device_id, client_request_id, created_at) "
+                     "VALUES (?, ?, ?, 'erase', 'management', 'dev-unknown-here', '', '', ?)", (gone, g.cards[ELI]["id"], g.ids["building"], now_iso()))
+    named = {x["id"]: x["asked_by_name"] for x in _listed(g)}
+    assert (named[first["id"]], named[gone]) == ("", "")
+
+
+# ================================================================ round 2: two records at once (review L2, case 11)
+
+def test_two_records_at_once_the_one_that_did_not_write_says_the_open_request_is_the_answer(g, monkeypatch):
+    """Review L2: `existing` is decided by the write itself, not by a look before it. Another record (or the resident's ask) commits
+    between this record's look and its insert: the unique open index refuses the insert, and the answer is the other request with
+    `existing: true` - never "recorded" for a request this manager did not record."""
+    from smplwise.db import new_id, now_iso
+    from smplwise.services.tenants import gate_privacy_data as pd
+
+    noa = _manager(g)
+    real = pd.open_request
+    other = new_id()
+    raced: list[str] = []
+
+    def racing(conn, card_id, kind):
+        if not raced:
+            raced.append(card_id)
+            conn.execute("INSERT INTO tenant_privacy_requests(id, card_id, building_id, kind, via, asked_by, device_id, client_request_id, created_at) "
+                         "VALUES (?, ?, ?, ?, 'management', ?, '', '', ?)", (other, card_id, g.ids["building"], kind, _user_id("kobi"), now_iso()))
+            return None
+        return real(conn, card_id, kind)
+
+    monkeypatch.setattr(pd, "open_request", racing)
+    r = _record(g, DANA, "copy", noa)
+    assert raced, "the race was staged"
+    assert r.status_code == 200, r.text
+    assert (r.json()["existing"], r.json()["request"]["id"]) == (True, other)
+    assert [x["id"] for x in _requests(g)] == [other]
+    assert _logged(g) == [], "this manager recorded nothing"
+

@@ -1,15 +1,16 @@
 import { test, expect } from '@playwright/test';
 import {
-  BEHALF_RESULTS, behalfBuildings, behalfMissing, behalfMore, behalfOutcome, behalfSearchBody, behalfSource, type BehalfDraft,
+  BEHALF_CHANNELS, BEHALF_RESULTS, behalfBody, behalfBuildings, behalfMissing, behalfMore, behalfOutcome, behalfSearchBody, behalfSource, type BehalfDraft,
 } from '../src/tenants/privacy-behalf-logic';
 
 // TENANTS-PRIVACY-ON-BEHALF (docs/changes/TENANTS-PRIVACY-ON-BEHALF.md): the pure logic of "a request on behalf of a resident" in the
 // privacy tab - which buildings offer it, the picker's search body (a body, five at most), what is still missing before it can be
-// recorded, the record's answer in the screen's words, and who a request came from. Node only:
+// recorded (round 2, review M2: how the request reached the management, and the manager's word that the resident asked), the body the
+// server gets, the record's answer in the screen's words, and who a request came from. Node only:
 //   npx playwright test -c playwright.unit.config.ts tests/unit-tenants-privacy-behalf.spec.ts
 // Invented data only.
 
-const draft = (o: Partial<BehalfDraft> = {}): BehalfDraft => ({ buildingId: 'b1', cardId: 'c1', kind: 'copy', confirmed: true, busy: false, ...o });
+const draft = (o: Partial<BehalfDraft> = {}): BehalfDraft => ({ buildingId: 'b1', cardId: 'c1', kind: 'copy', channel: 'phone', confirmed: true, busy: false, ...o });
 
 test.describe('TENANTS-PRIVACY-ON-BEHALF pure logic', () => {
   test('only the buildings this user manages offer a request on behalf, in the summary\'s order', () => {
@@ -33,9 +34,21 @@ test.describe('TENANTS-PRIVACY-ON-BEHALF pure logic', () => {
     expect(behalfMissing(draft({ buildingId: '' }))).toBe('building');
     expect(behalfMissing(draft({ cardId: '' }))).toBe('resident');
     expect(behalfMissing(draft({ kind: '' }))).toBe('kind');
+    expect(behalfMissing(draft({ channel: '' }))).toBe('channel'); // how it reached the management: chosen, never assumed
+    expect(behalfMissing(draft({ channel: '', confirmed: false }))).toBe('channel');
     expect(behalfMissing(draft({ confirmed: false }))).toBe('confirm');
     expect(behalfMissing(draft({ busy: true }))).toBe('busy'); // a second press while the first is on its way
     expect(behalfMissing(draft({ kind: 'erase' }))).toBe(''); // an erasure is only a request: another manager carries it out
+  });
+
+  test('the body: the card, the kind, how it came and the manager\'s word - only once nothing is missing (review M2)', () => {
+    expect(BEHALF_CHANNELS).toEqual(['in_person', 'phone', 'written']); // the server's closed list
+    expect(behalfBody(draft({ cardId: 'c7', kind: 'erase', channel: 'written' }))).toEqual({ card_id: 'c7', kind: 'erase', attested: true, channel: 'written' });
+    for (const channel of BEHALF_CHANNELS) expect(behalfBody(draft({ channel }))?.channel).toBe(channel);
+    expect(behalfBody(draft({ confirmed: false }))).toBeNull(); // no word, no body: `attested` is never sent unconfirmed
+    expect(behalfBody(draft({ channel: '' }))).toBeNull();
+    expect(behalfBody(draft({ busy: true }))).toBeNull();
+    expect(behalfBody(draft({ cardId: '' }))).toBeNull();
   });
 
   test('the answer: a new request, or the open one of that kind - from the app or recorded earlier', () => {
