@@ -64,12 +64,15 @@ scopes, and an audit log. Live video, playback and events arrive in the followin
      browser opens its board's link (`/b/<slug>#t=...`) with no sign-in; it serves only the TV page, its files and the read-only
      board feed. Off by default; to use it, turn the option on, map a host port in the add-on's Network settings, restart, and
      enter that address in הגדרות › לוח הודעות › "כתובת הלוחות לטלוויזיות".
-   - `tickets_public` (default `false`, CR-038) — the service requests' handler page: outside contacts and vendors update a
-     request through a personal link, without an account. The page has its own listener on container port **18093/tcp**,
-     reached only through the Cloudflare tunnel - never map that port on the host. Off by default; to use it, turn the option
-     on, restart the add-on, route the tunnel's public hostname to the container port, then in הגדרות › the module › כללי
-     enter the public address in "דף המטפלים" and press "בדיקת כתובת". Sending to an outside contact stays unavailable until
-     all of this is in place. See `docs/changes/CR-038-TICKETS-MODULE.md` sections 10 and 14.
+   - `tickets_public` (default `false`, CR-038) — the public listener on container port **18093/tcp**, for two pages: the
+     service requests' handler page (outside contacts and vendors update a request through a personal link, without an
+     account) and the residents' page of Tenant Relations (residents join with their phone number and use their building's
+     page). The listener is reached only through the Cloudflare tunnel - never map that port on the host. Off by default; to
+     use it, turn the option on, restart the add-on, route the tunnel's public hostname to the container port, then in
+     הגדרות › the module › כללי enter the public address in "דף המטפלים" and press "בדיקת כתובת". Sending to an outside
+     contact stays unavailable until all of this is in place. The residents' page also needs Tenant Relations and its own
+     switch "דף הדיירים" in the Tenant Relations settings; with the option off it stays closed. See
+     `docs/changes/CR-038-TICKETS-MODULE.md` sections 10 and 14.
    - `nvr_password`, `go2rtc_api_password`, `wiskey_password`, `wiskey_background_token`, `openai_api_key`, `push_relay_key` —
      **deprecated, leave empty (2.6.3 and 2.6.4; removal postponed one more version)**: the former secret options stay declared for these versions so an upgrade keeps
      their old values until Arx has moved them into its encrypted store (הגדרות › חיבורים › סודות; the NVR password lives in the

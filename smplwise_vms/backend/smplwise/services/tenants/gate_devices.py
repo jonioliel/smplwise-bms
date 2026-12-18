@@ -233,15 +233,21 @@ _ATTEMPTS_SQL = ("SELECT created_at, state, ended_at FROM tenant_pair_attempts W
 
 
 def number_state(conn: sqlite3.Connection, phone_key: str, now: float) -> dict[str, Any]:
-    """{"minute", "hour", "day" (attempts in each window), "capped", "paused_until" (UTC ISO or None), "last_attempt_at"}. One read,
-    the same for a number on a card and for any other number."""
+    """{"minute", "hour", "day" (attempts in each window), "capped", "capped_until" (UTC ISO or None: when every cap has room again),
+    "paused_until" (UTC ISO or None), "last_attempt_at"}. One read, the same for a number on a card and for any other number."""
     since = iso(now - 2 * PAUSE_S)
     rows = conn.execute(_ATTEMPTS_SQL, (phone_key, since, since)).fetchall()
     out: dict[str, Any] = {}
     created = [parse_iso(r["created_at"]) or 0.0 for r in rows]
-    for name, window, _most in CAP_WINDOWS:
-        out[name] = sum(1 for t in created if t > now - window)
+    free: float | None = None
+    for name, window, most in CAP_WINDOWS:
+        inside = sorted(t for t in created if t > now - window)
+        out[name] = len(inside)
+        if len(inside) >= most:  # GATE-PUBLIC-HARDEN-2730: room again once the oldest of the last `most` leaves the window
+            at = inside[len(inside) - most] + window
+            free = at if free is None else max(free, at)
     out["capped"] = any(out[name] >= most for name, _w, most in CAP_WINDOWS)
+    out["capped_until"] = iso(free) if free is not None else None
     dead = sorted(t for t in (parse_iso(r["ended_at"]) for r in rows if r["state"] == "dead") if t is not None)
     until = None
     for i in range(len(dead) - PAUSE_DEAD + 1):

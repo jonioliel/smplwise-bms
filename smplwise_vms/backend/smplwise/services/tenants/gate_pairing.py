@@ -323,7 +323,7 @@ def _complete(conn: Any, key: bytes, row: dict[str, Any], spec: DeviceSpec, brow
     states = ("open", "undelivered") if join else ("open", "open")  # a join code (Q58) also opens an attempt whose code never left
     used = conn.execute("UPDATE tenant_pair_attempts SET state = 'used', ended_at = ? WHERE id = ? AND state IN (?, ?)",
                         (iso(now), row["id"], *states))
-    if used.rowcount != 1 or (join is not None and not gate_join_codes.use(conn, join, now)):
+    if used.rowcount != 1:
         return Refusal(409, "attempt_ended")
     phone_key = row["phone_key"]
     cards = gate_devices.cards_of_number(conn, phone_key)
@@ -358,6 +358,11 @@ def _complete(conn: Any, key: bytes, row: dict[str, Any], spec: DeviceSpec, brow
             activity.record(conn, action="pair.completed", actor=resident, card_id=card["id"], unit_id=card["unit_id"],
                             building_id=card["building_id"], detail={"result": "device_limit", "kind": rules, "limit": limit})
         return Refusal(409, "device_limit", limit=limit)
+    # GATE-PUBLIC-HARDEN-2730 (row GATE-JOIN-CODE-EDGES): the administrator's join code is spent only by the pairing that makes the
+    # device - a refusal after the match (browser pairing off, the device limit) keeps it for the resident's next attempt; nothing has
+    # been written yet but the attempt itself, so a code used in the meantime still ends this one cleanly
+    if join is not None and not gate_join_codes.use(conn, join, now):
+        return Refusal(409, "attempt_ended")
     if not hold and len(live) >= limit:
         for old in live[: len(live) - limit + 1]:
             gate_devices.end(conn, old["id"], reason="limit", actor=activity.Actor("system", "device_limit"), cards=cards)

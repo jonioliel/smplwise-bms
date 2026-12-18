@@ -52,7 +52,7 @@ from ..tickets.public_prefix import RESERVED, resolve_path
 from ..tickets.ratelimit import classify_client, forwarded_values
 from . import activity, gate_card_units, gate_crypto, gate_devices, gate_links, gate_pairing, gate_session, registry
 from . import settings_doc as sd
-from .gate_limits import GateLimiter, GateLimits
+from .gate_limits import GateLimiter, GateLimits, join_key, join_problem, join_windows
 from .gate_privacy_data import NOTICE_VERSION  # TENANTS-PRIVACY-2690: the consent notice's version, stored with every answer
 from .model import FieldInvalid, normalise_phone
 
@@ -405,6 +405,18 @@ def r_logo(request: Request, name: str) -> Response:
     return Response(got[1], status_code=200, media_type=got[0], headers={"cache-control": "public, max-age=31536000, immutable"})
 
 
+def _slow_down(wait: int) -> Response:
+    """The edge's own "slow down" (429), for a window a route counts once the link resolved."""
+    return Response(payload("rate_limited", retry_after_s=wait), status_code=429, media_type="application/json",
+                    headers={"retry-after": str(wait)})
+
+
+def share_key(link: str | None, net: str) -> str:
+    """GATE-PUBLIC-HARDEN-2730: the key of one client network's share of a building link's join window (`start_link_net`) - the link's
+    hash and the network as joining counts it (IPv6 by its /56). Never shown or stored."""
+    return f"{gate_crypto.sha(link or '')}/{join_key(net)}"
+
+
 def r_building(request: Request) -> Response:
     fam, ctx = _fam(request), _ctx(request)
     with fam.db.connection(mode="read", label="tenants.gate.link.read") as conn:
@@ -412,6 +424,11 @@ def r_building(request: Request) -> Response:
         if building is None:
             ctx.failure = "unknown_link"
             return _not_found()
+        # GATE-PUBLIC-HARDEN-2730 (row GATE-LINK-READ-COUNT): the installation's link-read window counts only now that the link was
+        # found (the edge only read it), so made-up links never spend it
+        wait = fam.gate.admit("link_read", [("link_read_all", "*")])
+        if wait:
+            return _slow_down(wait)
         return _json(200, {**gate_links.public_face(conn, building), "timeouts": fam.switch.tuning.page()})
 
 
@@ -432,12 +449,13 @@ def r_pair_start(request: Request) -> Response:
     if building is None:
         ctx.failure = "unknown_link"
         return _not_found()
-    # the link resolved: now the installation's and the link's windows count (the edge only read them - round-3 review G5); the
+    # the link resolved: now the installation's and the link's windows count (the edge only read them - round-3 review G5), and the
+    # network's share of the link's window (GATE-PUBLIC-HARDEN-2730: one network never fills a building's window by itself); the
     # answer to a full one is the edge's own "slow down"
-    wait = fam.gate.admit("pair_start", [("start_link", gate_crypto.sha(ctx.link or "")), ("start_all", "*")])
+    wait = fam.gate.admit("pair_start", [("start_link", gate_crypto.sha(ctx.link or "")), ("start_all", "*"),
+                                         ("start_link_net", share_key(ctx.link, ctx.net))])
     if wait:
-        return Response(payload("rate_limited", retry_after_s=wait), status_code=429, media_type="application/json",
-                        headers={"retry-after": str(wait)})
+        return _slow_down(wait)
     return _json(200, gate_pairing.start(fam.db, fam.key(), building, digits, client, fam.clock))
 
 
@@ -782,8 +800,15 @@ class GateFamily:
 
     def _tune(self, t: Tuning) -> None:
         """TENANTS-ANSWERS-A-2690 Q5 / Q55: the join windows per client network and the tracking table follow the settings; every
-        other limit is kept as it is."""
-        self.gate.limits = replace(self.gate.limits, start_net=((600.0, t.join_10min), (86400.0, t.join_day)), max_keys=t.tracking,
+        other limit is kept as it is. GATE-PUBLIC-HARDEN-2730: a network's share of a building's join window, the building's and the
+        installation's follow the per-network settings too (gate_limits.join_windows), and pass the consistency check first - a set
+        that fails it keeps the join windows in use (the settings refuse such a set before they save it)."""
+        joins = join_windows(t.join_10min, t.join_day)
+        problem = join_problem(replace(self.gate.limits, **joins))
+        if problem:
+            log.warning("tenants gate: the join settings were not applied (%s)", problem)
+            joins = {}
+        self.gate.limits = replace(self.gate.limits, **joins, max_keys=t.tracking,
                                    when_full=t.when_full if t.when_full in ("shared_slow", "drop_oldest") else GateLimits.when_full)
 
     def deadlines(self, *, upload: bool, slow: bool) -> tuple[float, float]:
@@ -988,13 +1013,16 @@ class GateFamily:
         elif rule.kind in ("link_read", "pair_start"):
             over = [("unknown_link_net", net)]
             if rule.kind == "link_read":
-                checks = [("link_read_net", net), ("link_read_all", "*")]
+                # the network's window is counted here; the installation's is only READ here and counted by the route once the link
+                # was found - made-up links never spend it (GATE-PUBLIC-HARDEN-2730, row GATE-LINK-READ-COUNT; as G5 for pairing)
+                checks = [("link_read_net", net)]
+                over += [("link_read_all", "*")]
             else:
-                # the network's window is counted here; the installation's and the link's are only READ here (a full one refuses before
-                # any database read) and counted by the route once the link resolved - a made-up link spends neither, and no series is
-                # kept for it (round-3 review G5)
-                checks = [("start_net", net)]
-                over += [("start_link", gate_crypto.sha(link or "")), ("start_all", "*")]
+                # the network's window is counted here (IPv6 by its /56 - GATE-PUBLIC-HARDEN-2730); the installation's, the link's and
+                # the network's share of the link's are only READ here (a full one refuses before any database read) and counted by
+                # the route once the link resolved - a made-up link spends none, and no series is kept for it (round-3 review G5)
+                checks = [("start_net", join_key(net))]
+                over += [("start_link", gate_crypto.sha(link or "")), ("start_all", "*"), ("start_link_net", share_key(link, net))]
         elif rule.kind == "pair_verify":
             checks = [("verify_net", net)]
         elif rule.kind == "exchange":
