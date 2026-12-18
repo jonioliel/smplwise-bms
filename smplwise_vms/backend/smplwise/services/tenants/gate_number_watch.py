@@ -2,10 +2,9 @@
 docs/security/TENANTS_RESIDENT_GATE.md sections 11 and 14). Named `gate_*` because the residents' gate reads it too (the inquiries a
 new number's phone may see); it imports nothing of the operator side.
 
-Why: a manager with `tenants.manage` could write a number of their own on a resident's card, pair a phone to it and ask in the app for
-the resident's copy or erasure - a request from the app needed one manager and no wait, so the same manager carried it out at once,
-without the safeguards of a request recorded on the resident's behalf (the wait, the notice, a second manager). The new number's
-phone also saw the card's earlier inquiries at once.
+Why: a copy or erasure request asked from the app right after the management changed a card's number was carried out by one manager
+with no wait - also by the person who wrote that number - without the safeguards of a request recorded on the resident's behalf (the
+wait, the notice, a second manager); the new number's phone also saw the card's earlier inquiries at once.
 
 The rule (the review's recommendations 1a and 3a; fixed in code, not a setting - like the limits of a request on a resident's behalf):
 

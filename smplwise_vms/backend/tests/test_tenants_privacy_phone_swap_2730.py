@@ -1,9 +1,9 @@
 """TENANTS-PRIVACY-PHONE-SWAP-2730 and TENANTS-PRIVACY-LOG-BUILDING-2730 (docs/changes/TENANTS-PRIVACY-PHONE-SWAP-2730.md).
 
-The finding: a manager with `tenants.manage` writes a number of their own on a resident's card, pairs a phone to it and asks in the app
-for the resident's erasure (or copy). A request from the app needed one manager and no wait, so the same manager carried it out at once -
-around the wait, the notice and the second manager of a request recorded on the resident's behalf. The new number's phone also saw the
-card's earlier inquiries at once. The owner did not answer the review's questions, so its recommendations hold (lead, 18.12):
+The gap: a copy or erasure request asked from the app right after the management changed a card's number was carried out by one
+manager with no wait - also by the person who wrote that number - without the wait, the notice and the second manager of a request
+recorded on the resident's behalf; the new number's phone also saw the card's earlier inquiries at once. The owner did not answer the
+review's questions, so its recommendations hold (lead, 18.12):
 
 * 1a - the watch week: for 7 days (fixed in code) after the management writes a NEW number on an existing card, a copy or erasure request
   recorded for the card waits until the week ends, and the person who wrote the number does not carry it out (another manager or the
@@ -34,7 +34,7 @@ import test_tenants_wa_2690 as wa_world  # the real queue's world (its fixtures 
 g = behalf.g  # the gate world with the privacy routes (a fixture)
 
 UTC = dt.timezone.utc
-MINE = "050-000-0177"  # the manager's own number (invented)
+MINE = "050-000-0177"  # the card's new number (invented)
 OTHER = "050-000-0178"
 
 
@@ -185,8 +185,8 @@ def test_a_copy_asked_from_the_new_phone_waits_and_is_not_carried_out_by_the_cha
 
 
 def test_a_number_added_to_a_card_without_one_opens_the_same_week(g):
-    """Review test 4: the population a request on the resident's behalf was built for - a card without a number. The manager adds a
-    number of their own: the same refusals."""
+    """Review test 4: the population a request on the resident's behalf was built for - a card without a number. A number added to it
+    opens the same week: the same refusals."""
     g.card("a5", "נעמה בלי טלפון", None)
     noa = _manager(g)
     ron = _manager(g, "ron")
