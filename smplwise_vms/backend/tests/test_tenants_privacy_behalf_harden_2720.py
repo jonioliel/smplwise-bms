@@ -25,8 +25,9 @@ import json
 
 import pytest
 from tenants_gate_world import API, PHONE_A, PHONE_B
-from test_tenants_privacy_on_behalf_2710 import (DANA, ELI, T0, _at, _decline, _fulfil, _listed, _logged, _manager,  # noqa: F401 - g is a fixture
-                                                 _not_requested, _record, _requests, _signed_in, _user_id, _whatsapp_reaches, g)
+from test_tenants_privacy_on_behalf_2710 import (DANA, ELI, T0, _at, _decline, _fulfil, _listed, _logged, _manager, _not_requested, _record,
+                                                 _requests, _signed_in, _user_id, _whatsapp_reaches)
+from test_tenants_privacy_on_behalf_2710 import g  # noqa: F401 - a fixture
 
 UTC = dt.timezone.utc
 UNIT = {DANA: "a5", ELI: "a9"}
@@ -181,9 +182,9 @@ def test_a_restore_of_an_archive_older_than_the_records_keeps_the_block_and_the_
     """R3 M3: the archive was made before anything was recorded. After the restore the requests are gone, but the log is not: the
     block after "I did not ask for this" and the cap of three records in 30 days still hold."""
     _at(monkeypatch, T0)
+    noa = _manager(g)  # the manager's role is older than the archive (a restore brings the archive's roles back)
     e = g.c.post(f"{API}/backups", json={"note": "before the records"}).json()
     dana = _signed_in(g)
-    noa = _manager(g)
     req = _record(g, DANA, "erase", noa).json()["request"]
     assert _not_requested(g, dana, req).status_code == 200
     for _ in range(3):
