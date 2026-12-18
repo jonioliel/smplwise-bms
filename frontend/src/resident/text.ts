@@ -96,6 +96,10 @@ export const WORDS = {
   homeEmptyBody: { he: 'הודעות מהנהלת הבניין יופיעו כאן.', en: 'Messages from the building management will appear here.' },
 
   // home cards
+  // TENANTS-PRIVACY-ON-BEHALF (owner M1): the management recorded a privacy request on the resident's behalf (no staff name, ever)
+  behalfTitle: { he: 'חברת הניהול הגישה בקשה בשמך', en: 'The management made a request on your behalf' },
+  behalfBody: { he: 'בקשה לגבי המידע שנשמר עליך. אם לא ביקשת אותה, אפשר לבטל אותה.', en: 'A request about the data kept about you. If you did not ask for it, you can cancel it.' },
+  behalfAction: { he: 'לבקשה', en: 'See the request' },
   newDeviceTitle: { he: 'טלפון חדש התחבר למספר שלך', en: 'A new phone was connected to your number' },
   newDeviceBody: {
     he: 'אם זה לא אתם, נתקו אותו ב״הטלפונים שלי״ והודיעו להנהלה.',

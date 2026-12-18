@@ -238,6 +238,10 @@ closed vocabularies, counts - never a number, code, link, credential, session, m
 | Phone number shown; hidden value shown; file or log exported | `reveal.*`, `file.exported` | A |
 | Consent given or withdrawn, and through which way | `consent.changed` | |
 | Privacy request asked, made ready, declined, withdrawn (number changed, card purged), copy handed over, erased | `privacy.*` | A |
+| Privacy request recorded by the management on the resident's behalf (section 11): who (the acting user), for whom (the card), when, and the manager's word | `privacy.requested` with `via: management`, `on_behalf: true`, `attested: true`, `channel` (`in_person` / `phone` / `written`) | A |
+| How the resident was told of it (section 11) | `privacy.notice` with `kind` and `notice` (`page`, `whatsapp_queued`, `whatsapp_limited`, `page_` + either, `none`, `off`); the WhatsApp outcome as a second row with `outcome` (the system as the actor) | A |
+| An attempt to carry out an erasure before its wait ended (section 11) | `privacy.erase_held` with `kind` and `hold_until` (the refused principal as the actor) | A |
+| The resident said they did not ask for it (section 11) | `privacy.withdrawn` with `kind` and `why: not_requested` (the resident's device as the actor) | A |
 | A copy handed over with the full number in it | `reveal.phone` (beside `privacy.export`) | A |
 | A restore: phones ended, residents erased or purged again | audit `tenants.restore.after` with the counts | A |
 | Rate limit closed a network or the surface | one row per window and kind | A |
@@ -261,6 +265,68 @@ Decoy attempts (unknown numbers) write no activity row - there is no card to wri
   nobody; there is no four-eyes mechanism elsewhere to reuse. The waiting row and the refusal say who can do it ("another manager or
   the system administrator"). An installation with one manager: the resident asks in the app, or a
   second user (the system administrator) carries it out. There is no "erase now" route.
+* **A request recorded on the resident's behalf (TENANTS-PRIVACY-ON-BEHALF, 2.71).** For a resident without the app, or who asked for
+  help, a manager records the copy or erasure request in the privacy tab. Only a holder of `tenants.manage` on the card's building
+  records one (a viewer or a committee member of the building: the audited 403; a manager of another building: the uniform 404, the
+  same answer as a card that does not exist; a removed card or one of a deleted apartment, floor or building: 404). The body is the
+  card, the kind, the manager's word that the resident asked (`attested: true`, required) and how it reached the management
+  (`channel`: `in_person`, `phone` or `written`); anything else - `via`, `on_behalf`, `asked_by` - is refused (422): the server takes
+  who and when from the signed-in identity. The activity row and the audit row say who recorded it, for whom, when, `on_behalf`, the
+  word and the channel. It is the app's request in every other way: one open request per card and kind (an open one - from the app or
+  recorded earlier - is the answer, and `existing` is decided by the write itself), it never closes by itself, and **another** manager
+  carries it out (above). The rule fails closed: a recorder without a user id records nothing, and a request of the management whose
+  recorder is unknown, or a caller without a user id, never counts as "another manager". The recorder may decline what they recorded
+  (declining carries nothing out). A new number on the card withdraws it like any other request.
+  **Transparency without naming staff.** The management's list names the recorder (the display name, with the username beside it when
+  they differ; nothing once that account was purged or is unknown - the screen then reads "by the management"). The gate's answer to
+  the resident carries only `via` (`app` / `management`) and the erasure's `hold_until` - never the staff member's name or id, neither
+  in the request list nor in the copy - and the resident's page marks an open, ready or declined request made on their behalf.
+  **The resident's protection (the owner's decision on review M1, 17.12 - option a, with settings):**
+  * *A wait before an erasure.* An erasure recorded on the resident's behalf is not carried out before `hold_until` = the time it was
+    recorded + `privacy.behalf_erase_wait_days` (default 7, 0-30; fixed when it is recorded - a later change of the setting does not
+    move it). The server enforces it at the one hold every erasure passes just before it runs (`services/tenants/privacy.before_erase`):
+    409 `tenants_privacy_on_hold` with a Hebrew and English text and `hold_until` in its details; nothing is erased or logged. Nothing
+    runs by itself when the wait ends: another manager carries it out, after typing ERASE, as before. A copy, and an erasure the
+    resident asked in the app, never wait. 0 days = no wait (the settings screen warns).
+  * *A notice when it is recorded,* through the module's existing ways only: the residents' page (the card's number has a paired phone:
+    the home screen shows "the management made a request on your behalf", from the gate's `/api/me` `privacy_behalf` count) and the
+    module's WhatsApp interface (only when the card may receive WhatsApp - a number and the resident's consent - and a WhatsApp number
+    is mapped to the residents' messages). The WhatsApp text names no staff member and carries no link, no building and no name; it
+    says what was asked, the day before which an erasure is not carried out, and that the resident can cancel it on their page or
+    contact the management. It leaves after the request's transaction committed. How the resident was told is kept on the request
+    (`notice`), logged and audited (`privacy.notice`) and shown to the management, in words that claim no more than is known
+    (re-review L1, L2): `page` = posted on the resident's page (not that they read it - there is no push); a WhatsApp notice is
+    `whatsapp_queued` until the transport confirms it (`whatsapp_sent`) or refuses it (`whatsapp_failed`) - an unknown outcome, or a
+    stop between the commit and the send, leaves it queued; `none` = no way to reach them ("no notice was sent: the resident has no
+    channel"); `off` = the setting. Recording the same request again sends nothing new. `privacy.behalf_notice` (default on) switches
+    the notice off (the settings screen warns).
+  * *Fixed limits (re-review M2, lead's decision 18.12; constants in `services/tenants/privacy.py`, not settings):* at most **3**
+    records on the resident's behalf per card and kind in **30** days (`BEHALF_RECORDS_MAX`, `BEHALF_RECORDS_DAYS`; the next one:
+    409 `tenants_privacy_behalf_limit`, nothing written); after the resident said "I did not ask for this", no record of that kind on
+    their behalf for **30** days (`NOT_REQUESTED_DAYS`; 409 `tenants_privacy_resident_cancelled`) - the resident may still ask in the
+    app; at most **one** WhatsApp notice on the resident's behalf per card in **24** hours (`WHATSAPP_NOTICE_HOURS`; a held one is
+    `whatsapp_limited`, logged and shown to the management). Recording again while a request of that kind is open is not limited: the
+    open request is the answer and nothing is written. The wording of the notice is fixed, so the limits are against harassment and
+    wearing the notice out, not against content.
+  * *An early attempt is a trace (re-review L3):* carrying out an erasure before its wait ended is refused (409) and logged and
+    audited (`privacy.erase_held` with `hold_until`).
+  * *Requests from before 0253 (re-review M1, lead's decision 18.12):* 2.69 and 2.70 already let the management record an erasure on
+    a resident's behalf. Migration 0253 gives such a request still open the default wait (7 days, `LEGACY_WAIT_DAYS`) from the
+    upgrade and `notice: none`; a restore of an archive made before 0253 does the same at the restore (`privacy.hold_legacy`, run by
+    `after_restore`). A copy, the resident's own request and a handled one are left as they were.
+  * *"I did not ask for this"* on the residents' page, beside an open request made on the resident's behalf (a two-step control: the
+    first press asks "yes, I did not ask for it" - re-review L4)
+    (`POST /<prefix>/api/privacy/not-requested` {request_id, client_request_id}): it withdraws the request (`withdrawn_why:
+    not_requested`), logged and audited with the resident's device as the actor; the management sees "the resident cancelled it: did
+    not ask for it". Only the session's own cards, only a request the management recorded, only while it is open: another person's
+    request, the resident's own request from the app, one made ready, declined or carried out - and a staff session (the operator's
+    API has no such route) - get the uniform 404 or 401, and nothing changes.
+  * Both settings are **system** settings (`system.configure`): the protection is against the management itself, so a management role
+    cannot shorten the wait or silence the notice. Every change is audited (`tenants.settings` with each key's `from` and `to`).
+  * Storage: migration 0253 adds `hold_until`, `notice`, `withdrawn_why` and `whatsapp_at` to `tenant_privacy_requests` (closed
+    values and times, no personal data; the resident's copy carries the four columns) and fills the requests from before it (above).
+    The number is re-checked when the train merges this branch.
+  What stays open is section 14 item 11.
 * **The management's hand-over** of a ready copy needs `tenants.file.export`, the step-up hook, and carries a part only when the
   caller may see it on the card's building: the full number (`tenants.phones`, or the committee rule), the inquiries to the
   management (`tenants.inbox`) and to the committee (`tenants.inbox.committee`), the payments (`tenants.payments.view` / the
@@ -362,3 +428,11 @@ new route family, and records what was **not** run.
 10. **An opt-out word that matches no card** (WhatsApp delivers the sender as a non-phone id) or meets a full queue (a flood) changes
     nothing; it is counted (`unchanged`, `dropped`) in the management's retention view, never logged with the number. A job that
     fails is tried again three times (30 s, 2 min, 10 min) before it is counted as `failed`.
+11. **A resident with neither a paired phone nor WhatsApp is not told of a request recorded on their behalf** (review 17.12, M1; the
+    owner decided 17.12 - section 11). The wait, the notice and "I did not ask for this" are built; for a resident the module cannot
+    reach, the request records `notice: none` and the management sees "no notice was sent: the resident has no channel". What protects
+    that resident is the wait itself, two different managers (one records, another carries out after typing ERASE) and the log and
+    audit rows - who recorded it, the manager's word that the resident asked, how it came, and that no notice could be sent. A system
+    administrator may also set the wait to 0 or switch the notice off (both warned on the screen and audited). No new channel was
+    built for this (the owner's decision). The page notice has no push: a resident who does not open the page during the wait does
+    not see it - the management's row says "posted on the page", never "read" (re-review L1).

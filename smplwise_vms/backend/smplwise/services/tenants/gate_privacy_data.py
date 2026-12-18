@@ -46,6 +46,14 @@ KINDS: tuple[str, ...] = ("copy", "erase")
 STATES: tuple[str, ...] = ("open", "ready", "done", "declined", "withdrawn")
 OPEN_STATES: tuple[str, ...] = ("open", "ready")
 VIA: tuple[str, ...] = ("app", "management")
+# TENANTS-PRIVACY-ON-BEHALF (review M2): how a request the management records on the resident's behalf reached it
+CHANNELS: tuple[str, ...] = ("in_person", "phone", "written")
+# TENANTS-PRIVACY-ON-BEHALF (owner M1, re-review L1/L2/M2): how the resident was told of a request recorded on their behalf ('' = a
+# request from the app): `page` = posted on the residents' page; the WhatsApp notice queued / sent / failed / limited (held by the
+# one-a-day limit); `page_` + the WhatsApp state when both. Why a request was withdrawn (migration 0253)
+NOTICES: tuple[str, ...] = ("", "page", "whatsapp_queued", "whatsapp_sent", "whatsapp_failed", "whatsapp_limited", "page_whatsapp_queued",
+                            "page_whatsapp_sent", "page_whatsapp_failed", "page_whatsapp_limited", "none", "off")
+WITHDRAWN_WHY: tuple[str, ...] = ("number_changed", "card_purged", "not_requested")
 DECLINE_REASONS: tuple[str, ...] = ("not_verified", "records_kept", "duplicate", "other")
 # parts of a copy the management's hand-over leaves out when the caller may not see them (closed words; the copy lists the ones left out)
 WITHHOLD: tuple[str, ...] = ("inquiries_committee", "inquiries_management", "messages", "payments", "phone")
@@ -71,7 +79,8 @@ EXPORT_COLUMNS: dict[str, tuple[str, ...]] = {
     # RELEASE-2690-TRAIN (ANSWERS-B Q14, lead decision): the resident's own note of "I paid" is hers - in "my data" with the report
     "tenant_payment_reports": ("means", "reported_at", "note"),
     "tenant_link_sends": ("channel", "state", "created_at", "settled_at"),
-    "tenant_privacy_requests": ("kind", "state", "via", "reason", "created_at", "handled_at", "ready_until"),
+    "tenant_privacy_requests": ("kind", "state", "via", "reason", "created_at", "handled_at", "ready_until", "hold_until", "notice",
+                                "withdrawn_why", "whatsapp_at"),
     "tenant_card_units": ("lives_from", "created_at"),  # TENANTS-MULTI-UNIT: the person's extra units (the unit's label under "apartment")
 }
 EXCLUDED_COLUMNS: dict[str, tuple[str, ...]] = {
@@ -396,13 +405,16 @@ def copy_bytes(copy: dict[str, Any]) -> bytes:
 
 # ---------------------------------------------------------------- the requests
 
-_REQUEST_COLS = ("id", "card_id", "building_id", "kind", "state", "via", "reason", "created_at", "handled_at", "ready_until", "revision")
+_REQUEST_COLS = ("id", "card_id", "building_id", "kind", "state", "via", "reason", "created_at", "handled_at", "ready_until", "hold_until",
+                 "revision")
 
 
 def request_view(r: dict[str, Any]) -> dict[str, Any]:
-    """The resident's view of one request (the app): no card, no handler."""
-    return {"id": r["id"], "kind": r["kind"], "state": r["state"], "created_at": r["created_at"], "handled_at": r["handled_at"],
-            "ready_until": r["ready_until"], "reason": r["reason"]}
+    """The resident's view of one request (the app): no card, no handler. `via` (TENANTS-PRIVACY-ON-BEHALF): `management` = the
+    management recorded it on the resident's behalf - the page says so; who recorded it is never named to the resident (section 11:
+    the gate never names staff). `hold_until` (owner M1): an erasure recorded on their behalf is not carried out before it."""
+    return {"id": r["id"], "kind": r["kind"], "state": r["state"], "via": r["via"], "created_at": r["created_at"], "handled_at": r["handled_at"],
+            "ready_until": r["ready_until"], "reason": r["reason"], "hold_until": r["hold_until"]}
 
 
 def requests_of(conn: sqlite3.Connection, card_ids: list[str], limit: int = LIST_MAX) -> list[dict[str, Any]]:
@@ -418,28 +430,62 @@ def open_request(conn: sqlite3.Connection, card_id: str, kind: str) -> dict[str,
     return dict(r) if r else None
 
 
+def ask_one(conn: sqlite3.Connection, *, card: dict[str, Any], kind: str, via: str, actor: activity.Actor, asked_by: str,
+            device_id: str = "", client_request_id: str = "", word: dict[str, Any] | None = None, hold_until: str | None = None,
+            notice: str = "", whatsapp_at: str | None = None) -> tuple[dict[str, Any] | None, bool]:
+    """The card's open request of `kind`, on the caller's write connection: (the request, True) when this call wrote it; (the open
+    one, False) when one was open already or another ask wrote it first - the unique open index refused this insert. The write
+    decides, never a look before it (review L2). A request the management records (`via` management) is on the resident's behalf:
+    its activity row says `on_behalf`, with `word` (the manager's `attested` and the `channel`, TENANTS-PRIVACY-ON-BEHALF M2);
+    `hold_until` and `notice` (owner M1) are written with the new row only."""
+    if kind not in KINDS or via not in VIA:
+        raise ValueError("kind")
+    created = False
+    if open_request(conn, card["id"], kind) is None:
+        try:
+            conn.execute("INSERT INTO tenant_privacy_requests(id, card_id, building_id, kind, via, asked_by, device_id, client_request_id, "
+                         "created_at, hold_until, notice, whatsapp_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                         (new_id(), card["id"], card["building_id"], kind, via, asked_by, device_id, client_request_id, now_iso(), hold_until,
+                          notice, whatsapp_at))
+        except sqlite3.IntegrityError:
+            pass  # another ask of the same card and kind came first (the unique open index): its request is the answer
+        else:
+            created = True
+            # TENANTS-PRIVACY-ON-BEHALF: a request the management records is on the resident's behalf - said in the row itself
+            # (and so in the audit row): who (the actor), for whom (the card), when (the row's time), on whose behalf, the word
+            behalf = {"on_behalf": True, **(word or {})} if via == "management" else {}
+            activity.record(conn, action="privacy.requested", actor=actor, card_id=card["id"], unit_id=card.get("unit_id"),
+                            building_id=card["building_id"], detail={"kind": kind, "via": via, **behalf})
+    return open_request(conn, card["id"], kind), created
+
+
 def ask(conn: sqlite3.Connection, *, cards: list[dict[str, Any]], kind: str, via: str, actor: activity.Actor, asked_by: str,
         device_id: str = "", client_request_id: str = "") -> list[dict[str, Any]]:
     """One open request of `kind` for each card (an open one is kept, never doubled). On the caller's write connection; returns them."""
-    if kind not in KINDS or via not in VIA:
-        raise ValueError("kind")
-    out = []
-    for c in cards:
-        r = open_request(conn, c["id"], kind)
-        if r is None:
-            rid = new_id()
-            try:
-                conn.execute("INSERT INTO tenant_privacy_requests(id, card_id, building_id, kind, via, asked_by, device_id, client_request_id, "
-                             "created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                             (rid, c["id"], c["building_id"], kind, via, asked_by, device_id, client_request_id, now_iso()))
-            except sqlite3.IntegrityError:
-                pass  # another ask of the same card and kind came first (the unique open index): its request is the answer
-            else:
-                activity.record(conn, action="privacy.requested", actor=actor, card_id=c["id"], unit_id=c.get("unit_id"),
-                                building_id=c["building_id"], detail={"kind": kind, "via": via})
-            r = open_request(conn, c["id"], kind)
-        out.append(r)
+    out = [ask_one(conn, card=c, kind=kind, via=via, actor=actor, asked_by=asked_by, device_id=device_id,
+                   client_request_id=client_request_id)[0] for c in cards]
     return [r for r in out if r]
+
+
+def not_requested(conn: sqlite3.Connection, *, cards: list[dict[str, Any]], request_id: str, actor: activity.Actor) -> bool:
+    """The resident says they did not ask for a request the management recorded on their behalf (owner M1): while it is open, it is
+    withdrawn (`not_requested`), logged and audited with the resident as the actor. Only a request of the session's own cards: any
+    other id - another person's, their own request from the app, one already handled - is like none (False)."""
+    ids = [c["id"] for c in cards]
+    if not ids:
+        return False
+    r = conn.execute(f"SELECT id, card_id, building_id, kind FROM tenant_privacy_requests WHERE id = ? AND card_id IN ({_marks(ids)}) "
+                     "AND via = 'management' AND state = 'open'", (request_id, *ids)).fetchone()
+    if r is None:
+        return False
+    done = conn.execute("UPDATE tenant_privacy_requests SET state = 'withdrawn', withdrawn_why = 'not_requested', handled_at = ?, "
+                        "handled_by = ?, revision = revision + 1 WHERE id = ? AND state = 'open'", (now_iso(), actor.ref or actor.kind, r["id"]))
+    if done.rowcount != 1:  # re-review L5: nothing changed (no log row) - the write lock makes this unreachable today
+        return False
+    unit_id = next((c.get("unit_id") for c in cards if c["id"] == r["card_id"]), None)
+    activity.record(conn, action="privacy.withdrawn", actor=actor, card_id=r["card_id"], unit_id=unit_id, building_id=r["building_id"],
+                    detail={"kind": r["kind"], "why": "not_requested"})
+    return True
 
 
 def ready_until(now: dt.datetime | None = None) -> str:

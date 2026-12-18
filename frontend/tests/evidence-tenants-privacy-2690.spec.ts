@@ -19,8 +19,8 @@ const NOW = '2026-12-16T08:00:00Z';
 const PERMS = ['tenants.view', 'tenants.manage', 'tenants.file.export', 'notices.view'];
 
 const request = (id: string, kind: 'copy' | 'erase', state: TenantPrivacyRequest['state'], name: string, o: Partial<TenantPrivacyRequest> = {}): TenantPrivacyRequest => ({
-  id, kind, state, via: 'app', reason: null, created_at: '2026-12-15T09:00:00Z', handled_at: null, ready_until: null, revision: 1,
-  building_id: 'b1', building: 'בניין הדקל', second_needed: false, card: { id: `c-${id}`, name, unit: '4', removed: false, purged: false }, ...o,
+  id, kind, state, via: 'app', asked_by_name: '', reason: null, created_at: '2026-12-15T09:00:00Z', handled_at: null, ready_until: null, revision: 1,
+  hold_until: null, on_hold: false, notice: '', withdrawn_why: null, building_id: 'b1', building: 'בניין הדקל', second_needed: false, card: { id: `c-${id}`, name, unit: '4', removed: false, purged: false }, ...o,
 });
 
 const RETENTION: TenantRetention = {
@@ -94,7 +94,7 @@ test.describe("Tenant Relations: residents' privacy requests (operator)", () => 
     await expect(s.locator('[data-request]')).toHaveCount(5); // six open, five on a page
     await expect(s.locator('[data-privacy-list] sw-pager')).toBeVisible();
     await expect(s.locator('[data-request="r1"]')).toContainText('נועה לדוגמה');
-    await expect(s.locator('[data-request="r3"]')).toContainText('נרשמה בהנהלה');
+    await expect(s.locator('[data-request="r3"]')).toContainText('הוגשה בשם הדייר על ידי ההנהלה'); // TENANTS-PRIVACY-ON-BEHALF: a user no longer known
     await expect(s.locator('[data-request="r3"] [data-second]')).toContainText('ממתינה לאישור של מנהל נוסף או של מנהל המערכת');
     await expect(s.locator('[data-request="r3"] [data-prepare]')).toHaveCount(0);
     if (wide()) {

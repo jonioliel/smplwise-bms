@@ -4,7 +4,8 @@
  */
 import { apiBlob, get, path, post, query } from '../api/client';
 import { dispositionName, saveBlob } from '../api/download';
-import type { TenantPrivacyRequestOne, TenantPrivacyRequests, TenantRetention } from '../api/generated/wire-tenants-privacy';
+import type { TenantPrivacyRecorded, TenantPrivacyRequestOne, TenantPrivacyRequests, TenantRetention } from '../api/generated/wire-tenants-privacy';
+import type { BehalfBody } from './privacy-behalf-logic';
 
 export type { TenantPrivacyRequest, TenantRetention } from '../api/generated/wire-tenants-privacy';
 
@@ -17,6 +18,9 @@ export const fulfilRequest = (requestId: string, revision: number, confirm?: str
 export const declineRequest = (requestId: string, revision: number, reason: DeclineReason) =>
   post<TenantPrivacyRequestOne>(path`tenants/privacy/requests/${requestId}/decline`, { revision, reason });
 export const retentionView = () => get<TenantRetention>('tenants/privacy/retention');
+/** TENANTS-PRIVACY-ON-BEHALF: record a resident's request on their behalf (logged under this user; another manager carries it out).
+ * `existing`: the open request of that kind was the answer - nothing new was recorded. */
+export const recordRequest = (body: BehalfBody) => post<TenantPrivacyRecorded>('tenants/privacy/requests', { ...body });
 
 /** The ready copy as a file, saved through the browser's own download (the server logs and audits it before it leaves). */
 export async function saveCopy(requestId: string): Promise<void> {

@@ -17,6 +17,11 @@ PrivacyKind = Literal["copy", "erase"]
 PrivacyState = Literal["open", "ready", "done", "declined", "withdrawn"]
 PrivacyVia = Literal["app", "management"]
 DeclineReason = Literal["not_verified", "records_kept", "duplicate", "other"]
+# TENANTS-PRIVACY-ON-BEHALF (owner M1, re-review L1/L2/M2): how the resident was told ('' = a request from the app): `page` = posted on
+# the residents' page; the WhatsApp notice queued / sent / failed / limited; `page_` + the WhatsApp state when both. Why it was withdrawn
+PrivacyNotice = Literal["", "page", "whatsapp_queued", "whatsapp_sent", "whatsapp_failed", "whatsapp_limited", "page_whatsapp_queued",
+                        "page_whatsapp_sent", "page_whatsapp_failed", "page_whatsapp_limited", "none", "off"]
+WithdrawnWhy = Literal["number_changed", "card_purged", "not_requested"]
 
 
 class TenantPrivacyCard(ExactModel):
@@ -30,11 +35,16 @@ class TenantPrivacyCard(ExactModel):
 
 class TenantPrivacyRequest(ExactModel):
     """One request. `ready_until`: a ready copy can be downloaded until then. `reason`: why it was declined. `building_id`: the card's
-    building now. `second_needed`: the caller recorded this open request in the management - another manager carries it out."""
+    building now. `second_needed`: the caller recorded this open request in the management - another manager carries it out.
+    `asked_by_name` (TENANTS-PRIVACY-ON-BEHALF): who recorded it in the management on the resident's behalf - the display name, with
+    the username beside it when they differ ("" for a request from the app, or an account purged since or not known here). The owner's
+    M1 decision: `hold_until` - an erasure recorded on the resident's behalf is not carried out before it; `on_hold` - it is open and
+    that time has not come (409 `tenants_privacy_on_hold` until then); `notice` - how the resident was told; `withdrawn_why`."""
     id: str
     kind: PrivacyKind
     state: PrivacyState
     via: PrivacyVia
+    asked_by_name: str
     reason: DeclineReason | None
     created_at: str
     handled_at: str | None
@@ -43,6 +53,10 @@ class TenantPrivacyRequest(ExactModel):
     building_id: str
     building: str
     second_needed: bool
+    hold_until: str | None
+    on_hold: bool
+    notice: PrivacyNotice
+    withdrawn_why: WithdrawnWhy | None
     card: TenantPrivacyCard
 
 
@@ -52,6 +66,13 @@ class TenantPrivacyRequests(ExactModel):
 
 class TenantPrivacyRequestOne(ExactModel):
     request: TenantPrivacyRequest
+
+
+class TenantPrivacyRecorded(ExactModel):
+    """A request recorded on a resident's behalf (TENANTS-PRIVACY-ON-BEHALF). `existing`: an open request of that kind was there already
+    (asked in the app, or recorded earlier) - it is the answer, and nothing new was recorded or logged."""
+    request: TenantPrivacyRequest
+    existing: bool
 
 
 class TenantRetentionValues(ExactModel):

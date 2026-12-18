@@ -14,7 +14,7 @@ import { saveTenantsSettings, tenantsSettings, type TenantsSettingSpec, type Ten
 import { tenantsKindOf } from '../i18n/tenants';
 import { ts, tsAny, tsHas } from '../i18n/tenants-screens';
 import { applyTenants, tenantsAreaLabel } from './shell';
-import { SETTING_GROUPS as GROUPS, groupOf, intValid, type SettingGroup as Group } from './logic';
+import { SETTING_GROUPS as GROUPS, groupOf, intValid, settingWarning, type SettingGroup as Group } from './logic';
 
 type SwitchName = 'enabled' | 'gate_enabled' | 'gate_prefix' | 'gate_browser';
 const SWITCHES: readonly SwitchName[] = ['enabled', 'gate_enabled', 'gate_prefix', 'gate_browser'];
@@ -60,6 +60,7 @@ export class SystemTenants extends LitElement {
     .tx b { display: block; font-size: var(--sw-fs-base); color: var(--sw-heading); font-weight: var(--sw-fw-semibold); }
     .tx span { display: block; font-size: var(--sw-fs-xs); color: var(--sw-text-3); }
     .tx .mark { color: var(--sw-accent-text); }
+    .tx .warn { color: var(--sw-warning-text); }
     .ctl { display: flex; align-items: center; gap: var(--sw-s-2); flex-wrap: wrap; justify-content: flex-end; min-inline-size: 0; }
     input { font: inherit; font-size: var(--sw-fs-sm); background: var(--sw-surface); color: var(--sw-text); border: thin solid var(--sw-border-strong);
       border-radius: var(--sw-r-sm); padding: var(--sw-s-1) var(--sw-s-2); min-block-size: var(--sw-s-8); }
@@ -233,8 +234,10 @@ export class SystemTenants extends LitElement {
   private row(spec: TenantsSettingSpec) {
     const { value, overridden } = this.shown(spec.key);
     const editable = this.editable(spec);
+    const warn = settingWarning(spec.key, value);
     return html`<div class="srow" data-row=${spec.key}>
-      <div class="tx"><b>${this.label(spec.key)}</b><span class=${this.scope && overridden ? 'mark' : ''}>${this.hint(spec, editable, overridden)}</span></div>
+      <div class="tx"><b>${this.label(spec.key)}</b><span class=${this.scope && overridden ? 'mark' : ''}>${this.hint(spec, editable, overridden)}</span>
+        ${warn ? html`<span class="warn" data-warn role="status">${tsAny(warn)}</span>` : nothing}</div>
       <div class="ctl">${this.control(spec, value, editable)}
         ${this.scope && overridden && editable ? html`<button type="button" class="reset" data-reset=${spec.key} @click=${() => this.set(spec.key, null)}>${ts('reset')}</button>` : nothing}</div>
     </div>`;
