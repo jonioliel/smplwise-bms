@@ -189,9 +189,14 @@ test.describe('the sight cut of a focused room', () => {
         // and nothing else: only the walls a sight line meets, never higher than the cutaway's
         for (const w of [...cut.keys()].filter((c) => c.startsWith('wall:'))) expect(pts.some((p) => segmentHitsBox(d.parts.find((x) => x.id === w)!, p, eye))).toBe(true);
         for (const h of cut.values()) expect(h).toBeLessThanOrEqual(CUTAWAY_HEIGHT_M);
-        // level 3 lowers its one section plane instead: under its 1.25 m setting, high enough to keep a stub
-        const clear = sightClearY(d, room, () => eye);
-        if (stage.blocked.includes(id)) expect(clear - SIGHT_MARGIN_M).toBeLessThan(1.25);
+        // level 3 lowers its one section plane instead, to SIGHT_MARGIN_M under the lowest sight line through a wall when that is under
+        // its 1.25 m setting (the eye inside the west wall: the lines meet it high up, the setting already clears them); every wall and
+        // opening cut at that world height leaves the room in sight
+        const plane = Math.min(1.25, sightClearY(d, room, () => eye) - SIGHT_MARGIN_M);
+        if (id === CLOSET) expect(plane).toBeLessThan(1.25);
+        const elevation = new Map(d.levels.map((l) => [l.id, l.elevation_m]));
+        const section = new Map(d.parts.filter((p) => ['wall', 'lintel', 'sill', 'head', 'window', 'door'].includes(p.kind)).map((p): [string, number] => [p.id, plane - (elevation.get(p.level_id ?? '') ?? 0)]));
+        expect(hidden(underCut(d, section), room, () => eye)).toEqual([]);
       });
     }
   }

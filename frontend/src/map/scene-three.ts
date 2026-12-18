@@ -168,6 +168,9 @@ const CAP_HEIGHT_M = 0.025;
 const SIGHT_STEP_M = 0.25;
 /** Level 3: the section plane lowered for a focused room keeps at least this much of the top level's walls (and objects) standing. */
 const SIGHT_PLANE_MIN_M = 0.15;
+/** Level 3: the kinds whose part above the section plane takes no click (the structure a room is seen over; an object keeps its
+ * click, as PLAN3D-FURNMERGE-2434 has it). */
+const SECTION_PICK_KINDS: ReadonlySet<string> = new Set(['wall', 'lintel', 'sill', 'head', 'window', 'door']);
 /** Level 2's light: a bright hemisphere (a white sky over a cool ground) and a warm sun, exposed for ACES so a
  * mid-grey wall reads mid-grey - the tokens' colours are the albedo, the picture must not sink into shadow. */
 const HEMI_SKY = 0xffffff;
@@ -2039,7 +2042,7 @@ export class SceneView {
 
   /** STUDIO-ROOM-OCCLUDE: whether a hit lies on the part of a mesh the level-3 section plane cuts away. The ray caster knows nothing
    * of clipping planes, so a click on a room seen over a cut wall met the wall's invisible upper part (the selected room could not
-   * be clicked again to clear it): such a hit is passed over, as the eye passes over it. */
+   * be clicked again to clear it): such a hit on the structure is passed over (pick, SECTION_PICK_KINDS), as the eye passes over it. */
   private clippedAway(o: Object3D, at: Vector3): boolean {
     const planes = this.cutPlanes;
     if (!planes) return false;
@@ -2058,7 +2061,6 @@ export class SceneView {
     const targets = [...this.lookup.keys()].filter((o) => o.visible); // the raycaster does not skip hidden objects
     for (const hit of this.raycaster.intersectObjects(targets, false)) {
       if (hit.distance > maxDistance) return null;
-      if (this.clippedAway(hit.object, hit.point)) continue; // STUDIO-ROOM-OCCLUDE: what the section plane cut away takes no click
       const parts = this.lookup.get(hit.object);
       if (!parts) continue;
       // a merged level-3 mesh carries the first triangle of each part: the face's part by binary search
@@ -2076,6 +2078,8 @@ export class SceneView {
       }
       const part = parts[index];
       if (!part) continue;
+      // STUDIO-ROOM-OCCLUDE: the part of a wall (or of an opening in it) the level-3 section plane cut away takes no click
+      if (SECTION_PICK_KINDS.has(part.kind) && this.clippedAway(hit.object, hit.point)) continue;
       if (part.kind === 'floor') {
         if (this.plateOpacity(part) < 1) continue; // a translucent upper plate: the click goes on to the level below
         return null; // an opaque plate: an empty click
