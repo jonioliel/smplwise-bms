@@ -381,8 +381,8 @@ export class TenantsPayments extends LitElement {
     }
   }
 
-  /** The form's refusal in the screen's words (the preview and the demand answer the same checks). */
-  private formRefused(e: unknown) {
+  /** The form's refusal in the screen's words (the preview and the demand answer the same checks); answers the refusal. */
+  private formRefused(e: unknown): Refusal | null {
     const r = e instanceof ApiError ? refusalOf(e.status, e.body.code, e.body.details as Record<string, unknown> | undefined) : null;
     this.formRefusal = r;
     this.formMessage = r?.key === 'card_like' ? tr('הטקסט נראה כמו מספר כרטיס או חשבון. אין לרשום כאן פרטי תשלום.')
@@ -390,6 +390,7 @@ export class TenantsPayments extends LitElement {
       : r?.key === 'link' ? tr('הקישור לא תקין. כתבו כתובת https מלאה של אתר התשלום, בלי שם משתמש לפני הכתובת.')
       : r?.key === 'split_units' ? tr('יש יחידות שאי אפשר לחשב להן סכום. הן מסומנות בתצוגה המקדימה.')
       : describeError(e);
+    return r;
   }
 
   /** TENANTS-PAY-BY-SIZE-2730: the form's own check, then the server's preview of every unit's amount (nothing is written yet). */
@@ -432,9 +433,8 @@ export class TenantsPayments extends LitElement {
       await this.loadList();
       await this.pickCharge(r.charge.id);
     } catch (e) {
-      this.formRefused(e);
       // the building changed since the preview (an area, a unit): show the fresh preview; any other refusal belongs to the form
-      if (this.formRefusal?.key === 'split_units') void api.previewCharge(chargeBody(this.buildingId, this.form)).then((p) => { this.preview = p; this.previewPage = 1; }, () => undefined);
+      if (this.formRefused(e)?.key === 'split_units') void api.previewCharge(chargeBody(this.buildingId, this.form)).then((p) => { this.preview = p; this.previewPage = 1; }, () => undefined);
       else this.newStep = 'form';
     } finally {
       this.busy = false;
