@@ -43017,5 +43017,1159 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-FLAKES-2720",
+    "title": "Full-gate flakes seen in the 2.70 and 2.71 full runs: stabilise each one or quarantine it with a ticket",
+    "epic": "QA",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "Each test that flickered in the full runs of 2.70 and 2.71 is either fixed at its root cause (no retry-only masking) or quarantined with a ticket, an owner and an expiry date; the list of tests comes from the recorded gate runs; targeted re-runs of every touched test pass repeatedly; no product behaviour changes."
+    ],
+    "requirement_ids": [
+      "R-GATE-FLAKES-2720-1"
+    ],
+    "test_ids": [
+      "AT-GATE-FLAKES-2720-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch of its own, the list of flaky tests with the decision per test, the fixes or quarantine entries, change note"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "HA-2701-PREP-2720",
+    "title": "Compatibility tests for Home Assistant 2027.1: an action on an entity of another domain, run history by finish type, the new press names - against simulated data",
+    "epic": "HA",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Tests against simulated Home Assistant data cover the three changes announced for 2027.1: an action that targets an entity of a different domain, run history grouped by finish type, and the new press event names; every difference from the current behaviour is listed; code changes only where a test shows a break; no live system is touched; any run against a real Home Assistant is NOT_RUN and needs the owner's approval."
+    ],
+    "requirement_ids": [
+      "R-HA-2701-PREP-2720-1"
+    ],
+    "test_ids": [
+      "AT-HA-2701-PREP-2720-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch of its own, fixtures and tests for the three changes, change note with the list of differences"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-PRIVACY-BEHALF-HARDEN-2720",
+    "title": "Tenant Relations: remaining findings of review R3 on the erase-on-behalf path",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-PRIVACY-ON-BEHALF"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Close the remaining R3 findings: (M2) the block and the caps count by phone_key and not only by card_id; (M3) a backup restore in replace mode does not revive a request that was cancelled through the 'I did not ask' button; (L1) 409 refusals are logged; (L2) the hold_legacy count enters the audit; (L3) a database that ran the old 0253 version is migrated safely; (L5) erase_held is rate limited. Tests first for each finding; existing privacy tests stay green; wording stays general."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-PRIVACY-BEHALF-HARDEN-2720-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-PRIVACY-BEHALF-HARDEN-2720-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch of its own, tests first, change note listing each finding with its result"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-PRIVACY-PHONE-SWAP-2730",
+    "title": "Tenant Relations: check and close the path where a manager swaps a card's number for their own, pairs the phone and requests erasure from the app without waiting or a second manager",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-PRIVACY-BEHALF-HARDEN-2720"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Reproduce the path with a test against simulated data: a holder of the management permission replaces the number on a card with their own, pairs a phone, and requests erasure from the app; the waiting period and the second-manager rule must not be bypassed. Close the path (for example by treating a number change as a new identity for the purposes of the erase rules and by requiring the standing wait and notice); the fix is described in general terms in public documents; Hebrew and English texts if a message changes."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-PRIVACY-PHONE-SWAP-2730-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-PRIVACY-PHONE-SWAP-2730-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "deep",
+      "review": "deep",
+      "effort": "high",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch of its own, a failing-then-passing test, change note"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "REMOTE-SIGNIN-TESTS-2720",
+    "title": "Remote sign-in test coverage from review F2 of 2.70",
+    "epic": "SECURITY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Tests prove that (a) the sign-in routes of the product and the routes of the home system send the correct flag, (b) the cookie is replaced on the server side and not only cleared in the browser, and (c) a session that was overwritten is revoked; no change of behaviour unless a test shows a defect, in which case it is fixed and described generally."
+    ],
+    "requirement_ids": [
+      "R-REMOTE-SIGNIN-TESTS-2720-1"
+    ],
+    "test_ids": [
+      "AT-REMOTE-SIGNIN-TESTS-2720-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch of its own, tests, change note"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-PAY-BY-SIZE-2730",
+    "title": "Tenant Relations: the amount of a payment request by unit type or by area, with a preview",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "A payment request can set the amount per unit type or per area (a rate times the area), in addition to the existing way; a preview shows each unit and its amount before sending and the totals; rounding is defined and tested; a unit without an area or type is listed and not silently skipped; Hebrew and English, no scrolling on desktop, tablet or phone."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-PAY-BY-SIZE-2730-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-PAY-BY-SIZE-2730-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch of its own, tests first, change note"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-RESIDENT-KEY-2730",
+    "title": "Tenant Relations: a separate signing key for the residents' app, and the first package on the download page",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "The residents' app is signed with its own key, separate from the other app keys, and its first package appears on the download page with its checksum. Creating the key needs the owner's explicit approval, so the row waits for it: until then it stays BACKLOG, the key is never created by an agent, and nothing secret enters the repository."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-RESIDENT-KEY-2730-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-RESIDENT-KEY-2730-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch of its own, the download-page change, a documented key procedure, change note"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-DEMO-2730",
+    "title": "Tenant Relations in demo mode",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "The Tenant Relations module works in demo mode with generated data only (buildings, units, residents, inquiries, payment requests); no real phone numbers and no outgoing messages; the demo data resets with the demo; Hebrew and English."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-DEMO-2730-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-DEMO-2730-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch of its own, demo seed, tests, change note"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-LAUNCH-KIT-2730",
+    "title": "Tenant Relations launch kit: a guide for a management company, a draft privacy notice for residents, and a checklist for the first site",
+    "epic": "DOCS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "docs",
+    "requires_hardware": false,
+    "acceptance": [
+      "Documents only: a management-company guide, a draft resident privacy notice (Hebrew and English, marked as a draft for counsel), and a step list for the first site. The public documents carry no site names, addresses or personal data; site-specific parts are private and kept outside the public repository."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-LAUNCH-KIT-2730-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-LAUNCH-KIT-2730-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Documents in docs/ for the public parts and in private/ for the rest"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-1B-CR-2740",
+    "title": "Tenant Relations phase 1B: change request and security design",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "architecture",
+    "requires_hardware": false,
+    "acceptance": [
+      "A change request and a security design for phase 1B, written before any code of the phase: scope, the permissions model, the data kept, what is exposed on the residents' gate, the open owner questions with a recommendation first, and the review points. The public copy is neutral and general; the detailed threat model stays private."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-1B-CR-2740-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-1B-CR-2740-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/CR-TENANTS-1B-2740.md (public copy) and the private design"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-COMMITTEE-SCREEN-2740",
+    "title": "Tenant Relations 1B: the committee and permissions screen - explicit committee membership per card, device approval for committee mode, the building's committee settings, recent actions",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-1B-CR-2740"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "New tables for committee membership and approved devices; after the upgrade no card is a member and no device is approved, and a role label grants nothing. A holder of a new committee-management permission on the building enables, suspends and ends a membership (one live membership per card, same building) and approves or revokes a device. A number change, move or removal of the card ends its membership and approvals in the same transaction. New settings with bounds and per-building override. Every action writes an activity row and an audit row. A backup carries memberships but never a device approval. The screen does not scroll on desktop, tablet or phone, also with worst-case data; a switch the user may not change is shown locked. Module off: uniform 404 before any permission check. Change note docs/changes/TENANTS-COMMITTEE-SCREEN-2740.md."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-SCREEN-2740-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-SCREEN-2740-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch of its own, migration, services, routes, screen, tests, change note"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-COMMITTEE-MODE-2740",
+    "title": "Tenant Relations 1B: committee mode on the residents' page - inquiries addressed to the committee, approval of payment reports, a message to the building; a separate part loaded only for a committee member, with its own size cap",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-COMMITTEE-SCREEN-2740",
+      "RESIDENT-BUNDLE-HEADROOM"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "A new route family on the residents' gate. The committee seat is read from the database on every request (module and gate on, setting on, live membership, approved device); when any is missing every committee route answers the same uniform not-found as an unknown route; without a session 401. A member handles only inquiries addressed to the committee of their own building and never an item of their own unit; writes are idempotent and a stale revision is a 409. A message from the phone goes to the whole building only, never urgent, inside the daily cap, after a preview. No answer carries a phone number and nothing of committee mode is kept offline. The committee part is a separately loaded chunk requested only for a member; the entry stays within its size cap and the chunk within its own cap, confirmed by the first measurement. Committee screens do not scroll at 360x640. A security section is added to the gate security document and an independent review precedes the merge. Change note docs/changes/TENANTS-COMMITTEE-MODE-2740.md."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-MODE-2740-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-MODE-2740-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "deep",
+      "review": "deep",
+      "effort": "high",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch of its own, migration (additive), gate services and routes, the committee chunk, tests, security section, change note"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-COMMITTEE-SCHEDULES-2740",
+    "title": "Tenant Relations 1B: schedule values exposed to the committee - one value of one schedule slot inside a bound, with undo; a sensitive item waits for a manager's approval; simulated devices only",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-COMMITTEE-SCREEN-2740",
+      "TENANTS-COMMITTEE-MODE-2740"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "An administrator exposes one value of one schedule slot (a clock time or a duration) inside a bound; exposing needs both the committee-expose permission and the schedule permission on every entity involved, and is refused for classes the product does not fully understand and for alarm, siren and lock classes. The gate routes only record a change request: they import no schedule code and answer 202 with a state, never 'done' before the applier finished. A change is checked when recorded and again when applied (seat, device, capacity, live item, fingerprint, bound, step, current value, caps). A sensitive item or approval mode waits for a manager's approval. Fail closed on every mismatch; an unknown device outcome is never retried blindly. Undo inside a configured window. All tests run against fakes; any lab step is NOT_RUN and needs the owner's explicit approval. Independent review before the merge. Change note docs/changes/TENANTS-COMMITTEE-SCHEDULES-2740.md."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-SCHEDULES-2740-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-SCHEDULES-2740-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "deep",
+      "review": "deep",
+      "effort": "high",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch of its own, migration, services, applier, routes, panels, tests against fakes, change note"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-WISKEY-GRANTS-CONTRACT-2740",
+    "title": "Tenant Relations 1B: the interface contract with WisKey for granting and revoking a resident's door access and a guest code - documents, schemas and fixtures only",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-1B-CR-2740"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "No migration, no runtime module, no route and no call to WisKey. The contract states that Arx decides and WisKey executes and holds any codes (Arx stores no door code); the operations (create or link a person, apply scope, personal code create and rotate, revoke with read-back proof, read state, a one-time guest code, entry history); for each operation an idempotency key, a revision check, the unknown-outcome rule, a closed refusal vocabulary and rate limits; the authority model; when Arx must revoke; capability discovery and versioning; acceptance tests on fakes. Tests: every valid fixture passes its schema, every refusal fixture fails on the field it shows, the refusal vocabulary is closed and has Hebrew and English sentences, no stored shape has a code field, and no module under services/tenants imports a WisKey module. Change note docs/changes/TENANTS-WISKEY-GRANTS-CONTRACT-2740.md."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-WISKEY-GRANTS-CONTRACT-2740-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-WISKEY-GRANTS-CONTRACT-2740-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch of its own, the contract document, schemas and fixtures, tests, change note"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "BASE-IMAGE-ALPINE324-2750",
+    "title": "A supported base image for the add-on (Alpine 3.24) with updated ffmpeg, poppler and openssl",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "devops",
+    "requires_hardware": false,
+    "acceptance": [
+      "The add-on moves to a base image that is still supported, and ffmpeg, poppler and openssl come from the updated packages; the add-on builds, starts and passes its smoke checks and the media tests; the version differences of the three packages are listed in the change note; a real install is NOT_RUN until the owner approves."
+    ],
+    "requirement_ids": [
+      "R-BASE-IMAGE-ALPINE324-2750-1"
+    ],
+    "test_ids": [
+      "AT-BASE-IMAGE-ALPINE324-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch of its own, the image change, smoke results, change note"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "NMC-FIELD-FIXES-2750",
+    "title": "Fixes for what turns up in the first installation at the first field site",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "A collection row: each defect found during the first field installation is recorded with its evidence (redacted of any site detail), fixed with a test first, and listed in the change note; no site names, addresses or addresses of devices enter the repository."
+    ],
+    "requirement_ids": [
+      "R-NMC-FIELD-FIXES-2750-1"
+    ],
+    "test_ids": [
+      "AT-NMC-FIELD-FIXES-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch of its own per fix group, tests, change note"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "WISKEY-RC28-BUNDLE-2750",
+    "title": "Accept the corrected WisKey package and place it in the add-on",
+    "epic": "ACCESS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The corrected signed WisKey package is verified (signature and checksum) and placed in the add-on bundle; the add-on's WisKey tests pass; the version and checksum are recorded in the change note; the package is not modified by this repository."
+    ],
+    "requirement_ids": [
+      "R-WISKEY-RC28-BUNDLE-2750-1"
+    ],
+    "test_ids": [
+      "AT-WISKEY-RC28-BUNDLE-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch of its own, the bundle update, verification output, change note"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-SPEED-ANALYSIS-2720",
+    "title": "Analysis of the full-gate run times",
+    "epic": "QA",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "A document only: where the time of the full run goes (per shard, per file, queueing, memory), measured from the recorded runs, with ranked proposals and an estimate of the saving for each; no engine change in this row."
+    ],
+    "requirement_ids": [
+      "R-GATE-SPEED-ANALYSIS-2720-1"
+    ],
+    "test_ids": [
+      "AT-GATE-SPEED-ANALYSIS-2720-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A document in docs/ with the measurements"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "OPS-GUIDE-UPDATE-2720",
+    "title": "Update the field installation guide to the latest version",
+    "epic": "DOCS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "docs",
+    "requires_hardware": false,
+    "acceptance": [
+      "The field installation guide is updated to the current release: steps, versions, settings and known issues checked against the product; the guide is private and carries site details only outside the public repository."
+    ],
+    "requirement_ids": [
+      "R-OPS-GUIDE-UPDATE-2720-1"
+    ],
+    "test_ids": [
+      "AT-OPS-GUIDE-UPDATE-2720-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A private document"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "PUBLIC-ORIGIN-SPLIT",
+    "title": "A dedicated host name for the public pages, separate from the remote operator interface",
+    "epic": "SECURITY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "devops",
+    "requires_hardware": false,
+    "acceptance": [
+      "The public pages (for example the residents' gate) are served on their own host name, separate from the remote operator interface. A warning appears on the health page when the two names are the same. The tunnel guide is corrected, and an installation guide for the residents' gate is added. Done before the gate is opened at a real site. Tests cover the warning and the settings check."
+    ],
+    "requirement_ids": [
+      "R-PUBLIC-ORIGIN-SPLIT-1"
+    ],
+    "test_ids": [
+      "AT-PUBLIC-ORIGIN-SPLIT-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch of its own, the health warning, the corrected guide, the new installation guide, tests, change note"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-JOIN-LINK-SHARE",
+    "title": "One network cannot fill a building's join window alone",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The join window of a building is limited per network so that a single network cannot fill it: IPv6 addresses are counted by /56, a consistency check runs between the related settings, and a health line shows the state. Tests cover IPv4, IPv6 grouping, the settings check and the health line. Done before the gate is opened at a real site."
+    ],
+    "requirement_ids": [
+      "R-GATE-JOIN-LINK-SHARE-1"
+    ],
+    "test_ids": [
+      "AT-GATE-JOIN-LINK-SHARE-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch of its own, tests first, change note"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-LINK-READ-COUNT",
+    "title": "The building link read window counts only after the link is found",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The read-limit window for a building link counts an attempt only after the link has been found, so invented links cannot exhaust it; tests cover a found link, an unknown link and a flood of unknown links; target version 2.73."
+    ],
+    "requirement_ids": [
+      "R-GATE-LINK-READ-COUNT-1"
+    ],
+    "test_ids": [
+      "AT-GATE-LINK-READ-COUNT-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch of its own, tests first, change note"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-JOIN-CODE-EDGES",
+    "title": "Administrator join code: not burned when a request is refused after matching, and the administrator is told when the number is on hold",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The administrator's join code is not consumed when the request is refused after the code matched, and the administrator receives a message when the number is placed on hold; Hebrew and English texts; tests for both edges; target version 2.73."
+    ],
+    "requirement_ids": [
+      "R-GATE-JOIN-CODE-EDGES-1"
+    ],
+    "test_ids": [
+      "AT-GATE-JOIN-CODE-EDGES-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch of its own, tests first, change note"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-EDGE-VISIBILITY",
+    "title": "Request line and counters for the public gate, and a cap on the failure line",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The public gate gets a request log line and counters, and the failure line is capped so it cannot grow without bound; no personal data in the lines; tests cover the counters and the cap; target version 2.73."
+    ],
+    "requirement_ids": [
+      "R-GATE-EDGE-VISIBILITY-1"
+    ],
+    "test_ids": [
+      "AT-GATE-EDGE-VISIBILITY-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch of its own, tests first, change note"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "ADDON-OPTION-TEXT",
+    "title": "The description of the tickets_public option also mentions the residents' gate",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The add-on option description of tickets_public mentions the residents' gate as well, in every language file the add-on ships; no behaviour change; target version 2.72."
+    ],
+    "requirement_ids": [
+      "R-ADDON-OPTION-TEXT-1"
+    ],
+    "test_ids": [
+      "AT-ADDON-OPTION-TEXT-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A small branch, the text change, change note"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-ANCHOR-RELCHECK",
+    "title": "A known failure in the release readiness check, such as the UI build stamp, must not disqualify a full run from serving as the base of a targeted run",
+    "epic": "QA",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "A known failure of the release readiness check no longer disqualifies a full run from being used as the base of a targeted run; the engine change is tested, and a security review is required because it touches how a gate result is trusted. Low priority, after the weekend."
+    ],
+    "requirement_ids": [
+      "R-GATE-ANCHOR-RELCHECK-1"
+    ],
+    "test_ids": [
+      "AT-GATE-ANCHOR-RELCHECK-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "deep",
+      "review": "deep",
+      "effort": "high",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch of its own, the engine change, tests, review notes, change note"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-POOL-CHUNKS",
+    "title": "Split the broad Playwright jobs into chunks of one or two workers",
+    "epic": "QA",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Wide Playwright jobs are split into chunks of 1-2 workers so they neither wait behind small jobs nor get cut by the time limit; a before and after timing from recorded runs goes in the change note. Low priority, after the weekend."
+    ],
+    "requirement_ids": [
+      "R-GATE-POOL-CHUNKS-1"
+    ],
+    "test_ids": [
+      "AT-GATE-POOL-CHUNKS-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch of its own, the engine change, timing comparison, change note"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-BACKEND-RECYCLE",
+    "title": "Run the backend tests in several short processes in sequence so memory does not grow over the run",
+    "epic": "QA",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Backend tests run in several short processes in sequence; peak memory over a run is measured before and after and shown not to grow along the run. Low priority, after the weekend."
+    ],
+    "requirement_ids": [
+      "R-GATE-BACKEND-RECYCLE-1"
+    ],
+    "test_ids": [
+      "AT-GATE-BACKEND-RECYCLE-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch of its own, the engine change, measurements, change note"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-MEM-RECAL",
+    "title": "Recalibrate the engine's memory estimate for each backend test chunk",
+    "epic": "QA",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The engine's memory estimate for each backend chunk is recalibrated from measurement: today it estimates under 3 GB while 3.5-5.5 GB were measured; the new values come from recorded runs, and the scheduler no longer overcommits. Low priority, after the weekend."
+    ],
+    "requirement_ids": [
+      "R-GATE-MEM-RECAL-1"
+    ],
+    "test_ids": [
+      "AT-GATE-MEM-RECAL-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch of its own, the new estimates, the measurements, change note"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "BACKEND-TEST-MEM",
+    "title": "Find why backend test memory grows with the number of tests",
+    "epic": "QA",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Find the cause of memory growth in the backend tests as the number of tests grows, starting with a small experiment on a workstation (growth per test, per fixture, per module); the finding and a proposed fix are written in a document, and the fix itself is a separate row. Low priority, after the weekend."
+    ],
+    "requirement_ids": [
+      "R-BACKEND-TEST-MEM-1"
+    ],
+    "test_ids": [
+      "AT-BACKEND-TEST-MEM-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A short experiment, a document with the finding"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

@@ -1,15 +1,15 @@
 # Project status — generated view
 
-Generated: 2026-12-18T09:31:05.588418+00:00
+Generated: 2026-12-18T11:17:38.877222+00:00
 
-Tasks: 1018 | Requirements: 1134 | Tests: 1151 | Screens: 32
+Tasks: 1048 | Requirements: 1164 | Tests: 1181 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 15
+- BACKLOG: 45
 - BLOCKED: 27
 - DONE: 548
 - IN_PROGRESS: 9
@@ -20,7 +20,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - G0: 8
 - PILOT: 36
 - V1: 901
-- V2: 50
+- V2: 80
 - V3: 3
 
 ## Blockers
@@ -1073,3 +1073,33 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [TENANTS-PRIVACY-FORMER-TENANT](tasks/TENANTS-PRIVACY-FORMER-TENANT.md) | V2 | BACKLOG | Tenant Relations: the management records a copy request for a former resident (card removed, not yet purged) | TENANTS-PRIVACY-ON-BEHALF |
 | [TEST-APP-TIMER-LEAK](tasks/TEST-APP-TIMER-LEAK.md) | V1 | BACKLOG | A finished test's app leaves an automation timer running: it fires later and opens a database whose test folder is gone (backend shard 2 of the 2.70 gate run 1) | — |
 | [RESIDENT-BUNDLE-HEADROOM](tasks/RESIDENT-BUNDLE-HEADROOM.md) | V2 | BACKLOG | The residents' page has 513 bytes left of its 43,008-byte budget: a small weight saving before the next feature on the page, the cap not raised | — |
+| [GATE-FLAKES-2720](tasks/GATE-FLAKES-2720.md) | V2 | BACKLOG | Full-gate flakes seen in the 2.70 and 2.71 full runs: stabilise each one or quarantine it with a ticket | — |
+| [HA-2701-PREP-2720](tasks/HA-2701-PREP-2720.md) | V2 | BACKLOG | Compatibility tests for Home Assistant 2027.1: an action on an entity of another domain, run history by finish type, the new press names - against simulated data | — |
+| [TENANTS-PRIVACY-BEHALF-HARDEN-2720](tasks/TENANTS-PRIVACY-BEHALF-HARDEN-2720.md) | V2 | BACKLOG | Tenant Relations: remaining findings of review R3 on the erase-on-behalf path | TENANTS-PRIVACY-ON-BEHALF |
+| [TENANTS-PRIVACY-PHONE-SWAP-2730](tasks/TENANTS-PRIVACY-PHONE-SWAP-2730.md) | V2 | BACKLOG | Tenant Relations: check and close the path where a manager swaps a card's number for their own, pairs the phone and requests erasure from the app without waiting or a second manager | TENANTS-PRIVACY-BEHALF-HARDEN-2720 |
+| [REMOTE-SIGNIN-TESTS-2720](tasks/REMOTE-SIGNIN-TESTS-2720.md) | V2 | BACKLOG | Remote sign-in test coverage from review F2 of 2.70 | — |
+| [TENANTS-PAY-BY-SIZE-2730](tasks/TENANTS-PAY-BY-SIZE-2730.md) | V2 | BACKLOG | Tenant Relations: the amount of a payment request by unit type or by area, with a preview | — |
+| [TENANTS-RESIDENT-KEY-2730](tasks/TENANTS-RESIDENT-KEY-2730.md) | V2 | BACKLOG | Tenant Relations: a separate signing key for the residents' app, and the first package on the download page | — |
+| [TENANTS-DEMO-2730](tasks/TENANTS-DEMO-2730.md) | V2 | BACKLOG | Tenant Relations in demo mode | — |
+| [TENANTS-LAUNCH-KIT-2730](tasks/TENANTS-LAUNCH-KIT-2730.md) | V2 | BACKLOG | Tenant Relations launch kit: a guide for a management company, a draft privacy notice for residents, and a checklist for the first site | — |
+| [TENANTS-1B-CR-2740](tasks/TENANTS-1B-CR-2740.md) | V2 | BACKLOG | Tenant Relations phase 1B: change request and security design | — |
+| [TENANTS-COMMITTEE-SCREEN-2740](tasks/TENANTS-COMMITTEE-SCREEN-2740.md) | V2 | BACKLOG | Tenant Relations 1B: the committee and permissions screen - explicit committee membership per card, device approval for committee mode, the building's committee settings, recent actions | TENANTS-1B-CR-2740 |
+| [TENANTS-COMMITTEE-MODE-2740](tasks/TENANTS-COMMITTEE-MODE-2740.md) | V2 | BACKLOG | Tenant Relations 1B: committee mode on the residents' page - inquiries addressed to the committee, approval of payment reports, a message to the building; a separate part loaded only for a committee member, with its own size cap | TENANTS-COMMITTEE-SCREEN-2740, RESIDENT-BUNDLE-HEADROOM |
+| [TENANTS-COMMITTEE-SCHEDULES-2740](tasks/TENANTS-COMMITTEE-SCHEDULES-2740.md) | V2 | BACKLOG | Tenant Relations 1B: schedule values exposed to the committee - one value of one schedule slot inside a bound, with undo; a sensitive item waits for a manager's approval; simulated devices only | TENANTS-COMMITTEE-SCREEN-2740, TENANTS-COMMITTEE-MODE-2740 |
+| [TENANTS-WISKEY-GRANTS-CONTRACT-2740](tasks/TENANTS-WISKEY-GRANTS-CONTRACT-2740.md) | V2 | BACKLOG | Tenant Relations 1B: the interface contract with WisKey for granting and revoking a resident's door access and a guest code - documents, schemas and fixtures only | TENANTS-1B-CR-2740 |
+| [BASE-IMAGE-ALPINE324-2750](tasks/BASE-IMAGE-ALPINE324-2750.md) | V2 | BACKLOG | A supported base image for the add-on (Alpine 3.24) with updated ffmpeg, poppler and openssl | — |
+| [NMC-FIELD-FIXES-2750](tasks/NMC-FIELD-FIXES-2750.md) | V2 | BACKLOG | Fixes for what turns up in the first installation at the first field site | — |
+| [WISKEY-RC28-BUNDLE-2750](tasks/WISKEY-RC28-BUNDLE-2750.md) | V2 | BACKLOG | Accept the corrected WisKey package and place it in the add-on | — |
+| [GATE-SPEED-ANALYSIS-2720](tasks/GATE-SPEED-ANALYSIS-2720.md) | V2 | BACKLOG | Analysis of the full-gate run times | — |
+| [OPS-GUIDE-UPDATE-2720](tasks/OPS-GUIDE-UPDATE-2720.md) | V2 | BACKLOG | Update the field installation guide to the latest version | — |
+| [PUBLIC-ORIGIN-SPLIT](tasks/PUBLIC-ORIGIN-SPLIT.md) | V2 | BACKLOG | A dedicated host name for the public pages, separate from the remote operator interface | — |
+| [GATE-JOIN-LINK-SHARE](tasks/GATE-JOIN-LINK-SHARE.md) | V2 | BACKLOG | One network cannot fill a building's join window alone | — |
+| [GATE-LINK-READ-COUNT](tasks/GATE-LINK-READ-COUNT.md) | V2 | BACKLOG | The building link read window counts only after the link is found | — |
+| [GATE-JOIN-CODE-EDGES](tasks/GATE-JOIN-CODE-EDGES.md) | V2 | BACKLOG | Administrator join code: not burned when a request is refused after matching, and the administrator is told when the number is on hold | — |
+| [GATE-EDGE-VISIBILITY](tasks/GATE-EDGE-VISIBILITY.md) | V2 | BACKLOG | Request line and counters for the public gate, and a cap on the failure line | — |
+| [ADDON-OPTION-TEXT](tasks/ADDON-OPTION-TEXT.md) | V2 | BACKLOG | The description of the tickets_public option also mentions the residents' gate | — |
+| [GATE-ANCHOR-RELCHECK](tasks/GATE-ANCHOR-RELCHECK.md) | V2 | BACKLOG | A known failure in the release readiness check, such as the UI build stamp, must not disqualify a full run from serving as the base of a targeted run | — |
+| [GATE-POOL-CHUNKS](tasks/GATE-POOL-CHUNKS.md) | V2 | BACKLOG | Split the broad Playwright jobs into chunks of one or two workers | — |
+| [GATE-BACKEND-RECYCLE](tasks/GATE-BACKEND-RECYCLE.md) | V2 | BACKLOG | Run the backend tests in several short processes in sequence so memory does not grow over the run | — |
+| [GATE-MEM-RECAL](tasks/GATE-MEM-RECAL.md) | V2 | BACKLOG | Recalibrate the engine's memory estimate for each backend test chunk | — |
+| [BACKEND-TEST-MEM](tasks/BACKEND-TEST-MEM.md) | V2 | BACKLOG | Find why backend test memory grows with the number of tests | — |
