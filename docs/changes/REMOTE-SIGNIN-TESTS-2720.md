@@ -49,9 +49,22 @@ migration), drops a pending second step of that user, and writes the audit row `
 logged and never breaks the platform sign-in (which has already succeeded). Only after a successful exchange: a refused platform sign-in leaves the
 Arx session alone.
 
+## 3b. Follow-up after the 2.72 server run and the security review
+
+- **Spec failure (2 of 23 on the server).** Cause: the mocked page was `http://arx.test`, not a secure context, so `crypto.subtle` is missing and the
+  home-system sign-in's PKCE step (`pkcePair`) threw before any request - no event, no code field. The spec now uses `http://localhost:4399` (secure
+  context, every request routed, nothing listens). The assertions are unchanged (`{platform: true}` on both home-system routes). NOT re-run here: the PC queue did not reach
+  the job in 20 minutes (cancelled); the lead runs it on the server.
+- **Review F1.** `end_replaced` returned when the row it found was already revoked, but a row revoked by a rotation within `ROTATE_GRACE_S` (60 s)
+  still resolves to its live successor. It now ends the chain in that case too; a rotation older than the grace ends nothing. Red first (the live
+  row stayed), then green. Tests: `test_a_cookie_rotated_a_moment_ago_is_replaced_too`, `test_a_value_rotated_long_ago_ends_nothing`.
+- **Review F2.** The audit row `auth.local.session.revoked` (reason `replaced`) now carries the masked address and the user id who replaced it
+  (`ip`, `by`), like the sign-out row. Red first (`KeyError: 'by'`). Test: `test_the_audit_row_names_the_address_and_the_user_who_replaced_it`.
+  Not done (review recommendation for a later migration): `replaced` as a `revoked_reason` value. F3 (sockets close on the background pass) unchanged.
+
 ## 4. Results
 
-- `tests/test_remote_signin_replaces_arx_2720.py`: red 2 failed / 2 passed before the fix, then 4 passed after it.
+- `tests/test_remote_signin_replaces_arx_2720.py`: red 2 failed / 2 passed before the fix, then 4 passed; after the follow-up 7 passed (the F1 and F2 tests were red first).
 - `tests/test_local_identity.py` (the neighbour that signs in and out around this code): 41 passed.
 - `tests/test_support_window_2670.py`: 70 passed (after the fix).
 - NOT_RUN: `unit-arx-signed-in-flag-2720.spec.ts` and `unit-arx-platform-signin-2700.spec.ts` (Playwright). The PC heavy-job queue did not move
