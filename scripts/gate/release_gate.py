@@ -4467,7 +4467,7 @@ def release_check_record(rc, timed_out, path):
             raise ValueError("the checklist holds an entry that is not a named check")
         rec["checks"] = len(checks)
         rec["failed"] = [{"name": c["name"], "detail": str(c.get("detail", ""))[:300]} for c in checks if c.get("ok") is not True]
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:      # RecursionError: a checklist nested too deep (review F5)
         rec["checklist_error"] = f"{exc.__class__.__name__}: {str(exc)[:160]}"
     return rec
 

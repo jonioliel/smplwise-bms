@@ -20,6 +20,7 @@ import os
 import re
 import subprocess
 import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -29,8 +30,10 @@ GATE = ROOT / "scripts" / "gate"
 if str(GATE) not in sys.path:
     sys.path.insert(0, str(GATE))
 
+import gate2_select as g2s  # noqa: E402
 import gate2_verdict as g2v  # noqa: E402
 import gate_entry as ge  # noqa: E402
+import select_tests as st  # noqa: E402
 
 BR = "release/2720-all"
 NOW = ge.parse_ts("2026-12-19T12:00:00+0000")
@@ -230,6 +233,17 @@ def test_the_engine_records_an_unreadable_checklist_as_such(rg, tmp_path):
     assert rec["rc"] == 124 and rec["timed_out"] is True
 
 
+
+def test_a_checklist_nested_too_deep_is_a_checklist_error_not_a_crash(rg, tmp_path):
+    """Review F5: json.loads raises RecursionError on a hostile, deeply nested checklist; the record says so and the rule refuses it."""
+    p = tmp_path / "deep.json"
+    p.write_text("[" * 200_000 + "]" * 200_000, encoding="utf-8")
+    rec = rg.release_check_record(1, False, p)
+    assert rec["failed"] == [] and rec["checklist_error"].startswith("RecursionError"), rec
+    doc = relcheck_red()
+    doc["release_check"] = rec
+    assert not ge.after_run_completed(doc)[0]
+
 def test_the_release_check_stage_removes_an_old_checklist_and_stores_the_record():
     src = (GATE / "release_gate.py").read_text(encoding="utf-8")
     stage = src[src.index('with Phase("release_check", "release_check.py"):'):src.index('with Phase("addon-build-start"')]
@@ -329,3 +343,87 @@ def test_the_gate2_summary_of_the_targeted_rerun_lists_what_its_anchor_tolerated
     assert any("coverage anchor" in x and "OK" in x for x in lines), lines
     tol = [x for x in lines if "tolerated" in x]
     assert tol and STAMP in tol[0] and "abc1234" in tol[0], lines
+
+
+# ------------------------------------------------------------------------------------------------ review F1: the rebuilt bundle is re-tested
+# The way out of a first run red only through a stale bundle is "npm run build:addon, commit smplwise_vms/www*, run --after": the diff
+# between the two runs is then the bundle alone. The backend tests that read the committed bundle saw the OLD one in the first run, so
+# the targeted run must select them for a bundle-only diff (before this fix no mapping reached them: only test_third_party_notices.py
+# ran, through gate_always_run.json).
+BUNDLE_READERS = ("test_lovelace_card.py", "test_font_licences.py", "test_camera_viewfinder_policy.py", "test_tickets_public_prefix.py",
+                  "test_third_party_notices.py")
+WWW_ONLY = [("M", "smplwise_vms/www/index.html"), ("M", "smplwise_vms/www/arx-sw.js"), ("M", "smplwise_vms/www/build-stamp.json"),
+            ("A", "smplwise_vms/www/assets/index-NEW12345.js"), ("D", "smplwise_vms/www/assets/index-OLD12345.js"),
+            ("M", "smplwise_vms/www-public/index.html"), ("M", "smplwise_vms/www-resident/index.html")]
+
+
+def _bundle_why(why: dict, name: str) -> bool:
+    return "committed UI bundle" in why.get(name, "")
+
+
+def test_a_bundle_only_change_selects_the_backend_tests_that_read_the_committed_bundle():
+    res = st.select(ROOT, WWW_ONLY)
+    assert not res["full"]["backend"], res["full"]                          # not by falling back to the full tier
+    sel, why = res["backend"]["selected"], res["backend"]["why"]
+    assert [n for n in BUNDLE_READERS if n not in sel] == [], why
+    assert all(_bundle_why(why, n) for n in BUNDLE_READERS[:4]), {n: why.get(n) for n in BUNDLE_READERS}
+
+
+def test_the_gate2_selection_of_a_bundle_only_diff_selects_them_too(monkeypatch):
+    """release_gate2.sh --after: gate 2 hands the bundle paths to select_tests.select (they are not BUILD_ONLY)."""
+    monkeypatch.setattr(g2s.st, "changed_files", lambda root, base, head="HEAD": list(WWW_ONLY))
+    res = g2s.select_gate2(ROOT, "r1sha", "HEAD", after={"backend": [], "frontend": []}, costs=None, defer_heavy=False)
+    assert not res["full"]["backend"], res["full"]
+    assert [n for n in BUNDLE_READERS if n not in res["backend"]["selected"]] == [], res["backend"]["why"]
+
+
+def test_an_installed_select_tests_without_the_bundle_mapping_makes_gate2_run_the_full_backend(monkeypatch):
+    """Fail closed: gate 2 imports the INSTALLED select_tests (~/gate2/select_tests_v1.py, a non-strict engine file). One older than the
+    bundle-reader mapping would leave the bundle readers out of a bundle-only diff; gate 2 (strict) runs the full backend instead."""
+    old = types.ModuleType("select_tests_before_f1")
+    old.__dict__.update({k: v for k, v in vars(st).items() if not k.startswith("BUNDLE_")})
+    old.changed_files = lambda root, base, head="HEAD": list(WWW_ONLY)
+    monkeypatch.setattr(g2s, "st", old)
+    res = g2s.select_gate2(ROOT, "r1sha", "HEAD", after=None, costs=None, defer_heavy=False)
+    assert res["full"]["backend"] and "no bundle-reader mapping" in res["full"]["backend"][0], res["full"]
+
+
+def _tree(root: Path, tests: dict) -> Path:
+    (root / "smplwise_vms" / "backend" / "smplwise").mkdir(parents=True)
+    (root / "smplwise_vms" / "backend" / "smplwise" / "__init__.py").write_text("", encoding="utf-8")
+    (root / "frontend" / "tests").mkdir(parents=True)
+    (root / "smplwise_vms" / "backend" / "tests").mkdir(parents=True)
+    for name, text in tests.items():
+        (root / "smplwise_vms" / "backend" / "tests" / name).write_text(text, encoding="utf-8")
+    return root
+
+
+READERS_TEXT = {
+    "test_new_public_reader.py": "W = Path(__file__).resolve().parents[2] / 'www-public' / 'assets'\n",
+    "test_new_repo_reader.py": "WWW = REPO / 'smplwise_vms' / 'www' / 'fonts'\n",
+    "test_new_check_reader.py": "by = rc.run_checks(ROOT)\n",
+    "test_own_temp_bundle.py": "def test_x(tmp_path):\n    (tmp_path / 'smplwise_vms' / 'www').mkdir(parents=True)\n",
+}
+
+
+def test_a_new_test_that_reads_the_committed_bundle_is_picked_up_without_a_list_edit(tmp_path):
+    root = _tree(tmp_path, READERS_TEXT)
+    res = st.select(root, [("M", "smplwise_vms/www-resident/index.html")])
+    sel, why = res["backend"]["selected"], res["backend"]["why"]
+    assert {"test_new_public_reader.py", "test_new_repo_reader.py", "test_new_check_reader.py"} <= set(sel), why
+    assert "test_own_temp_bundle.py" not in sel, why                       # a bundle of its own temp directory is not the shipped one
+
+
+def test_a_change_outside_the_committed_bundles_does_not_select_the_bundle_readers(tmp_path):
+    root = _tree(tmp_path, READERS_TEXT)
+    for path in ("smplwise_vms/integration/smplwise_bridge/www/smplwise-card.js", "smplwise_vms/wwwroot.txt", "frontend/public/x.svg"):
+        why = st.select(root, [("M", path)])["backend"]["why"]
+        assert not any(_bundle_why(why, n) for n in why), (path, why)
+
+
+def test_the_reasons_of_the_closed_list_say_which_tests_read_the_committed_bundle():
+    """Review F1: the stamp / shell-cache reasons said no test depends on the committed bundle; backend tests do read it."""
+    for k in ge.RELCHECK_ANCHOR_NEUTRAL[:2]:
+        r = k["reason"]
+        assert "no test" not in r.lower(), r
+        assert "backend tests that read" in r and "smplwise_vms/www*" in r and "targeted run" in r, r

@@ -64,8 +64,12 @@ passed vs 1), and every `baseline` FAIL made a run "incomplete" - so a full run 
 rebuilt (2.66, 2.70, 2.71) could not anchor its targeted re-run. That ONE row no longer counts as incomplete when the engine's own
 release_check record (`release_check` in the report, written since this change) shows exit 1, a finished checklist, and EVERY failed
 check on the closed list RELCHECK_ANCHOR_NEUTRAL (matched by name and by the shape of its detail), at least one of them not the tag
-check. release_check is a static check of the committed tree (seconds); the gate's Playwright runs test the dist it builds itself, and
-release_check runs again in every targeted run, so the re-run's own verdict still needs it green. Anything else - another failed
+check. release_check is a static check of the committed tree (seconds) and runs again in every targeted run, so the re-run's own
+verdict still needs it green. The gate's Playwright runs test the dist the gate builds itself; the backend tests that READ the
+committed bundle (select_tests.BUNDLE_READERS / BUNDLE_READ_RE) read the old one in the first run, and they run again in the targeted
+run: the rebuild that fixes these checks changes smplwise_vms/www*, and any such change selects them (review F1). The exemption holds
+for the --after report too, a full run or a selection run (after_run_completed); a selection --after report is then anchored by
+another green full run within the limits (review F2). Anything else - another failed
 check, an unreadable checklist, a timeout or crash, a report of an older engine, tsc / build / count drops / engine-level failures -
 keeps the rule above. The anchor record lists every tolerated case with its reason (`tolerated`, and in its `why`). The nightly rule
 (`decide`, `judge_nightly`) is unchanged: there a release_check failure is still a hard failure.
@@ -306,7 +310,8 @@ def process_failures(doc: dict) -> list[dict]:
     return out
 
 
-# GATE-ANCHOR-RELCHECK: the CLOSED list of release_check failures that say nothing about which tests a run ran. Exact check names of
+# GATE-ANCHOR-RELCHECK: the CLOSED list of release_check failures that do not stop a run from anchoring its targeted re-run: each is
+# fixed by a rebuild of the committed bundle or a later release step, and the targeted run checks it again. Exact check names of
 # scripts/release_check.py, each with the shape its detail must have (re.match: anchored at the start) and the reason it is tolerated.
 # A new entry is an engine change with a security review (it widens what a gate result is trusted for). Order is the report order.
 RELCHECK_TAG_CHECK = "git tag for this version"
@@ -314,15 +319,17 @@ _V = r"\d+\.\d+\.\d+"
 RELCHECK_ANCHOR_NEUTRAL: tuple[dict, ...] = (
     {"check": "shipped UI bundle built from these sources (www/build-stamp.json)",
      "detail": rf"the frontend sources differ from the ones www was built from \(|www/build-stamp\.json says version {_V}, config\.yaml says {_V}:",
-     "reason": "stale UI build stamp: the committed bundle (smplwise_vms/www) was built from older frontend sources or for the previous "
-               "version. The gate's Playwright runs test the dist it builds itself from the tree under test, never the committed "
-               "bundle, so no test result depends on it. Fix: cd frontend && npm run build:addon, commit www; the targeted run runs "
-               "release_check again"},
+     "reason": "stale UI build stamp: the committed bundle (smplwise_vms/www*) was built from older frontend sources or for the "
+               "previous version. The gate's Playwright runs test the dist the gate builds from the tree under test, not the committed "
+               "bundle; the backend tests that read the committed bundle saw the old one, and they run again in the targeted run "
+               "(the rebuild changes smplwise_vms/www*, which selects them: select_tests.BUNDLE_READERS / BUNDLE_READ_RE). Fix: cd "
+               "frontend && npm run build:addon, commit www; the targeted run runs release_check and those tests again"},
     {"check": "shipped UI bundle built for this version (www/arx-sw.js shell cache)",
      "detail": rf"www/arx-sw\.js carries arx-shell-{_V}, config\.yaml says {_V}:",
      "reason": "the committed bundle's service worker carries the previous version's shell cache: the bundle was not rebuilt after the "
-               "version bump (same cause and fix as the build stamp). No test runs on the committed bundle; the targeted run runs "
-               "release_check again"},
+               "version bump (same cause and fix as the build stamp). The Playwright runs do not use the committed bundle; the backend "
+               "tests that read it run again in the targeted run (the rebuild changes smplwise_vms/www*, which selects them), and so "
+               "does release_check"},
     {"check": RELCHECK_TAG_CHECK,
      "detail": rf"v{_V} not yet \(",
      "reason": "the version tag does not exist yet: it is created after the owner approves the release, and release_check never "
