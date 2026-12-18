@@ -2,7 +2,8 @@
  * Camera framing and cutaway maths of the 3D view (CR-006 slice 1a), without three: the extent of a description, the
  * true isometric frame (the building page's 30 deg axes - scene-builder.ISO_THUMB - as a camera: azimuth 45 deg from
  * the +x +z corner, elevation atan(1 / sqrt 2) = 35.26 deg, one scale for every axis), the perspective direction of
- * quality level 1, and the deterministic set of walls the cutaway lowers for a camera azimuth. Pure functions: the
+ * quality level 1, and the deterministic set of walls the cutaway lowers for a camera azimuth (each run judged by its
+ * footprint's point nearest to the camera, STUDIO-ISO-WALL-SEGMENT-2730). Pure functions: the
  * same description and the same camera state always give the same answer (design rule 4), pinned by
  * unit-plan-3d-frame.spec.ts in node.
  */
@@ -160,11 +161,26 @@ export function withinFootprint(p: ScenePart, x: number, z: number, reach = 0): 
 }
 
 /**
+ * How far a box part's footprint reaches past its centre along the horizontal direction (tx, tz): half its length and
+ * half its thickness, each against that direction (the box lies along (cos t, -sin t), its normals are +-(sin t, cos t)).
+ * The footprint's point nearest to a camera at that azimuth lies this far ahead of the centre.
+ */
+export function footprintReach(p: ScenePart, tx: number, tz: number): number {
+  const t = rad(p.rotation[1]);
+  const along = Math.abs(Math.cos(t) * tx - Math.sin(t) * tz);
+  const across = Math.abs(Math.sin(t) * tx + Math.cos(t) * tz);
+  return (p.size[0] / 2) * along + (p.size[2] / 2) * across;
+}
+
+/**
  * The parts the cutaway lowers for a camera azimuth (quantised by the caller): a wall on the camera's side of the
  * extent centre whose outward normal (away from the centre) faces the camera within CUTAWAY_FACING, plus the opening
- * parts sitting in such a wall. Sorted ids - the same description and azimuth give the same list (design rule 4). A
- * wall through the centre (offset ~0) is never cut, nor is anything seen from a camera preset (the caller passes no
- * azimuth then). The runs of a curved wall use their wall's own centre (`pivot`) instead of the extent's.
+ * parts sitting in such a wall. A wall run is on the camera's side when its point nearest to the camera is
+ * (STUDIO-ISO-WALL-SEGMENT-2730): a run of a camera-facing wall that reaches over the centre line from the far half (a
+ * facade run beside a passage, seen from the iso overview) stood at full height in front of the rooms behind it when
+ * the run was judged by its own centre. Sorted ids - the same description and azimuth give the same list (design
+ * rule 4). A wall through the centre (offset ~0) is never cut, nor is anything seen from a camera preset (the caller
+ * passes no azimuth then). The runs of a curved wall use their wall's own centre (`pivot`) instead of the extent's.
  */
 export function cutawayIds(desc: SceneDescription, azimuth: number, extent: Extent = sceneExtent(desc)): string[] {
   const cx = (extent.x0 + extent.x1) / 2;
@@ -179,7 +195,7 @@ export function cutawayIds(desc: SceneDescription, azimuth: number, extent: Exte
     const oz = p.position[2] - (p.pivot ? p.pivot[1] : cz);
     const off = Math.hypot(ox, oz);
     if (off < 1e-6) continue;
-    if (ox * tx + oz * tz <= 0) continue; // the far half
+    if (ox * tx + oz * tz + footprintReach(p, tx, tz) <= 0) continue; // the far half: not even its nearest point is on the camera's side
     const t = rad(p.rotation[1]);
     // the box lies along (cos t, -sin t); its normals are +-(sin t, cos t); take the one pointing away from the centre
     let nx = Math.sin(t);

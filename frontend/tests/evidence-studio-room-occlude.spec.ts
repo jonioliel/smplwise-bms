@@ -9,8 +9,11 @@ import { FLOOR, VERSION, anchorRow, haEntity, installPerfMock, type CustomFloor 
 // 2.9 m over the floor - under the 3 m walls; the wall on the card's side then stood between the eye and the room. The floor is plan
 // studio 4's (a 16 x 12 m plan, four 3 m walls, its small room near the west wall, a lower level, its anchors and circuit) plus a closet
 // right against the west wall, served by the mocked backend of perf-3d-mocks.ts (demo mode: no backend, no Home Assistant).
-// A room the overview itself hides behind a wall (the iso preset keeps the south wall's run west of its passage at full height: the
-// cutaway judges each run by its own centre) is picked from the host, as the 2D or a list would pick it; the focus must show it.
+// A room the overview itself hides behind a wall is picked from the host, as the 2D or a list would pick it; the focus must show it.
+// STUDIO-ISO-WALL-SEGMENT-2730 (AT-STUDIO-ISO-WALL-SEGMENT-2730-1): at level 2 the overview cutaway judges each wall run by its point
+// nearest to the camera, so from the iso and the perspective overview no full-height run stands in front of either room - before any
+// focus, the room's centre is the room to the view's pick (the iso preset used to keep the south wall's run west of its passage at
+// full height: its own centre lies on the far half).
 //   npx playwright test tests/evidence-studio-room-occlude.spec.ts --workers=2
 
 const HOST = 'explore-floor-map';
@@ -176,7 +179,16 @@ for (const rung of ['full', 'schematic', 'lite'] as const) {
         const overview = await cutOf(el);
         // the overview: the room is clicked where the canvas shows it (live map 2's first click); a room the overview hides behind a
         // wall is picked another way (the 2D, a list): the host's own room selection
-        const before = (await roomPoints(el, room)).find((p) => p.ok);
+        const seen = await roomPoints(el, room);
+        const before = seen.find((p) => p.ok);
+        // STUDIO-ISO-WALL-SEGMENT-2730: level 2's overview cutaway leaves no full-height run in front of the room from the iso and the
+        // perspective presets - the room's centre is the room to the view's pick before any focus (levels 1 and 3 have no part-wise
+        // overview cutaway; the top preset cuts nothing)
+        if (rung === 'full' && preset !== 'top') {
+          const centre0 = seen.find((p) => p.centre)?.what.replace(/^under .*\(pick (.*)\)$/, '$1');
+          report.push(`${info.project.name} ${rung} ${preset} ${room} overview centre: ${centre0 ?? 'off the stage'}`);
+          if (centre0 !== room) failures.push(`overview ${preset} ${room}: the room's centre is ${centre0 ?? 'off the stage'} to the pick (cut [${overview.parts}])`);
+        }
         if (before) await page.mouse.click(before.at.x, before.at.y);
         else await host.evaluate((n, id) => (n as unknown as { onZoneSelect: (id: string) => void }).onZoneSelect(id), room);
         await expect(el).toHaveAttribute('data-selected', room);

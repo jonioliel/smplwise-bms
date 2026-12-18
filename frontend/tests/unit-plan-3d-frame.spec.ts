@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { GeometryDoc } from '../src/map/geometry';
 import { ISO_THUMB, buildScene, type SceneDescription } from '../src/map/scene-builder';
-import { CUTAWAY_HEIGHT_M, ISO_DIR, ISO_RIGHT, ISO_UP, PERSP_DIR, azimuthDeg, cutBox, cutawayIds, isoFrame, levelExtent, quantiseAzimuth, sceneExtent, withinFootprint } from '../src/map/scene-frame';
+import { CUTAWAY_HEIGHT_M, ISO_DIR, ISO_RIGHT, ISO_UP, PERSP_DIR, azimuthDeg, cutBox, cutawayIds, footprintReach, isoFrame, levelExtent, quantiseAzimuth, sceneExtent, withinFootprint } from '../src/map/scene-frame';
 import { demoSceneInput } from '../src/fixtures/demo-3d';
 
 // CR-006 slice 1a: the camera framing and the cutaway are pure maths over the description (design rule 4) - the same
@@ -90,8 +90,9 @@ test('the cutaway of the demo floor: the near walls facing the camera, their ope
   for (const id of at45) {
     const p = byId.get(id)!;
     if (p.kind === 'wall') {
-      // every cut wall lies on the camera's side: its offset from the centre points toward +x +z
-      expect((p.position[0] - cx) + (p.position[2] - cz)).toBeGreaterThan(0);
+      // every cut wall reaches the camera's side: its point nearest to the camera (the footprint's reach past its centre toward +x +z)
+      // lies on the +x +z side of the centre (STUDIO-ISO-WALL-SEGMENT-2730; a run used to be judged by its own centre)
+      expect(((p.position[0] - cx) + (p.position[2] - cz)) * Math.SQRT1_2 + footprintReach(p, Math.SQRT1_2, Math.SQRT1_2)).toBeGreaterThan(0);
       // and faces it: the box lies along (cos t, -sin t), so a wall along x (yaw 0) has normals +-z, along z (yaw +-90) +-x
       const t = (p.rotation[1] * Math.PI) / 180;
       const facing = Math.abs(Math.sin(t) * Math.SQRT1_2 + Math.cos(t) * Math.SQRT1_2);
@@ -101,7 +102,9 @@ test('the cutaway of the demo floor: the near walls facing the camera, their ope
       expect(at45.some((w) => byId.get(w)!.kind === 'wall' && withinFootprint(byId.get(w)!, p.position[0], p.position[2], 1))).toBe(true);
     }
   }
-  // no cut wall lies in the far half, and the opposite azimuth cuts the opposite side
+  // a run whose centre lies on the far half but whose nearest point reaches over the centre line is cut (the demo floor has such runs)
+  expect(at45.some((id) => byId.get(id)!.kind === 'wall' && byId.get(id)!.position[0] - cx + byId.get(id)!.position[2] - cz <= 0)).toBe(true);
+  // no cut wall lies wholly in the far half, and the opposite azimuth cuts the opposite side
   const at225 = cutawayIds(d, 225);
   expect(at225.filter((id) => at45.includes(id))).toEqual([]);
   expect(at225.length).toBeGreaterThan(0);

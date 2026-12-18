@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import type { GeometryDoc } from '../src/map/geometry';
 import { buildScene, type SceneDescription, type ScenePart, type Vec3 } from '../src/map/scene-builder';
-import { CUTAWAY_HEIGHT_M, ISO_DIR, SIGHT_MARGIN_M, cutBox, cutawayIds, quantiseAzimuth, roomSightPoints, segmentHitsBox, sightClearY, sightCut, sightCutIds } from '../src/map/scene-frame';
+import { CUTAWAY_HEIGHT_M, ISO_DIR, PERSP_DIR, SIGHT_MARGIN_M, cutBox, cutawayIds, footprintReach, quantiseAzimuth, roomSightPoints, sceneExtent, segmentHitsBox, sightClearY, sightCut, sightCutIds } from '../src/map/scene-frame';
 import { focusPose } from '../src/map/room-focus';
 
 // STUDIO-ROOM-OCCLUDE (AT-STUDIO-ROOM-OCCLUDE-1): the sight cut of a focused room - the walls standing between the eye and the room's
@@ -127,7 +127,7 @@ test.describe('the sight cut of a focused room', () => {
     expect(through).toEqual(expect.arrayContaining(westRuns(d)));
   });
 
-  test('the orthographic view: parallel lines along the view direction; the sight cut lowers the run the overview cutaway keeps', () => {
+  test('the orthographic view: parallel lines along the view direction; the sight cut lowers the run in front of the room, as the overview cutaway now does', () => {
     const d = studio4();
     const room = plate(d);
     const far = 60;
@@ -137,12 +137,51 @@ test.describe('the sight cut of a focused room', () => {
     const southWest = d.parts.filter((p) => p.kind === 'wall' && p.userData.id === 's' && p.position[0] < 8).map((p) => p.id);
     expect(southWest).toHaveLength(1);
     expect(cut).toEqual(expect.arrayContaining(southWest));
-    // the overview cutaway judges each run by its own centre: that run's centre lies on the far half of the 45 deg azimuth, so the
-    // overview keeps it at full height and the room behind it is hidden there (the evidence picks it from the host then); the focus's
-    // sight cut lowers it
-    expect(cutawayIds(d, quantiseAzimuth(45))).not.toEqual(expect.arrayContaining(southWest));
+    // the overview cutaway lowers it too (STUDIO-ISO-WALL-SEGMENT-2730): that run's centre lies on the far half of the 45 deg azimuth,
+    // but the run is judged by its point nearest to the camera, which reaches over the centre line (it used to stand at full height
+    // there, and the room behind it could not be clicked in the iso overview)
+    expect(cutawayIds(d, quantiseAzimuth(45))).toEqual(expect.arrayContaining(southWest));
     // and the west wall is never in front of the room from that corner
     expect(cut.some((id) => westRuns(d).includes(id))).toBe(false);
+  });
+
+  // STUDIO-ISO-WALL-SEGMENT-2730 (AT-STUDIO-ISO-WALL-SEGMENT-2730-1): the overview cutaway (level 2) judges each wall run by its point
+  // nearest to the camera, not by its own centre
+  test('the overview cutaway judges each run by its point nearest to the camera: no full-height run stands between the iso or perspective overview and a room', () => {
+    const d = studio4();
+    const az = quantiseAzimuth(45); // the iso and the perspective presets look from the +x +z corner
+    const cut = cutawayIds(d, az);
+    const e = sceneExtent(d);
+    const cx = (e.x0 + e.x1) / 2;
+    const cz = (e.z0 + e.z1) / 2;
+    const tx = Math.cos((az * Math.PI) / 180);
+    const tz = Math.sin((az * Math.PI) / 180);
+    const side = (p: ScenePart) => (p.position[0] - cx) * tx + (p.position[2] - cz) * tz;
+    const walls = d.parts.filter((p) => p.kind === 'wall' && p.shape === 'box' && p.level_id === 'L0');
+    // the south wall's run west of the passage: its centre lies on the far half, its east end (nearest to the camera) on the camera's side
+    const southWest = walls.find((p) => p.userData.id === 's' && p.position[0] < 8)!;
+    expect(side(southWest)).toBeLessThan(0);
+    expect(side(southWest) + footprintReach(southWest, tx, tz)).toBeGreaterThan(0);
+    expect(cut).toContain(southWest.id);
+    // every run of the south and east walls is cut now; the north and west walls face away from the camera and stay, though a north run
+    // also reaches over the centre line
+    expect(walls.filter((p) => p.userData.id === 's' || p.userData.id === 'e').every((p) => cut.includes(p.id))).toBe(true);
+    expect(walls.some((p) => (p.userData.id === 'n' || p.userData.id === 'w') && cut.includes(p.id))).toBe(false);
+    // a run whose nearest point too lies on the far half is never cut (the far half keeps the building's shape)
+    for (const p of walls) if (side(p) + footprintReach(p, tx, tz) <= 0) expect(cut).not.toContain(p.id);
+    // as the view draws it (every cut part at the cutaway's height, the openings along): from the iso direction and from the
+    // perspective preset's no sight point of either room has a full-height wall in front of it, and nothing at all stands in front of
+    // a room's centre (the points halfway to the south corners may sit behind the cut run's 0.7 m stub)
+    const drawn = underCut(d, new Map(cut.map((id): [string, number] => [id, CUTAWAY_HEIGHT_M])));
+    for (const dir of [ISO_DIR, PERSP_DIR])
+      for (const id of [ROOM, CLOSET]) {
+        const eyeOf = (p: Vec3): Vec3 => [p[0] + dir[0] * 60, p[1] + dir[1] * 60, p[2] + dir[2] * 60];
+        const pts = roomSightPoints(plate(d, id));
+        for (const p of pts) expect(blockers(drawn, p, eyeOf(p)).filter((b) => b.startsWith('wall:') && !cut.includes(b)), `${id} from ${dir}`).toEqual([]);
+        expect(blockers(drawn, pts[0], eyeOf(pts[0])), `${id}'s centre from ${dir}`).toEqual([]);
+      }
+    // deterministic, whatever the part order
+    expect(cutawayIds({ ...d, parts: [...d.parts].reverse() }, az)).toEqual(cut);
   });
 
   test('a low eye close to a wall: the sight cut takes the wall lower than the cutaway, down to hiding it', () => {
