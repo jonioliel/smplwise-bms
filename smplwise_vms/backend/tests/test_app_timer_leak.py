@@ -119,8 +119,11 @@ def _fire_and_collect(app: Any, monkeypatch) -> list[BaseException]:
     monkeypatch.setattr(schedules.MIRROR, "debounce_s", 0.05)
     ha_sync.handle_state_event(app.state.db, _state())
     schedules.MIRROR.on_component_event(_component_event())
-    for t in _timers():
-        t.join(10)
+    # every mirror timer thread, also one that already fired and is still running (a busy machine): its exception is recorded
+    # before the thread ends
+    for t in threading.enumerate():
+        if isinstance(t, threading.Timer) and isinstance(getattr(t.function, "__self__", None), (automations.Mirror, schedules.Mirror)):
+            t.join(10)
     return errors
 
 

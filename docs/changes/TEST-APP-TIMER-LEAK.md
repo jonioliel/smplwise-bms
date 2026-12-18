@@ -8,8 +8,11 @@
   the timers either.
 - Fixed: the per-test reset now covers both mirrors (test seam, registered in the two modules), and the app's shutdown cancels their
   timers before the database pool closes (two shutdown steps in `main.py`). Proof: `tests/test_app_timer_leak.py`.
+- Checked on the workstation: the new test red first (3 failed, 1 passed) and green after (4 passed, five runs); the automations,
+  schedules and mirror-fixture neighbour files green (84 files: 10354 + 2017 + 600 passed, 1 skipped); the leak traced to
+  `test_device_activity.py` timers firing on a finished `test_automations_api.py` database (section 4).
 - Next: the full backend suite of the 2.72 gate is the real check (no `PytestUnhandledThreadExceptionWarning` from a mirror timer
-  in any shard). NOT_RUN here: the runner was busy with the 2.71 gate.
+  in any shard). NOT_RUN here: the runner was busy with the 2.71 gate. Open product question in section 6 (start-up binding).
 
 ## 1. What was seen
 
@@ -86,8 +89,17 @@ Results (Windows workstation, 2026-12-18, `C:\cloude\smplwisebms\.venv` Python 3
 | Diagnostic plugin, 13 automations / schedules / door files before the fix (281 tests) | 280 passed, 1 skipped; `test_door_automation_295.py::test_the_mirror_hook_fires_and_never_raises` left a run-check timer (1 s) still pending after the NEXT test, the mirror bound to the database of `test_fix_automation3_2571.py::test_r6ad_09_a_generic_turn_on`, a finished test of another file |
 | ruff 0.17.5 (`py -3.12 -m ruff check`) on the five changed Python files | All checks passed |
 
-The neighbour files (automations, schedules, door automation, db_pools, ha_sync, the other users of the two mirror fixtures)
-with the fix, and the new file five times: running at the time of this commit; the results follow in the next commit.
+With the fix, one `run_heavy.sh` slot, sequential, 84 test files. (After the red run the reproduction joins every mirror timer
+thread, also one that already fired and is still running, so a busy machine cannot miss an exception; the runs below include that.)
+
+| Run | Files | Result |
+|---|---|---|
+| `tests/test_app_timer_leak.py`, five times (runs 1-3 before, 4-5 after the three below) | 1 | 4 passed, five times out of five |
+| A: automations - `test_automation*`, `test_automations_*`, `test_fix_automation*`, `test_door_automation_295`, `test_device_activity`, `test_db_pools_closed`, `test_app_timer_leak`, `test_shutdown_safely`, `test_ha_sync_1000`, `test_ha_state_reconcile_2550`, `test_ha_state_shapes` | 30 | **10354 passed, 1 skipped** (not itemised; `test_db_pools_closed` has a Linux-only test that skips on Windows), 1 warning (httpx deprecation) |
+| B: schedules - `test_schedules_*`, `test_schedule_policy_char_2450`, `test_scheduler_*`, `test_sched_nested_2580`, `test_notify_schedule_hook`, `test_wiskey_schedule_*`, `test_schedimpact_295_*` | 23 | **2017 passed** |
+| C: every other test file that uses `automations_fixture` / `schedules_fixture` or touches a mirror (bridge, i18n, door, WisKey door, service identity, ...) | 31 | **600 passed** |
+
+No `PytestUnhandledThreadExceptionWarning` in any of these runs (the only warning is the httpx deprecation).
 
 ## 5. NOT_RUN
 
@@ -111,5 +123,5 @@ with the fix, and the new file five times: running at the time of this commit; t
 
 ## 7. Rollback
 
-Revert the commit: the two mirrors go back to the to-do list, the reset registrations and the two shutdown steps go,
+Revert the two commits of this branch: the two mirrors go back to the to-do list, the reset registrations and the two shutdown steps go,
 `tests/test_app_timer_leak.py` goes. Behaviour returns to "a mirror timer of one test may fire in a later one".
