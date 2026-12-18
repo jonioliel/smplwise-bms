@@ -1,6 +1,6 @@
 # Project status — generated view
 
-Generated: 2026-12-18T12:16:22.287910+00:00
+Generated: 2026-12-18T13:04:10.640661+00:00
 
 Tasks: 1053 | Requirements: 1169 | Tests: 1186 | Screens: 32
 
@@ -11,8 +11,8 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 ## Status counts
 - BACKLOG: 50
 - BLOCKED: 27
-- DONE: 548
-- IN_PROGRESS: 9
+- DONE: 549
+- IN_PROGRESS: 8
 - REVIEW: 419
 
 ## Release scope counts
@@ -1069,7 +1069,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [WISKEY-SNAPSHOT-ONLY-RTSP](tasks/WISKEY-SNAPSHOT-ONLY-RTSP.md) | V1 | BACKLOG | Still-only door stations (R29S): live video only once WisKey publishes an RTSP route for them; until then snapshot-only with the home-system camera as the fallback | AKUVOX-MEDIA-NOMEDIA-2700 |
 | [GATE-BUILD-RESIDENT](tasks/GATE-BUILD-RESIDENT.md) | V1 | REVIEW | The release gate builds the residents' page it tests (npm run build:resident, category build_resident) and hands it to every Playwright run as SW_RESIDENT_BUNDLE (the 2.71 train) | — |
 | [DOOR-AUTOMATION-SHARD-DB-FLAKE](tasks/DOOR-AUTOMATION-SHARD-DB-FLAKE.md) | V1 | REVIEW | 26 setup errors in one backend shard of the 2.70 gate: test apps' pooled database connections reached the open-file limit; they are closed after every test (the 2.71 train) | — |
-| [RELEASE-2710-TRAIN](tasks/RELEASE-2710-TRAIN.md) | V1 | IN_PROGRESS | RELEASE-2710-TRAIN - 2.71.0 (2.70.0 plus GATE-BUILD-RESIDENT, DOOR-AUTOMATION-SHARD-DB-FLAKE, ACCESS-CENTER-UNAVAILABLE-TYPE and TENANTS-PRIVACY-ON-BEHALF) | — |
+| [RELEASE-2710-TRAIN](tasks/RELEASE-2710-TRAIN.md) | V1 | DONE | RELEASE-2710-TRAIN - 2.71.0 (2.70.0 plus GATE-BUILD-RESIDENT, DOOR-AUTOMATION-SHARD-DB-FLAKE, ACCESS-CENTER-UNAVAILABLE-TYPE and TENANTS-PRIVACY-ON-BEHALF) | — |
 | [TENANTS-PRIVACY-FORMER-TENANT](tasks/TENANTS-PRIVACY-FORMER-TENANT.md) | V2 | BACKLOG | Tenant Relations: the management records a copy request for a former resident (card removed, not yet purged) | TENANTS-PRIVACY-ON-BEHALF |
 | [TEST-APP-TIMER-LEAK](tasks/TEST-APP-TIMER-LEAK.md) | V1 | BACKLOG | A finished test's app leaves an automation timer running: it fires later and opens a database whose test folder is gone (backend shard 2 of the 2.70 gate run 1) | — |
 | [RESIDENT-BUNDLE-HEADROOM](tasks/RESIDENT-BUNDLE-HEADROOM.md) | V2 | BACKLOG | The residents' page has 513 bytes left of its 43,008-byte budget: a small weight saving before the next feature on the page, the cap not raised | — |

@@ -29609,12 +29609,12 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The train cut from release/2700-all at 572da9e2e (the published 2.70.0, tag v2.70.0) passes ONE full release gate with targeted re-runs, run by an engine installed from the train's commit (GATE-BUILD-RESIDENT changes a strict engine file); the migrations stay contiguous (0253 TENANTS-PRIVACY-ON-BEHALF, after 2.70's 0252); the residents' page stays inside its 43,008-byte budget (not raised); the lead tags and publishes it only after a green gate, and installs or restarts only with the owner's approval.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18; NOT_RUN as a catalog record (the release gate is the proof).",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18; NOT_RUN as a catalog record (the release gate is the proof). | 2026-12-18: PASS recorded from the release gate tr2710r2 at f48200ca2, green in 25 min 58 s (targeted, --accept-no-anchor with the reason on record). tr2710r1 (--full at 6e65fd33c, 187 min) FAIL only through release_check on the stale UI stamp and its test; 1 flaky. tr2710r2: 0 hard failures, 0 test failures, 0 flaky; backend 13,662 passed, preview 1,017, dev 18, fixture 1; release_check ready but for the tag; add-on build passed.",
+    "commit": "f48200ca2",
+    "environment": "release gate, Linux runner",
+    "evidence": "docs/changes/RELEASE-2710-TRAIN.md section 9; tag v2.71.0",
+    "executed_at": "2026-12-18"
   },
   {
     "id": "AT-TENANTS-PRIVACY-FORMER-TENANT-1",

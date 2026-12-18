@@ -199,3 +199,36 @@ NOT_RUN in this step:
 * The engine install on the runner (next step 1) is not recorded here.
 * Any runner run; the frontend checks (no frontend file changed in this step); the full backend suite on the PC (rule).
 * The owner's release notes and a publish script under `private/` (not part of this step).
+
+## 9. The gate, the fixes and the release (18.12)
+
+* **Full gate tr2710r1** (`release_gate2.sh release/2710-all --full` at `6e65fd33c`, 3 backend shards, 10 Playwright slots, engine
+  installed from `6e65fd33c` with `engine_sync.py --apply`): **FAIL in 187 min, only through the shipped UI.** Hard failures:
+  `release_check` (www's build stamp was 2.70.0's) and its floor; test failure: `test_release_check::test_repository_is_release_consistent`
+  (the same stamp). 1 flaky: `evidence-wiskey-people-native.spec.ts:100` [desktop], passed alone. Every lane ran: backend 51,632
+  passed, preview 31,999, dev 1,193, fixture 324, pixel 542, visual 72; requirements, tsc, build, build:resident, static checks, backend
+  lint (0 findings) and the add-on build passed.
+* **After it, on the train** (pushed to `release/2710-all` without force):
+  * `cd7873ab2` - the round 3 review's M1 (private review record): the one-WhatsApp-notice-a-day cap counted every earlier notice of
+    the card, so a copy recorded first held back the notice of an erasure recorded after it. An erasure notice is now held only by an
+    earlier erasure notice; a copy notice still by any notice. Red test first
+    (`test_a_copy_notice_does_not_silence_the_erase_notice_recorded_after_it`), then the tenants privacy files: 100 passed, 0 failed.
+    The CHANGELOG's limits item says so (docs commit).
+  * `b19c45d62`, `bb7b40e4d`, `54c4f1fa3` - registry only: the 2.72-2.75 BACKLOG rows (33).
+  * `f48200ca2` - `npm run build:addon` at `54c4f1fa3`, run on the test server because the PC's heavy-job queue was full: stamp 2.71.0,
+    2454 inputs, digest `5c00eb39ff86`, the shell cache `arx-shell-2.71.0`, no source map shipped (444 maps moved out of the tree).
+    The www, www-public and www-resident trees on the PC are byte-identical to the server's build (git tree ids compared).
+* **Release gate tr2710r2** (`--after` the tr2710r1 report, `--accept-no-anchor` with the reason on record: tr2710r1 ran every lane
+  and was red only on the stale stamp): **PASS in 25 min 58 s** at `f48200ca2` - 0 hard failures, 0 test failures, 0 flaky, 0
+  quarantined; backend 13,662 passed (590 of 1366 files selected), preview 1,017 (55 of 1609 specs), dev 18, fixture 1;
+  release_check ready but for the tag; the add-on build passed. What the selection dropped is covered by tr2710r1 and the nightly
+  full run on `main`.
+* **Security reviews before the release** (private records): the round 3 review of the request on a resident's behalf - approved with
+  minor fixes, M1 fixed above, the rest in `TENANTS-PRIVACY-BEHALF-HARDEN-2720`; the public surface as a whole - nothing blocking in
+  2.71's code, the follow-ups registered (`PUBLIC-ORIGIN-SPLIT`, `GATE-JOIN-LINK-SHARE`, `GATE-LINK-READ-COUNT`,
+  `GATE-JOIN-CODE-EDGES`, `GATE-EDGE-VISIBILITY`, `ADDON-OPTION-TEXT`); 2.70's remote sign-in change - approved
+  (`REMOTE-SIGNIN-TESTS-2720`).
+* **Released as 2.71.0** under the owner's standing approval: tag `v2.71.0`, `main`, the `addon` branch. No installation, no restart.
+
+NOT_RUN: any installation; the 14-hour soak (`SOAK-14H-2490`, waits for the owner's yes to give up a nightly); a live tenant or
+WhatsApp flow (fakes only).

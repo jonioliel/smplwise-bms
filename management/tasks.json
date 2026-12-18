@@ -42882,7 +42882,7 @@
     "test_ids": [
       "AT-RELEASE-2710-TRAIN-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "DONE",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -42896,10 +42896,11 @@
     ],
     "evidence": [
       "2026-12-18: cut from release/2700-all at 572da9e2e (v2.70.0); GATE-HARDEN-2710 (6364dee42: GATE-BUILD-RESIDENT, DOOR-AUTOMATION-SHARD-DB-FLAKE) at 6c04405e1, ACCESS-CENTER-UNAVAILABLE-2710 (67002287a) at 6bbd39bea, TENANTS-PRIVACY-ON-BEHALF-2710 (64347915a, migration 0253) at cf58a0034; no conflict. Train fixes 7e20bd1da (the spec-wait lint on the new privacy evidence spec) and a508b94ad (migration 0253's rollback note, comments only). PC checks (RELEASE-2710-TRAIN section 4, through run_heavy): eslint, tsc app and tests exit 0, unused exports at baseline, build and build:resident exit 0, bundle budget and design ratchet within their limits, spec-wait lint 0 findings; unit specs 409 passed; page specs 27 passed; backend A 134 passed, B 234 passed, C 543 passed / 4 failed (3 Windows-only os.killpg, the shipped-UI stamp) / 18 skipped, D 220 passed; gate self-tests 7 of 7; release_check NOT ready only on the shipped UI's build stamp. The residents' page 42,495 of 43,008 bytes (513 left; RESIDENT-BUNDLE-HEADROOM). The full gate runs on the runner at 6e65fd33c (the lead's report).",
-      "2026-12-18 (release prep, this worktree): version 2.71.0 in config.yaml, the Dockerfile label and the backend __version__; contracts/API_INVENTORY.md regenerated (2144 routes, as at 2.70.0); the 2.71.0 CHANGELOG section (What's new 5 items, none cut); the registry of the train's rows. build:addon is left for after the full gate's fixes. Nothing tagged or published."
+      "2026-12-18 (release prep, this worktree): version 2.71.0 in config.yaml, the Dockerfile label and the backend __version__; contracts/API_INVENTORY.md regenerated (2144 routes, as at 2.70.0); the 2.71.0 CHANGELOG section (What's new 5 items, none cut); the registry of the train's rows. build:addon is left for after the full gate's fixes. Nothing tagged or published.",
+      "2026-12-18: IN_PROGRESS -> DONE: released as v2.71.0. The full gate tr2710r1 (--full at 6e65fd33c, 187 min, engine installed from 6e65fd33c) FAIL only through release_check on the shipped UI's 2.70 build stamp, its floor and test_release_check; 1 flaky (preview, passed alone); backend 51,632 passed, preview 31,999, dev 1,193, fixture 324, pixel 542, visual 72. Train commits after it: cd7873ab2 (the round 3 review M1: an erasure notice is no longer held by a copy notice of the same day; red test first; the tenants privacy files 100 passed), b19c45d62 / bb7b40e4d / 54c4f1fa3 (the 2.72-2.75 BACKLOG rows), f48200ca2 (build:addon at 54c4f1fa3 on the runner, stamp 2.71.0, 2454 inputs, no source map; byte-identical trees on the PC). The release gate tr2710r2 at f48200ca2 (release_gate2.sh --after the tr2710r1 report with --accept-no-anchor, the reason on record: tr2710r1 ran every lane and was red only on the stale stamp) green in 25 min 58 s: 0 hard failures, 0 test failures, 0 flaky, 0 quarantined; backend 13,662 passed (590 of 1366 files), preview 1,017, dev 18, fixture 1; release_check ready but for the tag; add-on build passed (docs/changes/RELEASE-2710-TRAIN.md section 9). Published under the owner's standing approval; no installation, no restart."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f48200ca2",
     "actual_cost_usd": null
   },
   {
