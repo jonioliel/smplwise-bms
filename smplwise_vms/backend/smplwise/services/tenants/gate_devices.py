@@ -102,6 +102,7 @@ def _write_end(conn: sqlite3.Connection, device: dict[str, Any], *, state: str, 
     for card in targets:
         activity.record(conn, action=action, actor=actor, card_id=card["id"], unit_id=card.get("unit_id"), building_id=card.get("building_id"),
                         detail=detail)
+    registry.device_ended(conn, device, actor)  # TENANTS-COMMITTEE-SCREEN-2740 (review F5 F5): the committee's log row of a lost approval
     return True
 
 

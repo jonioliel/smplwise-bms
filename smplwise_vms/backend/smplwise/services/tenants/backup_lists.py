@@ -19,7 +19,10 @@ services/backup.py reads these lists once (one line there); a later row edits on
 * `after_restore` (TENANTS-PRIVACY-2690): the pairings are not in the archive, but the phones paired on THIS installation before the
   restore are still in its tables - they belonged to the replaced data. Every restore ends them (with their credentials and replayed
   answers; the pairing attempts stay, so the caps and the pause of a number go on): after a restore every phone pairs again by number
-  and code, so no pairing outlives the data it was made for (security document T19)."""
+  and code, so no pairing outlives the data it was made for (security document T19). TENANTS-COMMITTEE-SCREEN-2740 (security review F5
+  F1): the committee approvals are deleted with the pairings, and no committee membership comes back live by itself - every live one is
+  suspended (or ended when its card is gone or in another building; services/tenants/committee.after_restore), so a removal made after
+  the archive cannot return through a restore, also with `committee.app_devices` = `any`."""
 from __future__ import annotations
 
 import sqlite3
@@ -94,6 +97,11 @@ def after_restore(conn: sqlite3.Connection, data_dir: Any = None) -> dict[str, i
 
         again = privacy.after_restore(conn, data_dir)
     counts = {"phones_ended": n, **again}
+    committee = {"suspended": 0, "ended": 0}
+    if {"tenant_committee_members", "tenant_cards"} <= tables:
+        from . import committee as committee_mod
+
+        committee = committee_mod.after_restore(conn)  # after the re-erasure, whose card hook already ended an erased card's membership
     audit(conn, actor=None, action="tenants.restore.after", decision="allowed", resource_type="tenant_building", resource_id="*",
-          details=counts)
+          details={**counts, "committee_suspended": committee["suspended"], "committee_ended": committee["ended"]})
     return counts

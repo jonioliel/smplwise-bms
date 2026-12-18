@@ -219,7 +219,9 @@ SCHEMA: dict[str, Spec] = {
 # value of the old key (installation or building) stands for the new key while the new key has no value of its own there; the first
 # write of the document stores the successor and drops the old key. An old "on" reads as `immediate`: safe only because no schedule
 # value is exposed to a committee until the system administrator exposes one (a point for the security review).
-LEGACY: dict[str, tuple[str, dict[Any, Any]]] = {"phase1b.committee_schedules": ("committee.schedules", {True: "immediate", False: "off"})}
+# security review F5 F2: the old switch was a management key (a building manager could set it, and it did nothing); its successor is the
+# system administrator's key, so "on" is read as `approval` (every committee change waits for a manager), never as `immediate`
+LEGACY: dict[str, tuple[str, dict[Any, Any]]] = {"phase1b.committee_schedules": ("committee.schedules", {True: "approval", False: "off"})}
 MONTH_KEYS = tuple(k for k in SCHEMA if k.startswith("retention.") and k.endswith("_months") and k != "retention.floor_months")
 CROSS_GATE_KEYS = ("gate.join_per_10min", "gate.join_per_day", "gate.request_ms", "gate.slow_request_ms")
 

@@ -12,9 +12,12 @@ of the card's number, and its approval (unless `committee.app_devices` is `any`)
 cached, so a suspended membership, a revoked phone or `committee.app` switched off closes the seat on the next request.
 
 THE CARD'S LIFE. A card hook (registry.card_event, the same transaction as the card's change): a new number revokes the membership's
-phone approvals (the membership stays: the manager approves the new phone); a move or a removal ends the membership (`moved`,
-`card_removed`) and revokes its phones. Two triggers of migration 0254 cover the rest whatever path writes: a phone that ends loses its
-approval, and the purge of a card deletes its memberships.
+phone approvals and suspends the membership (security review F5 F3: a new number may be another person, and with
+`committee.app_devices` = `any` no approval would stand between a card editor and the seat - a manager resumes it); a move or a removal
+ends the membership (`moved`, `card_removed`) and revokes its phones. A floor moved to another building ends the memberships of its
+cards (`floor_moved`, called by services/floor_move.apply - F4). Two triggers of migration 0254 cover the rest whatever path writes: a
+phone that ends loses its approval (the device-end hook writes its committee log row - F5), and the purge of a card deletes its
+memberships. A restore suspends every live membership (`after_restore`, called by backup_lists.after_restore - F1).
 
 LOGS. Every change writes a content-free activity row (`committee.*`, never a name or a number) and, for the audited words, the audit row
 (activity.AUDITED_ACTIONS). This module stays inside the gate's import allow-list (no rbac, no routers): row MODE's gate modules read
@@ -281,6 +284,16 @@ def _revoke_all(conn: sqlite3.Connection, m: dict[str, Any], reason: str, actor:
     return len(rows)
 
 
+def _suspend(conn: sqlite3.Connection, m: dict[str, Any], reason: str, actor: activity.Actor) -> bool:
+    """Suspend an active membership by the system (a number change, a restore) with its log row; False when it was not active."""
+    cur = conn.execute("UPDATE tenant_committee_members SET state = 'suspended', updated_at = ?, revision = revision + 1 WHERE id = ? AND state = 'active'",
+                       (now_iso(), m["id"]))
+    if cur.rowcount != 1:
+        return False
+    _record(conn, "committee.member_changed", actor, m, _unit_of(conn, m["card_id"]), state={"from": "active", "to": "suspended"}, reason=reason)
+    return True
+
+
 def _end_member(conn: sqlite3.Connection, m: dict[str, Any], reason: str, actor: activity.Actor) -> None:
     if reason not in END_REASONS:
         raise ValueError("reason")
@@ -369,7 +382,7 @@ def activity_page(conn: sqlite3.Connection, building_id: str, offset: int, limit
 # ---------------------------------------------------------------- the card hook (registry.card_event, the card's own transaction)
 
 def card_hook(conn: sqlite3.Connection, event: str, before: dict[str, Any], after: dict[str, Any] | None) -> None:
-    """A new number revokes the phones of the card's membership (the membership stays); a move or a removal ends the membership."""
+    """A new number revokes the phones of the card's membership and suspends it (F3); a move or a removal ends the membership."""
     card_id = (before or {}).get("id")
     if not card_id:
         return
@@ -381,10 +394,64 @@ def card_hook(conn: sqlite3.Connection, event: str, before: dict[str, Any], afte
         if after is not None and after.get("phone_key") == before.get("phone_key"):
             return
         _revoke_all(conn, m, "number_changed", actor)
+        _suspend(conn, m, "number_changed", actor)
     elif event == "moved":
         _end_member(conn, m, "moved", actor)
     elif event == "removed":
         _end_member(conn, m, "card_removed", actor)
+
+
+# ---------------------------------------------------------------- a phone that ends, a floor that moves, a restore (security review F5)
+
+def _has_tables(conn: sqlite3.Connection) -> bool:
+    return conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'tenant_committee_devices'").fetchone() is not None
+
+
+def device_end_hook(conn: sqlite3.Connection, device: dict[str, Any], actor: activity.Actor) -> None:
+    """registry.device_ended (gate_devices, the transaction that ended the phone): the trigger of migration 0254 revoked the phone's
+    committee approvals (`device_ended`); this writes their committee log rows (activity and audit - F5). A phone ends once, so every
+    such row of this phone belongs to this end."""
+    if not _has_tables(conn):
+        return
+    rows = conn.execute("SELECT member_id FROM tenant_committee_devices WHERE device_id = ? AND state = 'revoked' AND ended_reason = 'device_ended' "
+                        "ORDER BY id", (device["id"],)).fetchall()
+    for r in rows:
+        m = get_member(conn, r["member_id"])
+        if m is not None:
+            _record(conn, "committee.device_revoked", actor, m, _unit_of(conn, m["card_id"]), device=device["id"], reason="device_ended")
+
+
+def floor_moved(conn: sqlite3.Connection, floor_id: str, building_id: str) -> int:
+    """services/floor_move.apply (the move's transaction): the floor's cards are now in `building_id`; a live membership of one of them
+    belongs to the building it was enabled for, so it ends (`moved`) with its phone approvals (F4). Returns how many ended."""
+    if not _has_tables(conn):
+        return 0
+    rows = conn.execute("SELECT m.* FROM tenant_committee_members m JOIN tenant_cards c ON c.id = m.card_id JOIN tenant_units u ON u.id = c.unit_id "
+                        "WHERE u.floor_id = ? AND m.state != 'ended' AND m.building_id != ? ORDER BY m.started_at, m.id", (floor_id, building_id)).fetchall()
+    actor = activity.Actor("system", "floor.move")
+    for r in rows:
+        _end_member(conn, dict(r), "moved", actor)
+    return len(rows)
+
+
+def after_restore(conn: sqlite3.Connection) -> dict[str, int]:
+    """backup_lists.after_restore (the restore's transaction; the approvals are already deleted): the archive may be older than the last
+    change of a membership (an end, a suspension) and brings `committee.app` back with the settings, so no membership comes back live
+    by itself (F1): one whose card is no longer live ends (`card_removed`), one whose card is now in another building ends (`moved`),
+    every other active one is suspended - a manager resumes it. Each with its log row. Returns {suspended, ended}."""
+    out = {"suspended": 0, "ended": 0}
+    if not _has_tables(conn):
+        return out
+    actor = activity.Actor("system", "restore")
+    for r in conn.execute("SELECT * FROM tenant_committee_members WHERE state != 'ended' ORDER BY started_at, id").fetchall():
+        m = dict(r)
+        card = _live_card(conn, m["card_id"])
+        if card is None or card["building_id"] != m["building_id"]:
+            _end_member(conn, m, "card_removed" if card is None else "moved", actor)
+            out["ended"] += 1
+        elif _suspend(conn, m, "restore", actor):
+            out["suspended"] += 1
+    return out
 
 
 # ---------------------------------------------------------------- the person's copy (gate_privacy_data.register_part)
@@ -411,6 +478,7 @@ COPY_PART = pd.CopyPart("committee", "tenant_committee_members", pd.EXPORT_COLUM
 
 def register() -> None:
     registry.register_card_hook(card_hook)
+    registry.register_device_end_hook(device_end_hook)
     if pd.SECTION_TABLES.get("committee") is None:
         pd.register_part(COPY_PART)
 

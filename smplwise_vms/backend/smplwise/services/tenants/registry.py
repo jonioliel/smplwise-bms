@@ -11,6 +11,9 @@
 * Card hooks (row GATE): `register_card_hook(fn)`; `store.py` calls every hook inside the write transaction with
   (conn, event, card row before, card row after or None) for the events `phone_changed`, `moved` and `removed` - GATE ends the card's
   pairings there (CR section 13 "Cards": a change of the number revokes the card's pairings).
+* Device-end hooks (TENANTS-COMMITTEE-SCREEN-2740, security review F5 F5): `register_device_end_hook(fn)`; gate_devices calls every
+  hook inside the transaction that ended a paired phone, with (conn, device row, actor) - the committee writes the log row of the
+  approval the phone lost there.
 * Device counter (row GATE): `register_device_counter(fn)`; `device_counts(conn, card ids)` answers {card id: active paired phones}
   (0 for every card until GATE registers its counter) - the card's `app.devices` and `app.state = paired`.
 
@@ -102,6 +105,21 @@ def card_event(conn: sqlite3.Connection, event: str, before: dict[str, Any], aft
         raise ValueError(f"unknown card event: {event}")
     for fn in list(_CARD_HOOKS):
         fn(conn, event, before, after)
+
+
+DeviceEndHook = Callable[[sqlite3.Connection, dict[str, Any], Any], None]
+_DEVICE_END_HOOKS: list[DeviceEndHook] = []
+
+
+def register_device_end_hook(fn: DeviceEndHook) -> None:
+    if fn not in _DEVICE_END_HOOKS:
+        _DEVICE_END_HOOKS.append(fn)
+
+
+def device_ended(conn: sqlite3.Connection, device: dict[str, Any], actor: Any) -> None:
+    """Called by gate_devices inside the transaction that ended `device`; a hook that raises rolls the end back."""
+    for fn in list(_DEVICE_END_HOOKS):
+        fn(conn, device, actor)
 
 
 def register_device_counter(fn: Callable[[sqlite3.Connection, list[str]], dict[str, int]]) -> None:

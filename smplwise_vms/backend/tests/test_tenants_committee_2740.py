@@ -516,7 +516,7 @@ def test_a_backup_carries_the_memberships_and_never_a_phone_approval(g):
     e = g.c.post(f"{API}/backups", json={"note": "committee"}).json()
     r = g.c.post(f"{API}/backups/{e['name']}/restore", json={"mode": "replace", "confirm": "RESTORE"})
     assert r.status_code == 200, r.text
-    assert [x["state"] for x in g.rows("SELECT state FROM tenant_committee_members")] == ["active"]
+    assert [x["state"] for x in g.rows("SELECT state FROM tenant_committee_members")] == ["suspended"], "carried, and suspended (F1)"
     assert [x["state"] for x in g.rows("SELECT state FROM tenant_committee_devices")] in ([], ["revoked"])
     g.put_settings(buildings={g.ids["building"]: {"committee.app": True}})
     assert _seat(g, DANA, p["device_id"]) is None
