@@ -139,6 +139,13 @@ export const en = {
   'ביטול ההסרה': 'Keep the number',
   'הסרת המספר': 'Remove the number',
   'שינוי המספר מנתק את כל הטלפונים שצומדו לכרטיס ומאפס את ההסכמה לוואטסאפ. הדייר יתחבר מחדש עם המספר החדש.': 'Changing the number disconnects every phone paired to the card and resets the WhatsApp consent. The resident signs in again with the new number.',
+  // TENANTS-PRIVACY-PHONE-SWAP-2730: the week after the management changes a card's number
+  'שינוי מספר פותח 7 ימי השגחה על בקשות פרטיות.': 'A number change opens 7 days of watch over privacy requests.',
+  'המספר שונה': 'Number changed',
+  'אושר שזה אותו דייר': 'Confirmed as the same resident',
+  'השגחה על בקשות פרטיות עד {d}': 'Privacy requests watched until {d}',
+  'מנהל אחר מאשר': 'Another manager confirms',
+  'זה אותו דייר': 'Same resident',
   'גר מתאריך': 'Lives here from',
   'עד תאריך': 'Until',
   'אחרי התאריך הוא דייר לשעבר.': 'After this date the person is a former resident.',

@@ -28,7 +28,10 @@ import pytest
 from tenants_gate_world import API, PHONE_A, PHONE_B, crid
 from test_tenants_privacy_on_behalf_2710 import (DANA, ELI, _fulfil, _listed, _logged, _manager, _record, _signed_in, _user_id,
                                                  _whatsapp_reaches)
-from test_tenants_privacy_on_behalf_2710 import g  # noqa: F401 - a fixture
+import test_tenants_privacy_on_behalf_2710 as behalf
+import test_tenants_wa_2690 as wa_world  # the real queue's world (its fixtures are not imported here: none of them is autouse here)
+
+g = behalf.g  # the gate world with the privacy routes (a fixture)
 
 UTC = dt.timezone.utc
 MINE = "050-000-0177"  # the manager's own number (invented)
@@ -124,7 +127,7 @@ def test_the_manager_who_changed_the_number_cannot_carry_out_the_erasure_asked_f
     code, details = _code(_fulfil(g, row, noa, confirm="ERASE"))
     assert code == "tenants_privacy_second_manager" and details.get("why") == "number_changed"
     r = _fulfil(g, row, noa, confirm="ERASE")
-    assert "שינית" in r.json()["message"] or "changed" in r.json()["message"].lower(), r.json()["message"]
+    assert "שינית" in r.json()["user_message"] or "changed" in r.json()["user_message"].lower(), r.json()
     assert _card_row(g)["purged_at"] is None and _inquiries_of(g) == 1
     traces = [json.loads(x["detail_json"]) for x in _logged(g, "privacy.refused")]
     assert traces and traces[-1]["why"] == "number_changed" and traces[-1]["request"] == row["id"], traces
@@ -528,3 +531,71 @@ def test_the_watch_never_changes_a_request_asked_before_the_change(g, kind):
     _swap(g, noa)
     states = g.rows("SELECT state, withdrawn_why FROM tenant_privacy_requests WHERE card_id = ?", g.cards[DANA]["id"])
     assert states == [{"state": "withdrawn", "withdrawn_why": "number_changed"}]
+
+
+# ================================================================ 2a through the module's real WhatsApp queue
+
+
+@pytest.fixture()
+def w(settings, monkeypatch):
+    monkeypatch.setattr(wa_world.mr, "ws_connected", lambda: True)
+    monkeypatch.setitem(wa_world.ma.PACING_RANGES, "min_gap_s", (0, 600))
+    yield wa_world.World(settings, monkeypatch)
+    from smplwise.services.tenants import wa
+
+    wa._reset()
+
+
+def _change(w, card: dict, phone: str) -> dict | None:
+    """The management writes another number on the card; the notice's job (the router's own two steps, without the HTTP layer)."""
+    from smplwise.services.tenants import activity, privacy, store
+
+    actor = activity.Actor("user", "dev-noa")
+    with w.db.connection() as conn:
+        before = store.get_card(conn, card["id"])
+        after = store.update_card(conn, card["id"], before["revision"], {"phone": phone}, actor=actor)
+        return privacy.number_notice(conn, before, after, actor)
+
+
+def test_the_real_queue_sends_the_notice_to_the_previous_number_only(w):
+    """2a: the job leaves through the module's queue to the PREVIOUS number (its digits never stored), with the fixed text; the outcome
+    is logged on the card as `privacy.notice`; no `message.whatsapp` row (the card's own messages) and no number in any row."""
+    from smplwise.services.tenants import privacy
+
+    card = w.card(consent="yes")
+    job = _change(w, card, "0500000177")
+    assert job is not None and job["phone"] == card["phone"]
+    privacy.dispatch_number_notice(w.db, job)
+    w.settle()
+    assert [c["data"]["target"] for c in w.fake.calls] == [card["phone"]]
+    assert w.texts() == [privacy.number_notice_text("he")]
+    rows = [json.loads(r["detail_json"]) for r in w.activity(card["id"], "privacy.notice")]
+    assert rows == [{"kind": "number", "notice": "whatsapp_queued"}, {"kind": "number", "notice": "whatsapp", "outcome": "sent"}], rows
+    assert w.activity(card["id"], "message.whatsapp") == []
+    sends = w.audits()
+    assert len(sends) == 1 and card["phone"] not in json.dumps(sends) and card["phone"] not in json.dumps(w.activity(card["id"], "privacy.notice"))
+
+
+def test_the_real_queue_sends_nothing_when_the_change_was_undone_or_the_previous_number_opted_out(w):
+    """2a: just before the send the queue checks again - the card holds the previous number again (`withdrawn`); a live card of the
+    previous number said no to WhatsApp (`no_consent`). Nothing leaves either way."""
+    from smplwise.services.tenants import privacy, store
+    from smplwise.services.tenants.activity import SYSTEM
+
+    card = w.card(consent="yes")
+    job = _change(w, card, "0500000177")
+    with w.db.connection() as conn:
+        now = store.get_card(conn, card["id"])
+        store.update_card(conn, card["id"], now["revision"], {"phone": card["phone"]}, actor=SYSTEM)
+    privacy.dispatch_number_notice(w.db, job)
+    w.settle()
+    other = w.card(consent="yes")
+    job2 = _change(w, other, "0500000178")
+    with w.db.connection() as conn:
+        store.create_card(conn, unit_id=w.unit2, fields={"name": "יוסי לדוגמה", "phone": other["phone"], "wa_consent": "no"}, actor=SYSTEM)
+    privacy.dispatch_number_notice(w.db, job2)
+    w.settle()
+    assert w.fake.calls == []
+    outcomes = [json.loads(r["detail_json"]).get("outcome") for c in (card, other) for r in w.activity(c["id"], "privacy.notice")]
+    assert outcomes.count("not_sent") == 2, outcomes
+    assert [a["reason"] for a in w.audits()] == ["withdrawn", "no_consent"]

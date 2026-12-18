@@ -8,8 +8,10 @@ import { describeError } from '../api/client';
 import { can } from '../api/session';
 import { LongListsController, perPageFor } from '../api/long-lists';
 import type { TenantCardDetail } from '../api/generated/wire-tenants';
-import { deviceSource, makeJoinCode, revealPhone } from './residents-api';
-import { appState, COMMITTEE_ROLES, dayText, instantDay, isoToday, liveDevices, pageCountOf, phoneCell, REVEAL_MS, statusOf, type TenantDevice } from './residents-logic';
+import { confirmSamePerson, deviceSource, makeJoinCode, revealPhone } from './residents-api';
+import {
+  appState, COMMITTEE_ROLES, dayText, instantDay, isoToday, liveDevices, numberWatchState, pageCountOf, phoneCell, REVEAL_MS, statusOf, type TenantDevice,
+} from './residents-logic';
 import { CONSENT_TEXT, CONSENT_VIA_TEXT, ROLE_TEXT, STATUS_TEXT } from './residents-words';
 import { residentsCss } from './residents-styles';
 import { tr } from '../i18n/msg/tenants-residents';
@@ -48,6 +50,8 @@ export class TenantsResidentCard extends LitElement {
   @state() private joinCode: { card: string; code: string; minutes: number } | null = null;
   @state() private joinError = '';
   @state() private joinBusy = false;
+  @state() private sameBusy = false;
+  @state() private sameError = '';
   private joinTimer = 0;
   private lists = new LongListsController(this, () => (this.devPage = 1));
   private hideTimer = 0;
@@ -122,6 +126,36 @@ export class TenantsResidentCard extends LitElement {
       ${this.joinError ? html`<div class="err" role="alert">${this.joinError}</div>` : nothing}`;
   }
 
+  /** TENANTS-PRIVACY-PHONE-SWAP-2730: the week after the management changed the card's number (the management's view only) - until
+   * when it runs and, for another manager than the one who changed it, "the same resident" (the new number's phone then sees the
+   * card's earlier inquiries; the privacy requests keep their wait). */
+  private watchRow(c: TenantCardDetail) {
+    const w = c.number_watch;
+    const st = numberWatchState(w, this.canManage);
+    if (!w || st === 'none') return nothing;
+    const value = st === 'same'
+      ? html`<span class="v muted" data-number-watch="same">${tr('אושר שזה אותו דייר')}</span>`
+      : html`<span class="v muted" data-number-watch="open">${tr('השגחה על בקשות פרטיות עד {d}', { d: instantDay(w.until) })}</span>`;
+    const action = st === 'mine' ? html`<span class="muted" data-same-other>${tr('מנהל אחר מאשר')}</span>`
+      : st === 'confirm' ? html`<button type="button" class="pill mini" data-same-person ?disabled=${this.sameBusy} @click=${() => void this.samePerson(c)}>${tr('זה אותו דייר')}</button>`
+        : html`<span></span>`;
+    return html`<div class="kv" data-watch-row><span class="k">${tr('המספר שונה')}</span>${value}${action}</div>
+      ${this.sameError ? html`<div class="err" role="alert">${this.sameError}</div>` : nothing}`;
+  }
+
+  private async samePerson(c: TenantCardDetail) {
+    this.sameBusy = true;
+    this.sameError = '';
+    try {
+      await confirmSamePerson(c.id, c.revision);
+      this.fire('card-changed');
+    } catch (e) {
+      this.sameError = describeError(e);
+    } finally {
+      this.sameBusy = false;
+    }
+  }
+
   protected willUpdate(changed: PropertyValues<this>): void {
     if (changed.has('card')) {
       const key = this.card ? `${this.card.id}:${this.card.revision}:${this.card.app.devices}` : '';
@@ -129,6 +163,7 @@ export class TenantsResidentCard extends LitElement {
       if (!prev || !this.card || prev.id !== this.card.id) {
         this.shown = '';
         this.revealError = '';
+        this.sameError = '';
         this.devPage = 1;
         window.clearTimeout(this.hideTimer);
       }
@@ -292,6 +327,7 @@ export class TenantsResidentCard extends LitElement {
           <button type="button" class="pill mini icon danger" data-remove aria-label=${tr('הסרה')} title=${tr('הסרה')} @click=${() => this.fire('card-remove')}><sw-icon name="trash" size="15"></sw-icon></button>
         </span>` : nothing}</h3>
       ${this.phoneRow(c)}
+      ${this.watchRow(c)}
       ${c.wa_consent ? html`<div class="kv"><span class="k">${tr('וואטסאפ')}</span>
         <span class="v"><span class="tag ${c.wa_consent === 'yes' ? 'ok' : c.wa_consent === 'no' ? 'bad' : ''}" data-consent=${c.wa_consent}>${CONSENT_TEXT()[c.wa_consent]}</span></span>
         <span class="muted">${c.wa_consent_via ? CONSENT_VIA_TEXT()[c.wa_consent_via] : ''}</span></div>` : nothing}

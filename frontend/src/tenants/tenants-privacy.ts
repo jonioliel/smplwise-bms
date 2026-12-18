@@ -239,11 +239,15 @@ export class TenantsPrivacy extends LitElement {
         ${r.state === 'declined' && r.reason ? html`<span>${reasonText(r.reason)}</span>` : nothing}
         ${r.withdrawn_why === 'not_requested' ? html`<span data-withdrawn="not_requested">${tr('ה{resident} ביטל: לא ביקש', { resident })}</span>` : nothing}
         ${r.via === 'management' && r.notice ? html`<span data-notice=${r.notice}>${noticeText(r.notice, resident)}</span>` : nothing}
+        ${r.number_changed_at ? html`<span data-number-watch>${tr('המספר בכרטיס שונה בידי ההנהלה ב־{date}', { date: day(r.number_changed_at) })}</span>` : nothing}
       </div>
       ${r.state === 'open' || r.state === 'ready' ? html`<div class="actions">
-        ${r.on_hold ? html`<span class="hint" data-hold>${tr('ממתינה עד {date}, כדי שה{resident} יוכל לבטל', { date: day(r.hold_until), resident })}</span>` : nothing}
-        ${r.second_needed ? html`<span class="hint" data-second>${tr('ממתינה לאישור של מנהל נוסף או של מנהל המערכת: מי שרשם את הבקשה לא מבצע אותה')}</span>` : nothing}
-        ${r.kind === 'copy' && r.state === 'open' && !r.second_needed ? html`<sw-button size="sm" variant="primary" data-prepare ?disabled=${off} @click=${() => this.prepare(r)}>${tr('להכין עותק')}</sw-button>` : nothing}
+        ${r.on_hold ? html`<span class="hint" data-hold>${r.number_changed_at ? tr('ממתינה עד {date}: שבוע השגחה אחרי שינוי המספר', { date: day(r.hold_until) })
+          : tr('ממתינה עד {date}, כדי שה{resident} יוכל לבטל', { date: day(r.hold_until), resident })}</span>` : nothing}
+        ${r.second_needed ? html`<span class="hint" data-second=${r.second_why ?? 'recorded'}>${r.second_why === 'number_changed'
+          ? tr('מנהל אחר או מנהל המערכת יבצע אותה: את המספר בכרטיס שינית לאחרונה')
+          : tr('ממתינה לאישור של מנהל נוסף או של מנהל המערכת: מי שרשם את הבקשה לא מבצע אותה')}</span>` : nothing}
+        ${r.kind === 'copy' && r.state === 'open' && !r.second_needed && !r.on_hold ? html`<sw-button size="sm" variant="primary" data-prepare ?disabled=${off} @click=${() => this.prepare(r)}>${tr('להכין עותק')}</sw-button>` : nothing}
         ${r.kind === 'copy' && r.state === 'ready' ? html`<sw-button size="sm" data-download ?disabled=${off} @click=${() => this.download(r)}>${tr('להוריד את העותק')}</sw-button>` : nothing}
         ${r.kind === 'erase' && r.state === 'open' && !r.second_needed && !r.on_hold ? html`<sw-button size="sm" variant="danger" data-erase ?disabled=${off} @click=${() => { this.typed = ''; this.erasing = r; }}>${tr('למחוק')}</sw-button>` : nothing}
         ${r.state === 'open' ? html`<sw-button size="sm" variant="ghost" data-decline ?disabled=${off} @click=${() => { this.reason = 'not_verified'; this.declining = r; }}>${tr('לדחות')}</sw-button>` : nothing}

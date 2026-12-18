@@ -285,6 +285,41 @@ def send_message(db: Any, *, card_id: str, text: str, ref: str = "", urgent: boo
     return _submit(db, _Job(handle, "message", card_id=card_id, text=clean_text(text), urgent=bool(urgent), publishing=bool(publishing)))
 
 
+def send_previous(db: Any, *, card_id: str, phone: str, phone_key: str, text: str, ref: str = "",
+                  on_outcome: Callable[[Outcome], None] | None = None) -> Handle:
+    """TENANTS-PRIVACY-PHONE-SWAP-2730 (review recommendation 2a): queue one message to the PREVIOUS number of a card whose number the
+    management just changed - the only way the person who held it learns of the change in time. The caller decided, inside the change's
+    transaction, that the previous number agreed to WhatsApp on this card (its consent before the change) and hands the stored digits
+    and their key over; they are kept in this process's memory only (never stored, logged or audited). Just before the send: the module
+    is on, the card is live and no longer holds that number (a change that did not commit, or was undone, sends nothing: `withdrawn`),
+    and no live card of that number opted out (`no_consent`). A residents' message otherwise: the same account, budget, share and
+    pacing; never a publishing message."""
+    if not isinstance(card_id, str) or not card_id:
+        raise ValueError("card_id")
+    if not isinstance(phone, str) or not phone.isascii() or not phone.isdigit():
+        raise ValueError("phone")
+    if not isinstance(phone_key, str) or not phone_key:
+        raise ValueError("phone_key")
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("text")
+    handle = Handle(USE_MESSAGES, _ref(ref), on_outcome)
+    if SENDER is not None:
+        return SENDER.send_previous(db, handle, card_id=card_id, phone=phone, phone_key=phone_key, text=clean_text(text))
+    return _submit(db, _Job(handle, "message", card_id=card_id, phone_key=phone_key, previous=phone, text=clean_text(text)))
+
+
+def _previous_target(conn: sqlite3.Connection, card: dict[str, Any] | None, job: "_Job") -> str | None:
+    """Why a notice to the card's previous number may not leave now (None: it may)."""
+    if card is None or card.get("removed_at") or card.get("purged_at"):
+        return "no_card"
+    if card.get("phone_key") == job.phone_key:
+        return "withdrawn"  # the card holds that number again (or the change never committed): there is no change to tell
+    if conn.execute("SELECT 1 FROM tenant_cards WHERE phone_key = ? AND removed_at IS NULL AND wa_consent = 'no' LIMIT 1",
+                    (job.phone_key,)).fetchone():
+        return "no_consent"
+    return None
+
+
 def alive(handle_id: str) -> bool:
     """True while a request is queued in THIS process (row MSG's orphan sweep: a recipient row still `queued` whose handle is not
     alive after a restart was interrupted)."""
@@ -479,6 +514,8 @@ class _Job:
     lang: str | None = None
     card_id: str = ""
     text: str = field(default="", repr=False)
+    # TENANTS-PRIVACY-PHONE-SWAP-2730: a notice to the card's PREVIOUS number (`send_previous`) - the digits are held in memory only
+    previous: str = field(default="", repr=False)
     urgent: bool = False
     publishing: bool = False
     attempt: int = 0
@@ -940,13 +977,15 @@ def _run_message(worker: _Worker, job: _Job) -> None:
             _finish(db, job, NOT_SENT, "module_off")
             return
         card = get_card(conn, job.card_id)
-        why = may_receive(conn, card, publishing=job.publishing)
+        why = _previous_target(conn, card, job) if job.previous else may_receive(conn, card, publishing=job.publishing)
         if why is not None:
             _finish(db, job, NOT_SENT, why)
             return
         assert card is not None
         values = sd.read(conn)["values"]
         opt_out = job.publishing and site_kind(conn, card["building_id"]) in COMMERCIAL_KINDS
+        # the recipient: the card's number, or (TENANTS-PRIVACY-PHONE-SWAP-2730) its previous number, held by the job
+        digits, rkey = (job.previous, job.phone_key) if job.previous else (card["phone"], card["phone_key"])
     svc = mr.accounts_service(db)
     account = svc.resolve(USE_MESSAGES)
     if account is None or not account.value:
@@ -972,7 +1011,6 @@ def _run_message(worker: _Worker, job: _Job) -> None:
     if any(lim.cap <= 0 for lim in limits):  # review L5: a share or ceiling of 0 slots on this number never opens - say so at once
         _finish(db, job, NOT_SENT, "share", account.key)
         return
-    rkey = card["phone_key"]
     now = _now()
     wait, why_wait = _pacer_admit(db, account.key, pacing, klass, now, rkey)
     if wait is not None:
@@ -995,7 +1033,7 @@ def _run_message(worker: _Worker, job: _Job) -> None:
     text = job.text
     if opt_out:
         text = f"{text}\n\n{OPT_OUT_LINE[card['lang'] if card['lang'] in OPT_OUT_LINE else 'he']}"
-    result, backoff = _send(worker, svc, account, card["phone"], text, job, held, klass, rkey)
+    result, backoff = _send(worker, svc, account, digits, text, job, held, klass, rkey)
     if result.outcome == "sent":
         worker.park(lane, time.monotonic() + pacing.min_gap_s, "rate_limited")  # nothing leaves the number before its gap
         _finish(db, job, SENT, None, account.key)
@@ -1029,7 +1067,7 @@ def _finish(db: Any, job: _Job, state: str, reason: str | None, account_key: str
                   resource_type="tenant_card" if job.kind == "message" else "tenant_pairing", resource_id=(job.card_id if job.kind == "message" else h.ref) or h.id,
                   reason=reason, details={"use": h.use, "state": state, "reason": reason, "account": account_key, "ref": h.ref, "handle": h.id,
                                           "attempt": job.attempt, "urgent": job.urgent})
-            if job.kind == "message":
+            if job.kind == "message" and not job.previous:  # a notice to a previous number is logged by its caller (privacy)
                 from .store import get_card
 
                 card = get_card(conn, job.card_id)

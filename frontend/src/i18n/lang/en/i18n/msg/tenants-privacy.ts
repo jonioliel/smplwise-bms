@@ -93,4 +93,7 @@ export const en = {
   'לא נשלחה הודעה: אין ל{resident} ערוץ': 'No notice was sent: the {resident} has no channel',
   'ההודעה ל{resident} כבויה בהגדרות': 'The notice to the {resident} is off in the settings',
   'לרשום את הבקשה': 'Record the request',
+  'המספר בכרטיס שונה בידי ההנהלה ב־{date}': 'The number on the card was changed by the management on {date}',
+  'ממתינה עד {date}: שבוע השגחה אחרי שינוי המספר': 'Waiting until {date}: the watch week after a number change',
+  'מנהל אחר או מנהל המערכת יבצע אותה: את המספר בכרטיס שינית לאחרונה': 'Another manager or the system administrator carries it out: you recently changed the number on the card',
 };

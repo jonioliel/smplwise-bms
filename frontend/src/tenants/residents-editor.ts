@@ -11,7 +11,7 @@ import { dateInputLang } from '../api/day-format';
 import type { TenantCardDetail } from '../api/generated/wire-tenants';
 import { createCard, patchCard } from './residents-api';
 import {
-  addsNumber, CONSENTS, createBody, formOf, NAME_MAX, NOTE_MAX, patchBody, phoneChangeWarning, phoneUsage, refusalOf, ROLES, validateForm,
+  addsNumber, CONSENTS, createBody, formOf, NAME_MAX, NOTE_MAX, opensNumberWatch, patchBody, phoneChangeWarning, phoneUsage, refusalOf, ROLES, validateForm,
   type CardForm, type FieldError, type Refusal,
 } from './residents-logic';
 import { CONSENT_TEXT, ROLE_TEXT } from './residents-words';
@@ -178,7 +178,8 @@ export class TenantsResidentEditor extends LitElement {
             @click=${() => this.set({ clearPhone: !f.clearPhone, phone: '' })}>${f.clearPhone ? tr('ביטול ההסרה') : tr('הסרת המספר')}</button>` : nothing}
         </div>
         ${phoneChangeWarning(creating, f) ? html`<div class="full note-box" role="status" data-phone-change>
-          <sw-icon name="warning" size="16"></sw-icon><span>${tr('שינוי המספר מנתק את כל הטלפונים שצומדו לכרטיס ומאפס את ההסכמה לוואטסאפ. הדייר יתחבר מחדש עם המספר החדש.')}</span></div>` : nothing}
+          <sw-icon name="warning" size="16"></sw-icon><span>${tr('שינוי המספר מנתק את כל הטלפונים שצומדו לכרטיס ומאפס את ההסכמה לוואטסאפ. הדייר יתחבר מחדש עם המספר החדש.')}${opensNumberWatch(creating, f)
+            ? html` <span data-watch-note>${tr('שינוי מספר פותח 7 ימי השגחה על בקשות פרטיות.')}</span>` : nothing}</span></div>` : nothing}
         <sw-segmented class="full" label=${tr('הסכמה לוואטסאפ')} .options=${consents} .value=${f.wa_consent} data-f="consent"
           @change=${(e: CustomEvent<{ value: string }>) => this.set({ wa_consent: e.detail.value as CardForm['wa_consent'] })}></sw-segmented>
         <sw-field label=${tr('גר מתאריך')}>

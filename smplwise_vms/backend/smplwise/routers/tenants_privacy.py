@@ -14,6 +14,10 @@ the copy: services/tenants/gate_privacy_data.py; the retention pass: services/te
                                                     caller may not see on the card's building are left out and named in the file
                                                     (`omitted`); a full number in the file also writes a `reveal.phone` row
 * GET  /tenants/privacy/retention                  the retention values, what is due now in the caller's buildings, the opt-out counts
+* POST /tenants/cards/{card_id}/same-person        TENANTS-PRIVACY-PHONE-SWAP-2730: inside the watch week after the management wrote a new
+                                                    number on the card, another manager than the one who wrote it confirms it is the same
+                                                    person {revision} (`tenants.manage` on the card's building) - the new number's phone
+                                                    sees the card's earlier inquiries again; the requests keep their wait
 
 There is no "erase now" route: an erasure is always a request (the resident's in the app, or one the management recorded and another
 manager carries out). Every route decides by the card's building NOW (a card that moved goes with its request). The module's uniform
@@ -32,7 +36,7 @@ from ..auth import current_principal, current_principal_ro, get_conn, get_read_c
 from ..errors import ApiError, field_error
 from ..rbac import INSTALLATION, Principal, require
 from ..services import step_up
-from ..services.tenants import activity, retention
+from ..services.tenants import activity, retention, store
 from ..services.tenants import gate_privacy_data as pd
 from ..services.tenants import privacy as P
 from ..services.tenants import settings_doc as sd
@@ -43,6 +47,7 @@ from ..wire import tenants_privacy as W
 from ..wire import wire
 from ._common import rid as _rid
 from .tenants import ModuleFirstRoute, _nf, _readable_card
+from .tenants import _refusal as _card_refusal
 from .tenants_file import take_window
 
 router = APIRouter(route_class=ModuleFirstRoute)
@@ -54,14 +59,20 @@ COPY_HEADERS = {"Cache-Control": "private, no-store", "X-Content-Type-Options": 
 _CODES = {"tenants_privacy_moved": "moved", "tenants_privacy_not_open": "not_open", "tenants_privacy_not_ready": "not_ready",
           "tenants_privacy_card_purged": "card_purged", "tenants_privacy_files": "files", "tenants_privacy_second_manager": "second_manager",
           "tenants_privacy_no_actor": "no_actor", "tenants_privacy_on_hold": "on_hold",
-          "tenants_privacy_behalf_limit": "behalf_limit", "tenants_privacy_resident_cancelled": "resident_cancelled"}
+          "tenants_privacy_behalf_limit": "behalf_limit", "tenants_privacy_resident_cancelled": "resident_cancelled",
+          "tenants_same_person_changer": "same_person_changer", "tenants_same_person_none": "same_person_none"}
+# TENANTS-PRIVACY-PHONE-SWAP-2730: a refusal because of the watch week after a number change (`why: number_changed`) says so
+_NUMBER_TEXTS = {"second_manager": "number_changer", "on_hold": "number_hold"}
 _FIELD_TEXTS = {"confirm": "confirm", "revision": "moved", "attested": "attested", "channel": "channel"}
 
 
 def _refusal(e: P.PrivacyError) -> ApiError:
     if e.status == 404:
         return _nf()
-    return ApiError(e.status, e.code, P.text(_CODES.get(e.code, "not_open")), details=e.details or None)
+    name = _CODES.get(e.code, "not_open")
+    if e.details.get("why") == "number_changed":
+        name = _NUMBER_TEXTS.get(name, name)
+    return ApiError(e.status, e.code, P.text(name), details=e.details or None)
 
 
 def _invalid(e: FieldInvalid) -> ApiError:
@@ -222,6 +233,30 @@ def hand_over_copy(request: Request, request_id: str, principal: Principal = Dep
         if shown:
             activity.record(w, action="reveal.phone", actor=actor, card_id=r["card_id"], building_id=building, detail={"via": "privacy_copy"})
     return Response(body, status_code=200, media_type="application/json", headers=COPY_HEADERS)
+
+
+# ---------------------------------------------------------------- the watch week after a number change (TENANTS-PRIVACY-PHONE-SWAP-2730)
+
+class SamePersonIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    revision: StrictInt
+
+
+@router.post("/tenants/cards/{card_id}/same-person", **wire(W.TenantNumberWatchAnswer))
+def same_person(request: Request, card_id: str, body: SamePersonIn, principal: Principal = Depends(current_principal),
+                conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """Inside the watch week after the management wrote a new number on the card, another manager than the one who wrote it (or the
+    system administrator) confirms the new number is the same person: the new number's phone sees the card's earlier inquiries again.
+    The privacy requests keep their wait. Logged and audited."""
+    v = Viewer(conn, principal)
+    c = _readable_card(v, card_id)
+    require(conn, principal, MANAGE, ("building", c["building_id"]))
+    try:
+        return P.confirm_same_person(conn, c, body.revision, _actor(request, principal))
+    except P.PrivacyError as e:
+        raise _refusal(e) from None
+    except store.TenantsError as e:
+        raise _card_refusal(e) from None
 
 
 # ---------------------------------------------------------------- retention

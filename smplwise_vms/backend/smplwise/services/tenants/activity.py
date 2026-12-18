@@ -53,6 +53,8 @@ ACTIONS: frozenset[str] = frozenset({
     "privacy.erase_held",  # TENANTS-PRIVACY-ON-BEHALF (re-review L3): an attempt to carry out an erasure before its wait ended (refused)
     "privacy.refused",  # TENANTS-PRIVACY-BEHALF-HARDEN-2720 (R3 L1): a record on a resident's behalf refused by a limit, or a request
     # refused to the manager who recorded it (`why`)
+    "privacy.copy_held",  # TENANTS-PRIVACY-PHONE-SWAP-2730: an attempt to make a copy ready inside the watch week of a number change
+    "privacy.same_person",  # TENANTS-PRIVACY-PHONE-SWAP-2730: another manager confirmed the card's new number is the same person
     # a search of the residents' list by a whole phone number (RESIDENTS): it confirms a number, so it is logged like a reveal
     "search.phone",
 })

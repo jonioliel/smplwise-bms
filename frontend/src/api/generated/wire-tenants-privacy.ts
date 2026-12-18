@@ -4,6 +4,28 @@
 /* eslint-disable */
 
 /**
+ * TENANTS-PRIVACY-PHONE-SWAP-2730: the week after the management wrote a new number on the card (the management's only). Until
+ * `until` a copy or erasure request recorded for the card waits, and whoever wrote the number does not carry it out
+ * (`changed_by_you`: the caller did); the new number's phone does not see the card's earlier inquiries until another manager
+ * confirmed it is the same person (`same_person_at`).
+ */
+export interface TenantNumberWatch {
+  changed_at: string;
+  until: string;
+  changed_by_you: boolean;
+  same_person_at: string | null;
+}
+
+/**
+ * POST /tenants/cards/{card_id}/same-person (TENANTS-PRIVACY-PHONE-SWAP-2730): the card's watch week after the confirmation, and
+ * the card's new revision.
+ */
+export interface TenantNumberWatchAnswer {
+  number_watch: TenantNumberWatch | null;
+  revision: number;
+}
+
+/**
  * The WhatsApp opt-out word since the server started: received (queued), applied (a consent withdrawn), unchanged (no live card of
  * the number or nothing to withdraw), retried, failed (given up after the retries), dropped (a full queue). Numbers only.
  */
@@ -41,6 +63,8 @@ export interface TenantPrivacyRecorded {
  * the username beside it when they differ ("" for a request from the app, or an account purged since or not known here). The owner's
  * M1 decision: `hold_until` - an erasure recorded on the resident's behalf is not carried out before it; `on_hold` - it is open and
  * that time has not come (409 `tenants_privacy_on_hold` until then); `notice` - how the resident was told; `withdrawn_why`.
+ * TENANTS-PRIVACY-PHONE-SWAP-2730: `number_changed_at` - the management wrote a new number on the card and this request came inside the
+ * week after (it waits until the week ends, for a copy too); `second_why` - why the caller does not carry it out (`second_needed`).
  */
 export interface TenantPrivacyRequest {
   id: string;
@@ -56,6 +80,8 @@ export interface TenantPrivacyRequest {
   building_id: string;
   building: string;
   second_needed: boolean;
+  second_why: "number_changed" | "recorded" | null;
+  number_changed_at: string | null;
   hold_until: string | null;
   on_hold: boolean;
   notice: "" | "none" | "off" | "page" | "page_whatsapp_failed" | "page_whatsapp_limited" | "page_whatsapp_queued" | "page_whatsapp_sent" | "whatsapp_failed" | "whatsapp_limited" | "whatsapp_queued" | "whatsapp_sent";
@@ -104,5 +130,6 @@ export interface TenantsPrivacyRoutes {
   "POST /api/v1/tenants/privacy/requests": TenantPrivacyRecorded;
   "POST /api/v1/tenants/privacy/requests/{request_id}/fulfil": TenantPrivacyRequestOne;
   "POST /api/v1/tenants/privacy/requests/{request_id}/decline": TenantPrivacyRequestOne;
+  "POST /api/v1/tenants/cards/{card_id}/same-person": TenantNumberWatchAnswer;
   "GET /api/v1/tenants/privacy/retention": TenantRetention;
 }
