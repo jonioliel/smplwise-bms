@@ -37,6 +37,7 @@ import sqlite3
 import threading
 import time
 from collections.abc import Mapping
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -66,11 +67,41 @@ TEXTS: dict[str, tuple[str, str]] = {
               "A photo of an inquiry could not be removed. Nothing was erased; try again later."),
     "confirm": ("כדי למחוק יש להקליד ERASE.", "To erase, type ERASE."),
     "copy_failed": ("לא ניתן היה להכין את העותק. דבר לא נמסר.", "The copy could not be made. Nothing was handed over."),
+    "attested": ("יש לאשר שהבקשה התקבלה מהדייר עצמו.", "Confirm that the resident made the request themself."),
+    "channel": ("יש לבחור איך הבקשה הגיעה: באופן אישי, בטלפון או בכתב.", "Choose how the request came: in person, by phone or in writing."),
+    "no_actor": ("לא ניתן לזהות מי רושם את הבקשה. דבר לא נרשם.", "Who is recording the request is not known. Nothing was recorded."),
+    "behalf_limit": ("כבר נרשמו בשם הדייר 3 בקשות מהסוג הזה ב־30 הימים האחרונים, ולכן הבקשה לא נרשמה. הדייר יכול להגיש אותה בעצמו.",
+                     "3 requests of this kind were already recorded on the resident's behalf in the last 30 days, so this one was not recorded. "
+                     "The resident can ask for it themself."),
+    "resident_cancelled": ("הדייר ביטל לאחרונה בקשה כזאת שנרשמה בשמו (\"לא ביקשתי\"). במשך 30 יום אי אפשר לרשום בשמו בקשה מהסוג הזה; "
+                           "הדייר יכול להגיש אותה בעצמו.",
+                           "The resident recently cancelled such a request made on their behalf (\"I did not ask for this\"). For 30 days a "
+                           "request of this kind cannot be recorded on their behalf; the resident can ask for it themself."),
+    "on_hold": ("בקשת מחיקה שהוגשה בשם הדייר ממתינה, כדי שהדייר יקבל הודעה ויוכל לבטל אותה. אפשר לבצע אותה כשההמתנה מסתיימת; המועד מופיע "
+                "בשורת הבקשה.",
+                "An erasure recorded on the resident's behalf waits, so the resident is told and can cancel it. It can be carried out once "
+                "the wait ends; the date is on the request's row."),
     "second_manager": ("בקשה שנרשמה בהנהלה מאשר מנהל נוסף או מנהל המערכת, לא מי שרשם אותה.",
                        "A request recorded in the management is carried out by another manager or by the system administrator, not by the "
                        "one who recorded it."),
 }
 register("tenants_privacy", TEXTS)
+
+# TENANTS-PRIVACY-ON-BEHALF (owner M1): the resident's notice of a request recorded on their behalf - the management, never a staff member;
+# no link, no building, no name. {date}: the day before which an erasure is not carried out
+NOTICE_TEXTS: dict[str, dict[str, str]] = {
+    "erase": {"he": "חברת הניהול רשמה בשמך בקשה למחוק את המידע שנשמר עליך. הבקשה לא תבוצע לפני {date}. אם לא ביקשת אותה, אפשר לבטל אותה "
+                    "בדף שלך או לפנות לחברת הניהול.",
+              "en": "The management recorded a request on your behalf to erase the data kept about you. It will not be carried out before "
+                    "{date}. If you did not ask for it, you can cancel it on your page or contact the management."},
+    "erase_now": {"he": "חברת הניהול רשמה בשמך בקשה למחוק את המידע שנשמר עליך. אם לא ביקשת אותה, אפשר לבטל אותה בדף שלך או לפנות לחברת "
+                        "הניהול מיד.",
+                  "en": "The management recorded a request on your behalf to erase the data kept about you. If you did not ask for it, you "
+                        "can cancel it on your page or contact the management right away."},
+    "copy": {"he": "חברת הניהול רשמה בשמך בקשה לעותק של המידע שנשמר עליך. אם לא ביקשת אותה, אפשר לבטל אותה בדף שלך או לפנות לחברת הניהול.",
+             "en": "The management recorded a request on your behalf for a copy of the data kept about you. If you did not ask for it, you "
+                   "can cancel it on your page or contact the management."},
+}
 
 
 def text(name: str) -> Msg:
@@ -87,24 +118,70 @@ class PrivacyError(Exception):
 
 # the card's building NOW (through its apartment's floor, also when the floor or the building was deleted) decides who handles it
 _CARD_BUILDING = "COALESCE(f.building_id, r.building_id)"
+# TENANTS-PRIVACY-ON-BEHALF: a request the management recorded names its recorder to the management (the user as known now - see
+# _recorder); a request from the app has none
 _LIST_SQL = ("SELECT r.*, c.name AS card_name, c.removed_at AS card_removed_at, c.purged_at AS card_purged_at, u.label AS unit_label, "
-             f"{_CARD_BUILDING} AS card_building_id, b.name AS building_name FROM tenant_privacy_requests r "
+             f"{_CARD_BUILDING} AS card_building_id, b.name AS building_name, "
+             "ua.display_name AS asked_by_display, ua.username AS asked_by_username, ua.purged_at AS asked_by_purged "
+             "FROM tenant_privacy_requests r "
              "LEFT JOIN tenant_cards c ON c.id = r.card_id LEFT JOIN tenant_units u ON u.id = c.unit_id LEFT JOIN floors f ON f.id = u.floor_id "
-             f"LEFT JOIN buildings b ON b.id = {_CARD_BUILDING}")
+             f"LEFT JOIN buildings b ON b.id = {_CARD_BUILDING} LEFT JOIN users ua ON ua.id = r.asked_by")
+
+
+# TENANTS-PRIVACY-ON-BEHALF, re-review M2 (lead's decision 18.12): fixed limits - code, not settings (security document section 11)
+BEHALF_RECORDS_MAX = 3  # records on the resident's behalf per card and kind ...
+BEHALF_RECORDS_DAYS = 30  # ... in this many days
+NOT_REQUESTED_DAYS = 30  # no record of that kind on the resident's behalf this long after "I did not ask for this"
+WHATSAPP_NOTICE_HOURS = 24  # at most one WhatsApp notice on the resident's behalf per card in this many hours
+LEGACY_WAIT_DAYS = 7  # re-review M1: an erasure recorded on the resident's behalf before 0253 waits this long from the upgrade / restore
+
+
+def _now() -> dt.datetime:
+    """The clock of the resident's wait (a test sets it; nothing sleeps)."""
+    return dt.datetime.now(UTC)
+
+
+def _iso(t: dt.datetime) -> str:
+    return t.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _on_hold(r: Mapping[str, Any]) -> bool:
+    """An open erasure recorded on the resident's behalf whose wait has not ended (owner M1)."""
+    return r.get("state") == "open" and bool(r.get("hold_until")) and str(r["hold_until"]) > _iso(_now())
 
 
 def _second_needed(r: Mapping[str, Any], me: str | None) -> bool:
-    """The caller recorded this open request in the management: another manager carries it out."""
-    return bool(me) and r["via"] == "management" and r["state"] == "open" and r.get("asked_by") == me
+    """The caller recorded this open request in the management: another manager carries it out. Fails closed (review L3): when the
+    recorder or the caller is unknown (no user id), nobody can be shown to be "another" manager."""
+    if r["via"] != "management" or r["state"] != "open":
+        return False
+    asked_by = r.get("asked_by") or ""
+    return not me or not asked_by or asked_by == me
+
+
+def _recorder(r: Mapping[str, Any]) -> str:
+    """Who recorded a request of the management, for the management's list (review L4): the display name, with the username (unique)
+    beside it when they differ - a display name can change or repeat; "" for a request from the app, and for an account purged since
+    or not known here (the screen reads "by the management"). A deleted account keeps its name until its purge, like every other log."""
+    if r.get("via") != "management" or r.get("asked_by_purged"):
+        return ""
+    display, username = (r.get("asked_by_display") or "").strip(), (r.get("asked_by_username") or "").strip()
+    if display and username and display != username:
+        return f"{display} ({username})"
+    return display or username
 
 
 def view(r: Mapping[str, Any], me: str | None = None) -> dict[str, Any]:
     """The management's view of one request: the person by name and apartment ("" once the card was purged); `building_id` is the
-    card's building now. `second_needed`: `me` (the caller's user id) recorded it - another manager carries it out."""
-    return {"id": r["id"], "kind": r["kind"], "state": r["state"], "via": r["via"], "reason": r["reason"], "created_at": r["created_at"],
+    card's building now. `second_needed`: `me` (the caller's user id) recorded it - another manager carries it out. `asked_by_name`
+    (TENANTS-PRIVACY-ON-BEHALF): who recorded it on the resident's behalf (`_recorder`)."""
+    return {"id": r["id"], "kind": r["kind"], "state": r["state"], "via": r["via"], "asked_by_name": _recorder(r),
+            "reason": r["reason"], "created_at": r["created_at"],
             "handled_at": r["handled_at"], "ready_until": r["ready_until"], "revision": int(r["revision"]),
             "building_id": r.get("card_building_id") or r["building_id"], "building": r.get("building_name") or "",
             "second_needed": _second_needed(r, me),
+            # TENANTS-PRIVACY-ON-BEHALF (owner M1): the resident's wait, how they were told, why it was withdrawn
+            "hold_until": r.get("hold_until"), "on_hold": _on_hold(r), "notice": r.get("notice") or "", "withdrawn_why": r.get("withdrawn_why"),
             "card": {"id": r["card_id"], "name": r.get("card_name") or "", "unit": r.get("unit_label") or "",
                      "removed": r.get("card_removed_at") is not None, "purged": r.get("card_purged_at") is not None}}
 
@@ -144,12 +221,135 @@ def _settle(conn: sqlite3.Connection, r: Mapping[str, Any], state: str, actor: a
                  (state, now_iso(), actor.ref or actor.kind, *extra.values(), r["id"], r["revision"]))
 
 
-def record(conn: sqlite3.Connection, card: Mapping[str, Any], kind: str, actor: activity.Actor) -> dict[str, Any]:
-    """The management records a resident's request (by phone, at the office). An open one of that kind is returned as it is."""
+def record(conn: sqlite3.Connection, card: Mapping[str, Any], kind: str, actor: activity.Actor, *, attested: Any, channel: Any
+           ) -> tuple[dict[str, Any], bool, dict[str, Any] | None]:
+    """The management records a resident's request on their behalf - the same request the app asks: it opens, waits and is carried
+    out by another manager. TENANTS-PRIVACY-ON-BEHALF M2: `attested` (the manager's word that the resident asked - must be True) and
+    `channel` (how it came: in person, by phone, in writing) are required and kept in the activity and audit rows. An open one of
+    that kind (asked in the app, recorded earlier, or written by another ask a moment before - the write decides) is returned as it
+    is: (the request, True, None); a new one: (the request, False, the notice to hand to `dispatch_notice` once the caller's
+    transaction committed - None when nothing is sent). A recorder without a user id records nothing (review L3).
+    The owner's M1 decision: a new erasure waits `privacy.behalf_erase_wait_days` (`hold_until`, fixed now); the resident is told
+    through the module's existing ways (`notice`), and the way - or that there was none - is logged."""
+    if not actor.ref:
+        raise PrivacyError(403, "tenants_privacy_no_actor")
     if kind not in pd.KINDS:
         raise FieldInvalid("kind", "choice")
-    asked = pd.ask(conn, cards=[dict(card)], kind=kind, via="management", actor=actor, asked_by=actor.ref)
-    return view(get_request(conn, asked[0]["id"]) or {}, actor.ref)
+    if attested is not True:
+        raise FieldInvalid("attested", "required")
+    if not isinstance(channel, str) or channel not in pd.CHANNELS:
+        raise FieldInvalid("channel", "choice")
+    if pd.open_request(conn, card["id"], kind) is None:
+        _within_limits(conn, card["id"], kind)  # re-review M2: only a record that would write a new request
+    doc = sd.read(conn)
+    days = int(doc["values"]["privacy.behalf_erase_wait_days"])
+    hold_until = _iso(_now() + dt.timedelta(days=days)) if kind == "erase" and days > 0 else None
+    notice = _notice_way(conn, card, bool(doc["values"]["privacy.behalf_notice"]), kind)
+    queued = notice.endswith("whatsapp_queued")
+    one, created = pd.ask_one(conn, card=dict(card), kind=kind, via="management", actor=actor, asked_by=actor.ref,
+                              word={"attested": True, "channel": channel}, hold_until=hold_until, notice=notice,
+                              whatsapp_at=_iso(_now()) if queued else None)
+    if one is None:
+        raise PrivacyError(409, "tenants_privacy_moved")
+    job = None
+    if created:
+        activity.record(conn, action="privacy.notice", actor=actor, card_id=card["id"], unit_id=card.get("unit_id"),
+                        building_id=card["building_id"], detail={"kind": kind, "notice": notice})
+        if queued:
+            job = {"request_id": one["id"], "card_id": card["id"], "kind": kind, "text": notice_text(kind, card.get("lang"), hold_until)}
+    return view(get_request(conn, one["id"]) or {}, actor.ref), not created, job
+
+
+def _within_limits(conn: sqlite3.Connection, card_id: str, kind: str) -> None:
+    """Re-review M2: no record of this kind on the resident's behalf for `NOT_REQUESTED_DAYS` after they said "I did not ask for this",
+    and at most `BEHALF_RECORDS_MAX` in `BEHALF_RECORDS_DAYS` (409 each; nothing is written). The resident's own ask is never limited."""
+    said_no = _iso(_now() - dt.timedelta(days=NOT_REQUESTED_DAYS))
+    if conn.execute("SELECT 1 FROM tenant_privacy_requests WHERE card_id = ? AND kind = ? AND withdrawn_why = 'not_requested' "
+                    "AND handled_at >= ? LIMIT 1", (card_id, kind, said_no)).fetchone():
+        raise PrivacyError(409, "tenants_privacy_resident_cancelled")
+    since = _iso(_now() - dt.timedelta(days=BEHALF_RECORDS_DAYS))
+    n = conn.execute("SELECT COUNT(*) FROM tenant_privacy_requests WHERE card_id = ? AND kind = ? AND via = 'management' AND created_at >= ?",
+                     (card_id, kind, since)).fetchone()[0]
+    if n >= BEHALF_RECORDS_MAX:
+        raise PrivacyError(409, "tenants_privacy_behalf_limit")
+
+
+def _notice_way(conn: sqlite3.Connection, card: Mapping[str, Any], on: bool, kind: str) -> str:
+    """How the resident can be told now (owner M1: the module's existing ways only): posted on the residents' page when the card's
+    number has a paired phone (`page` - not that they read it, re-review L1), and a WhatsApp notice when it may reach the card and a
+    number is mapped to the residents' messages - `whatsapp_queued` until its sending is confirmed (re-review L2), or
+    `whatsapp_limited` when one was queued for this card in the last `WHATSAPP_NOTICE_HOURS` (re-review M2) - for an erase, only an
+    earlier erase notice holds it, so a copy recorded first never silences the erase notice (round 3 review M1); `none`, or `off` (the
+    setting)."""
+    if not on:
+        return "off"
+    from . import delivery
+
+    page = bool(card.get("phone_key")) and conn.execute(
+        "SELECT 1 FROM tenant_devices WHERE phone_key = ? AND state = 'active' LIMIT 1", (card["phone_key"],)).fetchone() is not None
+    whatsapp = ""
+    if wa.may_receive(conn, dict(card)) is None and delivery.whatsapp_mapped(conn):
+        only_erase = " AND kind = 'erase'" if kind == "erase" else ""
+        recent = conn.execute("SELECT 1 FROM tenant_privacy_requests WHERE card_id = ? AND whatsapp_at >= ?" + only_erase + " LIMIT 1",
+                              (card["id"], _iso(_now() - dt.timedelta(hours=WHATSAPP_NOTICE_HOURS)))).fetchone()
+        whatsapp = "whatsapp_limited" if recent else "whatsapp_queued"
+    if page:
+        return f"page_{whatsapp}" if whatsapp else "page"
+    return whatsapp or "none"
+
+
+def notice_text(kind: str, lang: Any, hold_until: str | None) -> str:
+    texts = NOTICE_TEXTS["copy" if kind == "copy" else "erase" if hold_until else "erase_now"]
+    date = ""
+    if hold_until:  # the day of the moment in UTC - never later than the local day here, so "not before" stays true
+        date = dt.datetime.strptime(hold_until[:10], "%Y-%m-%d").strftime("%d.%m.%Y")
+    return texts["en" if lang == "en" else "he"].replace("{date}", date)
+
+
+def dispatch_notice(db: Any, job: dict[str, Any] | None) -> None:
+    """Hand the resident's WhatsApp notice to the module's WhatsApp interface - AFTER the request's transaction committed. Its outcome
+    is logged (`privacy.notice` with `outcome`) and moves the request's notice from `..._queued` to `..._sent` or `..._failed`; an
+    unknown outcome leaves it queued (re-review L2)."""
+    if not job:
+        return
+    wa.send_message(db, card_id=job["card_id"], text=job["text"], ref=job["request_id"],
+                    on_outcome=partial(_notice_outcome, db, job["request_id"], job["kind"]))
+
+
+def _notice_outcome(db: Any, request_id: str, kind: str, outcome: Any) -> None:
+    try:
+        with db.connection(label="tenants.privacy.notice") as conn:
+            r = conn.execute("SELECT card_id, building_id, notice FROM tenant_privacy_requests WHERE id = ?", (request_id,)).fetchone()
+            if r is None:
+                return
+            activity.record(conn, action="privacy.notice", actor=activity.Actor("system", "privacy"), card_id=r["card_id"],
+                            building_id=r["building_id"], detail={"kind": kind, "notice": "whatsapp", "outcome": outcome.state})
+            if outcome.state != wa.UNKNOWN and str(r["notice"]).endswith("whatsapp_queued"):
+                state = "whatsapp_sent" if outcome.state == wa.SENT else "whatsapp_failed"
+                conn.execute("UPDATE tenant_privacy_requests SET notice = ? WHERE id = ? AND notice = ?",
+                             (str(r["notice"]).replace("whatsapp_queued", state), request_id, r["notice"]))
+    except Exception:  # noqa: BLE001 - an outcome that could not be stored leaves the notice as planned; no content logged
+        log.warning("tenants privacy notice outcome was not stored")
+
+
+def before_erase(conn: sqlite3.Connection, r: Mapping[str, Any], actor: activity.Actor) -> None:
+    """The one hold every erasure passes just before it runs (the owner's decision on review M1): an erasure recorded on the resident's
+    behalf is not carried out before its `hold_until` (409 `tenants_privacy_on_hold`) - the resident was told and may cancel it
+    meanwhile. Nothing runs by itself when the wait ends: another manager carries it out, as before."""
+    if _on_hold(r):
+        # re-review L3: an early attempt leaves a trace - an activity row and its audit row (the refusal's transaction commits)
+        activity.record(conn, action="privacy.erase_held", actor=actor, card_id=r["card_id"], building_id=r.get("building_id"),
+                        detail={"kind": "erase", "hold_until": r["hold_until"]})
+        raise PrivacyError(409, "tenants_privacy_on_hold", hold_until=r["hold_until"])
+
+
+def hold_legacy(conn: sqlite3.Connection) -> int:
+    """Re-review M1: an open erasure recorded on the resident's behalf without a wait and without a notice - written before 0253 (an
+    upgrade does this in the migration; a restored archive made before 0253 brings such rows back) - waits `LEGACY_WAIT_DAYS` from now,
+    `none` (nobody told the resident). A copy, the resident's own request and a handled one are left as they were. Returns the count."""
+    return conn.execute("UPDATE tenant_privacy_requests SET hold_until = ?, notice = 'none' WHERE via = 'management' AND kind = 'erase' "
+                        "AND state = 'open' AND hold_until IS NULL AND notice = ''",
+                        (_iso(_now() + dt.timedelta(days=LEGACY_WAIT_DAYS)),)).rowcount
 
 
 def fulfil(conn: sqlite3.Connection, data_dir: Path, r: Mapping[str, Any], revision: Any, actor: activity.Actor, *, confirm: Any = None) -> dict[str, Any]:
@@ -168,6 +368,7 @@ def fulfil(conn: sqlite3.Connection, data_dir: Path, r: Mapping[str, Any], revis
     else:
         if confirm != ERASE_CONFIRM:
             raise FieldInvalid("confirm", "required")
+        before_erase(conn, r, actor)
         erase_card(conn, data_dir, r["card_id"], actor, request_id=r["id"])
         _settle(conn, r, "done", actor)
     return view(get_request(conn, r["id"]) or {}, actor.ref)
@@ -201,8 +402,8 @@ def withdraw_requests(conn: sqlite3.Connection, card_id: str, *, why: str, keep:
     rows = conn.execute("SELECT id, building_id, kind FROM tenant_privacy_requests WHERE card_id = ? AND state IN ('open', 'ready') AND id != ?",
                         (card_id, keep or "")).fetchall()
     for r in rows:
-        conn.execute("UPDATE tenant_privacy_requests SET state = 'withdrawn', handled_at = ?, handled_by = 'system', revision = revision + 1 "
-                     "WHERE id = ?", (now_iso(), r["id"]))
+        conn.execute("UPDATE tenant_privacy_requests SET state = 'withdrawn', handled_at = ?, handled_by = 'system', revision = revision + 1, "
+                     "withdrawn_why = ? WHERE id = ?", (now_iso(), why if why in pd.WITHDRAWN_WHY else None, r["id"]))
         activity.record(conn, action="privacy.withdrawn", actor=activity.Actor("system", "privacy"), card_id=card_id,
                         building_id=r["building_id"], detail={"kind": r["kind"], "why": why})
     return len(rows)
@@ -346,7 +547,9 @@ def reconcile(conn: sqlite3.Connection, data_dir: Path | str, actor: activity.Ac
 
 def after_restore(conn: sqlite3.Connection, data_dir: Path | str) -> dict[str, int]:
     """After a restore (review P5): `reconcile` as the restore. Returns {"erased", "purged", "failed"} - the restore's answer and its
-    audit row carry them."""
+    audit row carry them. TENANTS-PRIVACY-ON-BEHALF (re-review M1): first, an archive from before 0253 brings no erasure recorded on
+    the resident's behalf back without its wait (`hold_legacy`)."""
+    hold_legacy(conn)
     return reconcile(conn, data_dir, activity.Actor("system", "restore"))
 
 

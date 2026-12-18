@@ -43,7 +43,7 @@ interface SessionAnswer { session: string; expires_in: number }
 /** The gate's answer to `me`, as generated from its model (RELEASE-2690-TRAIN: a type import only - erased at build, so the page's bundle
  * still holds src/resident files alone; tsc compares the page with the gate). `consent_editable` (whether the resident may change the
  * consent in the app) stays optional here: an older gate does not send it - see flow.consentMode. */
-export type Me = Omit<ResidentMe, 'consent_editable' | 'timeouts'> & Partial<Pick<ResidentMe, 'consent_editable' | 'timeouts'>>;
+export type Me = Omit<ResidentMe, 'consent_editable' | 'timeouts' | 'privacy_behalf'> & Partial<Pick<ResidentMe, 'consent_editable' | 'timeouts' | 'privacy_behalf'>>;
 export interface Device { id: string; kind: string; label: string; state: string; paired_at: string; last_seen_at: string | null; this: boolean }
 
 /** A section's own path under the gate api: lower-case segments, no dots, no query, no leading slash. */

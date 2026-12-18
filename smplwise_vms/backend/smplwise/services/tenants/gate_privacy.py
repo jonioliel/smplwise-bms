@@ -4,6 +4,9 @@ docs/changes/CR-TENANTS-2690.md section 5.7). Listed in registry.GATE_ROUTER_MOD
 * GET  /r/api/privacy            my privacy requests (kind, state, dates) and whether a copy is ready to download
 * POST /r/api/privacy            ask for a copy of my data or for erasure {kind, client_request_id} - one open request per kind;
                                  the management handles it (an erasure is never carried out from the app alone)
+* POST /r/api/privacy/not-requested  "I did not ask for it" {request_id, client_request_id} - an open request the management
+                                 recorded on my behalf is withdrawn (TENANTS-PRIVACY-ON-BEHALF, the owner's M1 decision); only my
+                                 own: any other id is 404
 * GET  /r/api/privacy/copy       my ready copy (JSON; the page shows it; logged and audited before it leaves) - at most
                                  `COPY_READS_HOUR` reads an hour (each one builds the copy and writes a sensitive row)
 
@@ -25,7 +28,8 @@ from . import gate_privacy_data as pd
 from .gate_app import GateAnswer, payload, resident, write_once
 
 router = APIRouter()
-router.gate_rules = {("POST", "/api/privacy"): {"kind": "write", "body": "json", "max_body": 512}}  # type: ignore[attr-defined]
+router.gate_rules = {("POST", "/api/privacy"): {"kind": "write", "body": "json", "max_body": 512},  # type: ignore[attr-defined]
+                     ("POST", "/api/privacy/not-requested"): {"kind": "write", "body": "json", "max_body": 512}}
 
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
 COPY_HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}  # the gate's final headers decide the rest
@@ -47,6 +51,19 @@ def _body(request: Request) -> dict[str, Any]:
         raise GateAnswer(422, "invalid_body")
     if obj.get("kind") not in pd.KINDS:
         raise GateAnswer(422, "invalid", fields=["kind"])
+    return obj
+
+
+def _not_mine_body(request: Request) -> dict[str, Any]:
+    raw: bytes = request.scope["gate"].body
+    try:
+        obj = json.loads(raw.decode("utf-8")) if raw else {}
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise GateAnswer(422, "invalid_body") from exc
+    if not isinstance(obj, dict) or set(obj) != {"request_id", "client_request_id"} or not _REQUEST_ID.match(str(obj.get("client_request_id") or "")):
+        raise GateAnswer(422, "invalid_body")
+    if not isinstance(obj["request_id"], str) or not _REQUEST_ID.match(obj["request_id"]):
+        raise GateAnswer(422, "invalid", fields=["request_id"])
     return obj
 
 
@@ -76,6 +93,24 @@ def ask(request: Request) -> Response:
             return 200, {"requests": [pd.request_view(r) for r in asked]}
 
         return write_once(request, f"privacy.ask:{obj['kind']}", obj, conn, who, do)
+
+
+@router.post("/api/privacy/not-requested")
+def not_requested(request: Request) -> Response:
+    """The resident did not ask for a request the management recorded on their behalf: it is withdrawn while it is open (logged and
+    audited, the resident as the actor); the management sees why. Another person's request, the resident's own from the app, or one
+    already handled answers like none (404)."""
+    fam = request.app.state.family
+    obj = _not_mine_body(request)
+    with fam.db.connection(label="tenants.gate.privacy.not_requested") as conn:
+        who = resident(request, conn)
+
+        def do() -> tuple[int, dict[str, Any]]:
+            if not pd.not_requested(conn, cards=who.cards, request_id=obj["request_id"], actor=who.actor()):
+                raise GateAnswer(404, "not_found")
+            return 200, {"requests": [pd.request_view(r) for r in pd.requests_of(conn, who.card_ids)]}
+
+        return write_once(request, f"privacy.not_requested:{obj['request_id']}", obj, conn, who, do)
 
 
 @router.get("/api/privacy/copy")

@@ -7,7 +7,8 @@ Pure functions over the gate report dict; the engine puts the text at the top of
                                                                                -> environment (a run problem, not the product)
   * "no time left", "did not run", "did not start", shard without a pytest summary, budget exhausted, engine-level failures -> run problem
   * failed again alone / failed twice (the same way twice) on a calm machine   -> likely a REAL defect
-  * tsc, build, release_check, count-drop, lint, fe_static (ESLint / entry budget / unused exports) -> real (deterministic)
+  * tsc, build, build_resident (GATE-BUILD-RESIDENT), release_check, count-drop, lint, fe_static (ESLint / entry budget / unused
+    exports) -> real (deterministic)
   * anything else                                                              -> unclear, to be looked at
 CLI: gate_summary.py <gate report .json>   prints the summary.
 """
@@ -21,7 +22,7 @@ HIGH_LOAD = 30.0
 RUN_TEXT = re.compile(r"no time left|did not run|did not start|no pytest summary|budget exhausted|time limit|not completed|interrupted|crash|job crashed|load error|zero tests|terminated", re.I)
 TIMEOUT_TEXT = re.compile(r"timeout|timed out|page\.goto|navigation|net::ERR|ECONN|Target closed|browser has been closed", re.I)
 OOM_TEXT = re.compile(r"\bOOM\b|out of memory|oom-kill", re.I)   # GATE-OOM-2590
-DETERMINISTIC = {"tsc", "build", "release_check", "baseline", "lint", "fe_static"}
+DETERMINISTIC = {"tsc", "build", "build_resident", "release_check", "baseline", "lint", "fe_static"}
 
 
 def classify_item(it: dict, max_load1) -> tuple[str, str]:

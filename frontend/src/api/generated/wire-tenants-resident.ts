@@ -66,7 +66,9 @@ export interface ResidentLogos {
 /**
  * `GET /<prefix>/api/me`. `consent_editable`: the resident may change their own WhatsApp consent - the same decision as
  * `POST /<prefix>/api/consent` (gate_app.consent_editable); false while the management keeps the consent. A page that reads an older
- * gate without the key keeps its earlier behaviour. `features`: the gate routers merged on this installation.
+ * gate without the key keeps its earlier behaviour. `features`: the gate routers merged on this installation. `privacy_behalf`
+ * (TENANTS-PRIVACY-ON-BEHALF, the owner's M1 decision): the open privacy requests the management recorded on this person's behalf -
+ * the home screen tells them and points to "I did not ask for it" (a page reading an older gate without the key shows nothing).
  */
 export interface ResidentMe {
   device: ResidentDevice;
@@ -74,6 +76,7 @@ export interface ResidentMe {
   consent: ResidentConsent;
   consent_editable: boolean;
   new_devices: number;
+  privacy_behalf: number;
   features: string[];
   timeouts: ResidentTimeouts;
 }

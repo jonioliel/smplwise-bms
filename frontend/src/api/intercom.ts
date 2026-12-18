@@ -58,7 +58,8 @@ export interface IntercomOverview {
 /** AKUVOX-MEDIA-2700: a station without a host from WisKey is shown from its Home Assistant camera through the bridge - `ready`, or
  * `bridge_too_old` (the bridge predates its stream-source service) / `needs_admin` (nobody who may read the camera's source has opened it
  * yet and its live video is not enabled in the camera settings). `no_host` is still "no host and no way through Home Assistant". */
-export type IntercomCameraAccess = 'ready' | 'no_media' | 'no_host' | 'no_credentials' | 'bridge_too_old' | 'needs_admin';
+// `unavailable`: the contract row publishes no media route for the station (services/station_camera_source.py, AKUVOX-MEDIA-NOMEDIA-2700).
+export type IntercomCameraAccess = 'ready' | 'no_media' | 'no_host' | 'no_credentials' | 'bridge_too_old' | 'needs_admin' | 'unavailable';
 
 export type IntercomFeedState = 'ha_not_configured' | 'connecting' | 'ha_unavailable' | 'not_installed' | 'forbidden' | 'error' | 'ready';
 

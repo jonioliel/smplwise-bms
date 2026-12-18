@@ -61,7 +61,7 @@ const POLL_MS = 30000; // WisKey's own panel polls `overview` every 30 s; used h
 // but a faster tick here would only be answered from the server's 60 s cache.
 const POSTER_MS = 60_000;
 /** Why a station camera's still cannot be had, in words (feed `camera_access`, and the station itself). */
-const STILL_TEXT: Record<Exclude<IntercomCameraAccess, 'ready'> | 'offline' | 'unavailable', string> = {
+const STILL_TEXT: Record<Exclude<IntercomCameraAccess, 'ready'> | 'offline', string> = {
   offline: tr('העמדה אינה מחוברת - אין תמונה עדכנית'),
   unavailable: tr('אין תמונה מהמצלמה כרגע'),
   no_credentials: tr('לא הוגדרו פרטי גישה למצלמות העמדות (הגדרות ה־Add-on)'),

@@ -18938,8 +18938,8 @@
   },
   {
     "id": "R-TENANTS-PRIVACY-ON-BEHALF-1",
-    "title": "Tenant Relations: an operator screen to record a privacy request (a copy or erasure) on behalf of a resident",
-    "statement": "A holder of tenants.manage records a resident's request for a copy or for erasure from the privacy tab (the server route already exists; the client call recordRequest was removed in 2.69 because no screen used it); the request follows the existing rules (one open request per card and kind, a request the same user recorded is handled by another manager), Hebrew and English, no scrolling.",
+    "title": "Tenant Relations: a privacy request (a copy or erasure) recorded by the management on a resident's behalf - the operator's dialog with the attested channel, the notice to the resident, 'I did not ask for this', the erasure wait and the limits (the 2.71 train)",
+    "statement": "A holder of tenants.manage on the card's building records a resident's request for a copy or for erasure on the resident's behalf from the privacy tab (POST /tenants/privacy/requests {card_id, kind, attested: true, channel in_person / phone / written}; anything else 422); it is logged and audited with who, for whom, when, on_behalf, attested and channel; the management's list names the recorder (asked_by_name), the residents' page says only that the management made it (the gate never names staff); an open request of that kind is the answer (existing, nothing written); a request recorded in the management is carried out by another manager. Migration 0253 (hold_until, notice, withdrawn_why, whatsapp_at): an erasure recorded on the resident's behalf is not carried out before privacy.behalf_erase_wait_days (default 7, 0-30, a system key, fixed when recorded; 409 tenants_privacy_on_hold, an early attempt logged as privacy.erase_held); the resident is told on the residents' page and by WhatsApp (privacy.behalf_notice, a system key; the notice word kept, logged and shown to the management); 'I did not ask for this' (POST /api/privacy/not-requested, two steps) withdraws an open request recorded on their behalf; at most 3 records per card and kind in 30 days, none of that kind for 30 days after 'I did not ask', one WhatsApp notice per card in 24 hours; an open erasure recorded on a resident's behalf before 0253, or in a restored older archive, gets the default wait. Hebrew and English, no scrolling; the module stays off by default. Change note docs/changes/TENANTS-PRIVACY-ON-BEHALF.md.",
     "task_ids": [
       "TENANTS-PRIVACY-ON-BEHALF"
     ],
@@ -19078,6 +19078,662 @@
     "status": "PLANNED",
     "test_ids": [
       "AT-WISKEY-SNAPSHOT-ONLY-RTSP-1"
+    ]
+  },
+  {
+    "id": "R-GATE-BUILD-RESIDENT-1",
+    "title": "The release gate builds the residents' page it tests (npm run build:resident, category build_resident) and hands it to every Playwright run as SW_RESIDENT_BUNDLE (the 2.71 train)",
+    "statement": "scripts/gate/release_gate.py runs a build-resident phase after the operator build and before any static check or Playwright run (v1 and v2 schedules): it removes a previous frontend/dist-resident, runs npm run build:resident (budget GATE_RESIDENT_BUILD_SECS, default 600 s, log build_resident.log) and keeps the bundle's path; run_pw gives every Playwright run SW_RESIDENT_BUNDLE=<that folder> (an empty value without a build, never an inherited one); category build_resident is a hard, deterministic FAIL on a non-zero exit, a timeout or no index.html, and SKIPPED with no process on a branch without the script; no count baseline. Every residents' spec reads SW_RESIDENT_BUNDLE first. The runner's engine is re-installed from the train's commit (engine_sync install) before the first gate that needs it. Change note docs/changes/GATE-BUILD-RESIDENT.md.",
+    "task_ids": [
+      "GATE-BUILD-RESIDENT"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-GATE-BUILD-RESIDENT-1"
+    ]
+  },
+  {
+    "id": "R-DOOR-AUTOMATION-SHARD-DB-FLAKE-1",
+    "title": "26 setup errors in one backend shard of the 2.70 gate: test apps' pooled database connections reached the open-file limit; they are closed after every test (the 2.71 train)",
+    "statement": "Test fixtures only: tests/support/db_pools.py records every pooled Database handle weakly and close_all() closes their idle connections; a pytest_runtest_teardown wrapper in tests/conftest.py calls it after every test's fixtures are torn down, so a long backend shard no longer piles up open files until a full garbage collection (the 26 'unable to open database file' setup errors of test_door_automation_295 in the 2.70 gate run 1). A module-scoped app keeps working; the shards' soft limit is not raised. test_db_pools_closed proves it, with a Linux reproduction that fails without the closing and passes with it. Change note docs/changes/DOOR-AUTOMATION-SHARD-DB-FLAKE.md.",
+    "task_ids": [
+      "DOOR-AUTOMATION-SHARD-DB-FLAKE"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-DOOR-AUTOMATION-SHARD-DB-FLAKE-1"
+    ]
+  },
+  {
+    "id": "R-RELEASE-2710-TRAIN-1",
+    "title": "RELEASE-2710-TRAIN - 2.71.0 (2.70.0 plus GATE-BUILD-RESIDENT, DOOR-AUTOMATION-SHARD-DB-FLAKE, ACCESS-CENTER-UNAVAILABLE-TYPE and TENANTS-PRIVACY-ON-BEHALF)",
+    "statement": "The train cut from release/2700-all at 572da9e2e (the published 2.70.0, tag v2.70.0) passes ONE full release gate with targeted re-runs, run by an engine installed from the train's commit (GATE-BUILD-RESIDENT changes a strict engine file); the migrations stay contiguous (0253 TENANTS-PRIVACY-ON-BEHALF, after 2.70's 0252); the residents' page stays inside its 43,008-byte budget (not raised); the lead tags and publishes it only after a green gate, and installs or restarts only with the owner's approval.",
+    "task_ids": [
+      "RELEASE-2710-TRAIN"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RELEASE-2710-TRAIN-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-PRIVACY-FORMER-TENANT-1",
+    "title": "Tenant Relations: the management records a copy request for a former resident (card removed, not yet purged)",
+    "statement": "A holder of tenants.manage on the card's building records a copy request on behalf of a former resident whose card was removed and is not yet purged (today the card search and the record route read live cards only); the rules of TENANTS-PRIVACY-ON-BEHALF apply (attested, channel, log and audit, the limits, another manager hands the copy over); how a former resident without the residents' page receives the copy is decided first (an owner question); a purged card stays refused; no erasure request through this path; Hebrew and English, no scrolling.",
+    "task_ids": [
+      "TENANTS-PRIVACY-FORMER-TENANT"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P3",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-PRIVACY-FORMER-TENANT-1"
+    ]
+  },
+  {
+    "id": "R-TEST-APP-TIMER-LEAK-1",
+    "title": "A finished test's app leaves an automation timer running: it fires later and opens a database whose test folder is gone (backend shard 2 of the 2.70 gate run 1)",
+    "statement": "The timers a test app starts (automations._timer_fire) never fire after their test ended: the test fixtures layer, or the app's own shutdown, cancels them (the same layer as DOOR-AUTOMATION-SHARD-DB-FLAKE's pool closing); a test proves that no timer of a finished test fires afterwards; the two 'unable to open database file' warnings of backend shard 2 (tr2700r1) do not recur; no product change unless a real defect is proven (then a regression test first).",
+    "task_ids": [
+      "TEST-APP-TIMER-LEAK"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P3",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TEST-APP-TIMER-LEAK-1"
+    ]
+  },
+  {
+    "id": "R-RESIDENT-BUNDLE-HEADROOM-1",
+    "title": "The residents' page has 513 bytes left of its 43,008-byte budget: a small weight saving before the next feature on the page, the cap not raised",
+    "statement": "Measure the residents' page (js + css of dist-resident, node gzip - unit-resident-2690's own measure) and save enough weight for the next planned feature of the page, measured before it starts, without raising the 42 KB cap (43,008 bytes) and without a change of behaviour or text; unit-resident-2690 and the residents' evidence specs stay green; done before the next change that grows the page (the lead's decision 18.12, option a).",
+    "task_ids": [
+      "RESIDENT-BUNDLE-HEADROOM"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RESIDENT-BUNDLE-HEADROOM-1"
+    ]
+  },
+  {
+    "id": "R-GATE-FLAKES-2720-1",
+    "title": "Full-gate flakes seen in the 2.70 and 2.71 full runs: stabilise each one or quarantine it with a ticket",
+    "statement": "Each test that flickered in the full runs of 2.70 and 2.71 is either fixed at its root cause (no retry-only masking) or quarantined with a ticket, an owner and an expiry date; the list of tests comes from the recorded gate runs; targeted re-runs of every touched test pass repeatedly; no product behaviour changes.",
+    "task_ids": [
+      "GATE-FLAKES-2720"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-GATE-FLAKES-2720-1"
+    ]
+  },
+  {
+    "id": "R-HA-2701-PREP-2720-1",
+    "title": "Compatibility tests for Home Assistant 2027.1: an action on an entity of another domain, run history by finish type, the new press names - against simulated data",
+    "statement": "Tests against simulated Home Assistant data cover the three changes announced for 2027.1: an action that targets an entity of a different domain, run history grouped by finish type, and the new press event names; every difference from the current behaviour is listed; code changes only where a test shows a break; no live system is touched; any run against a real Home Assistant is NOT_RUN and needs the owner's approval.",
+    "task_ids": [
+      "HA-2701-PREP-2720"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-HA-2701-PREP-2720-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-PRIVACY-BEHALF-HARDEN-2720-1",
+    "title": "Tenant Relations: remaining findings of review R3 on the erase-on-behalf path",
+    "statement": "Close the remaining R3 findings: (M2) the block and the caps count by phone_key and not only by card_id; (M3) a backup restore in replace mode does not revive a request that was cancelled through the 'I did not ask' button; (L1) 409 refusals are logged; (L2) the hold_legacy count enters the audit; (L3) a database that ran the old 0253 version is migrated safely; (L5) erase_held is rate limited. Tests first for each finding; existing privacy tests stay green; wording stays general.",
+    "task_ids": [
+      "TENANTS-PRIVACY-BEHALF-HARDEN-2720"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-PRIVACY-BEHALF-HARDEN-2720-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-PRIVACY-PHONE-SWAP-2730-1",
+    "title": "Tenant Relations: check and close the path where a manager swaps a card's number for their own, pairs the phone and requests erasure from the app without waiting or a second manager",
+    "statement": "Reproduce the path with a test against simulated data: a holder of the management permission replaces the number on a card with their own, pairs a phone, and requests erasure from the app; the waiting period and the second-manager rule must not be bypassed. Close the path (for example by treating a number change as a new identity for the purposes of the erase rules and by requiring the standing wait and notice); the fix is described in general terms in public documents; Hebrew and English texts if a message changes.",
+    "task_ids": [
+      "TENANTS-PRIVACY-PHONE-SWAP-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-PRIVACY-PHONE-SWAP-2730-1"
+    ]
+  },
+  {
+    "id": "R-REMOTE-SIGNIN-TESTS-2720-1",
+    "title": "Remote sign-in test coverage from review F2 of 2.70",
+    "statement": "Tests prove that (a) the sign-in routes of the product and the routes of the home system send the correct flag, (b) the cookie is replaced on the server side and not only cleared in the browser, and (c) a session that was overwritten is revoked; no change of behaviour unless a test shows a defect, in which case it is fixed and described generally.",
+    "task_ids": [
+      "REMOTE-SIGNIN-TESTS-2720"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-REMOTE-SIGNIN-TESTS-2720-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-PAY-BY-SIZE-2730-1",
+    "title": "Tenant Relations: the amount of a payment request by unit type or by area, with a preview",
+    "statement": "A payment request can set the amount per unit type or per area (a rate times the area), in addition to the existing way; a preview shows each unit and its amount before sending and the totals; rounding is defined and tested; a unit without an area or type is listed and not silently skipped; Hebrew and English, no scrolling on desktop, tablet or phone.",
+    "task_ids": [
+      "TENANTS-PAY-BY-SIZE-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-PAY-BY-SIZE-2730-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-RESIDENT-KEY-2730-1",
+    "title": "Tenant Relations: a separate signing key for the residents' app, and the first package on the download page",
+    "statement": "The residents' app is signed with its own key, separate from the other app keys, and its first package appears on the download page with its checksum. Creating the key needs the owner's explicit approval, so the row waits for it: until then it stays BACKLOG, the key is never created by an agent, and nothing secret enters the repository.",
+    "task_ids": [
+      "TENANTS-RESIDENT-KEY-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-RESIDENT-KEY-2730-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-DEMO-2730-1",
+    "title": "Tenant Relations in demo mode",
+    "statement": "The Tenant Relations module works in demo mode with generated data only (buildings, units, residents, inquiries, payment requests); no real phone numbers and no outgoing messages; the demo data resets with the demo; Hebrew and English.",
+    "task_ids": [
+      "TENANTS-DEMO-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P3",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-DEMO-2730-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-LAUNCH-KIT-2730-1",
+    "title": "Tenant Relations launch kit: a guide for a management company, a draft privacy notice for residents, and a checklist for the first site",
+    "statement": "Documents only: a management-company guide, a draft resident privacy notice (Hebrew and English, marked as a draft for counsel), and a step list for the first site. The public documents carry no site names, addresses or personal data; site-specific parts are private and kept outside the public repository.",
+    "task_ids": [
+      "TENANTS-LAUNCH-KIT-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-LAUNCH-KIT-2730-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-1B-CR-2740-1",
+    "title": "Tenant Relations phase 1B: change request and security design",
+    "statement": "A change request and a security design for phase 1B, written before any code of the phase: scope, the permissions model, the data kept, what is exposed on the residents' gate, the open owner questions with a recommendation first, and the review points. The public copy is neutral and general; the detailed threat model stays private.",
+    "task_ids": [
+      "TENANTS-1B-CR-2740"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-1B-CR-2740-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-COMMITTEE-SCREEN-2740-1",
+    "title": "Tenant Relations 1B: the committee and permissions screen - explicit committee membership per card, device approval for committee mode, the building's committee settings, recent actions",
+    "statement": "New tables for committee membership and approved devices; after the upgrade no card is a member and no device is approved, and a role label grants nothing. A holder of a new committee-management permission on the building enables, suspends and ends a membership (one live membership per card, same building) and approves or revokes a device. A number change, move or removal of the card ends its membership and approvals in the same transaction. New settings with bounds and per-building override. Every action writes an activity row and an audit row. A backup carries memberships but never a device approval. The screen does not scroll on desktop, tablet or phone, also with worst-case data; a switch the user may not change is shown locked. Module off: uniform 404 before any permission check. Change note docs/changes/TENANTS-COMMITTEE-SCREEN-2740.md.",
+    "task_ids": [
+      "TENANTS-COMMITTEE-SCREEN-2740"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-SCREEN-2740-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-COMMITTEE-MODE-2740-1",
+    "title": "Tenant Relations 1B: committee mode on the residents' page - inquiries addressed to the committee, approval of payment reports, a message to the building; a separate part loaded only for a committee member, with its own size cap",
+    "statement": "A new route family on the residents' gate. The committee seat is read from the database on every request (module and gate on, setting on, live membership, approved device); when any is missing every committee route answers the same uniform not-found as an unknown route; without a session 401. A member handles only inquiries addressed to the committee of their own building and never an item of their own unit; writes are idempotent and a stale revision is a 409. A message from the phone goes to the whole building only, never urgent, inside the daily cap, after a preview. No answer carries a phone number and nothing of committee mode is kept offline. The committee part is a separately loaded chunk requested only for a member; the entry stays within its size cap and the chunk within its own cap, confirmed by the first measurement. Committee screens do not scroll at 360x640. A security section is added to the gate security document and an independent review precedes the merge. Change note docs/changes/TENANTS-COMMITTEE-MODE-2740.md.",
+    "task_ids": [
+      "TENANTS-COMMITTEE-MODE-2740"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-MODE-2740-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-COMMITTEE-SCHEDULES-2740-1",
+    "title": "Tenant Relations 1B: schedule values exposed to the committee - one value of one schedule slot inside a bound, with undo; a sensitive item waits for a manager's approval; simulated devices only",
+    "statement": "An administrator exposes one value of one schedule slot (a clock time or a duration) inside a bound; exposing needs both the committee-expose permission and the schedule permission on every entity involved, and is refused for classes the product does not fully understand and for alarm, siren and lock classes. The gate routes only record a change request: they import no schedule code and answer 202 with a state, never 'done' before the applier finished. A change is checked when recorded and again when applied (seat, device, capacity, live item, fingerprint, bound, step, current value, caps). A sensitive item or approval mode waits for a manager's approval. Fail closed on every mismatch; an unknown device outcome is never retried blindly. Undo inside a configured window. All tests run against fakes; any lab step is NOT_RUN and needs the owner's explicit approval. Independent review before the merge. Change note docs/changes/TENANTS-COMMITTEE-SCHEDULES-2740.md.",
+    "task_ids": [
+      "TENANTS-COMMITTEE-SCHEDULES-2740"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-SCHEDULES-2740-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-WISKEY-GRANTS-CONTRACT-2740-1",
+    "title": "Tenant Relations 1B: the interface contract with WisKey for granting and revoking a resident's door access and a guest code - documents, schemas and fixtures only",
+    "statement": "No migration, no runtime module, no route and no call to WisKey. The contract states that Arx decides and WisKey executes and holds any codes (Arx stores no door code); the operations (create or link a person, apply scope, personal code create and rotate, revoke with read-back proof, read state, a one-time guest code, entry history); for each operation an idempotency key, a revision check, the unknown-outcome rule, a closed refusal vocabulary and rate limits; the authority model; when Arx must revoke; capability discovery and versioning; acceptance tests on fakes. Tests: every valid fixture passes its schema, every refusal fixture fails on the field it shows, the refusal vocabulary is closed and has Hebrew and English sentences, no stored shape has a code field, and no module under services/tenants imports a WisKey module. Change note docs/changes/TENANTS-WISKEY-GRANTS-CONTRACT-2740.md.",
+    "task_ids": [
+      "TENANTS-WISKEY-GRANTS-CONTRACT-2740"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-WISKEY-GRANTS-CONTRACT-2740-1"
+    ]
+  },
+  {
+    "id": "R-BASE-IMAGE-ALPINE324-2750-1",
+    "title": "A supported base image for the add-on (Alpine 3.24) with updated ffmpeg, poppler and openssl",
+    "statement": "The add-on moves to a base image that is still supported, and ffmpeg, poppler and openssl come from the updated packages; the add-on builds, starts and passes its smoke checks and the media tests; the version differences of the three packages are listed in the change note; a real install is NOT_RUN until the owner approves.",
+    "task_ids": [
+      "BASE-IMAGE-ALPINE324-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BASE-IMAGE-ALPINE324-2750-1"
+    ]
+  },
+  {
+    "id": "R-NMC-FIELD-FIXES-2750-1",
+    "title": "Fixes for what turns up in the first installation at the first field site",
+    "statement": "A collection row: each defect found during the first field installation is recorded with its evidence (redacted of any site detail), fixed with a test first, and listed in the change note; no site names, addresses or addresses of devices enter the repository.",
+    "task_ids": [
+      "NMC-FIELD-FIXES-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-NMC-FIELD-FIXES-2750-1"
+    ]
+  },
+  {
+    "id": "R-WISKEY-RC28-BUNDLE-2750-1",
+    "title": "Accept the corrected WisKey package and place it in the add-on",
+    "statement": "The corrected signed WisKey package is verified (signature and checksum) and placed in the add-on bundle; the add-on's WisKey tests pass; the version and checksum are recorded in the change note; the package is not modified by this repository.",
+    "task_ids": [
+      "WISKEY-RC28-BUNDLE-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-WISKEY-RC28-BUNDLE-2750-1"
+    ]
+  },
+  {
+    "id": "R-GATE-SPEED-ANALYSIS-2720-1",
+    "title": "Analysis of the full-gate run times",
+    "statement": "A document only: where the time of the full run goes (per shard, per file, queueing, memory), measured from the recorded runs, with ranked proposals and an estimate of the saving for each; no engine change in this row.",
+    "task_ids": [
+      "GATE-SPEED-ANALYSIS-2720"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P3",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-GATE-SPEED-ANALYSIS-2720-1"
+    ]
+  },
+  {
+    "id": "R-OPS-GUIDE-UPDATE-2720-1",
+    "title": "Update the field installation guide to the latest version",
+    "statement": "The field installation guide is updated to the current release: steps, versions, settings and known issues checked against the product; the guide is private and carries site details only outside the public repository.",
+    "task_ids": [
+      "OPS-GUIDE-UPDATE-2720"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P3",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-OPS-GUIDE-UPDATE-2720-1"
+    ]
+  },
+  {
+    "id": "R-PUBLIC-ORIGIN-SPLIT-1",
+    "title": "A dedicated host name for the public pages, separate from the remote operator interface",
+    "statement": "The public pages (for example the residents' gate) are served on their own host name, separate from the remote operator interface. A warning appears on the health page when the two names are the same. The tunnel guide is corrected, and an installation guide for the residents' gate is added. Done before the gate is opened at a real site. Tests cover the warning and the settings check.",
+    "task_ids": [
+      "PUBLIC-ORIGIN-SPLIT"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PUBLIC-ORIGIN-SPLIT-1"
+    ]
+  },
+  {
+    "id": "R-GATE-JOIN-LINK-SHARE-1",
+    "title": "One network cannot fill a building's join window alone",
+    "statement": "The join window of a building is limited per network so that a single network cannot fill it: IPv6 addresses are counted by /56, a consistency check runs between the related settings, and a health line shows the state. Tests cover IPv4, IPv6 grouping, the settings check and the health line. Done before the gate is opened at a real site.",
+    "task_ids": [
+      "GATE-JOIN-LINK-SHARE"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-GATE-JOIN-LINK-SHARE-1"
+    ]
+  },
+  {
+    "id": "R-GATE-LINK-READ-COUNT-1",
+    "title": "The building link read window counts only after the link is found",
+    "statement": "The read-limit window for a building link counts an attempt only after the link has been found, so invented links cannot exhaust it; tests cover a found link, an unknown link and a flood of unknown links; target version 2.73.",
+    "task_ids": [
+      "GATE-LINK-READ-COUNT"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-GATE-LINK-READ-COUNT-1"
+    ]
+  },
+  {
+    "id": "R-GATE-JOIN-CODE-EDGES-1",
+    "title": "Administrator join code: not burned when a request is refused after matching, and the administrator is told when the number is on hold",
+    "statement": "The administrator's join code is not consumed when the request is refused after the code matched, and the administrator receives a message when the number is placed on hold; Hebrew and English texts; tests for both edges; target version 2.73.",
+    "task_ids": [
+      "GATE-JOIN-CODE-EDGES"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-GATE-JOIN-CODE-EDGES-1"
+    ]
+  },
+  {
+    "id": "R-GATE-EDGE-VISIBILITY-1",
+    "title": "Request line and counters for the public gate, and a cap on the failure line",
+    "statement": "The public gate gets a request log line and counters, and the failure line is capped so it cannot grow without bound; no personal data in the lines; tests cover the counters and the cap; target version 2.73.",
+    "task_ids": [
+      "GATE-EDGE-VISIBILITY"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-GATE-EDGE-VISIBILITY-1"
+    ]
+  },
+  {
+    "id": "R-ADDON-OPTION-TEXT-1",
+    "title": "The description of the tickets_public option also mentions the residents' gate",
+    "statement": "The add-on option description of tickets_public mentions the residents' gate as well, in every language file the add-on ships; no behaviour change; target version 2.72.",
+    "task_ids": [
+      "ADDON-OPTION-TEXT"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P3",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ADDON-OPTION-TEXT-1"
+    ]
+  },
+  {
+    "id": "R-GATE-ANCHOR-RELCHECK-1",
+    "title": "A known failure in the release readiness check, such as the UI build stamp, must not disqualify a full run from serving as the base of a targeted run",
+    "statement": "A known failure of the release readiness check no longer disqualifies a full run from being used as the base of a targeted run; the engine change is tested, and a security review is required because it touches how a gate result is trusted. Low priority, after the weekend.",
+    "task_ids": [
+      "GATE-ANCHOR-RELCHECK"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P3",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-GATE-ANCHOR-RELCHECK-1"
+    ]
+  },
+  {
+    "id": "R-GATE-POOL-CHUNKS-1",
+    "title": "Split the broad Playwright jobs into chunks of one or two workers",
+    "statement": "Wide Playwright jobs are split into chunks of 1-2 workers so they neither wait behind small jobs nor get cut by the time limit; a before and after timing from recorded runs goes in the change note. Low priority, after the weekend.",
+    "task_ids": [
+      "GATE-POOL-CHUNKS"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P3",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-GATE-POOL-CHUNKS-1"
+    ]
+  },
+  {
+    "id": "R-GATE-BACKEND-RECYCLE-1",
+    "title": "Run the backend tests in several short processes in sequence so memory does not grow over the run",
+    "statement": "Backend tests run in several short processes in sequence; peak memory over a run is measured before and after and shown not to grow along the run. Low priority, after the weekend.",
+    "task_ids": [
+      "GATE-BACKEND-RECYCLE"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P3",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-GATE-BACKEND-RECYCLE-1"
+    ]
+  },
+  {
+    "id": "R-GATE-MEM-RECAL-1",
+    "title": "Recalibrate the engine's memory estimate for each backend test chunk",
+    "statement": "The engine's memory estimate for each backend chunk is recalibrated from measurement: today it estimates under 3 GB while 3.5-5.5 GB were measured; the new values come from recorded runs, and the scheduler no longer overcommits. Low priority, after the weekend.",
+    "task_ids": [
+      "GATE-MEM-RECAL"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P3",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-GATE-MEM-RECAL-1"
+    ]
+  },
+  {
+    "id": "R-BACKEND-TEST-MEM-1",
+    "title": "Find why backend test memory grows with the number of tests",
+    "statement": "Find the cause of memory growth in the backend tests as the number of tests grows, starting with a small experiment on a workstation (growth per test, per fixture, per module); the finding and a proposed fix are written in a document, and the fix itself is a separate row. Low priority, after the weekend.",
+    "task_ids": [
+      "BACKEND-TEST-MEM"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P3",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BACKEND-TEST-MEM-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-CARD-DEVICE-BUTTONS-2730-1",
+    "title": "Tenant Relations: two buttons on the resident card of the management screen - approve a device that waits for approval, and cancel the hold of a number that was put on hold",
+    "statement": "The resident card on the management screen shows an 'approve device' button for a device that waits for approval and a 'cancel hold' button for a number that was put on hold. The server already supports both operations, so only the buttons and their wiring are missing; each button shows only for a holder of the matching permission, confirms the result, and handles refusals; Hebrew and English, no scrolling on desktop, tablet or phone; tests for both buttons, including refusal and a user without the permission.",
+    "task_ids": [
+      "TENANTS-CARD-DEVICE-BUTTONS-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-CARD-DEVICE-BUTTONS-2730-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-PRIVACY-NOTICE-LINK-2730-1",
+    "title": "Tenant Relations: a privacy notice link set by the manager, on the residents' sign-in screen and on the printed join page",
+    "statement": "A manager can set a link to a privacy notice; the link appears on the residents' sign-in screen and on the printed join page. When no link is set nothing is shown. The link accepts only a safe scheme and a bounded length. The residents' page has a tight size budget: the change is measured against the cap (43,008 bytes gzip), must fit without raising it, and depends on the headroom row where needed; Hebrew and English, no scrolling.",
+    "task_ids": [
+      "TENANTS-PRIVACY-NOTICE-LINK-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-PRIVACY-NOTICE-LINK-2730-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-IMPORT-SAME-FILE-UNITS-2730-1",
+    "title": "Tenant Relations: in a resident import, an additional unit may refer to an apartment that is created in the same file, so the file need not be imported twice",
+    "statement": "In a resident import file, an additional unit row can refer to an apartment created by another row of the same file; the preview shows the dependency, the import creates the apartment first inside one transaction, a reference to a missing apartment is reported per row, and a failure rolls back the whole file; tests cover order, cycles, duplicates and the preview.",
+    "task_ids": [
+      "TENANTS-IMPORT-SAME-FILE-UNITS-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P3",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-IMPORT-SAME-FILE-UNITS-2730-1"
+    ]
+  },
+  {
+    "id": "R-DEVICES-ROLLBACK-4XX-2720-1",
+    "title": "Regression in the devices evidence spec: the test 'REAL action route ... a 4xx answer rolls the control back' fails on all three viewports",
+    "statement": "In evidence-devices.spec.ts (around line 930) the test where a 4xx answer from the real action route rolls the control back now fails on desktop, tablet and phone: after the operator binding is removed the screen shows 'no view permission' and the toggle drops out of the DOM. The test passed in DEVICES-LIVE-REDS-2670 on 15-16.12, so the regression came in between 2.66 and 2.71. Find the root cause (bisect the range) and fix it in the product or in the test, by root cause and not by loosening the assertion, before DEVICES-MOCK-VIEWPORTS merges; target version 2.72. Note: the devices group of the gate needs one worker per backend.",
+    "task_ids": [
+      "DEVICES-ROLLBACK-4XX-2720"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-DEVICES-ROLLBACK-4XX-2720-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-NUMBER-CHANGE-HISTORY-2730-1",
+    "title": "Tenant Relations: after a card's number is changed, whoever pairs the new number must not see the previous holder's inquiries or receive the full copy",
+    "statement": "Once management changes the number of a card, whoever pairs the new number currently sees the previous holder's inquiries, including committee inquiries, and a copy request from the app returns the full copy. Recommended fix: hide earlier inquiries from the new number and limit the copy to what belongs to the new holder, until 7 days pass or a second manager confirms it is the same person. Tests first for the inquiry list, the committee inquiries and the copy; Hebrew and English texts; described generally in public documents; target version 2.73.",
+    "task_ids": [
+      "TENANTS-NUMBER-CHANGE-HISTORY-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-NUMBER-CHANGE-HISTORY-2730-1"
     ]
   }
 ]
