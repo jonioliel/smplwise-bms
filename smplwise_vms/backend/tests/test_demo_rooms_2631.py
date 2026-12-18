@@ -85,7 +85,9 @@ def test_every_dataset_has_rooms_like_the_frontend_demo(tmp_path: Path, dataset:
         rooms = camera_rooms.resolve(conn, cams)
         areas = {r["area_id"]: r["floor_id"] for r in conn.execute("SELECT area_id, floor_id FROM ha_areas").fetchall()}
         links = {r["ha_floor_id"]: r["floor_id"] for r in conn.execute("SELECT ha_floor_id, floor_id FROM home_floor_links").fetchall()}
-        floors = [r["id"] for r in conn.execute("SELECT id FROM floors ORDER BY sort_order").fetchall()]
+        # the cameras' floors: the main building's (TENANTS-DEMO-2730 adds two more buildings with floors of their own for Tenant Relations)
+        floors = [r["id"] for r in conn.execute("SELECT f.id FROM floors f JOIN buildings b ON b.id = f.building_id WHERE b.name = ? "
+                                                "ORDER BY f.sort_order", ("מבנה ראשי",)).fetchall()]
     assert set(areas) == {f"demo-area-{key}" for key, *_ in demo_mode._ROOMS[dataset]}
     assert all(source == "manual" for _area, source in rooms.values())
     assert set(a for a, _s in rooms.values()) == set(areas)  # every room holds a camera
@@ -112,7 +114,8 @@ def test_seeding_the_rooms_again_changes_nothing(tmp_path: Path):
     db = _seeded(tmp_path, "office")
     with db.connection(label="test.demo.again") as conn:
         once = _room_rows(conn)
-        floors = [(r["id"], r["name"]) for r in conn.execute("SELECT id, name FROM floors ORDER BY sort_order").fetchall()]
+        floors = [(r["id"], r["name"]) for r in conn.execute("SELECT f.id, f.name FROM floors f JOIN buildings b ON b.id = f.building_id "
+                                                             "WHERE b.name = ? ORDER BY f.sort_order", ("מבנה ראשי",)).fetchall()]
         demo_mode.seed_rooms(conn, "office", floors, "2026-12-12T00:00:00Z")
         demo_mode.seed_rooms(conn, "office", floors, "2026-12-13T00:00:00Z")
         assert _room_rows(conn) == once

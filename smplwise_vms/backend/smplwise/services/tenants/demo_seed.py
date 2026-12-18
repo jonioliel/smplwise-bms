@@ -29,8 +29,8 @@ from .model import MODULE_KEY, TEST_PHONE_PREFIX
 
 # (building name, floor names) of the two buildings added to the demo site; the main building keeps its own floors
 _EXTRA_BUILDINGS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("בניין צפון (לדוגמה)", ("קומה 1", "קומה 2", "קומה 3")),
-    ("South Building (example)", ("Floor 1", "Floor 2")),
+    ("בניין צפון (לדוגמה)", ("צפון - קומה 1", "צפון - קומה 2", "צפון - קומה 3")),  # floor names are unique in the whole demo tree (the camera room editor groups by name)
+    ("South Building (example)", ("South - Floor 1", "South - Floor 2")),
 )
 _UNIT_KIND = {"residential": "apartment", "office": "office", "retail": "shop"}
 _UNITS_PER_FLOOR = 3

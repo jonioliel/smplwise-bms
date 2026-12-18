@@ -40,7 +40,7 @@ restarts. Tenant Relations now has data in it, and nothing in it can reach a per
 * Hebrew and English: seed texts in both languages; the module's own screens already carry both.
 
 Files: `services/tenants/demo_seed.py` (new), `services/tenants/model.py`, `store.py`, `wa.py`, `importer.py`, `services/demo_mode.py`,
-`tests/test_tenants_demo_2730.py` (new). Not touched: `privacy.py`, `gate_*.py`, the payments files (`payments.py` is only called), the
+`tests/test_tenants_demo_2730.py` (new), `tests/test_demo_rooms_2631.py` (two floor queries scoped to the main building). Not touched: `privacy.py`, `gate_*.py`, the payments files (`payments.py` is only called), the
 committee UI files.
 
 ## Tests
@@ -48,16 +48,28 @@ committee UI files.
 | What | Result |
 |---|---|
 | Red: `tests/test_tenants_demo_2730.py` against the tree without the implementation (single file, PC) | 10 failed, 0 passed |
-| Green: the same file with the implementation (single file, PC) | 10 passed (the import-guard test was added after this run) |
-| Combined run (demo file + `test_demo_rooms_2631`, `test_readiness_96`, tenants core, residents, import, wa, wa_budget, structure, messages, link, payments, inquiries), one `run_heavy.sh` run | see "Combined run" below |
+| Green: the same file with the implementation (single file, PC) | 10 passed (the import-guard test was added after this run; it is in the second combined run) |
+| `tests/test_demo_rooms_2631.py` alone after the fix (single file, PC) | 6 passed |
+| Combined run, second (demo file, import, wa, wa_budget, messages, link, readiness_96), one `run_heavy.sh` run | 255 passed, 1 skipped |
 
 ### Combined run
 
-COMBINED_RESULT
+* First combined run (13 files, `run_heavy.sh`): the wait in the queue plus the run exceeded the 50-minute `timeout`; it was cut after about 40%
+  (about 175 tests, all dots except the 4 below). Its failures were all in `tests/test_demo_rooms_2631.py` (5 of its 6 tests):
+  that file assumes every floor of the demo tree is a camera floor (it compares all floors with the home-platform links, and groups
+  rooms by floor name). The two extra buildings added floors, and two of their names equalled the office dataset's floors. Fixed by
+  unique floor names in the seed and by scoping the two floor queries of that old test to the main building (the camera floors).
+  Re-run of that file alone: 6 passed.
+* Second combined run (`run_heavy.sh`, after the fix): `test_tenants_demo_2730.py`, `test_tenants_import_2690.py`, `test_tenants_wa_2690.py`,
+  `test_tenants_wa_budget_2690.py`, `test_tenants_messages_2690.py`, `test_tenants_link_2690.py`, `test_readiness_96.py`:
+  **256 tests: 255 passed, 1 skipped (a pre-existing skip), 0 failed.**
+* The files after the cut of the first run and not in the second (`test_tenants_core`, `residents`, `structure`, `payments`, `inquiries`)
+  were not completed in any single run after the final change: NOT_RUN in their final form (core and residents were inside the first 40% and
+  passed there, before the floor-name fix, which does not touch them).
 
 ## NOT_RUN
 
-* The test server was not used (a full gate runs there).
+* The test server was not used (a full gate runs there). The runner watch was not read for a result (no file for this row appeared when looked at).
 * No Playwright, no screenshot, no pixel baseline: no UI file was changed. A human look at the module's screens inside a started demo
   (`POST /demo/start`) is still to do.
 * `tsc` / eslint / unit: no frontend change.
