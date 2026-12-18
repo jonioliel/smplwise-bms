@@ -153,6 +153,10 @@ class Mirror:
         self._pending: set[str] = set()
         self._timer: threading.Timer | None = None
         self._followups: list[dict[str, Any]] = []  # what an ADOPTED op still owes (disable it, finish the split), done after the commit
+        # F4 (security review 2.72): `stop()` is final until the next `bind()` - nothing queued, no timer, no connection of the mirror's own;
+        # `_epoch` moves at every stop, so a callback already running then does nothing, not even after a new bind
+        self._stopped = False
+        self._epoch = 0
 
     # -- wiring
 
@@ -160,18 +164,24 @@ class Mirror:
         self.db = db
         if settings is not None:
             self.settings = settings
+        with self._lock:
+            self._stopped = False  # the start-up (MIRROR-BIND-ON-START-2720) or a route: the mirror works again
 
     def reset(self) -> None:
-        """Tests: forget deferred work and rewire nothing else."""
+        """Tests: forget deferred work (also what a callback already running would add), keep working, rewire nothing else."""
         with self._lock:
             self._followups = []
         self.stop()
+        with self._lock:
+            self._stopped = False
 
     def stop(self) -> None:
         """The queued fetches are dropped and their timer cancelled (TEST-APP-TIMER-LEAK): at the app's shutdown, before the database
         pool closes (main.py - a timer never opens a connection behind close_pool), and between tests. A dropped fetch comes back
-        with the full pull of the next session start."""
+        with the full pull of the next session start. Final until the next `bind()` (F4)."""
         with self._lock:
+            self._stopped = True
+            self._epoch += 1
             self._pending.clear()
             if self._timer is not None:
                 self._timer.cancel()
@@ -179,6 +189,10 @@ class Mirror:
 
     def now(self) -> dt.datetime:
         return self.clock()
+
+    def _live(self, epoch: int | None = None) -> bool:
+        """Not stopped and, for a callback, still in the epoch it was armed in (F4)."""
+        return not self._stopped and (epoch is None or epoch == self._epoch)
 
     def feature_on(self, handle: Any) -> bool:
         """Whether the feature is switched on; `handle` is a Database or an open connection."""
@@ -245,6 +259,8 @@ class Mirror:
         """Full pull of every item (`scheduler`), then the cache is made equal to it. Failures keep the cache and are
         recorded (§6.3). `conn` given = a request's connection (its write lock is released around the HA call)."""
         handle = conn if conn is not None else self.db
+        if conn is None and not self._live():
+            return {"skipped": "stopped"}  # F4: no connection of the mirror's own after stop()
         if handle is None or not self.feature_on(handle):
             return {"skipped": "feature_disabled"}
         tr = get_transport()
@@ -270,6 +286,8 @@ class Mirror:
             return {"error": code}
         items = [i for i in (reply.get("result") or []) if isinstance(i, dict) and isinstance(i.get("schedule_id"), str) and i.get("schedule_id")]
         version = self._component_version(tr)
+        if conn is None and not self._live():
+            return {"skipped": "stopped"}  # F4: stopped during the read from Home Assistant (the pool may be closed by now)
         with self._use(conn) as c:
             changed = self.apply_items(c, items, full=True)
             st = self.state(c)
@@ -539,8 +557,9 @@ class Mirror:
         if name.startswith("timer"):
             return  # a timer moved: the schedule itself did not change (its switch state carries `triggered`)
         if name == "item_removed" and sid:
-            if self.db is not None:
-                with self.db.connection(label="schedules event") as conn:
+            db = self.db if self._live() else None  # F4
+            if db is not None:
+                with db.connection(label="schedules event") as conn:
                     if self.drop(conn, sid):
                         ha_sync.publish({"type": "schedules_changed"})
             return
@@ -549,9 +568,11 @@ class Mirror:
 
     def _queue(self, key: str) -> None:
         with self._lock:
+            if self._stopped:  # F4: e.g. the HA session thread after its bounded join at the shutdown timed out
+                return
             self._pending.add(key)
             if self.debounce_s > 0 and self._timer is None:
-                self._timer = threading.Timer(self.debounce_s, self._timer_fire)
+                self._timer = threading.Timer(self.debounce_s, self._timer_fire, args=(self._epoch,))
                 self._timer.daemon = True
                 self._timer.start()
 
@@ -560,21 +581,28 @@ class Mirror:
         if self.debounce_s <= 0:
             self._drain()
 
-    def _timer_fire(self) -> None:
+    def _timer_fire(self, epoch: int | None = None) -> None:
         with self._lock:
+            if epoch is not None and epoch != self._epoch:
+                return  # armed before a stop(): its work was dropped with it (F4)
             self._timer = None
-        self._drain()
+        self._drain(epoch)
 
-    def _drain(self) -> None:
+    def _drain(self, epoch: int | None = None) -> None:
         with self._lock:
+            if not self._live(epoch):
+                return
             pending, self._pending = self._pending, set()
-        if not pending or self.db is None or not self.feature_on(self.db):
+            epoch = self._epoch
+        if not pending or self.db is None or not self._live(epoch) or not self.feature_on(self.db):
             return
         try:
             if "*" in pending:
                 self.pull(None, "event")
                 return
             for sid in sorted(pending):
+                if not self._live(epoch):
+                    return  # F4: stopped between two fetches
                 try:
                     self.fetch_item(sid)
                 except ApiError as exc:
@@ -704,7 +732,7 @@ def _reset_for_tests() -> None:
     """Test seam: puts the mirror back to what a freshly started process has (smplwise.test_reset; product code never calls it).
     TEST-APP-TIMER-LEAK: its timer is cancelled and it is bound to no database - a timer left by a finished test fired later on the
     mirror's binding, a finished test's database whose directory was gone."""
-    MIRROR.reset()
+    MIRROR.reset()  # stopped (the epoch moved: a callback of the finished test does nothing), then not stopped: a fresh process (F4)
     MIRROR.db, MIRROR.settings = None, None
     MIRROR.debounce_s = FETCH_DEBOUNCE_S
     MIRROR.clock = lambda: dt.datetime.now(dt.timezone.utc)

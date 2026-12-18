@@ -171,6 +171,11 @@ class Mirror:
         self._timer: threading.Timer | None = None
         self._run_checks: set[tuple[str, str]] = set()  # (kind, item id) whose recent runs are to be settled (CR-018: a failed run is announced)
         self._run_timers: dict[tuple[str, str], threading.Timer] = {}
+        # F4 (security review 2.72): `stop()` is final until the next `bind()`. A stopped mirror queues nothing, arms no timer and opens no
+        # connection of its own; `_epoch` moves at every stop, so a callback already running then (Timer.cancel() cannot stop it) neither
+        # re-arms nor reads, not even after a new bind
+        self._stopped = False
+        self._epoch = 0
 
     # -- wiring
 
@@ -179,16 +184,24 @@ class Mirror:
         if settings is not None:
             self.settings = settings
             tr.bind_settings(settings)
+        with self._lock:
+            self._stopped = False  # the start-up (MIRROR-BIND-ON-START-2720) or a route: the mirror works again
 
     def reset(self) -> None:
+        """Tests: drop the deferred work (also what a callback already running would add) and keep working."""
         self.stop()
+        with self._lock:
+            self._stopped = False
         _STORM_AUDITED.clear()
 
     def stop(self) -> None:
         """The deferred work is dropped and its timers cancelled (TEST-APP-TIMER-LEAK): at the app's shutdown, before the database pool
         closes (main.py - a timer never opens a connection behind close_pool), and between tests. A dropped refresh comes back with
-        the full pull of the next session start; a dropped run check is what the ending process lost before too (daemon timers)."""
+        the full pull of the next session start; a dropped run check is what the ending process lost before too (daemon timers).
+        Final until the next `bind()` (F4): nothing is queued or armed and no connection of the mirror's own is opened after it."""
         with self._lock:
+            self._stopped = True
+            self._epoch += 1
             self._pending.clear()
             if self._timer is not None:
                 self._timer.cancel()
@@ -200,6 +213,10 @@ class Mirror:
 
     def now(self) -> dt.datetime:
         return self.clock()
+
+    def _live(self, epoch: int | None = None) -> bool:
+        """Not stopped and, for a callback, still in the epoch it was armed in (F4)."""
+        return not self._stopped and (epoch is None or epoch == self._epoch)
 
     def stamp(self) -> str:
         return _iso(self.now())
@@ -246,6 +263,8 @@ class Mirror:
     def pull(self, conn: sqlite3.Connection | None = None, reason: str = "") -> dict[str, Any]:
         """Full pull of every item (config by id, ≤ 4 in flight), then the cache is made equal to it. Failures keep the cache and are recorded."""
         handle = conn if conn is not None else self.db
+        if conn is None and not self._live():
+            return {"skipped": "stopped"}  # F4: no connection of the mirror's own after stop()
         if handle is None or not self.feature_on(handle):
             return {"skipped": "feature_disabled"}
         transport = tr.get_transport()
@@ -261,6 +280,8 @@ class Mirror:
         except ApiError as exc:
             self._record_error(conn, exc.code)
             return {"error": exc.code}
+        if conn is None and not self._live():
+            return {"skipped": "stopped"}  # F4: stopped during the read from Home Assistant (the pool may be closed by now)
         with self._use(conn) as c:
             changed = self.apply(c, cands, results, full=True)
             st = tr.mirror_state(c)
@@ -443,6 +464,7 @@ class Mirror:
             return
         etype = event.get("event_type")
         data = event.get("data") if isinstance(event.get("data"), dict) else {}
+        db = self.db if self._live() else None  # F4: a stopped mirror hands no database on
         if etype in ("automation_reloaded", "scene_reloaded"):
             self._maybe_clear_authoring_block()
             self._queue("*")
@@ -453,18 +475,18 @@ class Mirror:
                 try:
                     from . import door_automation
 
-                    door_automation.on_event(self.db, self.settings, frame)
+                    door_automation.on_event(db, self.settings, frame)
                 except Exception:  # noqa: BLE001
                     log.exception("door automation hook failed")
                 try:  # DOORWIN2-295: an event rule whose trigger names this automation (judged on a worker thread; simulated unless armed)
                     from . import door_window_triggers
 
-                    door_window_triggers.on_automation_event(self.db, self.settings, frame)
+                    door_window_triggers.on_automation_event(db, self.settings, frame)
                 except Exception:  # noqa: BLE001
                     log.exception("door window automation hook failed")
             eid = data.get("entity_id")
-            if isinstance(eid, str) and self.db is not None:
-                with self.db.connection(label="automations event") as conn:
+            if isinstance(eid, str) and db is not None:
+                with db.connection(label="automations event") as conn:
                     if feature_on(conn):
                         note_run_for_entity(conn, eid, event.get("time_fired") or self.stamp(), "event", self.now())
 
@@ -473,7 +495,7 @@ class Mirror:
         (the include line of the file), not the failed write's own. The include line lives in configuration.yaml, which Home Assistant reads only at start, so a
         new session (the pull of reason `connect`, i.e. Home Assistant or the add-on restarted) a minute or more later lifts the block too. A reload or a
         reconnect inside that minute is the failed write's own reload and keeps the block. Returns whether the block was lifted."""
-        if conn is None and self.db is None:
+        if conn is None and (self.db is None or not self._live()):
             return False
         with self._use(conn) as c:
             st = tr.mirror_state(c)
@@ -505,9 +527,11 @@ class Mirror:
 
     def _queue(self, key: str) -> None:
         with self._lock:
+            if self._stopped:  # F4: e.g. the HA session thread after its bounded join at the shutdown timed out
+                return
             self._pending.add(key)
             if self.debounce_s > 0 and self._timer is None:
-                self._timer = threading.Timer(self.debounce_s, self._timer_fire)
+                self._timer = threading.Timer(self.debounce_s, self._timer_fire, args=(self._epoch,))
                 self._timer.daemon = True
                 self._timer.start()
 
@@ -515,16 +539,23 @@ class Mirror:
         if self.debounce_s <= 0:
             self._drain()
 
-    def _timer_fire(self) -> None:
+    def _timer_fire(self, epoch: int | None = None) -> None:
         with self._lock:
+            if epoch is not None and epoch != self._epoch:
+                return  # armed before a stop(): its work was dropped with it (F4)
             self._timer = None
-        self._drain()
+        self._drain(epoch)
 
-    def _drain(self) -> None:
+    def _drain(self, epoch: int | None = None) -> None:
         with self._lock:
+            if not self._live(epoch):
+                return
             pending, self._pending = self._pending, set()
             checks, self._run_checks = self._run_checks, set()
-        if self.db is None or not self.feature_on(self.db):
+            epoch = self._epoch
+        if not pending and not checks:  # F4: nothing to do opens no connection
+            return
+        if self.db is None or not self._live(epoch) or not self.feature_on(self.db):
             return
         if pending:
             try:
@@ -532,11 +563,11 @@ class Mirror:
             except Exception:  # noqa: BLE001
                 log.exception("deferred automations refresh failed")
         for kind, item_id in sorted(checks):
-            self._check_run(kind, item_id, 0)
+            self._check_run(kind, item_id, 0, epoch)
 
     # -- runs: a failed run is announced even when nobody has its trace open (services/automation_runs.check_item)
 
-    def queue_run_check(self, kind: str, item_id: str, attempt: int = 0) -> None:
+    def queue_run_check(self, kind: str, item_id: str, attempt: int = 0, epoch: int | None = None) -> None:
         """An automation ran (its `last_triggered` moved, or `automation_triggered` arrived): settle its recent runs shortly - the trace is only complete once the run
         is over, so a run that is still running is looked at again (RUN_CHECK_DELAYS). Only queues: nothing here talks to HA or to the database. With
         `debounce_s == 0` (tests) the check waits for `flush()`."""
@@ -544,25 +575,29 @@ class Mirror:
             return
         key = (kind, item_id)
         with self._lock:
+            if not self._live(epoch):  # F4: stopped, or a check already running when the mirror stopped (it would re-arm for up to 600 s)
+                return
             if self.debounce_s <= 0:
                 self._run_checks.add(key)
                 return
             if key in self._run_timers:
                 return
-            t = threading.Timer(RUN_CHECK_DELAYS[min(attempt, len(RUN_CHECK_DELAYS) - 1)], self._run_timer_fire, args=(kind, item_id, attempt))
+            t = threading.Timer(RUN_CHECK_DELAYS[min(attempt, len(RUN_CHECK_DELAYS) - 1)], self._run_timer_fire, args=(kind, item_id, attempt, self._epoch))
             t.daemon = True
             self._run_timers[key] = t
             t.start()
 
-    def _run_timer_fire(self, kind: str, item_id: str, attempt: int) -> None:
+    def _run_timer_fire(self, kind: str, item_id: str, attempt: int, epoch: int | None = None) -> None:
         with self._lock:
+            if epoch is not None and epoch != self._epoch:
+                return  # armed before a stop() (F4)
             self._run_timers.pop((kind, item_id), None)
-        self._check_run(kind, item_id, attempt)
+        self._check_run(kind, item_id, attempt, epoch)
 
-    def _check_run(self, kind: str, item_id: str, attempt: int) -> None:
+    def _check_run(self, kind: str, item_id: str, attempt: int, epoch: int | None = None) -> None:
         from . import automation_runs
 
-        if self.db is None:
+        if self.db is None or not self._live(epoch):
             return
         try:
             result = automation_runs.check_item(self.db, kind, item_id)
@@ -570,7 +605,7 @@ class Mirror:
             log.exception("could not settle the runs of %s", item_id)
             return
         if result == "running" and attempt + 1 < len(RUN_CHECK_DELAYS):
-            self.queue_run_check(kind, item_id, attempt + 1)
+            self.queue_run_check(kind, item_id, attempt + 1, epoch)
 
 
 MIRROR = Mirror()
@@ -727,6 +762,7 @@ def _reset_for_tests() -> None:
     _STORM_AUDITED.clear()
     MIRROR.stop()
     MIRROR.db, MIRROR.settings = None, None
+    MIRROR._stopped = False  # a fresh process; the epoch moved: a callback of the finished test still does nothing (F4)
     MIRROR.debounce_s = FETCH_DEBOUNCE_S
     MIRROR.clock = lambda: dt.datetime.now(dt.timezone.utc)
 

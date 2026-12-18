@@ -292,3 +292,125 @@ def test_after_a_restart_a_refresh_deferred_before_any_page_was_opened_is_not_dr
             items = sorted(r["item_id"] for r in conn.execute("SELECT item_id FROM ha_config_items WHERE kind = 'automation'").fetchall())
     assert ("automation", LATER) in site["configs"].reads, "the deferred refresh was dropped"
     assert items == [ITEM, LATER], items
+
+
+# ---------------------------------------------------------------- stop() is final until the next bind (security review 2.72, F4)
+# The shutdown (main.py) stops both mirrors before the pool closes; conftest's per-test reset stops them between tests. `Timer.cancel()`
+# cannot stop a callback that has already started, so a stopped mirror itself refuses new timers and its own connections.
+
+def _timers() -> list[Any]:
+    a, s = automations.MIRROR, schedules.MIRROR
+    with a._lock, s._lock:
+        out = [a._timer, *a._run_timers.values(), s._timer]
+    return [t for t in out if t is not None]
+
+
+def _opened(monkeypatch, db: Any) -> list[str]:
+    """Every connection `db` opens from now on (its label)."""
+    opened: list[str] = []
+    real = db.connection
+
+    def connection(*a: Any, **kw: Any) -> Any:
+        opened.append(str(kw.get("label") or "?"))
+        return real(*a, **kw)
+
+    monkeypatch.setattr(db, "connection", connection)
+    return opened
+
+
+def _bound_app(settings, monkeypatch) -> Any:
+    app = create_app(settings)
+    for m in (automations.MIRROR, schedules.MIRROR):
+        m.bind(app.state.db, settings)
+        monkeypatch.setattr(m, "debounce_s", 60.0)  # nothing fires by itself while the test looks
+    return app
+
+
+def _unknown_automation_state(entity_id: str = "automation.f4_probe") -> dict[str, Any]:
+    st = {"entity_id": entity_id, "state": "on", "attributes": {"friendly_name": "probe"}, "last_changed": "2026-12-18T08:00:00+00:00",
+          "last_updated": "2026-12-18T08:00:00+00:00"}
+    return {"entity_id": entity_id, "old_state": None, "new_state": st}
+
+
+def _scheduler_event(schedule_id: str = "f4_probe") -> dict[str, Any]:
+    return {"event": {"event": "scheduler_item_created", "schedule_id": schedule_id}}
+
+
+def test_a_run_check_running_while_the_mirror_stops_arms_no_new_timer(settings, monkeypatch) -> None:
+    from smplwise.services import automation_runs
+
+    _bound_app(settings, monkeypatch)
+    monkeypatch.setattr(automations, "RUN_CHECK_DELAYS", (0.01, 30.0))
+
+    def check_item(db: Any, kind: str, item_id: str) -> str:
+        automations.MIRROR.stop()  # the shutdown step runs while this check reads the run's trace
+        return "running"  # ... and the run is still running: before, a new check was armed (up to 600 s in the product)
+
+    monkeypatch.setattr(automation_runs, "check_item", check_item)
+    try:
+        automations.MIRROR.queue_run_check("automation", "f4_probe")
+        with automations.MIRROR._lock:
+            first = automations.MIRROR._run_timers.get(("automation", "f4_probe"))
+        assert first is not None
+        first.join(10)
+        assert not first.is_alive()
+        assert _timers() == [], "a run check armed a new timer after the mirror stopped"
+    finally:
+        automations.MIRROR.stop()
+
+
+def test_a_callback_already_started_when_the_mirror_stops_opens_no_connection_even_after_a_new_bind(settings, monkeypatch) -> None:
+    app = _bound_app(settings, monkeypatch)
+    automations.MIRROR.on_ha_event({"event": {"event_type": "automation_reloaded", "data": {}}})  # a deferred full pull
+    schedules.MIRROR.on_component_event(_scheduler_event())  # a deferred item fetch
+    started = _timers()
+    assert len(started) == 2, started
+    automations.MIRROR.stop()
+    schedules.MIRROR.stop()
+    opened = _opened(monkeypatch, app.state.db)
+    for t in started:  # the callbacks had already started: Timer.cancel() cannot stop them
+        t.function(*t.args, **t.kwargs)
+    assert opened == [], f"a stopped mirror opened a connection: {opened}"
+    # a new bind (the next start, the next test) never revives work queued before the stop
+    automations.MIRROR.bind(app.state.db, settings)
+    schedules.MIRROR.bind(app.state.db, settings)
+    for t in started:
+        t.function(*t.args, **t.kwargs)
+    assert opened == [], f"a callback of before the stop opened a connection after the new bind: {opened}"
+    assert _timers() == []
+
+
+def test_a_stopped_mirror_queues_nothing_until_the_next_bind_or_the_test_reset(settings, monkeypatch) -> None:
+    app = _bound_app(settings, monkeypatch)
+    monkeypatch.setattr(automations, "RUN_CHECK_DELAYS", (60.0,))  # no run check fires by itself while the test counts timers
+    try:
+        automations.MIRROR.stop()
+        schedules.MIRROR.stop()
+        # what the HA session thread could still hand over when its bounded join at the shutdown timed out
+        ha_sync.handle_state_event(app.state.db, _unknown_automation_state())
+        automations.MIRROR.queue_run_check("automation", "f4_probe")
+        schedules.MIRROR.on_component_event(_scheduler_event())
+        assert _timers() == [], "a stopped mirror armed a timer"
+        with automations.MIRROR._lock, schedules.MIRROR._lock:
+            assert not automations.MIRROR._pending and not automations.MIRROR._run_checks and not schedules.MIRROR._pending
+
+        # the next bind (the start-up of MIRROR-BIND-ON-START-2720, or a route) starts it again
+        automations.MIRROR.bind(app.state.db, settings)
+        schedules.MIRROR.bind(app.state.db, settings)
+        automations.MIRROR.queue_run_check("automation", "f4_probe")
+        schedules.MIRROR.on_component_event(_scheduler_event())
+        assert len(_timers()) == 2
+        automations.MIRROR.stop()
+        schedules.MIRROR.stop()
+
+        # the per-test reset puts a fresh process back: not bound, not stopped
+        automations._reset_for_tests()
+        schedules._reset_for_tests()
+        monkeypatch.setattr(automations.MIRROR, "debounce_s", 60.0)
+        monkeypatch.setattr(schedules.MIRROR, "debounce_s", 60.0)
+        automations.MIRROR.queue_run_check("automation", "f4_probe")
+        schedules.MIRROR.on_component_event(_scheduler_event())
+        assert len(_timers()) == 2
+    finally:
+        automations.MIRROR.stop()
+        schedules.MIRROR.stop()
