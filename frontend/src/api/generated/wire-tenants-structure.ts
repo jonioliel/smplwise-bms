@@ -72,6 +72,12 @@ export interface TenantsImportColumn {
   field: "building" | "entrance" | "extra_units" | "floor" | "kind" | "lang" | "marketing_consent" | "name" | "note" | "phone" | "role" | "unit" | "wa_consent" | null;
 }
 
+/** TENANTS-IMPORT-SAME-FILE-UNITS-2730: an extra unit that this file creates - its label and the line of the row that creates it. */
+export interface TenantsImportDependency {
+  unit: string;
+  row: number;
+}
+
 export interface TenantsImportFile {
   kind: "csv" | "xlsx";
   rows: number;
@@ -125,6 +131,7 @@ export interface TenantsImportRow {
   errors: string[];
   warnings: string[];
   sets?: ("extra_units" | "marketing_consent" | "note" | "wa_consent")[];
+  depends_on?: TenantsImportDependency[];
 }
 
 export interface TenantsImportTotals {
@@ -139,6 +146,7 @@ export interface TenantsImportTotals {
   consents?: number;
   notes?: number;
   links?: number;
+  same_file_links?: number;
 }
 
 export interface TenantsImportUnit {

@@ -201,6 +201,8 @@ export const en = {
   'e.extra_unit_vacant': 'A vacant extra unit takes no card',
   'e.extra_unit_phone_taken': 'The number is already in the extra unit',
   'e.extra_units_full': 'Too many extra units for one card',
+  'e.extra_unit_cycle': 'Rows waiting for each other: each links a unit that the other creates',
+  'rowDepends': 'Linked to unit {label}, created by row {row}',
   'w.no_phone': 'No phone',
   'w.kind_ignored': 'Kind not changed: the {unit} exists',
   'w.entrance_ignored': 'Entrance not changed: the {unit} exists',

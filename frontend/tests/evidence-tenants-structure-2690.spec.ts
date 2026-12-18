@@ -181,7 +181,7 @@ class Mock {
         needs: { structure: true, manage: true }, can_apply: true,
         floors_new: [{ level: 3, name: 'קומה 3' }], units_new: [{ level: 3, label: '31', kind: 'apartment' }, { level: 3, label: '32', kind: 'apartment' }],
         rows: [
-          { row: 2, floor: '3', unit: '31', name: 'נועה לדוגמה', phone_masked: '••••••41', role: 'owner', action: 'create', creates: ['floor', 'unit', 'card'], errors: [], warnings: [] },
+          { row: 2, floor: '3', unit: '31', name: 'נועה לדוגמה', phone_masked: '••••••41', role: 'owner', action: 'create', creates: ['floor', 'unit', 'card'], errors: [], warnings: [], depends_on: [{ unit: '32', row: 3 }] },
           { row: 3, floor: '3', unit: '32', name: 'איתי לדוגמה', phone_masked: '••••••18', role: 'tenant', action: 'create', creates: ['unit', 'card'], errors: [], warnings: [] },
           { row: 4, floor: 'abc', unit: '7', name: 'שירה לדוגמה', phone_masked: null, role: null, action: 'error', creates: [], errors: ['floor_invalid'], warnings: [] },
           { row: 5, floor: '2', unit: '3', name: 'עומר לדוגמה', phone_masked: null, role: null, action: 'error', creates: [], errors: ['unit_other_floor'], warnings: [] },
@@ -355,6 +355,8 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
     await expect(imp.locator('[data-import-row]')).toHaveCount(4);
     await expect(imp.locator('[data-import-row="4"]')).toContainText('קומה לא מזוהה');
     await expect(imp.locator('[data-import-row="2"]')).toContainText('••••••41');
+    await expect(imp.locator('[data-import-row="2"] [data-import-depends]')).toHaveText('מצורפת ליחידה 32 שנוצרת בשורה 3'); // TENANTS-IMPORT-SAME-FILE-UNITS-2730
+    await expect(imp.locator('[data-import-row="3"] [data-import-depends]')).toHaveCount(0);
     await expect(imp.locator('[data-column=""]')).toContainText('הערה');
     expect(mock.calls.filter((c) => c.path === 'tenants/import/apply')).toEqual([]);
     await noScroll(page);

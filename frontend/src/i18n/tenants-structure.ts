@@ -216,6 +216,8 @@ const he = {
   'e.extra_unit_vacant': 'יחידה נוספת ריקה אינה מקבלת כרטיס',
   'e.extra_unit_phone_taken': 'המספר כבר רשום ביחידה הנוספת',
   'e.extra_units_full': 'יותר מדי יחידות נוספות לכרטיס',
+  'e.extra_unit_cycle': 'שורות שמחכות זו לזו: כל אחת מצרפת יחידה שנוצרת בשורה השנייה',
+  'rowDepends': 'מצורפת ליחידה {label} שנוצרת בשורה {row}',
   'w.no_phone': 'בלי טלפון',
   'w.kind_ignored': 'הסוג לא שונה: ה{unit} כבר קיימת',
   'w.entrance_ignored': 'הכניסה לא שונתה: ה{unit} כבר קיימת',
