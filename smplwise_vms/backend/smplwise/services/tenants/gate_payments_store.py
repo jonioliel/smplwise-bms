@@ -88,10 +88,10 @@ def advance_opened_periods(conn: Any, charge_id: str, k: int) -> None:
 
 # ---------------------------------------------------------------- the resident's rows and "I paid"
 
-def cards_lives_from(conn: Any, card_ids: Sequence[str]) -> Rows:
-    """(id, lives_from) of these cards (at least one id)."""
+def cards_start(conn: Any, card_ids: Sequence[str]) -> Rows:
+    """(id, lives_from, created_at) of these cards (at least one id): what their first period in their home unit is decided by."""
     marks = ",".join("?" * len(card_ids))
-    return conn.execute(f"SELECT id, lives_from FROM tenant_cards WHERE id IN ({marks})", card_ids).fetchall()
+    return conn.execute(f"SELECT id, lives_from, created_at FROM tenant_cards WHERE id IN ({marks})", card_ids).fetchall()
 
 
 def resident_rows(conn: Any, since: dict[str, str], open_max: int, rows_max: int) -> tuple[Rows, Rows]:
