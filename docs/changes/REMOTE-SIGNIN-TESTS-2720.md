@@ -8,7 +8,7 @@ Home Assistant or WisKey. `management/*.json` is not edited (registry lines at t
 
 **State: done and pushed; nothing is merged, the lead decides what joins a train.** Two new test files and one small product change.
 
-Next step: the lead merges the branch into the 2.72 train. The frontend spec still needs one run on the runner lane (see section 4, NOT_RUN).
+Next step: the lead merges the branch into the 2.72 train. The frontend spec has never been executed (section 4, NOT_RUN): run it first, fix it if a selector or route is off.
 
 ## 1. Frontend: who sends the `platform` mark (gap 1)
 
@@ -54,9 +54,11 @@ Arx session alone.
 - `tests/test_remote_signin_replaces_arx_2720.py`: red 2 failed / 2 passed before the fix, then 4 passed after it.
 - `tests/test_local_identity.py` (the neighbour that signs in and out around this code): 41 passed.
 - `tests/test_support_window_2670.py`: 70 passed (after the fix).
-- NOT_RUN: `unit-arx-signed-in-flag-2720.spec.ts` and `unit-arx-platform-signin-2700.spec.ts` (Playwright, queued behind the PC heavy-job queue at
-  the time of writing; the result is in the final report if it came back, otherwise NOT_RUN), eslint and tsc for the new spec, the end-to-end
-  scenario of review gap 3 ("installer signed in, then the platform sign-in in the same browser", real browser) - not written here, needs the runner.
+- NOT_RUN: `unit-arx-signed-in-flag-2720.spec.ts` and `unit-arx-platform-signin-2700.spec.ts` (Playwright). The PC heavy-job queue did not move
+  for over an hour (two long jobs held both slots, 12 waiting), so the specs were never executed: the new spec is written but UNVERIFIED (its
+  mocked HA flow routes and selectors follow `unit-mfa-ha-passkey-2520` and `unit-arx-local-login`, nothing more). Also NOT_RUN: eslint and tsc for
+  it, and the end-to-end scenario of review gap 3 (installer signed in, then the platform sign-in in the same browser, real browser).
+  Command for the runner: `npx playwright test -c playwright.unit.config.ts tests/unit-arx-signed-in-flag-2720.spec.ts tests/unit-arx-platform-signin-2700.spec.ts --workers=2`.
 - Server (`r.sh`) lanes and the push check: not touched, by the lead's instruction.
 
 ## Registry lines for the lead
