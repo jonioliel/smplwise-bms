@@ -61,6 +61,24 @@ from smplwise.db import Database as _Database  # noqa: E402
 
 _db_template.install(_Database)
 
+# DOOR-AUTOMATION-SHARD-DB-FLAKE: a test app never runs its lifespan shutdown, so its pooled connections stayed open until a full
+# garbage collection; in a long shard they piled up to the 1024 open-file limit ("unable to open database file" in the next test's
+# setup). Every pooled handle is recorded and its idle connections are closed after each test (tests/support/db_pools.py; proof in
+# tests/test_db_pools_closed.py).
+from support import db_pools as _db_pools  # noqa: E402
+
+_db_pools.install(_Database)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_teardown(item: pytest.Item, nextitem: pytest.Item | None):
+    """After every fixture of the test (and of its module, when the module ends) has been torn down: no test app keeps an idle
+    database connection open."""
+    try:
+        return (yield)
+    finally:
+        _db_pools.close_all()
+
 # BACKEND-SUITE-COST-2560: fastapi's per-application route analysis runs once per route and include context per process, not once
 # per test app (tests/support/route_cache.py; proof in tests/test_route_cache.py). SW_TEST_ROUTE_CACHE=0 restores the per-app path.
 from support import route_cache as _route_cache  # noqa: E402

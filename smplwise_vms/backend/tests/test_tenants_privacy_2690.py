@@ -249,8 +249,14 @@ def _second_manager(g) -> dict:
 
 
 def _recorded(g, who: str, kind: str, headers: dict | None = None) -> dict:
-    """The management records a resident's request (the default user unless `headers` say otherwise)."""
-    r = g.c.post(f"{API}/tenants/privacy/requests", json={"card_id": g.cards[who]["id"], "kind": kind}, headers=headers)
+    """The management records a resident's request (the default user unless `headers` say otherwise). TENANTS-PRIVACY-ON-BEHALF: with
+    the manager's word and the channel (required), and - for an erasure - without the resident's wait (the owner's M1 decision, pinned
+    in test_tenants_privacy_on_behalf_2710.py; here the erasure itself is the subject)."""
+    if kind == "erase" and "no_wait" not in g.__dict__.setdefault("_bound", set()):
+        g.put_settings(values={"privacy.behalf_erase_wait_days": 0})
+        g._bound.add("no_wait")
+    r = g.c.post(f"{API}/tenants/privacy/requests", json={"card_id": g.cards[who]["id"], "kind": kind, "attested": True, "channel": "in_person"},
+                 headers=headers)
     assert r.status_code == 200, r.text
     return r.json()["request"]
 
@@ -346,7 +352,8 @@ def test_the_managements_copy_is_logged_before_it_leaves_and_reads_on_the_read_c
     assert r.status_code == 200 and DANA in r.text and "הערה פנימית" not in r.text
     acts = rows(g, "SELECT action, class, actor_kind FROM tenant_activity WHERE card_id = ? AND action LIKE 'privacy.%' ORDER BY id",
                 g.cards[DANA]["id"])
-    assert [a["action"] for a in acts] == ["privacy.requested", "privacy.ready", "privacy.export"]
+    # TENANTS-PRIVACY-ON-BEHALF (owner M1): a request recorded in the management also logs how the resident was told (`privacy.notice`)
+    assert [a["action"] for a in acts] == ["privacy.requested", "privacy.notice", "privacy.ready", "privacy.export"]
     assert acts[-1]["class"] == "sensitive"
     assert rows(g, "SELECT 1 FROM audit_log WHERE action = 'tenants.privacy.export'")
     # the resident's reads are on the read connection; the copy's log row is a separate short write after it was built

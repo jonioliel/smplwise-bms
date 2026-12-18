@@ -555,6 +555,11 @@ def r_me(request: Request) -> Response:
         editable = consent_editable(conn)
         newer = conn.execute("SELECT COUNT(*) FROM tenant_devices WHERE phone_key = ? AND id != ? AND state IN ('active', 'pending_approval') "
                              "AND paired_at > ?", (who.device["phone_key"], who.device_id, who.device["known_at"])).fetchone()[0]
+        # TENANTS-PRIVACY-ON-BEHALF (owner M1): the open requests the management recorded on this person's behalf - the home screen
+        # tells them (the module's own notice on the residents' page; who recorded it is never said)
+        ids = who.card_ids
+        behalf = conn.execute(f"SELECT COUNT(*) FROM tenant_privacy_requests WHERE card_id IN ({','.join('?' * len(ids))}) "
+                              "AND via = 'management' AND state = 'open'", ids).fetchone()[0] if ids else 0
         d = who.device
         return _json(200, {
             "device": {"id": d["id"], "kind": gate_devices.rules_kind(d), "label": d["label"], "paired_at": d["paired_at"]},
@@ -563,6 +568,7 @@ def r_me(request: Request) -> Response:
             "consent": _consent_view(who.cards, editable),
             "consent_editable": editable,
             "new_devices": int(newer),
+            "privacy_behalf": int(behalf),
             "features": fam.features,
             "timeouts": fam.switch.tuning.page(),  # TENANTS-ANSWERS-A-2690 Q57
         })
