@@ -1,4 +1,4 @@
-import { test, expect, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { test, expect, type Locator, type Page, type Route, type TestInfo } from '@playwright/test';
 import { install, newMock, push, type PeopleMock, type Role } from './wiskey-people-mock';
 import { skinsUnderTest } from './helpers/frozen-skins';
 
@@ -130,6 +130,35 @@ test.describe('the data path: typed reads only, filters are the server\'s', () =
     await choose(page, 'credential', 'no_pin');
     await expect.poll(() => lastQuery(st).get('credential')).toBe('no_pin');
     await expect(rows(page)).toHaveCount(4);
+  });
+
+  // GATE-FLAKES-2720: the test above flickered in the full runs of 2.70 and 2.71 at "no results" (rows 0, the empty panel never came).
+  // Cause: WisKey's notice (here the socket's catch-up, 0.8 s after it opened) sent a refresh while the station filter's list was loading;
+  // the refresh's reply answered the same question, the reload's was dropped as stale and so never cleared `busy`: with no rows the
+  // screen kept its skeleton for good. Held here on purpose: both requests in flight, then answered.
+  test('a change notice while a filter\'s list loads: "no results" shows, never a skeleton for good', async ({ page }, info) => {
+    desktopOnly(info);
+    const st = newMock('admin');
+    await open(page, st);
+    await ready(page);
+    await caughtUp(page, st); // the socket's own catch-up is answered: the only refresh below is the one this test sends
+    await choose(page, 'group', 'lab');
+    await expect(rows(page)).toHaveCount(2);
+    const held: Route[] = [];
+    let holding = true;
+    await page.route((u) => u.pathname.endsWith('/api/v1/access-control/people'), (route) => (holding ? void held.push(route) : route.fallback()));
+    await choose(page, 'station', 'mgmt');
+    await expect.poll(() => held.length).toBe(1); // the filter's reload
+    push(st);
+    await expect.poll(() => held.length).toBe(2); // the notice's refresh (NOTICE_COALESCE_MS later) overtakes it
+    holding = false;
+    const answered = st.answered;
+    for (const route of held) await route.fallback(); // answered in the order they were sent (by the mock: nobody on that station)
+    await expect.poll(() => st.answered).toBe(answered + 2);
+    await expect(rows(page)).toHaveCount(0);
+    await expect(page.locator(`${SCREEN} [data-wiskey-people-empty]`)).toBeVisible();
+    await expect(page.locator(`${SCREEN} [data-people-skeleton]`)).toHaveCount(0);
+    await expect(page.locator(`${SCREEN} [data-wiskey-people-refresh]`)).not.toHaveAttribute('disabled');
   });
 
   test('a profile field filter is a field=value parameter and shows as a removable chip', async ({ page }, info) => {
