@@ -1,0 +1,214 @@
+{
+  "format": "arx-tenants-door-grants-refusals.v1",
+  "contract": "arx-tenants-door-grants.v1",
+  "outcomes": [
+    "not_sent",
+    "refused",
+    "unknown"
+  ],
+  "retries": [
+    "no",
+    "fresh_read_new_operation",
+    "later_new_operation",
+    "after_owner_action",
+    "after_management_action"
+  ],
+  "codes": {
+    "feature_off": {
+      "outcome": "not_sent",
+      "engine_kind": null,
+      "retry": "after_management_action",
+      "he": "התכונה כבויה בבניין הזה.",
+      "en": "The feature is off for this building."
+    },
+    "capability_missing": {
+      "outcome": "not_sent",
+      "engine_kind": null,
+      "retry": "no",
+      "he": "מערכת הכניסה המותקנת אינה תומכת בפעולה הזו.",
+      "en": "The installed door system does not support this action."
+    },
+    "service_grant_required": {
+      "outcome": "not_sent",
+      "engine_kind": "not_sent",
+      "retry": "after_owner_action",
+      "he": "בעל המערכת עדיין לא אישר פעולות שירות במערכת הכניסה.",
+      "en": "The system owner has not approved service actions in the door system yet."
+    },
+    "service_grant_denied": {
+      "outcome": "refused",
+      "engine_kind": "refused",
+      "retry": "after_owner_action",
+      "he": "בעל המערכת לא התיר את הפעולה הזו במערכת הכניסה.",
+      "en": "The system owner did not allow this action in the door system."
+    },
+    "service_grant_expired": {
+      "outcome": "refused",
+      "engine_kind": "refused",
+      "retry": "after_owner_action",
+      "he": "אישור השירות של בעל המערכת פג.",
+      "en": "The system owner's service approval has expired."
+    },
+    "service_target_denied": {
+      "outcome": "refused",
+      "engine_kind": "refused",
+      "retry": "no",
+      "he": "אישור השירות אינו כולל את האדם הזה.",
+      "en": "The service approval does not cover this person."
+    },
+    "service_field_denied": {
+      "outcome": "refused",
+      "engine_kind": "refused",
+      "retry": "after_owner_action",
+      "he": "אישור השירות אינו כולל את אחד הפרטים שבפעולה.",
+      "en": "The service approval does not cover one of the details in this action."
+    },
+    "person_not_created_by_arx": {
+      "outcome": "not_sent",
+      "engine_kind": null,
+      "retry": "no",
+      "he": "אדם שנוצר ישירות במערכת הכניסה אינו משתנה מכאן.",
+      "en": "A person created directly in the door system is never changed from here."
+    },
+    "user_not_found": {
+      "outcome": "refused",
+      "engine_kind": "not_found",
+      "retry": "fresh_read_new_operation",
+      "he": "האדם לא נמצא במערכת הכניסה.",
+      "en": "The person was not found in the door system."
+    },
+    "revision_conflict": {
+      "outcome": "refused",
+      "engine_kind": "revision_conflict",
+      "retry": "fresh_read_new_operation",
+      "he": "הפרטים במערכת הכניסה השתנו מאז שנקראו. קוראים אותם מחדש לפני כל ניסיון נוסף.",
+      "en": "The details in the door system changed since they were read. They are read again before any further attempt."
+    },
+    "pin_conflict": {
+      "outcome": "refused",
+      "engine_kind": "pin_conflict",
+      "retry": "fresh_read_new_operation",
+      "he": "הקוד שנוצר כבר תפוס. קוד אחר ייווצר בפעולה חדשה.",
+      "en": "The generated code is already taken. Another code is made in a new action."
+    },
+    "outcome_pending": {
+      "outcome": "not_sent",
+      "engine_kind": "not_sent",
+      "retry": "fresh_read_new_operation",
+      "he": "פעולה קודמת על האדם הזה עדיין לא הוכרעה. מצבו נקרא לפני כל פעולה נוספת.",
+      "en": "An earlier action on this person is not settled yet. Its state is read before any further action."
+    },
+    "service_write_outcome_unknown": {
+      "outcome": "unknown",
+      "engine_kind": "unknown",
+      "retry": "fresh_read_new_operation",
+      "he": "לא ידוע אם הפעולה בוצעה. מצב האדם נקרא מחדש לפני כל החלטה.",
+      "en": "It is not known whether the action was done. The person's state is read again before any decision."
+    },
+    "timeout": {
+      "outcome": "unknown",
+      "engine_kind": "unknown",
+      "retry": "fresh_read_new_operation",
+      "he": "לא התקבלה תשובה בזמן. ייתכן שהפעולה בוצעה, ולכן מצב האדם נקרא מחדש.",
+      "en": "No answer came in time. The action may have been done, so the person's state is read again."
+    },
+    "connection_unavailable": {
+      "outcome": "not_sent",
+      "engine_kind": "not_sent",
+      "retry": "later_new_operation",
+      "he": "אין חיבור למערכת הכניסה. דבר לא נשלח.",
+      "en": "The door system cannot be reached. Nothing was sent."
+    },
+    "rate_limited": {
+      "outcome": "refused",
+      "engine_kind": "refused",
+      "retry": "later_new_operation",
+      "he": "נשלחו יותר מדי פעולות בזמן קצר. הפעולה לא בוצעה.",
+      "en": "Too many actions were sent in a short time. The action was not done."
+    },
+    "approval_required": {
+      "outcome": "refused",
+      "engine_kind": "refused",
+      "retry": "after_owner_action",
+      "he": "מערכת הכניסה דורשת אישור כפול לפעולה הזו.",
+      "en": "The door system requires a second approval for this action."
+    },
+    "station_read_only": {
+      "outcome": "refused",
+      "engine_kind": "refused",
+      "retry": "no",
+      "he": "אחת הדלתות בהיקף מוגדרת לקריאה בלבד.",
+      "en": "One of the doors in the scope is set to read only."
+    },
+    "invalid_validity": {
+      "outcome": "refused",
+      "engine_kind": "refused",
+      "retry": "no",
+      "he": "התוקף שנשלח אינו תקין.",
+      "en": "The validity that was sent is not valid."
+    },
+    "invalid_assignments": {
+      "outcome": "refused",
+      "engine_kind": "refused",
+      "retry": "no",
+      "he": "רשימת הדלתות שנשלחה אינה תקינה.",
+      "en": "The list of doors that was sent is not valid."
+    },
+    "unmanaged_lock": {
+      "outcome": "refused",
+      "engine_kind": "refused",
+      "retry": "after_management_action",
+      "he": "אחת הדלתות אינה מנוהלת במערכת הכניסה.",
+      "en": "One of the doors is not managed by the door system."
+    },
+    "service_operation_conflict": {
+      "outcome": "refused",
+      "engine_kind": "refused",
+      "retry": "no",
+      "he": "מזהה הפעולה כבר שימש לבקשה אחרת.",
+      "en": "The action's identifier was already used for a different request."
+    },
+    "contract_mismatch": {
+      "outcome": "unknown",
+      "engine_kind": "unknown",
+      "retry": "fresh_read_new_operation",
+      "he": "התשובה של מערכת הכניסה לא תאמה את המוסכם.",
+      "en": "The door system's answer did not match the agreed format."
+    },
+    "restore_review_required": {
+      "outcome": "not_sent",
+      "engine_kind": null,
+      "retry": "after_management_action",
+      "he": "אחרי שחזור מגיבוי ההנהלה בודקת את הגישה לפני כל שינוי.",
+      "en": "After a restore from backup the management checks the access before any change."
+    },
+    "guest_window_too_long": {
+      "outcome": "not_sent",
+      "engine_kind": null,
+      "retry": "no",
+      "he": "קוד אורח תקף עד שעתיים.",
+      "en": "A guest code is valid for up to two hours."
+    },
+    "guest_quota_exceeded": {
+      "outcome": "not_sent",
+      "engine_kind": null,
+      "retry": "later_new_operation",
+      "he": "הגעתם למספר קודי האורח המותר כרגע.",
+      "en": "You have reached the number of guest codes allowed for now."
+    },
+    "guest_door_not_lobby": {
+      "outcome": "not_sent",
+      "engine_kind": null,
+      "retry": "no",
+      "he": "קוד אורח פותח רק את דלת הכניסה למבקרים.",
+      "en": "A guest code opens only the visitor entrance."
+    },
+    "host_access_inactive": {
+      "outcome": "not_sent",
+      "engine_kind": null,
+      "retry": "no",
+      "he": "אין לכם גישה פעילה לדלת, ולכן אי אפשר להזמין אורח.",
+      "en": "You have no active door access, so a guest cannot be invited."
+    }
+  }
+}

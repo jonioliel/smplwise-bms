@@ -1,0 +1,13 @@
+{
+  "contract": "arx-tenants-door-grants.v1",
+  "operation": "guest.cancel",
+  "operation_id": "op-5f2c9a1e7b3d4c60",
+  "building_ref": "bld-north",
+  "reason": "cancelled_by_resident",
+  "decided_by": {
+    "kind": "resident",
+    "ref": "card-4b12",
+    "permission_revision": null
+  },
+  "requested_at": "2026-12-18T15:50:00Z"
+}

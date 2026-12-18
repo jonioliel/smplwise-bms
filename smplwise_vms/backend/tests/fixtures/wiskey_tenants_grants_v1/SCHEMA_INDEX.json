@@ -1,0 +1,97 @@
+{
+  "format": "arx-tenants-door-grants-schema-index.v1",
+  "contract": "arx-tenants-door-grants.v1",
+  "schemas": [
+    {
+      "path": "schemas/common.v1.schema.json",
+      "scope": "common.v1",
+      "version": "1.0.0",
+      "stored_by_arx": false,
+      "sha256": "2f59edfeaba8eb297a9bb7e8b6d343d9ca64fc2fb6f180a93295ce073a78e55d"
+    },
+    {
+      "path": "schemas/capabilities.v1.schema.json",
+      "scope": "capabilities.v1",
+      "version": "1.0.0",
+      "stored_by_arx": false,
+      "sha256": "02e311a1ed30b76b5dee51ca70aefe906415ae2af866881272be72e50826415f"
+    },
+    {
+      "path": "schemas/grant-apply-request.v1.schema.json",
+      "scope": "grant-apply-request.v1",
+      "version": "1.0.0",
+      "stored_by_arx": false,
+      "sha256": "1964dc575932d66424c1d87dd686e37b0f8cf5d79ee391d517cbd1adb9e0ee82"
+    },
+    {
+      "path": "schemas/grant-revoke-request.v1.schema.json",
+      "scope": "grant-revoke-request.v1",
+      "version": "1.0.0",
+      "stored_by_arx": false,
+      "sha256": "0af82c19ccc26191da1ebeec3f0808965a44fab6e4bc128af1a57ed0742b8fef"
+    },
+    {
+      "path": "schemas/grant-state.v1.schema.json",
+      "scope": "grant-state.v1",
+      "version": "1.0.0",
+      "stored_by_arx": false,
+      "sha256": "c17f2c3eabfc98e2737f78c8efaefc39c3270dde9b6d149049f3ab3f1b55b5e3"
+    },
+    {
+      "path": "schemas/guest-code-request.v1.schema.json",
+      "scope": "guest-code-request.v1",
+      "version": "1.0.0",
+      "stored_by_arx": false,
+      "sha256": "b316ae85c1b3f15c01a2a6ce2ce5268f8556db91056173ee9e9d9e8600a5417d"
+    },
+    {
+      "path": "schemas/guest-code-cancel.v1.schema.json",
+      "scope": "guest-code-cancel.v1",
+      "version": "1.0.0",
+      "stored_by_arx": false,
+      "sha256": "01123711b2fd622dcecea8ab09dfdf5bd7b129360e879f91e3ecce0b42f1bba9"
+    },
+    {
+      "path": "schemas/guest-code-issued.v1.schema.json",
+      "scope": "guest-code-issued.v1",
+      "version": "1.0.0",
+      "stored_by_arx": false,
+      "sha256": "45609cc5e280e1fdfe52f0ffdcb7561f792846d2f87eda40a9ab339dee4b46b7"
+    },
+    {
+      "path": "schemas/entry-history-page.v1.schema.json",
+      "scope": "entry-history-page.v1",
+      "version": "1.0.0",
+      "stored_by_arx": false,
+      "sha256": "bd0f0068607c5b7afde048528d97da96d31589b6422b47cbf04c98eabff0a155"
+    },
+    {
+      "path": "schemas/refusal.v1.schema.json",
+      "scope": "refusal.v1",
+      "version": "1.0.0",
+      "stored_by_arx": false,
+      "sha256": "f9a6411b08b499fc1511e8c0cb5c58d9a7afe801365e0c2eb103f3e69da8cfb2"
+    },
+    {
+      "path": "schemas/stored-door-link.v1.schema.json",
+      "scope": "stored-door-link.v1",
+      "version": "1.0.0",
+      "stored_by_arx": true,
+      "sha256": "15d81af7af33aebcf483e91f8fe4fda1646c35a00ce55ee7c7c366f6c24f5bbe"
+    },
+    {
+      "path": "schemas/stored-door-grant.v1.schema.json",
+      "scope": "stored-door-grant.v1",
+      "version": "1.0.0",
+      "stored_by_arx": true,
+      "sha256": "9dbadb8f415b45aa0579683ada14d0514eea1afc7f5c5aacead7ed679a313a93"
+    },
+    {
+      "path": "schemas/stored-guest-code.v1.schema.json",
+      "scope": "stored-guest-code.v1",
+      "version": "1.0.0",
+      "stored_by_arx": true,
+      "sha256": "4d908d6c186012d691cbc334c8847def370b9d38f7d7f95b6eeee09a5367f2d4"
+    }
+  ]
+}

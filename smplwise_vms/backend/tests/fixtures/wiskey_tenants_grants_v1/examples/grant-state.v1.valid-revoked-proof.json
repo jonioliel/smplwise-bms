@@ -1,0 +1,15 @@
+{
+  "contract": "arx-tenants-door-grants.v1",
+  "card_ref": "card-4b12",
+  "wiskey_person_id": "wk-person-000184",
+  "origin": "created_from_arx",
+  "person_revision": 9,
+  "active": false,
+  "scope_known": true,
+  "scope": null,
+  "pin_configured": false,
+  "central_sync": "synced",
+  "physical_proof": "unknown",
+  "revocation": "verified_clean",
+  "read_at": "2026-12-18T11:02:00Z"
+}

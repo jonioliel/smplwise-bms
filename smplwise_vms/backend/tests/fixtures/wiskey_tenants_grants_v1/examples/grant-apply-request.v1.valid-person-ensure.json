@@ -1,0 +1,19 @@
+{
+  "contract": "arx-tenants-door-grants.v1",
+  "operation": "person.ensure",
+  "operation_id": "op-9d41b7e2c8a05f13",
+  "building_ref": "bld-north",
+  "card_ref": "card-9a03",
+  "person": {
+    "mode": "create",
+    "display_name": "Resident 9A"
+  },
+  "scope": null,
+  "code_action": "keep",
+  "decided_by": {
+    "kind": "operator",
+    "ref": "user-7c1e",
+    "permission_revision": 41
+  },
+  "requested_at": "2026-12-18T10:02:00Z"
+}

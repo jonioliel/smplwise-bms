@@ -1,0 +1,9 @@
+{
+  "contract": "arx-tenants-door-grants.v1",
+  "operation": "grant.apply",
+  "operation_id": "op-5f2c9a1e7b3d4c60",
+  "outcome": "unknown",
+  "refusal": "timeout",
+  "retry": "fresh_read_new_operation",
+  "at": "2026-12-18T10:01:02Z"
+}

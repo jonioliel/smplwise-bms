@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arx.invalid/contracts/wiskey/tenants-grants-v1/guest-code-issued.v1.schema.json",
+  "title": "guest.issue answer - TRANSIENT: carries the code once to the resident's device; never stored, logged or audited",
+  "x-arx-stored": false,
+  "type": "object",
+  "properties": {
+    "contract": {
+      "$ref": "common.v1.schema.json#/$defs/contract"
+    },
+    "operation_id": {
+      "$ref": "common.v1.schema.json#/$defs/operation_id"
+    },
+    "guest_ref": {
+      "$ref": "common.v1.schema.json#/$defs/ref"
+    },
+    "doors": {
+      "$ref": "common.v1.schema.json#/$defs/doors"
+    },
+    "valid_from": {
+      "$ref": "common.v1.schema.json#/$defs/instant"
+    },
+    "valid_until": {
+      "$ref": "common.v1.schema.json#/$defs/instant"
+    },
+    "max_uses": {
+      "const": 1
+    },
+    "max_uses_enforced": {
+      "type": "boolean",
+      "description": "false = the door system has no use-counted code; the window is the guarantee."
+    },
+    "code": {
+      "type": "string",
+      "pattern": "^[0-9]{6}$"
+    },
+    "shown_once": {
+      "const": true
+    }
+  },
+  "required": [
+    "contract",
+    "operation_id",
+    "guest_ref",
+    "doors",
+    "valid_from",
+    "valid_until",
+    "max_uses",
+    "max_uses_enforced",
+    "code",
+    "shown_once"
+  ],
+  "additionalProperties": false,
+  "x-transient-secret": [
+    "/code"
+  ]
+}

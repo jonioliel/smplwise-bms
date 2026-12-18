@@ -1,0 +1,16 @@
+{
+  "contract": "arx-tenants-door-grants.v1",
+  "operation": "grant.revoke",
+  "operation_id": "op-9d41b7e2c8a05f13",
+  "building_ref": "bld-north",
+  "card_ref": "card-4b12",
+  "wiskey_person_id": "wk-person-000184",
+  "expected_revision": 8,
+  "reason": "moved_out",
+  "decided_by": {
+    "kind": "system",
+    "ref": "tenants-door-worker",
+    "permission_revision": null
+  },
+  "requested_at": "2026-12-18T11:00:00Z"
+}

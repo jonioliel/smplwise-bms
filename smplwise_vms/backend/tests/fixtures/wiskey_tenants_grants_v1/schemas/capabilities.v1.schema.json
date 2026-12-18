@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arx.invalid/contracts/wiskey/tenants-grants-v1/capabilities.v1.schema.json",
+  "title": "capabilities.read - what the installed door system offers for this contract",
+  "x-arx-stored": false,
+  "type": "object",
+  "properties": {
+    "contract": {
+      "$ref": "common.v1.schema.json#/$defs/contract"
+    },
+    "contract_versions": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "1"
+        ]
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "operations": {
+      "type": "array",
+      "items": {
+        "$ref": "common.v1.schema.json#/$defs/operation"
+      },
+      "uniqueItems": true,
+      "maxItems": 10
+    },
+    "service_grant": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "enum": [
+            "active",
+            "absent_or_revoked",
+            "refused",
+            "unknown",
+            "unsupported",
+            "unavailable"
+          ]
+        },
+        "commands": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z_]+/[a-z0-9_]+$"
+          },
+          "uniqueItems": true,
+          "maxItems": 16
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z_]{1,64}$"
+          },
+          "uniqueItems": true,
+          "maxItems": 32
+        }
+      },
+      "required": [
+        "state",
+        "commands",
+        "fields"
+      ],
+      "additionalProperties": false
+    },
+    "code_readback": {
+      "type": "boolean",
+      "description": "Whether an existing personal code can be read again (WisKey question 1)."
+    },
+    "guest": {
+      "type": "object",
+      "properties": {
+        "max_uses_enforced": {
+          "type": "boolean"
+        },
+        "max_window_minutes": {
+          "type": "integer",
+          "minimum": 15,
+          "maximum": 120
+        }
+      },
+      "required": [
+        "max_uses_enforced",
+        "max_window_minutes"
+      ],
+      "additionalProperties": false
+    },
+    "limits": {
+      "type": "object",
+      "properties": {
+        "person_writes_per_minute": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120
+        },
+        "code_rotations_per_card_per_day": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "guest_codes_live_per_unit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "guest_codes_per_unit_per_day": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        },
+        "entries_reads_per_card_per_minute": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        }
+      },
+      "required": [
+        "person_writes_per_minute",
+        "code_rotations_per_card_per_day",
+        "guest_codes_live_per_unit",
+        "guest_codes_per_unit_per_day",
+        "entries_reads_per_card_per_minute"
+      ],
+      "additionalProperties": false
+    },
+    "read_at": {
+      "$ref": "common.v1.schema.json#/$defs/instant"
+    }
+  },
+  "required": [
+    "contract",
+    "contract_versions",
+    "operations",
+    "service_grant",
+    "code_readback",
+    "guest",
+    "limits",
+    "read_at"
+  ],
+  "additionalProperties": false
+}
