@@ -128,11 +128,15 @@ class PublicStats:
                     "decode_ms": dict(self.decode_ms)}
 
 
-class _LineBudget:
-    """The request-line sampler: 1 in SAMPLE_EVERY successes, every 4xx / 5xx, at most LINES_PER_MINUTE a minute."""
+class LineBudget:
+    """The request-line sampler: 1 in `sample_every` successes, every 4xx / 5xx, at most `per_minute` lines a minute (GATE-EDGE-VISIBILITY-2730:
+    the residents' gate keeps one of its own, and a second one for its failure line)."""
 
-    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+    def __init__(self, clock: Callable[[], float] = time.monotonic, *, per_minute: int = LINES_PER_MINUTE,
+                 sample_every: int = SAMPLE_EVERY) -> None:
         self._clock = clock
+        self._per_minute = per_minute
+        self._sample_every = sample_every
         self._lock = threading.Lock()
         self._seen = 0
         self._minute = -1
@@ -142,18 +146,18 @@ class _LineBudget:
         with self._lock:
             if status < 400:
                 self._seen += 1
-                if self._seen % SAMPLE_EVERY != 1:
+                if self._seen % self._sample_every != 1 % self._sample_every:
                     return False
             minute = int(self._clock() // 60)
             if minute != self._minute:
                 self._minute, self._used = minute, 0
-            if self._used >= LINES_PER_MINUTE:
+            if self._used >= self._per_minute:
                 return False
             self._used += 1
             return True
 
 
-_LINES = _LineBudget()
+_LINES = LineBudget()
 
 
 def log_request(method: str, template: str, status: int, duration_ms: float, *, cost: str = "none", drain_ms: int = 0,
@@ -170,6 +174,28 @@ def log_request(method: str, template: str, status: int, duration_ms: float, *, 
             stats.bump("log_lines_suppressed")
     if REQUEST_LOG.isEnabledFor(logging.DEBUG):
         REQUEST_LOG.debug(_LINE, *args)
+
+
+GATE_LOG = logging.getLogger("smplwise.tenants.gate")
+_GATE_LINE = "gate request method=%s route=%s status=%d ms=%d source=%s"
+
+
+def log_gate_request(budget: LineBudget, method: str, template: str, status: int, duration_ms: float, source: str, *,
+                     stats: PublicStats | None = None) -> None:
+    """GATE-EDGE-VISIBILITY-2730: the residents' gate's request line, the tickets edge's rules (see the module docstring): the ROUTE
+    TEMPLATE, never the path; `source` is where the client address came from (a word, never the address); INFO for every 4xx and 1 in
+    SAMPLE_EVERY successes, WARNING for a 5xx, never more than the budget's lines a minute (the rest is counted in
+    `log_lines_suppressed`). Every argument is ours - nothing the client chose."""
+    level = logging.WARNING if status >= 500 else logging.INFO
+    args = (method[:8], template, status, int(duration_ms), source)
+    if GATE_LOG.isEnabledFor(level):
+        if budget.admit(status):
+            GATE_LOG.log(level, _GATE_LINE, *args)
+            return
+        if status >= 400 and stats is not None:
+            stats.bump("log_lines_suppressed")
+    if GATE_LOG.isEnabledFor(logging.DEBUG):
+        GATE_LOG.debug(_GATE_LINE, *args)
 
 
 _LINE = "public request method=%s route=%s status=%d ms=%d cost=%s drain_ms=%d body_ms=%d"
