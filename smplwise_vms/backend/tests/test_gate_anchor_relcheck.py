@@ -123,7 +123,7 @@ def test_the_closed_list_names_each_known_failure_with_its_reason():
      "outside the known list"),
     ([(STAMP, "www/build-stamp.json is missing (a bundle built by hand, before GATE-TRUST-2540, or a build that stopped half way): x")],
      "outside the known list"),                                             # the right name, but a missing stamp is not "stale"
-    ([(STAMP, "the build inputs could not be hashed on this checkout (git ls-files failed): x")], "outside the known list"),
+    ([(STAMP, "the build inputs could not be hashed on this checkout (git failed): x")], "outside the known list"),
     ([(SHELL, "www/arx-sw.js is missing, config.yaml says 2.72.0: the add-on would ship an old UI")], "outside the known list"),
     ([("built UI present in the add-on (www)", "/x/smplwise_vms/www")], "outside the known list"),
     ([(TAG, TAG_NOT_YET)], "only the tag"),                                  # exit 1 cannot come from the tag check alone
