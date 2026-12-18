@@ -120,8 +120,8 @@ Reused unchanged: `committee.messages`, `committee.payments`, `committee.phones`
 `payments.paid_mark`, `messages.confirm_over`.
 
 The old key `phase1b.committee_schedules` (boolean, management) is replaced by `committee.schedules`. A stored "on" is read once as
-`immediate`, a stored "off" as `off`, including a building's own value. This is safe only because nothing is exposed until the administrator
-exposes an item; it is marked for review. `phase1b.door` and `phase1b.guests` are untouched.
+`approval`, a stored "off" as `off`, including a building's own value. The old key was a management key and the new one is the
+administrator's, so the upgrade never produces `immediate`, the one value without a manager in the loop (security review F5, F2). `phase1b.door` and `phase1b.guests` are untouched.
 
 "Stopping committee mode in a building" is not a new mechanism: it writes `committee.app = off` for that building through the existing
 settings route, and is recorded like any settings change.
@@ -203,10 +203,15 @@ Numbers are provisional; the final numbers are set at merge time by the train's 
 
 * **Retention**: changes and requests follow `retention.activity_months`. A membership is deleted with its card's purge; device approvals
   go with their membership.
-* **Backup and restore**: memberships are carried. Device approvals never are (like the pairings). Exposed items are carried, but after a
-  restore they all need re-exposure and open requests expire: a schedule id from one installation proves nothing in another.
-* **The card hook**: `phone_changed` revokes the device approvals; `moved` and `removed` end the membership; all in the card's
-  transaction. A device that leaves its live state loses its approval in the same statement (a trigger).
+* **Backup and restore**: memberships are carried. Device approvals never are (like the pairings). After a restore every live
+  membership is suspended (one whose card is gone or now in another building ends), with its log row, so a membership ended after the
+  archive cannot come back by itself and no seat opens before a manager resumes it; `committee.app` returns with the settings document.
+  Exposed items are carried, but after a restore they all need re-exposure and open requests expire: a schedule id from one installation
+  proves nothing in another (security review F5, F1).
+* **The card hook**: `phone_changed` revokes the device approvals and suspends the membership (a new number may be another person; a
+  manager resumes it - F3); `moved` and `removed` end the membership; all in the card's transaction. A floor moved to another building
+  ends the memberships of its cards in the move's transaction (F4). A device that leaves its live state loses its approval in the same
+  statement (a trigger); the device's end path writes the committee log row for it (F5).
 
 ## 7. Audit and activity log
 
