@@ -34,6 +34,7 @@ PROJECT: tuple[str, ...] = (
     "tenant_inquiries", "tenant_inquiry_messages", "tenant_inquiry_files", "tenant_inquiry_canned",  # row INBOX (0246)
     "tenant_charges", "tenant_charge_units", "tenant_payment_reports",  # row PAY (0247)
     "tenant_privacy_requests",  # row PRIVACY (0249): residents' requests for a copy or erasure (no personal data)
+    "tenant_committee_members",  # TENANTS-COMMITTEE-SCREEN-2740 (0254): committee memberships, restored with the cards
 )
 KEEP_WHEN_ABSENT: frozenset[str] = frozenset(PROJECT)
 NEVER: frozenset[str] = frozenset({
@@ -41,6 +42,9 @@ NEVER: frozenset[str] = frozenset({
     "tenant_app_seen",  # row LINK (0248): per device, follows the devices
     "tenant_inquiry_photo_refusals",  # row INBOX (0246): this box's daily counts of refused photos - no person; PRIVACY decided it stays here
     "tenant_join_codes",  # TENANTS-ANSWERS-A-2690 (0250): the administrator's one-time join codes, hashed under this installation's key
+    # TENANTS-COMMITTEE-SCREEN-2740 (0254): a phone's approval for committee mode follows the phones - never carried; every restore
+    # deletes them (after_restore), so a committee phone is approved again after it pairs again
+    "tenant_committee_devices",
 })
 SETTINGS_KEEP_PREFIXES: tuple[str, ...] = ("tenants.gate.",)
 APPEND_ONLY: frozenset[str] = frozenset({"tenant_activity"})
@@ -81,7 +85,7 @@ def after_restore(conn: sqlite3.Connection, data_dir: Any = None) -> dict[str, i
         return {"phones_ended": 0, "erased": 0, "purged": 0, "failed": 0}
     n = int(conn.execute("UPDATE tenant_devices SET state = 'revoked', ended_reason = 'restore', ended_by = 'system', ended_at = ? "
                          "WHERE state IN ('active', 'pending_approval')", (now_iso(),)).rowcount or 0)
-    for t in ("tenant_device_tokens", "tenant_gate_requests"):
+    for t in ("tenant_device_tokens", "tenant_gate_requests", "tenant_committee_devices"):
         if t in tables:
             conn.execute(f"DELETE FROM {t}")
     again = {"erased": 0, "purged": 0, "failed": 0}

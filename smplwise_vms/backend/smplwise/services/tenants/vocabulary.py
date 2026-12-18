@@ -43,6 +43,8 @@ HE: dict[str, str] = {
     "board.c": "לוח הודעות",
     "privacy.r": "פרטיות",  # TENANTS-PRIVACY-2690: the privacy tab (requests, erasure, retention)
     "privacy.c": "פרטיות",
+    "committeeTab.r": "ועד והרשאות",  # TENANTS-COMMITTEE-SCREEN-2740: the committee tab (memberships, phones, committee settings)
+    "committeeTab.c": "נציגות והרשאות",
     # the words a screen swaps by the site kind
     "resident.r": "דייר",
     "resident.c": "עסק",
@@ -99,6 +101,8 @@ EN: dict[str, str] = {
     "board.c": "Notice board",
     "privacy.r": "Privacy",
     "privacy.c": "Privacy",
+    "committeeTab.r": "Committee and permissions",
+    "committeeTab.c": "Representatives and permissions",
     "resident.r": "Resident",
     "resident.c": "Business",
     "unit.r": "Apartment",

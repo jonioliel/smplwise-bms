@@ -88,6 +88,9 @@ class TenantsCan(ExactModel):
     payments_manage: bool
     committee: bool
     configure: bool
+    committee_manage: bool  # TENANTS-COMMITTEE-SCREEN-2740: the three permissions of committee mode (the "committee and permissions" tab)
+    committee_expose: bool
+    committee_approve: bool
 
 
 class TenantsBuilding(ExactModel):
