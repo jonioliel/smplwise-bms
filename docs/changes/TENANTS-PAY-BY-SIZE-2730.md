@@ -63,7 +63,7 @@ still sees a sensible "from" amount.
   written under it), then a preview step (paged, eight units a page; problems marked; "back to editing" keeps every value); the
   demands list, the picker and the picture header say how a demand prices ("by unit kind", "12.50 per m2"); a unit's row shows its
   own amount and the area it was priced by. The structure editor has an area field under the unit name (its label beside it and "m2" inside it: one row, so a phone's unit
-  card does not scroll). Texts in Hebrew and English.
+  card does not scroll; below the narrow breakpoint the name's hint is the name input's title). Texts in Hebrew and English.
 * **Privacy:** the new columns have a decision in `gate_privacy_data` (exported: the unit's area, the row's amount and area, the
   demand's way and rate; excluded: the demand's per-kind price list, a building-level setting like the audience rule).
 
@@ -95,7 +95,12 @@ Real runs only, on this PC through `run_heavy.sh` (the test server was not touch
   attribute, as the spec's other buttons), and after a demand opens the measure caught the panels' 8 px slide-in (it now waits for
   the new demand's panels). A targeted re-run: the new-demand test 3/3; the area test 2/3 - **the phone's unit card scrolled 13 px**
   with the area row, fixed by keeping the area's label beside the field (`a61d4b39d`).
-* **Final re-run after the fixes** (tsc, eslint, unit specs, build, the three evidence specs on three sizes): queued on this PC at this commit - see the next commit of this file.
+* **Final runs after the fixes.** At `a61d4b39d`: `tsc` (app) 0, eslint 0, unit specs (`unit-tenants-pay-by-size-2730`,
+  `unit-tenants-payments-2690`, `unit-tenants-structure-2690`, `unit-i18n-en-ratchet-2490`) **39 passed**, build OK, evidence (the
+  three specs x three sizes) **56 passed / 1 failed** - the area test on the phone still scrolled 6 px; fixed in `bf7cf0ff9` (below the
+  existing narrow breakpoint the name's hint is the input's title instead of a line of its own). At `bf7cf0ff9`: eslint 0, build OK,
+  `evidence-tenants-structure-2690` + `evidence-tenants-pay-by-size-2730` on three sizes **33 passed**. (`evidence-tenants-payments-2690`
+  passed in full at `a61d4b39d`; `bf7cf0ff9` touches only the structure screen.)
 * **NOT_RUN:** the full backend suite and the full frontend suites (never on this PC); the runner lanes (the test server was not
   free); pixel baselines (no pixel spec changed); the frontend red runs (above); the residents' page (unchanged by this row).
 
