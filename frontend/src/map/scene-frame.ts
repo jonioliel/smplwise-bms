@@ -6,7 +6,7 @@
  * same description and the same camera state always give the same answer (design rule 4), pinned by
  * unit-plan-3d-frame.spec.ts in node.
  */
-import type { SceneDescription, ScenePart } from './scene-builder';
+import type { SceneDescription, ScenePart, Vec3 } from './scene-builder';
 
 export interface Extent {
   x0: number;
@@ -191,12 +191,145 @@ export function cutawayIds(desc: SceneDescription, azimuth: number, extent: Exte
     if (nx * tx + nz * tz < CUTAWAY_FACING) continue;
     walls.push(p);
   }
+  return withOpenings(desc, walls);
+}
+
+/** The ids of `walls` and of the opening parts sitting in them (sorted): a cut wall takes its door, window, lintel and sill along. */
+function withOpenings(desc: SceneDescription, walls: readonly ScenePart[]): string[] {
   const ids = new Set<string>(walls.map((w) => w.id));
   for (const p of desc.parts) {
     if (!OPENING_KINDS.has(p.kind)) continue;
     if (walls.some((w) => w.level_id === p.level_id && withinFootprint(w, p.position[0], p.position[2], OPENING_REACH_M))) ids.add(p.id);
   }
   return [...ids].sort();
+}
+
+// ---- STUDIO-ROOM-OCCLUDE: the sight cut of a focused room
+
+/** The parts that can stand between the eye and a room's floor: the walls and the parts of their openings. */
+const SIGHT_KINDS: ReadonlySet<ScenePart['kind']> = new Set(['wall', 'lintel', 'sill', 'head', 'window', 'door']);
+/** At most this many corners of a room's outline lend a sight point (a curved room's many samples are thinned evenly). */
+const SIGHT_CORNERS = 8;
+/** A sight-cut wall stands this far under the lowest sight line through it, its height taken down in steps of SIGHT_CUT_STEP_M. */
+export const SIGHT_MARGIN_M = 0.05;
+export const SIGHT_CUT_STEP_M = 0.05;
+
+/** The points of a room plate (a prism) the sight cut keeps in view: the vertex mean of its outline, then halfway from it to each
+ * corner (at most SIGHT_CORNERS of them), on the plate's top face. */
+export function roomSightPoints(room: ScenePart): Vec3[] {
+  const poly = room.polygon ?? [];
+  if (!poly.length) return [];
+  const n = poly.length;
+  const cx = poly.reduce((a, q) => a + q[0], 0) / n;
+  const cz = poly.reduce((a, q) => a + q[1], 0) / n;
+  const y = room.position[1] + room.size[1];
+  const step = Math.max(1, Math.ceil(n / SIGHT_CORNERS));
+  const out: Vec3[] = [[room.position[0] + cx, y, room.position[2] + cz]];
+  for (let i = 0; i < n; i += step) out.push([room.position[0] + (cx + poly[i][0]) / 2, y, room.position[2] + (cz + poly[i][1]) / 2]);
+  return out;
+}
+
+/** Whether the segment from `a` to `b` passes through a box part (turned by its yaw; walls and openings carry no pitch). The
+ * segment's first millimetre is left out: a point on a floor plate never counts as inside the wall it touches. */
+export function segmentHitsBox(p: ScenePart, a: Vec3, b: Vec3): boolean {
+  return segmentInBox(p, a, b) !== null;
+}
+
+/** The part of the segment from `a` to `b` inside a box part, as segment parameters [t0, t1] (0 = a, 1 = b); null when the segment
+ * misses it (segmentHitsBox). */
+function segmentInBox(p: ScenePart, a: Vec3, b: Vec3): [number, number] | null {
+  const t = rad(p.rotation[1]);
+  const local = (q: Vec3): Vec3 => {
+    const ox = q[0] - p.position[0];
+    const oz = q[2] - p.position[2];
+    return [ox * Math.cos(t) - oz * Math.sin(t), q[1] - p.position[1], ox * Math.sin(t) + oz * Math.cos(t)];
+  };
+  const o = local(a);
+  const e = local(b);
+  const d: Vec3 = [e[0] - o[0], e[1] - o[1], e[2] - o[2]];
+  const length = Math.hypot(d[0], d[1], d[2]);
+  if (length < 1e-9) return null;
+  let t0 = Math.min(1, 1e-3 / length);
+  let t1 = 1;
+  for (let i = 0; i < 3; i++) {
+    const half = p.size[i] / 2;
+    if (Math.abs(d[i]) < 1e-12) {
+      if (Math.abs(o[i]) > half) return null;
+      continue;
+    }
+    let ta = (-half - o[i]) / d[i];
+    let tb = (half - o[i]) / d[i];
+    if (ta > tb) [ta, tb] = [tb, ta];
+    t0 = Math.max(t0, ta);
+    t1 = Math.min(t1, tb);
+    if (t0 > t1) return null;
+  }
+  return [t0, t1];
+}
+
+/** The parts a sight line of the room can meet: the walls and the parts of their openings (boxes). */
+const sightParts = (desc: SceneDescription): ScenePart[] => desc.parts.filter((p) => SIGHT_KINDS.has(p.kind) && p.shape === 'box' && p.size[1] > 0);
+
+/**
+ * The sight cut of a focused room (the room card is open): every wall that a line from a sight point of the room (roomSightPoints)
+ * to the eye passes through - through the wall itself, or through the lintel, sill, window or door of an opening in it - with the
+ * height it keeps over its level's floor: the cutaway's (CUTAWAY_HEIGHT_M) or, when a sight line passes lower through it (a low eye
+ * close to the wall), down to SIGHT_MARGIN_M under that line, in SIGHT_CUT_STEP_M steps (0: the part is hidden). The opening parts
+ * sitting in a cut wall go along at its height, as the cutaway takes them. `eyeOf(point)` is where the line ends: the perspective
+ * camera's position, or for the orthographic camera the point moved back along the view direction (its rays are parallel). Ids in
+ * sorted order; the same description, room and eye always give the same map (design rule 4). Empty when nothing stands in front.
+ */
+export function sightCut(desc: SceneDescription, room: ScenePart, eyeOf: (p: Vec3) => Vec3): Map<string, number> {
+  const pts = roomSightPoints(room).map((p) => [p, eyeOf(p)] as const);
+  if (!pts.length) return new Map();
+  const elevation = new Map(desc.levels.map((l) => [l.id, l.elevation_m]));
+  const walls = desc.parts.filter((p) => CUT_KINDS.has(p.kind) && p.shape === 'box');
+  const kept = new Map<ScenePart, number>();
+  for (const p of sightParts(desc)) {
+    let low = Infinity; // the lowest world height at which a sight line runs inside the part
+    for (const [a, b] of pts) {
+      const t = segmentInBox(p, a, b);
+      if (t) low = Math.min(low, a[1] + (b[1] - a[1]) * t[0], a[1] + (b[1] - a[1]) * t[1]);
+    }
+    if (low === Infinity) continue;
+    // an opening part in the way: the wall (or the runs beside it) it sits in is cut
+    const hosts = CUT_KINDS.has(p.kind) ? [p] : walls.filter((w) => w.level_id === p.level_id && withinFootprint(w, p.position[0], p.position[2], OPENING_REACH_M));
+    for (const w of hosts) {
+      const room = low - (elevation.get(w.level_id ?? '') ?? 0) - SIGHT_MARGIN_M;
+      const h = Math.max(0, Math.min(CUTAWAY_HEIGHT_M, Math.round(Math.floor(room / SIGHT_CUT_STEP_M + 1e-9) * SIGHT_CUT_STEP_M * 1000) / 1000));
+      kept.set(w, Math.min(h, kept.get(w) ?? Infinity));
+    }
+  }
+  const out = new Map<string, number>();
+  for (const [w, h] of kept) out.set(w.id, h);
+  for (const p of desc.parts) {
+    if (!OPENING_KINDS.has(p.kind)) continue;
+    for (const [w, h] of kept) if (w.level_id === p.level_id && withinFootprint(w, p.position[0], p.position[2], OPENING_REACH_M)) out.set(p.id, Math.min(h, out.get(p.id) ?? Infinity));
+  }
+  return new Map([...out].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+}
+
+/** The ids the sight cut lowers (sightCut's keys, sorted). */
+export function sightCutIds(desc: SceneDescription, room: ScenePart, eyeOf: (p: Vec3) => Vec3): string[] {
+  return [...sightCut(desc, room, eyeOf).keys()];
+}
+
+/**
+ * Level 3 draws its walls through one section plane, not part by part: the height (world y) the plane may stand at so that no wall
+ * or opening part keeps a sight line of the room (roomSightPoints to `eyeOf`) - the lowest height at which a sight line runs inside
+ * such a part. Infinity when nothing stands in front of the room. The caller keeps its plane when this is above it, and never goes
+ * below the cutaway's height (CUTAWAY_HEIGHT_M over the room's floor).
+ */
+export function sightClearY(desc: SceneDescription, room: ScenePart, eyeOf: (p: Vec3) => Vec3): number {
+  let low = Infinity;
+  const pts = roomSightPoints(room).map((p) => [p, eyeOf(p)] as const);
+  for (const p of sightParts(desc))
+    for (const [a, b] of pts) {
+      const t = segmentInBox(p, a, b);
+      if (!t) continue;
+      low = Math.min(low, a[1] + (b[1] - a[1]) * t[0], a[1] + (b[1] - a[1]) * t[1]);
+    }
+  return low;
 }
 
 /** The size a thumbnail is drawn at: the wanted size clamped to the canvas it is drawn into (a narrow canvas hosts a

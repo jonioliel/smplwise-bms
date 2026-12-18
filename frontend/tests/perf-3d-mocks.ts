@@ -188,22 +188,51 @@ export interface PerfMock {
   readonly sockets: number;
 }
 
+/** STUDIO-ROOM-OCCLUDE: a floor of a spec's own instead of the generated house - its published structure, its rooms (zones, plan
+ * fractions) and the plan's size, and optionally its anchors (rows as the map bundle carries them: `anchorRow`) and circuit states. */
+export interface CustomFloor {
+  doc: GeometryDoc;
+  rooms: { id: string; name: string; level_id: string; polygon: P[] }[];
+  widthPx: number;
+  heightPx: number;
+  anchors?: Record<string, unknown>[];
+  circuitStates?: Record<string, unknown>;
+}
+
+/** An anchor row of the map bundle (STUDIO-ROOM-OCCLUDE: a custom floor's anchors): an entity's (`entity` from haEntity) or a camera's. */
+export function anchorRow(id: string, level: string | null, x: number, y: number, a: { entity?: ReturnType<typeof haEntity>; camera?: { id: string; name: string }; rotation?: number; fov?: number | null; radius?: number | null; mount_height_m?: number | null; tilt_deg?: number | null; layer?: string }): Record<string, unknown> {
+  const cam = a.camera;
+  return {
+    floor_id: FLOOR, plan_version_id: VERSION, coverage_radius: a.radius ?? null, coverage_polygon: null, revision: 1, effective_from: PUBLISHED, effective_to: null, updated_at: PUBLISHED, mount_height_m: a.mount_height_m ?? null, tilt_deg: a.tilt_deg ?? null,
+    id, level_id: level, resource_type: cam ? 'camera' : 'ha_entity', resource_id: cam ? cam.id : a.entity!.entity_id, position: { x, y }, rotation_degrees: a.rotation ?? 0, field_of_view_degrees: a.fov ?? null,
+    layer_id: a.layer ?? (cam ? 'cameras' : DOMAIN_LAYER[a.entity!.domain] ?? 'sensors'), label: cam ? null : a.entity!.entity_id,
+    camera: cam ? { id: cam.id, recorder_id: 'rec-1', channel: 1, name: cam.name, name_source: cam.name, alias: null, enabled: true, sort_order: 0, grid_col_span: 1, main_track: null, sub_track: null, status: 'online', last_seen_at: NOW, recorder_enabled: true } : null,
+    entity: cam ? null : a.entity,
+  };
+}
+
 /** Installs the mocked API and HA socket on `page` (before the first navigation). `install` is plan.quality. */
-export async function installPerfMock(page: Page, opts: { install?: string; own?: string | null; house?: HouseSize; settings?: Record<string, unknown> } = {}): Promise<PerfMock> {
+export async function installPerfMock(page: Page, opts: { install?: string; own?: string | null; house?: HouseSize; settings?: Record<string, unknown>; floor?: CustomFloor } = {}): Promise<PerfMock> {
   const h = opts.house ?? HOUSE;
-  const doc = houseDoc(h);
-  const states = initialStates(h);
-  const floorRow = { id: FLOOR, building_id: 'b-perf', name: 'בית', level: 0, sort_order: 0, ha_area_id: null, has_plan: true, published_version_id: VERSION, plan_width_px: W_PX, plan_height_px: H_PX, draft_version_id: null, anchor_count: 0, camera_count: h.levels, updated_at: PUBLISHED };
+  const custom = opts.floor ?? null;
+  const doc = custom ? custom.doc : houseDoc(h);
+  const states = custom ? {} : initialStates(h);
+  const wPx = custom ? custom.widthPx : W_PX;
+  const hPx = custom ? custom.heightPx : H_PX;
+  const floorRow = { id: FLOOR, building_id: 'b-perf', name: 'בית', level: 0, sort_order: 0, ha_area_id: null, has_plan: true, published_version_id: VERSION, plan_width_px: wPx, plan_height_px: hPx, draft_version_id: null, anchor_count: 0, camera_count: custom ? (custom.anchors ?? []).filter((a) => a.resource_type === 'camera').length : h.levels, updated_at: PUBLISHED };
   const building = { id: 'b-perf', site_id: 's-perf', name: 'בית בדיקה', sort_order: 0, updated_at: PUBLISHED, floors: [floorRow] };
   const site = { id: 's-perf', name: 'אתר בדיקה', address: '', timezone: 'Asia/Jerusalem', sort_order: 0, updated_at: PUBLISHED, buildings: [building] };
   const sync = { connected: true, last_snapshot_at: NOW, last_event_at: NOW, last_registry_at: NOW, last_error: null, reconnects: 0, sequence: 1, entities: Object.keys(states).length, started_at: PUBLISHED, ha_version: null };
-  const circuitStates = Object.fromEntries(cells(h).filter((c) => circuitRooms(h).includes(c.id)).map((c) => [`${c.id}-circ`, { entity_id: `switch.${c.id}`, name: `מעגל ${c.id}`, color_token: 'light', member_ids: [`${c.id}-spot`], power_w: 40, state: states[`switch.${c.id}`], known: true, fresh: true, available: true, can_control: false, actions: [] }]));
-  const zones = cells(h).map((c) => ({ id: `z-${c.id}`, floor_id: FLOOR, plan_version_id: VERSION, name: `חדר ${c.id}`, kind: 'room', polygon: [{ x: c.x0, y: c.y0 }, { x: c.x1, y: c.y0 }, { x: c.x1, y: c.y1 }, { x: c.x0, y: c.y1 }], color: '#2767ED', source: 'manual', searchable: true, label_pos: 'auto', level_id: c.level, ceiling_height_m: null, tags: [], area_id: null, revision: 1, created_at: PUBLISHED, updated_at: PUBLISHED }));
+  const circuitStates = custom ? (custom.circuitStates ?? {}) : Object.fromEntries(cells(h).filter((c) => circuitRooms(h).includes(c.id)).map((c) => [`${c.id}-circ`, { entity_id: `switch.${c.id}`, name: `מעגל ${c.id}`, color_token: 'light', member_ids: [`${c.id}-spot`], power_w: 40, state: states[`switch.${c.id}`], known: true, fresh: true, available: true, can_control: false, actions: [] }]));
+  const zoneRow = (id: string, name: string, level: string, polygon: P[]) => ({ id, floor_id: FLOOR, plan_version_id: VERSION, name, kind: 'room', polygon: polygon.map(([x, y]) => ({ x, y })), color: '#2767ED', source: 'manual', searchable: true, label_pos: 'auto', level_id: level, ceiling_height_m: null, tags: [], area_id: null, revision: 1, created_at: PUBLISHED, updated_at: PUBLISHED });
+  const zones = custom
+    ? custom.rooms.map((r) => zoneRow(r.id, r.name, r.level_id, r.polygon))
+    : cells(h).map((c) => zoneRow(`z-${c.id}`, `חדר ${c.id}`, c.level, [[c.x0, c.y0], [c.x1, c.y0], [c.x1, c.y1], [c.x0, c.y1]]));
   const bundle = () => ({
     floor: floorRow, building, site,
-    plan: { id: VERSION, floor_id: FLOOR, asset_id: 'a-perf', status: 'published', width_px: W_PX, height_px: H_PX, rotation: 0, crop: null, notes: '', revision: 1, image_url: `api/v1/plan-versions/${VERSION}/image.png`, stylized_url: null, render_mode: 'source', published_at: PUBLISHED, archived_at: null, created_at: PUBLISHED, scale_m_per_px: 0.01, calibration_json: null },
+    plan: { id: VERSION, floor_id: FLOOR, asset_id: 'a-perf', status: 'published', width_px: wPx, height_px: hPx, rotation: 0, crop: null, notes: '', revision: 1, image_url: `api/v1/plan-versions/${VERSION}/image.png`, stylized_url: null, render_mode: 'source', published_at: PUBLISHED, archived_at: null, created_at: PUBLISHED, scale_m_per_px: doc.dimensions.scale_m_per_px ?? 0.01, calibration_json: null },
     geometry: { id: 'g-perf', plan_version_id: VERSION, floor_id: FLOOR, status: 'published', revision: 1, doc_hash: 'h-perf', published_at: PUBLISHED },
-    catalog_revision: 'r-perf', levels: doc.levels, circuit_states: circuitStates, anchors: anchors(h, states), zones,
+    catalog_revision: 'r-perf', levels: doc.levels, circuit_states: circuitStates, anchors: custom ? (custom.anchors ?? []) : anchors(h, states), zones,
     cameras: [], ha_sync: sync, reach: null, needs_alignment: false, floor_images: null, bakes: null, at: null, history: null, history_from: null, ha_history: null,
     permissions: { edit: false, publish: false, import: false, structure: false },
   });
