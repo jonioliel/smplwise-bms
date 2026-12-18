@@ -8,9 +8,8 @@
 
 ## State and next step
 
-**State:** code done and pushed. The page's bundle is 39,890 bytes gzip (was 42,495): 3,118 bytes of headroom under the 43,008-byte
-ceiling (was 513). The PC checks are in section 5; the evidence run on the new build (and its picture comparison with the old build's
-run) is still queued.
+**State:** done and pushed. The page's bundle is 39,890 bytes gzip (was 42,495): 3,118 bytes of headroom under the 43,008-byte ceiling
+(was 513). The PC checks are green (section 5); the evidence pictures of the new build match the old build's (section 5).
 
 **Next step:** the lead merges the row into the 2.72 train; the server-side checks of section 5 (NOT_RUN here) run with the train's gate.
 
@@ -85,14 +84,22 @@ PC (this workstation; heavy commands through `run_heavy.sh`):
 | `node scripts/unused-exports.mjs --enforce` | OK, no export outside the baseline |
 | Unit, `-c playwright.unit.config.ts --workers=2`, `SW_RESIDENT_BUNDLE` = the new build: `unit-resident-2690` (the budget test included), `unit-resident-answers-a-2690`, `unit-resident-payments-2690`, `unit-swlogo-295` and the eleven `unit-tenants-*` specs | **156 passed** (15 files) |
 | Evidence, all six `evidence-resident-*` specs at the three sizes (a temporary config: `playwright.resident.config.ts` with `testMatch` widened to them; no server), `--workers=2`, on the OLD build (6e65fd33c) | **99 passed** |
-| The same 99 on the NEW build, and the pictures of both runs compared | PENDING (queued behind the PC's heavy-command slots) |
+| The same 99 on the NEW build | **99 passed** |
+| The 117 pictures of the two runs compared (bytes, then pixels) | 110 byte-identical - every picture with the logo among them (the first screens of `resident-2690` and all 21 of `answers-a-2690`); 7 differ, none from this change: 3 show the run's wall-clock time (the offline screen's "14:40" / "16:32"), 2 caught a confirm button's colour transition mid-way (one each way: blue before and purple after on one picture, the reverse on the other), 2 differ by one anti-aliased pixel of a rounded corner (the inquiry form, the same spot at two sizes) |
 
 NOT_RUN:
 
 - The server (runner) is busy with the 2.71 gate and was not touched: no runner spec job, no pixel baselines, no server screenshots.
   The lead runs them with the train.
 - The full gate.
+- ESLint over the whole of `src` (`npm run lint`): only `src/resident`, where every changed source file is, was linted.
+- `evidence-tenants-invite-2690` (the download page in a browser): it runs on the operator app's preview server, which this worktree
+  has no build of. `download-page.ts` changed only inside its `text()` (the same place rule, now `fill()`); its unit cover
+  (`unit-tenants-link-2690`, `unit-resident-answers-a-2690`, `unit-resident-2690`) passed, and `evidence-resident-2690` draws it.
 - A real iPhone / Android browser (the evidence runs Chromium at the three sizes).
+
+The evidence runs rewrite tracked pictures under `docs/`; they were put back (`git restore`) and the run's own untracked pictures
+removed, so the branch carries no picture.
 
 ## 6. Observed, not changed
 
