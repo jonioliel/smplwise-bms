@@ -13,8 +13,10 @@
 --                  `none` (no way to reach them), `off` (the setting); '' = a request from the app
 --   withdrawn_why  why a request was withdrawn: number_changed | card_purged | not_requested (the resident said they did not ask)
 --   whatsapp_at    when a WhatsApp notice on the resident's behalf was queued (the one-a-day limit reads it)
--- No personal data: dates and closed words. Additive only: older code never reads these columns and inserts by column name (rollback:
--- leave them).
+-- No personal data: dates and closed words. Older code never reads these columns and inserts by column name.
+-- Rollback: leave the four columns, the older version ignores them. It neither enforces the wait nor offers "I did not ask", so an open
+-- erasure recorded on a resident's behalf can be carried out by another manager at once; the backfill below only set a date and a word
+-- that version never reads.
 
 ALTER TABLE tenant_privacy_requests ADD COLUMN hold_until TEXT;
 ALTER TABLE tenant_privacy_requests ADD COLUMN notice TEXT NOT NULL DEFAULT ''
