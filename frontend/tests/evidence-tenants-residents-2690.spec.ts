@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Route } from '@playwright/test';
+import { test, expect, type Locator, type Page, type Route } from '@playwright/test';
 import { installGeneratorMock } from './generator-mocks';
 import { gotoApp } from './helpers/app-ready';
 import { settle } from './helpers/settle';
@@ -321,6 +321,50 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
     await ed.locator('[data-save]').click();
     await expect(ed.locator('[data-field-error="phone"]')).toContainText('כבר רשום');
     expect(calls.patches).toEqual([{ id: 'cu6-1-0', body: { revision: 3, phone: '052-111-2233', wa_consent: 'yes' } }]);
+  });
+
+  test('TENANTS-MOVE-PAY-DATES-2730: the date says where the payments start; the move says the date becomes the day of the move; no dialog scrolls', async ({ page }) => {
+    await open(page);
+    await toUnit(page);
+    const s = scr(page);
+    /** The dialog's body (sw-dialog's own scroll box) holds its content without a scroll. */
+    const bodyFits = (dialog: Locator) => dialog.evaluate((d) => {
+      const body = d.shadowRoot!.querySelector('.body') as HTMLElement;
+      return body.scrollHeight - body.clientHeight;
+    });
+    await s.locator('tenants-resident-card [data-edit]').click();
+    const ed = s.locator('tenants-resident-editor');
+    await expect(ed.locator('[data-tenants-editor]')).toBeVisible();
+    const from = ed.locator('sw-field[data-from-hint]');
+    const date = ed.locator('input[data-f="from"]');
+    await expect(from).toHaveAttribute('data-from-hint', 'empty');
+    await expect(date).toHaveAttribute('title', 'ריק: תשלומים מחודש יצירת הכרטיס.');
+    await date.fill('2027-03-01');
+    await expect(from).toHaveAttribute('data-from-hint', 'set');
+    await expect(date).toHaveAttribute('title', 'הדייר רואה תשלומים מהחודש הזה.');
+    if (isPhone(page)) {
+      // one column: the hint is the field's title only - the phone's editor is not made taller by it (it already scrolls inside
+      // its dialog before this row: the change note, question 6)
+      await expect(from.locator('.hint')).toBeHidden();
+      await settle(page);
+      console.log(`phone editor: the dialog body holds ${await bodyFits(ed.locator('sw-dialog'))} px more than it shows (before this row too)`);
+    } else {
+      await expect(from.locator('.hint')).toHaveText('הדייר רואה תשלומים מהחודש הזה.');
+      // beside "until" (which has its own hint) the hint adds no row to the form
+      const until = ed.locator('sw-field:has(input[data-f="until"])');
+      const [a, b] = await Promise.all([from.boundingBox(), until.boundingBox()]);
+      expect(Math.abs((a?.height ?? 0) - (b?.height ?? -99)), 'the two date fields are one row').toBeLessThanOrEqual(1);
+      await settle(page);
+      expect(await bodyFits(ed.locator('sw-dialog')), 'the editor does not scroll').toBeLessThanOrEqual(1);
+    }
+    await ed.locator('.foot button.pill:not(.primary)').click();
+    await expect(ed.locator('[data-tenants-editor]')).toHaveCount(0);
+    await s.locator('tenants-resident-card [data-move]').click();
+    const mv = s.locator('sw-dialog:has([data-move-dialog])');
+    await expect(mv.locator('[data-move-start]')).toContainText('יום ההעברה');
+    await settle(page);
+    expect(await bodyFits(mv), 'the move dialog does not scroll').toBeLessThanOrEqual(1);
+    await noScroll(page);
   });
 
   test('a full apartment: the editor stops a new number before the server, with the limit in words', async ({ page }) => {
