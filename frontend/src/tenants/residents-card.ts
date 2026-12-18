@@ -9,7 +9,7 @@ import { can } from '../api/session';
 import { LongListsController, perPageFor } from '../api/long-lists';
 import type { TenantCardDetail } from '../api/generated/wire-tenants';
 import { deviceSource, makeJoinCode, revealPhone } from './residents-api';
-import { appState, COMMITTEE_ROLES, dayText, instantDay, isoToday, liveDevices, pageCountOf, phoneCell, REVEAL_MS, statusOf, type TenantDevice } from './residents-logic';
+import { appState, COMMITTEE_ROLES, dayText, deviceKeys, instantDay, instantTime, isoToday, liveDevices, NO_PAIRING, pageCountOf, phoneCell, REVEAL_MS, statusOf, type DeviceView, type TenantDevice, type TenantPairing } from './residents-logic';
 import { CONSENT_TEXT, CONSENT_VIA_TEXT, ROLE_TEXT, STATUS_TEXT } from './residents-words';
 import { residentsCss } from './residents-styles';
 import { tr } from '../i18n/msg/tenants-residents';
@@ -44,6 +44,9 @@ export class TenantsResidentCard extends LitElement {
   @state() private devicesError = '';
   @state() private devPage = 1;
   @state() private busyDevice = '';
+  /** TENANTS-CARD-DEVICE-BUTTONS-2730: the number's pairing state (paused?) and the busy mark of "lift the pause" */
+  @state() private pairing: TenantPairing = NO_PAIRING;
+  @state() private resuming = false;
   /** TENANTS-ANSWERS-A-2690 Q58: the join code just made - in memory only, shown once, gone with the card or after its minutes */
   @state() private joinCode: { card: string; code: string; minutes: number } | null = null;
   @state() private joinError = '';
@@ -123,10 +126,10 @@ export class TenantsResidentCard extends LitElement {
   }
 
   protected willUpdate(changed: PropertyValues<this>): void {
-    if (changed.has('card')) {
-      const key = this.card ? `${this.card.id}:${this.card.revision}:${this.card.app.devices}` : '';
+    if (changed.has('card') || changed.has('canManage')) {
+      const key = this.card ? `${this.card.id}:${this.card.revision}:${this.card.app.devices}:${this.canManage ? 'm' : ''}` : '';
       const prev = changed.get('card') as TenantCardDetail | null | undefined;
-      if (!prev || !this.card || prev.id !== this.card.id) {
+      if (changed.has('card') && (!prev || !this.card || prev.id !== this.card.id)) {
         this.shown = '';
         this.revealError = '';
         this.devPage = 1;
@@ -143,22 +146,75 @@ export class TenantsResidentCard extends LitElement {
     this.dispatchEvent(new CustomEvent(name, { detail: { card: this.card }, bubbles: true, composed: true }));
   }
 
-  /** The paired phones - only when the card counts one (before the gate row merges the count is always 0: nothing is asked). */
+  /** The paired phones and the number's pairing state - when the card counts a paired phone, and, for the management, when the card has
+   * a number (a phone may wait for approval and a number may be paused with no paired phone: the card's count is of active phones). */
   private async loadDevices() {
     const c = this.card;
     this.devicesError = '';
-    if (!c || c.app.devices <= 0) {
+    this.pairing = NO_PAIRING;
+    if (!c || (c.app.devices <= 0 && !(this.canManage && c.phone_masked))) {
       this.devices = null;
       return;
     }
     try {
-      const list = await deviceSource().list(c.id);
-      if (this.card?.id === c.id) this.devices = liveDevices(list);
+      const view = await deviceSource().view(c.id);
+      if (this.card?.id === c.id) this.take(view);
     } catch (e) {
       if (this.card?.id === c.id) {
         this.devices = [];
         this.devicesError = describeError(e);
       }
+    }
+  }
+
+  private take(view: DeviceView) {
+    this.devices = liveDevices(view.devices);
+    this.pairing = view.pairing;
+  }
+
+  /** TENANTS-CARD-DEVICE-BUTTONS-2730: approve a phone that waits for the management. The server audits it (`device.approved`) and
+   * answers the phones again; the card's count of paired phones changes, so the screen reads the card again (`card-changed`). */
+  private async approve(d: TenantDevice) {
+    const c = this.card;
+    if (!c) return;
+    const ok = await confirmDialog({
+      heading: tr('אישור מכשיר'),
+      body: tr('הטלפון "{label}" ממתין לאישור ההנהלה. אחרי האישור הוא יקבל את עדכוני הבניין. אם הדייר כבר הגיע למספר המכשירים המותר, המכשיר שלא נעשה בו שימוש הכי הרבה זמן ינותק. האישור יירשם ביומן.', { label: d.label }),
+      confirmLabel: tr('אישור'),
+    });
+    if (!ok) return;
+    this.busyDevice = d.id;
+    this.devicesError = '';
+    try {
+      const view = await deviceSource().approve(c.id, d.id);
+      if (this.card?.id === c.id) this.take(view);
+      this.fire('card-changed');
+    } catch (e) {
+      this.devicesError = describeError(e);
+    } finally {
+      this.busyDevice = '';
+    }
+  }
+
+  /** TENANTS-CARD-DEVICE-BUTTONS-2730: lift the pause of the number (and its code caps). Audited by the server (`pair.resumed`). */
+  private async resume() {
+    const c = this.card;
+    if (!c || this.resuming) return;
+    const ok = await confirmDialog({
+      heading: tr('ביטול השהיה'),
+      body: tr('חיבור טלפונים למספר הזה הושהה אחרי ניסיונות כושלים. ביטול ההשהיה מאפס את הניסיונות, והדייר יוכל לבקש קוד חדש מיד. הפעולה תירשם ביומן.'),
+      confirmLabel: tr('ביטול השהיה'),
+    });
+    if (!ok) return;
+    this.resuming = true;
+    this.devicesError = '';
+    try {
+      const view = await deviceSource().resume(c.id);
+      if (this.card?.id === c.id) this.take(view);
+    } catch (e) {
+      this.devicesError = describeError(e);
+    } finally {
+      this.resuming = false;
     }
   }
 
@@ -223,32 +279,55 @@ export class TenantsResidentCard extends LitElement {
 
   private appRows(c: TenantCardDetail) {
     const st = appState(c.app);
+    const all = this.devices;
+    const keys = deviceKeys(all, this.pairing, this.canManage);
+    const pausedRow = keys.resume
+      ? html`<div class="kv" data-pairing-paused><span class="k">${tr('חיבור טלפונים')}</span>
+          <span class="v">${this.pausedText()}</span>
+          <button type="button" class="pill mini" data-resume ?disabled=${this.resuming} @click=${() => void this.resume()}>${tr('ביטול השהיה')}</button></div>`
+      : nothing;
+    const error = this.devicesError ? html`<div class="err" role="alert">${this.devicesError}</div>` : nothing;
     if (st.kind !== 'paired') {
       const text = st.kind === 'link_sent'
         ? tr('קישור נשלח {date} · אין טלפון מצומד', { date: instantDay(st.at) || '—' })
         : tr('הקישור לאפליקציה עוד לא נשלח');
-      return html`<div class="kv" data-app-state=${st.kind}><span class="k">${tr('אפליקציה')}</span><span class="v muted">${text}</span>${this.canManage ? html`<tenants-invite-card .card=${c}></tenants-invite-card>` : html`<span></span>`}</div>`;
+      return html`<div class="kv" data-app-state=${st.kind}><span class="k">${tr('אפליקציה')}</span><span class="v muted">${text}</span>${this.canManage ? html`<tenants-invite-card .card=${c}></tenants-invite-card>` : html`<span></span>`}</div>
+        ${all?.length ? this.deviceList(all) : nothing}${pausedRow}${error}`;
     }
-    const all = this.devices;
+    return html`<div class="kv" data-app-state="paired"><span class="k">${tr('אפליקציה')}</span>
+        <span class="v">${tr('{n} טלפונים מצומדים', { n: all ? all.filter((d) => d.state === 'active').length : st.devices })}</span><span></span></div>
+      ${this.deviceList(all)}${pausedRow}${error}`;
+  }
+
+  private pausedText(): string {
+    const at = this.pairing.paused_until;
+    const day = instantDay(at);
+    const time = instantTime(at);
+    return day ? tr('מושהה עד {date} {time}', { date: day, time }) : tr('מושהה');
+  }
+
+  /** The phones of the card, two to a page; a phone that waits for the management carries the "approve phone" key (management only). */
+  private deviceList(all: TenantDevice[] | null) {
     const per = perPageFor(this.lists.paged, DEVICES_PER_PAGE, all?.length ?? 0);
     const pages = pageCountOf(all?.length ?? 0, per);
     const page = Math.min(this.devPage, pages);
     const slice = (all ?? []).slice((page - 1) * per, page * per);
-    return html`<div class="kv" data-app-state="paired"><span class="k">${tr('אפליקציה')}</span>
-        <span class="v">${tr('{n} טלפונים מצומדים', { n: all ? all.length : st.devices })}</span><span></span></div>
-      <div class="devs scrollable" data-devices role="list" aria-label=${tr('טלפונים מצומדים')}>
+    const approvable = new Set(deviceKeys(all, this.pairing, this.canManage).approve);
+    return html`<div class="devs scrollable" data-devices role="list" aria-label=${tr('טלפונים מצומדים')}>
         ${all === null ? html`<div class="dev"><span></span><small>${tr('טוען…')}</small><span></span></div>` : nothing}
         ${all && !all.length && !this.devicesError ? html`<div class="dev"><span></span><small>${tr('אין טלפון מצומד פעיל.')}</small><span></span></div>` : nothing}
         ${slice.map((d) => html`<div class="dev" role="listitem" data-device=${d.id}>
           <sw-icon name=${d.kind === 'browser' ? 'globe' : 'phone'} size="15"></sw-icon>
           <span><b title=${d.label}>${d.label}</b><small>${this.deviceLine(d)}</small></span>
           ${this.canManage
-            ? html`<button type="button" class="pill mini danger" data-revoke=${d.id} ?disabled=${this.busyDevice === d.id} @click=${() => this.revoke(d)}>${tr('ניתוק')}</button>`
+            ? html`<span class="acts">${approvable.has(d.id)
+                ? html`<button type="button" class="pill mini" data-approve=${d.id} ?disabled=${this.busyDevice === d.id} @click=${() => void this.approve(d)}>${tr('אישור מכשיר')}</button>`
+                : nothing}
+              <button type="button" class="pill mini danger" data-revoke=${d.id} ?disabled=${this.busyDevice === d.id} @click=${() => this.revoke(d)}>${tr('ניתוק')}</button></span>`
             : html`<span></span>`}
         </div>`)}
       </div>
-      ${pages > 1 ? html`<div class="dpager"><sw-pager .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.devPage = e.detail.page)}></sw-pager></div>` : nothing}
-      ${this.devicesError ? html`<div class="err" role="alert">${this.devicesError}</div>` : nothing}`;
+      ${pages > 1 ? html`<div class="dpager"><sw-pager .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.devPage = e.detail.page)}></sw-pager></div>` : nothing}`;
   }
 
   /** TENANTS-MULTI-UNIT: the card's extra units - a chip each (with "remove" for the management) and "add" for the management; shown

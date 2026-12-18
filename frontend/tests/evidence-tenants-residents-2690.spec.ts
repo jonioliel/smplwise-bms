@@ -23,6 +23,9 @@ interface Opts {
   canManage?: boolean;
   limit?: number;
   devices?: number;
+  /** TENANTS-CARD-DEVICE-BUTTONS-2730: the first card has a phone that waits for approval / a number that is paused */
+  waiting?: boolean;
+  paused?: boolean;
   emptyBuilding?: boolean;
   noBuildings?: boolean;
   refuse?: string;
@@ -37,6 +40,8 @@ interface Calls {
   /** the query string of every list request: always empty (the filters travel in the POST body) */
   listQueries: string[];
   deviceReads: string[];
+  approves: { card: string; body: Record<string, unknown> }[];
+  resumes: string[];
 }
 
 const unit = (id: string, floor: string, label: string, cards: number, kind = 'apartment') =>
@@ -96,8 +101,17 @@ const DEVICES = (n: number) => Array.from({ length: n }, (_, i) => ({
 async function install(page: Page, o: Opts = {}): Promise<Calls> {
   await installGeneratorMock(page, { perms: ['tenants.view', 'tenants.manage', 'tenants.reveal', 'notices.view'], count: 0,
     modules: { tickets: false, notices: true, tenants: !o.sessionOff, tenants_kind: 'residential' } as unknown as { tickets: boolean } });
-  const calls: Calls = { reveals: [], patches: [], posts: [], deletes: [], lists: [], listQueries: [], deviceReads: [] };
+  const calls: Calls = { reveals: [], patches: [], posts: [], deletes: [], lists: [], listQueries: [], deviceReads: [], approves: [], resumes: [] };
   const b = building(o);
+  // TENANTS-CARD-DEVICE-BUTTONS-2730: the first card's phones (a waiting one first) and its number's pairing state; the approve and the resume change them
+  let waiting = !!o.waiting;
+  let paused = !!o.paused;
+  const deviceAnswer = (cardId: string) => {
+    const first = cardId === 'cu6-1-0';
+    const list: Record<string, unknown>[] = first ? [...DEVICES(o.devices ?? 0)] : [];
+    if (first && waiting) list.push({ id: 'dw', kind: 'android', label: 'Pixel 9 (ממתין)', paired_at: '2026-12-17T09:00:00Z', last_seen_at: null, app_version: '1.0.0', state: 'pending_approval' });
+    return { card_id: cardId, devices: list, pairing: { paused: first && paused, paused_until: first && paused ? '2026-12-18T20:30:00Z' : null, attempts_today: first && paused ? 3 : 0, last_attempt_at: null } };
+  };
   await page.route('**/api/v1/tenants/**', async (route) => {
     const req = route.request();
     const u = new URL(req.url());
@@ -170,7 +184,19 @@ async function install(page: Page, o: Opts = {}): Promise<Calls> {
     const devices = /^tenants\/cards\/([^/]+)\/devices$/.exec(p);
     if (devices) {
       calls.deviceReads.push(devices[1]);
-      return json(route, { devices: DEVICES(o.devices ?? 0) });
+      return json(route, deviceAnswer(devices[1]));
+    }
+    const approve = /^tenants\/cards\/([^/]+)\/devices\/approve$/.exec(p);
+    if (approve && m === 'POST') {
+      calls.approves.push({ card: approve[1], body: req.postDataJSON() as Record<string, unknown> });
+      waiting = false;
+      return json(route, deviceAnswer(approve[1]));
+    }
+    const resume = /^tenants\/cards\/([^/]+)\/pairing\/resume$/.exec(p);
+    if (resume && m === 'POST') {
+      calls.resumes.push(resume[1]);
+      paused = false;
+      return json(route, deviceAnswer(resume[1]));
     }
     const dev = /^tenants\/devices\/([^/]+)$/.exec(p);
     if (dev && m === 'DELETE') {
@@ -365,10 +391,62 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
     await dlg.locator('[data-confirm-ok]').click();
     await expect.poll(() => calls.deletes).toEqual(['d0']);
     await expect(card.locator('[data-device="d0"]')).toHaveCount(0);
-    // the second card has no paired phone: nothing is asked for it
+    // the second card has no paired phone: the management still reads it once (a phone may wait for approval, a number may be paused), and shows no phone
     await s.locator('[data-person="cu6-1-1"]').click();
     await expect(card.locator('[data-app-state="link_sent"]')).toBeVisible();
-    expect(calls.deviceReads.filter((x) => x === 'cu6-1-1')).toEqual([]);
+    await expect.poll(() => calls.deviceReads.filter((x) => x === 'cu6-1-1')).toEqual(['cu6-1-1']);
+    await expect(card.locator('[data-device]')).toHaveCount(0);
+  });
+
+  test('TENANTS-CARD-DEVICE-BUTTONS-2730: "approve phone" and "lift the pause" show only when they apply; each asks first, calls its route, and the state updates; nothing scrolls', async ({ page }) => {
+    const calls = await open(page, { waiting: true, paused: true });
+    const s = scr(page);
+    await toUnit(page);
+    const card = s.locator('tenants-resident-card');
+    await expect(card.locator('[data-device="dw"]')).toContainText('ממתין לאישור ההנהלה');
+    await expect(card.locator('[data-approve]')).toHaveCount(1);
+    await expect(card.locator('[data-pairing-paused]')).toContainText('מושהה עד');
+    await noScroll(page);
+    const dlg = page.locator('sw-confirm-dialog');
+    // cancel: nothing is sent
+    await card.locator('[data-approve="dw"]').click();
+    await expect(dlg.locator('[data-confirm-text]')).toContainText('Pixel 9');
+    await dlg.locator('[data-confirm-cancel]').click();
+    expect(calls.approves).toEqual([]);
+    await card.locator('[data-approve="dw"]').click();
+    await dlg.locator('[data-confirm-ok]').click();
+    await expect.poll(() => calls.approves).toEqual([{ card: 'cu6-1-0', body: { device_id: 'dw', approve: true } }]);
+    await expect(card.locator('[data-device="dw"]')).toHaveCount(0);
+    await expect(card.locator('[data-approve]')).toHaveCount(0);
+    // lift the pause
+    await card.locator('[data-resume]').click();
+    await dlg.locator('[data-confirm-cancel]').click();
+    expect(calls.resumes).toEqual([]);
+    await card.locator('[data-resume]').click();
+    await dlg.locator('[data-confirm-ok]').click();
+    await expect.poll(() => calls.resumes).toEqual(['cu6-1-0']);
+    await expect(card.locator('[data-pairing-paused]')).toHaveCount(0);
+    await noScroll(page);
+  });
+
+  test('TENANTS-CARD-DEVICE-BUTTONS-2730: no key without a waiting phone or a pause', async ({ page }) => {
+    await open(page, { devices: 2 });
+    const card = scr(page).locator('tenants-resident-card');
+    await toUnit(page);
+    await expect(card.locator('[data-device]').first()).toBeVisible();
+    await expect(card.locator('[data-approve]')).toHaveCount(0);
+    await expect(card.locator('[data-resume]')).toHaveCount(0);
+  });
+
+  test('TENANTS-CARD-DEVICE-BUTTONS-2730: a caller without the management permission sees the phones but no approve and no lift-the-pause key', async ({ page }) => {
+    const calls = await open(page, { devices: 2, waiting: true, paused: true, canManage: false });
+    const card = scr(page).locator('tenants-resident-card');
+    await toUnit(page);
+    await expect(card.locator('[data-device]').first()).toBeVisible();
+    await expect(card.locator('[data-approve]')).toHaveCount(0);
+    await expect(card.locator('[data-resume]')).toHaveCount(0);
+    await expect(card.locator('[data-revoke]')).toHaveCount(0);
+    expect(calls.approves).toEqual([]);
   });
 
   test('worst case: an apartment with 12 cards and 12 numbers, a long Hebrew name - paged pills, ellipsis, nothing scrolls', async ({ page }) => {

@@ -50,6 +50,25 @@ export interface TenantDevice {
   state: 'active' | 'pending_approval' | 'revoked' | 'signed_out' | 'expired';
 }
 
+/**
+ * TENANTS-CARD-DEVICE-BUTTONS-2730: the number's pairing state as GET /tenants/cards/{id}/devices answers it (`TenantPairingState`):
+ * paused after three dead attempts within a day (`paused_until`, UTC ISO), with the attempts counted today.
+ */
+export interface TenantPairing {
+  paused: boolean;
+  paused_until: string | null;
+  attempts_today: number;
+  last_attempt_at: string | null;
+}
+
+export const NO_PAIRING: TenantPairing = { paused: false, paused_until: null, attempts_today: 0, last_attempt_at: null };
+
+/** The phones of a card and its number's pairing state (the one read behind the card's device rows). */
+export interface DeviceView {
+  devices: TenantDevice[];
+  pairing: TenantPairing;
+}
+
 // ------------------------------------------------------------------------------------------------ the building picture and the tree
 
 /** The tree's dot of a unit's reach: app = live, WhatsApp only = ok, no channel = off, no current resident = none. */
@@ -259,6 +278,27 @@ export function appState(app: TenantCardApp): { kind: 'none' } | { kind: 'link_s
 /** The live devices of a card, newest first (a revoked or ended one is not listed). */
 export function liveDevices(list: readonly TenantDevice[]): TenantDevice[] {
   return list.filter((d) => d.state === 'active' || d.state === 'pending_approval').sort((a, b) => (a.paired_at < b.paired_at ? 1 : a.paired_at > b.paired_at ? -1 : 0));
+}
+
+/**
+ * TENANTS-CARD-DEVICE-BUTTONS-2730: which of the two management keys the card shows. Both belong to the management only (the server
+ * asks `tenants.manage` on the building for each - the screen's `can_manage`): "approve phone" for each phone that waits for approval,
+ * "lift the pause" when the number is paused. Nothing else ever shows a key.
+ */
+export function deviceKeys(devices: readonly TenantDevice[] | null, pairing: TenantPairing | null, canManage: boolean): { approve: string[]; resume: boolean } {
+  if (!canManage) return { approve: [], resume: false };
+  return {
+    approve: (devices ?? []).filter((d) => d.state === 'pending_approval').map((d) => d.id),
+    resume: !!pairing?.paused,
+  };
+}
+
+/** The time of day (local) of an instant, `HH:MM` ('' for none or a bad value). */
+export function instantTime(iso: string | null | undefined): string {
+  const t = iso ? Date.parse(iso) : NaN;
+  if (!Number.isFinite(t)) return '';
+  const d = new Date(t);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
 // ------------------------------------------------------------------------------------------------ the card form
