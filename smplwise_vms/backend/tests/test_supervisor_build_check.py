@@ -12,9 +12,10 @@ rc = importlib.util.module_from_spec(spec)
 assert spec.loader
 spec.loader.exec_module(rc)
 
-AMD = "ghcr.io/home-assistant/amd64-base-python:3.12-alpine3.22"
-ARM = "ghcr.io/home-assistant/aarch64-base-python:3.12-alpine3.22"
-MULTI = "ghcr.io/home-assistant/base-python:3.12-alpine3.22"   # CD2-08: the multi-arch name of the same base
+# BASE-IMAGE-ALPINE324-2750: the shipped base (was 3.12-alpine3.22); the 2.31.0 inputs below keep their historical tag
+AMD = "ghcr.io/home-assistant/amd64-base-python:3.14-alpine3.24"
+ARM = "ghcr.io/home-assistant/aarch64-base-python:3.14-alpine3.24"
+MULTI = "ghcr.io/home-assistant/base-python:3.14-alpine3.24"   # CD2-08: the multi-arch name of the same base
 GOOD_DF = f"""ARG BUILD_FROM={MULTI}
 FROM ${{BUILD_FROM}}
 RUN apk add --no-cache ffmpeg
@@ -120,7 +121,7 @@ def test_the_shipped_dockerfile_default_is_the_multi_arch_base():
     df = (ROOT / "smplwise_vms" / "Dockerfile").read_text(encoding="utf-8")
     assert f"ARG BUILD_FROM={MULTI}" in df.splitlines(), "the default must not name one architecture"
     by = rc.parse_build_from((ROOT / "smplwise_vms" / "build.yaml").read_text(encoding="utf-8"))
-    assert by == {"amd64": AMD, "aarch64": ARM}, "build.yaml keeps the per-arch names of the same tag for older Supervisors"
+    assert by == {"amd64": AMD, "aarch64": ARM}, "build.yaml keeps the per-arch names of the same tag (read by every Supervisor while it exists)"
 
 
 def test_pip_on_a_stage_without_python_fails(tmp_path):

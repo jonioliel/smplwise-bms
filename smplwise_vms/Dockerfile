@@ -1,8 +1,10 @@
 # The default is the MULTI-ARCHITECTURE HA python base (linux/amd64 + linux/arm64, the same per-arch images as build.yaml's
-# {arch}-base-python of the same tag): Supervisors from 2026.04 no longer pass BUILD_FROM and read this default, so an aarch64 host must
-# not get an amd64-only image here (review CD2-08). build.yaml keeps the per-arch names for older Supervisors; release_check.py holds the
-# two in step (same tag).
-ARG BUILD_FROM=ghcr.io/home-assistant/base-python:3.12-alpine3.22
+# {arch}-base-python of the same tag), so an aarch64 host never gets an amd64-only image here (review CD2-08). A Supervisor passes
+# BUILD_FROM only while build.yaml exists (every Supervisor still reads it, from 2026.04 with a deprecation warning); without
+# build.yaml it builds FROM this default. release_check.py holds the two in step (same tag).
+# BASE-IMAGE-ALPINE324-2750: CPython 3.14 on Alpine 3.24 (was 3.12 on Alpine 3.22: HA stopped building 3.12 images in 2026.11 and
+# Alpine 3.22 ships ffmpeg 6.1.2 without the later fixes). scripts/lock_python.py targets the same pair (a test checks it).
+ARG BUILD_FROM=ghcr.io/home-assistant/base-python:3.14-alpine3.24
 FROM ${BUILD_FROM}
 
 # poppler-utils provides pdftoppm/pdfinfo: PDF pages are rasterized in a separate, time-bounded process.
@@ -13,12 +15,14 @@ FROM ${BUILD_FROM}
 # shows it in the billing settings. The image has no system fonts on purpose: every bill font is bundled.
 # HARDEN-2660: `apk upgrade` first brings the base image's own packages up to the current fixes in the supported Alpine
 # repository (`main` is maintained for this release) before our own packages are added and resolved against the same index.
+# ffmpeg (and x264-libs under it) come from Alpine's `community` repository, which gets fixes only until the next Alpine
+# release; poppler-utils, pango and openssl come from `main`.
 RUN apk upgrade --no-cache && apk add --no-cache poppler-utils jpeg zlib libpng ffmpeg pango
 
 WORKDIR /app
 COPY backend/requirements.txt /app/requirements.txt
-# PY-CONSTRAINTS-LOCK-2407: constraints.txt pins every package of the resolved set (direct and transitive) for CPython 3.12 on
-# musl, amd64 and aarch64 alike, so the Supervisor's install-time resolution installs exactly the locked versions.
+# PY-CONSTRAINTS-LOCK-2407: constraints.txt pins every package of the resolved set (direct and transitive) for the base image's
+# CPython (3.14) on musl, amd64 and aarch64 alike, so the Supervisor's install-time resolution installs exactly the locked versions.
 # Regenerate with scripts/lock_python.py; scripts/gate/addon_build_check.sh compares the installed set with it.
 COPY backend/constraints.txt /app/constraints.txt
 RUN pip install --no-cache-dir -r /app/requirements.txt -c /app/constraints.txt
