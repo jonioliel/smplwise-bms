@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installGeneratorMock, url } from './generator-mocks';
+import { settle } from './helpers/settle';
 import type { TenantPrivacyRequest, TenantRetention } from '../src/api/generated/wire-tenants-privacy';
 import type { TenantResidentRow } from '../src/api/generated/wire-tenants-residents';
 
@@ -368,6 +369,7 @@ test.describe('Tenant Relations: a request made on the resident\'s behalf, on th
     await expect(mark).toHaveAttribute('data-kind', 'erase');
     await expect(mark).toContainText('הבקשה הוגשה בשמך על ידי חברת הניהול');
     await expect(part).not.toContainText(ME);
+    await settle(page); // RELEASE-2710-TRAIN: the gate's spec lint - a geometry read after the tab click waits for the page's animations
     const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(over, 'no sideways scroll').toBeLessThanOrEqual(0);
     await mark.scrollIntoViewIfNeeded();
@@ -411,6 +413,7 @@ test.describe('Tenant Relations: a request made on the resident\'s behalf, on th
     const button = part.locator('[data-action="privacy-not-mine"]');
     await expect(button).toHaveText('לא ביקשתי');
     await button.scrollIntoViewIfNeeded();
+    await settle(page); // RELEASE-2710-TRAIN: the gate's spec lint - a geometry read after the notice's click waits for the page's animations
     const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(over, 'no sideways scroll').toBeLessThanOrEqual(0);
     await shot(page, info, 'resident-not-mine');
