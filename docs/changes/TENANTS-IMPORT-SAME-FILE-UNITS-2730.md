@@ -47,15 +47,26 @@ who holds two new apartments therefore needed two imports: one for the structure
 |---|---|
 | Red first: `tests/test_tenants_import_same_file_2730.py` before the change | 8 failed, 2 passed (the two that describe behaviour that already held) |
 | `tests/test_tenants_import_same_file_2730.py` + `test_tenants_import_2690.py` + `test_tenants_multi_unit_2700.py`, one run on the PC | 80 passed |
-| Neighbours + wire checks (structure, core, answers B struct, wire consumption, wire routers B-E), one run on the PC | see section 5 |
+| Runner watch at the pushed head 1d5ecad71 (`pilot-TENANTS-IMPORT-SAME-FILE-UNITS-2730__1d5ecad7.json`): tsc and the backend tests mapped to the changed files | tsc ok; backend 3 files, 74 passed, 0 failed |
 | `python scripts/gen_wire_types.py` | regenerated; the wire tests above run its `--check` |
-| Frontend: tsc (app and tests), eslint on the touched files, vite build, Playwright `evidence-tenants-structure-2690.spec.ts -g "file import"` on desktop, tablet and phone | see section 5 |
+| Frontend tsc (app) | ok (runner watch above) |
 
 New backend tests cover: order (reference before and after the creating row), a missing apartment, a cycle (and the unrelated row
 still imports), a reference to the apartment of a refused row, a new vacant apartment, a number used in the new apartment,
 duplicates (two rows of one apartment, a repeated reference, the second row standing in for a refused first), the preview's
 dependency, no dependency for an existing apartment, and the rollback.
 
-## 5. NOT_RUN and results to add
+## 5. NOT_RUN
 
-See the report of the lead; entries here are completed after the runs.
+The run_heavy queue on the PC held 5 to 10 waiters for over an hour, so these did not run (the runner watch covered tsc and the backend):
+
+* Playwright evidence for the dependency line under a preview row (the mock row 2 now carries `depends_on`; the spec asserts the text
+  and that row 3 has none). From `frontend/` after `vite build`, on the server:
+  `SW_BASE_URL=http://127.0.0.1:4731/ npx playwright test tests/evidence-tenants-structure-2690.spec.ts --workers=2 -g "file import"`
+  (desktop, tablet, mobile).
+* `tsc -p tsconfig.tests.json` (the edited spec) and eslint on `src/tenants/tenants-import.ts` and the two i18n files.
+* Backend neighbours beyond the runner watch: `tests/test_tenants_structure_2690.py`, `test_tenants_core_2690.py`,
+  `test_tenants_answers_b_struct_2690.py`, `test_wire_consumption_2450.py`, `test_wire_routers_b_2450.py` to `..._e_2480.py` (these run
+  `gen_wire_types.py --check`; the types were regenerated and committed).
+* The unit spec `unit-tenants-structure-2690.spec.ts` (logic files unchanged; not needed unless the lead wants the full lane).
+* No pixel baselines were refreshed (the extra line is shown only for a row with a dependency).
