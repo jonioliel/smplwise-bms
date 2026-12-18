@@ -576,6 +576,12 @@ test.describe('the states', () => {
     await open(page, st);
     const panel = page.locator(`${SCREEN} [data-wiskey-state="load_error"]`);
     await expect(panel).toBeVisible({ timeout: 20_000 });
+    // GATE-FLAKES-2720 (2.70 full run, phone): the socket's catch-up read (0.8 s after it opened) still on its way when the mock turned
+    // to `ready` was answered with the list, the screen recovered by itself and the retry key went away under the click (60 s timeout).
+    // The retry is what this test proves: the catch-up is answered with the error first.
+    await expect.poll(() => st.sockets.length, { timeout: 20_000 }).toBeGreaterThan(0);
+    await expect.poll(() => st.decided, { timeout: 20_000 }).toBeGreaterThanOrEqual(2); // the first load and the catch-up
+    await expect(panel).toBeVisible();
     await shot(page, info, 'state-error');
     st.mode = 'ready';
     await panel.getByRole('button').click();
