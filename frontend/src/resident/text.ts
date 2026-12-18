@@ -18,7 +18,6 @@ export const WORDS = {
   loading: { he: 'טוען…', en: 'Loading…' },
 
   // the first opening: the building is known, one field
-  firstHello: { he: 'ברוכים הבאים', en: 'Welcome' },
   firstLead: {
     he: 'הכניסו את מספר הנייד שרשום אצל הנהלת הבניין, ונשלח אליו קוד בוואטסאפ.',
     en: 'Enter the mobile number the building management has on file, and we will send a code to it on WhatsApp.',
@@ -159,7 +158,13 @@ export type Key = keyof typeof WORDS;
 
 /** One text in one language; `{name}` places take the given values as plain text (a value is never read again for places). */
 export function text(lang: Lang, key: Key, vars: Record<string, string | number> = {}): string {
-  return pick(lang, WORDS[key]).replace(/\{(\w+)\}/g, (whole, name: string) => (name in vars ? String(vars[name]) : whole));
+  return fill(pick(lang, WORDS[key]), vars);
+}
+
+/** The `{name}` places of a text, each the given value as plain text (a value is never read again for places); a place with no value
+ * stays as it is. The one place rule of every word table of the page (RESIDENT-BUNDLE-HEADROOM-2720: each table had its own copy). */
+export function fill(words: string, vars: Record<string, string | number> = {}): string {
+  return words.replace(/\{(\w+)\}/g, (whole, name: string) => (name in vars ? String(vars[name]) : whole));
 }
 
 /** A pair of words (a section's own label) in one language; Hebrew when the language is unknown. */
