@@ -124,6 +124,9 @@ export class TenantsStructure extends LitElement {
       .steps { display: block; }
       .cols { grid-template-columns: minmax(0, 1fr); }
       .cols > [data-step]:not([data-on]) { display: none; }
+      /* TENANTS-PAY-BY-SIZE-2730: with the area row the phone's unit card still does not scroll - the name's hint stays the field's
+         title there (the input's tooltip and description) instead of a line of its own */
+      .name-field::part(hint) { display: none; }
     }
     @media (pointer: coarse) { .pill, .ucell { min-block-size: var(--sw-touch); } }
   `;
@@ -534,7 +537,8 @@ export class TenantsStructure extends LitElement {
               <sw-button size="sm" variant="ghost" @click=${() => (this.ask = null)}>${this.t('cancel')}</sw-button></div></div>`
         : this.ask ? this.askBox(f, this.ask)
         : u ? html`<div class="box" data-cell-edit=${u.label}>
-            <div class="row2"><sw-field label=${this.t('unitName')} hint=${this.t('unitNameHint')}><input class="in" dir="auto" data-unit-name maxlength=${this.view!.limits.label_max}
+            <div class="row2"><sw-field class="name-field" label=${this.t('unitName')} hint=${this.t('unitNameHint')}><input class="in" dir="auto" data-unit-name
+                title=${this.t('unitNameHint')} maxlength=${this.view!.limits.label_max}
                 .value=${this.nameDraft} @input=${(e: Event) => (this.nameDraft = (e.target as HTMLInputElement).value)}
                 @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter') void this.rename(); }} /></sw-field>
               <sw-button size="sm" ?disabled=${this.busy || !this.nameDraft.trim() || this.nameDraft.trim() === u.label} data-rename @click=${() => void this.rename()}>${this.t('saveName')}</sw-button></div>
