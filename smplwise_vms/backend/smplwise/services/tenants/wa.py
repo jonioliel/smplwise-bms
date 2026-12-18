@@ -92,6 +92,7 @@ REASONS: frozenset[str] = frozenset({
     "interrupted", "withdrawn",
 })
 
+DEMO_REASON = "channel_unavailable"  # a demo has no channel: the closed reason that already reads "no WhatsApp channel is available"
 CODE_RE = re.compile(r"^\d{6}$")
 REF_RE = re.compile(r"^[A-Za-z0-9_.:\-]{0,64}$")
 LANGS: tuple[str, ...] = ("he", "en")
@@ -260,6 +261,9 @@ def send_code(db: Any, *, phone_key: str, code: str, minutes: int, lang: str | N
     if not isinstance(phone_key, str):
         raise ValueError("phone_key")
     handle = Handle(USE_CODES, _ref(ref), on_outcome)
+    if _demo(db):
+        complete(handle, NOT_SENT, DEMO_REASON)
+        return handle
     if SENDER is not None:
         return SENDER.send_code(db, handle, phone_key=phone_key, code=code, minutes=minutes, lang=lang)
     return _submit(db, _Job(handle, "code", phone_key=phone_key, code=code, minutes=minutes, lang=lang))
@@ -280,9 +284,18 @@ def send_message(db: Any, *, card_id: str, text: str, ref: str = "", urgent: boo
     if not isinstance(text, str) or not text.strip():
         raise ValueError("text")
     handle = Handle(USE_MESSAGES, _ref(ref), on_outcome)
+    if _demo(db):
+        complete(handle, NOT_SENT, DEMO_REASON)
+        return handle
     if SENDER is not None:
         return SENDER.send_message(db, handle, card_id=card_id, text=clean_text(text), urgent=bool(urgent), publishing=bool(publishing))
     return _submit(db, _Job(handle, "message", card_id=card_id, text=clean_text(text), urgent=bool(urgent), publishing=bool(publishing)))
+
+
+def _demo(db: Any) -> bool:
+    """TENANTS-DEMO-2730: while the database handle is in demo mode nothing leaves - not a message, not a pairing code. Checked before
+    any sender (the real one or a test's fake) is reached."""
+    return bool(getattr(db, "demo", False))
 
 
 def alive(handle_id: str) -> bool:
