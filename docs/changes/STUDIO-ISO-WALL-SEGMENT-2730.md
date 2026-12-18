@@ -6,7 +6,8 @@
 STUDIO-ROOM-OCCLUDE). Level 2's overview cutaway now judges each wall run by its footprint's point nearest to the camera instead of
 its own centre, so the south wall's run west of the passage no longer stands at full height in front of the rooms behind it in the iso
 (and perspective) overview. Red unit and evidence assertions written first (section 3). The Playwright runs were queued in
-`run_heavy.sh` behind other rows for more than 30 minutes: they are NOT_RUN at this commit (section 5 has the exact commands).
+`run_heavy.sh` behind other rows for more than 30 minutes and were withdrawn: they are NOT_RUN (section 5 has the exact commands). The
+runner's watch after the push ran its tsc step on `e6b705c59`: ok.
 
 **Next step:** run the commands of section 5 (the runner, or the workstation queue when free): the red unit run on the old rule, the
 node units, the evidence on three sizes and the neighbouring page units. Then the lead merges the branch into the 2.73 train.
@@ -77,7 +78,8 @@ Results at this commit:
 | run | build | command | result |
 |---|---|---|---|
 | red unit | old rule (`16ea8c3cf`'s scene-frame plus the new helper only) | section 5, step 1 | NOT_RUN (queue) |
-| static | this branch | section 5, step 2 | NOT_RUN (queue) |
+| static: tsc | `e6b705c59` | the runner watch after the push (its own tsc step) | **ok** (29 s; watch file `pilot-STUDIO-ISO-WALL-SEGMENT-2730__e6b705c5.json`, state ok, no failures) |
+| static: eslint, unused exports, tsc of tsconfig.tests.json | this branch | section 5, step 2 | NOT_RUN (queue) |
 | node units | this branch | section 5, step 3 | NOT_RUN (queue) |
 | red evidence | an old build (centre rule), level 2 | section 5, step 4 | NOT_RUN (queue) |
 | evidence, 3 sizes x 3 levels | this branch | section 5, step 6 | NOT_RUN (queue) |
