@@ -570,8 +570,11 @@ def dispatch_number_notice(db: Any, job: dict[str, Any] | None) -> None:
     that the change stands and that the number did not opt out). Its outcome is logged on the card (`privacy.notice` with `outcome`)."""
     if not job:
         return
-    wa.send_previous(db, card_id=job["card_id"], phone=job["phone"], phone_key=job["phone_key"], text=job["text"], ref="number_changed",
-                     on_outcome=partial(_number_outcome, db, job["card_id"]))
+    try:
+        wa.send_previous(db, card_id=job["card_id"], phone=job["phone"], phone_key=job["phone_key"], text=job["text"], ref="number_changed",
+                         on_outcome=partial(_number_outcome, db, job["card_id"]))
+    except Exception:  # noqa: BLE001 - the change stands; a notice that could not be queued is logged without content, never retried
+        log.warning("tenants privacy number notice was not queued")
 
 
 def _number_outcome(db: Any, card_id: str, outcome: Any) -> None:
