@@ -1521,21 +1521,28 @@ def logout(db: Any, settings: Settings, conn_like: Any, cookie_value: str) -> bo
     return True
 
 
-def end_replaced(db: Any, cookie_value: str | None) -> bool:
+def end_replaced(db: Any, cookie_value: str | None, conn_like: Any = None, by_user: str | None = None) -> bool:
     """REMOTE-SIGNIN-TESTS-2720 (review REVIEW_REMOTE_SIGNIN_2700, note 3): a sign-in through the platform's own login that arrived with a live
     Arx-user cookie replaces that cookie in the browser; the Arx session it stood for ends on the server too (its chain, as a sign-out does),
     so a copy of the old value opens nothing. False = no live local session. Never raises (the platform sign-in has already succeeded)."""
     if not cookie_value or not cookie_value.startswith(COOKIE_PREFIX):
         return False
     try:
+        from .ha_user_auth import mask_address, request_meta
+
+        ip = mask_address(request_meta(conn_like).get("client_ip", "")) if conn_like is not None else ""
         with db.connection(label="local replaced") as conn:
             row = conn.execute(_SESSION_SQL, (sid_hash_of(cookie_value),)).fetchone()
-            if row is None or row["revoked_at"]:
+            if row is None:
+                return False
+            # a row revoked by a rotation no longer ago than the grace still resolves to its live successor (`_lookup`): the chain is ended
+            # then too (security review 2.72, F1); any other revoked row is already over
+            if row["revoked_at"] and not (row["revoked_reason"] == "rotated" and time.time() - epoch(row["revoked_at"]) <= ROTATE_GRACE_S):
                 return False
             revoke_chain(conn, row["chain_id"], "logout")  # an existing reason: the browser's session is signed out (the CHECK list has no new one; no migration)
             drop_pending_of(row["user_id"])
             _audit(conn, actor=_principal_of_row(row, bool(row["factor_at"])), action="auth.local.session.revoked", decision="allowed",
-                   reason="replaced", details={"id": public_id(row["chain_id"])})
+                   reason="replaced", details={"id": public_id(row["chain_id"]), "ip": ip, "by": by_user or ""})
     except Exception:  # noqa: BLE001 - the platform sign-in stands; the old session then ends by its own expiry
         log.exception("could not end the replaced local session")
         return False

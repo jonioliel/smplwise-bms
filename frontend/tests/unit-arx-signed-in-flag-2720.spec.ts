@@ -13,7 +13,8 @@ import path from 'node:path';
 // (arx-login.ts onHaPasskeyFactor / onEnrolPasskey, platform) and the local change-password route (afterLocal -> signedIn).
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const ORIGIN = 'http://arx.test';
+// a secure context (localhost): the home-system sign-in's PKCE needs crypto.subtle, which a plain-http host does not have (nothing listens: every request is routed)
+const ORIGIN = 'http://localhost:4399';
 
 test.use({ serviceWorkers: 'block' });
 

@@ -1489,7 +1489,7 @@ async def exchange(app_state: Any, settings: Settings, conn_like: Any, token: st
     if replaces and replaces.startswith("l."):  # REMOTE-SIGNIN-TESTS-2720: the Arx-user session this sign-in replaces in the browser ends too
         from . import local_identity
 
-        await run_in_threadpool(local_identity.end_replaced, db, replaces)
+        await run_in_threadpool(local_identity.end_replaced, db, replaces, conn_like, principal.user_id)
     if factor == "code" or answered is not None:  # MFA-STEPUP-TRAIN-2490: the code was shown moments ago - a fresh step-up proof
         from . import step_up
 
