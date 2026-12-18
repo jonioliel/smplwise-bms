@@ -5,7 +5,7 @@
  * stores a request id once, so a retry of the same item never makes a second inquiry. No DOM here (tests/unit-resident-inquiries-2690.spec.ts
  * runs it in node).
  */
-import type { Lang, Words } from './text';
+import { fill, pick, type Lang, type Words } from './text';
 
 type Addressee = 'committee' | 'management';
 type ResidentState = 'sent' | 'seen' | 'answered' | 'in_handling' | 'closed';
@@ -45,7 +45,6 @@ export const W = {
   subject: { he: 'נושא', en: 'Subject' },
   text: { he: 'מה תרצו לכתוב', en: 'What would you like to write' },
   send: { he: 'שליחה', en: 'Send' },
-  cancel: { he: 'ביטול', en: 'Cancel' },
   back: { he: 'חזרה לפניות', en: 'Back to inquiries' },
   openInquiry: { he: 'לצפייה בשיחה', en: 'View the conversation' },
   subjectMissing: { he: 'כתבו נושא קצר.', en: 'Write a short subject.' },
@@ -73,8 +72,7 @@ export type WordKey = keyof typeof W;
 
 /** One word of the section; `{name}` places take the given values as plain text. */
 export function say(lang: Lang, key: WordKey, vars: Record<string, string | number> = {}): string {
-  const w: Words = W[key];
-  return (lang === 'en' ? w.en : w.he).replace(/\{(\w+)\}/g, (whole, name: string) => (name in vars ? String(vars[name]) : whole));
+  return fill(pick(lang, W[key]), vars);
 }
 
 /** The status line of an inquiry, as the resident reads it. */

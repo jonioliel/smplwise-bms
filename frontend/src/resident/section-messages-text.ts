@@ -3,8 +3,9 @@
  * bundle and imports nothing outside src/resident (row PAGE's guard), so the words sit here, Hebrew and English side by side, one entry
  * per key (the page's own text.ts style).
  */
+import { fill, pick, type Words } from './text';
+
 export type ResidentLang = 'he' | 'en';
-interface Words { he: string; en: string }
 
 const WORDS = {
   title: { he: 'הודעות מהבניין', en: 'Messages from the building' },
@@ -28,8 +29,7 @@ export type MessagesKey = keyof typeof WORDS;
 
 /** One word in one language; `{name}` places take the given values as plain text. */
 export function rm(lang: ResidentLang, key: MessagesKey, vars: Record<string, string | number> = {}): string {
-  const w: Words = WORDS[key];
-  return (lang === 'en' ? w.en : w.he).replace(/\{(\w+)\}/g, (whole, name: string) => (name in vars ? String(vars[name]) : whole));
+  return fill(pick(lang, WORDS[key]), vars);
 }
 
 /** Who sent it, in words (an unknown author reads as the building management). */

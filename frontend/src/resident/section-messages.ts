@@ -12,17 +12,16 @@
  */
 // its stylesheet section-messages.css is loaded by the page's entry (main.ts): the page's node unit run imports the sections, so a
 // section module imports no .css file (RELEASE-2690-TRAIN)
+import { h } from './dom';
 import { registerHomePart } from './registry';
 import { FeedState, whenText, type MessagesCtx, type ResidentMessage } from './section-messages-feed';
 import { authorText, rm } from './section-messages-text';
 
 type Child = Node | string | null | undefined | false;
+/** The page's own DOM builder (dom.ts `h`: text nodes only, attributes of its allow list - every one used here is on it), in this file's
+ * short form: tag, class, attributes, children (RESIDENT-BUNDLE-HEADROOM-2720: the file had its own copy of the builder). */
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string | null, attrs: Record<string, string | boolean | null> | null, ...children: Child[]): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (cls) node.className = cls;
-  for (const [k, v] of Object.entries(attrs ?? {})) if (v !== null && v !== false) node.setAttribute(k, v === true ? '' : v);
-  for (const c of children) if (c !== null && c !== undefined && c !== false) node.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
-  return node;
+  return h(tag, { class: cls ?? undefined, attrs: attrs ?? undefined }, ...children);
 }
 
 function itemOf(ctx: MessagesCtx, feed: FeedState, m: ResidentMessage): HTMLElement {
