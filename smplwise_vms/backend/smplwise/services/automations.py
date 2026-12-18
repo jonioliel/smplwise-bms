@@ -181,6 +181,13 @@ class Mirror:
             tr.bind_settings(settings)
 
     def reset(self) -> None:
+        self.stop()
+        _STORM_AUDITED.clear()
+
+    def stop(self) -> None:
+        """The deferred work is dropped and its timers cancelled (TEST-APP-TIMER-LEAK): at the app's shutdown, before the database pool
+        closes (main.py - a timer never opens a connection behind close_pool), and between tests. A dropped refresh comes back with
+        the full pull of the next session start; a dropped run check is what the ending process lost before too (daemon timers)."""
         with self._lock:
             self._pending.clear()
             if self._timer is not None:
@@ -190,7 +197,6 @@ class Mirror:
                 t.cancel()
             self._run_timers.clear()
             self._run_checks.clear()
-        _STORM_AUDITED.clear()
 
     def now(self) -> dt.datetime:
         return self.clock()
@@ -715,8 +721,14 @@ def expire_pending_ops(conn: sqlite3.Connection, now: dt.datetime, table: str) -
 
 
 def _reset_for_tests() -> None:
-    """Test seam: puts the module-level tables back to what a freshly started process has (smplwise.test_reset; product code never calls it)."""
+    """Test seam: puts the module-level tables and the mirror back to what a freshly started process has (smplwise.test_reset; product
+    code never calls it). TEST-APP-TIMER-LEAK: the mirror's timers are cancelled and it is bound to no database - a timer left by a
+    finished test fired later on the mirror's binding, a finished test's database whose directory was gone (gate 2.70, shard 2)."""
     _STORM_AUDITED.clear()
+    MIRROR.stop()
+    MIRROR.db, MIRROR.settings = None, None
+    MIRROR.debounce_s = FETCH_DEBOUNCE_S
+    MIRROR.clock = lambda: dt.datetime.now(dt.timezone.utc)
 
 
-register_reset(__name__, ("_STORM_AUDITED",), _reset_for_tests)  # CR-SINGLETON-RESETS-2460: module-level tables (tests/test_singletons_registered.py)
+register_reset(__name__, ("_STORM_AUDITED", "MIRROR"), _reset_for_tests)  # CR-SINGLETON-RESETS-2460, TEST-APP-TIMER-LEAK (tests/test_singletons_registered.py)

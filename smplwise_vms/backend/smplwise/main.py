@@ -718,6 +718,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         await _in_thread_step("transit poller", transit_poller.POLLER.shutdown)
         await _in_thread_step("nvr batch runners", nvr_batch.shutdown)  # CR-020 S2C: each runner ends after its current camera; the rest is not attempted
+        from .services import automations as _automations_mirror
+        from .services import schedules as _schedules_mirror
+
+        # TEST-APP-TIMER-LEAK: the mirrors' deferred refreshes and run checks (timer threads) are cancelled after ha sync stopped feeding
+        # them and before the pool closes, so none opens a connection behind close_pool; the next start pulls every item again
+        _shutdown_step("automations mirror timers", _automations_mirror.MIRROR.stop)
+        _shutdown_step("schedules mirror timer", _schedules_mirror.MIRROR.stop)
         from .routers import plan_geometry as plan_geometry_router
 
         _shutdown_step("plan detect pool", plan_geometry_router.shutdown_detect_pool)
