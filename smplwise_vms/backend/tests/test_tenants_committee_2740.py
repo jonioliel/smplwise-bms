@@ -10,12 +10,16 @@ What is pinned here:
 * the three new permissions: the system administrator holds all three, the management company `manage` and `approve` (never
   `expose`), the committee roles none, no other existing role any;
 * a phone is approved only when it is an active paired phone of the member card's own number; ending a membership revokes its
-  approvals; a number change revokes the approvals, a move or a removal ends the membership - in the same transaction as the card's
-  change; a phone that ends (signed out, revoked) loses its approval with it;
+  approvals; a number change revokes the approvals and suspends the membership (a manager resumes it - review F5 F3), a move or a
+  removal ends the membership - in the same transaction as the card's change; a floor moved to another building ends the memberships
+  of its cards (F4); a phone that ends (signed out, revoked) loses its approval with it, with its committee log row (F5);
+* the approval of a phone asks the step-up hook when the administrator has step-up on (F6);
 * every action writes a content-free activity row and its audit row (never a name or a number);
-* the new settings: bounds, owner, per-building; the old `phase1b.committee_schedules` is read once as `committee.schedules`;
+* the new settings: bounds, owner, per-building; the old `phase1b.committee_schedules` is read once as `committee.schedules`
+  (on -> `approval`, never `immediate` - review F5 F2);
   `committee.app` off for a building keeps the memberships and closes the seat on the next read;
-* a backup carries the memberships and never a phone approval; after a restore every approval is gone (the phones pair again).
+* a backup carries the memberships and never a phone approval; after a restore every approval is gone (the phones pair again) and
+  every live membership is suspended, so no seat opens without a manager's action, even with `committee.app_devices` = `any` (F1).
 
 Every name and number is invented (the 050-000-0xxx block)."""
 from __future__ import annotations
@@ -240,6 +244,10 @@ def test_a_phone_that_ends_loses_its_approval_with_it(g):
     r = g.c.delete(f"{API}/tenants/devices/{p['device_id']}")
     assert r.status_code == 200, r.text
     assert [x["state"] for x in g.rows("SELECT state FROM tenant_committee_devices")] == ["revoked"]
+    # review F5 F5: the committee consequence is in the committee log too (activity and audit), not only the device's own end
+    revoked = [json.loads(a["detail_json"]) for a in _activity(g) if a["action"] == "committee.device_revoked"]
+    assert [(d["device"], d["reason"]) for d in revoked] == [(p["device_id"], "device_ended")], revoked
+    assert _audit(g, "tenants.committee.device_revoked")
 
 
 def test_ending_a_membership_revokes_its_phones(g):
@@ -260,7 +268,7 @@ def test_a_number_change_revokes_the_phones_and_a_move_or_a_removal_ends_the_mem
     r = g.c.patch(f"{API}/tenants/cards/{card['id']}", json={"revision": card["revision"], "phone": "050-000-0177"})
     assert r.status_code == 200, r.text
     assert [x["state"] for x in g.rows("SELECT state FROM tenant_committee_devices")] == ["revoked"]
-    assert g.rows("SELECT state FROM tenant_committee_members")[0]["state"] == "active", "a new number keeps the membership"
+    assert g.rows("SELECT state FROM tenant_committee_members")[0]["state"] == "suspended", "a new number suspends the membership (F3)"
     card = _card(g, DANA)
     r = g.c.post(f"{API}/tenants/cards/{card['id']}/move", json={"revision": card["revision"], "unit_id": g.ids["a9"]})
     assert r.status_code == 200, r.text
@@ -272,6 +280,65 @@ def test_a_number_change_revokes_the_phones_and_a_move_or_a_removal_ends_the_mem
     assert r.status_code == 200, r.text
     row = g.rows("SELECT state, ended_reason FROM tenant_committee_members WHERE id = ?", m2["id"])[0]
     assert (row["state"], row["ended_reason"]) == ("ended", "card_removed")
+
+
+def test_a_number_change_suspends_the_membership_so_a_card_editor_cannot_move_a_seat(g):
+    """Review F5 F3: with `committee.app_devices` = `any` a seat needs no phone approval - so a new number on the card suspends the
+    membership (whoever edits the card, also without `tenants.committee.manage`), with its log row; the seat of the new number's phone
+    opens only after a manager resumes it. A suspended membership stays suspended through another change of the number."""
+    from smplwise.db import bump_permission_revision, now_iso
+
+    m = _add(g, DANA, "chair")["member"]
+    g.put_settings(values={"committee.app_devices": "any"}, buildings={g.ids["building"]: {"committee.app": True}})
+    old = g.pair(PHONE_A)
+    assert _seat(g, DANA, old["device_id"]) is not None
+    with g.db.connection() as conn:
+        conn.execute("INSERT INTO custom_roles(id, name_he, permissions_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+                     ("clerk", "clerk", json.dumps(["tenants.view", "tenants.manage", "tenants.phones"]), now_iso(), now_iso()))
+        bump_permission_revision(conn)
+    h = g.bind("clerk1", "clerk", "building", g.ids["building"])
+    _add(g, ELI, headers=h, expect=403)  # the clerk may not manage the committee
+    card = _card(g, DANA)
+    r = g.c.patch(f"{API}/tenants/cards/{card['id']}", json={"revision": card["revision"], "phone": "050-000-0177"}, headers=h)
+    assert r.status_code == 200, r.text
+    row = g.rows("SELECT state, revision FROM tenant_committee_members WHERE id = ?", m["id"])[0]
+    assert row["state"] == "suspended"
+    new = g.pair("050-000-0177")
+    assert _seat(g, DANA, old["device_id"]) is None and _seat(g, DANA, new["device_id"]) is None, "no seat moves with the number"
+    changed = [json.loads(a["detail_json"]) for a in _activity(g) if a["action"] == "committee.member_changed"]
+    assert changed == [{"member": m["id"], "state": {"from": "active", "to": "suspended"}, "reason": "number_changed"}], changed
+    assert _audit(g, "tenants.committee.member_changed")
+    card = _card(g, DANA)
+    r = g.c.patch(f"{API}/tenants/cards/{card['id']}", json={"revision": card["revision"], "phone": "050-000-0178"}, headers=h)
+    assert r.status_code == 200, r.text
+    assert g.rows("SELECT state FROM tenant_committee_members WHERE id = ?", m["id"])[0]["state"] == "suspended"
+    assert len([a for a in _activity(g) if a["action"] == "committee.member_changed"]) == 1, "a suspended one is not suspended again"
+    newer = g.pair("050-000-0178")
+    assert _seat(g, DANA, newer["device_id"]) is None
+    row = g.rows("SELECT state, revision FROM tenant_committee_members WHERE id = ?", m["id"])[0]
+    _patch(g, {"id": m["id"], "revision": row["revision"]}, state="active")  # the manager resumes it
+    assert _seat(g, DANA, newer["device_id"]) is not None
+
+
+def test_a_floor_moved_to_another_building_ends_the_memberships_of_its_cards(g):
+    """Review F5 F4: a floor moved to another building of the site takes its units and their cards with it; a membership stays in the
+    building it was enabled for, so the move ends it (`moved`) and revokes its phones, in the move's own transaction. The new building's
+    manager can then add the card there."""
+    m = _add(g, DANA, "chair")["member"]
+    g.put_settings(buildings={g.ids["building"]: {"committee.app": True}, g.ids["building_b"]: {"committee.app": True}})
+    p = g.pair(PHONE_A)
+    _approve(g, m, p["device_id"])
+    pv = g.c.get(f"{API}/floors/{g.ids['floor2']}/move-preview", params={"building": g.ids["building_b"]})
+    assert pv.status_code == 200, pv.text
+    r = g.c.post(f"{API}/floors/{g.ids['floor2']}/move", json={"building_id": g.ids["building_b"], "preview_digest": pv.json()["digest"]})
+    assert r.status_code == 200, r.text
+    row = g.rows("SELECT state, ended_reason, building_id FROM tenant_committee_members WHERE id = ?", m["id"])[0]
+    assert (row["state"], row["ended_reason"], row["building_id"]) == ("ended", "moved", g.ids["building"])
+    assert [x["state"] for x in g.rows("SELECT state FROM tenant_committee_devices")] == ["revoked"]
+    assert [a["action"] for a in _activity(g)][-2:] == ["committee.device_revoked", "committee.member_ended"]
+    assert _committee(g)["members"] == [], "the old building lists her no more"
+    h_b = g.bind("gil", "tenants_manager", "building", g.ids["building_b"])
+    assert _add(g, DANA, "member", building="building_b", headers=h_b)["member"]["building_id"] == g.ids["building_b"]
 
 
 def test_the_card_hook_runs_in_the_cards_own_transaction(g, monkeypatch):
@@ -365,15 +432,37 @@ def test_the_old_committee_schedules_switch_is_read_once_as_the_new_setting(g):
                                                       "buildings": {g.ids["building_b"]: {"phase1b.committee_schedules": False}}}))
     with g.db.connection(mode="read") as conn:
         doc = sd.read(conn)
-        assert doc["values"]["committee.schedules"] == "immediate"
+        assert doc["values"]["committee.schedules"] == "approval"  # review F5 F2: on -> every change waits for a manager, never immediate
         assert sd.effective(conn, "committee.schedules", g.ids["building_b"], doc=doc) == "off"
         assert "phase1b.committee_schedules" not in doc["values"]
     g.put_settings(values={"committee.undo_hours": 12})
     with g.db.connection(mode="read") as conn:
         stored = json.loads(conn.execute("SELECT value FROM settings WHERE key = ?", (sd.SETTING_KEY,)).fetchone()[0])
     assert "phase1b.committee_schedules" not in json.dumps(stored), "the old key is gone after the first write"
-    assert stored["values"]["committee.schedules"] == "immediate"
+    assert stored["values"]["committee.schedules"] == "approval"
     assert stored["buildings"][g.ids["building_b"]]["committee.schedules"] == "off"
+
+
+def test_the_upgrade_never_gives_a_building_manager_a_schedules_mode_only_the_administrator_may_choose(g):
+    """Review F5 F2: a building manager could store the old management switch `phase1b.committee_schedules` = on for his building (it did
+    nothing). The new `committee.schedules` is the system administrator's key, and `immediate` (no manager in the loop) its least safe
+    value: the upgrade reads that old "on" as `approval`, never as `immediate`, which the same manager is refused when he writes it."""
+    from smplwise.db import set_setting
+    from smplwise.services.tenants import settings_doc as sd
+
+    b = g.ids["building"]
+    with g.db.connection() as conn:
+        set_setting(conn, sd.SETTING_KEY, json.dumps({"revision": 4, "values": {}, "buildings": {b: {"phase1b.committee_schedules": True}}}))
+    with g.db.connection(mode="read") as conn:
+        assert sd.effective(conn, "committee.schedules", b) == "approval"
+        assert sd.effective(conn, "committee.schedules", g.ids["building_b"]) == "off"
+    assert sd.LEGACY["phase1b.committee_schedules"][1] == {True: "approval", False: "off"}
+    h = g.bind("noa", "tenants_manager", "building", b)
+    rev = g.c.get(f"{API}/tenants/settings", headers=h).json()["revision"]
+    r = g.c.put(f"{API}/tenants/settings", json={"revision": rev, "buildings": {b: {"committee.schedules": "immediate"}}}, headers=h)
+    assert r.status_code == 403, r.text
+    with g.db.connection(mode="read") as conn:
+        assert sd.effective(conn, "committee.schedules", b) == "approval"
 
 
 def test_committee_app_off_keeps_the_memberships_and_closes_the_seat_on_the_next_read(g):
@@ -431,6 +520,63 @@ def test_a_backup_carries_the_memberships_and_never_a_phone_approval(g):
     assert [x["state"] for x in g.rows("SELECT state FROM tenant_committee_devices")] in ([], ["revoked"])
     g.put_settings(buildings={g.ids["building"]: {"committee.app": True}})
     assert _seat(g, DANA, p["device_id"]) is None
+
+
+def test_after_a_restore_no_seat_opens_without_a_managers_action_even_with_any_phone(g):
+    """Review F5 F1: the archive is older than the last change - the manager ended Dana's membership and stopped committee mode after the
+    backup. A restore brings the archive's rows back (the membership, the settings), so every live membership comes back SUSPENDED,
+    with its log row: even with `committee.app_devices` = `any` (no phone approval needed) no seat opens until a manager resumes it."""
+    m = _add(g, DANA, "chair")["member"]
+    g.put_settings(values={"committee.app_devices": "any"}, buildings={g.ids["building"]: {"committee.app": True}})
+    e = g.c.post(f"{API}/backups", json={"note": "committee"}).json()
+    _end(g, m)
+    g.put_settings(buildings={g.ids["building"]: {"committee.app": False}})
+    r = g.c.post(f"{API}/backups/{e['name']}/restore", json={"mode": "replace", "confirm": "RESTORE"})
+    assert r.status_code == 200, r.text
+    g.refresh()
+    row = g.rows("SELECT state, revision FROM tenant_committee_members WHERE id = ?", m["id"])[0]
+    assert row["state"] == "suspended"
+    p = g.pair(PHONE_A)
+    assert _seat(g, DANA, p["device_id"]) is None, "no seat after a restore without a manager's action"
+    restored = [json.loads(a["detail_json"]) for a in _activity(g) if a["action"] == "committee.member_changed"]
+    assert restored[-1] == {"member": m["id"], "state": {"from": "active", "to": "suspended"}, "reason": "restore"}, restored
+    after = _audit(g, "tenants.restore.after")
+    assert after and json.loads(after[-1]["details_json"]).get("committee_suspended") == 1, after
+    _patch(g, {"id": m["id"], "revision": row["revision"]}, state="active")  # the manager decides again
+    assert _seat(g, DANA, p["device_id"]) is not None
+
+
+def test_after_a_restore_a_membership_whose_card_is_gone_or_elsewhere_ends(g):
+    """Review F5 F1 (related): a restore of an archive older than this row keeps the current memberships while the cards come from the
+    archive - a membership whose card is no longer live ends (`card_removed`), one whose card is now in another building ends (`moved`);
+    every other live one is suspended."""
+    from smplwise.services.tenants import backup_lists
+
+    m1, m2, m3 = _add(g, DANA)["member"], _add(g, ELI)["member"], _add(g, BINA, building="building_b")["member"]
+    with g.db.connection() as conn:
+        conn.execute("UPDATE tenant_cards SET removed_at = ? WHERE id = ?", ("2026-12-18T00:00:00Z", g.cards[ELI]["id"]))
+        conn.execute("UPDATE tenant_committee_members SET building_id = ? WHERE id = ?", (g.ids["building"], m3["id"]))
+        backup_lists.after_restore(conn)
+    rows = {r["id"]: (r["state"], r["ended_reason"]) for r in g.rows("SELECT id, state, ended_reason FROM tenant_committee_members")}
+    assert rows == {m1["id"]: ("suspended", None), m2["id"]: ("ended", "card_removed"), m3["id"]: ("ended", "moved")}, rows
+
+
+def test_the_approval_of_a_phone_asks_the_step_up_when_it_is_on(g, monkeypatch):
+    """Review F5 F6: while the administrator has step-up on, approving a phone for committee mode asks a fresh proof and writes nothing;
+    with step-up off (the default) it asks nothing. (Adding and resuming a member are not gated - recorded in the change note.)"""
+    from smplwise.services import step_up
+
+    m = _add(g, DANA, "chair")["member"]
+    p = g.pair(PHONE_A)
+    monkeypatch.setattr(step_up, "not_applicable", lambda *args, **kwargs: None)
+    monkeypatch.setattr(step_up, "session_key", lambda request, principal: "tenants-test-session")
+    r = g.c.post(f"{API}/tenants/committee/devices/{p['device_id']}/approve", json={"member_id": m["id"]})
+    assert r.status_code == 403 and r.json()["code"] == "step_up_required", r.text
+    assert r.json()["details"]["action"] == "tenants.committee.manage", r.json()
+    assert g.rows("SELECT * FROM tenant_committee_devices") == []
+    assert "committee.device_approved" not in [a["action"] for a in _activity(g)]
+    monkeypatch.setattr(step_up, "not_applicable", lambda *args, **kwargs: "off")
+    assert _approve(g, m, p["device_id"])["member"]["devices"][0]["committee"] == "approved"
 
 
 def test_a_purge_of_the_card_deletes_its_memberships(g):
