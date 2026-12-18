@@ -354,7 +354,7 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
     await expect(area).toHaveValue('');
     const patches = () => mock.calls.filter((c) => c.method === 'PATCH').map((c) => c.body);
     await area.fill('12.345');
-    await expect(s.locator('[data-area-save]')).toBeDisabled();
+    await expect(s.locator('[data-area-save]')).toHaveAttribute('disabled', ''); // an sw-button: the attribute, as [data-move-remove] above
     await area.fill('85.5');
     await s.locator('[data-area-save]').click();
     await expect.poll(patches).toEqual([{ revision: 1, area_centi: 8550 }]);

@@ -43,7 +43,7 @@ test.describe('TENANTS-PAY-BY-SIZE-2730 the amount of each unit', () => {
     expect(areaAmount(12037, 1250)).toBe(150500);
     expect(areaAmount(4, 1250)).toBe(100);
     expect(areaAmount(3, 1250)).toBe(0);
-    expect(areaAmount(10_000, 3333)).toBe(33300);
+    expect(areaAmount(10_000, 3333)).toBe(333300); // 100 m2 x 33.33 = 3333.00
   });
 
   test('the same amount for everyone sends the body as before (no new key)', () => {

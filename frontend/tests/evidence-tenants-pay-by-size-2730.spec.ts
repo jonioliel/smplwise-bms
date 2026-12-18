@@ -182,6 +182,8 @@ test.describe('TENANTS-PAY-BY-SIZE-2730 the amount of each unit', () => {
     await expect.poll(() => calls.creates.length).toBe(1);
     expect(calls.creates[0]).toEqual(calls.previews[0]);
     await expect(s.locator('[data-notice]')).toContainText('נפתחה');
+    // the screen then loads the new demand (the mock answers the demand by kind); its panels slide in, so the measure waits for it
+    await expect(s.locator('[data-payments-picture="ch-kind"]')).toBeVisible();
     await noScroll(page);
   });
 

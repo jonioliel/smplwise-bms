@@ -538,7 +538,8 @@ export class TenantsStructure extends LitElement {
                 .value=${this.nameDraft} @input=${(e: Event) => (this.nameDraft = (e.target as HTMLInputElement).value)}
                 @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter') void this.rename(); }} /></sw-field>
               <sw-button size="sm" ?disabled=${this.busy || !this.nameDraft.trim() || this.nameDraft.trim() === u.label} data-rename @click=${() => void this.rename()}>${this.t('saveName')}</sw-button></div>
-            <div class="row2"><sw-field label=${this.t('unitArea')}><input class="in" dir="ltr" inputmode="decimal" data-unit-area maxlength="10" .value=${this.areaDraft}
+            <div class="row2"><sw-field inline label=${this.t('unitArea')} unit=${this.t('sqm')}><input class="in" dir="ltr" inputmode="decimal" data-unit-area maxlength="10"
+                title=${this.t('unitAreaHint')} .value=${this.areaDraft}
                 @input=${(e: Event) => (this.areaDraft = (e.target as HTMLInputElement).value)}
                 @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter') void this.saveArea(); }} /></sw-field>
               <sw-button size="sm" ?disabled=${this.busy || this.typedArea() === undefined || this.typedArea() === (u.area ?? null)} data-area-save @click=${() => void this.saveArea()}>${this.t('saveArea')}</sw-button></div>
