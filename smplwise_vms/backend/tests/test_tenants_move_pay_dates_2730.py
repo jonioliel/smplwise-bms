@@ -1,4 +1,4 @@
-"""TENANTS-MOVE-START-DATE-2730 and TENANTS-PAY-NO-DATE-START-2730 (docs/changes/TENANTS-MOVE-PAY-DATES-2730.md; review F6, M3
+"""TENANTS-MOVE-START-DATE-2730 and TENANTS-PAY-NO-DATE-START-2730 (docs/changes/TENANTS-MOVE-START-DATE-2730.md; review F6, M3
 and L1): ONE start rule for a person's payment rows in a unit - the residents' payments tab, "I paid", the copy of "my data", the
 management's resident file and the audience of a reminder.
 
