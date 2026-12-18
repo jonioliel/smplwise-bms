@@ -327,21 +327,27 @@ def test_extra_fields_never_say_who_asked_or_on_whose_behalf(g):
 
 # ================================================================ round 2: which card (review cases 2 and 10)
 
-def test_a_removed_card_or_one_of_a_deleted_unit_or_building_answers_the_uniform_not_found(g):
+def test_a_removed_card_or_one_of_a_deleted_unit_or_building_is_a_former_resident(g):
+    """TENANTS-FORMER-RESIDENT-REQUESTS-2730 (review F6 M2, owner rule 2a) changed this case: it answered the uniform 404 - a former
+    resident had no way at all to ask while their data was kept. Now the management of the card's building records the request (no
+    wait, no notice; another manager carries it out - test_tenants_privacy_departed_2730.py); a card that does not exist is still 404."""
     dana = g.card_now(DANA)
     assert g.c.delete(f"{API}/tenants/cards/{dana['id']}?revision={dana['revision']}").status_code == 200
-    assert _record(g, DANA, "copy").status_code == 404, "a former resident: the uniform not-found"
+    assert _record(g, DANA, "copy").status_code == 200, "a former resident: recorded"
     # an apartment deleted under the card (the catalogue; the units screen refuses an apartment with residents)
     from smplwise.db import now_iso
 
     with g.db.connection() as conn:
         conn.execute("UPDATE tenant_units SET deleted_at = ? WHERE id = ?", (now_iso(), g.ids["a9"]))
-    assert _record(g, ELI, "copy").status_code == 404
+    assert _record(g, ELI, "copy").status_code == 200
     # the building deleted (its floor first)
     assert g.c.delete(f"{API}/floors/{g.ids['floor_b1']}").status_code == 204
     assert g.c.delete(f"{API}/buildings/{g.ids['building_b']}").status_code == 204
-    assert _record(g, "בינה כץ", "erase").status_code == 404
-    assert _requests(g) == [] and _logged(g) == []
+    r = _record(g, "בינה כץ", "erase")
+    assert r.status_code == 200 and r.json()["request"]["hold_until"] is None, r.text
+    assert len(_requests(g)) == 3
+    missing = g.c.post(f"{API}/tenants/privacy/requests", json={"card_id": "f" * 16, "kind": "copy", "attested": True, "channel": "phone"})
+    assert missing.status_code == 404
 
 
 def test_the_record_route_answers_the_uniform_not_found_while_the_module_is_off(g):
