@@ -357,8 +357,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 if rid != recorder_scope.PRIMARY:
                     events_ingest.start_extra_one(app.state.db, settings, rid, _tz_of(rid))
             module_health.BOOT.started("events")
+        from .services import automations as _automations_mirror
         from .services import ha_sync
+        from .services import schedules as _schedules_mirror
 
+        # MIRROR-BIND-ON-START-2720: both mirrors know the database before the HA session starts. A request to an automations /
+        # schedules route was the only binding: until one came after a restart, the session's full pulls were skipped, deferred
+        # refreshes were dropped and `automation_triggered` reached the door-automation hooks with no database (an armed block
+        # ignored its run). The routes still bind on every request (the live settings after a change in Settings).
+        _automations_mirror.MIRROR.bind(app.state.db, settings)
+        _schedules_mirror.MIRROR.bind(app.state.db, settings)
         ha_sync.SYNC.start(app.state.db, settings)
         module_health.BOOT.started("home")
         from .services import lease_events
