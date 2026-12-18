@@ -1,15 +1,15 @@
 # Project status — generated view
 
-Generated: 2026-12-18T11:17:38.877222+00:00
+Generated: 2026-12-18T11:21:53.803497+00:00
 
-Tasks: 1048 | Requirements: 1164 | Tests: 1181 | Screens: 32
+Tasks: 1051 | Requirements: 1167 | Tests: 1184 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 45
+- BACKLOG: 48
 - BLOCKED: 27
 - DONE: 548
 - IN_PROGRESS: 9
@@ -20,7 +20,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - G0: 8
 - PILOT: 36
 - V1: 901
-- V2: 80
+- V2: 83
 - V3: 3
 
 ## Blockers
@@ -1103,3 +1103,6 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [GATE-BACKEND-RECYCLE](tasks/GATE-BACKEND-RECYCLE.md) | V2 | BACKLOG | Run the backend tests in several short processes in sequence so memory does not grow over the run | — |
 | [GATE-MEM-RECAL](tasks/GATE-MEM-RECAL.md) | V2 | BACKLOG | Recalibrate the engine's memory estimate for each backend test chunk | — |
 | [BACKEND-TEST-MEM](tasks/BACKEND-TEST-MEM.md) | V2 | BACKLOG | Find why backend test memory grows with the number of tests | — |
+| [TENANTS-CARD-DEVICE-BUTTONS-2730](tasks/TENANTS-CARD-DEVICE-BUTTONS-2730.md) | V2 | BACKLOG | Tenant Relations: two buttons on the resident card of the management screen - approve a device that waits for approval, and cancel the hold of a number that was put on hold | TENANTS-PRIVACY-ON-BEHALF |
+| [TENANTS-PRIVACY-NOTICE-LINK-2730](tasks/TENANTS-PRIVACY-NOTICE-LINK-2730.md) | V2 | BACKLOG | Tenant Relations: a privacy notice link set by the manager, on the residents' sign-in screen and on the printed join page | RESIDENT-BUNDLE-HEADROOM |
+| [TENANTS-IMPORT-SAME-FILE-UNITS-2730](tasks/TENANTS-IMPORT-SAME-FILE-UNITS-2730.md) | V2 | BACKLOG | Tenant Relations: in a resident import, an additional unit may refer to an apartment that is created in the same file, so the file need not be imported twice | — |

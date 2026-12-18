@@ -19655,5 +19655,53 @@
     "test_ids": [
       "AT-BACKEND-TEST-MEM-1"
     ]
+  },
+  {
+    "id": "R-TENANTS-CARD-DEVICE-BUTTONS-2730-1",
+    "title": "Tenant Relations: two buttons on the resident card of the management screen - approve a device that waits for approval, and cancel the hold of a number that was put on hold",
+    "statement": "The resident card on the management screen shows an 'approve device' button for a device that waits for approval and a 'cancel hold' button for a number that was put on hold. The server already supports both operations, so only the buttons and their wiring are missing; each button shows only for a holder of the matching permission, confirms the result, and handles refusals; Hebrew and English, no scrolling on desktop, tablet or phone; tests for both buttons, including refusal and a user without the permission.",
+    "task_ids": [
+      "TENANTS-CARD-DEVICE-BUTTONS-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-CARD-DEVICE-BUTTONS-2730-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-PRIVACY-NOTICE-LINK-2730-1",
+    "title": "Tenant Relations: a privacy notice link set by the manager, on the residents' sign-in screen and on the printed join page",
+    "statement": "A manager can set a link to a privacy notice; the link appears on the residents' sign-in screen and on the printed join page. When no link is set nothing is shown. The link accepts only a safe scheme and a bounded length. The residents' page has a tight size budget: the change is measured against the cap (43,008 bytes gzip), must fit without raising it, and depends on the headroom row where needed; Hebrew and English, no scrolling.",
+    "task_ids": [
+      "TENANTS-PRIVACY-NOTICE-LINK-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-PRIVACY-NOTICE-LINK-2730-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-IMPORT-SAME-FILE-UNITS-2730-1",
+    "title": "Tenant Relations: in a resident import, an additional unit may refer to an apartment that is created in the same file, so the file need not be imported twice",
+    "statement": "In a resident import file, an additional unit row can refer to an apartment created by another row of the same file; the preview shows the dependency, the import creates the apartment first inside one transaction, a reference to a missing apartment is reported per row, and a failure rolls back the whole file; tests cover order, cycles, duplicates and the preview.",
+    "task_ids": [
+      "TENANTS-IMPORT-SAME-FILE-UNITS-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P3",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-IMPORT-SAME-FILE-UNITS-2730-1"
+    ]
   }
 ]

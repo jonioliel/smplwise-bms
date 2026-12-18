@@ -30440,5 +30440,80 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-CARD-DEVICE-BUTTONS-2730-1",
+    "requirement_ids": [
+      "R-TENANTS-CARD-DEVICE-BUTTONS-2730-1"
+    ],
+    "task_ids": [
+      "TENANTS-CARD-DEVICE-BUTTONS-2730"
+    ],
+    "title": "Tenant Relations: two buttons on the resident card of the management screen - approve a device that waits for approval, and cancel the hold of a number that was put on hold",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The resident card on the management screen shows an 'approve device' button for a device that waits for approval and a 'cancel hold' button for a number that was put on hold. The server already supports both operations, so only the buttons and their wiring are missing; each button shows only for a holder of the matching permission, confirms the result, and handles refusals; Hebrew and English, no scrolling on desktop, tablet or phone; tests for both buttons, including refusal and a user without the permission.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (launch kit review); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-PRIVACY-NOTICE-LINK-2730-1",
+    "requirement_ids": [
+      "R-TENANTS-PRIVACY-NOTICE-LINK-2730-1"
+    ],
+    "task_ids": [
+      "TENANTS-PRIVACY-NOTICE-LINK-2730"
+    ],
+    "title": "Tenant Relations: a privacy notice link set by the manager, on the residents' sign-in screen and on the printed join page",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "A manager can set a link to a privacy notice; the link appears on the residents' sign-in screen and on the printed join page. When no link is set nothing is shown. The link accepts only a safe scheme and a bounded length. The residents' page has a tight size budget: the change is measured against the cap (43,008 bytes gzip), must fit without raising it, and depends on the headroom row where needed; Hebrew and English, no scrolling.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (launch kit review); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-IMPORT-SAME-FILE-UNITS-2730-1",
+    "requirement_ids": [
+      "R-TENANTS-IMPORT-SAME-FILE-UNITS-2730-1"
+    ],
+    "task_ids": [
+      "TENANTS-IMPORT-SAME-FILE-UNITS-2730"
+    ],
+    "title": "Tenant Relations: in a resident import, an additional unit may refer to an apartment that is created in the same file, so the file need not be imported twice",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "In a resident import file, an additional unit row can refer to an apartment created by another row of the same file; the preview shows the dependency, the import creates the apartment first inside one transaction, a reference to a missing apartment is reported per row, and a failure rolls back the whole file; tests cover order, cycles, duplicates and the preview.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (launch kit review); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]
