@@ -44368,5 +44368,81 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "MIRROR-BIND-ON-START-2720",
+    "title": "The automations and schedules mirrors bind to the database only on the first request to their routes: after an add-on restart, until someone opens those screens, an armed door automation may ignore automation_triggered",
+    "epic": "AUTOMATION",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Found by reading code in TEST-APP-TIMER-LEAK (not run). Prove it with a red test first: start an app, send no request to the automations or schedules routes, deliver automation_triggered from the fake bridge and check that the armed door automation runs. If confirmed, bind both mirrors at app start-up (main.py) and make sure the full pull at connect time happens; if not confirmed, explain why and keep the test as a guard. Report whether sites on published versions are affected and since which version. Fakes only; no live door or device action. Target version 2.72."
+    ],
+    "requirement_ids": [
+      "R-MIRROR-BIND-ON-START-2720-1"
+    ],
+    "test_ids": [
+      "AT-MIRROR-BIND-ON-START-2720-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch of its own cut from TEST-APP-TIMER-LEAK-2720, the red test, the fix, change note with the impact on published versions"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG (RELEASE-2720-TRAIN registry) from the TEST-APP-TIMER-LEAK report, owner rule unanswered = recommendation (1a: a separate product row)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2720-TRAIN",
+    "title": "RELEASE-2720-TRAIN - 2.72.0 (2.71.0 plus the 2.72 rows that pass their runner entry check)",
+    "epic": "RELEASE",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "The train cut from v2.71.0 at 57d805184 merges only branches with a green runner entry check, builds the UI (build:addon) and passes release_check BEFORE the first full gate run, then passes ONE full release gate with targeted re-runs; the migrations stay contiguous; version 2.72.0, CHANGELOG, registry, tag v2.72.0, main and addon after a green gate (standing approval); no install."
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2720-TRAIN-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2720-TRAIN-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch release/2720-all (worktree C:\\cloude\\wt-train-2720, local branch train/2720-all), the branch merges, the train fixes, docs/changes/RELEASE-2720-TRAIN.md, the version bump, the UI rebuild before r1, the release gate, the publish"
+    ],
+    "evidence": [
+      "2026-12-18: cut from v2.71.0 at 57d805184 (train/2720-all); registered IN_PROGRESS."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

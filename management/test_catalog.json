@@ -30565,5 +30565,55 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-MIRROR-BIND-ON-START-2720-1",
+    "requirement_ids": [
+      "R-MIRROR-BIND-ON-START-2720-1"
+    ],
+    "task_ids": [
+      "MIRROR-BIND-ON-START-2720"
+    ],
+    "title": "The automations and schedules mirrors bind to the database only on the first request to their routes: after an add-on restart, until someone opens those screens, an armed door automation may ignore automation_triggered",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Found by reading code in TEST-APP-TIMER-LEAK (not run). Prove it with a red test first: start an app, send no request to the automations or schedules routes, deliver automation_triggered from the fake bridge and check that the armed door automation runs. If confirmed, bind both mirrors at app start-up (main.py) and make sure the full pull at connect time happens; if not confirmed, explain why and keep the test as a guard. Report whether sites on published versions are affected and since which version. Fakes only; no live door or device action. Target version 2.72.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-RELEASE-2720-TRAIN-1",
+    "requirement_ids": [
+      "R-RELEASE-2720-TRAIN-1"
+    ],
+    "task_ids": [
+      "RELEASE-2720-TRAIN"
+    ],
+    "title": "RELEASE-2720-TRAIN - 2.72.0 (2.71.0 plus the 2.72 rows that pass their runner entry check)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The train cut from v2.71.0 at 57d805184 merges only branches with a green runner entry check, builds the UI (build:addon) and passes release_check BEFORE the first full gate run, then passes ONE full release gate with targeted re-runs; the migrations stay contiguous; version 2.72.0, CHANGELOG, registry, tag v2.72.0, main and addon after a green gate (standing approval); no install.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

@@ -1,26 +1,26 @@
 # Project status — generated view
 
-Generated: 2026-12-18T13:04:10.640661+00:00
+Generated: 2026-12-18T15:05:07.594858+00:00
 
-Tasks: 1053 | Requirements: 1169 | Tests: 1186 | Screens: 32
+Tasks: 1055 | Requirements: 1171 | Tests: 1188 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 50
+- BACKLOG: 51
 - BLOCKED: 27
 - DONE: 549
-- IN_PROGRESS: 8
+- IN_PROGRESS: 9
 - REVIEW: 419
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
-- V1: 901
-- V2: 85
+- V1: 902
+- V2: 86
 - V3: 3
 
 ## Blockers
@@ -1108,3 +1108,5 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [TENANTS-IMPORT-SAME-FILE-UNITS-2730](tasks/TENANTS-IMPORT-SAME-FILE-UNITS-2730.md) | V2 | BACKLOG | Tenant Relations: in a resident import, an additional unit may refer to an apartment that is created in the same file, so the file need not be imported twice | — |
 | [DEVICES-ROLLBACK-4XX-2720](tasks/DEVICES-ROLLBACK-4XX-2720.md) | V2 | BACKLOG | Regression in the devices evidence spec: the test 'REAL action route ... a 4xx answer rolls the control back' fails on all three viewports | — |
 | [TENANTS-NUMBER-CHANGE-HISTORY-2730](tasks/TENANTS-NUMBER-CHANGE-HISTORY-2730.md) | V2 | BACKLOG | Tenant Relations: after a card's number is changed, whoever pairs the new number must not see the previous holder's inquiries or receive the full copy | TENANTS-PRIVACY-PHONE-SWAP-2730 |
+| [MIRROR-BIND-ON-START-2720](tasks/MIRROR-BIND-ON-START-2720.md) | V2 | BACKLOG | The automations and schedules mirrors bind to the database only on the first request to their routes: after an add-on restart, until someone opens those screens, an armed door automation may ignore automation_triggered | — |
+| [RELEASE-2720-TRAIN](tasks/RELEASE-2720-TRAIN.md) | V1 | IN_PROGRESS | RELEASE-2720-TRAIN - 2.72.0 (2.71.0 plus the 2.72 rows that pass their runner entry check) | — |
