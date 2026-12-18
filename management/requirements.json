@@ -19703,5 +19703,37 @@
     "test_ids": [
       "AT-TENANTS-IMPORT-SAME-FILE-UNITS-2730-1"
     ]
+  },
+  {
+    "id": "R-DEVICES-ROLLBACK-4XX-2720-1",
+    "title": "Regression in the devices evidence spec: the test 'REAL action route ... a 4xx answer rolls the control back' fails on all three viewports",
+    "statement": "In evidence-devices.spec.ts (around line 930) the test where a 4xx answer from the real action route rolls the control back now fails on desktop, tablet and phone: after the operator binding is removed the screen shows 'no view permission' and the toggle drops out of the DOM. The test passed in DEVICES-LIVE-REDS-2670 on 15-16.12, so the regression came in between 2.66 and 2.71. Find the root cause (bisect the range) and fix it in the product or in the test, by root cause and not by loosening the assertion, before DEVICES-MOCK-VIEWPORTS merges; target version 2.72. Note: the devices group of the gate needs one worker per backend.",
+    "task_ids": [
+      "DEVICES-ROLLBACK-4XX-2720"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-DEVICES-ROLLBACK-4XX-2720-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-NUMBER-CHANGE-HISTORY-2730-1",
+    "title": "Tenant Relations: after a card's number is changed, whoever pairs the new number must not see the previous holder's inquiries or receive the full copy",
+    "statement": "Once management changes the number of a card, whoever pairs the new number currently sees the previous holder's inquiries, including committee inquiries, and a copy request from the app returns the full copy. Recommended fix: hide earlier inquiries from the new number and limit the copy to what belongs to the new holder, until 7 days pass or a second manager confirms it is the same person. Tests first for the inquiry list, the committee inquiries and the copy; Hebrew and English texts; described generally in public documents; target version 2.73.",
+    "task_ids": [
+      "TENANTS-NUMBER-CHANGE-HISTORY-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-NUMBER-CHANGE-HISTORY-2730-1"
+    ]
   }
 ]
