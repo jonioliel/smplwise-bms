@@ -1,26 +1,26 @@
 # Project status — generated view
 
-Generated: 2026-12-17T23:09:34.368041+00:00
+Generated: 2026-12-18T09:31:05.588418+00:00
 
-Tasks: 1012 | Requirements: 1128 | Tests: 1145 | Screens: 32
+Tasks: 1018 | Requirements: 1134 | Tests: 1151 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 14
+- BACKLOG: 15
 - BLOCKED: 27
 - DONE: 548
-- IN_PROGRESS: 8
-- REVIEW: 415
+- IN_PROGRESS: 9
+- REVIEW: 419
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
-- V1: 897
-- V2: 48
+- V1: 901
+- V2: 50
 - V3: 3
 
 ## Blockers
@@ -1058,12 +1058,18 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [AKUVOX-MEDIA-2700](tasks/AKUVOX-MEDIA-2700.md) | V1 | REVIEW | An intercom station's picture and live video whatever its maker and whether WisKey sent its host: WisKey's published route, the maker's default path, or the station's camera in the home system through the bridge | — |
 | [FLAKES-2700](tasks/FLAKES-2700.md) | V1 | REVIEW | The 2.67 gate's flaky tests: two backend test bugs with a proven cause, the platform sign-in without the extra /me lookup, the tickets board's no-scroll check hardened (the 2.70 train) | — |
 | [TICKETS-NOSCROLL-FLAKE-2670](tasks/TICKETS-NOSCROLL-FLAKE-2670.md) | V1 | DONE | The tickets board at 1440x900 scrolled once in the 2.66 gate (layout-noscroll-1366.spec.ts:129): investigated, not reproduced; the spec's settle hardened | — |
-| [TENANTS-PRIVACY-ON-BEHALF](tasks/TENANTS-PRIVACY-ON-BEHALF.md) | V2 | BACKLOG | Tenant Relations: an operator screen to record a privacy request (a copy or erasure) on behalf of a resident | TENANTS-PRIVACY-2690 |
+| [TENANTS-PRIVACY-ON-BEHALF](tasks/TENANTS-PRIVACY-ON-BEHALF.md) | V2 | REVIEW | Tenant Relations: a privacy request (a copy or erasure) recorded by the management on a resident's behalf - the operator's dialog with the attested channel, the notice to the resident, 'I did not ask for this', the erasure wait and the limits (the 2.71 train) | TENANTS-PRIVACY-2690 |
 | [AKUVOX-MEDIA-NOMEDIA-2700](tasks/AKUVOX-MEDIA-NOMEDIA-2700.md) | V1 | REVIEW | A WisKey contract row with a host and no published video route means 'no video now': no default path guessed and the station stream removed (the 2.70 train) | AKUVOX-MEDIA-2700 |
 | [TENANTS-WA-AUDIT-FLAKE](tasks/TENANTS-WA-AUDIT-FLAKE.md) | V2 | REVIEW | test_tenants_wa_2690 met 'database is locked' under the runner's load (full gate run 1 of 2.69): a deterministic wait and a 20-run proof | TENANTS-WA-2690 |
 | [RELEASE-2690-TRAIN](tasks/RELEASE-2690-TRAIN.md) | V1 | DONE | RELEASE-2690-TRAIN - 2.69.0 (2.67.0 plus Tenant Relations phase 1A: CORE, WA, STRUCT, RESIDENTS, GATE, BOARD, PAGE, MSG, LINK, INBOX, PAY, ANDROID, FILE, PRIVACY, ANSWERS-A, ANSWERS-B; and AKUVOX-MEDIA-2700) | — |
 | [TENANTS-MULTI-UNIT](tasks/TENANTS-MULTI-UNIT.md) | V2 | REVIEW | Tenant Relations: one person, several units - a card's extra units in the same building, messages once per person, payments per unit (the 2.70 train) | TENANTS-CORE-2690 |
 | [WISKEY-REFUSAL-HE](tasks/WISKEY-REFUSAL-HE.md) | V1 | REVIEW | A WisKey refusal code is never shown raw: a Hebrew and English catalogue of the known codes, a general sentence for an unknown one, the code in a folded 'Technical details' block (the 2.70 train) | — |
 | [RELEASE-2700-TRAIN](tasks/RELEASE-2700-TRAIN.md) | V1 | DONE | RELEASE-2700-TRAIN - 2.70.0 (2.69.0 plus TENANTS-MULTI-UNIT, FLAKES-2700, WISKEY-REFUSAL-HE and AKUVOX-MEDIA-NOMEDIA-2700) | — |
-| [ACCESS-CENTER-UNAVAILABLE-TYPE](tasks/ACCESS-CENTER-UNAVAILABLE-TYPE.md) | V1 | BACKLOG | The entry center's frontend type IntercomCameraAccess lists 'unavailable', which the backend answers since AKUVOX-MEDIA-NOMEDIA-2700 | AKUVOX-MEDIA-NOMEDIA-2700 |
+| [ACCESS-CENTER-UNAVAILABLE-TYPE](tasks/ACCESS-CENTER-UNAVAILABLE-TYPE.md) | V1 | REVIEW | The entry center's frontend type IntercomCameraAccess lists 'unavailable', which the backend answers since AKUVOX-MEDIA-NOMEDIA-2700 | AKUVOX-MEDIA-NOMEDIA-2700 |
 | [WISKEY-SNAPSHOT-ONLY-RTSP](tasks/WISKEY-SNAPSHOT-ONLY-RTSP.md) | V1 | BACKLOG | Still-only door stations (R29S): live video only once WisKey publishes an RTSP route for them; until then snapshot-only with the home-system camera as the fallback | AKUVOX-MEDIA-NOMEDIA-2700 |
+| [GATE-BUILD-RESIDENT](tasks/GATE-BUILD-RESIDENT.md) | V1 | REVIEW | The release gate builds the residents' page it tests (npm run build:resident, category build_resident) and hands it to every Playwright run as SW_RESIDENT_BUNDLE (the 2.71 train) | — |
+| [DOOR-AUTOMATION-SHARD-DB-FLAKE](tasks/DOOR-AUTOMATION-SHARD-DB-FLAKE.md) | V1 | REVIEW | 26 setup errors in one backend shard of the 2.70 gate: test apps' pooled database connections reached the open-file limit; they are closed after every test (the 2.71 train) | — |
+| [RELEASE-2710-TRAIN](tasks/RELEASE-2710-TRAIN.md) | V1 | IN_PROGRESS | RELEASE-2710-TRAIN - 2.71.0 (2.70.0 plus GATE-BUILD-RESIDENT, DOOR-AUTOMATION-SHARD-DB-FLAKE, ACCESS-CENTER-UNAVAILABLE-TYPE and TENANTS-PRIVACY-ON-BEHALF) | — |
+| [TENANTS-PRIVACY-FORMER-TENANT](tasks/TENANTS-PRIVACY-FORMER-TENANT.md) | V2 | BACKLOG | Tenant Relations: the management records a copy request for a former resident (card removed, not yet purged) | TENANTS-PRIVACY-ON-BEHALF |
+| [TEST-APP-TIMER-LEAK](tasks/TEST-APP-TIMER-LEAK.md) | V1 | BACKLOG | A finished test's app leaves an automation timer running: it fires later and opens a database whose test folder is gone (backend shard 2 of the 2.70 gate run 1) | — |
+| [RESIDENT-BUNDLE-HEADROOM](tasks/RESIDENT-BUNDLE-HEADROOM.md) | V2 | BACKLOG | The residents' page has 513 bytes left of its 43,008-byte budget: a small weight saving before the next feature on the page, the cap not raised | — |

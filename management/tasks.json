@@ -42415,7 +42415,7 @@
   },
   {
     "id": "TENANTS-PRIVACY-ON-BEHALF",
-    "title": "Tenant Relations: an operator screen to record a privacy request (a copy or erasure) on behalf of a resident",
+    "title": "Tenant Relations: a privacy request (a copy or erasure) recorded by the management on a resident's behalf - the operator's dialog with the attested channel, the notice to the resident, 'I did not ask for this', the erasure wait and the limits (the 2.71 train)",
     "epic": "TENANTS",
     "phase": "V2",
     "dependencies": [
@@ -42426,7 +42426,7 @@
     "owner_role": "fullstack",
     "requires_hardware": false,
     "acceptance": [
-      "A holder of tenants.manage records a resident's request for a copy or for erasure from the privacy tab (the server route already exists; the client call recordRequest was removed in 2.69 because no screen used it); the request follows the existing rules (one open request per card and kind, a request the same user recorded is handled by another manager), Hebrew and English, no scrolling."
+      "A holder of tenants.manage on the card's building records a resident's request for a copy or for erasure on the resident's behalf from the privacy tab (POST /tenants/privacy/requests {card_id, kind, attested: true, channel in_person / phone / written}; anything else 422); it is logged and audited with who, for whom, when, on_behalf, attested and channel; the management's list names the recorder (asked_by_name), the residents' page says only that the management made it (the gate never names staff); an open request of that kind is the answer (existing, nothing written); a request recorded in the management is carried out by another manager. Migration 0253 (hold_until, notice, withdrawn_why, whatsapp_at): an erasure recorded on the resident's behalf is not carried out before privacy.behalf_erase_wait_days (default 7, 0-30, a system key, fixed when recorded; 409 tenants_privacy_on_hold, an early attempt logged as privacy.erase_held); the resident is told on the residents' page and by WhatsApp (privacy.behalf_notice, a system key; the notice word kept, logged and shown to the management); 'I did not ask for this' (POST /api/privacy/not-requested, two steps) withdraws an open request recorded on their behalf; at most 3 records per card and kind in 30 days, none of that kind for 30 days after 'I did not ask', one WhatsApp notice per card in 24 hours; an open erasure recorded on a resident's behalf before 0253, or in a restored older archive, gets the default wait. Hebrew and English, no scrolling; the module stays off by default. Change note docs/changes/TENANTS-PRIVACY-ON-BEHALF.md."
     ],
     "requirement_ids": [
       "R-TENANTS-PRIVACY-ON-BEHALF-1"
@@ -42434,7 +42434,7 @@
     "test_ids": [
       "AT-TENANTS-PRIVACY-ON-BEHALF-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -42444,13 +42444,15 @@
       "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
     },
     "deliverables": [
-      "Branch pilot/TENANTS-PRIVACY-ON-BEHALF, the privacy tab, its unit and evidence specs, change note"
+      "Branch pilot/TENANTS-PRIVACY-ON-BEHALF-2710 (cut from release/2700-all at 27002cb01; round 1 b4ce7f99d, round 2 41f51faad, round 3 head 64347915a), migration 0253_tenants_privacy_behalf.sql, services/tenants/privacy.py, gate_privacy_data.py, gate_privacy.py, gate_app.py, settings_doc.py, activity.py, routers/tenants_privacy.py, wire/tenants_privacy.py and wire/tenants_resident.py; frontend tenants/privacy-behalf.ts, privacy-behalf-logic.ts, tenants-privacy.ts, the residents' page (section-privacy.ts, section-home.ts); docs/security/TENANTS_RESIDENT_GATE.md sections 10, 11 and 14; tests/test_tenants_privacy_on_behalf_2710.py, frontend/tests/unit-tenants-privacy-behalf.spec.ts, evidence-tenants-privacy-behalf.spec.ts; change note docs/changes/TENANTS-PRIVACY-ON-BEHALF.md"
     ],
     "evidence": [
-      "2026-12-17: Registered as BACKLOG (owner page of 17.12, recommendation: open the row). Not started."
+      "2026-12-17: Registered as BACKLOG (owner page of 17.12, recommendation: open the row). Not started.",
+      "Row (change note, Tests; every number from a PC run): round 1 red 3 failed / 3 passed, round 2 red 18 failed / 2 passed and 13 failed / 18 passed, round 3 red 9 failed / 34 passed; round 3 green: the row's file with test_tenants_privacy_2690, test_migrations and the two wire checks 133 passed, the tenants group of six files 234 passed, the row's file 44 of 44; unit-tenants-privacy-behalf + unit-resident-2690 42 passed; the four privacy / settings evidence specs on three sizes 54 passed; the residents' page 42,495 of 43,008 bytes gzip. Review APPROVED with minor fixes twice (17.12, 18.12); the owner's decision on M1 (17.12) and the lead's on the re-review (18.12) built.",
+      "2026-12-18: BACKLOG -> REVIEW. Head 64347915a merged into the 2.71 train at cf58a0034 (RELEASE-2710-TRAIN section 1, row 3; no conflict; migration 0253 keeps its number after 0252). Train fixes 7e20bd1da (the gate's spec-wait lint: settle before the two geometry reads of evidence-tenants-privacy-behalf; 2 findings -> 0) and a508b94ad (migration 0253's rollback note, comments only; migration_downgrade_check --from v2.70.0 FAIL -> PASS). PC through run_heavy (section 4): run A 134 passed (the row's file 44 of 44), run B 234 passed, run D 220 passed (test_migration_downgrade_check 29, test_i18n_errors_en_2520 9, test_backup 8); unit specs 409 passed (unit-tenants-privacy-behalf 7, unit-resident-2690 35); evidence-tenants-privacy-behalf 24 passed (8 x three sizes). NOT_RUN on the train: the other privacy evidence specs, the full backend suite, the runner. Stays REVIEW until the 2.71 release gate."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "64347915a",
     "actual_cost_usd": null
   },
   {
@@ -42722,7 +42724,7 @@
     "test_ids": [
       "AT-ACCESS-CENTER-UNAVAILABLE-TYPE-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -42732,13 +42734,14 @@
       "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
     },
     "deliverables": [
-      "frontend/src/api/intercom.ts (one union member), a unit spec; no backend change"
+      "Branch pilot/ACCESS-CENTER-UNAVAILABLE-2710 (cut from release/2700-all at 27002cb01; head 67002287a): frontend/src/api/intercom.ts (IntercomCameraAccess gains 'unavailable'), frontend/src/screens/wiskey-overview.ts (STILL_TEXT keyed by the type, so the compiler asks a text for every value; texts unchanged), frontend/tests/unit-access-center-unavailable-2710.spec.ts, change note docs/changes/ACCESS-CENTER-UNAVAILABLE-TYPE.md; no backend change"
     ],
     "evidence": [
-      "2026-12-17: Registered as BACKLOG (RELEASE-2700-TRAIN release prep) from AKUVOX-MEDIA-NOMEDIA-2700's open question 2: the screen renders 'unavailable' correctly already; only the type is behind."
+      "2026-12-17: Registered as BACKLOG (RELEASE-2700-TRAIN release prep) from AKUVOX-MEDIA-NOMEDIA-2700's open question 2: the screen renders 'unavailable' correctly already; only the type is behind.",
+      "2026-12-18: BACKLOG -> REVIEW. Row (change note): eslint, tsc app and tests, unused exports at baseline, npm run build PASS; the new spec with the entry center's specs 7 passed, 31 skipped (desktop and phone; tablet NOT_RUN); gen_wire_types --check exit 0. Merged into the 2.71 train at 6bbd39bea (clean). Train PC (RELEASE-2710-TRAIN section 4): unit-access-center-unavailable-2710 on three sizes 3 passed; the 12 unit specs that import the changed intercom / entry center files passed inside the 409-test unit run; tsc, eslint exit 0. Acceptance note: no spec compares the type's members with the backend's values; the compiler (STILL_TEXT keyed by the type) and the page spec stand for it. Stays REVIEW until the 2.71 release gate."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "67002287a",
     "actual_cost_usd": null
   },
   {
@@ -42777,6 +42780,239 @@
     "evidence": [
       "2026-12-17: Registered as BACKLOG (RELEASE-2700-TRAIN release prep) from AKUVOX-MEDIA-NOMEDIA-2700 decision 2: the lead asks WisKey; waiting for its answer.",
       "WisKey answered 17.12: R29S stays snapshot-only with the HA camera fallback until WisKey adds and verifies RTSP for it; Arx 2.70 already behaves this way"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-BUILD-RESIDENT",
+    "title": "The release gate builds the residents' page it tests (npm run build:resident, category build_resident) and hands it to every Playwright run as SW_RESIDENT_BUNDLE (the 2.71 train)",
+    "epic": "QA",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "scripts/gate/release_gate.py runs a build-resident phase after the operator build and before any static check or Playwright run (v1 and v2 schedules): it removes a previous frontend/dist-resident, runs npm run build:resident (budget GATE_RESIDENT_BUILD_SECS, default 600 s, log build_resident.log) and keeps the bundle's path; run_pw gives every Playwright run SW_RESIDENT_BUNDLE=<that folder> (an empty value without a build, never an inherited one); category build_resident is a hard, deterministic FAIL on a non-zero exit, a timeout or no index.html, and SKIPPED with no process on a branch without the script; no count baseline. Every residents' spec reads SW_RESIDENT_BUNDLE first. The runner's engine is re-installed from the train's commit (engine_sync install) before the first gate that needs it. Change note docs/changes/GATE-BUILD-RESIDENT.md."
+    ],
+    "requirement_ids": [
+      "R-GATE-BUILD-RESIDENT-1"
+    ],
+    "test_ids": [
+      "AT-GATE-BUILD-RESIDENT-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/GATE-HARDEN-2710 (cut from release/2700-all at 219f0d797; code 312826cd9, head 6364dee42, shared with DOOR-AUTOMATION-SHARD-DB-FLAKE): scripts/gate/release_gate.py, scripts/gate/gate_summary.py, smplwise_vms/backend/tests/test_gate_build_resident.py, change note docs/changes/GATE-BUILD-RESIDENT.md; the engine install on the runner from the train's commit (change note section 4) before the 2.71 gate"
+    ],
+    "evidence": [
+      "Row (change note section 3; the workstation, 17.12): test_gate_build_resident 10 passed, 2 skipped (the POSIX fake-npm cases, NOT_RUN on Windows); gate self-tests passed (selftest_engine_sync, _gate_fast, _gate_trust, _gate_speed_2550, _gate_mem_2630, _entry_check, _gate_plan_mem_2600, test_selftest_hermetic); the 11 gate files with 7 database / app files 530 passed, 15 skipped, 3 failed (Windows-only os.killpg in test_gate_trust_2570, the same with the base engine). Cause: in the 2.70 full gate run 1 (tr2700r1) evidence-resident-multi-unit-2700 failed on three sizes because the specs read the committed www-resident, older than the multi-unit sources - a false red.",
+      "2026-12-18 (RELEASE-2710-TRAIN sections 1-4): pilot/GATE-HARDEN-2710 head 6364dee42 merged into the 2.71 train at 6c04405e1 (clean). PC run C: 543 passed, 4 failed (the 3 Windows-only + test_release_check on the shipped UI's build stamp), 18 skipped - test_gate_build_resident 10 passed, 2 skipped; gate self-tests 7 of 7 passed. Open before the 2.71 gate: the engine install on the runner (engine_sync, the lead's step). Stays REVIEW until the 2.71 release gate."
+    ],
+    "owner": null,
+    "commit": "6364dee42",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "DOOR-AUTOMATION-SHARD-DB-FLAKE",
+    "title": "26 setup errors in one backend shard of the 2.70 gate: test apps' pooled database connections reached the open-file limit; they are closed after every test (the 2.71 train)",
+    "epic": "QA",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "qa",
+    "requires_hardware": false,
+    "acceptance": [
+      "Test fixtures only: tests/support/db_pools.py records every pooled Database handle weakly and close_all() closes their idle connections; a pytest_runtest_teardown wrapper in tests/conftest.py calls it after every test's fixtures are torn down, so a long backend shard no longer piles up open files until a full garbage collection (the 26 'unable to open database file' setup errors of test_door_automation_295 in the 2.70 gate run 1). A module-scoped app keeps working; the shards' soft limit is not raised. test_db_pools_closed proves it, with a Linux reproduction that fails without the closing and passes with it. Change note docs/changes/DOOR-AUTOMATION-SHARD-DB-FLAKE.md."
+    ],
+    "requirement_ids": [
+      "R-DOOR-AUTOMATION-SHARD-DB-FLAKE-1"
+    ],
+    "test_ids": [
+      "AT-DOOR-AUTOMATION-SHARD-DB-FLAKE-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/GATE-HARDEN-2710 (cut from release/2700-all at 219f0d797; code 5e79a8d8c, head 6364dee42, shared with GATE-BUILD-RESIDENT): smplwise_vms/backend/tests/support/db_pools.py, tests/conftest.py (the teardown hook), tests/test_db_pools_closed.py, change note docs/changes/DOOR-AUTOMATION-SHARD-DB-FLAKE.md; no product code"
+    ],
+    "evidence": [
+      "Row (change note sections 1-5): root cause - a test app driven by TestClient without 'with' never runs the lifespan shutdown that closes its Database pool, the app is a reference cycle freed only by a full collection, and each idle connection holds about five descriptors; the gate's shards run with a soft limit of 1024 (runner, read only: 333, 71 and 236 open descriptors in live shards, mostly deleted test databases). Workstation: test_door_automation_295 left +2 open connections per app-building test (156 after the file) before the fix, 0 after (93 passed both times); test_db_pools_closed 4 passed, 1 skipped (the Linux reproduction, NOT_RUN on Windows).",
+      "2026-12-18 (RELEASE-2710-TRAIN sections 1-4): merged with GATE-HARDEN-2710 (6364dee42) at 6c04405e1. PC run D: test_door_automation_295 93 of 93 in one process with the hook; run C: test_db_pools_closed 4 passed, 1 skipped, the 7 database / app files green. NOT_RUN: the Linux reproduction and the full backend suite (the release gate's backend shards are the real check). Related, not changed: a finished test's automation timer (TEST-APP-TIMER-LEAK). Stays REVIEW until the 2.71 release gate."
+    ],
+    "owner": null,
+    "commit": "6364dee42",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2710-TRAIN",
+    "title": "RELEASE-2710-TRAIN - 2.71.0 (2.70.0 plus GATE-BUILD-RESIDENT, DOOR-AUTOMATION-SHARD-DB-FLAKE, ACCESS-CENTER-UNAVAILABLE-TYPE and TENANTS-PRIVACY-ON-BEHALF)",
+    "epic": "RELEASE",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "The train cut from release/2700-all at 572da9e2e (the published 2.70.0, tag v2.70.0) passes ONE full release gate with targeted re-runs, run by an engine installed from the train's commit (GATE-BUILD-RESIDENT changes a strict engine file); the migrations stay contiguous (0253 TENANTS-PRIVACY-ON-BEHALF, after 2.70's 0252); the residents' page stays inside its 43,008-byte budget (not raised); the lead tags and publishes it only after a green gate, and installs or restarts only with the owner's approval."
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2710-TRAIN-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2710-TRAIN-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch release/2710-all (worktree C:\\cloude\\wt-train-2710, local branch train/2710-all), the three branch merges, the train fixes, docs/changes/RELEASE-2710-TRAIN.md; the version bump to 2.71.0, the CHANGELOG section, the registry, the UI rebuild (build:addon: www, www-public, www-resident) after the full gate's fixes and the release gate; tag v2.71.0, main and addon after a green gate (standing approval); no install"
+    ],
+    "evidence": [
+      "2026-12-18: cut from release/2700-all at 572da9e2e (v2.70.0); GATE-HARDEN-2710 (6364dee42: GATE-BUILD-RESIDENT, DOOR-AUTOMATION-SHARD-DB-FLAKE) at 6c04405e1, ACCESS-CENTER-UNAVAILABLE-2710 (67002287a) at 6bbd39bea, TENANTS-PRIVACY-ON-BEHALF-2710 (64347915a, migration 0253) at cf58a0034; no conflict. Train fixes 7e20bd1da (the spec-wait lint on the new privacy evidence spec) and a508b94ad (migration 0253's rollback note, comments only). PC checks (RELEASE-2710-TRAIN section 4, through run_heavy): eslint, tsc app and tests exit 0, unused exports at baseline, build and build:resident exit 0, bundle budget and design ratchet within their limits, spec-wait lint 0 findings; unit specs 409 passed; page specs 27 passed; backend A 134 passed, B 234 passed, C 543 passed / 4 failed (3 Windows-only os.killpg, the shipped-UI stamp) / 18 skipped, D 220 passed; gate self-tests 7 of 7; release_check NOT ready only on the shipped UI's build stamp. The residents' page 42,495 of 43,008 bytes (513 left; RESIDENT-BUNDLE-HEADROOM). The full gate runs on the runner at 6e65fd33c (the lead's report).",
+      "2026-12-18 (release prep, this worktree): version 2.71.0 in config.yaml, the Dockerfile label and the backend __version__; contracts/API_INVENTORY.md regenerated (2144 routes, as at 2.70.0); the 2.71.0 CHANGELOG section (What's new 5 items, none cut); the registry of the train's rows. build:addon is left for after the full gate's fixes. Nothing tagged or published."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-PRIVACY-FORMER-TENANT",
+    "title": "Tenant Relations: the management records a copy request for a former resident (card removed, not yet purged)",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-PRIVACY-ON-BEHALF"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "A holder of tenants.manage on the card's building records a copy request on behalf of a former resident whose card was removed and is not yet purged (today the card search and the record route read live cards only); the rules of TENANTS-PRIVACY-ON-BEHALF apply (attested, channel, log and audit, the limits, another manager hands the copy over); how a former resident without the residents' page receives the copy is decided first (an owner question); a purged card stays refused; no erasure request through this path; Hebrew and English, no scrolling."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-PRIVACY-FORMER-TENANT-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-PRIVACY-FORMER-TENANT-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch of its own after the owner's answer on the delivery of the copy; tests first; change note"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG (RELEASE-2710-TRAIN release prep) from TENANTS-PRIVACY-ON-BEHALF open question 1 (recommended: a follow-up row; built behaviour: current residents only). Not started."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TEST-APP-TIMER-LEAK",
+    "title": "A finished test's app leaves an automation timer running: it fires later and opens a database whose test folder is gone (backend shard 2 of the 2.70 gate run 1)",
+    "epic": "QA",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "qa",
+    "requires_hardware": false,
+    "acceptance": [
+      "The timers a test app starts (automations._timer_fire) never fire after their test ended: the test fixtures layer, or the app's own shutdown, cancels them (the same layer as DOOR-AUTOMATION-SHARD-DB-FLAKE's pool closing); a test proves that no timer of a finished test fires afterwards; the two 'unable to open database file' warnings of backend shard 2 (tr2700r1) do not recur; no product change unless a real defect is proven (then a regression test first)."
+    ],
+    "requirement_ids": [
+      "R-TEST-APP-TIMER-LEAK-1"
+    ],
+    "test_ids": [
+      "AT-TEST-APP-TIMER-LEAK-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "The test fixtures (and the product only if a real defect is proven), a regression test, change note"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG (RELEASE-2710-TRAIN release prep) from DOOR-AUTOMATION-SHARD-DB-FLAKE change note section 3: shard 2 of the 2.70 full gate run 1 logged two warnings from automations._timer_fire - a finished test's app timer opening a database whose directory was already removed (warning only; not changed by that row). Not started."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RESIDENT-BUNDLE-HEADROOM",
+    "title": "The residents' page has 513 bytes left of its 43,008-byte budget: a small weight saving before the next feature on the page, the cap not raised",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Measure the residents' page (js + css of dist-resident, node gzip - unit-resident-2690's own measure) and save enough weight for the next planned feature of the page, measured before it starts, without raising the 42 KB cap (43,008 bytes) and without a change of behaviour or text; unit-resident-2690 and the residents' evidence specs stay green; done before the next change that grows the page (the lead's decision 18.12, option a)."
+    ],
+    "requirement_ids": [
+      "R-RESIDENT-BUNDLE-HEADROOM-1"
+    ],
+    "test_ids": [
+      "AT-RESIDENT-BUNDLE-HEADROOM-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A small frontend row: the measurement, the saving, unit-resident-2690 and the residents' evidence specs; change note"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG (RELEASE-2710-TRAIN release prep) from RELEASE-2710-TRAIN section 5 and open question 2: the 2.71 train's residents' page is 42,495 bytes gzip of 43,008 (513 left; 2.70 left 1,180); the lead decided a saving row, not a higher cap. Not started."
     ],
     "owner": null,
     "commit": null,

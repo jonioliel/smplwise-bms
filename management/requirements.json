@@ -18938,8 +18938,8 @@
   },
   {
     "id": "R-TENANTS-PRIVACY-ON-BEHALF-1",
-    "title": "Tenant Relations: an operator screen to record a privacy request (a copy or erasure) on behalf of a resident",
-    "statement": "A holder of tenants.manage records a resident's request for a copy or for erasure from the privacy tab (the server route already exists; the client call recordRequest was removed in 2.69 because no screen used it); the request follows the existing rules (one open request per card and kind, a request the same user recorded is handled by another manager), Hebrew and English, no scrolling.",
+    "title": "Tenant Relations: a privacy request (a copy or erasure) recorded by the management on a resident's behalf - the operator's dialog with the attested channel, the notice to the resident, 'I did not ask for this', the erasure wait and the limits (the 2.71 train)",
+    "statement": "A holder of tenants.manage on the card's building records a resident's request for a copy or for erasure on the resident's behalf from the privacy tab (POST /tenants/privacy/requests {card_id, kind, attested: true, channel in_person / phone / written}; anything else 422); it is logged and audited with who, for whom, when, on_behalf, attested and channel; the management's list names the recorder (asked_by_name), the residents' page says only that the management made it (the gate never names staff); an open request of that kind is the answer (existing, nothing written); a request recorded in the management is carried out by another manager. Migration 0253 (hold_until, notice, withdrawn_why, whatsapp_at): an erasure recorded on the resident's behalf is not carried out before privacy.behalf_erase_wait_days (default 7, 0-30, a system key, fixed when recorded; 409 tenants_privacy_on_hold, an early attempt logged as privacy.erase_held); the resident is told on the residents' page and by WhatsApp (privacy.behalf_notice, a system key; the notice word kept, logged and shown to the management); 'I did not ask for this' (POST /api/privacy/not-requested, two steps) withdraws an open request recorded on their behalf; at most 3 records per card and kind in 30 days, none of that kind for 30 days after 'I did not ask', one WhatsApp notice per card in 24 hours; an open erasure recorded on a resident's behalf before 0253, or in a restored older archive, gets the default wait. Hebrew and English, no scrolling; the module stays off by default. Change note docs/changes/TENANTS-PRIVACY-ON-BEHALF.md.",
     "task_ids": [
       "TENANTS-PRIVACY-ON-BEHALF"
     ],
@@ -19078,6 +19078,102 @@
     "status": "PLANNED",
     "test_ids": [
       "AT-WISKEY-SNAPSHOT-ONLY-RTSP-1"
+    ]
+  },
+  {
+    "id": "R-GATE-BUILD-RESIDENT-1",
+    "title": "The release gate builds the residents' page it tests (npm run build:resident, category build_resident) and hands it to every Playwright run as SW_RESIDENT_BUNDLE (the 2.71 train)",
+    "statement": "scripts/gate/release_gate.py runs a build-resident phase after the operator build and before any static check or Playwright run (v1 and v2 schedules): it removes a previous frontend/dist-resident, runs npm run build:resident (budget GATE_RESIDENT_BUILD_SECS, default 600 s, log build_resident.log) and keeps the bundle's path; run_pw gives every Playwright run SW_RESIDENT_BUNDLE=<that folder> (an empty value without a build, never an inherited one); category build_resident is a hard, deterministic FAIL on a non-zero exit, a timeout or no index.html, and SKIPPED with no process on a branch without the script; no count baseline. Every residents' spec reads SW_RESIDENT_BUNDLE first. The runner's engine is re-installed from the train's commit (engine_sync install) before the first gate that needs it. Change note docs/changes/GATE-BUILD-RESIDENT.md.",
+    "task_ids": [
+      "GATE-BUILD-RESIDENT"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-GATE-BUILD-RESIDENT-1"
+    ]
+  },
+  {
+    "id": "R-DOOR-AUTOMATION-SHARD-DB-FLAKE-1",
+    "title": "26 setup errors in one backend shard of the 2.70 gate: test apps' pooled database connections reached the open-file limit; they are closed after every test (the 2.71 train)",
+    "statement": "Test fixtures only: tests/support/db_pools.py records every pooled Database handle weakly and close_all() closes their idle connections; a pytest_runtest_teardown wrapper in tests/conftest.py calls it after every test's fixtures are torn down, so a long backend shard no longer piles up open files until a full garbage collection (the 26 'unable to open database file' setup errors of test_door_automation_295 in the 2.70 gate run 1). A module-scoped app keeps working; the shards' soft limit is not raised. test_db_pools_closed proves it, with a Linux reproduction that fails without the closing and passes with it. Change note docs/changes/DOOR-AUTOMATION-SHARD-DB-FLAKE.md.",
+    "task_ids": [
+      "DOOR-AUTOMATION-SHARD-DB-FLAKE"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-DOOR-AUTOMATION-SHARD-DB-FLAKE-1"
+    ]
+  },
+  {
+    "id": "R-RELEASE-2710-TRAIN-1",
+    "title": "RELEASE-2710-TRAIN - 2.71.0 (2.70.0 plus GATE-BUILD-RESIDENT, DOOR-AUTOMATION-SHARD-DB-FLAKE, ACCESS-CENTER-UNAVAILABLE-TYPE and TENANTS-PRIVACY-ON-BEHALF)",
+    "statement": "The train cut from release/2700-all at 572da9e2e (the published 2.70.0, tag v2.70.0) passes ONE full release gate with targeted re-runs, run by an engine installed from the train's commit (GATE-BUILD-RESIDENT changes a strict engine file); the migrations stay contiguous (0253 TENANTS-PRIVACY-ON-BEHALF, after 2.70's 0252); the residents' page stays inside its 43,008-byte budget (not raised); the lead tags and publishes it only after a green gate, and installs or restarts only with the owner's approval.",
+    "task_ids": [
+      "RELEASE-2710-TRAIN"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RELEASE-2710-TRAIN-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-PRIVACY-FORMER-TENANT-1",
+    "title": "Tenant Relations: the management records a copy request for a former resident (card removed, not yet purged)",
+    "statement": "A holder of tenants.manage on the card's building records a copy request on behalf of a former resident whose card was removed and is not yet purged (today the card search and the record route read live cards only); the rules of TENANTS-PRIVACY-ON-BEHALF apply (attested, channel, log and audit, the limits, another manager hands the copy over); how a former resident without the residents' page receives the copy is decided first (an owner question); a purged card stays refused; no erasure request through this path; Hebrew and English, no scrolling.",
+    "task_ids": [
+      "TENANTS-PRIVACY-FORMER-TENANT"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P3",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-PRIVACY-FORMER-TENANT-1"
+    ]
+  },
+  {
+    "id": "R-TEST-APP-TIMER-LEAK-1",
+    "title": "A finished test's app leaves an automation timer running: it fires later and opens a database whose test folder is gone (backend shard 2 of the 2.70 gate run 1)",
+    "statement": "The timers a test app starts (automations._timer_fire) never fire after their test ended: the test fixtures layer, or the app's own shutdown, cancels them (the same layer as DOOR-AUTOMATION-SHARD-DB-FLAKE's pool closing); a test proves that no timer of a finished test fires afterwards; the two 'unable to open database file' warnings of backend shard 2 (tr2700r1) do not recur; no product change unless a real defect is proven (then a regression test first).",
+    "task_ids": [
+      "TEST-APP-TIMER-LEAK"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P3",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TEST-APP-TIMER-LEAK-1"
+    ]
+  },
+  {
+    "id": "R-RESIDENT-BUNDLE-HEADROOM-1",
+    "title": "The residents' page has 513 bytes left of its 43,008-byte budget: a small weight saving before the next feature on the page, the cap not raised",
+    "statement": "Measure the residents' page (js + css of dist-resident, node gzip - unit-resident-2690's own measure) and save enough weight for the next planned feature of the page, measured before it starts, without raising the 42 KB cap (43,008 bytes) and without a change of behaviour or text; unit-resident-2690 and the residents' evidence specs stay green; done before the next change that grows the page (the lead's decision 18.12, option a).",
+    "task_ids": [
+      "RESIDENT-BUNDLE-HEADROOM"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RESIDENT-BUNDLE-HEADROOM-1"
     ]
   }
 ]
