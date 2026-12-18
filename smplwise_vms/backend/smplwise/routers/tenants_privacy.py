@@ -4,7 +4,9 @@ the copy: services/tenants/gate_privacy_data.py; the retention pass: services/te
 
 * GET  /tenants/privacy/requests                   the requests of the cards in the buildings the caller manages (`tenants.manage`)
 * POST /tenants/privacy/requests                   record a resident's request on their behalf {card_id, kind, attested: true, channel}
-                                                    (`tenants.manage` on the card's building; TENANTS-PRIVACY-ON-BEHALF)
+                                                    (`tenants.manage` on the card's building; TENANTS-PRIVACY-ON-BEHALF). Also for a former
+                                                    resident - a removed card, or one of a deleted place - without the wait and the
+                                                    notice; after the purge an erasure only (TENANTS-FORMER-RESIDENT-REQUESTS-2730)
 * POST /tenants/privacy/requests/{id}/fulfil       a copy becomes ready for the resident's app; an erasure is carried out ({confirm: ERASE},
                                                     the step-up hook). A request recorded in the management: another manager than the one
                                                     who recorded it (409 `tenants_privacy_second_manager`)
@@ -138,20 +140,37 @@ class RequestIn(BaseModel):
     channel: StrictStr  # how the request reached the management: in_person / phone / written (gate_privacy_data.CHANNELS)
 
 
+def _card_for_record(v: Viewer, card_id: str) -> tuple[dict[str, Any], bool]:
+    """The card a request is recorded for, and whether it is a former resident's: a live card the caller reads (a viewer then meets the
+    audited 403), or - TENANTS-FORMER-RESIDENT-REQUESTS-2730 - a former resident's card (removed, purged, or of a deleted apartment,
+    floor or building) of a building the caller manages: former residents are the management's, so anyone else gets the uniform 404,
+    the same as a card that does not exist."""
+    try:
+        return _readable_card(v, card_id), False
+    except ApiError:
+        pass
+    c = P.former_card(v.conn, card_id)
+    if c is None or not v.holds(MANAGE, c["building_id"]):
+        raise _nf()
+    return c, True
+
+
 @router.post("/tenants/privacy/requests", status_code=200, **wire(W.TenantPrivacyRecorded))
 def record_request(request: Request, body: RequestIn, principal: Principal = Depends(current_principal_ro)) -> dict[str, Any]:
     """Record a request a resident made to the management (in person, by phone, in writing) on the resident's behalf
     (TENANTS-PRIVACY-ON-BEHALF: the manager's word `attested: true` and the `channel` are required; logged and audited with who, for
     whom, when and the word; the resident's page says it was recorded on their behalf); one open request per kind and card -
     `existing` says the answer is the open one. The owner's M1 decision: a new erasure waits (`hold_until`), and the resident's notice
-    leaves AFTER this transaction committed (the request exists before anything is sent)."""
+    leaves AFTER this transaction committed (the request exists before anything is sent). TENANTS-FORMER-RESIDENT-REQUESTS-2730: also
+    for a former resident, without the wait and the notice; after the purge only an erasure of what is left."""
     db = request.app.state.db
     with db.connection(label="tenants.privacy.record") as conn:
         v = Viewer(conn, principal)
-        c = _readable_card(v, body.card_id)
+        c, former = _card_for_record(v, body.card_id)
         require(conn, principal, MANAGE, ("building", c["building_id"]))  # the audited 403 (an ApiError commits its audit row)
         try:
-            one, existing, job = P.record(conn, c, body.kind, _actor(request, principal), attested=body.attested, channel=body.channel)
+            one, existing, job = P.record(conn, c, body.kind, _actor(request, principal), attested=body.attested, channel=body.channel,
+                                          former=former)
         except FieldInvalid as e:
             raise _invalid(e) from None
         except P.PrivacyError as e:

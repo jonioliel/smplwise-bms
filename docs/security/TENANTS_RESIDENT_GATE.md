@@ -237,14 +237,16 @@ closed vocabularies, counts - never a number, code, link, credential, session, m
 | Gate or module switched on or off; a gate setting changed | settings audit "from -> to" | A |
 | Phone number shown; hidden value shown; file or log exported | `reveal.*`, `file.exported` | A |
 | Consent given or withdrawn, and through which way | `consent.changed` | |
-| Privacy request asked, made ready, declined, withdrawn (number changed, card purged), copy handed over, erased | `privacy.*` | A |
+| Privacy request asked, made ready, declined, withdrawn (number changed, card purged), copy handed over, erased (also by the retention pass at the purge, the pass as the actor - section 11) | `privacy.*` | A |
+| A former resident's request recorded by the management (section 11) | `privacy.requested` as below, with `former: true` | A |
 | Privacy request recorded by the management on the resident's behalf (section 11): who (the acting user), for whom (the card), when, and the manager's word | `privacy.requested` with `via: management`, `on_behalf: true`, `attested: true`, `channel` (`in_person` / `phone` / `written`) | A |
 | How the resident was told of it (section 11) | `privacy.notice` with `kind` and `notice` (`page`, `whatsapp_queued`, `whatsapp_limited`, `page_` + either, `none`, `off`); the WhatsApp outcome as a second row with `outcome` (the system as the actor) | A |
 | An attempt to carry out an erasure before its wait ended (section 11) | `privacy.erase_held` with `kind` and `hold_until` (the refused principal as the actor); once a day per person and request | A |
 | A record on the resident's behalf refused by a limit, or a request refused to the manager who recorded it (section 11) | `privacy.refused` with `kind` and `why` (`behalf_limit`, `resident_cancelled`, `second_manager` - then also `request`, and `hold_until` while the wait runs); once a day per person, card and refusal | A |
 | The resident said they did not ask for it (section 11) | `privacy.withdrawn` with `kind` and `why: not_requested` (the resident's device as the actor) | A |
 | A copy handed over with the full number in it | `reveal.phone` (beside `privacy.export`) | A |
-| A restore: phones ended, residents erased or purged again; requests given the legacy wait (`held`) or withdrawn again (`withdrawn`) | audit `tenants.restore.after` with the counts | A |
+| A restore: phones ended, residents erased, purged or removed again; requests given the legacy wait (`held`) or withdrawn again (`withdrawn`) | audit `tenants.restore.after` with the counts; a card removed again also writes `card.removed` with `why: restore` (the restore as the actor) | A |
+| An open inquiry of a purged card closed (section 11) | `inquiry.closed` with `why: resident_left` (the system as the actor) | |
 | Rate limit closed a network or the surface | one row per window and kind | A |
 
 Decoy attempts (unknown numbers) write no activity row - there is no card to write about - and are counted only in the rate-limit row.
@@ -269,7 +271,8 @@ Decoy attempts (unknown numbers) write no activity row - there is no card to wri
 * **A request recorded on the resident's behalf (TENANTS-PRIVACY-ON-BEHALF, 2.71).** For a resident without the app, or who asked for
   help, a manager records the copy or erasure request in the privacy tab. Only a holder of `tenants.manage` on the card's building
   records one (a viewer or a committee member of the building: the audited 403; a manager of another building: the uniform 404, the
-  same answer as a card that does not exist; a removed card or one of a deleted apartment, floor or building: 404). The body is the
+  same answer as a card that does not exist; a former resident - a removed card, or one of a deleted apartment, floor or building -
+  only a manager of the card's building, anyone else the uniform 404: see "A former resident" below). The body is the
   card, the kind, the manager's word that the resident asked (`attested: true`, required) and how it reached the management
   (`channel`: `in_person`, `phone` or `written`); anything else - `via`, `on_behalf`, `asked_by` - is refused (422): the server takes
   who and when from the signed-in identity. The activity row and the audit row say who recorded it, for whom, when, `on_behalf`, the
@@ -376,7 +379,28 @@ Decoy attempts (unknown numbers) write no activity row - there is no card to wri
   the export's log row; a full number in the file also writes a `reveal.phone` row. Only inside the request's window, never for a
   purged card. The app reads its ready copy at most 5 times an hour.
 * **Requests close with the card**: a new number on the card (it may now be the next tenant) withdraws its open and ready requests;
-  the purge withdraws them too.
+  the purge withdraws its copies (nothing is left to copy). **An open erasure survives the purge (2.73, review 18.12 M1, owner rule
+  1a):** the resident asked in time, so the purge of a resident who left does not drop it. The resident's own request from the app
+  that needs no second person (not asked inside the watch week of a number change) and has no wait running is carried out by the
+  retention pass right after the purge - the same steps as the management's erasure (the inquiries with their conversation and photos,
+  the delivery rows, the link sends), the request closed `done`, logged and audited with the pass as the actor. An erasure that needs a
+  second person - recorded on the resident's behalf, or asked inside the watch week - is never carried out by the system: it stays open
+  on the purged card, waits out its wait, and another manager carries out the erasure of what is left. While such a request is open the
+  purged card keeps the time and the writer of its last number change (a time and a staff id, never the resident's data), so the
+  writer is still refused; they go when the request is handled. **An open inquiry of a purged card** is closed as "resident left" at
+  the purge (`closed_by` system, `inquiry.closed` with `why: resident_left`; the pass also closes those of cards purged by an earlier
+  version) and then follows the inquiries' clock - an open inquiry has no clock, so before this it was kept for ever.
+* **A former resident (2.73, review 18.12 M2 and L3, owner rule 2a).** The app ends with the card (its phones end at the removal), so
+  the management records a copy or erasure request for a former resident on their behalf - a removed card, or one of a deleted
+  apartment, floor or building - on the same route, with the manager's word and the channel, and the same limits. Only a holder of
+  `tenants.manage` on the card's building records it (a viewer, a committee member or a manager of another building: the uniform 404 -
+  former residents are the management's). Another manager carries it out, as for any request recorded in the management. There is no
+  wait and no notice (`notice: none`): the wait protects a resident who can cancel on their page, and a former resident has none; the
+  watch week of a number change still applies. Until the purge both kinds can be recorded (a ready copy is handed over by the management
+  - the former resident has no app); after the purge only an erasure of what is left (a copy answers 409
+  `tenants_privacy_card_purged`, nothing to copy). The activity row says `former: true`. A request recorded on the resident's behalf
+  whose card is removed during its wait keeps its wait and is held for another manager - the purge never carries it out; the
+  resident's "I did not ask for this" ends with the phone, which is why the second manager stays.
 * **Erasure**: the card is removed and purged ahead of the period; the tombstone keeps old rows readable as "former resident"; rows
   that must stay for the building's records stay without the person's details (the list below). The card's activity rows keep **what**
   changed but never a value: a rename writes "the name changed", and the purge rewrites the card's older rows that still hold a value
@@ -393,13 +417,21 @@ Decoy attempts (unknown numbers) write no activity row - there is no card to wri
 * **Retention pass**: hourly, one transaction, each step and each card in a savepoint of its own (one failure is counted and logged
   without a value; the rest runs). A card whose "lives until" passed is removed; every removed card is purged
   `retention.former_resident_days` after its removal (so a mistyped date leaves the same grace as a removal by hand). A card of a
-  deleted apartment, floor, building or site counts as removed at that deletion. A period is never shorter than the system
+  deleted apartment, floor, building or site counts as removed at that deletion. Right after the purges, the pass carries out the
+  open erasures still owed on purged cards (`erased_owed`, above) and closes the open inquiries of purged cards (`inquiries_left`).
+  A period is never shorter than the system
   administrator's floor, also when a broken stored set reads as the defaults.
 * Backups: section 5.9 of the change request; pairings are never in an archive. A restore ends every phone pairing and **erases again**
   whoever the log (merged, never replaced) says was erased or purged after the archive was made; the restore's answer (`tenants`) and
   one audit row carry the counts (phones ended, erased, purged, failed). A card whose re-erasure failed is not left behind: every
   hourly retention pass runs the same reconciliation - a card the log says was erased or purged that still holds data is erased again
-  (`erased_again`, `purged_again`; a failure counted in `failed`) - so it is tried again by itself.
+  (`erased_again`, `purged_again`; a failure counted in `failed`) - so it is tried again by itself. **A resident who only left after
+  the archive (2.73, review 18.12 M4)**: a `replace` restore brought their card back live (a `merge` restore keeps the removal). The
+  restore now also removes again every live card the log says was removed, at the time of its first `card.removed` row - so the phones
+  stay ended, the number gets no code, and the purge clock runs from the real removal - and counts it (`removed` in the answer and the
+  audit row; `removed_again` in the hourly pass, which runs the same reconciliation). Nothing in the module puts a removed card back,
+  so a live card with a removal row in the log is only ever a restore's. A card created after the archive (the next tenant's) is not
+  in a `replace` restore, like any other row written after it.
 
 ## 12. Notes for phase 1B (doors)
 
@@ -461,7 +493,8 @@ new route family, and records what was **not** run.
    the log still names** - there is no separate list of erased people:
    * an archive **older than the activity log's period** (`retention.activity_months`, 24 months by default, 6 at the floor): the
      erasure's log row has expired, so an erased resident comes back in full (a purged former resident is caught by the next pass
-     anyway, its removal date being old; an erased **live** resident is not);
+     anyway, its removal date being old; an erased **live** resident is not); the same for a resident who only left (2.73): their
+     removal is replayed from the log's `card.removed` row, so past the log's period they come back as a live resident;
    * a restore on a **new installation** (an empty log): everybody the archive holds comes back.
    **What the management does then:** right after such a restore, go over the erasures carried out since the archive's date - its own
    record of the residents' requests and, on the same installation while still kept, the installation audit log's
