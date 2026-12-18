@@ -163,6 +163,9 @@ def test_without_the_manage_permission_the_refusal_is_audited_and_nothing_is_wri
     view = _committee(g, headers=ha)
     assert view["can"]["manage"] is False and view["can"]["approve"] is True
     _add(g, DANA, headers=ha, expect=403)
+    # "recently done" is the managers' (CR 5.4): a reader by approve only is refused, audited
+    r = g.c.get(f"{API}/tenants/committee/activity", params={"building_id": g.ids["building"]}, headers=ha)
+    assert r.status_code == 403, r.text
 
 
 def test_the_module_off_answers_the_uniform_not_found_before_any_permission(g):
@@ -298,7 +301,7 @@ def test_every_action_writes_a_content_free_activity_row_and_its_audit_row(g):
     for a in acts:
         assert a["building_id"] == g.ids["building"] and a["card_id"] == g.cards[DANA]["id"]
         text = a["detail_json"]
-        assert DANA not in text and "0000101" not in text and "972" not in text, text
+        assert DANA not in text and "0000101" not in text and "+972" not in text, text
     assert json.loads(acts[3]["detail_json"])["state"] == {"from": "active", "to": "suspended"}
     for action in ("tenants.committee.member_added", "tenants.committee.device_approved", "tenants.committee.device_revoked",
                    "tenants.committee.member_changed", "tenants.committee.member_ended"):

@@ -33,6 +33,8 @@ TENANTS_PERMISSIONS = {
     "tenants.view", "tenants.manage", "tenants.structure", "tenants.phones", "tenants.file", "tenants.file.export", "tenants.reveal",
     "tenants.messages.send", "tenants.messages.urgent", "tenants.receipts", "tenants.inbox", "tenants.inbox.committee",
     "tenants.payments.view", "tenants.payments.manage", "tenants.committee", "tenants.configure",
+    # TENANTS-COMMITTEE-SCREEN-2740 (CR-TENANTS-1B-2740 section 4.1): committee mode of phase 1B - 16 -> 19
+    "tenants.committee.manage", "tenants.committee.expose", "tenants.committee.approve",
 }
 
 
@@ -157,7 +159,9 @@ def test_no_existing_role_gains_a_tenants_permission_and_system_admin_holds_them
 def test_the_built_in_delegated_roles_are_exactly_the_change_request():
     from smplwise.rbac import ROLES
 
-    assert set(ROLES["tenants_manager"]) == TENANTS_PERMISSIONS - {"tenants.committee"}
+    # TENANTS-COMMITTEE-SCREEN-2740: the management also manages committee memberships and decides committee changes; exposing a
+    # schedule value to a committee is the system administrator's alone
+    assert set(ROLES["tenants_manager"]) == TENANTS_PERMISSIONS - {"tenants.committee", "tenants.committee.expose"}
     committee = {"tenants.view", "tenants.committee", "tenants.inbox.committee", "tenants.messages.send", "notices.view"}
     assert set(ROLES["tenants_committee"]) == committee
     assert set(ROLES["tenants_treasurer"]) == committee | {"tenants.payments.view", "tenants.payments.manage"}
@@ -416,7 +420,10 @@ def test_the_settings_defaults_are_the_change_request(w):
                 "retention.inquiries_months": 24, "retention.payments_months": 24, "retention.activity_months": 24,
                 "retention.activity_sensitive_months": 36, "retention.former_resident_days": 30, "retention.link_sends_months": 12,
                 "app.name": "", "app.support_line": "", "app.min_version": 0, "phase1b.door": "off", "phase1b.guests": False,
-                "phase1b.committee_schedules": False}
+                # TENANTS-COMMITTEE-SCREEN-2740 (CR-TENANTS-1B-2740 section 4.4): phase1b.committee_schedules is replaced
+                "committee.app": False, "committee.app_devices": "approved", "committee.app_messages_per_day": 2, "committee.schedules": "off",
+                "committee.schedules_by": "chair", "committee.schedules_devices": "app", "committee.schedules_per_day": 4,
+                "committee.undo_hours": 24}
     for key, value in expected.items():
         assert v[key] == value, key
     schema = {s["key"]: s for s in doc["schema"]}
@@ -424,7 +431,7 @@ def test_the_settings_defaults_are_the_change_request(w):
     per_building = {k for k, s in schema.items() if s["per_building"]}
     assert per_building == {"site.kind", "pairing.phones_per_unit", "pairing.devices_per_phone", "inquiries.address", "payments.enabled",
                             "committee.phones", "committee.payments", "committee.file", "committee.messages", "phase1b.door", "phase1b.guests",
-                            "phase1b.committee_schedules"}
+                            "committee.app", "committee.app_messages_per_day", "committee.schedules", "committee.schedules_by"}
     assert schema["pairing.phones_per_unit"]["min"] == 1 and schema["pairing.phones_per_unit"]["max"] == 20
     assert schema["pairing.devices_per_phone"]["max"] == 10 and schema["site.kind"]["who"] == "sys" and schema["pairing.approval"]["who"] == "mgmt"
     assert doc["revision"] == 0 and doc["buildings"] == {}
@@ -524,7 +531,9 @@ def test_the_registries_exist_and_are_empty(w):
     # adds details, access and activity; row PRIVACY adds no part - its copy is made without a file section - and adds its gate router)
     assert [p.id for p in registry.file_parts()] == ["details", "inquiries", "access", "payments", "messages", "activity"]
     assert [r.gate_module for r in registry.gate_routers()] == ["gate_messages", "gate_inquiries", "gate_payments", "gate_download", "gate_privacy"]
-    assert set(registry.GATE_ROUTER_MODULES) == {"gate_messages", "gate_inquiries", "gate_payments", "gate_download", "gate_privacy"}
+    # TENANTS-COMMITTEE-SCREEN-2740: the committee's two gate modules are named for rows MODE and SCHEDULES (absent until they merge)
+    assert set(registry.GATE_ROUTER_MODULES) == {"gate_messages", "gate_inquiries", "gate_payments", "gate_download", "gate_privacy", "gate_committee",
+                                               "gate_committee_items"}
     with w["db"].connection(mode="read") as conn:
         assert registry.device_counts(conn, ["x"]) == {"x": 0}
 
