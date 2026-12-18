@@ -33,6 +33,11 @@ export function apiBase(prefix: string): string {
 /** TENANTS-ANSWERS-A-2690 (owner Q35): the developer's logo, served by the gate under `/<prefix>/logo/` by its stamped file name. */
 export const LOGO_NAME_RE = /^[0-9a-f]{16}\.(png|svg)$/;
 
+/** TENANTS-PRIVACY-NOTICE-LINK-2730: the management's privacy notice address - https only, plain ASCII, a host, at most 200 characters (the
+ * gate's rule, settings_doc.py `NOTICE_URL_RE`); anything else is null and the page shows no link. */
+const NOTICE_RE = /^https:\/\/[A-Za-z0-9][A-Za-z0-9.-]*(:\d{1,5})?([/?#][\x21-\x7e]*)?$/;
+export const noticeAddress = (v: unknown): string | null => (typeof v === 'string' && v.length <= 200 && NOTICE_RE.test(v) && !/[<>"'`{}\\^|]/.test(v) ? v : null);
+
 /** The logo's address on this site, or null for a name that is not a stamped logo file (nothing else is ever loaded). */
 export function logoAddress(prefix: string, name: string | null | undefined): string | null {
   if (!name || !LOGO_NAME_RE.test(name) || !PREFIX_RE.test(prefix)) return null;

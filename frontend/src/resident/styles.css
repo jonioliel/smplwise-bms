@@ -88,6 +88,7 @@ button {
 .logos .dev-logo { block-size: 2.25rem; inline-size: auto; max-inline-size: 7.5rem; object-fit: contain; flex: none; }
 .org { font-size: 0.875rem; font-weight: 600; color: var(--sw-text-2); }
 .lead { color: var(--sw-text-2); font-size: 1rem; }
+.notice-link { align-self: center; font-size: 0.875rem; color: var(--sw-text-2); text-decoration: underline; padding-block: 0.375rem; }
 .hint { color: var(--sw-text-3); font-size: 0.875rem; }
 .note { display: flex; gap: 0.5rem; align-items: flex-start; color: var(--sw-text-2); font-size: 0.875rem; }
 .note .ic { inline-size: 1.125rem; block-size: 1.125rem; margin-block-start: var(--sw-hair); }

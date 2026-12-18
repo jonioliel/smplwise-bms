@@ -3,6 +3,8 @@
  * of an allow list are set (nothing that navigates or runs code), no inline style (the gate's CSP: `script-src 'self'; style-src 'self'`). Icons are static path
  * data drawn as inline SVG (no file, no data: address).
  */
+import { noticeAddress } from './base';
+
 type Child = Node | string | number | null | undefined | false;
 
 interface Props {
@@ -87,6 +89,21 @@ export function logoImage(address: string, alt: string, cls = 'dev-logo'): HTMLI
   img.addEventListener('error', () => img.remove());
   img.src = address;
   return img;
+}
+
+/** TENANTS-PRIVACY-NOTICE-LINK-2730: the page's one link - the management's privacy notice, only from a checked https address
+ * (base.ts `noticeAddress`); a text node inside, opened in a new tab without the opener or a referrer. Anything else: null. */
+export function noticeLink(address: unknown, label: string): HTMLAnchorElement | null {
+  const href = noticeAddress(address);
+  if (!href) return null;
+  const a = document.createElement('a');
+  a.className = 'notice-link';
+  a.setAttribute('href', href);
+  a.setAttribute('target', '_blank');
+  a.setAttribute('rel', 'noopener noreferrer');
+  a.setAttribute('data-notice-link', '');
+  a.textContent = label;
+  return a;
 }
 
 /** A button that asks a second time before it acts (sign out, disconnect a phone). */
