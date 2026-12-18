@@ -1179,8 +1179,11 @@ in a build that contains them.
    **Path prefix (2.5.8, TK255).** The public address is `https://<host>`; the listener serves ITSELF under one path segment, the
    setting `public.path_prefix` (default `support`; single segment, `[a-z0-9_-]`, 2-32 characters, not a reserved word such as `api`,
    `assets`, `arx`; `t` selects the old form). Vendor links are built as `<host>/<prefix>/#<token>` (e-mail: `<host>/<prefix>/r/<rid>`).
-   Cloudflare needs ONE tunnel route, path `^/support(/.*)?$` -> `http://<add-on host>:18093`, placed BEFORE the empty-path Home
-   Assistant route, and NO Rewrite/Transform rule. Only the exact known routes under the prefix are served; every other path (the bare
+   Cloudflare needs ONE tunnel route on the dedicated hostname of step 2 (an empty path: that hostname carries nothing else) ->
+   `http://<add-on host>:18093`, and NO Rewrite/Transform rule. 2.73 (PUBLIC-ORIGIN-SPLIT-2730): never put the public pages on the
+   hostname of Home Assistant or of the remote channel (`/arx`) - one hostname is one browser origin, and the separate port isolates
+   nothing a browser sees; while the residents' gate is open the health report warns ("Public pages hostname") when no public address
+   is set or the hostnames are shared. Steps: `docs/ops/CLOUDFLARE_SETUP_HE.md`, `docs/ops/TENANTS_GATE_SETUP_HE.md`. Only the exact known routes under the prefix are served; every other path (the bare
    `/support`, another letter case, `//`, `/../`, `%2e`, `%2f`, a backslash) gets the same uniform 404 and nothing is ever redirected.
    Links sent before (`/t/...`) keep working while `public.legacy_t_paths` is on (default on; needs the old `^/t(/.*)?$` route too).
    An address saved since 2.5.4 with its own prefix (`https://host/support`) keeps working: the address's path wins over the setting.

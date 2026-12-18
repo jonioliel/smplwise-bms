@@ -146,6 +146,18 @@ TEXTS: dict[str, tuple[str, str]] = {
                                      "{n} networks reached the join request limit in the last 24 hours - probably many residents behind one cellular network. The limit can be raised in Settings › Tenant Relations › The gate."),
     "tenants_gate_networks.full": (" טבלת המעקב של השער התמלאה, ולקוחות חדשים קיבלו קצב איטי משותף. אפשר להגדיל אותה באותו מקום.",
                                    " The gate's tracking table was full, and new clients got a shared slow rate. It can be enlarged in the same place."),
+    # PUBLIC-ORIGIN-SPLIT-2730 (security review F1, H1): a hostname of their own for the public pages - a state only, never a hostname
+    "public_origin.label": ("שם המארח של הדפים הציבוריים", "Public pages hostname"),
+    "public_origin.no_public_host": ("לאתר אין עדיין כתובת ציבורית (https) לדף הדיירים. הגדירו בהגדרות הדפים הציבוריים כתובת על שם מארח ייעודי, שאינו השם של ממשק המפעיל או של תשתית המערכת.",
+                                     "The site has no public (https) address for the residents' page yet. In the public pages settings, set an address on a hostname of its own - not the hostname of the operator's interface or of the platform."),
+    "public_origin.shared": ("הדפים הציבוריים וממשק המפעיל מרחוק נמצאים על אותו שם מארח, ולכן הדפדפן לא מפריד ביניהם. העבירו את הדפים הציבוריים לשם מארח ייעודי במנהרה ובהגדרות הדפים הציבוריים, ואחר כך שלחו לדיירים את הקישור החדש.",
+                             "The public pages and the operator's remote interface are on the same hostname, so the browser does not keep them apart. Move the public pages to a hostname of their own in the tunnel and in the public pages settings, then send the residents the new link."),
+    "public_origin.public_on_operator_host": ("ב־24 השעות האחרונות הדפים הציבוריים ענו גם על שם המארח של ממשק המפעיל. הסירו מהמנהרה את המסלולים של הדפים הציבוריים משם המארח הזה.",
+                                              "In the last 24 hours the public pages also answered on the hostname of the operator's interface. Remove the public pages' routes from that hostname in the tunnel."),
+    "public_origin.separate": ("לדפים הציבוריים יש שם מארח משלהם, נפרד מזה של ממשק המפעיל מרחוק.",
+                               "The public pages have a hostname of their own, apart from the operator's remote interface."),
+    "public_origin.not_compared": ("הכתובת הציבורית מוגדרת. ממשק המפעיל מרחוק לא היה בשימוש מאז שהתוסף עלה, ולכן השמות עוד לא הושוו. ודאו שגם תשתית המערכת לא נמצאת על שם המארח של הדפים הציבוריים.",
+                                   "The public address is set. The operator's remote interface was not used since the add-on started, so the hostnames were not compared yet. Make sure the platform is not on the public pages' hostname either."),
     # SELF-HEAL-2660: the automatic camera restart (services/self_heal.py)
     "self_heal.label": ("אתחול אוטומטי של מצלמות", "Automatic camera restart"),
     "self_heal.detail": ("פועל · {attempts} הפעלות מחדש ב־24 השעות האחרונות · {recovered} מצלמות חזרו · {waiting} בהמתנה",
