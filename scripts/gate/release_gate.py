@@ -86,6 +86,10 @@ ESLint over src/ (type-aware, minutes) is started IN THE BACKGROUND after releas
 exit is a FAIL. GATE_FE_STATIC=auto (default): a check that could not finish (over GATE_FE_LINT_SECS, 1800; eslint not in
 node_modules) is a skipped NOT_RUN item with its reason, never a pass; =require: NOT_RUN fails the gate; =off: nothing runs. A
 branch without the baseline file (older than this change) and the timing lane run none of them.
+Residents' page build (GATE-BUILD-RESIDENT, docs/changes/GATE-BUILD-RESIDENT.md): right after the operator build the engine runs
+`npm run build:resident` (frontend/dist-resident, a previous run's copy removed first) and every Playwright run gets
+SW_RESIDENT_BUNDLE=<that folder>, so the residents' specs test this tree and never the committed smplwise_vms/www-resident. A failed
+build is a FAIL of category build_resident (hard; no count baseline); a branch without the npm script is a skipped item.
 `--plan --root <checkout>` prints the v1 and v2 plans with time estimates from the recorded costs and runs nothing.
 """
 import concurrent.futures as cf, contextlib, glob, json, math, os, re, shutil, signal, socket, subprocess, sys, tempfile, threading, time, urllib.request
@@ -193,7 +197,16 @@ FE_STATIC = (os.environ.get("GATE_FE_STATIC") or "auto").strip().lower()   # aut
 FE_LINT_SECS = int(os.environ.get("GATE_FE_LINT_SECS") or "1800")          # ESLint's budget (type-aware lint of all of src/)
 FE_STATIC_CAT = "fe_static"
 FE_STATIC_MARK = "frontend/scripts/gates-baseline.json"                    # a branch without it predates the blocking checks
-OPTIONAL_CATS = {ADDON_BUILD_CAT, FE_STATIC_CAT, "visual", VISUAL_RUN_CAT}   # no count baseline: an optional stage (no docker), or a count that follows the touched screens
+# GATE-BUILD-RESIDENT (docs/changes/GATE-BUILD-RESIDENT.md): the residents' page is its own Vite build (frontend/vite.resident.config.ts).
+# The engine builds it (`npm run build:resident` -> frontend/dist-resident) right after the operator build and hands THAT folder to
+# every Playwright run as SW_RESIDENT_BUNDLE, so the residents' specs never read the committed smplwise_vms/www-resident copy (older
+# than the sources it was built from until the release rebuilds it: the false failure of tr2700r1). A failed build is a FAIL of
+# category build_resident (a hard failure: gate2_verdict counts every non-test category as one); a branch without the script is skipped.
+RESIDENT_BUILD_CAT = "build_resident"
+RESIDENT_BUILD_CMD = ["npm", "run", "build:resident"]
+RESIDENT_BUILD_SECS = int(os.environ.get("GATE_RESIDENT_BUILD_SECS") or "600")
+RESIDENT_BUNDLE = {"dir": None}   # frontend/dist-resident of THIS run once the build passed (absolute path), else None
+OPTIONAL_CATS = {ADDON_BUILD_CAT, FE_STATIC_CAT, "visual", VISUAL_RUN_CAT, RESIDENT_BUILD_CAT}   # no count baseline: an optional stage (no docker), a count that follows the touched screens, or a one-step build
 COSTS_DIR = os.environ.get("GATE_COSTS_DIR") or ""
 SELECT_BASE = os.environ.get("GATE_SELECT_BASE") or ""   # --select-base <ref>: diff-based selection (select_tests.py); "" = full tier
 REDUCED_CATS = {}        # category -> "n of m files" when a selection left files out (filled by apply_selection())
@@ -2223,6 +2236,40 @@ def fe_lint_finish(h, extra):
     return fe_static_record("eslint", FE_LINT_IDENT, fe_static_settle(rc, timed_out, _log_text(h["log"]), mode), extra, int(time.time() - h["t0"]))
 
 
+def resident_build_script(fe):
+    """The branch's `build:resident` npm script, or None (a branch older than the residents' page, or no package.json)."""
+    try:
+        pkg = json.loads((Path(fe) / "package.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    scripts = pkg.get("scripts") if isinstance(pkg, dict) else None
+    return scripts.get("build:resident") if isinstance(scripts, dict) else None
+
+
+def build_resident(fe, logd):
+    """GATE-BUILD-RESIDENT: `npm run build:resident` into frontend/dist-resident. Returns the bundle's absolute path (also kept in
+    RESIDENT_BUNDLE for run_pw) or None. A previous run's dist-resident is removed first, so a failed build can never leave an older
+    bundle for the specs to find; the folder is gitignored and this run's own."""
+    RESIDENT_BUNDLE["dir"] = None
+    ident = "npm run build:resident"
+    if not resident_build_script(fe):
+        count(RESIDENT_BUILD_CAT, "skipped")
+        item(RESIDENT_BUILD_CAT, ident, "SKIPPED", "the branch has no build:resident script in frontend/package.json (no residents' page): nothing to build")
+        return None
+    out = Path(fe) / "dist-resident"
+    shutil.rmtree(out, ignore_errors=True)
+    log = Path(logd) / "build_resident.log"
+    rc, to = run(RESIDENT_BUILD_CMD, fe, log, timeout=RESIDENT_BUILD_SECS)
+    if rc == 0 and not to and (out / "index.html").is_file():
+        count(RESIDENT_BUILD_CAT, "pass")
+        RESIDENT_BUNDLE["dir"] = str(out.resolve())
+        return RESIDENT_BUNDLE["dir"]
+    why = f"timed out after {RESIDENT_BUILD_SECS} s" if to else (f"rc={rc}" if rc != 0 else "rc=0 but no dist-resident/index.html")
+    count(RESIDENT_BUILD_CAT, "fail")
+    item(RESIDENT_BUILD_CAT, ident, "FAIL", f"{why} (see build_resident.log): the residents' page specs would read the committed www-resident copy")
+    return None
+
+
 def compute_selection(wt, base):
     """select_tests.py (next to this script) on the worktree: base...HEAD. `base` is a ref name; origin/<base> is used when the
     worktree has no such local ref (the gate's worktree sees origin only)."""
@@ -2680,7 +2727,9 @@ def run_pw(fe, specs, projects, base_url, logd, label, env=None, workers=None, g
     if jp.exists():
         jp.unlink()
     grep, grep_invert = lane_grep(grep, grep_invert)   # GATELANES-297: every run of a gate leaves the timing lane out
-    e = {"SW_BASE_URL": base_url, "PLAYWRIGHT_JSON_OUTPUT_NAME": str(jp)}
+    e = {"SW_BASE_URL": base_url, "PLAYWRIGHT_JSON_OUTPUT_NAME": str(jp),
+         # GATE-BUILD-RESIDENT: this run's residents' bundle; "" (not built) also hides a value inherited from the shell
+         "SW_RESIDENT_BUNDLE": RESIDENT_BUNDLE["dir"] or ""}
     e.update(env or {})
     cmd = ["npx", "playwright", "test"] + (line_args if line_args is not None else [file_arg(s) for s in specs])
     cmd += [f"--project={p}" for p in projects] + [f"--workers={workers or PW_WORKERS}", "--reporter=list,json"]
@@ -4534,6 +4583,9 @@ def main():
             count("build", "pass" if rc == 0 else "fail")
             if rc != 0:
                 item("build", "vite build", "FAIL", f"rc={rc} (see build.log)")
+        # GATE-BUILD-RESIDENT: the residents' page bundle of THIS tree, before any Playwright run (run_pw passes its folder)
+        with Phase("build-resident", "vite build of the residents' page (npm run build:resident)"):
+            build_resident(fe, logd)
         # CR-FE-GATES-ENFORCE-2442: the entry budget (reads dist) and the unused-export baseline - seconds, blocking
         with Phase("fe-static", "frontend static checks: entry budget, unused exports"):
             fe_static_sync(wt, fe, logd, extra, built=COUNTS.get("build", {}).get("pass", 0) == 1)
