@@ -19767,5 +19767,133 @@
     "test_ids": [
       "AT-RELEASE-2720-TRAIN-1"
     ]
+  },
+  {
+    "id": "R-TENANTS-ERASE-SURVIVES-DEPARTURE-2730-1",
+    "title": "An open erase request of a resident whose card was removed is dropped by the hourly purge, and the content stays",
+    "statement": "When the purge of a removed card meets an open erase request, it carries the erase out in full (the same steps as the management erase) and closes the request as done, logged; an open ticket of a purged card is closed as 'resident left' and then follows the normal retention clock (owner rule unanswered = recommendation: 1a, 5a). Red test first. Target 2.73.",
+    "task_ids": [
+      "TENANTS-ERASE-SURVIVES-DEPARTURE-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-ERASE-SURVIVES-DEPARTURE-2730-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-FORMER-RESIDENT-REQUESTS-2730-1",
+    "title": "A former resident (card removed, not yet purged) has no way to ask for a copy or an erase while their data is still kept",
+    "statement": "Management may record a copy or erase request on behalf of a removed card until its purge, with a second manager and without the 7-day wait (the former resident has no page to cancel from); after the purge, the leftovers (tickets, log rows) can be erased on request. A pending on-behalf erase of a card that is then removed keeps a way to object or is held for a second manager (review L3). Red tests first. Target 2.73.",
+    "task_ids": [
+      "TENANTS-FORMER-RESIDENT-REQUESTS-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-FORMER-RESIDENT-REQUESTS-2730-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-MOVE-START-DATE-2730-1",
+    "title": "A card moved to another unit shows the previous resident's payment rows of that unit, in the app and in the copy",
+    "statement": "The period of a card in a unit starts at the later of its move-in date and the day it moved into this unit; payment rows of the unit from before that are not shown, not reported by the resident and not in the copy. Red test first. Target 2.73.",
+    "task_ids": [
+      "TENANTS-MOVE-START-DATE-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-MOVE-START-DATE-2730-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-RESTORE-REPLAYS-REMOVAL-2730-1",
+    "title": "Restoring a backup taken before a resident left brings the departed resident back as active (replace mode)",
+    "statement": "After a restore, every live card that the merged activity log says was removed is removed again with its original removal time, and the restore answer reports the count, as is already done for erasures and purges. Red test first. Target 2.73.",
+    "task_ids": [
+      "TENANTS-RESTORE-REPLAYS-REMOVAL-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-RESTORE-REPLAYS-REMOVAL-2730-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-PAY-NO-DATE-START-2730-1",
+    "title": "A new resident with no move-in date sees every period of the unit in the payments tab (the security document says otherwise)",
+    "statement": "A card with no move-in date starts at the month the card was created, the same as the copy; management may set an earlier date by hand; docs/security/TENANTS_RESIDENT_GATE.md section 11 matches the behaviour. Target 2.73.",
+    "task_ids": [
+      "TENANTS-PAY-NO-DATE-START-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-PAY-NO-DATE-START-2730-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-PRIVACY-LOG-BUILDING-2730-1",
+    "title": "After a card moves between buildings, the log rows of its privacy request are written under the first building",
+    "statement": "Privacy request log rows are written under the card's current building. Test first. Target 2.73.",
+    "task_ids": [
+      "TENANTS-PRIVACY-LOG-BUILDING-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-PRIVACY-LOG-BUILDING-2730-1"
+    ]
+  },
+  {
+    "id": "R-AUTH-REPLACE-ENDS-LIKE-LOGOUT-2730-1",
+    "title": "A home-system sign-in that replaces an Arx session ends less than a logout does",
+    "statement": "When a platform sign-in replaces a live Arx session, the old session's live connections close at once, and the phone app's device token and its own cookie chain are handled the same as a logout; the session row reason becomes 'replaced' with the next migration that touches the table. Red tests first. Target 2.73.",
+    "task_ids": [
+      "AUTH-REPLACE-ENDS-LIKE-LOGOUT-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-AUTH-REPLACE-ENDS-LIKE-LOGOUT-2730-1"
+    ]
+  },
+  {
+    "id": "R-STUDIO-ISO-WALL-SEGMENT-2730-1",
+    "title": "In the overall iso view the existing cutaway keeps the south-west wall run at full height, so a room behind it cannot be clicked",
+    "statement": "The overview cutaway judges each wall run by its point nearest to the camera, so no full-height run stands between the camera and a room; evidence on three viewports. Target 2.73.",
+    "task_ids": [
+      "STUDIO-ISO-WALL-SEGMENT-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-STUDIO-ISO-WALL-SEGMENT-2730-1"
+    ]
   }
 ]

@@ -1,15 +1,15 @@
 # Project status — generated view
 
-Generated: 2026-12-18T15:05:07.594858+00:00
+Generated: 2026-12-18T15:25:31.525057+00:00
 
-Tasks: 1055 | Requirements: 1171 | Tests: 1188 | Screens: 32
+Tasks: 1063 | Requirements: 1179 | Tests: 1196 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 51
+- BACKLOG: 59
 - BLOCKED: 27
 - DONE: 549
 - IN_PROGRESS: 9
@@ -20,7 +20,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 86
+- V2: 94
 - V3: 3
 
 ## Blockers
@@ -1110,3 +1110,11 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [TENANTS-NUMBER-CHANGE-HISTORY-2730](tasks/TENANTS-NUMBER-CHANGE-HISTORY-2730.md) | V2 | BACKLOG | Tenant Relations: after a card's number is changed, whoever pairs the new number must not see the previous holder's inquiries or receive the full copy | TENANTS-PRIVACY-PHONE-SWAP-2730 |
 | [MIRROR-BIND-ON-START-2720](tasks/MIRROR-BIND-ON-START-2720.md) | V2 | BACKLOG | The automations and schedules mirrors bind to the database only on the first request to their routes: after an add-on restart, until someone opens those screens, an armed door automation may ignore automation_triggered | — |
 | [RELEASE-2720-TRAIN](tasks/RELEASE-2720-TRAIN.md) | V1 | IN_PROGRESS | RELEASE-2720-TRAIN - 2.72.0 (2.71.0 plus the 2.72 rows that pass their runner entry check) | — |
+| [TENANTS-ERASE-SURVIVES-DEPARTURE-2730](tasks/TENANTS-ERASE-SURVIVES-DEPARTURE-2730.md) | V2 | BACKLOG | An open erase request of a resident whose card was removed is dropped by the hourly purge, and the content stays | — |
+| [TENANTS-FORMER-RESIDENT-REQUESTS-2730](tasks/TENANTS-FORMER-RESIDENT-REQUESTS-2730.md) | V2 | BACKLOG | A former resident (card removed, not yet purged) has no way to ask for a copy or an erase while their data is still kept | — |
+| [TENANTS-MOVE-START-DATE-2730](tasks/TENANTS-MOVE-START-DATE-2730.md) | V2 | BACKLOG | A card moved to another unit shows the previous resident's payment rows of that unit, in the app and in the copy | — |
+| [TENANTS-RESTORE-REPLAYS-REMOVAL-2730](tasks/TENANTS-RESTORE-REPLAYS-REMOVAL-2730.md) | V2 | BACKLOG | Restoring a backup taken before a resident left brings the departed resident back as active (replace mode) | — |
+| [TENANTS-PAY-NO-DATE-START-2730](tasks/TENANTS-PAY-NO-DATE-START-2730.md) | V2 | BACKLOG | A new resident with no move-in date sees every period of the unit in the payments tab (the security document says otherwise) | — |
+| [TENANTS-PRIVACY-LOG-BUILDING-2730](tasks/TENANTS-PRIVACY-LOG-BUILDING-2730.md) | V2 | BACKLOG | After a card moves between buildings, the log rows of its privacy request are written under the first building | — |
+| [AUTH-REPLACE-ENDS-LIKE-LOGOUT-2730](tasks/AUTH-REPLACE-ENDS-LIKE-LOGOUT-2730.md) | V2 | BACKLOG | A home-system sign-in that replaces an Arx session ends less than a logout does | — |
+| [STUDIO-ISO-WALL-SEGMENT-2730](tasks/STUDIO-ISO-WALL-SEGMENT-2730.md) | V2 | BACKLOG | In the overall iso view the existing cutaway keeps the south-west wall run at full height, so a room behind it cannot be clicked | — |

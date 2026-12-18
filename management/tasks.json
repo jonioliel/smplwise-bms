@@ -44444,5 +44444,309 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-ERASE-SURVIVES-DEPARTURE-2730",
+    "title": "An open erase request of a resident whose card was removed is dropped by the hourly purge, and the content stays",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "When the purge of a removed card meets an open erase request, it carries the erase out in full (the same steps as the management erase) and closes the request as done, logged; an open ticket of a purged card is closed as 'resident left' and then follows the normal retention clock (owner rule unanswered = recommendation: 1a, 5a). Red test first. Target 2.73."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-ERASE-SURVIVES-DEPARTURE-2730-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-ERASE-SURVIVES-DEPARTURE-2730-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch of its own, red tests, the fix, change note"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG from the departed-tenant privacy review F6 (M1, question 5)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-FORMER-RESIDENT-REQUESTS-2730",
+    "title": "A former resident (card removed, not yet purged) has no way to ask for a copy or an erase while their data is still kept",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Management may record a copy or erase request on behalf of a removed card until its purge, with a second manager and without the 7-day wait (the former resident has no page to cancel from); after the purge, the leftovers (tickets, log rows) can be erased on request. A pending on-behalf erase of a card that is then removed keeps a way to object or is held for a second manager (review L3). Red tests first. Target 2.73."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-FORMER-RESIDENT-REQUESTS-2730-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-FORMER-RESIDENT-REQUESTS-2730-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch of its own, red tests, the fix, change note"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG from review F6 (M2, L3); owner question 2 unanswered = recommendation 2a."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-MOVE-START-DATE-2730",
+    "title": "A card moved to another unit shows the previous resident's payment rows of that unit, in the app and in the copy",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The period of a card in a unit starts at the later of its move-in date and the day it moved into this unit; payment rows of the unit from before that are not shown, not reported by the resident and not in the copy. Red test first. Target 2.73."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-MOVE-START-DATE-2730-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-MOVE-START-DATE-2730-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch of its own, red tests, the fix, change note"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG from review F6 (M3); owner question 4 unanswered = recommendation 4a."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-RESTORE-REPLAYS-REMOVAL-2730",
+    "title": "Restoring a backup taken before a resident left brings the departed resident back as active (replace mode)",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "After a restore, every live card that the merged activity log says was removed is removed again with its original removal time, and the restore answer reports the count, as is already done for erasures and purges. Red test first. Target 2.73."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-RESTORE-REPLAYS-REMOVAL-2730-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-RESTORE-REPLAYS-REMOVAL-2730-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch of its own, red tests, the fix, change note"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG from review F6 (M4)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-PAY-NO-DATE-START-2730",
+    "title": "A new resident with no move-in date sees every period of the unit in the payments tab (the security document says otherwise)",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "A card with no move-in date starts at the month the card was created, the same as the copy; management may set an earlier date by hand; docs/security/TENANTS_RESIDENT_GATE.md section 11 matches the behaviour. Target 2.73."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-PAY-NO-DATE-START-2730-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-PAY-NO-DATE-START-2730-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch of its own, tests, the fix, the security document, change note"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG from review F6 (L1); owner question 3 unanswered = recommendation 3a."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-PRIVACY-LOG-BUILDING-2730",
+    "title": "After a card moves between buildings, the log rows of its privacy request are written under the first building",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Privacy request log rows are written under the card's current building. Test first. Target 2.73."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-PRIVACY-LOG-BUILDING-2730-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-PRIVACY-LOG-BUILDING-2730-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch of its own, a test, the fix, change note"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG from review F6 (L2)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "AUTH-REPLACE-ENDS-LIKE-LOGOUT-2730",
+    "title": "A home-system sign-in that replaces an Arx session ends less than a logout does",
+    "epic": "SECURITY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "When a platform sign-in replaces a live Arx session, the old session's live connections close at once, and the phone app's device token and its own cookie chain are handled the same as a logout; the session row reason becomes 'replaced' with the next migration that touches the table. Red tests first. Target 2.73."
+    ],
+    "requirement_ids": [
+      "R-AUTH-REPLACE-ENDS-LIKE-LOGOUT-2730-1"
+    ],
+    "test_ids": [
+      "AT-AUTH-REPLACE-ENDS-LIKE-LOGOUT-2730-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch of its own, red tests, the fix, change note"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG from the 2.72 train security review (finding 3, and the reason part of finding 2)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "STUDIO-ISO-WALL-SEGMENT-2730",
+    "title": "In the overall iso view the existing cutaway keeps the south-west wall run at full height, so a room behind it cannot be clicked",
+    "epic": "MAP",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The overview cutaway judges each wall run by its point nearest to the camera, so no full-height run stands between the camera and a room; evidence on three viewports. Target 2.73."
+    ],
+    "requirement_ids": [
+      "R-STUDIO-ISO-WALL-SEGMENT-2730-1"
+    ],
+    "test_ids": [
+      "AT-STUDIO-ISO-WALL-SEGMENT-2730-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch of its own, evidence on three viewports, change note"
+    ],
+    "evidence": [
+      "2026-12-18: Registered as BACKLOG from STUDIO-ROOM-OCCLUDE question 2 (unanswered = recommendation 2a)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]
