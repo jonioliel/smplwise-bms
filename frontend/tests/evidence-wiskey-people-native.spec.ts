@@ -133,9 +133,10 @@ test.describe('the data path: typed reads only, filters are the server\'s', () =
   });
 
   // GATE-FLAKES-2720: the test above flickered in the full runs of 2.70 and 2.71 at "no results" (rows 0, the empty panel never came).
-  // Cause: WisKey's notice (here the socket's catch-up, 0.8 s after it opened) sent a refresh while the station filter's list was loading;
-  // the refresh's reply answered the same question, the reload's was dropped as stale and so never cleared `busy`: with no rows the
-  // screen kept its skeleton for good. Held here on purpose: both requests in flight, then answered.
+  // Cause: WisKey's notice (there the socket's catch-up, 0.8 s after it opened) started a refresh while the station filter's list was
+  // loading. The refresh asks the same address (the same query, filters and first page) and so shares the reload's request (plain GETs
+  // in flight together share one); its newer generation then dropped the reload's reply as stale, and only the reload cleared `busy`:
+  // with no rows the screen kept its skeleton for good. Held here on purpose: the reload's answer waits until the refresh is on its way.
   test('a change notice while a filter\'s list loads: "no results" shows, never a skeleton for good', async ({ page }, info) => {
     desktopOnly(info);
     const st = newMock('admin');
@@ -149,12 +150,14 @@ test.describe('the data path: typed reads only, filters are the server\'s', () =
     await page.route((u) => u.pathname.endsWith('/api/v1/access-control/people'), (route) => (holding ? void held.push(route) : route.fallback()));
     await choose(page, 'station', 'mgmt');
     await expect.poll(() => held.length).toBe(1); // the filter's reload
+    // the screen's own flag of a refresh on its way (set by refresh() alone): a refresh that shares the held request sends nothing to see
+    const refreshing = () => page.locator(SCREEN).evaluate((el) => (el as unknown as { inflight: boolean }).inflight);
+    expect(await refreshing()).toBe(false);
     push(st);
-    await expect.poll(() => held.length).toBe(2); // the notice's refresh (NOTICE_COALESCE_MS later) overtakes it
+    await expect.poll(refreshing).toBe(true); // the notice's refresh, NOTICE_COALESCE_MS later, while the reload is still unanswered
     holding = false;
-    const answered = st.answered;
-    for (const route of held) await route.fallback(); // answered in the order they were sent (by the mock: nobody on that station)
-    await expect.poll(() => st.answered).toBe(answered + 2);
+    for (const route of held) await route.fallback(); // by the mock: nobody on that station
+    await expect.poll(refreshing).toBe(false);
     await expect(rows(page)).toHaveCount(0);
     await expect(page.locator(`${SCREEN} [data-wiskey-people-empty]`)).toBeVisible();
     await expect(page.locator(`${SCREEN} [data-people-skeleton]`)).toHaveCount(0);
