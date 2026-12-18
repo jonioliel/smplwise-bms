@@ -115,7 +115,7 @@ def _invalid(e: FieldInvalid) -> ApiError:
 def _unit_view(u: dict[str, Any], cards: int) -> dict[str, Any]:
     state = "vacant" if u["kind"] == "vacant" else ("occupied" if cards else "empty")
     return {"id": u["id"], "floor_id": u["floor_id"], "label": u["label"], "kind": u["kind"], "entrance": u["entrance"], "sort_order": u["sort_order"],
-            "cards": cards, "state": state, "revision": u["revision"]}
+            "cards": cards, "state": state, "revision": u["revision"], "area_centi": u.get("area_centi")}
 
 
 def _card_view(v: Viewer, c: dict[str, Any], devices: int, extras: dict[str, list[dict[str, Any]]] | None = None,

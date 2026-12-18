@@ -105,6 +105,9 @@ const he = {
   unitName: 'שם ה{unit}',
   unitNameHint: 'שינוי שם שומר על הכרטיסים והחיבורים',
   saveName: 'שמירה',
+  // TENANTS-PAY-BY-SIZE-2730: the unit's area, for a payment demand by area
+  unitArea: 'שטח במ"ר (לתשלום לפי שטח)',
+  saveArea: 'שמירת השטח',
   kind: 'סוג',
   'k.apartment.r': 'דירה',
   'k.apartment.c': 'יחידה',

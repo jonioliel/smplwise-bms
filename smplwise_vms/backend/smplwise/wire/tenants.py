@@ -125,6 +125,7 @@ class TenantUnit(ExactModel):
     cards: int
     state: Literal["occupied", "empty", "vacant"]
     revision: int
+    area_centi: int | None = None  # TENANTS-PAY-BY-SIZE-2730: hundredths of a square metre (8550 = 85.50 m2); None = not set
 
 
 class TenantFloor(ExactModel):

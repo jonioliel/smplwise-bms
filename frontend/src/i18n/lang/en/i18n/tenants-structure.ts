@@ -92,6 +92,8 @@ export const en = {
   unitName: '{unit} name',
   unitNameHint: 'Renaming keeps the cards and their connections',
   saveName: 'Save',
+  unitArea: 'Area in m² (for payments by area)',
+  saveArea: 'Save the area',
   kind: 'Kind',
   'k.apartment.r': 'Apartment',
   'k.apartment.c': 'Unit',

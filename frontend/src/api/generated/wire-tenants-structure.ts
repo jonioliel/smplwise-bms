@@ -17,6 +17,7 @@ export interface TenantUnit {
   cards: number;
   state: "empty" | "occupied" | "vacant";
   revision: number;
+  area_centi?: number | null;
 }
 
 /** One floor of the site's tree with its units in their place order. */

@@ -121,6 +121,7 @@ export interface TenantUnit {
   cards: number;
   state: "empty" | "occupied" | "vacant";
   revision: number;
+  area_centi?: number | null;
 }
 
 /**

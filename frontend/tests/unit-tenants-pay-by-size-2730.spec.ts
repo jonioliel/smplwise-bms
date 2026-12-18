@@ -89,7 +89,7 @@ test.describe('TENANTS-PAY-BY-SIZE-2730 the amount of each unit', () => {
   });
 
   test('how a demand prices its units, in a few words', () => {
-    const say = (s: string, v: Record<string, string | number> = {}) => s.replace(/\{(\w+)\}/g, (_, k: string) => String(v[k]));
+    const say = { byKind: () => 'לפי סוג יחידה', perSqm: (rate: string) => `${rate} למ"ר` };
     expect(splitLabelOf({ split: 'same', amount_minor: 25000, area_rate_minor: null, currency: 'ILS' }, 'he', say)).toMatch(/250/);
     expect(splitLabelOf({ split: 'kind', amount_minor: 30000, area_rate_minor: null, currency: 'ILS' }, 'he', say)).toBe('לפי סוג יחידה');
     expect(splitLabelOf({ split: 'area', amount_minor: 77500, area_rate_minor: 1250, currency: 'ILS' }, 'he', say)).toMatch(/12\.5.*מ"ר/);

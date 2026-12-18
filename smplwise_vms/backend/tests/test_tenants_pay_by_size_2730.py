@@ -83,7 +83,7 @@ def test_migration_0254_adds_columns_only_and_none_is_a_payment_detail(g):
         assert not any(w in column.lower() for w in FORBIDDEN_COLUMN_WORDS), column
     with g.db.connection() as conn:
         uid = g.ids["a5"]
-        for bad in (0, -5, 10_000_001, 85.5, "8550"):
+        for bad in (0, -5, 10_000_001, 85.5, "85 m2"):  # (a digit text such as "8550" becomes an integer by the column affinity)
             with pytest.raises(sqlite3.IntegrityError):
                 conn.execute("UPDATE tenant_units SET area_centi = ? WHERE id = ?", (bad, uid))
 
@@ -179,7 +179,7 @@ def test_a_rate_per_square_metre_rounded_to_a_whole_shekel(g):
 
     assert gp.area_amount(4, 1250) == 100, "half a shekel rounds up"
     assert gp.area_amount(3, 1250) == 0
-    assert gp.area_amount(10_000, 3333) == 33300, "100 m2 x 33.33 = 3333.00"
+    assert gp.area_amount(10_000, 3333) == 333300, "100 m2 x 33.33 = 3333.00"
 
 
 def test_a_unit_without_an_area_or_priced_at_zero_stops_the_demand(g):

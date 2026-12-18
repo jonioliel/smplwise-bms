@@ -66,7 +66,7 @@ EXPORT_COLUMNS: dict[str, tuple[str, ...]] = {
     "tenant_cards": ("name", "role", "phone", "phone_confirmed_at", "wa_consent", "wa_consent_at", "wa_consent_via", "wa_consent_notice",
                      "marketing_consent", "marketing_consent_at", "lives_from", "lives_until", "lang", "link_sent_at", "link_sent_count",
                      "created_at", "updated_at", "removed_at"),
-    "tenant_units": ("label", "kind", "entrance"),
+    "tenant_units": ("label", "kind", "entrance", "area_centi"),  # TENANTS-PAY-BY-SIZE-2730: the apartment's area
     "tenant_activity": ("at", "action", "actor_kind"),
     "tenant_devices": ("kind", "label", "state", "ended_reason", "paired_at", "last_seen_at", "ended_at", "app_version"),
     "tenant_messages": ("title", "body", "urgency", "state", "sent_at", "withdrawn_at"),
@@ -74,8 +74,10 @@ EXPORT_COLUMNS: dict[str, tuple[str, ...]] = {
     "tenant_inquiries": ("addressed_to", "subject", "state", "created_at", "closed_at", "ticket_number"),
     "tenant_inquiry_messages": ("author_kind", "body", "created_at"),
     "tenant_inquiry_files": ("bytes", "width", "height", "created_at"),
-    "tenant_charges": ("title", "amount_minor", "currency", "due_date", "recurrence", "payee", "pay_link", "state", "closed_at"),
-    "tenant_charge_units": ("period", "due_date", "state"),
+    "tenant_charges": ("title", "amount_minor", "currency", "due_date", "recurrence", "payee", "pay_link", "state", "closed_at",
+                       "split", "area_rate_minor"),
+    # TENANTS-PAY-BY-SIZE-2730: what this apartment owed for the period and the area it was priced by
+    "tenant_charge_units": ("period", "due_date", "state", "amount_due_minor", "area_centi"),
     # RELEASE-2690-TRAIN (ANSWERS-B Q14, lead decision): the resident's own note of "I paid" is hers - in "my data" with the report
     "tenant_payment_reports": ("means", "reported_at", "note"),
     "tenant_link_sends": ("channel", "state", "created_at", "settled_at"),
@@ -104,7 +106,8 @@ EXCLUDED_COLUMNS: dict[str, tuple[str, ...]] = {
     "tenant_inquiry_messages": ("id", "inquiry_id", "author_ref", "author_name", "canned_id", "client_request_id"),
     # the stored path and the file hash (the photo itself is shown in the app's inquiry)
     "tenant_inquiry_files": ("id", "inquiry_id", "message_id", "device_id", "client_request_id", "path", "sha256"),
-    "tenant_charges": ("id", "building_id", "audience_json", "opened_periods", "created_by", "created_at", "updated_at", "closed_by", "revision"),
+    "tenant_charges": ("id", "building_id", "audience_json", "opened_periods", "created_by", "created_at", "updated_at", "closed_by", "revision",
+                       "kind_amounts_json"),  # TENANTS-PAY-BY-SIZE-2730: the price of every kind is the building's, like the audience rule
     # the treasurer's means, reference and decision, and who reported: the residents' payments tab never shows them (a roommate's or the
     # owner's payment); the person's own report keeps its means in `tenant_payment_reports`
     "tenant_charge_units": ("id", "charge_id", "unit_id", "paid_via", "means", "reference", "reported_at", "decided_by", "decided_at",

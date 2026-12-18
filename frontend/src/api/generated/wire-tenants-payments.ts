@@ -3,7 +3,11 @@
 // sent as null instead); `unknown` is a value the backend passes through as stored. Code review 07:F8 step 2.
 /* eslint-disable */
 
-/** A demand of one building; `period` / `counts` are its newest period's. */
+/**
+ * A demand of one building; `period` / `counts` are its newest period's. TENANTS-PAY-BY-SIZE-2730: `split` - the same amount for
+ * every unit (`amount_minor`), an amount per unit kind (`kind_amounts`), or a rate per square metre (`area_rate_minor`, the unit's area
+ * rounded to a whole currency unit); for `kind` / `area`, `amount_minor` is the lowest unit amount of its first period.
+ */
 export interface TenantCharge {
   id: string;
   building_id: string;
@@ -22,6 +26,9 @@ export interface TenantCharge {
   revision: number;
   period: string;
   counts: TenantChargeCounts;
+  split: "area" | "kind" | "same";
+  kind_amounts: Record<string, number>;
+  area_rate_minor: number | null;
 }
 
 /** A demand after a write (create, close). */
@@ -107,6 +114,34 @@ export interface TenantChargeList {
 }
 
 /**
+ * POST /tenants/charges/preview (TENANTS-PAY-BY-SIZE-2730): every unit a new demand would charge, in the screen's order, how many it
+ * charges and the total; `problems` units cannot be priced (the demand is refused until they can). Nothing was written.
+ */
+export interface TenantChargePreview {
+  split: "area" | "kind" | "same";
+  currency: "EUR" | "ILS" | "USD";
+  count: number;
+  total_minor: number;
+  problems: number;
+  units: TenantChargePreviewUnit[];
+}
+
+/**
+ * One unit of a new demand's audience: its amount, or - `problem` - why the demand's way cannot price it (`no_amount`: no amount for
+ * its kind; `no_area`: the unit has no area; `zero`: the area at the rate rounds to nothing; `too_high`: above one row's cap).
+ */
+export interface TenantChargePreviewUnit {
+  unit_id: string;
+  unit_label: string;
+  unit_kind: string;
+  floor_id: string;
+  floor_name: string;
+  area_centi: number | null;
+  amount_minor: number | null;
+  problem: "no_amount" | "no_area" | "too_high" | "zero" | null;
+}
+
+/**
  * A card that pressed "I paid" for the row (management only; a purged card has an empty name). `note`: the resident's short text
  * of "I paid" ('' = none; TENANTS-ANSWERS-B-2690 Q14) - the treasurer and the management only, never another resident.
  */
@@ -119,7 +154,8 @@ export interface TenantChargeReporter {
 
 /**
  * One unit's row of one period: the state as shown (`late` = unpaid after the due date), the treasurer's means and reference, when
- * the last report and the last decision were made.
+ * the last report and the last decision were made; what this unit owes (`amount_minor`) and the area it was priced by (`area_centi`,
+ * hundredths of a square metre - a demand by area only; TENANTS-PAY-BY-SIZE-2730).
  */
 export interface TenantChargeUnit {
   id: string;
@@ -137,6 +173,8 @@ export interface TenantChargeUnit {
   reported_at: string | null;
   decided_at: string | null;
   revision: number;
+  amount_minor: number;
+  area_centi: number | null;
   reporters?: TenantChargeReporter[];
 }
 
@@ -148,6 +186,7 @@ export interface TenantChargeUnitAnswer {
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */
 export interface TenantsPaymentsRoutes {
   "GET /api/v1/tenants/charges": TenantChargeList;
+  "POST /api/v1/tenants/charges/preview": TenantChargePreview;
   "POST /api/v1/tenants/charges": TenantChargeAnswer;
   "GET /api/v1/tenants/charges/{charge_id}": TenantChargeDetail;
   "POST /api/v1/tenants/charges/{charge_id}/units/{unit_id}/mark": TenantChargeUnitAnswer;

@@ -109,8 +109,21 @@ def create_unit(conn: sqlite3.Connection, *, floor_id: str, label: str, kind: st
     return get_unit(conn, uid) or {}
 
 
+AREA_MAX = 10_000_000  # TENANTS-PAY-BY-SIZE-2730: hundredths of a square metre (100,000 m2; migration 0254 holds the same cap)
+
+
+def clean_area(value: Any) -> int | None:
+    """A unit's area in hundredths of a square metre (8550 = 85.50 m2), 1 .. AREA_MAX; None clears it."""
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= AREA_MAX:
+        raise FieldInvalid("area_centi", "area")
+    return value
+
+
 def update_unit(conn: sqlite3.Connection, unit_id: str, revision: int, patch: dict[str, Any], *, actor: Actor) -> dict[str, Any]:
-    """Rename / change kind / entrance / order / floor (inside the same building); cards and pairings stay with the unit."""
+    """Rename / change kind / entrance / order / floor (inside the same building) / area (TENANTS-PAY-BY-SIZE-2730: what a demand by
+    area prices the unit by; None clears it); cards and pairings stay with the unit."""
     from .access import building_of_floor
 
     unit = get_unit(conn, unit_id)
@@ -129,17 +142,20 @@ def update_unit(conn: sqlite3.Connection, unit_id: str, revision: int, patch: di
         if isinstance(patch["sort_order"], bool) or not isinstance(patch["sort_order"], int):
             raise FieldInvalid("sort_order", "integer")
         new["sort_order"] = patch["sort_order"]
+    if "area_centi" in patch:
+        new["area_centi"] = clean_area(patch["area_centi"])
     if "floor_id" in patch and patch["floor_id"] != unit["floor_id"]:
         if building_of_floor(conn, patch["floor_id"]) != unit["building_id"]:
             raise TenantsError("tenants_floor_gone", 404)
         new["floor_id"] = patch["floor_id"]
     if new["label"] != unit["label"] and _label_taken(conn, unit["building_id"], new["label"], exclude=unit_id):
         raise TenantsError("tenants_label_taken", 409, {"field": "label"})
-    changed = {k: _change(unit[k], new[k]) for k in ("label", "kind", "entrance", "sort_order", "floor_id") if unit[k] != new[k]}
+    changed = {k: _change(unit[k], new[k]) for k in ("label", "kind", "entrance", "sort_order", "floor_id", "area_centi") if unit[k] != new[k]}
     if not changed:
         return unit
-    conn.execute("UPDATE tenant_units SET label = ?, kind = ?, entrance = ?, sort_order = ?, floor_id = ?, updated_at = ?, revision = revision + 1 "
-                 "WHERE id = ?", (new["label"], new["kind"], new["entrance"], new["sort_order"], new["floor_id"], now_iso(), unit_id))
+    conn.execute("UPDATE tenant_units SET label = ?, kind = ?, entrance = ?, sort_order = ?, floor_id = ?, area_centi = ?, updated_at = ?, "
+                 "revision = revision + 1 WHERE id = ?",
+                 (new["label"], new["kind"], new["entrance"], new["sort_order"], new["floor_id"], new["area_centi"], now_iso(), unit_id))
     activity.record(conn, action="unit.updated", actor=actor, unit_id=unit_id, building_id=unit["building_id"], detail=changed)
     return get_unit(conn, unit_id) or {}
 

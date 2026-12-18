@@ -18,6 +18,8 @@ import {
   type Ground, type PicFloor, type PicUnit, type WizardForm,
 } from './structure-logic';
 import { kindWord, siteKindOf, sw, tw, type SiteKind, type TsKey } from '../i18n/tenants-structure';
+import { areaOf, areaText } from './payments-logic';
+import { docLang } from '../i18n/core';
 
 /** Up to this many buildings the chooser is a segmented control; more go in a list field. */
 const SEGMENTED_MAX = 4;
@@ -60,6 +62,8 @@ export class TenantsStructure extends LitElement {
   @state() private blocked: { key: string; n: number } | null = null;
   @state() private moveTo = '';
   @state() private nameDraft = '';
+  /** TENANTS-PAY-BY-SIZE-2730: the chosen unit's area as typed (m2) */
+  @state() private areaDraft = '';
   @state() private floorDraft: { level: number; name: string } | null = null;
   private seq = 0;
   /** The building the quick start's form was set up for (a later save keeps the user's choices). */
@@ -182,6 +186,7 @@ export class TenantsStructure extends LitElement {
     const f = floors.find((x) => x.key === this.floorKey);
     if (!f?.units.some((u) => u.key === this.unitKey)) this.unitKey = f?.units[0]?.key ?? '';
     this.nameDraft = f?.units.find((u) => u.key === this.unitKey)?.label ?? '';
+    this.areaDraft = this.areaOfUnit(f?.units.find((u) => u.key === this.unitKey));
     if (f) this.unitPage = Math.min(this.unitPage, Math.max(0, Math.ceil(f.units.length / UNITS_PER_PAGE) - 1));
     if (this.formFor !== v.building_id) {
       // a newly opened building: the quick start starts from the usual count of its floors (the median), 4 on an empty building
@@ -288,9 +293,32 @@ export class TenantsStructure extends LitElement {
     const i = f?.units.findIndex((u) => u.key === key) ?? -1;
     if (i >= 0) this.unitPage = Math.floor(i / UNITS_PER_PAGE);
     this.nameDraft = f?.units[i]?.label ?? '';
+    this.areaDraft = this.areaOfUnit(f?.units[i]);
     this.ask = null;
     this.blocked = null;
     this.step = 'floor';
+  }
+
+  /** TENANTS-PAY-BY-SIZE-2730: a unit's stored area as the field shows it ('' for none). */
+  private areaOfUnit(u: PicUnit | undefined): string {
+    return areaText(u?.area ?? null, docLang(['en']));
+  }
+
+  /** The typed area: null to clear, a number of hundredths, or undefined when it is not an area (the save stays off). */
+  private typedArea(): number | null | undefined {
+    const t = this.areaDraft.trim();
+    if (!t) return null;
+    return areaOf(t) ?? undefined;
+  }
+
+  private saveArea() {
+    const u = this.unit();
+    const area = this.typedArea();
+    if (!u?.id || area === undefined || area === (u.area ?? null)) return;
+    return this.write(async () => {
+      this.show((await changeUnit(u.id as string, u.revision, { area_centi: area })).structure);
+      this.note = '';
+    });
   }
 
   private pickFloor(key: string) {
@@ -300,6 +328,7 @@ export class TenantsStructure extends LitElement {
     this.copyTo = new Set();
     this.unitKey = this.floor?.units[0]?.key ?? '';
     this.nameDraft = this.floor?.units[0]?.label ?? '';
+    this.areaDraft = this.areaOfUnit(this.floor?.units[0]);
     this.ask = null;
     this.blocked = null;
     this.step = 'floor';
@@ -509,6 +538,10 @@ export class TenantsStructure extends LitElement {
                 .value=${this.nameDraft} @input=${(e: Event) => (this.nameDraft = (e.target as HTMLInputElement).value)}
                 @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter') void this.rename(); }} /></sw-field>
               <sw-button size="sm" ?disabled=${this.busy || !this.nameDraft.trim() || this.nameDraft.trim() === u.label} data-rename @click=${() => void this.rename()}>${this.t('saveName')}</sw-button></div>
+            <div class="row2"><sw-field label=${this.t('unitArea')}><input class="in" dir="ltr" inputmode="decimal" data-unit-area maxlength="10" .value=${this.areaDraft}
+                @input=${(e: Event) => (this.areaDraft = (e.target as HTMLInputElement).value)}
+                @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter') void this.saveArea(); }} /></sw-field>
+              <sw-button size="sm" ?disabled=${this.busy || this.typedArea() === undefined || this.typedArea() === (u.area ?? null)} data-area-save @click=${() => void this.saveArea()}>${this.t('saveArea')}</sw-button></div>
             <div class="tags" role="group" aria-label=${this.t('kind')}>${KINDS.map((k) => html`<button type="button" class="pill" aria-pressed=${u.kind === k ? 'true' : 'false'}
               data-kind=${k} ?disabled=${this.busy} @click=${() => void this.setKind(k)}>${kindWord(k, this.kind)}</button>`)}</div>
             <div class="foot"><sw-button size="sm" ?disabled=${this.busy || !next} data-merge @click=${() => (this.ask = { what: 'merge', key: u.key })}>${next ? this.t('mergeWith', { label: next.label }) : this.t('merge')}</sw-button>

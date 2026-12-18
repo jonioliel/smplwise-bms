@@ -168,10 +168,15 @@ test.describe('TENANTS-PAY-BY-SIZE-2730 the amount of each unit', () => {
     await expect(pv).toBeVisible();
     await expect(pv.locator('[data-preview-total]')).toContainText('22');
     await expect(pv.locator('[data-preview-total]')).toContainText('6,850');
-    await expect(pv.locator('[data-preview-row="u1-1"]')).toContainText('550');
+    await expect(pv.locator('[data-preview-row="u6-1"]')).toContainText('300');
     await expect(pv.locator('[data-preview-row]').first()).toBeVisible();
     await previewFits(page);
     await expect(pv.locator('sw-pager')).toBeVisible();
+    // the shop of floor 1 is on the last page (8 units a page, the building's order)
+    await pv.locator('sw-pager [data-pager-next]').click();
+    await pv.locator('sw-pager [data-pager-next]').click();
+    await expect(pv.locator('[data-preview-row="u1-1"]')).toContainText('550');
+    await previewFits(page);
     await expect(pv.locator('[data-preview-problems]')).toHaveCount(0);
     await s.locator('[data-save-charge]').click();
     await expect.poll(() => calls.creates.length).toBe(1);
