@@ -276,8 +276,10 @@ def test_an_erasure_recorded_on_behalf_waits_for_another_manager_and_its_typed_w
     assert g.rows("SELECT purged_at FROM tenant_cards WHERE id = ?", g.cards[ELI]["id"])[0]["purged_at"] is None
     assert _fulfil(g, req, confirm="ERASE").status_code == 200
     assert g.rows("SELECT purged_at FROM tenant_cards WHERE id = ?", g.cards[ELI]["id"])[0]["purged_at"]
-    # the erased person can no longer get a request recorded (the card is gone: the uniform not-found)
-    assert _record(g, ELI, "copy", noa).status_code == 404
+    # the erased person has nothing left to copy (TENANTS-FORMER-RESIDENT-REQUESTS-2730: a former resident, so not the uniform
+    # not-found for a manager of the building - a purged card refuses a copy)
+    r = _record(g, ELI, "copy", noa)
+    assert r.status_code == 409 and r.json()["code"] == "tenants_privacy_card_purged", r.text
 
 
 # ================================================================ round 2: the manager's word (review M2)
