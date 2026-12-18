@@ -162,9 +162,9 @@ export function text(lang: Lang, key: Key, vars: Record<string, string | number>
 }
 
 /** The `{name}` places of a text, each the given value as plain text (a value is never read again for places); a place with no value
- * stays as it is. The one place rule of every word table of the page (RESIDENT-BUNDLE-HEADROOM-2720: each table had its own copy). */
+ * stays as it is. The one place rule of every word table of the page (RESIDENT-BUNDLE-HEADROOM-2720: each table had its own copy); own keys only, so a place such as {constructor} stays as it is (2.72 train review). */
 export function fill(words: string, vars: Record<string, string | number> = {}): string {
-  return words.replace(/\{(\w+)\}/g, (whole, name: string) => (name in vars ? String(vars[name]) : whole));
+  return words.replace(/\{(\w+)\}/g, (whole, name: string) => (Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : whole));
 }
 
 /** A pair of words (a section's own label) in one language; Hebrew when the language is unknown. */
