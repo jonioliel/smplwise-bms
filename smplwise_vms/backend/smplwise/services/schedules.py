@@ -32,6 +32,7 @@ from ..errors import ApiError
 from . import ha_bridge, ha_client, ha_sync, service_identity
 from . import schedule_model as model
 from .timeutil import iso_utc, parse_utc
+from ..test_reset import register_reset
 
 log = logging.getLogger("smplwise.schedules")
 
@@ -163,8 +164,15 @@ class Mirror:
     def reset(self) -> None:
         """Tests: forget deferred work and rewire nothing else."""
         with self._lock:
-            self._pending.clear()
             self._followups = []
+        self.stop()
+
+    def stop(self) -> None:
+        """The queued fetches are dropped and their timer cancelled (TEST-APP-TIMER-LEAK): at the app's shutdown, before the database
+        pool closes (main.py - a timer never opens a connection behind close_pool), and between tests. A dropped fetch comes back
+        with the full pull of the next session start."""
+        with self._lock:
+            self._pending.clear()
             if self._timer is not None:
                 self._timer.cancel()
             self._timer = None
@@ -690,6 +698,19 @@ def _op_name(row: sqlite3.Row) -> str:
 
 
 MIRROR = Mirror()
+
+
+def _reset_for_tests() -> None:
+    """Test seam: puts the mirror back to what a freshly started process has (smplwise.test_reset; product code never calls it).
+    TEST-APP-TIMER-LEAK: its timer is cancelled and it is bound to no database - a timer left by a finished test fired later on the
+    mirror's binding, a finished test's database whose directory was gone."""
+    MIRROR.reset()
+    MIRROR.db, MIRROR.settings = None, None
+    MIRROR.debounce_s = FETCH_DEBOUNCE_S
+    MIRROR.clock = lambda: dt.datetime.now(dt.timezone.utc)
+
+
+register_reset(__name__, ("MIRROR",), _reset_for_tests)  # TEST-APP-TIMER-LEAK (tests/test_singletons_registered.py)
 
 
 # ---------------------------------------------------------------- runs (§6.6)
