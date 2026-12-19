@@ -525,13 +525,19 @@ def tenants_gate_networks_check(conn: sqlite3.Connection, family: Any = None) ->
             return None
         n = int(family.gate.capped_networks())
         full = bool(family.gate.full_recently())
+        joins = family.gate.join_windows_full()  # GATE-PUBLIC-HARDEN-2730: building links / the installation whose join window was full
+        buildings, installation = int(joins["buildings"]), bool(joins["installation"])
     except Exception:  # noqa: BLE001 - a database before the module's migrations: nothing to say
         return None
-    detail = t("health.tenants_gate_networks.capped", n=n) if n else t("health.tenants_gate_networks.ok")
+    parts = [t("health.tenants_gate_networks.capped", n=n) if n else None,
+             t("health.tenants_gate_networks.buildings_full", n=buildings) if buildings else None,
+             t("health.tenants_gate_networks.installation_full") if installation else None]
+    parts = [p for p in parts if p is not None]
+    detail = cat(*[x for i, p in enumerate(parts) for x in ((" ", p) if i else (p,))]) if parts else t("health.tenants_gate_networks.ok")
     if full:
         detail = cat(detail, t("health.tenants_gate_networks.full"))
-    return _check("tenants_gate_networks", t("health.tenants_gate_networks.label"), "warn" if n or full else "ok", detail,
-                  networks=n, table_full=full)
+    return _check("tenants_gate_networks", t("health.tenants_gate_networks.label"), "warn" if n or full or buildings or installation else "ok",
+                  detail, networks=n, table_full=full, buildings_full=buildings, installation_full=installation)
 
 
 def _transit_check(conn: sqlite3.Connection) -> dict[str, Any] | None:

@@ -12,7 +12,10 @@ over in person; the answer is the only place the code ever appears.
 * `match`: the resident starts a pairing on the page with the number as usual (the WhatsApp side refuses to send, so the attempt ends
   `undelivered`) and types the join code instead. The gate's verify reads the number's live code in the transaction of the try - the same
   one read for every try, a decoy's too (T1) - so the attempt's five tries and the number's daily pause hold for a join code as well.
-* `use`: the pairing that matched marks it used (once).
+* `use`: the pairing that matched AND made the device marks it used (once). A refusal after the match (browser pairing off, the device
+  limit) keeps it for the resident's next attempt (GATE-PUBLIC-HARDEN-2730, row GATE-JOIN-CODE-EDGES).
+* The administrator's route refuses to make a code while the number's pairing is paused or at its cap (`blocked_until`): every attempt
+  of the number is then a decoy, so a code made then could not work - the administrator is told until when instead.
 The consent stays `no`: pairing with a join code opens the app; it never turns WhatsApp on."""
 from __future__ import annotations
 
@@ -20,10 +23,11 @@ import sqlite3
 from typing import Any
 
 from ...db import new_id
-from . import activity, gate_crypto
+from . import activity, gate_crypto, gate_devices
 from .gate_devices import iso
 
 JOIN_MINUTES = 30
+BLOCK_GRACE_S = 120  # GATE-PUBLIC-HARDEN-2730: a pause or cap that ends this soon does not refuse a join code
 
 
 def needed(conn: sqlite3.Connection, card: dict[str, Any]) -> bool:
@@ -33,6 +37,16 @@ def needed(conn: sqlite3.Connection, card: dict[str, Any]) -> bool:
     row = conn.execute("SELECT 1 FROM tenant_cards WHERE phone_key = ? AND removed_at IS NULL AND purged_at IS NULL AND wa_consent = 'no' LIMIT 1",
                        (card["phone_key"],)).fetchone()
     return row is not None
+
+
+def blocked_until(conn: sqlite3.Connection, phone_key: str, now: float) -> str | None:
+    """GATE-PUBLIC-HARDEN-2730 (row GATE-JOIN-CODE-EDGES): until when (UTC ISO) the number's pairing is paused or at its cap - while it
+    is, every attempt of the number is a decoy and no join code can match - else None. A block that ends within BLOCK_GRACE_S (the
+    number's one-a-minute cap, right after the resident's own try) is None: it is over before the code is handed over."""
+    st = gate_devices.number_state(conn, phone_key, now)
+    times = [x for x in (st["paused_until"], st["capped_until"]) if x]
+    until = max(times) if times else None
+    return until if until is not None and until > iso(now + BLOCK_GRACE_S) else None
 
 
 def _hash(key: bytes, join_id: str, code: str) -> str:

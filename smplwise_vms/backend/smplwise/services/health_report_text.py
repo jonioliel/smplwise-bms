@@ -146,6 +146,11 @@ TEXTS: dict[str, tuple[str, str]] = {
                                      "{n} networks reached the join request limit in the last 24 hours - probably many residents behind one cellular network. The limit can be raised in Settings › Tenant Relations › The gate."),
     "tenants_gate_networks.full": (" טבלת המעקב של השער התמלאה, ולקוחות חדשים קיבלו קצב איטי משותף. אפשר להגדיל אותה באותו מקום.",
                                    " The gate's tracking table was full, and new clients got a shared slow rate. It can be enlarged in the same place."),
+    # GATE-PUBLIC-HARDEN-2730: a building's or the whole system's join window was full - a count only, never a building link
+    "tenants_gate_networks.buildings_full": ("{n} בניינים הגיעו למגבלת בקשות החיבור של הבניין ב־24 השעות האחרונות, ודיירים נאלצו לחכות. ביום עמוס זה צפוי. אם זה חוזר, ייתכן שהקישור של הבניין הופץ יותר מדי, ואפשר להחליף אותו.",
+                                             "{n} buildings reached the building's join request limit in the last 24 hours, and residents had to wait. On a busy day this is expected. If it repeats, the building's link may have spread too widely and can be replaced."),
+    "tenants_gate_networks.installation_full": ("מגבלת בקשות החיבור של המערכת כולה התמלאה ב־24 השעות האחרונות.",
+                                                "The join request limit of the whole system was full in the last 24 hours."),
     # SELF-HEAL-2660: the automatic camera restart (services/self_heal.py)
     "self_heal.label": ("אתחול אוטומטי של מצלמות", "Automatic camera restart"),
     "self_heal.detail": ("פועל · {attempts} הפעלות מחדש ב־24 השעות האחרונות · {recovered} מצלמות חזרו · {waiting} בהמתנה",

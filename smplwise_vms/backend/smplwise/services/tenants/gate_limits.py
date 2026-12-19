@@ -7,7 +7,8 @@ over the attempts in the database (section 6), so a restart does not reset them.
 
 Windows are sliding (the times of the admitted requests in each window, bounded); a request is admitted only when every window it
 belongs to has room, and only an admitted request is counted (the installation's and a link's pairing windows are checked at the
-edge and counted by the route once the link resolved, so a made-up link spends neither - round-3 review G5). Failures (an unknown building link) are counted separately and refuse
+edge and counted by the route once the link resolved, so a made-up link spends neither - round-3 review G5; GATE-PUBLIC-HARDEN-2730:
+the same for a network's share of a link's pairing window and for the installation's link-read window). Failures (an unknown building link) are counted separately and refuse
 further requests of that network before the database is reached; slow bodies are counted too (`slow_body_net`), but they only shorten
 that network's read deadline - they never refuse anything (delta review N2: a network loses time, it is never locked). Refusals are
 counted per kind; the janitor writes ONE audit row per kind and window (`flush_audit`), never an address.
@@ -42,6 +43,7 @@ A refusal decided after the windows were counted - every processing slot taken (
 "busy, retry in a second" answer spends nothing of the caller's windows."""
 from __future__ import annotations
 
+import ipaddress
 import threading
 from collections import OrderedDict, deque
 from dataclasses import dataclass, field
@@ -49,7 +51,10 @@ from typing import Any, Callable
 
 Windows = tuple[tuple[float, int], ...]
 
-FIXED: frozenset[str] = frozenset({"start_all", "link_read_all", "start_link"})
+# GATE-PUBLIC-HARDEN-2730 (row GATE-JOIN-LINK-SHARE): `start_link_net` is one client network's share of a building link's join window.
+# It is kept with the fixed store: a series is only made by a `pair/start` whose link resolved (the route counts it then, the edge only
+# reads it), so their number is bounded by the installation's join window, like the per-link series.
+FIXED: frozenset[str] = frozenset({"start_all", "link_read_all", "start_link", "start_link_net"})
 DEVICE: frozenset[str] = frozenset({"read_device", "write_device", "photo_device", "exchange_device"})  # kept with the fixed (R4)
 LONG_S = 600.0  # a window longer than this ...
 LONG_SHARE = 4  # ... takes at most 1/LONG_SHARE of the map (R4)
@@ -58,6 +63,55 @@ OVERFLOW = "~overflow"  # the key of the shared series new clients use while the
 CAPPED_WINDOW = "start_net"  # Q5: the health page counts the networks this window refused in the last day
 CAPPED_MAX = 1000  # ... at most this many remembered (a count only; the page never shows a network)
 CAPPED_SPAN_S = 86400.0
+# GATE-PUBLIC-HARDEN-2730 (row GATE-JOIN-LINK-SHARE): the join windows of a building link and of the installation follow the per-network
+# join settings (`join_windows`), and one consistency check holds them (`join_problem`, run by the settings before they save and by the
+# gate before it applies them): a client network takes at most 1/JOIN_SHARE of a building's join window - and its own ten-minute
+# limit fits in that share, so a raised setting means what it says - and one building at most 1/LINK_SHARE of the installation's.
+JOIN_SHARE = 3
+LINK_SHARE = 5
+BUILDING_HOUR_MIN = 60  # the building's join window at the default settings (60 an hour, docs/security/TENANTS_RESIDENT_GATE.md s.7)
+INSTALLATION_HOUR_MIN = 300  # ... and the installation's (300 an hour)
+JOIN_V6_PREFIX = 56  # joining counts an IPv6 client by its /56 (one host is handed many /64 networks)
+FULL_TRACKED = ("start_link", "start_all")  # the health page counts the building links (and the installation) whose join window was full
+
+
+def join_key(net: str) -> str:
+    """The key a client network is counted under for joining (`start_net` and its share of a building's window): IPv6 by its /56, any
+    other key as it is. A count only - never shown."""
+    try:
+        n = ipaddress.ip_network(net, strict=False)
+    except ValueError:
+        return net
+    return str(n.supernet(new_prefix=JOIN_V6_PREFIX)) if n.version == 6 and n.prefixlen > JOIN_V6_PREFIX else net
+
+
+def join_windows(per_10min: int, per_day: int) -> dict[str, Windows]:
+    """The join windows for the per-network settings (`gate.join_per_10min`, `gate.join_per_day`): the network's own, its share of a
+    building's window (never below its ten-minute limit), the building's (JOIN_SHARE shares, at least BUILDING_HOUR_MIN an hour) and the
+    installation's (LINK_SHARE buildings, at least INSTALLATION_HOUR_MIN an hour)."""
+    building = max(BUILDING_HOUR_MIN, JOIN_SHARE * int(per_10min))
+    return {"start_net": ((600.0, int(per_10min)), (86400.0, int(per_day))),
+            "start_link_net": ((3600.0, building // JOIN_SHARE),),
+            "start_link": ((3600.0, building),),
+            "start_all": ((3600.0, max(INSTALLATION_HOUR_MIN, LINK_SHARE * building)),)}
+
+
+def join_problem(limits: "GateLimits") -> str | None:
+    """The consistency check of the join windows (None = consistent): a network's ten-minute limit fits in its share of a building's
+    window (`network_above_share`), the share is at most a third of the building's window (`share_above_third`), and one building's
+    window is at most 1/LINK_SHARE of the installation's (`building_above_fifth`). Windows of one hour are compared (the share, the
+    building, the installation); the network's ten-minute count is compared with the share's hour."""
+    net10 = min(n for w, n in limits.start_net if w <= LONG_S)
+    share = max(n for _w, n in limits.start_link_net)
+    building = max(n for _w, n in limits.start_link)
+    installation = max(n for _w, n in limits.start_all)
+    if net10 > share:
+        return "network_above_share"
+    if share * JOIN_SHARE > building:
+        return "share_above_third"
+    if building * LINK_SHARE > installation:
+        return "building_above_fifth"
+    return None
 
 
 @dataclass(frozen=True)
@@ -68,8 +122,10 @@ class GateLimits:
     unknown_link_net: Windows = ((60.0, 20),)        # unknown / dead links per network: then every link request of it waits
     start_net: Windows = ((600.0, 20), (86400.0, 100))  # TENANTS-ANSWERS-A-2690 Q5: widened (one cellular carrier = one network);
     #                                                    the settings gate.join_per_10min / gate.join_per_day replace it
-    start_link: Windows = ((3600.0, 60),)
-    start_all: Windows = ((3600.0, 300),)
+    #                                                    (GATE-PUBLIC-HARDEN-2730: IPv6 counted by the /56, `join_key`)
+    start_link_net: Windows = ((3600.0, 20),)       # GATE-PUBLIC-HARDEN-2730: one network's share of a building's window (a third)
+    start_link: Windows = ((3600.0, 60),)            # these three follow the settings (`join_windows`; the defaults are its values
+    start_all: Windows = ((3600.0, 300),)            # for the default settings)
     verify_net: Windows = ((60.0, 10),)
     exchange_net: Windows = ((60.0, 30),)
     exchange_device: Windows = ((3600.0, 12),)
@@ -97,6 +153,8 @@ class GateLimiter:
         self._fixed: dict[tuple[str, str], deque[float]] = {}  # installation-wide, per link, per device, overflow: never evicted while live
         self._refused: dict[str, int] = {}
         self._capped: OrderedDict[str, float] = OrderedDict()  # Q5: network -> the last time its join window was full
+        # GATE-PUBLIC-HARDEN-2730: building link (its hash) / installation -> the last time its join window refused a request
+        self._window_full: dict[str, OrderedDict[str, float]] = {name: OrderedDict() for name in FULL_TRACKED}
         self._full_at: float | None = None  # Q55: the last time a request found the map full of live windows
         self._lock = threading.Lock()
 
@@ -210,6 +268,13 @@ class GateLimiter:
                         self._capped.move_to_end(k)
                         while len(self._capped) > CAPPED_MAX:
                             self._capped.popitem(last=False)
+                for n, k in (*checks, *also_over):  # a building's or the installation's join window that refused (counted or read)
+                    if n in self._window_full and self._wait(n, k, now) > 0:
+                        seen = self._window_full[n]
+                        seen[k] = now
+                        seen.move_to_end(k)
+                        while len(seen) > CAPPED_MAX:
+                            seen.popitem(last=False)
                 return max(1, int(wait + 0.999))
             for n, k in checks:
                 self._count(n, k, now)
@@ -258,6 +323,17 @@ class GateLimiter:
             for k in [k for k, at in self._capped.items() if at <= now - CAPPED_SPAN_S]:
                 del self._capped[k]
             return sum(1 for at in self._capped.values() if at > now - span_s)
+
+    def join_windows_full(self, span_s: float = CAPPED_SPAN_S) -> dict[str, Any]:
+        """GATE-PUBLIC-HARDEN-2730, the health page: how many building links found their join window full within `span_s`, and whether
+        the installation's was full (counts only, never a link)."""
+        now = self.clock()
+        with self._lock:
+            for seen in self._window_full.values():
+                for k in [k for k, at in seen.items() if at <= now - CAPPED_SPAN_S]:
+                    del seen[k]
+            return {"buildings": sum(1 for at in self._window_full["start_link"].values() if at > now - span_s),
+                    "installation": any(at > now - span_s for at in self._window_full["start_all"].values())}
 
     def full_recently(self, span_s: float = CAPPED_SPAN_S) -> bool:
         """Q55, the health page: whether the tracking table was full of live windows within `span_s`."""

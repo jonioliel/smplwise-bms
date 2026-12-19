@@ -23,11 +23,12 @@ import copy
 import json
 import re
 import sqlite3
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable
 
 from ...db import get_setting
 from ..tickets import public_prefix as tickets_public_prefix
+from . import gate_limits
 from .model import SITE_KINDS
 
 SETTING_KEY = "tenants.settings"
@@ -300,6 +301,11 @@ def _cross_problem(values: dict[str, Any]) -> str | None:
         return "retention.former_resident_days:below_floor"
     if values["gate.join_per_day"] < values["gate.join_per_10min"]:  # TENANTS-ANSWERS-A-2690 Q5: a day holds at least ten minutes
         return "gate.join_per_day:below_10min"
+    # GATE-PUBLIC-HARDEN-2730 (row GATE-JOIN-LINK-SHARE): the join windows these settings give a building and the installation pass the
+    # gate's consistency check (one network at most a third of a building's window, one building at most a fifth of the installation's)
+    joins = gate_limits.join_windows(values["gate.join_per_10min"], values["gate.join_per_day"])
+    if gate_limits.join_problem(replace(gate_limits.GateLimits(), **joins)):
+        return "gate.join_per_10min:join_windows"
     if values["gate.slow_request_ms"] > values["gate.request_ms"]:  # Q57: the slow network's wait is never longer than the normal one
         return "gate.slow_request_ms:above_normal"
     return None
