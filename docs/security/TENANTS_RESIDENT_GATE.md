@@ -187,8 +187,10 @@ page tells when a building's or the installation's join window was full in the l
 
 | Limit | Start value |
 |---|---|
-| Unknown or dead building links, per client network | 20 a minute; installation-wide 300 a minute (the listener's existing values) |
-| `pair/start`, per client network | 5 in 10 minutes, 20 a day (since TENANTS-ANSWERS-A-2690: the settings `gate.join_per_10min` / `gate.join_per_day`, default 20 and 100); an IPv6 client counts by its /48, as the shared reading pool does (GATE-JOIN-LIMITS-2730; a /56 since GATE-PUBLIC-HARDEN-2730) |
+| Building-link reads (the first screen, the download offer), per client network | 60 a minute |
+| Building-link reads, whole installation | 300 a minute; a read is counted only once its link was found, so invented links never spend it (GATE-PUBLIC-HARDEN-2730, row GATE-LINK-READ-COUNT). Both routes answer a full window with the same "slow down", the wait in the body and in `Retry-After` (the download offer since GATE-LINK-READ-COUNT, 2.75) |
+| Unknown or dead building links, per client network | 20 a minute; then every building-link request of that network waits (the listener's existing values) |
+| `pair/start`, per client network | 5 in 10 minutes, 20 a day (since TENANTS-ANSWERS-A-2690: the settings `gate.join_per_10min` / `gate.join_per_day`, default 20 and 100); an IPv4 client counts by the listener's /24, an IPv6 client by its /48, as the shared reading pool does (GATE-JOIN-LIMITS-2730; a /56 since GATE-PUBLIC-HARDEN-2730), for this window and for its share of a building's window |
 | `pair/start`, per building link | 60 an hour; one client network takes at most two thirds of it, 40 an hour at the default settings, besides its own ten-minute limit (GATE-JOIN-LIMITS-2730; a third since GATE-PUBLIC-HARDEN-2730). Follows the per-network setting: three times its ten-minute value, at least 60 |
 | `pair/start`, whole installation | 300 an hour; follows the building window: five times it, at least 300 (GATE-PUBLIC-HARDEN-2730) |
 | `pair/start`, per number | 1 a minute, 3 an hour, 6 a day (section 6) |

@@ -322,10 +322,11 @@ def _offer(fam: Any, release: app_release.Release, ticket: _Ticket) -> dict[str,
 def app_release_offer(request: Request) -> Response:
     fam, ctx = request.app.state.family, request.scope["gate"]
     # GATE-PUBLIC-HARDEN-2730 (row GATE-LINK-READ-COUNT): the installation's link-read window is only read before the link is looked
-    # up, and counted once it was found - made-up links never spend it
+    # up, and counted once it was found - made-up links never spend it. Both refusals are the first screen's "slow down": the wait in
+    # the body and in Retry-After (GATE-LINK-READ-COUNT, 2.75: before, the body only)
     wait = fam.gate.admit("link_read", [("link_read_net", ctx.net)], also_over=[("unknown_link_net", ctx.net), ("link_read_all", "*")])
     if wait:
-        raise GateAnswer(429, "rate_limited", retry_after_s=wait)
+        return _slow_down(wait)
     key = fam.key()
     with fam.db.connection(mode="read", label="tenants.gate.release") as conn:
         building = gate_links.resolve(conn, key, ctx.link) if _live(conn) else None
@@ -334,7 +335,7 @@ def app_release_offer(request: Request) -> Response:
         raise GateAnswer(404, "not_found")
     wait = fam.gate.admit("link_read", [("link_read_all", "*")])
     if wait:
-        raise GateAnswer(429, "rate_limited", retry_after_s=wait)
+        return _slow_down(wait)
     release = app_release.load(app_release.downloads_dir())
     if release is None:
         return _json({"available": False})
