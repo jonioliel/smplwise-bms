@@ -138,7 +138,7 @@ Every run below is real, on the PC, through the heavy-job limiter (`run_heavy.sh
 
 | Check | Commit | Scope | Result |
 |---|---|---|---|
-| Server: the row's file | `99875d07a` | `tests/test_tenants_committee_mode_2740.py` (15 tests, 18 cases) | **18 passed** |
+| Server: the row's file | `99875d07a` | `tests/test_tenants_committee_mode_2740.py` (15 tests, 18 cases; 17 tests and 20 cases after the review, below) | **18 passed** |
 | Server: the neighbours | `3b541e792` | `test_tenants_committee_2740`, `test_tenants_gate_2690`, `test_tenants_gate_attacks_2690`, `test_tenants_core_2690`, `test_tenants_inquiries_2690`, `test_tenants_payments_2690`, `test_tenants_messages_2690`, `test_tenants_privacy_2690`, `test_tenants_link_2690`, `test_tenants_residents_2690`, `test_router_sql_ratchet_2620`, `test_wire_consumption_2450` | **516 passed, 1 skipped** (517) |
 | ruff | `3b541e792` | the four server modules and the three test files of the row | clean |
 | tsc | `99875d07a` | `tsconfig.tests.json` (the app, the tests, the configs) | clean |
@@ -149,7 +149,21 @@ Every run below is real, on the PC, through the heavy-job limiter (`run_heavy.sh
 | Evidence: the residents' page | `99875d07a` | `playwright.resident.config.ts` (`evidence-resident-2690`, `evidence-resident-answers-a-2690`; a `/me` without `committee`: the tabs and the saved state of every resident) at 1440x900, 1024x768, 390x844 | **54 passed** (their tracked pictures restored, not committed) |
 | Third page run | `f575417eb` | eslint (`committee-mode.ts`), build and sizes, unit (`unit-resident-committee-2740`, `unit-resident-2690`), evidence committee mode at the three sizes, ruff on the row's server test file (tsc not repeated: only a style-rule string changed after the clean tsc) | eslint clean, build passed, **unit 41 passed**, **evidence 15 passed**, ruff clean; the pictures in `docs/design/evidence/TENANTS-COMMITTEE-MODE-2740/` are from this run |
 
-How the runs got there (the code of the gate did not change after `7c014bddc`; every fix below is in a test or in the page's look):
+**After the security review** (one run through the limiter, head `7a76e6b4d`; code `147dd955e`, tests `9468b6113`):
+
+| Step | What | Result |
+|---|---|---|
+| Red: P1 | the new token test on `gate_committee.py` as it was in `9468b6113` (before the fix) | **failed** - a made-up nonce sent a message (201, expected 422) |
+| Red: mutation M2 | `r_decide` without the payments power check | **caught** - the payment matrix failed in all three cases (a plain member's approve, and the decision after payments were switched off) |
+| Red: mutation M6 | `r_charge_rows` without the payments power check | **caught** - the payment matrix failed in all three cases (the rows page answered 200) |
+| Red: mutation M5 | `r_photo` selecting the inquiry by id alone | **caught** - the photo test failed (the management's inquiry's photo answered 200) |
+| Green | the row's file (17 tests, 20 cases), `test_tenants_gate_attacks_2690.py::test_gate_modules_import_allow_list` (the new `gate_crypto` import), `test_router_sql_ratchet_2620.py` (4) | **25 passed** |
+| ruff | `gate_committee.py` and the row's test file | clean |
+
+Each mutation was restored with `git checkout --` inside the run; the tree was clean after it.
+
+How the runs got there (the code of the gate did not change after `7c014bddc` until the review's fix `147dd955e`; every fix below is in a
+test or in the page's look):
 
 1. First server run (`601652956`): 3 of the row's tests failed, then the run was cut by an outer time limit (the limiter's queue
    counted against it). The other building's resident paired through the first building's link (no code is sent to a number of
@@ -230,16 +244,21 @@ added the focus move to each screen's title and `aria-expanded` on the messages 
 
 * `status`: `REVIEW`
 * `evidence` (one line): `2026-12-19: branch pilot/TENANTS-COMMITTEE-MODE-2740, code 7c014bddc and fab830e84 (server tests 14fcec0e5
-  first; the red run not recorded), code head f575417eb; PC through run_heavy: server - the row's file 18 passed, neighbours 516 passed
-  and 1 skipped, ruff clean; tsc and eslint clean; build passed; unit 53 passed; evidence 15 passed at 360x640, 412x915 and 1024x768
-  (--workers=2) and the residents' page evidence 54 passed; at f575417eb unit 41 and evidence 15 passed again. Bundle: entry 40,817 B
-  gzip of 43,008 (headroom 2,191, was 2,809), committee part 7,264 B gzip (ceiling 12,288). No migration. Not run: the red run, the test server's entry check (server off), the
-  full gate, the security review. Change note docs/changes/TENANTS-COMMITTEE-MODE-2740.md.`
+  first), code head f575417eb; PC through run_heavy: server - the row's file 18 passed, neighbours 516 passed and 1 skipped, ruff clean;
+  tsc and eslint clean; build passed; unit 53 passed; evidence 15 passed at 360x640, 412x915 and 1024x768 (--workers=2) and the
+  residents' page evidence 54 passed; at f575417eb unit 41 and evidence 15 passed again. Bundle: entry 40,817 B gzip of 43,008 (headroom
+  2,191, was 2,809), committee part 7,264 B gzip (ceiling 12,288). No migration. Change note docs/changes/TENANTS-COMMITTEE-MODE-2740.md.`
+* `evidence`, a second line: `2026-12-19: independent security review at cc25139e5 - approved with fixes (its red run at 14fcec0e5: 18
+  failed of 18). Fixed: T1 and T2 tests 9468b6113 (the payments power on the rows page and the decision; a photo's building - the
+  route kept), P1 code 147dd955e (the phone's preview token signed for the member and the plan; red first: a made-up nonce sent a
+  message), D1 section 15 corrected. Through run_heavy: mutations M2, M6, M5 caught; the row's file, the import allow-list and the SQL
+  ratchet 25 passed; ruff clean. Merge condition: STEPUP's S1 fix before or with this row. Not run: the reviewer's re-check, the test
+  server's entry check (server off), the full gate.`
 
 `management/test_catalog.json`, row `AT-TENANTS-COMMITTEE-MODE-2740-1`:
 
 * `status`: `NOT_RUN` as a catalog record (the branch runs are in this note; the 2.74 release gate is the proof)
-* `commit`: `f575417eb`
+* `commit`: `147dd955e` (the review's P1 fix; the page's last change `f575417eb`)
 * `evidence`: `["docs/changes/TENANTS-COMMITTEE-MODE-2740.md", "docs/design/evidence/TENANTS-COMMITTEE-MODE-2740/"]`
 * test files: `smplwise_vms/backend/tests/test_tenants_committee_mode_2740.py`, `frontend/tests/unit-resident-committee-2740.spec.ts`,
   `frontend/tests/evidence-resident-committee-2740.spec.ts` (config `frontend/playwright.resident-committee.config.ts`), and the bundle
