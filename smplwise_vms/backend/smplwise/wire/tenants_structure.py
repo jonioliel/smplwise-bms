@@ -138,7 +138,7 @@ class TenantsImportColumn(ExactModel):
     index: int
     header: str
     field: Literal["building", "floor", "unit", "kind", "entrance", "name", "phone", "role", "lang", "wa_consent", "marketing_consent", "note",
-                   "extra_units"] | None
+                   "extra_units", "area"] | None
 
 
 class TenantsImportTotals(ExactModel):
@@ -153,6 +153,8 @@ class TenantsImportTotals(ExactModel):
     consents: int = 0  # TENANTS-ANSWERS-B-2690 Q24: rows that set a consent
     notes: int = 0  # ... and rows that set a card's note
     links: int = 0  # TENANTS-MULTI-UNIT: extra units the import adds to cards
+    same_file_links: int = 0  # TENANTS-IMPORT-SAME-FILE-UNITS-2730: of those, links to an apartment the same file creates
+    areas: int = 0  # TENANTS-IMPORT-AREA-COLUMN-2730: units whose area the import sets or changes
 
 
 class TenantsImportNeeds(ExactModel):
@@ -172,6 +174,12 @@ class TenantsImportUnit(ExactModel):
     kind: UnitKind
 
 
+class TenantsImportDependency(ExactModel):
+    """TENANTS-IMPORT-SAME-FILE-UNITS-2730: an extra unit that this file creates - its label and the line of the row that creates it."""
+    unit: str
+    row: int
+
+
 class TenantsImportRow(ExactModel):
     """One row of the file (`row`: its line number, the header is 1). `action`: create / update / unchanged / error; `creates`: what
     this row adds (floor, unit, card); `errors` / `warnings`: closed codes. The number is masked."""
@@ -186,7 +194,8 @@ class TenantsImportRow(ExactModel):
     errors: list[str]
     warnings: list[str]
     # Q24: the card fields this row sets (never their values); TENANTS-MULTI-UNIT: "extra_units" when it adds one
-    sets: list[Literal["wa_consent", "marketing_consent", "note", "extra_units"]] = []
+    sets: list[Literal["wa_consent", "marketing_consent", "note", "extra_units", "area"]] = []  # "area": TENANTS-IMPORT-AREA-COLUMN-2730
+    depends_on: list[TenantsImportDependency] = []  # TENANTS-IMPORT-SAME-FILE-UNITS-2730: the rows that must create an extra unit first
 
 
 class TenantsImportPreview(ExactModel):

@@ -146,6 +146,41 @@ TEXTS: dict[str, tuple[str, str]] = {
                                      "{n} networks reached the join request limit in the last 24 hours - probably many residents behind one cellular network. The limit can be raised in Settings › Tenant Relations › The gate."),
     "tenants_gate_networks.full": (" טבלת המעקב של השער התמלאה, ולקוחות חדשים קיבלו קצב איטי משותף. אפשר להגדיל אותה באותו מקום.",
                                    " The gate's tracking table was full, and new clients got a shared slow rate. It can be enlarged in the same place."),
+    # GATE-PUBLIC-HARDEN-2730: a building's or the whole system's join window was full - a count only, never a building link
+    "tenants_gate_networks.buildings_full": ("{n} בניינים הגיעו למגבלת בקשות החיבור של הבניין ב־24 השעות האחרונות, ודיירים נאלצו לחכות. ביום עמוס זה צפוי. אם זה חוזר, ייתכן שהקישור של הבניין הופץ יותר מדי, ואפשר להחליף אותו.",
+                                             "{n} buildings reached the building's join request limit in the last 24 hours, and residents had to wait. On a busy day this is expected. If it repeats, the building's link may have spread too widely and can be replaced."),
+    "tenants_gate_networks.installation_full": ("מגבלת בקשות החיבור של המערכת כולה התמלאה ב־24 השעות האחרונות.",
+                                                "The join request limit of the whole system was full in the last 24 hours."),
+    # GATE-JOIN-LIMITS-2730: one network reached its share of a building's join window - a count of buildings only, never a link or a network
+    "tenants_gate_networks.share_full": ("ב־24 השעות האחרונות רשת אחת הגיעה לחלק שלה במגבלת בקשות החיבור של בניין ({n} בניינים), כנראה דיירים רבים מאחורי אותה רשת סלולרית, ואפשר להעלות את המגבלה בהגדרות › קשרי דיירים › השער.",
+                                         "In the last 24 hours one network reached its share of a building's join request limit ({n} buildings), probably many residents behind one cellular network, and the limit can be raised in Settings › Tenant Relations › The gate."),
+    # GATE-EDGE-VISIBILITY-2730: the gate's own counters - a count only, never an address
+    # HEALTH-PUBLIC-LINES-2730: both read the last 24 hours; the header-less requests as a share of the gate's requests
+    "tenants_gate_networks.no_header": ("{share}% מבקשות השער ב־24 השעות האחרונות ({n} בקשות) הגיעו מהפרוקסי בלי כותרת כתובת הלקוח, ולכן הלקוחות האלה נספרים כרשת אחת. בדקו שהפרוקסי שולח את הכותרת, או שרשימת הפרוקסי המהימנים נכונה.",
+                                        "{share}% of the gate's requests in the last 24 hours ({n} requests) came from the proxy without the client-address header, so those clients count as one network. Check that the proxy sends the header, or that the trusted proxy list is right."),
+    "tenants_gate_networks.route_errors": ("{n} בקשות נכשלו בתוך השער ב־24 השעות האחרונות. פרטי השגיאה ביומן התוסף: סוג ומקום בלבד.",
+                                           "{n} requests failed inside the gate in the last 24 hours. The add-on log has the error type and place only."),
+    # PUBLIC-ORIGIN-SPLIT-2730 (security review F1, H1): a hostname of their own for the public pages - a state only, never a hostname
+    "public_origin.label": ("שם המארח של הדפים הציבוריים", "Public pages hostname"),
+    "public_origin.no_public_host": ("לאתר אין עדיין כתובת ציבורית (https) לדף הדיירים. הגדירו בהגדרות הדפים הציבוריים כתובת על שם מארח ייעודי, שאינו השם של ממשק המפעיל או של תשתית המערכת.",
+                                     "The site has no public (https) address for the residents' page yet. In the public pages settings, set an address on a hostname of its own - not the hostname of the operator's interface or of the platform."),
+    "public_origin.shared": ("הדפים הציבוריים וממשק המפעיל מרחוק נמצאים על אותו שם מארח, ולכן הדפדפן לא מפריד ביניהם. העבירו את הדפים הציבוריים לשם מארח ייעודי במנהרה ובהגדרות הדפים הציבוריים, ואחר כך שלחו לדיירים את הקישור החדש.",
+                             "The public pages and the operator's remote interface are on the same hostname, so the browser does not keep them apart. Move the public pages to a hostname of their own in the tunnel and in the public pages settings, then send the residents the new link."),
+    "public_origin.public_on_operator_host": ("ב־24 השעות האחרונות הדפים הציבוריים ענו גם על שם המארח של ממשק המפעיל. הסירו מהמנהרה את המסלולים של הדפים הציבוריים משם המארח הזה.",
+                                              "In the last 24 hours the public pages also answered on the hostname of the operator's interface. Remove the public pages' routes from that hostname in the tunnel."),
+    "public_origin.separate": ("לדפים הציבוריים יש שם מארח משלהם, נפרד מזה של ממשק המפעיל מרחוק.",
+                               "The public pages have a hostname of their own, apart from the operator's remote interface."),
+    "public_origin.not_compared": ("הכתובת הציבורית מוגדרת. ממשק המפעיל מרחוק לא היה בשימוש מאז שהתוסף עלה, ולכן השמות עוד לא הושוו. ודאו שגם תשתית המערכת לא נמצאת על שם המארח של הדפים הציבוריים.",
+                                   "The public address is set. The operator's remote interface was not used since the add-on started, so the hostnames were not compared yet. Make sure the platform is not on the public pages' hostname either."),
+    # HEALTH-PUBLIC-LINES-2730: a warning seen before the last restart, kept as a state word and a time - never a hostname
+    "public_origin.kept_shared": ("לפני ההפעלה מחדש האחרונה (לפני {hours} שע׳) הדפים הציבוריים וממשק המפעיל מרחוק נראו על אותו שם מארח. מאז שהתוסף עלה השמות עוד לא הושוו שוב. אם הדפים הציבוריים עדיין לא על שם מארח ייעודי, העבירו אותם במנהרה ובהגדרות הדפים הציבוריים.",
+                                  "Before the last restart ({hours} h ago) the public pages and the operator's remote interface were seen on the same hostname. The hostnames were not compared again since the add-on started. If the public pages are not on a hostname of their own yet, move them in the tunnel and in the public pages settings."),
+    "public_origin.kept_public_on_operator_host": ("לפני ההפעלה מחדש האחרונה (לפני {hours} שע׳) הדפים הציבוריים ענו גם על שם המארח של ממשק המפעיל. מאז שהתוסף עלה השמות עוד לא הושוו שוב. ודאו שהמסלולים של הדפים הציבוריים הוסרו מהמנהרה בשם המארח הזה.",
+                                                   "Before the last restart ({hours} h ago) the public pages also answered on the hostname of the operator's interface. The hostnames were not compared again since the add-on started. Make sure the public pages' routes were removed from that hostname in the tunnel."),
+    # TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730 (finding 11): residents' erasure requests nobody carried out - a count only, never a name
+    "tenants_privacy.label": ("בקשות פרטיות של דיירים", "Residents' privacy requests"),
+    "tenants_privacy.overdue": ("בקשות מחיקה של דיירים שפתוחות יותר מ־{days} יום: {n}. בקשה שנרשמה בשם דייר, או שהתקבלה בשבוע שאחרי החלפת מספר, מבצע מנהל אחר או מנהל המערכת: קשרי דיירים › פרטיות.",
+                                "Residents' erasure requests open for more than {days} days: {n}. One recorded on a resident's behalf, or asked in the week after a number change, is carried out by another manager or an administrator: Tenant Relations › Privacy."),
     # SELF-HEAL-2660: the automatic camera restart (services/self_heal.py)
     "self_heal.label": ("אתחול אוטומטי של מצלמות", "Automatic camera restart"),
     "self_heal.detail": ("פועל · {attempts} הפעלות מחדש ב־24 השעות האחרונות · {recovered} מצלמות חזרו · {waiting} בהמתנה",

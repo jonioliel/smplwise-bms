@@ -35,6 +35,12 @@ MESSAGES_SEND = "tenants.messages.send"
 CONFIGURE = "tenants.configure"
 SYSTEM_CONFIGURE = "system.configure"
 
+# TENANTS-DEMO-2730: the fictional block of demo mode. 1-202-555-0100 .. 0199 is the North American range reserved for fiction (never
+# assigned to a subscriber), so a demo resident can never be a real person and no message to one can ever reach a real phone. A demo
+# accepts no other number (store._demo_phone_guard); the demo seed uses only this block (demo_seed._phone).
+TEST_PHONE_PREFIX = "1202555"
+TEST_PHONE_LEN = 11
+
 LABEL_MAX = 40
 NAME_MAX = 80
 ENTRANCE_MAX = 20
@@ -111,6 +117,12 @@ def normalise_phone(raw: Any) -> str:
     if not s.isascii() or not s.isdigit() or not 8 <= len(s) <= 15 or s.startswith("0"):
         raise FieldInvalid("phone", "format")
     return s
+
+
+def is_test_phone(digits: str | None) -> bool:
+    """True for a normalised number of the fictional block (`TEST_PHONE_PREFIX` + 01xx)."""
+    d = digits or ""
+    return len(d) == TEST_PHONE_LEN and d.startswith(TEST_PHONE_PREFIX) and d[len(TEST_PHONE_PREFIX):][:2] == "01" and d.isdigit()
 
 
 def mask_phone(digits: str | None) -> str | None:

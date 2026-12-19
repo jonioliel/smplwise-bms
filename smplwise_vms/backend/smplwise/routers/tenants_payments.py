@@ -1,7 +1,8 @@
 """TENANTS-PAY-2690: the operator routes of payment tracking (design docs/changes/CR-TENANTS-2690.md sections 6, 7, 8.1, 13 "Payments").
 
 * GET  /tenants/charges                              the buildings whose payments the caller sees, one page of their demands
-* POST /tenants/charges                              a new demand (one row per unit of its audience)
+* POST /tenants/charges                              a new demand (one row per unit of its audience, each with its own amount)
+* POST /tenants/charges/preview                      what that demand would open: every unit and its amount; writes nothing
 * GET  /tenants/charges/{id}?period=                 the demand, its periods, the period's rows, the building picture, the counts
 * POST /tenants/charges/{id}/units/{unit}/mark       the treasurer's mark: paid (means + reference) / exempt / unpaid
 * POST /tenants/charges/{id}/close                   close the demand (no new period; it leaves the residents' page)
@@ -52,6 +53,7 @@ CSV_HEADERS = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "
 ERRORS: dict[str, tuple[int, str]] = {
     "tenants_charge_moved": (409, "charge_moved"), "tenants_charge_closed": (409, "charge_closed"),
     "tenants_means_reference": (422, "means_reference"), "tenants_charge_has_payments": (409, "charge_has_payments"),
+    "tenants_split_units": (422, "split_units"),
 }
 
 
@@ -67,6 +69,9 @@ def _invalid(e: FieldInvalid) -> ApiError:
 def _refusal(e: P.PaymentsError) -> ApiError:
     if e.status == 404:
         return _nf()
+    if e.code == "tenants_split_units":  # TENANTS-PAY-BY-SIZE-2730: the units the demand's way cannot price, named
+        return field_error(P.text("split_units"), ["split"], problems=[{"field": "split", "code": c} for c in e.details.get("codes") or []],
+                           code=e.code, extra={"units": e.details.get("units") or []})
     if e.code in ERRORS:
         status, name = ERRORS[e.code]
         fields = e.details.get("fields") or []
@@ -117,14 +122,17 @@ def _charge_view(conn: sqlite3.Connection, c: dict[str, Any], on: str) -> dict[s
     return {"id": c["id"], "building_id": c["building_id"], "building_name": c["building_name"], "title": c["title"], "amount_minor": int(c["amount_minor"]),
             "currency": c["currency"], "due_date": c["due_date"], "recurrence": c["recurrence"], "audience": _audience(c), "payee": c["payee"],
             "pay_link": c["pay_link"], "state": c["state"], "created_at": c["created_at"], "closed_at": c["closed_at"], "revision": int(c["revision"]),
-            "period": period, "counts": P.counts(P.unit_rows(conn, c["id"], period), c["amount_minor"], on)}
+            "period": period, "counts": P.counts(P.unit_rows(conn, c["id"], period), c["amount_minor"], on),
+            # TENANTS-PAY-BY-SIZE-2730: how the demand sets each unit's amount
+            "split": c.get("split") or "same", "kind_amounts": gp.kind_amounts_of(c), "area_rate_minor": c.get("area_rate_minor")}
 
 
-def _row_view(r: dict[str, Any], on: str, who: list[dict[str, Any]] | None) -> dict[str, Any]:
+def _row_view(r: dict[str, Any], on: str, who: list[dict[str, Any]] | None, charge_amount: int) -> dict[str, Any]:
     out = {"id": r["id"], "unit_id": r["unit_id"], "unit_label": r["unit_label"], "unit_kind": r["unit_kind"], "floor_id": r["floor_id"],
            "floor_name": r["floor_name"], "period": r["period"], "due_date": r["due_date"], "state": gp.shown_state(r["state"], r["due_date"], on),
            "paid_via": r["paid_via"], "means": r["means"], "reference": r["reference"] or "", "reported_at": r["reported_at"],
-           "decided_at": r["decided_at"], "revision": int(r["revision"])}
+           "decided_at": r["decided_at"], "revision": int(r["revision"]),
+           "amount_minor": P.row_amount(r, charge_amount), "area_centi": r.get("area_centi")}  # TENANTS-PAY-BY-SIZE-2730
     if who is not None:
         out["reporters"] = who
     return out
@@ -173,11 +181,17 @@ class AudienceIn(BaseModel):
 
 
 class ChargeIn(BaseModel):
-    """A new demand. There is no card, bank or standing-order field: any other key is refused (422)."""
+    """A new demand. There is no card, bank or standing-order field: any other key is refused (422). TENANTS-PAY-BY-SIZE-2730: `split`
+    says how each unit's amount is set - `same` (`amount_minor`, the default), `kind` (`kind_amounts`: {unit kind: minor units}) or
+    `area` (`area_rate_minor`: minor units per square metre, the unit's area rounded to a whole currency unit); a field of another way
+    is refused."""
     model_config = ConfigDict(extra="forbid")
     building_id: StrictStr
     title: StrictStr
-    amount_minor: StrictInt
+    amount_minor: StrictInt | None = None
+    split: StrictStr = "same"
+    kind_amounts: dict[StrictStr, StrictInt] | None = None
+    area_rate_minor: StrictInt | None = None
     currency: StrictStr = "ILS"
     due_date: StrictStr
     recurrence: StrictStr = "once"
@@ -186,23 +200,44 @@ class ChargeIn(BaseModel):
     pay_link: StrictStr = ""
 
 
-@router.post("/tenants/charges", status_code=201, **wire(W.TenantChargeAnswer))
-def create_charge(request: Request, body: ChargeIn, principal: Principal = Depends(current_principal),
-                  conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    """TENANTS-PAY-2690: open a demand in one building (`tenants.payments.manage` there); one row per unit of its audience."""
+def _fields(body: ChargeIn) -> dict[str, Any]:
+    fields = body.model_dump()
+    fields["audience"] = body.audience.model_dump(exclude_none=True) if body.audience else None
+    return fields
+
+
+@router.post("/tenants/charges/preview", **wire(W.TenantChargePreview))
+def preview_charge(request: Request, body: ChargeIn, principal: Principal = Depends(current_principal),
+                   conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """TENANTS-PAY-BY-SIZE-2730: what this new demand would open - every unit of its audience with its amount, or why the demand's way
+    cannot price it - before it is sent. The checks of POST /tenants/charges (and its right); nothing is written."""
     v = Viewer(conn, principal)
     _building(v, conn, body.building_id)
     _manage(conn, principal, body.building_id)
-    fields = body.model_dump()
-    fields["audience"] = body.audience.model_dump(exclude_none=True) if body.audience else None
-    on = gp.today(conn)
     try:
-        c = P.create_charge(conn, body.building_id, fields, activity.user(principal, _rid(request)), on)
+        return P.preview(conn, body.building_id, _fields(body), gp.today(conn))
     except FieldInvalid as e:
         raise _invalid(e) from e
+
+
+@router.post("/tenants/charges", status_code=201, **wire(W.TenantChargeAnswer))
+def create_charge(request: Request, body: ChargeIn, principal: Principal = Depends(current_principal),
+                  conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """TENANTS-PAY-2690: open a demand in one building (`tenants.payments.manage` there); one row per unit of its audience, each with
+    the amount the demand's way gives it (TENANTS-PAY-BY-SIZE-2730: refused while a unit of it cannot be priced)."""
+    v = Viewer(conn, principal)
+    _building(v, conn, body.building_id)
+    _manage(conn, principal, body.building_id)
+    on = gp.today(conn)
+    try:
+        c = P.create_charge(conn, body.building_id, _fields(body), activity.user(principal, _rid(request)), on)
+    except FieldInvalid as e:
+        raise _invalid(e) from e
+    except P.PaymentsError as e:
+        raise _refusal(e) from e
     audit(conn, actor=principal, action="tenants.payments.create", decision="allowed", resource_type="tenant_charge", resource_id=c["id"],
           request_id=_rid(request), details={"building": c["building_id"], "recurrence": c["recurrence"], "amount_minor": int(c["amount_minor"]),
-                                             "currency": c["currency"]})
+                                             "currency": c["currency"], "split": c["split"]})
     return {"charge": _charge_view(conn, c, on)}
 
 
@@ -226,7 +261,7 @@ def charge_detail(request: Request, charge_id: str, period: str | None = Query(N
         rows = P.unit_rows(cn, charge_id, chosen)
         who = P.reporters(cn, [r["id"] for r in rows]) if manager else None
         return {"charge": _charge_view(cn, c, on), "periods": found, "period": chosen,
-                "rows": [_row_view(r, on, (who or {}).get(r["id"], []) if manager else None) for r in rows],
+                "rows": [_row_view(r, on, (who or {}).get(r["id"], []) if manager else None, c["amount_minor"]) for r in rows],
                 "floors": P.picture(cn, c["building_id"], rows, on), "counts": P.counts(rows, c["amount_minor"], on), "mode": gp.paid_mark(cn),
                 "can_manage": manager, "can_delete": manager and P.deletable(cn, charge_id)}
 
@@ -259,7 +294,7 @@ def mark_unit(request: Request, charge_id: str, unit_id: str, body: MarkIn, prin
         raise _refusal(e) from e
     audit(conn, actor=principal, action="tenants.payments.mark", decision="allowed", resource_type="tenant_charge", resource_id=c["id"],
           request_id=_rid(request), details={"unit": unit_id, "period": body.period, "action": body.action, **({"means": body.means} if body.action == "paid" else {})})
-    return {"row": _row_view(row, on, P.reporters(conn, [row["id"]]).get(row["id"], []))}
+    return {"row": _row_view(row, on, P.reporters(conn, [row["id"]]).get(row["id"], []), c["amount_minor"])}
 
 
 class CloseIn(BaseModel):

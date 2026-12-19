@@ -31,7 +31,7 @@ import os
 import threading
 import time
 import traceback
-from typing import Any, Callable
+from typing import Any, Callable, Iterable
 
 from .ratelimit import MinuteCounter
 from ...test_reset import register_reset
@@ -59,9 +59,13 @@ def exception_summary(exc: BaseException | None) -> str:
 
 
 class PublicStats:
-    """Health counters of one public listener. Thread safe."""
+    """Health counters of one public listener. Thread safe.
 
-    def __init__(self, clock: Callable[[], float] = time.time) -> None:
+    HEALTH-PUBLIC-LINES-2730: beside the totals since the start, the requests and the 5xx answers of the last 24 hours, and of the
+    counter names given in `recent` (the residents' gate: `client_trusted_no_header`) - a health line that reads these turns green
+    again a day after the last case, not at the next restart."""
+
+    def __init__(self, clock: Callable[[], float] = time.time, *, recent: Iterable[str] = ()) -> None:
         self._clock = clock
         self._lock = threading.Lock()
         self.requests = 0
@@ -71,6 +75,9 @@ class PublicStats:
         self.last_5xx_at: float | None = None
         self.started_at: float | None = None
         self.rate_limited = MinuteCounter(clock)
+        self.requests_24h = MinuteCounter(clock)
+        self.errors_24h = MinuteCounter(clock)
+        self.recent: dict[str, MinuteCounter] = {name: MinuteCounter(clock) for name in recent}  # fixed at the start
         self.links: dict[str, collections.Counter[str]] = {}
         self.last_probe: dict[str, Any] | None = None
         self.decode_ms: collections.Counter[str] = collections.Counter()
@@ -111,28 +118,40 @@ class PublicStats:
             self.last_request_at = now
             if status >= 500:
                 self.last_5xx_at = now
+        self.requests_24h.add()
+        if status >= 500:
+            self.errors_24h.add()
         if status == 429:
             self.rate_limited.add()
 
     def bump(self, name: str, n: int = 1) -> None:
         with self._lock:
             self.counters[name] += n
+        series = self.recent.get(name)
+        if series is not None:
+            series.add(n)
 
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
             return {"requests": self.requests, "by_class": dict(self.by_class), "counters": dict(self.counters),
                     "last_request_at": self.last_request_at, "last_5xx_at": self.last_5xx_at, "started_at": self.started_at,
                     "rate_limited_24h": self.rate_limited.total(),
+                    "requests_24h": self.requests_24h.total(), "errors_24h": self.errors_24h.total(),
+                    "recent_24h": {name: series.total() for name, series in self.recent.items()},
                     "links": {k: dict(v) for k, v in self.links.items()},
                     "last_probe": dict(self.last_probe) if self.last_probe else None,
                     "decode_ms": dict(self.decode_ms)}
 
 
-class _LineBudget:
-    """The request-line sampler: 1 in SAMPLE_EVERY successes, every 4xx / 5xx, at most LINES_PER_MINUTE a minute."""
+class LineBudget:
+    """The request-line sampler: 1 in `sample_every` successes, every 4xx / 5xx, at most `per_minute` lines a minute (GATE-EDGE-VISIBILITY-2730:
+    the residents' gate keeps one of its own, and a second one for its failure line)."""
 
-    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+    def __init__(self, clock: Callable[[], float] = time.monotonic, *, per_minute: int = LINES_PER_MINUTE,
+                 sample_every: int = SAMPLE_EVERY) -> None:
         self._clock = clock
+        self._per_minute = per_minute
+        self._sample_every = sample_every
         self._lock = threading.Lock()
         self._seen = 0
         self._minute = -1
@@ -142,18 +161,18 @@ class _LineBudget:
         with self._lock:
             if status < 400:
                 self._seen += 1
-                if self._seen % SAMPLE_EVERY != 1:
+                if self._seen % self._sample_every != 1 % self._sample_every:
                     return False
             minute = int(self._clock() // 60)
             if minute != self._minute:
                 self._minute, self._used = minute, 0
-            if self._used >= LINES_PER_MINUTE:
+            if self._used >= self._per_minute:
                 return False
             self._used += 1
             return True
 
 
-_LINES = _LineBudget()
+_LINES = LineBudget()
 
 
 def log_request(method: str, template: str, status: int, duration_ms: float, *, cost: str = "none", drain_ms: int = 0,
@@ -170,6 +189,28 @@ def log_request(method: str, template: str, status: int, duration_ms: float, *, 
             stats.bump("log_lines_suppressed")
     if REQUEST_LOG.isEnabledFor(logging.DEBUG):
         REQUEST_LOG.debug(_LINE, *args)
+
+
+GATE_LOG = logging.getLogger("smplwise.tenants.gate")
+_GATE_LINE = "gate request method=%s route=%s status=%d ms=%d source=%s"
+
+
+def log_gate_request(budget: LineBudget, method: str, template: str, status: int, duration_ms: float, source: str, *,
+                     stats: PublicStats | None = None) -> None:
+    """GATE-EDGE-VISIBILITY-2730: the residents' gate's request line, the tickets edge's rules (see the module docstring): the ROUTE
+    TEMPLATE, never the path; `source` is where the client address came from (a word, never the address); INFO for every 4xx and 1 in
+    SAMPLE_EVERY successes, WARNING for a 5xx, never more than the budget's lines a minute (the rest is counted in
+    `log_lines_suppressed`). Every argument is ours - nothing the client chose."""
+    level = logging.WARNING if status >= 500 else logging.INFO
+    args = (method[:8], template, status, int(duration_ms), source)
+    if GATE_LOG.isEnabledFor(level):
+        if budget.admit(status):
+            GATE_LOG.log(level, _GATE_LINE, *args)
+            return
+        if status >= 400 and stats is not None:
+            stats.bump("log_lines_suppressed")
+    if GATE_LOG.isEnabledFor(logging.DEBUG):
+        GATE_LOG.debug(_GATE_LINE, *args)
 
 
 _LINE = "public request method=%s route=%s status=%d ms=%d cost=%s drain_ms=%d body_ms=%d"

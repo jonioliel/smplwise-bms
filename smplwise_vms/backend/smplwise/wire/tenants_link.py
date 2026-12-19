@@ -47,7 +47,8 @@ class TenantLinkView(ExactModel):
     """The building's app link: `url` is the download page with the link in its fragment (null while the site has no public https
     address: `address_ready` false); `gate_on` false while the residents' gate is off (the link opens nothing then); `page_ready` false
     while this build has no residents' page (the link would open nothing - it is not sent); `can_replace` whether this caller may replace
-    the link (`tenants.configure` on the building)."""
+    the link (`tenants.configure` on the building). `privacy_notice_url` (TENANTS-PRIVACY-NOTICE-LINK-2730): the management's https link to
+    its privacy notice for the printed sheet ('' = none)."""
     building_id: str
     building: TenantLinkBuilding
     url: str | None
@@ -55,6 +56,7 @@ class TenantLinkView(ExactModel):
     gate_on: bool
     page_ready: bool
     can_replace: bool
+    privacy_notice_url: str
     counts: TenantLinkCounts
     release: TenantAppRelease
 

@@ -70,15 +70,17 @@ def rekey_cards(data_dir: Path, data: dict[str, list[dict[str, Any]]]) -> int:
 def after_restore(conn: sqlite3.Connection, data_dir: Any = None) -> dict[str, int]:
     """End every live pairing on `conn` (inside the restore's transaction); with `data_dir`, also erase / purge again the residents the
     log says were erased or purged after the archive was made (services/tenants/privacy.after_restore - review P5; a card that fails is
-    tried again by the next retention pass - re-review N1). One content-free audit row says what the restore did here (review P13).
-    Returns the counts {phones_ended, erased, purged, failed} - the restore's answer carries them; the audit row adds `held` and
-    `withdrawn` (TENANTS-PRIVACY-BEHALF-HARDEN-2720). Never raises on a database before the module's migrations (nothing to end)."""
+    tried again by the next retention pass - re-review N1), and remove again the ones it says left (TENANTS-RESTORE-REPLAYS-REMOVAL-
+    2730, review F6 M4). One content-free audit row says what the restore did here (review P13). Returns the counts {phones_ended,
+    erased, purged, removed, failed} - the restore's answer carries them; the audit row adds `held` and `withdrawn`
+    (TENANTS-PRIVACY-BEHALF-HARDEN-2720) and `watched` (TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730: the cards whose watch week after a
+    number change was filled from the log). Never raises on a database before the module's migrations (nothing to end)."""
     from ...audit import audit
     from ...db import now_iso
 
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'tenant\\_%' ESCAPE '\\'")}
     if "tenant_devices" not in tables:
-        return {"phones_ended": 0, "erased": 0, "purged": 0, "failed": 0}
+        return {"phones_ended": 0, "erased": 0, "purged": 0, "removed": 0, "failed": 0}
     n = int(conn.execute("UPDATE tenant_devices SET state = 'revoked', ended_reason = 'restore', ended_by = 'system', ended_at = ? "
                          "WHERE state IN ('active', 'pending_approval')", (now_iso(),)).rowcount or 0)
     for t in ("tenant_device_tokens", "tenant_gate_requests"):
@@ -89,9 +91,9 @@ def after_restore(conn: sqlite3.Connection, data_dir: Any = None) -> dict[str, i
         from . import privacy
 
         again = privacy.after_restore(conn, data_dir)
-    counts = {"phones_ended": n, **{k: int(again.get(k, 0)) for k in ("erased", "purged", "failed")}}
+    counts = {"phones_ended": n, **{k: int(again.get(k, 0)) for k in ("erased", "purged", "removed", "failed")}}
     # TENANTS-PRIVACY-BEHALF-HARDEN-2720 (R3 L2, M3): the audit row also counts the requests given the legacy wait and the ones a
     # resident's "I did not ask for this" withdrew again; the answer keeps its four counts (its wire model)
     audit(conn, actor=None, action="tenants.restore.after", decision="allowed", resource_type="tenant_building", resource_id="*",
-          details={**counts, "held": int(again.get("held", 0)), "withdrawn": int(again.get("withdrawn", 0))})
+          details={**counts, **{k: int(again.get(k, 0)) for k in ("held", "withdrawn", "watched")}})
     return counts
