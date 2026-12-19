@@ -210,6 +210,23 @@ def test_a_building_name_that_reads_as_a_formula_is_left_out():
     assert import_template.sample_row("he", building_name="מבנה א")["building"] == "מבנה א"
 
 
+def test_every_cell_goes_through_the_modules_cell_guard(monkeypatch):
+    """RELEASE-2740-TRAIN (tests/test_tenants_core_2690.py: every Tenant Relations file that writes a CSV or a spreadsheet goes through
+    export_cells). A name the shared guard reads as a formula - a full-width starter, or a direction mark or a zero-width space before
+    `=` - is left out of the sample row like `=...` (so the row still imports as it is), and no cell of either file is written raw."""
+    from smplwise.services.tenants import export_cells, import_template
+
+    for name in ("＝HYPERLINK(1)", "\u200f=1+1", "\u200b+1", "＠x"):
+        assert import_template.sample_row("he", building_name=name)["building"] == "", repr(name)
+    seen: list[list[str]] = []
+    real = export_cells.row
+    monkeypatch.setattr(export_cells, "row", lambda values: seen.append(list(values)) or real(values))
+    for fmt in import_template.FORMATS:
+        seen.clear()
+        import_template.build(fmt, "he", building_name="מבנה א")
+        assert seen == import_template.table("he", building_name="מבנה א"), fmt
+
+
 # ---------------------------------------------------------------- the files
 
 def test_the_files_are_what_excel_opens(w):

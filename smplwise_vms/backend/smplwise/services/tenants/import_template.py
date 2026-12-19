@@ -24,7 +24,7 @@ import io
 import zipfile
 from xml.sax.saxutils import escape, quoteattr
 
-from . import importer, vocabulary
+from . import export_cells, importer, vocabulary
 
 LANGS: tuple[str, ...] = ("he", "en")
 FORMATS: tuple[str, ...] = ("xlsx", "csv")
@@ -85,7 +85,10 @@ def sample_row(lang: str, site_kind: str = "residential", *, cards: str = "full"
             value = ""
         out[field] = value
     name = (building_name or "").strip()
-    out["building"] = "" if not name or name.startswith(_FORMULA_START) or len(name) > importer.MAX_CELL else name
+    # RELEASE-2740-TRAIN: also a name the module's cell guard would change (a full-width starter, a direction mark or a zero-width space
+    # before one), so the row still imports as it is and no name reaches the file as a formula
+    formula = name.startswith(_FORMULA_START) or export_cells.cell(name) != name
+    out["building"] = "" if not name or formula or len(name) > importer.MAX_CELL else name
     return out
 
 
@@ -170,7 +173,8 @@ def build(fmt: str, lang: str, site_kind: str = "residential", *, cards: str = "
     """The template file: `fmt` xlsx | csv, the header in `lang`, the sample row for the caller's card right."""
     if fmt not in FORMATS:
         raise ValueError(fmt)
-    rows = table(lang, site_kind, cards=cards, building_name=building_name)
+    # RELEASE-2740-TRAIN: every cell through the module's guard (tests/test_tenants_core_2690.py), like every other file it writes
+    rows = [export_cells.row(r) for r in table(lang, site_kind, cards=cards, building_name=building_name)]
     if fmt == "csv":
         return to_csv(rows)
     return to_xlsx(rows, sheet=vocabulary.word("residents", site_kind, lang), rtl=lang == "he")
