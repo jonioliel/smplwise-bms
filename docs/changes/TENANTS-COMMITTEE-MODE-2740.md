@@ -1,0 +1,209 @@
+# TENANTS-COMMITTEE-MODE-2740 - committee mode on the residents' page (Tenant Relations 1B, 2.74)
+
+## State and next step
+
+| | |
+|---|---|
+| Branch | `pilot/TENANTS-COMMITTEE-MODE-2740`, from `origin/pilot/TENANTS-COMMITTEE-SCREEN-2740` 5f65b409c, with `origin/release/2720-all` 8449ef1a9 merged in (`7d7bfcda4`) |
+| Design | `docs/changes/CR-TENANTS-1B-2740.md` sections 4.3, 5.1, 5.2, 7, 8 and 10.3; the card `management/tasks/TENANTS-COMMITTEE-MODE-2740.md` |
+| Status | **Built; not reviewed.** The server tests were committed before the code (`14fcec0e5`, code `7c014bddc`); every number under "Tests" is from a real run on the PC through the heavy-job limiter. An independent security review precedes the merge (the card) |
+| Migration | **None.** The member is recorded by reference (`member:<id>`) in columns that exist; nothing new is stored. (The brief's provisional number 0257 is not used) |
+| Owner questions | CR section 12: built on recommendation (a) of each (Q3: a separate part with its own ceiling; Q4: the whole building, not urgent, two a day, preview and confirmation; Q5: no phone numbers on the phone). New questions of this row: section "Questions" |
+| Next step | 1. the independent security review of this branch; 2. the train merges it after SCREEN (merge points below); 3. the registry lines at the end go into `management/*.json` (this row does not edit them) |
+
+## What changed
+
+### Server
+
+* **`services/tenants/gate_committee.py`** - a gate router of its own (feature `committee`, named by `registry.GATE_ROUTER_MODULES`
+  since SCREEN), 14 routes under `/r/api/c/` (the table is at the top of the module): asking for the phone's approval, the home counts,
+  the committee's inquiries (list, page, one conversation, reply, close, a photo), the payment demands (list, a page of rows, approve or
+  send back a report), a message to the whole building (preview, send, the last ones). The router holds no SQL (the routers' SQL ratchet).
+  Its request limits are the gate's own (`gate_rules`): 1 KiB for the device, close and decision bodies, 8 KiB for a message.
+* **`services/tenants/gate_committee_store.py`** - every statement of the router: the **place** of a session (the first card with an
+  active, live membership of its building whose `committee.seat()` is open; else, where the building's `committee.app` is on and
+  approval is needed, `ask` or `pending`), asking for an approval (a `pending` row in `tenant_committee_devices`, once), the inquiry
+  counts and pages (addressed to the committee, the seat's building, not closed, new first), the revision-guarded answer and close,
+  the demands and their rows (reported first; the latest report's means, never its reporter or note), the revision-guarded approval
+  (only from `reported`; paid via `approval`, decided by the member's reference) and reset, and the day's message count.
+* **`gate_app.py`** - `/r/api/me` carries `committee` (`state` on / ask / pending, `capacity`, `can`) only when the committee router is
+  merged and the session's place exists; read on the same request, like every committee route.
+* **`wire/tenants_resident.py`** - `ResidentCommittee`, `ResidentCommitteeCan`, `ResidentMe.committee`; the generated
+  `frontend/src/api/generated/wire-tenants-resident.ts` regenerated (`scripts/gen_wire_types.py`).
+* **No migration.** A member is recorded as `member:<id>` in columns that exist (`author_ref` of an inquiry message, `opened_by` /
+  `closed_by`, `decided_by` of a payment row, `author_id` of a message with `author_kind` `committee`). An answer's author name is empty,
+  so the resident's page shows "the committee" and an erasure has no member name to reach.
+* **Shared files are not edited**: `inquiries.py`, `payments.py`, `messages.py` and `routers/tenants_committee.py` are unchanged (the CR
+  expected the shared services to accept a seat; the store reads and writes the same tables directly instead, through the gate's own
+  helpers `gate_inquiry_store`, `gate_payments`, `messages.create` / `dispatch`, `delivery`, `audience`). The import allow-list test of
+  the gate modules allows `gate_committee.py` exactly `committee`, `audience`, `delivery`, `messages` beyond the common list, and
+  `gate_committee_store.py` exactly `committee`.
+
+### Residents' page
+
+* **`section-committee.ts`** (main bundle, one line in `sections.ts`) - the committee tab (order 40: home, inquiries, payments,
+  committee, settings, the five-tab ceiling) only when `/me` carries `committee` and the router is merged. Its first draw loads
+  `committee-mode.ts` by a dynamic import and shows "Loading…" (a failed load offers "Try again").
+* **`committee-mode.ts`** (its own part) - the screens: home (three rows with counts); the inquiries five to a screen with pages (the
+  member's own unit marked "yours" and without actions); a conversation two messages at a time, newest first, a pressed message opening
+  alone; an answer (the hint says the resident sees "the committee"); closing with a second press; the demands and a period's rows five
+  to a screen; a decision (how it was paid, a reference with the "no card or account numbers" hint, approve, or send back with a second
+  press); a message (title, text, "see who gets it", the counts, "send to N"); "ask the management" / "waiting" for a phone not approved
+  yet; "committee mode needs a connection" offline. Every answer is read from the gate when its screen opens; a 404 asks for `/me` again
+  (the tab goes away when the seat closed). A new person or sign-in on the same page load starts from nothing (a late answer of the
+  previous one is dropped). Its style rules are a constructed sheet adopted by the document, as the download page does (the CSP has no
+  inline style; an imported `.css` would merge into the main sheet).
+* **`store.ts`** - what the page saves never has a `committee` key (at any depth), and the committee tab is saved as home.
+
+### Documents
+
+* `docs/security/TENANTS_RESIDENT_GATE.md` section 15, "Committee mode" (the seat, the one answer for "no", what a member may do,
+  writes, no phone number and nothing offline, the page part, residual risks).
+
+## Security
+
+| Rule (the brief and the card) | How | Test |
+|---|---|---|
+| The seat is read from the database on every request: module, gate, `committee.app`, live membership, approved device | `gate_committee_store.place` -> `committee.seat` on the request's connection; inside the write's transaction for a write | `test_every_committee_route_is_the_uniform_not_found_until_every_condition_holds`, `test_the_module_or_the_gate_off_closes_every_committee_route` |
+| Anything missing: the uniform not-found, the same as an unknown route | every route raises the gate's 404 (`UNIFORM_404` body); the seat is checked **before** the body is parsed, so no 422 leaks | the same tests compare status, headers and body with an unknown path, for 13 routes, with an empty and a full body |
+| No session: 401 | the gate edge, before any route | `test_without_a_session_every_committee_route_answers_401` |
+| Query string, oversized body, unknown keys, client flags | the gate edge (404, 413); closed key sets (422 `invalid_body`: `urgent`, `audience`, `board`, `publishing`, `member_id` refused) | `test_a_query_string_an_oversized_body_and_unknown_keys` |
+| Only the committee's inquiries of the member's building; never an item of the member's own unit | the store selects by the seat's building and `addressed_to = committee`; own unit or card -> 409 `own_item`, shown without actions | `test_inquiries_of_the_building_only_never_the_members_own_and_written_once`, `test_a_row_of_another_building_is_unknown` |
+| Payments per capacity and setting; never the own unit | `committee.capacity_can` + `committee.payments` + `payments.enabled`, else 404; own unit -> 409 | `test_the_payment_matrix_by_capacity_and_setting`, `test_approve_and_reset_a_report_never_the_members_own_unit` |
+| Writes idempotent; a stale revision 409 | `gate_app.write_once` by client request id (a replay says so; another body 409 `request_reused`); revision-guarded updates (409 `inquiry_moved` / `row_moved`); approval only from `reported` (409 `not_reported`) | the inquiry and payment tests above |
+| A phone message: the whole building only, never urgent, within the daily cap, after a preview | the content is fixed by the server (rule all, urgent false, board false); the preview's token must still match the audience (409 `preview_changed`); `confirm: true` (409 `confirm_needed`); `committee.app_messages_per_day` (409 `message_limit`, one `committee.limited` row a day); messages off -> those routes 404 | `test_a_message_goes_to_the_whole_building_never_urgent_within_the_days_cap`, `test_another_members_token_is_not_this_members_message`, `test_messages_off_closes_the_message_routes_only` |
+| No answer carries a phone number | the answers are built field by field; no number column is read | `test_no_committee_answer_carries_a_phone_number` |
+| Nothing of committee mode is kept offline | the part has no saved copy and no queued write; `store.ts` drops `committee` and the committee tab | unit `nothing of committee mode is saved on the phone`; evidence tests 1 and 5 |
+| The gate modules reach no operator code | the import allow-list | `test_committee_gate_modules_reach_no_operator_code`, `test_gate_modules_import_allow_list` |
+| Audit and activity | activity rows (`inquiry.replied` / `inquiry.closed` `by: member`, `payment.approved` / `payment.reset` `via: app`, `committee.message_sent`, `committee.device_asked`, `committee.limited`), content-free; a payment decision also writes `tenants.payments.mark` (actor kind resident) | the inquiry, payment and message tests |
+
+Stated plainly (also in the security document): a 401 without a session and a 413 for an oversized body are the gate edge's answers for
+every route, so they tell that a route is a gate route; the code is public. A lost phone of a member stays a committee phone until its
+approval is revoked or its devices are ended. The day's cap is per building, not per member. Per-device limits are the gate's write
+limiter (20 writes an hour per device) beside the building's message cap - no new limiter.
+
+## Bundle measurements
+
+Measured by `npm run build:resident` (Vite 6.4.5, `modulePreload: false`) on the PC; gzip by Node's `zlib.gzipSync` of each file, the
+same measure as the bundle test in `frontend/tests/unit-resident-2690.spec.ts`.
+
+| File | Raw bytes | Gzip bytes | Ceiling (gzip) | Headroom |
+|---|---|---|---|---|
+| Entry before this row (the brief; row RESIDENT-BUNDLE-HEADROOM) | | 40,199 | 43,008 (42 KiB) | 2,809 |
+| Entry with this row: `resident-*.js` + `style-*.css` | 106,877 + 13,351 | 37,527 + 3,291 = **40,818** | 43,008 | **2,190** |
+| Committee part `committee-mode-*.js` | 19,991 | **7,256** | 12,288 a part; 16,384 all parts | 5,032; 9,128 |
+
+* The row adds **619 bytes gzip** to the entry: the tab and its loader (`section-committee.ts`), the store's filter, and the dynamic
+  import of the part. Everything else of committee mode (the screens, the words, the style rules) is in the part.
+* The part imports only the entry (the page's `dom`, icons and helpers are shared, not copied). `index.html` names only the entry's
+  script and style; the part is requested only when `/me` carries `committee` and the member opens the committee tab (unit test: the
+  dynamic import is the only way to it; evidence test 1: a resident's phone never requests it, a member's phone not before the tab is
+  opened, then once).
+* The bundle test now holds both ceilings: the entry (the files `index.html` names) at most 42 KiB, and every `committee-*` part at most
+  12 KiB, all of them at most 16 KiB (row SCHEDULES adds its own part under the same rule).
+* The entry reaches the part through Vite's import helper with an empty list of dependencies (`modulePreload: false`, one style
+  sheet), so no `<link rel="modulepreload">` is ever added: the part is one plain request, allowed by the page's CSP (`script-src 'self'`).
+* Measured at `99875d07a` (the first measurement, at `601652956`, gave 40,817 / 7,221: the same within the file names).
+
+## Tests
+
+Every run below is real, on the PC, through the heavy-job limiter (`run_heavy.sh`), on the row's files only.
+
+| Check | Commit | Scope | Result |
+|---|---|---|---|
+| Server: the row's file | `99875d07a` | `tests/test_tenants_committee_mode_2740.py` (15 tests, 18 cases) | **18 passed** |
+| Server: the neighbours | `3b541e792` | `test_tenants_committee_2740`, `test_tenants_gate_2690`, `test_tenants_gate_attacks_2690`, `test_tenants_core_2690`, `test_tenants_inquiries_2690`, `test_tenants_payments_2690`, `test_tenants_messages_2690`, `test_tenants_privacy_2690`, `test_tenants_link_2690`, `test_tenants_residents_2690`, `test_router_sql_ratchet_2620`, `test_wire_consumption_2450` | **516 passed, 1 skipped** (517) |
+| ruff | `3b541e792` | the four server modules and the three test files of the row | clean |
+| tsc | `99875d07a` | `tsconfig.tests.json` (the app, the tests, the configs) | clean |
+| eslint | `99875d07a` | `committee-mode.ts`, `section-committee.ts`, `store.ts`, `sections.ts` | clean |
+| Build and sizes | `99875d07a` | `npm run build:resident`, then the measurements above | passed |
+| Unit | `99875d07a` | `unit-resident-committee-2740` (5), `unit-resident-2690` (with the bundle test against the fresh build), `unit-resident-payments-2690`, `unit-resident-answers-a-2690` | **53 passed** |
+| Evidence: committee mode | `99875d07a` | `evidence-resident-committee-2740` (5 tests) at 360x640, 412x915 and 1024x768, `--workers=2` | **15 passed** |
+| Evidence: the residents' page | `99875d07a` | `playwright.resident.config.ts` (`evidence-resident-2690`, `evidence-resident-answers-a-2690`; a `/me` without `committee`: the tabs and the saved state of every resident) at 1440x900, 1024x768, 390x844 | **54 passed** (their tracked pictures restored, not committed) |
+@@FE3@@
+
+How the runs got there (the code of the gate did not change after `7c014bddc`; every fix below is in a test or in the page's look):
+
+1. First server run (`601652956`): 3 of the row's tests failed, then the run was cut by an outer time limit (the limiter's queue
+   counted against it). The other building's resident paired through the first building's link (no code is sent to a number of
+   another building), and the uniform-404 test swept 40 writes from one phone against the gate's 20 an hour per device. Fixed in the
+   test (`d668e76c8`): she pairs through her own building, and each sweep moves the gate's clock an hour and takes a fresh session.
+2. Second server run (`3b541e792`): 17 passed, 1 failed - the approved phone's session had lapsed after the other phone's sweep moved
+   the clock. Fixed in the test (`99875d07a`). Third run: 18 passed.
+3. First page run (`601652956`): unit 52 passed, 1 failed (the source guard matched the word "saved" in a sentence; it now looks for the
+   code: `ctx.saved`, a saved read or write); evidence 14 passed, 1 failed (the decision screen with a refused reference ran 2 px past
+   360x640). Fixed in `3b541e792`: a label sits 0.375rem from its field (was 0.625rem), and the text area and the select take the
+   page's font (a text area defaulted to monospace).
+4. The second run's pictures showed the conversation's messages with the browser's button border and centred text; fixed in
+   `f575417eb` (full width, hairline border, start-aligned) and checked by the third page run above.
+
+The design detector (`impeccable detect`) on `committee-mode.ts` and `section-committee.ts` found nothing; a review of the screens
+added the focus move to each screen's title and `aria-expanded` on the messages (`601652956`).
+
+## Not run
+
+* **The red run** of the server tests: the test file was committed before the code (`14fcec0e5`, the code `7c014bddc`), but its run
+  against the code-less tree was cut by the time limit while it waited in the limiter's queue; no red result is recorded. To run it:
+  `git worktree add ../wt-red 14fcec0e5 && cd ../wt-red/smplwise_vms/backend && python -m pytest tests/test_tenants_committee_mode_2740.py -q`
+  (expected: red; the committee routes and `/me`'s `committee` do not exist there).
+* **The test server's entry check** (push_watch: the server's tsc and the server tests mapped to the changed files): the test server
+  is off for this wave. It runs by itself after the push once the server is back; by hand, in a checkout of
+  `pilot/TENANTS-COMMITTEE-MODE-2740`:
+  `cd smplwise_vms/backend && python -m pytest tests/test_tenants_committee_mode_2740.py tests/test_tenants_committee_2740.py tests/test_tenants_gate_2690.py tests/test_tenants_gate_attacks_2690.py tests/test_tenants_core_2690.py tests/test_tenants_inquiries_2690.py tests/test_tenants_payments_2690.py tests/test_tenants_messages_2690.py tests/test_tenants_privacy_2690.py tests/test_tenants_link_2690.py tests/test_tenants_residents_2690.py tests/test_router_sql_ratchet_2620.py tests/test_wire_consumption_2450.py -q`
+  and `cd frontend && npx tsc --noEmit -p tsconfig.tests.json && npm run build:resident && SW_RESIDENT_BUNDLE=$PWD/dist-resident npx playwright test -c playwright.unit.config.ts tests/unit-resident-committee-2740.spec.ts tests/unit-resident-2690.spec.ts && npx playwright test -c playwright.resident-committee.config.ts --workers=2`.
+* **The full gate** (the whole server suite and the whole browser suite): the train's gate runs it.
+* **The independent security review** the card asks for before the merge: not done in this row.
+* **The add-on's residents' bundle** (`smplwise_vms/www-resident`): not rebuilt here (see the merge notes); the bundle test above read
+  a fresh build through `SW_RESIDENT_BUNDLE`.
+* **Real phones and the residents' app**: committee mode was seen in Chromium only (Playwright's Pixel 7 at 360x640 and 412x915, and a
+  1024x768 tablet). The app's web view and a real keyboard over the decision and message screens were not tried.
+
+## Merge notes
+
+* The branch already holds `origin/release/2720-all` (merge `7d7bfcda4`; conflicts in `backup_lists.py` - the committee restore hook
+  beside the privacy-on-behalf audit - and the regenerated `contracts/API_INVENTORY.md`, 2151 routes; gate routes are not in it).
+* Shared files touched: `services/tenants/gate_app.py` (the `committee` key of `/me`, a few lines), `wire/tenants_resident.py`, the
+  generated `wire-tenants-resident.ts` (re-run `scripts/gen_wire_types.py` on a conflict), `frontend/src/resident/store.ts` (`write`),
+  `frontend/src/resident/sections.ts` (one line), `frontend/tests/unit-resident-2690.spec.ts` (the bundle test), and two test files of
+  the gate (`test_tenants_gate_attacks_2690.py` allow-list, `test_tenants_core_2690.py` router list).
+* Row SCHEDULES adds its own part beside this one: the bundle test allows parts named `committee-*`, each at most 12 KiB and all at most
+  16 KiB; its tab content goes inside committee mode (no sixth tab).
+* `smplwise_vms/www-resident` is not rebuilt here (the train rebuilds the UI at release, as before); until then the tracked add-on build
+  has no committee part and the bundle test reads it first unless `SW_RESIDENT_BUNDLE` points at a fresh build.
+
+## Questions (built on the recommendation, first option)
+
+1. **The inquiries list**: (a) recommended - only inquiries that are not closed (a closed one is on the computer); (b) the closed ones too,
+   on a second list.
+2. **Approving a payment from the phone**: (a) recommended - how it was paid and a reference are required, as at the computer; (b) the
+   reference optional on the phone.
+3. **A phone message**: (a) recommended - always the preview and a second press, WhatsApp by the building's own rule; (b) a setting to
+   send in the app only.
+4. **A card in several buildings with memberships in more than one**: (a) recommended - one seat per phone, the first card in the gate's
+   order (a choice of building is a follow-up); (b) a building picker on the committee home.
+5. **What a member sees of the residents who wrote**: (a) recommended - the name and the unit label, as on the committee's computer
+   screen, never a phone number; (b) the unit label only.
+6. **The day's message cap**: (a) recommended - per building (two members share it); (b) per member.
+7. **A long message in a conversation**: (a) recommended - two lines in the list, ten when pressed (the screen never scrolls; the whole
+   text is on the computer); (b) a scroll inside the open message.
+
+## Registry lines (for `management/*.json`; this row does not edit them)
+
+`management/tasks.json`, row `TENANTS-COMMITTEE-MODE-2740`:
+
+* `status`: `REVIEW`
+* `evidence` (one line): `2026-12-19: branch pilot/TENANTS-COMMITTEE-MODE-2740, code 7c014bddc and fab830e84 (server tests 14fcec0e5
+  first; the red run not recorded), code head f575417eb; PC through run_heavy: server - the row's file 18 passed, neighbours 516 passed
+  and 1 skipped, ruff clean; tsc and eslint clean; build passed; unit 53 passed; evidence 15 passed at 360x640, 412x915 and 1024x768
+  (--workers=2) and the residents' page evidence 54 passed. Bundle: entry 40,818 B gzip of 43,008 (headroom 2,190, was 2,809),
+  committee part 7,256 B gzip (ceiling 12,288). No migration. Not run: the red run, the test server's entry check (server off), the
+  full gate, the security review. Change note docs/changes/TENANTS-COMMITTEE-MODE-2740.md.`
+
+`management/test_catalog.json`, row `AT-TENANTS-COMMITTEE-MODE-2740-1`:
+
+* `status`: `NOT_RUN` as a catalog record (the branch runs are in this note; the 2.74 release gate is the proof)
+* `commit`: `f575417eb`
+* `evidence`: `["docs/changes/TENANTS-COMMITTEE-MODE-2740.md", "docs/design/evidence/TENANTS-COMMITTEE-MODE-2740/"]`
+* test files: `smplwise_vms/backend/tests/test_tenants_committee_mode_2740.py`, `frontend/tests/unit-resident-committee-2740.spec.ts`,
+  `frontend/tests/evidence-resident-committee-2740.spec.ts` (config `frontend/playwright.resident-committee.config.ts`), and the bundle
+  test in `frontend/tests/unit-resident-2690.spec.ts`
