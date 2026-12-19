@@ -39,6 +39,12 @@ UNIT_COLUMNS = ["id", "floor_id", "label", "kind", "entrance", "sort_order", "cr
 
 # ---------------------------------------------------------------- helpers
 
+@pytest.fixture()
+def w(request):
+    """The payments world (`g` of test_tenants_payments_2690) under this file's own name, so no test shadows the imported fixture."""
+    return request.getfixturevalue("g")
+
+
 def _before(tmp_path: Path) -> Path:
     """The migrations folder of the release before this row: every real file below its number."""
     folder = tmp_path / "before"
@@ -61,39 +67,39 @@ def _unit_sql(conn) -> str:
     return conn.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'tenant_units'").fetchone()[0]
 
 
-def _level(g, floor: str) -> int:
-    return g.rows("SELECT level FROM floors WHERE id = ?", g.ids[floor])[0]["level"]
+def _level(w, floor: str) -> int:
+    return w.rows("SELECT level FROM floors WHERE id = ?", w.ids[floor])[0]["level"]
 
 
-def _preview(g, lines: list[str], head: str = "קומה,דירה,סוג") -> dict:
+def _preview(w, lines: list[str], head: str = "קומה,דירה,סוג") -> dict:
     data = "\r\n".join([head, *lines]).encode("utf-8")
-    r = g.c.post(f"{API}/tenants/import/preview", params={"building_id": g.ids["building"]}, content=data,
+    r = w.c.post(f"{API}/tenants/import/preview", params={"building_id": w.ids["building"]}, content=data,
                  headers={"Content-Type": "application/octet-stream"})
     assert r.status_code == 200, r.text
     return r.json()
 
 
-def _apply(g, plan_id: str) -> dict:
-    r = g.c.post(f"{API}/tenants/import/apply", json={"plan_id": plan_id})
+def _apply(w, plan_id: str) -> dict:
+    r = w.c.post(f"{API}/tenants/import/apply", json={"plan_id": plan_id})
     assert r.status_code == 200, r.text
     return r.json()
 
 
-def _kinds(g) -> dict[str, str]:
-    return {r["label"]: r["kind"] for r in g.rows("SELECT label, kind FROM tenant_units WHERE deleted_at IS NULL")}
+def _kinds(w) -> dict[str, str]:
+    return {r["label"]: r["kind"] for r in w.rows("SELECT label, kind FROM tenant_units WHERE deleted_at IS NULL")}
 
 
-def _parking(g, label: str = "ח-1", floor: str = "floor3") -> str:
+def _parking(w, label: str = "ח-1", floor: str = "floor3") -> str:
     from smplwise.services.tenants import store
     from smplwise.services.tenants.activity import SYSTEM
 
-    with g.db.connection() as conn:
-        g.ids[label] = store.create_unit(conn, floor_id=g.ids[floor], label=label, kind="parking", actor=SYSTEM)["id"]
-    return g.ids[label]
+    with w.db.connection() as conn:
+        w.ids[label] = store.create_unit(conn, floor_id=w.ids[floor], label=label, kind="parking", actor=SYSTEM)["id"]
+    return w.ids[label]
 
 
-def _revision(g, unit_id: str) -> int:
-    return int(g.rows("SELECT revision FROM tenant_units WHERE id = ?", unit_id)[0]["revision"])
+def _revision(w, unit_id: str) -> int:
+    return int(w.rows("SELECT revision FROM tenant_units WHERE id = ?", unit_id)[0]["revision"])
 
 
 # ================================================================ the migration: the wider check, every row kept
@@ -229,89 +235,89 @@ def test_the_kind_vocabulary_and_the_wire_types_name_parking():
 
 # ================================================================ the import
 
-def test_the_import_reads_the_parking_words_and_creates_parking_units(g):
-    lv = _level(g, "floor3")
-    p = _preview(g, [f"{lv},ח1,חניה", f"{lv},ח2,חנייה", f"{lv},P3,Parking", f"{lv},P4,parking space", f"{lv},ח5,מקום חניה", f"{lv},X6,castle"])
+def test_the_import_reads_the_parking_words_and_creates_parking_units(w):
+    lv = _level(w, "floor3")
+    p = _preview(w, [f"{lv},ח1,חניה", f"{lv},ח2,חנייה", f"{lv},P3,Parking", f"{lv},P4,parking space", f"{lv},ח5,מקום חניה", f"{lv},X6,castle"])
     rows = {r["unit"]: r for r in p["rows"]}
     assert rows["X6"]["errors"] == ["kind_invalid"], "an unknown word is still refused"
     assert all(rows[u]["errors"] == [] for u in ("ח1", "ח2", "P3", "P4", "ח5"))
     assert {u["label"]: u["kind"] for u in p["units_new"]} == {"ח1": "parking", "ח2": "parking", "P3": "parking", "P4": "parking", "ח5": "parking"}
-    _apply(g, p["plan_id"])
-    kinds = _kinds(g)
+    _apply(w, p["plan_id"])
+    kinds = _kinds(w)
     assert {k: kinds[k] for k in ("ח1", "ח2", "P3", "P4", "ח5")} == dict.fromkeys(("ח1", "ח2", "P3", "P4", "ח5"), "parking")
     assert "X6" not in kinds
 
 
-def test_a_reimport_that_names_a_storage_unit_parking_leaves_it_storage(g):
-    lv = _level(g, "floor3")
-    p = _preview(g, [f"{lv},מחסן 1,חניה"])
+def test_a_reimport_that_names_a_storage_unit_parking_leaves_it_storage(w):
+    lv = _level(w, "floor3")
+    p = _preview(w, [f"{lv},מחסן 1,חניה"])
     assert p["rows"][0]["warnings"] == ["kind_ignored"] and p["rows"][0]["errors"] == []
-    _apply(g, p["plan_id"])
-    assert _kinds(g)["מחסן 1"] == "storage"
+    _apply(w, p["plan_id"])
+    assert _kinds(w)["מחסן 1"] == "storage"
 
 
 # ================================================================ the routes that answer a unit's kind
 
-def test_the_unit_route_the_editor_the_structure_and_the_apartment_file_carry_parking(g):
-    uid = g.ids["a6"]
-    r = g.c.patch(f"{API}/tenants/units/{uid}", json={"revision": _revision(g, uid), "kind": "parking"})
+def test_the_unit_route_the_editor_the_structure_and_the_apartment_file_carry_parking(w):
+    uid = w.ids["a6"]
+    r = w.c.patch(f"{API}/tenants/units/{uid}", json={"revision": _revision(w, uid), "kind": "parking"})
     assert r.status_code == 200, r.text
     assert r.json()["unit"]["kind"] == "parking"
-    bad = g.c.patch(f"{API}/tenants/units/{uid}", json={"revision": _revision(g, uid), "kind": "castle"})
+    bad = w.c.patch(f"{API}/tenants/units/{uid}", json={"revision": _revision(w, uid), "kind": "castle"})
     assert bad.status_code == 422, bad.text
-    editor = g.c.get(f"{API}/tenants/buildings/{g.ids['building']}/structure/editor")
+    editor = w.c.get(f"{API}/tenants/buildings/{w.ids['building']}/structure/editor")
     assert editor.status_code == 200, editor.text
     assert {u["id"]: u["kind"] for f in editor.json()["floors"] for u in f["units"]}[uid] == "parking"
-    structure = g.c.get(f"{API}/tenants/buildings/{g.ids['building']}/structure")
+    structure = w.c.get(f"{API}/tenants/buildings/{w.ids['building']}/structure")
     assert structure.status_code == 200, structure.text
     assert {u["id"]: u["kind"] for f in structure.json()["floors"] for u in f["units"]}[uid] == "parking"
-    file = g.c.get(f"{API}/tenants/units/{uid}/file")
+    file = w.c.get(f"{API}/tenants/units/{uid}/file")
     assert file.status_code == 200, file.text
     assert file.json()["unit"]["kind"] == "parking"
-    created = g.c.post(f"{API}/tenants/units", json={"floor_id": g.ids["floor2"], "label": "ח-2", "kind": "parking"})
+    created = w.c.post(f"{API}/tenants/units", json={"floor_id": w.ids["floor2"], "label": "ח-2", "kind": "parking"})
     assert created.status_code == 201, created.text
     assert created.json()["unit"]["kind"] == "parking"
-    assert _kinds(g)["מחסן 1"] == "storage"
+    assert _kinds(w)["מחסן 1"] == "storage"
 
 
-def test_the_quick_start_takes_parking_as_the_floor_kind(g):
+def test_the_quick_start_takes_parking_as_the_floor_kind(w):
     body = {"apply": False, "per_floor": 2, "numbering": "keep", "default_kind": "parking",
-            "exceptions": [{"floor_id": g.ids["floor3"], "count": 2, "kind": "parking"}]}
-    r = g.c.post(f"{API}/tenants/buildings/{g.ids['building']}/structure/wizard", json=body)
+            "exceptions": [{"floor_id": w.ids["floor3"], "count": 2, "kind": "parking"}]}
+    r = w.c.post(f"{API}/tenants/buildings/{w.ids['building']}/structure/wizard", json=body)
     assert r.status_code == 200, r.text
     created = [u for f in r.json()["floors"] for u in f["units"] if u["action"] == "create"]
     assert created and {u["kind"] for u in created} == {"parking"}
-    r = g.c.post(f"{API}/tenants/buildings/{g.ids['building']}/structure/wizard", json={**body, "default_kind": "castle"})
+    r = w.c.post(f"{API}/tenants/buildings/{w.ids['building']}/structure/wizard", json={**body, "default_kind": "castle"})
     assert r.status_code == 422, r.text
 
 
 # ================================================================ a payment demand by unit kind
 
-def test_a_demand_by_kind_charges_parking_its_own_amount(g):
-    pid = _parking(g)
+def test_a_demand_by_kind_charges_parking_its_own_amount(w):
+    pid = _parking(w)
     body = {"split": "kind", "amount_minor": None, "kind_amounts": {"apartment": 30000, "parking": 5000}}
-    preview = g.c.post(f"{API}/tenants/charges/preview", json=charge_body(g, **body))
+    preview = w.c.post(f"{API}/tenants/charges/preview", json=charge_body(w, **body))
     assert preview.status_code == 200, preview.text
     units = {u["unit_id"]: u for u in preview.json()["units"]}
     assert units[pid]["unit_kind"] == "parking" and units[pid]["amount_minor"] == 5000 and units[pid]["problem"] is None
-    assert g.ids["s1"] not in units, "a storage unit without an amount is not in the demand"
-    c = create(g, **body)["charge"]
+    assert w.ids["s1"] not in units, "a storage unit without an amount is not in the demand"
+    c = create(w, **body)["charge"]
     assert c["kind_amounts"] == {"apartment": 30000, "parking": 5000}
-    rows = {r["unit_id"]: r["amount_minor"] for r in detail(g, c["id"])["rows"]}
-    assert rows == {g.ids["a5"]: 30000, g.ids["a6"]: 30000, g.ids["a9"]: 30000, pid: 5000}
-    stored = json.loads(g.rows("SELECT kind_amounts_json FROM tenant_charges WHERE id = ?", c["id"])[0]["kind_amounts_json"])
+    rows = {r["unit_id"]: r["amount_minor"] for r in detail(w, c["id"])["rows"]}
+    assert rows == {w.ids["a5"]: 30000, w.ids["a6"]: 30000, w.ids["a9"]: 30000, pid: 5000}
+    stored = json.loads(w.rows("SELECT kind_amounts_json FROM tenant_charges WHERE id = ?", c["id"])[0]["kind_amounts_json"])
     assert stored == {"apartment": 30000, "parking": 5000}
 
 
-def test_the_default_audience_leaves_parking_out_and_a_named_kind_takes_it(g):
-    pid = _parking(g)
-    same = create(g)["charge"]
-    assert pid not in {r["unit_id"] for r in detail(g, same["id"])["rows"]}, "like storage: not charged unless the audience names it"
-    named = create(g, audience={"kinds": ["parking"]})["charge"]
-    assert {r["unit_id"] for r in detail(g, named["id"])["rows"]} == {pid}
-    r = g.c.post(f"{API}/tenants/charges", json=charge_body(g, audience={"kinds": ["garage"]}))
+def test_the_default_audience_leaves_parking_out_and_a_named_kind_takes_it(w):
+    pid = _parking(w)
+    same = create(w)["charge"]
+    assert pid not in {r["unit_id"] for r in detail(w, same["id"])["rows"]}, "like storage: not charged unless the audience names it"
+    named = create(w, audience={"kinds": ["parking"]})["charge"]
+    assert {r["unit_id"] for r in detail(w, named["id"])["rows"]} == {pid}
+    r = w.c.post(f"{API}/tenants/charges", json=charge_body(w, audience={"kinds": ["garage"]}))
     assert r.status_code == 422, r.text
-    unpriced = g.c.post(f"{API}/tenants/charges", json=charge_body(g, split="kind", amount_minor=None, kind_amounts={"apartment": 100},
-                                                                     audience={"units": [g.ids["a5"], pid]}))
+    unpriced = w.c.post(f"{API}/tenants/charges", json=charge_body(w, split="kind", amount_minor=None, kind_amounts={"apartment": 100},
+                                                                     audience={"units": [w.ids["a5"], pid]}))
     assert unpriced.status_code == 422 and unpriced.json()["code"] == "tenants_split_units", unpriced.text
     assert [u["unit_id"] for u in unpriced.json()["details"]["units"]] == [pid], "a chosen parking space without an amount stops the demand"
