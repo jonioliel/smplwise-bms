@@ -360,12 +360,31 @@ Decoy attempts (unknown numbers) write no activity row - there is no card to wri
     number on your card was updated; if you did not ask for it, contact the management"), after the change committed, at most one per
     card in 24 hours (`whatsapp_limited`), logged as `privacy.notice` with `kind: number` and the transport's outcome, never the number.
     The digits are held in the process's memory for the send only. Just before the send the module checks that the card still holds
-    another number (an undone change sends nothing: `withdrawn`) and that no live card of the previous number opted out.
-  * **The new number's phone does not see the card's earlier inquiries** during the week: an inquiry opened before the change is not
-    listed and its id answers like an unknown one, until another manager than the one who wrote the number confirms on the card that
-    it is the same person (`POST /tenants/cards/{card_id}/same-person` {revision}, `tenants.manage` on the card's building; the writer
-    gets 409 `tenants_same_person_changer`; no running week or a second confirmation 409 `tenants_same_person_none`; logged and audited
-    as `privacy.same_person`). The confirmation does not shorten the requests' wait. After the week the history is the card's again.
+    another number (an undone change sends nothing: `withdrawn`) and that no live card of the previous number opted out. Review fixes
+    of 19.12: a **removed** number is told the same way (a removal, then a new number in a second edit, no longer keeps the previous
+    number from being told); a change that tells nobody is logged too (`notice: none`); a notice that could not be queued is logged
+    (`outcome: not_queued`) and does not count against the day's limit; this is a security notice, so a consent that the management or
+    the import switched off in the 7 days before the change still counts for it (the resident's own "no" always holds); and the
+    management's list shows, for a request inside the week, whether the previous number was told (`number_notice`: sent, pending, not
+    sent - the notices of the week before the change count, so a removal's notice is seen).
+  * **The new number's phone does not see the card's earlier history** during the week: an inquiry opened before the change (to the
+    committee or to the management), a message sent to the card before it (review fix 2 of 19.12: title, body, read marks) and a privacy
+    request asked before it or withdrawn by it (kind, dates, a decline's reason) are not listed, not counted (the home screen, the limits of new
+    inquiries) and their ids answer like unknown ones (an inquiry's conversation, reply and photo; a message's paging cursor and
+    "read") - the rule is applied in the reading itself (`gate_number_watch.hidden_sql`), so a hidden row never takes a place in a list.
+    Until another manager than the one who wrote the number confirms on the card that it is the same person
+    (`POST /tenants/cards/{card_id}/same-person` {revision}, `tenants.manage` on the card's building; the writer gets 409
+    `tenants_same_person_changer`; no running week or a second confirmation 409 `tenants_same_person_none`; logged and audited as
+    `privacy.same_person`). The confirmation does not shorten the requests' wait. After the week the history is the card's again.
+  * **The copy after a number change** (TENANTS-NUMBER-CHANGE-HISTORY-2730): a copy asked inside the week (from the app or on the
+    resident's behalf) and not confirmed as the same person holds only what was recorded on the card since the change - in the app and
+    in the management's hand-over alike. The card itself stays (the app shows its name and apartment to the new number anyway) without
+    the earlier marketing answer and link sends; the apartment's payment rows, the extra units and the number's own phones stay; every
+    other section keeps only its rows dated since the change, and the rows the change itself wrote (the reset of the consent, the
+    withdrawal of the earlier requests) are left out. The copy names the time (`limited_from`), the resident's page says what is left
+    out, the management's list says it before the copy is prepared (`copy_from`), and the hand-over's log row says `limited`. The limit
+    is decided by when the request was asked: such a copy waits for the end of the week anyway, and a copy asked after the week is the
+    whole copy (like the inquiry list then).
   * Storage: migration 0254 adds `phone_changed_at`, `phone_changed_by`, `same_person_at`, `same_person_by` to `tenant_cards` (times and
     staff ids; an erasure clears them; a restore of an archive from before 0254 leaves them empty). The number is re-checked when the
     train merges this branch. The card form says beside the number that a change opens the week.
@@ -485,8 +504,9 @@ new route family, and records what was **not** run.
    number in the app (its inquiries, deliveries). The new number withdraws the card's open and ready privacy requests, ends the old
    number's phones and clears consent; the history itself stays with the card. Recommended follow-up (row CORE): the card editor warns
    when name and number change together on a card with history ("remove this resident and add a new one"). Since 2.73 the new
-   number's phone does not see the card's earlier inquiries for 7 days unless another manager confirms it is the same person
-   (section 11, the watch week); after the week it does.
+   number's phone does not see the card's earlier inquiries, messages and privacy requests for 7 days unless another manager confirms
+   it is the same person, and a copy it asks in that week holds only what came after the change (section 11, the watch week); after
+   the week it sees them, and a copy asked then holds them.
 9. **A restore outside the product** (an add-on snapshot, a copy of the database file, the local safety copy) brings pairings and
    erased residents back and never reaches the product's restore code; only the product's own restore ends the phones and erases
    again. Archives made before an erasure keep the person until they are rotated. **The product's own restore erases again only whom
@@ -516,6 +536,8 @@ new route family, and records what was **not** run.
 12. **The watch week delays a number swap; it does not stop a patient one** (2.73, section 11). Whoever writes a number on a card
     can wait the 7 days and then carry out a request asked after the week alone, and a second person with `tenants.manage` can carry
     out one asked inside it. What the week adds is time and visibility: the previous number is told at once (when it agreed to
-    WhatsApp), the management's list marks the request, the resident's page shows the date, and every attempt is logged. A previous
-    number that never agreed to WhatsApp is not told (no new channel was built). The week is measured from the management's last
+    WhatsApp, also when its number was only removed), the management's list marks the request and says whether the previous number was
+    told, the resident's page shows the date, and every attempt is logged. A previous number that never agreed to WhatsApp is not told
+    (no new channel was built). A pairing with the system administrator's one-time join code (a number that refused WhatsApp) does not
+    change the number and opens no week: it is the administrator's tool, logged as `pair.join_code`. The week is measured from the management's last
     change (the residents' import never changes the number of an existing card: it matches cards by their number).
