@@ -20391,5 +20391,21 @@
     "test_ids": [
       "AT-TENANTS-EN-LAYOUT-PHONE-2750-1"
     ]
+  },
+  {
+    "id": "R-GATE-ANCHOR-FILES-2740-1",
+    "title": "The targeted gate's coverage anchor is limited by changed files and age, not by the number of commits",
+    "statement": "The anchor check accepts a covered head when at most 40 files changed and the anchor is at most 36 hours old, whatever the number of commits (the commit limit is removed or raised to 80); a head beyond the file or time limit still falls back to the full tier; tests of the anchor check cover the three limits; change note",
+    "task_ids": [
+      "GATE-ANCHOR-FILES-2740"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-GATE-ANCHOR-FILES-2740-1"
+    ]
   }
 ]

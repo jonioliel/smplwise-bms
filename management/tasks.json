@@ -45970,5 +45970,43 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-ANCHOR-FILES-2740",
+    "title": "The targeted gate's coverage anchor is limited by changed files and age, not by the number of commits",
+    "epic": "RELEASE",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "devops",
+    "requires_hardware": false,
+    "acceptance": [
+      "The anchor check accepts a covered head when at most 40 files changed and the anchor is at most 36 hours old, whatever the number of commits (the commit limit is removed or raised to 80); a head beyond the file or time limit still falls back to the full tier; tests of the anchor check cover the three limits; change note"
+    ],
+    "requirement_ids": [
+      "R-GATE-ANCHOR-FILES-2740-1"
+    ],
+    "test_ids": [
+      "AT-GATE-ANCHOR-FILES-2740-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "the gate anchor check in scripts/ and its tests; docs/changes/GATE-ANCHOR-FILES-2740.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from GATE-SPEED-ANALYSIS-2720 proposal 1 (2.73's second run went full on 49 commits vs 20 with 28 files vs 40)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

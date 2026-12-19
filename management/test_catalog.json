@@ -31654,5 +31654,30 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-GATE-ANCHOR-FILES-2740-1",
+    "requirement_ids": [
+      "R-GATE-ANCHOR-FILES-2740-1"
+    ],
+    "task_ids": [
+      "GATE-ANCHOR-FILES-2740"
+    ],
+    "title": "The targeted gate's coverage anchor is limited by changed files and age, not by the number of commits",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The anchor check accepts a covered head when at most 40 files changed and the anchor is at most 36 hours old, whatever the number of commits (the commit limit is removed or raised to 80); a head beyond the file or time limit still falls back to the full tier; tests of the anchor check cover the three limits; change note",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]
