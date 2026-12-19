@@ -1,7 +1,8 @@
 """TENANTS-COMMITTEE-STEPUP-2740 (docs/changes/TENANTS-COMMITTEE-STEPUP-2740.md; the option of security review F5 F6 in
 docs/changes/TENANTS-COMMITTEE-SCREEN-2740.md): while the administrator has step-up on, the three committee actions that open or widen a
 committee seat ask a fresh proof, exactly as the approval of a phone already did - adding a member, resuming a suspended member, and
-making a member the chair. With step-up off (the default since the owner's answer Q2 = b) nothing changes.
+raising a member's rank (member < treasurer < chair; review of F6, S1: the treasurer approves payments too). With step-up off (the
+default since the owner's answer Q2 = b) nothing changes.
 
 Everything here goes through the real gate (services/step_up.py), never a stand-in for it: the operator enrols the authenticator code on
 the local channel, `security.step_up_local` is on, and the step-up clock is moved past the 5-minute window so the enrolment's own proof
@@ -11,10 +12,14 @@ is stale. Pinned:
   `committee.app_devices` = `any` a refused add opens no seat (the case review F6 named);
 * a current code at `auth/step-up/verify` lets the same request through; one proof covers the window, and after the window the next
   such action asks again;
-* what lowers or keeps authority asks nothing: suspending, a capacity other than chair, a change that changes nothing, ending, revoking a
-  phone;
+* what lowers or keeps authority asks nothing: suspending, a step down in rank, the same rank, a change that changes nothing, ending,
+  revoking a phone;
 * one request that resumes AND promotes asks once;
 * a building's manager (scoped `tenants_manager`) is asked the same;
+* the cheap refusals come before the gate (review of F6, S2): a card that already has a membership, a card of another building, a stale
+  revision and an ended membership answer 404 / 409 without asking, and with a 0-minute window they do not spend the one-request proof;
+* every write route of the committee screen is either in the "asks" list or in the "never asks, because ..." list, and each route that
+  asks reaches the gate (review of F6, S3: a new route fails until it is put in one);
 * step-up off (the default): the three actions ask nothing, also with a code enrolled and the local channel covered.
 
 Every name and number is invented (the 050-000-0xxx block)."""
@@ -200,6 +205,33 @@ def test_making_a_member_the_chair_asks_a_fresh_step_up(g, clock):
     assert _ok(_patch(g, s, capacity="chair"))["capacity"] == "chair"
 
 
+def test_making_a_member_the_treasurer_asks_a_fresh_step_up(g, clock):
+    """Review of F6, S1: the treasurer approves payments (`committee.payments` = `chair_treasurer`, the default) - with the schedules off
+    (the default) a treasurer may do what a chair may. Every rise in rank asks (member < treasurer < chair), not the word "chair"."""
+    from smplwise.routers import tenants_committee as R
+    from smplwise.services.tenants import committee
+
+    g.put_settings(buildings={g.ids["building"]: {"committee.app": True}})
+    m = _ok(_add(g, DANA), 201)
+    p = g.pair(PHONE_A)
+    r = g.c.post(f"{API}/tenants/committee/devices/{p['device_id']}/approve", json={"member_id": m["id"]})
+    assert r.status_code == 200, r.text
+    m = r.json()["member"]
+    assert _seat(g, DANA, p["device_id"]).can["payments"] is False
+    uid = _enrol(g, clock)
+    _switch(g, step_up_on=True)
+    _refused(g, _patch(g, m, capacity="treasurer"), "PATCH", MEMBER)
+    assert _row(g, m) == {"state": "active", "capacity": "member", "revision": m["revision"]}, "nothing changed"
+    assert _seat(g, DANA, p["device_id"]).can["payments"] is False, "a refused promotion opens no payment approvals"
+    _prove(g, uid)
+    t = _ok(_patch(g, m, capacity="treasurer"))
+    assert t["capacity"] == "treasurer" and _seat(g, DANA, p["device_id"]).can["payments"] is True
+    # treasurer to chair is a rise too: asked again once the window is over
+    clock.advance(6)
+    _refused(g, _patch(g, t, capacity="chair"), "PATCH", MEMBER)
+    assert list(R.RANK) == list(reversed(committee.CAPACITIES)), "member < treasurer < chair, every capacity ranked"
+
+
 def test_one_request_that_resumes_and_promotes_asks_once(g, clock):
     m = _ok(_add(g, DANA, "treasurer"), 201)
     s = _ok(_patch(g, m, state="suspended"))
@@ -240,7 +272,7 @@ def test_a_buildings_manager_is_asked_the_same(g, clock):
 
 # ================================================================ what lowers or keeps authority asks nothing
 
-def test_suspending_another_capacity_a_no_op_ending_and_revoking_ask_nothing(g, clock):
+def test_suspending_a_step_down_a_no_op_ending_and_revoking_ask_nothing(g, clock):
     chair = _ok(_add(g, DANA, "chair"), 201)
     eli = _ok(_add(g, ELI), 201)
     p = g.pair(PHONE_A)
@@ -251,14 +283,87 @@ def test_suspending_another_capacity_a_no_op_ending_and_revoking_ask_nothing(g, 
     before = len(_audit(g, "auth.step_up.required"))
     chair = _ok(_patch(g, chair, state="active"))  # already active: a change that changes nothing
     chair = _ok(_patch(g, chair, capacity="chair"))  # already the chair: nothing changes
-    eli = _ok(_patch(g, eli, capacity="treasurer"))  # a capacity other than chair
-    chair = _ok(_patch(g, chair, capacity="member"))  # the chair steps down
+    eli = _ok(_patch(g, eli, capacity="member"))  # the same rank: nothing changes
+    chair = _ok(_patch(g, chair, capacity="treasurer"))  # the chair steps down one rank
+    chair = _ok(_patch(g, chair, capacity="member"))  # and down again
     eli = _ok(_patch(g, eli, state="suspended"))
     r = g.c.post(f"{API}/tenants/committee/devices/{p['device_id']}/revoke", json={"member_id": chair["id"]})
     assert r.status_code == 200, r.text
     r = g.c.delete(f"{API}/tenants/committee/members/{eli['id']}", params={"revision": eli["revision"]})
     assert r.status_code == 200, r.text
     assert len(_audit(g, "auth.step_up.required")) == before, "none of these asked"
+
+
+# ================================================================ the cheap refusals come before the gate (review of F6, S2)
+
+def test_the_cheap_refusals_answer_before_the_gate_and_keep_a_one_request_proof(g, clock):
+    """`security.step_up_minutes` = 0: a proof is good for ONE gated request. A card that already has a membership, a card of another
+    building, a stale revision and an ended membership are refused (404 / 409) before the gate - nothing is asked, and the proof stays
+    for the request that needs it. (The caller holds `tenants.committee.manage` on the building already: answering first discloses
+    nothing.)"""
+    bina = "בינה כץ"
+    dana = _ok(_add(g, DANA), 201)
+    eli = _ok(_add(g, ELI), 201)
+    eli_now = _ok(_patch(g, eli, state="suspended"))
+    uid = _enrol(g, clock)
+    _switch(g, step_up_on=True)
+    with g.db.connection() as conn:
+        set_setting(conn, "security.step_up_minutes", "0")
+
+    def cheap_refusals() -> None:
+        r = _add(g, DANA)
+        assert r.status_code == 409 and r.json()["code"] == "tenants_committee_member_exists", r.text
+        assert _add_to_a(g, bina).status_code == 404  # a card of another building
+        r = _patch(g, eli, state="active")  # the revision from before the suspension
+        assert r.status_code == 409 and r.json()["code"] == "tenants_committee_member_moved", r.text
+
+    cheap_refusals()
+    assert _audit(g, "auth.step_up.required") == [], "nothing was asked"
+    _prove(g, uid)
+    cheap_refusals()  # the one-request proof is not spent on a request that was refused anyway
+    assert _ok(_patch(g, eli_now, state="active"))["state"] == "active", "the proof served the request that needed it"
+    _refused(g, _patch(g, dana, capacity="chair"), "PATCH", MEMBER)  # one proof, one request
+    # an ended membership never changes: 409, never a question
+    r = g.c.delete(f"{API}/tenants/committee/members/{dana['id']}", params={"revision": dana["revision"]})
+    assert r.status_code == 200, r.text
+    before = len(_audit(g, "auth.step_up.required"))
+    r = _patch(g, r.json()["member"], state="active", capacity="chair")
+    assert r.status_code == 409 and r.json()["code"] == "tenants_committee_member_ended", r.text
+    assert len(_audit(g, "auth.step_up.required")) == before
+
+
+def _add_to_a(g, who: str):
+    """`who`'s card named with building A (the card is of another building)."""
+    return g.c.post(f"{API}/tenants/committee/members", json={"building_id": g.ids["building"], "card_id": g.cards[who]["id"], "capacity": "member"})
+
+
+# ================================================================ every committee write route is listed (review of F6, S3)
+
+ASKS: dict[tuple[str, str], str] = {
+    ("POST", "/tenants/committee/members"): "adds a member - with `committee.app_devices` = `any` that alone opens a seat",
+    ("PATCH", "/tenants/committee/members/{member_id}"): "a resume or a rise in rank (`_widens`); a suspension, a step down or a no-op asks nothing",
+    ("POST", "/tenants/committee/devices/{device_id}/approve"): "approves a phone for committee mode",
+}
+NEVER_ASKS: dict[tuple[str, str], str] = {
+    ("DELETE", "/tenants/committee/members/{member_id}"): "ends a membership (and revokes its phones): only takes authority away",
+    ("POST", "/tenants/committee/devices/{device_id}/revoke"): "revokes a phone's approval: only takes authority away",
+}
+
+
+def test_every_committee_write_route_asks_or_says_why_not(g):
+    """A ratchet: `tenants.committee.manage` is not one of step_up.GATED_PERMISSIONS (suspending, ending and revoking must not ask), so
+    the central route-table ratchet (tests/test_mfa_stepup_gates_2490.py) does not see these routes. Every write route under
+    `/tenants/committee` is in ASKS (and its code reaches `step_up.guard`) or in NEVER_ASKS with a reason; a new route fails here until
+    it is put in one, and an entry that names no route fails too."""
+    from step_up_route_scan import Scanner, write_routes
+
+    routes = {(m, p): r for m, p, r in write_routes(g.c.app) if p == "/tenants/committee" or p.startswith("/tenants/committee/")}
+    assert not set(ASKS) & set(NEVER_ASKS)
+    listed = set(ASKS) | set(NEVER_ASKS)
+    assert set(routes) == listed, f"not listed: {sorted(set(routes) - listed)}; listed but gone: {sorted(listed - set(routes))}"
+    scanner = Scanner({ACTION})
+    missing = sorted(f"{m} {p}" for (m, p) in ASKS if not scanner.route_summary(routes[(m, p)]).guards)
+    assert not missing, f"these routes must reach step_up.guard: {missing}"
 
 
 # ================================================================ step-up off (the default): nothing changes
