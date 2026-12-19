@@ -308,6 +308,9 @@ for (const lang of ['ar', 'ru'] as const) {
       await page.locator('nav [data-tab="settings"]').click();
       await page.locator(`[data-action="lang-${lang}"]`).click();
       await expect(page.locator('html')).toHaveAttribute('lang', lang);
+      // five tabs on a 360 px phone: the bar fits the window in every language (the Russian labels are the longest)
+      const bar = await page.locator('nav.tabs').evaluate((n) => ({ nav: n.scrollWidth - n.clientWidth, page: document.documentElement.scrollWidth - window.innerWidth }));
+      expect(bar, 'the tab bar fits').toEqual({ nav: 0, page: 0 });
       await page.locator('nav [data-tab="committee"]').click();
       const c = page.locator('[data-screen="committee"]');
       await expect(c.locator('[data-action="inquiries"]')).toContainText(says.cHome, { timeout: 15_000 });
@@ -322,6 +325,8 @@ for (const lang of ['ar', 'ru'] as const) {
       await healthy(page, info, lang, '8-committee-inquiries', true);
 
       await page.locator('[data-action="back"]').click();
+      // the committee home's answer first: an answer that lands after the next screen opened draws that screen again (under the fill)
+      await expect(c.locator('[data-action="message"]')).toContainText(says.cLeft);
       await page.locator('[data-screen="committee"] [data-action="message"]').click();
       await page.locator('[data-field="title"]').fill(data.msgTitle);
       await page.locator('[data-field="body"]').fill(data.msgBody);
