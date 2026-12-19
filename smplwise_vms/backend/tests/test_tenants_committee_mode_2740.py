@@ -650,8 +650,9 @@ ADDRESSES = (  # (title, body, the fields named): every form of a web address th
     ("פרטים", "w\u200eww.example\u200f.com", ["body"]),  # the direction marks the cleaning keeps are no hiding place either
     ("\u202ewww.example.com", "", ["title"]),  # a direction override before the address
     ("פרטים", "\uff57\uff57\uff57\uff0e\uff45\uff58\uff41\uff4d\uff50\uff4c\uff45\uff0e\uff43\uff4f\uff4d", ["body"]),  # full-width
+    ("כתבו לוועד", "vaad@mail.example.com", ["body"]),  # an e-mail address: a phone shows it as a link too
 )
-NO_ADDRESS = ("בשעה 9.30 בלובי, סעיף 3.5 בתקנון", "כתבו לוועד: vaad@example.com")  # a time, a clause, an e-mail address: not a web address
+NO_ADDRESS = ("בשעה 9.30 בלובי, סעיף 3.5 בתקנון", "הטופס בלוח המודעות, ליד המעלית.")  # a time, a clause, plain text: not an address
 
 
 def _links_refused(r, fields: list[str], why: object) -> None:
@@ -660,9 +661,9 @@ def _links_refused(r, fields: list[str], why: object) -> None:
 
 def test_links_off_a_web_address_is_refused_at_the_preview_and_the_send_and_nothing_is_sent_or_counted(g):
     """Owner answer to question 8 (19.12): `committee.app_links` off for the building - a phone message whose title or body holds a web
-    address (a scheme, `www.`, a bare domain name; also hidden by control, format or direction characters, or in full-width letters) is
-    refused (422 `links_not_allowed`, the fields named) at the preview, before the send, and at the send itself: nothing is sent, the
-    day's cap is not counted, no `committee.limited` row. Text without a web address goes as before."""
+    address (a scheme, `www.`, a bare domain name, an e-mail address; also hidden by control, format or direction characters, or in
+    full-width letters) is refused (422 `links_not_allowed`, the fields named) at the preview, before the send, and at the send itself:
+    nothing is sent, the day's cap is not counted, no `committee.limited` row. Text without a web address goes as before."""
     _phone(g, PHONE_B, 80)
     p, _m = _member_phone(g, peer=81)
     _app(g, True, **{"committee.app_links": False})
