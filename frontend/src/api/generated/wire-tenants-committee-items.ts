@@ -92,7 +92,12 @@ export interface TenantCommitteeItems {
   can: Record<string, boolean>;
 }
 
-/** What an exposure would be: the current value and whether every change would wait for a manager. */
+/**
+ * What an exposure would be: the current value and whether every change would wait for a manager. `warnings`
+ * (TENANTS-COMMITTEE-SCHEDULES-UI-2750): what the panel says in words before exposing, in order - a plain relay (the system cannot see
+ * what it drives), a protected device, a door / gate / garage, a change that may lower security, a schedule that is off, a device placed
+ * in another building (services/committee_schedules.preview_warnings). Information only.
+ */
 export interface TenantCommitteePreview {
   schedule_id: string;
   name: string;
@@ -102,6 +107,7 @@ export interface TenantCommitteePreview {
   lowering: boolean;
   enabled: boolean;
   revision: string;
+  warnings: ("disabled" | "door" | "lowering" | "other_building" | "protected" | "relay")[];
 }
 
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */

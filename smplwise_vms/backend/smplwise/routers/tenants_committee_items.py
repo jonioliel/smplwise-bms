@@ -164,7 +164,7 @@ def preview(request: Request, body: PreviewIn, principal: Principal = Depends(cu
     require(conn, principal, COMMITTEE_EXPOSE, ("building", building))
     _bind(request)
     try:
-        return S.preview(conn, principal, **_kw(body))
+        return S.preview(conn, principal, building_id=building, **_kw(body))
     except S.Refused as e:
         raise _refused(e) from e
 

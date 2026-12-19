@@ -30,6 +30,7 @@ import {
   actionText, actorText, capacityText, choiceText, detailText, groupText, headingText, lockText, phoneText, rowText, tr, wordsKind,
 } from './committee-words';
 import { committeePanels } from './committee-panels';
+import './committee-items-register'; // TENANTS-COMMITTEE-SCHEDULES-UI-2750: the schedule-values panel (its module loads with the column)
 import type { TenantResidentRow } from '../api/generated/wire-tenants-residents';
 
 const ROLES_HREF = '#/system/access';
@@ -49,7 +50,8 @@ const CARD_LABEL_ROLES: Readonly<Record<string, Capacity>> = { committee: 'membe
  *     "recently done" (paged). A role on a card is a label only - a member exists only once a manager enables the membership here;
  *  2. what the committee may do: the building's committee settings (one group at a time), each switch saying who may change it when
  *     this user may not; the two role permissions are shown read-only with a link to the roles screen; the door rows are locked;
- *  3. the items the committee may change: a panel registry (committee-panels.ts) that row SCHEDULES fills; until then "no exposed items".
+ *  3. the items the committee may change: a panel registry (committee-panels.ts); row SCHEDULES-UI fills it with the schedule values
+ *     (committee-items-panel.ts) for a holder of expose or approve; anyone else reads "no exposed items".
  * A member opens in a dialog: capacity, suspend or resume, the phones of the card's number to approve for committee mode, and ending
  * the membership. Settings are saved through the module's settings route with the document's revision.
  */
@@ -359,7 +361,7 @@ export class TenantsCommittee extends LitElement {
       <p class="hint">${tr('רק מה שמנהל המערכת חשף כאן, בגבולות שנקבעו. כל שינוי נרשם וניתן לביטול.')}</p>
       ${panels.length ? panels.map((p) => {
         const tag = unsafeStatic(p.tag);
-        return shtml`<${tag} data-committee-panel=${p.id} building-id=${d.building_id ?? ''}></${tag}>`;
+        return shtml`<${tag} data-committee-panel=${p.id} building-id=${d.building_id ?? ''} .members=${d.members}></${tag}>`;
       }) : html`<sw-state-panel icon="lock" state="empty" compact data-items-state="empty" heading=${tr('אין פריטים חשופים')}
         hint=${tr('פריט שמנהל המערכת יחשוף יופיע כאן, עם הגבולות שלו.')}></sw-state-panel>`}
     </section>`;
