@@ -170,7 +170,10 @@ the join code completes it. The join code keeps its 30 minutes and its single us
 goes through only while the attempts that went through since the code was made spent fewer than five tries, and each such attempt ends
 the previous one, so fewer than ten guesses reach one code. An attempt without a live join code stays held exactly as before. The start
 performs the same reads and writes for every number, with or without a code (T1). The attempt row marks such an attempt with its own
-value of `card_found` (2), counted only for this bound.
+value of `card_found` (2), counted only for this bound. The administrator is told (GATE-JOIN-CODE-EDGES): the answer that shows the
+code also says until when the number is held, and the card adds one sentence under the code - the resident starts again on the page
+and types it, because an attempt begun while the number was held and before the code was made is a decoy and stays one. A refusal
+after the code matched (browser pairing off, the device limit) never spends the code, through the hold as on the usual path.
 
 Consent: a pairing code is sent at the person's own request to the number the management wrote on their card. Whether that needs a
 stored consent is a point for the legal review; the design does not depend on the answer (a setting can require the management to

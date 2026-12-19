@@ -21,6 +21,10 @@ over in person; the answer is the only place the code ever appears.
   was made spent fewer than five tries, and the newest one ends the older ones (gate_pairing.start), so the tries against one code
   through the hold stay under two attempts' worth. Without a live code the hold is as before. The administrator's route therefore makes
   a code while the number is held (GATE-PUBLIC-HARDEN-2730 refused it then).
+* `make` tells the administrator the hold (GATE-JOIN-CODE-EDGES): the answer carries `held_until`, until when the number's new pairings
+  are held as the code is made (`gate_devices.held_until`, the card's `pairing_blocked_until`), else None. The card shows it beside the
+  code with what the resident does - start again on the page and type the code: an attempt the resident began while the number was held
+  and before the code was made is a decoy, and stays one. Read on the administrator's route only; nothing of it is kept or logged.
 The consent stays `no`: pairing with a join code opens the app; it never turns WhatsApp on."""
 from __future__ import annotations
 
@@ -29,7 +33,7 @@ from typing import Any
 
 from ...db import new_id
 from . import activity, gate_crypto
-from .gate_devices import iso
+from .gate_devices import held_until, iso
 
 JOIN_MINUTES = 30
 THROUGH = 2  # tenant_pair_attempts.card_found of an attempt through the hold (0 a decoy, 1 a real attempt)
@@ -64,7 +68,8 @@ def _hash(key: bytes, join_id: str, code: str) -> str:
 
 
 def make(conn: sqlite3.Connection, key: bytes, card: dict[str, Any], actor: activity.Actor, now: float) -> dict[str, Any]:
-    """A new join code of the card's number (on the caller's write connection): {"code", "expires_at", "minutes"} - shown once."""
+    """A new join code of the card's number (on the caller's write connection): {"code", "expires_at", "minutes", "held_until"} - shown
+    once. `held_until` (GATE-JOIN-CODE-EDGES): until when the number's new pairings are held, else None - the administrator is told."""
     code = gate_crypto.new_code()
     join_id = new_id()
     stamp, until = iso(now), iso(now + JOIN_MINUTES * 60)
@@ -75,7 +80,7 @@ def make(conn: sqlite3.Connection, key: bytes, card: dict[str, Any], actor: acti
                  (join_id, card["phone_key"], card["id"], _hash(key, join_id, code), gate_crypto.key_id(key), actor.ref or "", stamp, until))
     activity.record(conn, action="pair.join_code", actor=actor, card_id=card["id"], unit_id=card.get("unit_id"),
                     building_id=card.get("building_id"), detail={"minutes": JOIN_MINUTES, "join": join_id})
-    return {"code": code, "expires_at": until, "minutes": JOIN_MINUTES}
+    return {"code": code, "expires_at": until, "minutes": JOIN_MINUTES, "held_until": held_until(conn, card["phone_key"], now)}
 
 
 def match(conn: sqlite3.Connection, key: bytes, phone_key: str, code: str, now: float) -> str | None:

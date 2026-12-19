@@ -11,7 +11,7 @@ import type { TenantCardDetail } from '../api/generated/wire-tenants';
 import { confirmSamePerson, deviceSource, makeJoinCode, resumePairing, revealPhone } from './residents-api';
 import {
   appState, COMMITTEE_ROLES, dayText, deviceKeys, instantDay, instantDayTime, instantTime, isoToday, liveDevices, NO_PAIRING, numberWatchState,
-  pageCountOf, pairingHeldUntil, phoneCell, REVEAL_MS, statusOf, type DeviceView, type TenantDevice, type TenantPairing,
+  joinCodeHeldUntil, pageCountOf, pairingHeldUntil, phoneCell, REVEAL_MS, statusOf, type DeviceView, type TenantDevice, type TenantPairing,
 } from './residents-logic';
 import { CONSENT_TEXT, CONSENT_VIA_TEXT, ROLE_TEXT, STATUS_TEXT } from './residents-words';
 import { residentsCss } from './residents-styles';
@@ -50,8 +50,9 @@ export class TenantsResidentCard extends LitElement {
   /** TENANTS-CARD-DEVICE-BUTTONS-2730: the number's pairing state (paused?) and the busy mark of "lift the pause" */
   @state() private pairing: TenantPairing = NO_PAIRING;
   @state() private resuming = false;
-  /** TENANTS-ANSWERS-A-2690 Q58: the join code just made - in memory only, shown once, gone with the card or after its minutes */
-  @state() private joinCode: { card: string; code: string; minutes: number } | null = null;
+  /** TENANTS-ANSWERS-A-2690 Q58: the join code just made - in memory only, shown once, gone with the card or after its minutes.
+   * GATE-JOIN-CODE-EDGES: `held` - until when the number was held as the code was made (the answer's `held_until`), else null. */
+  @state() private joinCode: { card: string; code: string; minutes: number; held: string | null } | null = null;
   @state() private joinError = '';
   @state() private joinBusy = false;
   @state() private sameBusy = false;
@@ -84,6 +85,7 @@ export class TenantsResidentCard extends LitElement {
     .acts { display: inline-flex; gap: var(--sw-s-1); flex: none; margin-inline-start: var(--sw-s-1); }
     .pill.icon { padding: 0; inline-size: var(--sw-ctl-h-md); justify-content: center; }
     .err { color: var(--sw-danger-text); font-size: var(--sw-fs-sm); }
+    .jheld { color: var(--sw-warning-text); font-size: var(--sw-fs-sm); line-height: 1.35; flex: none; text-wrap: pretty; }
     .dpager { display: flex; justify-content: flex-end; flex: none; }
     .units { display: flex; flex-wrap: nowrap; gap: var(--sw-s-1); min-inline-size: 0; overflow: hidden; }
     .units .tag { display: inline-flex; align-items: center; gap: calc(var(--sw-s-1) / 2); flex: none; }
@@ -111,7 +113,7 @@ export class TenantsResidentCard extends LitElement {
     try {
       const r = await makeJoinCode(c.id);
       if (this.card?.id !== c.id) return;
-      this.joinCode = { card: c.id, code: r.code, minutes: r.minutes };
+      this.joinCode = { card: c.id, code: r.code, minutes: r.minutes, held: joinCodeHeldUntil(r) };
       window.clearTimeout(this.joinTimer);
       this.joinTimer = window.setTimeout(() => (this.joinCode = null), r.minutes * 60_000);
     } catch (e) {
@@ -130,8 +132,13 @@ export class TenantsResidentCard extends LitElement {
     const action = made
       ? html`<span class="muted" data-join-valid>${tr('בתוקף {n} דקות', { n: made.minutes })}</span>`
       : html`<button type="button" class="pill mini" data-join-make ?disabled=${this.joinBusy} @click=${() => void this.makeJoin(c)}><sw-icon name="lock" size="14"></sw-icon>${tr('יצירה')}</button>`;
+    // GATE-JOIN-CODE-EDGES: the administrator is told the number is on hold - until when, and that the resident starts again and types
+    // the code (an attempt begun while the number was held and before the code was made does not take it)
+    const held = made?.held
+      ? html`<div class="jheld" role="status" data-join-held>${tr('הצימוד של המספר מושהה עד {time}. הקוד יעבוד למרות ההשהיה: הדייר מתחיל מחדש בדף ומקליד אותו.', { time: instantDayTime(made.held) })}</div>`
+      : nothing;
     return html`<div class="kv" data-join-row><span class="k">${tr('קוד חיבור ידני')}</span>${value}${action}</div>
-      ${this.joinError ? html`<div class="err" role="alert">${this.joinError}</div>` : nothing}`;
+      ${held}${this.joinError ? html`<div class="err" role="alert">${this.joinError}</div>` : nothing}`;
   }
 
   /** TENANTS-PRIVACY-PHONE-SWAP-2730: the week after the management changed the card's number (the management's view only) - until
