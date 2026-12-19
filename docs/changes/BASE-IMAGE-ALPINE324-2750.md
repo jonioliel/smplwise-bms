@@ -9,13 +9,14 @@ migration. Owner role devops; no hardware.
 State (19.12.2026): the image change is on the branch (base tag, Python lock target, release check, gate and runner script
 comments, docs); a new release-check rule holds the lock on the base image's CPython; a new test file drives the image's media and
 PDF tools; a runner smoke script builds the image under its own tag and removes what it built. Workstation checks: section 6.
-**Not built yet:** every image build and every check inside the new image is NOT_RUN - the runner is reserved for the 2.73 full gate
-and this row may use it only in a window the lead approves (section 5).
+**Built and checked on the runner (19.12, 21:51-22:00 UTC, after the 2.73 full gate and its cleanup): BASE_IMAGE_SMOKE PASS**, every
+step green, 334 media / PDF tests passed inside the image, the cleanup verified (section 6.2). Still NOT_RUN: the whole suite on
+3.14, aarch64, the lab.
 Decisions (19.12, the lead, by the owner's standing rule that an open question takes the recommended option): questions 1-3
 and 5-9 = a; question 4 = c for now (aarch64 rests on the wheel check; the emulation install is the owner's, the lead passes the
 question on). The runner window is approved in principle, after the 2.73 full gate and its cleanup.
-Next: (1) the lead's start message for the runner window; (2) section 5 (one script, about 30 minutes); (3) its results into section 6;
-(4) the owner's answers (section 8); (5) the 2.75 train, whose full gate builds the image again in `addon_build`.
+Next: (1) the 2.75 train, whose full gate builds the image again in `addon_build` (from the Dockerfile default and from
+build.yaml); (2) the whole backend suite on 3.14 inside the image once (decision 6 = a); (3) the lab with the owner's approval.
 
 ## 1. What changed
 
@@ -44,8 +45,9 @@ evidence folders, `CHANGELOG.md`) describe what was true then and stay as they a
 
 ## 2. Package versions (pkgs.alpinelinux.org, x86_64, read 19.12.2026; aarch64 checked for ffmpeg and poppler-utils)
 
-Our Dockerfile runs `apk upgrade` and `apk add` against the live index, so these are what an image built today gets; the versions
-inside a really built image are NOT_RUN (section 5 records them).
+Our Dockerfile runs `apk upgrade` and `apk add` against the live index, so these are what an image built today gets. The image
+built on the runner on 19.12 carries exactly these (section 6.2: Alpine 3.24.4, Python 3.14.10, ffmpeg 8.1.4-r0, poppler-utils
+25.12.0-r1, libssl3 / libcrypto3 3.5.10-r0, pango 1.57.1-r0, harfbuzz 13.2.1-r0, sqlite-libs 3.54.1-r1, musl 1.2.6-r3).
 
 | Package (repository) | today: Alpine 3.22 | after: Alpine 3.24 | Note |
 |---|---|---|---|
@@ -184,7 +186,7 @@ it named 3.12 or 3.22. New: the lock rule of section 1, so a base moved without 
 release instead of a site's build. A whole-row revert removes the rule with the rest; a partial rollback of the base must move the
 lock back too (`PYTHON_VERSION` / `ALPINE_VERSION` and the constraints header), which the rule enforces.
 
-## 5. The runner step (NOT_RUN - only in a window the lead approves)
+## 5. The runner step (run 19.12 in the window the lead approved; results in section 6.2)
 
 Allowed there: build an image under this row's name, run it for a moment, remove what was built. Not touched: go2rtc, Home
 Assistant, other tests, the gate's images and caches, other people's files. The script refuses to start while `release_gate.py`, a
@@ -249,7 +251,9 @@ Later steps, each NOT_RUN and outside this window:
   type, a Provision snapshot, the bill PDF, a plan upload, document reading; memory and CPU watched for 24 hours.
 - **The 2.75 full gate**: its `addon_build` stage builds the image from the Dockerfile default and from build.yaml.
 
-## 6. Tests run on the workstation (19.12.2026, Windows, CPython 3.12)
+## 6. Results
+
+### 6.1 Workstation (19.12.2026, Windows, CPython 3.12)
 
 | Check | Result |
 |---|---|
@@ -262,9 +266,30 @@ Later steps, each NOT_RUN and outside this window:
 | `bash -n` on `base_image_smoke.sh`, `check_bill_pdf.sh`, `addon_build_check.sh` | PASS |
 | the smoke's `ffmpeg` snippet, extracted and run with the workstation's ffmpeg 9.0.1 (Windows; `/app` and `/tmp` replaced by local paths) | PASS - H.265 and H.264 snapshot JPEG and thumbnail; colour chain `filter_units=pass_types=0-34,hevc_metadata=...`; export 50 of 50 frames decode; AAC 8 kHz decodes; `-ss/-to` clip. (A first version remuxed a raw HEVC stream without timestamps and failed - "first pts and dts value must be set"; the snippet now uses an MPEG-TS recording as `exports.py` does) |
 | the smoke's TLS snippet on the workstation's Python 3.12 / OpenSSL 3.0.16 (floor lowered to 3.0, `VERIFY_X509_STRICT` + `PARTIAL_CHAIN` set by hand as 3.13+ does) | PASS - TLSv1.3 handshake on loopback |
-| the smoke's PDF snippet | NOT_RUN on the workstation (no pdfinfo / pdftoppm, no fpdf2 in the workstation venv) |
+| the smoke's PDF snippet | NOT_RUN on the workstation (no pdfinfo / pdftoppm, no fpdf2 in the workstation venv); PASS in the image (section 6.2) |
 | `release_check.py --json` (through `run_heavy.sh`, at 2318314cf) | `RESULT: ready for the owner's approval`, exit 0; 28 ok, among them the new lock rule (`base 3.14-alpine3.24 = lock_python.py 3.14 / 3.24 = constraints.txt header`) and the six Supervisor rules on 3.14-alpine3.24; the only FAIL is the expected `git tag v2.73.0 not yet`, the only WARN the expected TR-03 `NOT_CHECKED` (no runner results on a workstation) |
 | pytest (through `run_heavy.sh`, at 2318314cf): `test_base_image_media_2750 test_supervisor_build_check test_release_check test_python_constraints_2407 test_gate_addon_build test_gate_trust_2570 test_third_party_notices test_version test_provision_playback` | 172 tests: **158 passed, 11 skipped, 3 failed**. Skipped: the PDF media test (no pdfinfo on the workstation), the in-image floor test (`SW_REQUIRE_MEDIA_TOOLS=1` only), 7 gate-engine and 2 nightly tests (Linux runner only). Passed among them: the H.265 key frame to JPEG with the workstation's ffmpeg 9.0.1 (libx265) and the OpenSSL / TLS 1.3 test. Failed: 3 in `test_gate_trust_2570.py` (`test_a_missing_or_unimportable_product_requirement_fails_the_gate`, `test_a_version_other_than_the_constraints_pin_is_a_hard_failure`: `os.killpg` does not exist on Windows; `test_a_test_skipped_for_a_missing_product_requirement_is_a_fail`: the Windows `tests\` path in pytest's skip lines). Not this row: `release_gate.py` is unchanged and the row's only change in that file is the tag of a nightly fixture (skipped on Windows); the same three fail on Windows in the draft's run of 18.12; on the runner they belong to the gate |
+
+### 6.2 Runner (19.12.2026, 21:51-22:00 UTC, amd64; branch head 5badacb, cleanup fix c525a6a)
+
+Started after the 2.73 full gate, its publication and `auto-clean` had finished; no release gate, Playwright or WisKey process; a
+`push_watch` entry check (another branch, `tsc`) ran beside it with 13-14 GB of memory available (the lead's floor: 6 GB).
+`BASE_IMAGE_SMOKE: PASS - 0 step(s) failed`; the script itself ran 4 minutes (build about 2 minutes: the base download and pip from
+wheels only, no "Building wheel").
+
+| Step | Result |
+|---|---|
+| `build` | PASS - FROM build.yaml's `amd64-base-python:3.14-alpine3.24`, 18 Dockerfile steps, no package compiled |
+| `versions` | Alpine 3.24.4; Python 3.14.10 (GCC 15.2.0); ffmpeg 8.1.4; pdftoppm 25.12.0; Python's ssl: OpenSSL 3.5.10 1 Dec 2026; SQLite 3.54.1; apk: ffmpeg / ffmpeg-libavcodec 8.1.4-r0, x264-libs 0.164.3108-r1, x265-libs 4.1-r0, poppler / poppler-utils 25.12.0-r1, libssl3 / libcrypto3 3.5.10-r0, pango 1.57.1-r0, harfbuzz 13.2.1-r0, cairo 1.18.4-r1, freetype 2.14.3-r0, fontconfig 2.17.1-r1, jpeg 9f-r0, libpng 1.6.59-r0, zlib 1.4-r0, sqlite-libs 3.54.1-r1, musl 1.2.6-r3; no `openssl` command line tool (as expected, question 9) |
+| `ffmpeg` | PASS - H.265 and H.264 key frame to JPEG (the `to_jpeg` command), the thumbnail command, colour chain `filter_units=pass_types=0-34,hevc_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1`, MPEG-TS H.265 export to MP4: 50 of 50 frames decode, AAC 8 kHz decodes, `-ss/-to` copy clip |
+| `pdf` | PASS - `pdfinfo` 2 pages, `pdftoppm` page 2 rendered, `pdftotext -layout` read the text. Poppler printed `Couldn't find a font for 'Helvetica'`: the test PDF uses a non-embedded core font and the image has no system fonts on purpose (as on 3.22); rendering went on |
+| `openssl` | PASS - OpenSSL 3.5.10; TLS 1.3 handshake on loopback (`TLS_AES_256_GCM_SHA384`) under Python 3.14's default verification |
+| `constraints` | PASS - 49 pins installed exactly; nothing outside the lock |
+| `server_import` | PASS - `smplwise 2.73.0` (= config.yaml), migrations 1-255 applied on a fresh data folder, `create_app()` |
+| `server_healthz` | PASS - `python3 -m smplwise` in its own container: `GET /healthz` 200 `{"status":"ok"}` |
+| `test_image` + `media_tests` | PASS - the 11 files with `SW_REQUIRE_MEDIA_TOOLS=1 SW_REQUIRE_BILL_PDF=1`: **334 passed, 1 skipped, 0 failed** (counted from pytest's progress line: the script's own `-q` plus pyproject's `-q` hid the count line - fixed in c525a6a). The skip: `test_docread_f4_297.py:113` (Windows Job Object, workstation only). The floor test confirmed Python 3.14, Alpine 3.24, ffmpeg 8.1, poppler 25.12, OpenSSL 3.5. The WeasyPrint stack works and is the active bill engine (`test_energy_bill_pdf_pipeline.py`); the one `weasyprint failed (OSError); using fpdf2` line is the fallback test's own simulated failure (`test_bill_pdf.py` line 739). WeasyPrint warns `No fonts configured in FontConfig` (no system fonts; the bill fonts are bundled) |
+| `size` | 202,816,752 bytes, against 206,883,931 bytes for the 2.73.0 gate image on 3.12-alpine3.22 measured the same way (`docker image inspect .Size`): 4.1 MB smaller |
+| cleanup | both row tags removed; the base image was not registered as an image on the host (BuildKit kept it as cache records only); the first cleanup left 18 build-cache records of this run (4 fixed passes, fewer than the chain of build steps) - fixed in c525a6a (passes until a pass frees nothing, at most 40) and `--cleanup-only` run with the fix: 0 left. Verified: images and containers with the row label 0, base image absent as before, cache records 1,123 before and 1,123 after with none of the earlier list gone, `~/work/alpine324-2750` removed |
 
 ## 7. Rollback
 
@@ -304,13 +329,14 @@ to the owner.
 ## Registry lines (for the lead; management/*.json not edited)
 
 - tasks.json `BASE-IMAGE-ALPINE324-2750`: state IN_PROGRESS (was BACKLOG); branch `pilot/BASE-IMAGE-ALPINE324-2750`; release 2.75;
-  no migration; note "image change, lock rule and runner smoke script on the branch; image build and in-image checks NOT_RUN
-  (runner window pending)".
+  no migration; note "image change, lock rule and runner smoke script on the branch; amd64 image built and smoke-tested on the
+  runner 19.12 (PASS); whole suite on 3.14, aarch64 and the lab NOT_RUN".
 - test_catalog.json:
   - `BASE-IMAGE-2750-LOCK` - `test_python_constraints_2407.py`, `lock_python.py --check --verify-wheels`: workstation (section 6).
   - `BASE-IMAGE-2750-RELEASE-RULE` - `test_supervisor_build_check.py`, `test_release_check.py`, `release_check.py`: workstation (section 6).
-  - `BASE-IMAGE-2750-MEDIA` - `test_base_image_media_2750.py`: workstation (section 6); in the image NOT_RUN.
-  - `BASE-IMAGE-2750-SMOKE-AMD64` - `scripts/addon_image/base_image_smoke.sh` on the runner: NOT_RUN (window pending).
+  - `BASE-IMAGE-2750-MEDIA` - `test_base_image_media_2750.py` and the 10 other media / PDF files: workstation (section 6.1); in the
+    image PASS (334 passed, 1 skipped, section 6.2).
+  - `BASE-IMAGE-2750-SMOKE-AMD64` - `scripts/addon_image/base_image_smoke.sh` on the runner: PASS 19.12 (section 6.2).
   - `BASE-IMAGE-2750-SUITE-314` - the whole backend suite on CPython 3.14: NOT_RUN.
   - `BASE-IMAGE-2750-AARCH64` - arm64 build: NOT_RUN (question 4 = c for now: wheels only; emulation is the owner's install).
   - `BASE-IMAGE-2750-LAB` - the lab test add-on: NOT_RUN (owner approval).
