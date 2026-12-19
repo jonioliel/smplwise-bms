@@ -343,11 +343,10 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
     await expect(from).toHaveAttribute('data-from-hint', 'set');
     await expect(date).toHaveAttribute('title', 'הדייר רואה תשלומים מהחודש הזה.');
     if (isPhone(page)) {
-      // one column: the hint is the field's title only - the phone's editor is not made taller by it (it already scrolls inside
-      // its dialog before this row: the change note, question 6)
+      // the hint is the field's title only; the phone's editor fits without a scroll (TENANTS-EDITOR-PHONE-FIT-2730 below)
       await expect(from.locator('.hint')).toBeHidden();
       await settle(page);
-      console.log(`phone editor: the dialog body holds ${await bodyFits(ed.locator('sw-dialog'))} px more than it shows (before this row too)`);
+      expect(await bodyFits(ed.locator('sw-dialog')), 'the phone editor does not scroll').toBeLessThanOrEqual(1);
     } else {
       await expect(from.locator('.hint')).toHaveText('הדייר רואה תשלומים מהחודש הזה.');
       // beside "until" (which has its own hint) the hint adds no row to the form
@@ -364,6 +363,42 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
     await expect(mv.locator('[data-move-start]')).toContainText('יום ההעברה');
     await settle(page);
     expect(await bodyFits(mv), 'the move dialog does not scroll').toBeLessThanOrEqual(1);
+    await noScroll(page);
+  });
+
+  test('TENANTS-EDITOR-PHONE-FIT-2730: the card editor shows every field and both keys without a scroll, at 1440x900, 1024x768 and 390x844', async ({ page }) => {
+    await open(page);
+    await toUnit(page);
+    const s = scr(page);
+    await s.locator('tenants-resident-card [data-edit]').click();
+    const ed = s.locator('tenants-resident-editor');
+    await expect(ed.locator('[data-tenants-editor]')).toBeVisible();
+    await settle(page);
+    /** Measures the dialog: its body's overflow, the document's, and every control's box against the body's visible box. */
+    const measure = () => ed.locator('sw-dialog').evaluate((d) => {
+      const body = d.shadowRoot!.querySelector('.body') as HTMLElement;
+      const b = body.getBoundingClientRect();
+      const foot = (d.querySelector('.foot') as HTMLElement).getBoundingClientRect();
+      const controls = [...d.querySelectorAll('[data-f], [data-save], [data-clear-phone], sw-segmented, sw-dropdown, .foot button')] as HTMLElement[];
+      const hidden = controls.filter((c) => {
+        const r = c.getBoundingClientRect();
+        const inBody = r.top >= b.top - 1 && r.bottom <= b.bottom + 1;
+        const inFoot = r.top >= foot.top - 1 && r.bottom <= foot.bottom + 1;
+        return r.height === 0 || !(inBody || inFoot);
+      }).map((c) => c.getAttribute('data-f') ?? c.tagName.toLowerCase());
+      return {
+        body: body.scrollHeight - body.clientHeight, bodyBox: Math.round(b.height), content: body.scrollHeight,
+        doc: document.documentElement.scrollHeight - innerHeight, hidden, n: controls.length,
+      };
+    });
+    const m = await measure();
+    console.log(`editor ${page.viewportSize()?.width}x${page.viewportSize()?.height}: body shows ${m.bodyBox}px, content ${m.content}px, overflow ${m.body}px, document overflow ${m.doc}px, controls ${m.n}, outside ${JSON.stringify(m.hidden)}`);
+    expect(m.body, 'the dialog body does not scroll').toBeLessThanOrEqual(1);
+    expect(m.doc, 'the document does not scroll').toBeLessThanOrEqual(1);
+    expect(m.hidden, 'every field and key is inside the visible dialog').toEqual([]);
+    // the date fields keep their own labels on every size
+    await expect(ed.locator('input[data-f="from"]')).toBeVisible();
+    await expect(ed.locator('input[data-f="until"]')).toBeVisible();
     await noScroll(page);
   });
 
