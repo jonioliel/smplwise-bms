@@ -1,8 +1,9 @@
 -- TENANTS-COMMITTEE-SCREEN-2740 (docs/changes/TENANTS-COMMITTEE-SCREEN-2740.md; design docs/changes/CR-TENANTS-1B-2740.md sections 2, 6):
 -- explicit committee membership per resident card and the approval of a paired phone for committee mode.
 --
--- NUMBER: 0254 is provisional - the next free number after 0253 on release/2710-all. Rows of 2.72 and 2.73 may take numbers from 0254
--- as well; the train sets the final number at the merge (nothing reads the number). Every statement is IF NOT EXISTS.
+-- NUMBER: 0256, the 2.74 train's number (RELEASE-2740-TRAIN). The row's branch numbered it 0254 (provisional, the next free number
+-- after 0253 on release/2710-all); 2.73 took 0254 (the amount by size) and 0255 (the number watch). Nothing reads the number. Every
+-- statement is IF NOT EXISTS.
 --
 -- A role label on a card (`committee`, `committee_chair`, `committee_treasurer`) grants nothing. Authority in committee mode comes only
 -- from a row of tenant_committee_members that a manager enabled on the "committee and permissions" screen, for one card and one

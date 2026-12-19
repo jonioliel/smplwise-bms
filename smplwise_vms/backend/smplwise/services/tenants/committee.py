@@ -15,7 +15,7 @@ THE CARD'S LIFE. A card hook (registry.card_event, the same transaction as the c
 phone approvals and suspends the membership (security review F5 F3: a new number may be another person, and with
 `committee.app_devices` = `any` no approval would stand between a card editor and the seat - a manager resumes it); a move or a removal
 ends the membership (`moved`, `card_removed`) and revokes its phones. A floor moved to another building ends the memberships of its
-cards (`floor_moved`, called by services/floor_move.apply - F4). Two triggers of migration 0254 cover the rest whatever path writes: a
+cards (`floor_moved`, called by services/floor_move.apply - F4). Two triggers of migration 0256 cover the rest whatever path writes: a
 phone that ends loses its approval (the device-end hook writes its committee log row - F5), and the purge of a card deletes its
 memberships. A restore suspends every live membership (`after_restore`, called by backup_lists.after_restore - F1).
 
@@ -422,7 +422,7 @@ def _has_tables(conn: sqlite3.Connection) -> bool:
 
 
 def device_end_hook(conn: sqlite3.Connection, device: dict[str, Any], actor: activity.Actor) -> None:
-    """registry.device_ended (gate_devices, the transaction that ended the phone): the trigger of migration 0254 revoked the phone's
+    """registry.device_ended (gate_devices, the transaction that ended the phone): the trigger of migration 0256 revoked the phone's
     committee approvals (`device_ended`); this writes their committee log rows (activity and audit - F5). A phone ends once, so every
     such row of this phone belongs to this end."""
     if not _has_tables(conn):

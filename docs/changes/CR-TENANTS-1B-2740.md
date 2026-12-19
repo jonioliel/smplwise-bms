@@ -201,6 +201,9 @@ Numbers are provisional; the final numbers are set at merge time by the train's 
 | 0256 | SCHEDULES | `tenant_committee_items` (an exposed value with its bound, step, names, sensitivity, state and revision) and `tenant_committee_changes` (requests and changes, forward-only states, a trigger refuses deletion outside retention). |
 | none | CONTRACT | No migration. |
 
+Final numbers (RELEASE-2740-TRAIN, `docs/changes/RELEASE-2740-TRAIN.md` section 3): 2.73 took 0254 and 0255, so SCREEN's
+migration is **0256** (`0256_tenants_committee.sql`); MODE and SCHEDULES take the next free numbers when they join the train.
+
 * **Retention**: changes and requests follow `retention.activity_months`. A membership is deleted with its card's purge; device approvals
   go with their membership.
 * **Backup and restore**: memberships are carried. Device approvals never are (like the pairings). After a restore every live

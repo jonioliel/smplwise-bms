@@ -7,7 +7,7 @@
 | Branch | `pilot/TENANTS-COMMITTEE-SCREEN-2740`, from `origin/release/2710-all` 6e65fd33c |
 | Design | `docs/changes/CR-TENANTS-1B-2740.md` sections 2, 4, 5.4, 6, 7, 9 and 10.2 (the public English copy of the change request; this row writes it) |
 | Status | **Built; security review F5 done (approved with fixes), the six fixes are in this branch** (section "Security review F5"). The server tests were committed before the code (`5c46caa37`, and `9c025f3fa` for the review fixes); every number under "Tests" is from a real run on the PC through the heavy-job limiter |
-| Migration | **0254_tenants_committee.sql**, provisional: the next free number after 0253 on `release/2710-all`. Rows of 2.72 and 2.73 may take 0254 too; the train sets the number at the merge (nothing reads it) |
+| Migration | **0256_tenants_committee.sql** - the 2.74 train's number (`docs/changes/RELEASE-2740-TRAIN.md` section 3). This branch numbered it 0254, provisional: the next free number after 0253 on `release/2710-all`; 2.73 took 0254 and 0255 (nothing reads the number) |
 | Owner questions | CR section 12: none answered yet; the row is built on the recommendation (a) of each, as the rule for unanswered questions says |
 | Next step | 1. the reviewer's re-check of the F5 fixes (optional; none blocked this row's merge); 2. the train merges the branch (rebase on `release/2720-all`; re-check the migration number; merge points below); 3. the registry lines at the end go into `management/*.json` (this row does not edit them); 4. rows MODE and SCHEDULES start from this branch |
 
@@ -15,7 +15,7 @@
 
 ### Server
 
-* **Migration 0254** - two tables. `tenant_committee_members`: one membership of one card in one building (capacity member / chair /
+* **Migration 0256** (0254 on this branch; the 2.74 train's number) - two tables. `tenant_committee_members`: one membership of one card in one building (capacity member / chair /
   treasurer; state active / suspended / ended; who enabled and ended it, when, the end reason; a revision). A partial unique index keeps
   one live membership per card. `tenant_committee_devices`: a paired phone of the card's number approved (or waiting) for committee mode,
   per membership (state pending / approved / revoked; who decided and when; the end reason). Two triggers, whatever path writes: a phone
@@ -156,7 +156,7 @@ locked rows, dark commercial at three sizes; the phone's powers and items steps)
 
 ## Merge notes
 
-* Migration number 0254 is provisional (see the table above).
+* Migration number 0254 was provisional; the 2.74 train gave it 0256 (see the table above).
 * Small edits in shared files: `services/tenants/model.py`, `settings_doc.py`, `activity.py`, `registry.py`, `retention.py`,
   `backup_lists.py`, `gate_privacy_data.py`, `vocabulary.py`, `roles.json`, `rbac_admin.py`, `rbac_admin_text.py`, `wire/tenants.py`,
   `routers/__init__.py`, `scripts/gen_wire_types.py`, `frontend/src/tenants/shell.ts`, `frontend/src/i18n/tenants.ts`,
@@ -174,7 +174,7 @@ locked rows, dark commercial at three sizes; the phone's powers and items steps)
 * `evidence` (one line): `2026-12-18: branch pilot/TENANTS-COMMITTEE-SCREEN-2740, code d6456d4f3 (tests 5c46caa37 and 245171abe first);
   PC through run_heavy: server - the committee and neighbour files: 73 passed, 1 failed (release_check, the UI-bundle stamp only, failing
   on the base too); unit 20 passed (30 with the language packs); eslint and tsc clean; build passed; evidence 18 passed at 1440x900, 1024x768 and 390x844 (--workers=2).
-  Migration 0254 provisional. Not run: full gate, settings page browser run, security review. Change note
+  Migration 0254 provisional (0256 in the 2.74 train). Not run: full gate, settings page browser run, security review. Change note
   docs/changes/TENANTS-COMMITTEE-SCREEN-2740.md.`
 * `evidence`, a second line: `2026-12-18: security review F5 - approved with fixes; F1-F6 fixed in f17f08cfc (red tests 9c025f3fa run
   first: 8 failed, 20 passed); after the code, through run_heavy, the committee file and its backup, floor-move, settings, privacy, gate,
