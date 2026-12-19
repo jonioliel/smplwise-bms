@@ -160,6 +160,21 @@ def test_gate_signout_refuses_another_scheme(g):
     assert g.device_row(p["device_id"])["state"] == "active", "the device was not ended"
 
 
+def test_gate_checks_every_route_of_its_cookie(g, monkeypatch):
+    """Security review of 2.73, L-5 (one rule): the gate checks the routes that READ its cookie as well as those that set it
+    (COOKIE_IN | COOKIE_OUT), as the portal's edge derives its list from both of its sets. Today COOKIE_IN is inside COOKIE_OUT; a route
+    added one day to COOKIE_IN alone (one that only reads the cookie) must be checked without another line."""
+    from smplwise.services.tenants import gate_app
+
+    p = g.pair(PHONE_A)
+    g.session(p)
+    cross = {"x-gate-session": p["session"], "sec-fetch-site": "cross-site"}
+    assert p["client"].get(f"/{PREFIX}/api/me", headers=cross).status_code == 200, "a route of the session header: not checked"
+    monkeypatch.setattr(gate_app, "COOKIE_IN", gate_app.COOKIE_IN | {"/r/api/me"})
+    gate_refused(p["client"].get(f"/{PREFIX}/api/me", headers=cross))
+    gate_refused(p["client"].get(f"/{PREFIX}/api/me", headers={"x-gate-session": p["session"], "origin": f"http://{GATE_HOST}"}))
+
+
 # ================================================================ the vendor portal
 
 
