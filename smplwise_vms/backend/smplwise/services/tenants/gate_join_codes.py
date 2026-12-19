@@ -11,11 +11,16 @@ over in person; the answer is the only place the code ever appears.
   through the `pair.` prefix) with the minutes and the row id - never the code or the number.
 * `match`: the resident starts a pairing on the page with the number as usual (the WhatsApp side refuses to send, so the attempt ends
   `undelivered`) and types the join code instead. The gate's verify reads the number's live code in the transaction of the try - the same
-  one read for every try, a decoy's too (T1) - so the attempt's five tries and the number's daily pause hold for a join code as well.
+  one read for every try, a decoy's too (T1) - so the attempt's five tries hold for a join code as well.
 * `use`: the pairing that matched AND made the device marks it used (once). A refusal after the match (browser pairing off, the device
   limit) keeps it for the resident's next attempt (GATE-PUBLIC-HARDEN-2730, row GATE-JOIN-CODE-EDGES).
-* The administrator's route refuses to make a code while the number's pairing is paused or at its cap (`blocked_until`): every attempt
-  of the number is then a decoy, so a code made then could not work - the administrator is told until when instead.
+* `passes` (TENANTS-GATE-PAIR-RESUME-2730): a live code lets the number's next attempt through the number's hold (the pause after
+  three dead attempts, or a per-number cap) - for a resident who refused WhatsApp the code is the only way in, and the hold may come
+  from attempts that were not the resident's. Such an attempt gets no WhatsApp code (a decoy hash, nothing is sent), so only the join
+  code completes it. The code keeps its minutes and its tries: an attempt goes through the hold only while the attempts since the code
+  was made spent fewer than five tries, and the newest one ends the older ones (gate_pairing.start), so the tries against one code
+  through the hold stay under two attempts' worth. Without a live code the hold is as before. The administrator's route therefore makes
+  a code while the number is held (GATE-PUBLIC-HARDEN-2730 refused it then).
 The consent stays `no`: pairing with a join code opens the app; it never turns WhatsApp on."""
 from __future__ import annotations
 
@@ -23,11 +28,15 @@ import sqlite3
 from typing import Any
 
 from ...db import new_id
-from . import activity, gate_crypto, gate_devices
+from . import activity, gate_crypto
 from .gate_devices import iso
 
 JOIN_MINUTES = 30
-BLOCK_GRACE_S = 120  # GATE-PUBLIC-HARDEN-2730: a pause or cap that ends this soon does not refuse a join code
+THROUGH = 2  # tenant_pair_attempts.card_found of an attempt through the hold (0 a decoy, 1 a real attempt)
+# the one statement of `passes`, the same for every number (T1): the number's live code and the tries its attempts through the hold spent
+_PASS_SQL = ("SELECT j.created_at, j.key_id, (SELECT COALESCE(SUM(a.tries), 0) FROM tenant_pair_attempts a WHERE a.phone_key = j.phone_key "
+             f"AND a.card_found = {THROUGH} AND a.created_at >= j.created_at) AS spent FROM tenant_join_codes j WHERE j.phone_key = ? "
+             "AND j.used_at IS NULL AND j.replaced_at IS NULL AND j.expires_at > ? ORDER BY j.created_at DESC LIMIT 1")
 
 
 def needed(conn: sqlite3.Connection, card: dict[str, Any]) -> bool:
@@ -39,14 +48,15 @@ def needed(conn: sqlite3.Connection, card: dict[str, Any]) -> bool:
     return row is not None
 
 
-def blocked_until(conn: sqlite3.Connection, phone_key: str, now: float) -> str | None:
-    """GATE-PUBLIC-HARDEN-2730 (row GATE-JOIN-CODE-EDGES): until when (UTC ISO) the number's pairing is paused or at its cap - while it
-    is, every attempt of the number is a decoy and no join code can match - else None. A block that ends within BLOCK_GRACE_S (the
-    number's one-a-minute cap, right after the resident's own try) is None: it is over before the code is handed over."""
-    st = gate_devices.number_state(conn, phone_key, now)
-    times = [x for x in (st["paused_until"], st["capped_until"]) if x]
-    until = max(times) if times else None
-    return until if until is not None and until > iso(now + BLOCK_GRACE_S) else None
+def passes(conn: sqlite3.Connection, key: bytes, phone_key: str, now: float, tries: int) -> str | None:
+    """TENANTS-GATE-PAIR-RESUME-2730: since when (UTC ISO, the code's `created_at`) the number's live join code lets an attempt through
+    the number's hold, else None - no live code, a code under another module key, or `tries` already spent by the attempts that went
+    through the hold since the code was made (`card_found = THROUGH`; an attempt of the number from before the code never counts, even
+    in the same second). Read in the start's transaction for every number, a decoy's too (T1)."""
+    row = conn.execute(_PASS_SQL, (phone_key or "", iso(now))).fetchone()
+    if row is None or row["key_id"] != gate_crypto.key_id(key) or int(row["spent"]) >= tries:
+        return None
+    return str(row["created_at"])
 
 
 def _hash(key: bytes, join_id: str, code: str) -> str:

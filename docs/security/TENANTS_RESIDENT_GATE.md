@@ -72,7 +72,7 @@ operator session, and there is no code path that turns it into one.
 | T11 | **Committee abuse** | committee users are ordinary users with a building scope; what they see beyond that is a setting the management turns off in one press; they never see another building; reveals, exports and sends are logged with the actor; the log cannot be edited | a committee member who may see phone numbers (owner decision, default on) can copy them |
 | T12 | **Insider at the management company** | masked numbers with logged "show"; file exports logged; the activity log is append-only and mirrored to the installation audit log; step-up confirmation is available for the sensitive actions when the administrator switched it on | a manager is trusted with the list they maintain |
 | T13 | **Flooding**: burning the WhatsApp budget or the site by pairing requests | rate limits per client network, per number, per building link and for the whole installation, all before any database read; pairing codes have their own small allowance on the number; a code that cannot leave in two minutes is dropped; the listener's connection and in-flight budgets | a determined flood can delay pairing for real residents; it cannot starve tickets and notifications of the number |
-| T14 | **Locking a resident out** by failing their pairing on purpose | the 24-hour pause affects new pairings only; existing paired phones keep working; the management sees the pause on the card and can lift it | a nuisance, visible and reversible |
+| T14 | **Locking a resident out** by failing their pairing on purpose | the 24-hour pause affects new pairings only; existing paired phones keep working; the management sees the pause (and a per-number cap that lasts) on the resident card, with its end time, and lifts it there with one confirmed, logged action (TENANTS-GATE-PAIR-RESUME-2730); a live one-time join code that the system administrator handed over lets the number's next attempt through the hold (section 6) | a nuisance, visible and reversible |
 | T15 | **A leaked building link** | the link grants nothing; it can be replaced at once (old value dead); it travels in the address fragment and then in a request header, never in a path or query, so it is not in a server or proxy log | the building's public name is visible to whoever has the link |
 | T16 | **A forged app package or a look-alike download page** | section 9 | a person who installs a package from another address was not protected by anything we control |
 | T17 | **Cross-site request forgery and script injection on the page** | no CORS headers; writes need a session value in a custom header that a foreign page cannot set; the browser cookie is `HttpOnly`, `Secure`, `SameSite=Strict` and limited to the gate's API path; strict content security policy without inline script; every text from a resident or a manager is rendered as text | - |
@@ -162,6 +162,15 @@ for the send.
 
 The one deliberate difference: after a **correct** code, the answer may be `pending_approval` or `device_limit`. Both are given only to
 a caller who has proven the number.
+
+**A join code through the hold** (TENANTS-GATE-PAIR-RESUME-2730). For a number that refused WhatsApp the only way in is the one-time
+join code that the system administrator hands over in person (TENANTS-ANSWERS-A-2690). While that number's pairing is held - its pause
+or a cap - a live join code lets the number's next attempt through: the attempt holds a random code hash and nothing is sent, so only
+the join code completes it. The join code keeps its 30 minutes and its single use. Its tries through the hold are bounded: an attempt
+goes through only while the attempts that went through since the code was made spent fewer than five tries, and each such attempt ends
+the previous one, so fewer than ten guesses reach one code. An attempt without a live join code stays held exactly as before. The start
+performs the same reads and writes for every number, with or without a code (T1). The attempt row marks such an attempt with its own
+value of `card_found` (2), counted only for this bound.
 
 Consent: a pairing code is sent at the person's own request to the number the management wrote on their card. Whether that needs a
 stored consent is a point for the legal review; the design does not depend on the answer (a setting can require the management to

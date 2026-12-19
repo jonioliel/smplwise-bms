@@ -35,6 +35,9 @@ export const revealPhone = (cardId: string) => post<TenantPhoneReveal>(path`tena
 /** TENANTS-ANSWERS-A-2690 (owner Q58): a one-time join code for a number that refused WhatsApp - the system administrator only; shown
  * once (the server keeps only its hash), never sent anywhere. */
 export const makeJoinCode = (cardId: string) => post<TenantJoinCode>(path`tenants/cards/${cardId}/join-code`);
+/** TENANTS-GATE-PAIR-RESUME-2730: the card's "resume pairing" - the gate's existing route lifts the number's pause and caps
+ * (`tenants.manage`, audited); the answer is the number's paired phones and its pairing state. */
+export const resumePairing = (cardId: string) => post<TenantCardDevices>(path`tenants/cards/${cardId}/pairing/resume`);
 
 // ------------------------------------------------------------------------------------------------ paired phones (TENANTS-GATE-2690)
 

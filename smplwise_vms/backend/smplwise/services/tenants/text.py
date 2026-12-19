@@ -36,9 +36,7 @@ def msg(name: str) -> Msg:
 JOIN_TEXTS: dict[str, tuple[str, str]] = {
     "not_needed": ("קוד חיבור ידני נדרש רק למספר שסירב לקבל וואטסאפ. דייר אחר מקבל את הקוד בוואטסאפ.",
                    "A manual join code is only for a number that refused WhatsApp. Other residents get their code by WhatsApp."),
-    # GATE-PUBLIC-HARDEN-2730 (row GATE-JOIN-CODE-EDGES): the number's pairing is paused or at its cap - a code made now could not work
-    "paused": ("החיבור של המספר הזה מושהה עד {until}, אחרי ניסיונות חוזרים, אולי של מישהו אחר. קוד שייווצר עכשיו לא יעבוד. אפשר ליצור קוד אחרי השעה הזו.",
-               "Joining with this number is paused until {until}, after repeated attempts, possibly by someone else. A code made now would not work. Make the code after that time."),
+    # GATE-PUBLIC-HARDEN-2730's "paused" refusal was removed by TENANTS-GATE-PAIR-RESUME-2730: a live code now passes the number's hold
 }
 register("tenants_join", JOIN_TEXTS)
 

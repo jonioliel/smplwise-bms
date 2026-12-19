@@ -422,3 +422,27 @@ export function instantDay(iso: string | null | undefined): string {
   const d = new Date(t);
   return `${d.getDate()}.${d.getMonth() + 1}.${d.getFullYear()}`;
 }
+
+/** TENANTS-GATE-PAIR-RESUME-2730: the local day and time of an instant (UTC ISO text) as `D.M HH:MM` ('' for none or a bad value) -
+ * the end of a pairing hold, which is never more than a day ahead. */
+export function instantDayTime(iso: string | null | undefined): string {
+  const t = iso ? Date.parse(iso) : NaN;
+  if (!Number.isFinite(t)) return '';
+  const d = new Date(t);
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${d.getDate()}.${d.getMonth() + 1} ${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+
+// ------------------------------------------------------------------------------------------------ the pairing hold (TENANTS-GATE-PAIR-RESUME-2730)
+
+/**
+ * Until when new pairings of the card's number are held (the residents' gate's pause after failed attempts, or a per-number cap that
+ * lasts) - the card's "paused until" and its "resume pairing" key - or null: nothing held, already over, not a time, or a caller
+ * without `tenants.manage` on the building (the server leaves the field out for one; the key's route needs that permission).
+ */
+export function pairingHeldUntil(card: Pick<TenantCardDetail, 'pairing_blocked_until'>, canManage: boolean, nowMs: number = Date.now()): string | null {
+  const until = card.pairing_blocked_until;
+  if (!canManage || !until) return null;
+  const t = Date.parse(until);
+  return Number.isFinite(t) && t > nowMs ? until : null;
+}

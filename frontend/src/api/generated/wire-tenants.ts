@@ -41,7 +41,8 @@ export interface TenantCardApp {
  * One card in full. `phone_shown` only on a READ of the card when the setting shows numbers unmasked and the caller may see them
  * (the read is logged as a reveal; a write's answer never carries it); `note` and the bookkeeping fields (`phone_confirmed`,
  * `wa_consent_via`, `marketing_consent`, `link_sent_count`, `created_at`, `updated_at`) only for a caller who may manage the card
- * (null otherwise).
+ * (null otherwise). TENANTS-GATE-PAIR-RESUME-2730: `pairing_blocked_until` (the management's only, absent otherwise): until when
+ * new pairings of the card's number are held - the gate's pause or a lasting per-number cap - or null.
  */
 export interface TenantCardDetail {
   id: string;
@@ -67,6 +68,7 @@ export interface TenantCardDetail {
   phone_shown?: string | null;
   created_at: string | null;
   updated_at: string | null;
+  pairing_blocked_until?: string | null;
 }
 
 /**

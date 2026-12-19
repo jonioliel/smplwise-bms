@@ -201,4 +201,10 @@ export const en = {
   'לדייר שסירב לוואטסאפ': 'For a resident who refused WhatsApp',
   'בתוקף {n} דקות': 'Valid for {n} minutes',
   'יצירה': 'Make',
+  // TENANTS-GATE-PAIR-RESUME-2730: the number's pairing hold and "resume pairing"
+  'צימוד': 'Pairing',
+  'מושהה עד {time}': 'Paused until {time}',
+  'חידוש צימוד': 'Resume pairing',
+  'הצימוד של המספר הזה מושהה אחרי ניסיונות חוזרים, אולי של מישהו אחר. אחרי החידוש אפשר לנסות שוב מיד. הפעולה נרשמת ביומן.': 'Pairing for this number is paused after repeated attempts, possibly by someone else. After resuming, it can be tried again at once. The action is logged.',
+  'חידוש': 'Resume',
 };

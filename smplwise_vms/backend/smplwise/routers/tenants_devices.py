@@ -4,10 +4,11 @@ docs/changes/CR-TENANTS-2690.md section 8.1; docs/security/TENANTS_RESIDENT_GATE
 * GET  /tenants/cards/{id}/devices           - the phones of the card's number and its pairing state (`tenants.view` on the building)
 * DELETE /tenants/devices/{id}               - end a phone at once (`tenants.manage` on a building of one of its number's cards)
 * POST /tenants/cards/{id}/devices/approve   - approve or refuse a phone that waits for approval (`tenants.manage`)
-* POST /tenants/cards/{id}/pairing/resume    - lift the number's pause and caps (`tenants.manage`)
+* POST /tenants/cards/{id}/pairing/resume    - lift the number's pause and caps (`tenants.manage`; the card's "resume pairing" key,
+                                               TENANTS-GATE-PAIR-RESUME-2730)
 * POST /tenants/cards/{id}/join-code         - TENANTS-ANSWERS-A-2690 Q58: a one-time join code for a number that refused WhatsApp
-                                               (`system.configure` only; the per-user reveal window; shown once, never sent;
-                                               refused while the number's pairing is paused or at its cap)
+                                               (`system.configure` only; the per-user reveal window; shown once, never sent; while
+                                               the number's pairing is held it lets the number's next attempt through)
 
 The building's residents' link is NOT here: row LINK's `GET /tenants/buildings/{id}/link` shows it (read first, a write only to make a
 missing link) and its `POST .../link/replace` is the only route that replaces it (`tenants.configure`, the step-up hook, the waiting
@@ -33,7 +34,6 @@ from ..services.tenants import router_store as rstore
 from ..services.tenants.access import Viewer
 from ..services.tenants.model import MANAGE, REVEAL, SYSTEM_CONFIGURE, VIEW
 from ..services.tenants.text import join_msg
-from ..services.timeutil import parse_utc, site_zone
 from ..wire import tenants_devices as W
 from ..wire import wire
 from ._common import rid as _rid
@@ -54,11 +54,6 @@ def _pairing(conn: sqlite3.Connection, phone_key: str) -> dict[str, Any]:
     st = gate_devices.number_state(conn, phone_key, gate_devices.now_s())
     return {"paused": st["paused_until"] is not None, "paused_until": st["paused_until"], "attempts_today": st["day"],
             "last_attempt_at": st["last_attempt_at"]}
-
-
-def _local(conn: sqlite3.Connection, iso_utc: str) -> str:
-    """A UTC instant as the site's local day and time (the administrator's sentence)."""
-    return parse_utc(iso_utc).astimezone(site_zone(conn)).strftime("%d.%m %H:%M")
 
 
 def _view(conn: sqlite3.Connection, card: dict[str, Any]) -> dict[str, Any]:
@@ -133,9 +128,9 @@ def join_code(request: Request, card_id: str, principal: Principal = Depends(cur
               conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """TENANTS-ANSWERS-A-2690 (owner Q58): a one-time join code for the card's number when it refused WhatsApp - the system administrator
     only (audited 403 otherwise), through the step-up hook and the per-user reveal window (429 past it), for a number that refused
-    WhatsApp only (409 `tenants_join_code_not_needed`), and not while the number's pairing is paused or at its cap (409
-    `tenants_join_code_paused` with the time it ends - GATE-PUBLIC-HARDEN-2730). The code is in this answer once; the row keeps its keyed hash; one activity row and
-    its audit mirror. It is never sent - the administrator hands it to the resident, who types it on the page instead of a WhatsApp code.
+    WhatsApp only (409 `tenants_join_code_not_needed`); also while the number's pairing is held - the code lets its next attempt through
+    (TENANTS-GATE-PAIR-RESUME-2730). The code is in this answer once; the row keeps its keyed hash; one activity row and its audit
+    mirror. It is never sent - the administrator hands it to the resident, who types it on the page instead of a WhatsApp code.
     The consent stays as it is."""
     v = Viewer(conn, principal)
     card = _readable_card(v, card_id)
@@ -144,12 +139,9 @@ def join_code(request: Request, card_id: str, principal: Principal = Depends(cur
         raise _nf()
     if not gate_join_codes.needed(conn, card):
         raise ApiError(409, "tenants_join_code_not_needed", join_msg("not_needed"))
-    # GATE-PUBLIC-HARDEN-2730 (row GATE-JOIN-CODE-EDGES): while the number's pairing is paused or at its cap every attempt of it is a
-    # decoy, so a code made now could not work - the administrator is told until when (409, before the step-up and the reveal window:
-    # nothing is made, nothing is spent). The pause stays: it is what keeps the code from being guessed
-    until = gate_join_codes.blocked_until(conn, card["phone_key"], gate_devices.now_s())
-    if until:
-        raise ApiError(409, "tenants_join_code_paused", join_msg("paused", until=_local(conn, until)), details={"until": until})
+    # TENANTS-GATE-PAIR-RESUME-2730: a code is made while the number's pairing is paused or at its cap as well - a live code lets the
+    # number's next attempt through the hold (gate_join_codes.passes); the hold stays for every attempt without it. This replaced
+    # GATE-PUBLIC-HARDEN-2730's 409 `tenants_join_code_paused`, which left the resident no way in while the hold lasted
     step_up.guard(conn, request, principal, REVEAL)
     # RELEASE-2690-TRAIN (ANSWERS-A's merge note on row FILE): the join code is a reveal - row FILE's one per-user window of reveals
     # (`privacy.phone_search_per_minute` a minute, shared with the number and the hidden values); past it 429 `rate_limited`

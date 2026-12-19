@@ -37,7 +37,7 @@ from ..services.tenants import settings_doc as sd
 from ..services.tenants import vocabulary  # TENANTS-BOARD-2690: the one reader of the site kind (the screens' words)
 from ..services.tenants.access import Viewer, live_buildings
 from ..services.tenants.model import CONFIGURE, MANAGE, REVEAL, SYSTEM_CONFIGURE, VIEW, FieldInvalid, display_phone, mask_phone
-from ..services.tenants.registry import device_counts
+from ..services.tenants.registry import device_counts, pairing_hold
 from ..services.tenants.text import msg
 from ..wire import tenants as W
 from ..wire import wire
@@ -148,6 +148,9 @@ def _card_detail(v: Viewer, c: dict[str, Any]) -> dict[str, Any]:
     out.update(building_id=c["building_id"], floor_id=c["floor_id"], **{k: (value if mgmt else None) for k, value in extra.items()})
     if mgmt:
         out["note"] = c["note"]
+        # TENANTS-GATE-PAIR-RESUME-2730: until when the number's new pairings are held (the gate's pause or a lasting cap) - the card's
+        # "paused until" and its "resume pairing" key; null when nothing is held
+        out["pairing_blocked_until"] = pairing_hold(conn, c.get("phone_key") or "")
     return out
 
 
