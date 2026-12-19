@@ -197,10 +197,20 @@ def test_the_new_phone_does_not_see_the_messages_sent_to_the_card_before_the_cha
     assert g.post(mine, f"/api/messages/{old}/read", {"client_request_id": crid()}).status_code == 200
 
 
+def _dated(g, at: str, *, state: str | None = None) -> None:
+    """Date Dana's requests (or those in `state`) at `at`. The rule that hides a card's rows from before its number changed compares
+    whole seconds (`created_at < phone_changed_at`), so a test that asks and changes the number within one second must place its rows
+    on the right side of the change itself (TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730: the test was flaky, the rule is unchanged)."""
+    with g.db.connection() as conn:
+        conn.execute("UPDATE tenant_privacy_requests SET created_at = ? WHERE card_id = ?" + (" AND state = ?" if state else ""),
+                     (at, g.cards[DANA]["id"], *((state,) if state else ())))
+
+
 def test_the_new_phone_does_not_see_the_previous_holders_privacy_requests(g):
     """Review missing test 2 (privacy requests): Dana's copy request declined before the change, and an erasure recorded on her behalf,
     are not listed for the new phone (no kind, no date, no reason), and the home screen counts no request on its behalf; after another
-    manager's confirmation the list shows them again."""
+    manager's confirmation the list shows them again. The previous holder's requests are dated 2 seconds before the change and the new
+    phone's own request 2 seconds after it, so the result never depends on the second the test runs in."""
     dana = _signed_in(g, PHONE_A)
     _ask(g, dana, "copy")
     noa = _manager(g)
@@ -208,12 +218,16 @@ def test_the_new_phone_does_not_see_the_previous_holders_privacy_requests(g):
     req = _row(g, "copy", ron)
     assert _decline(g, req, ron).status_code == 200
     assert _record(g, DANA, "erase", ron).status_code == 200
+    _dated(g, _iso(dt.datetime.now(UTC) - dt.timedelta(seconds=2)))
     _swap(g, noa)
+    changed = _card_row(g)["phone_changed_at"]
+    assert max(x["created_at"] for x in g.rows("SELECT created_at FROM tenant_privacy_requests WHERE card_id = ?", g.cards[DANA]["id"])) < changed
     mine = _signed_in(g, MINE)
     r = g.get(mine, "/api/privacy")
     assert r.status_code == 200 and r.json()["requests"] == [] and "not_verified" not in r.text, r.text
     assert g.get(mine, "/api/me").json()["privacy_behalf"] == 0
     _ask(g, mine, "copy")
+    _dated(g, _iso(dt.datetime.strptime(changed, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC) + dt.timedelta(seconds=2)), state="open")
     assert [x["kind"] for x in g.get(mine, "/api/privacy").json()["requests"]] == ["copy"]
     _same_person(g, ron)
     assert sorted(x["state"] for x in g.get(mine, "/api/privacy").json()["requests"]) == ["declined", "open", "withdrawn"]
