@@ -3,7 +3,7 @@
 # window the lead approved. It names only its own things: the tags smplwise-row/base-image-2750:{amd64,tests} (label
 # smplwise.row=BASE-IMAGE-ALPINE324-2750), the base image only when it was not on the host before, and the build-cache records this
 # run created (their ids are listed before and after). go2rtc, Home Assistant, the gate's images and caches and other people's
-# files are never named. It refuses to start beside a release gate or a WisKey run.
+# files are never named. It refuses to start beside a release gate, a Playwright run or a WisKey run.
 #
 # Steps (each PASS / FAIL, a log per step in the output folder):
 #   build         docker build of smplwise_vms the way a Supervisor builds it while build.yaml exists: BUILD_FROM = build.yaml
@@ -91,8 +91,8 @@ cleanup() {
 if [ "$CLEAN_ONLY" = 1 ]; then KEEP=0; cleanup; exit 0; fi
 : > "$REPORT"
 log "base image smoke ($ROW) - repo $(git -C "$REPO" rev-parse --short HEAD 2>/dev/null) - $(date -u +%Y-%m-%dT%H:%M:%SZ) - host $(uname -m)"
-if pgrep -f "release_gate.py" > /dev/null 2>&1 || pgrep -f "wkha" > /dev/null 2>&1; then
-  log "BASE_IMAGE_SMOKE: REFUSED - a release gate or a WisKey run is active on this host"; exit 2
+if pgrep -f "release_gate.py" > /dev/null 2>&1 || pgrep -f "playwright" > /dev/null 2>&1 || pgrep -f "wkha" > /dev/null 2>&1; then
+  log "BASE_IMAGE_SMOKE: REFUSED - a release gate, a Playwright run or a WisKey run is active on this host"; exit 2
 fi
 docker version > "$OUT/docker_version.log" 2>&1 || { log "BASE_IMAGE_SMOKE: REFUSED - docker does not answer"; exit 2; }
 [ -n "$BASE" ] && [ -n "$VER" ] || { log "BASE_IMAGE_SMOKE: REFUSED - no build.yaml amd64 base or config.yaml version"; exit 2; }

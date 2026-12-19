@@ -11,7 +11,10 @@ comments, docs); a new release-check rule holds the lock on the base image's CPy
 PDF tools; a runner smoke script builds the image under its own tag and removes what it built. Workstation checks: section 6.
 **Not built yet:** every image build and every check inside the new image is NOT_RUN - the runner is reserved for the 2.73 full gate
 and this row may use it only in a window the lead approves (section 5).
-Next: (1) the lead approves a runner window; (2) section 5 (one script, about 30 minutes); (3) its results into section 6;
+Decisions (19.12, the lead, by the owner's standing rule that an open question takes the recommended option): questions 1-3
+and 5-9 = a; question 4 = c for now (aarch64 rests on the wheel check; the emulation install is the owner's, the lead passes the
+question on). The runner window is approved in principle, after the 2.73 full gate and its cleanup.
+Next: (1) the lead's start message for the runner window; (2) section 5 (one script, about 30 minutes); (3) its results into section 6;
 (4) the owner's answers (section 8); (5) the 2.75 train, whose full gate builds the image again in `addon_build`.
 
 ## 1. What changed
@@ -184,8 +187,9 @@ lock back too (`PYTHON_VERSION` / `ALPINE_VERSION` and the constraints header), 
 ## 5. The runner step (NOT_RUN - only in a window the lead approves)
 
 Allowed there: build an image under this row's name, run it for a moment, remove what was built. Not touched: go2rtc, Home
-Assistant, other tests, the gate's images and caches, other people's files. The script refuses to start while `release_gate.py` or
-a WisKey run (`wkha`) is running.
+Assistant, other tests, the gate's images and caches, other people's files. The script refuses to start while `release_gate.py`, a
+Playwright run or a WisKey run (`wkha`) is running; a branch entry check (`push_watch`) that is running is waited for, never stopped.
+At most 60 minutes; past that, stop and ask the lead.
 
 Preconditions: the lead's approval with a time window; no gate, soak or WisKey run; at least 3 GB free on the docker disk; the
 branch head pushed. Time: about 30 minutes (build 10-15, test image 1, media tests 3-5, cleanup 1). The commands run on the
@@ -278,6 +282,9 @@ Later steps, each NOT_RUN and outside this window:
 
 ## 8. Questions for the owner (recommendation first)
 
+Decided 19.12 by the lead: 1-3 and 5-9 = a (the recommendation); 4 = c for now (wheels only), the emulation install is passed
+to the owner.
+
 1. Python version: **a. 3.14** (HA's own example and latest; supported by HA images until about 2028) - b. 3.13 (all 17 binary
    wheels, websockets included; dropped by HA a year earlier).
 2. Alpine 3.25 (out 03.12; only the newest Alpine keeps getting ffmpeg fixes): **a. move to 3.24 now, to 3.25 in a follow-up row once
@@ -305,5 +312,5 @@ Later steps, each NOT_RUN and outside this window:
   - `BASE-IMAGE-2750-MEDIA` - `test_base_image_media_2750.py`: workstation (section 6); in the image NOT_RUN.
   - `BASE-IMAGE-2750-SMOKE-AMD64` - `scripts/addon_image/base_image_smoke.sh` on the runner: NOT_RUN (window pending).
   - `BASE-IMAGE-2750-SUITE-314` - the whole backend suite on CPython 3.14: NOT_RUN.
-  - `BASE-IMAGE-2750-AARCH64` - arm64 build: NOT_RUN (needs emulation, question 4).
+  - `BASE-IMAGE-2750-AARCH64` - arm64 build: NOT_RUN (question 4 = c for now: wheels only; emulation is the owner's install).
   - `BASE-IMAGE-2750-LAB` - the lab test add-on: NOT_RUN (owner approval).
