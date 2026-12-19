@@ -1,15 +1,15 @@
 # Project status — generated view
 
-Generated: 2026-12-19T13:07:54.483700+00:00
+Generated: 2026-12-19T16:11:47.451444+00:00
 
-Tasks: 1081 | Requirements: 1197 | Tests: 1214 | Screens: 32
+Tasks: 1082 | Requirements: 1198 | Tests: 1215 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 68
+- BACKLOG: 69
 - BLOCKED: 27
 - DONE: 550
 - IN_PROGRESS: 8
@@ -20,7 +20,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 112
+- V2: 113
 - V3: 3
 
 ## Blockers
@@ -1136,3 +1136,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [TENANTS-GATE-PAIR-RESUME-2730](tasks/TENANTS-GATE-PAIR-RESUME-2730.md) | V2 | BACKLOG | Tenant Relations: a resume pairing button in the resident card, and a live join code that passes a paused number | — |
 | [AUTH-REPLACE-GAPS-2740](tasks/AUTH-REPLACE-GAPS-2740.md) | V2 | BACKLOG | A sign-in that replaces a live session ends that session whatever its kind, on every sign-in path | — |
 | [TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730](tasks/TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730.md) | V2 | BACKLOG | Tenant Relations privacy: the erase wait counts from a card's removal, the watch week survives an upgrade, and four hardening points | — |
+| [STUDIO-ISO-SMALL-SCREENS-2730](tasks/STUDIO-ISO-SMALL-SCREENS-2730.md) | V2 | BACKLOG | Studio: level 2's overview cutaway keeps the room clear from the perspective preset on the tablet and the phone | — |

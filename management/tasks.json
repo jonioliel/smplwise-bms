@@ -45442,5 +45442,43 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "STUDIO-ISO-SMALL-SCREENS-2730",
+    "title": "Studio: level 2's overview cutaway keeps the room clear from the perspective preset on the tablet and the phone",
+    "epic": "MAP",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The studio evidence assertion added by STUDIO-ISO-WALL-SEGMENT-2730 (no full-height run in front of the room from the iso and the perspective presets) holds on desktop, tablet and phone, three repeats each; either the product's perspective cutaway or camera is fixed on small stages, or the assertion is narrowed to the presets it is specified for with the reason in the change note; the iso preset and the desktop are unchanged; red first. Blocks 2.73."
+    ],
+    "requirement_ids": [
+      "R-STUDIO-ISO-SMALL-SCREENS-2730-1"
+    ],
+    "test_ids": [
+      "AT-STUDIO-ISO-SMALL-SCREENS-2730-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch on top of STUDIO-ISO-WALL-SEGMENT-2730, the fix or the narrowed assertion, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from the 2.73 train report (the row 12 assertion fails steadily on the tablet and the phone from the perspective preset)."
+    ],
+    "owner": null,
+    "commit": "da23ffb1e",
+    "actual_cost_usd": null
   }
 ]

@@ -31265,5 +31265,30 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-STUDIO-ISO-SMALL-SCREENS-2730-1",
+    "requirement_ids": [
+      "R-STUDIO-ISO-SMALL-SCREENS-2730-1"
+    ],
+    "task_ids": [
+      "STUDIO-ISO-SMALL-SCREENS-2730"
+    ],
+    "title": "Studio: level 2's overview cutaway keeps the room clear from the perspective preset on the tablet and the phone",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The studio evidence assertion added by STUDIO-ISO-WALL-SEGMENT-2730 (no full-height run in front of the room from the iso and the perspective presets) holds on desktop, tablet and phone, three repeats each; either the product's perspective cutaway or camera is fixed on small stages, or the assertion is narrowed to the presets it is specified for with the reason in the change note; the iso preset and the desktop are unchanged; red first. Blocks 2.73.",
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky.",
+    "commit": "da23ffb1e",
+    "environment": "release gate, Linux runner",
+    "evidence": "docs/changes/RELEASE-2720-TRAIN.md section 2; tag v2.72.0",
+    "executed_at": "2026-12-19"
   }
 ]
