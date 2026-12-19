@@ -158,6 +158,11 @@ rule by the node computation; to confirm on the runner with the live backend), a
 None is expected to change. The cutaway acts on the 3D canvas at level 2 only; the pixel specs that show the 3D element clear its canvas
 (`pixel-plan3d-r28-ui`, `pixel-walk-touch`) or mask it (`pixel-plan-wizard-2433`, `pixel-plan-wizard-2434`) before the picture.
 
+**Correction (19.12 evening):** wrong - `unit-plan-3d-determinism.spec.ts` draws the 3D canvas itself at level 2, and its 12 level-2
+iso and perspective baselines change with this rule (the 2.73 full gate failed it). Refreshed on the runner on
+`pilot/STUDIO-ISO-SMALL-SCREENS-2730`, commit `29cfa2beb`; the A/B and the numbers in `STUDIO-ISO-SMALL-SCREENS-2730.md` sections 7
+and 10.2.
+
 ## 7. Open questions (recommendation first)
 
 1. On floors built of separately walled rooms (the demo floors), a room lying wholly on the far half still sits behind its own

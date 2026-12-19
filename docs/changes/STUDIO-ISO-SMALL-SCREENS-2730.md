@@ -12,8 +12,17 @@ asked for more than the acceptance (the room's centre to the pick), and that onl
 the narrowed spec green on three sizes x three levels x three repeats (27 of 27); node units 87, page units 20, tsc and the build
 clean; the new unit test red on the old rule (section 5).
 
+**19.12 evening, after the 2.73 full gate** (`tr2730r1` on `6ceda1edb`, without this branch): two studio tests failed there on
+re-run alone (section 10). (1) `evidence-studio-room-occlude.spec.ts` (full) on the tablet and the phone is the same failure as
+section 1: the gate's received arrays hold only the row's centre checks this branch narrows (the quoted lines are the report's
+first line, which heads every failure message of that test); on the runner this branch passes it on three sizes (18 of 18), and
+the narrowed spec still fails an old-rule build there. No product change. (2) `unit-plan-3d-determinism.spec.ts` level-2 iso
+pictures: the row's intended cutaway change, proven by an A/B on the runner (the row's two source files at the merge base: 0 px
+differ in all 36 comparisons; the branch: the gate's 2075 / 2075 / 3630 px); the 12 level-2 iso and perspective baselines were
+refreshed on the runner with `SW_UPDATE_VISUAL=1` (separate commit `29cfa2beb`), and the spec is green there on three projects.
+
 **Next step:** the lead merges this branch into the 2.73 train (it starts at the row's head `3802a3d72`, which the train already
-holds: the merge brings this branch's commits only) and runs the targeted evidence after the full gate (section 6 has the command).
+holds: the merge brings this branch's commits only, the 12 baselines among them) and runs the targeted evidence (section 6).
 
 ---
 
@@ -139,21 +148,51 @@ backend); no server, device or site contact. Branch head `4dc98a114` (the test c
 So the narrowed assertion still catches the bug the row fixed (the node unit on the old rule; section 4 for the evidence floor),
 and it holds on the three sizes, three times each, on the build that failed the row's centre check.
 
+**On the runner, 19.12 evening** (the lead's one-time approval for this task, after the 2.73 gate; two jobs through
+`~/work/slotb.sh` in an own worktree of this branch at `ff1fb9ce2`, the same `frontend/src` as above; SwiftShader; preview build per
+step; the worktree removed and `~/gate_clean.sh` run at the end):
+
+| step | what | result |
+|---|---|---|
+| A - old rule, determinism | `scene-frame.ts` and `scene-three.ts` at the merge base `16ea8c3cf`, the rest this branch; `unit-plan-3d-determinism.spec.ts`, three projects, `SW_REQUIRE_VISUAL=1`, the committed baselines | **12 passed** (4 tests x 3 projects): 0 px differ in all 36 comparisons (per project: levels 1-2 x three presets x quiet/state) |
+| B - red | this branch, the committed baselines | **3 failed, 9 passed** - iso at level 2 (quiet): 2075 / 2075 / 3630 px (the gate's numbers); level 1 0 px everywhere |
+| C - refresh | `SW_UPDATE_VISUAL=1`, `-g "rendered pixels"`, three projects | 3 passed (writes the pictures; section 7) |
+| D - green | this branch, the new baselines, `SW_REQUIRE_VISUAL=1` | **12 passed**: 0 px differ in all 36 comparisons |
+| E - evidence, this branch | `evidence-studio-room-occlude.spec.ts`, three projects x levels 1-3, `--repeat-each=2` | **18 passed** (2.9 min) |
+| F - node units | `-c playwright.unit.config.ts`: `unit-studio-room-occlude`, `unit-plan-3d-frame` | **18 passed** |
+| G - old rule, evidence | the two source files at `16ea8c3cf`, this branch's narrowed spec, `-g "(full)"`, three projects | **3 failed of 3** (expected), the same entries on every size: `wall:s#1 stands at full height in front of the room` from both presets for both rooms (iso: 5 sample points of `z-occl`, 2 of `z-closet`; perspective: 5 and 5), no point of `z-occl` (both presets) or of `z-closet` (perspective) is the room to the pick, and the iso centre of `z-occl` is `s`; the cut lacks `wall:s#1` |
+
+G closes the NOT_RUN of the first round: the narrowed evidence assertion fails the old rule in the browser on all three sizes.
+
 ## 6. NOT_RUN
 
-- The narrowed **evidence** spec against an old-rule build (the row's section 5, step 4): dropped from the job to finish before the
-  2.73 gate; the node unit above and section 4's computation show the old rule fails it. Command, from `frontend/` with a build of
-  `16ea8c3cf` served on a free port: `SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/evidence-studio-room-occlude.spec.ts -g "\(full\)" --workers=2`
-  (expected: `overview iso z-occl` and `overview persp z-occl / z-closet` failures on all three sizes).
-- `unit-plan-3d-frame.spec.ts` on the old rule (the row's step 1, second file): not run (it passed on this branch, 87 above).
-- On the server: the targeted run after the 2.73 gate (the lead):
-  `npx playwright test tests/evidence-studio-room-occlude.spec.ts --workers=2` (three projects) and
-  `npx playwright test -c playwright.unit.config.ts tests/unit-studio-room-occlude.spec.ts tests/unit-plan-3d-frame.spec.ts`.
+- Closed on the runner (section 5, 19.12 evening): the narrowed evidence spec against an old-rule build (G), the two node units
+  (F), this branch's evidence spec on three sizes (E). The lead's targeted run after merging into the train stays his.
+- `unit-plan-3d-frame.spec.ts` on the old rule (the row's step 1, second file): not run (it passes on this branch: F, and 87 above).
+- `unit-plan-3d-determinism.spec.ts` on this PC: not run (no pixel refresh on the PC; its pixels compare only on the runner's
+  renderer).
+- The six `plan-3d-element-*.png` evidence pictures: not refreshed in this branch (question 4).
 - From the row, still open: the live `evidence-plan-studio-4` (live backend) and a GPU run.
 
 ## 7. Pixel baselines
 
-None changes: `frontend/src` is not changed, and neither changed spec takes a picture.
+This branch's test change takes no picture. The row's rule (`e6b705c59`) does change 12 compared pictures of
+`unit-plan-3d-determinism.spec.ts` (the row's own section 6 said none would change: wrong, recorded here); they were refreshed on
+the runner (section 10.2), commit `29cfa2beb`, `docs/evidence/T087/visual/`:
+
+| picture | desktop | tablet | phone |
+|---|---|---|---|
+| `plan-3d-l2-iso-<size>.png` | 2075 of 259200 px | 2075 of 259200 | 3630 of 492480 |
+| `plan-3d-l2-iso-state-<size>.png` | 2064 | 2064 | 3663 |
+| `plan-3d-l2-persp-<size>.png` | 456 | 456 | 1288 |
+| `plan-3d-l2-persp-state-<size>.png` | 459 | 459 | 1281 |
+
+(differing pixels, old against new, channel tolerance 2 - the spec's own rule - counted on this PC from the runner's files; the iso
+counts equal the gate's). The gate saw only the first (iso, quiet): the test stops at its first failing picture. Against the 0.2 %
+tolerance: iso 0.80 % / 0.74 % (phone), iso-state 0.80 % / 0.74 %, perspective 0.18 % on the desktop and the tablet (inside it)
+and 0.26 % on the phone (over it), perspective-state 0.18 % / 0.26 %. All 12 are refreshed: the perspective ones of the desktop and
+the tablet too, so they do not carry 0.18 % of the 0.2 % margin into the next change. Unchanged and not touched: the 12 level-1 pictures, the 6 level-2 top pictures (byte-identical after the update), `renderer-*.json`. Left out:
+the six `plan-3d-element-*.png` pictures the update also rewrites (section 10.2, question 4).
 
 ## 8. Open questions (recommendation first)
 
@@ -167,6 +206,11 @@ None changes: `frontend/src` is not changed, and neither changed spec takes a pi
    desktop only.
 3. Registry: recommended (a) fold this branch into STUDIO-ISO-WALL-SEGMENT-2730 (it completes that row's evidence; one test id);
    (b) a row of its own.
+4. The six `plan-3d-element-l<level>-<size>.png` pictures (evidence only, no test compares them) are rewritten by every
+   `SW_UPDATE_VISUAL=1` run; this one changed all six, the level-1 ones in the control bar under the canvas only (3564 of 262086 px
+   on the desktop and the tablet, 23864 of 860559 on the phone - UI work since their last refresh at `bb15e0d48`, not this row).
+   Recommended: (a) leave them out of this branch (not compared; mixing another change's pixels into this row's commit would hide
+   its source); (b) commit all six here.
 
 ## 9. Registry lines (for the lead; this branch does not edit management/*.json)
 
@@ -177,3 +221,53 @@ None changes: `frontend/src` is not changed, and neither changed spec takes a pi
 - test catalog: AT-STUDIO-ISO-WALL-SEGMENT-2730-1 gains `frontend/tests/unit-studio-room-occlude.spec.ts` ("the perspective overview
   on the desktop and the tablet ..."); its evidence entry stays `frontend/tests/evidence-studio-room-occlude.spec.ts` (three sizes).
 - No migration, no backend change, no product change.
+- tasks: STUDIO-ISO-WALL-SEGMENT-2730 - evidence, second line: "2026-12-19 evening: the 2.73 full gate (tr2730r1, 6ceda1edb) failed
+  unit-plan-3d-determinism at level 2 iso on three projects - the row's intended cutaway change (runner A/B: the row's two source
+  files at the merge base 0 px, the branch the gate's 2075 / 2075 / 3630 px); 12 level-2 iso and perspective baselines refreshed on
+  the runner (SW_UPDATE_VISUAL=1), commit 29cfa2beb; green on three projects - docs/changes/STUDIO-ISO-SMALL-SCREENS-2730.md
+  sections 7 and 10".
+- test catalog: the AT of `unit-plan-3d-determinism.spec.ts` (T087) keeps its file; its baselines changed in `29cfa2beb`.
+
+## 10. The 2.73 full gate (19.12 evening): two more studio failures
+
+The full gate `tr2730r1` on `release/2730-all` at `6ceda1edb` (this branch's `ff1fb9ce2` was not in it) reported two studio tests
+that failed again when re-run alone. Both were read in the gate's own logs on the runner (`pw_preview_desktop-tablet-mobile.log`
+and the lone re-runs `..._retry_tablet.log`, `..._retry_mobile.log`) and checked on the runner (section 5, steps A-G).
+
+### 10.1 `evidence-studio-room-occlude.spec.ts:166` (full), tablet and phone: the failure of section 1, not a new one
+
+- **The quoted lines are not the failing checks.** The test ends with `expect(failures, report.join('\n')).toEqual([])`, so its
+  message starts with the report's first line - the top preset's focus of `z-occl` - whatever failed. The failing entries are the
+  received array under it. In the gate's logs that array holds, on the tablet, `overview persp z-occl: the room's centre is s to the
+  pick` and `overview persp z-closet: the room's centre is ch3 to the pick`, and on the phone `overview persp z-occl: the room's
+  centre is s to the pick` - nothing else, in the gate run and in both re-runs. These are exactly the row's centre checks from the
+  perspective preset that this branch narrows (sections 1-3); the PC red run of section 5 printed the same message heads.
+- **The quoted lines themselves report checks that pass.** Tablet: after the focus from the top preset all five sample points of
+  `z-occl` are the room, on the canvas. Phone: the centre is on the canvas and the room; four sample points lie under the phone's own
+  controls (`sw-hit`, the pill hint, a button), and the view's pick under each of them is still `z-occl`. The spec reads the pick,
+  so a control over the room does not fail it; only the second click needs a point on the canvas, and the centre is one.
+- **The numbers** (section 2, unchanged): the perspective eye stands lower on the tablet and the phone, so the line from live map
+  2's centre crosses the south wall's inner face 0.625 m / 0.626 m up, under the cut stub's 0.7 m (desktop 0.727 m: it passes by
+  2.7 cm). What the ray meets there is `wall:s#1` - a run the cutaway did lower - on its 0.7 m top. No run at full height stands in
+  front of either room on any of the three sizes: that is the row's acceptance, and the narrowed spec checks it point by point.
+- **On the runner:** this branch's spec, three sizes x three levels x 2 repeats: 18 passed (E). Against an old-rule build the same
+  spec fails on all three sizes with `wall:s#1 stands at full height in front of the room` (G) - it guards the row's bug.
+- The other rows of the train do not touch `frontend/src/map/` or this spec (section 1), so the train's build of the studio is the
+  branch's. **No product change**: the room is not hidden; the row's added assertion demanded more than the acceptance.
+
+### 10.2 `unit-plan-3d-determinism.spec.ts:193`: the row's intended cutaway change
+
+- The gate: `iso at level 2 (quiet)`, 2075 of 259200 px (desktop, tablet) and 3630 of 492480 (phone); level 1: 0 px on every
+  picture. The test stops at its first failing picture, so the gate did not compare the later level-2 pictures.
+- **Source, by A/B on the runner** (SwiftShader, the renderer the baselines record; the pictures are exact there - 0 px at level 1):
+  with only `scene-frame.ts` and `scene-three.ts` at the merge base `16ea8c3cf` (the row's two source files; the rest this branch),
+  all 36 comparisons (12 per project) give 0 px (A); with the branch, the gate's 2075 / 2075 / 3630 px (B). Nothing else in the branch
+  moves a pixel.
+- **What changed in the picture:** the row's rule lowers four more parts of the demo floor `f0` from azimuth 45 deg (the row's
+  section 4: `wall:dw2#1`, `wall:dw3#1.1`, `door:do2`, `lintel:do2`). The iso and the perspective presets both look from 45 deg; the
+  top preset does not cut. So the level-2 iso and perspective pictures change (one box each: iso x 234-481, y 98-193 on the desktop
+  picture; perspective x 191-465, y 35-130) and the top pictures are byte-identical - as expected. The side-by-side was checked by
+  eye on this PC: the interior runs in the middle of the floor stand as 0.7 m stubs now.
+- **Refreshed on the runner** with `SW_UPDATE_VISUAL=1` (C), then compared with `SW_REQUIRE_VISUAL=1`: 0 px in all 36 comparisons,
+  12 passed (D). Committed: the 12 pictures of section 7, commit `29cfa2beb` (separate from the docs). Not committed: the six
+  `plan-3d-element-*` pictures (question 4).
