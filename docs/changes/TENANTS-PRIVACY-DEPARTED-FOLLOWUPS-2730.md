@@ -6,7 +6,7 @@
 |---|---|
 | Branch | `pilot/TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730`, from `origin/pilot/TENANTS-NUMBER-CHANGE-HISTORY-2730` (`e0f1d433b`, which contains PHONE-SWAP and DEPARTED; all three change `services/tenants/privacy.py`) |
 | Row | **TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730** (P2, target 2.73). The source is the security review of 19.12 of the number swap and the resident who left: findings 4, 7, 9 (its second half), 10, 11 and 12; and one addition raised while the 2.73 train was assembled (the demo guard of the privacy notices). |
-| Status | **Built and pushed for the 2.73 train.** PC run: 551 tests, 550 passed, 1 failed (an existing timing flake, not this change - section Tests). Red first (`a7112dce3`), then the fix (`e300f9998`) and the guides and security model (`5bfd0a2c8`); the train's addition: red `779ed1e48`, fix `bc311a046`. Test numbers: section Tests. |
+| Status | **Built and pushed for the 2.73 train.** PC run: 551 tests, 550 passed, 1 failed - an existing test that depended on the second it ran in, now dated deterministically (`b28e2fdda`; 5 of 5 runs green - section Tests). Red first (`a7112dce3`), then the fix (`e300f9998`) and the guides and security model (`5bfd0a2c8`); the train's addition: red `779ed1e48`, fix `bc311a046`. Test numbers: section Tests. |
 | Migration | **None.** The watch week's columns (0254) are filled from the activity log in code at the start and the restore; the wait of a card that left is computed from the times that already exist (`removed_at`, the places' `deleted_at`). |
 | Next step | 1. The lead merges the branch into the 2.73 train after NUMBER-CHANGE-HISTORY (this branch contains it). 2. The train's gate runs the NOT_RUN items in section Tests. 3. Registry: the lines at the end (`management/*.json` was not edited here). 4. The owner's questions below (built as recommended). |
 
@@ -155,7 +155,7 @@ management's number change is not hidden from the new phone. In real use the cha
 request comes from their own phone, so the two landing in one second is negligible; the lead may consider a finer clock as a
 separate row (`<=` alone would hide the new holder's own row of that same second instead).
 
-The fix's verification (the file 5 times, then once with this row's new file, through the queue) was still waiting in the PC's queue when the fix was pushed - its numbers follow in the next commit of this note.
+The fix was verified on the PC through the queue at `b28e2fdda` (pytest-repeat is not installed, so a loop): `test_tenants_privacy_phone_swap_review_2730.py` 5 times - **9 passed each time** (5 of 5 green) - and once together with `test_tenants_privacy_departed_followups_2730.py` - **27 passed**.
 
 Also: `ruff check` on every changed Python file - passed. `scripts/build_guide.py --check` - up to date.
 
