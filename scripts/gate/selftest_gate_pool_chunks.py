@@ -167,13 +167,16 @@ def big_table(n_files=BIG_FILES_2730, total=BIG_TESTSEC_2730, top=BIG_TOP_2730, 
 
 # ------------------------------------------------------------------ part A: chunk mode
 def part_a():
-    g = engine(GATE_SCHEDULE="v2")
-    check("A knobs: chunk mode is the v2 default (2 workers per chunk, at most 16 chunks a group); v1 keeps it off",
-          g.knob("GATE_PW_CHUNK_WORKERS", 0, 2) == 2 and engine().knob("GATE_PW_CHUNK_WORKERS", 0, 2) == 0
-          and g.knob("GATE_PW_MAX_CHUNKS", 16, 16) == 16)
     table, costs, pcosts = big_table(untimed=3)
+    gv1 = engine()
+    give(gv1, costs, pcosts)
+    v1 = gv1.plan_pw_jobs("preview", table, costs, 1500, 3, 3, 3)
+    g = engine(GATE_SCHEDULE="v2")
     give(g, costs, pcosts)
     jobs = g.plan_pw_jobs("preview", table, costs, 1500, 8, 6, 3)
+    check("A defaults: the v2 schedule plans the wide group in chunks; v1 keeps one job of the whole group",
+          len(jobs) > 1 and [(j["label"], j["workers"]) for j in v1] == [("preview_desktop-tablet-mobile", 3)],
+          ([(j["label"], j["workers"]) for j in v1], len(jobs)))
     check("A union of the chunks = the group: every (spec, project) pair exactly once, no duplicate, no omission",
           pairs_run(jobs) == pairs_of(table) and all(c == 1 for c in pairs_run(jobs).values()),
           (len(pairs_run(jobs)), len(pairs_of(table))))

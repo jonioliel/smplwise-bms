@@ -51,9 +51,13 @@ def wide_group(n=600, heavy=None):
 
 
 def test_chunk_mode_is_the_v2_default_and_off_on_v1(g):
-    assert g.knob("GATE_PW_CHUNK_WORKERS", 0, 2) == 2
+    table, costs, pcosts = wide_group()
+    g._COSTS, g._PCOSTS = costs, pcosts
+    v2 = g.plan_pw_jobs("preview", table, costs, 1500, 8, 6, 3)              # the v2 schedule's defaults: chunks of 2 workers
+    assert len(v2) > 1 and max(j["workers"] for j in v2) == 2
     g.SCHEDULE = "v1"
-    assert g.knob("GATE_PW_CHUNK_WORKERS", 0, 2) == 0
+    v1 = g.plan_pw_jobs("preview", table, costs, 1500, 3, 3, 3)              # v1: one job of the whole group, as before
+    assert [(j["label"], j["workers"]) for j in v1] == [("preview_desktop-tablet-mobile", 3)]
 
 
 def test_the_union_of_the_chunks_is_the_group_exactly_once(g):
