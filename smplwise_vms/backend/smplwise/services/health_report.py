@@ -555,11 +555,28 @@ def step_up_methods_check(conn: sqlite3.Connection, *, names: bool = False) -> d
     detail: Any = t("health.step_up_methods.one") if n == 1 else t("health.step_up_methods.many", n=n)
     if names:
         cap = step_up_coverage.NAMES_MAX
-        listed: Any = ", ".join(str(p["name"]) for p in people[:cap])
+        # review N5: a person with no name is a neutral word in the reader's language, never the internal id
+        listed: Any = join(", ", [p["name"] or t("health.step_up_methods.unnamed") for p in people[:cap]])
         if n > cap:
             listed = cat(listed, t("health.step_up_methods.more", n=n - cap))
         detail = cat(detail, t("health.step_up_methods.names", names=listed))
     return _check("step_up_methods", t("health.step_up_methods.label"), "warn", detail, missing=n)
+
+
+# TENANTS-STEPUP-NO-MFA-WARNING-2750 (independent review N2): checks about the installation's own people that stay inside it. The
+# documents that leave it - the fleet report (services/fleet_report.collect) and the support window's document
+# (services/support_technical.build) - drop them by their allow-lists, so their overall status must not count them either: a warning
+# there with no cause shown would be a riddle. The health screen, the module page and the log export show the check and count it.
+LOCAL_ONLY_CHECKS = frozenset({"step_up_methods"})
+
+
+def status_outside(report: dict[str, Any]) -> str:
+    """The report's overall status for a document that leaves the installation: as `status`, without LOCAL_ONLY_CHECKS. A report that
+    carries none of them keeps its own status as it is."""
+    checks = [c for c in report.get("checks") or [] if isinstance(c, dict)]
+    if not any(c.get("id") in LOCAL_ONLY_CHECKS for c in checks):
+        return str(report.get("status"))
+    return _worst([c for c in checks if c.get("id") not in LOCAL_ONLY_CHECKS])
 
 
 def _transit_check(conn: sqlite3.Connection) -> dict[str, Any] | None:

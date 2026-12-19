@@ -6,12 +6,13 @@
  */
 import { html, nothing } from 'lit';
 import { demoHealth, demoJobs } from '../fixtures/catalog';
-import { isApi } from '../api/session';
+import { can, canNav, isApi } from '../api/session';
 import { STATUS_KIND, STATUS_LABEL, fmtUptime, type HealthReport } from '../api/health';
 import { pushHelpFailedPanel } from '../components/recorder-push-help-lazy';
 import { pushHelpOfCheck } from '../components/recorder-alert-link-logic';
 import { timeText } from '../api/day-format';
 import { navigate } from '../router';
+import { tabAllowed } from '../shell/nav';
 import { tr } from '../i18n/msg/system-a';
 import { SystemDiagnostics } from './system-diagnostics';
 
@@ -63,9 +64,15 @@ function renderPushHelpKey(h: SystemDiagnostics, c: HealthReport['checks'][numbe
 
 /** TENANTS-STEPUP-NO-MFA-WARNING-2750: the orange card of the administrators and management users who have no step-up method (the
  * server sends it only while step-up is on; the names to a system administrator only) leads to Users & permissions › Two-step
- * verification - the step-up switch and the compliance view (sw-factor-policy-admin). */
+ * verification - the step-up switch and the compliance view (sw-factor-policy-admin). Independent review N4: only for a reader who can
+ * open both - the page as the navigation offers it (shell/nav.ts TAB_PERMISSIONS) and the tab (screens/system-access.ts: system.configure
+ * or rbac.assign at the installation). A holder of system.configure alone reads the report but would land on a refused page: no key. */
+function canOpenFactorTab(): boolean {
+  return tabAllowed('#/system/access', canNav) && (can('system.configure') || can('rbac.assign'));
+}
+
 function renderStepUpSettingsKey(c: HealthReport['checks'][number]) {
-  if (c.id !== 'step_up_methods') return nothing;
+  if (c.id !== 'step_up_methods' || !canOpenFactorTab()) return nothing;
   return html`<button type="button" class="linkbtn" data-health-step-up-settings @click=${() => navigate('/system/access', { tab: 'factor' })}>${tr('להגדרות האבטחה')}</button>`;
 }
 

@@ -153,8 +153,11 @@ TEXTS: dict[str, tuple[str, str]] = {
                             "One administrator or management user has not registered a second factor yet, so they are never asked to confirm a sensitive change. Turn on two-step verification in My account."),
     "step_up_methods.many": ("{n} מנהלים ומשתמשי הנהלה עדיין לא רשמו דרך אימות נוספת, ולכן הם לא נשאלים לאישור לפני שינויים רגישים. מפעילים אימות דו־שלבי ב״החשבון שלי״.",
                              "{n} administrators and management users have not registered a second factor yet, so they are never asked to confirm a sensitive change. Turn on two-step verification in My account."),
-    "step_up_methods.names": (" · בלי דרך אימות: {names}", " · Without a method: {names}"),
+    # review N6: one separator - the sentence's full stop - before the names
+    "step_up_methods.names": (" בלי דרך אימות: {names}", " Without a method: {names}"),
     "step_up_methods.more": (" ועוד {n}", " and {n} more"),
+    # review N5: a person with neither a display name nor a username (never the internal id)
+    "step_up_methods.unnamed": ("משתמש ללא שם", "Unnamed user"),
     # SELF-HEAL-2660: the automatic camera restart (services/self_heal.py)
     "self_heal.label": ("אתחול אוטומטי של מצלמות", "Automatic camera restart"),
     "self_heal.detail": ("פועל · {attempts} הפעלות מחדש ב־24 השעות האחרונות · {recovered} מצלמות חזרו · {waiting} בהמתנה",

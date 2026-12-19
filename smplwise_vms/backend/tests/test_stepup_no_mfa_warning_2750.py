@@ -358,22 +358,72 @@ def test_a_person_without_a_name_is_an_unnamed_user_never_the_internal_id(world)
 
 # ---------------------------------------------------------------- the ratchet: what a route asks for itself is counted
 
+STEP_UP_MODULE = "smplwise.services.step_up"
+
+
+def _imported(node: ast.ImportFrom) -> str:
+    """The absolute module an import names (the package's relative imports resolved by their shape: `..services`, `.`, `.step_up`)."""
+    base = node.module or ""
+    if not node.level:
+        return base
+    # every module that reaches the gate sits one level below the package (routers/, services/) or in services/ itself
+    return "smplwise.services" + (f".{base}" if base else "") if node.level == 1 else "smplwise." + base
+
+
+def _gate_names(tree: ast.AST) -> tuple[set[str], set[str]]:
+    """The names one module binds to the step-up module (`step_up`, `su`) and to its `guard` function (`guard`, `ask`), by its imports -
+    at the top or inside a function (review N1)."""
+    modules, functions = {"step_up"}, set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            source = _imported(node)
+            for alias in node.names:
+                if source + "." + alias.name == STEP_UP_MODULE or source.endswith(".services") and alias.name == "step_up":
+                    modules.add(alias.asname or alias.name)
+                elif (source == STEP_UP_MODULE or source.endswith(".step_up")) and alias.name == "guard":
+                    functions.add(alias.asname or alias.name)
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == STEP_UP_MODULE and alias.asname:
+                    modules.add(alias.asname)
+    return modules, functions
+
+
+def _dotted(node: ast.AST) -> str:
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        return f"{_dotted(node.value)}.{node.attr}"
+    return ""
+
+
 def _guard_calls(tree: ast.AST) -> list[ast.Call]:
-    """The calls of the step-up gate `step_up.guard` in one module."""
-    return [n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "guard"
-            and isinstance(n.func.value, ast.Name) and n.func.value.id == "step_up"]
+    """The calls of the step-up gate `step_up.guard` in one module, through whatever name its imports gave the module or the function."""
+    modules, functions = _gate_names(tree)
+    calls = []
+    for n in ast.walk(tree):
+        if not isinstance(n, ast.Call):
+            continue
+        f = n.func
+        if isinstance(f, ast.Name) and f.id in functions:
+            calls.append(n)
+        elif isinstance(f, ast.Attribute) and f.attr == "guard" and (_dotted(f.value) in modules or _dotted(f.value) == STEP_UP_MODULE):
+            calls.append(n)
+    return calls
 
 
 def _permission_of(call: ast.Call, mod, where: str) -> str:
-    """The permission argument of one call: a literal, or a module constant (`PERM`, `svc.PERMISSION`) read from the imported module."""
-    arg = call.args[3]
+    """The permission argument of one call (the fourth, or `permission=`): a literal, or a module constant (`PERM`, `svc.PERMISSION`)
+    read from the imported module. Anything else is reported with its place, so the comparison below fails on it by name."""
+    arg = call.args[3] if len(call.args) > 3 else next((k.value for k in call.keywords if k.arg == "permission"), None)
+    value = None
     if isinstance(arg, ast.Constant):
-        return arg.value
-    if isinstance(arg, ast.Name):
-        return getattr(mod, arg.id)
-    if isinstance(arg, ast.Attribute) and isinstance(arg.value, ast.Name):
-        return getattr(getattr(mod, arg.value.id), arg.attr)
-    raise AssertionError(f"{where}: a permission this scan cannot read - name it with a constant")
+        value = arg.value
+    elif isinstance(arg, ast.Name):
+        value = getattr(mod, arg.id, None)
+    elif isinstance(arg, ast.Attribute) and isinstance(arg.value, ast.Name):
+        value = getattr(getattr(mod, arg.value.id, None), arg.attr, None)
+    return value if isinstance(value, str) else f"<unreadable at {where}: name the permission with a constant>"
 
 
 def _scan_source(source: str) -> list[str]:
