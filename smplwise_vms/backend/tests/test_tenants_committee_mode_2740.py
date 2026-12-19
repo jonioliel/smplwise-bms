@@ -288,8 +288,10 @@ def test_me_carries_committee_only_for_a_members_phone_and_the_request_is_writte
     _device(g, m, p["device_id"])
     me = g.get(p, "/api/me").json()
     ResidentMe.model_validate(me)
-    assert me["committee"] == {"state": "on", "capacity": "treasurer",
-                               "can": {"inquiries": True, "messages": True, "payments": True, "schedules": False}}
+    can = {"inquiries": True, "messages": True, "payments": True, "schedules": False}
+    # TENANTS-COMMITTEE-BUILDING-PICKER-2750: and the one building with a place (the page's picker lists two or more)
+    assert me["committee"] == {"state": "on", "capacity": "treasurer", "can": can,
+                               "buildings": [{"id": g.ids["building"], "name": "מבנה א", "state": "on", "capacity": "treasurer", "can": can}]}
     assert g.post(p, "/api/c/device", {"client_request_id": crid()}).json() == {"state": "on"}
     _app(g, False)
     assert "committee" not in g.get(p, "/api/me").json()

@@ -14,6 +14,9 @@ import { fileURLToPath } from 'node:url';
 // TENANTS-COMMITTEE-PHOTOS-PHONE-2750 (the last describe): a committee inquiry's photo in the conversation - a thumbnail beside its
 // message, tap to enlarge, close returns to the same place - asked only from the committee photo route of the conversation on the screen;
 // the pictures are drawn by the browser for the test, never real photos.
+// TENANTS-COMMITTEE-BUILDING-PICKER-2750 (after it): a member of two buildings picks the building on the committee home; every committee
+// request names the picked building (`X-Gate-Committee`) and the in-memory gate answers that building's seat only; a membership that
+// ends drops its building at the next request; one building - no picker; an older gate (no list of buildings) - no building named.
 //   npm run build:resident && npx playwright test -c playwright.resident-committee.config.ts --workers=2
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const BUNDLE = [process.env.SW_RESIDENT_BUNDLE, path.resolve(HERE, '../dist-resident'), path.resolve(HERE, '../../smplwise_vms/www-resident')]
@@ -49,6 +52,10 @@ interface Gate {
   jpeg: Buffer | null;
   photoDown: Set<string>;
   lang: 'he' | 'en';
+  /** TENANTS-COMMITTEE-BUILDING-PICKER-2750: the buildings where this phone has a place, each with its own inquiries (null: an older
+   * gate - `committee` alone, no list); the building each committee request named (`X-Gate-Committee`, '-' for none) */
+  buildings: Array<{ id: string; name: string; state: 'on' | 'ask' | 'pending'; inquiries: Inq[] }> | null;
+  picks: string[];
 }
 
 const SEAT: Seat = { state: 'on', capacity: 'chair', can: { inquiries: true, messages: true, payments: true, schedules: false } };
@@ -69,7 +76,7 @@ function newGate(over: Partial<Gate> = {}): Gate {
   inquiries[3].unit = '23'; // the member's own apartment
   return {
     committee: SEAT, closed: false, down: false, inquiries, left: 2, perDay: 2, sent: [], bodies: [], assets: [],
-    calls: [], jpeg: null, photoDown: new Set(), lang: 'he',
+    calls: [], jpeg: null, photoDown: new Set(), lang: 'he', buildings: null, picks: [],
     rows: [
       { id: 'p1', unit: '4', state: 'reported', means: 'transfer', reported_at: '2027-03-02T10:00:00Z', own: false, revision: 2 },
       { id: 'p2', unit: '7', state: 'reported', means: 'cash', reported_at: '2027-03-03T10:00:00Z', own: false, revision: 2 },
@@ -120,20 +127,40 @@ async function serve(page: Page, gate: Gate): Promise<void> {
         device: { id: 'd1', kind: 'browser', label: 'Android · Chrome', paired_at: '2026-12-15T09:00:00Z' },
         cards: [{ id: 'c1', name: 'דנה לוי', role: 'committee_chair', building: 'מגדל האלה', unit: '23', lang: gate.lang }],
         consent: { asked: true, answer: 'yes' }, new_devices: 0, features: ['inquiries', 'payments', 'committee'],
-        ...(gate.committee ? { committee: gate.committee } : {}),
+        ...(gate.buildings
+          ? gate.buildings.length ? { committee: { state: gate.buildings[0].state, capacity: 'chair', can: SEAT!.can,
+            buildings: gate.buildings.map((b) => ({ id: b.id, name: b.name, state: b.state, capacity: 'chair', can: SEAT!.can })) } } : {}
+          : gate.committee ? { committee: gate.committee } : {}),
       });
     }
     if (name.startsWith('GET /inquiries') || name.startsWith('GET /charges')) return json(route, 200, name.startsWith('GET /charges') ? { charges: [], can_report: true } : { inquiries: [], options: [], photo: false, unread: 0 });
     if (!name.includes(' /c/')) return json(route, 404, { code: 'not_found' });
     // ---------------------------------------------------------------- the committee routes: the uniform not-found unless the seat is open
-    if (name === 'POST /c/device' && gate.committee?.state === 'ask') {
-      gate.committee = { ...gate.committee, state: 'pending' };
-      return json(route, 200, { state: 'pending' });
+    const named = req.headers()['x-gate-committee'];
+    gate.picks.push(named ?? '-');
+    let where = 'מגדל האלה';
+    if (gate.buildings) {
+      // TENANTS-COMMITTEE-BUILDING-PICKER-2750: the seat of the named building only (its state, its inquiries); a building the phone
+      // has no place in - or none named - is the uniform not-found (gate_committee._picked)
+      const b = gate.buildings.find((x) => x.id === named);
+      if (!b) return json(route, 404, { code: 'not_found' });
+      if (name === 'POST /c/device' && b.state === 'ask') {
+        b.state = 'pending';
+        return json(route, 200, { state: 'pending' });
+      }
+      if (gate.closed || b.state !== 'on') return json(route, 404, { code: 'not_found' });
+      gate.inquiries = b.inquiries;
+      where = b.name;
+    } else {
+      if (name === 'POST /c/device' && gate.committee?.state === 'ask') {
+        gate.committee = { ...gate.committee, state: 'pending' };
+        return json(route, 200, { state: 'pending' });
+      }
+      if (gate.closed || gate.committee?.state !== 'on') return json(route, 404, { code: 'not_found' });
     }
-    if (gate.closed || gate.committee?.state !== 'on') return json(route, 404, { code: 'not_found' });
     const open = gate.inquiries.filter((i) => i.state !== 'closed');
     if (name === 'GET /c/home') {
-      return json(route, 200, { capacity: 'chair', building: 'מגדל האלה', can: gate.committee.can, inquiries: { open: open.length, new: open.filter((i) => i.state === 'new').length },
+      return json(route, 200, { capacity: 'chair', building: where, can: (gate.committee ?? SEAT)!.can, inquiries: { open: open.length, new: open.filter((i) => i.state === 'new').length },
         payments: { reported: gate.rows.filter((r) => r.state === 'reported').length }, messages: { left: gate.left, per_day: gate.perDay } });
     }
     const list = /^GET \/c\/inquiries(?:\/page\/(\d+))?$/.exec(name);
@@ -544,5 +571,126 @@ test.describe('TENANTS-COMMITTEE-PHOTOS-PHONE-2750 a committee inquiry\'s photo 
     await big.locator('[data-action="photo-close"]').click();
     await expect(page.locator('[data-view="conv"] [data-photo="ph2"]')).toBeFocused();
     expect(photoCalls(gate)).toEqual(['GET /c/inquiries/q2/photos/ph2', 'GET /c/inquiries/q2/photos/ph2']);
+  });
+});
+
+// ---------------------------------------------------------------- TENANTS-COMMITTEE-BUILDING-PICKER-2750: the picked building
+
+const NAME_B = 'בית הדקל, רחוב הנרקיסים 14';
+const other = (id: string, subject: string, unit: string, name: string, state: string): Inq => ({
+  id, subject, unit, name, state, own: false, created_at: '2027-02-25T08:00:00Z', updated_at: '2027-02-28T08:00:00Z', revision: 1,
+  messages: [{ id: `${id}m`, author: 'resident', mine: false, text: `${subject}. תודה.`, at: '2027-02-28T07:30:00Z', photo: null }],
+});
+
+/** The phone's number is a member in a second building too, with inquiries of its own; `more` adds buildings after them. */
+function withBuildings(gate: Gate, second: 'on' | 'ask' = 'on', more: Array<{ id: string; name: string }> = []): Gate {
+  gate.buildings = [
+    { id: 'b1', name: 'מגדל האלה', state: 'on', inquiries: gate.inquiries },
+    { id: 'b2', name: NAME_B, state: second, inquiries: [other('q8', 'הדלת של הכניסה האחורית לא ננעלת', '3', 'שירה גולן', 'new'),
+      other('q9', 'ניקיון חדר האשפה', '8', 'עמית רוזן', 'open')] },
+    ...more.map((b, i) => ({ ...b, state: 'on' as const, inquiries: [other(`q${20 + i}`, `פנייה בבניין ${b.name}`, '2', 'יונתן שגב', 'open')] })),
+  ];
+  return gate;
+}
+
+const picker = (page: Page) => page.locator('[data-screen="committee"] [data-building-picker]');
+const choices = (page: Page) => picker(page).locator('[data-building]')
+  .evaluateAll((els) => els.map((e) => [e.getAttribute('data-building'), e.textContent, e.getAttribute('aria-pressed')]));
+const named = (gate: Gate, from = 0) => [...new Set(gate.picks.slice(from))];
+
+test.describe('TENANTS-COMMITTEE-BUILDING-PICKER-2750 a member of two buildings picks the building', () => {
+  test('a picker on the committee home; every committee request names the picked building; a membership that ends drops it', async ({ page }, info) => {
+    const gate = withBuildings(newGate());
+    await open(page, gate);
+    await committee(page);
+    await expect(picker(page)).toHaveAttribute('aria-label', 'הבניין');
+    expect(await choices(page)).toEqual([['b1', 'מגדל האלה', 'true'], ['b2', NAME_B, 'false']]);
+    await expect(page.locator('[data-action="inquiries"]')).toContainText('2 חדשות · 7 פתוחות');
+    expect(named(gate)).toEqual(['b1']); // the first building, named from the first committee request
+    await fits(page, info, 'p5-two-buildings');
+
+    let from = gate.picks.length;
+    await picker(page).locator('[data-building="b2"]').click();
+    await expect(picker(page).locator('[data-building="b2"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(picker(page).locator('[data-building="b2"]')).toBeFocused();
+    await expect(page.locator('[data-action="inquiries"]')).toContainText('1 חדשות · 2 פתוחות');
+    expect(named(gate, from)).toEqual(['b2']);
+    await fits(page, info, 'p6-picked-building');
+    await page.locator('[data-action="inquiries"]').click();
+    const list = page.locator('[data-screen="committee"][data-view="inq"]');
+    await expect(list).toContainText('הדלת של הכניסה האחורית לא ננעלת');
+    await expect(list).not.toContainText('נזילה בחדר המדרגות');
+    await expect(picker(page)).toHaveCount(0); // the picker is on the committee home only
+    await page.locator('[data-action="back"]').click();
+    expect(named(gate, from)).toEqual(['b2']);
+
+    // the membership in the second building ended: the next committee request is the uniform not-found, `me` lists one building, the
+    // page uses it and shows no picker
+    gate.buildings = gate.buildings!.filter((b) => b.id !== 'b2');
+    from = gate.picks.length;
+    await page.locator('[data-action="inquiries"]').click();
+    await expect(page.locator('[data-screen="committee"][data-view="home"]')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('[data-action="inquiries"]')).toContainText('2 חדשות · 7 פתוחות');
+    await expect(picker(page)).toHaveCount(0);
+    expect(gate.picks.slice(from)[0]).toBe('b2');
+    expect(named(gate, from + 1)).toEqual(['b1']);
+    expect(await page.evaluate(() => Object.keys(localStorage).map((k) => localStorage.getItem(k) ?? '').join('\n'))).not.toMatch(/הדקל|"b2"/);
+  });
+
+  test('in English: a building where this phone waits for an approval shows the request there, the picker stays', async ({ page }, info) => {
+    const gate = withBuildings(newGate({ lang: 'en' }), 'ask');
+    await open(page, gate);
+    await committee(page);
+    await expect(picker(page)).toHaveAttribute('aria-label', 'Building');
+    await picker(page).locator('[data-building="b2"]').click();
+    await expect(page.locator('[data-screen="committee"][data-view="ask"]')).toBeVisible();
+    await expect(picker(page).locator('[data-building="b2"]')).toHaveAttribute('aria-pressed', 'true');
+    await fits(page, info, 'p7-building-ask-en');
+    const from = gate.picks.length;
+    await page.locator('[data-action="ask"]').click();
+    await expect(page.locator('[data-screen="committee"][data-view="pending"]')).toBeVisible();
+    expect(gate.picks.slice(from)).toEqual(['b2']); // the request is the second building's
+    expect(gate.buildings![0].state).toBe('on');
+    await picker(page).locator('[data-building="b1"]').click();
+    await expect(page.locator('[data-screen="committee"][data-view="home"]')).toBeVisible();
+    await expect(page.locator('[data-action="inquiries"]')).toContainText('2 new · 7 open');
+  });
+
+  test('four buildings: the picker is a list to choose from; one building or an older gate: no picker', async ({ page }, info) => {
+    const gate = withBuildings(newGate(), 'on', [{ id: 'b3', name: 'גבעת הברושים 3' }, { id: 'b4', name: 'שדרות האלונים 22' }]);
+    await open(page, gate);
+    await committee(page);
+    const select = page.locator('[data-screen="committee"] select[data-building-picker]');
+    await expect(select).toHaveAttribute('aria-label', 'הבניין');
+    expect(await select.locator('option').evaluateAll((els) => els.map((e) => [(e as HTMLOptionElement).value, e.textContent])))
+      .toEqual([['b1', 'מגדל האלה'], ['b2', NAME_B], ['b3', 'גבעת הברושים 3'], ['b4', 'שדרות האלונים 22']]);
+    const from = gate.picks.length;
+    await select.selectOption('b3');
+    await expect(page.locator('[data-action="inquiries"]')).toContainText('0 חדשות · 1 פתוחות');
+    expect(named(gate, from)).toEqual(['b3']);
+    await expect(page.locator('[data-screen="committee"] select[data-building-picker]')).toHaveValue('b3');
+    await fits(page, info, 'p8-four-buildings');
+
+    // one building: no picker, and its id is named on every committee request
+    gate.buildings = gate.buildings!.slice(0, 1);
+    await page.goto('about:blank');
+    await page.goto(`${ORIGIN}/home/`);
+    await expect(page.locator('[data-screen="home"]')).toBeVisible({ timeout: 30_000 });
+    let mark = gate.picks.length;
+    await committee(page);
+    await expect(page.locator('[data-action="inquiries"]')).toContainText('2 חדשות · 7 פתוחות');
+    await expect(picker(page)).toHaveCount(0);
+    expect(named(gate, mark)).toEqual(['b1']);
+
+    // an older gate - `committee` without a list of buildings: no picker, no building named (the gate serves the first seat)
+    gate.buildings = null;
+    await page.goto('about:blank');
+    await page.goto(`${ORIGIN}/home/`);
+    await expect(page.locator('[data-screen="home"]')).toBeVisible({ timeout: 30_000 });
+    mark = gate.picks.length;
+    await committee(page);
+    await expect(page.locator('[data-action="inquiries"]')).toContainText('2 חדשות · 7 פתוחות');
+    await expect(picker(page)).toHaveCount(0);
+    expect(named(gate, mark)).toEqual(['-']);
   });
 });

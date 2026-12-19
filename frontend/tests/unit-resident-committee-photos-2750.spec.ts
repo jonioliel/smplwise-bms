@@ -72,7 +72,7 @@ test.describe('TENANTS-COMMITTEE-PHOTOS-PHONE-2750 a committee inquiry\'s photo 
     // one picture door, and the address it is given is the committee route built by photoPath (the resident's own route never appears)
     expect([...c.matchAll(/ctx\.api\.image\b/g)]).toHaveLength(1);
     expect([...c.matchAll(/\bphotoPath\(/g)].length).toBeGreaterThanOrEqual(2); // defined, and used to build the one address
-    expect(c).toMatch(/const path = photoPath\(\w+, \w+\);[\s\S]{0,400}?ctx\.api\.image\(path\)/);
+    expect(c).toMatch(/const path = photoPath\(\w+, \w+\);[\s\S]{0,400}?ctx\.api\.image\(path, named\(\)\)/); // TENANTS-COMMITTEE-BUILDING-PICKER-2750: and the picked building
     expect(c).not.toMatch(/[`'"]inquiries\/[^`'"]*photos/);
     expect(c).toMatch(/`c\/inquiries\/\$\{[^}]+\}\/photos\/\$\{[^}]+\}`/);
   });
