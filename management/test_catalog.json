@@ -28780,12 +28780,12 @@
       "Run evidence-plan-studio-4 (live map 2) on the tablet and the desktop, and the unit tests of the room focus, against the commit recorded here."
     ],
     "expected": "On a narrow stage (tablet, 1024 px) the room focus keeps the selected room in sight and clickable: the camera does not come closer than the walls' height allows, or the walls around the focused room are cut away (the lead's decision of 16.12, option a of DEVICES-LIVE-REDS-2670's open question 2). Then evidence-plan-studio-4's live map 2 step passes on the tablet as on the desktop; desktop and phone keep their look.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-16 (RELEASE-2670-ALL, follow-up of DEVICES-LIVE-REDS-2670); NOT_RUN as a catalog record.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-16 (RELEASE-2670-ALL, follow-up of DEVICES-LIVE-REDS-2670); NOT_RUN as a catalog record. | 2026-12-19: PASS recorded from the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky.",
+    "commit": "da23ffb1e",
+    "environment": "release gate, Linux runner",
+    "evidence": "docs/changes/RELEASE-2720-TRAIN.md section 2; tag v2.72.0",
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-DEVICES-MOCK-VIEWPORTS-1",
@@ -28805,12 +28805,12 @@
       "Run scripts/fixture_job.py for evidence-devices on the desktop, tablet and mobile projects against the commit recorded here."
     ],
     "expected": "frontend/tests/fixtures/fixture_specs.json runs evidence-devices.spec.ts on the desktop, tablet and mobile projects (today desktop only, which is why the tablet / phone reds stayed hidden); the three projects pass on the runner before the change is merged (the lead's decision of 16.12, DEVICES-LIVE-REDS-2670's open question 3).",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-16 (RELEASE-2670-ALL, follow-up of DEVICES-LIVE-REDS-2670); NOT_RUN as a catalog record.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-16 (RELEASE-2670-ALL, follow-up of DEVICES-LIVE-REDS-2670); NOT_RUN as a catalog record. | 2026-12-19: PASS recorded from the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky.",
+    "commit": "da23ffb1e",
+    "environment": "release gate, Linux runner",
+    "evidence": "docs/changes/RELEASE-2720-TRAIN.md section 2; tag v2.72.0",
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-TENANTS-CORE-2690-1",
@@ -29659,12 +29659,12 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The timers a test app starts (automations._timer_fire) never fire after their test ended: the test fixtures layer, or the app's own shutdown, cancels them (the same layer as DOOR-AUTOMATION-SHARD-DB-FLAKE's pool closing); a test proves that no timer of a finished test fires afterwards; the two 'unable to open database file' warnings of backend shard 2 (tr2700r1) do not recur; no product change unless a real defect is proven (then a regression test first).",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (RELEASE-2710-TRAIN release prep) as a follow-up; NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (RELEASE-2710-TRAIN release prep) as a follow-up; NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky.",
+    "commit": "da23ffb1e",
+    "environment": "release gate, Linux runner",
+    "evidence": "docs/changes/RELEASE-2720-TRAIN.md section 2; tag v2.72.0",
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-RESIDENT-BUNDLE-HEADROOM-1",
@@ -29684,12 +29684,12 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "Measure the residents' page (js + css of dist-resident, node gzip - unit-resident-2690's own measure) and save enough weight for the next planned feature of the page, measured before it starts, without raising the 42 KB cap (43,008 bytes) and without a change of behaviour or text; unit-resident-2690 and the residents' evidence specs stay green; done before the next change that grows the page (the lead's decision 18.12, option a).",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (RELEASE-2710-TRAIN release prep) as a follow-up; NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (RELEASE-2710-TRAIN release prep) as a follow-up; NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky.",
+    "commit": "da23ffb1e",
+    "environment": "release gate, Linux runner",
+    "evidence": "docs/changes/RELEASE-2720-TRAIN.md section 2; tag v2.72.0",
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-GATE-FLAKES-2720-1",
@@ -29734,12 +29734,12 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "Tests against simulated Home Assistant data cover the three changes announced for 2027.1: an action that targets an entity of a different domain, run history grouped by finish type, and the new press event names; every difference from the current behaviour is listed; code changes only where a test shows a break; no live system is touched; any run against a real Home Assistant is NOT_RUN and needs the owner's approval.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky. No real home system 2027.1 was used (fakes only).",
+    "commit": "da23ffb1e",
+    "environment": "release gate, Linux runner",
+    "evidence": "docs/changes/RELEASE-2720-TRAIN.md section 2; tag v2.72.0",
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-TENANTS-PRIVACY-BEHALF-HARDEN-2720-1",
@@ -29759,12 +29759,12 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "Close the remaining R3 findings: (M2) the block and the caps count by phone_key and not only by card_id; (M3) a backup restore in replace mode does not revive a request that was cancelled through the 'I did not ask' button; (L1) 409 refusals are logged; (L2) the hold_legacy count enters the audit; (L3) a database that ran the old 0253 version is migrated safely; (L5) erase_held is rate limited. Tests first for each finding; existing privacy tests stay green; wording stays general.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky.",
+    "commit": "da23ffb1e",
+    "environment": "release gate, Linux runner",
+    "evidence": "docs/changes/RELEASE-2720-TRAIN.md section 2; tag v2.72.0",
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-TENANTS-PRIVACY-PHONE-SWAP-2730-1",
@@ -29809,12 +29809,12 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "Tests prove that (a) the sign-in routes of the product and the routes of the home system send the correct flag, (b) the cookie is replaced on the server side and not only cleared in the browser, and (c) a session that was overwritten is revoked; no change of behaviour unless a test shows a defect, in which case it is fixed and described generally.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky.",
+    "commit": "da23ffb1e",
+    "environment": "release gate, Linux runner",
+    "evidence": "docs/changes/RELEASE-2720-TRAIN.md section 2; tag v2.72.0",
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-TENANTS-PAY-BY-SIZE-2730-1",
@@ -30534,12 +30534,12 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "In evidence-devices.spec.ts (around line 930) the test where a 4xx answer from the real action route rolls the control back now fails on desktop, tablet and phone: after the operator binding is removed the screen shows 'no view permission' and the toggle drops out of the DOM. The test passed in DEVICES-LIVE-REDS-2670 on 15-16.12, so the regression came in between 2.66 and 2.71. Find the root cause (bisect the range) and fix it in the product or in the test, by root cause and not by loosening the assertion, before DEVICES-MOCK-VIEWPORTS merges; target version 2.72. Note: the devices group of the gate needs one worker per backend.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky.",
+    "commit": "da23ffb1e",
+    "environment": "release gate, Linux runner",
+    "evidence": "docs/changes/RELEASE-2720-TRAIN.md section 2; tag v2.72.0",
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-TENANTS-NUMBER-CHANGE-HISTORY-2730-1",
@@ -30584,12 +30584,12 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "Found by reading code in TEST-APP-TIMER-LEAK (not run). Prove it with a red test first: start an app, send no request to the automations or schedules routes, deliver automation_triggered from the fake bridge and check that the armed door automation runs. If confirmed, bind both mirrors at app start-up (main.py) and make sure the full pull at connect time happens; if not confirmed, explain why and keep the test as a guard. Report whether sites on published versions are affected and since which version. Fakes only; no live door or device action. Target version 2.72.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky.",
+    "commit": "da23ffb1e",
+    "environment": "release gate, Linux runner",
+    "evidence": "docs/changes/RELEASE-2720-TRAIN.md section 2; tag v2.72.0",
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-RELEASE-2720-TRAIN-1",
@@ -30609,12 +30609,12 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The train cut from v2.71.0 at 57d805184 merges only branches with a green runner entry check, builds the UI (build:addon) and passes release_check BEFORE the first full gate run, then passes ONE full release gate with targeted re-runs; the migrations stay contiguous; version 2.72.0, CHANGELOG, registry, tag v2.72.0, main and addon after a green gate (standing approval); no install.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky.",
+    "commit": "da23ffb1e",
+    "environment": "release gate, Linux runner",
+    "evidence": "docs/changes/RELEASE-2720-TRAIN.md section 2; tag v2.72.0",
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-TENANTS-ERASE-SURVIVES-DEPARTURE-2730-1",

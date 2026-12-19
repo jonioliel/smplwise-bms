@@ -41553,7 +41553,7 @@
     "test_ids": [
       "AT-STUDIO-ROOM-OCCLUDE-1"
     ],
-    "status": "BACKLOG",
+    "status": "DONE",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -41566,10 +41566,11 @@
       "A frontend change in the 3D plan's room focus (room-focus.ts focusPose / roomCardPlace) with its test; change note docs/changes/STUDIO-ROOM-OCCLUDE.md"
     ],
     "evidence": [
-      "2026-12-16: registered by the lead from DEVICES-LIVE-REDS-2670's product finding (its change note, section 4 'Live map 2 on the tablet' and open question 2): with the room selected (quality level 2, the top preset) every point of the room is the west wall to the view's own pick, so the room cannot be clicked again on the tablet; on the desktop the same step passes."
+      "2026-12-16: registered by the lead from DEVICES-LIVE-REDS-2670's product finding (its change note, section 4 'Live map 2 on the tablet' and open question 2): with the room selected (quality level 2, the top preset) every point of the room is the west wall to the view's own pick, so the room cannot be clicked again on the tablet; on the desktop the same step passes.",
+      "2026-12-19: merged into RELEASE-2720-TRAIN at 5002328c9 and released in 2.72.0 (tag v2.72.0). Its suites ran in the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "5002328c9",
     "actual_cost_usd": null
   },
   {
@@ -41593,7 +41594,7 @@
     "test_ids": [
       "AT-DEVICES-MOCK-VIEWPORTS-1"
     ],
-    "status": "BACKLOG",
+    "status": "DONE",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -41606,10 +41607,11 @@
       "frontend/tests/fixtures/fixture_specs.json (projects of evidence-devices.spec.ts) with a runner proof on three projects; change note docs/changes/DEVICES-MOCK-VIEWPORTS.md"
     ],
     "evidence": [
-      "2026-12-16: registered by the lead from DEVICES-LIVE-REDS-2670's open question 3 (fixture_specs.json has \"evidence-devices.spec.ts\": {\"gate\": false, \"projects\": [\"desktop\"]})."
+      "2026-12-16: registered by the lead from DEVICES-LIVE-REDS-2670's open question 3 (fixture_specs.json has \"evidence-devices.spec.ts\": {\"gate\": false, \"projects\": [\"desktop\"]}).",
+      "2026-12-19: merged into RELEASE-2720-TRAIN at 6ff8030ab and released in 2.72.0 (tag v2.72.0). Its suites ran in the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "6ff8030ab",
     "actual_cost_usd": null
   },
   {
@@ -42962,7 +42964,7 @@
     "test_ids": [
       "AT-TEST-APP-TIMER-LEAK-1"
     ],
-    "status": "BACKLOG",
+    "status": "DONE",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -42975,10 +42977,11 @@
       "The test fixtures (and the product only if a real defect is proven), a regression test, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (RELEASE-2710-TRAIN release prep) from DOOR-AUTOMATION-SHARD-DB-FLAKE change note section 3: shard 2 of the 2.70 full gate run 1 logged two warnings from automations._timer_fire - a finished test's app timer opening a database whose directory was already removed (warning only; not changed by that row). Not started."
+      "2026-12-18: Registered as BACKLOG (RELEASE-2710-TRAIN release prep) from DOOR-AUTOMATION-SHARD-DB-FLAKE change note section 3: shard 2 of the 2.70 full gate run 1 logged two warnings from automations._timer_fire - a finished test's app timer opening a database whose directory was already removed (warning only; not changed by that row). Not started.",
+      "2026-12-19: merged into RELEASE-2720-TRAIN at a6aaed8f4 and released in 2.72.0 (tag v2.72.0). Its suites ran in the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "a6aaed8f4",
     "actual_cost_usd": null
   },
   {
@@ -43000,7 +43003,7 @@
     "test_ids": [
       "AT-RESIDENT-BUNDLE-HEADROOM-1"
     ],
-    "status": "BACKLOG",
+    "status": "DONE",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -43013,10 +43016,11 @@
       "A small frontend row: the measurement, the saving, unit-resident-2690 and the residents' evidence specs; change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (RELEASE-2710-TRAIN release prep) from RELEASE-2710-TRAIN section 5 and open question 2: the 2.71 train's residents' page is 42,495 bytes gzip of 43,008 (513 left; 2.70 left 1,180); the lead decided a saving row, not a higher cap. Not started."
+      "2026-12-18: Registered as BACKLOG (RELEASE-2710-TRAIN release prep) from RELEASE-2710-TRAIN section 5 and open question 2: the 2.71 train's residents' page is 42,495 bytes gzip of 43,008 (513 left; 2.70 left 1,180); the lead decided a saving row, not a higher cap. Not started.",
+      "2026-12-19: merged into RELEASE-2720-TRAIN at 73b2e7b98 and released in 2.72.0 (tag v2.72.0). Its suites ran in the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "73b2e7b98",
     "actual_cost_usd": null
   },
   {
@@ -43076,7 +43080,7 @@
     "test_ids": [
       "AT-HA-2701-PREP-2720-1"
     ],
-    "status": "BACKLOG",
+    "status": "DONE",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -43089,10 +43093,11 @@
       "A branch of its own, fixtures and tests for the three changes, change note with the list of differences"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-19: merged into RELEASE-2720-TRAIN at 00318f9cc and released in 2.72.0 (tag v2.72.0). Its suites ran in the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "00318f9cc",
     "actual_cost_usd": null
   },
   {
@@ -43116,7 +43121,7 @@
     "test_ids": [
       "AT-TENANTS-PRIVACY-BEHALF-HARDEN-2720-1"
     ],
-    "status": "BACKLOG",
+    "status": "DONE",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -43129,10 +43134,11 @@
       "A branch of its own, tests first, change note listing each finding with its result"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-19: merged into RELEASE-2720-TRAIN at 0a5e4d77b and released in 2.72.0 (tag v2.72.0). Its suites ran in the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "0a5e4d77b",
     "actual_cost_usd": null
   },
   {
@@ -43194,7 +43200,7 @@
     "test_ids": [
       "AT-REMOTE-SIGNIN-TESTS-2720-1"
     ],
-    "status": "BACKLOG",
+    "status": "DONE",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -43207,10 +43213,11 @@
       "A branch of its own, tests, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-19: merged into RELEASE-2720-TRAIN at 2b9da16f0 and released in 2.72.0 (tag v2.72.0). Its suites ran in the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "2b9da16f0",
     "actual_cost_usd": null
   },
   {
@@ -44310,7 +44317,7 @@
     "test_ids": [
       "AT-DEVICES-ROLLBACK-4XX-2720-1"
     ],
-    "status": "BACKLOG",
+    "status": "DONE",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -44323,10 +44330,11 @@
       "A branch of its own, the root-cause note, the fix, the three viewport runs, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit). Not started.",
+      "2026-12-19: merged into RELEASE-2720-TRAIN at d39e805eb and released in 2.72.0 (tag v2.72.0). Its suites ran in the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "d39e805eb",
     "actual_cost_usd": null
   },
   {
@@ -44388,7 +44396,7 @@
     "test_ids": [
       "AT-MIRROR-BIND-ON-START-2720-1"
     ],
-    "status": "BACKLOG",
+    "status": "DONE",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -44401,10 +44409,11 @@
       "A branch of its own cut from TEST-APP-TIMER-LEAK-2720, the red test, the fix, change note with the impact on published versions"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (RELEASE-2720-TRAIN registry) from the TEST-APP-TIMER-LEAK report, owner rule unanswered = recommendation (1a: a separate product row)."
+      "2026-12-18: Registered as BACKLOG (RELEASE-2720-TRAIN registry) from the TEST-APP-TIMER-LEAK report, owner rule unanswered = recommendation (1a: a separate product row).",
+      "2026-12-19: merged into RELEASE-2720-TRAIN at 155e5ff13 and released in 2.72.0 (tag v2.72.0). Its suites ran in the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "155e5ff13",
     "actual_cost_usd": null
   },
   {
@@ -44426,7 +44435,7 @@
     "test_ids": [
       "AT-RELEASE-2720-TRAIN-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "DONE",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -44439,10 +44448,11 @@
       "Branch release/2720-all (worktree C:\\cloude\\wt-train-2720, local branch train/2720-all), the branch merges, the train fixes, docs/changes/RELEASE-2720-TRAIN.md, the version bump, the UI rebuild before r1, the release gate, the publish"
     ],
     "evidence": [
-      "2026-12-18: cut from v2.71.0 at 57d805184 (train/2720-all); registered IN_PROGRESS."
+      "2026-12-18: cut from v2.71.0 at 57d805184 (train/2720-all); registered IN_PROGRESS.",
+      "2026-12-19: 2.72.0 RELEASED. full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky. Release commit (docs and registry only after the gated da23ffb1e); tag v2.72.0, main and addon. docs/changes/RELEASE-2720-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "da23ffb1e",
     "actual_cost_usd": null
   },
   {
