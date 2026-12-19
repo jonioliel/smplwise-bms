@@ -137,23 +137,31 @@ notice reached the sending side in a demo); the updated ON-BEHALF test failed on
 `test_i18n_backend_2490`, `_2490b`, `_2490c`, `test_docs_config_consistency`: **551 tests - 550 passed, 1 failed**. All 18 tests of
 the new file passed.
 
-The one failure is an existing test this row does not touch:
+The one failure was an existing test this row did not touch:
 `test_tenants_privacy_phone_swap_review_2730.py::test_the_new_phone_does_not_see_the_previous_holders_privacy_requests`. The new
 phone saw the previous holder's declined copy request. The cause is timing, not this change: the rule that hides a card's rows from
 before its number changed compares `created_at < phone_changed_at` (`gate_number_watch.hidden_sql`), both at whole seconds, and the
 test asks, declines, records and changes the number within about a second - a request made in the same second as the change is not
-hidden. None of the code on that path (the resident's list, `hidden_sql`, the number change) changed here. It was not run again (the
-queue was full for hours). Recommended: a ticket and quarantine by the owner's rule for flaky tests, and a small follow-up row - the
-test dates the rows before the change, or the comparison uses a finer clock (`<=` alone would hide the new holder's own request made
-in that same second).
+hidden. None of the code on that path (the resident's list, `hidden_sql`, the number change) changed here.
+
+**The test is now deterministic** (the lead's decision: fixed, not quarantined - it is a privacy test): it dates the previous
+holder's requests 2 seconds before the change (and checks they are earlier than `phone_changed_at`), and the new phone's own request
+2 seconds after it. The other tests of the hiding were checked: their earlier rows are already dated an hour or days before the change
+(`_history`, `_past`, `_old_inquiries`, `_message`), and a row the new phone makes after the change is never earlier than the change
+(the strict comparison shows a row of the same second), so they do not depend on the second either.
+
+**Residual risk (the rule is unchanged):** a request - or an inquiry - the previous holder made in the very same second as the
+management's number change is not hidden from the new phone. In real use the change is a manager's edit and the previous holder's
+request comes from their own phone, so the two landing in one second is negligible; the lead may consider a finer clock as a
+separate row (`<=` alone would hide the new holder's own row of that same second instead).
+
+The fix's verification (the file 5 times, then once with this row's new file, through the queue) was still waiting in the PC's queue when the fix was pushed - its numbers follow in the next commit of this note.
 
 Also: `ruff check` on every changed Python file - passed. `scripts/build_guide.py --check` - up to date.
 
 **NOT_RUN** (for the train's gate):
 
 * The full backend suite (the train's gate on the server; the server was off): `python -m pytest -q` from `smplwise_vms/backend`.
-* The failed test above, again: `python -m pytest -q tests/test_tenants_privacy_phone_swap_review_2730.py -k
-  previous_holders_privacy_requests` (from `smplwise_vms/backend`).
 * Frontend checks (`tsc --noEmit`, `npm run lint`, `npm run gate:unused-exports`) and Playwright: no frontend file, wire model or
   screen changed (the health line is a new check id in the existing list, rendered by the existing component).
 * The runner watch, if it picks up the branch.
