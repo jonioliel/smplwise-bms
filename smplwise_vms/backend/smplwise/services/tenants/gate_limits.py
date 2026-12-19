@@ -65,18 +65,31 @@ CAPPED_MAX = 1000  # ... at most this many remembered (a count only; the page ne
 CAPPED_SPAN_S = 86400.0
 # GATE-PUBLIC-HARDEN-2730 (row GATE-JOIN-LINK-SHARE): the join windows of a building link and of the installation follow the per-network
 # join settings (`join_windows`), and one consistency check holds them (`join_problem`, run by the settings before they save and by the
-# gate before it applies them): a client network takes at most 1/JOIN_SHARE of a building's join window - and its own ten-minute
-# limit fits in that share, so a raised setting means what it says - and one building at most 1/LINK_SHARE of the installation's.
-JOIN_SHARE = 3
+# gate before it applies them): a client network takes at most a share (NET_SHARE) of a building's join hour, and one building at most
+# 1/LINK_SHARE of the installation's.
+# GATE-JOIN-LIMITS-2730 (internal review of the 2.73 public surface, M-1): the share is two thirds of the building's hour, so a network
+# has the ten-minute shape of its own limit AND room in the hour. At the default settings one network joins 20 in ten minutes (its own
+# window, `start_net`, which holds in every building) and 40 an hour per building (the share), and leaves 20 of the building's 60 to the
+# other networks. A third (20 an hour) was the share before: the residents of one cellular carrier waited after 20 for up to an hour,
+# while before GATE-PUBLIC-HARDEN-2730 one network had 20 in ten minutes and 60 an hour. A raised `gate.join_per_10min` holds for ten
+# minutes; an hour gives two thirds of the building's window, which grows with it.
+BUILDING_PER_NET = 3  # a building's join hour is three of a network's ten-minute limits (at least BUILDING_HOUR_MIN)
+NET_SHARE = (2, 3)  # one client network takes at most two thirds of a building's join hour (GATE-JOIN-LIMITS-2730)
 LINK_SHARE = 5
 BUILDING_HOUR_MIN = 60  # the building's join window at the default settings (60 an hour, docs/security/TENANTS_RESIDENT_GATE.md s.7)
 INSTALLATION_HOUR_MIN = 300  # ... and the installation's (300 an hour)
-JOIN_V6_PREFIX = 56  # joining counts an IPv6 client by its /56 (one host is handed many /64 networks)
-FULL_TRACKED = ("start_link", "start_all")  # the health page counts the building links (and the installation) whose join window was full
+# GATE-JOIN-LIMITS-2730 (review M-2): joining counts an IPv6 client by its /48 - the prefix the shared reading pool already counts by
+# (gate_app._reading_key, R2) and the usual largest assignment to one site, so one site counts as one network however its addresses are
+# split. Many phones of one carrier may share a /48, as they share an address behind IPv4 carrier NAT: the per-network join settings
+# were widened for that (owner answer Q5).
+JOIN_V6_PREFIX = 48
+# the health page counts the building links (and the installation) whose join window was full, and the building links in which one
+# network's share refused a request (GATE-JOIN-LIMITS-2730) - by the link's hash, never a network
+FULL_TRACKED = ("start_link", "start_all", "start_link_net")
 
 
 def join_key(net: str) -> str:
-    """The key a client network is counted under for joining (`start_net` and its share of a building's window): IPv6 by its /56, any
+    """The key a client network is counted under for joining (`start_net` and its share of a building's window): IPv6 by its /48, any
     other key as it is. A count only - never shown."""
     try:
         n = ipaddress.ip_network(net, strict=False)
@@ -85,30 +98,44 @@ def join_key(net: str) -> str:
     return str(n.supernet(new_prefix=JOIN_V6_PREFIX)) if n.version == 6 and n.prefixlen > JOIN_V6_PREFIX else net
 
 
+def share_key(link_hash: str, net: str) -> str:
+    """The key of one client network's share of a building link's join window (`start_link_net`): the link's hash and the network as
+    joining counts it (`join_key`). Never shown or stored; what a refusal remembers is the part before the slash (`share_building`)."""
+    return f"{link_hash}/{join_key(net)}"
+
+
+def share_building(key: str) -> str:
+    """The building link (its hash) of a share's key - the network part is dropped (GATE-JOIN-LIMITS-2730: counted per building)."""
+    return key.partition("/")[0]
+
+
 def join_windows(per_10min: int, per_day: int) -> dict[str, Windows]:
     """The join windows for the per-network settings (`gate.join_per_10min`, `gate.join_per_day`): the network's own, its share of a
-    building's window (never below its ten-minute limit), the building's (JOIN_SHARE shares, at least BUILDING_HOUR_MIN an hour) and the
-    installation's (LINK_SHARE buildings, at least INSTALLATION_HOUR_MIN an hour)."""
-    building = max(BUILDING_HOUR_MIN, JOIN_SHARE * int(per_10min))
+    building's hour (NET_SHARE of it, never below its ten-minute limit), the building's (BUILDING_PER_NET ten-minute limits, at least
+    BUILDING_HOUR_MIN an hour) and the installation's (LINK_SHARE buildings, at least INSTALLATION_HOUR_MIN an hour)."""
+    building = max(BUILDING_HOUR_MIN, BUILDING_PER_NET * int(per_10min))
+    num, den = NET_SHARE
     return {"start_net": ((600.0, int(per_10min)), (86400.0, int(per_day))),
-            "start_link_net": ((3600.0, building // JOIN_SHARE),),
+            "start_link_net": ((3600.0, building * num // den),),
             "start_link": ((3600.0, building),),
             "start_all": ((3600.0, max(INSTALLATION_HOUR_MIN, LINK_SHARE * building)),)}
 
 
 def join_problem(limits: "GateLimits") -> str | None:
     """The consistency check of the join windows (None = consistent): a network's ten-minute limit fits in its share of a building's
-    window (`network_above_share`), the share is at most a third of the building's window (`share_above_third`), and one building's
-    window is at most 1/LINK_SHARE of the installation's (`building_above_fifth`). Windows of one hour are compared (the share, the
-    building, the installation); the network's ten-minute count is compared with the share's hour."""
+    window (`network_above_share`), the share is at most two thirds of the building's window (`share_above_two_thirds`: one network
+    never fills a building by itself), and one building's window is at most 1/LINK_SHARE of the installation's (`building_above_fifth`).
+    Windows of one hour are compared (the share, the building, the installation); the network's ten-minute count is compared with the
+    share's hour."""
     net10 = min(n for w, n in limits.start_net if w <= LONG_S)
     share = max(n for _w, n in limits.start_link_net)
     building = max(n for _w, n in limits.start_link)
     installation = max(n for _w, n in limits.start_all)
+    num, den = NET_SHARE
     if net10 > share:
         return "network_above_share"
-    if share * JOIN_SHARE > building:
-        return "share_above_third"
+    if share * den > building * num:
+        return "share_above_two_thirds"
     if building * LINK_SHARE > installation:
         return "building_above_fifth"
     return None
@@ -122,8 +149,8 @@ class GateLimits:
     unknown_link_net: Windows = ((60.0, 20),)        # unknown / dead links per network: then every link request of it waits
     start_net: Windows = ((600.0, 20), (86400.0, 100))  # TENANTS-ANSWERS-A-2690 Q5: widened (one cellular carrier = one network);
     #                                                    the settings gate.join_per_10min / gate.join_per_day replace it
-    #                                                    (GATE-PUBLIC-HARDEN-2730: IPv6 counted by the /56, `join_key`)
-    start_link_net: Windows = ((3600.0, 20),)       # GATE-PUBLIC-HARDEN-2730: one network's share of a building's window (a third)
+    #                                                    (IPv6 counted by the /48, `join_key` - GATE-JOIN-LIMITS-2730)
+    start_link_net: Windows = ((3600.0, 40),)       # one network's share of a building's hour: two thirds (GATE-JOIN-LIMITS-2730)
     start_link: Windows = ((3600.0, 60),)            # these three follow the settings (`join_windows`; the defaults are its values
     start_all: Windows = ((3600.0, 300),)            # for the default settings)
     verify_net: Windows = ((60.0, 10),)
@@ -153,7 +180,8 @@ class GateLimiter:
         self._fixed: dict[tuple[str, str], deque[float]] = {}  # installation-wide, per link, per device, overflow: never evicted while live
         self._refused: dict[str, int] = {}
         self._capped: OrderedDict[str, float] = OrderedDict()  # Q5: network -> the last time its join window was full
-        # GATE-PUBLIC-HARDEN-2730: building link (its hash) / installation -> the last time its join window refused a request
+        # GATE-PUBLIC-HARDEN-2730: building link (its hash) / installation -> the last time its join window refused a request;
+        # GATE-JOIN-LIMITS-2730: `start_link_net` -> building link (its hash, never the network) -> the last time a network's share refused
         self._window_full: dict[str, OrderedDict[str, float]] = {name: OrderedDict() for name in FULL_TRACKED}
         self._full_at: float | None = None  # Q55: the last time a request found the map full of live windows
         self._lock = threading.Lock()
@@ -268,11 +296,12 @@ class GateLimiter:
                         self._capped.move_to_end(k)
                         while len(self._capped) > CAPPED_MAX:
                             self._capped.popitem(last=False)
-                for n, k in (*checks, *also_over):  # a building's or the installation's join window that refused (counted or read)
-                    if n in self._window_full and self._wait(n, k, now) > 0:
+                for n, k in (*checks, *also_over):  # a building's or the installation's join window, or a network's share of a
+                    if n in self._window_full and self._wait(n, k, now) > 0:  # building's, that refused (counted or read)
                         seen = self._window_full[n]
-                        seen[k] = now
-                        seen.move_to_end(k)
+                        at = share_building(k) if n == "start_link_net" else k  # per building: never the network part of the key
+                        seen[at] = now
+                        seen.move_to_end(at)
                         while len(seen) > CAPPED_MAX:
                             seen.popitem(last=False)
                 return max(1, int(wait + 0.999))
@@ -326,14 +355,16 @@ class GateLimiter:
 
     def join_windows_full(self, span_s: float = CAPPED_SPAN_S) -> dict[str, Any]:
         """GATE-PUBLIC-HARDEN-2730, the health page: how many building links found their join window full within `span_s`, and whether
-        the installation's was full (counts only, never a link)."""
+        the installation's was full; GATE-JOIN-LIMITS-2730: in how many building links a network's share refused a request (`shares`).
+        Counts only, never a link or a network."""
         now = self.clock()
         with self._lock:
             for seen in self._window_full.values():
                 for k in [k for k, at in seen.items() if at <= now - CAPPED_SPAN_S]:
                     del seen[k]
             return {"buildings": sum(1 for at in self._window_full["start_link"].values() if at > now - span_s),
-                    "installation": any(at > now - span_s for at in self._window_full["start_all"].values())}
+                    "installation": any(at > now - span_s for at in self._window_full["start_all"].values()),
+                    "shares": sum(1 for at in self._window_full["start_link_net"].values() if at > now - span_s)}
 
     def full_recently(self, span_s: float = CAPPED_SPAN_S) -> bool:
         """Q55, the health page: whether the tracking table was full of live windows within `span_s`."""

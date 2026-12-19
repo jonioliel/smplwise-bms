@@ -151,6 +151,9 @@ TEXTS: dict[str, tuple[str, str]] = {
                                              "{n} buildings reached the building's join request limit in the last 24 hours, and residents had to wait. On a busy day this is expected. If it repeats, the building's link may have spread too widely and can be replaced."),
     "tenants_gate_networks.installation_full": ("מגבלת בקשות החיבור של המערכת כולה התמלאה ב־24 השעות האחרונות.",
                                                 "The join request limit of the whole system was full in the last 24 hours."),
+    # GATE-JOIN-LIMITS-2730: one network reached its share of a building's join window - a count of buildings only, never a link or a network
+    "tenants_gate_networks.share_full": ("ב־24 השעות האחרונות רשת אחת הגיעה לחלק שלה במגבלת בקשות החיבור של בניין ({n} בניינים), כנראה דיירים רבים מאחורי אותה רשת סלולרית, ואפשר להעלות את המגבלה בהגדרות › קשרי דיירים › השער.",
+                                         "In the last 24 hours one network reached its share of a building's join request limit ({n} buildings), probably many residents behind one cellular network, and the limit can be raised in Settings › Tenant Relations › The gate."),
     # GATE-EDGE-VISIBILITY-2730: the gate's own counters - a count only, never an address
     "tenants_gate_networks.no_header": ("{n} בקשות הגיעו מהפרוקסי בלי כותרת כתובת הלקוח מאז שהמאזין עלה, ולכן כל הלקוחות נספרים כרשת אחת. בדקו שהפרוקסי שולח את הכותרת, או שרשימת הפרוקסי המהימנים נכונה.",
                                         "{n} requests came from the proxy without the client-address header since the listener started, so every client counts as one network. Check that the proxy sends the header, or that the trusted proxy list is right."),
