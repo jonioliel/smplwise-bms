@@ -94,7 +94,7 @@ def test_the_join_windows_are_consistent_for_every_setting_in_range():
     assert gate_limits.join_problem(bad) == "share_above_two_thirds"
     bad = replace(gate_limits.GateLimits(), start_all=((3600.0, 60),))
     assert gate_limits.join_problem(bad) == "building_above_fifth"
-    bad = replace(gate_limits.GateLimits(), start_net=((600.0, 40), (86400.0, 100)))
+    bad = replace(gate_limits.GateLimits(), start_net=((600.0, 41), (86400.0, 100)))  # one above the default share (40)
     assert gate_limits.join_problem(bad) == "network_above_share"
 
 
