@@ -23,10 +23,10 @@ export type Split = TenantCharge['split'];
 export const STATES: readonly Shown[] = ['late', 'unpaid', 'reported', 'paid', 'exempt'];
 export const MEANS: readonly Means[] = ['transfer', 'cash', 'cheque', 'app', 'other'];
 export const CURRENCIES: readonly Currency[] = ['ILS', 'USD', 'EUR'];
-export const KINDS = ['apartment', 'shop', 'office', 'storage', 'vacant'] as const;
+export const KINDS = ['apartment', 'shop', 'office', 'storage', 'parking', 'vacant'] as const; // the server's UNIT_KINDS, in its order
 export type Kind = (typeof KINDS)[number];
 export const SPLITS: readonly Split[] = ['same', 'kind', 'area'];
-const DEFAULT_KINDS: readonly string[] = ['apartment', 'shop', 'office'];
+const DEFAULT_KINDS: readonly string[] = ['apartment', 'shop', 'office']; // no storeroom, no parking space, no vacant unit until pressed
 export const TITLE_MAX = 80;
 const PAYEE_MAX = 120;
 const LINK_MAX = 200;
@@ -168,7 +168,7 @@ export type ChargeField = 'title' | 'amount_minor' | 'kind_amounts' | 'area_rate
 export type FormError = 'required' | 'too_long' | 'amount' | 'date' | 'date_window' | 'audience' | 'card_like' | 'link';
 
 export const emptyForm = (today: string): ChargeForm => ({
-  title: '', split: 'same', amount: '', kindAmounts: { apartment: '', shop: '', office: '', storage: '', vacant: '' }, rate: '', currency: 'ILS', due_date: today,
+  title: '', split: 'same', amount: '', kindAmounts: { apartment: '', shop: '', office: '', storage: '', parking: '', vacant: '' }, rate: '', currency: 'ILS', due_date: today,
   recurrence: 'once', scope: 'all', floors: [], units: [], kinds: [...DEFAULT_KINDS], payee: '', pay_link: '',
 });
 

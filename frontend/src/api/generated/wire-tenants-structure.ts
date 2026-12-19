@@ -11,7 +11,7 @@ export interface TenantUnit {
   id: string;
   floor_id: string;
   label: string;
-  kind: "apartment" | "office" | "shop" | "storage" | "vacant";
+  kind: "apartment" | "office" | "parking" | "shop" | "storage" | "vacant";
   entrance: string;
   sort_order: number;
   cards: number;
@@ -154,7 +154,7 @@ export interface TenantsImportTotals {
 export interface TenantsImportUnit {
   level: number;
   label: string;
-  kind: "apartment" | "office" | "shop" | "storage" | "vacant";
+  kind: "apartment" | "office" | "parking" | "shop" | "storage" | "vacant";
 }
 
 /** One floor of a plan: a tree floor (`floor_id`) or a floor to add to the tree (`new`, `floor_id` null). */
@@ -183,11 +183,11 @@ export interface TenantsPlanTotals {
 export interface TenantsPlanUnit {
   id: string | null;
   label: string;
-  kind: "apartment" | "office" | "shop" | "storage" | "vacant";
+  kind: "apartment" | "office" | "parking" | "shop" | "storage" | "vacant";
   cards: number;
   action: "blocked" | "change" | "create" | "keep" | "remove";
   from_label: string | null;
-  from_kind: "apartment" | "office" | "shop" | "storage" | "vacant" | null;
+  from_kind: "apartment" | "office" | "parking" | "shop" | "storage" | "vacant" | null;
 }
 
 /**

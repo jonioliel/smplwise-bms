@@ -18,7 +18,7 @@ export type {
 } from './generated/wire-tenants-structure';
 export type { TenantsBuilding, TenantsSummary } from './generated/wire-tenants';
 
-export type UnitKind = 'apartment' | 'shop' | 'office' | 'storage' | 'vacant';
+export type UnitKind = 'apartment' | 'shop' | 'office' | 'storage' | 'parking' | 'vacant'; // TENANTS-UNIT-KIND-PARKING-2740: + parking
 export type Numbering = 'run' | 'floor' | 'keep';
 
 /** The quick start: `per_floor` units on every floor, exceptions per floor, floors to add to the tree, the numbering. */

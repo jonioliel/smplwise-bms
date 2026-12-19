@@ -38,6 +38,7 @@ export function kindText(k: string): string {
     case 'shop': return tr('חנויות');
     case 'office': return tr('משרדים');
     case 'storage': return tr('מחסנים');
+    case 'parking': return tr('חניות');
     case 'vacant': return tr('פנויות');
     default: return k;
   }
@@ -50,6 +51,7 @@ export function kindOne(k: string): string {
     case 'shop': return tr('חנות');
     case 'office': return tr('משרד');
     case 'storage': return tr('מחסן');
+    case 'parking': return tr('חניה');
     case 'vacant': return tr('יחידה פנויה');
     default: return k;
   }
