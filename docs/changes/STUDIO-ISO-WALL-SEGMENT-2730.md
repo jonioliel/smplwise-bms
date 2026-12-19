@@ -12,6 +12,14 @@ runner's watch after the push ran its tsc step on `e6b705c59`: ok.
 **Next step:** run the commands of section 5 (the runner, or the workstation queue when free): the red unit run on the old rule, the
 node units, the evidence on three sizes and the neighbouring page units. Then the lead merges the branch into the 2.73 train.
 
+**19.12, follow-up:** the 2.73 train ran the evidence first; its new level-2 assertion (the room's centre to the pick) failed steadily
+on the tablet and the phone from the perspective preset. Root cause in the test, not the product: there the perspective eye stands
+lower, so the centre's line passes under the cut run's 0.7 m (on the tablet the closet's centre lies behind a chair) - no full-height
+run stands in front.
+The assertion is narrowed to the acceptance on `pilot/STUDIO-ISO-SMALL-SCREENS-2730`, which also ran this row's section 5 on the
+PC: steps 2, 3, 5, 6 and 7, and step 1 for `unit-studio-room-occlude.spec.ts` (step 4 NOT_RUN) - see
+`docs/changes/STUDIO-ISO-SMALL-SCREENS-2730.md`, section 5.
+
 ---
 
 ## 1. Root cause
