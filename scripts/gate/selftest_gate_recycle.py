@@ -145,8 +145,10 @@ def part_s(rg):
           [len(s) for s in rg.backend_segments(names[:10], {}, 4)])
     check("S an empty shard: no segment", rg.backend_segments([], w, 120) == [])
     reset(rg)
-    check("S the knob: v2 default 120 files per process, v1 off (the 2.9.2 gate unchanged), the environment wins",
-          rg.recycle_files() == 120, rg.recycle_files())
+    # the default was 120 at first; at 120 the cheap files of the 2.74 tree hit the file cap and left 1028 s segments (~2.5 GB each,
+    # 3 Playwright slots beside 3 shards); at 100 the largest is 765-824 s (~2.2 GB, 4 slots) for one more process start per shard
+    check("S the knob: v2 default 100 files per process, v1 off (the 2.9.2 gate unchanged), the environment wins",
+          rg.recycle_files() == 100, rg.recycle_files())
     rg.SCHEDULE = "v1"
     v1 = rg.recycle_files()
     rg.SCHEDULE = "v2"
@@ -551,8 +553,8 @@ def part_m(rg):
     mb = rg.shard_reservations([3587.4, 3587.4, 27.5], [False, False, "test_doorwin2_calendar.py"], None, chunks=[900.0, None, None])
     check("M shard_reservations: a recycled shard reserves its LARGEST SEGMENT's estimate, an unrecycled one its whole weight's, "
           "a heavy file its own record", mb == [rg.chunk_mb(900.0), rg.chunk_mb(3587.4), rg.heavy_mb("test_doorwin2_calendar.py")], mb)
-    check("M equal_shard_mb (the planner's shard-count search): 3 equal shards of a full run, recycled at 120 files",
-          rg.equal_shard_mb(3) == [rg.chunk_mb(cal["full_weight"] / 3 / math.ceil(cal["full_files"] / 3 / 120))] * 3,
+    check("M equal_shard_mb (the planner's shard-count search): 3 equal shards of a full run, recycled at the default 100 files",
+          rg.equal_shard_mb(3) == [rg.chunk_mb(cal["full_weight"] / 3 / math.ceil(cal["full_files"] / 3 / 100))] * 3,
           (rg.equal_shard_mb(3), cal.get("full_weight"), cal.get("full_files")))
     keep = rg.MEM_CAL_ON
     rg.MEM_CAL_ON = False
