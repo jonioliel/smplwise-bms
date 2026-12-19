@@ -159,7 +159,7 @@ test.describe('Tenant Relations: the schedule values the committee may change (o
     await install(page);
     await openColumn(page, info);
     const p = panel(page);
-    await expect(p.locator('[data-items-count]')).toHaveText('4 פריטים · 1 ממתינים לאישור');
+    await expect(p.locator('[data-items-count]')).toHaveText('4 פריטים · 1 ממתין לאישור'); // one: the singular (i18n/core.ts fill, count agreement)
     await expect(p.locator('[data-item="i1"]')).toHaveAttribute('data-tone', 'waiting');
     await expect(p.locator('[data-item="i1"]')).toContainText('07:30 ← 08:00');
     await expect(p.locator('[data-item="i2"]')).toHaveAttribute('data-tone', 'active');

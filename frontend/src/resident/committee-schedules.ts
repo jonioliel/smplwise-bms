@@ -173,7 +173,9 @@ const CSS = `.cs-value{display:flex;align-items:center;justify-content:space-bet
 .cs-req .cs-line{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
 .cs-req .num,.cs-big{font-variant-numeric:tabular-nums}.cs-big{font-size:1.5rem;font-weight:800}
 .tag[data-group=done]{background:var(--sw-success-soft);color:var(--sw-success)}.tag[data-group=pending]{background:var(--sw-warning-soft);color:var(--sw-warning)}
-.tag[data-group=failed]{background:var(--sw-danger-soft);color:var(--sw-danger)}`;
+.tag[data-group=failed]{background:var(--sw-danger-soft);color:var(--sw-danger)}
+.cs-meta{display:flex;flex-direction:column;gap:.125rem}
+@media (max-height:44em){.card[data-item]{gap:.5rem;padding:.75rem 1rem}.cs-pm{inline-size:2.75rem;min-block-size:2.75rem}.cs-value b{font-size:1.875rem}}`;
 let sheet: CSSStyleSheet | null = null;
 function adopt(): void {
   try {
@@ -314,9 +316,12 @@ function requestBlock(ctx: SectionCtx, it: Item): HTMLElement | null {
   const g = phoneGroup(ch.state);
   const why = reasonOf(ctx, ch);
   const st = `st.${ch.state}`;
-  return h('div', { class: 'cs-req', attrs: { 'data-request': ch.state, 'data-group': g, role: 'status' } },
-    h('div', { class: 'cs-line' }, h('b', null, say(ctx, 'last')), h('span', { class: 'tag', attrs: { 'data-group': g } }, say(ctx, `g.${g}` as Key))),
-    h('span', { class: 'num' }, `${say(ctx, 'fromTo', { from: valueText(it.kind, ch.from, ctx.lang), to: valueText(it.kind, ch.to, ctx.lang) })} · ${has(st) ? say(ctx, st) : ch.state}`),
+  const word = say(ctx, `g.${g}` as Key);
+  const exact = has(st) ? say(ctx, st) : ch.state;
+  return h('div', { class: 'cs-req', attrs: { 'data-request': ch.state, 'data-group': g, role: 'status', 'aria-label': say(ctx, 'last') } },
+    h('div', { class: 'cs-line' }, h('b', { class: 'num' }, say(ctx, 'fromTo', { from: valueText(it.kind, ch.from, ctx.lang), to: valueText(it.kind, ch.to, ctx.lang) })),
+      h('span', { class: 'tag', attrs: { 'data-group': g } }, word)),
+    exact !== word ? h('small', null, exact) : null,
     why ? h('small', null, why) : null);
 }
 
@@ -331,8 +336,8 @@ function actions(ctx: SectionCtx, it: Item): HTMLElement | null {
   }
   const ask = h('button', { class: 'btn', attrs: { type: 'button', 'data-action': 'check', disabled: busy || !mayAsk(it, target) }, on: { click: () => { screen = 'review'; notice = null; ctx.rerender(); } } }, say(ctx, 'check'));
   if (it.undo && draft === null) {
-    return h('div', { class: 'two-step' }, ask, h('button', { class: 'btn soft', attrs: { type: 'button', 'data-action': 'undo', disabled: busy },
-      on: { click: () => void write(ctx, it, 'undo') } }, say(ctx, 'undo', { to: valueText(it.kind, it.undo.to, ctx.lang) })));
+    return h('button', { class: 'btn soft', attrs: { type: 'button', 'data-action': 'undo', disabled: busy },
+      on: { click: () => void write(ctx, it, 'undo') } }, say(ctx, 'undo', { to: valueText(it.kind, it.undo.to, ctx.lang) }));
   }
   return ask;
 }
@@ -367,8 +372,9 @@ function itemScreen(ctx: SectionCtx, home: () => void): (Node | null)[] {
   const card = h('div', { class: 'card', attrs: { 'data-item': it.id, 'data-state': it.state } },
     h('div', { class: 'card-head' }, icon(ICONS.clock), h('span', { class: 'grow' }, h('b', { class: 'cm-one' }, name), h('small', { class: 'cm-one' }, say(ctx, `f.${it.field}` as Key)))),
     stepper(ctx, it),
-    h('small', { class: 'num' }, say(ctx, 'bound', { min: valueText(it.kind, it.min, ctx.lang), max: valueText(it.kind, it.max, ctx.lang), step: it.step })),
-    note ? h('p', { class: 'note' }, note) : h('small', null, it.undo?.until && draft === null ? say(ctx, 'undoUntil', { until: dateText(ctx.lang, it.undo.until, true) }) : left));
+    h('div', { class: 'cs-meta' },
+      h('small', { class: 'num' }, say(ctx, 'bound', { min: valueText(it.kind, it.min, ctx.lang), max: valueText(it.kind, it.max, ctx.lang), step: it.step })),
+      note ? h('p', { class: 'note' }, note) : h('small', null, it.undo?.until && draft === null ? say(ctx, 'undoUntil', { until: dateText(ctx.lang, it.undo.until, true) }) : left)));
   const pages = data.items.length;
   const turn = (n: number) => (): void => { at = n; draft = null; confirmWithdraw = false; notice = null; ctx.rerender(); };
   const pager = pages > 1 ? h('div', { class: 'cm-bar' },
