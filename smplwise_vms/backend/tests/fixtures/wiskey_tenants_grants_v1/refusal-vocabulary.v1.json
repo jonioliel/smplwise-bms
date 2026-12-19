@@ -13,6 +13,7 @@
     "after_owner_action",
     "after_management_action"
   ],
+  "mapping_rule": "A code the existing channel answers maps to exactly one contract code; a refused engine kind whose WisKey code is not mapped is contract_mismatch (unknown); the map never turns an unknown outcome into a refusal.",
   "codes": {
     "feature_off": {
       "outcome": "not_sent",
@@ -210,5 +211,32 @@
       "he": "אין לכם גישה פעילה לדלת, ולכן אי אפשר להזמין אורח.",
       "en": "You have no active door access, so a guest cannot be invited."
     }
+  },
+  "from_engine_kind": {
+    "not_found": "user_not_found",
+    "revision_conflict": "revision_conflict",
+    "pin_conflict": "pin_conflict",
+    "not_sent": "connection_unavailable",
+    "unknown": "service_write_outcome_unknown",
+    "refused": "contract_mismatch",
+    "not_permitted": "capability_missing"
+  },
+  "from_service_write": {
+    "Unauthorized": "service_grant_denied",
+    "invalid_fields": "contract_mismatch",
+    "service_write_source_unavailable": "connection_unavailable",
+    "service_actor_mismatch": "service_grant_denied",
+    "service_grant_required": "service_grant_required",
+    "service_grant_denied": "service_grant_denied",
+    "service_grant_expired": "service_grant_expired",
+    "service_target_denied": "service_target_denied",
+    "service_field_denied": "service_field_denied",
+    "revision_conflict": "revision_conflict",
+    "service_operation_conflict": "service_operation_conflict",
+    "service_origin_or_request_already_recorded": "service_operation_conflict",
+    "service_write_capacity": "rate_limited",
+    "service_write_outcome_unknown": "service_write_outcome_unknown",
+    "service_write_commit_mismatch": "service_write_outcome_unknown",
+    "service_write_repository_changed": "service_write_outcome_unknown"
   }
 }

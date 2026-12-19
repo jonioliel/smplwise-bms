@@ -1,6 +1,7 @@
 # Tenants door grants - the contract with WisKey, version 1 (`arx-tenants-door-grants.v1`)
 
-Status: **PROPOSED by Arx, 2026-12-18. Not accepted or published by WisKey. No runtime code.** Row
+Status: **PROPOSED by Arx, 2026-12-18; revised 2026-12-19 (per-operation rules, the map from the existing channel's codes,
+acceptance tests on the existing fake engine). Not accepted or published by WisKey. No runtime code.** Row
 `TENANTS-WISKEY-GRANTS-CONTRACT-2740` (Tenant Relations phase 1B without doors, train 2.74). Nothing in this contract has run against
 a WisKey, a station or a door (NOT_RUN). The schemas, examples and checks live in
 `smplwise_vms/backend/tests/fixtures/wiskey_tenants_grants_v1/` and `smplwise_vms/backend/tests/test_tenants_wiskey_contract_2740.py`.
@@ -59,8 +60,9 @@ Owner settings that gate the features (already stored in the Tenants settings si
 - **Origin mark.** Every link records its origin: `created_from_arx` (Arx created the person; Arx's employee number on it) or
   `matched` (the person existed in WisKey before). **Arx writes only to persons it created.** A matched person is read only: Arx may
   read its state and entries; scope, code and revoke for it are done in WisKey's own screen (`person_not_created_by_arx`).
-- **Employee number.** Arx's own `x` + 12 hex value, written once at creation (the external-grant rule); it is what the entry history
-  is filtered by.
+- **Employee number.** As on the existing external-grant path, the create leaves it out, WisKey generates one (nine digits) and Arx
+  stores it as returned and never sends it on an update; it is what the entry history is filtered by. A matched person's employee
+  number is not stored.
 - **Category.** A resident is permanent, neither staff nor a visitor or contractor. Which WisKey category to use is question 2. A guest
   is a `visitor` whose responsible person names the resident (how WisKey can tie the two is question 12).
 - **Display name.** At most 32 characters, the card's name as the management wrote it. WisKey shows it in its own screen and its event
@@ -88,7 +90,8 @@ is in WisKey's published catalogue or in the Arx module that already sends it.
 ### 5.1 `person.ensure`
 Creates the person **inactive**, with a default validity and no doors (the external-grant create shape), or - when the card already has
 a link - reads it. A lost create answer is journaled before dispatch and decided by the journal: never a second create for the same card
-while one is unresolved. The answer is a fresh read.
+while one is unresolved. The create carries an Arx reference in `access_purpose` (ids only, never a name or a unit number), so a person
+whose create answer was lost can be recognised. The answer is a fresh read.
 
 ### 5.2 `grant.apply`
 One revision-checked write of the complete scope: the door map (station and lock relays 1 or 2, explicit, never "all"), `valid_from`,
@@ -131,13 +134,95 @@ instants, station, relay, result and authentication kind only: no name, no card 
 
 | Rule | What it means |
 |---|---|
-| Idempotency key | Every write carries an `operation_id` (16-64 safe characters). The same id with the same request is never dispatched twice: the recorded state is returned. The same id with a different request is `service_operation_conflict`. A new attempt after a refusal or a proven not-sent is a **new** id, after a fresh read. |
+| Idempotency key | Every write carries an `operation_id` (16-64 safe characters). The same id with the same request is never dispatched twice: the recorded state is returned. The same id with a different request is `service_operation_conflict`. A new attempt after a refusal or a proven not-sent is a **new** id, after a fresh read. A replay of a write that carried a code never carries the code again. |
 | Revision check | Every write to an existing person names the person revision it was decided on (`expected_revision`). A changed person is `revision_conflict`: read again, decide again. |
 | Unknown outcome | No answer, an unclear answer or an answer that does not match the contract is **unknown**, never "not done". It is never re-sent. The person is held (`outcome_pending`) until a fresh read or the write's status read settles it. |
 | One write in flight | At most one write per person at a time. |
-| Closed refusals | Only the codes of section 13. An unknown WisKey code is treated as unknown, not as a refusal. |
+| Closed refusals | Only the codes of section 13, and per operation only those of section 6.2. Every code of the existing channel maps to one contract code (section 6.3); an unknown WisKey code is treated as unknown, not as a refusal. |
 | No blind replay | Nothing physical is queued for later. A decision whose write was not sent is re-decided against a fresh read when WisKey is back. |
 | Rate limits (Arx side, proposed) | person writes 30 per minute per building; code rotations 3 per card per day; guest codes 3 live per unit and 10 per unit per day; entry reads 1 per card per minute (cached). Revokes are never held back by Arx limits. WisKey's own limits are question 8. |
+
+### 6.1 Per operation
+
+The machine-readable form is `operation-rules.v1.json`; a test keeps it, the request schemas and this table in step.
+
+| Operation | Kind | Idempotency key (one per) | Revision check | Unknown outcome | Arx rate limit |
+|---|---|---|---|---|---|
+| `capabilities.read` | read | none (a read) | none | `offer_nothing`: no clean read, no operation offered | none |
+| `person.ensure` | write | `operation_id`, one per card link attempt, journaled before dispatch | `/person/expected_revision` when linking an existing person; a create has none | `journal_decides`: the create journal decides, never a second create | `person_writes_per_minute`, per building |
+| `grant.apply` | write | `operation_id`, one per decided scope | `/person/expected_revision`, the read the scope was decided on | `hold_and_read`: hold the person, a fresh read settles it, never re-sent | `person_writes_per_minute`, per building; a narrowing is never held back |
+| `code.issue` | write | `operation_id`, one per first-code decision; a replay never carries the code | `/person/expected_revision` | `hold_and_read_code_never_shown` | `person_writes_per_minute`, once per grant |
+| `code.rotate` | write | `operation_id`, one per rotation request; a replay never carries the code | `/person/expected_revision` | `hold_and_read_code_never_shown` | `code_rotations_per_card_per_day` and `person_writes_per_minute` |
+| `grant.revoke` | write | `operation_id`, one per revoke attempt (at least once) | `/expected_revision` | `stay_revoking_and_read`: a new revoke, new id, if the read is not clean | none: never held back by Arx |
+| `grant.read` | read | none (a read) | none (it gives the next write's revision) | `unknown_never_empty` | none: one fresh read per decision |
+| `guest.issue` | write | `operation_id`, one per resident request; the same id never makes a second guest and never shows the code again | none in the request: the scope and code write is checked against the revision the guest's own create returned | `treat_as_live_then_cancel`: the code is never shown, the guest counts as live until a read ends it | `guest_codes_live_per_unit`, `guest_codes_per_unit_per_day` |
+| `guest.cancel` | write | `operation_id`, one per cancel attempt (at least once) | none in the request: the visitor person's revision from the fresh read in the same operation | `stay_revoking_and_read` | none: never held back by Arx |
+| `entries.read` | read | none (a read) | none (cursor) | `unknown_never_empty` | `entries_reads_per_card_per_minute`; a second read inside the minute is served from the last page |
+
+The rate-limit names are the keys of `limits` in `capabilities.v1.schema.json`; the proposed values are in section 6. A WisKey limit is
+answered `rate_limited` on any write, a revoke included; a revoke so held stays `revoking` until the next attempt.
+
+### 6.2 Refusals per operation
+
+Each operation answers only the codes listed for it (a closed subset of section 13). A revoke and a guest cancel are never refused
+for a feature switch or a restore review: switching a feature off and a restore are revoke triggers (section 9).
+
+- `capabilities.read` (3): `connection_unavailable`, `timeout`, `contract_mismatch`.
+- `person.ensure` (18): `feature_off`, `capability_missing`, `service_grant_required`, `service_grant_denied`, `service_grant_expired`,
+  `service_target_denied`, `service_field_denied`, `user_not_found`, `revision_conflict`, `outcome_pending`, `service_operation_conflict`,
+  `service_write_outcome_unknown`, `rate_limited`, `approval_required`, `connection_unavailable`, `timeout`, `contract_mismatch`,
+  `restore_review_required`.
+- `grant.apply` (23): `feature_off`, `capability_missing`, `service_grant_required`, `service_grant_denied`, `service_grant_expired`,
+  `service_target_denied`, `service_field_denied`, `person_not_created_by_arx`, `user_not_found`, `revision_conflict`, `outcome_pending`,
+  `service_operation_conflict`, `service_write_outcome_unknown`, `rate_limited`, `approval_required`, `station_read_only`,
+  `invalid_validity`, `invalid_assignments`, `unmanaged_lock`, `connection_unavailable`, `timeout`, `contract_mismatch`,
+  `restore_review_required`.
+- `code.issue` (20): `feature_off`, `capability_missing`, `service_grant_required`, `service_grant_denied`, `service_grant_expired`,
+  `service_target_denied`, `service_field_denied`, `person_not_created_by_arx`, `user_not_found`, `revision_conflict`, `pin_conflict`,
+  `outcome_pending`, `service_operation_conflict`, `service_write_outcome_unknown`, `rate_limited`, `approval_required`,
+  `connection_unavailable`, `timeout`, `contract_mismatch`, `restore_review_required`.
+- `code.rotate` (20): `feature_off`, `capability_missing`, `service_grant_required`, `service_grant_denied`, `service_grant_expired`,
+  `service_target_denied`, `service_field_denied`, `person_not_created_by_arx`, `user_not_found`, `revision_conflict`, `pin_conflict`,
+  `outcome_pending`, `service_operation_conflict`, `service_write_outcome_unknown`, `rate_limited`, `approval_required`,
+  `connection_unavailable`, `timeout`, `contract_mismatch`, `restore_review_required`.
+- `grant.revoke` (17): `capability_missing`, `service_grant_required`, `service_grant_denied`, `service_grant_expired`,
+  `service_target_denied`, `service_field_denied`, `person_not_created_by_arx`, `user_not_found`, `revision_conflict`, `outcome_pending`,
+  `service_operation_conflict`, `service_write_outcome_unknown`, `rate_limited`, `approval_required`, `connection_unavailable`, `timeout`,
+  `contract_mismatch`.
+- `grant.read` (5): `capability_missing`, `user_not_found`, `connection_unavailable`, `timeout`, `contract_mismatch`.
+- `guest.issue` (23): `feature_off`, `capability_missing`, `service_grant_required`, `service_grant_denied`, `service_grant_expired`,
+  `service_target_denied`, `service_field_denied`, `revision_conflict`, `pin_conflict`, `service_operation_conflict`,
+  `service_write_outcome_unknown`, `rate_limited`, `approval_required`, `station_read_only`, `invalid_validity`, `connection_unavailable`,
+  `timeout`, `contract_mismatch`, `restore_review_required`, `guest_window_too_long`, `guest_quota_exceeded`, `guest_door_not_lobby`,
+  `host_access_inactive`.
+- `guest.cancel` (16): `capability_missing`, `service_grant_required`, `service_grant_denied`, `service_grant_expired`,
+  `service_target_denied`, `service_field_denied`, `user_not_found`, `revision_conflict`, `outcome_pending`, `service_operation_conflict`,
+  `service_write_outcome_unknown`, `rate_limited`, `approval_required`, `connection_unavailable`, `timeout`, `contract_mismatch`.
+- `entries.read` (4): `capability_missing`, `connection_unavailable`, `timeout`, `contract_mismatch`.
+
+### 6.3 Codes of the existing channel
+
+Arx reaches WisKey only through the existing engine port and service write (section 3), so every code those can answer maps to exactly
+one contract code (`from_engine_kind` and `from_service_write` in `refusal-vocabulary.v1.json`). A refused engine call whose WisKey code
+is not mapped is `contract_mismatch` (unknown). The map may make an answer more cautious, never less: it never turns an unknown outcome
+into a refusal or a not-sent.
+
+| Existing code | Contract code |
+|---|---|
+| engine `not_found` | `user_not_found` |
+| engine `revision_conflict` | `revision_conflict` |
+| engine `pin_conflict` | `pin_conflict` |
+| engine `not_sent` | `connection_unavailable` |
+| engine `unknown` | `service_write_outcome_unknown` |
+| engine `refused` (code not mapped below) | `contract_mismatch` |
+| engine `not_permitted` | `capability_missing` |
+| service write `Unauthorized`, `service_actor_mismatch` | `service_grant_denied` |
+| service write `invalid_fields` | `contract_mismatch` |
+| service write `service_write_source_unavailable` | `connection_unavailable` |
+| service write `service_grant_required`, `service_grant_denied`, `service_grant_expired`, `service_target_denied`, `service_field_denied`, `revision_conflict`, `service_operation_conflict` | the same code |
+| service write `service_origin_or_request_already_recorded` | `service_operation_conflict` |
+| service write `service_write_capacity` | `rate_limited` |
+| service write `service_write_outcome_unknown`, `service_write_commit_mismatch`, `service_write_repository_changed` | `service_write_outcome_unknown` |
 
 ## 7. Who approves
 
@@ -163,8 +248,15 @@ A resident never grants himself or anybody else door access beyond a guest code.
 
 Closed list (`revoke_reason` in `common.v1.schema.json`): `card_removed`, `phone_changed`, `moved_out`, `tenancy_ended` (a tenant's end
 date), `module_off` (the Tenants module switched off), `door_feature_off` (`phase1b.door` off for the building),
-`door_eligibility_ended` (`chosen` and the card is no longer chosen, or `committee` and the card is no longer a member),
-`privacy_erasure`, `restored_from_backup`, `manual`, `approver_lost_authority`, `wiskey_person_missing`.
+`door_eligibility_ended` (`chosen` and the card is no longer chosen, or `committee` and the card's committee membership is no longer
+live - ended, or suspended: a manager's suspension, a phone change and a restore all suspend a membership, change request
+CR-TENANTS-1B-2740 section 6), `privacy_erasure` (when the erasure runs, not when it is requested), `restored_from_backup`, `manual`,
+`approver_lost_authority`, `wiskey_person_missing`.
+
+A trigger moves the grant to `revoking` in the same transaction as its cause; the WisKey write follows from the worker, never inside
+that transaction, and is never held back by a limit, a feature switch or a restore review. `phone_changed` revokes even when the card
+keeps its unit: a new number may be another person. A WisKey `user_not_found` on a linked person is `wiskey_person_missing`: the grant
+ends in Arx, and the absence is not taken as proof that no access remains.
 
 Guest codes end on (`guest_end_reason`): `window_ended`, `single_entry_used`, `host_access_ended`, `guest_feature_off`, `module_off`,
 `cancelled_by_resident`, `cancelled_by_management`, `restored_from_backup`, `privacy_erasure`.
@@ -198,6 +290,12 @@ None of them has a code field (enforced). The transient `guest-code-issued.v1.sc
 - Arx reads the owner's grant (`service_grants/current_v3`) and WisKey's capabilities on the current connection before offering any
   operation; `capabilities.v1.schema.json` is what Arx derives from them. An operation whose commands or fields the grant does not
   cover is not offered (`capability_missing`), with the reason shown; nothing is sent.
+- A write operation is offered only while the owner's grant is `active` and its service-write commands (the subset of its WisKey
+  commands in section 5 that the service write carries: `users/create`, `users/update`, `users/pin_generate`, `users/temporary_cancel`)
+  are all in the grant's `commands`. The reads (`capabilities.read`, `grant.read`, `entries.read`) need no service grant. A test checks
+  every valid capabilities example against this rule.
+- `code_readback` and `guest.max_uses_enforced` stay `false` until WisKey states otherwise, in its capabilities or in its answer to
+  questions 1, 3 and 13; Arx never turns them `true` on its own guess.
 - Answers are read closed: an unexpected key, value or type is `contract_mismatch` (unknown), never a guess.
 - Version rule: every object of `v1` is closed, so any new field and any change of meaning is `v2`, advertised beside `v1` until both
   sides have moved. Neither side sends a `v2` shape to a reader that did not advertise it.
@@ -241,13 +339,36 @@ left Arx), `refused` (a verified refusal), `unknown`. Retry: `no`, `fresh_read_n
 
 ## 14. Acceptance tests
 
-Arx side - on fakes only (the existing fake engine and fake WisKey), never a station or a door:
-1. The contract checks of this row (`test_tenants_wiskey_contract_2740.py`): schemas closed, every example where it belongs, the
-   vocabulary closed and bilingual, no stored code field, the operation map complete, no Tenants module importing WisKey or the engine.
-2. In the implementing row: a full grant, rotate and revoke of a resident card through the fake engine; the revoke proven only on one
-   fresh read plus a clean central state; an unknown outcome never re-sent; a matched person never written; every trigger of section 9
-   ending access in the same transaction as its cause; restore leaving every link in review; a guest code refused outside its envelope,
-   ended after its first entry, and never stored; every refusal shown by its sentence, never by its code.
+Arx side, on fakes only - never a station or a door. Three groups:
+
+**A. The contract checks of this row** (`test_tenants_wiskey_contract_2740.py`): schemas closed, every example where it belongs, the
+vocabulary closed and bilingual, the per-operation rules complete, the channel's codes mapped, no stored code field, the operation map
+complete, capabilities offering writes only under an active grant, no Tenants module importing WisKey or the engine.
+
+**B. Run in this row on the existing fake engine** (`tests/fake_wiskey.py` `FakeAccessEngine`, with the real predicates of
+`access_grant_engine`: `central_revoked`, `revocation_proven`). Each answer is projected to the contract's shapes and checked against
+the schemas; the code the fake generates never appears in a projected or stored shape. A test named `test_at_f<n>_...` exists for each.
+
+| Id | What is shown |
+|---|---|
+| AT-F1 | Lifecycle: `person.ensure` creates the person inert (inactive, no doors), `grant.apply`, `code.issue`, `code.rotate`, `grant.revoke`; the revoke is `verified_clean` only on one fresh read plus a clean central state at that revision. |
+| AT-F2 | A write on a revision that moved in WisKey's own screen is `revision_conflict` and saves nothing; after a fresh read a new operation lands. |
+| AT-F3 | A write that landed and answered unknown is `service_write_outcome_unknown`; the fresh read shows it landed, and a blind re-send would be refused by the revision check, so nothing is saved twice. |
+| AT-F4 | A write that did not land and answered unknown: the fresh read shows the old revision, and a new operation (a new id) lands. |
+| AT-F5 | A revoke whose central state is still pending is `pending`, not proven; once the stations take it, `verified_clean`. With the central state unreadable it stays `revoked_unverified`, never proven. |
+| AT-F6 | A restricted read is unknown, never known-empty (`scope_known` false, `pin_configured` null, `revocation` unknown), also after a revoke. |
+| AT-F7 | A person deleted in WisKey is `user_not_found`, and its absence is never a revoke proof. |
+| AT-F8 | An unreachable WisKey is `connection_unavailable` (not sent); nothing changed. |
+| AT-F9 | A code conflict is `pin_conflict` and saves nothing; a new code under a new operation lands. |
+| AT-F10 | A guest: a visitor person for the visitor entrance only, a 60-minute window, one code write; the transient answer is the only shape with the code; the stored guest code has none; `guest.cancel` is proven like a revoke. |
+
+The replay and conflict rules of the idempotency key are the existing service-write journal's and are covered by its own tests
+(`tests/test_wiskey_mac_adopt_298.py`: a lost receipt is never replayed, a code lives only in the original reply).
+
+**C. In the implementing row** (they need Arx's own tables and worker): an unknown outcome never re-sent by the worker; a matched person
+never written; every trigger of section 9 moving the grant to `revoking` in the same transaction as its cause; restore leaving every
+link in review; a guest code refused outside its envelope, ended after its first entry, and never stored; every refusal shown by its
+sentence, never by its code.
 
 WisKey side - to be run by WisKey on its own test benches:
 1. The same `operation_id` with the same request returns the recorded result and dispatches nothing; with a different request it is
@@ -269,7 +390,9 @@ WisKey side - to be run by WisKey on its own test benches:
 3. Is a use-counted code (one entry) possible on the stations? If not, do you agree with the fallback of section 5.6 (a window of at
    most two hours, ended after the first granted entry Arx reads)?
 4. Does the manual owner service grant cover every field the writes here need - the door map, the complete personal overrides map and
-   the groups of the revoke-all write, and clearing the code? If not, how is a revoke done under that grant?
+   the groups of the revoke-all write, and clearing the code? The service-write data fields Arx knows include `assignments` and `pin`
+   but not `permission_overrides` or `group_ids`, and `users/temporary_cancel` keeps the credential, so it is not a revoke on its own.
+   If the grant does not cover them, how is a revoke done under that grant?
 5. Will card writes (add and remove a resident's access card) join the service grant? Until then cards stay in WisKey's own screen.
 6. Is `users/access_state_v2` available on the current release for these persons, how long after a revoke does an online station show
    clean, and what does the state show for a station that is offline?
@@ -291,6 +414,7 @@ WisKey side - to be run by WisKey on its own test benches:
 - This document.
 - `smplwise_vms/backend/tests/fixtures/wiskey_tenants_grants_v1/`: `schemas/` (13 schemas, `common.v1.schema.json` holds the shared
   definitions), `examples/` (valid and refusal examples), `EXAMPLE_INDEX.json` (schema, expected result and the exact failing field of
-  each example), `SCHEMA_INDEX.json` (digests), `refusal-vocabulary.v1.json`, `operation-map.v1.json`.
+  each example), `SCHEMA_INDEX.json` (digests), `refusal-vocabulary.v1.json` (with the channel-code maps), `operation-map.v1.json`,
+  `operation-rules.v1.json`.
 - `smplwise_vms/backend/tests/test_tenants_wiskey_contract_2740.py`.
 - Change note: `docs/changes/TENANTS-WISKEY-GRANTS-CONTRACT-2740.md`.
