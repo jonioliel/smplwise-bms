@@ -71,8 +71,8 @@ def _app(g, on: bool = True, building: str = "building", **more) -> None:
     g.put_settings(buildings={g.ids[building]: {"committee.app": on, **more}})
 
 
-def _phone(g, phone: str, peer: int) -> dict:
-    p = g.pair(phone, client=g.public(net(peer)))
+def _phone(g, phone: str, peer: int, building: str = "building") -> dict:
+    p = g.pair(phone, client=g.public(net(peer)), building=building)
     g.session(p)
     return p
 
@@ -134,6 +134,10 @@ def _call(g, p: dict, method: str, path: str, body: dict | None = None):
 
 
 def _sweep(g, p: dict, routes: list[tuple[str, str]], why: str) -> None:
+    # a sweep writes ten times from one phone: an hour on (the gate's write window is 20 an hour per device) and a fresh session, so
+    # the answers below are the seat's and never the limiter's
+    g.clock.advance(3601)
+    g.session(p)
     uniform = _uniform(g, p)
     for method, path in routes:
         for body in ({}, {"client_request_id": crid(), "revision": 1, "text": "x", "title": "x", "action": "reset", "token": "t", "confirm": True}):
@@ -307,7 +311,7 @@ def test_messages_off_closes_the_message_routes_only(g):
 
 def test_inquiries_of_the_building_only_never_the_members_own_and_written_once(g):
     eli = _phone(g, PHONE_B, 65)
-    bina = _phone(g, PHONE_C, 66)
+    bina = _phone(g, PHONE_C, 66, "building_b")  # Bina lives in the other building (B-1)
     theirs = _inquiry(g, eli)
     to_management = _inquiry(g, eli, to="management", subject="חניה")
     other_building = _inquiry(g, bina, subject="דלת הכניסה")
@@ -447,7 +451,7 @@ def test_approve_and_reset_a_report_never_the_members_own_unit(g):
 
 
 def test_a_row_of_another_building_is_unknown(g):
-    bina = _phone(g, PHONE_C, 69)
+    bina = _phone(g, PHONE_C, 69, "building_b")
     body = {"building_id": g.ids["building_b"], "title": "ועד מגדל", "amount_minor": 1000, "currency": "ILS", "due_date": "2027-03-10",
             "recurrence": "once", "payee": "הוועד"}
     r = g.c.post(f"{API}/tenants/charges", json=body)
