@@ -448,3 +448,54 @@ new route family, and records what was **not** run.
     administrator may also set the wait to 0 or switch the notice off (both warned on the screen and audited). No new channel was
     built for this (the owner's decision). The page notice has no push: a resident who does not open the page during the wait does
     not see it - the management's row says "posted on the page", never "read" (re-review L1).
+
+## 15. Committee mode (row TENANTS-COMMITTEE-MODE-2740, phase 1B)
+
+Committee mode lets a committee member act from the residents' page: inquiries addressed to the committee, "I paid" reports, and a
+message to the whole building. Design: `docs/changes/CR-TENANTS-1B-2740.md` sections 4, 5.2 and 8. Code: the gate router
+`services/tenants/gate_committee.py` (14 routes under `/r/api/c/`, no SQL) and its store `gate_committee_store.py`; the page part
+`frontend/src/resident/committee-mode.ts`, loaded by `section-committee.ts`. Tests: `tests/test_tenants_committee_mode_2740.py`,
+`frontend/tests/unit-resident-committee-2740.spec.ts`, `frontend/tests/evidence-resident-committee-2740.spec.ts`.
+
+**The seat is read again on every request.** A route of committee mode answers only when all of these hold at that moment: the module
+is on, the gate is on, the building's `committee.app` is on, the card has a live membership of that building (active, inside its dates,
+the card not removed), and this device is approved for committee mode (or the system setting `committee.app_devices` is `any`). A role
+label on a card is never authority. Nothing of the seat is cached: a membership ended, a device revoked or the setting turned off closes
+the next request.
+
+**One answer for "no".** When any condition is missing, every committee route answers the gate's uniform not-found - byte for byte the
+answer of a route that does not exist (`test_every_committee_route_is_the_uniform_not_found_until_every_condition_holds`). The seat
+is checked before the body is read, so a non-member learns nothing from a 422 either. What a stranger can still tell, by the gate's
+design and stated plainly: a request without a session is refused with 401 before any route runs, and an oversized body with 413, the
+same as on every gate route; the code is public, so the route names are not a secret.
+
+**What a member may do.**
+* Inquiries: only those addressed to the committee in the member's own building; never one opened from the member's own unit or card
+  (409 `own_item`, the item is shown without actions). The resident reads "the committee", never the member's name (the reply's author
+  name is empty; the member is recorded by an internal reference only).
+* Payments: only where the member's capacity and the building's `committee.payments` allow it and payments are on; only a row that is
+  `reported`; never the member's own unit. Approving needs how it was paid and a reference, as on the computer; a card-like or
+  account-like reference is refused (the operator's rule) and never stored.
+* A message: the whole building only, never urgent, never on the board, the building's WhatsApp rule; within the building's daily cap
+  (`committee.app_messages_per_day`, default 2); always after a preview whose token must still match the audience, and a second press
+  (`confirm: true`); a cap reached writes one `committee.limited` row per building and day.
+
+**Writes.** Every write carries a client request id and is stored once (a replay answers the same and says so); the same id with
+another body is 409. A stale revision is 409 (`inquiry_moved`, `row_moved`). The gate's per-device write limiter (20 an hour) applies to
+committee writes like any other. Every committee action writes the module's activity row (`inquiry.replied` / `inquiry.closed` with
+`by: member`, `payment.approved` / `payment.reset` with `via: app`, `committee.message_sent`, `committee.device_asked`,
+`committee.limited`); a payment decision also writes the installation audit row `tenants.payments.mark` (actor kind resident).
+
+**No phone number, nothing offline.** No committee answer carries a phone number (`test_no_committee_answer_carries_a_phone_number`).
+The page part keeps nothing on the phone: no saved copy, no queued write (a decision sent late would act on stale state); the page's
+store drops `committee` from what it saves and saves the committee tab as home, so a page opened offline has no committee tab.
+
+**The page part.** Committee mode is a separate script loaded by a dynamic import only when a member opens the committee tab; a
+resident's phone never downloads it. It is static, public code with no data, served from the same assets path under the same name rule
+and the same CSP (its few style rules are a constructed sheet, not an inline style). The main bundle keeps its ceiling; the part has its
+own (12 KiB gzip for one part, 16 KiB for all committee parts), checked by `frontend/tests/unit-resident-2690.spec.ts` on the build.
+
+**Residual risks.** (1) A member's phone that is lost stays a committee phone until the management revokes its approval or the
+resident's devices are ended; the approval step is the control. (2) A member reads the names and unit labels of the residents who wrote
+to the committee, as the committee does on the computer (never phone numbers). (3) The day's message cap counts the building, not the
+member: two members share it.

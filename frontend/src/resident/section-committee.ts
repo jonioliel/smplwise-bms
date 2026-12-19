@@ -1,0 +1,37 @@
+/**
+ * TENANTS-COMMITTEE-MODE-2740: the committee tab's registration in the residents' page (feature `committee`, the gate router module
+ * gate_committee; design docs/changes/CR-TENANTS-1B-2740.md section 8). The tab is there only when this phone's `/api/me` carries
+ * `committee` (a committee member's phone, in a building whose committee mode is on). Its screens are a part of their own
+ * (committee-mode.ts), loaded by a dynamic import the first time the tab is drawn - the main bundle keeps this registration only, so a
+ * resident who is not a member never downloads committee mode. Nothing of it is saved for offline use (store.ts drops it).
+ */
+import { h, ICONS } from './dom';
+import { registerSection, type SectionCtx } from './registry';
+
+interface Part { renderCommittee(ctx: SectionCtx): Node }
+
+let part: Part | null = null;
+let loading = false;
+let failed = false;
+
+function load(ctx: SectionCtx): void {
+  loading = true;
+  import('./committee-mode').then((m) => { part = m; }, () => { failed = true; }).finally(() => { loading = false; ctx.rerender(); });
+}
+
+registerSection({
+  id: 'committee',
+  order: 40, // home, inquiries, payments, committee, settings: five tabs, the bar's ceiling
+  feature: 'committee',
+  label: { he: 'ועד', en: 'Committee' },
+  icon: ICONS.shield,
+  available: (me) => !!me.committee,
+  render(ctx) {
+    if (part) return part.renderCommittee(ctx);
+    if (!failed && !loading) load(ctx);
+    return h('section', { class: 'section', attrs: { 'data-screen': 'committee', 'data-view': 'loading' } }, failed
+      ? h('button', { class: 'btn soft', attrs: { type: 'button', 'data-action': 'retry' }, on: { click: () => { failed = false; load(ctx); } } },
+        ctx.t({ he: 'לא נטען. לנסות שוב', en: 'Not loaded. Try again' }))
+      : h('p', { class: 'hint' }, ctx.t({ he: 'טוען…', en: 'Loading…' })));
+  },
+});
