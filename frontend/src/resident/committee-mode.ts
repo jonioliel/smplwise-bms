@@ -24,8 +24,7 @@
  * the page asks for `me` again, which takes the tab away. The part brings its own few rules as a constructed sheet: an imported .css
  * would merge into the main bundle's stylesheet (cssCodeSplit false).
  */
-import type { ResidentCommitteeBuilding as Building } from '../api/generated/wire-tenants-resident';
-import type { Failure, Result } from './api';
+import type { CommitteeBuilding as Building, Failure, Result } from './api';
 import { h, icon, ICONS } from './dom';
 import { requestId } from './inquiries-logic';
 import type { SectionCtx } from './registry';

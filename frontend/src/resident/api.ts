@@ -45,6 +45,8 @@ interface SessionAnswer { session: string; expires_in: number }
  * consent in the app) stays optional here: an older gate does not send it - see flow.consentMode. */
 export type Me = Omit<ResidentMe, 'consent_editable' | 'timeouts' | 'privacy_behalf'> & Partial<Pick<ResidentMe, 'consent_editable' | 'timeouts' | 'privacy_behalf'>>;
 export interface Device { id: string; kind: string; label: string; state: string; paired_at: string; last_seen_at: string | null; this: boolean }
+/** TENANTS-COMMITTEE-BUILDING-PICKER-2750: one building where this phone has a committee place (`me.committee.buildings`). */
+export type CommitteeBuilding = NonNullable<NonNullable<Me['committee']>['buildings']>[number];
 
 /** A section's own path under the gate api: lower-case segments, no dots, no query, no leading slash. */
 const SECTION_PATH = /^[a-z0-9][a-z0-9_-]*(\/[A-Za-z0-9_-]+)*$/;
