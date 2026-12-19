@@ -172,4 +172,4 @@ def test_an_imported_area_prices_a_demand_by_area(g):
     r = g.c.post(f"{API}/tenants/charges/preview", json={**charge_body(g), "split": "area", "amount_minor": None, "area_rate_minor": 1250,
                                                           "audience": {"units": [g.ids["a6"]]}})
     assert r.status_code == 200, r.text
-    assert [(x["unit_id"], x["amount_minor"]) for x in r.json()["rows"]] == [(g.ids["a6"], 106900)]  # 85.50 x 12.50 = 1068.75 -> 1069
+    assert [(x["unit_id"], x["amount_minor"]) for x in r.json()["units"]] == [(g.ids["a6"], 106900)]  # 85.50 x 12.50 = 1068.75 -> 1069

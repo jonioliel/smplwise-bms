@@ -193,10 +193,11 @@ export class TenantsImport extends LitElement {
       { n: p.totals.cards_new, t: this.t('imp.cardsNew'), s: this.t('imp.cardsNewHint'), tone: 'ok', key: 'cards' },
       { n: p.totals.cards_updated, t: this.t('imp.cardsUpdated'), s: this.t('imp.cardsUpdatedHint'), tone: '', key: 'updated' },
       { n: p.totals.links ?? 0, t: this.t('imp.links'), s: this.t('imp.linksHint'), tone: '', key: 'links' },
+      { n: p.totals.areas ?? 0, t: this.t('imp.areas'), s: this.t('imp.areasHint'), tone: '', key: 'areas' },
       { n: p.totals.unchanged, t: this.t('imp.unchanged'), s: '', tone: '', key: 'unchanged' },
       { n: p.totals.errors, t: this.t('imp.errors'), s: this.t('imp.errorsHint'), tone: 'bad', key: 'errors' },
     ].filter((x) => x.n > 0 || x.key === 'errors' || x.key === 'cards') : [];
-    const nothingToSave = !!p && p.totals.floors_new + p.totals.units_new + p.totals.cards_new + p.totals.cards_updated + (p.totals.links ?? 0) === 0;
+    const nothingToSave = !!p && p.totals.floors_new + p.totals.units_new + p.totals.cards_new + p.totals.cards_updated + (p.totals.links ?? 0) + (p.totals.areas ?? 0) === 0;
     const allowed = !!p && p.can_apply;
     return html`<section class="panel" data-step="will" ?data-on=${this.step === 'will'} data-import-summary>
       <h3>${this.t('imp.will')}</h3>
