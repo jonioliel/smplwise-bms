@@ -53,8 +53,11 @@ log = logging.getLogger("smplwise.committee_schedules")
 
 FORBIDDEN_CLASSES = frozenset({"alarm", "lock", "siren"})
 FORBIDDEN_DOMAINS = frozenset({"alarm_control_panel", "lock", "siren"})
-OPAQUE_CLASSES = frozenset({"script", "scene"})  # what they drive can change without the schedule changing: never exposed
-OPAQUE_DOMAINS = frozenset({"script", "scene", "automation"})
+# what they drive can change without the schedule changing: never exposed. Review F2: a helper (input_*, a counter, a timer) is read by
+# automations the product does not see - one may unlock a door or sound a siren when the value moves - so it is opaque like a script
+OPAQUE_CLASSES = frozenset({"script", "scene", "helper"})
+OPAQUE_DOMAINS = frozenset({"script", "scene", "automation", "input_boolean", "input_number", "input_select", "input_button", "input_text",
+                            "input_datetime", "counter", "timer"})
 SYSTEM = activity.Actor("system", "committee")
 
 SYNC = False  # tests: carry the change out inline, right after the gate's transaction
@@ -158,6 +161,23 @@ def judge(core: dict[str, Any], cls: dict[str, Any]) -> str | None:
     if not cls["understood"] or cls.get("invalid") or cls.get("blocked") or not core["slots"]:
         return "not_understood"
     return None
+
+
+def protected(conn: sqlite3.Connection, core: dict[str, Any]) -> bool:
+    """Review F2: an action on a device carrying the switch-protection mark (`device_bulk_protected`: an administrator's mark or the
+    classifier's proposal, reviewed or not). A plain relay may drive a lock, a siren or a gate; the mark is the only sign the product
+    has of that, so for the committee such a schedule is sensitive - every change waits for a manager. (For the schedules themselves the
+    mark never gates anything - CR-019; this is the committee's own, stricter rule.)"""
+    ids = sorted({str(a.get("entity_id") or "") for slot in core["slots"] for a in slot["actions"] if a.get("entity_id")})
+    if not ids:
+        return False
+    marks = ", ".join("?" * len(ids))
+    return conn.execute(f"SELECT 1 FROM device_bulk_protected WHERE entity_id IN ({marks}) LIMIT 1", ids).fetchone() is not None
+
+
+def content_sensitive(conn: sqlite3.Connection, core: dict[str, Any], cls: dict[str, Any]) -> bool:
+    """Sensitive for the committee: the schedules' own sensitive or lowering content, or a protected device (review F2)."""
+    return bool(cls["sensitive"] or cls["lowering"] or protected(conn, core))
 
 
 def bound_problem(core: dict[str, Any], slot_index: int, field: str, lo: int, hi: int, step: int) -> str | None:
@@ -298,7 +318,7 @@ def candidates(conn: sqlite3.Connection, principal: Principal) -> list[dict[str,
         if not slots:
             continue
         out.append({"schedule_id": row["schedule_id"], "name": str(item.get("name") or ""), "revision": row["revision"],
-                    "enabled": bool(core.get("enabled")), "sensitive": bool(cls["sensitive"] or cls["lowering"]), "slots": slots,
+                    "enabled": bool(core.get("enabled")), "sensitive": content_sensitive(conn, core, cls), "slots": slots,
                     "taken": row["schedule_id"] in taken})
     return out
 
@@ -331,7 +351,7 @@ def check_exposure(conn: sqlite3.Connection, principal: Principal, *, schedule_i
 def preview(conn: sqlite3.Connection, principal: Principal, **kw: Any) -> dict[str, Any]:
     item, core, cls = check_exposure(conn, principal, **kw)
     return {"schedule_id": kw["schedule_id"], "name": str(item.get("name") or ""), "kind": I.kind_of(kw["field"]),
-            "current": value_of(core, kw["slot_index"], kw["field"]), "sensitive": bool(cls["sensitive"] or cls["lowering"]),
+            "current": value_of(core, kw["slot_index"], kw["field"]), "sensitive": content_sensitive(conn, core, cls),
             "lowering": bool(cls["lowering"]), "enabled": bool(core.get("enabled")),
             "revision": (store.cache_row(conn, kw["schedule_id"]) or {"revision": ""})["revision"]}
 
@@ -348,15 +368,19 @@ def expose(conn: sqlite3.Connection, principal: Principal, actor: activity.Actor
         raise Refused(409, "tenants_committee_item_exists")
     stamp = now_iso()
     iid = new_id()
+    sensitive = content_sensitive(conn, core, cls)
     conn.execute("INSERT INTO tenant_committee_items(id, building_id, schedule_id, slot_index, field, value_min, value_max, step, value, name_he, "
                  "name_en, sensitive, lowering, fingerprint, schedule_revision, state, exposed_by, exposed_at, updated_by, updated_at) "
                  "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)",
                  (iid, building_id, schedule_id, slot_index, field, lo, hi, step, value_of(core, slot_index, field), name_he, name_en,
-                  int(bool(cls["sensitive"] or cls["lowering"])), int(bool(cls["lowering"])), fingerprint(item, slot_index, field), revision,
+                  int(sensitive), int(bool(cls["lowering"])), fingerprint(item, slot_index, field), revision,
                   principal.user_id, stamp, principal.user_id, stamp))
+    out = I.get_item(conn, iid)
+    if out is None:  # the insert was skipped (an id that exists - migration 0258): never answered as written
+        raise Refused(409, "tenants_committee_item_exists")
     activity.record(conn, action="committee.item_exposed", actor=actor, building_id=building_id,
-                    detail={"item": iid, "field": field, "min": lo, "max": hi, "step": step, "sensitive": bool(cls["sensitive"] or cls["lowering"])})
-    return I.get_item(conn, iid)  # type: ignore[return-value]
+                    detail={"item": iid, "field": field, "min": lo, "max": hi, "step": step, "sensitive": sensitive})
+    return out
 
 
 def patch(conn: sqlite3.Connection, principal: Principal, actor: activity.Actor, it: dict[str, Any], *, revision: int, lo: int | None,
@@ -372,6 +396,8 @@ def patch(conn: sqlite3.Connection, principal: Principal, actor: activity.Actor,
         nlo, nhi, nstep = (it["value_min"] if lo is None else lo), (it["value_max"] if hi is None else hi), (it["step"] if step is None else step)
         check_exposure(conn, principal, schedule_id=it["schedule_id"], slot_index=it["slot_index"], field=it["field"], lo=nlo, hi=nhi, step=nstep)
         cols.update(value_min=nlo, value_max=nhi, step=nstep)
+        if offers_more(it, nlo, nhi, nstep) and it["exposed_by"] != principal.user_id:
+            cols["exposed_by"] = principal.user_id  # review F6: the one who widened the bound answers for it (narrowing does not move it)
     if name_he is not None:
         cols["name_he"] = name_he
     if name_en is not None:
@@ -390,6 +416,13 @@ def patch(conn: sqlite3.Connection, principal: Principal, actor: activity.Actor,
     activity.record(conn, action="committee.item_changed", actor=actor, building_id=it["building_id"],
                     detail={"item": it["id"], "what": sorted(k for k in cols if k != "updated_by")})
     return I.get_item(conn, it["id"])  # type: ignore[return-value]
+
+
+def offers_more(it: dict[str, Any], lo: int, hi: int, step: int) -> bool:
+    """The new bound offers a value the item's bound did not (the values are lo, lo + step, ... hi): a lower start, a higher end, or a
+    grid that is not a sub-grid of the old one."""
+    old_lo, old_hi, old_step = it["value_min"], it["value_max"], it["step"]
+    return lo < old_lo or hi > old_hi or (lo - old_lo) % old_step != 0 or step % old_step != 0
 
 
 def withdraw_item(conn: sqlite3.Connection, actor: activity.Actor, it: dict[str, Any], revision: int, by: str) -> dict[str, Any]:
@@ -476,7 +509,8 @@ def _applied(conn: sqlite3.Connection, ch: dict[str, Any], item: dict[str, Any],
     stamp = I.iso(I.now())
     row = store.cache_row(conn, item["schedule_id"])
     revision = row["revision"] if row is not None else None
-    if not I.move(conn, ch["id"], from_state, "applied", applied_at=stamp, op_id=op_id, revision_after=revision):
+    once = {"op_id": op_id} if op_id else {}  # written once (migration 0258): never NULL over the id an earlier step stored
+    if not I.move(conn, ch["id"], from_state, "applied", applied_at=stamp, revision_after=revision, **once):
         return
     cols: dict[str, Any] = {"value": ch["value_to"]}
     if found is not None:
@@ -491,8 +525,9 @@ def _applied(conn: sqlite3.Connection, ch: dict[str, Any], item: dict[str, Any],
 
 
 def _settle_read(conn: sqlite3.Connection, ch: dict[str, Any], item: dict[str, Any], actor: activity.Actor) -> str:
-    """An `unknown` change decided by ONE read of the schedule - never by sending it again: the new value there = applied; the old value
-    = not applied; anything else = the value moved (the item learns it or stops). No read possible = stays unknown."""
+    """An `unknown` change decided by a read of the schedule - never by sending it again: the new value there = applied; the old value
+    = not applied, once UNKNOWN_HOLD_S passed since it was handed over (review F7: the component may apply it late, so the janitor reads
+    again before deciding); anything else = the value moved (the item learns it or stops). No read possible = stays unknown."""
     try:
         found = store.MIRROR.fetch_item(item["schedule_id"], conn)
     except ApiError:
@@ -506,6 +541,9 @@ def _settle_read(conn: sqlite3.Connection, ch: dict[str, Any], item: dict[str, A
         _applied(conn, ch, item, "unknown", ch.get("op_id"), actor, found)
         return "applied"
     if cur == ch["value_from"]:
+        sent = I.parse(ch.get("sent_at"))
+        if sent is not None and I.now() - sent < dt.timedelta(seconds=I.UNKNOWN_HOLD_S):
+            return "unknown"
         _fail(conn, ch, "unknown", "not_applied", actor)
         return "failed"
     _fail(conn, ch, "unknown", "changed_outside", actor)
@@ -527,6 +565,9 @@ def carry_out(conn: sqlite3.Connection, ch: dict[str, Any], *, principal: Princi
     """Check a `queued` / `waiting_approval` change again and, when every rule still holds, write it through the schedule update path.
     `principal` None = an immediate change on the exposer's standing authority (the executor); else the approver's (or a manager's undo),
     with his `request` (his step-up) - his refusals (rights, lowering confirmation, step-up) are raised and leave the change as it was.
+    The seat, the item, the bound, the step, the cap and the standing authority are judged before the schedule read and AGAIN after it
+    (review F4: the read releases the write lock). On standing authority a sensitive content (review F2: a protected device too) and a
+    disabled schedule (review F3) wait for a manager.
     `dry` (a manager's undo, before its row exists): every check, nothing written - a mismatch raises Refused(409) instead.
     Returns the change row as it ends."""
     standing = principal is None
@@ -540,26 +581,33 @@ def carry_out(conn: sqlite3.Connection, ch: dict[str, Any], *, principal: Princi
             I.break_item(conn, item_, broken, actor)
         return I.get_change(conn, ch["id"]) or ch
 
+    def recheck(item_: dict[str, Any]) -> dict[str, Any] | None:
+        """Every rule of the rows as they are now. The change row as it ends = stop here; None = go on (a standing change's principal set)."""
+        nonlocal principal
+        if (p := seat_problem(conn, ch, item_)) is not None:
+            return stop(p)
+        if item_["state"] != "active":
+            return stop("item_paused" if item_["state"] == "paused" else "needs_exposure")
+        if standing and from_state == "queued":
+            state, why = I.first_state(conn, item_)
+            if state == "waiting_approval":
+                I.move(conn, ch["id"], "queued", "waiting_approval", wait_reason=why)
+                return I.get_change(conn, ch["id"]) or ch
+        if (p := I.value_problem(item_, ch["value_to"])) is not None:
+            return stop(p)
+        if ch["kind"] == "change" and ch["by_kind"] == "member" and I.changes_today(conn, item_["id"], exclude=ch["id"]) >= I.per_day(conn):
+            return stop("limited")
+        if standing:
+            principal = _standing(conn, item_)
+            if principal is None:
+                return stop("authority_lost", "authority_lost", item_)
+        return None
+
     item = I.get_item(conn, ch["item_id"])
     if item is None or from_state not in ("queued", "waiting_approval"):
         return ch
-    if (p := seat_problem(conn, ch, item)) is not None:
-        return stop(p)
-    if item["state"] != "active":
-        return stop("item_paused" if item["state"] == "paused" else "needs_exposure")
-    if standing and from_state == "queued":
-        state, why = I.first_state(conn, item)
-        if state == "waiting_approval":
-            I.move(conn, ch["id"], "queued", "waiting_approval", wait_reason=why)
-            return I.get_change(conn, ch["id"]) or ch
-    if (p := I.value_problem(item, ch["value_to"])) is not None:
-        return stop(p)
-    if ch["kind"] == "change" and ch["by_kind"] == "member" and I.changes_today(conn, item["id"], exclude=ch["id"]) >= I.per_day(conn):
-        return stop("limited")
-    if standing:
-        principal = _standing(conn, item)
-        if principal is None:
-            return stop("authority_lost", "authority_lost", item)
+    if (done := recheck(item)) is not None:
+        return done
     assert principal is not None
     try:
         found = _fresh(conn, item["schedule_id"])
@@ -572,8 +620,9 @@ def carry_out(conn: sqlite3.Connection, ch: dict[str, Any], *, principal: Princi
         item = I.get_item(conn, ch["item_id"]) or item
         if ch["state"] != from_state:
             return ch
-        if item["state"] != "active":
-            return stop("item_paused" if item["state"] == "paused" else "needs_exposure")
+        if (done := recheck(item)) is not None:  # review F4: a bound narrowed, a seat or a role ended while the read was in flight
+            return done
+    assert principal is not None
     if found is None:
         return stop("item_gone", "schedule_gone", item)
     core = model.normalize(found)
@@ -587,12 +636,16 @@ def carry_out(conn: sqlite3.Connection, ch: dict[str, Any], *, principal: Princi
         if not dry:
             _learn(conn, item, cur, found, actor)
         return stop("value_moved")
-    sensitive = bool(cls["sensitive"] or cls["lowering"] or item["sensitive"])
+    sensitive = content_sensitive(conn, core, cls) or bool(item["sensitive"])
     if standing and sensitive:  # a sensitive content never runs on standing authority (the item was not, or is no longer, plain)
         if from_state == "queued":
             I.move(conn, ch["id"], "queued", "waiting_approval", wait_reason="sensitive")
         if not item["sensitive"]:
             I.set_item(conn, item["id"], sensitive=1, lowering=int(bool(cls["lowering"])), updated_by="system")
+        return I.get_change(conn, ch["id"]) or ch
+    if standing and not core.get("enabled"):  # review F3: an edit of a disabled schedule may leave it enabled - a manager decides
+        if from_state == "queued":
+            I.move(conn, ch["id"], "queued", "waiting_approval", wait_reason="disabled")
         return I.get_change(conn, ch["id"]) or ch
     reasons = view.core_reasons(ctx, core, cls, strict=True)
     if reasons:
@@ -611,7 +664,7 @@ def carry_out(conn: sqlite3.Connection, ch: dict[str, Any], *, principal: Princi
     draft = with_value(core, item["slot_index"], item["field"], ch["value_to"])
     row = store.cache_row(conn, item["schedule_id"])
     revision = row["revision"] if row is not None else model.revision(found)
-    moved: dict[str, Any] = {"authority": principal.user_id}
+    moved: dict[str, Any] = {"authority": principal.user_id, "sent_at": I.iso(I.now())}
     if decided_by:
         moved.update(decided_by=decided_by, decided_at=I.iso(I.now()))
     if not I.move(conn, ch["id"], from_state, "applying", **moved):
@@ -631,6 +684,11 @@ def carry_out(conn: sqlite3.Connection, ch: dict[str, Any], *, principal: Princi
         return I.get_change(conn, ch["id"]) or ch
     after = store.cache_row(conn, item["schedule_id"])  # the update path read the schedule back into the cache
     _applied(conn, ch, item, "applying", (out or {}).get("op_id"), actor, store.item_of(after) if after is not None else None)
+    warnings = ((out or {}).get("schedule") or {}).get("warnings") or []
+    if any(isinstance(x, dict) and x.get("code") == "not_disabled" for x in warnings):
+        # review F3: the schedule was disabled and the update path could not keep it so - the value is in, but the schedule now runs. The
+        # item stops (a system administrator looks at it again), with its log row; the schedule's own audit has the refused disable
+        I.break_item(conn, I.get_item(conn, item["id"]) or item, "left_enabled", actor)
     return I.get_change(conn, ch["id"]) or ch
 
 
@@ -695,7 +753,8 @@ def run_due(db: Any) -> int:
 
 
 def settle_unknown(db: Any) -> int:
-    """`applying` rows older than APPLYING_STALE_S (the process stopped mid-write) become `unknown`; every `unknown` row is read once."""
+    """`applying` rows older than APPLYING_STALE_S (the process stopped mid-write) become `unknown`; every `unknown` row is read once
+    (an old value read inside the hold keeps it unknown for the next pass - review F7)."""
     stale = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=I.APPLYING_STALE_S)).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     done = 0
     with db.connection(label="tenants.committee.settle") as conn:

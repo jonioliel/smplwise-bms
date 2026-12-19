@@ -38,15 +38,18 @@ FORWARD: dict[str, frozenset[str]] = {  # = the migration's trigger (a test comp
     "applied": frozenset({"undone"}),
 }
 # why a change waits for a manager / why it failed / why an item needs re-exposure / why a manager declined (closed words)
-WAIT_REASONS: tuple[str, ...] = ("sensitive", "approval_mode", "step_up")
+WAIT_REASONS: tuple[str, ...] = ("sensitive", "approval_mode", "step_up", "disabled")  # disabled: review F3 (never on standing authority)
 FAIL_REASONS: tuple[str, ...] = ("seat_lost", "item_paused", "item_gone", "needs_exposure", "authority_lost", "changed_outside", "value_moved",
                                  "out_of_bound", "off_step", "limited", "refused", "unavailable", "not_applied", "invalid")
 BROKEN_REASONS: tuple[str, ...] = ("schedule_gone", "changed_outside", "authority_lost", "not_understood", "forbidden_class", "restore",
-                                   "outcome_unclear")
+                                   "outcome_unclear", "left_enabled")  # left_enabled: review F3 (a disabled schedule stayed enabled)
 DECLINE_REASONS: tuple[str, ...] = ("not_now", "out_of_policy", "safety", "other")
 NAME_MAX = 60
 WAIT_EXPIRE_HOURS = 24  # a request nobody approved within a day expires (a stale value is never applied days later)
 APPLYING_STALE_S = 600  # a change left `applying` (the process stopped mid-call) is settled by a read, never sent again
+# review F7 (question 7 = b): after the update path broke without an answer, a read that still shows the OLD value does not settle the
+# change for this long after it was handed over (`sent_at`) - the component may apply it late; the janitor reads again. Never resent.
+UNKNOWN_HOLD_S = 180
 
 # the clock of this module's decisions (the daily cap, the undo window, the expiry); tests replace it
 CLOCK: Callable[[], dt.datetime] = lambda: dt.datetime.now(dt.timezone.utc)
