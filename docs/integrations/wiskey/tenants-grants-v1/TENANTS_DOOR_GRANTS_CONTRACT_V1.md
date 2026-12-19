@@ -254,7 +254,7 @@ CR-TENANTS-1B-2740 section 6), `privacy_erasure` (when the erasure runs, not whe
 `approver_lost_authority`, `wiskey_person_missing`.
 
 A trigger moves the grant to `revoking` in the same transaction as its cause; the WisKey write follows from the worker, never inside
-that transaction, and is never held back by a limit, a feature switch or a restore review. `phone_changed` revokes even when the card
+that transaction, and is never held back by an Arx limit, a feature switch or a restore review. `phone_changed` revokes even when the card
 keeps its unit: a new number may be another person. A WisKey `user_not_found` on a linked person is `wiskey_person_missing`: the grant
 ends in Arx, and the absence is not taken as proof that no access remains.
 
