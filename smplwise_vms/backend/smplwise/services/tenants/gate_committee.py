@@ -16,7 +16,7 @@ security document docs/security/TENANTS_RESIDENT_GATE.md "Committee mode"). Moun
 | `GET /api/c/charges` | read | the building's open demands with the counts of their newest period |
 | `GET /api/c/charges/{charge_id}/page/{n}` | read | one page (5) of that period's rows, the reported ones first |
 | `POST /api/c/charges/rows/{row_id}` {client_request_id, action, revision, means?, reference?} | write | approve a report (`approve`: a means and a reference, as at the computer) or send it back (`reset`) |
-| `POST /api/c/message/preview` {title, body?} | write | who would get a message to the whole building, and a one-time token |
+| `POST /api/c/message/preview` {title, body?} | write | who would get a message to the whole building, and a token for one message |
 | `POST /api/c/message` {client_request_id, title, body?, token, confirm} | write | send it: the whole building, never urgent, within the day's cap |
 | `GET /api/c/messages` | read | the building's last messages from a committee phone and how many are left today |
 
@@ -35,12 +35,20 @@ WHAT AN ANSWER CARRIES. Names of the building's residents and unit labels, as th
 (no card's number, no number key, no device of another person), never a member's name to a resident, never a reporter or the free note
 of "I paid" (a resident's text: it may hold a number). Activity rows are content-free: ids, closed words and counts.
 
+THE PREVIEW'S TOKEN (security review P1). The token is `<plan hash>.<nonce>` as for the operator (delivery.py), but the phone's nonce is
+8 random hex digits and 8 digits of an HMAC under the gate's module key over the plan hash, the membership and those random digits. The
+send refuses a token whose nonce this member's preview did not hand out (422 `token`), compares the plan part with the plan of this
+moment (409 `preview_changed`) and keeps the whole token as the message's one-time send key - so every message needs a preview of its
+own, and the same token twice is the same message.
+
 This module holds no SQL (the routers' SQL ratchet): every statement is in gate_committee_store."""
 from __future__ import annotations
 
+import hmac
 import json
 import math
 import re
+import secrets
 from typing import Any
 
 from fastapi import APIRouter, Request
@@ -50,6 +58,7 @@ from ...audit import audit
 from ...db import now_iso
 from . import activity, audience, committee, delivery, gate_app, messages
 from . import gate_committee_store as cst
+from . import gate_crypto
 from . import gate_inquiry_store as ist
 from . import gate_payments as gp
 from . import settings_doc as sd
@@ -472,10 +481,26 @@ def _plan(conn: Any, building_id: str, content: dict[str, Any]) -> tuple[dict[st
     return rule, plan, delivery.plan_token(building_id, rule, content, plan)
 
 
-def _preview(plan: delivery.Plan, plan_hash: str, left: int, per_day: int) -> dict[str, Any]:
+def _signed(key: bytes, plan_hash: str, member_id: str, rand: str) -> str:
+    """The phone's token: the plan hash, then 8 random hex digits and 8 of an HMAC over (plan hash, membership, random digits) - the
+    operator's token shape (delivery._TOKEN), so the send key and the plan check stay the messages module's own."""
+    mac = gate_crypto.derive(key, "committee-preview", plan_hash, member_id, rand).hex()[:8]
+    return f"{plan_hash}.{rand}{mac}"
+
+
+def _issued(key: bytes, token: str, member_id: str) -> bool:
+    """True when this member's preview handed this token out (any plan: the plan part is compared with the plan of this moment
+    separately)."""
+    plan_hash = delivery.token_plan(token)
+    if plan_hash is None:
+        return False
+    return hmac.compare_digest(token, _signed(key, plan_hash, member_id, token.split(".", 1)[1][:8]))
+
+
+def _preview(key: bytes, member_id: str, plan: delivery.Plan, plan_hash: str, left: int, per_day: int) -> dict[str, Any]:
     """Counts only (who will not get it and why, never a name): the phone shows no list of residents."""
     return {"people": plan.people, "units": plan.units, "in_app": plan.in_app, "by_whatsapp": plan.by_whatsapp, "not_reached": plan.not_reached(),
-            "token": delivery.issue_token(plan_hash), "left": left, "per_day": per_day}
+            "token": _signed(key, plan_hash, member_id, secrets.token_hex(4)), "left": left, "per_day": per_day}
 
 
 def _sent_view(m: dict[str, Any], ref: str) -> dict[str, Any]:
@@ -495,7 +520,7 @@ def r_preview(request: Request) -> Response:
         if left <= 0:
             raise GateAnswer(409, "message_limit", per_day=per_day)
         _rule, plan, plan_hash = _plan(conn, b, content)
-        return _json(200, _preview(plan, plan_hash, left, per_day))
+        return _json(200, _preview(fam.key(), p.member["id"], plan, plan_hash, left, per_day))
 
 
 def _send_body(request: Request) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -531,6 +556,7 @@ def r_message(request: Request) -> Response:
             token = obj["token"]
             b = where["building"] = p.member["building_id"]
             ref = _ref(p)
+            key = fam.key()
 
             def do() -> tuple[int, dict[str, Any]]:
                 left, per_day = _left(conn, b)
@@ -541,9 +567,11 @@ def r_message(request: Request) -> Response:
                     return 201, {"message": _sent_view(earlier, ref), "left": left, "per_day": per_day}  # the same press again
                 if left <= 0:
                     raise GateAnswer(409, "message_limit", per_day=per_day)
+                if not _issued(key, token, p.member["id"]):
+                    raise GateAnswer(422, "invalid", fields=["token"])  # a nonce no preview of this member handed out (review P1)
                 rule, plan, plan_hash = _plan(conn, b, content)
                 if delivery.token_plan(token) != plan_hash:
-                    raise GateAnswer(409, "preview_changed", preview=_preview(plan, plan_hash, left, per_day))
+                    raise GateAnswer(409, "preview_changed", preview=_preview(key, p.member["id"], plan, plan_hash, left, per_day))
                 if plan.people == 0:
                     raise GateAnswer(409, "audience_empty")
                 if obj["confirm"] is not True:
