@@ -421,3 +421,38 @@ def test_the_operator_guides_say_a_restore_does_not_bring_back_a_removed_card():
     assert "A restore does not bring back a resident card that was removed" in en and "create a new card" in en
     for text in (he, guide):
         assert "שחזור גיבוי לא מחזיר כרטיס דייר שהוסר" in text and "כרטיס חדש" in text
+
+
+# ================================================================ the train's addition (2.73): the demo guard of the privacy notices
+
+def test_no_privacy_notice_leaves_while_a_demo_runs_and_its_outcome_is_recorded_like_the_other_senders(g, monkeypatch):
+    """TENANTS-DEMO-2730 keeps every resident's message and pairing code inside while a demo runs (`wa._demo`, checked before any sender,
+    the real one or a test's fake). The two privacy notices are senders too: to the previous number after a number change
+    (`send_previous`) and to a card that left within the wait (`send_left`). In a demo neither reaches the sending side; the outcome is
+    final at once - `not_sent` with the closed reason `channel_unavailable`, as for a message or a code - and the caller records it as
+    usual (the `privacy.notice` outcome row; the request's notice `whatsapp_failed`)."""
+    from smplwise.services.tenants import activity, privacy, store, wa
+
+    _whatsapp_reaches(g, monkeypatch, DANA)
+    _whatsapp_reaches(g, monkeypatch, ELI)
+    with g.db.connection() as conn:  # the management changes Eli's number (outside the demo); the notice's job for his previous number
+        before = store.get_card(conn, g.cards[ELI]["id"])
+        after = store.update_card(conn, before["id"], before["revision"], {"phone": MINE}, actor=activity.Actor("user", "dev-noa"))
+        job = privacy.number_notice(conn, before, after, activity.Actor("user", "dev-noa"))
+    assert job is not None
+    _remove(g, DANA)
+    monkeypatch.setattr(g.db, "demo", True, raising=False)
+    monkeypatch.setattr(g.c.app.state.db, "demo", True, raising=False)  # the operator app's handle (the record route's notice)
+    # the interface itself: final at once, the sending side never reached
+    handles = [wa.send_previous(g.db, card_id=job["card_id"], phone=job["phone"], phone_key=job["phone_key"], text=job["text"], ref="p-1"),
+               wa.send_left(g.db, card_id=g.cards[DANA]["id"], text="a notice", ref="l-1")]
+    assert [(h.wait(1).state, h.wait(1).reason) for h in handles] == [(wa.NOT_SENT, "channel_unavailable")] * 2
+    # through the callers: the number notice, and the notice of an erasure recorded for Dana right after her removal
+    privacy.dispatch_number_notice(g.db, job)
+    req = _record(g, DANA, "erase", _manager(g)).json()["request"]
+    assert req["notice"] == "whatsapp_queued" and req["on_hold"] is True, req
+    assert g.wa.previous == [] and g.wa.left == [] and g.wa.messages == [], "nothing reached the (faked) sending side"
+    eli = [json.loads(x["detail_json"]) for x in _logged(g, "privacy.notice") if x["card_id"] == g.cards[ELI]["id"]]
+    assert eli == [{"kind": "number", "notice": "whatsapp_queued"}, {"kind": "number", "notice": "whatsapp", "outcome": "not_sent"}], eli
+    assert _notices(g, "erase") == [{"kind": "erase", "notice": "whatsapp_queued"}, {"kind": "erase", "notice": "whatsapp", "outcome": "not_sent"}]
+    assert _request(g, req["id"])["notice"] == "whatsapp_failed"
