@@ -1,1 +1,0 @@
-import{be as o,J as s,bg as e}from"./index-B1nKwKqF.js";const t=()=>o("recording-proof"),n=()=>s("recording-proof/check"),g=()=>o("recording-proof/settings"),i=r=>e("recording-proof/settings",r);export{g as a,n as c,t as r,i as s};
