@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from ...db import database_of, new_id, now_iso
-from . import activity, card_units, registry
+from . import activity, card_units, gate_number_watch, registry
 from . import settings_doc as sd
 from .activity import Actor
 from .model import (CARD_ROLES, CONSENT, ENTRANCE_MAX, LABEL_MAX, LANGS, NAME_MAX, NOTE_MAX, UNIT_KINDS, FieldInvalid, choice,
@@ -350,8 +350,9 @@ def update_card(conn: sqlite3.Connection, card_id: str, revision: int, patch: di
         if clean["phone"]:
             # TENANTS-PRIVACY-PHONE-SWAP-2730: a NEW number written on this card opens its watch week (gate_number_watch) - who wrote it
             # and when; a removed number opens none (nothing can pair to it). A confirmation of "the same person" belongs to the
-            # previous change
-            sets.update(phone_changed_at=now, phone_changed_by=actor.ref or actor.kind, same_person_at=None, same_person_by="")
+            # previous change. TENANTS-NUMBER-CHANGE-CLOCK-2750: with its order stamp (the rows of the change's own second)
+            sets.update(phone_changed_at=now, phone_changed_us=gate_number_watch.order_stamp(), phone_changed_by=actor.ref or actor.kind,
+                        same_person_at=None, same_person_by="")
     consent_from = card["wa_consent"]
     consent_to = sets.get("wa_consent", consent_from)
     if "wa_consent" in clean and clean["wa_consent"] != consent_to:

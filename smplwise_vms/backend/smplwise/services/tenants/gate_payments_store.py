@@ -4,11 +4,13 @@ calls; where gate_payments built a statement (an `IN (?,..)` list, the audience 
 with it. Each function runs on the connection the caller hands it; nothing here opens, commits or releases a connection.
 
 Named `gate_*` because the gate imports it: it imports nothing of the application (the gate's import allow-list,
-tests/test_tenants_gate_attacks_2690.py)."""
+tests/test_tenants_gate_attacks_2690.py) - only the gate module of the number watch, for the order stamp of a report."""
 from __future__ import annotations
 
 import sqlite3
 from typing import Any, Sequence
+
+from . import gate_number_watch
 
 Rows = list[sqlite3.Row]
 
@@ -118,5 +120,7 @@ def mark_reported(conn: Any, row_id: str, new: str, paid_via: str | None, means:
 
 
 def insert_report(conn: Any, report_id: str, row_id: str, card_id: str, means: str | None, stamp: str, note: str) -> None:
-    conn.execute("INSERT INTO tenant_payment_reports(id, charge_unit_id, card_id, means, reported_at, note) VALUES (?, ?, ?, ?, ?, ?)",
-                 (report_id, row_id, card_id, means, stamp, note))
+    """The resident's "I paid" (write connection). TENANTS-NUMBER-CHANGE-CLOCK-2750: with its order stamp beside the time - the copy
+    asked after a number change leaves out the previous holder's reports, in the change's own second too (gate_number_watch)."""
+    conn.execute("INSERT INTO tenant_payment_reports(id, charge_unit_id, card_id, means, reported_at, reported_us, note) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                 (report_id, row_id, card_id, means, stamp, gate_number_watch.order_stamp(), note))

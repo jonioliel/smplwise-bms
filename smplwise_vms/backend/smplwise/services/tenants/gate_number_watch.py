@@ -22,18 +22,83 @@ The rule (the review's recommendations 1a and 3a; fixed in code, not a setting -
 
 One clock for all of it: the database's (`now_iso`), the clock of `created_at` of every request and inquiry; a request is inside the
 watch when it was created inside the week that followed the card's last number change (a change withdraws every open request of
-the card - privacy.card_hook - so an open request is never older than the card's last change)."""
+the card - privacy.card_hook - so an open request is never older than the card's last change).
+
+TENANTS-NUMBER-CHANGE-CLOCK-2750: that clock has whole seconds, so a row the previous holder made in the very second of the change was
+not "before" it. The change and the holder's own rows the rule compares (privacy requests, inquiries, payment reports) also carry an
+order stamp (`order_stamp`; migration 0271, provisional number): inside the change's own second the stamps decide, and a row or a
+change without one counts as before the change there (`before`). Every other second is decided by the whole seconds as before."""
 from __future__ import annotations
 
 import datetime as dt
 import sqlite3
+import threading
+import time
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any
 
 from ...db import now_iso
 
 UTC = dt.timezone.utc
 WATCH_DAYS = 7
+
+
+# ---------------------------------------------------------------- the order inside the change's second (NUMBER-CHANGE-CLOCK)
+
+@dataclass(frozen=True)
+class Cut:
+    """The moment of a card's last number change: its time (`at`, `phone_changed_at` - whole seconds) and its order stamp (`us`,
+    `phone_changed_us`; None for a change written before the stamps or filled from the activity log)."""
+    at: str
+    us: int | None = None
+
+
+def _stamp(value: Any) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def cut_of(value: Any) -> Cut | None:
+    """The change a caller names: a `Cut`, or a bare time (no order stamp); None for nothing."""
+    if isinstance(value, Cut):
+        return value if value.at else None
+    if isinstance(value, str) and value:
+        return Cut(value)
+    return None
+
+
+def card_cut(changed_at: Any, changed_us: Any) -> Cut | None:
+    """The `Cut` of a card's `phone_changed_at` / `phone_changed_us` (None without a change)."""
+    return Cut(changed_at, _stamp(changed_us)) if isinstance(changed_at, str) and changed_at else None
+
+
+_ORDER_LOCK = threading.Lock()
+_last_order = 0
+
+
+def order_stamp() -> int:
+    """The order stamp of a number change and of a holder's row the hide rule compares with it: microseconds since the epoch, strictly
+    increasing within the process (a clock stepped back never orders a later write before an earlier one). Taken on the write
+    connection - inside the write lock (db.connection: BEGIN IMMEDIATE) - so the stamps follow the order of the writes."""
+    global _last_order
+    with _ORDER_LOCK:
+        _last_order = max(time.time_ns() // 1000, _last_order + 1)
+        return _last_order
+
+
+def before(cut: Any, at: Any, us: Any = None) -> bool:
+    """A row dated `at` with the order stamp `us` was recorded before the change `cut` (a `Cut` or its bare time): in an earlier second;
+    or in the change's own second unless both stamps are known and the row's is the later one - a row or a change without a stamp counts
+    as before it there (fails closed: the new number's phone cannot pair, ask or pay in the second of the change). A row without a date is
+    before too; nothing is before no change."""
+    c = cut_of(cut)
+    if c is None:
+        return False
+    moment = str(at or "")
+    if moment != c.at:
+        return moment < c.at
+    row = _stamp(us)
+    return not (row is not None and c.us is not None and row > c.us)
 
 
 def parse(at: Any) -> dt.datetime | None:
@@ -88,32 +153,67 @@ def watch_of(conn: sqlite3.Connection, card_id: str) -> dict[str, str] | None:
     return {"from": r[0], "until": until(r[0]) or "", "by": r[1] or ""}
 
 
-def hidden_since(conn: sqlite3.Connection, card_ids: list[str]) -> dict[str, str]:
-    """{card id: the change's time} for the cards among these whose inquiries opened before that time are hidden now."""
+def hidden_since(conn: sqlite3.Connection, card_ids: list[str]) -> dict[str, Cut]:
+    """{card id: the change (`Cut`: its time and order stamp)} for the cards among these whose history from before the change is hidden
+    now."""
     if not card_ids:
         return {}
-    rows = conn.execute(f"SELECT id, phone_changed_at, same_person_at FROM tenant_cards WHERE id IN ({','.join('?' * len(card_ids))}) "
-                        "AND phone_changed_at IS NOT NULL", card_ids).fetchall()
-    return {r[0]: r[1] for r in rows if history_hidden({"phone_changed_at": r[1], "same_person_at": r[2]})}
+    rows = conn.execute("SELECT id, phone_changed_at, phone_changed_us, same_person_at FROM tenant_cards "
+                        f"WHERE id IN ({','.join('?' * len(card_ids))}) AND phone_changed_at IS NOT NULL", card_ids).fetchall()
+    out: dict[str, Cut] = {}
+    for r in rows:
+        cut = card_cut(r[1], r[2])
+        if cut is not None and history_hidden({"phone_changed_at": r[1], "same_person_at": r[3]}):
+            out[r[0]] = cut
+    return out
 
 
-def hidden(row: Any, since: Mapping[str, str]) -> bool:
-    """An inquiry row (a mapping or a database row) the new number's phone does not see now (`since` from `hidden_since`)."""
-    at = since.get(str(row["card_id"] or ""))
-    return bool(at) and str(row["created_at"] or "") < str(at)
+def _field(row: Any, key: str) -> Any:
+    try:
+        return row[key]
+    except (KeyError, IndexError):
+        return None
 
 
-def hidden_sql(since: Mapping[str, str], card_col: str, at_col: str) -> tuple[str, list[str]]:
+def hidden(row: Any, since: Mapping[str, Any], order_key: str | None = "created_us") -> bool:
+    """An inquiry row (a mapping or a database row) the new number's phone does not see now (`since` from `hidden_since`; a bare time
+    works too): opened before the change - by `before`, with the row's order stamp `order_key` (None: a table without stamps - the
+    change's own second then counts as after it, the whole-second rule)."""
+    cut = cut_of(since.get(str(row["card_id"] or "")))
+    if cut is None:
+        return False
+    if order_key is None:
+        return str(row["created_at"] or "") < cut.at
+    return before(cut, row["created_at"], _field(row, order_key))
+
+
+def hidden_sql(since: Mapping[str, Any], card_col: str, at_col: str, order_col: str | None = None) -> tuple[str, list[Any]]:
     """The same rule inside a query (review fix 2, 19.12; TENANTS-NUMBER-CHANGE-HISTORY-2730): " AND NOT (...)" with its arguments,
-    leaving out the rows of the cards in `since` dated before the card's time; "" when no card's history is hidden. A row without a
-    date is left out too (fails closed). Used where a list is cut or counted, so a hidden row never takes a place or a count."""
+    leaving out the rows of the cards in `since` (a `Cut` or a bare time per card) dated before the card's change; "" when no card's
+    history is hidden. A row without a date is left out too (fails closed). Used where a list is cut or counted, so a hidden row never
+    takes a place or a count. TENANTS-NUMBER-CHANGE-CLOCK-2750: `order_col` - the table's order stamp - decides the change's own second
+    as `before` does (a row or a change without a stamp is left out there); without it (messages: no stamp) a row of that second is
+    kept, the whole-second rule as before."""
     if not since:
         return "", []
     parts: list[str] = []
-    args: list[str] = []
-    for card_id, at in sorted(since.items()):
-        parts.append(f"({card_col} = ? AND COALESCE({at_col}, '') < ?)")
-        args += [card_id, at]
+    args: list[Any] = []
+    for card_id, value in sorted(since.items(), key=lambda kv: kv[0]):
+        cut = cut_of(value)
+        if cut is None:
+            continue
+        at = f"COALESCE({at_col}, '')"
+        if order_col is None:
+            parts.append(f"({card_col} = ? AND {at} < ?)")
+            args += [card_id, cut.at]
+        elif cut.us is None:
+            parts.append(f"({card_col} = ? AND {at} <= ?)")
+            args += [card_id, cut.at]
+        else:
+            parts.append(f"({card_col} = ? AND ({at} < ? OR ({at} = ? AND COALESCE({order_col}, -1) <= ?)))")
+            args += [card_id, cut.at, cut.at, cut.us]
+    if not parts:
+        return "", []
     return f" AND NOT ({' OR '.join(parts)})", args
 
 

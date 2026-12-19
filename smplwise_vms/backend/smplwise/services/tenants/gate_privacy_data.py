@@ -26,6 +26,9 @@ before the time are left out (the inquiries, the messages received, the consent 
 link sends, the privacy requests), the card keeps what the app shows the new number anyway (name, apartment, the new number) without
 the earlier marketing answer and link sends, and the apartment's payment rows, the extra units and the number's own phones stay; a
 section registered without a rule is left out whole (fails closed). The copy names the times in `limited_from` (the page says so).
+TENANTS-NUMBER-CHANGE-CLOCK-2750: a limit receives the change as a `gate_number_watch.Cut` (its time `at` and the card's order stamp);
+the inquiries, payment reports and privacy requests decide the change's own second by their rows' order stamps (read under the private
+key `ORDER_KEY`, removed before the allow-list check - a stamp never leaves), the other sections keep their whole-second rule.
 
 WHAT THE MANAGEMENT MAY SEE. The resident's own copy (the app) holds every section. The management's hand-over is built with
 `withheld`: the parts the caller may not see on the card's building (`WITHHOLD`: the full number, each inbox, the payments, the read
@@ -99,7 +102,8 @@ EXPORT_COLUMNS: dict[str, tuple[str, ...]] = {
 }
 EXCLUDED_COLUMNS: dict[str, tuple[str, ...]] = {
     # ids and links between rows, the keyed number hash, the management's internal note, bookkeeping
-    "tenant_cards": ("id", "unit_id", "phone_key", "note", "purged_at", "revision", "phone_changed_by", "same_person_by"),
+    # TENANTS-NUMBER-CHANGE-CLOCK-2750: the order stamps of the hide rule after a number change (bookkeeping; the times are exported)
+    "tenant_cards": ("id", "unit_id", "phone_key", "note", "purged_at", "revision", "phone_changed_by", "same_person_by", "phone_changed_us"),
     "tenant_units": ("id", "floor_id", "sort_order", "created_at", "updated_at", "deleted_at", "merged_into", "revision"),
     # who acted (a user id or a device id), the building-wide ids, the closed detail words, the retention class
     "tenant_activity": ("id", "card_id", "unit_id", "building_id", "actor_ref", "detail_json", "class"),
@@ -113,7 +117,7 @@ EXCLUDED_COLUMNS: dict[str, tuple[str, ...]] = {
     # the staff who opened, answered, closed or turned it into a ticket; the device and its request id; the ticket's internal id
     "tenant_inquiries": ("id", "card_id", "unit_id", "building_id", "ticket_id", "device_id", "client_request_id", "updated_at", "opened_at",
                          "opened_by", "last_resident_at", "last_user_at", "replies", "replies_seen", "closed_by", "ticket_at", "ticket_by",
-                         "revision"),
+                         "revision", "created_us"),
     # a reply's author (a staff member's id and name), the canned reply it came from, the request id
     "tenant_inquiry_messages": ("id", "inquiry_id", "author_ref", "author_name", "canned_id", "client_request_id"),
     # the stored path and the file hash (the photo itself is shown in the app's inquiry)
@@ -124,9 +128,10 @@ EXCLUDED_COLUMNS: dict[str, tuple[str, ...]] = {
     # owner's payment); the person's own report keeps its means in `tenant_payment_reports`
     "tenant_charge_units": ("id", "charge_id", "unit_id", "paid_via", "means", "reference", "reported_at", "decided_by", "decided_at",
                             "opened_late", "created_at", "updated_at", "revision"),
-    "tenant_payment_reports": ("id", "charge_unit_id", "card_id"),
+    "tenant_payment_reports": ("id", "charge_unit_id", "card_id", "reported_us"),
     "tenant_link_sends": ("id", "batch_id", "card_id", "building_id", "reason", "actor_ref", "link_ref"),
-    "tenant_privacy_requests": ("id", "card_id", "building_id", "asked_by", "device_id", "client_request_id", "handled_by", "revision"),
+    "tenant_privacy_requests": ("id", "card_id", "building_id", "asked_by", "device_id", "client_request_id", "handled_by", "revision",
+                                "created_us"),
     "tenant_card_units": ("id", "card_id", "unit_id"),
 }
 # tables a copy never reads: keyed hashes and credentials of the gate, the installation's own texts, counts without a person
@@ -166,13 +171,20 @@ class CopyPart:
     """One section of the copy: rows of `table` with the keys `columns` (each on the allow-list of `table`); `children` maps a key of
     a row to the table of the nested row (or rows) under it. `rows(conn, cards)` answers the rows of exactly these cards.
     `limit(row, since)` (TENANTS-NUMBER-CHANGE-HISTORY-2730): the row as a copy limited to what was recorded since `since` holds it,
-    or None to leave it out; a part without one is left out whole of such a copy (a later row decides before its data can leave)."""
+    or None to leave it out; a part without one is left out whole of such a copy (a later row decides before its data can leave).
+    `since` is a `gate_number_watch.Cut` (TENANTS-NUMBER-CHANGE-CLOCK-2750): `since.at` is the change's time; a row may carry its order
+    stamp under `ORDER_KEY` (its `rows` selected it), which `build_copy` removes after the limit."""
     section: str
     table: str
     columns: tuple[str, ...]
     rows: Callable[[sqlite3.Connection, list[dict[str, Any]]], list[dict[str, Any]]] = field(compare=False)
     children: tuple[tuple[str, str], ...] = ()
-    limit: Callable[[dict[str, Any], str], dict[str, Any] | None] | None = field(default=None, compare=False)
+    limit: Callable[[dict[str, Any], gate_number_watch.Cut], dict[str, Any] | None] | None = field(default=None, compare=False)
+
+
+# TENANTS-NUMBER-CHANGE-CLOCK-2750: the private key under which a section's row carries its order stamp for the limit (never in a copy:
+# build_copy removes it before the allow-list check, which would refuse the copy if it stayed)
+ORDER_KEY = "_order"
 
 
 def allowed_keys(table: str) -> tuple[str, ...]:
@@ -267,8 +279,8 @@ def _messages(conn: sqlite3.Connection, cards: list[dict[str, Any]]) -> list[dic
 def _inquiries(conn: sqlite3.Connection, cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
     ids = _ids(cards)
     out = []
-    for q in conn.execute(f"SELECT i.id AS _id, {_cols('i', 'tenant_inquiries')} FROM tenant_inquiries i WHERE i.card_id IN ({_marks(ids)}) "
-                          "ORDER BY i.created_at, i.id", ids).fetchall():
+    for q in conn.execute(f"SELECT i.id AS _id, {_cols('i', 'tenant_inquiries')}, i.created_us AS {ORDER_KEY} FROM tenant_inquiries i "
+                          f"WHERE i.card_id IN ({_marks(ids)}) ORDER BY i.created_at, i.id", ids).fetchall():
         d = dict(q)
         qid = d.pop("_id")
         conv = [dict(m) for m in conn.execute(f"SELECT {_cols('m', 'tenant_inquiry_messages')} FROM tenant_inquiry_messages m "
@@ -335,10 +347,15 @@ def _payments(conn: sqlite3.Connection, cards: list[dict[str, Any]]) -> list[dic
     return out
 
 
-def _simple(table: str, where: str, order: str) -> Callable[[sqlite3.Connection, list[dict[str, Any]]], list[dict[str, Any]]]:
+def _simple(table: str, where: str, order: str,
+            stamp: str | None = None) -> Callable[[sqlite3.Connection, list[dict[str, Any]]], list[dict[str, Any]]]:
+    """`stamp` (TENANTS-NUMBER-CHANGE-CLOCK-2750): the table's order-stamp column, read under `ORDER_KEY` for the section's limit."""
+    extra = f", t.{stamp} AS {ORDER_KEY}" if stamp else ""
+
     def rows(conn: sqlite3.Connection, cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
         ids = _ids(cards)
-        return [dict(r) for r in conn.execute(f"SELECT {_cols('t', table)} FROM {table} t WHERE {where.format(marks=_marks(ids))} ORDER BY {order}", ids)]
+        return [dict(r) for r in conn.execute(f"SELECT {_cols('t', table)}{extra} FROM {table} t WHERE {where.format(marks=_marks(ids))} "
+                                              f"ORDER BY {order}", ids)]
     return rows
 
 
@@ -352,45 +369,55 @@ def _devices(conn: sqlite3.Connection, cards: list[dict[str, Any]]) -> list[dict
 
 # ---------------------------------------------------------------- the limits of a copy after a number change (NUMBER-CHANGE-HISTORY)
 
-def _kept(row: dict[str, Any], _since: str) -> dict[str, Any]:
+Cut = gate_number_watch.Cut
+
+
+def _kept(row: dict[str, Any], _since: Cut) -> dict[str, Any]:
     """The card's, not one holder's history: the apartment's payment rows (the payments tab's own rule), the extra units, the phones of
     the card's number now (the previous number's phones carry another number's key)."""
     return row
 
 
-def _dated(key: str, *, after: bool = False) -> Callable[[dict[str, Any], str], dict[str, Any] | None]:
-    """Kept when the row's `key` is at or after `since` (`after`: strictly after - the rows the change itself wrote are about the
-    previous holder: their requests withdrawn, their consent reset, their number told)."""
-    def keep(row: dict[str, Any], since: str) -> dict[str, Any] | None:
+def _dated(key: str, *, after: bool = False, ordered: bool = False) -> Callable[[dict[str, Any], Cut], dict[str, Any] | None]:
+    """Kept when the row's `key` is at or after the change (`after`: strictly after - the rows the change itself wrote are about the
+    previous holder: their requests withdrawn, their consent reset, their number told). `ordered` (TENANTS-NUMBER-CHANGE-CLOCK-2750):
+    the row carries its order stamp (`ORDER_KEY`) - kept unless it is before the change by `gate_number_watch.before` (in the change's
+    own second the stamps decide; without one the row is left out)."""
+    def keep(row: dict[str, Any], since: Cut) -> dict[str, Any] | None:
         at = str(row.get(key) or "")
-        return row if (at > since if after else at >= since) else None
+        if ordered:
+            return None if gate_number_watch.before(since, at, row.get(ORDER_KEY)) else row
+        return row if (at > since.at if after else at >= since.at) else None
     return keep
 
 
-def _card_since(row: dict[str, Any], since: str) -> dict[str, Any]:
+def _card_since(row: dict[str, Any], since: Cut) -> dict[str, Any]:
     """The card stays (the app shows its name and apartment to the new number anyway); the answers and sends dated before the change
     were the previous holder's - their marketing answer and the app-link sends to their number go."""
     out = dict(row)
-    if out.get("marketing_consent_at") and str(out["marketing_consent_at"]) < since:
+    if out.get("marketing_consent_at") and str(out["marketing_consent_at"]) < since.at:
         out["marketing_consent"] = out["marketing_consent_at"] = None
-    if out.get("link_sent_at") and str(out["link_sent_at"]) < since:
+    if out.get("link_sent_at") and str(out["link_sent_at"]) < since.at:
         out["link_sent_at"] = out["link_sent_count"] = None
     return out
 
 
-def _consent_since(row: dict[str, Any], since: str) -> dict[str, Any] | None:
+def _consent_since(row: dict[str, Any], since: Cut) -> dict[str, Any] | None:
     """The consent answers after the change; never the reset the change wrote (its `from` is the previous holder's answer)."""
-    return row if str(row.get("at") or "") > since and row.get("via") != "number_changed" else None
+    return row if str(row.get("at") or "") > since.at and row.get("via") != "number_changed" else None
 
 
-def _request_since(row: dict[str, Any], since: str) -> dict[str, Any] | None:
-    """The requests asked since the change; never one the change withdrew (it was open when the number changed: the previous holder's)."""
-    return row if str(row.get("created_at") or "") >= since and row.get("withdrawn_why") != "number_changed" else None
+def _request_since(row: dict[str, Any], since: Cut) -> dict[str, Any] | None:
+    """The requests asked since the change (in its own second: by the order stamps, TENANTS-NUMBER-CHANGE-CLOCK-2750); never one the
+    change withdrew (it was open when the number changed: the previous holder's)."""
+    if row.get("withdrawn_why") == "number_changed" or gate_number_watch.before(since, row.get("created_at"), row.get(ORDER_KEY)):
+        return None
+    return row
 
 
-def _message_since(row: dict[str, Any], since: str) -> dict[str, Any] | None:
+def _message_since(row: dict[str, Any], since: Cut) -> dict[str, Any] | None:
     sent = str((row.get("message") or {}).get("sent_at") or "")
-    return row if sent >= since else None
+    return row if sent >= since.at else None
 
 
 for _part in (
@@ -401,17 +428,18 @@ for _part in (
     CopyPart("messages", "tenant_message_recipients", EXPORT_COLUMNS["tenant_message_recipients"], _messages, (("message", "tenant_messages"),),
              _message_since),
     CopyPart("inquiries", "tenant_inquiries", EXPORT_COLUMNS["tenant_inquiries"], _inquiries,
-             (("conversation", "tenant_inquiry_messages"), ("photos", "tenant_inquiry_files")), _dated("created_at")),
+             (("conversation", "tenant_inquiry_messages"), ("photos", "tenant_inquiry_files")), _dated("created_at", ordered=True)),
     CopyPart("payments", "tenant_charge_units", EXPORT_COLUMNS["tenant_charge_units"], _payments, (("charge", "tenant_charges"),), _kept),
     CopyPart("payment_reports", "tenant_payment_reports", EXPORT_COLUMNS["tenant_payment_reports"],
-             _simple("tenant_payment_reports", "t.card_id IN ({marks})", "t.reported_at, t.id"), limit=_dated("reported_at")),
+             _simple("tenant_payment_reports", "t.card_id IN ({marks})", "t.reported_at, t.id", stamp="reported_us"),
+             limit=_dated("reported_at", ordered=True)),
     CopyPart("devices", "tenant_devices", EXPORT_COLUMNS["tenant_devices"], _devices, limit=_kept),
     CopyPart("activity", "tenant_activity", EXPORT_COLUMNS["tenant_activity"],
              _simple("tenant_activity", "t.card_id IN ({marks})", "t.id"), limit=_dated("at", after=True)),
     CopyPart("link_sends", "tenant_link_sends", EXPORT_COLUMNS["tenant_link_sends"],
              _simple("tenant_link_sends", "t.card_id IN ({marks})", "t.created_at, t.id"), limit=_dated("created_at")),
     CopyPart("privacy_requests", "tenant_privacy_requests", EXPORT_COLUMNS["tenant_privacy_requests"],
-             _simple("tenant_privacy_requests", "t.card_id IN ({marks})", "t.created_at, t.id"), limit=_request_since),
+             _simple("tenant_privacy_requests", "t.card_id IN ({marks})", "t.created_at, t.id", stamp="created_us"), limit=_request_since),
 ):
     register_part(_part)
 
@@ -440,7 +468,8 @@ def build_copy(conn: sqlite3.Connection, cards: list[dict[str, Any]], *, withhel
     `withheld` (words of WITHHOLD; the management's hand-over only): the parts left out, named in the copy's `omitted`.
     `limited_from` (TENANTS-NUMBER-CHANGE-HISTORY-2730): {card id: time} - of these cards only what was recorded since that time (the
     sections' `limit`), named in the copy's `limited_from`. The cards without one are read together as before; each time's cards
-    after them."""
+    after them. TENANTS-NUMBER-CHANGE-CLOCK-2750: a time that is the card's last number change gets that change's order stamp (the
+    limits decide the change's own second by it); any other time gets none (that second then counts as before it)."""
     ids = sorted({str(c["id"]) for c in cards})
     if not ids:
         raise ValueError("no cards")
@@ -451,12 +480,18 @@ def build_copy(conn: sqlite3.Connection, cards: list[dict[str, Any]], *, withhel
                                                         "ORDER BY id", ids)}
     if len(rows_of) != len(ids):
         raise ValueError("unknown card")
-    cuts = {i: str(at) for i, at in (limited_from or {}).items() if i in rows_of and at}
-    groups: list[tuple[str | None, list[dict[str, Any]]]] = []
+    changes = {r[0]: (r[1], r[2]) for r in conn.execute(f"SELECT id, phone_changed_at, phone_changed_us FROM tenant_cards WHERE id IN ({_marks(ids)})",
+                                                         ids)}
+    cuts: dict[str, Cut] = {}
+    for i, at in (limited_from or {}).items():
+        if i in rows_of and at:
+            changed_at, changed_us = changes.get(i, (None, None))
+            cuts[i] = gate_number_watch.card_cut(changed_at, changed_us) if str(at) == changed_at else Cut(str(at))
+    groups: list[tuple[Cut | None, list[dict[str, Any]]]] = []
     whole = [rows_of[i] for i in ids if i not in cuts]
     if whole:
         groups.append((None, whole))
-    for since in sorted(set(cuts.values())):
+    for since in sorted(set(cuts.values()), key=lambda c: (c.at, -1 if c.us is None else c.us)):
         groups.append((since, [rows_of[i] for i in ids if cuts.get(i) == since]))
     empty = {s for w in withheld for s in _WITHHELD_SECTIONS.get(w, ())}
     hidden_to = {w.split("_", 1)[1] for w in withheld if w.startswith("inquiries_")}
@@ -467,6 +502,8 @@ def build_copy(conn: sqlite3.Connection, cards: list[dict[str, Any]], *, withhel
             if since is not None:
                 keep = part.limit
                 rows = [] if keep is None else [r for r in (keep(row, since) for row in rows) if r is not None]
+            for row in rows:
+                row.pop(ORDER_KEY, None)  # the order stamp decided a limit only; it never leaves
             if name == "cards" and "phone" in withheld:
                 rows = [{k: v for k, v in r.items() if k != "phone"} for r in rows]
             if name == "inquiries" and hidden_to:
@@ -476,7 +513,7 @@ def build_copy(conn: sqlite3.Connection, cards: list[dict[str, Any]], *, withhel
                 _checked(row, keys, dict(part.children), name)
             sections[name].extend(rows)
     return {"kind": "tenants.copy", "generated_at": now_iso(), "notice_version": NOTICE_VERSION, "omitted": sorted(withheld),
-            "limited_from": sorted(set(cuts.values())), "sections": sections}
+            "limited_from": sorted({c.at for c in cuts.values()}), "sections": sections}
 
 
 def copy_bytes(copy: dict[str, Any]) -> bytes:
@@ -498,13 +535,14 @@ def request_view(r: dict[str, Any]) -> dict[str, Any]:
 
 
 def requests_of(conn: sqlite3.Connection, card_ids: list[str], limit: int = LIST_MAX,
-                hidden: Mapping[str, str] | None = None) -> list[dict[str, Any]]:
+                hidden: Mapping[str, Any] | None = None) -> list[dict[str, Any]]:
     """The requests of these cards, newest first. `hidden` (TENANTS-PRIVACY-PHONE-SWAP-2730 review fix 2; the session's
     `Resident.hidden`): a card's requests from before its number changed were the previous holder's - left out in the watch week, and
-    so are the ones the change itself withdrew (`withdrawn_why` number_changed: open when the number changed, even in its second)."""
+    so are the ones the change itself withdrew (`withdrawn_why` number_changed: open when the number changed, even in its second).
+    TENANTS-NUMBER-CHANGE-CLOCK-2750: in the change's own second the order stamps (`created_us`) decide."""
     if not card_ids:
         return []
-    not_hidden, args = gate_number_watch.hidden_sql(hidden or {}, "card_id", "created_at")
+    not_hidden, args = gate_number_watch.hidden_sql(hidden or {}, "card_id", "created_at", "created_us")
     if hidden:
         cut = sorted(hidden)
         not_hidden += f" AND NOT (card_id IN ({_marks(cut)}) AND COALESCE(withdrawn_why, '') = 'number_changed')"
@@ -537,10 +575,11 @@ def ask_one(conn: sqlite3.Connection, *, card: dict[str, Any], kind: str, via: s
         if watch is not None:
             hold_until = max(hold_until or "", watch["until"])
         try:
+            # TENANTS-NUMBER-CHANGE-CLOCK-2750: the order stamp beside the time (the hide rule after a number change, gate_number_watch)
             conn.execute("INSERT INTO tenant_privacy_requests(id, card_id, building_id, kind, via, asked_by, device_id, client_request_id, "
-                         "created_at, hold_until, notice, whatsapp_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                         (new_id(), card["id"], card["building_id"], kind, via, asked_by, device_id, client_request_id, now_iso(), hold_until,
-                          notice, whatsapp_at))
+                         "created_at, created_us, hold_until, notice, whatsapp_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                         (new_id(), card["id"], card["building_id"], kind, via, asked_by, device_id, client_request_id, now_iso(),
+                          gate_number_watch.order_stamp(), hold_until, notice, whatsapp_at))
         except sqlite3.IntegrityError:
             pass  # another ask of the same card and kind came first (the unique open index): its request is the answer
         else:

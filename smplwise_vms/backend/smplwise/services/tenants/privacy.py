@@ -791,11 +791,12 @@ def fill_watch_from_log(conn: sqlite3.Connection) -> int:
     as store.update_card writes it). Only a card that has a number, is not purged and has no watch yet; a watch already set is never
     moved, and `same_person_*` stay empty (nobody confirmed). A removed number opens nothing (the row wrote no number), and an archive
     from before the change brings back a number that change did not write: no week. No revision and no activity row - the columns say
-    what the log already said. Returns how many cards it filled."""
+    what the log already said. Returns how many cards it filled. TENANTS-NUMBER-CHANGE-CLOCK-2750: such a change has no order stamp
+    (`phone_changed_us` NULL - the log has whole seconds): every row of its second counts as before it (gate_number_watch.before)."""
     n = 0
     for cid, (at, by) in sorted(watch_to_fill(conn).items()):
-        n += int(conn.execute("UPDATE tenant_cards SET phone_changed_at = ?, phone_changed_by = ? WHERE id = ? AND phone_changed_at IS NULL",
-                              (at, by, cid)).rowcount or 0)
+        n += int(conn.execute("UPDATE tenant_cards SET phone_changed_at = ?, phone_changed_us = NULL, phone_changed_by = ? "
+                              "WHERE id = ? AND phone_changed_at IS NULL", (at, by, cid)).rowcount or 0)
     return n
 
 
@@ -812,8 +813,9 @@ def _forget_watch(conn: sqlite3.Connection, card_id: str, *, unless_open: bool) 
     """The time and the writer of the card's last number change (TENANTS-PRIVACY-PHONE-SWAP-2730) go with the person.
     TENANTS-ERASE-SURVIVES-DEPARTURE-2730: an open erasure the purge keeps for another manager still needs them - the one who wrote the
     number never carries out a request asked inside the watch week (`_second_why`) - so on a purged card with an open request they stay
-    (a time and a staff id, never the resident's data) and go when it is handled (`unless_open`); an erasure clears them always."""
-    sql = "UPDATE tenant_cards SET phone_changed_at = NULL, phone_changed_by = '' WHERE id = ?"
+    (a time and a staff id, never the resident's data) and go when it is handled (`unless_open`); an erasure clears them always.
+    TENANTS-NUMBER-CHANGE-CLOCK-2750: the change's order stamp goes with its time."""
+    sql = "UPDATE tenant_cards SET phone_changed_at = NULL, phone_changed_us = NULL, phone_changed_by = '' WHERE id = ?"
     if unless_open:
         sql += (" AND purged_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM tenant_privacy_requests WHERE card_id = tenant_cards.id "
                 "AND state IN ('open', 'ready'))")
