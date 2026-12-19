@@ -564,7 +564,7 @@ def test_after_a_restore_a_membership_whose_card_is_gone_or_elsewhere_ends(g):
 
 def test_the_approval_of_a_phone_asks_the_step_up_when_it_is_on(g, monkeypatch):
     """Review F5 F6: while the administrator has step-up on, approving a phone for committee mode asks a fresh proof and writes nothing;
-    with step-up off (the default) it asks nothing. (Adding, resuming and promoting a member to chair ask the same since
+    with step-up off (the default) it asks nothing. (Adding, resuming and raising a member's rank - treasurer, chair - ask the same since
     TENANTS-COMMITTEE-STEPUP-2740: tests/test_tenants_committee_stepup_2740.py.)"""
     from smplwise.services import step_up
 

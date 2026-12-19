@@ -219,15 +219,23 @@ def _unit_of(conn: sqlite3.Connection, card_id: str) -> str | None:
     return row["unit_id"] if row else None
 
 
-def add(conn: sqlite3.Connection, *, building_id: str, card_id: str, capacity: str, actor: activity.Actor) -> dict[str, Any]:
-    """Enable a membership for a live card of this building (404 otherwise; 409 when the card already has a live one)."""
-    if capacity not in CAPACITIES:
-        raise ValueError("capacity")
+def check_add(conn: sqlite3.Connection, building_id: str, card_id: str) -> dict[str, Any]:
+    """The refusals of `add` that write nothing: 404 when the card is not a live card of this building, 409 when it already has a live
+    membership. Returns the card. The screen's route asks them before the step-up gate (TENANTS-COMMITTEE-STEPUP-2740, review of F6 S2:
+    a request refused anyway never spends a one-request proof); `add` asks them again in the same transaction."""
     card = _live_card(conn, card_id)
     if card is None or card["building_id"] != building_id:
         raise _nf()
     if live_member_of_card(conn, card_id) is not None:
         raise CommitteeError(409, "tenants_committee_member_exists")
+    return card
+
+
+def add(conn: sqlite3.Connection, *, building_id: str, card_id: str, capacity: str, actor: activity.Actor) -> dict[str, Any]:
+    """Enable a membership for a live card of this building (404 otherwise; 409 when the card already has a live one)."""
+    if capacity not in CAPACITIES:
+        raise ValueError("capacity")
+    card = check_add(conn, building_id, card_id)
     now = now_iso()
     m = {"id": new_id(), "card_id": card_id, "building_id": building_id, "capacity": capacity, "state": "active", "started_by": actor.ref or actor.kind,
          "started_at": now, "updated_at": now, "revision": 1}
@@ -249,6 +257,12 @@ def _checked(conn: sqlite3.Connection, member_id: str, revision: int) -> dict[st
     if m["revision"] != revision:
         raise CommitteeError(409, "tenants_committee_member_moved")
     return m
+
+
+def check_live(conn: sqlite3.Connection, member_id: str, revision: int) -> dict[str, Any]:
+    """The refusals of `change` and `end` that write nothing - 404 unknown, 409 ended, 409 moved (a stale revision) - and the row as it
+    is. The screen's route asks them before the step-up gate (TENANTS-COMMITTEE-STEPUP-2740, review of F6 S2)."""
+    return _checked(conn, member_id, revision)
 
 
 def change(conn: sqlite3.Connection, member_id: str, revision: int, *, actor: activity.Actor, state: str | None = None,

@@ -9,7 +9,8 @@ import type { TenantCommitteeMember, TenantCommitteeSetting, TenantCommitteeView
 import type { TenantResidentRow } from '../src/api/generated/wire-tenants-residents';
 
 // TENANTS-COMMITTEE-STEPUP-2740 evidence (docs/changes/TENANTS-COMMITTEE-STEPUP-2740.md): step-up ON in the mock (it ships OFF). The three
-// committee actions that open or widen a seat - adding a member, resuming a suspended member, making a member the chair - are refused by
+// committee actions that open or widen a seat - adding a member, resuming a suspended member, raising a member's rank (here treasurer to
+// chair) - are refused by
 // the server's gate with 403 `step_up_required` (action `tenants.committee.manage`, as the approval of a phone already was). The SHELL's
 // step-up dialog (components/sw-step-up-dialog.ts, opened by api/client.ts for every call; the committee screen has no code of its own for
 // it) opens over the committee screen and over the member dialog; a current code re-sends the same request ONCE; a cancel sends nothing
@@ -23,6 +24,7 @@ const NOW = '2026-12-18T08:00:00Z';
 const CODE = '246810';
 const PERMS = ['tenants.view', 'tenants.manage', 'tenants.configure', 'tenants.committee.manage', 'tenants.committee.approve', 'notices.view'];
 const ACTION = 'tenants.committee.manage';
+const RANK: Record<string, number> = { member: 0, treasurer: 1, chair: 2 };
 const REFUSAL = 'לפני שינוי הגדרות, משתמשים או הרשאות צריך לאשר שוב את הזהות: בקוד הנוכחי מאפליקציית האימות, במפתח גישה, במפתח הטלפון או בקוד שחזור.';
 
 const member = (id: string, name: string, unit: string, capacity: 'chair' | 'treasurer' | 'member', o: Partial<TenantCommitteeMember> = {}): TenantCommitteeMember => ({
@@ -106,7 +108,8 @@ async function install(page: Page): Promise<Mock> {
     if (patch && method === 'PATCH') {
       const b = body as { revision: number; state?: 'active' | 'suspended'; capacity?: 'chair' | 'treasurer' | 'member' };
       const was = members.find((m) => m.id === patch[1])!;
-      const widens = (b.state === 'active' && was.state === 'suspended') || (b.capacity === 'chair' && was.capacity !== 'chair');
+      // the server's rule (routers/tenants_committee._widens): a resume, or any rise in rank (member < treasurer < chair)
+      const widens = (b.state === 'active' && was.state === 'suspended') || (b.capacity !== undefined && RANK[b.capacity] > RANK[was.capacity]);
       if (widens && !proven) return refuse(route, call);
       const { revision: _r, ...change } = b;
       members = members.map((m) => (m.id !== was.id ? m : { ...m, ...change, revision: m.revision + 1 }));

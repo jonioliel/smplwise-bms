@@ -160,7 +160,7 @@ and only if it is still the current value; withdraw a waiting request. These rou
 |---|---|---|
 | `GET /tenants/committee` | Members, devices, what is allowed (the effective settings), counts | `tenants.committee.manage` on the building, or `expose` / `approve` to read only; the module switch comes first (404) |
 | `POST /tenants/committee/members` | Enable a membership for a card | `manage`; the card is live and in the same building; one live membership per card; the existing step-up hook (off by default; TENANTS-COMMITTEE-STEPUP-2740) |
-| `PATCH /tenants/committee/members/{member_id}` | Capacity, suspend, resume | `manage`; the row's revision; a resume or a change to chair: the existing step-up hook (off by default; TENANTS-COMMITTEE-STEPUP-2740) |
+| `PATCH /tenants/committee/members/{member_id}` | Capacity, suspend, resume | `manage`; the row's revision; a resume or a rise in rank (member < treasurer < chair): the existing step-up hook (off by default; TENANTS-COMMITTEE-STEPUP-2740) |
 | `DELETE /tenants/committee/members/{member_id}` | End | `manage`; also revokes the device approvals |
 | `POST /tenants/committee/devices/{device_id}/approve` | Approve a device for committee mode | `manage`; the device is active and belongs to the card's number; the existing step-up hook (off by default) |
 | `POST /tenants/committee/devices/{device_id}/revoke` | Revoke | `manage` |
