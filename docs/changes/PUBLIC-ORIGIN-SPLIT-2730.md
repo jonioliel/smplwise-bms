@@ -54,7 +54,8 @@ the hostname's root. Red on the 2.71 code: the address with a path failed, the o
 
 - shown **only while the residents' gate is open** (`gate_app.listener_state` = `open`: Tenant Relations on, the gate on, the add-on
   option `tickets_public` on, the listener running, no prefix clash). Gate off: no line (the default rule of this row);
-- `warn` (level `warning`, orange) for `no_public_host`, `shared`, `public_on_operator_host`; `ok` for `separate` and `not_compared`;
+- `warn` (level `warning`, orange) for `no_public_host`, `shared`, `public_on_operator_host`; `ok` for `separate` and `not_compared`
+  (since HEALTH-PUBLIC-LINES-2730 `not_compared` is the neutral `unknown`, and a warning kept from before a restart is shown);
 - never a `summary` item, so never the top banner (owner rule 10.12, HEALTH-WARN-2620) and never the bell;
 - the text never names a hostname (Hebrew and English in `health_report_text.py`; "the platform" for the home system, as everywhere in
   the interface). The module-health page puts the new id under "core" (an unlisted id), like `tenants_gate`.

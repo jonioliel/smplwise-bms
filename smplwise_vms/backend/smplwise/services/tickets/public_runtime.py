@@ -221,6 +221,8 @@ class Runtime:
                     self.set_portal(settings_doc.read(conn))
             except Exception:  # noqa: BLE001 - the switch keeps its last value until the next tick
                 log.debug("vendor portal switch was not refreshed", exc_info=True)  # CR-TK-EXCEPT-LOG (01:F-11)
+        if self.listening:
+            self._origin_janitor(db)
         now = time.monotonic()
         if force or now - self._retention_at >= RETENTION_EVERY_S:
             self._retention_at = now
@@ -241,6 +243,18 @@ class Runtime:
                 in_use = store_links.key_ids_in_use(conn)
             if KEYS.configured and KEYS.can_rotate():
                 KEYS.retire_unused(in_use)  # a key file no live link and no phone key names any more (after a rotation)
+
+    def _origin_janitor(self, db: Database) -> None:
+        """HEALTH-PUBLIC-LINES-2730: the public hostname line's last warning is kept across a restart (services/public_origin.remember:
+        a state word and a time, never a hostname; a write only when it changes or once an hour)."""
+        try:
+            from .. import public_origin
+
+            with db.connection(mode="read", label="tickets.public.origin") as conn:
+                base_url = settings_doc.read(conn)["public"]["base_url"]
+            public_origin.remember(db, base_url)
+        except Exception:  # noqa: BLE001 - the line keeps its in-memory view; the next tick tries again
+            log.debug("public hostname verdict was not kept", exc_info=True)
 
     def _gate_janitor(self, db: Database) -> None:
         """TENANTS-GATE-2690: the residents' gate's tick - its switch follows the settings, its refusal counts reach the audit log, idle

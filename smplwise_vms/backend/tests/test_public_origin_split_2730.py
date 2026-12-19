@@ -191,7 +191,8 @@ def test_warns_on_a_shared_hostname(g):
 
 def test_ok_on_a_dedicated_hostname(g):
     set_base_url(g, PUBLIC_BASE)
-    assert (check(g)["status"], check(g)["meta"]["state"]) == ("ok", "not_compared")
+    # HEALTH-PUBLIC-LINES-2730: not compared yet is a neutral state, not green
+    assert (check(g)["status"], check(g)["meta"]["state"]) == ("unknown", "not_compared")
     remote_request(g.settings, OPERATOR_HOST)
     assert (check(g)["status"], check(g)["meta"]["state"]) == ("ok", "separate")
 

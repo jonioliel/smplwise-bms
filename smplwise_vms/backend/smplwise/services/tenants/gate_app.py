@@ -55,6 +55,7 @@ from ..tickets.ratelimit import classify_client, forwarded_values
 from . import activity, gate_card_units, gate_crypto, gate_devices, gate_links, gate_number_watch, gate_pairing, gate_session, registry
 from . import settings_doc as sd
 from .gate_limits import GateLimiter, GateLimits, join_key, join_problem, join_windows
+from .gate_limits import share_key as _share_key_of
 from .gate_privacy_data import NOTICE_VERSION  # TENANTS-PRIVACY-2690: the consent notice's version, stored with every answer
 from .model import FieldInvalid, normalise_phone
 
@@ -423,8 +424,8 @@ def _slow_down(wait: int) -> Response:
 
 def share_key(link: str | None, net: str) -> str:
     """GATE-PUBLIC-HARDEN-2730: the key of one client network's share of a building link's join window (`start_link_net`) - the link's
-    hash and the network as joining counts it (IPv6 by its /56). Never shown or stored."""
-    return f"{gate_crypto.sha(link or '')}/{join_key(net)}"
+    hash and the network as joining counts it (IPv6 by its /48, GATE-JOIN-LIMITS-2730). Never shown or stored."""
+    return _share_key_of(gate_crypto.sha(link or ""), net)
 
 
 def r_building(request: Request) -> Response:
@@ -796,8 +797,9 @@ class GateFamily:
         self.switch = GateSwitch(db)
         self.gate = GateLimiter(self.clock)
         # GATE-EDGE-VISIBILITY-2730: the gate's counters (in memory, one set per family - the tickets edge's `PublicStats`) and the budgets
-        # of its two log lines; nothing here is stored
-        self.stats = PublicStats(self.clock)
+        # of its two log lines; nothing here is stored. HEALTH-PUBLIC-LINES-2730: the header-less requests keep a 24-hour series too (the
+        # health line reads the last day, as it reads the requests and the 5xx answers)
+        self.stats = PublicStats(self.clock, recent=("client_trusted_no_header",))
         self._request_lines = LineBudget(self.clock, per_minute=REQUEST_LINES_PER_MINUTE)
         self._failure_lines = LineBudget(self.clock, per_minute=FAILURE_LINES_PER_MINUTE, sample_every=1)
         self._failure_held = 0
@@ -1076,7 +1078,7 @@ class GateFamily:
                 checks = [("link_read_net", net)]
                 over += [("link_read_all", "*")]
             else:
-                # the network's window is counted here (IPv6 by its /56 - GATE-PUBLIC-HARDEN-2730); the installation's, the link's and
+                # the network's window is counted here (IPv6 by its /48 - GATE-JOIN-LIMITS-2730); the installation's, the link's and
                 # the network's share of the link's are only READ here (a full one refuses before any database read) and counted by
                 # the route once the link resolved - a made-up link spends none, and no series is kept for it (round-3 review G5)
                 checks = [("start_net", join_key(net))]

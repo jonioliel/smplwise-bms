@@ -1,9 +1,11 @@
 """GATE-PUBLIC-HARDEN-2730: hardening of the residents' gate's public limits and of the administrator's join code
 (docs/changes/GATE-PUBLIC-HARDEN-2730.md).
 
-* GATE-JOIN-LINK-SHARE - one client network takes at most a share of a building's join window; IPv6 clients are counted by their /56
-  for joining; the building's and the installation's join windows follow the per-network settings and are checked for consistency on
-  every settings push; the health page tells when a building's or the installation's join window was full.
+* GATE-JOIN-LINK-SHARE - one client network takes at most a share of a building's join window; IPv6 clients are counted by a wider
+  prefix than their /64 for joining; the building's and the installation's join windows follow the per-network settings and are checked
+  for consistency on every settings push; the health page tells when a building's or the installation's join window was full.
+  GATE-JOIN-LIMITS-2730 changed the share's shape (two thirds of the building's hour) and the IPv6 prefix (/48); its own tests are in
+  test_gate_join_limits_2730.py.
 * GATE-LINK-READ-COUNT - the installation's building-link read window is counted only once the link was found (the edge reads it).
 * GATE-JOIN-CODE-EDGES - the administrator's join code is spent only by the pairing that makes the device (a refusal after the match
   keeps it); the administrator is told when the number's pairing is paused or at its cap, instead of a code that cannot work.
@@ -31,7 +33,7 @@ def g(settings, monkeypatch):
 
 
 def v6(group: int, sub: int) -> str:
-    """An address in the /64 number `sub` (0-255) of the /56 number `group`: one /56 holds 256 of these /64 networks."""
+    """An address in the /64 number `sub` (0-255) of the /48 number `group`: one /48 holds 65,536 of these /64 networks."""
     return f"2001:db8:{group:x}:{sub:x}::7"
 
 
@@ -44,35 +46,34 @@ def test_one_network_takes_at_most_a_share_of_a_buildings_join_window(g):
     for _round in range(3):
         codes += [g.start(UNKNOWN, one, link=link).status_code for _ in range(20)]
         g.clock.advance(601)
-    assert codes == [200] * 20 + [429] * 40, "one network: a third of the building's hour, then it waits"
+    assert codes == [200] * 40 + [429] * 20, "one network: two thirds of the building's hour (GATE-JOIN-LIMITS-2730), then it waits"
     r = g.start(PHONE_A, g.public(net(201)), link=link)
     assert r.status_code == 200, "a resident on another network of the same building still joins"
     assert g.start(UNKNOWN, g.public(net(202)), building="building_b").status_code == 200, "another building is not touched"
 
 
-def test_ipv6_join_requests_are_counted_by_the_56(g):
+def test_ipv6_join_requests_are_counted_by_a_prefix_wider_than_the_64(g):
     link = g.link()
     codes = [g.start(UNKNOWN, g.public(v6(0x5a00, sub)), link=link).status_code for sub in range(20)]
     assert codes == [200] * 20
     r = g.start(UNKNOWN, g.public(v6(0x5a00, 200)), link=link)
-    assert r.status_code == 429 and int(r.headers["retry-after"]) > 0, "another /64 of the same /56 is the same network for joining"
-    assert g.start(UNKNOWN, g.public(v6(0x5b00, 0)), link=link).status_code == 200, "another /56 is another network"
+    assert r.status_code == 429 and int(r.headers["retry-after"]) > 0, "another /64 of the same /48 is the same network for joining"
+    assert g.start(UNKNOWN, g.public(v6(0x5b00, 0)), link=link).status_code == 200, "another /48 is another network"
 
 
-def test_join_key_is_the_56_for_ipv6_and_the_network_itself_otherwise():
+def test_join_key_is_the_network_itself_for_ipv4_and_a_wider_prefix_for_ipv6():
     from smplwise.services.tenants import gate_limits
 
-    assert gate_limits.join_key("2001:db8:5a00:17::/64") == "2001:db8:5a00::/56"
-    assert gate_limits.join_key("2001:db8:5a00:ff::/64") == "2001:db8:5a00::/56"
     assert gate_limits.join_key("192.0.2.0/24") == "192.0.2.0/24"
     assert gate_limits.join_key("unknown") == "unknown"
-    assert ipaddress.ip_network(gate_limits.join_key("2001:db8:5a00:100::/64")) != ipaddress.ip_network("2001:db8:5a00::/56")
+    wide = ipaddress.ip_network(gate_limits.join_key("2001:db8:5a00:17::/64"))
+    assert wide.prefixlen == gate_limits.JOIN_V6_PREFIX < 64 and ipaddress.ip_network("2001:db8:5a00:17::/64").subnet_of(wide)
 
 
 def test_the_join_windows_are_consistent_for_every_setting_in_range():
     """The consistency check of the join windows, over the whole range of the per-network settings: a network's ten-minute limit fits
-    in its share of a building's window, the share is at most a third of the building's window, and one building's window is at most
-    a fifth of the installation's."""
+    in its share of a building's window, the share is at most two thirds of the building's window (GATE-JOIN-LIMITS-2730), and one
+    building's window is at most a fifth of the installation's."""
     from smplwise.services.tenants import gate_limits
     from smplwise.services.tenants import settings_doc as sd
 
@@ -82,27 +83,28 @@ def test_the_join_windows_are_consistent_for_every_setting_in_range():
         for per_day in {max(lod, per_10), hid}:
             limits = replace(gate_limits.GateLimits(), **gate_limits.join_windows(per_10, per_day))
             assert gate_limits.join_problem(limits) is None, (per_10, per_day)
-            share = limits.start_link_net[0][1]
+            share = max(n for _w, n in limits.start_link_net)
             building = limits.start_link[0][1]
-            assert share >= per_10 and share * gate_limits.JOIN_SHARE <= building
+            num, den = gate_limits.NET_SHARE
+            assert per_10 <= share < building and share * den <= building * num
             assert building * gate_limits.LINK_SHARE <= limits.start_all[0][1]
     assert gate_limits.join_problem(gate_limits.GateLimits()) is None, "the defaults are the windows of the default settings"
     assert replace(gate_limits.GateLimits(), **gate_limits.join_windows(20, 100)) == gate_limits.GateLimits()
     bad = replace(gate_limits.GateLimits(), start_link_net=((3600.0, 60),))
-    assert gate_limits.join_problem(bad) == "share_above_third"
+    assert gate_limits.join_problem(bad) == "share_above_two_thirds"
     bad = replace(gate_limits.GateLimits(), start_all=((3600.0, 60),))
     assert gate_limits.join_problem(bad) == "building_above_fifth"
-    bad = replace(gate_limits.GateLimits(), start_net=((600.0, 40), (86400.0, 100)))
+    bad = replace(gate_limits.GateLimits(), start_net=((600.0, 41), (86400.0, 100)))  # one above the default share (40)
     assert gate_limits.join_problem(bad) == "network_above_share"
 
 
 def test_the_building_and_installation_windows_follow_the_network_setting(g):
     fam = g.app.gate_family
-    assert fam.gate.limits.start_link == ((3600.0, 60),) and fam.gate.limits.start_link_net == ((3600.0, 20),)
+    assert fam.gate.limits.start_link == ((3600.0, 60),) and fam.gate.limits.start_link_net == ((3600.0, 40),)
     assert fam.gate.limits.start_all == ((3600.0, 300),)
     g.put_settings({"gate.join_per_10min": 50, "gate.join_per_day": 200})
     assert fam.gate.limits.start_net == ((600.0, 50), (86400.0, 200))
-    assert fam.gate.limits.start_link == ((3600.0, 150),) and fam.gate.limits.start_link_net == ((3600.0, 50),)
+    assert fam.gate.limits.start_link == ((3600.0, 150),) and fam.gate.limits.start_link_net == ((3600.0, 100),)
     assert fam.gate.limits.start_all == ((3600.0, 750),)
     link = g.link()
     one = g.public(net(210))
@@ -141,7 +143,7 @@ def test_health_tells_when_a_buildings_or_the_installations_join_window_was_full
     shown = json.dumps(localize(check, "he"), ensure_ascii=False)
     assert "בניין" in shown and link not in shown and "2001:db8" not in shown, "a count only - never a link or an address"
     assert "building" in json.dumps(localize(check, "en"))
-    fam.gate.limits = replace(fam.gate.limits, start_link=((3600.0, 60),), start_link_net=((3600.0, 20),), start_all=((3600.0, 5),))
+    fam.gate.limits = replace(fam.gate.limits, start_link=((3600.0, 60),), start_link_net=((3600.0, 40),), start_all=((3600.0, 5),))
     link_b = g.link("building_b")
     codes = [g.start(UNKNOWN, g.public(net(230 + n)), link=link_b).status_code for n in range(2)]
     assert codes == [200, 429]

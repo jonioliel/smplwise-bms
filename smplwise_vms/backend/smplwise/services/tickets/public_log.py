@@ -31,7 +31,7 @@ import os
 import threading
 import time
 import traceback
-from typing import Any, Callable
+from typing import Any, Callable, Iterable
 
 from .ratelimit import MinuteCounter
 from ...test_reset import register_reset
@@ -59,9 +59,13 @@ def exception_summary(exc: BaseException | None) -> str:
 
 
 class PublicStats:
-    """Health counters of one public listener. Thread safe."""
+    """Health counters of one public listener. Thread safe.
 
-    def __init__(self, clock: Callable[[], float] = time.time) -> None:
+    HEALTH-PUBLIC-LINES-2730: beside the totals since the start, the requests and the 5xx answers of the last 24 hours, and of the
+    counter names given in `recent` (the residents' gate: `client_trusted_no_header`) - a health line that reads these turns green
+    again a day after the last case, not at the next restart."""
+
+    def __init__(self, clock: Callable[[], float] = time.time, *, recent: Iterable[str] = ()) -> None:
         self._clock = clock
         self._lock = threading.Lock()
         self.requests = 0
@@ -71,6 +75,9 @@ class PublicStats:
         self.last_5xx_at: float | None = None
         self.started_at: float | None = None
         self.rate_limited = MinuteCounter(clock)
+        self.requests_24h = MinuteCounter(clock)
+        self.errors_24h = MinuteCounter(clock)
+        self.recent: dict[str, MinuteCounter] = {name: MinuteCounter(clock) for name in recent}  # fixed at the start
         self.links: dict[str, collections.Counter[str]] = {}
         self.last_probe: dict[str, Any] | None = None
         self.decode_ms: collections.Counter[str] = collections.Counter()
@@ -111,18 +118,26 @@ class PublicStats:
             self.last_request_at = now
             if status >= 500:
                 self.last_5xx_at = now
+        self.requests_24h.add()
+        if status >= 500:
+            self.errors_24h.add()
         if status == 429:
             self.rate_limited.add()
 
     def bump(self, name: str, n: int = 1) -> None:
         with self._lock:
             self.counters[name] += n
+        series = self.recent.get(name)
+        if series is not None:
+            series.add(n)
 
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
             return {"requests": self.requests, "by_class": dict(self.by_class), "counters": dict(self.counters),
                     "last_request_at": self.last_request_at, "last_5xx_at": self.last_5xx_at, "started_at": self.started_at,
                     "rate_limited_24h": self.rate_limited.total(),
+                    "requests_24h": self.requests_24h.total(), "errors_24h": self.errors_24h.total(),
+                    "recent_24h": {name: series.total() for name, series in self.recent.items()},
                     "links": {k: dict(v) for k, v in self.links.items()},
                     "last_probe": dict(self.last_probe) if self.last_probe else None,
                     "decode_ms": dict(self.decode_ms)}

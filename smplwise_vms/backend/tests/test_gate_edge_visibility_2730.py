@@ -199,10 +199,10 @@ def test_health_warns_about_a_proxy_that_sends_no_address_header(g):
     quiet = _check(g, fam)
     assert quiet["status"] == "ok" and quiet["meta"]["no_header"] == 0 and quiet["meta"]["route_errors"] == 0
     fam.trusted = lambda: (ipaddress.ip_network("2001:db8:75::/64"),)
-    for i in range(4):
+    for i in range(6):  # HEALTH-PUBLIC-LINES-2730: a share of the last day's requests, and at least five
         g.public(net(0x75)).get(f"/{PREFIX}/nothing-{i}")
     check = _check(g, fam)
-    assert check["status"] == "warn" and check["meta"]["no_header"] == 4
+    assert check["status"] == "warn" and check["meta"]["no_header"] == 6
     he = localize(check, "he")
     assert "כותרת" in str(he) and "2001:db8" not in str(he)
     assert "header" in str(localize(check, "en"))

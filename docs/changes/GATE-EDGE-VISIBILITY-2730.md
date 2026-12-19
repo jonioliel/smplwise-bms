@@ -44,7 +44,8 @@ The residents' gate is routed before the tickets edge (`public_app.py`), so it n
 - `services/health_report.py` + `health_report_text.py` (Hebrew and English): the existing line "Shared networks at the residents' gate"
   turns orange, with a count only, when a trusted proxy sent no address header (`no_header`) or when requests failed inside the gate
   (`route_errors`, 5xx). `malformed_heads` is in the check's data only. No banner (owner rule 10.12). The counters run since the listener
-  started; the text says so.
+  started; the text says so. (Since HEALTH-PUBLIC-LINES-2730 both read the last 24 hours, and `no_header` warns as a share of the
+  gate's requests: at least a tenth, and at least five.)
 
 No personal data: the lines and the health detail carry templates, numbers and words only (tested below).
 

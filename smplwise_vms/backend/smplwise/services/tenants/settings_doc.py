@@ -319,7 +319,8 @@ def _cross_problem(values: dict[str, Any]) -> str | None:
     if values["gate.join_per_day"] < values["gate.join_per_10min"]:  # TENANTS-ANSWERS-A-2690 Q5: a day holds at least ten minutes
         return "gate.join_per_day:below_10min"
     # GATE-PUBLIC-HARDEN-2730 (row GATE-JOIN-LINK-SHARE): the join windows these settings give a building and the installation pass the
-    # gate's consistency check (one network at most a third of a building's window, one building at most a fifth of the installation's)
+    # gate's consistency check (one network at most two thirds of a building's window - GATE-JOIN-LIMITS-2730 - one building at most a
+    # fifth of the installation's)
     joins = gate_limits.join_windows(values["gate.join_per_10min"], values["gate.join_per_day"])
     if gate_limits.join_problem(replace(gate_limits.GateLimits(), **joins)):
         return "gate.join_per_10min:join_windows"

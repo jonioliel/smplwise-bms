@@ -26,11 +26,16 @@ has many.
   - a new window `start_link_net`: one client network's share of a building link's join window. It lives in the fixed store with the
     per-link and installation windows (a series is only made by a start whose link resolved, so their number is bounded by the
     installation's window); the edge reads it, the route counts it once the link resolved - a made-up link spends none of it (as G5).
-  - `join_key(net)`: joining counts an IPv6 client by its /56 (`start_net` and the share); IPv4 stays the /24.
+  - `join_key(net)`: joining counts an IPv6 client by its /56 (`start_net` and the share); IPv4 stays the /24. (The /48 since
+    GATE-JOIN-LIMITS-2730.)
   - `join_windows(per_10min, per_day)`: the join windows follow the per-network settings - the building's is three times the ten-minute
-    setting and at least 60 an hour, one network takes a third of it (never less than its own ten-minute limit, so a raised setting means
-    what it says), the installation's is five times the building's and at least 300 an hour. At the default settings nothing moves
-    (20 / 60 / 300), except the new share.
+    setting and at least 60 an hour, one network takes a third of it (never less than its own ten-minute limit), the installation's is
+    five times the building's and at least 300 an hour. At the default settings nothing moves (20 / 60 / 300), except the new share.
+    **Correction (GATE-JOIN-LIMITS-2730):** this note said that a raised setting then "means what it says". It did for ten minutes only:
+    the share is counted over an hour, so one network could join 20 an hour where before this row it could join 20 in ten minutes and 60
+    an hour, and a refusal by the share was shown nowhere. GATE-JOIN-LIMITS-2730 makes the share two thirds of the building's hour (40 at
+    the default settings, beside the network's own 20 in ten minutes), counts IPv6 joining by the /48 instead of the /56, and tells the
+    health page about share refusals (docs/changes/GATE-JOIN-LIMITS-2730.md).
   - `join_problem(limits)`: the consistency check of the join windows (network limit inside its share, share at most a third of a building,
     building at most a fifth of the installation).
   - the limiter remembers which building links (a count only, never a link) and whether the installation found their join window full,

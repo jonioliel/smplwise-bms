@@ -172,14 +172,15 @@ record consent on the card before the first code).
 All checked before any database read, by the listener's scoped limiter; all answer the same generic "slow down" body. The installation's and a
 building link's windows (and a network's share of a link's) are only read before the database; they are counted once the link was found, so
 an unknown link spends none of them (round-3 review G5; GATE-PUBLIC-HARDEN-2730 for the link reads). The settings and the gate check the join
-windows for consistency (a network at most a third of a building's window, a building at most a fifth of the installation's), and the health
-page tells when a building's or the installation's join window was full in the last day.
+windows for consistency (a network at most two thirds of a building's window, a building at most a fifth of the installation's), and the health
+page tells when a building's or the installation's join window was full in the last day, and in how many buildings one network reached its share
+(GATE-JOIN-LIMITS-2730).
 
 | Limit | Start value |
 |---|---|
 | Unknown or dead building links, per client network | 20 a minute; installation-wide 300 a minute (the listener's existing values) |
-| `pair/start`, per client network | 5 in 10 minutes, 20 a day (since TENANTS-ANSWERS-A-2690: the settings `gate.join_per_10min` / `gate.join_per_day`, default 20 and 100); an IPv6 client counts by its /56 (GATE-PUBLIC-HARDEN-2730) |
-| `pair/start`, per building link | 60 an hour; one client network takes at most a third of it (GATE-PUBLIC-HARDEN-2730). Follows the per-network setting: three times its ten-minute value, at least 60 |
+| `pair/start`, per client network | 5 in 10 minutes, 20 a day (since TENANTS-ANSWERS-A-2690: the settings `gate.join_per_10min` / `gate.join_per_day`, default 20 and 100); an IPv6 client counts by its /48, as the shared reading pool does (GATE-JOIN-LIMITS-2730; a /56 since GATE-PUBLIC-HARDEN-2730) |
+| `pair/start`, per building link | 60 an hour; one client network takes at most two thirds of it, 40 an hour at the default settings, besides its own ten-minute limit (GATE-JOIN-LIMITS-2730; a third since GATE-PUBLIC-HARDEN-2730). Follows the per-network setting: three times its ten-minute value, at least 60 |
 | `pair/start`, whole installation | 300 an hour; follows the building window: five times it, at least 300 (GATE-PUBLIC-HARDEN-2730) |
 | `pair/start`, per number | 1 a minute, 3 an hour, 6 a day (section 6) |
 | `pair/verify`, per client network | 10 a minute |
