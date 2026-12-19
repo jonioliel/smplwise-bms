@@ -6,7 +6,7 @@
 |---|---|
 | Branch | `pilot/TENANTS-COMMITTEE-MODE-2740`, from `origin/pilot/TENANTS-COMMITTEE-SCREEN-2740` 5f65b409c, with `origin/release/2720-all` 8449ef1a9 merged in (`7d7bfcda4`) |
 | Design | `docs/changes/CR-TENANTS-1B-2740.md` sections 4.3, 5.1, 5.2, 7, 8 and 10.3; the card `management/tasks/TENANTS-COMMITTEE-MODE-2740.md` |
-| Status | **Built; security review: approved with fixes** (independent review of 2026-12-19 at `cc25139e5`; the fixes are `9468b6113` tests and `147dd955e` code, section "Security review" below). **The owner's answer to question 8** (links kept, a building setting) is built: tests `ddd489b98` and `1f2fec8ca` first, code `5a00b9a56` (section "Links in a phone message" below). The server tests were committed before the code (`14fcec0e5`, code `7c014bddc`); every number under "Tests" is from a real run on the PC through the heavy-job limiter |
+| Status | **Built; security review: approved with fixes** (independent review of 2026-12-19 at `cc25139e5`; the fixes are `9468b6113` tests and `147dd955e` code, section "Security review" below). **The owner's answer to question 8** (links kept, a building setting) is built: tests `ddd489b98` and `1f2fec8ca` first, code `5a00b9a56` (section "Links in a phone message" below). The server tests were committed before the code (`14fcec0e5`, code `7c014bddc`); every number under "Tests" is from a real run on the PC through the heavy-job limiter, and the re-check's fixes (RM1-RM4, tests `33067b290`, code `10aecfb4a`) from a real run on the test server |
 | Migration | **None.** The member is recorded by reference (`member:<id>`) in columns that exist; nothing new is stored. (The brief's provisional number 0257 is not used) |
 | Owner questions | CR section 12: built on recommendation (a) of each (Q3: a separate part with its own ceiling; Q4: the whole building, not urgent, two a day, preview and confirmation; Q5: no phone numbers on the phone). New questions of this row: section "Questions" (question 8 answered by the owner on 2026-12-19: keep links, and a setting can turn them off) |
 | Next step | 1. **merge condition**: this row enters a train only after STEPUP's S1 fix `faf3c9dc0` (review C1, re-check RM4; already so in `train/2740-all`); 2. the train merges it after SCREEN (merge points below); 3. the registry lines at the end go into `management/*.json` (this row does not edit them) |
@@ -179,10 +179,13 @@ same measure as the bundle test in `frontend/tests/unit-resident-2690.spec.ts`.
   sheet), so no `<link rel="modulepreload">` is ever added: the part is one plain request, allowed by the page's CSP (`script-src 'self'`).
 * Measured at `f575417eb`, the code head (earlier: `601652956` 40,817 / 7,221; `99875d07a` 40,818 / 7,256 - the entry moves by a byte
   with the part's file name).
+* Later heads: `5a00b9a56` (the links setting, PC) entry 40,816 / part 7,383; `10aecfb4a` (RM3, the test server, same lock file)
+  entry **40,844** (headroom **2,164**) / part **7,494** - the `fields` of a refused answer in `api.ts` are in the entry.
 
 ## Tests
 
-Every run below is real, on the PC, through the heavy-job limiter (`run_heavy.sh`), on the row's files only.
+Every run below is real and on the row's files only: on the PC through the heavy-job limiter (`run_heavy.sh`), except the last table
+(the re-check's fixes), which ran on the test server.
 
 | Check | Commit | Scope | Result |
 |---|---|---|---|
@@ -230,6 +233,24 @@ Each mutation was restored with `git checkout --` inside the run; the tree was c
 | Build of the app | `npm run build` (tsc and vite) | passed |
 | Evidence: the committee tab | `evidence-tenants-committee-2740` at 1440x900, 1024x768, 390x844 | **passed** (exit 0, all 23 pictures written; the count line fell outside the run's output filter). The new switch is in the first group under "messages" and the tab fits without scrolling (`18-links-setting-*` in this row's evidence folder; row SCREEN's own pictures were put back unchanged) |
 
+**The re-check's fixes** (one job on the **test server**, not the PC: `~/work/slotb.sh`, slot B, Playwright `--workers=4`, 2026-12-19
+23:26:50 to 23:29:14 UTC; a detached checkout of `10aecfb4a`, the RM3 code head - `f057fe381` after it changes documents and pictures
+only; red = the page files `api.ts` and `committee-mode.ts` as they were at `33067b290`, then restored; each mutation restored with
+`git checkout --`, `gate_committee.py` unchanged after them; the checkout was clean after the job and was removed):
+
+| Step | What | Result |
+|---|---|---|
+| Red: RM3 | `unit-resident-committee-2740` against the page before the fix | **failed** - the spec does not load: the page has no `backToText` export yet (`limitOf` without the token path) |
+| Red: mutation N6 | the signature without the plan hash, against the row's file `-k token` | **caught** - "the first preview's nonce under the second plan" sent a message (201, expected 422) |
+| Red: mutation N7 | the signature under a constant key, against the row's file `-k token` | **caught** - "signed under another key" sent a message (201, expected 422) |
+| Green: server | the row's file (22 tests, 25 cases) | **25 passed** |
+| ruff | `gate_committee.py`, `committee.py`, `settings_doc.py` and the three test files | clean |
+| tsc | `tsconfig.tests.json` | clean |
+| eslint | the seven changed page, screen and language files (the four specs named with them are outside eslint's files: four "file ignored" warnings) | clean, 0 errors |
+| Build and sizes | `npm run build:resident` | passed; entry 40,844 B gzip (headroom 2,164), committee part 7,494 B gzip (+111 for the token path) |
+| Unit | `unit-resident-committee-2740`, `unit-resident-2690` (with the bundle test against the fresh build), `unit-resident-payments-2690`, `unit-resident-answers-a-2690`, `unit-tenants-committee-2740`, `unit-tenants-core-2690` | **74 passed** (the bundle test that timed out on the PC passed) |
+| Evidence: the phone | `evidence-resident-committee-2740` (6 tests) at the three sizes | **18 passed** (the pictures in this row's folder stay those of the PC run at `5a00b9a56`) |
+
 How the runs got there (the code of the gate did not change after `7c014bddc` until the review's fix `147dd955e`; every fix below is in a
 test or in the page's look):
 
@@ -254,13 +275,16 @@ added the focus move to each screen's title and `aria-expanded` on the messages 
 * **The first red run by this row**: the run of the server tests against the code-less tree (`14fcec0e5`) was cut by the time limit
   while it waited in the limiter's queue. The security review ran it later: **18 failed of 18** (the reasons of three were kept: the code
   is not there). The review fixes have their own red runs (section "Tests").
-* **The test server's entry check** (push_watch: the server's tsc and the server tests mapped to the changed files): the test server
-  is off for this wave. It runs by itself after the push once the server is back; by hand, in a checkout of
+* **The test server's entry check** (push_watch: the server's tsc and the server tests mapped to the changed files): not read by this
+  row (the re-check's job above ran on the test server by hand, on the row's files only). It runs by itself after the push; by hand, in a checkout of
   `pilot/TENANTS-COMMITTEE-MODE-2740`:
   `cd smplwise_vms/backend && python -m pytest tests/test_tenants_committee_mode_2740.py tests/test_tenants_committee_2740.py tests/test_tenants_gate_2690.py tests/test_tenants_gate_attacks_2690.py tests/test_tenants_core_2690.py tests/test_tenants_inquiries_2690.py tests/test_tenants_payments_2690.py tests/test_tenants_messages_2690.py tests/test_tenants_privacy_2690.py tests/test_tenants_link_2690.py tests/test_tenants_residents_2690.py tests/test_router_sql_ratchet_2620.py tests/test_wire_consumption_2450.py -q`
   and `cd frontend && npx tsc --noEmit -p tsconfig.tests.json && npm run build:resident && SW_RESIDENT_BUNDLE=$PWD/dist-resident npx playwright test -c playwright.unit.config.ts tests/unit-resident-committee-2740.spec.ts tests/unit-resident-2690.spec.ts && npx playwright test -c playwright.resident-committee.config.ts --workers=2`.
 * **The full gate** (the whole server suite and the whole browser suite): the train's gate runs it.
-* **The security review's re-check** of the fixes: the reviewer has not read `9468b6113` / `147dd955e`.
+* **The security review's re-check** of the fixes: the re-check read them at `8dfdf414e`; nobody has re-read the links setting
+  (`ddd489b98`, `1f2fec8ca`, `5a00b9a56`) or the re-check's fixes (`33067b290`, `10aecfb4a`).
+* **The residents' page evidence after RM3** (`playwright.resident.config.ts`; `api.ts` is shared by the whole page): last run at
+  `99875d07a`. By hand: `cd frontend && npm run build:resident && SW_RESIDENT_BUNDLE=$PWD/dist-resident npx playwright test -c playwright.resident.config.ts --workers=2`.
 * **After the review fixes**, only the server side was re-run (the row's file, the gate's import allow-list, the routers' SQL ratchet,
   ruff): the page did not change. The neighbour server files were last run at `3b541e792`; the token change touches
   `gate_committee.py` only.
@@ -336,13 +360,15 @@ added the focus move to each screen's title and `aria-expanded` on the messages 
   ddd489b98 and 1f2fec8ca first, code 5a00b9a56). PC through run_heavy: red - the row's 4 links tests, 2 neighbours, 2 unit and the
   phone's links evidence at 3 sizes failed; green - the row's file 24 passed, neighbours 516 passed and 1 skipped, ruff and tsc clean,
   unit 60 passed and 1 time-out (the bundle test under load), phone evidence 18 passed, committee tab evidence passed. Re-check fixes
-  RM1 tests and RM3 unit test 33067b290, RM3 code 10aecfb4a, RM2 and RM4 in the documents; their red (RM3 unit, mutations N6 and N7) and
-  green run on the test server (job cmode-10aecfb4a) - see the change note.`
+  RM1 tests and RM3 unit test 33067b290, RM3 code 10aecfb4a, RM2 and RM4 in the documents. Test server (one job at 10aecfb4a): red - the
+  RM3 unit spec failed against the page before the fix, mutations N6 and N7 caught by the new token test; green - the row's file 25
+  passed, ruff, tsc and eslint clean, build passed (entry 40,844 B gzip, headroom 2,164; part 7,494), unit 74 passed, phone evidence 18
+  passed (--workers=4). Not run: the residents' page evidence after RM3, a re-read of the new commits, the full gate.`
 
 `management/test_catalog.json`, row `AT-TENANTS-COMMITTEE-MODE-2740-1`:
 
 * `status`: `NOT_RUN` as a catalog record (the branch runs are in this note; the 2.74 release gate is the proof)
-* `commit`: `147dd955e` (the review's P1 fix; the page's last change `f575417eb`)
+* `commit`: `10aecfb4a` (the re-check's RM3 fix, the last code change; the server's last change `5a00b9a56`, the links setting)
 * `evidence`: `["docs/changes/TENANTS-COMMITTEE-MODE-2740.md", "docs/design/evidence/TENANTS-COMMITTEE-MODE-2740/"]`
 * test files: `smplwise_vms/backend/tests/test_tenants_committee_mode_2740.py`, `frontend/tests/unit-resident-committee-2740.spec.ts`,
   `frontend/tests/evidence-resident-committee-2740.spec.ts` (config `frontend/playwright.resident-committee.config.ts`), and the bundle
