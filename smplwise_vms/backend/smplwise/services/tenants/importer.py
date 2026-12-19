@@ -699,6 +699,7 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
         if phone_raw:
             try:
                 digits = normalise_phone("0" + phone_raw if _LOCAL_NO_ZERO.match(phone_raw) else phone_raw)
+                store.demo_phone_guard(conn, digits)  # TENANTS-DEMO-2730: a demo reads the fictional test block only
             except FieldInvalid:
                 bad("phone_invalid")
                 continue

@@ -24,7 +24,7 @@ from . import activity, card_units, registry
 from . import settings_doc as sd
 from .activity import Actor
 from .model import (CARD_ROLES, CONSENT, ENTRANCE_MAX, LABEL_MAX, LANGS, NAME_MAX, NOTE_MAX, UNIT_KINDS, FieldInvalid, choice,
-                    clean_text, date_or_none, normalise_phone, tail2)
+                    clean_text, date_or_none, is_test_phone, normalise_phone, tail2)
 
 CARD_FIELDS: tuple[str, ...] = ("name", "role", "phone", "lang", "lives_from", "lives_until", "note", "wa_consent", "marketing_consent")
 
@@ -239,6 +239,15 @@ def check_phone_rules(conn: sqlite3.Connection, unit: dict[str, Any], key: str, 
         raise TenantsError("tenants_phone_limit", 409, {"field": "phone", "limit": limit})
 
 
+def demo_phone_guard(conn: sqlite3.Connection, digits: str) -> None:
+    """TENANTS-DEMO-2730: while the database handle is in demo mode only a number of the fictional test block is accepted."""
+    if not digits:
+        return
+    db = database_of(conn)
+    if db is not None and getattr(db, "demo", False) and not is_test_phone(digits):
+        raise FieldInvalid("phone", "demo_range")
+
+
 def _clean_card_fields(fields: dict[str, Any], *, creating: bool) -> dict[str, Any]:
     unknown = set(fields) - set(CARD_FIELDS)
     if unknown:
@@ -276,6 +285,7 @@ def create_card(conn: sqlite3.Connection, *, unit_id: str, fields: dict[str, Any
         raise TenantsError("tenants_unit_gone", 404)
     clean = _clean_card_fields(fields, creating=True)
     digits = clean.get("phone", "")
+    demo_phone_guard(conn, digits)
     key = phone_key(conn, digits)
     check_phone_rules(conn, unit, key)
     cid, now = new_id(), now_iso()
@@ -324,6 +334,7 @@ def update_card(conn: sqlite3.Connection, card_id: str, revision: int, patch: di
         detail["note"] = {"changed": True}  # the note is the management's text: the log says only that it changed
     phone_changed = "phone" in clean and clean["phone"] != card["phone"]
     if phone_changed:
+        demo_phone_guard(conn, clean["phone"])
         key = phone_key(conn, clean["phone"])
         check_phone_rules(conn, {"id": card["unit_id"], "building_id": card["building_id"]}, key, exclude_card=card_id)
         card_units.check_number_everywhere(conn, card, key)  # TENANTS-MULTI-UNIT: the rules of every extra unit too

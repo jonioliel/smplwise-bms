@@ -153,6 +153,7 @@ def _seed(demo: sqlite3.Connection, dataset: str, scenario: str, now: dt.datetim
         floor_ids.append(fid)
         demo.execute("INSERT INTO floors(id, building_id, name, level, sort_order, created_at, updated_at) VALUES (?,?,?,?,?,?,?)", (fid, bid, name, i, i, stamp, stamp))
     set_setting(demo, "demo.example", "true")
+    _seed_tenants(demo, dataset, scenario, now)
     if scenario == "new_installation":
         return  # a fresh installation: floors only, no recorder, no camera
     rid = "demo-recorder"
@@ -163,6 +164,16 @@ def _seed(demo: sqlite3.Connection, dataset: str, scenario: str, now: dt.datetim
         demo.execute("INSERT INTO cameras(id, recorder_id, channel, name_source, alias, enabled, sort_order, status, last_seen_at, created_at, updated_at) VALUES (?,?,?,?,?,1,?,?,?,?,?)",
                      (f"demo-cam-{ch}", rid, ch, name, name, ch, status, stamp if status == "online" else None, stamp, stamp))
     seed_rooms(demo, dataset, list(zip(floor_ids, floor_names)), stamp)
+
+
+def _seed_tenants(demo: sqlite3.Connection, dataset: str, scenario: str, now: dt.datetime) -> None:
+    """TENANTS-DEMO-2730: Tenant Relations on the demo file (services/tenants/demo_seed.py): data of the fictional test range only."""
+    from .tenants import demo_seed
+
+    if scenario == "new_installation":
+        set_setting(demo, "tenants.enabled", "true")  # the module is on and empty, like a fresh installation that just turned it on
+        return
+    demo_seed.seed(demo, dataset, now)
 
 
 def seed_rooms(demo: sqlite3.Connection, dataset: str, floors: list[tuple[str, str]], stamp: str) -> None:
