@@ -48,6 +48,7 @@ from fastapi.responses import Response
 
 from ...db import get_setting, now_iso
 from ..tickets.public_http import UNIFORM_404, final_headers, is_json_type, payload
+from ..tickets.public_log import LineBudget, PublicStats, log_gate_request
 from ..tickets.public_prefix import RESERVED, resolve_path
 from ..tickets.ratelimit import classify_client, forwarded_values
 from . import activity, gate_card_units, gate_crypto, gate_devices, gate_links, gate_pairing, gate_session, registry
@@ -61,6 +62,8 @@ log = logging.getLogger("smplwise.tenants.gate")
 COOKIE = "__Secure-arx_res"
 SESSION_HEADER = b"x-gate-session"
 LINK_HEADER = b"x-gate-building"
+REQUEST_LINES_PER_MINUTE = 60  # GATE-EDGE-VISIBILITY-2730: INFO / WARNING request lines at most per minute (as the tickets edge)
+FAILURE_LINES_PER_MINUTE = 20  # ... and the failure line of a route that raises: a path that fails on every request cannot fill the log
 MAX_HEADERS = 64
 MAX_HEAD_BYTES = 16 * 1024
 JSON_MAX = 16 * 1024
@@ -783,6 +786,12 @@ class GateFamily:
         self.shell_dir = shell_dir if shell_dir is not None and shell_dir.is_dir() else None
         self.switch = GateSwitch(db)
         self.gate = GateLimiter(self.clock)
+        # GATE-EDGE-VISIBILITY-2730: the gate's counters (in memory, one set per family - the tickets edge's `PublicStats`) and the budgets
+        # of its two log lines; nothing here is stored
+        self.stats = PublicStats(self.clock)
+        self._request_lines = LineBudget(self.clock, per_minute=REQUEST_LINES_PER_MINUTE)
+        self._failure_lines = LineBudget(self.clock, per_minute=FAILURE_LINES_PER_MINUTE, sample_every=1)
+        self._failure_held = 0
         self.switch.on_tuning = self._tune
         self.sessions = gate_session.Sessions(self.clock)
         self.api, self.rules, self.features = build_inner(self)
@@ -936,12 +945,31 @@ class GateFamily:
                     raise _Deadline()
 
     async def __call__(self, scope: dict[str, Any], receive: Callable, send: Callable) -> None:
-        await self._handle(scope, receive, send)
+        """GATE-EDGE-VISIBILITY-2730: every request is counted and gets one request line (the route template, the status, the duration
+        and where the client address came from - never the path, a header, an address or anything the client sent)."""
+        import time
+
+        started = time.monotonic()
+        box: dict[str, Any] = {"template": "unmatched", "source": "unknown", "status": 0}
+
+        async def seen(message: dict[str, Any]) -> None:
+            if message.get("type") == "http.response.start":
+                box["status"] = int(message["status"])
+            await send(message)
+
+        try:
+            await self._handle(scope, receive, seen, box)
+        finally:
+            status = box["status"] or 499  # nothing sent: the client went away
+            self.stats.request(status)
+            log_gate_request(self._request_lines, str(scope.get("method") or "?"), box["template"], status,
+                             (time.monotonic() - started) * 1000, box["source"], stats=self.stats)
 
     async def _refuse(self, send: Callable, wait: int, *, close: bool) -> None:
         await self._send(send, 429, payload("rate_limited", retry_after_s=wait), close=close, extra=[(b"retry-after", str(wait).encode("ascii"))])
 
-    async def _handle(self, scope: dict[str, Any], receive: Callable, send: Callable) -> None:
+    async def _handle(self, scope: dict[str, Any], receive: Callable, send: Callable, box: dict[str, Any] | None = None) -> None:
+        box = box if box is not None else {}
         method = str(scope.get("method") or "")
         raw: list[tuple[bytes, bytes]] = list(scope.get("headers") or [])
         ip_header = self.client_ip_header().encode("ascii")
@@ -954,8 +982,11 @@ class GateFamily:
                 want[k.lower()].append(v)
         client = scope.get("client")
         peer = client[0] if isinstance(client, (list, tuple)) and client else None
-        net, _source = classify_client(peer, forwarded_values(ip_header.decode("ascii"), [v.decode("latin-1") for v in want[ip_header]]),
+        net, source = classify_client(peer, forwarded_values(ip_header.decode("ascii"), [v.decode("latin-1") for v in want[ip_header]]),
                                        self.trusted())
+        box["source"] = source
+        if source in ("trusted_no_header", "unknown"):
+            self.stats.bump("client_" + source)  # health: the proxy assumption is visible when it does not hold (as the tickets edge, V3)
         chunked = bool(want[b"transfer-encoding"])
         declared: int | None = None
         if len(want[b"content-length"]) == 1 and not chunked:
@@ -965,14 +996,22 @@ class GateFamily:
                 declared = None
         has_body = chunked or (declared or 0) > 0
         if len(raw) > MAX_HEADERS or size > MAX_HEAD_BYTES:
+            box["template"] = "(malformed)"
+            self.stats.bump("headers_too_large")
+            self.gate.fail("static_net", net)  # a malformed head costs its network like an unmatched request (as the tickets edge)
             await self._send(send, 431, payload("headers_too_large"), close=True)
             return
         if chunked and want[b"content-length"]:
+            box["template"] = "(malformed)"
+            self.stats.bump("invalid_requests")
+            self.gate.fail("static_net", net)
             await self._send(send, 400, payload("bad_request"), close=True)
             return
         resolved = resolve_path(str(scope.get("path") or ""), scope.get("raw_path"), self.switch.prefix, False)
         path = "/r" + resolved[0][2:] if resolved is not None else None
         rule = self.match(method, path) if path is not None and not scope.get("query_string") else None
+        if rule is not None:
+            box["template"] = rule.template
         if rule is None:
             wait = self.gate.admit("static", [("static_net", net)])
             if wait:
@@ -1171,7 +1210,13 @@ class GateFamily:
         except Exception as exc:  # noqa: BLE001 - nothing about the request is logged (no message text); the answer says only that it failed
             tb = traceback.extract_tb(exc.__traceback__)
             where = f"{Path(tb[-1].filename).name}:{tb[-1].lineno}" if tb else "?"
-            log.warning("tenants gate route failed: %s (%s at %s)", rule.template, type(exc).__name__, where)
+            if self._failure_lines.admit(500):  # capped per minute; the lines held back are counted and the next line says how many
+                held, self._failure_held = self._failure_held, 0
+                log.warning("tenants gate route failed: %s (%s at %s)%s", rule.template, type(exc).__name__, where,
+                            f" - {held} more held back in the last minute" if held else "")
+            else:
+                self._failure_held += 1
+                self.stats.bump("failure_lines_suppressed")
             if not streaming:
                 await self._send(send, 500, payload("server_error"))
             return

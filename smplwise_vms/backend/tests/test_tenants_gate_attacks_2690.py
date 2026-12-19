@@ -610,7 +610,9 @@ def test_gate_modules_import_allow_list():
     upload_pair = {"smplwise.services.tickets.image_intake", "smplwise.services.tickets.public_multipart"}
     # TENANTS-ANSWERS-A-2690 (owner Q35): the first screen's developer logo is the company logo's one reader (stamped, checked bytes)
     logo = {"smplwise.services.brand_assets"}
-    per_file: dict[str, set[str]] = {"gate_inquiries.py": upload_pair, "gate_inquiry_store.py": upload_pair, "gate_app.py": logo,
+    # GATE-EDGE-VISIBILITY-2730: the gate's request line and its line budget are the tickets edge's (one reader of what may be written)
+    request_line = {"smplwise.services.tickets.public_log"}
+    per_file: dict[str, set[str]] = {"gate_inquiries.py": upload_pair, "gate_inquiry_store.py": upload_pair, "gate_app.py": logo | request_line,
                                      "gate_links.py": logo}
     assert not allowed & set().union(*per_file.values()), "a per-file allowance is never in the common list"
     found: dict[str, set[str]] = {}

@@ -527,17 +527,24 @@ def tenants_gate_networks_check(conn: sqlite3.Connection, family: Any = None) ->
         full = bool(family.gate.full_recently())
         joins = family.gate.join_windows_full()  # GATE-PUBLIC-HARDEN-2730: building links / the installation whose join window was full
         buildings, installation = int(joins["buildings"]), bool(joins["installation"])
+        edge = family.stats.snapshot()  # GATE-EDGE-VISIBILITY-2730: the gate's own counters, since the listener started
+        no_header = int(edge["counters"].get("client_trusted_no_header", 0))
+        route_errors = int(edge["by_class"].get("5xx", 0))
+        malformed = int(edge["counters"].get("headers_too_large", 0)) + int(edge["counters"].get("invalid_requests", 0))
     except Exception:  # noqa: BLE001 - a database before the module's migrations: nothing to say
         return None
     parts = [t("health.tenants_gate_networks.capped", n=n) if n else None,
              t("health.tenants_gate_networks.buildings_full", n=buildings) if buildings else None,
-             t("health.tenants_gate_networks.installation_full") if installation else None]
+             t("health.tenants_gate_networks.installation_full") if installation else None,
+             t("health.tenants_gate_networks.no_header", n=no_header) if no_header else None,
+             t("health.tenants_gate_networks.route_errors", n=route_errors) if route_errors else None]
     parts = [p for p in parts if p is not None]
     detail = cat(*[x for i, p in enumerate(parts) for x in ((" ", p) if i else (p,))]) if parts else t("health.tenants_gate_networks.ok")
     if full:
         detail = cat(detail, t("health.tenants_gate_networks.full"))
-    return _check("tenants_gate_networks", t("health.tenants_gate_networks.label"), "warn" if n or full or buildings or installation else "ok",
-                  detail, networks=n, table_full=full, buildings_full=buildings, installation_full=installation)
+    return _check("tenants_gate_networks", t("health.tenants_gate_networks.label"), "warn" if n or full or buildings or installation or no_header or route_errors else "ok",
+                  detail, networks=n, table_full=full, buildings_full=buildings, installation_full=installation,
+                  no_header=no_header, route_errors=route_errors, malformed_heads=malformed)
 
 
 def _transit_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
