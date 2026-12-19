@@ -638,6 +638,41 @@ def test_a_send_needs_a_token_this_members_preview_handed_out(g):
     assert len(g.rows("SELECT * FROM tenant_messages")) == 2
 
 
+def test_a_token_is_bound_to_its_plan_and_signed_under_the_gates_module_key(g):
+    """Re-check RM1 (mutations N6 and N7 survived the row's file): the two bindings of the token no test held. The plan: the nonce of
+    one text's preview under the plan part of another text's preview is refused (422 `token`) - a preview of this message, not "a
+    preview happened once" - while the first preview's whole token with the second text is a changed plan (409 `preview_changed`). The
+    key: a nonce signed for this member and this plan under any key but the gate's module key is refused and sends nothing; the same
+    nonce signed under the module key is the gate's own (so the module key, not a constant, is what signs)."""
+    import os
+
+    from smplwise.services.tenants import gate_committee as gc
+
+    _phone(g, PHONE_B, 86)
+    p, m = _member_phone(g, peer=87)
+    first = _preview(g, p, "אסיפת דיירים")
+    second = _preview(g, p, "ניקיון הלובי")
+    plan_a, nonce_a = first["token"].split(".")
+    plan_b, _nonce_b = second["token"].split(".")
+    assert plan_a != plan_b, "two texts, two plans"
+
+    def refused(token: str, why: str) -> None:
+        r = _send(g, p, "ניקיון הלובי", token)
+        assert r.status_code == 422 and r.json()["code"] == "invalid" and r.json()["fields"] == ["token"], (why, r.status_code, r.text[:200])
+
+    refused(f"{plan_b}.{nonce_a}", "the first preview's nonce under the second plan")
+    r = _send(g, p, "ניקיון הלובי", first["token"])
+    assert r.status_code == 409 and r.json()["code"] == "preview_changed", r.text
+    rand = "0a1b2c3d"
+    refused(gc._signed(os.urandom(32), plan_b, m["id"], rand), "signed under another key")
+    refused(gc._signed(b"0" * 32, plan_b, m["id"], rand), "signed under a constant key")
+    assert g.rows("SELECT * FROM tenant_messages") == [], "nothing sent"
+    own = gc._signed(g.app.gate_family.key(), plan_b, m["id"], rand)
+    r = _send(g, p, "ניקיון הלובי", own)
+    assert r.status_code == 201, r.text
+    assert [x["title"] for x in g.rows("SELECT title FROM tenant_messages")] == ["ניקיון הלובי"]
+
+
 # ---------------------------------------------------------------- links in a phone message (owner answer to question 8, 19.12)
 
 ADDRESSES = (  # (title, body, the fields named): every form of a web address the check knows, also hidden or disguised ones
