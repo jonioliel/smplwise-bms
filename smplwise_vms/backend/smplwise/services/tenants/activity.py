@@ -51,6 +51,8 @@ ACTIONS: frozenset[str] = frozenset({
     # (TENANTS-PRIVACY-ON-BEHALF: or because the resident said they did not ask for a request recorded on their behalf)
     "privacy.notice",  # TENANTS-PRIVACY-ON-BEHALF (owner M1): how the resident was told of a request recorded on their behalf, or why not
     "privacy.erase_held",  # TENANTS-PRIVACY-ON-BEHALF (re-review L3): an attempt to carry out an erasure before its wait ended (refused)
+    "privacy.refused",  # TENANTS-PRIVACY-BEHALF-HARDEN-2720 (R3 L1): a record on a resident's behalf refused by a limit, or a request
+    # refused to the manager who recorded it (`why`)
     # a search of the residents' list by a whole phone number (RESIDENTS): it confirms a number, so it is logged like a reveal
     "search.phone",
     # TENANTS-COMMITTEE-SCREEN-2740 (CR-TENANTS-1B-2740 section 7): committee mode of phase 1B - every word of the three code rows is

@@ -615,6 +615,11 @@ def test_gate_modules_import_allow_list():
     committee_items = {"smplwise.services.tenants.committee", "smplwise.services.tenants.committee_items"}
     per_file: dict[str, set[str]] = {"gate_inquiries.py": upload_pair, "gate_inquiry_store.py": upload_pair, "gate_app.py": logo,
                                      "gate_links.py": logo, "gate_committee_items.py": committee_items}
+    # TENANTS-COMMITTEE-MODE-2740: committee mode reads the seat (committee) and sends a building message through the messages module's
+    # own interface (audience, delivery, messages) - none of them imports the operator identity, a router or rbac; for these two files alone
+    committee_mode = {"committee", "audience", "delivery", "messages"}
+    per_file_tenants: dict[str, set[str]] = {"gate_committee.py": committee_mode, "gate_committee_store.py": {"committee"}}
+    assert not allowed_tenants & set().union(*per_file_tenants.values()), "a per-file allowance is never in the common list"
     assert not allowed & set().union(*per_file.values()), "a per-file allowance is never in the common list"
     found: dict[str, set[str]] = {}
     for path in sorted((PKG / "services" / "tenants").glob("gate_*.py")):
@@ -638,7 +643,8 @@ def test_gate_modules_import_allow_list():
         for m in mods:
             if m.startswith(tenants):
                 short = m[len(tenants):]
-                assert short in allowed_tenants or short.startswith("gate_") or m in per_file.get(name, set()), (name, m)
+                assert (short in allowed_tenants or short.startswith("gate_") or m in per_file.get(name, set())
+                        or short in per_file_tenants.get(name, set())), (name, m)
                 continue
             assert m in allowed or m in per_file.get(name, set()), (name, m)
 

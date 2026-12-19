@@ -1155,6 +1155,7 @@ export class SwPlan3d extends LitElement {
       return;
     }
     this.view.setContinuous(this.continuous);
+    this.view.setFocusRoom(this.focusRoom?.id ?? null); // STUDIO-ROOM-OCCLUDE: a room already focused when the view starts
     this.view.setPaused(this.pauseGate.paused); // a view built while the tab is hidden or the kiosk idles draws nothing yet
     this.view.setRealSettings({ motion: this.viewDials.motion }); // (the DPR cap went in with the construction above)
     this.applySun();
@@ -1274,7 +1275,9 @@ export class SwPlan3d extends LitElement {
    * back to the pose from before (unless a preset reframed in between). */
   private syncFocus(): void {
     const v = this.view;
-    if (!v || this.walkState === 'on') return;
+    if (!v) return;
+    v.setFocusRoom(this.focusRoom?.id ?? null); // STUDIO-ROOM-OCCLUDE: the walls between the eye and the focused room are cut away
+    if (this.walkState === 'on') return;
     const motion = this.viewDials.motion !== false;
     const f = this.focusRoom;
     const from = this.currentPose();

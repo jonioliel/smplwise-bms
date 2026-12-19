@@ -240,10 +240,11 @@ closed vocabularies, counts - never a number, code, link, credential, session, m
 | Privacy request asked, made ready, declined, withdrawn (number changed, card purged), copy handed over, erased | `privacy.*` | A |
 | Privacy request recorded by the management on the resident's behalf (section 11): who (the acting user), for whom (the card), when, and the manager's word | `privacy.requested` with `via: management`, `on_behalf: true`, `attested: true`, `channel` (`in_person` / `phone` / `written`) | A |
 | How the resident was told of it (section 11) | `privacy.notice` with `kind` and `notice` (`page`, `whatsapp_queued`, `whatsapp_limited`, `page_` + either, `none`, `off`); the WhatsApp outcome as a second row with `outcome` (the system as the actor) | A |
-| An attempt to carry out an erasure before its wait ended (section 11) | `privacy.erase_held` with `kind` and `hold_until` (the refused principal as the actor) | A |
+| An attempt to carry out an erasure before its wait ended (section 11) | `privacy.erase_held` with `kind` and `hold_until` (the refused principal as the actor); once a day per person and request | A |
+| A record on the resident's behalf refused by a limit, or a request refused to the manager who recorded it (section 11) | `privacy.refused` with `kind` and `why` (`behalf_limit`, `resident_cancelled`, `second_manager` - then also `request`, and `hold_until` while the wait runs); once a day per person, card and refusal | A |
 | The resident said they did not ask for it (section 11) | `privacy.withdrawn` with `kind` and `why: not_requested` (the resident's device as the actor) | A |
 | A copy handed over with the full number in it | `reveal.phone` (beside `privacy.export`) | A |
-| A restore: phones ended, residents erased or purged again | audit `tenants.restore.after` with the counts | A |
+| A restore: phones ended, residents erased or purged again; requests given the legacy wait (`held`) or withdrawn again (`withdrawn`) | audit `tenants.restore.after` with the counts | A |
 | Rate limit closed a network or the surface | one row per window and kind | A |
 
 Decoy attempts (unknown numbers) write no activity row - there is no card to write about - and are counted only in the rate-limit row.
@@ -308,12 +309,23 @@ Decoy attempts (unknown numbers) write no activity row - there is no card to wri
     `whatsapp_limited`, logged and shown to the management). Recording again while a request of that kind is open is not limited: the
     open request is the answer and nothing is written. The wording of the notice is fixed, so the limits are against harassment and
     wearing the notice out, not against content.
+  * *The limits are the person's (2.72, TENANTS-PRIVACY-BEHALF-HARDEN-2720):* all three count over every card that holds the
+    number - a removed card too, until it is purged and its number cleared - so removing a card and adding it again, or a second card
+    on the same number, starts nothing afresh; a card without a number counts alone. The block and the cap are read from the activity
+    log (the resident's own "I did not ask for this" rows and the management's records), which a restore merges and never replaces,
+    so restoring an older archive resets neither.
   * *An early attempt is a trace (re-review L3):* carrying out an erasure before its wait ended is refused (409) and logged and
-    audited (`privacy.erase_held` with `hold_until`).
+    audited (`privacy.erase_held` with `hold_until`). Since 2.72 every refusal of these protections leaves a trace: a record refused
+    by the block or the cap, and the recorder's own attempt to carry out what they recorded (`privacy.refused`). A trace is written
+    once a day (UTC) per person, card and refusal: pressing again is refused as before but does not fill the log or the resident's copy.
   * *Requests from before 0253 (re-review M1, lead's decision 18.12):* 2.69 and 2.70 already let the management record an erasure on
     a resident's behalf. Migration 0253 gives such a request still open the default wait (7 days, `LEGACY_WAIT_DAYS`) from the
     upgrade and `notice: none`; a restore of an archive made before 0253 does the same at the restore (`privacy.hold_legacy`, run by
-    `after_restore`). A copy, the resident's own request and a handled one are left as they were.
+    `after_restore`). A copy, the resident's own request and a handled one are left as they were. A database that ran an earlier
+    text of 0253 (a pilot build) gets the current table at start-up (`services/tenants/privacy_schema.py`).
+  * *A restore keeps the resident's answer (2.72):* an open request recorded on the resident's behalf that the log says the resident
+    answered "I did not ask for this" after it was recorded is withdrawn again by the restore, with the time and the device of that
+    answer (`privacy.after_restore`; a `privacy.withdrawn` row with the restore as the actor).
   * *"I did not ask for this"* on the residents' page, beside an open request made on the resident's behalf (a two-step control: the
     first press asks "yes, I did not ask for it" - re-review L4)
     (`POST /<prefix>/api/privacy/not-requested` {request_id, client_request_id}): it withdraws the request (`withdrawn_why:
@@ -436,3 +448,72 @@ new route family, and records what was **not** run.
     administrator may also set the wait to 0 or switch the notice off (both warned on the screen and audited). No new channel was
     built for this (the owner's decision). The page notice has no push: a resident who does not open the page during the wait does
     not see it - the management's row says "posted on the page", never "read" (re-review L1).
+
+## 15. Committee mode (row TENANTS-COMMITTEE-MODE-2740, phase 1B)
+
+Committee mode lets a committee member act from the residents' page: inquiries addressed to the committee, "I paid" reports, and a
+message to the whole building. Design: `docs/changes/CR-TENANTS-1B-2740.md` sections 4, 5.2 and 8. Code: the gate router
+`services/tenants/gate_committee.py` (14 routes under `/r/api/c/`, no SQL) and its store `gate_committee_store.py`; the page part
+`frontend/src/resident/committee-mode.ts`, loaded by `section-committee.ts`. Tests: `tests/test_tenants_committee_mode_2740.py`,
+`frontend/tests/unit-resident-committee-2740.spec.ts`, `frontend/tests/evidence-resident-committee-2740.spec.ts`.
+
+**The seat is read again on every request.** A route of committee mode answers only when all of these hold at that moment: the module
+is on, the gate is on, the building's `committee.app` is on, the session's card (a live card of the session's number) has a membership
+of the card's own building whose state is `active` (a membership has no dates: it is active, suspended or ended), and this device is
+approved for committee mode (or the system setting `committee.app_devices` is `any`). A role label on a card is never authority; the
+powers come from the membership's capacity and the building's settings, read on the same request. Nothing of the seat is cached: a membership ended, a device revoked or the setting turned off closes
+the next request.
+
+**One answer for "no".** When any condition is missing, every committee route answers the gate's uniform not-found - byte for byte the
+answer of a route that does not exist (`test_every_committee_route_is_the_uniform_not_found_until_every_condition_holds`). The seat
+is checked before the body is read, so a non-member learns nothing from a 422 either. What a stranger can still tell, by the gate's
+design and stated plainly: a request without a session is refused with 401 before any route runs, and an oversized body with 413, the
+same as on every gate route; the code is public, so the route names are not a secret.
+
+**Outside the Origin rule, on purpose.** The committee routes are session routes: the session travels in the `X-Gate-Session` header,
+the edge strips every `Cookie` header before the inner app, and no cookie reaches them. The gate's Origin rule guards the routes that
+read or set the gate's cookie (row ORIGIN-HTTPS-ONLY-2730), so these routes are outside it by design: no ambient credential reaches them,
+a page of another origin cannot set the header without a preflight, and the listener answers no CORS and no `OPTIONS`.
+
+**What a member may do.**
+* Inquiries: only those addressed to the committee in the member's own building; never one opened from the member's own unit or card
+  (409 `own_item`, the item is shown without actions). The resident reads "the committee", never the member's name (the reply's author
+  name is empty; the member is recorded by an internal reference only).
+* Payments: only where the member's capacity and the building's `committee.payments` allow it and payments are on; only a row that is
+  `reported`; never the member's own unit. Approving needs how it was paid and a reference, as on the computer; a card-like or
+  account-like reference is refused (the operator's rule) and never stored.
+* A message: the whole building only, never urgent, never on the board, the building's WhatsApp rule; within the building's daily cap
+  (`committee.app_messages_per_day`, default 2, counted inside the send's own transaction); a second press (`confirm: true`); a cap
+  reached writes one `committee.limited` row per building and day. The send needs a token that a preview of this member handed out and
+  whose plan still matches the audience and the text of this moment: the token's nonce carries an HMAC under the gate's module key over
+  the plan, the membership and its random part, so a made-up nonce or another member's token is refused (422), and the whole token is
+  the message's one-time send key - each message needs a preview of its own, and the same token twice is the same message. A changed
+  audience or text answers 409 `preview_changed` with a fresh preview (counts and a new token), which the page shows before the member
+  presses again.
+
+**Writes.** Every write carries a client request id and is stored once (a replay answers the same and says so); the same id with
+another body is 409. A stale revision is 409 (`inquiry_moved`, `row_moved`). The gate's per-device write limiter (20 an hour) applies to
+committee writes like any other. Every committee action writes the module's activity row (`inquiry.replied` / `inquiry.closed` with
+`by: member`, `payment.approved` / `payment.reset` with `via: app`, `committee.message_sent`, `committee.device_asked`,
+`committee.limited`); a payment decision also writes the installation audit row `tenants.payments.mark` (actor kind resident).
+
+**No phone number, nothing offline.** No committee answer carries a stored phone number, a number key or another person's device
+(`test_no_committee_answer_carries_a_phone_number`): every answer is built field by field and no number column is read. Free text is the
+exception: an inquiry's subject and messages, a resident's name and a message the committee received are what a resident typed, and
+may hold a number that resident chose to write.
+The page part keeps nothing on the phone: no saved copy, no queued write (a decision sent late would act on stale state); the page's
+store drops `committee` from what it saves and saves the committee tab as home, so a page opened offline has no committee tab.
+
+**The page part.** Committee mode is a separate script loaded by a dynamic import only when a member opens the committee tab; a
+resident's phone never downloads it. It is static, public code with no data, served from the same assets path under the same name rule
+and the same CSP (its few style rules are a constructed sheet, not an inline style). The main bundle keeps its ceiling; the part has its
+own (12 KiB gzip for one part, 16 KiB for all committee parts), checked by `frontend/tests/unit-resident-2690.spec.ts` on the build.
+
+**Residual risks.** (1) A member's phone that is lost stays a committee phone until the management revokes its approval or the
+resident's devices are ended; the approval step is the control. (2) A member reads the names and unit labels of the residents who wrote
+to the committee, as the committee does on the computer (never a stored phone number; free text as typed). (3) The day's message cap
+counts the building, not the member: two members share it. (4) A message from a committee phone is sent to the whole building signed by
+the committee, and a link in it is kept as written (control and format characters are removed): the cap, the activity row and the
+management's withdraw are the controls (owner question open; the recommendation keeps links). (5) The payments power is the
+membership's capacity at that moment: a capacity changed on the operator's screen is honoured by the next request of an already approved
+phone, so a change of capacity is guarded where the operator makes it (row TENANTS-COMMITTEE-STEPUP-2740).

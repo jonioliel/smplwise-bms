@@ -940,9 +940,21 @@ test.describe('Electricity and devices (CR-007 slice 1 read-only, slice 2 single
       // after the page loaded and who has not been told yet - so the push is swallowed; every REST call still reaches the real backend.
       await ctx.routeWebSocket('**/me/ws', () => {});
       const p = await ctx.newPage();
+      // DEVICES-ROLLBACK-4XX-2720: the area screen reads the area once more after its own live channel (/ha/ws) opens - the catch-up read
+      // for whatever changed between its first read and the subscription (devices-area.ts connectedCallback, since 28.09; 400 ms throttle).
+      // The toggle is drawn from the first read, often before that socket is open, so a revoke right after the toggle shows can beat the
+      // catch-up read: it is then answered 403 and the screen says, rightly, "no permission to view" - no control is left to tap. Timing
+      // alone decided it (green on the runner 15-16.12, red on the loaded PC 18.12). The revoke now waits for the area's second answered
+      // read: the page under test is the settled, stale view this test is about.
+      let areaReads = 0;
+      p.on('response', (res) => {
+        if (res.request().method() === 'GET' && /\/api\/v1\/devices\/areas\/cr007_lobby$/.test(res.url()) && res.ok()) areaReads++;
+      });
       await open(p, '/devices/areas/cr007_lobby', 'a');
       const tile = p.locator('devices-area .tile[data-entity="light.cr007_lobby_2"]');
       await expect(tile.locator('sw-toggle[data-control="power"]')).toBeVisible({ timeout: 30000 });
+      await expect.poll(() => areaReads, { timeout: 30000, message: 'the area screen\'s catch-up read once its /ha/ws is open' }).toBeGreaterThanOrEqual(2);
+      await expect(tile.locator('sw-toggle[data-control="power"]')).toBeVisible();
       // the operator's control is withdrawn after the page loaded: the real route answers 403 on the next tap
       await request.delete(`/api/v1/access/bindings/${binding}`);
       binding = null;

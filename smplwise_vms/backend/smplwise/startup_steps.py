@@ -87,6 +87,24 @@ def ensure_shared_spaces_schema(app: FastAPI, settings: Settings, applied: list[
         log.exception("could not check the shared spaces schema")
 
 
+def ensure_tenants_privacy_schema(app: FastAPI, settings: Settings, applied: list[int] | None) -> None:
+    """TENANTS-PRIVACY-BEHALF-HARDEN-2720 (R3 review L3): a database that ran an earlier text of migration 0253 (a pilot build) gets the
+    current privacy requests table (services/tenants/privacy_schema.py). Read only on every other database."""
+    try:
+        from .services.tenants import privacy_schema
+
+        with app.state.db.connection(mode="read", label="tenants.privacy_schema.check") as conn:
+            if not privacy_schema.needs_rebuild(conn):
+                return
+        with app.state.db.connection(label="tenants.privacy_schema.rebuild") as conn:
+            fixed = privacy_schema.ensure_schema(conn)
+        app.state.db.invalidate_pool()  # nothing parsed before the rebuild is reused
+        if fixed:
+            log.warning("tenants privacy schema: %s", fixed)
+    except Exception:  # noqa: BLE001 - never block the start; records on a resident's behalf fail as before and the next start tries again
+        log.exception("could not check the tenants privacy requests schema")
+
+
 def mark_uptime_rules(app: FastAPI, settings: Settings, applied: list[int] | None) -> None:
     """REPORT-UPTIME-2650 (review R1-1): stores once when the site first ran the recorder alerts of 2.64.1 (building_report_extra.mark_upgrade);
     the monthly report does not count a quiet notice or a short silence of a recorder that began before that moment for its cameras. Runs
@@ -210,6 +228,7 @@ AFTER_MIGRATE: tuple[AfterMigrate, ...] = (
     load_mic_mode,
     ensure_migration_objects,
     ensure_shared_spaces_schema,
+    ensure_tenants_privacy_schema,
     mark_uptime_rules,
     record_version,
     settle_update_run,
