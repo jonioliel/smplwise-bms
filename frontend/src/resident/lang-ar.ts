@@ -116,7 +116,7 @@ const AR: Readonly<Record<string, string>> = {
   'Read': 'مقروء',
   'Older messages': 'رسائل سابقة',
   'The mark was not saved. You can try again.': 'لم تُحفظ العلامة. يمكن المحاولة مرة أخرى.',
-  '{n} new messages': 'رسائل جديدة: {n}',
+  '{n} new messages': 'جديدة: {n}',
   // inquiries-logic.ts: the resident's inquiries
   'Inquiries': 'الطلبات',
   'My inquiries': 'طلباتي',
@@ -224,6 +224,7 @@ const AR: Readonly<Record<string, string>> = {
   'Asking or viewing the copy needs a connection.': 'يحتاج طلب النسخة أو الاطلاع عليها إلى اتصال.',
   // section-committee.ts and committee-mode.ts: committee mode
   'Committee': 'اللجنة',
+  'Not loaded. Try again': 'لم يتم التحميل. إعادة المحاولة',
   'Committee mode': 'وضع اللجنة',
   'Committee mode needs a connection. Nothing of it is kept on this phone.': 'يحتاج وضع اللجنة إلى اتصال. لا يُحفظ منه شيء على هذا الهاتف.',
   'This phone is not approved for committee mode yet': 'لم تتم الموافقة على هذا الهاتف لوضع اللجنة بعد',

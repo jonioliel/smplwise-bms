@@ -116,7 +116,7 @@ const RU: Readonly<Record<string, string>> = {
   'Read': 'Прочитано',
   'Older messages': 'Предыдущие объявления',
   'The mark was not saved. You can try again.': 'Отметка не сохранилась. Можно попробовать ещё раз.',
-  '{n} new messages': 'Новых объявлений: {n}',
+  '{n} new messages': 'Новых: {n}',
   // inquiries-logic.ts: the resident's inquiries
   'Inquiries': 'Обращения',
   'My inquiries': 'Мои обращения',
@@ -224,6 +224,7 @@ const RU: Readonly<Record<string, string>> = {
   'Asking or viewing the copy needs a connection.': 'Чтобы запросить или посмотреть копию, нужна связь.',
   // section-committee.ts and committee-mode.ts: committee mode
   'Committee': 'Комитет',
+  'Not loaded. Try again': 'Не загрузилось. Повторить',
   'Committee mode': 'Режим комитета',
   'Committee mode needs a connection. Nothing of it is kept on this phone.': 'Для режима комитета нужна связь. На этом телефоне из него ничего не сохраняется.',
   'This phone is not approved for committee mode yet': 'Этот телефон ещё не одобрен для режима комитета',

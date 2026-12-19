@@ -287,6 +287,12 @@ button {
 .tab-ic { display: grid; place-items: center; inline-size: 3.5rem; block-size: 1.875rem; border-radius: var(--sw-r-pill); }
 .tab[aria-current='page'] { color: var(--sw-accent-text); }
 .tab[aria-current='page'] .tab-ic { background: var(--sw-accent-soft); }
+/* TENANTS-RESIDENT-LANG-AR-RU-2750: a tab never grows past its share of the bar (five tabs on a 360 px phone); a Russian label, the
+   longest of the four languages, shrinks with its tab, and a label that still does not fit ends in an ellipsis (its name stays whole) */
+.tabs { grid-auto-columns: minmax(0, 1fr); }
+.tab { min-inline-size: 0; container-type: inline-size; }
+.tab-label { max-inline-size: 100%; overflow-x: clip; text-overflow: ellipsis; white-space: nowrap; } /* clip, not hidden: the marks above and below an Arabic line stay */
+.tab-label:lang(ru) { font-size: min(1em, 15.5cqi); }
 
 /* ---------------------------------------------------------------- cards */
 
