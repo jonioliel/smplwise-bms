@@ -50,7 +50,7 @@ test.describe('tickets weekly calendar evidence', () => {
     await page.clock.setFixedTime(new Date(NOW));
     await page.goto('about:blank');
     await page.goto(url('/tickets/mine'));
-    await page.waitForSelector(`${L} ticket-card`);
+    await page.waitForSelector(`${L} ticket-card:not([skeleton])`);
     const btn = page.locator(`${L} [data-view-switch] [data-view="calendar"]`);
     await expect(btn).toHaveAttribute('aria-label', 'יומן שבועי');
     await btn.click();
@@ -58,7 +58,7 @@ test.describe('tickets weekly calendar evidence', () => {
     await expect(btn).toHaveAttribute('aria-checked', 'true');
     await expect(page.locator(`${L} ticket-card`)).toHaveCount(0);
     await page.locator(`${L} [data-view-switch] [data-view="cards"]`).click();
-    await page.waitForSelector(`${L} ticket-card`);
+    await page.waitForSelector(`${L} ticket-card:not([skeleton])`);
     await expect(page.locator(C)).toHaveCount(0);
   });
 
