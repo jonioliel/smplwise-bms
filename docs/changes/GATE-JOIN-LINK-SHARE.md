@@ -8,8 +8,8 @@ file, no migration, no setting, no device or site contact. `management/*.json` i
 
 **State: code and tests pushed; the test runs are NOT_RUN at the time of this note (queued on the test server).** Section 5.
 
-Next step: the lead merges the branch into the 2.75 train and applies the registry lines of section 7. Open points for the owner are in
-section 6 (each built with the recommendation).
+Next step: the lead merges the branch into the 2.75 train and applies the registry lines of section 7. The open points of section 6 are
+answered (1 a, 2 a, 3 a), each as built.
 
 ## 1. What was found: both rows were delivered in 2.73.0
 
@@ -112,6 +112,8 @@ NOT_RUN:
 - Any real phone, carrier network, IPv4 or IPv6 site, tunnel or browser: documentation addresses only.
 
 ## 6. Open points (built with the recommendation)
+
+The lead's answers of 20.12: 1 a, 2 a, 3 a (the lead registers the separate row of point 3). Nothing more to build here.
 
 1. **The IPv6 prefix of joining: the row says /56, the product counts by the /48.** The row's text was copied on 18.12 from the review's
    recommendation ("by /56 or by /48, as the reading pool already does"). On 19.12 GATE-JOIN-LIMITS-2730 chose the /48 (the prefix of the
