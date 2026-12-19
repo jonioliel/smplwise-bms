@@ -6,7 +6,7 @@ security review of 19.12 of the number swap and the resident who left - findings
   the resident's wait ago and not purged yet keeps the wait from the removal (`hold_until` = the removal + the wait days, while that
   date has not passed), and the resident is told as a live card would be, where there is a way: a WhatsApp notice to the number still
   on the card when its consent allows (the page is gone with the card). A card removed longer ago is not affected.
-* Finding 7 - a number changed before the upgrade (or kept in an archive made before migration 0254) opened no watch week. The start
+* Finding 7 - a number changed before the upgrade (or kept in an archive made before migration 0255) opened no watch week. The start
   and the restore now fill the week's columns from the activity log: a `card.updated` row of the last 7 days that wrote the card's
   current number sets when and by whom.
 * Finding 9, second half - the notice to the previous number goes out through the route's background task: proven here through the
@@ -195,8 +195,8 @@ def _back_in_time(g, monkeypatch, at: str, fn) -> None:
         fn()
 
 
-def _as_before_0254(g, *who: str) -> None:
-    """The cards as a database (or an archive) from before migration 0254 holds them: no watch columns."""
+def _as_before_0255(g, *who: str) -> None:
+    """The cards as a database (or an archive) from before migration 0255 holds them: no watch columns."""
     with g.db.connection() as conn:
         for name in who:
             conn.execute("UPDATE tenant_cards SET phone_changed_at = NULL, phone_changed_by = '', same_person_at = NULL, same_person_by = '' "
@@ -218,7 +218,7 @@ def test_a_number_change_made_before_the_upgrade_opens_the_watch_week_at_the_nex
     noa = _manager(g)
     _swap(g, noa, DANA, MINE)
     _back_in_time(g, monkeypatch, _days_ago(8), lambda: _swap(g, noa, ELI, OTHER))
-    _as_before_0254(g, DANA, ELI)
+    _as_before_0255(g, DANA, ELI)
     create_app(g.settings)  # a start of the new version
     dana, eli = _card(g, DANA), _card(g, ELI)
     assert (dana["phone_changed_at"], dana["phone_changed_by"]) == (_changed_at(g, DANA), _user_id("noa")), dana
@@ -249,14 +249,14 @@ def test_a_removed_number_or_a_card_whose_watch_is_set_is_left_alone(g, monkeypa
 
 
 def test_a_restore_of_an_archive_without_the_watch_columns_opens_the_watch_week(g):
-    """An archive made before migration 0254 restores the card without the week. The restore fills it from the merged log - for the
+    """An archive made before migration 0255 restores the card without the week. The restore fills it from the merged log - for the
     change that wrote the number the restored card holds (the audit row counts it); an archive from before the change brings back the
     earlier number, which that change did not write: no week."""
     noa = _manager(g)
     first = _card(g, DANA)["phone"]
     before = g.c.post(f"{API}/backups", json={"note": "before the change"}).json()
     _swap(g, noa, DANA, MINE)
-    _as_before_0254(g, DANA)
+    _as_before_0255(g, DANA)
     after = g.c.post(f"{API}/backups", json={"note": "after the change, no watch columns"}).json()
     _restore(g, after)
     dana = _card(g, DANA)

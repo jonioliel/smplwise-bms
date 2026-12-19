@@ -107,7 +107,7 @@ def ensure_tenants_privacy_schema(app: FastAPI, settings: Settings, applied: lis
 
 def fill_tenants_number_watch(app: FastAPI, settings: Settings, applied: list[int] | None) -> None:
     """TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730 (review of 19.12, finding 7): a card whose number the management changed shortly before the
-    upgrade to the watch week (migration 0254) came with empty watch columns, so its week never ran. Every start fills them from the
+    upgrade to the watch week (migration 0255) came with empty watch columns, so its week never ran. Every start fills them from the
     activity log for a change of the last 7 days that wrote the card's current number (services/tenants/privacy.fill_watch_from_log;
     a watch already set is never moved, so a later start finds nothing). Read only when there is nothing to fill (the usual start)."""
     try:

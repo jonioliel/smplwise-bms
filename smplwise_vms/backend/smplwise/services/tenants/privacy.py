@@ -784,7 +784,7 @@ def watch_to_fill(conn: sqlite3.Connection) -> dict[str, tuple[str, str]]:
 
 def fill_watch_from_log(conn: sqlite3.Connection) -> int:
     """TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730 (review of 19.12, finding 7): a card whose number the management changed before the
-    upgrade to migration 0254 - or that an archive made before it brings back - has no `phone_changed_at`, so its watch week never ran.
+    upgrade to migration 0255 - or that an archive made before it brings back - has no `phone_changed_at`, so its watch week never ran.
     The start (startup_steps.fill_tenants_number_watch) and the restore (`after_restore`) fill it from the activity log, which keeps the
     change: the newest `card.updated` row of the last `WATCH_DAYS` that wrote the number the card holds now (its last two digits, as
     the log keeps them - store.update_card) sets when (`phone_changed_at` = the row's time) and who (`phone_changed_by` = its actor,
@@ -1040,7 +1040,7 @@ def after_restore(conn: sqlite3.Connection, data_dir: Path | str) -> dict[str, i
     TENANTS-RESTORE-REPLAYS-REMOVAL-2730: `removed`). First, a request the
     resident said they did not ask for stays withdrawn (`withdraw_again`, R3 M3); then (TENANTS-PRIVACY-ON-BEHALF, re-review M1) an
     archive from before 0253 brings no erasure recorded on the resident's behalf back without its wait (`hold_legacy`).
-    TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730 (finding 7): last, an archive from before 0254 brings no card whose number was just changed
+    TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730 (finding 7): last, an archive from before 0255 brings no card whose number was just changed
     back without its watch week (`fill_watch_from_log`; `watched`, in the audit row only)."""
     withdrawn = withdraw_again(conn)
     held = hold_legacy(conn)
