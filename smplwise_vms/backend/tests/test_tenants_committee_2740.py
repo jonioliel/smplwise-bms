@@ -398,7 +398,8 @@ def test_the_committee_settings_keep_bounds_owner_and_building(g):
     expect = {"committee.app": (False, "mgmt", True), "committee.app_devices": ("approved", "sys", False),
               "committee.app_messages_per_day": (2, "mgmt", True), "committee.schedules": ("off", "sys", True),
               "committee.schedules_by": ("chair", "mgmt", True), "committee.schedules_devices": ("app", "sys", False),
-              "committee.schedules_per_day": (4, "sys", False), "committee.undo_hours": (24, "mgmt", False)}
+              "committee.schedules_per_day": (4, "sys", False), "committee.undo_hours": (24, "mgmt", False),
+              "committee.app_links": (True, "mgmt", True)}  # TENANTS-COMMITTEE-MODE-2740 (owner answer to question 8)
     for key, (default, who, per_building) in expect.items():
         spec = sd.SCHEMA[key]
         assert (spec.default, spec.who, spec.per_building) == (default, who, per_building), key

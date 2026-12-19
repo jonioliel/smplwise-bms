@@ -423,7 +423,8 @@ def test_the_settings_defaults_are_the_change_request(w):
                 # TENANTS-COMMITTEE-SCREEN-2740 (CR-TENANTS-1B-2740 section 4.4): phase1b.committee_schedules is replaced
                 "committee.app": False, "committee.app_devices": "approved", "committee.app_messages_per_day": 2, "committee.schedules": "off",
                 "committee.schedules_by": "chair", "committee.schedules_devices": "app", "committee.schedules_per_day": 4,
-                "committee.undo_hours": 24}
+                "committee.undo_hours": 24,
+                "committee.app_links": True}  # TENANTS-COMMITTEE-MODE-2740: the owner's answer to question 8 (links kept, a setting)
     for key, value in expected.items():
         assert v[key] == value, key
     schema = {s["key"]: s for s in doc["schema"]}
@@ -431,7 +432,8 @@ def test_the_settings_defaults_are_the_change_request(w):
     per_building = {k for k, s in schema.items() if s["per_building"]}
     assert per_building == {"site.kind", "pairing.phones_per_unit", "pairing.devices_per_phone", "inquiries.address", "payments.enabled",
                             "committee.phones", "committee.payments", "committee.file", "committee.messages", "phase1b.door", "phase1b.guests",
-                            "committee.app", "committee.app_messages_per_day", "committee.schedules", "committee.schedules_by"}
+                            "committee.app", "committee.app_messages_per_day", "committee.schedules", "committee.schedules_by",
+                            "committee.app_links"}
     assert schema["pairing.phones_per_unit"]["min"] == 1 and schema["pairing.phones_per_unit"]["max"] == 20
     assert schema["pairing.devices_per_phone"]["max"] == 10 and schema["site.kind"]["who"] == "sys" and schema["pairing.approval"]["who"] == "mgmt"
     assert doc["revision"] == 0 and doc["buildings"] == {}
