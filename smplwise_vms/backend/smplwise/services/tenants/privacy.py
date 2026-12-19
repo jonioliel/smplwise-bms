@@ -143,6 +143,8 @@ _CARD_BUILDING = "COALESCE(f.building_id, r.building_id)"
 _LIST_SQL = ("SELECT r.*, c.name AS card_name, c.removed_at AS card_removed_at, c.purged_at AS card_purged_at, u.label AS unit_label, "
              # TENANTS-PRIVACY-PHONE-SWAP-2730: the card's last number change by the management (its watch week) and who made it
              "c.phone_changed_at AS card_phone_changed_at, c.phone_changed_by AS card_phone_changed_by, "
+             # TENANTS-NUMBER-CHANGE-HISTORY-2730: another manager confirmed the new number is the same person (the whole copy)
+             "c.same_person_at AS card_same_person_at, "
              f"{_CARD_BUILDING} AS card_building_id, b.name AS building_name, "
              "ua.display_name AS asked_by_display, ua.username AS asked_by_username, ua.purged_at AS asked_by_purged "
              "FROM tenant_privacy_requests r "
@@ -176,6 +178,30 @@ def _watched(r: Mapping[str, Any]) -> bool:
     """TENANTS-PRIVACY-PHONE-SWAP-2730: the request was recorded inside the watch week of the card's last number change by the
     management (a change withdraws every open request of the card, so an open one is never older than the card's last change)."""
     return gate_number_watch.in_watch(r.get("card_phone_changed_at"), r.get("created_at"))
+
+
+def _copy_from(r: Mapping[str, Any]) -> str | None:
+    """TENANTS-NUMBER-CHANGE-HISTORY-2730: an open or ready copy asked inside the watch week (not confirmed as the same person) holds
+    only what was recorded on the card since the change - from this time (gate_number_watch.copy_from); None: the whole copy."""
+    if r.get("kind") != "copy" or r.get("state") not in pd.OPEN_STATES:
+        return None
+    return gate_number_watch.copy_from(r.get("card_phone_changed_at"), r.get("card_same_person_at"), r.get("created_at"))
+
+
+def _number_notice_state(conn: sqlite3.Connection, r: dict[str, Any]) -> dict[str, Any]:
+    """TENANTS-PRIVACY-PHONE-SWAP-2730 review fix 1 (19.12): for a request inside the watch week, whether the card's PREVIOUS number
+    was told of the change (`number_notice_state`): `sent` (a notice left), `pending` (queued, no outcome yet) or `not_sent`. The
+    notices of the week before the change count too - a number removed, then another written, is told at the removal."""
+    if _watched(r):
+        start = gate_number_watch.parse(r.get("card_phone_changed_at"))
+        since = _iso(start - dt.timedelta(days=gate_number_watch.WATCH_DAYS)) if start else ""
+        rows = conn.execute("SELECT json_extract(detail_json, '$.notice'), json_extract(detail_json, '$.outcome') FROM tenant_activity "
+                            "WHERE card_id = ? AND action = 'privacy.notice' AND at >= ? AND json_extract(detail_json, '$.kind') = 'number'",
+                            (r["card_id"], since)).fetchall()
+        outcomes = [o for n, o in rows if n == "whatsapp" and o]
+        queued = sum(1 for n, _o in rows if n == "whatsapp_queued")
+        r["number_notice_state"] = "sent" if "sent" in outcomes else "pending" if queued > len(outcomes) else "not_sent"
+    return r
 
 
 def _second_why(r: Mapping[str, Any], me: str | None) -> str | None:
@@ -223,6 +249,8 @@ def view(r: Mapping[str, Any], me: str | None = None) -> dict[str, Any]:
             "second_needed": _second_needed(r, me), "second_why": _second_why(r, me),
             # TENANTS-PRIVACY-PHONE-SWAP-2730: the management wrote a new number on the card and this request came inside the week after
             "number_changed_at": r.get("card_phone_changed_at") if _watched(r) else None,
+            # review fix 1 (19.12): whether the previous number was told; TENANTS-NUMBER-CHANGE-HISTORY-2730: the copy's limit
+            "number_notice": r.get("number_notice_state") if _watched(r) else None, "copy_from": _copy_from(r),
             # TENANTS-PRIVACY-ON-BEHALF (owner M1): the resident's wait, how they were told, why it was withdrawn
             "hold_until": r.get("hold_until"), "on_hold": _on_hold(r), "notice": r.get("notice") or "", "withdrawn_why": r.get("withdrawn_why"),
             "card": {"id": r["card_id"], "name": r.get("card_name") or "", "unit": r.get("unit_label") or "",
@@ -244,12 +272,12 @@ def list_requests(conn: sqlite3.Connection, buildings: set[str] | None, *, state
         args.append(state)
     rows = conn.execute(f"{_LIST_SQL} WHERE {where} ORDER BY CASE r.state WHEN 'open' THEN 0 WHEN 'ready' THEN 1 ELSE 2 END, r.created_at DESC, r.id "
                         "LIMIT ?", (*args, limit)).fetchall()
-    return [view(dict(r), me) for r in rows]
+    return [view(_number_notice_state(conn, dict(r)), me) for r in rows]
 
 
 def get_request(conn: sqlite3.Connection, request_id: str) -> dict[str, Any] | None:
     r = conn.execute(f"{_LIST_SQL} WHERE r.id = ?", (request_id,)).fetchone()
-    return dict(r) if r else None
+    return _number_notice_state(conn, dict(r)) if r else None
 
 
 def _building_of(r: Mapping[str, Any]) -> str | None:
@@ -527,7 +555,9 @@ def copy_of_request(conn: sqlite3.Connection, r: Mapping[str, Any], *, withheld:
         raise PrivacyError(409, "tenants_privacy_not_ready")
     if r.get("card_purged_at"):
         raise PrivacyError(409, "tenants_privacy_card_purged")
-    return pd.build_copy(conn, [{"id": r["card_id"]}], withheld=withheld)
+    # TENANTS-NUMBER-CHANGE-HISTORY-2730: the same limit as the app's copy - it goes to whoever asked from the new number
+    since = _copy_from(r)
+    return pd.build_copy(conn, [{"id": r["card_id"]}], withheld=withheld, limited_from={r["card_id"]: since} if since else None)
 
 
 def withdraw_requests(conn: sqlite3.Connection, card_id: str, *, why: str, keep: str | None = None,
@@ -568,23 +598,51 @@ def number_notice_text(lang: Any) -> str:
     return NUMBER_NOTICE_TEXTS["en" if lang == "en" else "he"]
 
 
+def _consent_for_notice(conn: sqlite3.Connection, card: Mapping[str, Any]) -> bool:
+    """The previous number may be told: it agreed to WhatsApp on this card (its consent before the change), or - review fix 3 (19.12):
+    this notice is a security notice - the management (or the residents' import) switched that consent off in the `WATCH_DAYS` before
+    the change and the resident did not answer since. The resident's own "no" (the app, the opt-out word) always holds; a reset by an
+    earlier number change was another number's."""
+    if card.get("wa_consent") == "yes":
+        return True
+    since = _iso(_now() - dt.timedelta(days=gate_number_watch.WATCH_DAYS))
+    rows = conn.execute(
+        "SELECT json_extract(detail_json, '$.via'), json_extract(detail_json, '$.from'), json_extract(detail_json, '$.to'), "
+        "json_extract(detail_json, '$.kind') FROM tenant_activity WHERE card_id = ? AND action = 'consent.changed' AND at >= ? ORDER BY id",
+        (card["id"], since)).fetchall()
+    if rows and rows[-1][0] == "number_changed" and rows[-1][1] == card.get("wa_consent"):
+        rows = rows[:-1]  # the reset this very change wrote (its `from` is the consent the card held before it)
+    staff_off = False
+    for via, before, to, kind in rows:
+        if kind == "marketing":
+            continue
+        if via in ("management", "import"):
+            staff_off = (before == "yes" or staff_off) and to != "yes"
+        else:  # the resident's own answer, or a reset by an earlier number change
+            staff_off = False
+    return staff_off
+
+
 def number_notice(conn: sqlite3.Connection, before: Mapping[str, Any], after: Mapping[str, Any], actor: activity.Actor) -> dict[str, Any] | None:
-    """The management wrote another number on a card that had one (review 2a): a WhatsApp notice to the PREVIOUS number when that number
-    agreed to WhatsApp on this card (its consent before the change) and a number is mapped to the residents' messages - at most one per
-    card in `NUMBER_NOTICE_HOURS` (`whatsapp_limited`); `none` otherwise. Logged (`privacy.notice`, kind `number`, never the number).
-    Returns the job for `dispatch_number_notice` once the caller's transaction committed (None when nothing is sent)."""
+    """The management wrote another number on a card that had one, or removed its number (review 2a; review fix 1 of 19.12: a removal
+    first, then a new number in a second edit, must not keep the previous number from being told): a WhatsApp notice to the PREVIOUS
+    number when it may be told (`_consent_for_notice`) and a number is mapped to the residents' messages - at most one per card in
+    `NUMBER_NOTICE_HOURS` (`whatsapp_limited`; a notice that could not be queued does not count); `none` otherwise. Always logged
+    (`privacy.notice`, kind `number`, never the number). Returns the job for `dispatch_number_notice` once the caller's transaction
+    committed (None when nothing is sent)."""
     old, new = str(before.get("phone") or ""), str(after.get("phone") or "")
-    if not old or not new or old == new:
-        return None  # a number added to a card without one has nobody to tell; a removed number opens no watch
+    if not old or old == new:
+        return None  # a number added to a card without one has nobody to tell
     from . import delivery
 
     notice = "none"
-    if before.get("wa_consent") == "yes" and delivery.whatsapp_mapped(conn):
+    if _consent_for_notice(conn, before) and delivery.whatsapp_mapped(conn):
         since = _iso(_now() - dt.timedelta(hours=NUMBER_NOTICE_HOURS))
-        recent = conn.execute("SELECT 1 FROM tenant_activity WHERE card_id = ? AND action = 'privacy.notice' AND at >= ? "
-                              "AND json_extract(detail_json, '$.kind') = 'number' AND json_extract(detail_json, '$.notice') = 'whatsapp_queued' "
-                              "LIMIT 1", (before["id"], since)).fetchone()
-        notice = "whatsapp_limited" if recent else "whatsapp_queued"
+        queued, refused = conn.execute(
+            "SELECT COALESCE(SUM(json_extract(detail_json, '$.notice') = 'whatsapp_queued'), 0), "
+            "COALESCE(SUM(json_extract(detail_json, '$.outcome') = 'not_queued'), 0) FROM tenant_activity WHERE card_id = ? "
+            "AND action = 'privacy.notice' AND at >= ? AND json_extract(detail_json, '$.kind') = 'number'", (before["id"], since)).fetchone()
+        notice = "whatsapp_limited" if int(queued) > int(refused) else "whatsapp_queued"
     activity.record(conn, action="privacy.notice", actor=actor, card_id=before["id"], unit_id=before.get("unit_id"),
                     building_id=before.get("building_id"), detail={"kind": "number", "notice": notice})
     if notice != "whatsapp_queued":
@@ -602,13 +660,17 @@ def dispatch_number_notice(db: Any, job: dict[str, Any] | None) -> None:
                          on_outcome=partial(_number_outcome, db, job["card_id"]))
     except Exception:  # noqa: BLE001 - the change stands; a notice that could not be queued is logged without content, never retried
         log.warning("tenants privacy number notice was not queued")
+        # review fix 1 / finding 9 (19.12): the card's log says so (`not_queued`) - the managers see that nobody was told, and the
+        # day's limit does not hold the next notice for it
+        _number_outcome(db, job["card_id"], "not_queued")
 
 
 def _number_outcome(db: Any, card_id: str, outcome: Any) -> None:
+    state = outcome if isinstance(outcome, str) else outcome.state
     try:
         with db.connection(label="tenants.privacy.number_notice") as conn:
             activity.record(conn, action="privacy.notice", actor=activity.Actor("system", "privacy"), card_id=card_id,
-                            building_id=building_now(conn, card_id, None), detail={"kind": "number", "notice": "whatsapp", "outcome": outcome.state})
+                            building_id=building_now(conn, card_id, None), detail={"kind": "number", "notice": "whatsapp", "outcome": state})
     except Exception:  # noqa: BLE001 - an outcome that could not be stored is not retried; no content logged
         log.warning("tenants privacy number notice outcome was not stored")
 

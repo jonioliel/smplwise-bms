@@ -65,6 +65,9 @@ export interface TenantPrivacyRecorded {
  * that time has not come (409 `tenants_privacy_on_hold` until then); `notice` - how the resident was told; `withdrawn_why`.
  * TENANTS-PRIVACY-PHONE-SWAP-2730: `number_changed_at` - the management wrote a new number on the card and this request came inside the
  * week after (it waits until the week ends, for a copy too); `second_why` - why the caller does not carry it out (`second_needed`).
+ * Review fix 1 (19.12): `number_notice` - for such a request, whether the previous number was told of the change (null otherwise).
+ * TENANTS-NUMBER-CHANGE-HISTORY-2730: `copy_from` - an open or ready copy asked inside that week and not confirmed as the same person
+ * holds only what was recorded on the card since this time (null: the whole copy).
  */
 export interface TenantPrivacyRequest {
   id: string;
@@ -82,6 +85,8 @@ export interface TenantPrivacyRequest {
   second_needed: boolean;
   second_why: "number_changed" | "recorded" | null;
   number_changed_at: string | null;
+  number_notice: "not_sent" | "pending" | "sent" | null;
+  copy_from: string | null;
   hold_until: string | null;
   on_hold: boolean;
   notice: "" | "none" | "off" | "page" | "page_whatsapp_failed" | "page_whatsapp_limited" | "page_whatsapp_queued" | "page_whatsapp_sent" | "whatsapp_failed" | "whatsapp_limited" | "whatsapp_queued" | "whatsapp_sent";

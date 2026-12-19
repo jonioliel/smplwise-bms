@@ -103,4 +103,9 @@ export const en = {
   'המחיקה לא מתבצעת עכשיו: מנהל נוסף יבצע אותה אחרי הקלדת ERASE. אין המתנה ואין הודעה, כי אין דף ל{former}.': 'Nothing is erased now: another manager carries it out after typing ERASE. There is no wait and no notice, because a {former} has no page.',
   'הבקשה תירשם ביומן הפעולות על שמך, עם השעה והכרטיס. מנהל נוסף או מנהל המערכת יטפל בה. לא תישלח הודעה, כי אין דף ל{former}.': 'The request is logged under your name, with the time and the card. Another manager or the system administrator handles it. No notice is sent, because a {former} has no page.',
   'לא נשלחה הודעה: אין דף ל{former}': 'No notice was sent: a {former} has no page',
+  // TENANTS-PRIVACY-PHONE-SWAP-2730 review fix 1 (19.12) and TENANTS-NUMBER-CHANGE-HISTORY-2730
+  'המספר הקודם קיבל הודעה בוואטסאפ על השינוי': 'The previous number was told of the change by WhatsApp',
+  'ההודעה למספר הקודם בדרך, טרם אושרה': 'The notice to the previous number is on its way, not confirmed yet',
+  'המספר הקודם לא קיבל הודעה על השינוי': 'The previous number was not told of the change',
+  'העותק יכלול רק מה שנרשם מאז שינוי המספר ב־{date}, אלא אם מנהל אחר יאשר שזה אותו {resident}': 'The copy will hold only what was recorded since the number change on {date}, unless another manager confirms it is the same {resident}',
 };

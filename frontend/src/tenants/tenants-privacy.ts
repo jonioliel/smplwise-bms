@@ -44,6 +44,12 @@ const noticeText = (n: TenantPrivacyRequest['notice'], resident: string, former 
   ].filter(Boolean).join(' · ');
 };
 
+/** TENANTS-PRIVACY-PHONE-SWAP-2730 (review fix 1, 19.12): whether the card's PREVIOUS number was told of the number change that opened
+ * the watch week - told by WhatsApp, a notice on its way, or nobody told it. */
+const numberNoticeText = (n: NonNullable<TenantPrivacyRequest['number_notice']>): string =>
+  n === 'sent' ? tr('המספר הקודם קיבל הודעה בוואטסאפ על השינוי') : n === 'pending' ? tr('ההודעה למספר הקודם בדרך, טרם אושרה')
+    : tr('המספר הקודם לא קיבל הודעה על השינוי');
+
 const day = (iso: string | null | undefined): string => {
   if (!iso) return '';
   const d = new Date(iso);
@@ -242,6 +248,8 @@ export class TenantsPrivacy extends LitElement {
         ${r.withdrawn_why === 'not_requested' ? html`<span data-withdrawn="not_requested">${tr('ה{resident} ביטל: לא ביקש', { resident })}</span>` : nothing}
         ${r.via === 'management' && r.notice ? html`<span data-notice=${r.notice}>${noticeText(r.notice, r.card.removed ? tenantsWord('formerResident', tenantsKind()).toLowerCase() : resident, r.card.removed)}</span>` : nothing}
         ${r.number_changed_at ? html`<span data-number-watch>${tr('המספר בכרטיס שונה בידי ההנהלה ב־{date}', { date: day(r.number_changed_at) })}</span>` : nothing}
+        ${r.number_notice ? html`<span data-number-notice=${r.number_notice}>${numberNoticeText(r.number_notice)}</span>` : nothing}
+        ${r.kind === 'copy' && r.copy_from ? html`<span data-copy-from>${tr('העותק יכלול רק מה שנרשם מאז שינוי המספר ב־{date}, אלא אם מנהל אחר יאשר שזה אותו {resident}', { date: day(r.copy_from), resident })}</span>` : nothing}
       </div>
       ${r.state === 'open' || r.state === 'ready' ? html`<div class="actions">
         ${r.on_hold ? html`<span class="hint" data-hold>${r.number_changed_at ? tr('ממתינה עד {date}: שבוע השגחה אחרי שינוי המספר', { date: day(r.hold_until) })

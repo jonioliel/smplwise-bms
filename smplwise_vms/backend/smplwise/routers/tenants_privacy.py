@@ -248,7 +248,9 @@ def hand_over_copy(request: Request, request_id: str, principal: Principal = Dep
     actor = _actor(request, principal)
     with request.app.state.db.write_aside(label="tenants.privacy.export") as w:
         activity.record(w, action="privacy.export", actor=actor, card_id=r["card_id"], building_id=building,
-                        detail={"via": "management", "request": r["id"], "omitted": copy["omitted"]})
+                        detail={"via": "management", "request": r["id"], "omitted": copy["omitted"],
+                                # TENANTS-NUMBER-CHANGE-HISTORY-2730: only what came since the card's number change
+                                **({"limited": True} if copy.get("limited_from") else {})})
         if shown:
             activity.record(w, action="reveal.phone", actor=actor, card_id=r["card_id"], building_id=building, detail={"via": "privacy_copy"})
     return Response(body, status_code=200, media_type="application/json", headers=COPY_HEADERS)

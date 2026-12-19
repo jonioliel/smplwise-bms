@@ -20,7 +20,7 @@ const PERMS = ['tenants.view', 'tenants.manage', 'tenants.file.export', 'notices
 
 const request = (id: string, kind: 'copy' | 'erase', state: TenantPrivacyRequest['state'], name: string, o: Partial<TenantPrivacyRequest> = {}): TenantPrivacyRequest => ({
   id, kind, state, via: 'app', asked_by_name: '', reason: null, created_at: '2026-12-15T09:00:00Z', handled_at: null, ready_until: null, revision: 1,
-  hold_until: null, on_hold: false, notice: '', withdrawn_why: null, building_id: 'b1', building: 'בניין הדקל', second_needed: false, second_why: null, number_changed_at: null, card: { id: `c-${id}`, name, unit: '4', removed: false, purged: false }, ...o,
+  hold_until: null, on_hold: false, notice: '', withdrawn_why: null, building_id: 'b1', building: 'בניין הדקל', second_needed: false, second_why: null, number_changed_at: null, number_notice: null, copy_from: null, card: { id: `c-${id}`, name, unit: '4', removed: false, purged: false }, ...o,
 });
 
 const RETENTION: TenantRetention = {
