@@ -641,6 +641,9 @@ def test_the_set_cookie_header_leaves_only_from_the_known_places():
         "smplwise/remote_channel.py": "relays the rotated local session cookie (services/local_identity.queue_cookie)",
         "smplwise/routers/app_refresh.py": "the redeem redirect: local_identity.cookie_header",
         "smplwise/routers/local_identity.py": "the local sign-in and its second step: local_identity.cookie_header",
+        # RELEASE-2740-TRAIN: AUTH-REPLACE-GAPS-2740 (merged beside this row) ends the open second step when the remote sign-in replaces
+        # it - a clearing header built by local_identity.cookie_header, the operator's pending cookie (names unchanged, option C)
+        "smplwise/routers/remote.py": "the remote sign-in clears the pending second-step cookie: local_identity.pending_cookie (cookie_header)",
         "smplwise/services/tenants/gate_app.py": "the residents' gate: _cookie / _legacy_clear",
         "smplwise/services/tickets/public_http.py": "the vendor portal's allow-list and the move of its legacy cookie",
         "smplwise/services/tickets/public_portal.py": "the vendor portal's verify and logout",
