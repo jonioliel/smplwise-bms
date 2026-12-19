@@ -333,7 +333,10 @@ def _single(values: list[bytes]) -> str | None:
         return None
 
 
-_DEFAULT_PORTS = {"https": 443, "http": 80}
+# ORIGIN-HTTPS-ONLY-2730: the public pages are served over HTTPS only (the tunnel, HSTS), so the one origin a page of theirs can have
+# is the request's SECURE origin: `https`, the request's own hostname and its own port (no port: 443). The insecure scheme with this
+# very hostname is another origin, like any other.
+SECURE_SCHEME, SECURE_PORT = "https", 443
 
 
 def cross_origin(site: str | None, origin: str | None, host: str | None) -> str | None:
@@ -341,8 +344,9 @@ def cross_origin(site: str | None, origin: str | None, host: str | None) -> str 
 
     - `cross_site`: its `Sec-Fetch-Site` (every current browser sends it) is not `same-origin` - another site, or a sibling hostname of
       the same site (`same-site`, which a SameSite=Strict cookie still reaches: the home system on a neighbouring hostname), or `none`;
-    - `origin_mismatch`: no fetch metadata, and an `Origin` that is not this request's own scheme-host-port (another hostname, another
-      port of the same hostname, `null`, a path, a malformed value);
+    - `origin_mismatch`: no fetch metadata, and an `Origin` that is not this request's own secure origin - `https` with the request's
+      own hostname and port (ORIGIN-HTTPS-ONLY-2730: another scheme, `http` with this very hostname included, is another origin),
+      another hostname, another port of the same hostname, `null`, a path, a malformed value;
     - None: same-origin - or neither header at all (the residents' app is a native client: it has no ambient cookie a page could use).
     `host` is the request's Host header (behind the tunnel: the public hostname the browser asked for)."""
     if site is not None:
@@ -357,18 +361,18 @@ def cross_origin(site: str | None, origin: str | None, host: str | None) -> str 
         o_port, h_port = o.port, h.port
     except ValueError:
         return "origin_mismatch"
-    scheme = (o.scheme or "").lower()
-    if scheme not in _DEFAULT_PORTS or not o.hostname or not h.hostname or o.path not in ("", "/") or o.query or o.fragment or o.username:
+    if (o.scheme or "").lower() != SECURE_SCHEME or not o.hostname or not h.hostname or o.path not in ("", "/") or o.query \
+            or o.fragment or o.username:
         return "origin_mismatch"
-    default = _DEFAULT_PORTS[scheme]
-    same = o.hostname.rstrip(".") == h.hostname.rstrip(".") and (o_port or default) == (h_port or default)
+    same = o.hostname.rstrip(".") == h.hostname.rstrip(".") and (o_port or SECURE_PORT) == (h_port or SECURE_PORT)
     return None if same else "origin_mismatch"
 
 
 def foreign_origin(site: Sequence[bytes], origin: Sequence[bytes], host: Sequence[bytes]) -> bool:
     """A browser request of another origin, from the request's header values as received (cross_origin); a repeated `Sec-Fetch-Site`
     or `Origin` is refused too, a missing or repeated Host compares as no hostname. The one check of the residents' gate's cookie routes
-    (gate_app, PUBLIC-ORIGIN-SPLIT-2730) and of the vendor portal's (the edge, VENDOR-PORTAL-ORIGIN-CHECK-2730)."""
+    (gate_app, PUBLIC-ORIGIN-SPLIT-2730) and of the vendor portal's (the edge, VENDOR-PORTAL-ORIGIN-CHECK-2730); only the secure origin
+    counts as the page's own (ORIGIN-HTTPS-ONLY-2730)."""
     if len(site) > 1 or len(origin) > 1:
         return True
     return cross_origin(site[0].decode("latin-1") if site else None, origin[0].decode("latin-1") if origin else None,
