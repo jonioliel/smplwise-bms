@@ -14,7 +14,9 @@ TENANTS-PRIVACY-PHONE-SWAP-2730 built the watch week and hid the earlier inquiri
   inquiries, and stopped it from writing).
 
 Time: the change happens at the database's clock (now); the previous holder's history is moved an hour back by writing its rows'
-times, never slept; the managers' wait reads `privacy._now` (set by the test). Every name and number is invented (050-000-0xxx)."""
+times, never slept - except the activity log, which is append-only (its rows stay at the time they were written, before the change,
+and the copy keeps only the rows after the change's second); the managers' wait reads `privacy._now` (set by the test). Every name
+and number is invented (050-000-0xxx)."""
 from __future__ import annotations
 
 import datetime as dt
@@ -22,7 +24,7 @@ import json
 
 from tenants_gate_world import API, PHONE_A, crid
 from test_tenants_inquiries_2690 import jpeg_with_exif, upload
-from test_tenants_privacy_on_behalf_2710 import DANA, _fulfil, _listed, _manager, _signed_in
+from test_tenants_privacy_on_behalf_2710 import DANA, _fulfil, _manager, _signed_in
 import test_tenants_privacy_on_behalf_2710 as behalf
 from test_tenants_privacy_phone_swap_2730 import MINE, _ask, _back, _card_row, _later, _row, _swap
 
@@ -78,7 +80,7 @@ def _past(g) -> dict:
         conn.execute("UPDATE tenant_inquiry_files SET created_at = ? WHERE inquiry_id IN (SELECT id FROM tenant_inquiries WHERE card_id = ?)",
                      (then, card["id"]))
         conn.execute("UPDATE tenant_privacy_requests SET created_at = ? WHERE card_id = ?", (then, card["id"]))
-        conn.execute("UPDATE tenant_activity SET at = ? WHERE card_id = ?", (then, card["id"]))
+        # (the activity rows about her stay where they are: the log is append-only - they were written before the change)
         # her answer to the WhatsApp question in the app, an hour ago (the consent history of the copy)
         conn.execute("INSERT INTO tenant_activity(at, action, actor_kind, actor_ref, card_id, unit_id, building_id, detail_json, class) "
                      "SELECT ?, 'consent.changed', 'resident', 'dev-dana', id, unit_id, ?, ?, 'normal' FROM tenant_cards WHERE id = ?",
@@ -115,14 +117,14 @@ PREVIOUS = ("complaint to the committee", "complaint to the management", "secret
             "paid by the previous holder")
 
 
-def _holds_nothing_of_before(copy: dict, then: str) -> None:
+def _holds_nothing_of_before(copy: dict, then: str, stamp: str) -> None:
     s = _sections(copy)
     text = _text(copy)
     for words in PREVIOUS:
         assert words not in text, words
     assert [q["subject"] for q in s["inquiries"]] == ["my own question"], s["inquiries"]
     assert s["messages"] == [] and s["link_sends"] == [] and s["payment_reports"] == [], s
-    assert all(r["at"] > then for r in s["activity"]), s["activity"]
+    assert all(r["at"] > stamp for r in s["activity"]), s["activity"]  # her rows were written before the change
     assert all(r["at"] > then for r in s["consent_history"]), s["consent_history"]
     assert not [r for r in s["consent_history"] if r.get("via") == "number_changed"], "the reset by the change shows the previous answer"
     assert [r["state"] for r in s["privacy_requests"]] == ["ready"], s["privacy_requests"]
@@ -141,7 +143,7 @@ def test_a_copy_asked_from_the_new_number_inside_the_week_holds_only_what_came_a
     r = g.get(mine, "/api/privacy/copy")
     assert r.status_code == 200, r.text
     copy = r.json()
-    _holds_nothing_of_before(copy, past["then"])
+    _holds_nothing_of_before(copy, past["then"], _card_row(g)["phone_changed_at"])
     assert copy["limited_from"] == [_card_row(g)["phone_changed_at"]], copy.get("limited_from")
 
 
@@ -153,7 +155,7 @@ def test_the_managements_hand_over_of_that_copy_is_limited_the_same_way(g, monke
     r = g.c.post(f"{API}/tenants/privacy/requests/{req['id']}/copy")
     assert r.status_code == 200, r.text
     copy = r.json()
-    _holds_nothing_of_before(copy, past["then"])
+    _holds_nothing_of_before(copy, past["then"], _card_row(g)["phone_changed_at"])
     assert copy["limited_from"] == [_card_row(g)["phone_changed_at"]]
     rows = g.rows("SELECT detail_json FROM tenant_activity WHERE card_id = ? AND action = 'privacy.export' ORDER BY id", g.cards[DANA]["id"])
     assert json.loads(rows[-1]["detail_json"]).get("limited") is True, rows

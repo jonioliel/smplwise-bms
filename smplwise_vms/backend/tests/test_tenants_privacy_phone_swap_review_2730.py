@@ -21,7 +21,7 @@ import json
 from tenants_gate_world import API, PHONE_A, crid
 from test_tenants_privacy_on_behalf_2710 import DANA, _decline, _logged, _manager, _record, _signed_in, _whatsapp_reaches
 import test_tenants_privacy_on_behalf_2710 as behalf
-from test_tenants_privacy_phone_swap_2730 import MINE, OTHER, _ask, _card_row, _row, _set_phone, _swap
+from test_tenants_privacy_phone_swap_2730 import MINE, OTHER, _ask, _card_row, _later, _row, _set_phone, _swap
 
 from smplwise.db import new_id
 
@@ -157,9 +157,7 @@ def test_the_residents_own_no_is_kept_and_a_consent_switched_off_long_ago_is_not
     _whatsapp_reaches(g, monkeypatch, ELI)
     card = g.card_now(ELI)
     assert g.c.patch(f"{API}/tenants/cards/{card['id']}", json={"revision": card["revision"], "wa_consent": "no"}, headers=noa).status_code == 200
-    with g.db.connection() as conn:
-        conn.execute("UPDATE tenant_activity SET at = ? WHERE card_id = ? AND action = 'consent.changed'",
-                     (_iso(dt.datetime.now(UTC) - dt.timedelta(days=8)), card["id"]))
+    _later(monkeypatch, 8)  # the switch-off was 8 days before the change (the log is append-only: the clock moves, not the row)
     _swap(g, noa, ELI, OTHER)
     assert g.wa.previous == []
 
