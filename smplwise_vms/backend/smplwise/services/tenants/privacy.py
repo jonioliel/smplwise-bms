@@ -7,21 +7,29 @@ copy or for erasure, downloading a ready copy): services/tenants/gate_privacy.py
   app for `COPY_READY_DAYS`; the management may hand it over itself, logged as an export), carries out an erasure or declines a request
   with a closed reason. A request recorded in the management is carried out by ANOTHER manager than the one who recorded it (no single
   person produces a copy or an erasure without the resident); a resident's own request from the app needs one manager. A request
-  closes as `withdrawn` when the card's number changes or the card is purged. Every step leaves its activity row (audited,
-  content-free).
+  closes as `withdrawn` when the card's number changes, or - a copy - when the card is purged. Every step leaves its activity row
+  (audited, content-free). TENANTS-FORMER-RESIDENT-REQUESTS-2730 (review F6 M2, owner rule 2a): a former resident (a removed card, or
+  one of a deleted apartment, floor or building; `former_card`) has no app any more, so the management records their request - a
+  manager of the card's building only, without the wait and the notice (nobody can cancel on a page that is gone); after the purge
+  only an erasure of what is left.
 * Purge (`purge_card`): a resident who left - the retention pass, after `retention.former_resident_days` - or an erasure. Every
   personal column of the card is cleared and `purged_at` set; the phones and pairing attempts of the number are forgotten unless another
   live card still holds it; the resident's own payment reports go; the card's activity rows keep what changed but no value (a name, the
-  number's last digits, a date - retention.forget_card_values); its open requests are withdrawn. The building's rows that point at the
-  card (an inquiry, a payment row of the apartment, the activity rows) stay and read "former resident". A card is removed here also when
-  its apartment, floor or building was deleted (`remove_card_anyway`; store.remove_card needs live parents).
+  number's last digits, a date - retention.forget_card_values); its open copies are withdrawn. TENANTS-ERASE-SURVIVES-DEPARTURE-2730
+  (review F6 M1, owner rules 1a and 5a): an open erasure of a resident who left survives the purge - the pass carries out the
+  resident's own one (`erase_owed`), one that needs a second person waits for another manager - and the card's open inquiries are
+  closed as "resident left" (`close_left_inquiries`), so their clock starts. The building's rows that point at the card (an inquiry, a
+  payment row of the apartment, the activity rows) stay and read "former resident". A card is removed here also when its apartment,
+  floor or building was deleted (`remove_card_anyway`; store.remove_card needs live parents).
 * Erasure (`erase_card`): the purge now, plus what is about the person only - their inquiries with the conversation and the photos
   (an inquiry that became a ticket keeps its row for the ticket's sake, without the subject, the conversation or the photos), their
   delivery rows of messages, their app-link sends. The activity log keeps its content-free rows (who did what, never what was said);
   they expire with the log's own clock.
 * After a restore (`after_restore`): the log is merged, never replaced, so its `privacy.erase` and `card.purged` rows name who was
-  erased or purged after the archive was made; those cards are erased / purged again. TENANTS-PRIVACY-BEHALF-HARDEN-2720: the same log
-  keeps a resident's "I did not ask for this" (`withdraw_again`) and the limits of records on a resident's behalf (`_within_limits`).
+  erased or purged after the archive was made; those cards are erased / purged again - and (TENANTS-RESTORE-REPLAYS-REMOVAL-2730,
+  review F6 M4) its `card.removed` rows name who left: a card live again is removed again at that time. TENANTS-PRIVACY-BEHALF-HARDEN-
+  2720: the same log keeps a resident's "I did not ask for this" (`withdraw_again`) and the limits of records on a resident's behalf
+  (`_within_limits`).
 * The WhatsApp opt-out word (`on_ha_event`): Home Assistant's inbound WhatsApp events reach this hook (services/ha_sync.py, the same
   hand-off as the tickets module's replies). An inbound message is not authenticated, so it can only WITHDRAW: the agreed word from a
   number sets `wa_consent = no` on that number's live cards (wa.inbound_opt_out) - never a "yes", never another number. The hook runs on
@@ -270,8 +278,18 @@ def _settle(conn: sqlite3.Connection, r: Mapping[str, Any], state: str, actor: a
                  (state, now_iso(), actor.ref or actor.kind, *extra.values(), r["id"], r["revision"]))
 
 
-def record(conn: sqlite3.Connection, card: Mapping[str, Any], kind: str, actor: activity.Actor, *, attested: Any, channel: Any
-           ) -> tuple[dict[str, Any], bool, dict[str, Any] | None]:
+def former_card(conn: sqlite3.Connection, card_id: str) -> dict[str, Any] | None:
+    """TENANTS-FORMER-RESIDENT-REQUESTS-2730: the card of a former resident - removed (purged too), or of a deleted apartment, floor or
+    building (the retention pass counts it as removed at that deletion) - with its floor and building; None for a live card of live
+    places (store.get_card) and for a card that does not exist."""
+    r = conn.execute("SELECT c.*, u.floor_id AS floor_id, f.building_id AS building_id FROM tenant_cards c JOIN tenant_units u ON u.id = c.unit_id "
+                     "JOIN floors f ON f.id = u.floor_id JOIN buildings b ON b.id = f.building_id WHERE c.id = ? AND (c.removed_at IS NOT NULL "
+                     "OR u.deleted_at IS NOT NULL OR f.deleted_at IS NOT NULL OR b.deleted_at IS NOT NULL)", (card_id,)).fetchone()
+    return dict(r) if r else None
+
+
+def record(conn: sqlite3.Connection, card: Mapping[str, Any], kind: str, actor: activity.Actor, *, attested: Any, channel: Any,
+           former: bool = False) -> tuple[dict[str, Any], bool, dict[str, Any] | None]:
     """The management records a resident's request on their behalf - the same request the app asks: it opens, waits and is carried
     out by another manager. TENANTS-PRIVACY-ON-BEHALF M2: `attested` (the manager's word that the resident asked - must be True) and
     `channel` (how it came: in person, by phone, in writing) are required and kept in the activity and audit rows. An open one of
@@ -279,7 +297,11 @@ def record(conn: sqlite3.Connection, card: Mapping[str, Any], kind: str, actor: 
     is: (the request, True, None); a new one: (the request, False, the notice to hand to `dispatch_notice` once the caller's
     transaction committed - None when nothing is sent). A recorder without a user id records nothing (review L3).
     The owner's M1 decision: a new erasure waits `privacy.behalf_erase_wait_days` (`hold_until`, fixed now); the resident is told
-    through the module's existing ways (`notice`), and the way - or that there was none - is logged."""
+    through the module's existing ways (`notice`), and the way - or that there was none - is logged.
+    TENANTS-FORMER-RESIDENT-REQUESTS-2730 (`former`: the card of a former resident, `former_card`; review F6 M2, owner rule 2a): no
+    wait and no notice - the wait lets a resident cancel on their page and a former resident has none (`notice: none`, or `off` by the
+    setting); the watch week of a number change still holds; a purged card has nothing to copy (409 `tenants_privacy_card_purged`) -
+    only an erasure of what is left. The activity row says `former: true`."""
     if not actor.ref:
         raise PrivacyError(403, "tenants_privacy_no_actor")
     if kind not in pd.KINDS:
@@ -288,19 +310,22 @@ def record(conn: sqlite3.Connection, card: Mapping[str, Any], kind: str, actor: 
         raise FieldInvalid("attested", "required")
     if not isinstance(channel, str) or channel not in pd.CHANNELS:
         raise FieldInvalid("channel", "choice")
+    if former and kind == "copy" and card.get("purged_at"):
+        raise PrivacyError(409, "tenants_privacy_card_purged")
     if pd.open_request(conn, card["id"], kind) is None:
         _within_limits(conn, card, kind, actor)  # re-review M2: only a record that would write a new request
     doc = sd.read(conn)
-    days = int(doc["values"]["privacy.behalf_erase_wait_days"])
+    days = 0 if former else int(doc["values"]["privacy.behalf_erase_wait_days"])
     hold_until = _iso(_now() + dt.timedelta(days=days)) if kind == "erase" and days > 0 else None
     watch = gate_number_watch.watch_of(conn, card["id"])
     if watch is not None:  # TENANTS-PRIVACY-PHONE-SWAP-2730: inside the watch week the request waits at least until it ends
         hold_until = max(hold_until or "", watch["until"])
-    notice = _notice_way(conn, card, bool(doc["values"]["privacy.behalf_notice"]), kind)
+    on = bool(doc["values"]["privacy.behalf_notice"])
+    notice = ("none" if on else "off") if former else _notice_way(conn, card, on, kind)
     queued = notice.endswith("whatsapp_queued")
     one, created = pd.ask_one(conn, card=dict(card), kind=kind, via="management", actor=actor, asked_by=actor.ref,
-                              word={"attested": True, "channel": channel}, hold_until=hold_until, notice=notice,
-                              whatsapp_at=_iso(_now()) if queued else None)
+                              word={"attested": True, "channel": channel, **({"former": True} if former else {})}, hold_until=hold_until,
+                              notice=notice, whatsapp_at=_iso(_now()) if queued else None)
     if one is None:
         raise PrivacyError(409, "tenants_privacy_moved")
     job = None
@@ -491,6 +516,7 @@ def decline(conn: sqlite3.Connection, r: Mapping[str, Any], revision: Any, reaso
     _settle(conn, r, "declined", actor, reason=reason)
     activity.record(conn, action="privacy.declined", actor=actor, card_id=r["card_id"], building_id=_building_of(r),
                     detail={"kind": r["kind"], "reason": reason})
+    _forget_watch(conn, r["card_id"], unless_open=True)  # a purged card's last open request handled: its watch goes too
     return view(get_request(conn, r["id"]) or {}, actor.ref)
 
 
@@ -504,11 +530,12 @@ def copy_of_request(conn: sqlite3.Connection, r: Mapping[str, Any], *, withheld:
     return pd.build_copy(conn, [{"id": r["card_id"]}], withheld=withheld)
 
 
-def withdraw_requests(conn: sqlite3.Connection, card_id: str, *, why: str, keep: str | None = None) -> int:
-    """Close the card's open and ready requests as `withdrawn` (its number changed, or it was purged); `keep` = the request being
-    carried out now. One activity row each (audited)."""
-    rows = conn.execute("SELECT id, building_id, kind FROM tenant_privacy_requests WHERE card_id = ? AND state IN ('open', 'ready') AND id != ?",
-                        (card_id, keep or "")).fetchall()
+def withdraw_requests(conn: sqlite3.Connection, card_id: str, *, why: str, keep: str | None = None,
+                      kinds: tuple[str, ...] = pd.KINDS) -> int:
+    """Close the card's open and ready requests of `kinds` as `withdrawn` (its number changed, or it was purged); `keep` = the request
+    being carried out now. One activity row each (audited)."""
+    rows = conn.execute(f"SELECT id, building_id, kind FROM tenant_privacy_requests WHERE card_id = ? AND state IN ('open', 'ready') AND id != ? "
+                        f"AND kind IN ({','.join('?' * len(kinds))})", (card_id, keep or "", *kinds)).fetchall()
     for r in rows:
         conn.execute("UPDATE tenant_privacy_requests SET state = 'withdrawn', handled_at = ?, handled_by = 'system', revision = revision + 1, "
                      "withdrawn_why = ? WHERE id = ?", (now_iso(), why if why in pd.WITHDRAWN_WHY else None, r["id"]))
@@ -623,8 +650,20 @@ def confirm_same_person(conn: sqlite3.Connection, card: Mapping[str, Any], revis
 _CLEARED = ("name = '', phone = '', phone_key = '', phone_confirmed_at = NULL, wa_consent = 'unknown', wa_consent_at = NULL, "
             "wa_consent_via = NULL, wa_consent_notice = NULL, marketing_consent = 'unknown', marketing_consent_at = NULL, lives_from = NULL, "
             "lives_until = NULL, lang = 'he', link_sent_at = NULL, link_sent_count = 0, note = '', role = 'other', "
-            # TENANTS-PRIVACY-PHONE-SWAP-2730: the watch week of the number goes with the person
-            "phone_changed_at = NULL, phone_changed_by = '', same_person_at = NULL, same_person_by = ''")
+            # TENANTS-PRIVACY-PHONE-SWAP-2730: the watch week of the number goes with the person (the change's time and writer: `_forget_watch`)
+            "same_person_at = NULL, same_person_by = ''")
+
+
+def _forget_watch(conn: sqlite3.Connection, card_id: str, *, unless_open: bool) -> None:
+    """The time and the writer of the card's last number change (TENANTS-PRIVACY-PHONE-SWAP-2730) go with the person.
+    TENANTS-ERASE-SURVIVES-DEPARTURE-2730: an open erasure the purge keeps for another manager still needs them - the one who wrote the
+    number never carries out a request asked inside the watch week (`_second_why`) - so on a purged card with an open request they stay
+    (a time and a staff id, never the resident's data) and go when it is handled (`unless_open`); an erasure clears them always."""
+    sql = "UPDATE tenant_cards SET phone_changed_at = NULL, phone_changed_by = '' WHERE id = ?"
+    if unless_open:
+        sql += (" AND purged_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM tenant_privacy_requests WHERE card_id = tenant_cards.id "
+                "AND state IN ('open', 'ready'))")
+    conn.execute(sql, (card_id,))
 
 
 def _forget_number(conn: sqlite3.Connection, phone_key: str) -> int:
@@ -645,9 +684,11 @@ def _forget_number(conn: sqlite3.Connection, phone_key: str) -> int:
     return len(devices)
 
 
-def remove_card_anyway(conn: sqlite3.Connection, card_id: str, actor: activity.Actor, *, at: str | None = None) -> int:
+def remove_card_anyway(conn: sqlite3.Connection, card_id: str, actor: activity.Actor, *, at: str | None = None,
+                       detail: dict[str, Any] | None = None) -> int:
     """Remove a live card also when its apartment, floor or building was deleted (store.remove_card needs live parents - review P4):
-    `removed_at` = `at` (the pass's clock) or now, its activity row, the card hooks (its phones end). 1 when removed now."""
+    `removed_at` = `at` (the pass's clock, or the time of the removal a restore undid) or now, its activity row (with `detail`), the card
+    hooks (its phones end). 1 when removed now."""
     c = conn.execute("SELECT c.*, u.floor_id AS floor_id, f.building_id AS building_id FROM tenant_cards c JOIN tenant_units u ON u.id = c.unit_id "
                      "JOIN floors f ON f.id = u.floor_id WHERE c.id = ?", (card_id,)).fetchone()
     if c is None or c["removed_at"] is not None:
@@ -656,14 +697,34 @@ def remove_card_anyway(conn: sqlite3.Connection, card_id: str, actor: activity.A
     conn.execute("UPDATE tenant_cards SET removed_at = ?, updated_at = ?, revision = revision + 1 WHERE id = ? AND removed_at IS NULL",
                  (at or stamp, stamp, card_id))
     card = dict(c)
-    activity.record(conn, action="card.removed", actor=actor, card_id=card_id, unit_id=card["unit_id"], building_id=card["building_id"])
+    activity.record(conn, action="card.removed", actor=actor, card_id=card_id, unit_id=card["unit_id"], building_id=card["building_id"],
+                    detail=detail)
     registry.card_event(conn, "removed", card, None)
     return 1
 
 
+def close_left_inquiries(conn: sqlite3.Connection, card_id: str | None = None) -> int:
+    """TENANTS-ERASE-SURVIVES-DEPARTURE-2730 (review F6 M1, owner rule 5a): an open inquiry of a purged card is closed as "resident left"
+    (`closed_by` system; an `inquiry.closed` row with `why: resident_left`), so the inquiries' clock (`retention.inquiries_months` after
+    closing) applies - an open inquiry has no clock, and nobody answers a resident who left. `card_id` None: every purged card (the
+    pass: also the cards purged by an earlier version). Returns the count."""
+    sql = ("SELECT i.id, i.card_id, i.unit_id, i.building_id FROM tenant_inquiries i JOIN tenant_cards c ON c.id = i.card_id "
+           "WHERE i.state != 'closed' AND c.purged_at IS NOT NULL")
+    rows = conn.execute(sql + (" AND i.card_id = ? ORDER BY i.id" if card_id else " ORDER BY i.id"), (card_id,) if card_id else ()).fetchall()
+    stamp = now_iso()
+    for q in rows:
+        conn.execute("UPDATE tenant_inquiries SET state = 'closed', closed_at = ?, closed_by = 'system', updated_at = ?, revision = revision + 1 "
+                     "WHERE id = ? AND state != 'closed'", (stamp, stamp, q["id"]))
+        activity.record(conn, action="inquiry.closed", actor=activity.Actor("system", "privacy"), card_id=q["card_id"], unit_id=q["unit_id"],
+                        building_id=q["building_id"], detail={"inquiry": q["id"], "why": "resident_left"})
+    return len(rows)
+
+
 def purge_card(conn: sqlite3.Connection, card_id: str, *, why: str, keep_request: str | None = None) -> int:
     """Clear a REMOVED card's personal columns (1 when it was purged now, 0 when it was purged already or is live); the values in its
-    activity rows and its open requests (but `keep_request`, the one being carried out) go with them."""
+    activity rows and its open requests (but `keep_request`, the one being carried out) go with them. TENANTS-ERASE-SURVIVES-DEPARTURE-
+    2730: a resident who LEFT (`why` "left": the retention pass, or a restore replaying a purge) keeps an open erasure - it is still owed
+    (`erase_owed`); only a copy is withdrawn (nothing is left to copy). The card's open inquiries are closed as "resident left"."""
     c = conn.execute("SELECT c.*, f.building_id FROM tenant_cards c JOIN tenant_units u ON u.id = c.unit_id JOIN floors f ON f.id = u.floor_id "
                      "WHERE c.id = ?", (card_id,)).fetchone()
     if c is None or c["removed_at"] is None or c["purged_at"] is not None:
@@ -675,7 +736,9 @@ def purge_card(conn: sqlite3.Connection, card_id: str, *, why: str, keep_request
     conn.execute("DELETE FROM tenant_join_codes WHERE card_id = ?", (card_id,))  # RELEASE-2690-TRAIN: row ANSWERS-A's join codes
     card_units.delete_for_card(conn, card_id)  # TENANTS-MULTI-UNIT: the links to its extra units go with the person
     retention.forget_card_values(conn, card_id)
-    withdraw_requests(conn, card_id, why="card_purged", keep=keep_request)
+    withdraw_requests(conn, card_id, why="card_purged", keep=keep_request, kinds=("copy",) if why == "left" else pd.KINDS)
+    close_left_inquiries(conn, card_id)
+    _forget_watch(conn, card_id, unless_open=True)
     activity.record(conn, action="card.purged", actor=activity.Actor("system", "privacy"), card_id=card_id, unit_id=c["unit_id"],
                     building_id=c["building_id"], detail={"why": why})
     return 1
@@ -709,8 +772,34 @@ def erase_card(conn: sqlite3.Connection, data_dir: Path, card_id: str, actor: ac
     out["link_sends"] = int(conn.execute("DELETE FROM tenant_link_sends WHERE card_id = ?", (card_id,)).rowcount or 0)
     remove_card_anyway(conn, card_id, actor)
     purge_card(conn, card_id, why="erased", keep_request=request_id)
+    _forget_watch(conn, card_id, unless_open=False)  # also on a card purged earlier (an erasure of what is left)
     activity.record(conn, action="privacy.erase", actor=actor, card_id=card_id, unit_id=c["unit_id"], building_id=c["building_id"],
                     detail={**out, **({"request": request_id} if request_id else {})})
+    return out
+
+
+def erase_owed(conn: sqlite3.Connection, data_dir: Path | str, actor: activity.Actor) -> dict[str, int]:
+    """TENANTS-ERASE-SURVIVES-DEPARTURE-2730 (review F6 M1, owner rule 1a): the hourly pass carries out an erasure that is still owed on a
+    purged card - the resident asked for it in time, so the purge does not drop it. Only the resident's own request from the app that
+    needs no second person (`_second_why` with no caller fails closed: a request recorded on the resident's behalf, or asked inside the
+    watch week of a number change, is never the system's) and has no wait running; the rest waits for another manager. The same steps as
+    the management's erasure (`erase_card`), the request closed `done` with the pass as the actor (logged and audited). Each request in a
+    savepoint of its own: one that fails is counted and logged without a value, and the next pass tries again.
+    Returns {"erased", "failed"}."""
+    out = {"erased": 0, "failed": 0}
+    rows = [dict(r) for r in conn.execute(f"{_LIST_SQL} WHERE r.kind = 'erase' AND r.state = 'open' AND c.purged_at IS NOT NULL "
+                                          "ORDER BY r.created_at, r.id").fetchall()]
+    for r in rows:
+        if _second_why(r, None) is not None or _on_hold(r):
+            continue
+        try:
+            with retention._savepoint(conn):
+                erase_card(conn, Path(data_dir), r["card_id"], actor, request_id=r["id"])
+                _settle(conn, r, "done", actor)
+            out["erased"] += 1
+        except Exception as exc:  # noqa: BLE001 - counted; the next pass tries again
+            out["failed"] += 1
+            log.warning("tenants privacy: an erasure owed on a purged card failed (%s); the next retention pass tries again", type(exc).__name__)
     return out
 
 
@@ -722,8 +811,12 @@ def reconcile(conn: sqlite3.Connection, data_dir: Path | str, actor: activity.Ac
     """Erase / purge again every card the log says was erased or purged that still holds data (`purged_at` empty): after a restore of
     an archive made before the erasure (inside the restore's transaction), and in every hourly retention pass - so a card whose
     re-erasure failed during the restore is tried again by itself (re-review N1). Each card in a savepoint of its own; one that fails is
-    counted and logged without a value, and the rest goes on. Returns {"erased", "purged", "failed"}."""
-    out = {"erased": 0, "purged": 0, "failed": 0}
+    counted and logged without a value, and the rest goes on. TENANTS-RESTORE-REPLAYS-REMOVAL-2730 (review F6 M4): then every card the
+    log says was removed that is live again - a `replace` restore of an archive made before the resident left - is removed again at the
+    time of its first removal row, so its phones stay ended and its purge clock runs from the real removal (`card.removed` with `why:
+    restore`). Nothing in the module puts a removed card back, so a live card with such a row is only ever a restore's.
+    Returns {"erased", "purged", "removed", "failed"}."""
+    out = {"erased": 0, "purged": 0, "removed": 0, "failed": 0}
 
     def again(action: str) -> list[str]:
         return [r[0] for r in conn.execute("SELECT DISTINCT a.card_id FROM tenant_activity a JOIN tenant_cards c ON c.id = a.card_id "
@@ -743,6 +836,15 @@ def reconcile(conn: sqlite3.Connection, data_dir: Path | str, actor: activity.Ac
             except Exception as exc:  # noqa: BLE001 - counted; the restore goes on
                 out["failed"] += 1
                 log.warning("tenants privacy: a card could not be erased again (%s); the next retention pass tries again", type(exc).__name__)
+    left = conn.execute("SELECT a.card_id, MIN(a.at) FROM tenant_activity a JOIN tenant_cards c ON c.id = a.card_id WHERE a.action = 'card.removed' "
+                        "AND c.removed_at IS NULL AND c.purged_at IS NULL GROUP BY a.card_id ORDER BY a.card_id").fetchall()
+    for cid, at in left:
+        try:
+            with retention._savepoint(conn):
+                out["removed"] += remove_card_anyway(conn, cid, actor, at=at, detail={"why": "restore"})
+        except Exception as exc:  # noqa: BLE001 - counted; the restore goes on
+            out["failed"] += 1
+            log.warning("tenants privacy: a card could not be removed again (%s); the next retention pass tries again", type(exc).__name__)
     return out
 
 
@@ -766,8 +868,9 @@ def withdraw_again(conn: sqlite3.Connection) -> int:
 
 
 def after_restore(conn: sqlite3.Connection, data_dir: Path | str) -> dict[str, int]:
-    """After a restore (review P5): `reconcile` as the restore. Returns {"erased", "purged", "failed", "held", "withdrawn"} - the
-    restore's answer carries the first three, its audit row all five (TENANTS-PRIVACY-BEHALF-HARDEN-2720, R3 L2). First, a request the
+    """After a restore (review P5): `reconcile` as the restore. Returns {"erased", "purged", "removed", "failed", "held", "withdrawn"} -
+    the restore's answer carries the first four, its audit row all six (TENANTS-PRIVACY-BEHALF-HARDEN-2720, R3 L2;
+    TENANTS-RESTORE-REPLAYS-REMOVAL-2730: `removed`). First, a request the
     resident said they did not ask for stays withdrawn (`withdraw_again`, R3 M3); then (TENANTS-PRIVACY-ON-BEHALF, re-review M1) an
     archive from before 0253 brings no erasure recorded on the resident's behalf back without its wait (`hold_legacy`)."""
     withdrawn = withdraw_again(conn)
