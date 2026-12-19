@@ -20199,5 +20199,133 @@
     "test_ids": [
       "AT-STUDIO-ISO-SMALL-SCREENS-2730-1"
     ]
+  },
+  {
+    "id": "R-RELEASE-2740-TRAIN-1",
+    "title": "Release train 2.74.0: the Tenant Relations 1B committee rows, the WisKey grants contract, the import template, parking, the cookie prefix and the sign-in replace gaps",
+    "statement": "Every boarding branch has a green runner entry check; the branches merge onto the 2.73 head in dependency order (committee screen, step-up, committee mode, committee schedules); migrations are renumbered contiguous after 0255; the UI is rebuilt and release_check is ready; a full runner gate is green (or its failures fixed and a targeted re-run is green); the train document lists every row, merge, conflict and NOT_RUN.",
+    "task_ids": [
+      "RELEASE-2740-TRAIN"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RELEASE-2740-TRAIN-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-GATE-PAIR-HOLD-ALERT-2750-1",
+    "title": "Tenant Relations: repeated pairing holds on one card raise a health warning for the manager",
+    "statement": "When a resident card enters the pairing hold a configurable number of times in a window (default: three in 24 hours), the management health shows an orange warning naming the building and the unit (never the phone number), cleared when the hold is resumed or the window passes; no permanent banner; no message to the resident; red first.",
+    "task_ids": [
+      "TENANTS-GATE-PAIR-HOLD-ALERT-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-GATE-PAIR-HOLD-ALERT-2750-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-NUMBER-CHANGE-CLOCK-2750-1",
+    "title": "Tenant Relations: the number change hide rule compares sub-second times, so a previous holder's request made in the same second as the change is hidden too",
+    "statement": "The time of a card's number change and of the privacy and payment rows the hide rule compares are kept with sub-second precision (or an ordering column), and a row of the previous holder created in the same second as the change is hidden from the new phone; existing rows keep working without a backfill that changes their meaning; red first.",
+    "task_ids": [
+      "TENANTS-NUMBER-CHANGE-CLOCK-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-NUMBER-CHANGE-CLOCK-2750-1"
+    ]
+  },
+  {
+    "id": "R-COOKIE-LEGACY-READ-REMOVE-2760-1",
+    "title": "Remove the read of the legacy __Secure- cookie names of the resident gate and the vendor portal",
+    "statement": "Not before 22.3.2027 (90 days after 2.74): the gate and the vendor portal read only the __Host- names; the legacy names are still deleted on sight for one more release; tests updated; change note.",
+    "task_ids": [
+      "COOKIE-LEGACY-READ-REMOVE-2760"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-COOKIE-LEGACY-READ-REMOVE-2760-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-COMMITTEE-PHOTOS-PHONE-2750-1",
+    "title": "Tenant Relations: the committee mode on the residents' page shows a committee inquiry's attached photo",
+    "statement": "In committee mode an inquiry with an attached photo shows it in the conversation (tap to enlarge, close returns to the same place), through the existing committee photo route only; no photo of a management inquiry or of another building is ever requested; the residents' page budget holds; Hebrew and English; evidence on three sizes; red first.",
+    "task_ids": [
+      "TENANTS-COMMITTEE-PHOTOS-PHONE-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-PHOTOS-PHONE-2750-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-COMMITTEE-BUILDING-PICKER-2750-1",
+    "title": "Tenant Relations: a card that is a committee member in more than one building picks the building in committee mode",
+    "statement": "A phone whose card holds committee memberships in two or more buildings sees a building picker in committee mode; every committee request carries the picked building and the server checks the membership in it on every request; one building only shows no picker; a membership that ends drops its building at the next request; red first.",
+    "task_ids": [
+      "TENANTS-COMMITTEE-BUILDING-PICKER-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-BUILDING-PICKER-2750-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-STEPUP-NO-MFA-WARNING-2750-1",
+    "title": "Step-up: when the committee step-up is on, an administrator with no second factor is named in the health as an orange warning",
+    "statement": "With the committee step-up turned on, the management health lists how many administrators and management users have no registered second factor (names visible only to the system administrator), with a link to the security settings; no permanent banner; off when step-up is off; red first.",
+    "task_ids": [
+      "TENANTS-STEPUP-NO-MFA-WARNING-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-STEPUP-NO-MFA-WARNING-2750-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-COMMITTEE-SCHEDULES-UI-2750-1",
+    "title": "Tenant Relations: the management board to expose and approve committee schedule values, and the committee phone screen to change them",
+    "statement": "The management board exposes one value of one schedule with its bound and step, shows the warnings of the schedules review (an indirect lock, siren or gate behind a switch or helper; a schedule that is off), and approves or cancels a committee request with step-up; the committee phone screen changes a value within the bound with a preview; Hebrew and English; evidence on three sizes; its own security review before merge.",
+    "task_ids": [
+      "TENANTS-COMMITTEE-SCHEDULES-UI-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-SCHEDULES-UI-2750-1"
+    ]
   }
 ]

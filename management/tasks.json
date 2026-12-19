@@ -45482,5 +45482,309 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2740-TRAIN",
+    "title": "Release train 2.74.0: the Tenant Relations 1B committee rows, the WisKey grants contract, the import template, parking, the cookie prefix and the sign-in replace gaps",
+    "epic": "RELEASE",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "Every boarding branch has a green runner entry check; the branches merge onto the 2.73 head in dependency order (committee screen, step-up, committee mode, committee schedules); migrations are renumbered contiguous after 0255; the UI is rebuilt and release_check is ready; a full runner gate is green (or its failures fixed and a targeted re-run is green); the train document lists every row, merge, conflict and NOT_RUN."
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2740-TRAIN-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2740-TRAIN-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "release/2740-all, docs/changes/RELEASE-2740-TRAIN.md, the 2.74.0 release commit, tag and add-on branch"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG; the train is assembled on the PC while the 2.73 gate runs."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-GATE-PAIR-HOLD-ALERT-2750",
+    "title": "Tenant Relations: repeated pairing holds on one card raise a health warning for the manager",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "When a resident card enters the pairing hold a configurable number of times in a window (default: three in 24 hours), the management health shows an orange warning naming the building and the unit (never the phone number), cleared when the hold is resumed or the window passes; no permanent banner; no message to the resident; red first."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-GATE-PAIR-HOLD-ALERT-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-GATE-PAIR-HOLD-ALERT-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Backend counter and health line, tests, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from TENANTS-GATE-PAIR-RESUME-2730 (question 4, answered a)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-NUMBER-CHANGE-CLOCK-2750",
+    "title": "Tenant Relations: the number change hide rule compares sub-second times, so a previous holder's request made in the same second as the change is hidden too",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The time of a card's number change and of the privacy and payment rows the hide rule compares are kept with sub-second precision (or an ordering column), and a row of the previous holder created in the same second as the change is hidden from the new phone; existing rows keep working without a backfill that changes their meaning; red first."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-NUMBER-CHANGE-CLOCK-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-NUMBER-CHANGE-CLOCK-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Backend change, migration if needed, tests, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730 (the residual risk of the deterministic test fix)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "COOKIE-LEGACY-READ-REMOVE-2760",
+    "title": "Remove the read of the legacy __Secure- cookie names of the resident gate and the vendor portal",
+    "epic": "SECURITY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Not before 22.3.2027 (90 days after 2.74): the gate and the vendor portal read only the __Host- names; the legacy names are still deleted on sight for one more release; tests updated; change note."
+    ],
+    "requirement_ids": [
+      "R-COOKIE-LEGACY-READ-REMOVE-2760-1"
+    ],
+    "test_ids": [
+      "AT-COOKIE-LEGACY-READ-REMOVE-2760-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Backend change, tests, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from COOKIE-HOST-PREFIX-PUBLIC-2740 (question 2, answered a)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-COMMITTEE-PHOTOS-PHONE-2750",
+    "title": "Tenant Relations: the committee mode on the residents' page shows a committee inquiry's attached photo",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "In committee mode an inquiry with an attached photo shows it in the conversation (tap to enlarge, close returns to the same place), through the existing committee photo route only; no photo of a management inquiry or of another building is ever requested; the residents' page budget holds; Hebrew and English; evidence on three sizes; red first."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-PHOTOS-PHONE-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-PHOTOS-PHONE-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Frontend change on the residents' page, unit and evidence specs, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from the security review of TENANTS-COMMITTEE-MODE-2740 (the photo route kept, its screen is the next stage)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-COMMITTEE-BUILDING-PICKER-2750",
+    "title": "Tenant Relations: a card that is a committee member in more than one building picks the building in committee mode",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "A phone whose card holds committee memberships in two or more buildings sees a building picker in committee mode; every committee request carries the picked building and the server checks the membership in it on every request; one building only shows no picker; a membership that ends drops its building at the next request; red first."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-BUILDING-PICKER-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-BUILDING-PICKER-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Backend and residents' page change, tests, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from the security review of TENANTS-COMMITTEE-MODE-2740 (question 4: only the first membership is reachable)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-STEPUP-NO-MFA-WARNING-2750",
+    "title": "Step-up: when the committee step-up is on, an administrator with no second factor is named in the health as an orange warning",
+    "epic": "SECURITY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "With the committee step-up turned on, the management health lists how many administrators and management users have no registered second factor (names visible only to the system administrator), with a link to the security settings; no permanent banner; off when step-up is off; red first."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-STEPUP-NO-MFA-WARNING-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-STEPUP-NO-MFA-WARNING-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Backend health line, settings link, tests, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from the F6 recheck of TENANTS-COMMITTEE-STEPUP-2740 (residual risk R1, finding S4)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-COMMITTEE-SCHEDULES-UI-2750",
+    "title": "Tenant Relations: the management board to expose and approve committee schedule values, and the committee phone screen to change them",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "The management board exposes one value of one schedule with its bound and step, shows the warnings of the schedules review (an indirect lock, siren or gate behind a switch or helper; a schedule that is off), and approves or cancels a committee request with step-up; the committee phone screen changes a value within the bound with a preview; Hebrew and English; evidence on three sizes; its own security review before merge."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-SCHEDULES-UI-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-SCHEDULES-UI-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Frontend board and phone screen, tests, change note, a security review"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from TENANTS-COMMITTEE-SCHEDULES-2740 (question 8: the board and the phone screen are a follow-up row)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]
