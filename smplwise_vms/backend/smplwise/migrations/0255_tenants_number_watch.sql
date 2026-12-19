@@ -2,7 +2,8 @@
 -- and 14): the watch week after the management writes a card's number.
 --
 -- NUMBER: 0255, given by the train RELEASE-2730-TRAIN (docs/changes/RELEASE-2730-TRAIN.md): the row branch numbered it 0254, which the
--- train gave to TENANTS-PAY-BY-SIZE-2730 (0254_tenants_pay_by_size.sql).
+-- train gave to TENANTS-PAY-BY-SIZE-2730 (0254_tenants_pay_by_size.sql). GUARDED (db.GUARDED_MIGRATIONS): a database that ran this file
+-- as 0254 (a pilot build of the row) records 254 with these columns; on the train its 0255 skips a column that is already there.
 --
 -- tenant_cards gains four columns, written only by the code of this row:
 --   phone_changed_at  when the management last wrote a NEW number on this existing card (a change, or a number added to a card that had

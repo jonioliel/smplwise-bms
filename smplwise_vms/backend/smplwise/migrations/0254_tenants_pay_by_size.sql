@@ -3,7 +3,8 @@
 -- with the unit's area, rounded to a whole currency unit - and every row keeps the amount it owes.
 --
 -- NUMBER: 0254, given by the train RELEASE-2730-TRAIN (docs/changes/RELEASE-2730-TRAIN.md): the row kept its number, the other 2.73 row
--- that had used 0254 moved to 0255 (0255_tenants_number_watch.sql).
+-- that had used 0254 moved to 0255 (0255_tenants_number_watch.sql). GUARDED (db.GUARDED_MIGRATIONS): a database that recorded 254 for
+-- that other file (a pilot build) gets these six columns from the start-up guard.
 --
 -- tenant_units.area_centi           the unit's area in hundredths of a square metre (8550 = 85.50 m2), 1 .. 10,000,000; NULL = not set
 -- tenant_charges.split              same | kind | area - how the demand sets each unit's amount ('same' for every demand made before)
