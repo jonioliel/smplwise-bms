@@ -530,7 +530,9 @@ def test_the_registries_exist_and_are_empty(w):
     # RELEASE-2690-TRAIN: exactly the parts and the gate routers of the rows merged on this train, in the registry's order (row FILE
     # adds details, access and activity; row PRIVACY adds no part - its copy is made without a file section - and adds its gate router)
     assert [p.id for p in registry.file_parts()] == ["details", "inquiries", "access", "payments", "messages", "activity"]
-    assert [r.gate_module for r in registry.gate_routers()] == ["gate_messages", "gate_inquiries", "gate_payments", "gate_download", "gate_privacy"]
+    # TENANTS-COMMITTEE-SCHEDULES-2740: its gate module (the committee's schedule values) is present
+    assert [r.gate_module for r in registry.gate_routers()] == ["gate_messages", "gate_inquiries", "gate_payments", "gate_download", "gate_privacy",
+                                                                "gate_committee_items"]
     # TENANTS-COMMITTEE-SCREEN-2740: the committee's two gate modules are named for rows MODE and SCHEDULES (absent until they merge)
     assert set(registry.GATE_ROUTER_MODULES) == {"gate_messages", "gate_inquiries", "gate_payments", "gate_download", "gate_privacy", "gate_committee",
                                                "gate_committee_items"}

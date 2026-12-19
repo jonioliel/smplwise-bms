@@ -28,7 +28,7 @@ import sqlite3
 from pathlib import Path
 
 import pytest
-from committee_items_world import ALARM, DANA, ELI, GATE, OFFICE, SHUTTER, SUNSET, UNKNOWN, build_world, teardown_world
+from committee_items_world import ALARM, ELI, GATE, OFFICE, SHUTTER, SUNSET, UNKNOWN, build_world, teardown_world
 from tenants_gate_world import API, PHONE_B, crid
 
 PKG = Path(__file__).resolve().parents[1] / "smplwise"
@@ -50,7 +50,8 @@ def wq(settings, monkeypatch):
 
 
 def _role(w, name: str, permissions: list[str], sensitive: list[str]) -> str:
-    r = w.c.post(f"{API}/access/roles", json={"name": name, "permissions": permissions, "sensitive": sensitive})
+    plain = [x for x in permissions if x not in sensitive]  # a sensitive permission is given only in the sensitive list
+    r = w.c.post(f"{API}/access/roles", json={"name": name, "permissions": plain, "sensitive": sensitive})
     assert r.status_code in (200, 201), r.text
     return r.json()["id"]
 
@@ -610,3 +611,53 @@ def test_the_operator_routes_answer_the_uniform_404_while_the_module_is_off(w):
         assert r.status_code == 404, (path, r.text)
     r = w.c.post(f"{API}/tenants/committee/items", json=w.body(name_he="x", base_revision="0"))
     assert r.status_code == 404
+
+
+# ================================================================ the janitor
+
+def test_the_janitor_expires_requests_nobody_approved(w):
+    from smplwise.services import committee_schedules
+
+    w.settings(**{"committee.schedules": "approval"})
+    item = w.expose()["item"]
+    r = w.ask(item["id"], 480, 450)
+    committee_schedules.janitor(w.g.db, None)
+    assert w.change_row(r["change"]["id"])["state"] == "waiting_approval"
+    w.clock["t"] += dt.timedelta(hours=25)
+    committee_schedules.janitor(w.g.db, None)
+    assert w.change_row(r["change"]["id"])["state"] == "expired" and w.edits() == []
+    assert _activity(w, "committee.change_expired")
+
+
+def test_a_change_left_applying_is_settled_by_a_read_and_never_sent_again(w):
+    from smplwise.services import committee_schedules
+
+    item = w.expose()["item"]
+    with w.g.db.connection() as conn:  # the process stopped in the middle of a write, long ago
+        conn.execute("INSERT INTO tenant_committee_changes(id, item_id, building_id, kind, by_kind, member_id, device_id, value_from, value_to, "
+                     "state, requested_at, updated_at) VALUES ('ffffffffffffff02', ?, ?, 'change', 'member', ?, ?, 480, 450, 'applying', ?, ?)",
+                     (item["id"], w.building, w.member["id"], w.dana["device_id"], "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z"))
+    committee_schedules.settle_unknown(w.g.db)
+    row = w.change_row("ffffffffffffff02")
+    assert (row["state"], row["reason"]) == ("failed", "not_applied") and w.edits() == []
+
+
+def test_the_janitor_learns_a_value_changed_outside_and_stops_an_item_changed_otherwise(w):
+    from smplwise.services import committee_schedules, schedules
+
+    item = w.expose()["item"]
+    w.fake.items[w.sids[OFFICE]]["timeslots"][0]["start"] = "07:45:00"
+    schedules.MIRROR.pull(None, "test")
+    committee_schedules.janitor(w.g.db, None)
+    assert (w.item_row(item["id"])["value"], w.item_row(item["id"])["state"]) == (465, "active")
+    w.fake.items[w.sids[OFFICE]]["timeslots"][0]["actions"][0]["service_data"]["brightness"] = 200
+    schedules.MIRROR.pull(None, "test")
+    committee_schedules.janitor(w.g.db, None)
+    it = w.item_row(item["id"])
+    assert (it["state"], it["broken_reason"]) == ("needs_exposure", "changed_outside") and w.edits() == []
+
+
+def test_a_point_action_moves_only_where_no_other_slot_is(w):
+    r = w.preview(slot=1, fld="start", lo=1050, hi=1110, step=30, expect=422)  # 17:30 would fall inside 08:00-18:00
+    assert r["details"]["problem"] == "overlaps"
+    assert w.preview(slot=1, fld="start", lo=1080, hi=1200, step=30)["current"] == 1080

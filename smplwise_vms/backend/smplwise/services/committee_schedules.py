@@ -38,6 +38,7 @@ from typing import Any
 from ..db import new_id, now_iso
 from ..errors import ApiError
 from ..rbac import INSTALLATION, LOCAL_ID_PREFIX, Principal, authorize, permissions_anywhere, require
+from ..test_reset import register_reset
 from . import active_users
 from . import schedule_model as model
 from . import schedule_ops as ops
@@ -743,6 +744,12 @@ def wake(db: Any) -> None:
     threading.Thread(target=contextvars.Context().run, args=(_worker, db), name="arx-committee-schedules", daemon=True).start()
 
 
+def _reset_worker() -> None:
+    with _WORK:
+        _STATE.update(running=False, again=False)
+
+
+register_reset(__name__, ("_STATE",), _reset_worker)
 I.register_wake(wake)
 
 

@@ -158,6 +158,9 @@ def build_world(settings, monkeypatch, *, sync: bool = True) -> World:
     codes.LOCKOUT.reset()
     r = g.c.patch(f"{API}/settings", json={"schedules.enabled": "true", "schedules.shabbat_sensor": SHABBAT, "schedules.shabbat_sensor_force": True})
     assert r.status_code == 200, r.text
+    schedules.MIRROR.pull(None, "test")  # the cache fills on the first read (as a GET of the schedules would); exposing reads its revision
+    with g.db.connection(mode="read") as conn:
+        assert conn.execute("SELECT COUNT(*) FROM schedule_cache").fetchone()[0] >= len(sids), "the fake's schedules are not in the cache"
     monkeypatch.setattr(committee_schedules, "SYNC", sync)
     monkeypatch.setattr(committee_schedules, "BACKGROUND", False)  # never a thread in tests: inline (sync) or only when the test runs it
     start = dt.datetime(2026, 12, 19, 9, 0, tzinfo=dt.timezone.utc)
