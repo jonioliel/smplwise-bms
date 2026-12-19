@@ -71,8 +71,8 @@ def after_restore(conn: sqlite3.Connection, data_dir: Any = None) -> dict[str, i
     """End every live pairing on `conn` (inside the restore's transaction); with `data_dir`, also erase / purge again the residents the
     log says were erased or purged after the archive was made (services/tenants/privacy.after_restore - review P5; a card that fails is
     tried again by the next retention pass - re-review N1). One content-free audit row says what the restore did here (review P13).
-    Returns the counts {phones_ended, erased, purged, failed} - the restore's answer carries them. Never raises on a database before the
-    module's migrations (nothing to end)."""
+    Returns the counts {phones_ended, erased, purged, failed} - the restore's answer carries them; the audit row adds `held` and
+    `withdrawn` (TENANTS-PRIVACY-BEHALF-HARDEN-2720). Never raises on a database before the module's migrations (nothing to end)."""
     from ...audit import audit
     from ...db import now_iso
 
@@ -84,12 +84,14 @@ def after_restore(conn: sqlite3.Connection, data_dir: Any = None) -> dict[str, i
     for t in ("tenant_device_tokens", "tenant_gate_requests"):
         if t in tables:
             conn.execute(f"DELETE FROM {t}")
-    again = {"erased": 0, "purged": 0, "failed": 0}
+    again: dict[str, int] = {}
     if data_dir is not None and {"tenant_cards", "tenant_activity"} <= tables:
         from . import privacy
 
         again = privacy.after_restore(conn, data_dir)
-    counts = {"phones_ended": n, **again}
+    counts = {"phones_ended": n, **{k: int(again.get(k, 0)) for k in ("erased", "purged", "failed")}}
+    # TENANTS-PRIVACY-BEHALF-HARDEN-2720 (R3 L2, M3): the audit row also counts the requests given the legacy wait and the ones a
+    # resident's "I did not ask for this" withdrew again; the answer keeps its four counts (its wire model)
     audit(conn, actor=None, action="tenants.restore.after", decision="allowed", resource_type="tenant_building", resource_id="*",
-          details=counts)
+          details={**counts, "held": int(again.get("held", 0)), "withdrawn": int(again.get("withdrawn", 0))})
     return counts

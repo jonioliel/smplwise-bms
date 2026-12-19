@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import { LANGS, RTL, WORDS, pick, text, type Key, type Lang } from '../src/resident/text';
+import { LANGS, RTL, WORDS, fill, pick, text, type Key, type Lang } from '../src/resident/text';
 import { LINK_RE, apiBase, linkOf, placeOf } from '../src/resident/base';
 import {
   bootPlan, chooseLang, codeReady, consentMode, digitsOf, exchangeOutcome, managedByRefusal, pairRefusal, phoneLooksValid, writeRefusal,
@@ -813,4 +813,11 @@ test('a built operator bundle (when present) carries nothing of the residents\' 
   for (const f of readdirSync(path.join(dir!, 'assets')).filter((x) => x.endsWith('.js'))) {
     expect(readFileSync(path.join(dir!, 'assets', f), 'utf8').includes('arx-resident-root'), f).toBe(false);
   }
+});
+
+// ---------------------------------------------------------------- the place rule (2.72 train review: own keys only)
+test('fill puts a value only into a place of its own key; an inherited name such as constructor stays a place', () => {
+  expect(fill('{a} and {b}', { a: 1 })).toBe('1 and {b}');
+  expect(fill('{constructor} {toString} {__proto__}', {})).toBe('{constructor} {toString} {__proto__}');
+  expect(fill('{n}', { n: '{n}' })).toBe('{n}');
 });

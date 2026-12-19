@@ -28780,12 +28780,12 @@
       "Run evidence-plan-studio-4 (live map 2) on the tablet and the desktop, and the unit tests of the room focus, against the commit recorded here."
     ],
     "expected": "On a narrow stage (tablet, 1024 px) the room focus keeps the selected room in sight and clickable: the camera does not come closer than the walls' height allows, or the walls around the focused room are cut away (the lead's decision of 16.12, option a of DEVICES-LIVE-REDS-2670's open question 2). Then evidence-plan-studio-4's live map 2 step passes on the tablet as on the desktop; desktop and phone keep their look.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-16 (RELEASE-2670-ALL, follow-up of DEVICES-LIVE-REDS-2670); NOT_RUN as a catalog record.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-16 (RELEASE-2670-ALL, follow-up of DEVICES-LIVE-REDS-2670); NOT_RUN as a catalog record. | 2026-12-19: PASS recorded from the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky.",
+    "commit": "da23ffb1e",
+    "environment": "release gate, Linux runner",
+    "evidence": "docs/changes/RELEASE-2720-TRAIN.md section 2; tag v2.72.0",
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-DEVICES-MOCK-VIEWPORTS-1",
@@ -28805,12 +28805,12 @@
       "Run scripts/fixture_job.py for evidence-devices on the desktop, tablet and mobile projects against the commit recorded here."
     ],
     "expected": "frontend/tests/fixtures/fixture_specs.json runs evidence-devices.spec.ts on the desktop, tablet and mobile projects (today desktop only, which is why the tablet / phone reds stayed hidden); the three projects pass on the runner before the change is merged (the lead's decision of 16.12, DEVICES-LIVE-REDS-2670's open question 3).",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-16 (RELEASE-2670-ALL, follow-up of DEVICES-LIVE-REDS-2670); NOT_RUN as a catalog record.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-16 (RELEASE-2670-ALL, follow-up of DEVICES-LIVE-REDS-2670); NOT_RUN as a catalog record. | 2026-12-19: PASS recorded from the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky.",
+    "commit": "da23ffb1e",
+    "environment": "release gate, Linux runner",
+    "evidence": "docs/changes/RELEASE-2720-TRAIN.md section 2; tag v2.72.0",
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-TENANTS-CORE-2690-1",
@@ -29659,12 +29659,12 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The timers a test app starts (automations._timer_fire) never fire after their test ended: the test fixtures layer, or the app's own shutdown, cancels them (the same layer as DOOR-AUTOMATION-SHARD-DB-FLAKE's pool closing); a test proves that no timer of a finished test fires afterwards; the two 'unable to open database file' warnings of backend shard 2 (tr2700r1) do not recur; no product change unless a real defect is proven (then a regression test first).",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (RELEASE-2710-TRAIN release prep) as a follow-up; NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (RELEASE-2710-TRAIN release prep) as a follow-up; NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky.",
+    "commit": "da23ffb1e",
+    "environment": "release gate, Linux runner",
+    "evidence": "docs/changes/RELEASE-2720-TRAIN.md section 2; tag v2.72.0",
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-RESIDENT-BUNDLE-HEADROOM-1",
@@ -29684,12 +29684,12 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "Measure the residents' page (js + css of dist-resident, node gzip - unit-resident-2690's own measure) and save enough weight for the next planned feature of the page, measured before it starts, without raising the 42 KB cap (43,008 bytes) and without a change of behaviour or text; unit-resident-2690 and the residents' evidence specs stay green; done before the next change that grows the page (the lead's decision 18.12, option a).",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (RELEASE-2710-TRAIN release prep) as a follow-up; NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (RELEASE-2710-TRAIN release prep) as a follow-up; NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky.",
+    "commit": "da23ffb1e",
+    "environment": "release gate, Linux runner",
+    "evidence": "docs/changes/RELEASE-2720-TRAIN.md section 2; tag v2.72.0",
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-GATE-FLAKES-2720-1",
@@ -29734,12 +29734,12 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "Tests against simulated Home Assistant data cover the three changes announced for 2027.1: an action that targets an entity of a different domain, run history grouped by finish type, and the new press event names; every difference from the current behaviour is listed; code changes only where a test shows a break; no live system is touched; any run against a real Home Assistant is NOT_RUN and needs the owner's approval.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky. No real home system 2027.1 was used (fakes only).",
+    "commit": "da23ffb1e",
+    "environment": "release gate, Linux runner",
+    "evidence": "docs/changes/RELEASE-2720-TRAIN.md section 2; tag v2.72.0",
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-TENANTS-PRIVACY-BEHALF-HARDEN-2720-1",
@@ -29759,12 +29759,12 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "Close the remaining R3 findings: (M2) the block and the caps count by phone_key and not only by card_id; (M3) a backup restore in replace mode does not revive a request that was cancelled through the 'I did not ask' button; (L1) 409 refusals are logged; (L2) the hold_legacy count enters the audit; (L3) a database that ran the old 0253 version is migrated safely; (L5) erase_held is rate limited. Tests first for each finding; existing privacy tests stay green; wording stays general.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky.",
+    "commit": "da23ffb1e",
+    "environment": "release gate, Linux runner",
+    "evidence": "docs/changes/RELEASE-2720-TRAIN.md section 2; tag v2.72.0",
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-TENANTS-PRIVACY-PHONE-SWAP-2730-1",
@@ -29809,12 +29809,12 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "Tests prove that (a) the sign-in routes of the product and the routes of the home system send the correct flag, (b) the cookie is replaced on the server side and not only cleared in the browser, and (c) a session that was overwritten is revoked; no change of behaviour unless a test shows a defect, in which case it is fixed and described generally.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky.",
+    "commit": "da23ffb1e",
+    "environment": "release gate, Linux runner",
+    "evidence": "docs/changes/RELEASE-2720-TRAIN.md section 2; tag v2.72.0",
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-TENANTS-PAY-BY-SIZE-2730-1",
@@ -30534,12 +30534,12 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "In evidence-devices.spec.ts (around line 930) the test where a 4xx answer from the real action route rolls the control back now fails on desktop, tablet and phone: after the operator binding is removed the screen shows 'no view permission' and the toggle drops out of the DOM. The test passed in DEVICES-LIVE-REDS-2670 on 15-16.12, so the regression came in between 2.66 and 2.71. Find the root cause (bisect the range) and fix it in the product or in the test, by root cause and not by loosening the assertion, before DEVICES-MOCK-VIEWPORTS merges; target version 2.72. Note: the devices group of the gate needs one worker per backend.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky.",
+    "commit": "da23ffb1e",
+    "environment": "release gate, Linux runner",
+    "evidence": "docs/changes/RELEASE-2720-TRAIN.md section 2; tag v2.72.0",
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-TENANTS-NUMBER-CHANGE-HISTORY-2730-1",
@@ -30559,6 +30559,706 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "Once management changes the number of a card, whoever pairs the new number currently sees the previous holder's inquiries, including committee inquiries, and a copy request from the app returns the full copy. Recommended fix: hide earlier inquiries from the new number and limit the copy to what belongs to the new holder, until 7 days pass or a second manager confirms it is the same person. Tests first for the inquiry list, the committee inquiries and the copy; Hebrew and English texts; described generally in public documents; target version 2.73.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-MIRROR-BIND-ON-START-2720-1",
+    "requirement_ids": [
+      "R-MIRROR-BIND-ON-START-2720-1"
+    ],
+    "task_ids": [
+      "MIRROR-BIND-ON-START-2720"
+    ],
+    "title": "The automations and schedules mirrors bind to the database only on the first request to their routes: after an add-on restart, until someone opens those screens, an armed door automation may ignore automation_triggered",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Found by reading code in TEST-APP-TIMER-LEAK (not run). Prove it with a red test first: start an app, send no request to the automations or schedules routes, deliver automation_triggered from the fake bridge and check that the armed door automation runs. If confirmed, bind both mirrors at app start-up (main.py) and make sure the full pull at connect time happens; if not confirmed, explain why and keep the test as a guard. Report whether sites on published versions are affected and since which version. Fakes only; no live door or device action. Target version 2.72.",
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky.",
+    "commit": "da23ffb1e",
+    "environment": "release gate, Linux runner",
+    "evidence": "docs/changes/RELEASE-2720-TRAIN.md section 2; tag v2.72.0",
+    "executed_at": "2026-12-19"
+  },
+  {
+    "id": "AT-RELEASE-2720-TRAIN-1",
+    "requirement_ids": [
+      "R-RELEASE-2720-TRAIN-1"
+    ],
+    "task_ids": [
+      "RELEASE-2720-TRAIN"
+    ],
+    "title": "RELEASE-2720-TRAIN - 2.72.0 (2.71.0 plus the 2.72 rows that pass their runner entry check)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The train cut from v2.71.0 at 57d805184 merges only branches with a green runner entry check, builds the UI (build:addon) and passes release_check BEFORE the first full gate run, then passes ONE full release gate with targeted re-runs; the migrations stay contiguous; version 2.72.0, CHANGELOG, registry, tag v2.72.0, main and addon after a green gate (standing approval); no install.",
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky.",
+    "commit": "da23ffb1e",
+    "environment": "release gate, Linux runner",
+    "evidence": "docs/changes/RELEASE-2720-TRAIN.md section 2; tag v2.72.0",
+    "executed_at": "2026-12-19"
+  },
+  {
+    "id": "AT-TENANTS-ERASE-SURVIVES-DEPARTURE-2730-1",
+    "requirement_ids": [
+      "R-TENANTS-ERASE-SURVIVES-DEPARTURE-2730-1"
+    ],
+    "task_ids": [
+      "TENANTS-ERASE-SURVIVES-DEPARTURE-2730"
+    ],
+    "title": "An open erase request of a resident whose card was removed is dropped by the hourly purge, and the content stays",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "When the purge of a removed card meets an open erase request, it carries the erase out in full (the same steps as the management erase) and closes the request as done, logged; an open ticket of a purged card is closed as 'resident left' and then follows the normal retention clock (owner rule unanswered = recommendation: 1a, 5a). Red test first. Target 2.73.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-FORMER-RESIDENT-REQUESTS-2730-1",
+    "requirement_ids": [
+      "R-TENANTS-FORMER-RESIDENT-REQUESTS-2730-1"
+    ],
+    "task_ids": [
+      "TENANTS-FORMER-RESIDENT-REQUESTS-2730"
+    ],
+    "title": "A former resident (card removed, not yet purged) has no way to ask for a copy or an erase while their data is still kept",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Management may record a copy or erase request on behalf of a removed card until its purge, with a second manager and without the 7-day wait (the former resident has no page to cancel from); after the purge, the leftovers (tickets, log rows) can be erased on request. A pending on-behalf erase of a card that is then removed keeps a way to object or is held for a second manager (review L3). Red tests first. Target 2.73.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-MOVE-START-DATE-2730-1",
+    "requirement_ids": [
+      "R-TENANTS-MOVE-START-DATE-2730-1"
+    ],
+    "task_ids": [
+      "TENANTS-MOVE-START-DATE-2730"
+    ],
+    "title": "A card moved to another unit shows the previous resident's payment rows of that unit, in the app and in the copy",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The period of a card in a unit starts at the later of its move-in date and the day it moved into this unit; payment rows of the unit from before that are not shown, not reported by the resident and not in the copy. Red test first. Target 2.73.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-RESTORE-REPLAYS-REMOVAL-2730-1",
+    "requirement_ids": [
+      "R-TENANTS-RESTORE-REPLAYS-REMOVAL-2730-1"
+    ],
+    "task_ids": [
+      "TENANTS-RESTORE-REPLAYS-REMOVAL-2730"
+    ],
+    "title": "Restoring a backup taken before a resident left brings the departed resident back as active (replace mode)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "After a restore, every live card that the merged activity log says was removed is removed again with its original removal time, and the restore answer reports the count, as is already done for erasures and purges. Red test first. Target 2.73.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-PAY-NO-DATE-START-2730-1",
+    "requirement_ids": [
+      "R-TENANTS-PAY-NO-DATE-START-2730-1"
+    ],
+    "task_ids": [
+      "TENANTS-PAY-NO-DATE-START-2730"
+    ],
+    "title": "A new resident with no move-in date sees every period of the unit in the payments tab (the security document says otherwise)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "A card with no move-in date starts at the month the card was created, the same as the copy; management may set an earlier date by hand; docs/security/TENANTS_RESIDENT_GATE.md section 11 matches the behaviour. Target 2.73.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-PRIVACY-LOG-BUILDING-2730-1",
+    "requirement_ids": [
+      "R-TENANTS-PRIVACY-LOG-BUILDING-2730-1"
+    ],
+    "task_ids": [
+      "TENANTS-PRIVACY-LOG-BUILDING-2730"
+    ],
+    "title": "After a card moves between buildings, the log rows of its privacy request are written under the first building",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Privacy request log rows are written under the card's current building. Test first. Target 2.73.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-AUTH-REPLACE-ENDS-LIKE-LOGOUT-2730-1",
+    "requirement_ids": [
+      "R-AUTH-REPLACE-ENDS-LIKE-LOGOUT-2730-1"
+    ],
+    "task_ids": [
+      "AUTH-REPLACE-ENDS-LIKE-LOGOUT-2730"
+    ],
+    "title": "A home-system sign-in that replaces an Arx session ends less than a logout does",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "When a platform sign-in replaces a live Arx session, the old session's live connections close at once, and the phone app's device token and its own cookie chain are handled the same as a logout; the session row reason becomes 'replaced' with the next migration that touches the table. Red tests first. Target 2.73.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-STUDIO-ISO-WALL-SEGMENT-2730-1",
+    "requirement_ids": [
+      "R-STUDIO-ISO-WALL-SEGMENT-2730-1"
+    ],
+    "task_ids": [
+      "STUDIO-ISO-WALL-SEGMENT-2730"
+    ],
+    "title": "In the overall iso view the existing cutaway keeps the south-west wall run at full height, so a room behind it cannot be clicked",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The overview cutaway judges each wall run by its point nearest to the camera, so no full-height run stands between the camera and a room; evidence on three viewports. Target 2.73.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-FLAKE-TICKETS-CAL-2730-1",
+    "requirement_ids": [
+      "R-FLAKE-TICKETS-CAL-2730-1"
+    ],
+    "task_ids": [
+      "FLAKE-TICKETS-CAL-2730"
+    ],
+    "title": "evidence-tickets-calendar.spec.ts:47 [mobile] is quarantined as flaky: find the root cause, fix it and lift the quarantine before 2026-12-25",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The quarantined test passes 20 runs in a row on the phone project without retries, the quarantine entry is removed, and the cause is written in the change note (a product bug gets its own red test first). Target 2.73.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-EDITOR-PHONE-FIT-2730-1",
+    "requirement_ids": [
+      "R-TENANTS-EDITOR-PHONE-FIT-2730-1"
+    ],
+    "task_ids": [
+      "TENANTS-EDITOR-PHONE-FIT-2730"
+    ],
+    "title": "Tenant Relations: on a phone the resident card editor holds about 50 px more than it shows, so its dialog scrolls",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "At 390x844 the card editor dialog shows all its fields and buttons with no scroll in the dialog or the screen (the no-scroll rule for control screens), with the desktop and tablet layouts unchanged; an evidence test measures it at the three sizes. Target 2.73.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-COMMITTEE-STEPUP-2740-1",
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-STEPUP-2740-1"
+    ],
+    "task_ids": [
+      "TENANTS-COMMITTEE-STEPUP-2740"
+    ],
+    "title": "Tenant Relations 1B: step-up on adding a committee member, resuming one, and naming the chair",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "When step-up is turned on, adding a committee member, resuming a suspended one and changing a member's capacity to chair each require a fresh step-up, the same way as the phone approval; with step-up off nothing changes; red tests first, one per action. Must land before TENANTS-COMMITTEE-MODE-2740 is released. Target 2.74.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-FORMER-RESIDENT-UI-2730-1",
+    "requirement_ids": [
+      "R-TENANTS-FORMER-RESIDENT-UI-2730-1"
+    ],
+    "task_ids": [
+      "TENANTS-FORMER-RESIDENT-UI-2730"
+    ],
+    "title": "Tenant Relations: the management screen can file a copy or erase request for a former resident",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "In the privacy requests screen the manager can pick a former resident (a removed card not yet purged) and file a copy or erase request on their behalf, using the API that already accepts such a card; the list shows the card as former; no wait and no notice, as in the API. Evidence at three sizes. Target 2.73.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-UNIT-KIND-PARKING-2740-1",
+    "requirement_ids": [
+      "R-TENANTS-UNIT-KIND-PARKING-2740-1"
+    ],
+    "task_ids": [
+      "TENANTS-UNIT-KIND-PARKING-2740"
+    ],
+    "title": "Tenant Relations: parking as a unit kind",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Parking is a unit kind beside apartment, shop, office, storage and vacant: a migration for the kind, the import accepts it, the split-by-kind charge offers it, the screens show it in Hebrew and English; existing storage units are left as they are. Target 2.74.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-IMPORT-AREA-COLUMN-2730-1",
+    "requirement_ids": [
+      "R-TENANTS-IMPORT-AREA-COLUMN-2730-1"
+    ],
+    "task_ids": [
+      "TENANTS-IMPORT-AREA-COLUMN-2730"
+    ],
+    "title": "Tenant Relations: an area column in the resident and unit import",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The import accepts an optional area column (square metres, a positive number with up to one decimal), fills the unit's area that the rate-per-metre charge uses, reports a bad value per line without stopping the file, and the template and guide name the column. Target 2.73.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-ADDON-OPTION-TRANSLATIONS-2730-1",
+    "requirement_ids": [
+      "R-ADDON-OPTION-TRANSLATIONS-2730-1"
+    ],
+    "task_ids": [
+      "ADDON-OPTION-TRANSLATIONS-2730"
+    ],
+    "title": "The add-on has no translations folder: its options show raw keys in the configuration screen",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The add-on ships translations/en.yaml and translations/he.yaml naming and describing every option in config.yaml, a test checks that every option has both, and the add-on guides point to the names shown. Target 2.73.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-VENDOR-PORTAL-ORIGIN-CHECK-2730-1",
+    "requirement_ids": [
+      "R-VENDOR-PORTAL-ORIGIN-CHECK-2730-1"
+    ],
+    "task_ids": [
+      "VENDOR-PORTAL-ORIGIN-CHECK-2730"
+    ],
+    "title": "The vendor portal's cookie routes get the same Origin check as the gate's cookie routes",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Every state-changing vendor portal route that relies on its cookie refuses a request whose Origin is present and not the portal's own, with the same refusal as the gate; GET stays open; red tests first. Target 2.73.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-COOKIE-HOST-PREFIX-2740-1",
+    "requirement_ids": [
+      "R-COOKIE-HOST-PREFIX-2740-1"
+    ],
+    "task_ids": [
+      "COOKIE-HOST-PREFIX-2740"
+    ],
+    "title": "Design note: moving the Arx and gate cookies from the __Secure- prefix to __Host- with Path=/",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "A design note in docs/security lists every cookie, its path, what Path=/ would change, the migration of existing sessions without a mass sign-out, and a recommendation; no code change in this row. Target 2.74.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-ESLINT-TESTS-2730-1",
+    "requirement_ids": [
+      "R-ESLINT-TESTS-2730-1"
+    ],
+    "task_ids": [
+      "ESLINT-TESTS-2730"
+    ],
+    "title": "eslint ignores frontend/tests: lint the test files too",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "eslint.config.mjs lints tests/** with rules suited to Playwright specs; every existing finding is fixed or carries a written reason; npm run lint covers the tests and passes. Target 2.73.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-ORIGIN-HTTPS-ONLY-2730-1",
+    "requirement_ids": [
+      "R-ORIGIN-HTTPS-ONLY-2730-1"
+    ],
+    "task_ids": [
+      "ORIGIN-HTTPS-ONLY-2730"
+    ],
+    "title": "Origin check on the public cookie routes: only the secure origin of the public hostname counts as the site's own",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The shared Origin check used by the resident gate and the vendor portal treats an Origin as the site's own only when its scheme, host and port are those of the public secure origin; any other scheme with the public hostname is refused with the same refusal as a foreign Origin on every gate and portal cookie route; requests with no Origin and the local add-on rules are unchanged; red tests first. Target 2.73.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-COOKIE-HOST-PREFIX-PUBLIC-2740-1",
+    "requirement_ids": [
+      "R-COOKIE-HOST-PREFIX-PUBLIC-2740-1"
+    ],
+    "task_ids": [
+      "COOKIE-HOST-PREFIX-PUBLIC-2740"
+    ],
+    "title": "The resident gate and vendor portal cookies move to the __Host- prefix, with both names read during a transition",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "As option C of docs/security/COOKIE_PREFIX_DESIGN.md: the resident gate and vendor portal set their cookies under the __Host- prefix, the old names are still read for at least 30 days and cleared when replaced, existing sessions continue without a sign-out, every cookie name that is set is in the list the cross-site check reads (a test fails when one is missing), and the Arx session cookies are unchanged; red tests first. Target 2.74.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-IMPORT-TEMPLATE-2740-1",
+    "requirement_ids": [
+      "R-TENANTS-IMPORT-TEMPLATE-2740-1"
+    ],
+    "task_ids": [
+      "TENANTS-IMPORT-TEMPLATE-2740"
+    ],
+    "title": "Tenant Relations: a downloadable import template naming every column the resident and unit import accepts",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The import screen offers a template file to download (xlsx, and csv if the import takes it) whose header row names every accepted column in the screen's language (Hebrew or English), with one example line that the import itself accepts without an error; a test imports the template and fails if a column the importer accepts is missing from it or a template column is not accepted; the hint line points to the template. Target 2.74.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-GATE-JOIN-LIMITS-2730-1",
+    "requirement_ids": [
+      "R-GATE-JOIN-LIMITS-2730-1"
+    ],
+    "task_ids": [
+      "GATE-JOIN-LIMITS-2730"
+    ],
+    "title": "Resident gate joining: one network's share of a building keeps a ten-minute shape, its refusals show in health, and IPv6 joining is counted by a wider prefix",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "With the default settings one client network can start as many pairings on one building in ten minutes as the join setting allows and at most two thirds of the building's hourly window in an hour; a refusal by that share is remembered and counted per building like the network and building windows, and the health line of the residents' gate says in one sentence that one network reached its share and where to raise the limit; IPv6 joining is counted by a wider prefix than today; the change note's sentence about a raised setting is corrected; red tests first, one per point. Target 2.73.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-HEALTH-PUBLIC-LINES-2730-1",
+    "requirement_ids": [
+      "R-HEALTH-PUBLIC-LINES-2730-1"
+    ],
+    "task_ids": [
+      "HEALTH-PUBLIC-LINES-2730"
+    ],
+    "title": "Health lines of the public surface: a 24-hour view for gate errors and requests without the client address, and a neutral state before the hostnames are compared",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The residents' gate health line turns orange for server errors or requests without the client-address header only within the last 24 hours and above a share of the requests, not for one such request since the start; the public origin line shows a neutral state, not ok, before the hostnames have been compared after a restart, and keeps its last warning across a restart without storing a hostname; red tests first. Target 2.73.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-GATE-PAIR-RESUME-2730-1",
+    "requirement_ids": [
+      "R-TENANTS-GATE-PAIR-RESUME-2730-1"
+    ],
+    "task_ids": [
+      "TENANTS-GATE-PAIR-RESUME-2730"
+    ],
+    "title": "Tenant Relations: a resume pairing button in the resident card, and a live join code that passes a paused number",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "When a resident's number is paused for pairing, the card shows the pause and its end time and a resume pairing button that calls the existing resume route with the same permission; a join code handed out by the management lets the number's next attempt through the pause, with the code's own tries and expiry unchanged; the button is absent when nothing is paused; red tests first; evidence at three sizes. Target 2.73.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-AUTH-REPLACE-GAPS-2740-1",
+    "requirement_ids": [
+      "R-AUTH-REPLACE-GAPS-2740-1"
+    ],
+    "task_ids": [
+      "AUTH-REPLACE-GAPS-2740"
+    ],
+    "title": "A sign-in that replaces a live session ends that session whatever its kind, on every sign-in path",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "One helper ends the session that the browser's cookie names, whatever its kind, and every sign-in path calls it (the platform sign-in, the Arx user's password, second step and passkey, and the phone app's redeem), with sockets, push registration and device token ended as a sign-out ends them; a pending second step is dropped and its cookie cleared when another sign-in replaces it; a refused sign-in ends nothing; red tests per path. Target 2.74.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730-1",
+    "requirement_ids": [
+      "R-TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730-1"
+    ],
+    "task_ids": [
+      "TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730"
+    ],
+    "title": "Tenant Relations privacy: the erase wait counts from a card's removal, the watch week survives an upgrade, and four hardening points",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "An erase filed by the management for a card removed less than the wait ago still waits until removal time plus the wait and still notifies, while a card removed long ago is unaffected; a number change recorded in the log during the last seven days opens the watch week after the upgrade and after a restore; settling a request fails loudly when its revision check does not hold; an erase left open for more than 30 days shows an orange health warning; one test sends the previous-number notice through the real HTTP route and queue; the operator guide says that a restore does not bring back a removed card; red tests first. Target 2.73.",
     "status": "NOT_RUN",
     "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
     "commit": null,

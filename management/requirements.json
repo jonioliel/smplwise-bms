@@ -19735,5 +19735,453 @@
     "test_ids": [
       "AT-TENANTS-NUMBER-CHANGE-HISTORY-2730-1"
     ]
+  },
+  {
+    "id": "R-MIRROR-BIND-ON-START-2720-1",
+    "title": "The automations and schedules mirrors bind to the database only on the first request to their routes: after an add-on restart, until someone opens those screens, an armed door automation may ignore automation_triggered",
+    "statement": "Found by reading code in TEST-APP-TIMER-LEAK (not run). Prove it with a red test first: start an app, send no request to the automations or schedules routes, deliver automation_triggered from the fake bridge and check that the armed door automation runs. If confirmed, bind both mirrors at app start-up (main.py) and make sure the full pull at connect time happens; if not confirmed, explain why and keep the test as a guard. Report whether sites on published versions are affected and since which version. Fakes only; no live door or device action. Target version 2.72.",
+    "task_ids": [
+      "MIRROR-BIND-ON-START-2720"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-MIRROR-BIND-ON-START-2720-1"
+    ]
+  },
+  {
+    "id": "R-RELEASE-2720-TRAIN-1",
+    "title": "RELEASE-2720-TRAIN - 2.72.0 (2.71.0 plus the 2.72 rows that pass their runner entry check)",
+    "statement": "The train cut from v2.71.0 at 57d805184 merges only branches with a green runner entry check, builds the UI (build:addon) and passes release_check BEFORE the first full gate run, then passes ONE full release gate with targeted re-runs; the migrations stay contiguous; version 2.72.0, CHANGELOG, registry, tag v2.72.0, main and addon after a green gate (standing approval); no install.",
+    "task_ids": [
+      "RELEASE-2720-TRAIN"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RELEASE-2720-TRAIN-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-ERASE-SURVIVES-DEPARTURE-2730-1",
+    "title": "An open erase request of a resident whose card was removed is dropped by the hourly purge, and the content stays",
+    "statement": "When the purge of a removed card meets an open erase request, it carries the erase out in full (the same steps as the management erase) and closes the request as done, logged; an open ticket of a purged card is closed as 'resident left' and then follows the normal retention clock (owner rule unanswered = recommendation: 1a, 5a). Red test first. Target 2.73.",
+    "task_ids": [
+      "TENANTS-ERASE-SURVIVES-DEPARTURE-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-ERASE-SURVIVES-DEPARTURE-2730-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-FORMER-RESIDENT-REQUESTS-2730-1",
+    "title": "A former resident (card removed, not yet purged) has no way to ask for a copy or an erase while their data is still kept",
+    "statement": "Management may record a copy or erase request on behalf of a removed card until its purge, with a second manager and without the 7-day wait (the former resident has no page to cancel from); after the purge, the leftovers (tickets, log rows) can be erased on request. A pending on-behalf erase of a card that is then removed keeps a way to object or is held for a second manager (review L3). Red tests first. Target 2.73.",
+    "task_ids": [
+      "TENANTS-FORMER-RESIDENT-REQUESTS-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-FORMER-RESIDENT-REQUESTS-2730-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-MOVE-START-DATE-2730-1",
+    "title": "A card moved to another unit shows the previous resident's payment rows of that unit, in the app and in the copy",
+    "statement": "The period of a card in a unit starts at the later of its move-in date and the day it moved into this unit; payment rows of the unit from before that are not shown, not reported by the resident and not in the copy. Red test first. Target 2.73.",
+    "task_ids": [
+      "TENANTS-MOVE-START-DATE-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-MOVE-START-DATE-2730-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-RESTORE-REPLAYS-REMOVAL-2730-1",
+    "title": "Restoring a backup taken before a resident left brings the departed resident back as active (replace mode)",
+    "statement": "After a restore, every live card that the merged activity log says was removed is removed again with its original removal time, and the restore answer reports the count, as is already done for erasures and purges. Red test first. Target 2.73.",
+    "task_ids": [
+      "TENANTS-RESTORE-REPLAYS-REMOVAL-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-RESTORE-REPLAYS-REMOVAL-2730-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-PAY-NO-DATE-START-2730-1",
+    "title": "A new resident with no move-in date sees every period of the unit in the payments tab (the security document says otherwise)",
+    "statement": "A card with no move-in date starts at the month the card was created, the same as the copy; management may set an earlier date by hand; docs/security/TENANTS_RESIDENT_GATE.md section 11 matches the behaviour. Target 2.73.",
+    "task_ids": [
+      "TENANTS-PAY-NO-DATE-START-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-PAY-NO-DATE-START-2730-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-PRIVACY-LOG-BUILDING-2730-1",
+    "title": "After a card moves between buildings, the log rows of its privacy request are written under the first building",
+    "statement": "Privacy request log rows are written under the card's current building. Test first. Target 2.73.",
+    "task_ids": [
+      "TENANTS-PRIVACY-LOG-BUILDING-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-PRIVACY-LOG-BUILDING-2730-1"
+    ]
+  },
+  {
+    "id": "R-AUTH-REPLACE-ENDS-LIKE-LOGOUT-2730-1",
+    "title": "A home-system sign-in that replaces an Arx session ends less than a logout does",
+    "statement": "When a platform sign-in replaces a live Arx session, the old session's live connections close at once, and the phone app's device token and its own cookie chain are handled the same as a logout; the session row reason becomes 'replaced' with the next migration that touches the table. Red tests first. Target 2.73.",
+    "task_ids": [
+      "AUTH-REPLACE-ENDS-LIKE-LOGOUT-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-AUTH-REPLACE-ENDS-LIKE-LOGOUT-2730-1"
+    ]
+  },
+  {
+    "id": "R-STUDIO-ISO-WALL-SEGMENT-2730-1",
+    "title": "In the overall iso view the existing cutaway keeps the south-west wall run at full height, so a room behind it cannot be clicked",
+    "statement": "The overview cutaway judges each wall run by its point nearest to the camera, so no full-height run stands between the camera and a room; evidence on three viewports. Target 2.73.",
+    "task_ids": [
+      "STUDIO-ISO-WALL-SEGMENT-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-STUDIO-ISO-WALL-SEGMENT-2730-1"
+    ]
+  },
+  {
+    "id": "R-FLAKE-TICKETS-CAL-2730-1",
+    "title": "evidence-tickets-calendar.spec.ts:47 [mobile] is quarantined as flaky: find the root cause, fix it and lift the quarantine before 2026-12-25",
+    "statement": "The quarantined test passes 20 runs in a row on the phone project without retries, the quarantine entry is removed, and the cause is written in the change note (a product bug gets its own red test first). Target 2.73.",
+    "task_ids": [
+      "FLAKE-TICKETS-CAL-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FLAKE-TICKETS-CAL-2730-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-EDITOR-PHONE-FIT-2730-1",
+    "title": "Tenant Relations: on a phone the resident card editor holds about 50 px more than it shows, so its dialog scrolls",
+    "statement": "At 390x844 the card editor dialog shows all its fields and buttons with no scroll in the dialog or the screen (the no-scroll rule for control screens), with the desktop and tablet layouts unchanged; an evidence test measures it at the three sizes. Target 2.73.",
+    "task_ids": [
+      "TENANTS-EDITOR-PHONE-FIT-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-EDITOR-PHONE-FIT-2730-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-COMMITTEE-STEPUP-2740-1",
+    "title": "Tenant Relations 1B: step-up on adding a committee member, resuming one, and naming the chair",
+    "statement": "When step-up is turned on, adding a committee member, resuming a suspended one and changing a member's capacity to chair each require a fresh step-up, the same way as the phone approval; with step-up off nothing changes; red tests first, one per action. Must land before TENANTS-COMMITTEE-MODE-2740 is released. Target 2.74.",
+    "task_ids": [
+      "TENANTS-COMMITTEE-STEPUP-2740"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-STEPUP-2740-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-FORMER-RESIDENT-UI-2730-1",
+    "title": "Tenant Relations: the management screen can file a copy or erase request for a former resident",
+    "statement": "In the privacy requests screen the manager can pick a former resident (a removed card not yet purged) and file a copy or erase request on their behalf, using the API that already accepts such a card; the list shows the card as former; no wait and no notice, as in the API. Evidence at three sizes. Target 2.73.",
+    "task_ids": [
+      "TENANTS-FORMER-RESIDENT-UI-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-FORMER-RESIDENT-UI-2730-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-UNIT-KIND-PARKING-2740-1",
+    "title": "Tenant Relations: parking as a unit kind",
+    "statement": "Parking is a unit kind beside apartment, shop, office, storage and vacant: a migration for the kind, the import accepts it, the split-by-kind charge offers it, the screens show it in Hebrew and English; existing storage units are left as they are. Target 2.74.",
+    "task_ids": [
+      "TENANTS-UNIT-KIND-PARKING-2740"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-UNIT-KIND-PARKING-2740-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-IMPORT-AREA-COLUMN-2730-1",
+    "title": "Tenant Relations: an area column in the resident and unit import",
+    "statement": "The import accepts an optional area column (square metres, a positive number with up to one decimal), fills the unit's area that the rate-per-metre charge uses, reports a bad value per line without stopping the file, and the template and guide name the column. Target 2.73.",
+    "task_ids": [
+      "TENANTS-IMPORT-AREA-COLUMN-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-IMPORT-AREA-COLUMN-2730-1"
+    ]
+  },
+  {
+    "id": "R-ADDON-OPTION-TRANSLATIONS-2730-1",
+    "title": "The add-on has no translations folder: its options show raw keys in the configuration screen",
+    "statement": "The add-on ships translations/en.yaml and translations/he.yaml naming and describing every option in config.yaml, a test checks that every option has both, and the add-on guides point to the names shown. Target 2.73.",
+    "task_ids": [
+      "ADDON-OPTION-TRANSLATIONS-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ADDON-OPTION-TRANSLATIONS-2730-1"
+    ]
+  },
+  {
+    "id": "R-VENDOR-PORTAL-ORIGIN-CHECK-2730-1",
+    "title": "The vendor portal's cookie routes get the same Origin check as the gate's cookie routes",
+    "statement": "Every state-changing vendor portal route that relies on its cookie refuses a request whose Origin is present and not the portal's own, with the same refusal as the gate; GET stays open; red tests first. Target 2.73.",
+    "task_ids": [
+      "VENDOR-PORTAL-ORIGIN-CHECK-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-VENDOR-PORTAL-ORIGIN-CHECK-2730-1"
+    ]
+  },
+  {
+    "id": "R-COOKIE-HOST-PREFIX-2740-1",
+    "title": "Design note: moving the Arx and gate cookies from the __Secure- prefix to __Host- with Path=/",
+    "statement": "A design note in docs/security lists every cookie, its path, what Path=/ would change, the migration of existing sessions without a mass sign-out, and a recommendation; no code change in this row. Target 2.74.",
+    "task_ids": [
+      "COOKIE-HOST-PREFIX-2740"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-COOKIE-HOST-PREFIX-2740-1"
+    ]
+  },
+  {
+    "id": "R-ESLINT-TESTS-2730-1",
+    "title": "eslint ignores frontend/tests: lint the test files too",
+    "statement": "eslint.config.mjs lints tests/** with rules suited to Playwright specs; every existing finding is fixed or carries a written reason; npm run lint covers the tests and passes. Target 2.73.",
+    "task_ids": [
+      "ESLINT-TESTS-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ESLINT-TESTS-2730-1"
+    ]
+  },
+  {
+    "id": "R-ORIGIN-HTTPS-ONLY-2730-1",
+    "title": "Origin check on the public cookie routes: only the secure origin of the public hostname counts as the site's own",
+    "statement": "The shared Origin check used by the resident gate and the vendor portal treats an Origin as the site's own only when its scheme, host and port are those of the public secure origin; any other scheme with the public hostname is refused with the same refusal as a foreign Origin on every gate and portal cookie route; requests with no Origin and the local add-on rules are unchanged; red tests first. Target 2.73.",
+    "task_ids": [
+      "ORIGIN-HTTPS-ONLY-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ORIGIN-HTTPS-ONLY-2730-1"
+    ]
+  },
+  {
+    "id": "R-COOKIE-HOST-PREFIX-PUBLIC-2740-1",
+    "title": "The resident gate and vendor portal cookies move to the __Host- prefix, with both names read during a transition",
+    "statement": "As option C of docs/security/COOKIE_PREFIX_DESIGN.md: the resident gate and vendor portal set their cookies under the __Host- prefix, the old names are still read for at least 30 days and cleared when replaced, existing sessions continue without a sign-out, every cookie name that is set is in the list the cross-site check reads (a test fails when one is missing), and the Arx session cookies are unchanged; red tests first. Target 2.74.",
+    "task_ids": [
+      "COOKIE-HOST-PREFIX-PUBLIC-2740"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-COOKIE-HOST-PREFIX-PUBLIC-2740-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-IMPORT-TEMPLATE-2740-1",
+    "title": "Tenant Relations: a downloadable import template naming every column the resident and unit import accepts",
+    "statement": "The import screen offers a template file to download (xlsx, and csv if the import takes it) whose header row names every accepted column in the screen's language (Hebrew or English), with one example line that the import itself accepts without an error; a test imports the template and fails if a column the importer accepts is missing from it or a template column is not accepted; the hint line points to the template. Target 2.74.",
+    "task_ids": [
+      "TENANTS-IMPORT-TEMPLATE-2740"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-IMPORT-TEMPLATE-2740-1"
+    ]
+  },
+  {
+    "id": "R-GATE-JOIN-LIMITS-2730-1",
+    "title": "Resident gate joining: one network's share of a building keeps a ten-minute shape, its refusals show in health, and IPv6 joining is counted by a wider prefix",
+    "statement": "With the default settings one client network can start as many pairings on one building in ten minutes as the join setting allows and at most two thirds of the building's hourly window in an hour; a refusal by that share is remembered and counted per building like the network and building windows, and the health line of the residents' gate says in one sentence that one network reached its share and where to raise the limit; IPv6 joining is counted by a wider prefix than today; the change note's sentence about a raised setting is corrected; red tests first, one per point. Target 2.73.",
+    "task_ids": [
+      "GATE-JOIN-LIMITS-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-GATE-JOIN-LIMITS-2730-1"
+    ]
+  },
+  {
+    "id": "R-HEALTH-PUBLIC-LINES-2730-1",
+    "title": "Health lines of the public surface: a 24-hour view for gate errors and requests without the client address, and a neutral state before the hostnames are compared",
+    "statement": "The residents' gate health line turns orange for server errors or requests without the client-address header only within the last 24 hours and above a share of the requests, not for one such request since the start; the public origin line shows a neutral state, not ok, before the hostnames have been compared after a restart, and keeps its last warning across a restart without storing a hostname; red tests first. Target 2.73.",
+    "task_ids": [
+      "HEALTH-PUBLIC-LINES-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-HEALTH-PUBLIC-LINES-2730-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-GATE-PAIR-RESUME-2730-1",
+    "title": "Tenant Relations: a resume pairing button in the resident card, and a live join code that passes a paused number",
+    "statement": "When a resident's number is paused for pairing, the card shows the pause and its end time and a resume pairing button that calls the existing resume route with the same permission; a join code handed out by the management lets the number's next attempt through the pause, with the code's own tries and expiry unchanged; the button is absent when nothing is paused; red tests first; evidence at three sizes. Target 2.73.",
+    "task_ids": [
+      "TENANTS-GATE-PAIR-RESUME-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-GATE-PAIR-RESUME-2730-1"
+    ]
+  },
+  {
+    "id": "R-AUTH-REPLACE-GAPS-2740-1",
+    "title": "A sign-in that replaces a live session ends that session whatever its kind, on every sign-in path",
+    "statement": "One helper ends the session that the browser's cookie names, whatever its kind, and every sign-in path calls it (the platform sign-in, the Arx user's password, second step and passkey, and the phone app's redeem), with sockets, push registration and device token ended as a sign-out ends them; a pending second step is dropped and its cookie cleared when another sign-in replaces it; a refused sign-in ends nothing; red tests per path. Target 2.74.",
+    "task_ids": [
+      "AUTH-REPLACE-GAPS-2740"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-AUTH-REPLACE-GAPS-2740-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730-1",
+    "title": "Tenant Relations privacy: the erase wait counts from a card's removal, the watch week survives an upgrade, and four hardening points",
+    "statement": "An erase filed by the management for a card removed less than the wait ago still waits until removal time plus the wait and still notifies, while a card removed long ago is unaffected; a number change recorded in the log during the last seven days opens the watch week after the upgrade and after a restore; settling a request fails loudly when its revision check does not hold; an erase left open for more than 30 days shows an orange health warning; one test sends the previous-number notice through the real HTTP route and queue; the operator guide says that a restore does not bring back a removed card; red tests first. Target 2.73.",
+    "task_ids": [
+      "TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730-1"
+    ]
   }
 ]

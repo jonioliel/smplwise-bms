@@ -15,6 +15,7 @@
  */
 import { publicFetch, type PublicFetch } from './api';
 import { registerEntryPage } from './registry';
+import { fill, pick } from './text';
 
 export type Lang = 'he' | 'en';
 export type Platform = 'android' | 'ios' | 'other';
@@ -67,8 +68,7 @@ type TextKey = keyof typeof TEXT;
 export const TEXT_KEYS = Object.keys(TEXT) as TextKey[];
 
 export function text(lang: Lang, key: TextKey, vars: Record<string, string | number> = {}): string {
-  const pair: { he: string; en: string } = TEXT[key];
-  return (lang === 'en' ? pair.en : pair.he).replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
+  return fill(pick(lang, TEXT[key]), vars);
 }
 
 export function textTable(lang: Lang): Record<TextKey, string> {

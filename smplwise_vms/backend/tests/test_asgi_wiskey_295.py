@@ -16,8 +16,12 @@ What is a FAKE (explicit, nothing else):
 - `websockets.connect` - one dispatcher: Home Assistant's socket -> test_intercom's scripted `FakeHa` (the WisKey feed); WisKey's direct
   API socket -> `w10_fake_direct.FakeDirectServer` over `w10_fake_station.FakeStation` (here a station that also offers its sound,
   `arx.station_talk_audio.v1`); go2rtc's media socket -> `FakeGo2rtcSocket` (scripted MSE frames). Any other address is refused and recorded;
-- httpx (sync and async transports) - go2rtc's HTTP API -> `FakeGo2rtc` (registrations, strict deletes with a settable status); any other
-  host is refused and recorded;
+- httpx (sync and async transports) - go2rtc's HTTP API -> `FakeGo2rtc` (registrations, strict deletes with a settable status); Home
+  Assistant's read-only config API (`GET /api/config/<automation|script|scene>/config/<id>` only) -> 404 `{"message": "Resource not found"}`,
+  what Home Assistant answers for an id that is not in its editor's file: the automations mirror is bound at start-up
+  (MIRROR-BIND-ON-START-2720), so the session's first connect does its full pull, and with no automation in this world that pull is the
+  config-API probe (`automations.Mirror._probe`); every such read is recorded in `World.ha_config_reads`. Any other request (another
+  method, another Home Assistant path, any other host) is refused and recorded;
 - `socket.getaddrinfo` - refused and recorded (no name lookup leaves the process).
 
 Nothing here contacts a network, a station, WisKey, Home Assistant or a real go2rtc; nothing is installed or switched on. A pass proves the
@@ -168,6 +172,7 @@ class World:
         self.go2rtc_sockets: list[FakeGo2rtcSocket] = []
         self.ha_sockets: list[FakeHa] = []
         self.refused: list[str] = []
+        self.ha_config_reads: list[str] = []  # Home Assistant's read-only config API, answered by `ha_config_read` (the mirror's probe)
         self.direct_opened = 0
         self.overview = copy.deepcopy(CAM_OVERVIEW)
         api = json.loads((__import__("pathlib").Path(__file__).parent / "fixtures" / "wiskey_w10" / "overview_api.json").read_text(encoding="utf-8"))
@@ -201,15 +206,31 @@ class World:
 
         mp.setattr(websockets, "connect", connect)
 
+        def ha_config_read(request: httpx.Request) -> httpx.Response | None:
+            """Home Assistant's read-only config API for one item (the automations mirror's start-up pull probes it: MIRROR-BIND-ON-START-2720).
+            This world holds no automation, script or scene, so every id is unknown: HA's 404 `{"message": "Resource not found"}`."""
+            path = request.url.path.split("/")  # "", "api", "config", <kind>, "config", <id>
+            if (request.method == "GET" and f"{request.url.scheme}://{request.url.host}:{request.url.port}" == HA_URL and len(path) == 6
+                    and path[1:3] == ["api", "config"] and path[3] in ("automation", "script", "scene") and path[4] == "config" and path[5]):
+                world.ha_config_reads.append(request.url.path)
+                return httpx.Response(404, json={"message": "Resource not found"}, request=request)
+            return None
+
         def sync_handle(transport: Any, request: httpx.Request) -> httpx.Response:
             if request.url.host == "go2rtc.test":
                 return world.go2rtc.handle(request)
+            answer = ha_config_read(request)
+            if answer is not None:
+                return answer
             world.refused.append(f"http {request.method} {request.url.host}")
             raise httpx.ConnectError("network refused by the test", request=request)
 
         async def async_handle(transport: Any, request: httpx.Request) -> httpx.Response:
             if request.url.host == "go2rtc.test":
                 return world.go2rtc.handle(request)
+            answer = ha_config_read(request)
+            if answer is not None:
+                return answer
             world.refused.append(f"http-async {request.method} {request.url.host}")
             raise httpx.ConnectError("network refused by the test", request=request)
 

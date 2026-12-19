@@ -14,7 +14,6 @@ smplwise.services.app_session._FILTER
 smplwise.services.automation_ext.LISTENERS
 smplwise.services.automation_ext._LISTENER
 smplwise.services.automation_transport._TRANSPORT
-smplwise.services.automations.MIRROR
 smplwise.services.autosync.PERIODIC
 smplwise.services.calendar_sync.credentials.RUNTIME
 smplwise.services.camera_image_health.POLLER
@@ -62,7 +61,6 @@ smplwise.services.push.NOTIFIER
 smplwise.services.recorder_health.POLLER
 smplwise.services.recording_proof.POLLER  # RECORDING-PROOF-2640: the thread is off in tests (SW_RECORDING_PROOF=0); its state lives in _TRIES / _FORCE, which are reset
 smplwise.services.scenarios.RUNNER
-smplwise.services.schedules.MIRROR
 smplwise.services.schedules._TRANSPORT
 smplwise.services.source_policy._RESOLVER
 smplwise.services.temperature_runtime.RUNNER
