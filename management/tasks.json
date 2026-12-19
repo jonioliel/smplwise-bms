@@ -45478,7 +45478,7 @@
       "2026-12-19: Registered as BACKLOG from the 2.73 train report (the row 12 assertion fails steadily on the tablet and the phone from the perspective preset)."
     ],
     "owner": null,
-    "commit": "da23ffb1e",
+    "commit": null,
     "actual_cost_usd": null
   }
 ]
