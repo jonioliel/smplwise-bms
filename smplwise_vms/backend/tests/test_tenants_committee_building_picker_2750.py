@@ -144,7 +144,9 @@ def test_me_lists_each_building_with_a_place_in_the_gates_order(g):
     assert all(set(x) == {"id", "name", "state", "capacity", "can"} for x in c["buildings"]), "a building, its name and the place there"
     assert c["buildings"][0]["can"]["payments"] is True and c["buildings"][1]["can"]["payments"] is False, "each building's own powers"
     assert (c["state"], c["capacity"], c["can"]) == ("on", "chair", c["buildings"][0]["can"]), "the top level: a request that names none"
-    assert "050" not in json.dumps(me["committee"]), "no number"
+    text = json.dumps(me["committee"])
+    digits = PHONE_A.replace("-", "")
+    assert all(n not in text for n in (PHONE_A, digits, "972" + digits[1:])), "no phone number"
 
 
 def test_one_building_is_one_entry(g):
