@@ -490,6 +490,21 @@ a page of another origin cannot set the header without a preflight, and the list
   the message's one-time send key - each message needs a preview of its own, and the same token twice is the same message. A changed
   audience or text answers 409 `preview_changed` with a fresh preview (counts and a new token), which the page shows before the member
   presses again.
+  What the token is not, so that nothing leans on it for more: it has **no age** (the re-check's question 1, answer (a): kept without
+  one, recorded here) - a token is good until its plan changes, the module key changes or the membership is replaced, and the seat,
+  the messages power, the day's cap and the plan are all read again at the send, so nothing stale reaches an audience that changed;
+  its signature is **32 bits**, sized for a one-message key behind a seated session and the gate's write limiter, not for a
+  credential (a wrong guess is one write of a seated phone and answers 422); and a **409 `preview_changed` hands out a valid token
+  too**, by design (it carries the fresh preview the page shows). A refused token (422, field `token`) sends the page back to the
+  text to preview again, as after `preview_changed`.
+* Links in a message (the owner's answer, 2026-12-19): kept by default, as before; a building's `committee.app_links` (the
+  management's, per building) off keeps them out. Then a web address in the title or the body - a scheme (`https://`, `ftp://`),
+  `www.`, or a bare domain name under a common top-level domain, an e-mail address's domain too (a phone shows it as a link) - is
+  refused with 422 `links_not_allowed` (the fields named) at the preview, before the send, and at the send itself. The check reads
+  the text the message would keep (control and format characters already removed), with the direction marks the cleaning keeps
+  removed too, NFKC-folded (full-width letters and dots) and case-blind, and it comes before the day's cap: a refused message is not
+  counted and writes no `committee.limited` row. A change of the setting is audited like every settings change (`tenants.settings`, who and
+  from -> to); only a holder of `tenants.configure` on the building may make it.
 
 **Writes.** Every write carries a client request id and is stored once (a replay answers the same and says so); the same id with
 another body is 409. A stale revision is 409 (`inquiry_moved`, `row_moved`). The gate's per-device write limiter (20 an hour) applies to
@@ -513,7 +528,10 @@ own (12 KiB gzip for one part, 16 KiB for all committee parts), checked by `fron
 resident's devices are ended; the approval step is the control. (2) A member reads the names and unit labels of the residents who wrote
 to the committee, as the committee does on the computer (never a stored phone number; free text as typed). (3) The day's message cap
 counts the building, not the member: two members share it. (4) A message from a committee phone is sent to the whole building signed by
-the committee, and a link in it is kept as written (control and format characters are removed): the cap, the activity row and the
-management's withdraw are the controls (owner question open; the recommendation keeps links). (5) The payments power is the
+the committee. By default a link in it is kept as written (control and format characters are removed), as the owner decided: the
+cap, the activity row and the management's withdraw are the controls. A building that does not want links from a phone has
+`committee.app_links` turned off by its management, and the server then refuses a web address at the preview and at the send.
+What stays with the setting off: an address the check does not know - spelled out in words, under a top-level domain outside its
+list, or a domain in another script - still goes as text, and a phone may show such text as a link. (5) The payments power is the
 membership's capacity at that moment: a capacity changed on the operator's screen is honoured by the next request of an already approved
 phone, so a change of capacity is guarded where the operator makes it (row TENANTS-COMMITTEE-STEPUP-2740).
