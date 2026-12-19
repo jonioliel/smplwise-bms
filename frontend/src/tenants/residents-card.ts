@@ -178,6 +178,9 @@ export class TenantsResidentCard extends LitElement {
       await resumePairing(c.id);
       if (this.card?.id !== c.id) return;
       this.resumed = c.id;
+      // RELEASE-2730-TRAIN: the devices area's pairing state is read again too, so its pause row (CARD-DEVICE-BUTTONS-2730) does not
+      // come back from the state read before the resume
+      void this.loadDevices();
       this.fire('card-changed'); // the screen reads the card again: its hold is gone
     } catch (e) {
       this.resumeError = describeError(e);
@@ -186,9 +189,16 @@ export class TenantsResidentCard extends LitElement {
     }
   }
 
+  /** TENANTS-GATE-PAIR-RESUME-2730: until when the card's number is held, as the card shows it (none once lifted here, until the card is
+   * read again). RELEASE-2730-TRAIN: while this row shows, the devices area's pause row (CARD-DEVICE-BUTTONS-2730, the same route) does
+   * not - one row and one key for a held number. */
+  private heldUntil(c: TenantCardDetail): string | null {
+    return this.resumed === c.id ? null : pairingHeldUntil(c, this.canManage);
+  }
+
   /** TENANTS-GATE-PAIR-RESUME-2730: while new pairings of the number are held, until when, and "resume pairing" (the management only). */
   private holdRow(c: TenantCardDetail) {
-    const until = this.resumed === c.id ? null : pairingHeldUntil(c, this.canManage);
+    const until = this.heldUntil(c);
     if (!until) return nothing;
     const text = tr('מושהה עד {time}', { time: instantDayTime(until) });
     return html`<div class="kv" data-pairing-held><span class="k">${tr('צימוד')}</span>
@@ -356,7 +366,7 @@ export class TenantsResidentCard extends LitElement {
     const st = appState(c.app);
     const all = this.devices;
     const keys = deviceKeys(all, this.pairing, this.canManage);
-    const pausedRow = keys.resume
+    const pausedRow = keys.resume && !this.heldUntil(c) // RELEASE-2730-TRAIN: the card's hold row shows it (and its key) instead
       ? html`<div class="kv" data-pairing-paused><span class="k">${tr('חיבור טלפונים')}</span>
           <span class="v">${this.pausedText()}</span>
           <button type="button" class="pill mini" data-resume ?disabled=${this.resuming} @click=${() => void this.resume()}>${tr('ביטול השהיה')}</button></div>`

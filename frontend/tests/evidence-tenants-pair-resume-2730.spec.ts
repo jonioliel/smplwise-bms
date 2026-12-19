@@ -42,7 +42,7 @@ function cardOf(id: string, name: string, consent: 'no' | 'yes', o: Opts) {
 }
 
 async function install(page: Page, o: Opts = {}) {
-  const calls = { resumes: [] as string[], cardReads: [] as string[] };
+  const calls = { resumes: [] as string[], cardReads: [] as string[], deviceReads: [] as string[] };
   const state = { held: o.held ?? true };
   const mgmt = o.canManage ?? true;
   await page.clock.setFixedTime(new Date(NOW));
@@ -85,6 +85,15 @@ async function install(page: Page, o: Opts = {}) {
       calls.cardReads.push(one[1]);
       const c = cards().find((x) => x.id === one[1]);
       return c ? json(route, { card: detail(c) }) : json(route, { code: 'not_found', user_message: 'לא נמצא' }, 404);
+    }
+    // RELEASE-2730-TRAIN: in the train the card also reads its number's phones and pairing state (CARD-DEVICE-BUTTONS-2730) - the held
+    // number is paused there too, as the gate would answer
+    const devices = /^tenants\/cards\/([^/]+)\/devices$/.exec(p);
+    if (devices && m === 'GET') {
+      calls.deviceReads.push(devices[1]);
+      const held = devices[1] === 'c-held' && state.held;
+      return json(route, { card_id: devices[1], devices: [],
+        pairing: { paused: held, paused_until: held ? HELD_UNTIL : null, attempts_today: held ? 3 : 0, last_attempt_at: null } });
     }
     const resume = /^tenants\/cards\/([^/]+)\/pairing\/resume$/.exec(p);
     if (resume && m === 'POST') {
@@ -135,12 +144,16 @@ async function open(page: Page, o: Opts = {}) {
 
 test.describe('TENANTS-GATE-PAIR-RESUME-2730 the card\'s "resume pairing"', () => {
   test('a held number: the card names the end of the hold beside "resume pairing"; nothing scrolls', async ({ page }) => {
-    await open(page);
+    const calls = await open(page);
     const row = card(page).locator('[data-pairing-held]');
     await expect(row).toBeVisible();
     await expect(row.locator('[data-pairing-held-until]')).toHaveText('מושהה עד 20.12 10:30');
     await expect(row.locator('[data-pairing-resume]')).toHaveText('חידוש צימוד');
     await expect(card(page).locator('[data-join-row]')).toBeVisible(); // the refused number's join code row stays beside it
+    // RELEASE-2730-TRAIN: one row and one key for a held number - the devices area's pause row (CARD-DEVICE-BUTTONS-2730) stays hidden
+    await expect.poll(() => calls.deviceReads.filter((x) => x === 'c-held').length).toBeGreaterThan(0);
+    await settle(page);
+    await expect(card(page).locator('[data-pairing-paused]')).toHaveCount(0);
     await noScroll(page);
     await page.screenshot({ path: path.join(OUT, `held-${test.info().project.name}.png`) });
   });
@@ -157,6 +170,9 @@ test.describe('TENANTS-GATE-PAIR-RESUME-2730 the card\'s "resume pairing"', () =
     await expect.poll(() => calls.resumes).toEqual(['c-held']);
     await expect(card(page).locator('[data-pairing-held]')).toHaveCount(0);
     await expect.poll(() => calls.cardReads.filter((x) => x === 'c-held').length).toBeGreaterThan(1); // the card was read again
+    await expect.poll(() => calls.deviceReads.filter((x) => x === 'c-held').length).toBeGreaterThan(1); // RELEASE-2730-TRAIN: read again
+    await settle(page);
+    await expect(card(page).locator('[data-pairing-paused]')).toHaveCount(0); // and no pause row comes back
     await noScroll(page);
   });
 
