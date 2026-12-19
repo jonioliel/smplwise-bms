@@ -6,7 +6,7 @@
 |---|---|
 | Branch | `pilot/TENANTS-COMMITTEE-SCHEDULES-UI-2750`, from `origin/pilot/TENANTS-COMMITTEE-SCHEDULES-2740` fe5418dc8, with `origin/pilot/TENANTS-COMMITTEE-MODE-2740` 8dfdf414e merged in (`4c01542b8`) |
 | Design | `docs/changes/CR-TENANTS-1B-2740.md` sections 5.5, 8 and 9; row SCHEDULES' change note `docs/changes/TENANTS-COMMITTEE-SCHEDULES-2740.md` and its security review (`private/review/REVIEW_TENANTS_COMMITTEE_SCHEDULES_2740_2026-12-19.md`: F2 (c), F3 and the opinion on question 3); the card `management/tasks/TENANTS-COMMITTEE-SCHEDULES-UI-2750.md` |
-| Status | **Built, red first** (`502018f39` tests, `fec777258` code). **Needs its own security review before merge** (the card says so; section "Security" below is written for it) |
+| Status | **Built, red first, green on the test server** (`502018f39` tests, `fec777258` code, `9fc67ee3e` the 360 x 640 fix). **Needs its own security review before merge** (the card says so; section "Security" below is written for it) |
 | Migration | **None.** Nothing new is stored; one answer field is added (the preview's `warnings`) |
 | Next step | 1. the security review of this row; 2. the train merges it after SCHEDULES and MODE (merge notes below); 3. the registry lines at the end go into `management/*.json` |
 
@@ -74,15 +74,18 @@
   * **review before sending**: from and to, "waits for the management's approval" or "is made right away", the undo window, the changes
     left today; **send** or **change**;
   * the last request in four words - **pending** (queued, waiting for the management, being made), **done** (made, made and undone),
-    **failed** (not made, not approved, expired, withdrawn), **unknown** - with its reason from the gate's closed words; **withdraw** a
-    request nothing carried out yet (a second press); **undo to …** while the gate offers it;
+    **failed** (not made, not approved, expired, withdrawn), **unknown** - on one line with its from and to; below it only the exact
+    state when the tag does not say it already, and the reason from the gate's closed words; **withdraw** a request nothing carried out
+    yet (a second press); **undo to …** while the gate offers it (with nothing moved the undo stands alone: asking needs a moved value,
+    and moving the stepper brings "check before sending" back);
   * while a request is being carried out (queued, applying, unknown) the gate is read again every four seconds, at most 45 times (the
     gate's own three-minute hold for an unclear outcome), only while the screen is shown;
   * a 404 asks for `me` again: a seat that may no longer change schedules goes back to the committee home (committee mode then draws what
     `me` says); a seat that still may, answered 404 again, is a phone the building does not let change schedules (`committee.
     schedules_devices = app` and a browser): the screen says it works only from the residents' app;
   * nothing is saved on the phone; no style file (a constructed sheet); only modules of the entry are imported (`dom`, `text`,
-    `inquiries-logic`), so the part stays one chunk of its own. Every screen fits 360 x 640.
+    `inquiries-logic`), so the part stays one chunk of its own. Every screen fits 360 x 640 (a window under 44em high takes a 44 px
+    stepper and a tighter card; the touch targets stay 44 px).
 
 ## Security
 
@@ -103,15 +106,85 @@ For the row's own review. Nothing here changes who may do what; the server decid
 
 ## Bundle measurements
 
-RESULTS PENDING
+`npm run build:resident` on the test server at `9fc67ee3e` (Vite's gzip figures):
+
+| Chunk | Raw | Gzip |
+|---|---|---|
+| entry `resident-*.js` | 106.89 kB | 37.53 kB (unchanged by this row) |
+| `committee-mode-*.js` (MODE's part; this row adds the row, the view and the loader) | 20.92 kB | 7.55 kB |
+| `committee-schedules-*.js` (this row's part, loaded only on entering) | 16.72 kB | 6.05 kB |
+
+The bundle test (`unit-resident-2690.spec.ts`, `SW_RESIDENT_BUNDLE` = that build) passed: the entry within 42 KiB gzip, each part
+outside the entry named `committee-*`, at most 12 KiB, all of them at most 16 KiB, no operator module.
 
 ## Tests
 
-RESULTS PENDING
+Every run against fakes (the fake scheduler world for the server; mocked routes and an in-memory gate for the screens); no device, no
+Home Assistant. Machines: **PC** = the workstation; **server** = the test server through its slot B queue (the lead's update of
+2026-12-20 01:05 opened it for heavy runs; the PC queue held 16 jobs). Playwright always with `--workers=2`.
+
+### Red (the tests before the code, commit `502018f39`)
+
+| Machine | What | Result |
+|---|---|---|
+| PC | `pytest tests/test_tenants_committee_schedules_ui_2750.py` | **7 failed, 1 passed** - `KeyError: 'warnings'` (the preview has no warnings; the wire model has no field). The one that passes, `test_the_warnings_change_no_rule`, checks rules that already hold |
+| server | the same file | **7 failed, 1 passed** (28.5 s), the same seven |
+| server | `unit-tenants-committee-items-2750.spec.ts`, `unit-resident-committee-schedules-2750.spec.ts` | **red: neither loads** - `Cannot find module .../src/tenants/committee-items-logic` and `.../src/resident/committee-schedules` ("No tests found") |
+
+### Green
+
+| Machine | Commit | What | Result |
+|---|---|---|---|
+| PC | `fec777258` | the row's server file | **8 passed** |
+| PC | `fec777258` | eslint, the 8 changed source files | clean |
+| PC | `fec777258` | `impeccable detect --json` on the panel and the phone part | `[]` (no finding) |
+| server | `fec777258` | pytest: the row's file + 8 neighbours (`test_tenants_committee_schedules_2740`, `test_tenants_committee_2740`, `test_tenants_committee_mode_2740`, `test_tenants_core_2690`, `test_tenants_gate_attacks_2690`, `test_tenants_privacy_behalf_harden_2720`, `test_tenants_privacy_2690`, `test_wire_consumption_2450`) | **313 passed, 1 failed** - the expected one, below |
+| server | `fec777258` | `scripts/gen_wire_types.py --check` | pass |
+| server | `fec777258` | run 1 of the frontend steps | eslint, `tsc -p tsconfig.tests.json`, both builds and the bundle test passed; **3 failures found and fixed in `9fc67ee3e`**: the phone's request screens were 15, 57 and 21 px taller than 360 x 640 (pending, done, failed); the operator evidence expected "1 ממתינים לאישור" where the catalogue's count agreement rightly says "1 ממתין לאישור" |
+| server | `9fc67ee3e` | eslint (the two changed files), `tsc --noEmit -p tsconfig.tests.json` | clean |
+| server | `9fc67ee3e` | unit: the two new specs, `unit-tenants-committee-2740`, `unit-resident-committee-2740`, `unit-i18n-en-ratchet-2490` | **37 passed, 1 failed** - the inherited ratchet failure, below |
+| server | `9fc67ee3e` | `npm run build:resident`; bundle test `unit-resident-2690.spec.ts` | build passed; **36 passed** |
+| server | `9fc67ee3e` | phone evidence `playwright.resident-committee-schedules.config.ts` (360 x 640, 412 x 915, 1024 x 768) | **18 passed** - no scroll, 44 px targets, no CSP refusal on every screen |
+| server | `9fc67ee3e` | MODE's phone evidence `playwright.resident-committee.config.ts` (committee mode with the new row) | **15 passed** |
+| server | `9fc67ee3e` | `npm run build`; operator evidence `evidence-tenants-committee-items-2750.spec.ts` + SCREEN's `evidence-tenants-committee-2740.spec.ts` (desktop 1440 x 900, tablet 1024 x 768, phone 390 x 844) | build passed; **31 passed, 2 skipped** (the English test is desktop only) |
+| server | `9fc67ee3e` | `ruff check` of the 3 server files and the test file | all checks passed |
+
+**The two failures that are not this row's** (nothing of this row touches them):
+
+* `test_tenants_privacy_2690.py::test_migration_0249_is_the_next_number_and_the_sequence_is_contiguous` - the migrations jump from
+  0254 to 0258: row SCHEDULES' provisional number (its change note lists the same expected failure; it passes once the train
+  renumbers). This row adds no migration.
+* `unit-i18n-en-ratchet-2490.spec.ts` "hard-coded Hebrew outside the catalogues only goes down" - `tenants: 0 -> 6`: the six Hebrew
+  literals of the commercial-site word swap in `frontend/src/tenants/committee-words.ts` (row SCREEN). That file and
+  `docs/i18n/EN_RATCHET.json` are identical to the base `fe5418dc8`; the 2.74 train (`RELEASE-2740-TRAIN`) already reads those words
+  through the catalogue. This row's new files add no hard-coded Hebrew (the missing-keys report lists only `committee-words.ts` under
+  `tenants`; the residents' page is a public page with its own Hebrew and English).
+
+### Evidence
+
+`docs/design/evidence/TENANTS-COMMITTEE-SCHEDULES-UI-2750/` (49 screenshots, from the server run at `9fc67ee3e`):
+
+* the board: `operator-1-list`, `-2-request` (a waiting request, the lowering confirmation), `-3-step-up`, `-4-expose-what`,
+  `-5-expose-bound`, `-6-expose-check` (the warnings and the relay confirmation), `-7-stopped`, each `-desktop`, `-tablet`, `-mobile`;
+  `operator-8-english-desktop`;
+* the phone: `resident-1-item`, `-2-review`, `-3-pending`, `-4-done`, `-5-failed`, `-6-unknown`, `-7-app-only`, `-8-english`,
+  `-9-english-review`, each `-phone-360`, `-phone-412`, `-tablet`.
+
+### Design pass
+
+The installed design skill (impeccable): its context loader (no PRODUCT.md: a narrow refinement on the incumbent look), the audit
+reference and the craft floor were read before the UI edits; its detector found nothing. One change came of the floor: the stepper's
+plus and minus are drawn SVG icons of the page's own style, not text glyphs. The phone screens keep committee mode's look (cards,
+pill buttons, tags); the board keeps the committee tab's (the column's list rows and `sw-dialog`).
 
 ## Not run
 
-RESULTS PENDING
+* The server pytest set at `9fc67ee3e` - nothing of the server changed after `fec777258` (the fix touched two frontend files).
+* The detector after the 360 x 640 fix (it ran before it, clean).
+* The full gate, the pixel baselines, the whole residents'-page evidence suite and the whole operator evidence suite (only the specs
+  named above); `scripts/release_check.py`.
+* Any real device or Home Assistant: none was used or touched.
+* MODE's newer head `f057fe381` is not merged here (the lead's instruction); the train merges it.
 
 ## Merge notes
 
@@ -146,4 +219,23 @@ Answered 2026-12-20 through the lead: 1a, 2a, 3a, 4a, 5a - as built.
 
 ## Registry lines (for `management/*.json`; this row does not edit them)
 
-RESULTS PENDING
+`management/tasks.json`, row `TENANTS-COMMITTEE-SCHEDULES-UI-2750`:
+
+* `status`: `REVIEW`
+* `evidence` (one line): `2026-12-20: branch pilot/TENANTS-COMMITTEE-SCHEDULES-UI-2750 (from SCHEDULES fe5418dc8, MODE 8dfdf414e
+  merged 4c01542b8): red 502018f39 (server file 7 failed / 1 passed on PC and server; the two unit specs do not load), code
+  fec777258, 360 x 640 fix 9fc67ee3e. Server (slot B): pytest row + 8 neighbours 313 passed, 1 failed (the expected migration
+  contiguity of SCHEDULES' provisional 0258); wire check, eslint, tsc, ruff clean; unit 37 passed, 1 failed (the inherited ratchet
+  tenants 0 -> 6 of committee-words.ts, fixed in the 2.74 train); bundle 36 passed (committee-schedules part 6.05 kB gzip); phone
+  evidence 18 passed at 360x640, 412x915, 1024x768; MODE evidence 15 passed; operator evidence 31 passed, 2 skipped. No migration;
+  no new route; the preview's warnings are information only. Needs its own security review before merge.`
+
+`management/test_catalog.json`, row `AT-TENANTS-COMMITTEE-SCHEDULES-UI-2750-1`:
+
+* `status`: `NOT_RUN` as a catalog record (the branch runs are in this note; the release gate is the proof)
+* `commit`: `9fc67ee3e`
+* `evidence`: `["docs/changes/TENANTS-COMMITTEE-SCHEDULES-UI-2750.md", "docs/design/evidence/TENANTS-COMMITTEE-SCHEDULES-UI-2750/"]`
+* test files: `smplwise_vms/backend/tests/test_tenants_committee_schedules_ui_2750.py`,
+  `frontend/tests/unit-tenants-committee-items-2750.spec.ts`, `frontend/tests/unit-resident-committee-schedules-2750.spec.ts`,
+  `frontend/tests/evidence-tenants-committee-items-2750.spec.ts`, `frontend/tests/evidence-resident-committee-schedules-2750.spec.ts`
+  (config `frontend/playwright.resident-committee-schedules.config.ts`)
