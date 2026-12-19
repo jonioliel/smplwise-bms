@@ -15,6 +15,7 @@ import { del, get, patch, path, post, query } from '../api/client';
 import type { TenantCardAnswer, TenantPhoneReveal } from '../api/generated/wire-tenants';
 import type { TenantsResidentsOverview, TenantsResidentsPage } from '../api/generated/wire-tenants-residents';
 import type { TenantCardDevices, TenantJoinCode } from '../api/generated/wire-tenants-gate';
+import type { TenantNumberWatchAnswer } from '../api/generated/wire-tenants-privacy';
 import type { CardSearchBody, TenantDevice } from './residents-logic';
 
 export const residentsOf = (buildingId: string) => get<TenantsResidentsOverview>(path`tenants/buildings/${buildingId}/residents`);
@@ -35,6 +36,9 @@ export const revealPhone = (cardId: string) => post<TenantPhoneReveal>(path`tena
 /** TENANTS-ANSWERS-A-2690 (owner Q58): a one-time join code for a number that refused WhatsApp - the system administrator only; shown
  * once (the server keeps only its hash), never sent anywhere. */
 export const makeJoinCode = (cardId: string) => post<TenantJoinCode>(path`tenants/cards/${cardId}/join-code`);
+/** TENANTS-PRIVACY-PHONE-SWAP-2730: another manager than the one who changed the card's number confirms it is the same person. */
+export const confirmSamePerson = (cardId: string, revision: number) =>
+  post<TenantNumberWatchAnswer>(path`tenants/cards/${cardId}/same-person`, { revision });
 
 // ------------------------------------------------------------------------------------------------ paired phones (TENANTS-GATE-2690)
 

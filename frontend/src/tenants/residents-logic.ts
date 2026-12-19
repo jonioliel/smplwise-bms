@@ -357,6 +357,21 @@ export function phoneChangeWarning(creating: boolean, f: CardForm): boolean {
   return !creating && newPhone(f) !== null;
 }
 
+/** TENANTS-PRIVACY-PHONE-SWAP-2730: an edit that writes a NEW number on an existing card opens its 7-day watch over privacy requests
+ * (a removed number opens none) - the form says so beside the number. */
+export function opensNumberWatch(creating: boolean, f: CardForm): boolean {
+  return !creating && !!newPhone(f);
+}
+
+/** TENANTS-PRIVACY-PHONE-SWAP-2730: what the card shows of its watch week - none; confirmed as the same resident; the caller changed
+ * the number (another manager confirms); the caller may confirm; or only the date (no `tenants.manage`). */
+export function numberWatchState(w: TenantCardDetail['number_watch'], canManage: boolean): 'none' | 'same' | 'mine' | 'confirm' | 'view' {
+  if (!w) return 'none';
+  if (w.same_person_at) return 'same';
+  if (!canManage) return 'view';
+  return w.changed_by_you ? 'mine' : 'confirm';
+}
+
 // ------------------------------------------------------------------------------------------------ extra units (TENANTS-MULTI-UNIT)
 
 /** The units a card may take as an extra unit, top floor first: every live unit of its building except its home unit, the units it

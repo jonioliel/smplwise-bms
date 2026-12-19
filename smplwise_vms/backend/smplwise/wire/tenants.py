@@ -179,6 +179,17 @@ class TenantCard(ExactModel):
     extra_unit: bool = False  # TENANTS-MULTI-UNIT: this list shows the card in one of its extra units (not its home unit)
 
 
+class TenantNumberWatch(ExactModel):
+    """TENANTS-PRIVACY-PHONE-SWAP-2730: the week after the management wrote a new number on the card (the management's only). Until
+    `until` a copy or erasure request recorded for the card waits, and whoever wrote the number does not carry it out
+    (`changed_by_you`: the caller did); the new number's phone does not see the card's earlier inquiries until another manager
+    confirmed it is the same person (`same_person_at`)."""
+    changed_at: str
+    until: str
+    changed_by_you: bool
+    same_person_at: str | None
+
+
 class TenantCardDetail(TenantCard):
     """One card in full. `phone_shown` only on a READ of the card when the setting shows numbers unmasked and the caller may see them
     (the read is logged as a reveal; a write's answer never carries it); `note` and the bookkeeping fields (`phone_confirmed`,
@@ -194,6 +205,7 @@ class TenantCardDetail(TenantCard):
     phone_shown: str | None = None
     created_at: str | None
     updated_at: str | None
+    number_watch: TenantNumberWatch | None = None  # TENANTS-PRIVACY-PHONE-SWAP-2730: a manager's view while the week runs
 
 
 class TenantCardList(ExactModel):

@@ -330,6 +330,11 @@ def update_card(conn: sqlite3.Connection, card_id: str, revision: int, patch: di
         sets.update(phone=clean["phone"], phone_key=key, phone_confirmed_at=None, wa_consent="unknown", wa_consent_at=None, wa_consent_via=None,
                     wa_consent_notice=None)
         detail["phone"] = {"from": tail2(card["phone"]), "to": tail2(clean["phone"])}
+        if clean["phone"]:
+            # TENANTS-PRIVACY-PHONE-SWAP-2730: a NEW number written on this card opens its watch week (gate_number_watch) - who wrote it
+            # and when; a removed number opens none (nothing can pair to it). A confirmation of "the same person" belongs to the
+            # previous change
+            sets.update(phone_changed_at=now, phone_changed_by=actor.ref or actor.kind, same_person_at=None, same_person_by="")
     consent_from = card["wa_consent"]
     consent_to = sets.get("wa_consent", consent_from)
     if "wa_consent" in clean and clean["wa_consent"] != consent_to:

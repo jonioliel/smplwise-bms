@@ -36,7 +36,7 @@ from ...db import new_id, now_iso
 import smplwise.services.tickets.image_intake as image_intake  # the module itself (the gate's import allow-list names it)
 from ..tickets.public_multipart import FieldRule, MultipartError, boundary_of, parse_form
 from . import activity
-from . import gate_app, gate_card_units
+from . import gate_app, gate_card_units, gate_number_watch
 from . import gate_inquiry_store as st
 from .gate_app import GateAnswer
 
@@ -99,6 +99,8 @@ def _mine(conn: Any, who: gate_app.Resident, inquiry_id: str) -> dict[str, Any]:
     row = st.get(conn, inquiry_id)
     if row is None or row["card_id"] not in who.card_ids:
         raise GateAnswer(404, "not_found")  # a foreign inquiry is exactly an unknown one (T10)
+    if gate_number_watch.hidden(row, gate_number_watch.hidden_since(conn, [row["card_id"]])):
+        raise GateAnswer(404, "not_found")  # TENANTS-PRIVACY-PHONE-SWAP-2730: opened before the number changed - not this phone's yet
     return row
 
 
@@ -148,7 +150,10 @@ def r_list(request: Request) -> Response:
         who = gate_app.resident(request, conn)
         ids = who.card_ids
         rows = st.inquiries_of_cards(conn, ids, LIST_MAX) if ids else []
-        items = [_row(conn, dict(r)) for r in rows]
+        # TENANTS-PRIVACY-PHONE-SWAP-2730 (review 3a): in the week after the management wrote a new number on a card, the inquiries
+        # opened before the change are not the new number's - unless another manager confirmed it is the same person
+        since = gate_number_watch.hidden_since(conn, ids) if ids else {}
+        items = [_row(conn, dict(r)) for r in rows if not gate_number_watch.hidden(r, since)]
         # TENANTS-MULTI-UNIT: one option per unit of the person (the home unit first); the page shows a picker only for more than one
         options = [{"card_id": u["card"]["id"], "unit_id": u["unit_id"], "building": u["card"]["building_name"], "unit": u["label"],
                     "to": st.addressees(conn, u["building_id"])} for u in gate_card_units.units_of_cards(conn, who.cards)]

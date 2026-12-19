@@ -22,7 +22,7 @@ from __future__ import annotations
 import sqlite3
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, Response
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, StrictInt, StrictStr
 from starlette.concurrency import run_in_threadpool
@@ -32,7 +32,7 @@ from ..auth import conn_label, current_principal, current_principal_ro, get_conn
 from ..errors import ApiError, field_error, not_found
 from ..rbac import INSTALLATION, Principal, require
 from ..services import step_up
-from ..services.tenants import activity, card_units, store
+from ..services.tenants import activity, card_units, privacy, store
 from ..services.tenants import settings_doc as sd
 from ..services.tenants import vocabulary  # TENANTS-BOARD-2690: the one reader of the site kind (the screens' words)
 from ..services.tenants.access import Viewer, live_buildings
@@ -148,6 +148,7 @@ def _card_detail(v: Viewer, c: dict[str, Any]) -> dict[str, Any]:
     out.update(building_id=c["building_id"], floor_id=c["floor_id"], **{k: (value if mgmt else None) for k, value in extra.items()})
     if mgmt:
         out["note"] = c["note"]
+        out["number_watch"] = privacy.watch_view(c, v.principal.user_id)  # TENANTS-PRIVACY-PHONE-SWAP-2730: the management's only
     return out
 
 
@@ -383,18 +384,24 @@ def get_card(request: Request, card_id: str, principal: Principal = Depends(curr
 
 
 @router.patch("/tenants/cards/{card_id}", **wire(W.TenantCardAnswer))
-def patch_card(request: Request, card_id: str, body: CardPatch, principal: Principal = Depends(current_principal),
+def patch_card(request: Request, card_id: str, body: CardPatch, background: BackgroundTasks, principal: Principal = Depends(current_principal),
                conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    """TENANTS-CORE-2690: edit a card. A new number clears "number confirmed" and the WhatsApp consent and ends the card's pairings."""
+    """TENANTS-CORE-2690: edit a card. A new number clears "number confirmed" and the WhatsApp consent and ends the card's pairings.
+    TENANTS-PRIVACY-PHONE-SWAP-2730: a new number opens the card's watch week (services/tenants/gate_number_watch.py), and the previous
+    number is told when it agreed to WhatsApp - the notice leaves after the commit."""
     v = Viewer(conn, principal)
     c = _readable_card(v, card_id)
     require(conn, principal, MANAGE, ("building", c["building_id"]))
+    actor = activity.user(principal, _rid(request))
     try:
-        after = store.update_card(conn, card_id, body.revision, _fields(body, "revision"), actor=activity.user(principal, _rid(request)))
+        after = store.update_card(conn, card_id, body.revision, _fields(body, "revision"), actor=actor)
     except FieldInvalid as e:
         raise _invalid(e) from e
     except store.TenantsError as e:
         raise _refusal(e) from e
+    job = privacy.number_notice(conn, c, after, actor) if after.get("phone") != c["phone"] else None
+    if job:
+        background.add_task(privacy.dispatch_number_notice, request.app.state.db, job)  # after the commit, never before it
     return {"card": _card_detail(v, after)}
 
 

@@ -67,6 +67,7 @@ export interface TenantCardDetail {
   phone_shown?: string | null;
   created_at: string | null;
   updated_at: string | null;
+  number_watch?: TenantNumberWatch | null;
 }
 
 /**
@@ -96,6 +97,19 @@ export interface TenantFloor {
   name: string;
   level: number;
   units: TenantUnit[];
+}
+
+/**
+ * TENANTS-PRIVACY-PHONE-SWAP-2730: the week after the management wrote a new number on the card (the management's only). Until
+ * `until` a copy or erasure request recorded for the card waits, and whoever wrote the number does not carry it out
+ * (`changed_by_you`: the caller did); the new number's phone does not see the card's earlier inquiries until another manager
+ * confirmed it is the same person (`same_person_at`).
+ */
+export interface TenantNumberWatch {
+  changed_at: string;
+  until: string;
+  changed_by_you: boolean;
+  same_person_at: string | null;
 }
 
 /**

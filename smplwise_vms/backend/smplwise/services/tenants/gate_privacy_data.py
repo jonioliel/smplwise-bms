@@ -38,7 +38,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from ...db import new_id, now_iso
-from . import activity
+from . import activity, gate_number_watch
 
 NOTICE_VERSION = "wa-consent-2026-12"
 
@@ -65,7 +65,10 @@ LIST_MAX = 20  # the resident's own list of requests in the app
 EXPORT_COLUMNS: dict[str, tuple[str, ...]] = {
     "tenant_cards": ("name", "role", "phone", "phone_confirmed_at", "wa_consent", "wa_consent_at", "wa_consent_via", "wa_consent_notice",
                      "marketing_consent", "marketing_consent_at", "lives_from", "lives_until", "lang", "link_sent_at", "link_sent_count",
-                     "created_at", "updated_at", "removed_at"),
+                     "created_at", "updated_at", "removed_at",
+                     # TENANTS-PRIVACY-PHONE-SWAP-2730: when the management last wrote the card's number, and when another manager
+                     # confirmed it is the same person - the dates are the person's; who did either is never in a copy
+                     "phone_changed_at", "same_person_at"),
     "tenant_units": ("label", "kind", "entrance", "area_centi"),  # TENANTS-PAY-BY-SIZE-2730: the apartment's area
     "tenant_activity": ("at", "action", "actor_kind"),
     "tenant_devices": ("kind", "label", "state", "ended_reason", "paired_at", "last_seen_at", "ended_at", "app_version"),
@@ -87,7 +90,7 @@ EXPORT_COLUMNS: dict[str, tuple[str, ...]] = {
 }
 EXCLUDED_COLUMNS: dict[str, tuple[str, ...]] = {
     # ids and links between rows, the keyed number hash, the management's internal note, bookkeeping
-    "tenant_cards": ("id", "unit_id", "phone_key", "note", "purged_at", "revision"),
+    "tenant_cards": ("id", "unit_id", "phone_key", "note", "purged_at", "revision", "phone_changed_by", "same_person_by"),
     "tenant_units": ("id", "floor_id", "sort_order", "created_at", "updated_at", "deleted_at", "merged_into", "revision"),
     # who acted (a user id or a device id), the building-wide ids, the closed detail words, the retention class
     "tenant_activity": ("id", "card_id", "unit_id", "building_id", "actor_ref", "detail_json", "class"),
@@ -127,6 +130,7 @@ NEVER_IN_A_COPY: frozenset[str] = frozenset({
     "phone_key", "public_key", "key_id", "attempt_hash", "code_hash", "current_hash", "previous_hash", "sibling_hash", "link_hash",
     "sha256", "path", "body_hash", "answer", "note", "actor_ref", "author_ref", "author_name", "created_by", "decided_by", "handled_by",
     "asked_by", "opened_by", "closed_by", "ticket_by", "withdrawn_by", "ended_by", "author_id", "device_id", "detail_json",
+    "phone_changed_by", "same_person_by",  # TENANTS-PRIVACY-PHONE-SWAP-2730: staff ids
 })
 # a column named like a NEVER key that is the person's own words in this one table (RELEASE-2690-TRAIN, ANSWERS-B Q14: "I paid"'s note)
 OWN_TEXT: dict[str, frozenset[str]] = {"tenant_payment_reports": frozenset({"note"})}
@@ -441,11 +445,16 @@ def ask_one(conn: sqlite3.Connection, *, card: dict[str, Any], kind: str, via: s
     one, False) when one was open already or another ask wrote it first - the unique open index refused this insert. The write
     decides, never a look before it (review L2). A request the management records (`via` management) is on the resident's behalf:
     its activity row says `on_behalf`, with `word` (the manager's `attested` and the `channel`, TENANTS-PRIVACY-ON-BEHALF M2);
-    `hold_until` and `notice` (owner M1) are written with the new row only."""
+    `hold_until` and `notice` (owner M1) are written with the new row only. TENANTS-PRIVACY-PHONE-SWAP-2730: inside the card's watch
+    week (the management wrote a new number on it - gate_number_watch) a new request, from the app or on the resident's behalf, waits at
+    least until the week ends (`hold_until`), and its activity row says `number_watch`."""
     if kind not in KINDS or via not in VIA:
         raise ValueError("kind")
     created = False
     if open_request(conn, card["id"], kind) is None:
+        watch = gate_number_watch.watch_of(conn, card["id"])
+        if watch is not None:
+            hold_until = max(hold_until or "", watch["until"])
         try:
             conn.execute("INSERT INTO tenant_privacy_requests(id, card_id, building_id, kind, via, asked_by, device_id, client_request_id, "
                          "created_at, hold_until, notice, whatsapp_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -458,8 +467,9 @@ def ask_one(conn: sqlite3.Connection, *, card: dict[str, Any], kind: str, via: s
             # TENANTS-PRIVACY-ON-BEHALF: a request the management records is on the resident's behalf - said in the row itself
             # (and so in the audit row): who (the actor), for whom (the card), when (the row's time), on whose behalf, the word
             behalf = {"on_behalf": True, **(word or {})} if via == "management" else {}
+            watched = {"number_watch": True} if watch is not None else {}
             activity.record(conn, action="privacy.requested", actor=actor, card_id=card["id"], unit_id=card.get("unit_id"),
-                            building_id=card["building_id"], detail={"kind": kind, "via": via, **behalf})
+                            building_id=card["building_id"], detail={"kind": kind, "via": via, **behalf, **watched})
     return open_request(conn, card["id"], kind), created
 
 
@@ -486,9 +496,10 @@ def not_requested(conn: sqlite3.Connection, *, cards: list[dict[str, Any]], requ
                         "handled_by = ?, revision = revision + 1 WHERE id = ? AND state = 'open'", (now_iso(), actor.ref or actor.kind, r["id"]))
     if done.rowcount != 1:  # re-review L5: nothing changed (no log row) - the write lock makes this unreachable today
         return False
-    unit_id = next((c.get("unit_id") for c in cards if c["id"] == r["card_id"]), None)
-    activity.record(conn, action="privacy.withdrawn", actor=actor, card_id=r["card_id"], unit_id=unit_id, building_id=r["building_id"],
-                    detail={"kind": r["kind"], "why": "not_requested"})
+    mine = next((c for c in cards if c["id"] == r["card_id"]), {})
+    # TENANTS-PRIVACY-LOG-BUILDING-2730: the row goes under the card's building now (a card that moved), never the one it was asked in
+    activity.record(conn, action="privacy.withdrawn", actor=actor, card_id=r["card_id"], unit_id=mine.get("unit_id"),
+                    building_id=mine.get("building_id") or r["building_id"], detail={"kind": r["kind"], "why": "not_requested"})
     return True
 
 
