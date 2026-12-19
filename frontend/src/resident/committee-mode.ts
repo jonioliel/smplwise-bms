@@ -257,10 +257,18 @@ function load<T>(ctx: SectionCtx, path: string): T | null {
       loadingKey = '';
       if (r.ok) cache = { key, value: r.value };
       else if (!lost(ctx, r.failure)) failedKey = key;
-      ctx.rerender();
+      redraw(ctx);
     });
   }
   return null;
+}
+
+/** The screen drawn anew when an answer arrives; the building picker keeps the focus if it had it (a building was just picked). */
+function redraw(ctx: SectionCtx): void {
+  const el = document.activeElement;
+  const pickerHad = el instanceof HTMLElement && !!el.closest('[data-building-picker]');
+  ctx.rerender();
+  if (pickerHad) focusLater(el instanceof HTMLSelectElement ? 'select[data-building-picker]' : '[data-building-picker] [aria-pressed="true"]');
 }
 
 /** A 404 from a committee route: the seat closed meanwhile - ask for `me` again (the tab goes away when the phone is no longer a member's). */
