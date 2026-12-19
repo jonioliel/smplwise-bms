@@ -287,6 +287,8 @@ const RU: Readonly<Record<string, string>> = {
   'Edit': 'Изменить',
   'The message was sent.': 'Объявление отправлено.',
   "Today's message limit was reached.": 'Дневной лимит объявлений исчерпан.',
+  'Check again who gets it: press "See who gets it", then send.': 'Проверьте ещё раз, кто получит: нажмите «Посмотреть, кто получит» и отправьте.',
+  'This building keeps links out of a message from the phone. Remove the web address and try again.': 'В этом доме в объявлении с телефона нельзя указывать ссылки. Удалите веб-адрес и попробуйте ещё раз.',
   'Who gets it has changed. Check again and send.': 'Список получателей изменился. Проверьте ещё раз и отправьте.',
   'There is nobody in the building to send to.': 'В доме некому отправить.',
   'Sent recently': 'Недавно отправленные',

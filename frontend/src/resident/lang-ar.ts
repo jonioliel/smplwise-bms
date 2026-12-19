@@ -287,6 +287,8 @@ const AR: Readonly<Record<string, string>> = {
   'Edit': 'تعديل',
   'The message was sent.': 'أُرسلت الرسالة.',
   "Today's message limit was reached.": 'تم بلوغ الحد اليومي للرسائل.',
+  'Check again who gets it: press "See who gets it", then send.': 'يُرجى التحقق مرة أخرى من المستلمين: الضغط على «عرض المستلمين» ثم الإرسال.',
+  'This building keeps links out of a message from the phone. Remove the web address and try again.': 'في هذا المبنى لا تُضاف روابط إلى رسالة من الهاتف. يُرجى حذف عنوان الموقع والمحاولة مرة أخرى.',
   'Who gets it has changed. Check again and send.': 'تغيّر المستلمون. يُرجى التحقق مرة أخرى ثم الإرسال.',
   'There is nobody in the building to send to.': 'لا يوجد أحد في المبنى للإرسال إليه.',
   'Sent recently': 'أُرسلت مؤخرًا',
