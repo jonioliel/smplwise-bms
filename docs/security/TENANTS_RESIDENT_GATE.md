@@ -455,7 +455,8 @@ Committee mode lets a committee member act from the residents' page: inquiries a
 message to the whole building. Design: `docs/changes/CR-TENANTS-1B-2740.md` sections 4, 5.2 and 8. Code: the gate router
 `services/tenants/gate_committee.py` (14 routes under `/r/api/c/`, no SQL) and its store `gate_committee_store.py`; the page part
 `frontend/src/resident/committee-mode.ts`, loaded by `section-committee.ts`. Tests: `tests/test_tenants_committee_mode_2740.py`,
-`frontend/tests/unit-resident-committee-2740.spec.ts`, `frontend/tests/evidence-resident-committee-2740.spec.ts`.
+`frontend/tests/unit-resident-committee-2740.spec.ts`, `frontend/tests/evidence-resident-committee-2740.spec.ts` (and, for a photo,
+`frontend/tests/unit-resident-committee-photos-2750.spec.ts`).
 
 **The seat is read again on every request.** A route of committee mode answers only when all of these hold at that moment: the module
 is on, the gate is on, the building's `committee.app` is on, the session's card (a live card of the session's number) has a membership
@@ -503,6 +504,18 @@ exception: an inquiry's subject and messages, a resident's name and a message th
 may hold a number that resident chose to write.
 The page part keeps nothing on the phone: no saved copy, no queued write (a decision sent late would act on stale state); the page's
 store drops `committee` from what it saves and saves the committee tab as home, so a page opened offline has no committee tab.
+
+**A photo of an inquiry (row TENANTS-COMMITTEE-PHOTOS-PHONE-2750).** A photo a resident attached to an inquiry to the committee is shown
+in the member's conversation: a thumbnail beside its message, larger on a press. It is read only through the committee photo route of
+that conversation (`GET /r/api/c/inquiries/{id}/photos/{photo_id}`; the gate selects the inquiry inside the seat's building and addressed
+to the committee, then the photo through that inquiry - `test_a_photo_only_of_a_committee_inquiry_of_the_members_building`), only while
+its message is on the screen, and never through the resident's own photo route. The page builds the address from the conversation's own
+ids and only from ids of the gate's shape (`photoPath`). An `<img>` cannot carry the session header, so the gate client reads the bytes
+(`image`: the same door as a read - a plain relative gate path, the session header, no cookie, `cache: no-store`, no redirect) and the
+part draws them from an object URL it made itself (`blob:`, already in the listener's `img-src`); no address of an answer is ever an
+image's source. The object URLs live in the page's memory only and are revoked when another conversation, another person or a closed
+seat comes; nothing of a photo is saved on the phone. A photo's not-found asks for `me` again, as any committee not-found does, so a
+closed seat takes the tab away; while the seat is open the conversation stays and the thumbnail offers to try again.
 
 **The page part.** Committee mode is a separate script loaded by a dynamic import only when a member opens the committee tab; a
 resident's phone never downloads it. It is static, public code with no data, served from the same assets path under the same name rule

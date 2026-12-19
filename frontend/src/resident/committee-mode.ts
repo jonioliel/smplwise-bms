@@ -5,6 +5,11 @@
  *  - home: the building's new and open inquiries to the committee, "I paid" reports waiting, messages left today;
  *  - inquiries: five to a screen (the member's own unit's are marked and have no actions), one conversation two messages at a time,
  *    an answer (the resident reads "the committee", never the member's name), closing it;
+ *  - TENANTS-COMMITTEE-PHOTOS-PHONE-2750: a message's photo beside it in the conversation - a press shows it large, closing returns to
+ *    the same page of the same conversation with the focus on the same photo. A photo is read only from the committee photo route of
+ *    the conversation on the screen (`photoPath`; the gate selects the inquiry inside the seat's building and addressed to the
+ *    committee), only when its message is on the screen, once per conversation; the bytes become an object URL in this page's memory
+ *    only, revoked when another conversation, another person or a closed seat comes;
  *  - payments: the open demands, a period's rows five to a screen (reported first), approving a report (how it was paid and a reference,
  *    as at the computer) or sending it back;
  *  - a message to the whole building: a title and a text, a preview of who gets it (counts only), then a second press. Never urgent,
@@ -97,7 +102,12 @@ export const COMMITTEE_WORDS = {
   changed: { he: 'מי שיקבל את ההודעה השתנה. בדקו שוב ושלחו.', en: 'Who gets it has changed. Check again and send.' },
   nobody: { he: 'אין בבניין אף אחד לשלוח אליו.', en: 'There is nobody in the building to send to.' },
   recent: { he: 'נשלחו לאחרונה', en: 'Sent recently' },
-  photo: { he: 'צורפה תמונה', en: 'A photo is attached' },
+  photoOpen: { he: 'להגדיל את התמונה', en: 'Enlarge the photo' },
+  photoLoading: { he: 'התמונה נטענת', en: 'The photo is loading' },
+  photoFailed: { he: 'התמונה לא נטענה. לנסות שוב', en: 'The photo did not load. Try again' },
+  photoTitle: { he: 'תמונה מהפנייה', en: 'Photo from the inquiry' },
+  photoAlt: { he: 'התמונה שצורפה לפנייה', en: 'The photo attached to the inquiry' },
+  photoClose: { he: 'סגירה', en: 'Close' },
   error: { he: 'הפעולה לא הצליחה. נסו שוב.', en: 'That did not work. Try again.' },
 } satisfies Record<string, Words>;
 const W = COMMITTEE_WORDS;
@@ -113,7 +123,13 @@ const CSS = `.cm-list{list-style:none;margin:0;padding:0;display:flex;flex-direc
 .cm-bar{display:flex;align-items:center;justify-content:space-between;gap:.5rem;min-block-size:2.75rem}
 .cm-bar h2{font-size:1.1875rem;font-weight:800}.cm-bar h2:focus{outline:none}
 textarea.field,select.field{font-family:inherit;color:inherit}textarea.field{resize:none}
-.cm-field{gap:.375rem}`; /* a label sits closer to its own control than to the one above */
+.cm-field{gap:.375rem}
+.cm-with{display:flex;align-items:flex-start;gap:.5rem}.cm-with .cm-msg{flex:1;min-inline-size:0}
+.cm-thumb{position:relative;flex:none;display:grid;place-items:center;inline-size:4.5rem;block-size:4.5rem;padding:0;overflow:hidden;border-radius:var(--sw-r-md);border:var(--sw-hair) solid var(--sw-border);background:var(--sw-surface-3);color:var(--sw-text-3);transition:transform 120ms var(--sw-ease)}
+.cm-thumb:active{transform:scale(.97)}.cm-thumb img{position:absolute;inset:0;inline-size:100%;block-size:100%;object-fit:cover}
+.cm-big{display:block;inline-size:100%;max-block-size:calc(100vh - 17rem);max-block-size:calc(100dvh - 17rem);object-fit:contain;border-radius:var(--sw-r-lg);background:var(--sw-surface-3)}`;
+/* a label sits closer to its own control than to the one above; a photo's thumbnail is about as tall as a two-line message, and the
+   large photo leaves room for the page's header, the bar above it and the tabs below (the screen never scrolls) */
 let sheet: CSSStyleSheet | null = null;
 
 function adopt(): void {
@@ -168,7 +184,16 @@ let openMsg = '';
 /** a new person or a new sign-in on this page load starts a new epoch: a late answer of the previous one is dropped */
 let epoch = 0;
 
+type Photo = { state: 'loading' } | { state: 'failed' } | { state: 'ready'; url: string };
+/** the photos of one conversation by photo id (TENANTS-COMMITTEE-PHOTOS-PHONE-2750): object URLs in this page's memory only */
+const photos = new Map<string, Photo>();
+/** the conversation those photos belong to */
+let photosOf = '';
+/** the photo shown large over its conversation ('' = none): the conversation, its page and its opened message stay as they were */
+let zoom = '';
+
 function reset(): void {
+  dropPhotos();
   epoch++;
   view = { k: 'home' };
   cache = null;
@@ -187,6 +212,7 @@ function say(ctx: SectionCtx, key: Key, vars: Record<string, string | number> = 
 function go(ctx: SectionCtx, next: View, keep = false): void {
   if (keyOf(next) !== keyOf(view)) cache = null;
   view = next;
+  zoom = '';
   if (!keep) notice = null;
   ctx.rerender();
   // the pressed control is gone with the old screen: the new screen's title takes the focus (a screen reader hears where it is)
@@ -219,6 +245,7 @@ function load<T>(ctx: SectionCtx, path: string): T | null {
 function lost(ctx: SectionCtx, f: Failure): boolean {
   if (f.status !== 404) return false;
   gone = true;
+  dropPhotos(); // the seat may have closed: no photo of it stays, even in memory
   const e = epoch;
   // the same answer for an item that is gone (another building's, deleted) and for a seat that closed: `me` tells which - a phone that is
   // still a member's starts again at the committee home, otherwise the tab is gone
@@ -289,6 +316,102 @@ function field(label: string, input: HTMLElement, hint?: string): HTMLElement {
   return h('label', { class: 'stack cm-field' }, h('span', { class: 'label' }, label), input, hint ? h('span', { class: 'hint' }, hint) : null);
 }
 
+// ---------------------------------------------------------------- a committee inquiry's photo (TENANTS-COMMITTEE-PHOTOS-PHONE-2750)
+
+const PHOTO_ID = /^[A-Za-z0-9_-]{1,64}$/;
+/** 24 x 24 outline icons of this part (static path data): a picture, and close */
+const PICTURE = 'M4 5h16v14H4zM4 16l4.5-4.5 3.5 3.5 2.5-2.5L20 17M15.5 9.5h.01';
+const CLOSE = 'M6 6l12 12M18 6 6 18';
+
+/** The committee photo route of a photo of the conversation on the screen; null for an id the gate would not give, so no other route,
+ * no other inquiry and no query string is ever asked (exported for the unit spec). */
+export function photoPath(inquiry: string, photo: string): string | null {
+  return PHOTO_ID.test(inquiry) && PHOTO_ID.test(photo) ? `c/inquiries/${inquiry}/photos/${photo}` : null;
+}
+
+function dropPhotos(): void {
+  for (const p of photos.values()) if (p.state === 'ready') URL.revokeObjectURL(p.url);
+  photos.clear();
+  photosOf = zoom = '';
+}
+
+/** The photo shown large, when it is ready. */
+function zoomed(): string | null {
+  const p = zoom ? photos.get(zoom) : undefined;
+  return p?.state === 'ready' ? p.url : null;
+}
+
+/** A committee photo: drawn only from an object URL this part made of the gate's bytes (a `blob:` address), never an address of an answer. */
+function picture(url: string, alt: string, cls = ''): HTMLImageElement | null {
+  if (!url.startsWith('blob:')) return null;
+  const img = document.createElement('img');
+  img.className = cls;
+  img.alt = alt;
+  img.decoding = 'async';
+  img.src = url;
+  return img;
+}
+
+function focusLater(selector: string): void {
+  queueMicrotask(() => document.querySelector<HTMLElement>(`[data-screen="committee"] ${selector}`)?.focus());
+}
+
+/** Reads one photo of the conversation on the screen (once; the session header through the gate client) and draws it into its thumbnail
+ * in place, so the screen keeps its focus. A refusal is a tile to try again; the uniform not-found is also what a closed seat answers,
+ * so `me` is asked again (the tab goes when the seat closed; otherwise the conversation stays). */
+function loadPhoto(ctx: SectionCtx, inquiry: string, id: string): void {
+  const path = photoPath(inquiry, id);
+  photos.set(id, { state: path ? 'loading' : 'failed' });
+  if (!path) return;
+  const e = epoch;
+  void ctx.api.image(path).then((r) => {
+    if (e !== epoch || photosOf !== inquiry || photos.get(id)?.state !== 'loading') return; // another person, conversation or try
+    const next: Photo = r.ok && r.value.type.startsWith('image/') ? { state: 'ready', url: URL.createObjectURL(r.value) } : { state: 'failed' };
+    photos.set(id, next);
+    const el = document.querySelector<HTMLElement>(`[data-screen="committee"] [data-photo="${id}"]`);
+    if (el) fillThumb(ctx, el, next);
+    if (!r.ok && r.failure.status === 404) void ctx.refreshMe();
+  });
+}
+
+function fillThumb(ctx: SectionCtx, el: HTMLElement, p: Photo): void {
+  el.setAttribute('data-state', p.state);
+  el.setAttribute('aria-label', say(ctx, p.state === 'ready' ? 'photoOpen' : p.state === 'failed' ? 'photoFailed' : 'photoLoading'));
+  el.replaceChildren((p.state === 'ready' ? picture(p.url, '') : null) ?? icon(p.state === 'failed' ? ICONS.refresh : PICTURE));
+}
+
+/** A message's photo beside it: a press shows it large (once it is there) or tries again (when it did not load). */
+function thumb(ctx: SectionCtx, inquiry: string, id: string): HTMLElement {
+  if (!photos.has(id)) loadPhoto(ctx, inquiry, id);
+  const el = h('button', { class: 'cm-thumb', attrs: { type: 'button', 'data-photo': id }, on: { click: () => {
+    const p = photos.get(id);
+    if (p?.state === 'ready') {
+      zoom = id;
+      ctx.rerender();
+      focusLater('[data-action="photo-close"]');
+    } else if (p?.state === 'failed') {
+      loadPhoto(ctx, inquiry, id);
+      fillThumb(ctx, el, photos.get(id)!);
+    }
+  } } });
+  fillThumb(ctx, el, photos.get(id)!);
+  return el;
+}
+
+/** The photo alone, as wide as the column; closing (the button or Escape) returns to the conversation as it was. */
+function zoomView(ctx: SectionCtx, url: string): Parts {
+  const close = (): void => {
+    const id = zoom;
+    zoom = '';
+    ctx.rerender();
+    focusLater(`[data-photo="${id}"]`);
+  };
+  return [h('div', { class: 'stack', on: { keydown: (e) => { if ((e as KeyboardEvent).key === 'Escape') close(); } } },
+    h('div', { class: 'cm-bar' }, h('h2', { class: 'cm-one grow', attrs: { tabindex: -1 } }, say(ctx, 'photoTitle')),
+      h('button', { class: 'btn back soft', attrs: { type: 'button', 'data-action': 'photo-close' }, on: { click: close } }, icon(CLOSE), say(ctx, 'photoClose'))),
+    picture(url, say(ctx, 'photoAlt'), 'cm-big'))];
+}
+
 // ---------------------------------------------------------------- the screens
 
 function homeView(ctx: SectionCtx): Parts {
@@ -316,19 +439,28 @@ function inquiriesView(ctx: SectionCtx, page: number): Parts {
 }
 
 function conversationView(ctx: SectionCtx, id: string, page: number): Parts {
+  const big = zoomed();
+  if (big) return zoomView(ctx, big);
   const data = load<Conversation>(ctx, `c/inquiries/${id}`);
   const back: View = { k: 'inq', page: 0 };
   if (!data) return [bar(ctx, say(ctx, 'inquiries'), back), waiting(ctx)];
   const i = data.inquiry;
+  if (photosOf !== i.id) { // another conversation: the previous one's photos go
+    dropPhotos();
+    photosOf = i.id;
+  }
   const pages = Math.max(1, Math.ceil(data.messages.length / MSGS));
   const at = page < 0 || page >= pages ? pages - 1 : page; // it opens on the newest messages; the last page is always full
   const end = data.messages.length - (pages - 1 - at) * MSGS;
   const opened = data.messages.find((m) => m.id === openMsg);
-  const msgs = (opened ? [opened] : data.messages.slice(Math.max(0, end - MSGS), end)).map((m) => h('button', {
-    class: `cm-msg${m.author === 'committee' ? ' us' : ''}${openMsg === m.id ? ' full' : ''}`, attrs: { type: 'button', 'data-msg': m.author, 'aria-expanded': openMsg === m.id ? 'true' : 'false' },
-    on: { click: () => { openMsg = openMsg === m.id ? '' : m.id; ctx.rerender(); } },
-  }, h('small', null, `${say(ctx, m.mine ? 'mine' : m.author)} · ${dateText(ctx.lang, m.at, true)}`), h('span', { class: 'cm-clamp' }, m.text),
-  m.photo ? h('small', null, say(ctx, 'photo')) : null));
+  const msgs = (opened ? [opened] : data.messages.slice(Math.max(0, end - MSGS), end)).map((m) => {
+    const msg = h('button', {
+      class: `cm-msg${m.author === 'committee' ? ' us' : ''}${openMsg === m.id ? ' full' : ''}`, attrs: { type: 'button', 'data-msg': m.author, 'aria-expanded': openMsg === m.id ? 'true' : 'false' },
+      on: { click: () => { openMsg = openMsg === m.id ? '' : m.id; ctx.rerender(); } },
+    }, h('small', null, `${say(ctx, m.mine ? 'mine' : m.author)} · ${dateText(ctx.lang, m.at, true)}`), h('span', { class: 'cm-clamp' }, m.text));
+    // a photo sits beside its message (a button of its own: never inside the message's button)
+    return m.photo ? h('div', { class: 'cm-with' }, msg, thumb(ctx, i.id, m.photo.id)) : msg;
+  });
   let actions: Node;
   if (i.own) actions = h('p', { class: 'note' }, say(ctx, 'ownInq'));
   else if (i.state === 'closed') actions = h('p', { class: 'note' }, say(ctx, 'isClosed'));
@@ -528,6 +660,9 @@ export function renderCommittee(ctx: SectionCtx): Node {
   } else if (me.state !== 'on') {
     shownView = me.state;
     body = askView(ctx, me.state);
-  } else body = screen(ctx);
+  } else {
+    body = screen(ctx);
+    if (view.k === 'conv' && zoomed()) shownView = 'photo';
+  }
   return h('section', { class: 'section', attrs: { 'data-screen': 'committee', 'data-view': shownView } }, ...body);
 }

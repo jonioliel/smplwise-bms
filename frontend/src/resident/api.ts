@@ -171,7 +171,7 @@ export class GateClient {
 
   /** One request. A 429 that asks for a short wait is waited out and sent once more, the same body and request id (the gate refused it
    * before reading it); every other answer is returned as it came. */
-  private async call<T>(method: string, path: string, init: { body?: unknown; session?: string; link?: string } = {}, again = false): Promise<Result<T>> {
+  private async call<T>(method: string, path: string, init: { body?: unknown; session?: string; link?: string; bytes?: boolean } = {}, again = false): Promise<Result<T>> {
     const headers: Record<string, string> = { accept: 'application/json' };
     if (init.body !== undefined) headers['content-type'] = 'application/json';
     if (init.link) headers['x-gate-building'] = init.link;
@@ -192,8 +192,12 @@ export class GateClient {
         return fail(timedOut ? TIMED_OUT : OFFLINE);
       }
       try {
-        const raw = await res.text();
-        body = raw ? JSON.parse(raw) : {};
+        // a picture (`image`): a 2xx answer is its bytes; a refusal is the gate's JSON as for any route
+        if (init.bytes && res.status >= 200 && res.status < 300) body = await res.blob();
+        else {
+          const raw = await res.text();
+          body = raw ? JSON.parse(raw) : {};
+        }
       } catch {
         body = null;
       }
@@ -290,7 +294,7 @@ export class GateClient {
     }
   }
 
-  private async authed<T>(method: string, path: string, body?: unknown): Promise<Result<T>> {
+  private async authed<T>(method: string, path: string, body?: unknown, bytes = false): Promise<Result<T>> {
     for (let round = 0; round < 2; round += 1) {
       if (!this.session || this.session.until <= this.now()) {
         const s = await this.openSession();
@@ -298,7 +302,7 @@ export class GateClient {
       }
       const used = this.session?.value;
       if (!used) return fail(failureOf(401, { code: 'session_required' }));
-      const r = await this.call<T>(method, path, { body, session: used });
+      const r = await this.call<T>(method, path, { body, session: used, bytes });
       if (!r.ok && r.failure.status === 401 && round === 0) {
         if (this.session?.value === used) this.session = null; // only the refused value: a sibling may have opened a newer one
         continue;
@@ -351,6 +355,14 @@ export class GateClient {
   async get<T>(path: string): Promise<Result<T>> {
     if (!SECTION_PATH.test(path)) throw new Error('not a gate path');
     return this.authed<T>('GET', path);
+  }
+
+  /** TENANTS-COMMITTEE-PHOTOS-PHONE-2750: a picture of a section's own gate route (committee mode's photo of a conversation), as bytes:
+   * an <img> cannot carry the session header, so the section draws the bytes from an object URL it makes and revokes itself. The same
+   * door as `get` - a plain relative gate path, the session header, no cookie, no cache, no redirect. */
+  async image(path: string): Promise<Result<Blob>> {
+    if (!SECTION_PATH.test(path)) throw new Error('not a gate path');
+    return this.authed<Blob>('GET', path, undefined, true);
   }
 
   /** A write of a section's own gate route; the request id is added here unless the body carries a valid one of its own (kept). */
