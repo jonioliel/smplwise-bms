@@ -13,10 +13,12 @@ import io
 import zipfile
 
 import pytest
-from test_tenants_import_2690 import API, apply, h, preview, rows, turn_on, w  # noqa: F401 - w is the world of the import tests
+import test_tenants_import_2690 as base
+from test_tenants_import_2690 import API, apply, h, preview, rows, turn_on
 
 from smplwise.services.tenants import importer
 
+w = base.w  # the world of the import tests (a fixture: pytest finds it by this name)
 HEBREW = range(0x0590, 0x0600)
 
 
