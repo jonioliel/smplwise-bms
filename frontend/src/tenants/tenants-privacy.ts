@@ -33,7 +33,8 @@ const stateText = (s: TenantPrivacyRequest['state']): string => s === 'open' ? t
 /** TENANTS-PRIVACY-ON-BEHALF (owner M1): how the resident was told of a request recorded on their behalf ('' for a request from the app).
  * Round 3 (re-review L1, L2, M2): the page notice is posted on the resident's page (not read); a WhatsApp notice is queued until its
  * sending is confirmed, or held by the one-a-day limit. */
-const noticeText = (n: TenantPrivacyRequest['notice'], resident: string): string => {
+const noticeText = (n: TenantPrivacyRequest['notice'], resident: string, former = false): string => {
+  if (n === 'none' && former) return tr('לא נשלחה הודעה: אין דף ל{former}', { former: resident }); // TENANTS-FORMER-RESIDENT-UI-2730
   if (n === 'none') return tr('לא נשלחה הודעה: אין ל{resident} ערוץ', { resident });
   if (n === 'off') return tr('ההודעה ל{resident} כבויה בהגדרות', { resident });
   const wa = n.replace(/^page_?/, '');
@@ -228,6 +229,7 @@ export class TenantsPrivacy extends LitElement {
     return html`<li class="row" data-request=${r.id} data-kind=${r.kind} data-state=${r.state}>
       <div class="line">
         <b>${this.who(r)}</b>
+        ${r.card.removed ? html`<span class="tag" data-former>${r.card.purged ? tr('הפרטים נמחקו') : tenantsWord('formerResident', tenantsKind())}</span>` : nothing}
         <span class="tag" data-kind=${r.kind}>${r.kind === 'copy' ? tr('עותק של המידע') : tr('מחיקה')}</span>
         <span class="tag" data-state=${r.state}>${stateText(r.state)}</span>
       </div>
@@ -238,7 +240,7 @@ export class TenantsPrivacy extends LitElement {
         ${r.state === 'ready' && r.ready_until ? html`<span>${tr('אפשר לצפות עד {date}', { date: day(r.ready_until) })}</span>` : nothing}
         ${r.state === 'declined' && r.reason ? html`<span>${reasonText(r.reason)}</span>` : nothing}
         ${r.withdrawn_why === 'not_requested' ? html`<span data-withdrawn="not_requested">${tr('ה{resident} ביטל: לא ביקש', { resident })}</span>` : nothing}
-        ${r.via === 'management' && r.notice ? html`<span data-notice=${r.notice}>${noticeText(r.notice, resident)}</span>` : nothing}
+        ${r.via === 'management' && r.notice ? html`<span data-notice=${r.notice}>${noticeText(r.notice, r.card.removed ? tenantsWord('formerResident', tenantsKind()).toLowerCase() : resident, r.card.removed)}</span>` : nothing}
         ${r.number_changed_at ? html`<span data-number-watch>${tr('המספר בכרטיס שונה בידי ההנהלה ב־{date}', { date: day(r.number_changed_at) })}</span>` : nothing}
       </div>
       ${r.state === 'open' || r.state === 'ready' ? html`<div class="actions">
