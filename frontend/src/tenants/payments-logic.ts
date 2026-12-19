@@ -173,7 +173,7 @@ export const emptyForm = (today: string): ChargeForm => ({
 });
 
 /** The kinds a demand by kind charges: those with a typed amount, in the vocabulary's order. */
-export function pricedKinds(f: Pick<ChargeForm, 'kindAmounts'>): Kind[] {
+function pricedKinds(f: Pick<ChargeForm, 'kindAmounts'>): Kind[] {
   return KINDS.filter((k) => f.kindAmounts[k].trim() !== '');
 }
 
