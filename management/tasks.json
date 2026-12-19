@@ -45932,5 +45932,43 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-EN-LAYOUT-PHONE-2750",
+    "title": "Tenant Relations: the English layout of the structure screen on a phone, the tablet quick-start labels and the payment form text fit without overflow or overlap",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "In English at 390 px the structure screen has no horizontal overflow (today 102 px); at tablet width the quick-start labels do not overlap; the payment form texts are not clipped; Hebrew is unchanged; evidence at three sizes; pixel baselines refreshed on the runner if they change"
+    ],
+    "requirement_ids": [
+      "R-TENANTS-EN-LAYOUT-PHONE-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-EN-LAYOUT-PHONE-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend screens of the structure page, quick start and payment form; docs/changes/TENANTS-EN-LAYOUT-PHONE-2750.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from the PARKING review (question 5a)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

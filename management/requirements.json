@@ -20375,5 +20375,21 @@
     "test_ids": [
       "AT-TENANTS-LOBBY-QR-2750-1"
     ]
+  },
+  {
+    "id": "R-TENANTS-EN-LAYOUT-PHONE-2750-1",
+    "title": "Tenant Relations: the English layout of the structure screen on a phone, the tablet quick-start labels and the payment form text fit without overflow or overlap",
+    "statement": "In English at 390 px the structure screen has no horizontal overflow (today 102 px); at tablet width the quick-start labels do not overlap; the payment form texts are not clipped; Hebrew is unchanged; evidence at three sizes; pixel baselines refreshed on the runner if they change",
+    "task_ids": [
+      "TENANTS-EN-LAYOUT-PHONE-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-EN-LAYOUT-PHONE-2750-1"
+    ]
   }
 ]

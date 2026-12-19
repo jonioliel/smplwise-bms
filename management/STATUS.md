@@ -1,15 +1,15 @@
 # Project status — generated view
 
-Generated: 2026-12-19T21:39:05.517473+00:00
+Generated: 2026-12-19T22:18:17.362927+00:00
 
-Tasks: 1093 | Requirements: 1209 | Tests: 1226 | Screens: 32
+Tasks: 1094 | Requirements: 1210 | Tests: 1227 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 48
+- BACKLOG: 49
 - BLOCKED: 27
 - DONE: 551
 - IN_PROGRESS: 8
@@ -20,7 +20,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 124
+- V2: 125
 - V3: 3
 
 ## Blockers
@@ -1148,3 +1148,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [TENANTS-COMMITTEE-SCHEDULES-UI-2750](tasks/TENANTS-COMMITTEE-SCHEDULES-UI-2750.md) | V2 | BACKLOG | Tenant Relations: the management board to expose and approve committee schedule values, and the committee phone screen to change them | — |
 | [TENANTS-RESIDENT-LANG-AR-RU-2750](tasks/TENANTS-RESIDENT-LANG-AR-RU-2750.md) | V2 | BACKLOG | Tenant Relations: the residents' page in Arabic and Russian, as languages a resident picks, loaded on demand | — |
 | [TENANTS-LOBBY-QR-2750](tasks/TENANTS-LOBBY-QR-2750.md) | V2 | BACKLOG | Tenant Relations: a printable lobby poster with the building's join QR code | — |
+| [TENANTS-EN-LAYOUT-PHONE-2750](tasks/TENANTS-EN-LAYOUT-PHONE-2750.md) | V2 | BACKLOG | Tenant Relations: the English layout of the structure screen on a phone, the tablet quick-start labels and the payment form text fit without overflow or overlap | — |
