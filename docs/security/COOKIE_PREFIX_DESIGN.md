@@ -7,6 +7,7 @@
 | Base | `pilot/PUBLIC-ORIGIN-SPLIT-2730` at `9df7e5103` (the follow-up named in its "Not done here" list) |
 | Status | Proposal for the owner. Section 8 holds the recommendation and the question. |
 | Evidence | Code reading only. Nothing was run, no site, tunnel, browser or device was contacted. |
+| Implementation | Option C, part 1 (the public pages' cookies) and the shared name list of R1: `COOKIE-HOST-PREFIX-PUBLIC-2740` (`docs/changes/COOKIE-HOST-PREFIX-PUBLIC-2740.md`). One deviation from section 6.3, recorded there: the legacy cookie is expired when it is moved, not left in place for a release. |
 
 ## 1. Why this document exists
 

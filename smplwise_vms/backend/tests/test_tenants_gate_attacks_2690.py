@@ -598,6 +598,7 @@ def test_operator_inventory_not_found_on_gate(g):
 def test_gate_modules_import_allow_list():
     allowed = {
         "smplwise.db", "smplwise.audit", "smplwise.test_reset",
+        "smplwise.cookie_names",  # COOKIE-HOST-PREFIX-PUBLIC-2740: the cookie names only (a constants module that imports nothing)
         "smplwise.services.secret_files", "smplwise.services.messaging_runtime",
         "smplwise.services.tickets.public_http", "smplwise.services.tickets.public_prefix", "smplwise.services.tickets.ratelimit",
     }
@@ -800,7 +801,7 @@ def test_cookie_attributes_and_path(g):
     assert parts[0].startswith(f"{COOKIE}=")
     low = {p.lower() for p in parts[1:]}
     assert "httponly" in low and "secure" in low and "samesite=strict" in low
-    assert f"path=/{PREFIX}/api/session" in low
+    assert "path=/" in low, "COOKIE-HOST-PREFIX-PUBLIC-2740: a `__Host-` cookie lives at the root"
     assert any(p.startswith("max-age=") for p in low)
     assert "domain" not in cookie.lower()
     other = cl.get(f"/{PREFIX}/api/building", headers={"x-gate-building": g.link(), "cookie": f"{COOKIE}=x; arx_session=y"})

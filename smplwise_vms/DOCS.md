@@ -1183,7 +1183,10 @@ in a build that contains them.
    `http://<add-on host>:18093`, and NO Rewrite/Transform rule. 2.73 (PUBLIC-ORIGIN-SPLIT-2730): never put the public pages on the
    hostname of Home Assistant or of the remote channel (`/arx`) - one hostname is one browser origin, and the separate port isolates
    nothing a browser sees; while the residents' gate is open the health report warns ("Public pages hostname") when no public address
-   is set or the hostnames are shared. Steps: `docs/ops/CLOUDFLARE_SETUP_HE.md`, `docs/ops/TENANTS_GATE_SETUP_HE.md`. Only the exact known routes under the prefix are served; every other path (the bare
+   is set or the hostnames are shared. 2.74 (COOKIE-HOST-PREFIX-PUBLIC-2740): the residents' gate and the vendor portal cookies are
+   `__Host-arx_res` / `__Host-arx_vp` (Secure, Path=/, no Domain), so a sibling hostname of the same zone can neither plant nor
+   shadow them; browsers holding the former `__Secure-` cookies move on their next visit without signing in again.
+   Steps: `docs/ops/CLOUDFLARE_SETUP_HE.md`, `docs/ops/TENANTS_GATE_SETUP_HE.md`. Only the exact known routes under the prefix are served; every other path (the bare
    `/support`, another letter case, `//`, `/../`, `%2e`, `%2f`, a backslash) gets the same uniform 404 and nothing is ever redirected.
    Links sent before (`/t/...`) keep working while `public.legacy_t_paths` is on (default on; needs the old `^/t(/.*)?$` route too).
    An address saved since 2.5.4 with its own prefix (`https://host/support`) keeps working: the address's path wins over the setting.

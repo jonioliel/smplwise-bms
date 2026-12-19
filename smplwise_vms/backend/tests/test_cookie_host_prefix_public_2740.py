@@ -312,11 +312,40 @@ def _module(name: str, label: str, text: str, is_pkg: bool = False) -> Mod:
     return m
 
 
-def index_sources(sources: dict[str, tuple[str, str, bool]]) -> dict[str, Mod]:
-    return {name: _module(name, label, text, is_pkg) for name, (label, text, is_pkg) in sources.items()}
+class Index:
+    """Module name -> Mod, each module parsed on first use (the server has well over a thousand modules; parsing them all costs
+    minutes and about a gigabyte). `having(...)` yields only the modules whose source spells one of the needles: a sound prefilter,
+    because a module can neither call a function nor write `set_cookie` / `HttpOnly` / `Set-Cookie` without spelling it (an aliased
+    import still spells the original name)."""
+
+    def __init__(self, sources: dict[str, tuple[str, str, bool]]) -> None:
+        self._sources = sources
+        self._mods: dict[str, Mod] = {}
+
+    def __contains__(self, name: object) -> bool:
+        return name in self._sources
+
+    def __getitem__(self, name: str) -> Mod:
+        if name not in self._mods:
+            label, text, is_pkg = self._sources[name]
+            self._mods[name] = _module(name, label, text, is_pkg)
+        return self._mods[name]
+
+    def get(self, name: str) -> Mod | None:
+        return self[name] if name in self._sources else None
+
+    def having(self, *needles: str, fold: bool = False):
+        for name, (_label, text, _pkg) in self._sources.items():
+            hay = text.lower() if fold else text
+            if any(n in hay for n in needles):
+                yield self[name]
 
 
-def index_backend() -> dict[str, Mod]:
+def index_sources(sources: dict[str, tuple[str, str, bool]]) -> Index:
+    return Index(sources)
+
+
+def index_backend() -> Index:
     sources: dict[str, tuple[str, str, bool]] = {}
     for path in sorted(SRC.rglob("*.py")):
         rel = path.relative_to(SRC.parent)
@@ -328,7 +357,7 @@ def index_backend() -> dict[str, Mod]:
     return index_sources(sources)
 
 
-def _module_of(ix: dict[str, Mod], m: Mod, alias: str) -> Mod | None:
+def _module_of(ix: Index, m: Mod, alias: str) -> Mod | None:
     target = m.aliases.get(alias)
     if target is None:
         return None
@@ -337,7 +366,7 @@ def _module_of(ix: dict[str, Mod], m: Mod, alias: str) -> Mod | None:
     return ix.get(full)
 
 
-def _callee(ix: dict[str, Mod], m: Mod, func: ast.expr) -> tuple[Mod, ast.AST] | None:
+def _callee(ix: Index, m: Mod, func: ast.expr) -> tuple[Mod, ast.AST] | None:
     if isinstance(func, ast.Name):
         if func.id in m.funcs:
             return m, m.funcs[func.id][0]
@@ -355,7 +384,7 @@ def _own(m: Mod, fn: ast.AST, node: ast.AST) -> bool:
     return m.parent_fn.get(id(node)) is fn
 
 
-def _attr_values(ix: dict[str, Mod], mod: Mod, attr: str, depth: int) -> set[str]:
+def _attr_values(ix: Index, mod: Mod, attr: str, depth: int) -> set[str]:
     if attr in mod.consts:
         return set().union(*(values(ix, mod, e, None, depth + 1) for e in mod.consts[attr]))
     target = mod.aliases.get(attr)
@@ -364,11 +393,11 @@ def _attr_values(ix: dict[str, Mod], mod: Mod, attr: str, depth: int) -> set[str
     raise Unresolved(f"{mod.label}: {attr}")
 
 
-def _param_values(ix: dict[str, Mod], m: Mod, fn: ast.AST, pname: str, depth: int) -> set[str]:
+def _param_values(ix: Index, m: Mod, fn: ast.AST, pname: str, depth: int) -> set[str]:
     positional = [a.arg for a in fn.args.posonlyargs + fn.args.args]
     found: set[str] = set()
     sites = 0
-    for cm in ix.values():
+    for cm in ix.having(fn.name):  # a call site spells the function's name
         for call in cm.calls:
             hit = _callee(ix, cm, call.func)
             if hit is None or hit[1] is not fn:
@@ -385,7 +414,7 @@ def _param_values(ix: dict[str, Mod], m: Mod, fn: ast.AST, pname: str, depth: in
     return found
 
 
-def _name_values(ix: dict[str, Mod], m: Mod, name: str, fn: ast.AST | None, depth: int) -> set[str]:
+def _name_values(ix: Index, m: Mod, name: str, fn: ast.AST | None, depth: int) -> set[str]:
     f = fn
     while f is not None:
         if name in [a.arg for a in f.args.posonlyargs + f.args.args + f.args.kwonlyargs]:
@@ -411,7 +440,7 @@ def _name_values(ix: dict[str, Mod], m: Mod, name: str, fn: ast.AST | None, dept
     raise Unresolved(f"{m.label}: {name}")
 
 
-def values(ix: dict[str, Mod], m: Mod, expr: ast.expr | None, fn: ast.AST | None, depth: int = 0) -> set[str]:
+def values(ix: Index, m: Mod, expr: ast.expr | None, fn: ast.AST | None, depth: int = 0) -> set[str]:
     """Every string `expr` can be, by following constants, imports, locals, loops, parameters (through every call site) and the return
     values of the functions it calls; anything else is Unresolved (the scan then fails: a cookie name must stay traceable)."""
     if depth > 24 or expr is None:
@@ -455,10 +484,10 @@ def _literal_name(text: str) -> str | None:
     return None
 
 
-def cookie_sites(ix: dict[str, Mod]):
+def cookie_sites(ix: Index):
     """Every place that sets (or expires) a cookie: Starlette's set_cookie / delete_cookie, and every function that writes a cookie
     line by hand (it contains `HttpOnly` - every product cookie is HttpOnly). Yields (module, line, name expression, function)."""
-    for m in ix.values():
+    for m in ix.having("set_cookie", "delete_cookie", "HttpOnly"):
         docs = _docstrings(m.tree)
         builders: dict[int, ast.AST | None] = {}
         for node in ast.walk(m.tree):
@@ -493,7 +522,7 @@ def cookie_sites(ix: dict[str, Mod]):
                 yield m, getattr(fn, "lineno", 0), None, fn
 
 
-def cookie_names_set(ix: dict[str, Mod]) -> tuple[dict[str, set[str]], list[str]]:
+def cookie_names_set(ix: Index) -> tuple[dict[str, set[str]], list[str]]:
     """{cookie name: the files that set it}, [the sites whose name could not be traced]."""
     names: dict[str, set[str]] = {}
     unresolved: list[str] = []
@@ -547,6 +576,7 @@ def test_the_scan_traces_a_name_through_constants_builders_and_call_sites():
                     'def f(r, req):\n    which = pick(True)\n    r.headers.append("set-cookie", line(which, "v"))\n'
                     '    for k in (n.A, "zz_loop"):\n        r.delete_cookie(k)\n'
                     'def g(r, jar):\n    r.set_cookie(jar[0], "v")\n', False),
+        "pkg.other": ("pkg/other.py", "def (:\n", False),  # spells nothing the scan looks for: never parsed (it would not parse)
     })
     names, unresolved = cookie_names_set(ix)
     assert set(names) == {"zz_a", "zz_b", "zz_plain", "zz_lit", "zz_loop"}, names
@@ -616,7 +646,7 @@ def test_the_set_cookie_header_leaves_only_from_the_known_places():
         "smplwise/services/tickets/public_portal.py": "the vendor portal's verify and logout",
     }
     emitters: set[str] = set()
-    for m in index_backend().values():
+    for m in index_backend().having("set-cookie", fold=True):
         for node in ast.walk(m.tree):
             if not (isinstance(node, ast.Constant) and isinstance(node.value, (str, bytes))):
                 continue
