@@ -139,4 +139,11 @@ export const en = {
   'המערכת': 'The system',
   'מהטלפון': 'From the phone',
   'משתמש שהוסר': 'A removed user',
+  // RELEASE-2740-TRAIN: a commercial site's words for the committee (tenants/committee-words.ts SWAP), one per form of ועד
+  'נציגות': 'representatives',
+  'הנציגות': 'the representatives',
+  'בנציגות': 'in the representatives',
+  'לנציגות': 'to the representatives',
+  'מהנציגות': 'from the representatives',
+  'שהנציגות': 'that the representatives',
 };
