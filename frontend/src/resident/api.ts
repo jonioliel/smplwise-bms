@@ -52,6 +52,14 @@ const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 /** The gate's shape of a client request id (services/tenants/gate_app). */
 const REQUEST_ID_RE = /^[A-Za-z0-9-]{8,64}$/;
 
+/** TENANTS-COMMITTEE-BUILDING-PICKER-2750: the building a committee request names (`X-Gate-Committee`, the building the member picked;
+ * the gate checks the membership there on every request) - only on a committee route, only an id of the gate's shape. */
+function committeeOf(path: string, building: string | undefined): string | undefined {
+  if (building === undefined) return undefined;
+  if (!path.startsWith('c/') || !ID_RE.test(building)) throw new Error('not a committee building');
+  return building;
+}
+
 export function failureOf(status: number, body: unknown): Failure {
   const b = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -171,11 +179,12 @@ export class GateClient {
 
   /** One request. A 429 that asks for a short wait is waited out and sent once more, the same body and request id (the gate refused it
    * before reading it); every other answer is returned as it came. */
-  private async call<T>(method: string, path: string, init: { body?: unknown; session?: string; link?: string; bytes?: boolean } = {}, again = false): Promise<Result<T>> {
+  private async call<T>(method: string, path: string, init: { body?: unknown; session?: string; link?: string; bytes?: boolean; committee?: string } = {}, again = false): Promise<Result<T>> {
     const headers: Record<string, string> = { accept: 'application/json' };
     if (init.body !== undefined) headers['content-type'] = 'application/json';
     if (init.link) headers['x-gate-building'] = init.link;
     if (init.session) headers['x-gate-session'] = init.session;
+    if (init.committee) headers['x-gate-committee'] = init.committee;
     let res: Response;
     let timedOut = false;
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
@@ -294,7 +303,7 @@ export class GateClient {
     }
   }
 
-  private async authed<T>(method: string, path: string, body?: unknown, bytes = false): Promise<Result<T>> {
+  private async authed<T>(method: string, path: string, body?: unknown, bytes = false, committee?: string): Promise<Result<T>> {
     for (let round = 0; round < 2; round += 1) {
       if (!this.session || this.session.until <= this.now()) {
         const s = await this.openSession();
@@ -302,7 +311,7 @@ export class GateClient {
       }
       const used = this.session?.value;
       if (!used) return fail(failureOf(401, { code: 'session_required' }));
-      const r = await this.call<T>(method, path, { body, session: used, bytes });
+      const r = await this.call<T>(method, path, { body, session: used, bytes, committee });
       if (!r.ok && r.failure.status === 401 && round === 0) {
         if (this.session?.value === used) this.session = null; // only the refused value: a sibling may have opened a newer one
         continue;
@@ -314,10 +323,10 @@ export class GateClient {
 
   /** A write with its client request id. A section that keeps its own id for a retry (an outbox item written offline) passes it in
    * the body and it is kept, so a write whose answer was lost is stored once; any other write gets a fresh id here. */
-  private write<T>(method: string, path: string, body: Record<string, unknown> = {}): Promise<Result<T>> {
+  private write<T>(method: string, path: string, body: Record<string, unknown> = {}, committee?: string): Promise<Result<T>> {
     const own = body.client_request_id;
     const id = typeof own === 'string' && REQUEST_ID_RE.test(own) ? own : this.opts.newId ? this.opts.newId() : randomId();
-    return this.authed<T>(method, path, { ...body, client_request_id: id });
+    return this.authed<T>(method, path, { ...body, client_request_id: id }, false, committee);
   }
 
   // ---------------------------------------------------------------- the resident's own routes (session)
@@ -351,24 +360,25 @@ export class GateClient {
 
   // ---------------------------------------------------------------- for the sections of later rows (registry.ts)
 
-  /** A read of a section's own gate route, e.g. `messages` (row MSG). Throws on a path that is not a plain relative gate path. */
-  async get<T>(path: string): Promise<Result<T>> {
+  /** A read of a section's own gate route, e.g. `messages` (row MSG). Throws on a path that is not a plain relative gate path.
+   * `building`: committee mode's picked building, named on a committee route only (TENANTS-COMMITTEE-BUILDING-PICKER-2750). */
+  async get<T>(path: string, building?: string): Promise<Result<T>> {
     if (!SECTION_PATH.test(path)) throw new Error('not a gate path');
-    return this.authed<T>('GET', path);
+    return this.authed<T>('GET', path, undefined, false, committeeOf(path, building));
   }
 
   /** TENANTS-COMMITTEE-PHOTOS-PHONE-2750: a picture of a section's own gate route (committee mode's photo of a conversation), as bytes:
    * an <img> cannot carry the session header, so the section draws the bytes from an object URL it makes and revokes itself. The same
    * door as `get` - a plain relative gate path, the session header, no cookie, no cache, no redirect. */
-  async image(path: string): Promise<Result<Blob>> {
+  async image(path: string, building?: string): Promise<Result<Blob>> {
     if (!SECTION_PATH.test(path)) throw new Error('not a gate path');
-    return this.authed<Blob>('GET', path, undefined, true);
+    return this.authed<Blob>('GET', path, undefined, true, committeeOf(path, building));
   }
 
   /** A write of a section's own gate route; the request id is added here unless the body carries a valid one of its own (kept). */
-  async send<T>(method: 'POST' | 'PUT' | 'DELETE', path: string, body: Record<string, unknown> = {}): Promise<Result<T>> {
+  async send<T>(method: 'POST' | 'PUT' | 'DELETE', path: string, body: Record<string, unknown> = {}, building?: string): Promise<Result<T>> {
     if (!SECTION_PATH.test(path)) throw new Error('not a gate path');
-    return this.write<T>(method, path, body);
+    return this.write<T>(method, path, body, committeeOf(path, building));
   }
 }
 

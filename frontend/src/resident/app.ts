@@ -495,7 +495,7 @@ export class ResidentApp {
       lang: this.lang,
       me: this.me!,
       online: this.banner === null,
-      api: { get: (p) => api.get(p), send: (m, p, b) => api.send(m, p, b), image: (p) => api.image(p) },
+      api: { get: (p, b) => api.get(p, b), send: (m, p, body, b) => api.send(m, p, body, b), image: (p, b) => api.image(p, b) },
       saved: { read: (k) => store.readPart(k), write: (k, v) => { if (live()) store.writePart(k, v); } },
       t: (w) => pick(this.lang, w),
       go: (tab) => { if (live()) this.go(tab); },

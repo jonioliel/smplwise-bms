@@ -18,10 +18,11 @@ export const MAX_TABS = 5;
 const PINNED_LAST = 'settings';
 
 export interface SectionApi {
-  get<T>(path: string): Promise<Result<T>>;
-  send<T>(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: Record<string, unknown>): Promise<Result<T>>;
+  /** `building`: committee mode's picked building, named on a committee route only (TENANTS-COMMITTEE-BUILDING-PICKER-2750) */
+  get<T>(path: string, building?: string): Promise<Result<T>>;
+  send<T>(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: Record<string, unknown>, building?: string): Promise<Result<T>>;
   /** TENANTS-COMMITTEE-PHOTOS-PHONE-2750: a picture of the section's own gate route as bytes (api.ts `image`) */
-  image(path: string): Promise<Result<Blob>>;
+  image(path: string, building?: string): Promise<Result<Blob>>;
 }
 
 export interface SectionCtx {

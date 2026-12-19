@@ -13,13 +13,18 @@
  *  - payments: the open demands, a period's rows five to a screen (reported first), approving a report (how it was paid and a reference,
  *    as at the computer) or sending it back;
  *  - a message to the whole building: a title and a text, a preview of who gets it (counts only), then a second press. Never urgent,
- *    never to part of the building, within the building's daily cap.
+ *    never to part of the building, within the building's daily cap;
+ *  - TENANTS-COMMITTEE-BUILDING-PICKER-2750: a member of two or more buildings picks the building on the committee home (and on the
+ *    approval screens); every committee request names the picked one (`X-Gate-Committee`) and the gate checks the membership there on
+ *    every request. The pick lives in this page's memory only; a building the gate no longer lists (a membership that ended) is dropped
+ *    at the next answer and the first building is used. One building: no picker. An older gate that lists none: no building named.
  * Every screen fits 360 x 640 without scrolling: short lists with pages, clamped texts. Nothing here is saved on the phone (no
  * `ctx.saved`, no queued write): committee mode needs a connection, and a decision sent late would act on stale state. Every answer is
  * read again from the gate when a screen opens; a 404 means the seat closed (the membership, the approval or the setting changed), and
  * the page asks for `me` again, which takes the tab away. The part brings its own few rules as a constructed sheet: an imported .css
  * would merge into the main bundle's stylesheet (cssCodeSplit false).
  */
+import type { ResidentCommitteeBuilding as Building } from '../api/generated/wire-tenants-resident';
 import type { Failure, Result } from './api';
 import { h, icon, ICONS } from './dom';
 import { requestId } from './inquiries-logic';
@@ -30,6 +35,7 @@ import { dateText, fill, type Words } from './text';
 /** The words of committee mode, Hebrew and English side by side (exported for the unit spec). */
 export const COMMITTEE_WORDS = {
   title: { he: 'מצב ועד', en: 'Committee mode' },
+  building: { he: 'הבניין', en: 'Building' },
   offline: { he: 'מצב ועד צריך חיבור. שום דבר ממנו לא נשמר בטלפון.', en: 'Committee mode needs a connection. Nothing of it is kept on this phone.' },
   ask: { he: 'הטלפון הזה עוד לא אושר למצב ועד', en: 'This phone is not approved for committee mode yet' },
   askBody: { he: 'ההנהלה מאשרת כל טלפון פעם אחת. אחרי האישור יופיעו כאן הפניות, הדיווחים וההודעות.', en: 'The management approves each phone once. After that, the inquiries, reports and messages appear here.' },
@@ -122,6 +128,7 @@ const CSS = `.cm-list{list-style:none;margin:0;padding:0;display:flex;flex-direc
 .cm-msg.us{background:var(--sw-accent-soft)}.cm-msg.full .cm-clamp{-webkit-line-clamp:10}
 .cm-bar{display:flex;align-items:center;justify-content:space-between;gap:.5rem;min-block-size:2.75rem}
 .cm-bar h2{font-size:1.1875rem;font-weight:800}.cm-bar h2:focus{outline:none}
+.cm-pick .seg-btn{flex:1 1 0;min-inline-size:0;padding:0 .625rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 textarea.field,select.field{font-family:inherit;color:inherit}textarea.field{resize:none}
 .cm-field{gap:.375rem}
 .cm-with{display:flex;align-items:flex-start;gap:.5rem}.cm-with .cm-msg{flex:1;min-inline-size:0}
@@ -183,6 +190,10 @@ let preview: Preview | null = null;
 let openMsg = '';
 /** a new person or a new sign-in on this page load starts a new epoch: a late answer of the previous one is dropped */
 let epoch = 0;
+/** TENANTS-COMMITTEE-BUILDING-PICKER-2750: the buildings the gate lists for this phone now, and the one picked ('' = none named) - in
+ * this page's memory only; another building starts a new epoch like another person */
+let buildings: readonly Building[] = [];
+let picked = '';
 
 type Photo = { state: 'loading' } | { state: 'failed' } | { state: 'ready'; url: string };
 /** the photos of one conversation by photo id (TENANTS-COMMITTEE-PHOTOS-PHONE-2750): object URLs in this page's memory only */
@@ -202,6 +213,17 @@ function reset(): void {
   notice = null;
   draft = { title: '', body: '', reply: '', means: '', ref: '' };
   preview = null;
+}
+
+/** The building every committee request names: the picked one, or none (an older gate lists no buildings). */
+function named(): string | undefined {
+  return picked || undefined;
+}
+
+/** The building the part uses: the picked one while the gate lists it, else the first; null when the gate lists none. */
+export function pickedOf(list: readonly Building[] | undefined, id: string): Building | null {
+  if (!list?.length) return null;
+  return list.find((b) => b.id === id) ?? list[0];
 }
 
 function say(ctx: SectionCtx, key: Key, vars: Record<string, string | number> = {}): string {
@@ -230,7 +252,7 @@ function load<T>(ctx: SectionCtx, path: string): T | null {
   if (loadingKey !== key && failedKey !== key) {
     loadingKey = key;
     const e = epoch;
-    void ctx.api.get<T>(path).then((r) => {
+    void ctx.api.get<T>(path, named()).then((r) => {
       if (e !== epoch || loadingKey !== key) return;
       loadingKey = '';
       if (r.ok) cache = { key, value: r.value };
@@ -266,7 +288,7 @@ async function write<T>(ctx: SectionCtx, path: string, body: Record<string, unkn
   notice = null;
   ctx.rerender();
   const e = epoch;
-  const r: Result<T> = await ctx.api.send<T>('POST', path, body);
+  const r: Result<T> = await ctx.api.send<T>('POST', path, body, named());
   if (e !== epoch) return;
   busy = false;
   if (r.ok) done(r.value);
@@ -364,7 +386,7 @@ function loadPhoto(ctx: SectionCtx, inquiry: string, id: string): void {
   photos.set(id, { state: path ? 'loading' : 'failed' });
   if (!path) return;
   const e = epoch;
-  void ctx.api.image(path).then((r) => {
+  void ctx.api.image(path, named()).then((r) => {
     if (e !== epoch || photosOf !== inquiry || photos.get(id)?.state !== 'loading') return; // another person, conversation or try
     const next: Photo = r.ok && r.value.type.startsWith('image/') ? { state: 'ready', url: URL.createObjectURL(r.value) } : { state: 'failed' };
     photos.set(id, next);
@@ -412,11 +434,34 @@ function zoomView(ctx: SectionCtx, url: string): Parts {
     picture(url, say(ctx, 'photoAlt'), 'cm-big'))];
 }
 
+/** TENANTS-COMMITTEE-BUILDING-PICKER-2750: the building picker - two or three buildings side by side, more as a list to choose from;
+ * none for one building. Another building starts its screens again from its home: nothing of the previous building stays. */
+function picker(ctx: SectionCtx): HTMLElement | null {
+  if (buildings.length < 2) return null;
+  const label = say(ctx, 'building');
+  if (buildings.length > 3) {
+    return h('select', { class: 'field', attrs: { 'data-building-picker': '', 'aria-label': label },
+      on: { change: (e) => pick(ctx, (e.target as HTMLSelectElement).value, 'select[data-building-picker]') } },
+    ...buildings.map((b) => h('option', { attrs: { value: b.id, selected: b.id === picked } }, b.name)));
+  }
+  return h('div', { class: 'seg wide cm-pick', attrs: { role: 'group', 'aria-label': label, 'data-building-picker': '' } },
+    ...buildings.map((b) => h('button', { class: 'seg-btn', attrs: { type: 'button', 'aria-pressed': b.id === picked ? 'true' : 'false', 'data-building': b.id },
+      on: { click: () => pick(ctx, b.id, '[data-building-picker] [aria-pressed="true"]') } }, b.name)));
+}
+
+function pick(ctx: SectionCtx, id: string, focus: string): void {
+  if (id === picked || !buildings.some((b) => b.id === id)) return;
+  reset();
+  picked = id;
+  ctx.rerender();
+  focusLater(focus); // the picker is drawn again: the focus stays on the building just picked
+}
+
 // ---------------------------------------------------------------- the screens
 
 function homeView(ctx: SectionCtx): Parts {
   const home = load<Home>(ctx, 'c/home');
-  if (!home) return [bar(ctx, say(ctx, 'title'), null), waiting(ctx)];
+  if (!home) return [bar(ctx, say(ctx, 'title'), null), picker(ctx), waiting(ctx)];
   const list = h('ul', { class: 'cm-list' },
     row('inquiries', say(ctx, 'inquiries'), say(ctx, 'inqLine', home.inquiries), () => go(ctx, { k: 'inq', page: 0 }),
       home.inquiries.new ? String(home.inquiries.new) : undefined),
@@ -424,7 +469,7 @@ function homeView(ctx: SectionCtx): Parts {
       home.payments.reported ? String(home.payments.reported) : undefined) : null,
     home.messages ? row('message', say(ctx, 'message'), say(ctx, 'msgLine', { left: home.messages.left, per: home.messages.per_day }),
       () => go(ctx, { k: 'compose' })) : null);
-  return [bar(ctx, say(ctx, 'title'), null), shown(ctx), list];
+  return [bar(ctx, say(ctx, 'title'), null), picker(ctx), shown(ctx), list];
 }
 
 function inquiriesView(ctx: SectionCtx, page: number): Parts {
@@ -625,7 +670,7 @@ function askView(ctx: SectionCtx, state: 'ask' | 'pending'): Parts {
   const button = state === 'ask'
     ? h('button', { class: 'btn', attrs: { type: 'button', 'data-action': 'ask', disabled: busy }, on: { click: () => void write(ctx, 'c/device', { client_request_id: requestId() }, () => void ctx.refreshMe()) } }, say(ctx, 'askBtn'))
     : h('button', { class: 'btn soft', attrs: { type: 'button', 'data-action': 'check' }, on: { click: () => void ctx.refreshMe() } }, say(ctx, 'check'));
-  return [bar(ctx, say(ctx, 'title'), null), h('div', { class: 'card' }, h('div', { class: 'card-head' }, icon(state === 'ask' ? ICONS.shield : ICONS.clock),
+  return [bar(ctx, say(ctx, 'title'), null), picker(ctx), h('div', { class: 'card' }, h('div', { class: 'card-head' }, icon(state === 'ask' ? ICONS.shield : ICONS.clock),
     h('h2', null, say(ctx, state))), h('p', null, say(ctx, 'askBody')), shown(ctx), button)];
 }
 
@@ -648,7 +693,16 @@ export function renderCommittee(ctx: SectionCtx): Node {
   adopt();
   const me = ctx.me.committee;
   const id = `${ctx.generation}:${ctx.me.device.id}`;
-  if (id !== owner) { owner = id; reset(); } // another person on this page, or a new sign-in: nothing of the previous one stays
+  if (id !== owner) { owner = id; reset(); picked = ''; } // another person on this page, or a new sign-in: nothing of the previous one stays
+  // TENANTS-COMMITTEE-BUILDING-PICKER-2750: the picked building while the gate lists it; one that is gone (a membership that ended) is
+  // dropped with everything of it, and the first building is used
+  buildings = me?.buildings ?? [];
+  const here = pickedOf(buildings, picked);
+  if ((here?.id ?? '') !== picked) {
+    if (picked) reset();
+    picked = here?.id ?? '';
+  }
+  const state = here?.state ?? me?.state ?? 'ask';
   let body: Parts;
   let shownView: string = view.k;
   if (!ctx.online) {
@@ -657,9 +711,9 @@ export function renderCommittee(ctx: SectionCtx): Node {
   } else if (gone || !me) {
     shownView = 'gone';
     body = [bar(ctx, say(ctx, 'title'), null), h('p', { class: 'note' }, say(ctx, 'gone'))];
-  } else if (me.state !== 'on') {
-    shownView = me.state;
-    body = askView(ctx, me.state);
+  } else if (state !== 'on') {
+    shownView = state;
+    body = askView(ctx, state);
   } else {
     body = screen(ctx);
     if (view.k === 'conv' && zoomed()) shownView = 'photo';

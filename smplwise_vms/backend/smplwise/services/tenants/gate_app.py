@@ -61,6 +61,9 @@ log = logging.getLogger("smplwise.tenants.gate")
 COOKIE = "__Secure-arx_res"
 SESSION_HEADER = b"x-gate-session"
 LINK_HEADER = b"x-gate-building"
+# TENANTS-COMMITTEE-BUILDING-PICKER-2750: the building a committee member's phone picked. Read here, like the link, into the request's
+# GateCtx (never passed on as a header); the committee routes check it against the session on every request (gate_committee._picked)
+COMMITTEE_HEADER = b"x-gate-committee"
 MAX_HEADERS = 64
 MAX_HEAD_BYTES = 16 * 1024
 JSON_MAX = 16 * 1024
@@ -131,6 +134,7 @@ class GateCtx:
     net: str
     body: bytes = b""
     link: str | None = None
+    committee: str | None = None  # X-Gate-Committee as sent: None without it, "" for more than one value (names no building)
     device_id: str | None = None
     session: str | None = None
     cookie: str | None = None
@@ -357,6 +361,9 @@ def _fam(request: Request) -> "GateFamily":
 
 def _ctx(request: Request) -> GateCtx:
     return request.scope["gate"]
+
+
+request_ctx = _ctx  # TENANTS-COMMITTEE-BUILDING-PICKER-2750: the committee routes read the picked building the edge learned
 
 
 _FALLBACK_PAGE = ("<!doctype html><html lang=\"he\" dir=\"rtl\"><head><meta charset=\"utf-8\">"
@@ -929,7 +936,7 @@ class GateFamily:
         raw: list[tuple[bytes, bytes]] = list(scope.get("headers") or [])
         ip_header = self.client_ip_header().encode("ascii")
         want: dict[bytes, list[bytes]] = {k: [] for k in (b"content-length", b"transfer-encoding", b"content-type", b"cookie", SESSION_HEADER,
-                                                          LINK_HEADER, ip_header)}
+                                                          LINK_HEADER, COMMITTEE_HEADER, ip_header)}
         size = 0
         for k, v in raw:
             size += len(k) + len(v) + 4
@@ -1084,6 +1091,8 @@ class GateFamily:
                 await self._refuse(send, wait, close=False)
                 return
         ctx.link, ctx.cookie = link, cookie
+        picked = want[COMMITTEE_HEADER]
+        ctx.committee = (picked[0].decode("latin-1") if len(picked) == 1 else "") if picked else None
         with self._lock:
             busy = self._in_flight >= MAX_IN_FLIGHT
             if not busy:

@@ -456,7 +456,8 @@ message to the whole building. Design: `docs/changes/CR-TENANTS-1B-2740.md` sect
 `services/tenants/gate_committee.py` (14 routes under `/r/api/c/`, no SQL) and its store `gate_committee_store.py`; the page part
 `frontend/src/resident/committee-mode.ts`, loaded by `section-committee.ts`. Tests: `tests/test_tenants_committee_mode_2740.py`,
 `frontend/tests/unit-resident-committee-2740.spec.ts`, `frontend/tests/evidence-resident-committee-2740.spec.ts` (and, for a photo,
-`frontend/tests/unit-resident-committee-photos-2750.spec.ts`).
+`frontend/tests/unit-resident-committee-photos-2750.spec.ts`; for the picked building, `tests/test_tenants_committee_building_picker_2750.py`
+and `frontend/tests/unit-resident-committee-picker-2750.spec.ts`).
 
 **The seat is read again on every request.** A route of committee mode answers only when all of these hold at that moment: the module
 is on, the gate is on, the building's `committee.app` is on, the session's card (a live card of the session's number) has a membership
@@ -516,6 +517,19 @@ part draws them from an object URL it made itself (`blob:`, already in the liste
 image's source. The object URLs live in the page's memory only and are revoked when another conversation, another person or a closed
 seat comes; nothing of a photo is saved on the phone. A photo's not-found asks for `me` again, as any committee not-found does, so a
 closed seat takes the tab away; while the seat is open the conversation stays and the thumbnail offers to try again.
+
+**The picked building (row TENANTS-COMMITTEE-BUILDING-PICKER-2750).** A number may hold memberships in several buildings. `/api/me`
+lists, in `committee.buildings`, every building where the phone has a place now (its id and name, and the state, capacity and powers
+there); the page shows a picker for two or more and names the picked building on every committee request in the `X-Gate-Committee`
+header. The edge reads the header into the request's own context, like the link header (it is never passed on as a header), and every
+committee route reads the seat in that building only, on every request, under all the conditions above: only the session's cards of
+that building count. A building without a live membership of the session's cards - another building of the same number, a made-up id, an
+id of another shape, more than one value - is the same uniform not-found as every other "no" of committee mode
+(`test_a_building_without_a_membership_is_the_uniform_not_found`); it never falls back to another building's seat. A membership that
+ends or is suspended, or committee mode turned off for that building, drops the building from the list and closes its seat at the next
+request, and the other building's seat stays (`test_a_membership_that_ends_drops_its_building_at_the_next_request`). Each building needs
+its own approval of the phone; asking for one is that building's request. A request that names no building (an older page) is served as
+before, by the first seat in the gate's order. The pick lives in the page's memory only.
 
 **The page part.** Committee mode is a separate script loaded by a dynamic import only when a member opens the committee tab; a
 resident's phone never downloads it. It is static, public code with no data, served from the same assets path under the same name rule
