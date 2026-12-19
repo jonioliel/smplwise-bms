@@ -8,6 +8,9 @@ Per request, before any database read and before one byte of the body is read:
 1. module off -> the uniform 404 (spec 6 / C8: the listener runs on the add-on option alone and answers 404 to everything);
 2. (method, path) must match one rule of ROUTES - the spec's public routes and nothing else - or the uniform 404 (no route
    enumeration: an unknown path, a known path with another method, OPTIONS, HEAD all answer the same bytes);
+2a. a vendor portal route of its cookie that changes state (portal_origin_checked: every method but GET) refuses a browser request of
+   another origin (foreign_origin, the residents' gate's rule): 403 `{"code": "cross_site"}` while the portal is on, the uniform 404
+   while it is off; before the limits, paying the static window (VENDOR-PORTAL-ORIGIN-CHECK-2730);
 3. the client network (/24 or /64; CF-Connecting-IP only from a trusted peer - ratelimit.client_network);
 4. the token header (`X-Ticket-Token`) of a token route, strictly parsed, hashed - never stored, never logged;
 5. the rate gate (ratelimit.PublicRateGate): 429 with `Retry-After`, or - a token route without a usable token - a failure
@@ -237,6 +240,17 @@ PORTAL_SESSION_ROUTES = frozenset({"/t/api/portal/items", "/t/api/portal/open", 
                                    "/t/api/portal/rfqs", "/t/api/portal/rfqs/open", "/t/api/portal/techs", "/t/api/portal/techs/cancel"})
 PORTAL_COOKIE_SETTERS = frozenset({"/t/api/portal/verify", "/t/api/portal/logout"})
 _PORTAL_VALUE = re.compile(r"[A-Za-z0-9_-]{43}")
+# VENDOR-PORTAL-ORIGIN-CHECK-2730 (security review F1, L3 - the portal's part): SameSite=Strict keeps the cookie from another SITE, not
+# from a sibling hostname of the same site. A route that reads or sets the cookie and changes state - every method but GET - therefore
+# answers only a page of this very origin (foreign_origin, the gate's rule). A GET only reads, and a page of another origin cannot read
+# its answer (no CORS); `start` carries no cookie (any client can send it directly).
+PORTAL_COOKIE_ROUTES = PORTAL_SESSION_ROUTES | PORTAL_COOKIE_SETTERS
+SAFE_METHODS = frozenset({"GET", "HEAD"})
+
+
+def portal_origin_checked(rule: RouteRule) -> bool:
+    """Whether the edge refuses this route to a browser request of another origin (VENDOR-PORTAL-ORIGIN-CHECK-2730)."""
+    return rule.method not in SAFE_METHODS and rule.template in PORTAL_COOKIE_ROUTES
 
 
 def portal_cookie(values: Sequence[bytes]) -> str | None:
@@ -319,6 +333,48 @@ def _single(values: list[bytes]) -> str | None:
         return None
 
 
+_DEFAULT_PORTS = {"https": 443, "http": 80}
+
+
+def cross_origin(site: str | None, origin: str | None, host: str | None) -> str | None:
+    """PUBLIC-ORIGIN-SPLIT-2730 (security review F1, L3): why a browser request may not use a cookie route of this listener, or None.
+
+    - `cross_site`: its `Sec-Fetch-Site` (every current browser sends it) is not `same-origin` - another site, or a sibling hostname of
+      the same site (`same-site`, which a SameSite=Strict cookie still reaches: the home system on a neighbouring hostname), or `none`;
+    - `origin_mismatch`: no fetch metadata, and an `Origin` that is not this request's own scheme-host-port (another hostname, another
+      port of the same hostname, `null`, a path, a malformed value);
+    - None: same-origin - or neither header at all (the residents' app is a native client: it has no ambient cookie a page could use).
+    `host` is the request's Host header (behind the tunnel: the public hostname the browser asked for)."""
+    if site is not None:
+        return None if site.strip().lower() == "same-origin" else "cross_site"
+    if origin is None:
+        return None
+    from urllib.parse import urlsplit
+
+    try:
+        o = urlsplit(origin.strip())
+        h = urlsplit("//" + (host or "").strip())
+        o_port, h_port = o.port, h.port
+    except ValueError:
+        return "origin_mismatch"
+    scheme = (o.scheme or "").lower()
+    if scheme not in _DEFAULT_PORTS or not o.hostname or not h.hostname or o.path not in ("", "/") or o.query or o.fragment or o.username:
+        return "origin_mismatch"
+    default = _DEFAULT_PORTS[scheme]
+    same = o.hostname.rstrip(".") == h.hostname.rstrip(".") and (o_port or default) == (h_port or default)
+    return None if same else "origin_mismatch"
+
+
+def foreign_origin(site: Sequence[bytes], origin: Sequence[bytes], host: Sequence[bytes]) -> bool:
+    """A browser request of another origin, from the request's header values as received (cross_origin); a repeated `Sec-Fetch-Site`
+    or `Origin` is refused too, a missing or repeated Host compares as no hostname. The one check of the residents' gate's cookie routes
+    (gate_app, PUBLIC-ORIGIN-SPLIT-2730) and of the vendor portal's (the edge, VENDOR-PORTAL-ORIGIN-CHECK-2730)."""
+    if len(site) > 1 or len(origin) > 1:
+        return True
+    return cross_origin(site[0].decode("latin-1") if site else None, origin[0].decode("latin-1") if origin else None,
+                        host[0].decode("latin-1") if len(host) == 1 else None) is not None
+
+
 def is_json_type(value: str | None) -> bool:
     if not value:
         return False
@@ -362,6 +418,11 @@ class PublicEdge:
     def set_portal(self, on: bool) -> None:
         """VPORTAL: the vendor portal's switch reaches the edge (the bare `/<prefix>` / `/Support` root is served only while it is on)."""
         self.loose_root = bool(on)
+
+    @property
+    def portal_on(self) -> bool:
+        """The edge's copy of the vendor portal's switch (set_portal; the janitor refreshes it every tick)."""
+        return self.loose_root
 
     def set_prefix(self, path_prefix: str, legacy_t: bool) -> None:
         """TK255: a changed `public.path_prefix` / `public.legacy_t_paths` reaches the running edge at once. An invalid prefix raises
@@ -494,7 +555,8 @@ class PublicEdge:
         path = scope.get("path") or ""
         raw_headers: list[tuple[bytes, bytes]] = list(scope.get("headers") or [])
         wanted: dict[bytes, list[bytes]] = {k: [] for k in (b"content-length", b"transfer-encoding", b"content-type", b"x-ticket-token",
-                                                            b"x-ticket-session", self.client_ip_header, b"user-agent", b"cookie")}
+                                                            b"x-ticket-session", self.client_ip_header, b"user-agent", b"cookie",
+                                                            b"sec-fetch-site", b"origin", b"host")}
         head_bytes = 0
         for k, v in raw_headers:
             head_bytes += len(k) + len(v) + 4
@@ -556,6 +618,22 @@ class PublicEdge:
             return
         box["template"] = rule.template
         box["public_path"], box["public_prefix"] = resolved
+        if portal_origin_checked(rule) and foreign_origin(wanted[b"sec-fetch-site"], wanted[b"origin"], wanted[b"host"]):
+            # VENDOR-PORTAL-ORIGIN-CHECK-2730 (security review F1, L3): a portal route of the cookie that changes state answers only a
+            # page of this very origin - the gate's rule and answer. Before the limits (a page in the vendor's own browser is on his
+            # network: it must not spend the portal's windows nor burn his code), the body and any database read; it pays the static
+            # window a scan pays. While the portal is off the answer is the uniform 404 the route gives then - and the request never
+            # reaches the route in either state, so a lag of the edge's copy of the switch cannot open it (fail closed)
+            scanned = self.gate.admit("static", net)
+            if not scanned.ok:
+                await refuse(429, payload("rate_limited", retry_after_s=scanned.retry_after_s),
+                             extra=[(b"retry-after", str(scanned.retry_after_s).encode("ascii"))])
+                return
+            if self.portal_on:
+                await refuse(403, payload("cross_site"))
+            else:
+                await refuse(404, UNIFORM_404)
+            return
         token_hash = token_key = None
         if rule.kind in TOKEN_KINDS:
             token = links.parse_token(_single(wanted[b"x-ticket-token"]))

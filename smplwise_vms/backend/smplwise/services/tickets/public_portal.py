@@ -19,6 +19,8 @@ their limits and kinds; docs/changes/CR-VENDOR-PORTAL.md has the design and the 
   `GET /t/api/portal/rfqs` + `POST /t/api/portal/rfqs/open` (his open invitations; his own RFQ link's token), `GET /t/api/portal/techs`
   + `POST /t/api/portal/techs` + `POST /t/api/portal/techs/cancel` (company technician requests). The session first, then the switch,
   then the body.
+VENDOR-PORTAL-ORIGIN-CHECK-2730: every POST above but `start` (the routes of the cookie, public_http.portal_origin_checked) never reaches
+this router for a browser request of another origin - the edge answers it 403 `cross_site` (the uniform 404 while the portal is off).
 Bodies are read with `read_json()` into strict models (W17: never FastAPI's Body); every answer is `{"code": ...}`-shaped or the
 uniform 404; no number, code or session value is ever logged."""
 from __future__ import annotations

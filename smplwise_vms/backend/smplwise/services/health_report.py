@@ -22,6 +22,7 @@ from . import health_report_text  # noqa: F401 - registers the `health.*` texts 
 from . import autosync, events_derive, events_ingest, ha_bridge, ha_client, ha_sync, media_store, thumbnails
 from . import backup as backup_svc
 from . import health_levels
+from . import public_origin
 from .ttl_cache import TtlCache
 from ..mode import installation_mode, is_ha_only
 from ..test_reset import register_reset
@@ -508,6 +509,29 @@ def tenants_gate_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
     return _check("tenants_gate", t("health.tenants_gate.label"), status, t(f"health.tenants_gate.{state}"), state=state)
 
 
+def public_origin_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
+    """PUBLIC-ORIGIN-SPLIT-2730 (security review F1, H1): whether the public pages have a hostname of their own - shown only while the
+    residents' gate is open (`listener_state` = open), so an installation whose gate is off sees no change. An orange warning, never the
+    banner (owner rule 10.12: a report check, not a `summary` item) when no https public address is set, when the operator's remote
+    interface answered on the public hostname, or when the public pages answered on the operator's hostname in the last 24 hours
+    (services/public_origin.verdict). A state word only - never a hostname."""
+    try:
+        from .tenants.gate_app import listener_state
+        from .tickets import links
+        from .tickets import settings_doc as tickets_doc
+        from .tickets.public_runtime import RUNTIME
+
+        pub = tickets_doc.read(conn)["public"]
+        theirs = links.effective_prefix(pub["base_url"], pub["path_prefix"])
+        if listener_state(conn, bool(RUNTIME.option_on), bool(RUNTIME.listening), theirs) != "open":
+            return None
+    except Exception:  # noqa: BLE001 - a database before the module's migrations: nothing to say
+        return None
+    state = public_origin.verdict(pub["base_url"])
+    return _check("public_origin", t("health.public_origin.label"), "warn" if state in public_origin.WARN else "ok",
+                  t(f"health.public_origin.{state}"), state=state)
+
+
 def tenants_gate_networks_check(conn: sqlite3.Connection, family: Any = None) -> dict[str, Any] | None:
     """TENANTS-ANSWERS-A-2690 (owner Q5, Q55): how many client networks found their join limit full in the last 24 hours - many residents
     of one cellular carrier look like one network - and whether the gate's tracking table was full. Only while Tenant Relations is on
@@ -753,7 +777,7 @@ def build(settings: Settings, conn: sqlite3.Connection, probe: bool = True) -> d
     checks += _event_checks(settings, conn, ha_only)
     checks += _job_checks(settings, conn, ha_only)
     # the optional checks: each shows only when it has something to say
-    for extra in (_portal_check(), tenants_gate_check(conn), tenants_gate_networks_check(conn), _transit_check(conn), _restarts_check(settings), _secret_options_check(), _colour_check(settings, conn), _wiskey_requirements_check(settings),
+    for extra in (_portal_check(), tenants_gate_check(conn), tenants_gate_networks_check(conn), public_origin_check(conn), _transit_check(conn), _restarts_check(settings), _secret_options_check(), _colour_check(settings, conn), _wiskey_requirements_check(settings),
                   _recording_proof_check(conn), _warranty_check(conn), _self_heal_check(settings, conn, ha_only)):
         if extra:
             checks.append(extra)
