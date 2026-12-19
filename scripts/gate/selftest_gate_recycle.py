@@ -129,6 +129,15 @@ def part_s(rg):
     segs2 = rg.backend_segments(names, skew, 120)
     check("S skewed weights: still every file once, in order, at most 120 per segment",
           [n for s in segs2 for n in s] == names and all(len(s) <= 120 for s in segs2), [len(s) for s in segs2])
+    # the runner's 2.74 shards: cheap files first, the file cap cut early and left the rest to the last segment ([900, 628, 938, 1145]);
+    # the reservation follows the LARGEST segment, so it must be as small as the file cap allows
+    nm = [f"test_c{i:03d}.py" for i in range(466)]
+    capped = {n: (1.0 if i < 120 else 3.0) for i, n in enumerate(nm)}
+    segs3 = rg.backend_segments(nm, capped, 120)
+    sw3 = [sum(capped[n] for n in s) for s in segs3]
+    check("S cheap files first, heavy after: 4 segments, the largest as small as 120 files allow (348 = 116 heavy files)",
+          len(segs3) == 4 and max(sw3) == 348.0 and [n for s in segs3 for n in s] == nm and all(len(s) <= 120 for s in segs3),
+          ([len(s) for s in segs3], sw3))
     check("S a shard of at most GATE_BACKEND_RECYCLE_FILES files stays ONE process (a targeted run is unchanged)",
           rg.backend_segments(names[:120], w, 120) == [names[:120]] and rg.backend_segments(names[:7], w, 120) == [names[:7]])
     check("S GATE_BACKEND_RECYCLE_FILES=0: no recycling", rg.backend_segments(names, w, 0) == [names])
