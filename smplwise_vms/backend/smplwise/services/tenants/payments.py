@@ -22,6 +22,11 @@
   row only to a holder of `tenants.payments.manage` (the same as the payments screen).
 * Reminders: `due_reminders(conn, day)` lists the unpaid rows whose reminder is due that day with the live cards of each unit - the
   interface a delivery channel (row MSG) calls; this row sends nothing. A period opened after its due date gets none.
+* TENANTS-PAY-BY-SIZE-2730: a demand sets each unit's amount one of three ways (`split`): the same amount for every unit, an amount per
+  unit kind (`kind_amounts`), or a rate per square metre with the unit's area rounded to a whole currency unit (`area_rate_minor`); each
+  row owes its own amount (`amount_due_minor`, services/tenants/gate_payments.unit_price). `preview` gives every unit of the audience
+  with its amount (or why it has none) and writes nothing; `create_charge` refuses a demand while any unit of it cannot be priced
+  (`tenants_split_units`). The counts, the export and the resident file sum and show each row's own amount.
 Who may do what is decided by routers/tenants_payments.py (the building of the demand, `Viewer`)."""
 from __future__ import annotations
 
@@ -40,7 +45,7 @@ from . import gate_payments as gp
 from .gate_payments import (FIELD_RULES, IBAN_LENGTHS, iban_spans, looks_like_card, looks_like_card_or_account,  # noqa: F401
                             looks_like_iban, refused_text)
 from . import settings_doc as sd
-from .model import FieldInvalid, clean_text
+from .model import UNIT_KINDS, FieldInvalid, clean_text
 
 MANAGE = "tenants.payments.manage"
 TITLE_MAX = 80
@@ -60,6 +65,8 @@ TEXTS: dict[str, tuple[str, str]] = {
     "card_like": ("אין לרשום מספר כרטיס אשראי או חשבון בנק.", "Do not write a card number or a bank account."),
     "charge_has_payments": ("לדרישה יש כבר תשלום, פטור או דיווח, ולכן אפשר רק לסגור אותה.",
                             "The demand already has a payment, an exemption or a report, so it can only be closed."),
+    "split_units": ("יש יחידות שאי אפשר לחשב להן סכום: בלי סכום לסוג שלהן, בלי שטח, או בסכום אפס אחרי העיגול. אפשר לראות אותן בתצוגה המקדימה.",
+                    "Some units cannot be priced: no amount for their kind, no area, or zero after rounding. The preview shows them."),
 }
 register("tenants_payments", TEXTS)
 
@@ -123,10 +130,39 @@ def due_window(recurrence: str, on: str) -> tuple[str, str]:
     return gp.add_months(on, -back), gp.add_months(on, 12)
 
 
+def _minor(value: Any, field: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= AMOUNT_MAX:
+        raise FieldInvalid(field, "integer_minor_units")
+    return value
+
+
+def clean_split(fields: dict[str, Any]) -> dict[str, Any]:
+    """TENANTS-PAY-BY-SIZE-2730: the demand's way and its fields - `same`: `amount_minor`; `kind`: `kind_amounts` ({unit kind: minor
+    units}, at least one); `area`: `area_rate_minor` (minor units per square metre). A field of another way is refused (`not_in_split`):
+    an amount that would not be used is never silently dropped."""
+    split = fields.get("split") or "same"
+    if split not in gp.SPLITS:
+        raise FieldInvalid("split", "choice")
+    amount, kinds, rate = fields.get("amount_minor"), fields.get("kind_amounts"), fields.get("area_rate_minor")
+    for name, value, way in (("amount_minor", amount, "same"), ("kind_amounts", kinds or None, "kind"), ("area_rate_minor", rate, "area")):
+        if value is not None and split != way:
+            raise FieldInvalid(name, "not_in_split")
+    out: dict[str, Any] = {"split": split, "amount_minor": None, "kind_amounts": {}, "area_rate_minor": None}
+    if split == "same":
+        out["amount_minor"] = _minor(amount, "amount_minor")
+    elif split == "kind":
+        if not isinstance(kinds, dict) or not kinds:
+            raise FieldInvalid("kind_amounts", "required")
+        if set(kinds) - set(UNIT_KINDS):
+            raise FieldInvalid("kind_amounts", "choice")
+        out["kind_amounts"] = {k: _minor(kinds[k], "kind_amounts") for k in UNIT_KINDS if k in kinds}
+    else:
+        out["area_rate_minor"] = _minor(rate, "area_rate_minor")
+    return out
+
+
 def clean_charge(conn: sqlite3.Connection, building_id: str, fields: dict[str, Any], on: str) -> dict[str, Any]:
-    amount = fields.get("amount_minor")
-    if isinstance(amount, bool) or not isinstance(amount, int) or not 1 <= amount <= AMOUNT_MAX:
-        raise FieldInvalid("amount_minor", "integer_minor_units")
+    way = clean_split(fields)
     currency = fields.get("currency", "ILS")
     if currency not in gp.CURRENCIES:
         raise FieldInvalid("currency", "choice")
@@ -137,10 +173,36 @@ def clean_charge(conn: sqlite3.Connection, building_id: str, fields: dict[str, A
     low, high = due_window(recurrence, on)
     if not low <= due <= high:
         raise FieldInvalid("due_date", "date_window")
-    return {"title": _free_text(fields.get("title"), "title", TITLE_MAX, required=True), "amount_minor": amount, "currency": currency,
+    return {"title": _free_text(fields.get("title"), "title", TITLE_MAX, required=True), **way, "currency": currency,
             "due_date": due, "recurrence": recurrence,
             "payee": _free_text(fields.get("payee"), "payee", PAYEE_MAX), "pay_link": _link_field(fields.get("pay_link")),
-            "audience": gp.clean_audience(conn, building_id, fields.get("audience"))}
+            "audience": gp.clean_audience(conn, building_id, fields.get("audience"), gp.default_kinds_of(way["split"], way["kind_amounts"]))}
+
+
+def _priced(conn: sqlite3.Connection, building_id: str, f: dict[str, Any]) -> list[dict[str, Any]]:
+    return gp.priced_units(conn, building_id, f["audience"], f["split"], amount_minor=f["amount_minor"], kind_amounts=f["kind_amounts"],
+                           area_rate_minor=f["area_rate_minor"])
+
+
+def preview(conn: sqlite3.Connection, building_id: str, fields: dict[str, Any], on: str) -> dict[str, Any]:
+    """TENANTS-PAY-BY-SIZE-2730: what a new demand would open, before it is sent - every unit of its audience in the screen's order
+    with its amount (or why it has none), how many units it charges and the total. The same checks as `create_charge`; writes nothing."""
+    f = clean_charge(conn, building_id, fields, on)
+    units = _priced(conn, building_id, f)
+    priced = [u for u in units if u["problem"] is None]
+    return {"split": f["split"], "currency": f["currency"], "count": len(priced), "total_minor": sum(u["amount_minor"] for u in priced),
+            "problems": len(units) - len(priced),
+            "units": [{"unit_id": u["id"], "unit_label": u["label"], "unit_kind": u["kind"], "floor_id": u["floor_id"], "floor_name": u["floor_name"],
+                       "area_centi": u["area_centi"], "amount_minor": u["amount_minor"], "problem": u["problem"]} for u in units]}
+
+
+SPLIT_UNITS_MAX = 50  # the units a refusal names (the preview names them all)
+
+
+def row_amount(row: dict[str, Any], charge_amount: int) -> int:
+    """What a row owes: its own amount, or - a row made before migration 0254 - its demand's amount."""
+    own = row.get("amount_due_minor")
+    return int(own) if own is not None else int(charge_amount)
 
 
 # ---------------------------------------------------------------- reads
@@ -175,12 +237,19 @@ def unit_rows(conn: sqlite3.Connection, charge_id: str, period: str) -> list[dic
 
 
 def counts(rows: list[dict[str, Any]], amount_minor: int, on: str) -> dict[str, int]:
+    """The rows by shown state, their total, the money expected (every row but the exempt ones) and the money marked paid - each row's
+    own amount (TENANTS-PAY-BY-SIZE-2730; `amount_minor` is the demand's, for a row made before 0254)."""
     out = {s: 0 for s in gp.SHOWN_STATES}
+    expected = collected = 0
     for r in rows:
-        out[gp.shown_state(r["state"], r["due_date"], on)] += 1
+        shown = gp.shown_state(r["state"], r["due_date"], on)
+        out[shown] += 1
+        owed = row_amount(r, amount_minor)
+        expected += 0 if shown == "exempt" else owed
+        collected += owed if shown == "paid" else 0
     out["total"] = len(rows)
-    out["expected_minor"] = (len(rows) - out["exempt"]) * int(amount_minor)
-    out["collected_minor"] = out["paid"] * int(amount_minor)
+    out["expected_minor"] = expected
+    out["collected_minor"] = collected
     return out
 
 
@@ -230,17 +299,25 @@ def picture(conn: sqlite3.Connection, building_id: str, rows: list[dict[str, Any
 
 def create_charge(conn: sqlite3.Connection, building_id: str, fields: dict[str, Any], actor: activity.Actor, on: str) -> dict[str, Any]:
     f = clean_charge(conn, building_id, fields, on)
+    units = _priced(conn, building_id, f)
+    stuck = [u for u in units if u["problem"] is not None]
+    if stuck:  # TENANTS-PAY-BY-SIZE-2730: never a demand that leaves out a unit of its audience without saying so
+        raise PaymentsError(422, "tenants_split_units", codes=sorted({u["problem"] for u in stuck}),
+                            units=[{"unit_id": u["id"], "unit_label": u["label"], "code": u["problem"]} for u in stuck[:SPLIT_UNITS_MAX]])
+    # for `kind` / `area` the demand's own amount is its lowest unit amount: a "from" amount for a reader that knows no other way
+    amount = f["amount_minor"] if f["split"] == "same" else min(u["amount_minor"] for u in units)
     cid, stamp = new_id(), now_iso()
     conn.execute("INSERT INTO tenant_charges(id, building_id, title, amount_minor, currency, due_date, recurrence, audience_json, payee, pay_link, "
-                 "created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                 (cid, building_id, f["title"], f["amount_minor"], f["currency"], f["due_date"], f["recurrence"],
-                  json.dumps(f["audience"], ensure_ascii=False, separators=(",", ":"), sort_keys=True), f["payee"], f["pay_link"], actor.ref, stamp, stamp))
+                 "split, kind_amounts_json, area_rate_minor, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 (cid, building_id, f["title"], amount, f["currency"], f["due_date"], f["recurrence"],
+                  json.dumps(f["audience"], ensure_ascii=False, separators=(",", ":"), sort_keys=True), f["payee"], f["pay_link"],
+                  f["split"], json.dumps(f["kind_amounts"], separators=(",", ":"), sort_keys=True), f["area_rate_minor"], actor.ref, stamp, stamp))
     charge = get_charge(conn, cid)
     assert charge is not None
     n = gp.open_period(conn, charge, f["due_date"], stamp)
     gp.ensure_periods(conn, on, cid)
     activity.record(conn, action="charge.created", actor=actor, building_id=building_id,
-                    detail={"charge": cid, "recurrence": f["recurrence"], "units": n})
+                    detail={"charge": cid, "recurrence": f["recurrence"], "units": n, "split": f["split"]})
     return get_charge(conn, cid) or charge
 
 
@@ -339,7 +416,7 @@ def export_table(conn: sqlite3.Connection, charge: dict[str, Any], rows: list[di
     out: list[list[Any]] = [list(EXPORT_HEADER[lang])]
     for r in rows:
         out.append([charge["building_name"], r["floor_name"], r["unit_label"], STATE_WORDS[lang][gp.shown_state(r["state"], r["due_date"], on)],
-                    money(charge["amount_minor"]), charge["currency"], MEANS_WORDS[lang].get(r["means"] or "", ""), r["reference"] or "",
+                    money(row_amount(r, charge["amount_minor"])), charge["currency"], MEANS_WORDS[lang].get(r["means"] or "", ""), r["reference"] or "",
                     gp.local_date(conn, r["decided_at"]) if r["state"] in ("paid", "exempt") else ""])
     return out
 
@@ -409,7 +486,8 @@ def _file_page(conn: sqlite3.Connection, viewer: Any, card_id: str, cursor: str 
     size = max(1, min(int(size), 100))
     on = gp.today(conn)
     manager = bool(viewer.holds(MANAGE, card["building_id"]))  # who reported: the same rule as the payments screen (security review M2)
-    rows = conn.execute("SELECT cu.id, cu.charge_id, cu.period, cu.due_date, cu.state, cu.means, c.title, c.amount_minor, c.currency, "
+    rows = conn.execute("SELECT cu.id, cu.charge_id, cu.period, cu.due_date, cu.state, cu.means, c.title, "
+                        "COALESCE(cu.amount_due_minor, c.amount_minor) AS amount_minor, c.currency, "
                         "u.label AS unit_label, "
                         "EXISTS (SELECT 1 FROM tenant_payment_reports p WHERE p.charge_unit_id = cu.id AND p.card_id = ?) AS by_card "
                         "FROM tenant_charge_units cu JOIN tenant_charges c ON c.id = cu.charge_id JOIN tenant_units u ON u.id = cu.unit_id "

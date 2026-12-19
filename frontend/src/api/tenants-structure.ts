@@ -60,6 +60,8 @@ interface UnitChange {
   entrance?: string;
   sort_order?: number;
   floor_id?: string;
+  /** TENANTS-PAY-BY-SIZE-2730: hundredths of a square metre; null clears the area */
+  area_centi?: number | null;
 }
 export const changeUnit = (unitId: string, revision: number, change: UnitChange) =>
   patch<TenantsUnitAnswer>(path`tenants/units/${unitId}`, { revision, ...change });

@@ -33,6 +33,8 @@ export interface PicUnit {
   cards: number;
   mark: Mark;
   revision: number;
+  /** TENANTS-PAY-BY-SIZE-2730: the stored unit's area in hundredths of a square metre (null: none, or a planned unit) */
+  area?: number | null;
 }
 /** One row (floor) of the picture. */
 export interface PicFloor {
@@ -52,7 +54,7 @@ export function storedRows(floors: readonly TenantsEditorFloor[]): PicFloor[] {
     .sort((a, b) => b.level - a.level)
     .map((f) => ({
       key: f.id, id: f.id, level: f.level, name: f.name, fresh: false, removable: !!f.removable,
-      units: f.units.map((u) => ({ key: u.id, id: u.id, label: u.label, kind: u.kind, cards: u.cards, mark: '' as Mark, revision: u.revision })),
+      units: f.units.map((u) => ({ key: u.id, id: u.id, label: u.label, kind: u.kind, cards: u.cards, mark: '' as Mark, revision: u.revision, area: u.area_centi ?? null })),
     }));
 }
 

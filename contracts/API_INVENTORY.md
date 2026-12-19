@@ -1794,7 +1794,8 @@ Ingress identity and the scoped role check named in its handler; errors use the 
 | tenants | POST | `/api/v1/tenants/cards/{card_id}/units` | TENANTS-MULTI-UNIT: add an extra unit of the same building to a card (`tenants.manage` on the building: the management and the |
 | tenants | DELETE | `/api/v1/tenants/cards/{card_id}/units/{unit_id}` | TENANTS-MULTI-UNIT: remove an extra unit from a card (`tenants.manage` on the building); logged and audited. |
 | tenants | GET | `/api/v1/tenants/charges` | TENANTS-PAY-2690: the buildings whose payments this caller sees, and one page of their demands (empty, never a refusal). |
-| tenants | POST | `/api/v1/tenants/charges` | TENANTS-PAY-2690: open a demand in one building (`tenants.payments.manage` there); one row per unit of its audience. |
+| tenants | POST | `/api/v1/tenants/charges` | TENANTS-PAY-2690: open a demand in one building (`tenants.payments.manage` there); one row per unit of its audience, each with |
+| tenants | POST | `/api/v1/tenants/charges/preview` | TENANTS-PAY-BY-SIZE-2730: what this new demand would open - every unit of its audience with its amount, or why the demand's way |
 | tenants | DELETE | `/api/v1/tenants/charges/{charge_id}` | TENANTS-PAY-2690: delete a demand made by mistake - only while none of its rows was paid, exempted or reported (409 otherwise: |
 | tenants | GET | `/api/v1/tenants/charges/{charge_id}` | TENANTS-PAY-2690: the demand, its periods, one period's rows (the newest by default) and its building picture. |
 | tenants | POST | `/api/v1/tenants/charges/{charge_id}/close` | TENANTS-PAY-2690: close a demand - it opens no new period and leaves the residents' page; its rows stay for the records. |

@@ -20,7 +20,7 @@ const MANAGER = ['tenants.view', 'tenants.manage', 'tenants.structure', 'tenants
 const COMMITTEE = ['tenants.view', 'tenants.committee', 'notices.view'];
 const CHAIR = ['tenants.view', 'tenants.committee', 'tenants.payments.manage', 'notices.view'];
 type Kind = 'residential' | 'commercial';
-type U = { id: string; label: string; kind: string; cards: number; revision: number };
+type U = { id: string; label: string; kind: string; cards: number; revision: number; area?: number | null };
 type F = { id: string; name: string; level: number; units: U[]; removable?: boolean };
 type Call = { method: string; path: string; body: unknown; query: string };
 const NF = { code: 'not_found', user_message: 'x', retryable: false, correlation_id: 'm', details: {} };
@@ -39,7 +39,8 @@ class Mock {
   constructor(public perms: string[], public kind: Kind) {}
 
   unitView(u: U, f: F) {
-    return { ...u, floor_id: f.id, entrance: '', sort_order: 0, state: u.cards ? 'occupied' : u.kind === 'vacant' ? 'vacant' : 'empty' };
+    const { area, ...rest } = u;
+    return { ...rest, floor_id: f.id, entrance: '', sort_order: 0, state: u.cards ? 'occupied' : u.kind === 'vacant' ? 'vacant' : 'empty', area_centi: area ?? null };
   }
   editor() {
     const floors = [...this.floors].sort((a, b) => a.level - b.level);
@@ -150,7 +151,7 @@ class Mock {
       const hit = this.unit(m[1]);
       if (!hit) return json(route, NF, 404);
       if (method === 'PATCH') {
-        Object.assign(hit.u, { label: b.label ?? hit.u.label, kind: b.kind ?? hit.u.kind, revision: hit.u.revision + 1 });
+        Object.assign(hit.u, { label: b.label ?? hit.u.label, kind: b.kind ?? hit.u.kind, revision: hit.u.revision + 1, ...('area_centi' in b ? { area: b.area_centi as number | null } : {}) });
         this.rev++;
         return json(route, { unit: this.unitView(hit.u, hit.f), structure: this.editor() });
       }
@@ -344,6 +345,29 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
     await expect(s.locator('[data-ask="merge"]')).toContainText('5');
     await s.locator('[data-ask-yes]').click();
     await expect.poll(() => mock.calls.filter((c) => c.path.endsWith('/merge')).map((c) => [c.path, (c.body as { into: string }).into])).toEqual([['tenants/units/u5/merge', 'u4']]);
+    await noScroll(page);
+  });
+
+  test('the unit keeps its area in square metres for payments by size (TENANTS-PAY-BY-SIZE-2730)', async ({ page }, info) => {
+    const mock = await install(page);
+    await page.goto(url('/tenants/structure'));
+    const s = screen(page);
+    await stepTo(page, info.project.name, 'building');
+    await s.locator('[data-structure-picture] [data-unit="u4"]').click();
+    await stepTo(page, info.project.name, 'floor');
+    const area = s.locator('input[data-unit-area]');
+    await expect(area).toHaveValue('');
+    const patches = () => mock.calls.filter((c) => c.method === 'PATCH').map((c) => c.body);
+    await area.fill('12.345');
+    await expect(s.locator('[data-area-save]')).toHaveAttribute('disabled', ''); // an sw-button: the attribute, as [data-move-remove] above
+    await area.fill('85.5');
+    await s.locator('[data-area-save]').click();
+    await expect.poll(patches).toEqual([{ revision: 1, area_centi: 8550 }]);
+    await expect(area).toHaveValue('85.5');
+    await noScroll(page);
+    await area.fill('');
+    await s.locator('[data-area-save]').click();
+    await expect.poll(patches).toEqual([{ revision: 1, area_centi: 8550 }, { revision: 2, area_centi: null }]);
     await noScroll(page);
   });
 
