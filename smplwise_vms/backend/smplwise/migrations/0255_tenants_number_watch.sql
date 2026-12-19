@@ -1,8 +1,8 @@
 -- TENANTS-PRIVACY-PHONE-SWAP-2730 (docs/changes/TENANTS-PRIVACY-PHONE-SWAP-2730.md; docs/security/TENANTS_RESIDENT_GATE.md sections 11
 -- and 14): the watch week after the management writes a card's number.
 --
--- NUMBER: 0254, the next free number after 0253 on release/2720-all. The train re-checks the numbering when it merges this branch
--- (a migration of another row that lands first takes 0254 and this file is renumbered; nothing reads the number).
+-- NUMBER: 0255, given by the train RELEASE-2730-TRAIN (docs/changes/RELEASE-2730-TRAIN.md): the row branch numbered it 0254, which the
+-- train gave to TENANTS-PAY-BY-SIZE-2730 (0254_tenants_pay_by_size.sql).
 --
 -- tenant_cards gains four columns, written only by the code of this row:
 --   phone_changed_at  when the management last wrote a NEW number on this existing card (a change, or a number added to a card that had

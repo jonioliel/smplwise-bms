@@ -321,7 +321,7 @@ def test_an_erasure_clears_the_new_columns(g):
 
 
 def test_an_archive_row_from_before_the_migration_restores_the_columns_empty(g):
-    """Review test 13: a restore writes the archive's columns only - a card row from before 0254 comes back without a watch, and the
+    """Review test 13: a restore writes the archive's columns only - a card row from before 0255 comes back without a watch, and the
     card answers as before."""
     from smplwise.services import backup
 

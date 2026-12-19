@@ -378,9 +378,9 @@ Decoy attempts (unknown numbers) write no activity row - there is no card to wri
     it is the same person (`POST /tenants/cards/{card_id}/same-person` {revision}, `tenants.manage` on the card's building; the writer
     gets 409 `tenants_same_person_changer`; no running week or a second confirmation 409 `tenants_same_person_none`; logged and audited
     as `privacy.same_person`). The confirmation does not shorten the requests' wait. After the week the history is the card's again.
-  * Storage: migration 0254 adds `phone_changed_at`, `phone_changed_by`, `same_person_at`, `same_person_by` to `tenant_cards` (times and
-    staff ids; an erasure clears them; a restore of an archive from before 0254 leaves them empty). The number is re-checked when the
-    train merges this branch. The card form says beside the number that a change opens the week.
+  * Storage: migration 0255 adds `phone_changed_at`, `phone_changed_by`, `same_person_at`, `same_person_by` to `tenant_cards` (times and
+    staff ids; an erasure clears them; a restore of an archive from before 0255 leaves them empty). The row's branch numbered it 0254;
+    the 2.73 train gave it 0255. The card form says beside the number that a change opens the week.
 * **A request's log rows follow the card** (2.73, TENANTS-PRIVACY-LOG-BUILDING-2730): every activity row about a privacy request (made
   ready, declined, withdrawn, held, refused, the notice's outcome) is written under the card's building **now**, the building whose
   managers see and handle the request - not the building where it was asked, for a card that moved since.
