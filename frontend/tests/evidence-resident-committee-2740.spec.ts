@@ -472,7 +472,7 @@ test.describe('TENANTS-COMMITTEE-PHOTOS-PHONE-2750 a committee inquiry\'s photo 
     const t2 = c.locator('[data-photo="ph2"]');
     await expect(t2).toHaveAttribute('data-state', 'ready');
     await expect(t2).toHaveAttribute('aria-label', 'להגדיל את התמונה');
-    expect(await drawn(t2.locator('img'), 960)).toBe(true);
+    await expect.poll(() => drawn(t2.locator('img'), 960)).toBe(true); // decoded (an image decodes after it is placed)
     expect(photoCalls(gate)).toEqual(['GET /c/inquiries/q2/photos/ph2']); // only the photo on the screen
     await fits(page, info, 'p1-conversation-photo');
     // the older page: the first message and its photo
@@ -487,7 +487,7 @@ test.describe('TENANTS-COMMITTEE-PHOTOS-PHONE-2750 a committee inquiry\'s photo 
     const big = page.locator('[data-screen="committee"][data-view="photo"]');
     await expect(big).toBeVisible();
     await expect(big.locator('h2')).toHaveText('תמונה מהפנייה');
-    expect(await drawn(big.locator('img'), 960)).toBe(true);
+    await expect.poll(() => drawn(big.locator('img'), 960)).toBe(true);
     await expect(big.locator('[data-action="photo-close"]')).toBeFocused();
     const box = await big.locator('img').boundingBox();
     expect(box!.width).toBeGreaterThan(3 * small); // enlarged: several times the thumbnail
