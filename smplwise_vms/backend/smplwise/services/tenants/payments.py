@@ -17,11 +17,13 @@
 * Every write is an activity row (services/tenants/activity.record: `charge.created`, `charge.closed`, `charge.deleted`,
   `payment.approved`, `payment.exempt`, `payment.reset`; the resident's `payment.reported` is written by gate_payments) - content-free:
   ids, closed words, periods; never the reference text. The router writes the audit rows.
-* The resident-file part `payments` (CORE's registry): the rows of the card's apartment from the card's move-in month, shown to those
+* The resident-file part `payments` (CORE's registry): the rows of the card's apartment from the card's move-in month (the tab's own
+  rule, gate_payments.first_period), shown to those
   who see the building's payments (`Viewer.sees_payments`: the permission, then the committee setting); whether this card reported a
   row only to a holder of `tenants.payments.manage` (the same as the payments screen).
-* Reminders: `due_reminders(conn, day)` lists the unpaid rows whose reminder is due that day with the live cards of each unit - the
-  interface a delivery channel (row MSG) calls; this row sends nothing. A period opened after its due date gets none.
+* Reminders: `due_reminders(conn, day)` lists the unpaid rows whose reminder is due that day with the live cards of each unit whose
+  first period there is not after the row's (the tab's own rule) - the interface a delivery channel (row MSG) calls; this row sends
+  nothing. A period opened after its due date gets none.
 * TENANTS-PAY-BY-SIZE-2730: a demand sets each unit's amount one of three ways (`split`): the same amount for every unit, an amount per
   unit kind (`kind_amounts`), or a rate per square metre with the unit's area rounded to a whole currency unit (`area_rate_minor`); each
   row owes its own amount (`amount_due_minor`, services/tenants/gate_payments.unit_price). `preview` gives every unit of the audience
@@ -423,9 +425,24 @@ def export_table(conn: sqlite3.Connection, charge: dict[str, Any], rows: list[di
 
 # ---------------------------------------------------------------- reminders (the interface for a delivery channel, row MSG)
 
+def _starts_by(conn: sqlite3.Connection, unit_id: str, period: str) -> list[str]:
+    """The live cards of the unit (home cards first, then the linked people) whose first period there is not after `period` - the
+    tab's own rule (gp.first_period; TENANTS-PAY-NO-DATE-START-2730 / TENANTS-MOVE-START-DATE-2730): a row of the people who lived
+    there before is never theirs to be reminded of."""
+    out = [c["id"] for c in conn.execute("SELECT id, lives_from, created_at FROM tenant_cards WHERE unit_id = ? AND removed_at IS NULL "
+                                         "ORDER BY created_at, id", (unit_id,)) if gp.first_period(conn, c["lives_from"], c["created_at"]) <= period]
+    links = {r["card_id"]: r for r in conn.execute("SELECT card_id, lives_from, created_at FROM tenant_card_units WHERE unit_id = ?", (unit_id,))}
+    for c in card_units.linked_cards(conn, unit_id):  # TENANTS-MULTI-UNIT
+        link = links.get(c["id"])
+        if c["id"] not in out and link is not None and gp.first_period(conn, link["lives_from"], link["created_at"]) <= period:
+            out.append(c["id"])
+    return out
+
+
 def due_reminders(conn: sqlite3.Connection, on: str) -> list[dict[str, Any]]:
     """The unpaid rows of open demands whose reminder is due on day `on` (per the settings), in buildings with the tab on, each with
-    the live cards of its unit: [{row_id, charge_id, building_id, unit_id, period, due_date, kind, card_ids}]. Sends nothing."""
+    the live cards of its unit whose first period there is not after the row's (`_starts_by`): [{row_id, charge_id, building_id,
+    unit_id, period, due_date, kind, card_ids}]. Sends nothing."""
     doc = sd.read(conn)
     cfg = gp.remind_cfg(conn, doc)
     out: list[dict[str, Any]] = []
@@ -438,23 +455,22 @@ def due_reminders(conn: sqlite3.Connection, on: str) -> list[dict[str, Any]]:
         kind = gp.reminder_kind(on, r["due_date"], cfg)
         if kind is None:
             continue
-        cards = [c[0] for c in conn.execute("SELECT id FROM tenant_cards WHERE unit_id = ? AND removed_at IS NULL ORDER BY created_at, id", (r["unit_id"],))]
-        cards += [c["id"] for c in card_units.linked_cards(conn, r["unit_id"]) if c["id"] not in cards]  # TENANTS-MULTI-UNIT
         out.append({"row_id": r["id"], "charge_id": r["charge_id"], "building_id": r["building_id"], "unit_id": r["unit_id"], "period": r["period"],
-                    "due_date": r["due_date"], "kind": kind, "card_ids": cards})
+                    "due_date": r["due_date"], "kind": kind, "card_ids": _starts_by(conn, r["unit_id"], r["period"])})
     return out
 
 
 # ---------------------------------------------------------------- the resident-file part (CORE's registry, read by row FILE)
 
 def _file_card(conn: sqlite3.Connection, card_id: str) -> dict[str, Any] | None:
-    row = conn.execute("SELECT c.id, c.unit_id, c.lives_from, f.building_id FROM tenant_cards c JOIN tenant_units u ON u.id = c.unit_id "
+    row = conn.execute("SELECT c.id, c.unit_id, c.lives_from, c.created_at, f.building_id FROM tenant_cards c JOIN tenant_units u ON u.id = c.unit_id "
                        "JOIN floors f ON f.id = u.floor_id WHERE c.id = ?", (card_id,)).fetchone()
     if row is None:
         return None
-    # the card's rows start at its move-in month (owner decision); TENANTS-MULTI-UNIT: every extra unit from its own date
-    units = [(row["unit_id"], (row["lives_from"] or "")[:7])]
-    units += [(u["unit_id"], (u["lives_from"] or "")[:7]) for u in card_units.extra_units(conn, [card_id]).get(card_id, [])]
+    # the card's rows start at its move-in month (owner decision) by the tab's own rule (gp.first_period: no date = the month the card
+    # was created, TENANTS-PAY-NO-DATE-START-2730); TENANTS-MULTI-UNIT: every extra unit from its own date, else the month it was added
+    units = [(row["unit_id"], gp.first_period(conn, row["lives_from"], row["created_at"]))]
+    units += [(u["unit_id"], gp.first_period(conn, u["lives_from"], u["added_at"])) for u in card_units.extra_units(conn, [card_id]).get(card_id, [])]
     return {**dict(row), "since": units[0][1], "units": units}
 
 

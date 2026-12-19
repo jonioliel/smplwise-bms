@@ -354,18 +354,37 @@ def update_card(conn: sqlite3.Connection, card_id: str, revision: int, patch: di
     return after
 
 
+def arrival_day(conn: sqlite3.Connection, card_id: str, unit_id: str) -> str:
+    """The day the card arrives in `unit_id` (TENANTS-MOVE-START-DATE-2730): today on the site's calendar - or, when the card already
+    holds that unit as an extra unit, the day it has been there since (the link's "lives from", else the site's day it was added)."""
+    from .gate_payments import local_date, today
+
+    link = conn.execute("SELECT lives_from, created_at FROM tenant_card_units WHERE card_id = ? AND unit_id = ?", (card_id, unit_id)).fetchone()
+    if link is not None:
+        return link["lives_from"] or local_date(conn, link["created_at"]) or today(conn)
+    return today(conn)
+
+
 def move_card(conn: sqlite3.Connection, card_id: str, revision: int, unit_id: str, *, actor: Actor) -> dict[str, Any]:
+    """The card's home moves to `unit_id` (by hand, or with its unit by a merge or a removal with a target - services/tenants/
+    structure._move_all). TENANTS-MOVE-START-DATE-2730 (review F6 M3): its "lives from" becomes the day it arrives there
+    (`arrival_day`) when that is later, so the new unit's rows of the people who lived there before are never its own - in the tab,
+    "I paid", the copy and the file (gate_payments.first_period). A move back and forth never widens the window; the management may set
+    an earlier date by hand afterwards. The log row says that the date changed, never the date."""
     card = _live_for_write(conn, card_id, revision)
     target = get_unit(conn, unit_id)
     if target is None:
         raise TenantsError("tenants_unit_gone", 404)
     if target["id"] == card["unit_id"]:
         return card
+    since = max(card["lives_from"] or "", arrival_day(conn, card_id, unit_id))  # read before on_move drops a link to the target
     card_units.on_move(conn, card, target)  # TENANTS-MULTI-UNIT: another building is refused while extra units are held
     check_phone_rules(conn, target, card["phone_key"], exclude_card=card_id)
-    conn.execute("UPDATE tenant_cards SET unit_id = ?, updated_at = ?, revision = revision + 1 WHERE id = ?", (unit_id, now_iso(), card_id))
+    conn.execute("UPDATE tenant_cards SET unit_id = ?, lives_from = ?, updated_at = ?, revision = revision + 1 WHERE id = ?",
+                 (unit_id, since, now_iso(), card_id))
     activity.record(conn, action="card.moved", actor=actor, card_id=card_id, unit_id=unit_id, building_id=target["building_id"],
-                    detail={"from_unit": card["unit_id"], "to_unit": unit_id, **({"from_building": card["building_id"]} if card["building_id"] != target["building_id"] else {})})
+                    detail={"from_unit": card["unit_id"], "to_unit": unit_id, **({"from_building": card["building_id"]} if card["building_id"] != target["building_id"] else {}),
+                            **({"lives_from": {"changed": True}} if since != card["lives_from"] else {})})
     after = get_card(conn, card_id) or {}
     registry.card_event(conn, "moved", card, after)
     return after

@@ -55,6 +55,11 @@ export class TenantsResidentEditor extends LitElement {
     .err { color: var(--sw-danger-text); font-size: var(--sw-fs-sm); }
     .foot { display: flex; justify-content: flex-end; gap: var(--sw-s-2); inline-size: 100%; }
     textarea { resize: none; }
+    /* TENANTS-MOVE-PAY-DATES-2730: on the phone (one column) the date's hint is the field's title, not a line of its own - the phone's
+       editor is not made taller (it already holds more than the screen: docs/changes/TENANTS-MOVE-START-DATE-2730.md) */
+    @media (max-width: 56.1875em) { /* 899px, the form's own one-column breakpoint (residents-styles.ts) */
+      sw-field[data-from-hint]::part(hint) { display: none; }
+    }
   `];
 
   protected willUpdate(changed: PropertyValues<this>): void {
@@ -157,6 +162,8 @@ export class TenantsResidentEditor extends LitElement {
     const roles: DropdownItem[] = ROLES.map((r) => ({ id: r, label: ROLE_TEXT()[r] }));
     const consents = CONSENTS.map((c) => ({ value: c, label: CONSENT_TEXT()[c] }));
     const general = this.refusal && !this.refusal.field ? this.refusalText(this.refusal) : '';
+    // TENANTS-PAY-NO-DATE-START-2730 / TENANTS-MOVE-START-DATE-2730: the date decides from which month the resident sees payments
+    const fromHint = f.lives_from ? tr('הדייר רואה תשלומים מהחודש הזה.') : tr('ריק: תשלומים מחודש יצירת הכרטיס.');
     return html`<sw-dialog open wide heading=${creating ? tr('כרטיס דייר חדש') : tr('עריכת כרטיס דייר')} subheading=${this.unitName} ?locked=${this.busy} @close=${() => this.close()}>
       <div class="form" data-tenants-editor>
         <sw-field class="full" label=${tr('שם')}>
@@ -181,8 +188,8 @@ export class TenantsResidentEditor extends LitElement {
           <sw-icon name="warning" size="16"></sw-icon><span>${tr('שינוי המספר מנתק את כל הטלפונים שצומדו לכרטיס ומאפס את ההסכמה לוואטסאפ. הדייר יתחבר מחדש עם המספר החדש.')}</span></div>` : nothing}
         <sw-segmented class="full" label=${tr('הסכמה לוואטסאפ')} .options=${consents} .value=${f.wa_consent} data-f="consent"
           @change=${(e: CustomEvent<{ value: string }>) => this.set({ wa_consent: e.detail.value as CardForm['wa_consent'] })}></sw-segmented>
-        <sw-field label=${tr('גר מתאריך')}>
-          <input data-f="from" type="date" lang=${dateInputLang()} .value=${f.lives_from} @input=${(e: Event) => this.set({ lives_from: (e.target as HTMLInputElement).value })} />
+        <sw-field label=${tr('גר מתאריך')} data-from-hint=${f.lives_from ? 'set' : 'empty'} hint=${fromHint}>
+          <input data-f="from" type="date" lang=${dateInputLang()} title=${fromHint} .value=${f.lives_from} @input=${(e: Event) => this.set({ lives_from: (e.target as HTMLInputElement).value })} />
         </sw-field>
         <sw-field label=${tr('עד תאריך')} hint=${tr('אחרי התאריך הוא דייר לשעבר.')}>
           <input data-f="until" type="date" lang=${dateInputLang()} .value=${f.lives_until} @input=${(e: Event) => this.set({ lives_until: (e.target as HTMLInputElement).value })} />

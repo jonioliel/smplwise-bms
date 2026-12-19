@@ -17,7 +17,7 @@ the phones paired for their number, the activity rows about them (without who ac
 Every section is selected column by column from the allow-list, and every row is checked again before the copy is returned: a key
 outside the section's allow-list raises `ExportLeak`, and nothing leaves. A later row adds a section with `register_part(CopyPart(...))`
 after it put its table's columns on the lists here. The apartment's payment rows start at the card's move-in month (the residents'
-payments tab's own rule, `gate_payments.move_in_periods`) and never carry the treasurer's means, reference or decision.
+payments tab's own rule, `gate_payments.first_period`) and never carry the treasurer's means, reference or decision.
 
 WHAT THE MANAGEMENT MAY SEE. The resident's own copy (the app) holds every section. The management's hand-over is built with
 `withheld`: the parts the caller may not see on the card's building (`WITHHOLD`: the full number, each inbox, the payments, the read
@@ -264,16 +264,17 @@ def _inquiries(conn: sqlite3.Connection, cards: list[dict[str, Any]]) -> list[di
 
 
 def _move_in(conn: sqlite3.Connection, cards: list[dict[str, Any]]) -> dict[str, str]:
-    """{unit id: the first period of the person there}: the residents' payments tab's own rule (gate_payments.move_in_periods - the
-    month of the card's "lives from"); a card without it starts at the month it was created (never "everything": the rows of the people
-    who lived there before are theirs). The person's earliest card in a unit decides."""
-    from .gate_payments import move_in_periods
+    """{unit id: the first period of the person there}: the residents' payments tab's own rule (gate_payments.first_period - the month
+    of the card's "lives from", else the site's month the card was created; never "everything": the rows of the people who lived there
+    before are theirs; a moved card's date is the day of the move, TENANTS-MOVE-START-DATE-2730). The person's earliest card in a unit
+    decides."""
+    from .gate_payments import first_period, move_in_periods
 
     out: dict[str, str] = {}
     for c in cards:
         if not c.get("unit_id"):
             continue
-        first = move_in_periods(conn, {c["unit_id"]: c}).get(c["unit_id"]) or str(c.get("created_at") or "")[:7]
+        first = move_in_periods(conn, {c["unit_id"]: c}).get(c["unit_id"], "")
         if first and (c["unit_id"] not in out or first < out[c["unit_id"]]):
             out[c["unit_id"]] = first
     # TENANTS-MULTI-UNIT: an extra unit counts from the month of its own "lives from", else the month it was added to the card
@@ -281,7 +282,7 @@ def _move_in(conn: sqlite3.Connection, cards: list[dict[str, Any]]) -> dict[str,
 
     for units in extra_units(conn, _ids(cards)).values():
         for u in units:
-            first = str(u["lives_from"] or "")[:7] or str(u["added_at"] or "")[:7]
+            first = first_period(conn, u["lives_from"], u["added_at"])
             if first and (u["unit_id"] not in out or first < out[u["unit_id"]]):
                 out[u["unit_id"]] = first
     return out

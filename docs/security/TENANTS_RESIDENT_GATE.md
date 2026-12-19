@@ -68,7 +68,7 @@ operator session, and there is no code path that turns it into one.
 | T7 | **Copy of the device credential** (malware, a backup of app data, a rooted phone) | the credential **rotates on every exchange** and each value works once; using an old value ends the device and is logged; on Android each exchange is also **signed by a key that cannot leave the phone's secure hardware**; app data is excluded from phone backups and transfers | a compromised phone is a compromised resident, bounded to that resident's own data |
 | T8 | **Replay** of a captured request | transport encryption end to end to the site's address; session values are random 256-bit and short-lived; every write carries a `client_request_id` and is stored once; a pairing code and a credential value are single-use; the signed exchange carries a timestamp accepted for two minutes | - |
 | T9 | **A resident reaches operator routes** | separate listener and route table: operator routes do not exist on the gate; the operator application has **no** code that accepts a device credential or a gate session; different cookie name and path; gate handlers cannot import operator routers; the Android app opens one origin and path only | a flaw in the shared listener edge would affect both public families - hence the shared review checklist |
-| T10 | **A resident reads another resident's data** | no gate route decides "whose data" from a client-supplied id: the session resolves the cards, and an id only selects among them; unknown and foreign ids give the same "not found"; payment rows show the apartment's state, never which co-resident reported; no route returns another person's name or number | co-residents of one apartment see that apartment's demands, by design |
+| T10 | **A resident reads another resident's data** | no gate route decides "whose data" from a client-supplied id: the session resolves the cards, and an id only selects among them; unknown and foreign ids give the same "not found"; payment rows show the apartment's state, never which co-resident reported, and only from the card's move-in month (section 11: a new or moved card never sees the previous occupant's months); no route returns another person's name or number | co-residents of one apartment see that apartment's demands from each one's move-in month, by design; a "lives from" date the management sets earlier by hand opens those months |
 | T11 | **Committee abuse** | committee users are ordinary users with a building scope; what they see beyond that is a setting the management turns off in one press; they never see another building; reveals, exports and sends are logged with the actor; the log cannot be edited | a committee member who may see phone numbers (owner decision, default on) can copy them |
 | T12 | **Insider at the management company** | masked numbers with logged "show"; file exports logged; the activity log is append-only and mirrored to the installation audit log; step-up confirmation is available for the sensitive actions when the administrator switched it on | a manager is trusted with the list they maintain |
 | T13 | **Flooding**: burning the WhatsApp budget or the site by pairing requests | rate limits per client network, per number, per building link and for the whole installation, all before any database read; pairing codes have their own small allowance on the number; a code that cannot leave in two minutes is dropped; the listener's connection and in-flight budgets | a determined flood can delay pairing for real residents; it cannot starve tickets and notifications of the number |
@@ -259,9 +259,17 @@ Decoy attempts (unknown numbers) write no activity row - there is no card to wri
   the activity retention.
 * A person's request for **a copy** (from the app or through the management): built from an allow-list of columns per table - their
   cards, their messages and read marks, their inquiries with photos, their apartment's payment rows **from their move-in month**
-  (the payments tab's own rule; a card without "lives from" starts at the month it was created) without the treasurer's means,
-  reference or decision, their own payment reports, their devices in words, their consent history, and the activity rows where they
-  are the subject (without the acting user's name). Never another person's data, never a hash, key or credential.
+  without the treasurer's means, reference or decision, their own payment reports, their devices in words, their consent history,
+  and the activity rows where they are the subject (without the acting user's name). Never another person's data, never a hash, key
+  or credential.
+* **The move-in month is one rule** (`gate_payments.first_period`) for the residents' payments tab, "I paid", the copy, the
+  management's resident file and the audience of a payment reminder: the month of the card's "lives from" date; a card without one
+  starts at the site's month it was created, an extra unit at the month it was added (2.73, TENANTS-PAY-NO-DATE-START-2730 - before
+  it the tab showed such a card every period of the apartment). A card **moved** to another unit - by hand, or with its unit by a
+  merge or a removal with a target - gets the day of the move as its "lives from" when that day is later; an extra unit that follows
+  its unit gets the same (2.73, TENANTS-MOVE-START-DATE-2730). So the rows of the people who lived in a unit before never reach the
+  next one there. The management may set an earlier date by hand, on purpose (the card editor says from which month the resident
+  sees payments).
 * **Who carries a request out (review 16.12, P1).** A request the resident made in the app needs one manager (`tenants.manage` on
   the card's building **now** - a card that moved goes with its request). A request the management **recorded** (at the office, by
   phone) is carried out - a copy made ready, an erasure done - by **another** manager than the one who recorded it: no single person
@@ -397,7 +405,7 @@ Planned tests; none exists yet. Names are the functions of `tests/test_tenants_g
 | T7 | `test_credential_rotates_each_exchange`; `test_old_credential_reuse_ends_device`; `test_retry_grace_only_for_unused_child`; `test_android_exchange_needs_valid_signature`; Android JVM test of the credential store |
 | T8 | `test_write_replayed_once`; `test_stale_signed_exchange_refused`; `test_session_expires` |
 | T9 | `test_gate_values_rejected_by_operator_routes`; `test_operator_inventory_not_found_on_gate`; `test_gate_modules_import_allow_list`; the bundle-separation repository test; Android JVM test of the single-origin rule |
-| T10 | `test_foreign_ids_not_found_everywhere` (messages, inquiries, charges, devices); `test_payment_row_hides_reporter`; `test_me_returns_only_own_cards` |
+| T10 | `test_foreign_ids_not_found_everywhere` (messages, inquiries, charges, devices); `test_payment_row_hides_reporter`; `test_me_returns_only_own_cards`; `test_tenants_move_pay_dates_2730.py` (a moved card, a card without a date) |
 | T11 | `tests/test_tenants_core_2690.py::test_committee_visibility_matrix`; `::test_building_scope_never_crosses` |
 | T12 | `tests/test_tenants_core_2690.py::test_reveal_logs_before_answer`; `::test_activity_cannot_be_updated`; `tests/test_tenants_file_2690.py::test_export_logged` |
 | T13 | `test_rate_gate_before_database`; `test_start_caps_network_link_installation`; `tests/test_tenants_wa_2690.py::test_codes_cannot_starve_other_uses`; `::test_undelivered_code_cancelled` |

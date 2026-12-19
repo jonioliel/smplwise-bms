@@ -27,9 +27,14 @@ The rules:
   (`area_amount`). A unit the way cannot price (no amount for its kind, no area, a rounded zero, above the cap) gets no row: the
   operator side refuses such a demand before it opens, and a later monthly period leaves the unit out (its picture shows "not in the
   demand"). A row made before the column existed reads its demand's amount.
-* A resident sees (and reports) the periods of his apartment from the month of his card's "lives from" date (owner decision; a card
-  without the date sees every open period); every open row (unpaid, late, reported) is served, the oldest first, and only the settled
-  rows (paid, exempt) are cut to the newest `RESIDENT_ROWS_MAX`.
+* A resident sees (and reports) the periods of his apartment from the month of his card's "lives from" date (owner decision); every
+  open row (unpaid, late, reported) is served, the oldest first, and only the settled rows (paid, exempt) are cut to the newest
+  `RESIDENT_ROWS_MAX`. ONE start rule (`first_period`) for the tab, "I paid", the copy of "my data", the management's resident file
+  and a reminder's audience: TENANTS-PAY-NO-DATE-START-2730 (review F6 L1, owner question 3a) - a card without the date starts at the
+  site's month it was created, an extra unit without one at the month it was added (never "every period": the months before are the
+  previous occupant's); the management may set an earlier date by hand. TENANTS-MOVE-START-DATE-2730 (review F6 M3, owner question
+  4a) - a card moved to another unit gets the day of the move as its "lives from" when that is later (services/tenants/store.move_card,
+  card_units.relink_unit for an extra unit that follows its unit), so it never sees that unit's months before it arrived.
 * The site's calendar day decides "today" (the installation's zone, `time.zone`; never a fixed offset).
 
 The residents' routes (GATE's family, paths under the gate prefix): GET /api/charges - my apartments' rows of the open demands, never
@@ -472,18 +477,26 @@ def _resident_units(conn: Any, cards: list[dict[str, Any]], doc: dict[str, Any])
     units: dict[str, dict[str, Any]] = {}
     for u in gate_card_units.units_of_cards(conn, cards):  # TENANTS-MULTI-UNIT: the home unit and every extra unit, once per unit
         if u["building_id"] in on_buildings and u["unit_id"] not in units:
-            units[u["unit_id"]] = {**u["card"], "since_date": u["lives_from"]} if u["extra"] else u["card"]
+            units[u["unit_id"]] = {**u["card"], "since_date": u["lives_from"], "since_added": u["added_at"]} if u["extra"] else u["card"]
     return units
 
 
+def first_period(conn: Any, lives_from: str | None, arrived_at: str | None) -> str:
+    """The first period a person sees in a unit: the month of the "lives from" date; without it, the site's month of the instant the
+    card was created (or the extra unit was added) - TENANTS-PAY-NO-DATE-START-2730. '' only for a row with neither (none exists: both
+    columns are NOT NULL or set at the write)."""
+    return (lives_from or "")[:7] or local_date(conn, arrived_at)[:7]
+
+
 def move_in_periods(conn: Any, units: dict[str, dict[str, Any]]) -> dict[str, str]:
-    """{unit id: the first period the session's card there sees}: the month of the card's "lives from" date, '' when it has none."""
+    """{unit id: the first period the session's card there sees} by `first_period`: the card's own date (else its creation month) in
+    its home unit; an extra unit's own date (else the month it was added), never the home unit's (TENANTS-MULTI-UNIT)."""
     ids = [c["id"] for c in units.values()]
     if not ids:
         return {}
-    found = {r[0]: (r[1] or "")[:7] for r in pstore.cards_lives_from(conn, ids)}
-    # TENANTS-MULTI-UNIT: an extra unit starts at its own date ('' = every period), never at the home unit's
-    return {unit_id: ((card["since_date"] or "")[:7] if "since_date" in card else found.get(card["id"], "")) for unit_id, card in units.items()}
+    found = {r["id"]: first_period(conn, r["lives_from"], r["created_at"]) for r in pstore.cards_start(conn, ids)}
+    return {unit_id: (first_period(conn, card["since_date"], card.get("since_added")) if "since_date" in card else found.get(card["id"], ""))
+            for unit_id, card in units.items()}
 
 
 def resident_rows(conn: Any, cards: list[dict[str, Any]], doc: dict[str, Any]) -> list[dict[str, Any]] | None:
