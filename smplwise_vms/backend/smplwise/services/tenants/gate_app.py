@@ -561,7 +561,15 @@ def r_me(request: Request) -> Response:
         behalf = conn.execute(f"SELECT COUNT(*) FROM tenant_privacy_requests WHERE card_id IN ({','.join('?' * len(ids))}) "
                               "AND via = 'management' AND state = 'open'", ids).fetchone()[0] if ids else 0
         d = who.device
+        # TENANTS-COMMITTEE-MODE-2740: `committee` only for a phone whose card holds an active membership in a building with committee
+        # mode on (gate_committee.me_view; read now, like every committee route) - absent for everyone else
+        committee = None
+        if "committee" in fam.features:
+            from .gate_committee import me_view
+
+            committee = me_view(conn, who)
         return _json(200, {
+            **({"committee": committee} if committee else {}),
             "device": {"id": d["id"], "kind": gate_devices.rules_kind(d), "label": d["label"], "paired_at": d["paired_at"]},
             "cards": [{"id": c["id"], "name": c["name"], "role": c["role"], "building": c["building_name"], "unit": c["unit_label"],
                        "lang": c["lang"], "units": _units_of(conn, c)} for c in who.cards],
