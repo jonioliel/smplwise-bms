@@ -113,9 +113,13 @@ export class TenantsResidentCard extends LitElement {
     try {
       const r = await makeJoinCode(c.id);
       if (this.card?.id !== c.id) return;
-      this.joinCode = { card: c.id, code: r.code, minutes: r.minutes, held: joinCodeHeldUntil(r) };
+      const held = joinCodeHeldUntil(r);
+      this.joinCode = { card: c.id, code: r.code, minutes: r.minutes, held };
       window.clearTimeout(this.joinTimer);
       this.joinTimer = window.setTimeout(() => (this.joinCode = null), r.minutes * 60_000);
+      // GATE-JOIN-CODE-EDGES: the hold's end shows in the card's own row ("paused until"); a card read before the hold began does not
+      // show it yet, so the screen reads the card again
+      if (held && !this.heldUntil(this.card ?? c)) this.fire('card-changed');
     } catch (e) {
       this.joinError = describeError(e);
     } finally {
@@ -132,10 +136,11 @@ export class TenantsResidentCard extends LitElement {
     const action = made
       ? html`<span class="muted" data-join-valid>${tr('בתוקף {n} דקות', { n: made.minutes })}</span>`
       : html`<button type="button" class="pill mini" data-join-make ?disabled=${this.joinBusy} @click=${() => void this.makeJoin(c)}><sw-icon name="lock" size="14"></sw-icon>${tr('יצירה')}</button>`;
-    // GATE-JOIN-CODE-EDGES: the administrator is told the number is on hold - until when, and that the resident starts again and types
-    // the code (an attempt begun while the number was held and before the code was made does not take it)
+    // GATE-JOIN-CODE-EDGES: the administrator is told the number is on hold - the card's hold row just below names until when; this
+    // sentence says that the code gets past it and that the resident starts again and types it (an attempt begun while the number was
+    // held and before the code was made does not take the code)
     const held = made?.held
-      ? html`<div class="jheld" role="status" data-join-held>${tr('הצימוד של המספר מושהה עד {time}. הקוד יעבוד למרות ההשהיה: הדייר מתחיל מחדש בדף ומקליד אותו.', { time: instantDayTime(made.held) })}</div>`
+      ? html`<div class="jheld" role="status" data-join-held>${tr('הקוד עוקף את ההשהיה: הדייר מתחיל מחדש בדף ומקליד אותו.')}</div>`
       : nothing;
     return html`<div class="kv" data-join-row><span class="k">${tr('קוד חיבור ידני')}</span>${value}${action}</div>
       ${held}${this.joinError ? html`<div class="err" role="alert">${this.joinError}</div>` : nothing}`;

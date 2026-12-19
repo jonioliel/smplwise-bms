@@ -9,21 +9,23 @@ import { en } from '../src/i18n/lang/en/i18n/msg/tenants-residents';
 //   npx playwright test -c playwright.unit.config.ts tests/unit-gate-join-code-edges.spec.ts
 
 const NOW = Date.parse('2026-12-19T10:00:00Z');
-const HELD_TEXT = 'הצימוד של המספר מושהה עד {time}. הקוד יעבוד למרות ההשהיה: הדייר מתחיל מחדש בדף ומקליד אותו.';
+// the card's hold row just below names until when ("מושהה עד D.M HH:MM"); the sentence says what the code and the resident do
+const HELD_TEXT = 'הקוד עוקף את ההשהיה: הדייר מתחיל מחדש בדף ומקליד אותו.';
 
 test('the card names the hold beside a new code only while the answer says the number is held', () => {
   const answer = { code: '482913', minutes: 30, expires_at: '2026-12-19T10:30:00Z' };
   expect(joinCodeHeldUntil({ ...answer, held_until: '2026-12-20T08:30:00Z' }, NOW)).toBe('2026-12-20T08:30:00Z');
   expect(joinCodeHeldUntil({ ...answer, held_until: null }, NOW)).toBeNull(); // nothing held
-  expect(joinCodeHeldUntil(answer, NOW)).toBeNull(); // an older server leaves the field out
+  const older: { held_until?: string | null } = {};
+  expect(joinCodeHeldUntil(older, NOW)).toBeNull(); // an older server leaves the field out
   expect(joinCodeHeldUntil({ ...answer, held_until: '2026-12-19T09:59:59Z' }, NOW)).toBeNull(); // already over
   expect(joinCodeHeldUntil({ ...answer, held_until: 'not a time' }, NOW)).toBeNull();
 });
 
-test('the sentence has its English, with the same place for the time', () => {
+test('the sentence has its English', () => {
   const english = (en as Record<string, string>)[HELD_TEXT];
-  expect(english).toBe('Pairing for this number is paused until {time}. The code works despite the pause: the resident starts again on the page and types it.');
-  expect(english.match(/\{\w+\}/g)).toEqual(['{time}']);
+  expect(english).toBe('The code gets past the pause: the resident starts again on the page and types it.');
+  expect(english.match(/\{\w+\}/g)).toBeNull();
 });
 
 test('the join-code call is the existing route, once, and passes the hold through', async () => {

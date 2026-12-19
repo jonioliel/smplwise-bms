@@ -505,9 +505,10 @@ export function pairingHeldUntil(card: Pick<TenantCardDetail, 'pairing_blocked_u
 
 /**
  * GATE-JOIN-CODE-EDGES: until when the number of a join code just made is held (the join-code answer's `held_until`, the same time as
- * the card's `pairing_blocked_until`) - the card names it under the code, with what the resident does: start again on the page and
- * type the code (an attempt begun while the number was held and before the code was made does not take it) - or null: nothing held,
- * already over, not a time, or a server that leaves the field out.
+ * the card's `pairing_blocked_until`) - the card then says under the code that it gets past the pause and that the resident starts
+ * again on the page and types it (an attempt begun while the number was held and before the code was made does not take it), and
+ * reads the card again when its hold row does not show the hold yet - or null: nothing held, already over, not a time, or a server
+ * that leaves the field out.
  */
 export function joinCodeHeldUntil(answer: Pick<TenantJoinCode, 'held_until'>, nowMs: number = Date.now()): string | null {
   const until = answer.held_until;
