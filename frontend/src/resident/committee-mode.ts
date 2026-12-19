@@ -111,7 +111,7 @@ const CSS = `.cm-list{list-style:none;margin:0;padding:0;display:flex;flex-direc
 .cm-msg{display:flex;flex-direction:column;gap:.125rem;padding:.5rem .75rem;border-radius:var(--sw-r-md);background:var(--sw-surface-3);font-size:.9375rem}
 .cm-msg.us{background:var(--sw-accent-soft)}.cm-msg.full .cm-clamp{-webkit-line-clamp:10}
 .cm-bar{display:flex;align-items:center;justify-content:space-between;gap:.5rem;min-block-size:2.75rem}
-.cm-bar h2{font-size:1.1875rem;font-weight:800}
+.cm-bar h2{font-size:1.1875rem;font-weight:800}.cm-bar h2:focus{outline:none}
 textarea.field{resize:none}`;
 let sheet: CSSStyleSheet | null = null;
 
@@ -188,6 +188,8 @@ function go(ctx: SectionCtx, next: View, keep = false): void {
   view = next;
   if (!keep) notice = null;
   ctx.rerender();
+  // the pressed control is gone with the old screen: the new screen's title takes the focus (a screen reader hears where it is)
+  queueMicrotask(() => document.querySelector<HTMLElement>('[data-screen="committee"] .cm-bar h2')?.focus());
 }
 
 function keyOf(v: View): string {
@@ -251,7 +253,7 @@ async function write<T>(ctx: SectionCtx, path: string, body: Record<string, unkn
 // ---------------------------------------------------------------- small parts
 
 function bar(ctx: SectionCtx, title: string, back: View | null): HTMLElement {
-  return h('div', { class: 'cm-bar' }, h('h2', { class: 'cm-one grow' }, title),
+  return h('div', { class: 'cm-bar' }, h('h2', { class: 'cm-one grow', attrs: { tabindex: -1 } }, title),
     back ? h('button', { class: 'btn back soft', attrs: { type: 'button', 'data-action': 'back' }, on: { click: () => go(ctx, back) } },
       icon(ICONS.back, 'ic flip'), say(ctx, 'back')) : null);
 }
@@ -322,7 +324,7 @@ function conversationView(ctx: SectionCtx, id: string, page: number): Parts {
   const end = data.messages.length - (pages - 1 - at) * MSGS;
   const opened = data.messages.find((m) => m.id === openMsg);
   const msgs = (opened ? [opened] : data.messages.slice(Math.max(0, end - MSGS), end)).map((m) => h('button', {
-    class: `cm-msg${m.author === 'committee' ? ' us' : ''}${openMsg === m.id ? ' full' : ''}`, attrs: { type: 'button', 'data-msg': m.author },
+    class: `cm-msg${m.author === 'committee' ? ' us' : ''}${openMsg === m.id ? ' full' : ''}`, attrs: { type: 'button', 'data-msg': m.author, 'aria-expanded': openMsg === m.id ? 'true' : 'false' },
     on: { click: () => { openMsg = openMsg === m.id ? '' : m.id; ctx.rerender(); } },
   }, h('small', null, `${say(ctx, m.mine ? 'mine' : m.author)} · ${dateText(ctx.lang, m.at, true)}`), h('span', { class: 'cm-clamp' }, m.text),
   m.photo ? h('small', null, say(ctx, 'photo')) : null));
