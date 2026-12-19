@@ -19,7 +19,9 @@
 //   - @typescript-eslint/no-misused-promises: an async callback where a void one is expected (page.on('...', async ...)) whose
 //     rejection nobody sees;
 //   - @typescript-eslint/await-thenable: `await` on a value that is not a promise (a synchronous `expect(value)` written as if
-//     it were a web-first assertion);
+//     it were a web-first assertion). allowMixedPromiseArrays: `Promise.all(els.map((e) => e.updateComplete))` over elements of
+//     which only some are Lit elements is correct (an undefined entry is already settled); an array with no promise in it at
+//     all is still reported;
 //   - no `test.only` / `test.describe.only`: a focused test silently drops every other test of the file.
 // tests/ is not in tsconfig.json, so the type information comes from tsconfig.tests.json (the program `tsc` already checks).
 // tests/archive/ is ignored: tsconfig.tests.json excludes it, Playwright never runs it, and its imports point one level too high.
@@ -57,7 +59,7 @@ export default [
     rules: {
       '@typescript-eslint/no-floating-promises': 'error',
       '@typescript-eslint/no-misused-promises': 'error',
-      '@typescript-eslint/await-thenable': 'error',
+      '@typescript-eslint/await-thenable': ['error', { allowMixedPromiseArrays: true }],
       'no-restricted-syntax': ['error',
         { selector: "CallExpression[callee.property.name='only'][callee.object.name='test']", message: 'test.only drops every other test of the file' },
         { selector: "CallExpression[callee.property.name='only'][callee.object.property.name='describe']", message: 'test.describe.only drops every other test of the file' },
