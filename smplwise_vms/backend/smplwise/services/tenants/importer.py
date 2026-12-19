@@ -42,6 +42,7 @@ The file:
 from __future__ import annotations
 
 import csv
+import heapq
 import io
 import re
 import secrets
@@ -459,6 +460,40 @@ def _word(value: str) -> str:
     return re.sub(r"\s+", " ", value.strip()).casefold()
 
 
+def _extra_labels(cell: str, own: str) -> list[str]:
+    """The labels an extra-units cell names (case-folded, in order, never the row's own unit, never twice)."""
+    out: list[str] = []
+    for part in re.split(r"[,;،]", cell) if cell else []:
+        lab = _clean(part).casefold()
+        if lab and lab != own and lab not in out:
+            out.append(lab)
+    return out
+
+
+def _order_rows(deps: list[set[int]]) -> tuple[list[int], set[int]]:
+    """TENANTS-IMPORT-SAME-FILE-UNITS-2730: the order the rows are read in. `deps[i]` holds the rows whose apartment row `i` names as an
+    extra unit; a row is read after them and otherwise in file order (a file without such a reference keeps its order exactly).
+    Returns (the order, the rows that wait for each other in a circle - read last, in file order)."""
+    waiting = [set(d) for d in deps]
+    users: dict[int, list[int]] = {}
+    for i, d in enumerate(deps):
+        for j in d:
+            users.setdefault(j, []).append(i)
+    heap = [i for i, d in enumerate(waiting) if not d]
+    heapq.heapify(heap)
+    order: list[int] = []
+    while heap:
+        i = heapq.heappop(heap)
+        order.append(i)
+        for u in users.get(i, ()):
+            waiting[u].discard(i)
+            if not waiting[u]:
+                heapq.heappush(heap, u)
+    done = set(order)
+    cyclic = {i for i in range(len(deps)) if i not in done}
+    return order + sorted(cyclic), cyclic
+
+
 @dataclass
 class _Unit:
     key: str  # an existing unit's id, or "new:<level>:<label>"
@@ -487,7 +522,9 @@ class Plan:
     cards_update: list[dict[str, Any]]
     totals: dict[str, int]
     needs: dict[str, bool]
-    links: list[dict[str, Any]] = field(default_factory=list)  # TENANTS-MULTI-UNIT: {"card": a card id or "new:<n>", "unit_id"}
+    # TENANTS-MULTI-UNIT: {"card": a card id or "new:<n>", "unit_id": the unit's id, None for a unit this file creates,
+    # "unit_key": the plan's key of the unit} - TENANTS-IMPORT-SAME-FILE-UNITS-2730: the key finds the unit the plan creates first
+    links: list[dict[str, Any]] = field(default_factory=list)
 
 
 _PLANS: dict[str, Plan] = {}
@@ -618,10 +655,32 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
             target.keys.add(r["phone_key"])
     bname = _word(building_name)
 
-    for line, cells in zip(lines, body):
+    # TENANTS-IMPORT-SAME-FILE-UNITS-2730: an extra unit may be an apartment another row of this file creates. A row is read after the
+    # rows that name that apartment in their unit cell; rows that wait for each other in a circle are refused (per row)
+    unit_col = fields.index("unit") if "unit" in fields else -1
+    extra_col = fields.index("extra_units") if "extra_units" in fields else -1
+    cell_of = lambda cells, col: cells[col] if 0 <= col < len(cells) else ""  # noqa: E731
+    defined: dict[str, list[int]] = {}  # label of a unit that is not in the building yet -> the rows of the file naming it
+    for n, cells in enumerate(body):
+        lab = _clean(cell_of(cells, unit_col)).casefold()
+        if lab and lab not in units:
+            defined.setdefault(lab, []).append(n)
+    deps: list[set[int]] = []
+    for n, cells in enumerate(body):
+        need: set[int] = set()
+        for lab in _extra_labels(cell_of(cells, extra_col).strip(), _clean(cell_of(cells, unit_col)).casefold()):
+            need.update(m for m in defined.get(lab, ()) if m != n)
+        deps.append(need)
+    order, cyclic = _order_rows(deps)
+    cyclic_labels = {lab for lab, rs in defined.items() if any(m in cyclic for m in rs)}
+    creator: dict[str, int] = {}  # key of a unit this file creates -> the line of the row that creates it
+
+    for n in order:
+        line, cells = lines[n], body[n]
         get = {f: (cells[i] if i < len(cells) else "") for i, f in enumerate(fields) if f is not None}
         res: dict[str, Any] = {"row": line, "floor": get.get("floor", "").strip()[:MAX_CELL], "unit": get.get("unit", "").strip()[:MAX_CELL],
-                               "name": "", "phone_masked": None, "role": None, "action": "error", "creates": [], "errors": [], "warnings": [], "sets": []}
+                               "name": "", "phone_masked": None, "role": None, "action": "error", "creates": [], "errors": [], "warnings": [], "sets": [],
+                               "depends_on": []}
         results.append(res)
 
         def bad(code: str) -> None:
@@ -723,13 +782,10 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
         # TENANTS-MULTI-UNIT: the extra units - existing units of this building, not vacant, never the row's own unit
         extra_targets: list[_Unit] = []
         extra_problem = ""
-        for part in re.split(r"[,;،]", extra_units_raw) if extra_units_raw else []:
-            lab = _clean(part)
-            if not lab or lab.casefold() == label.casefold():
-                continue
-            target = units.get(lab.casefold())
-            if target is None or target.id is None:
-                extra_problem = "extra_unit_unknown"
+        for lab in _extra_labels(extra_units_raw, label.casefold()):
+            target = units.get(lab)
+            if target is None:  # TENANTS-IMPORT-SAME-FILE-UNITS-2730: a unit a refused row would have created, or one in a circle
+                extra_problem = "extra_unit_cycle" if lab in cyclic_labels else "extra_unit_unknown"
             elif target.kind == "vacant":
                 extra_problem = extra_problem or "extra_unit_vacant"
             elif target not in extra_targets:
@@ -785,14 +841,14 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
         # TENANTS-MULTI-UNIT: the links this row adds (an existing link stays; the import never removes one) and the extra units'
         # number rules - once per apartment, at most `limit` numbers
         card_id = card_op["update"]["id"] if card_op and "update" in card_op else None
-        new_links = [t for t in extra_targets if t.id not in linked.get(card_id or "", set())]
+        new_links = [t for t in extra_targets if t.key not in linked.get(card_id or "", set())]
         if key and any(key in t.keys for t in new_links):
             bad("extra_unit_phone_taken")
             continue
         if key and any(len(t.keys) + 1 > limit for t in new_links):
             bad("phone_limit")
             continue
-        if card_id and len(linked.get(card_id, set()) | {t.id for t in new_links if t.id}) > card_units.EXTRA_UNITS_MAX:
+        if card_id and len(linked.get(card_id, set()) | {t.key for t in new_links}) > card_units.EXTRA_UNITS_MAX:
             bad("extra_units_full")
             continue
         # the row is good: commit its effects to the plan
@@ -802,6 +858,7 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
         if unit is None:
             unit = _Unit(f"new:{label.casefold()}", None, level, floor["id"] if floor else None, label, kind or "apartment", entrance=entrance)
             units[label.casefold()] = unit
+            creator[unit.key] = line
             new_units.append(unit)
             per_level[level] = per_level.get(level, 0) + 1
             creates.append("unit")
@@ -818,11 +875,13 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
             if card_op["patch"]:
                 cards_update.append({"card_id": card_op["update"]["id"], "revision": card_op["update"]["revision"], "patch": card_op["patch"]})
         for t in new_links:
-            links.append({"card": card_id, "unit_id": t.id})
+            links.append({"card": card_id, "unit_id": t.id, "unit_key": t.key})
             if key:
                 t.keys.add(key)
             if card_id and not card_id.startswith("new:"):
-                linked.setdefault(card_id, set()).add(t.id)
+                linked.setdefault(card_id, set()).add(t.key)
+            if t.id is None:  # TENANTS-IMPORT-SAME-FILE-UNITS-2730: an apartment this file creates - the preview names the row that does
+                res["depends_on"].append({"unit": t.label, "row": creator[t.key]})
         res["role"] = (card_op["new"]["role"] if card_op and "new" in card_op else (role or (card_op["update"]["role"] if card_op else None)))
         res["creates"] = creates
         res["warnings"] = warnings
@@ -846,6 +905,8 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
               "notes": sum(1 for r in results if "note" in r["sets"])}
     if links:  # TENANTS-MULTI-UNIT: only when the file adds an extra unit (an older reader's totals stay as they were)
         totals["links"] = len(links)
+        if any(link["unit_id"] is None for link in links):  # TENANTS-IMPORT-SAME-FILE-UNITS-2730
+            totals["same_file_links"] = sum(1 for link in links if link["unit_id"] is None)
     needs = {"structure": bool(new_floors or new_units), "manage": bool(cards_new or cards_update or links)}
     plan = Plan(secrets.token_hex(8), user_id, building_id, _clock(), structure.revision_token(conn, building_id),
                 structure.cards_token(conn, building_id), sorted(new_floors.values(), key=lambda f: f["level"]),
@@ -922,7 +983,7 @@ def apply(conn: sqlite3.Connection, plan: Plan, *, actor: Actor) -> dict[str, in
             store.update_card(conn, c["card_id"], c["revision"], c["patch"], actor=actor, consent_via="import")
         for link in plan.links:  # TENANTS-MULTI-UNIT: the same rules as a hand add (a refusal rolls the whole import back)
             card_id = new_cards[int(link["card"][4:])] if link["card"].startswith("new:") else link["card"]
-            card_units.add_current(conn, card_id, link["unit_id"], actor=actor, via="import")
+            card_units.add_current(conn, card_id, link["unit_id"] or unit_ids[link["unit_key"]], actor=actor, via="import")
         audit(conn, actor=actor.principal, action="tenants.import", decision="allowed", resource_type="tenant_building", resource_id=bid,
               request_id=actor.request_id, details=dict(plan.totals))
     return dict(plan.totals)

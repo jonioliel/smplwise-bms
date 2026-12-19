@@ -244,7 +244,7 @@ def record(conn: sqlite3.Connection, card: Mapping[str, Any], kind: str, actor: 
     doc = sd.read(conn)
     days = int(doc["values"]["privacy.behalf_erase_wait_days"])
     hold_until = _iso(_now() + dt.timedelta(days=days)) if kind == "erase" and days > 0 else None
-    notice = _notice_way(conn, card, bool(doc["values"]["privacy.behalf_notice"]))
+    notice = _notice_way(conn, card, bool(doc["values"]["privacy.behalf_notice"]), kind)
     queued = notice.endswith("whatsapp_queued")
     one, created = pd.ask_one(conn, card=dict(card), kind=kind, via="management", actor=actor, asked_by=actor.ref,
                               word={"attested": True, "channel": channel}, hold_until=hold_until, notice=notice,
@@ -274,11 +274,12 @@ def _within_limits(conn: sqlite3.Connection, card_id: str, kind: str) -> None:
         raise PrivacyError(409, "tenants_privacy_behalf_limit")
 
 
-def _notice_way(conn: sqlite3.Connection, card: Mapping[str, Any], on: bool) -> str:
+def _notice_way(conn: sqlite3.Connection, card: Mapping[str, Any], on: bool, kind: str) -> str:
     """How the resident can be told now (owner M1: the module's existing ways only): posted on the residents' page when the card's
     number has a paired phone (`page` - not that they read it, re-review L1), and a WhatsApp notice when it may reach the card and a
     number is mapped to the residents' messages - `whatsapp_queued` until its sending is confirmed (re-review L2), or
-    `whatsapp_limited` when one was queued for this card in the last `WHATSAPP_NOTICE_HOURS` (re-review M2); `none`, or `off` (the
+    `whatsapp_limited` when one was queued for this card in the last `WHATSAPP_NOTICE_HOURS` (re-review M2) - for an erase, only an
+    earlier erase notice holds it, so a copy recorded first never silences the erase notice (round 3 review M1); `none`, or `off` (the
     setting)."""
     if not on:
         return "off"
@@ -288,7 +289,8 @@ def _notice_way(conn: sqlite3.Connection, card: Mapping[str, Any], on: bool) -> 
         "SELECT 1 FROM tenant_devices WHERE phone_key = ? AND state = 'active' LIMIT 1", (card["phone_key"],)).fetchone() is not None
     whatsapp = ""
     if wa.may_receive(conn, dict(card)) is None and delivery.whatsapp_mapped(conn):
-        recent = conn.execute("SELECT 1 FROM tenant_privacy_requests WHERE card_id = ? AND whatsapp_at >= ? LIMIT 1",
+        only_erase = " AND kind = 'erase'" if kind == "erase" else ""
+        recent = conn.execute("SELECT 1 FROM tenant_privacy_requests WHERE card_id = ? AND whatsapp_at >= ?" + only_erase + " LIMIT 1",
                               (card["id"], _iso(_now() - dt.timedelta(hours=WHATSAPP_NOTICE_HOURS)))).fetchone()
         whatsapp = "whatsapp_limited" if recent else "whatsapp_queued"
     if page:

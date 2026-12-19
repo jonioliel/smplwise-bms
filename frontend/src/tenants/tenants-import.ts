@@ -151,7 +151,7 @@ export class TenantsImport extends LitElement {
       : r.action === 'create' ? { tone: 'acc', text: r.creates.map((c) => this.t(`cr.${c}`)).join(' + ') }
         : r.action === 'update' ? { tone: '', text: this.t('act.update') } : { tone: 'ok', text: this.t('act.unchanged') };
     return html`<div class="row" data-import-row=${r.row} data-action=${r.action}><span class="no">${r.row}</span>
-      <div class="tx"><b dir="auto">${this.t('rowPlace', { floor: r.floor || '—', unit: unitW, label: r.unit || '—' })}</b>${person ? html`<small>${person}</small>` : nothing}</div>
+      <div class="tx"><b dir="auto">${this.t('rowPlace', { floor: r.floor || '—', unit: unitW, label: r.unit || '—' })}</b>${person ? html`<small>${person}</small>` : nothing}${r.depends_on?.length ? html`<small data-import-depends>${r.depends_on.map((d) => this.t('rowDepends', { label: d.unit, row: d.row })).join(' · ')}</small>` : nothing}</div>
       <span class="tag" data-tone=${tag.tone} title=${r.warnings.map((w) => twAny(`w.${w}`, this.kind)).join(' · ')}>${tag.text}</span></div>`;
   }
 
