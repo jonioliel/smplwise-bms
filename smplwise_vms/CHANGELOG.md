@@ -1,6 +1,6 @@
 # Changelog — SmplWise Arx add-on
 
-## 2.73.0 (pilot) - 2026-12-20 - Tenant Relations (off by default): a payment demand by unit kind or by area, a watch week after a number change, privacy requests of a resident who left, a privacy notice link, phone keys on the resident card and demo data; a hostname of their own for the public pages, firmer limits at the residents' gate; a sign-in that replaces an Arx session ends all of it
+## 2.73.0 (pilot) - 2026-12-19 - Tenant Relations (off by default): a payment demand by unit kind or by area, a watch week after a number change, privacy requests of a resident who left, a privacy notice link, phone keys on the resident card and demo data; a hostname of their own for the public pages, firmer limits at the residents' gate; a sign-in that replaces an Arx session ends all of it
 
 תקציר: במודול קשרי הדיירים (כבוי כברירת מחדל) דרישת תשלום יכולה לקבוע סכום לפי סוג היחידה או לפי השטח, עם תצוגה מקדימה לפני הפתיחה. אחרי שההנהלה משנה מספר טלפון בכרטיס, שבוע של השגחה מגן על בקשות הפרטיות של הכרטיס. דייר שעזב לא מאבד בקשת מחיקה שהגיש בזמן, וההנהלה יכולה לרשום בקשה בשמו. ההנהלה יכולה להגדיר קישור להודעת פרטיות, לאשר טלפון שממתין ולבטל השהיה מתוך כרטיס הדייר, ומצב ההדגמה מציג גם את המודול. לדפים הציבוריים מומלץ שם מארח משלהם, ודוח הבריאות מתריע כשהם חולקים שם עם ממשק המפעיל. כניסה בחשבון של מערכת הבית שמחליפה סשן של Arx מסיימת עכשיו את כל מה שיציאה מסיימת.
 

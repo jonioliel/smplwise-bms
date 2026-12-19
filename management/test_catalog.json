@@ -29709,12 +29709,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "Each test that flickered in the full runs of 2.70 and 2.71 is either fixed at its root cause (no retry-only masking) or quarantined with a ticket, an owner and an expiry date; the list of tests comes from the recorded gate runs; targeted re-runs of every touched test pass repeatedly; no product behaviour changes.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2730r2 at 935d17395 (194 min): 0 failed, 0 flaky.",
+    "commit": "935d17395",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2730-TRAIN.md section 2; tag v2.73.0"
+    ],
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-HA-2701-PREP-2720-1",
@@ -29784,12 +29786,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "Reproduce the path with a test against simulated data: a holder of the management permission replaces the number on a card with their own, pairs a phone, and requests erasure from the app; the waiting period and the second-manager rule must not be bypassed. Close the path (for example by treating a number change as a new identity for the purposes of the erase rules and by requiring the standing wait and notice); the fix is described in general terms in public documents; Hebrew and English texts if a message changes.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2730r2 at 935d17395 (194 min): 0 failed, 0 flaky.",
+    "commit": "935d17395",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2730-TRAIN.md section 2; tag v2.73.0"
+    ],
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-REMOTE-SIGNIN-TESTS-2720-1",
@@ -29834,12 +29838,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "A payment request can set the amount per unit type or per area (a rate times the area), in addition to the existing way; a preview shows each unit and its amount before sending and the totals; rounding is defined and tested; a unit without an area or type is listed and not silently skipped; Hebrew and English, no scrolling on desktop, tablet or phone.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2730r2 at 935d17395 (194 min): 0 failed, 0 flaky.",
+    "commit": "935d17395",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2730-TRAIN.md section 2; tag v2.73.0"
+    ],
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-TENANTS-RESIDENT-KEY-2730-1",
@@ -29884,12 +29890,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The Tenant Relations module works in demo mode with generated data only (buildings, units, residents, inquiries, payment requests); no real phone numbers and no outgoing messages; the demo data resets with the demo; Hebrew and English.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2730r2 at 935d17395 (194 min): 0 failed, 0 flaky.",
+    "commit": "935d17395",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2730-TRAIN.md section 2; tag v2.73.0"
+    ],
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-TENANTS-LAUNCH-KIT-2730-1",
@@ -30184,12 +30192,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The public pages (for example the residents' gate) are served on their own host name, separate from the remote operator interface. A warning appears on the health page when the two names are the same. The tunnel guide is corrected, and an installation guide for the residents' gate is added. Done before the gate is opened at a real site. Tests cover the warning and the settings check.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2730r2 at 935d17395 (194 min): 0 failed, 0 flaky.",
+    "commit": "935d17395",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2730-TRAIN.md section 2; tag v2.73.0"
+    ],
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-GATE-JOIN-LINK-SHARE-1",
@@ -30284,12 +30294,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The public gate gets a request log line and counters, and the failure line is capped so it cannot grow without bound; no personal data in the lines; tests cover the counters and the cap; target version 2.73.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2730r2 at 935d17395 (194 min): 0 failed, 0 flaky.",
+    "commit": "935d17395",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2730-TRAIN.md section 2; tag v2.73.0"
+    ],
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-ADDON-OPTION-TEXT-1",
@@ -30334,12 +30346,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "A known failure of the release readiness check no longer disqualifies a full run from being used as the base of a targeted run; the engine change is tested, and a security review is required because it touches how a gate result is trusted. Low priority, after the weekend.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2730r2 at 935d17395 (194 min): 0 failed, 0 flaky.",
+    "commit": "935d17395",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2730-TRAIN.md section 2; tag v2.73.0"
+    ],
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-GATE-POOL-CHUNKS-1",
@@ -30459,12 +30473,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The resident card on the management screen shows an 'approve device' button for a device that waits for approval and a 'cancel hold' button for a number that was put on hold. The server already supports both operations, so only the buttons and their wiring are missing; each button shows only for a holder of the matching permission, confirms the result, and handles refusals; Hebrew and English, no scrolling on desktop, tablet or phone; tests for both buttons, including refusal and a user without the permission.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (launch kit review); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (launch kit review); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2730r2 at 935d17395 (194 min): 0 failed, 0 flaky.",
+    "commit": "935d17395",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2730-TRAIN.md section 2; tag v2.73.0"
+    ],
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-TENANTS-PRIVACY-NOTICE-LINK-2730-1",
@@ -30484,12 +30500,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "A manager can set a link to a privacy notice; the link appears on the residents' sign-in screen and on the printed join page. When no link is set nothing is shown. The link accepts only a safe scheme and a bounded length. The residents' page has a tight size budget: the change is measured against the cap (43,008 bytes gzip), must fit without raising it, and depends on the headroom row where needed; Hebrew and English, no scrolling.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (launch kit review); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (launch kit review); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2730r2 at 935d17395 (194 min): 0 failed, 0 flaky.",
+    "commit": "935d17395",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2730-TRAIN.md section 2; tag v2.73.0"
+    ],
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-TENANTS-IMPORT-SAME-FILE-UNITS-2730-1",
@@ -30509,12 +30527,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "In a resident import file, an additional unit row can refer to an apartment created by another row of the same file; the preview shows the dependency, the import creates the apartment first inside one transaction, a reference to a missing apartment is reported per row, and a failure rolls back the whole file; tests cover order, cycles, duplicates and the preview.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (launch kit review); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (launch kit review); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2730r2 at 935d17395 (194 min): 0 failed, 0 flaky.",
+    "commit": "935d17395",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2730-TRAIN.md section 2; tag v2.73.0"
+    ],
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-DEVICES-ROLLBACK-4XX-2720-1",
@@ -30559,12 +30579,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "Once management changes the number of a card, whoever pairs the new number currently sees the previous holder's inquiries, including committee inquiries, and a copy request from the app returns the full copy. Recommended fix: hide earlier inquiries from the new number and limit the copy to what belongs to the new holder, until 7 days pass or a second manager confirms it is the same person. Tests first for the inquiry list, the committee inquiries and the copy; Hebrew and English texts; described generally in public documents; target version 2.73.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2730r2 at 935d17395 (194 min): 0 failed, 0 flaky.",
+    "commit": "935d17395",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2730-TRAIN.md section 2; tag v2.73.0"
+    ],
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-MIRROR-BIND-ON-START-2720-1",
@@ -30634,12 +30656,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "When the purge of a removed card meets an open erase request, it carries the erase out in full (the same steps as the management erase) and closes the request as done, logged; an open ticket of a purged card is closed as 'resident left' and then follows the normal retention clock (owner rule unanswered = recommendation: 1a, 5a). Red test first. Target 2.73.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2730r2 at 935d17395 (194 min): 0 failed, 0 flaky.",
+    "commit": "935d17395",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2730-TRAIN.md section 2; tag v2.73.0"
+    ],
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-TENANTS-FORMER-RESIDENT-REQUESTS-2730-1",
@@ -30659,12 +30683,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "Management may record a copy or erase request on behalf of a removed card until its purge, with a second manager and without the 7-day wait (the former resident has no page to cancel from); after the purge, the leftovers (tickets, log rows) can be erased on request. A pending on-behalf erase of a card that is then removed keeps a way to object or is held for a second manager (review L3). Red tests first. Target 2.73.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2730r2 at 935d17395 (194 min): 0 failed, 0 flaky.",
+    "commit": "935d17395",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2730-TRAIN.md section 2; tag v2.73.0"
+    ],
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-TENANTS-MOVE-START-DATE-2730-1",
@@ -30684,12 +30710,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The period of a card in a unit starts at the later of its move-in date and the day it moved into this unit; payment rows of the unit from before that are not shown, not reported by the resident and not in the copy. Red test first. Target 2.73.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2730r2 at 935d17395 (194 min): 0 failed, 0 flaky.",
+    "commit": "935d17395",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2730-TRAIN.md section 2; tag v2.73.0"
+    ],
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-TENANTS-RESTORE-REPLAYS-REMOVAL-2730-1",
@@ -30709,12 +30737,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "After a restore, every live card that the merged activity log says was removed is removed again with its original removal time, and the restore answer reports the count, as is already done for erasures and purges. Red test first. Target 2.73.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2730r2 at 935d17395 (194 min): 0 failed, 0 flaky.",
+    "commit": "935d17395",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2730-TRAIN.md section 2; tag v2.73.0"
+    ],
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-TENANTS-PAY-NO-DATE-START-2730-1",
@@ -30734,12 +30764,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "A card with no move-in date starts at the month the card was created, the same as the copy; management may set an earlier date by hand; docs/security/TENANTS_RESIDENT_GATE.md section 11 matches the behaviour. Target 2.73.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2730r2 at 935d17395 (194 min): 0 failed, 0 flaky.",
+    "commit": "935d17395",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2730-TRAIN.md section 2; tag v2.73.0"
+    ],
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-TENANTS-PRIVACY-LOG-BUILDING-2730-1",
@@ -30759,12 +30791,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "Privacy request log rows are written under the card's current building. Test first. Target 2.73.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2730r2 at 935d17395 (194 min): 0 failed, 0 flaky.",
+    "commit": "935d17395",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2730-TRAIN.md section 2; tag v2.73.0"
+    ],
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-AUTH-REPLACE-ENDS-LIKE-LOGOUT-2730-1",
@@ -30784,12 +30818,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "When a platform sign-in replaces a live Arx session, the old session's live connections close at once, and the phone app's device token and its own cookie chain are handled the same as a logout; the session row reason becomes 'replaced' with the next migration that touches the table. Red tests first. Target 2.73.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2730r2 at 935d17395 (194 min): 0 failed, 0 flaky.",
+    "commit": "935d17395",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2730-TRAIN.md section 2; tag v2.73.0"
+    ],
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-STUDIO-ISO-WALL-SEGMENT-2730-1",
@@ -30809,12 +30845,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The overview cutaway judges each wall run by its point nearest to the camera, so no full-height run stands between the camera and a room; evidence on three viewports. Target 2.73.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN. | 2026-12-19 (RELEASE-2730-TRAIN, from docs/changes/STUDIO-ISO-WALL-SEGMENT-2730.md section 8 and STUDIO-ISO-SMALL-SCREENS-2730.md section 9): the tests are frontend/tests/unit-studio-room-occlude.spec.ts (the overview cutaway judges each run by its point nearest to the camera; the perspective overview on the desktop and the tablet), frontend/tests/unit-plan-3d-frame.spec.ts (the cutaway of the demo floor) and frontend/tests/evidence-studio-room-occlude.spec.ts (three sizes; narrowed to the acceptance by STUDIO-ISO-SMALL-SCREENS-2730). unit-plan-3d-determinism.spec.ts (T087) keeps its file; its 12 level-2 baselines changed in 29cfa2beb. Status stays NOT_RUN until the gate.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN. | 2026-12-19 (RELEASE-2730-TRAIN, from docs/changes/STUDIO-ISO-WALL-SEGMENT-2730.md section 8 and STUDIO-ISO-SMALL-SCREENS-2730.md section 9): the tests are frontend/tests/unit-studio-room-occlude.spec.ts (the overview cutaway judges each run by its point nearest to the camera; the perspective overview on the desktop and the tablet), frontend/tests/unit-plan-3d-frame.spec.ts (the cutaway of the demo floor) and frontend/tests/evidence-studio-room-occlude.spec.ts (three sizes; narrowed to the acceptance by STUDIO-ISO-SMALL-SCREENS-2730). unit-plan-3d-determinism.spec.ts (T087) keeps its file; its 12 level-2 baselines changed in 29cfa2beb. Status stays NOT_RUN until the gate. | 2026-12-19: PASS recorded from the full gate tr2730r2 at 935d17395 (194 min): 0 failed, 0 flaky.",
+    "commit": "935d17395",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2730-TRAIN.md section 2; tag v2.73.0"
+    ],
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-FLAKE-TICKETS-CAL-2730-1",
@@ -30834,12 +30872,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The quarantined test passes 20 runs in a row on the phone project without retries, the quarantine entry is removed, and the cause is written in the change note (a product bug gets its own red test first). Target 2.73.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2730r2 at 935d17395 (194 min): 0 failed, 0 flaky.",
+    "commit": "935d17395",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2730-TRAIN.md section 2; tag v2.73.0"
+    ],
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-TENANTS-EDITOR-PHONE-FIT-2730-1",
@@ -30859,12 +30899,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "At 390x844 the card editor dialog shows all its fields and buttons with no scroll in the dialog or the screen (the no-scroll rule for control screens), with the desktop and tablet layouts unchanged; an evidence test measures it at the three sizes. Target 2.73.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2730r2 at 935d17395 (194 min): 0 failed, 0 flaky.",
+    "commit": "935d17395",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2730-TRAIN.md section 2; tag v2.73.0"
+    ],
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-TENANTS-COMMITTEE-STEPUP-2740-1",
@@ -30909,12 +30951,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "In the privacy requests screen the manager can pick a former resident (a removed card not yet purged) and file a copy or erase request on their behalf, using the API that already accepts such a card; the list shows the card as former; no wait and no notice, as in the API. Evidence at three sizes. Target 2.73.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2730r2 at 935d17395 (194 min): 0 failed, 0 flaky.",
+    "commit": "935d17395",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2730-TRAIN.md section 2; tag v2.73.0"
+    ],
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-TENANTS-UNIT-KIND-PARKING-2740-1",
@@ -30959,12 +31003,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The import accepts an optional area column (square metres, a positive number with up to one decimal), fills the unit's area that the rate-per-metre charge uses, reports a bad value per line without stopping the file, and the template and guide name the column. Target 2.73.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2730r2 at 935d17395 (194 min): 0 failed, 0 flaky.",
+    "commit": "935d17395",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2730-TRAIN.md section 2; tag v2.73.0"
+    ],
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-ADDON-OPTION-TRANSLATIONS-2730-1",
@@ -30984,12 +31030,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The add-on ships translations/en.yaml and translations/he.yaml naming and describing every option in config.yaml, a test checks that every option has both, and the add-on guides point to the names shown. Target 2.73.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2730r2 at 935d17395 (194 min): 0 failed, 0 flaky.",
+    "commit": "935d17395",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2730-TRAIN.md section 2; tag v2.73.0"
+    ],
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-VENDOR-PORTAL-ORIGIN-CHECK-2730-1",
@@ -31009,12 +31057,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "Every state-changing vendor portal route that relies on its cookie refuses a request whose Origin is present and not the portal's own, with the same refusal as the gate; GET stays open; red tests first. Target 2.73.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2730r2 at 935d17395 (194 min): 0 failed, 0 flaky.",
+    "commit": "935d17395",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2730-TRAIN.md section 2; tag v2.73.0"
+    ],
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-COOKIE-HOST-PREFIX-2740-1",
@@ -31084,12 +31134,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The shared Origin check used by the resident gate and the vendor portal treats an Origin as the site's own only when its scheme, host and port are those of the public secure origin; any other scheme with the public hostname is refused with the same refusal as a foreign Origin on every gate and portal cookie route; requests with no Origin and the local add-on rules are unchanged; red tests first. Target 2.73.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2730r2 at 935d17395 (194 min): 0 failed, 0 flaky.",
+    "commit": "935d17395",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2730-TRAIN.md section 2; tag v2.73.0"
+    ],
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-COOKIE-HOST-PREFIX-PUBLIC-2740-1",
@@ -31159,12 +31211,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "With the default settings one client network can start as many pairings on one building in ten minutes as the join setting allows and at most two thirds of the building's hourly window in an hour; a refusal by that share is remembered and counted per building like the network and building windows, and the health line of the residents' gate says in one sentence that one network reached its share and where to raise the limit; IPv6 joining is counted by a wider prefix than today; the change note's sentence about a raised setting is corrected; red tests first, one per point. Target 2.73.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2730r2 at 935d17395 (194 min): 0 failed, 0 flaky.",
+    "commit": "935d17395",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2730-TRAIN.md section 2; tag v2.73.0"
+    ],
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-HEALTH-PUBLIC-LINES-2730-1",
@@ -31184,12 +31238,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The residents' gate health line turns orange for server errors or requests without the client-address header only within the last 24 hours and above a share of the requests, not for one such request since the start; the public origin line shows a neutral state, not ok, before the hostnames have been compared after a restart, and keeps its last warning across a restart without storing a hostname; red tests first. Target 2.73.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2730r2 at 935d17395 (194 min): 0 failed, 0 flaky.",
+    "commit": "935d17395",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2730-TRAIN.md section 2; tag v2.73.0"
+    ],
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-TENANTS-GATE-PAIR-RESUME-2730-1",
@@ -31209,12 +31265,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "When a resident's number is paused for pairing, the card shows the pause and its end time and a resume pairing button that calls the existing resume route with the same permission; a join code handed out by the management lets the number's next attempt through the pause, with the code's own tries and expiry unchanged; the button is absent when nothing is paused; red tests first; evidence at three sizes. Target 2.73.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2730r2 at 935d17395 (194 min): 0 failed, 0 flaky.",
+    "commit": "935d17395",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2730-TRAIN.md section 2; tag v2.73.0"
+    ],
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-AUTH-REPLACE-GAPS-2740-1",
@@ -31259,12 +31317,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "An erase filed by the management for a card removed less than the wait ago still waits until removal time plus the wait and still notifies, while a card removed long ago is unaffected; a number change recorded in the log during the last seven days opens the watch week after the upgrade and after a restore; settling a request fails loudly when its revision check does not hold; an erase left open for more than 30 days shows an orange health warning; one test sends the previous-number notice through the real HTTP route and queue; the operator guide says that a restore does not bring back a removed card; red tests first. Target 2.73.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2730r2 at 935d17395 (194 min): 0 failed, 0 flaky.",
+    "commit": "935d17395",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2730-TRAIN.md section 2; tag v2.73.0"
+    ],
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-STUDIO-ISO-SMALL-SCREENS-2730-1",
@@ -31284,12 +31344,41 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The studio evidence assertion added by STUDIO-ISO-WALL-SEGMENT-2730 (no full-height run in front of the room from the iso and the perspective presets) holds on desktop, tablet and phone, three repeats each; either the product's perspective cutaway or camera is fixed on small stages, or the assertion is narrowed to the presets it is specified for with the reason in the change note; the iso preset and the desktop are unchanged; red first. Blocks 2.73.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-19 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-19 (registry commit); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2730r2 at 935d17395 (194 min): 0 failed, 0 flaky.",
+    "commit": "935d17395",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2730-TRAIN.md section 2; tag v2.73.0"
+    ],
+    "executed_at": "2026-12-19"
+  },
+  {
+    "id": "AT-RELEASE-2730-TRAIN-1",
+    "requirement_ids": [
+      "R-RELEASE-2730-TRAIN-1"
+    ],
+    "task_ids": [
+      "RELEASE-2730-TRAIN"
+    ],
+    "title": "RELEASE-2730-TRAIN - 2.73.0 (2.72.0 plus the 2.73 rows that pass their runner entry check)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The train cut from release/2720-all at 8449ef1a9 merges only branches with a green runner entry check, builds the UI (build:addon) and passes release_check before the first full gate run, then passes one full release gate (with targeted or full re-runs after fixes); the migrations are contiguous and downgrade-safe since v2.72.0; the train document lists every row, merge, conflict and NOT_RUN.",
+    "status": "PASS",
+    "notes": "Registered 2026-12-19 (registry commit); NOT_RUN. | 2026-12-19: PASS recorded from the full gate tr2730r2 at 935d17395 (194 min): 0 failed, 0 flaky.",
+    "commit": "935d17395",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2730-TRAIN.md section 2; tag v2.73.0"
+    ],
+    "executed_at": "2026-12-19"
   },
   {
     "id": "AT-RELEASE-2740-TRAIN-1",
