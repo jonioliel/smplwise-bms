@@ -11,6 +11,18 @@
 //   - eslint-plugin-lit (recommended set): template mistakes Lit cannot report at run time (duplicate bindings, bad attribute
 //     bindings, legacy syntax).
 // Type-aware linting uses tsconfig.json through the project service (no second program to keep in step).
+//
+// ESLINT-TESTS-2730: tests/ is linted too (`npm run lint` = `eslint src tests`), with the rules that catch Playwright mistakes
+// (docs/changes/ESLINT-TESTS-2730.md):
+//   - @typescript-eslint/no-floating-promises: an `expect(locator)...` or a page action without `await` is a check that never
+//     fails the test (Playwright's own advice for TypeScript specs);
+//   - @typescript-eslint/no-misused-promises: an async callback where a void one is expected (page.on('...', async ...)) whose
+//     rejection nobody sees;
+//   - @typescript-eslint/await-thenable: `await` on a value that is not a promise (a synchronous `expect(value)` written as if
+//     it were a web-first assertion);
+//   - no `test.only` / `test.describe.only`: a focused test silently drops every other test of the file.
+// tests/ is not in tsconfig.json, so the type information comes from tsconfig.tests.json (the program `tsc` already checks).
+// tests/archive/ is ignored: tsconfig.tests.json excludes it, Playwright never runs it, and its imports point one level too high.
 import tseslint from 'typescript-eslint';
 import lit from 'eslint-plugin-lit';
 
@@ -19,7 +31,7 @@ const asErrors = (rules) => Object.fromEntries(Object.entries(rules ?? {}).map((
 const litRecommended = /** @type {any} */ (lit.configs)['flat/recommended'];
 
 export default [
-  { ignores: ['dist/**', 'node_modules/**', 'tests/**', 'scripts/**', '*.config.ts', '*.config.mjs', 'public/**'] },
+  { ignores: ['dist/**', 'node_modules/**', 'tests/archive/**', 'scripts/**', '*.config.ts', '*.config.mjs', 'public/**'] },
   {
     files: ['src/**/*.ts'],
     languageOptions: {
@@ -32,6 +44,24 @@ export default [
       '@typescript-eslint/no-floating-promises': 'error',
       '@typescript-eslint/no-misused-promises': 'error',
       ...asErrors(litRecommended.rules),
+    },
+  },
+  {
+    files: ['tests/**/*.ts'],
+    languageOptions: {
+      parser: tseslint.parser,
+      parserOptions: { project: './tsconfig.tests.json', tsconfigRootDir: import.meta.dirname },
+    },
+    linterOptions: { reportUnusedDisableDirectives: 'off' },
+    plugins: { '@typescript-eslint': tseslint.plugin },
+    rules: {
+      '@typescript-eslint/no-floating-promises': 'error',
+      '@typescript-eslint/no-misused-promises': 'error',
+      '@typescript-eslint/await-thenable': 'error',
+      'no-restricted-syntax': ['error',
+        { selector: "CallExpression[callee.property.name='only'][callee.object.name='test']", message: 'test.only drops every other test of the file' },
+        { selector: "CallExpression[callee.property.name='only'][callee.object.property.name='describe']", message: 'test.describe.only drops every other test of the file' },
+      ],
     },
   },
 ];

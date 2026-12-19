@@ -16,7 +16,7 @@
     "preview": "vite preview --host 127.0.0.1 --port 4173",
     "typecheck": "tsc --noEmit -p tsconfig.tests.json && tsc --noEmit -p tsconfig.scripts.json",
     "typecheck:app": "tsc --noEmit -p tsconfig.json",
-    "lint": "eslint src --pass-on-unpruned-suppressions",
+    "lint": "eslint src tests --pass-on-unpruned-suppressions",
     "report:budget": "node scripts/bundle-budget.mjs",
     "report:api-client": "node scripts/api-client-check.mjs",
     "report:unused-exports": "node scripts/unused-exports.mjs",
