@@ -31240,5 +31240,30 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730-1",
+    "requirement_ids": [
+      "R-TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730-1"
+    ],
+    "task_ids": [
+      "TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730"
+    ],
+    "title": "Tenant Relations privacy: the erase wait counts from a card's removal, the watch week survives an upgrade, and four hardening points",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "An erase filed by the management for a card removed less than the wait ago still waits until removal time plus the wait and still notifies, while a card removed long ago is unaffected; a number change recorded in the log during the last seven days opens the watch week after the upgrade and after a restore; settling a request fails loudly when its revision check does not hold; an erase left open for more than 30 days shows an orange health warning; one test sends the previous-number notice through the real HTTP route and queue; the operator guide says that a restore does not bring back a removed card; red tests first. Target 2.73.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

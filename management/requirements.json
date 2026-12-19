@@ -20167,5 +20167,21 @@
     "test_ids": [
       "AT-AUTH-REPLACE-GAPS-2740-1"
     ]
+  },
+  {
+    "id": "R-TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730-1",
+    "title": "Tenant Relations privacy: the erase wait counts from a card's removal, the watch week survives an upgrade, and four hardening points",
+    "statement": "An erase filed by the management for a card removed less than the wait ago still waits until removal time plus the wait and still notifies, while a card removed long ago is unaffected; a number change recorded in the log during the last seven days opens the watch week after the upgrade and after a restore; settling a request fails loudly when its revision check does not hold; an erase left open for more than 30 days shows an orange health warning; one test sends the previous-number notice through the real HTTP route and queue; the operator guide says that a restore does not bring back a removed card; red tests first. Target 2.73.",
+    "task_ids": [
+      "TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730-1"
+    ]
   }
 ]
