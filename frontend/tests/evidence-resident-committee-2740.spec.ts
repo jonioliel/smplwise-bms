@@ -37,6 +37,7 @@ interface Gate {
   rows: PayRow[];
   left: number;
   perDay: number;
+  links: boolean; // committee.app_links of the building (owner answer to question 8)
   sent: Array<{ id: string; title: string; state: string; people: number; in_app: number; by_whatsapp: number; at: string; mine: boolean }>;
   bodies: Array<{ route: string; body: Record<string, unknown> }>;
   assets: string[];
@@ -59,7 +60,7 @@ function newGate(over: Partial<Gate> = {}): Gate {
     { id: 'm0c', author: 'resident', mine: false, text: 'תודה רבה! עדיין מטפטף.', at: '2027-02-27T18:10:00Z', photo: null });
   inquiries[3].unit = '23'; // the member's own apartment
   return {
-    committee: SEAT, closed: false, down: false, inquiries, left: 2, perDay: 2, sent: [], bodies: [], assets: [],
+    committee: SEAT, closed: false, down: false, inquiries, left: 2, perDay: 2, links: true, sent: [], bodies: [], assets: [],
     rows: [
       { id: 'p1', unit: '4', state: 'reported', means: 'transfer', reported_at: '2027-03-02T10:00:00Z', own: false, revision: 2 },
       { id: 'p2', unit: '7', state: 'reported', means: 'cash', reported_at: '2027-03-03T10:00:00Z', own: false, revision: 2 },
@@ -171,6 +172,8 @@ async function serve(page: Page, gate: Gate): Promise<void> {
       r.revision += 1;
       return json(route, 200, { row: r });
     }
+    const linked = !gate.links && body ? ['title', 'body'].filter((f) => /[a-z]+:\/\/|www\./i.test(String(body[f] ?? ''))) : [];
+    if ((name === 'POST /c/message/preview' || name === 'POST /c/message') && linked.length) return json(route, 422, { code: 'links_not_allowed', fields: linked });
     if (name === 'POST /c/message/preview') {
       if (gate.left <= 0) return json(route, 409, { code: 'message_limit' });
       return json(route, 200, { people: 41, units: 24, in_app: 18, by_whatsapp: 21, not_reached: [{ reason: 'no_channel', n: 2 }], token: `${'a'.repeat(32)}.${'b'.repeat(16)}`, left: gate.left, per_day: gate.perDay });
@@ -355,6 +358,25 @@ test.describe('TENANTS-COMMITTEE-MODE-2740 committee mode on the residents\' pag
     await expect(page.locator('[data-view="compose"]')).toContainText('הגעתם למכסת ההודעות');
     expect(sent(gate, 'POST /c/message')).toHaveLength(1);
     await fits(page, info, '13-limit');
+  });
+
+  test('a building that keeps links out of a phone message: the preview names it, nothing is sent, the day\'s cap stays', async ({ page }, info) => {
+    const gate = newGate({ links: false });
+    await open(page, gate);
+    await committee(page);
+    await page.locator('[data-action="message"]').click();
+    await page.locator('[data-field="title"]').fill('הרשמה לחוג הגינון');
+    await page.locator('[data-field="body"]').fill('מלאו את הטופס בכתובת https://example.com/form עד יום חמישי.');
+    await page.locator('[data-action="preview"]').click();
+    const compose = page.locator('[data-view="compose"]');
+    await expect(compose).toContainText('בבניין הזה אין קישורים בהודעה מהטלפון');
+    await expect(page.locator('[data-view="preview"]')).toHaveCount(0);
+    expect(sent(gate, 'POST /c/message')).toHaveLength(0);
+    await fits(page, info, '17-links');
+    await page.locator('[data-field="body"]').fill('מלאו את הטופס שבלוח המודעות עד יום חמישי.');
+    await page.locator('[data-action="preview"]').click();
+    await expect(page.locator('[data-view="preview"]')).toContainText('תגיע ל-41 אנשים');
+    expect(gate.left).toBe(2);
   });
 
   test('a phone not approved yet asks the management once; a seat that closed takes the tab away; offline shows nothing of it', async ({ page }, info) => {

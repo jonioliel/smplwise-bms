@@ -25,6 +25,8 @@ export interface Failure {
   attemptsLeft: number | null;
   limit: number | null;
   offline: boolean;
+  /** The fields a 422 names (TENANTS-COMMITTEE-MODE-2740: committee mode goes back to the text when the token is refused). */
+  fields?: string[];
 }
 export type Result<T> = { ok: true; value: T } | { ok: false; failure: Failure };
 
@@ -62,6 +64,7 @@ export function failureOf(status: number, body: unknown): Failure {
     attemptsLeft: num(b.attempts_left),
     limit: num(b.limit),
     offline: false,
+    ...(Array.isArray(b.fields) ? { fields: b.fields.filter((x): x is string => typeof x === 'string') } : {}),
   };
 }
 

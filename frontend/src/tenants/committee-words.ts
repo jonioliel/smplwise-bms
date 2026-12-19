@@ -50,6 +50,7 @@ export function rowText(row: PowerRow, unit: string): { title: string; sub: stri
     'committee.app_devices': { title: tr('טלפונים במצב ועד'), sub: tr('לכל הבניינים') },
     'committee.messages': { title: tr('שליחת הודעות לדיירי הבניין'), sub: tr('גם מהמחשב, למי שמחזיק את ההרשאה') },
     'committee.app_messages_per_day': { title: tr('הודעות מהטלפון ביום'), sub: tr('לבניין, מכל חברי הוועד יחד') },
+    'committee.app_links': { title: tr('קישורים בהודעה מהטלפון'), sub: tr('כבוי: הודעה עם כתובת אינטרנט לא נשלחת') },
     'committee.phones': { title: tr('מספרי הטלפון של הדיירים'), sub: tr('כבוי: שם ו{unit} בלבד', { unit }) },
     'committee.file': { title: tr('תיק הדייר'), sub: tr('כמה מהתיק הוועד רואה') },
     'committee.payments': { title: tr('אישור "שילמתי"'), sub: tr('מי בוועד מסמן תשלום כשולם') },

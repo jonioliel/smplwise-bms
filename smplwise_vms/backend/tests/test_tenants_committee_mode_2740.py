@@ -13,6 +13,8 @@ What is pinned here:
   written once (a replay answers the first answer) and a stale revision is 409;
 * the phone's message goes to the whole building only, is never urgent, never on the board, needs the preview's token and a confirmation,
   and stays within the day's cap (409 `message_limit`, one `committee.limited` row a day);
+* `committee.app_links` (the owner's answer to question 8: on by default, the building's own): off, a web address in the phone's
+  message is refused (422 `links_not_allowed`) at the preview and the send, after the cleaning and before the day's cap;
 * no answer carries a phone number or a number key; the resident sees "the committee", never the member.
 
 Every name and number is invented (the 050-000-0xxx block)."""
@@ -634,6 +636,165 @@ def test_a_send_needs_a_token_this_members_preview_handed_out(g):
     assert again["token"] != pre["token"]
     assert _send(g, p, "הודעה", again["token"]).status_code == 201, "a new preview: the same text may go again"
     assert len(g.rows("SELECT * FROM tenant_messages")) == 2
+
+
+def test_a_token_is_bound_to_its_plan_and_signed_under_the_gates_module_key(g):
+    """Re-check RM1 (mutations N6 and N7 survived the row's file): the two bindings of the token no test held. The plan: the nonce of
+    one text's preview under the plan part of another text's preview is refused (422 `token`) - a preview of this message, not "a
+    preview happened once" - while the first preview's whole token with the second text is a changed plan (409 `preview_changed`). The
+    key: a nonce signed for this member and this plan under any key but the gate's module key is refused and sends nothing; the same
+    nonce signed under the module key is the gate's own (so the module key, not a constant, is what signs)."""
+    import os
+
+    from smplwise.services.tenants import gate_committee as gc
+
+    _phone(g, PHONE_B, 86)
+    p, m = _member_phone(g, peer=87)
+    first = _preview(g, p, "אסיפת דיירים")
+    second = _preview(g, p, "ניקיון הלובי")
+    plan_a, nonce_a = first["token"].split(".")
+    plan_b, _nonce_b = second["token"].split(".")
+    assert plan_a != plan_b, "two texts, two plans"
+
+    def refused(token: str, why: str) -> None:
+        r = _send(g, p, "ניקיון הלובי", token)
+        assert r.status_code == 422 and r.json()["code"] == "invalid" and r.json()["fields"] == ["token"], (why, r.status_code, r.text[:200])
+
+    refused(f"{plan_b}.{nonce_a}", "the first preview's nonce under the second plan")
+    r = _send(g, p, "ניקיון הלובי", first["token"])
+    assert r.status_code == 409 and r.json()["code"] == "preview_changed", r.text
+    rand = "0a1b2c3d"
+    refused(gc._signed(os.urandom(32), plan_b, m["id"], rand), "signed under another key")
+    refused(gc._signed(b"0" * 32, plan_b, m["id"], rand), "signed under a constant key")
+    assert g.rows("SELECT * FROM tenant_messages") == [], "nothing sent"
+    own = gc._signed(g.app.gate_family.key(), plan_b, m["id"], rand)
+    r = _send(g, p, "ניקיון הלובי", own)
+    assert r.status_code == 201, r.text
+    assert [x["title"] for x in g.rows("SELECT title FROM tenant_messages")] == ["ניקיון הלובי"]
+
+
+# ---------------------------------------------------------------- links in a phone message (owner answer to question 8, 19.12)
+
+ADDRESSES = (  # (title, body, the fields named): every form of a web address the check knows, also hidden or disguised ones
+    ("פרטים באתר", "https://example.com/vaad", ["body"]),
+    ("פרטים באתר", "HTTP://EXAMPLE.COM", ["body"]),
+    ("היכנסו לwww.example.com", "", ["title"]),
+    ("טופס הרשמה", "מלאו בbit.ly/abc123 עד מחר", ["body"]),
+    ("פרטים ב-example.co.il", "ftp://example.com", ["title", "body"]),
+    ("פרטים", "ht\u200btps://example.com", ["body"]),  # a zero-width space inside the scheme: cleaned first, then checked
+    ("פרטים", "w\u200eww.example\u200f.com", ["body"]),  # the direction marks the cleaning keeps are no hiding place either
+    ("\u202ewww.example.com", "", ["title"]),  # a direction override before the address
+    ("פרטים", "\uff57\uff57\uff57\uff0e\uff45\uff58\uff41\uff4d\uff50\uff4c\uff45\uff0e\uff43\uff4f\uff4d", ["body"]),  # full-width
+    ("כתבו לוועד", "vaad@mail.example.com", ["body"]),  # an e-mail address: a phone shows it as a link too
+)
+NO_ADDRESS = ("בשעה 9.30 בלובי, סעיף 3.5 בתקנון", "הטופס בלוח המודעות, ליד המעלית.")  # a time, a clause, plain text: not an address
+
+
+def _links_refused(r, fields: list[str], why: object) -> None:
+    assert r.status_code == 422 and r.json()["code"] == "links_not_allowed" and r.json()["fields"] == fields, (why, r.status_code, r.text[:200])
+
+
+def test_links_off_a_web_address_is_refused_at_the_preview_and_the_send_and_nothing_is_sent_or_counted(g):
+    """Owner answer to question 8 (19.12): `committee.app_links` off for the building - a phone message whose title or body holds a web
+    address (a scheme, `www.`, a bare domain name, an e-mail address; also hidden by control, format or direction characters, or in
+    full-width letters) is refused (422 `links_not_allowed`, the fields named) at the preview, before the send, and at the send itself:
+    nothing is sent, the day's cap is not counted, no `committee.limited` row. Text without a web address goes as before."""
+    _phone(g, PHONE_B, 80)
+    p, _m = _member_phone(g, peer=81)
+    _app(g, True, **{"committee.app_links": False})
+    clean = _preview(g, p, "אסיפת דיירים", "ביום שלישי בשמונה")
+    assert clean["left"] == 2
+    for title, body, fields in ADDRESSES:
+        _links_refused(g.post(p, "/api/c/message/preview", {"title": title, "body": body}), fields, (title, body))
+    for title, body, fields in (ADDRESSES[0], ADDRESSES[5]):  # at the send too, with a token of this member's own preview
+        _links_refused(_send(g, p, title, clean["token"], body), fields, ("send", title, body))
+    assert g.rows("SELECT * FROM tenant_messages") == [], "nothing sent"
+    assert g.rows("SELECT * FROM tenant_activity WHERE action IN ('committee.message_sent', 'committee.limited')") == []
+    assert g.get(p, "/api/c/messages").json()["left"] == 2, "nothing counted"
+    assert _preview(g, p, NO_ADDRESS[0], NO_ADDRESS[1])["left"] == 2, "no web address: the preview as before"
+    r = _send(g, p, "אסיפת דיירים", clean["token"], "ביום שלישי בשמונה")
+    assert r.status_code == 201 and r.json()["left"] == 1, r.text
+
+
+def test_links_off_the_refusal_comes_before_the_days_cap_and_writes_no_limit_row(g):
+    """The link's refusal is checked before the cap: at the cap a message with a web address is still `links_not_allowed` (at the
+    preview and at the send) and writes no `committee.limited` row; only a message the cap holds back writes it."""
+    _phone(g, PHONE_B, 82)
+    p, _m = _member_phone(g, peer=83)
+    _app(g, True, **{"committee.app_links": False, "committee.app_messages_per_day": 1})
+    first = _preview(g, p, "אסיפת דיירים")
+    spare = _preview(g, p, "גינון")
+    assert _send(g, p, "אסיפת דיירים", first["token"]).status_code == 201
+    _links_refused(g.post(p, "/api/c/message/preview", {"title": "פרטים", "body": "https://example.com"}), ["body"], "preview at the cap")
+    _links_refused(_send(g, p, "פרטים", spare["token"], "https://example.com"), ["body"], "send at the cap")
+    assert g.rows("SELECT * FROM tenant_activity WHERE action = 'committee.limited'") == []
+    r = _send(g, p, "גינון", spare["token"])
+    assert r.status_code == 409 and r.json()["code"] == "message_limit", r.text
+    assert len(g.rows("SELECT * FROM tenant_activity WHERE action = 'committee.limited'")) == 1
+    assert len(g.rows("SELECT * FROM tenant_messages")) == 1
+
+
+def test_links_on_by_default_and_per_building_a_web_address_goes_as_today(g):
+    """The default keeps links (the owner: as today): the message goes with its address as written. The setting is the building's own
+    - another building's off changes nothing here; the building's on wins over the installation's off; without it the installation's
+    off holds."""
+    _phone(g, PHONE_B, 84)
+    p, _m = _member_phone(g, peer=85)
+    g.put_settings(buildings={g.ids["building_b"]: {"committee.app_links": False}})
+    pre = _preview(g, p, "פרטים באתר", "https://example.com/vaad")
+    r = _send(g, p, "פרטים באתר", pre["token"], "https://example.com/vaad")
+    assert r.status_code == 201, r.text
+    assert g.rows("SELECT body FROM tenant_messages") == [{"body": "https://example.com/vaad"}]
+    g.put_settings(values={"committee.app_links": False}, buildings={g.ids["building"]: {"committee.app_links": True}})
+    pre = _preview(g, p, "עוד פרטים", "www.example.com")
+    assert _send(g, p, "עוד פרטים", pre["token"], "www.example.com").status_code == 201
+    g.put_settings(buildings={g.ids["building"]: {"committee.app_links": None}})  # the building's own value removed
+    _links_refused(g.post(p, "/api/c/message/preview", {"title": "פרטים", "body": "www.example.com"}), ["body"], "the installation's off")
+
+
+def _role(g, role_id: str, permissions: list[str]) -> None:
+    from smplwise.db import bump_permission_revision, now_iso
+
+    with g.db.connection() as conn:
+        conn.execute("INSERT INTO custom_roles(id, name_he, permissions_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+                     (role_id, role_id, json.dumps(permissions), now_iso(), now_iso()))
+        bump_permission_revision(conn)
+
+
+def test_the_links_setting_is_a_building_setting_of_the_management_logged_and_changed_only_by_its_holder(g):
+    """`committee.app_links`: a switch, on by default, the management's, per building, on the committee screen beside the other
+    committee settings. A change is audited (`tenants.settings`, who and from -> to); only a holder of `tenants.configure` on the
+    building changes it - a manager of another building gets the uniform not-found, a viewer an audited 403, and nothing changes."""
+    from smplwise.services.tenants import settings_doc as sd
+
+    spec = sd.SCHEMA["committee.app_links"]
+    assert (spec.kind, spec.default, spec.who, spec.per_building) == ("bool", True, "mgmt", True)
+    b, other = g.ids["building"], g.ids["building_b"]
+    shown = {s["key"]: s for s in g.c.get(f"{API}/tenants/committee", params={"building_id": b}).json()["settings"]}
+    assert (shown["committee.app_links"]["type"], shown["committee.app_links"]["value"]) == ("bool", True)
+
+    def put(over: dict, headers: dict | None = None):
+        rev = g.c.get(f"{API}/tenants/settings").json()["revision"]
+        return g.c.put(f"{API}/tenants/settings", json={"revision": rev, "buildings": {b: over}}, headers=headers)
+
+    for bad in ("no", 0, 1, "false"):
+        assert put({"committee.app_links": bad}).status_code == 422, bad
+    _role(g, "tenants_viewer_only", ["tenants.view"])
+    vera = g.bind("vera", "tenants_viewer_only", "building", b)
+    ben = g.bind("ben", "tenants_manager", "building", other)
+    mara = g.bind("mara", "tenants_manager", "building", b)
+    assert put({"committee.app_links": False}, ben).status_code == 404, "another building's manager"
+    assert put({"committee.app_links": False}, vera).status_code == 403, "no tenants.configure"
+    assert g.rows("SELECT * FROM audit_log WHERE actor_username = 'vera' AND decision = 'denied'"), "the refusal is audited"
+    with g.db.connection(mode="read") as conn:
+        assert sd.effective(conn, "committee.app_links", b) is True, "nothing changed"
+    r = put({"committee.app_links": False}, mara)
+    assert r.status_code == 200, r.text
+    with g.db.connection(mode="read") as conn:
+        assert sd.effective(conn, "committee.app_links", b) is False and sd.effective(conn, "committee.app_links", other) is True
+    audit = g.rows("SELECT actor_username, details_json FROM audit_log WHERE action = 'tenants.settings' AND decision = 'allowed' ORDER BY rowid")
+    assert audit[-1]["actor_username"] == "mara"
+    assert json.loads(audit[-1]["details_json"])["changes"] == {f"buildings.{b}.committee.app_links": {"from": True, "to": False}}
 
 
 # ================================================================ nothing of a phone number

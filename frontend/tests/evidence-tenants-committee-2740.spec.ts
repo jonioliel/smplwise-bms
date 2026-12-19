@@ -48,6 +48,7 @@ const SETTINGS = (sysLocked: boolean): TenantCommitteeSetting[] => [
   s('committee.app', 'bool', false),
   s('committee.app_devices', 'choice', 'approved', { who: 'sys', per_building: false, may_change: !sysLocked, choices: ['approved', 'any'] }),
   s('committee.app_messages_per_day', 'int', 2, { min: 1, max: 10 }),
+  s('committee.app_links', 'bool', true), // TENANTS-COMMITTEE-MODE-2740 (owner answer to question 8)
   s('committee.messages', 'bool', true),
   s('committee.payments', 'choice', 'chair_treasurer', { choices: ['chair_treasurer', 'committee', 'nobody'] }),
   s('committee.phones', 'bool', true),
