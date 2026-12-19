@@ -1806,9 +1806,9 @@ Ingress identity and the scoped role check named in its handler; errors use the 
 | tenants | GET | `/api/v1/tenants/committee/activity` | "Recently done": the building's committee rows, newest first (content-free; who acted and the card's name). `manage` only. |
 | tenants | POST | `/api/v1/tenants/committee/devices/{device_id}/approve` | Approve an active paired phone of the member card's own number for committee mode (the step-up hook, when it is on). |
 | tenants | POST | `/api/v1/tenants/committee/devices/{device_id}/revoke` | Revoke a phone's approval for committee mode (the phone stays paired for the residents' app). |
-| tenants | POST | `/api/v1/tenants/committee/members` | Enable a committee membership for a live card of the building (one live membership per card). |
+| tenants | POST | `/api/v1/tenants/committee/members` | Enable a committee membership for a live card of the building (one live membership per card; the step-up hook, when it is on). |
 | tenants | DELETE | `/api/v1/tenants/committee/members/{member_id}` | End a membership; its phone approvals are revoked with it. The card stays; the history stays in "recently done". |
-| tenants | PATCH | `/api/v1/tenants/committee/members/{member_id}` | Suspend, resume or change the capacity of a live membership (the row's revision). |
+| tenants | PATCH | `/api/v1/tenants/committee/members/{member_id}` | Suspend, resume or change the capacity of a live membership (the row's revision; a resume or a rise in rank: the step-up hook). |
 | tenants | DELETE | `/api/v1/tenants/devices/{device_id}` | End a paired phone now (a lost or stolen phone): its next request is refused. Audited (`device.revoked`, reason management). |
 | tenants | DELETE | `/api/v1/tenants/floors/{floor_id}` | TENANTS-STRUCT-2690 (review F-03): remove an empty floor this screen added to the site's tree - holding no unit and used by |
 | tenants | POST | `/api/v1/tenants/import/apply` | TENANTS-STRUCT-2690: write exactly a preview (once, by its author); refused when the building or its cards changed since. |

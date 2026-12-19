@@ -13,7 +13,8 @@ What is pinned here:
   approvals; a number change revokes the approvals and suspends the membership (a manager resumes it - review F5 F3), a move or a
   removal ends the membership - in the same transaction as the card's change; a floor moved to another building ends the memberships
   of its cards (F4); a phone that ends (signed out, revoked) loses its approval with it, with its committee log row (F5);
-* the approval of a phone asks the step-up hook when the administrator has step-up on (F6);
+* the approval of a phone asks the step-up hook when the administrator has step-up on (F6; adding, resuming and promoting a member:
+  tests/test_tenants_committee_stepup_2740.py);
 * every action writes a content-free activity row and its audit row (never a name or a number);
 * the new settings: bounds, owner, per-building; the old `phase1b.committee_schedules` is read once as `committee.schedules`
   (on -> `approval`, never `immediate` - review F5 F2);
@@ -563,7 +564,8 @@ def test_after_a_restore_a_membership_whose_card_is_gone_or_elsewhere_ends(g):
 
 def test_the_approval_of_a_phone_asks_the_step_up_when_it_is_on(g, monkeypatch):
     """Review F5 F6: while the administrator has step-up on, approving a phone for committee mode asks a fresh proof and writes nothing;
-    with step-up off (the default) it asks nothing. (Adding and resuming a member are not gated - recorded in the change note.)"""
+    with step-up off (the default) it asks nothing. (Adding, resuming and raising a member's rank - treasurer, chair - ask the same since
+    TENANTS-COMMITTEE-STEPUP-2740: tests/test_tenants_committee_stepup_2740.py.)"""
     from smplwise.services import step_up
 
     m = _add(g, DANA, "chair")["member"]

@@ -4,12 +4,25 @@ docs/changes/CR-TENANTS-1B-2740.md sections 4.1, 5.4 and 9). Logic: services/ten
 * GET    /tenants/committee                            the screen: the buildings, the shown building's live memberships with the phones
                                                         of each member's number, the counts, the committee settings (`manage`, `expose`
                                                         or `approve` on the building)
-* POST   /tenants/committee/members                    enable a membership {building_id, card_id, capacity} (`tenants.committee.manage`)
-* PATCH  /tenants/committee/members/{member_id}        suspend, resume, change the capacity {revision, state?, capacity?}
+* POST   /tenants/committee/members                    enable a membership {building_id, card_id, capacity} (`tenants.committee.manage`;
+                                                        the step-up hook)
+* PATCH  /tenants/committee/members/{member_id}        suspend, resume, change the capacity {revision, state?, capacity?} (a resume or a
+                                                        rise in rank: the step-up hook)
 * DELETE /tenants/committee/members/{member_id}        end it (?revision=); its phone approvals are revoked with it
 * POST   /tenants/committee/devices/{device_id}/approve  approve an active phone of the member card's number {member_id} (the step-up hook)
 * POST   /tenants/committee/devices/{device_id}/revoke   revoke that approval {member_id}
 * GET    /tenants/committee/activity                   "recently done": the building's committee rows, newest first, paged (`manage`)
+
+THE STEP-UP (security review F5 F6; TENANTS-COMMITTEE-STEPUP-2740). The actions that open or widen a committee seat ask a fresh proof
+while step-up applies to the caller (`security.step_up` on - off by default, owner answer Q2 = b - the channel covered, a method to prove
+with): approving a phone, adding a member (with `committee.app_devices` = `any` an added member alone holds a seat), resuming a suspended
+member and raising a member's rank (`RANK`: member < treasurer < chair - the treasurer approves payments too, review of F6 S1). Each calls
+`step_up.guard` (action `tenants.committee.manage`) after its authorisation and its cheap refusals (a card that is not this building's or
+already has a membership, a stale revision, an ended membership: answered first, so a 0-minute window's one-request proof is never spent
+on a request refused anyway - review of F6 S2) and before it writes; a refusal writes nothing and is audited (`auth.step_up.required`).
+What lowers or keeps authority asks nothing: suspending, a step down, the same rank, a change that changes nothing, ending, revoking a
+phone. Step-up off: nothing is asked, as before. The list of the routes that ask and of those that never do is pinned by
+tests/test_tenants_committee_stepup_2740.py (review of F6 S3).
 
 The committee settings change through PUT /tenants/settings (each key's owner decides; "stop committee mode in the building" writes
 `committee.app` = off there). No route here reaches a door, a schedule or a device of the installation. The module's uniform 404 while
@@ -146,13 +159,32 @@ class DeviceIn(BaseModel):
     member_id: StrictStr
 
 
+# The capacities by rank: member < treasurer < chair (what C.capacity_can implies - a treasurer never holds more than a chair, a member
+# never more than a treasurer). Every rise asks the step-up (review of F6, S1: the treasurer approves payments); a step down never does.
+RANK: dict[str, int] = {"member": 0, "treasurer": 1, "chair": 2}
+
+
+def _widens(m: dict[str, Any], body: MemberPatch) -> bool:
+    """Does this change open or widen a committee seat - a suspended membership resumed, or a live one raised in rank? Judged on the row
+    as this request's write transaction reads it (BEGIN IMMEDIATE: the change below sees the same row; a stale revision and an ended
+    membership were already refused by C.check_live)."""
+    if m["state"] == "ended":
+        return False
+    return (body.state == "active" and m["state"] == "suspended") or (body.capacity is not None and RANK[body.capacity] > RANK[m["capacity"]])
+
+
 @router.post("/tenants/committee/members", status_code=201, **wire(W.TenantCommitteeMemberAnswer))
 def add_member(request: Request, body: MemberIn, principal: Principal = Depends(current_principal),
                conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    """Enable a committee membership for a live card of the building (one live membership per card)."""
+    """Enable a committee membership for a live card of the building (one live membership per card; the step-up hook, when it is on)."""
     v = Viewer(conn, principal)
     building = _building(v, body.building_id)
     require(conn, principal, COMMITTEE_MANAGE, ("building", building))
+    try:
+        C.check_add(conn, building, body.card_id)  # review of F6, S2: the cheap refusals before the gate (a one-request proof is kept)
+    except C.CommitteeError as e:
+        raise _refusal(e) from e
+    step_up.guard(conn, request, principal, COMMITTEE_MANAGE)  # review F6: with `committee.app_devices` = `any` this alone opens a seat
     try:
         return {"member": C.add(conn, building_id=building, card_id=body.card_id, capacity=body.capacity, actor=_actor(request, principal))}
     except C.CommitteeError as e:
@@ -162,10 +194,16 @@ def add_member(request: Request, body: MemberIn, principal: Principal = Depends(
 @router.patch("/tenants/committee/members/{member_id}", **wire(W.TenantCommitteeMemberAnswer))
 def change_member(request: Request, member_id: str, body: MemberPatch, principal: Principal = Depends(current_principal),
                   conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    """Suspend, resume or change the capacity of a live membership (the row's revision)."""
+    """Suspend, resume or change the capacity of a live membership (the row's revision; a resume or a rise in rank: the step-up hook)."""
     v = Viewer(conn, principal)
-    _m, building = _member_building(v, member_id)
+    m, building = _member_building(v, member_id)
     require(conn, principal, COMMITTEE_MANAGE, ("building", building))
+    try:
+        m = C.check_live(conn, member_id, body.revision)  # review of F6, S2: ended / stale answer before the gate
+    except C.CommitteeError as e:
+        raise _refusal(e) from e
+    if _widens(m, body):
+        step_up.guard(conn, request, principal, COMMITTEE_MANAGE)
     try:
         return {"member": C.change(conn, member_id, body.revision, actor=_actor(request, principal), state=body.state, capacity=body.capacity)}
     except C.CommitteeError as e:
