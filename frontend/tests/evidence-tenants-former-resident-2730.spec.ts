@@ -37,7 +37,7 @@ const RETENTION: TenantRetention = {
 const request = (id: string, card: TenantResidentRow, kind: 'copy' | 'erase', o: Partial<TenantPrivacyRequest> = {}): TenantPrivacyRequest => ({
   id, kind, state: 'open', via: 'app', asked_by_name: '', reason: null, created_at: '2026-12-18T09:00:00Z', handled_at: null, ready_until: null, revision: 1,
   hold_until: null, on_hold: false, notice: '', withdrawn_why: null,
-  building_id: 'b1', building: 'בניין הדקל', second_needed: false, second_why: null, number_changed_at: null,
+  building_id: 'b1', building: 'בניין הדקל', second_needed: false, second_why: null, number_changed_at: null, number_notice: null, copy_from: null,
   card: { id: card.id, name: card.name, unit: card.unit_label, removed: card.removed, purged: card.removed && card.name === '' }, ...o,
 });
 
