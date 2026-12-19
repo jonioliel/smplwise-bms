@@ -55,8 +55,10 @@ const me = (over: Partial<Me> = {}): Me => ({
 // ---------------------------------------------------------------- texts: Hebrew and English, the same placeholders
 
 test('every text exists in Hebrew and in English, with the same placeholders, and a value stays text', () => {
-  expect(LANGS).toEqual(['he', 'en']);
-  expect(RTL).toEqual({ he: true, en: false });
+  // TENANTS-RESIDENT-LANG-AR-RU-2750: Arabic and Russian beside them, as packs loaded on demand (tests/unit-resident-lang-2750.spec.ts); the
+  // page's own tables keep the Hebrew and English pair
+  expect(LANGS).toEqual(['he', 'en', 'ar', 'ru']);
+  expect(RTL).toEqual({ he: true, en: false, ar: true, ru: false });
   const keys = Object.keys(WORDS) as Key[];
   expect(keys.length).toBeGreaterThan(40);
   const holes = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
@@ -76,7 +78,7 @@ test('every text exists in Hebrew and in English, with the same placeholders, an
 test('no text tells whether a phone number is known (T1): the words of every refusal are neutral', () => {
   const banned = /לא רשום|לא מוכר|אינו רשום|לא נמצא במערכת|מספר לא קיים|not registered|unknown number|not found in|no such (number|resident)|isn't registered|is not on/i;
   for (const [k, w] of Object.entries(WORDS)) {
-    for (const lang of LANGS) expect(banned.test(w[lang as Lang]), `${k} (${lang})`).toBe(false);
+    for (const lang of ['he', 'en'] as const) expect(banned.test(w[lang]), `${k} (${lang})`).toBe(false); // ar / ru: unit-resident-lang-2750
   }
   // after "send the code" the page says the same for every number: "if this number is on the building's list"
   expect(text('he', 'codeSentTo', { phone: '050' })).toMatch(/אם/);
@@ -805,12 +807,14 @@ test('a built resident bundle: index.html names only its own assets, every name 
   }
   // TENANTS-COMMITTEE-MODE-2740 (owner question 4, decision a): what index.html loads - the page's entry - keeps the page's cap; committee
   // mode is a part of its own (src/resident/committee-mode.ts), loaded only on a member's phone: one part at most 12 KiB, all committee
-  // parts together at most 16 KiB (CR-TENANTS-1B-2740 section 8); no part of anything else
+  // parts together at most 16 KiB (CR-TENANTS-1B-2740 section 8). TENANTS-RESIDENT-LANG-AR-RU-2750: the Arabic and the Russian pack are
+  // parts of their own too, loaded only when the resident picks the language (their ceiling: unit-resident-lang-2750); nothing else
   const entry = Object.entries(gz).filter(([f]) => named.has(f)).reduce((n, [, b]) => n + b, 0);
   expect(entry).toBeLessThanOrEqual(42 * 1024); // RELEASE-2690-TRAIN: 2.69 added join codes, privacy and the paid note (41,280 at c1785102f)
-  const parts = Object.keys(gz).filter((f) => !named.has(f));
+  const packs = Object.keys(gz).filter((f) => !named.has(f) && /^lang-(ar|ru)-[A-Za-z0-9_-]{8,}\.js$/.test(f));
+  const parts = Object.keys(gz).filter((f) => !named.has(f) && !packs.includes(f));
   for (const f of parts) {
-    expect(f, 'a part outside the entry is a committee part').toMatch(/^committee-[a-z-]+-[A-Za-z0-9_-]{8,}\.js$/);
+    expect(f, 'a part outside the entry is a committee part or a language pack').toMatch(/^committee-[a-z-]+-[A-Za-z0-9_-]{8,}\.js$/);
     expect(gz[f], f).toBeLessThanOrEqual(12 * 1024);
   }
   expect(parts.reduce((n, f) => n + gz[f], 0)).toBeLessThanOrEqual(16 * 1024);
