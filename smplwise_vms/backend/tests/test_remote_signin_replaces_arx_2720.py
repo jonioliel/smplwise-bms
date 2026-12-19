@@ -8,9 +8,13 @@ import json
 import time
 
 import pytest
+from starlette.websockets import WebSocketDisconnect
 
 from smplwise.services import ha_user_auth as hua
+from test_presence import APP_UA, WEB_UA
+from test_remote_access import ORIGIN
 from test_support_window_2670 import Sx
+from test_xsecfollow_297 import _local_device, _local_ended
 
 COOKIE = "arx_session"  # plain http in tests (the secure name is used behind https)
 ME = "/arx/api/v1/me"
@@ -141,3 +145,52 @@ def test_the_audit_row_names_the_address_and_the_user_who_replaced_it(rx):
     assert len(rows) == 1
     d = json.loads(rows[0]["details_json"])
     assert d["by"] == "u-viewer" and d["ip"] and "203.0.113.7" not in rows[0]["details_json"], d
+
+
+# ---------------------------------------------------------------- AUTH-REPLACE-ENDS-LIKE-LOGOUT-2730 (security review of 2.72, F3)
+# A replacement ends what a sign-out (`DELETE auth/session`) of the replaced session ends: its sockets close in the same request (not on the
+# background pass), and a replacement made inside the phone app ends the replaced user's device token and push registration.
+
+def _replace(rx: Rx, c, **headers):
+    r = c.post("/arx/api/v1/auth/session", headers={"Authorization": f"Bearer {rx.token(rx.viewer)}", **headers})
+    assert r.status_code == 200, r.text
+    return r
+
+
+def test_the_replaced_sessions_sockets_close_at_once_as_on_a_sign_out(rx):
+    from smplwise.services import local_identity as li
+
+    rx.enable()
+    _created, c = rx.ready("maria", "viewer")
+    with c.websocket_connect("/arx/api/v1/me/ws", headers=ORIGIN) as ws:
+        assert json.loads(ws.receive_text())["type"] == "hello"
+        _replace(rx, c)
+        assert li.take_sockets_to_close() == [], "the socket was left for the background pass"
+        with pytest.raises(WebSocketDisconnect) as exc:
+            for _ in range(5):
+                ws.receive_text()
+        assert exc.value.code == 4401
+
+
+def test_a_replacement_inside_the_phone_app_ends_the_replaced_users_device_token(rx):
+    rx.enable()
+    _created, c = rx.ready("maria", "viewer")
+    dev = _local_device(rx, c)
+    _replace(rx, c, **APP_UA)
+    _local_ended(rx, dev)
+    rows = rx.audit("presence.device.credentials_ended")
+    assert [r["reason"] for r in rows] == ["replaced"], rows
+
+
+def test_a_replacement_in_a_desktop_browser_leaves_the_phone_alone(rx):
+    """As a sign-out in a desktop browser does (services/presence.end_on_sign_out)."""
+    rx.enable()
+    _created, c = rx.ready("maria", "viewer")
+    dev = _local_device(rx, c)
+    with rx.db.connection() as conn:  # the session lives in a desktop browser (the phone registered through its own request)
+        conn.execute("UPDATE auth_local_sessions SET user_agent = ? WHERE revoked_at IS NULL", (WEB_UA["User-Agent"],))
+    old = rx.arx_cookie(c)
+    _replace(rx, c, **WEB_UA)
+    assert rx.stale(old).status_code == 401  # the session itself still ends
+    assert rx.admin.get("/api/v1/presence/config", headers={"Authorization": f"Bearer {dev['device_token']}"}).status_code == 200
+    assert rx.audit("presence.device.credentials_ended") == []
