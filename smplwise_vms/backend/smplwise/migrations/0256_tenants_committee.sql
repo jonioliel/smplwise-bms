@@ -3,7 +3,9 @@
 --
 -- NUMBER: 0256, the 2.74 train's number (RELEASE-2740-TRAIN). The row's branch numbered it 0254 (provisional, the next free number
 -- after 0253 on release/2710-all); 2.73 took 0254 (the amount by size) and 0255 (the number watch). Nothing reads the number. Every
--- statement is IF NOT EXISTS.
+-- statement is IF NOT EXISTS. GUARDED (db.GUARDED_MIGRATIONS): a database that ran the row's pilot records 254 for this file (the 0254
+-- guard then adds the amount-by-size columns, and this file runs again over its own tables); one that recorded 256 for another file gets
+-- these tables, indexes and triggers from the start-up guard (tests/test_migration_numbers_2740.py).
 --
 -- A role label on a card (`committee`, `committee_chair`, `committee_treasurer`) grants nothing. Authority in committee mode comes only
 -- from a row of tenant_committee_members that a manager enabled on the "committee and permissions" screen, for one card and one
