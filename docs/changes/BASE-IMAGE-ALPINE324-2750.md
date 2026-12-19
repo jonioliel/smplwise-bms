@@ -1,295 +1,308 @@
-# BASE-IMAGE-ALPINE324-2750 - add-on base image: CPython 3.14 on Alpine 3.24 (preparation)
+# BASE-IMAGE-ALPINE324-2750 - add-on base image: CPython 3.14 on Alpine 3.24 (ffmpeg 8.1, poppler 25.12, openssl 3.5)
 
-Branch `pilot/BASE-IMAGE-ALPINE324-2750`, cut from `v2.71.0` (57d805184). Target release 2.75. No database migration.
-Scope of this row: research, risk list, the draft change and the runner test plan. **No image was built** (by instruction: the build
-runs on the runner when no full gate is running).
+Branch `pilot/BASE-IMAGE-ALPINE324-2750`. Draft cut from `v2.71.0` (57d805184, 18.12); on 19.12 `origin/release/2730-all` at
+935d17395 was merged into it (no conflict), so the branch is the 2.73 train plus this row. Target release 2.75. No database
+migration. Owner role devops; no hardware.
 
 ## State and next step
 
-State (18.12.2026): the draft is on the branch - the base image tag in `smplwise_vms/Dockerfile` and `smplwise_vms/build.yaml`, the
-Python lock tooling retargeted to CPython 3.14 / Alpine 3.24, the notices. The offline and PyPI checks pass on the workstation; of the
-row's test files 97 pass, 3 fail only on Windows (`os.killpg` in the gate script, not this row), 9 are Linux-only (section 6). Every image build and every test inside the new image is NOT_RUN.
-Next: the runner steps of section 4 (A, B, C, then D) when the lead says the runner is free; then the owner's answers (section 7);
-then the 2.75 train. If step A finds a different 3.14 resolution, `lock_python.py --write --exclude-newer 2026-11-08` regenerates
-`constraints.txt` (and replaces the hand-edited header note) before step B.
+State (19.12.2026): the image change is on the branch (base tag, Python lock target, release check, gate and runner script
+comments, docs); a new release-check rule holds the lock on the base image's CPython; a new test file drives the image's media and
+PDF tools; a runner smoke script builds the image under its own tag and removes what it built. Workstation checks: section 6.
+**Not built yet:** every image build and every check inside the new image is NOT_RUN - the runner is reserved for the 2.73 full gate
+and this row may use it only in a window the lead approves (section 5).
+Next: (1) the lead approves a runner window; (2) section 5 (one script, about 30 minutes); (3) its results into section 6;
+(4) the owner's answers (section 8); (5) the 2.75 train, whose full gate builds the image again in `addon_build`.
 
-## 1. Research (18.12.2026)
-
-Sources: the README, release notes, workflow and Dockerfiles of `home-assistant/docker-base` (tag 2026.11.1 and `master`); the
-registry `ghcr.io/home-assistant` (tag lists and manifests, read only, no layer pulled); the app developer docs
-(contributors.home-assistant.io: `apps/reference/configuration`, `apps/guides/dockerfile`); the Supervisor source on `main`
-(`supervisor/apps/build.py`, `supervisor/apps/app.py`); alpinelinux.org/releases; pkgs.alpinelinux.org (x86_64 package pages);
-the FFmpeg 8.1 `Changelog` and the poppler `NEWS`.
-
-### 1.1 Which HA base images are supported today
-
-| Image | Supported tags | Latest | Notes |
-|---|---|---|---|
-| `ghcr.io/home-assistant/base` (Alpine) | `3.22`, `3.23`, `3.24` | `3.24` | "We support versions that are not EOL" |
-| `ghcr.io/home-assistant/base-python` | `3.13`, `3.14`, `3.15` x `alpine3.22`, `alpine3.23`, `alpine3.24` | `3.14-alpine3.24` | "the latest 3 releases with the latest 3 Alpine versions" |
-| `base-debian` / `base-ubuntu` | `bookworm`, `trixie` / `22.04`, `24.04`, `26.04` | `trixie` / `26.04` | glibc; not relevant here |
-
-- Every tag is also published with the release appended (`3.14-alpine3.24-2026.11.1`), an immutable-by-convention name.
-- Since docker-base 2026.03.1 the images are multi-arch (linux/amd64 + linux/arm64). The per-arch names (`amd64-base-python`,
-  `aarch64-base-python`) are "still available": for `3.14-alpine3.24` they resolve to the same image digests as the multi-arch
-  name (checked in the registry).
-- Latest docker-base release: **2026.11.1** (25.11.2026); the `3.14-alpine3.24` image was built 2026-11-25. On `master`, not yet
-  released: Python 3.15.3 / 3.14.11 (#424, 09.12) and pip 26.3.1.
-- **Python 3.12 was dropped in 2026.11.0** (06.11). Our tag `3.12-alpine3.22` still downloads, but its last build is
-  `3.12-alpine3.22-2026.10.3` (27.10, Python 3.12.16) and it will not be rebuilt.
-- **Alpine 3.25 was released on 03.12.2026.** HA has no 3.25 image yet and no open pull request for one (checked 18.12).
-- The HA docs use `FROM ghcr.io/home-assistant/base-python:3.14-alpine3.24` as the Python example and ask for a pinned version,
-  not `latest`. Supported `arch` values are `amd64` and `aarch64` only (`armhf`, `armv7`, `i386` are accepted with a warning).
-- **`build.yaml` is deprecated, but still read.** The docs say so; the Supervisor source confirms it: while `build.yaml` exists, every
-  current Supervisor logs a deprecation warning and passes `BUILD_FROM` = the image of its arch from `build.yaml`
-  (`supervisor/apps/build.py`); only without the file does it build FROM the Dockerfile default ("BUILD_FROM is not passed by default
-  since Supervisor 2026.04.0" refers to that case). Our old comments said the opposite (that 2026.04+ Supervisors read the
-  Dockerfile default); they are corrected in this change. Both paths stay on one tag (release_check.py), and the gate's
-  `addon_build` stage builds both, so nothing was untested.
-- **Rollback aid in the Supervisor:** a backup of an app that is built locally (no `image:` key, our case) stores the built image
-  (`image.tar`), and a restore imports it (`supervisor/apps/app.py`, `backup()` / `restore()`).
-
-### 1.2 What each candidate contains
-
-Python from the docker-base Dockerfiles at tag 2026.11.1 (3.12 from #410). Alpine package versions from pkgs.alpinelinux.org on
-18.12.2026 - this is what an image built **today** gets, because our Dockerfile runs `apk upgrade` and `apk add` against the live
-index (the base image's own build date does not decide them). The versions inside a really built image are NOT_RUN (no build).
-
-| | **today: `3.12-alpine3.22`** | `3.13-alpine3.23` | **proposed: `3.14-alpine3.24`** | `3.13-alpine3.24` / `3.15-alpine3.24` | Alpine 3.25 (no HA image yet) |
-|---|---|---|---|---|---|
-| CPython | 3.12.16 (final build) | 3.13.18 | **3.14.10** | 3.13.18 / 3.15.2 | - |
-| Alpine `main` supported until | 2027-05-01 | 2027-11-01 | **2028-06-01** | 2028-06-01 | 2028-11-01 |
-| Alpine `community` (ffmpeg) | no longer updated | no longer updated | last routine update 02.12 (3.25 is out) | same | supported |
-| ffmpeg (`community`) | **6.1.2-r2** (built 2025-04-11) | 8.0.1-r1 | **8.1.4-r0** (built 2026-12-02) | 8.1.4-r0 | 9.1-r0 |
-| poppler-utils (`main`) | 25.04.0 | 25.12.0 | **25.12.0-r1** | 25.12.0-r1 | 25.12.0-r1 |
-| openssl / libssl3 (`main`) | 3.5.10 (via `apk upgrade`) | 3.5.10 | **3.5.10** | 3.5.10 | 3.5.10 |
-| sqlite-libs (Python's `sqlite3`) | 3.49.2 | 3.54.1 | **3.54.1** | 3.54.1 | 3.54.1 |
-| musl | 1.2.5 | 1.2.5 | **1.2.6** | 1.2.6 | 1.2.6 |
-| pango / harfbuzz / freetype / fontconfig | 1.56.3 / 11.2.1 / 2.13.3 / 2.15.0 | 1.56.4 / - / - / - | **1.57.1 / 13.2.1 / 2.14.3 / 2.17.1** | same | 1.58.2 / - / - / - |
-| apk-tools | 2.14.14 | - | **3.0.12** | 3.0.12 | - |
-| base image, compressed (amd64 / arm64) | 36.1 / 36.0 MB | - | **42.6 / 42.7 MB** | 41.9 / 42.0 MB (3.13) | - |
-
-("-" = not looked up.)
-
-### 1.3 What the move changes against today's image
-
-- **Python 3.12.16 -> 3.14.10** - two minor versions (section 2.2). The 3.12 base no longer gets base-image fixes.
-- **ffmpeg 6.1.2 -> 8.1.4.** Today's image has none of the ffmpeg fixes after April 2025 (the upstream watch of 14.12 names
-  CVE-2026-8461 among them). Caveat: Alpine fixes `community` only for the newest release, so 3.24's ffmpeg gets no routine updates
-  after 03.12; the step to 3.25 is a follow-up once HA publishes it (question 2).
-- **poppler 25.04 -> 25.12**: crash fixes for malformed documents (users upload PDFs); the upstream watch lists CVE-2025-52885 /
-  CVE-2025-52886.
-- **openssl: no change.** Both get 3.5.10 from `main`, thanks to HARDEN-2660's `apk upgrade`.
-- SQLite 3.49.2 -> 3.54.1 under Python's `sqlite3`; musl 1.2.6; apk-tools 3; newer text stack under WeasyPrint.
-- The first build after the update downloads a new base (about 43 MB compressed) and every package again: no layer is shared with
-  the old image.
-
-## 2. Risk list
-
-### 2.1 Python packages (`requirements.txt` / `constraints.txt`, 49 pins)
-
-- `scripts/lock_python.py --verify-wheels` (retargeted, run 18.12): **every pin has an installable wheel for CPython 3.14 musllinux
-  on amd64 and aarch64**; no sdist-only pin, so the image build compiles nothing. 16 install a binary wheel per arch.
-- **websockets 15.0.1 has no cp314 binary wheel**: pip installs its pure-Python wheel (same version, same API, without the C
-  speed-up for frame masking). Effect expected small - the server sends unmasked frames and receives small client frames; the
-  relay's large video frames arrive unmasked - but it is a measurable change (question 5). websockets 16.1 and later have cp314
-  wheels; moving it is a separate change.
-- 3.13 would keep all 17 binary wheels; **3.15 is not possible**: httptools 0.8.0, pydantic-core 2.46.5, pyyaml 6.0.3 and
-  uvloop 0.22.1 have no cp315 wheel (a source build fails without a compiler in the image).
-- The pins stay as they are, so the gate's test venv stays valid. **Coverage gap:** the gate runs the backend suite on the runner's
-  CPython 3.12 (Ubuntu 24.04); after the move the product runs on 3.14 and only the `addon_build` smoke steps exercise 3.14 (import,
-  `create_app`, `/healthz`). Runner step C3 closes this for the release; question 6 is about keeping it closed.
-
-### 2.2 Python 3.13 / 3.14 changes - static scan of `smplwise_vms/backend/smplwise` (1,370 files)
-
-| Change | Finding |
-|---|---|
-| PEP 594 modules removed in 3.13 (`cgi`, `crypt`, `imghdr`, `telnetlib`, `uu`, ...), `Logger.warn` removed | none used |
-| `asyncio.get_event_loop()` raises without a running loop (3.14) | 10 calls (`ha_sync`, `ha_client`, `routers/events`, `automation_ext`), all inside coroutines: unaffected |
-| asyncio policy API deprecated (3.14) | not used |
-| `sqlite3`: named placeholders with a sequence of parameters is an error (3.14) | AST scan of 6,204 `execute()` calls with literal SQL: none. Dynamic SQL is not covered by the scan (step C3 is) |
-| `sqlite3.version` removed (3.14) | `crashguard` reads `sqlite3.sqlite_version` (kept) |
-| `return` / `break` / `continue` leaving `finally` (SyntaxWarning, 3.14) | none |
-| `multiprocessing` default start method `forkserver` (3.14) | not used |
-| `tarfile` default extraction filter `data` (3.14) | `legacy_source.py` reads tar streams without `extract` / `extractall`: unaffected |
-| `ssl.create_default_context()` sets `VERIFY_X509_STRICT` and `VERIFY_X509_PARTIAL_CHAIN` (3.13) | contexts with `CERT_NONE` or the pin (`trust` / `pin` modes, HA, WisKey sockets, Frigate) are unaffected. Verifying connections - `connection_probe` in `verify` mode, e-mail, notice sources, the tickets address probe, httpx defaults - could reject a certificate that chains to a trusted CA but breaks RFC 5280. Low |
-| deferred annotations (PEP 649, 3.14) | no direct `__annotations__` reads; pydantic 2.13 and FastAPI 0.141 support 3.14 |
-| incremental garbage collector (3.14) | memory profile may change: watch it in the soak (step E) |
-| `pyproject.toml` (`requires-python >= 3.12`, ruff `py312`) | unchanged: the workstation and the runner still run 3.12 |
-
-The pyproject's `filterwarnings = ignore::DeprecationWarning` hides 3.12 deprecation warnings in every test run, so a removal could
-pass the 3.12 gate silently. Step C3 runs the suite on 3.14 itself.
-
-### 2.3 ffmpeg 6.1.2 -> 8.1.4
-
-What the add-on runs itself (go2rtc's ffmpeg is a different binary and not affected):
-
-| Where | Command (options) | What the code reads |
-|---|---|---|
-| `services/thumbnails.py` `_grab` | `-rtsp_transport tcp -i <rtsp> -frames:v 1 -vf scale=480:-2 -q:v 5 -f image2 <file>` | return code and the file; stderr tail only as error text |
-| `services/recorders/provision_playback.py` `to_jpeg` | `-f h264|hevc -i pipe:0 -frames:v 1 -vf scale -q:v 5 -f image2 -c:v mjpeg pipe:1` | return code and the JPEG start bytes |
-| `provision_playback.py` `rtsp_download` | `-rtsp_transport tcp -timeout 15000000 -protocol_whitelist rtsp,rtp,tcp,udp -i <rtsp> -map 0 -c copy -f mpegts` | return code and file size; 160 characters of stderr as error text |
-| `services/exports.py` | `-f mpegts|mpeg -i <src> -map 0:v:0 -map 0:a:0? -c:v copy [-bsf:v <colour chain>] -c:a aac -ar 8000 -b:a 32k -movflags +faststart`; `-f concat -safe 0 ... -c copy`; `-ss/-to ... -c copy` | return code; stderr tail in the exception |
-| `services/wiskey_runtime_preflight.py` | `ffmpeg -version` | the first line, stored as text |
-
-- **No code parses ffmpeg's output for values**, so a changed log or banner format breaks nothing; only options could.
-- FFmpeg 7.0-8.1 removed or deprecated: `-psnr`, `-map_channel`, the old HLS protocol handler, OpenMAX encoders, `vf_scale2ref` -
-  none used. 7.0 made the CLI multi-threaded (order of log lines; not read). 8.1.x hardened RTSP (CR/LF in request URLs rejected,
-  redirect limit, credentials dropped on a cross-origin redirect): our URLs are built by code; a recorder that redirects RTSP to
-  another origin would now fail - not seen.
-- The colour-fix bitstream chain used by the export remux (`filter_units`, `h264_metadata`, `hevc_metadata`) was already verified
-  on ffmpeg 8.1.3 from Alpine 3.24.4 (go2rtc 1.10.0 image, runner, 13.12, private evidence).
-- Behaviour risks: decoder changes on Hikvision / Provision H.264 / H.265 streams over two major versions; AAC at 8 kHz; the
-  mpegts muxer. The real-ffmpeg tests (step C1) cover the pipelines; the lab covers real streams (step E).
-- ffmpeg 8 on Alpine 3.24 links more libraries: expect the image to grow (measured in step B).
-
-### 2.4 poppler 25.04 -> 25.12
-
-- Uses: `pdfinfo` (`Pages:` line, `services/plan_render.py`), `pdftoppm -f -l -png -scale-to -singlefile` (plan pages),
-  `pdftotext -layout -enc UTF-8 -q -f 1 -l N -- <file> -` (`services/docread/pdftext.py`: pages counted by form feeds, exit codes 1
-  and 3 mapped); the bill PDF tests also use `pdffonts`.
-- poppler NEWS 25.05-25.12: no option change in `pdftotext`, `pdftoppm` or `pdfinfo`. 25.12 makes `\n` the default line ending of
-  the text output (already `\n` on Linux); 25.07 renders malformed documents the way Adobe Reader does (an uploaded plan may
-  rasterize differently); crash fixes.
-- Risk: `-layout` spacing could move the text the docread rules match (`docread/certificate_rules.py`). Covered by the docread tests
-  with the real `pdftotext` in step C1.
-
-### 2.5 The bill PDF (WeasyPrint)
-
-pango 1.56.3 -> 1.57.1, HarfBuzz 11.2.1 -> 13.2.1, FreeType, fontconfig and cairo move too. Hebrew shaping, bidi and line breaks can
-shift; the golden tests of `test_bill_pdf.py` check text order, digits and page counts through `pdftotext`. Fonts are bundled, so
-font fallback does not change. Step C2.
-
-### 2.6 Build and tooling
-
-- apk-tools 3 (Alpine 3.24): `apk upgrade --no-cache` and `apk add --no-cache` keep working; the informational `apk info -v` listing
-  in `scripts/addon_image/check_bill_pdf.sh` may print a different format.
-- The per-arch names in `build.yaml` are kept by HA for compatibility only. If HA stops publishing them, `build.yaml` would point
-  to a stale tag while every Supervisor still reads it (question 3).
-- `scripts/gate/addon_build_check.sh`: its header still says Supervisors from 2026.04 pass no BUILD_FROM, and its lock steps say
-  "CPython 3.12". Comments only - the steps call `lock_python.py`, which now targets 3.14. Not edited here (gate engine file); a
-  one-line follow-up for the gate's owner.
-- SQLite file compatibility on a rollback: the code is the same, and a file written by SQLite 3.54.1 opens with 3.49.2 (same file
-  format).
-
-## 3. The draft change (this branch)
+## 1. What changed
 
 | File | Change |
 |---|---|
-| `smplwise_vms/Dockerfile` | `ARG BUILD_FROM=ghcr.io/home-assistant/base-python:3.14-alpine3.24`; comments corrected (who reads `build.yaml`; `community` vs `main`; the lock's CPython) |
+| `smplwise_vms/Dockerfile` | `ARG BUILD_FROM=ghcr.io/home-assistant/base-python:3.14-alpine3.24` (was `3.12-alpine3.22`); comments corrected (who passes BUILD_FROM; `community` vs `main`; the lock's CPython). The `apk upgrade` + `apk add poppler-utils jpeg zlib libpng ffmpeg pango` line is unchanged: same package names, still resolved against the live index of the base's Alpine (no apk pins, as before - question 8) |
 | `smplwise_vms/build.yaml` | `amd64-base-python:3.14-alpine3.24`, `aarch64-base-python:3.14-alpine3.24`; comment corrected |
-| `scripts/lock_python.py` | `PYTHON_VERSION = "3.14"`, new `ALPINE_VERSION = "3.24"`; the wheel tags (`cp314`, abi3 up to 3.14) and pip's `--abi` derive from them; new `--exclude-newer <date>` for `--write` / `--diff` (retarget the Python without moving pins); `--verify-wheels` reports a pure-Python fallback (binary wheels for other CPythons only) instead of counting it as a binary wheel |
-| `smplwise_vms/backend/constraints.txt` | pins unchanged; the header names CPython 3.14 / Alpine 3.24 and says by hand that the pins are the 3.12 resolution of 2026-11-07 and the 3.14 re-resolution is NOT_RUN |
-| `smplwise_vms/backend/tests/test_supervisor_build_check.py` | the shipped-base constants: 3.14-alpine3.24 (the 2.31.0 fixtures keep 3.12-alpine3.22) |
-| `smplwise_vms/backend/tests/test_python_constraints_2407.py` | wheel-tag cases for cp314 (cp312 / cp313 / cp314t / cp315-abi3 / musllinux_1_3 refused); new: the lock targets the Dockerfile's and build.yaml's tag; `--exclude-newer` reaches every uv call; the pure-fallback report |
+| `scripts/lock_python.py` | `PYTHON_VERSION = "3.14"`, new `ALPINE_VERSION = "3.24"`; wheel tags (`cp314`, abi3 up to 3.14) and pip's `--abi` derive from them; new `--exclude-newer <date>` for `--write` / `--diff`; `--verify-wheels` reports a pure-Python fallback |
+| `smplwise_vms/backend/constraints.txt` | **all 49 pins unchanged** (the Python package versions stay locked as they were); the header names CPython 3.14 / Alpine 3.24 and records by hand what was checked for 3.14 and what is NOT_RUN |
+| `scripts/release_check.py` | **new rule** `Python lock targets the base image's CPython and Alpine (lock_python.py, constraints.txt)`: the `<py>-alpine<ver>` of the Dockerfile default and build.yaml = `PYTHON_VERSION` / `ALPINE_VERSION` of `lock_python.py` = the constraints header, else FAIL; comments on BUILD_FROM corrected |
+| `scripts/gate/addon_build_check.sh` | comments only: BUILD_FROM is passed while build.yaml exists (the old text had the two cases the other way round); the lock steps name the image's CPython instead of a fixed 3.12 |
+| `scripts/gate/INSTALL_ON_RUNNER.md` | the lock paragraph: the image's CPython (3.14), not 3.12 |
+| `scripts/addon_image/check_bill_pdf.sh` | the aarch64 wheel check asks for the image's own CPython (was a fixed `--python-version 3.12`, which would have checked the wrong wheels after this row); the library listing adds ffmpeg, libssl3, libcrypto3, sqlite-libs, musl |
+| `scripts/addon_image/base_image_smoke.sh` | **new**: the runner smoke of section 5 (own tag, own label, cleanup of only what it built) |
+| `smplwise_vms/backend/tests/test_base_image_media_2750.py` | **new**: an H.265 key frame to JPEG through `provision_playback.to_jpeg`, a PDF counted and rasterized through `plan_render` (pdfinfo, pdftoppm), Python's OpenSSL 3 + TLS 1.3; with `SW_REQUIRE_MEDIA_TOOLS=1` (inside the image) a missing tool fails and the package floors are asserted (Python 3.14, Alpine 3.24, ffmpeg 8.1, poppler 25.12, OpenSSL 3.5) |
+| `smplwise_vms/backend/tests/test_supervisor_build_check.py` | the shipped-base constants 3.14-alpine3.24 (the 2.31.0 fixtures keep their tag); three tests for the new rule; the repository test asserts it; a docstring corrected |
+| `smplwise_vms/backend/tests/test_python_constraints_2407.py` | cp314 wheel-tag cases; the lock targets the Dockerfile's and build.yaml's tag; `--exclude-newer` reaches every uv call; the pure-fallback report |
+| `smplwise_vms/backend/tests/test_gate_trust_2570.py` | the nightly arm64 fixture's base tag (any tag works; now the shipped one) |
 | `THIRD_PARTY_NOTICES.md`, `smplwise_vms/THIRD_PARTY_NOTICES.md` | the base image name (both copies identical) |
+| `docs/security/DEPENDENCY_AND_SECRETS_AUDIT.md` (+ `_HE`), `docs/release/RELEASE_PACKAGE_V1.md` (+ `_HE`), `docs/architecture/ELECTRICITY_BILL_PDF.md` | the base image they describe as current; the measured tables of the bill-PDF note stay as measured (they say 3.12-alpine3.22) |
+| `services/local_passwords.py`, `services/webauthn.py` | docstrings only: "Alpine 3.22" -> "Alpine" |
 
-Not changed: `requirements.txt` and every pin, `pyproject.toml`, `config.yaml`, `run.sh`, product code, the gate scripts.
-Historical documents that name 3.12-alpine3.22 (release notes, the 2026-11-06 audit, `ELECTRICITY_BILL_PDF.md` evidence) describe
-what was verified then and stay as they are.
+Not changed: `requirements.txt` and every pin, `pyproject.toml` (the workstation and the runner still run 3.12), `config.yaml`,
+`run.sh`, product behaviour, migrations. Historical documents (release notes, the 2026-11-06 audit, change notes of other rows,
+evidence folders, `CHANGELOG.md`) describe what was true then and stay as they are.
 
-## 4. Test plan on the runner (all NOT_RUN)
+## 2. Package versions (pkgs.alpinelinux.org, x86_64, read 19.12.2026; aarch64 checked for ffmpeg and poppler-utils)
 
-Preconditions: no gate, soak or WisKey run on the runner; at least 25 GB free; own worktree `~/work/BASE-IMAGE-ALPINE324-2750` at
-the branch head; every command through `~/work/slotb.sh`; pytest with `-o tmp_path_retention_policy=failed
--o tmp_path_retention_count=1`. Keep the v2.71.0 gate image (`smplwise-gate/amd64-addon-smplwise_vms:gate`, if present) as the
-"before" image until 2.75 is accepted.
+Our Dockerfile runs `apk upgrade` and `apk add` against the live index, so these are what an image built today gets; the versions
+inside a really built image are NOT_RUN (section 5 records them).
 
-**A. The lock (no docker, a few minutes)**
-1. `python3 scripts/lock_python.py --check` and `--verify-wheels` (expect PASS, `pure-Python instead of a binary: ['websockets']`).
-2. `python3 scripts/lock_python.py --pip-resolve --arch amd64` (exact on the runner) and `--pip-resolve --arch aarch64 --force`.
-3. If uv is installed: `python3 scripts/lock_python.py --diff --exclude-newer 2026-11-08` - expect "49 pins unchanged". Then
-   `--write --exclude-newer 2026-11-08`, which replaces the hand-written header note; commit it.
+| Package (repository) | today: Alpine 3.22 | after: Alpine 3.24 | Note |
+|---|---|---|---|
+| CPython (HA base-python) | 3.12.16 (last build 2026.10.3; 3.12 dropped in docker-base 2026.11.0) | **3.14.10** | the base image itself |
+| `ffmpeg` (community) | **6.1.2-r2** (built 2025-04-11) | **8.1.4-r0** (built 2026-12-02; aarch64 the same) | two major versions |
+| `poppler-utils` (main) | **25.04.0-r0** | **25.12.0-r1** (aarch64 the same) | pdfinfo, pdftoppm, pdftotext |
+| `libssl3` / `libcrypto3` (main) | **3.5.10-r0** | **3.5.10-r0** | no change (both rebuilt 2026-12-01) |
+| `pango` (main) | 1.56.3-r0 | 1.57.1-r0 | WeasyPrint (bill PDF) |
+| `jpeg` (main) | 9f-r0 | 9f-r0 | unchanged |
+| `zlib` (main) | 1.4-r0 | 1.4-r0 | unchanged |
+| `libpng` (main) | 1.6.59-r0 | 1.6.59-r0 | unchanged |
+| from the 18.12 research (not re-read) | sqlite-libs 3.49.2, musl 1.2.5, harfbuzz 11.2.1, freetype 2.13.3, fontconfig 2.15.0, apk-tools 2.14 | sqlite-libs 3.54.1, musl 1.2.6, harfbuzz 13.2.1, freetype 2.14.3, fontconfig 2.17.1, apk-tools 3.0 | |
 
-**B. amd64, built the way the Supervisor builds it (about 10 minutes)**
-1. `bash scripts/gate/addon_build_check.sh --root ~/work/BASE-IMAGE-ALPINE324-2750 --json ~/work/out/addon_build_2750.json` -
-   expect PASS on `base_platforms`, `build` (Dockerfile default), `import_smplwise`, `import_server`, `server_healthz`,
-   `system_tools`, `constraints_match`, `run_sh_in_image`, `run_sh_is_cmd`, `build_yaml_base`, `import_yaml_base`.
-2. Record the real versions: `docker run --rm --network none --entrypoint sh <image> -c 'cat /etc/alpine-release; python3 -VV;
-   ffmpeg -hide_banner -version | head -1; pdftoppm -v 2>&1 | head -1; apk list -I 2>/dev/null | grep -E
-   "^(ffmpeg|poppler-utils|libssl3|sqlite-libs|pango|harfbuzz|musl)-[0-9]"'`.
-3. Size: `docker image inspect --format '{{.Size}}'` of the new image and of the v2.71.0 image.
+**Names and packaging between 3.22 and 3.24** (Alpine release notes 3.23.0 / 3.24.0, the `ffmpeg` APKBUILD of both branches):
+- Every package we install keeps its name in 3.24 (`poppler-utils`, `jpeg`, `zlib`, `libpng`, `ffmpeg`, `pango`); nothing to rename.
+- `ffmpeg`: the `ffmpeg-libpostproc` subpackage is gone (FFmpeg 8.0 removed libpostproc; the APKBUILD dropped `--enable-postproc`).
+  We use no `pp` filter (searched). New in the 3.24 build: libdvdnav / libdvdread, libshaderc (Vulkan); libjxl on every arch. Kept:
+  `--enable-gpl --enable-version3 --enable-libx264 --enable-libx265 --enable-libdav1d --enable-openssl --enable-vaapi`. So the image
+  grows a little (measured in section 5).
+- apk-tools 3 since Alpine 3.23, with the v2 index and package format kept; `apk upgrade --no-cache` / `apk add --no-cache` unchanged.
+- Alpine 3.24: `py3-setuptools` 82 dropped `pkg_resources` - Alpine's own py3 packages, which we do not use (the HA base ships its
+  own CPython and pip). No product module and no dependency in the lock imports `pkg_resources` (searched; pytest only, guarded).
+- The HA base image installs `bash bind-tools ca-certificates curl jq libstdc++ tzdata xz` on top of Alpine: **no `openssl` command
+  line tool**. The library is there (curl, Python's `ssl`, ffmpeg link libssl3); the smoke reads its version through Python and
+  `apk list` (question 9).
+- Alpine keeps `community` (ffmpeg) fixed only for the newest release: 3.25 came out on 03.12.2026, so 3.24's ffmpeg gets no routine
+  updates from now on (`main` - poppler, openssl - is maintained until 2028-06-01). HA has no 3.25 base yet (question 2).
 
-**C. Tests inside the 3.14 image (amd64, `--network none`)**
-A throw-away test image `FROM` the step-B image adds pytest (the gate venv's version) and `smplwise_vms/backend/tests` +
-`pyproject.toml`; run as the gate does (`-m 'not timing_lane'`).
-1. Real ffmpeg / poppler files - none may be SKIPPED for a missing tool: `test_exports.py test_provision_playback.py
-   test_provision_p3_wiring.py test_color_followup_2621.py test_colorfix_frame_2633.py test_docread_297.py test_docread_f4_297.py
-   test_energy_bill_opening_reading.py`.
-2. The bill PDF: `scripts/addon_image/check_bill_pdf.sh` (or `SW_REQUIRE_BILL_PDF=1` on `test_bill_pdf.py
-   test_energy_bill_pdf_pipeline.py test_energy_integration.py test_energy_billing_api.py test_energy_billing_engine.py`).
-3. The whole backend suite on CPython 3.14, three shards, once more with `-W default::DeprecationWarning` to list the 3.14
-   deprecations. Compare with the green v2.71.0 gate (3.12): every new failure is a 3.14 finding for this row.
+**HA base images** (docker-base, releases page read 19.12): latest release 2026.11.1 (25.11); 2026.11.0 added Python 3.15 and
+removed 3.12. Supported: `base-python` 3.13 / 3.14 / 3.15 x alpine3.22 / 3.23 / 3.24. The per-arch names still exist and resolve to the
+multi-arch images (18.12, registry manifests). The Supervisor source (`supervisor/apps/build.py`, read 19.12): while `build.yaml` exists
+it logs a deprecation warning and passes `BUILD_FROM` = the image of its arch; without the file it passes none and the Dockerfile
+default is used. So today every site builds FROM `build.yaml`'s per-arch name - the Dockerfile default and build.yaml stay on one tag.
 
-**D. aarch64**
-1. If the runner has arm64 emulation (`ls /proc/sys/fs/binfmt_misc | grep -i aarch64`): `docker buildx build --platform linux/arm64
-   --build-arg BUILD_FROM=ghcr.io/home-assistant/aarch64-base-python:3.14-alpine3.24 --load -t smplwise-test/aarch64-addon:2750
-   smplwise_vms`, then in it (`--network none`): `import smplwise`, `create_app()`, `ffmpeg -version`, `pdftoppm -v`, and the step-C1
-   files. Slow under emulation; run outside the gate window.
-2. Without emulation: question 4 (installing it on the runner, or a real aarch64 device).
+**Python lock for 3.14** (PyPI metadata, read only, no file downloaded):
+- `lock_python.py --verify-wheels` (19.12): PASS - all 49 pins have a CPython 3.14 musllinux (or abi3 / pure) wheel for amd64 and
+  aarch64; 16 binary per arch; no sdist-only pin, so the build compiles nothing. `websockets 15.0.1` has no cp314 binary wheel: pip
+  installs its pure-Python wheel (same version and API, no C speed-up for frame masking - question 5).
+- Requires-Python of every pin admits 3.14 (19.12).
+- The dependency closure of `requirements.txt` under the CPython 3.14 / linux-musl markers, walked through each pin's
+  `requires_dist`: exactly the 49 pinned packages on x86_64 and aarch64 - no pin falls away and no unpinned package is added. The same
+  walk for 3.12 reproduces the lock (49/49), which validates the method (scratch script, not in the repository).
+- NOT_RUN: uv's own re-resolution (`--diff --exclude-newer 2026-11-08`; no uv on the workstation) and pip's resolution in a clean
+  venv (`--pip-resolve`, exact only on the Linux runner: the gate's `lock_pip` step runs it).
 
-**E. The lab (owner approval, after A-D)**: the branch build as a test add-on on the lab HA (amd64): thumbnails, an export from each
-recorder type, a Provision snapshot, the bill PDF, a plan upload, document reading; memory and CPU watched for 24 hours.
+## 3. Risks
 
-**F. The 2.75 full gate**: its `addon_build` stage builds the new image.
+### 3.1 ffmpeg 6.1.2 -> 8.1.4, and go2rtc
 
-Cleanup after each step: `docker rmi` of the test images (never the gate's tagged cache images), the worktree, the basetemp.
+**go2rtc is not touched by this row.** The add-on image contains no go2rtc and never runs go2rtc's ffmpeg. Live view, WebRTC, the
+H.265 -> H.264 transcode variants (`<stream>_h264`) and the `ffmpeg:` sources with the add-on's `#raw=-bsf:v <colour chain>` all run
+in the external go2rtc with its own ffmpeg (go2rtc 1.10.0 image: ffmpeg 8.1.3 on Alpine 3.24, runner 13.12). No stream, config or
+version of go2rtc changes. One coupling: the colour chain (`vendor_io.color_fix_chain`) is a constant used by both ffmpegs; after the
+move ours is 8.1.x as well, so the export remux and the live path run the same filter generation.
 
-## 5. Rollback
+What the add-on's own ffmpeg runs (unchanged commands):
 
-- Before the merge: nothing to do - the change exists only on this branch.
-- In the repository: revert this row's commit (Dockerfile, build.yaml, `lock_python.py`, the constraints header, notices, tests)
-  and release a patch. The `3.12-alpine3.22` tag still downloads (checked 18.12; last build 2026.10.3), so the Supervisor
-  rebuilds the old image on update. The pins did not change, so the lock needs no change back.
-- On a site: the add-on backup taken before the update (HA's "back up before updating", or a manual partial backup) holds the
-  built image and `/data`; restoring it brings the old image back without a rebuild. Data written after the update is lost.
-- Database: no migration in this row; the SQLite file written under 3.54.1 opens under 3.49.2.
+| Where | Command (options) | What the code reads |
+|---|---|---|
+| `services/thumbnails.py` `_grab` | `-rtsp_transport tcp -i <rtsp> -frames:v 1 -vf scale=480:-2 -q:v 5 -f image2 <file>` | return code and the file |
+| `recorders/provision_playback.py` `to_jpeg` | `-f h264|hevc -i pipe:0 -frames:v 1 -vf scale -q:v 5 -f image2 -c:v mjpeg pipe:1` | return code and the JPEG start bytes |
+| `provision_playback.py` `rtsp_download` | `-rtsp_transport tcp -timeout 15000000 -protocol_whitelist rtsp,rtp,tcp,udp -i <rtsp> -map 0 -c copy -f mpegts` | return code and size |
+| `services/exports.py` | `-f mpegts|mpeg -i <src> -map 0:v:0 -map 0:a:0? -c:v copy [-bsf:v <colour chain>] -c:a aac -ar 8000 -b:a 32k -movflags +faststart`; `-f concat -safe 0 ... -c copy`; `-ss/-to ... -c copy` | return code; stderr tail as error text |
+| `services/wiskey_runtime_preflight.py` | `ffmpeg -version` | the first line as text |
 
-## 6. Tests run on the workstation (18.12.2026, Windows, CPython 3.12)
+- No code parses ffmpeg output for values, so a changed log format breaks nothing; only options could. FFmpeg 7.0-8.1 removed
+  `-psnr`, `-map_channel`, libpostproc, OpenMAX, `vf_scale2ref`: none used (searched). 7.0 made the CLI multi-threaded (log order).
+- The image2 muxer warns about a file name without a sequence pattern (`-update` hint) on newer ffmpeg; the thumbnail command writes
+  one frame and hides warnings (`-loglevel error`). Checked with ffmpeg 9.0.1 on the workstation (section 6) and in the smoke.
+- RTSP (8.1.2-8.1.4): CR/LF in request URLs rejected, a redirect limit, credentials dropped on a cross-origin redirect, a bound on
+  ANNOUNCE. Our URLs are built by code; a recorder that redirects RTSP to another origin would now fail without credentials - not seen.
+- MPEG-TS / mjpeg / img2 hardening fixes in 8.1.3-8.1.4; no option change. AAC at 8 kHz: the native encoder, no change found.
+- Low: the colour chain (`filter_units` guard + `h264_metadata` / `hevc_metadata`) has no 8.1.x change and was verified on 8.1.3
+  (go2rtc image, 13.12). `test_colorfix_frame_2633.py` keeps the defect as a characterization that SKIPS (never passes silently) if
+  ffmpeg's metadata filter became tolerant.
+
+### 3.2 H.265 decoding
+
+Our ffmpeg decodes H.265 for the Provision snapshot (`to_jpeg -f hevc`) and the event thumbnail (the first frame of an RTSP
+playback); exports copy H.265 without decoding. The decoder is libavcodec's native HEVC decoder in both versions (no hardware
+decoding is used). Between 6.1 and 8.1 it was restructured for multi-layer HEVC (7.1, MV-HEVC), and 8.1.1-8.1.4 add validation
+(VPS / SPS window and layer checks, a WPP entry-point overflow fix, missing-reference generation, a deblocking fix).
+- Risk: a camera stream with odd parameter sets that 6.1 accepted may be refused now - the code then reports the snapshot /
+  thumbnail as unavailable (no crash, no retry storm). Hikvision H.265 / H.265+ and Provision streams are single-layer Main profile:
+  low risk, but only real recorders prove it (the lab step of section 5).
+- Covered here: `test_base_image_media_2750.py` (a Main-profile H.265 key frame through `to_jpeg`, the JPEG's size checked), the
+  colour-fix tests (every H.265 frame decoded back, `framemd5`), and the smoke's H.265 snapshot, thumbnail and export steps.
+
+### 3.3 PDF libraries
+
+- poppler 25.04 -> 25.12 (`pdfinfo` page count in `plan_render.py`; `pdftoppm -f -l -png -scale-to -singlefile` for plan pages;
+  `pdftotext -layout -enc UTF-8 -q -f 1 -l N` in `docread/pdftext.py`): no option change in these tools; 25.12 makes `\n` the
+  default line ending of text output (already so on Linux); 25.07 renders malformed documents the way Adobe Reader does (an uploaded
+  plan may rasterize differently); crash fixes for malformed files (users upload PDFs).
+- Risk: `-layout` spacing could move text that the document-reading rules match (`docread/certificate_rules.py`). Covered by
+  `test_docread_297.py` / `test_docread_f4_297.py` with the real `pdftotext` inside the image (section 5).
+- The bill PDF (WeasyPrint 70.0): pango 1.56.3 -> 1.57.1, HarfBuzz 11.2.1 -> 13.2.1, FreeType, fontconfig and cairo move. Hebrew
+  shaping, bidi and line breaks can shift; the golden tests of `test_bill_pdf.py` check text order, digits and page counts through
+  `pdftotext`. Fonts are bundled, so font fallback does not change. Inside the image with `SW_REQUIRE_BILL_PDF=1` (section 5).
+
+### 3.4 openssl
+
+No version change (3.5.10 on both). Python 3.13+ `ssl.create_default_context()` adds `VERIFY_X509_STRICT` and
+`VERIFY_X509_PARTIAL_CHAIN`: contexts with `CERT_NONE` or the pin (trust / pin modes, HA, WisKey sockets, Frigate) are unaffected;
+verifying connections (`connection_probe` in verify mode, e-mail, notice sources, the tickets address probe, httpx defaults) could
+refuse a certificate that chains to a trusted CA but breaks RFC 5280. Low. The smoke runs a TLS 1.3 handshake under these defaults.
+
+### 3.5 Python 3.12 -> 3.14 (static scan of `smplwise_vms/backend/smplwise`, 18.12)
+
+| Change | Finding |
+|---|---|
+| PEP 594 modules removed in 3.13, `Logger.warn` removed | none used |
+| `asyncio.get_event_loop()` without a running loop raises (3.14) | 10 calls, all inside coroutines: unaffected |
+| `sqlite3`: named placeholders with a sequence is an error (3.14) | AST scan of 6,204 literal `execute()` calls: none; dynamic SQL only by the in-image suite (NOT_RUN) |
+| `return` / `break` / `continue` leaving `finally` (3.14 SyntaxWarning) | none |
+| `multiprocessing` default `forkserver`, `tarfile` filter `data` (3.14) | not used / no extraction |
+| deferred annotations (PEP 649) | no direct `__annotations__` reads; pydantic 2.13 and FastAPI 0.141 support 3.14 |
+| incremental garbage collector (3.14) | memory profile may change: watch it in the soak |
+
+The gate runs the backend suite on the runner's CPython 3.12; after the move the product runs on 3.14 and only the image smoke
+exercises 3.14 (import, `create_app`, `/healthz`, the media tests of section 5). The whole suite on 3.14 is NOT_RUN (question 6).
+`pyproject.toml` ignores DeprecationWarning in tests, so a 3.14 removal could pass the 3.12 gate silently.
+
+### 3.6 Build
+
+- The first build after the update downloads a new base (about 43 MB compressed) and every package: no layer is shared with the old
+  image. pip compiles nothing (wheels only).
+- `build.yaml` is deprecated but read by every Supervisor; if HA stopped publishing the per-arch names, build.yaml would point to a
+  stale tag (question 3).
+- SQLite file compatibility on a rollback: a file written by SQLite 3.54.1 opens with 3.49.2 (same file format).
+
+## 4. Release check
+
+`release_check.py` already accepted any `<py>-alpine<ver>` tag of the HA python base (one tag on every path, no digest); nothing in
+it named 3.12 or 3.22. New: the lock rule of section 1, so a base moved without the lock (or the lock without the base) fails the
+release instead of a site's build. A whole-row revert removes the rule with the rest; a partial rollback of the base must move the
+lock back too (`PYTHON_VERSION` / `ALPINE_VERSION` and the constraints header), which the rule enforces.
+
+## 5. The runner step (NOT_RUN - only in a window the lead approves)
+
+Allowed there: build an image under this row's name, run it for a moment, remove what was built. Not touched: go2rtc, Home
+Assistant, other tests, the gate's images and caches, other people's files. The script refuses to start while `release_gate.py` or
+a WisKey run (`wkha`) is running.
+
+Preconditions: the lead's approval with a time window; no gate, soak or WisKey run; at least 3 GB free on the docker disk; the
+branch head pushed. Time: about 30 minutes (build 10-15, test image 1, media tests 3-5, cleanup 1). The commands run on the
+runner; the long one is wrapped in `~/work/slotb.sh` as the common rules ask.
+
+```bash
+# 1. a sparse clone of the row branch (only smplwise_vms and scripts/addon_image); nothing else on the host is used
+mkdir -p ~/work/alpine324-2750
+git clone --depth 1 --filter=blob:none --sparse --branch pilot/BASE-IMAGE-ALPINE324-2750 \
+  https://github.com/jonioliel/smplwise-bms.git ~/work/alpine324-2750/src
+git -C ~/work/alpine324-2750/src sparse-checkout set smplwise_vms scripts/addon_image
+git -C ~/work/alpine324-2750/src rev-parse --short HEAD          # = the head in the row report
+
+# 2. build + smoke + media tests + cleanup (one script; the last line is BASE_IMAGE_SMOKE: PASS|FAIL)
+cd ~/work/alpine324-2750/src && ~/work/slotb.sh nice -n 10 bash scripts/addon_image/base_image_smoke.sh --out ~/work/alpine324-2750/out
+
+# 3. read the results (no secrets in them: versions, step results, test counts)
+cat ~/work/alpine324-2750/out/report.txt ~/work/alpine324-2750/out/versions.log
+tail -n 40 ~/work/alpine324-2750/out/media_tests.log
+
+# 4. verify the cleanup, then remove the clone and the output (after the report is copied into this note)
+docker images -q --filter label=smplwise.row=BASE-IMAGE-ALPINE324-2750 | wc -l                          # 0
+comm -13 ~/work/alpine324-2750/out/cache_before.txt ~/work/alpine324-2750/out/cache_final.txt | wc -l   # 0
+rm -rf ~/work/alpine324-2750
+```
+
+What the script does (header of `scripts/addon_image/base_image_smoke.sh`):
+- `build`: `docker build` of `smplwise_vms` the way a Supervisor builds it while build.yaml exists (`BUILD_FROM` = build.yaml amd64,
+  `BUILD_VERSION`, `BUILD_ARCH`), tag `smplwise-row/base-image-2750:amd64`, label `smplwise.row=BASE-IMAGE-ALPINE324-2750`; a
+  "Building wheel" line fails it.
+- `versions`: `/etc/alpine-release`, `python3 -VV`, `ffmpeg -version`, `pdftoppm -v`, `openssl version` (or "not in the image"),
+  Python's `ssl.OPENSSL_VERSION` and SQLite, `apk list -I` of ffmpeg / poppler / libssl3 / libcrypto3 / sqlite-libs / musl / pango /
+  harfbuzz / cairo / freetype / fontconfig / jpeg / libpng / zlib.
+- `ffmpeg` (inside the image, `--network none`): an H.265 and an H.264 key frame to JPEG on stdin / stdout (the `to_jpeg` command),
+  the thumbnail command shape (one frame, image2), an MPEG-TS H.265 recording remuxed to MP4 through the colour chain with AAC 8 kHz
+  and faststart (50 of 50 frames decoded back), a `-ss/-to` copy clip.
+- `pdf`: a 2-page PDF made in the image (fpdf2): `pdfinfo` 2 pages, `pdftoppm` page 2 at 800 px, `pdftotext -layout` reads it.
+- `openssl`: the library is 3.5 or newer and a TLS 1.3 handshake on loopback succeeds under Python 3.14's default verification.
+- `constraints`: the installed Python set = `constraints.txt` (the gate's `constraints_match`).
+- `server_import`: `import smplwise` (= config.yaml version) and `create_app()`; `server_healthz`: in a container of its own,
+  `python3 -m smplwise` on 127.0.0.1 and `GET /healthz` within 90 s (the backend start).
+- `media_tests`: a throw-away test image (`smplwise-row/base-image-2750:tests` = the image + `pytest==9.1.1` + the backend tests), then
+  with `SW_REQUIRE_MEDIA_TOOLS=1 SW_REQUIRE_BILL_PDF=1` (a missing tool fails, never skips): `test_base_image_media_2750.py
+  test_exports.py test_provision_playback.py test_provision_p3_wiring.py test_color_followup_2621.py test_colorfix_frame_2633.py
+  test_docread_297.py test_docread_f4_297.py test_energy_bill_opening_reading.py test_bill_pdf.py test_energy_bill_pdf_pipeline.py`.
+- `size`: the image size (compare with the 2.73 gate image when the lead reads it).
+- cleanup (always, unless `--keep`): both row tags; the base image if it was not on the host before; the build-cache records this
+  run created (ids listed before and after; each pruned by id only where the daemon lists exactly that one record for the filter,
+  never a prune of the whole cache).
+
+Later steps, each NOT_RUN and outside this window:
+- **The whole backend suite on CPython 3.14** inside the test image (three shards, once more with `-W default::DeprecationWarning`),
+  compared with the green 2.73 gate (question 6).
+- **aarch64**: no arm64 emulation on the runner today; `docker buildx build --platform linux/arm64` needs qemu-user + binfmt (an
+  owner install, question 4). Until then aarch64 rests on the wheel check (section 2) and the identical Alpine packages.
+- **The lab (owner approval)**: the branch build as a test add-on on the lab HA (amd64): thumbnails, an export from each recorder
+  type, a Provision snapshot, the bill PDF, a plan upload, document reading; memory and CPU watched for 24 hours.
+- **The 2.75 full gate**: its `addon_build` stage builds the image from the Dockerfile default and from build.yaml.
+
+## 6. Tests run on the workstation (19.12.2026, Windows, CPython 3.12)
 
 | Check | Result |
 |---|---|
-| `scripts/lock_python.py --check` | PASS - 49 pins agree with requirements.txt |
-| `scripts/lock_python.py --verify-wheels` (PyPI, read only) | PASS - 49 pins, wheels for amd64 and aarch64 (cp314); 16 binary per arch; pure-Python instead of a binary: websockets; sdist-only: none |
-| the same wheel check for cp313 / cp315 (a scratch copy of the logic) | 3.13: all 49, 17 binary. 3.15: 4 pins without a wheel (httptools, pydantic-core, pyyaml, uvloop) |
-| `release_check.supervisor_build_checks` on the branch | 6 of 6 PASS (tag form, HA python base per arch, Python stages, arch list, Dockerfile syntax, labels) |
-| pytest: `test_python_constraints_2407.py test_supervisor_build_check.py test_release_check.py test_gate_addon_build.py test_third_party_notices.py test_version.py test_gate_trust_2570.py` | see below |
-| static scans (sqlite named parameters, `finally`, removed APIs) | section 2.2 |
+| `scripts/lock_python.py --check` | PASS - 49 pinned packages agree with requirements.txt |
+| `scripts/lock_python.py --verify-wheels` (PyPI JSON, read only) | PASS - 49 pins, wheels for amd64 and aarch64 (cp314); 16 with per-arch binary wheels; pure-Python instead of a binary: websockets; sdist-only: none |
+| dependency closure under CPython 3.14 markers (scratch script, PyPI `requires_dist`) | 3.14 x86_64 and aarch64: 49 packages = the 49 pins, none missing, none unpinned; control 3.12: 49 = 49 |
+| Requires-Python of every pin for 3.14.10 (scratch script) | none refuses |
+| `release_check.base_lock_check` and `supervisor_build_checks` on the branch (direct call) | the lock rule PASS (`base 3.14-alpine3.24 = lock_python.py 3.14 / 3.24 = constraints.txt header`); the 6 Supervisor rules PASS |
+| `ruff check --select F` on the changed Python files | PASS |
+| `bash -n` on `base_image_smoke.sh`, `check_bill_pdf.sh`, `addon_build_check.sh` | PASS |
+| the smoke's `ffmpeg` snippet, extracted and run with the workstation's ffmpeg 9.0.1 (Windows; `/app` and `/tmp` replaced by local paths) | PASS - H.265 and H.264 snapshot JPEG and thumbnail; colour chain `filter_units=pass_types=0-34,hevc_metadata=...`; export 50 of 50 frames decode; AAC 8 kHz decodes; `-ss/-to` clip. (A first version remuxed a raw HEVC stream without timestamps and failed - "first pts and dts value must be set"; the snippet now uses an MPEG-TS recording as `exports.py` does) |
+| the smoke's TLS snippet on the workstation's Python 3.12 / OpenSSL 3.0.16 (floor lowered to 3.0, `VERIFY_X509_STRICT` + `PARTIAL_CHAIN` set by hand as 3.13+ does) | PASS - TLSv1.3 handshake on loopback |
+| the smoke's PDF snippet | NOT_RUN on the workstation (no pdfinfo / pdftoppm, no fpdf2 in the workstation venv) |
+| `release_check.py` (whole) and pytest of the row's files through `run_heavy.sh` | PENDING - queued in run_heavy (13 waiting, both slots held by other rows' long jobs); results follow in the next commit |
 
-pytest, through `run_heavy.sh`, the seven files above: **96 passed, 4 failed, 9 skipped** (260 s).
-- `test_supervisor_build_check.py::test_the_shipped_dockerfile_default_is_the_multi_arch_base` - its base-name constants still named
-  3.12-alpine3.22. Fixed (constants moved to 3.14-alpine3.24; the 2.31.0 fixtures keep their historical tag); the file alone
-  afterwards: **20 passed**.
-- `test_gate_trust_2570.py` (3 tests: missing requirement, skipped requirement, version other than the pin) - `AttributeError:
-  module 'os' has no attribute 'killpg'` in `scripts/gate/release_gate.py` `reap()`: Windows-only (the gate runs on the Linux
-  runner); that file is not changed by this row, so these fail the same way without it. Not a finding of this row.
-- 9 skipped: Linux / bash-only tests (fake docker, the nightly arm64 check).
-- `test_python_constraints_2407.py` alone, after the last edit: **42 passed**.
-So on the branch head: 97 passed, 3 failed (Windows-only, above), 9 skipped.
+## 7. Rollback
 
-NOT_RUN: every step of section 4 - the lock re-resolution for 3.14 (no uv on the workstation), pip's own 3.14 resolution, both
-image builds, the tests inside the image, aarch64, the lab, the gate.
+- Before the merge: nothing to do - the change exists only on this branch.
+- In the repository: revert this row's commits (Dockerfile, build.yaml, `lock_python.py`, the constraints header, release check,
+  scripts, tests, notices, docs) and release a patch. The `3.12-alpine3.22` tag still downloads (checked 18.12; last build
+  2026.10.3, it will not be rebuilt), so the Supervisor rebuilds the old image on update. The pins did not change, so the lock needs no
+  change back. A partial rollback (only the base) must set `lock_python.py` and the constraints header back too - the new release
+  rule fails otherwise.
+- On a site: the add-on backup taken before the update (HA's "back up before updating", or a manual partial backup) holds the built
+  image (`image.tar`, the add-on has no `image:` key) and `/data`; restoring it brings the old image back without a rebuild. Data
+  written after the update is lost.
+- Database: no migration; a SQLite file written under 3.54.1 opens under 3.49.2.
+- On the runner: the smoke script removes what it built; `--cleanup-only` repeats the cleanup after a `--keep` run.
 
-## 7. Questions for the owner (recommendation first)
+## 8. Questions for the owner (recommendation first)
 
-1. Python version: **a. 3.14** (HA's own recommendation and "latest"; supported by HA's images until about 2028) - b. 3.13 (every
-   binary wheel, including websockets; dropped by HA images about a year earlier).
-2. Alpine 3.25: **a. move to 3.24 now and to 3.25 in a follow-up row once HA publishes it** (only the newest Alpine keeps getting
-   ffmpeg fixes) - b. wait for 3.25 and skip 3.24.
-3. `build.yaml` (deprecated, still read by every Supervisor): **a. keep it in this row, on the same tag; remove it in its own row
-   after checking the oldest Supervisor in the field** - b. remove it now (every Supervisor then builds from the Dockerfile default).
-4. The aarch64 check: **a. arm64 emulation on the runner** (needs a one-time install by the owner) - b. a real aarch64 HA device -
-   c. wheels only, as today.
+1. Python version: **a. 3.14** (HA's own example and latest; supported by HA images until about 2028) - b. 3.13 (all 17 binary
+   wheels, websockets included; dropped by HA a year earlier).
+2. Alpine 3.25 (out 03.12; only the newest Alpine keeps getting ffmpeg fixes): **a. move to 3.24 now, to 3.25 in a follow-up row once
+   HA publishes a 3.25 base** - b. wait for 3.25.
+3. `build.yaml` (deprecated, read by every Supervisor): **a. keep it on the same tag in this row; remove it in its own row after
+   checking the oldest Supervisor in the field** - b. remove it now.
+4. The aarch64 check: **a. arm64 emulation on the runner** (a one-time owner install) - b. a real aarch64 HA device - c. wheels only.
 5. websockets on 3.14 (pure-Python wheel): **a. keep 15.0.1 and measure in the soak** - b. move to 17.x in this row.
-6. Tests on 3.14: **a. for 2.75, the in-image suite run of step C3; then a 3.14 lane in the gate** - b. move the runner's gate venv to
-   3.14 now (needs a Python install on the runner) - c. keep testing 3.12 only.
-7. Pin the dated tag (`3.14-alpine3.24-2026.11.1`)? **a. no - keep the moving tag** (matches the HA docs, picks up base fixes;
-   `release_check.py` would need a change for the dated form) - b. yes, for reproducible builds.
+6. Tests on 3.14: **a. for 2.75 the in-image suite run once; then a 3.14 lane in the gate** - b. move the gate venv to 3.14 now -
+   c. 3.12 only.
+7. The dated tag (`3.14-alpine3.24-2026.11.1`): **a. no, keep the moving tag** (the HA docs' form, picks up base fixes) - b. yes.
+8. apk package pins (`ffmpeg=8.1.4-r0` ...): **a. no pins, as today** (Alpine's index keeps only the newest build of a package, so an
+   exact pin breaks every site's build the day a fix lands; the versions are recorded by the smoke and the gate) - b. pin.
+9. The `openssl` command line tool in the image: **a. no** (the product uses the library; the version is read through Python and
+   apk) - b. add the `openssl` package (about 1 MB) for field diagnostics.
 
 ## Registry lines (for the lead; management/*.json not edited)
 
-- tasks.json: `BASE-IMAGE-ALPINE324-2750` - "Add-on base image: CPython 3.14 on Alpine 3.24 (preparation)"; state IN_PROGRESS
-  (draft on the branch, image build and in-image tests NOT_RUN); branch `pilot/BASE-IMAGE-ALPINE324-2750`; release 2.75; no migration.
-- test_catalog.json: `BASE-IMAGE-2750-LOCK` (`test_python_constraints_2407.py`, workstation PASS); `BASE-IMAGE-2750-BUILD-AMD64`
-  (step B, NOT_RUN); `BASE-IMAGE-2750-IMAGE-TESTS` (steps C1-C3, NOT_RUN); `BASE-IMAGE-2750-AARCH64` (step D, NOT_RUN);
-  `BASE-IMAGE-2750-LAB` (step E, NOT_RUN, needs approval).
+- tasks.json `BASE-IMAGE-ALPINE324-2750`: state IN_PROGRESS (was BACKLOG); branch `pilot/BASE-IMAGE-ALPINE324-2750`; release 2.75;
+  no migration; note "image change, lock rule and runner smoke script on the branch; image build and in-image checks NOT_RUN
+  (runner window pending)".
+- test_catalog.json:
+  - `BASE-IMAGE-2750-LOCK` - `test_python_constraints_2407.py`, `lock_python.py --check --verify-wheels`: workstation (section 6).
+  - `BASE-IMAGE-2750-RELEASE-RULE` - `test_supervisor_build_check.py`, `test_release_check.py`, `release_check.py`: workstation (section 6).
+  - `BASE-IMAGE-2750-MEDIA` - `test_base_image_media_2750.py`: workstation (section 6); in the image NOT_RUN.
+  - `BASE-IMAGE-2750-SMOKE-AMD64` - `scripts/addon_image/base_image_smoke.sh` on the runner: NOT_RUN (window pending).
+  - `BASE-IMAGE-2750-SUITE-314` - the whole backend suite on CPython 3.14: NOT_RUN.
+  - `BASE-IMAGE-2750-AARCH64` - arm64 build: NOT_RUN (needs emulation, question 4).
+  - `BASE-IMAGE-2750-LAB` - the lab test add-on: NOT_RUN (owner approval).

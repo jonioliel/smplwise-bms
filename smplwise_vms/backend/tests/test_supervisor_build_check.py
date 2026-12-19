@@ -73,7 +73,50 @@ def test_the_repository_passes_every_rule():
     res = {n: (ok, d) for n, ok, d in rc.supervisor_build_checks(ROOT / "smplwise_vms")}
     assert all(ok for ok, _ in res.values()), res
     by = {c["name"]: c for c in rc.run_checks(ROOT)["checks"]}
-    assert {TAG, BASE, PYST, ARCH, LABEL, SYNTAX} <= set(by), "the rules are part of the release checklist"
+    assert {TAG, BASE, PYST, ARCH, LABEL, SYNTAX, rc.LOCK_ROW} <= set(by), "the rules are part of the release checklist"
+    assert by[rc.LOCK_ROW]["ok"], by[rc.LOCK_ROW]["detail"]
+    assert "base 3.14-alpine3.24" in by[rc.LOCK_ROW]["detail"]
+
+
+# ---- BASE-IMAGE-ALPINE324-2750: the Python lock follows the base image (lock_python.py target = constraints.txt header = the tag)
+LOCK_PY = 'PYTHON_VERSION = "3.14"\nALPINE_VERSION = "3.24"\n'
+CONSTRAINTS = "# The full resolved set ... for the add-on image: CPython 3.14 on Alpine 3.24 (musl),\nfastapi==0.141.1\n"
+
+
+def lock_tree(tmp_path: Path, df: str = GOOD_DF, by: str = GOOD_BY, lock: str | None = LOCK_PY,
+              constraints: str = CONSTRAINTS) -> tuple[bool, str]:
+    run(tmp_path, df=df, by=by)
+    (tmp_path / "smplwise_vms" / "backend").mkdir(exist_ok=True)
+    (tmp_path / "smplwise_vms" / "backend" / "constraints.txt").write_text(constraints, encoding="utf-8")
+    (tmp_path / "scripts").mkdir(exist_ok=True)
+    if lock is not None:
+        (tmp_path / "scripts" / "lock_python.py").write_text(lock, encoding="utf-8")
+    return rc.base_lock_check(tmp_path)
+
+
+def test_the_lock_on_the_base_image_tag_passes(tmp_path):
+    ok, detail = lock_tree(tmp_path)
+    assert ok and "base 3.14-alpine3.24" in detail, detail
+
+
+def test_a_base_moved_without_the_lock_fails(tmp_path):
+    ok, detail = lock_tree(tmp_path, lock=LOCK_PY.replace("3.14", "3.12"))
+    assert not ok and "PYTHON_VERSION 3.12" in detail and "--write" in detail
+    ok, detail = lock_tree(tmp_path, lock='PYTHON_VERSION = "3.14"\n')
+    assert not ok and "ALPINE_VERSION missing" in detail
+    ok, detail = lock_tree(tmp_path, constraints=CONSTRAINTS.replace("Alpine 3.24", "Alpine 3.22"))
+    assert not ok and "constraints.txt header Alpine 3.22" in detail
+    ok, detail = lock_tree(tmp_path, constraints="fastapi==0.141.1\n")
+    assert not ok and "constraints.txt header CPython missing" in detail
+
+
+def test_the_lock_needs_one_base_tag(tmp_path):
+    old = "ghcr.io/home-assistant/base-python:3.12-alpine3.22"
+    ok, detail = lock_tree(tmp_path, df=GOOD_DF.replace(MULTI, old, 1))
+    assert not ok and "no single HA python base tag" in detail and "3.12-alpine3.22" in detail
+    (tmp_path / "scripts" / "lock_python.py").unlink()
+    ok, detail = lock_tree(tmp_path, lock=None)
+    assert not ok and "PYTHON_VERSION missing" in detail, "no lock script fails closed"
 
 
 def test_the_2310_digest_pin_fails_the_check(tmp_path):
@@ -106,8 +149,9 @@ def test_wrong_base_image_or_arch_mismatch_fails(tmp_path):
 
 
 def test_dockerfile_default_must_be_the_multi_arch_base_of_the_build_yaml_tag(tmp_path):
-    """Review CD2-08: Supervisors from 2026.04 pass no BUILD_FROM and read the Dockerfile default for every arch - the amd64-only image
-    (the 2.56.0 default) would make an aarch64 host build FROM amd64 and fail at the first RUN."""
+    """Review CD2-08: without build.yaml a Supervisor passes no BUILD_FROM and builds every arch FROM the Dockerfile default (with
+    build.yaml it passes the per-arch name - BASE-IMAGE-ALPINE324-2750, the Supervisor source) - the amd64-only image (the 2.56.0
+    default) would make an aarch64 host build FROM amd64 and fail at the first RUN."""
     res = run(tmp_path, df=GOOD_DF.replace(MULTI, AMD, 1))
     assert not res[BASE][0] and "not the multi-arch HA python base" in res[BASE][1] and MULTI in res[BASE][1]
     res = run(tmp_path, df=GOOD_DF.replace(MULTI, ARM, 1))

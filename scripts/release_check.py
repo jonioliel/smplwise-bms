@@ -5,7 +5,8 @@ Verifies what a release must get right before the owner signs it: one version ev
 label, backend __version__, CHANGELOG head, API inventory), the bridge integration's two copies identical and
 their version consistent (manifest + const), a contiguous migration sequence, the built UI present in the add-on,
 the release package document and the known-limits sources present, the Supervisor build inputs (base image by tag,
-the HA python base per arch, pip/python steps on a python stage, arch lists, image labels), no debug source map in the shipped UI
+the HA python base per arch, pip/python steps on a python stage, arch lists, image labels; BASE-IMAGE-ALPINE324-2750: the Python lock
+targets the same CPython / Alpine as the base image tag), no debug source map in the shipped UI
 (CR-BUILD-GUARDS-2438, 07:F7), the shipped UI bundle built for THIS version (GATE-HARDEN-2520 TR-04: www/arx-sw.js carries the
 service-worker shell cache name `arx-shell-<config.yaml version>`; a mismatch FAILS once the CHANGELOG head is the release - a
 warning while the head is still a DRAFT, i.e. on a train branch before the release rebuild commit), the shipped bundle built from THESE sources (GATE-TRUST-2540, TR-04 remainder: www/build-stamp.json, written by
@@ -133,7 +134,9 @@ def dir_identical(a: Path, b: Path) -> tuple[bool, list[str]]:
 # build.yaml to name:tag@sha256:... and the Supervisor build ran on an image without Python ("pip install ... exit code 127").
 HA_PY_BASE = re.compile(r"^ghcr\.io/home-assistant/(?P<arch>[a-z0-9]+)-base-python:(?P<tag>\d+\.\d+-alpine\d+\.\d+)$")
 # CD2-08: the multi-architecture name of the same base (linux/amd64 + linux/arm64) - what the Dockerfile default must be, since
-# Supervisors from 2026.04 no longer pass BUILD_FROM and an aarch64 host would otherwise build FROM the amd64 image
+# a Supervisor passes BUILD_FROM only while build.yaml exists (BASE-IMAGE-ALPINE324-2750: checked in the Supervisor source,
+# supervisor/apps/build.py; deprecated, with a warning in its log) - without build.yaml it builds every arch FROM this default, and
+# an aarch64 host would otherwise build FROM the amd64 image
 HA_PY_MULTI = re.compile(r"^ghcr\.io/home-assistant/base-python:(?P<tag>\d+\.\d+-alpine\d+\.\d+)$")
 PY_CMD = re.compile(r"(?<![\w./-])(pip3?|python3?(\.\d+)?)(?![\w-])")
 PY_INSTALL = re.compile(r"\b(apk\s+add|apt-get\s+install)\b[^&;|]*\b(python3|py3-pip)\b")
@@ -329,8 +332,9 @@ def supervisor_build_checks(addon: Path) -> list[tuple[str, bool, str]]:
                 "; ".join(pinned) + " - the Supervisor build broke on this in 2.31.0 (pip exit 127); use name:tag" if pinned
                 else (", ".join(f"{n}={v}" for n, v in refs) if refs else "no BUILD_FROM in the Dockerfile and no build.yaml build_from")))
 
-    # 2. the HA python base for each arch; the Dockerfile default is the multi-arch name of the same tag (newer Supervisors read the
-    #    Dockerfile and pass no BUILD_FROM: an arch-specific default would be wrong on every other arch - review CD2-08)
+    # 2. the HA python base for each arch; the Dockerfile default is the multi-arch name of the same tag (without build.yaml a
+    #    Supervisor passes no BUILD_FROM and builds FROM the default: an arch-specific default would be wrong on every other arch -
+    #    review CD2-08)
     bad = []
     for a, img in build_from.items():
         m = HA_PY_BASE.match(img)
@@ -398,6 +402,43 @@ def supervisor_build_checks(addon: Path) -> list[tuple[str, bool, str]]:
     ok = cfg_v is not None and lv == cfg_v and (la is None or larch == sorted(archs))
     res.append(("image LABEL version and arch = config.yaml", ok, f"LABEL io.hass.version={lv} io.hass.arch={la}; config.yaml version={cfg_v} arch={archs}"))
     return res
+
+
+# BASE-IMAGE-ALPINE324-2750: the Python lock is resolved for ONE interpreter - scripts/lock_python.py PYTHON_VERSION / ALPINE_VERSION,
+# written into the header of constraints.txt. A base image moved without the lock (or the lock without the base) would install
+# pins chosen for another CPython; the Supervisor build would show it only on the site.
+LOCK_ROW = "Python lock targets the base image's CPython and Alpine (lock_python.py, constraints.txt)"
+
+
+def base_lock_check(root: Path) -> tuple[bool, str]:
+    """The `<py>-alpine<ver>` tag of the Dockerfile default and build.yaml = lock_python.py's target = the constraints.txt header."""
+    addon = root / "smplwise_vms"
+    tags: set[str] = set()
+    for img in parse_build_from(read(addon / "build.yaml")).values():
+        m = HA_PY_BASE.match(img)
+        if m:
+            tags.add(m.group("tag"))
+    for k, a in dockerfile_instructions(read(addon / "Dockerfile")):
+        if k == "FROM":
+            break
+        arg = re.match(r"^BUILD_FROM=(\S+)", a) if k == "ARG" else None
+        multi = HA_PY_MULTI.match(arg.group(1).strip("'\"")) if arg else None
+        if multi:
+            tags.add(multi.group("tag"))
+    if len(tags) != 1:
+        return False, f"the Dockerfile default and build.yaml name no single HA python base tag: {sorted(tags) or 'none'}"
+    tag = next(iter(tags))
+    py, alpine = tag.split("-alpine", 1)
+    lock = read(root / "scripts" / "lock_python.py")
+    lock_py, lock_alpine = find(r'^PYTHON_VERSION\s*=\s*"([^"]+)"', lock), find(r'^ALPINE_VERSION\s*=\s*"([^"]+)"', lock)
+    head = re.search(r"CPython (\d+\.\d+) on Alpine (\d+\.\d+)", read(addon / "backend" / "constraints.txt"))
+    hdr_py, hdr_alpine = (head.group(1), head.group(2)) if head else (None, None)
+    bad = [f"{name} {got or 'missing'}" for name, got, want in (
+        ("lock_python.py PYTHON_VERSION", lock_py, py), ("lock_python.py ALPINE_VERSION", lock_alpine, alpine),
+        ("constraints.txt header CPython", hdr_py, py), ("constraints.txt header Alpine", hdr_alpine, alpine)) if got != want]
+    if bad:
+        return False, f"base {tag}, but " + ", ".join(bad) + " (regenerate the lock: scripts/lock_python.py --write)"
+    return True, f"base {tag} = lock_python.py {lock_py} / {lock_alpine} = constraints.txt header"
 
 
 # REVIEW-2630 L8 (WISKEY-BUNDLE-2631): the Supervisor builds the add-on from the tracked smplwise_vms tree (a checkout of the tag, or the
@@ -918,6 +959,8 @@ def run_checks(root: Path, require_green: bool = False, green_dirs: list[Path] |
 
     for name, ok, detail in supervisor_build_checks(addon):   # SUPERVISOR-BUILD-GATE-2341 (the 2.31.0 digest pin)
         check(name, ok, detail)
+    ok, detail = base_lock_check(root)   # BASE-IMAGE-ALPINE324-2750: the lock follows the base image
+    check(LOCK_ROW, ok, detail)
     ok, detail = dockerfile_copy_sources_check(root)   # REVIEW-2630 L8: no COPY of a folder the built tree does not carry
     check(COPY_ROW, ok, detail)
 

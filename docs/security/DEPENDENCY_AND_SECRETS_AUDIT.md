@@ -25,7 +25,7 @@ plus the tracked-tree secret scan of §4.1 (the pattern list is reproduced there
 
 | Component | Version | Licence | Use | Notes |
 |---|---|---|---|---|
-| Home Assistant base image `{amd64,aarch64}-base-python:3.12-alpine3.22` | tag, not digest-pinned (`smplwise_vms/Dockerfile:1`, `build.yaml`) | Apache-2.0 (HA base) + Alpine packages | image base | built **on each Supervisor** from the Dockerfile: `config.yaml` has no `image:` key, so the owner does not distribute a prebuilt image |
+| Home Assistant base image `{amd64,aarch64}-base-python:3.14-alpine3.24` (the Dockerfile default: the multi-arch `base-python` of the same tag; `3.12-alpine3.22` until BASE-IMAGE-ALPINE324-2750, which HA stopped building in 2026.11) | tag, not digest-pinned (`smplwise_vms/Dockerfile` `ARG BUILD_FROM`, `build.yaml`) | Apache-2.0 (HA base) + Alpine packages | image base | built **on each Supervisor** from the Dockerfile: `config.yaml` has no `image:` key, so the owner does not distribute a prebuilt image |
 | poppler-utils (Alpine) | distro | GPL-2.0 / GPL-3.0 | `pdftoppm` / `pdfinfo` **as a subprocess** | not linked |
 | ffmpeg (Alpine) | distro | LGPL-2.1+ / GPL-2.0+ (Alpine build enables GPL parts) | frame grabs, export remux **as a subprocess** | not linked; command lines redacted in logs |
 | pango (+ HarfBuzz, FriBidi, cairo, fontconfig, FreeType, GLib) | distro | LGPL-2.1+ / MPL-1.1 / Old MIT / FTL | WeasyPrint text shaping (bill PDF) | dynamically linked system libraries, see `THIRD_PARTY_NOTICES.md` |

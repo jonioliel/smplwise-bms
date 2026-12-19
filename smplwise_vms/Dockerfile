@@ -10,8 +10,8 @@ FROM ${BUILD_FROM}
 # poppler-utils provides pdftoppm/pdfinfo: PDF pages are rasterized in a separate, time-bounded process.
 # pango: text shaping (HarfBuzz) and bidi (FriBidi) for the electricity bill PDF (WeasyPrint); with poppler-utils already
 # present it adds only pango + libxft (~1 MB). Fonts are bundled in the package (assets/bill/fonts), none are installed.
-# Verified on this image for amd64 (EL8: scripts/addon_image/check_bill_pdf.sh, docs/architecture/ELECTRICITY_BILL_PDF.md
-# section 8.0); aarch64 checked for wheels only. The add-on logs the active PDF engine at start-up ("bill pdf engine: ...") and
+# Verified on the 3.12-alpine3.22 image for amd64 (EL8: scripts/addon_image/check_bill_pdf.sh, docs/architecture/ELECTRICITY_BILL_PDF.md
+# section 8.0); aarch64 checked for wheels only. On 3.14-alpine3.24: scripts/addon_image/base_image_smoke.sh (BASE-IMAGE-ALPINE324-2750). The add-on logs the active PDF engine at start-up ("bill pdf engine: ...") and
 # shows it in the billing settings. The image has no system fonts on purpose: every bill font is bundled.
 # HARDEN-2660: `apk upgrade` first brings the base image's own packages up to the current fixes in the supported Alpine
 # repository (`main` is maintained for this release) before our own packages are added and resolved against the same index.
