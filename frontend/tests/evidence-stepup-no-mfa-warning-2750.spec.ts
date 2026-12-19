@@ -10,21 +10,30 @@ import { fileURLToPath } from 'node:url';
 // - the health page shows it as an orange "אזהרה" card with its text, and a key "להגדרות האבטחה" that opens Users & permissions ›
 //   Two-step verification (`/system/access?tab=factor`), where step-up and the compliance live;
 // - no top banner (the summary never carries the check);
-// - without the check (step-up off) there is no card and no key.
+// - without the check (step-up off) there is no card and no key;
+// - the independent review, N4: the key only for a reader who can open Users & permissions › Two-step verification (shell/nav.ts
+//   TAB_PERMISSIONS: rbac.assign, rbac.roles.manage or identity.directory.read; the tab: system.configure or rbac.assign). A holder of
+//   system.configure alone reads the report (the count, no names) and gets no key to a page the navigation would refuse.
 // What it does not prove: who is counted and who sees the names (the server tests).
 //   npm run build && npx playwright test tests/evidence-stepup-no-mfa-warning-2750.spec.ts --workers=2
 
 const EVIDENCE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../docs/design/evidence/TENANTS-STEPUP-NO-MFA-WARNING-2750');
 const PERMS = ['video.live', 'video.playback', 'map.read', 'entity.state.read', 'devices.read', 'alarm.view', 'events.read', 'system.configure', 'sources.configure', 'audit.read', 'rbac.assign', 'identity.directory.read'];
-const DETAIL = '3 מנהלים ומשתמשי הנהלה עדיין לא רשמו דרך אימות נוספת, ולכן הם לא נשאלים לאישור לפני שינויים רגישים. מפעילים אימות דו־שלבי ב״החשבון שלי״. · בלי דרך אימות: דנה לוי, יואב כהן, אורי שמש';
+// review N4: system.configure without any permission that opens Users & permissions
+const CONFIGURE_ONLY = ['video.live', 'map.read', 'entity.state.read', 'devices.read', 'events.read', 'system.configure'];
+const COUNT = '3 מנהלים ומשתמשי הנהלה עדיין לא רשמו דרך אימות נוספת, ולכן הם לא נשאלים לאישור לפני שינויים רגישים. מפעילים אימות דו־שלבי ב״החשבון שלי״.';
+const DETAIL = `${COUNT} בלי דרך אימות: דנה לוי, יואב כהן, אורי שמש`;
 
 class Mock {
   withCheck = true;
+  perms = PERMS;
+  admin = true;
 
   report() {
     const check = (id: string, label: string, status: string, detail: string, meta: Record<string, unknown> = {}) => ({ id, label, status, level: status === 'warn' ? 'warning' : status, detail, meta, checked_at: '2026-12-19T10:00:00Z' });
     const checks = [check('db', 'מסד נתונים', 'ok', 'תקין'), check('storage', 'אחסון', 'ok', 'פנוי 40 GB')];
-    if (this.withCheck) checks.push(check('step_up_methods', 'אישור לפני שינויים רגישים', 'warn', DETAIL, { missing: 3 }));
+    // the names go to a system administrator only (the server's rule); the other reader of the report gets the count
+    if (this.withCheck) checks.push(check('step_up_methods', 'אישור לפני שינויים רגישים', 'warn', this.admin ? DETAIL : COUNT, { missing: 3 }));
     const status = this.withCheck ? 'warn' : 'ok';
     return { status, level: status === 'warn' ? 'warning' : 'ok', version: 'test', uptime_s: 3600, checked_at: '2026-12-19T10:00:00Z', probe_ttl_s: 20, mode: 'full', checks };
   }
@@ -36,8 +45,10 @@ class Mock {
     if (p === 'me') {
       return json({
         channel: 'local', remote: null, user: { id: 'u-admin', username: 'admin', display_name: 'מנהל', source: 'ingress' }, active: true,
-        bindings: [{ id: 'b1', role_id: 'system_admin', role_name: 'מנהל מערכת', scope_type: 'installation', scope_id: '*', scope_name: 'כל ההתקנה', effect: 'allow' }],
-        permissions_installation: PERMS, permissions_any: PERMS, has_access: true, permission_revision: 1, permissions_fingerprint: 'fp-admin',
+        bindings: [this.admin
+          ? { id: 'b1', role_id: 'system_admin', role_name: 'מנהל מערכת', scope_type: 'installation', scope_id: '*', scope_name: 'כל ההתקנה', effect: 'allow' }
+          : { id: 'b1', role_id: 'custom-configure-only', role_name: 'תצורה', scope_type: 'installation', scope_id: '*', scope_name: 'כל ההתקנה', effect: 'allow' }],
+        permissions_installation: this.perms, permissions_any: this.perms, has_access: true, permission_revision: 1, permissions_fingerprint: this.admin ? 'fp-admin' : 'fp-configure',
         permissions_changed: false, bootstrap_state: 'done', mode: 'full',
       });
     }
@@ -88,6 +99,21 @@ test.describe('TENANTS-STEPUP-NO-MFA-WARNING-2750 administrators without a step-
     await key.click();
     await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/system/access?tab=factor');
     await expect(page.locator('sw-app [data-sys-banner]')).toHaveCount(0);
+  });
+
+  test('a reader who cannot open Users & permissions sees the count and no key', async ({ page }, info) => {
+    mock.perms = CONFIGURE_ONLY;
+    mock.admin = false;
+    await open(page, '/system/diagnostics?tab=health');
+    const card = page.locator('system-diagnostics [data-health-card="step_up_methods"]');
+    await expect(card).toBeVisible({ timeout: 20000 });
+    await expect(card).toHaveClass(/warn/);
+    await expect(card).toContainText('3 מנהלים ומשתמשי הנהלה עדיין לא רשמו דרך אימות נוספת');
+    await expect(card).not.toContainText('בלי דרך אימות');
+    await expect(card.locator('[data-health-step-up-settings]')).toHaveCount(0);
+    await expect(page.locator('sw-app [data-sys-banner]')).toHaveCount(0);
+    await card.scrollIntoViewIfNeeded();
+    await shot(page, `health-no-method-count-only-${info.project.name}`);
   });
 
   test('without the check (step-up off) there is no card and no key', async ({ page }) => {

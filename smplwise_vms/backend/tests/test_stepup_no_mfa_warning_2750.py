@@ -15,7 +15,18 @@ Pinned here:
   count only;
 * the top-bar summary never carries it (no banner, also with `health.banner_warnings` on);
 * the Hebrew and English texts, one person in the singular;
-* a route that calls `step_up.guard` itself with a permission this check does not count fails here.
+* a route that calls `step_up.guard` itself with a permission this check does not count fails here - also when the module or the
+  function is imported under another name (the independent review, N1).
+
+The independent review (2026-12-20, approved with fixes) added:
+* N2 - the documents that leave the installation (the fleet report, the support window's document) drop the check by their allow-lists,
+  so their overall status does not turn orange for it either;
+* N3 - an Arx-only (local) identity without a second factor is already refused the administrative permissions (rbac.local_factor_gate):
+  it is not counted for them;
+* N5 - a person with no name is written "משתמש ללא שם" / "Unnamed user", never by the internal id;
+* N6 - one separator before the names;
+* N8 - a permission through a group is counted; an expired or revoked binding, a deleted account and an account disabled on the Home
+  Assistant side are not; the log export carries the count only.
 
 The developer identity of the tests carries the username as the display name, so the names shown are the usernames (invented)."""
 from __future__ import annotations
@@ -30,10 +41,10 @@ import pytest
 from conftest import as_user, bind
 
 import smplwise
-from smplwise.db import Database, bump_permission_revision, now_iso, set_setting
+from smplwise.db import Database, bump_permission_revision, new_id, now_iso, permission_revision, set_setting
 from smplwise.i18n import localize
 from smplwise.rbac import is_system_admin
-from smplwise.services import health_report
+from smplwise.services import fleet_report, health_report, readiness, support_technical
 from smplwise.services import second_factor as sf
 from smplwise.services import step_up
 
@@ -70,6 +81,18 @@ def _configure_only_role(settings) -> str:
 def _step_up(settings, value: str) -> None:
     with _db(settings).connection() as conn:
         set_setting(conn, step_up.STEP_UP_KEY, value)
+
+
+def _binding(conn, kind: str, subject: str, role: str, *, expires: str | None = None, revoked: str | None = None) -> None:
+    """A binding written straight to the table (as tests/test_admin_gate_2438.py does): a group's, an expired one, a revoked one."""
+    conn.execute("INSERT INTO bindings(id, subject_kind, subject_id, role_id, scope_type, scope_id, effect, permission_revision, assigned_by, created_at, expires_at, revoked_at) "
+                 "VALUES (?, ?, ?, ?, 'installation', '*', 'allow', ?, 'test', ?, ?, ?)",
+                 (new_id(), kind, subject, role, permission_revision(conn), now_iso(), expires, revoked))
+
+
+def _uncovered_ids(settings) -> set[str]:
+    with _db(settings).connection(mode="read") as conn:
+        return {p["user_id"] for p in _coverage().uncovered(conn)}
 
 
 @pytest.fixture()
@@ -174,12 +197,49 @@ def test_a_method_takes_a_person_off_the_count_and_with_nobody_left_the_warning_
     assert _check(_report(world)) is None, "every administrator and management user has a method: nothing to say"
 
 
+def test_an_arx_only_identity_is_not_counted_for_what_it_is_refused_without_a_second_factor(world):
+    """Review N3: an Arx-only (local) identity that never showed the code is refused every permission of rbac.LOCAL_ADMIN_PERMISSIONS
+    (rbac.local_factor_gate) - it cannot make those changes at all, so "never asked" is not true of it there. A permission outside
+    that rule (the Tenant Relations management's) still counts."""
+    _step_up(world.settings, "on")
+    with _db(world.settings).connection() as conn:
+        now = now_iso()
+        for uid, role in (("l_cfg", "custom-configure-only"), ("l_mgr", "tenants_manager")):
+            conn.execute("INSERT INTO users(id, username, display_name, source, active, first_seen_at, last_seen_at) VALUES (?, ?, ?, 'local', 1, ?, ?)",
+                         (uid, uid[2:], uid[2:], now, now))
+            _binding(conn, "user", uid, role)
+        bump_permission_revision(conn)
+    assert _uncovered_ids(world.settings) == {"dev-dana", "dev-joni", "dev-uri", "l_mgr"}, (
+        "l_cfg holds only system.configure, refused to a local identity without the code; l_mgr holds the management's permissions")
+
+
+def test_a_group_counts_and_an_expired_or_revoked_binding_or_a_closed_account_does_not(world):
+    """Review N8: the people are read as the authorisation reads them (rbac._active_bindings, factor_policy._people)."""
+    _step_up(world.settings, "on")
+    for who in ("gil", "ron", "tal", "ido", "avi"):
+        world.client.get(f"{API}/me", headers=as_user(who))
+    with _db(world.settings).connection() as conn:
+        now = now_iso()
+        conn.execute("INSERT INTO groups(id, name, created_at) VALUES ('g-mgmt', 'g-mgmt', ?)", (now,))
+        conn.execute("INSERT INTO group_members(group_id, user_id) VALUES ('g-mgmt', 'dev-gil')")
+        _binding(conn, "group", "g-mgmt", "tenants_manager")  # gil - the management through a group
+        _binding(conn, "user", "dev-ron", "tenants_manager", expires="2000-01-01T00:00:00Z")  # ron - expired
+        _binding(conn, "user", "dev-tal", "tenants_manager", revoked=now)  # tal - revoked
+        _binding(conn, "user", "dev-ido", "tenants_manager")
+        conn.execute("UPDATE users SET deleted_at = ? WHERE id = 'dev-ido'", (now,))  # ido - a deleted account
+        _binding(conn, "user", "dev-avi", "tenants_manager")
+        conn.execute("INSERT INTO ha_users(id, name, username, is_active, is_admin, synced_at) VALUES ('dev-avi', 'avi', 'avi', 0, 0, ?)", (now,))  # avi - disabled in HA
+        bump_permission_revision(conn)
+    assert _uncovered_ids(world.settings) == {"dev-dana", "dev-joni", "dev-uri", "dev-gil"}
+
+
 # ---------------------------------------------------------------- the names: the system administrator only
 
 def test_only_the_system_administrator_sees_the_names(world):
     _step_up(world.settings, "on")
     admin = _check(_report(world, "joni"))
-    assert admin["detail"].endswith(" · בלי דרך אימות: dana, joni, uri"), admin["detail"]
+    assert admin["detail"].endswith("ב״החשבון שלי״. בלי דרך אימות: dana, joni, uri"), admin["detail"]
+    assert " · " not in admin["detail"], "review N6: one separator - the sentence's full stop - before the names"
     other = _check(_report(world, "uri"))
     assert other is not None and other["meta"]["missing"] == 3, "a system.configure holder who is not a system administrator sees the count"
     seen = json.dumps(other, ensure_ascii=False)
@@ -199,6 +259,42 @@ def test_the_other_readers_of_the_report_get_the_count_only(world):
     assert r.status_code == 200, r.text
     found = _walk(r.json(), [])
     assert found and all("בלי דרך אימות" not in json.dumps(f, ensure_ascii=False) for f in found), "the module page: the count only"
+
+
+def test_the_log_export_carries_the_count_only(world):
+    """Review N8: the log export (system.configure; built without names, also for a system administrator) carries the check's
+    count sentence and no name."""
+    _step_up(world.settings, "on")
+    r = world.client.post(f"{API}/health/logs/export", json={"consent": True}, headers=as_user("joni"))
+    assert r.status_code == 200, r.text
+    found = [c for c in r.json()["health"]["checks"] if c["id"] == CHECK]
+    assert len(found) == 1 and "מנהלים ומשתמשי הנהלה" in found[0]["detail"], found
+    seen = json.dumps(found, ensure_ascii=False)
+    assert "בלי דרך אימות" not in seen and "dana" not in seen and "uri" not in seen, found
+
+
+def test_the_documents_that_leave_the_installation_do_not_turn_orange_for_it(world):
+    """Review N2: the fleet report and the support window's document drop the check by their allow-lists (fleet_report.COMPONENTS,
+    support_technical.CHECKS); their overall status does not count it either - a warning with no cause shown would be a riddle. A
+    warning they do show still counts."""
+    _step_up(world.settings, "on")
+    with _db(world.settings).connection() as conn:
+        report = health_report.build(world.settings, conn, probe=False)
+        assert _check(report) is not None
+        for c in report["checks"]:  # every other check fine: only this one says something
+            if c["id"] != CHECK:
+                c["status"], c["level"] = "ok", "ok"
+        report["status"], report["level"] = "warn", "warning"
+        ready = readiness.evaluate(conn, world.settings)
+        assert fleet_report.collect(world.settings, conn, report, ready)["overall"] == "ok"
+        doc = support_technical.build(world.settings, conn, report, "he")
+        assert (doc["status"], doc["level"]) == ("ok", "ok"), (doc["status"], doc["level"])
+        assert CHECK not in {c["id"] for c in doc["checks"]}
+        storage = next(c for c in report["checks"] if c["id"] == "storage")
+        storage["status"], storage["level"] = "warn", "warning"
+        assert fleet_report.collect(world.settings, conn, report, ready)["overall"] == "warn"
+        doc = support_technical.build(world.settings, conn, report, "he")
+        assert (doc["status"], doc["level"]) == ("warn", "warning")
 
 
 # ---------------------------------------------------------------- no banner
@@ -230,10 +326,10 @@ def test_the_hebrew_and_english_texts_and_one_person_in_the_singular(world):
         one = health_report.step_up_methods_check(conn, names=True)
     assert one["meta"]["missing"] == 1
     assert str(one["detail"]) == ("אחד המנהלים או משתמשי ההנהלה עדיין לא רשם דרך אימות נוספת, ולכן הוא לא נשאל לאישור לפני שינויים רגישים. "
-                                  "מפעילים אימות דו־שלבי ב״החשבון שלי״. · בלי דרך אימות: joni")
+                                  "מפעילים אימות דו־שלבי ב״החשבון שלי״. בלי דרך אימות: joni")
     assert localize(one, "en")["detail"] == (
         "One administrator or management user has not registered a second factor yet, so they are never asked to confirm a sensitive "
-        "change. Turn on two-step verification in My account. · Without a method: joni")
+        "change. Turn on two-step verification in My account. Without a method: joni")
 
 
 def test_a_long_list_names_the_first_ones_and_counts_the_rest(world, monkeypatch):
@@ -242,11 +338,48 @@ def test_a_long_list_names_the_first_ones_and_counts_the_rest(world, monkeypatch
     monkeypatch.setattr(cov, "NAMES_MAX", 2)
     with _db(world.settings).connection(mode="read") as conn:
         c = health_report.step_up_methods_check(conn, names=True)
-    assert str(c["detail"]).endswith(" · בלי דרך אימות: dana, joni ועוד 1"), c["detail"]
-    assert localize(c, "en")["detail"].endswith(" · Without a method: dana, joni and 1 more")
+    assert str(c["detail"]).endswith("ב״החשבון שלי״. בלי דרך אימות: dana, joni ועוד 1"), c["detail"]
+    assert localize(c, "en")["detail"].endswith("in My account. Without a method: dana, joni and 1 more")
+
+
+def test_a_person_without_a_name_is_an_unnamed_user_never_the_internal_id(world):
+    """Review N5: no display name and no username - a neutral word in the reader's language (last in the list), not the id (in a real
+    installation an opaque Home Assistant id)."""
+    _step_up(world.settings, "on")
+    with _db(world.settings).connection() as conn:
+        conn.execute("UPDATE users SET display_name = '', username = '' WHERE id = 'dev-dana'")
+    admin = _check(_report(world, "joni"))
+    assert admin["detail"].endswith("בלי דרך אימות: joni, uri, משתמש ללא שם"), admin["detail"]
+    assert "dev-dana" not in json.dumps(admin, ensure_ascii=False)
+    with _db(world.settings).connection(mode="read") as conn:
+        c = health_report.step_up_methods_check(conn, names=True)
+    assert localize(c, "en")["detail"].endswith("Without a method: joni, uri, Unnamed user"), localize(c, "en")["detail"]
 
 
 # ---------------------------------------------------------------- the ratchet: what a route asks for itself is counted
+
+def _guard_calls(tree: ast.AST) -> list[ast.Call]:
+    """The calls of the step-up gate `step_up.guard` in one module."""
+    return [n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "guard"
+            and isinstance(n.func.value, ast.Name) and n.func.value.id == "step_up"]
+
+
+def _permission_of(call: ast.Call, mod, where: str) -> str:
+    """The permission argument of one call: a literal, or a module constant (`PERM`, `svc.PERMISSION`) read from the imported module."""
+    arg = call.args[3]
+    if isinstance(arg, ast.Constant):
+        return arg.value
+    if isinstance(arg, ast.Name):
+        return getattr(mod, arg.id)
+    if isinstance(arg, ast.Attribute) and isinstance(arg.value, ast.Name):
+        return getattr(getattr(mod, arg.value.id), arg.attr)
+    raise AssertionError(f"{where}: a permission this scan cannot read - name it with a constant")
+
+
+def _scan_source(source: str) -> list[str]:
+    """The permissions one module's source passes to the step-up gate (literals only: the mutations below)."""
+    return [_permission_of(n, None, f"<source>:{n.lineno}") for n in _guard_calls(ast.parse(source))]
+
 
 def _guard_permissions() -> dict[str, list[str]]:
     """Every permission a module passes to `step_up.guard(conn, request, principal, <permission>)` itself (the gate of require() covers
@@ -254,24 +387,58 @@ def _guard_permissions() -> dict[str, list[str]]:
     root = Path(smplwise.__file__).resolve().parent
     found: dict[str, list[str]] = {}
     for p in sorted(root.rglob("*.py")):
-        tree = ast.parse(p.read_text(encoding="utf-8"))
-        calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "guard"
-                 and isinstance(n.func.value, ast.Name) and n.func.value.id == "step_up"]
+        calls = _guard_calls(ast.parse(p.read_text(encoding="utf-8")))
         if not calls:
             continue
         mod = importlib.import_module("smplwise." + ".".join(p.relative_to(root).with_suffix("").parts))
         for n in calls:
-            arg = n.args[3]
-            if isinstance(arg, ast.Constant):
-                value = arg.value
-            elif isinstance(arg, ast.Name):
-                value = getattr(mod, arg.id)
-            elif isinstance(arg, ast.Attribute) and isinstance(arg.value, ast.Name):
-                value = getattr(getattr(mod, arg.value.id), arg.attr)
-            else:
-                raise AssertionError(f"{p.name}:{n.lineno}: a permission this scan cannot read - name it with a constant")
-            found.setdefault(value, []).append(f"{p.relative_to(root).as_posix()}:{n.lineno}")
+            where = f"{p.relative_to(root).as_posix()}:{n.lineno}"
+            found.setdefault(_permission_of(n, mod, where), []).append(where)
     return found
+
+
+# Review N1: the same gate reached through another name. Each must be seen, or a new route's permission escapes the count.
+OTHER_NAMES = {
+    "the module under another name": "from ..services import step_up as su\n\n\ndef route(conn, request, principal):\n"
+                                     "    su.guard(conn, request, principal, 'new.permission')\n",
+    "the function imported by name": "from ..services.step_up import guard\n\n\ndef route(conn, request, principal):\n"
+                                     "    guard(conn, request, principal, 'new.permission')\n",
+    "the function under another name": "from smplwise.services.step_up import guard as ask\n\n\ndef route(conn, request, principal):\n"
+                                       "    ask(conn, request, principal, 'new.permission')\n",
+    "the module beside it in services": "from . import step_up as gate\n\n\ndef helper(conn, request, principal):\n"
+                                        "    gate.guard(conn, request, principal, 'new.permission')\n",
+    "the module by its full path": "import smplwise.services.step_up\n\n\ndef route(conn, request, principal):\n"
+                                   "    smplwise.services.step_up.guard(conn, request, principal, 'new.permission')\n",
+    "an import inside the function": "def route(conn, request, principal):\n    from ..services.step_up import guard as g\n"
+                                     "    g(conn, request, principal, 'new.permission')\n",
+    "the permission by keyword": "from ..services import step_up\n\n\ndef route(conn, request, principal):\n"
+                                 "    step_up.guard(conn, request, principal, permission='new.permission')\n",
+}
+NOT_THE_GATE = {
+    "a physical action (counted elsewhere: not part of the warning)": "from ..services import step_up\n\n\ndef route(conn, request, principal):\n"
+                                                                      "    step_up.guard_action(conn, request, principal, 'alarm.disarm')\n",
+    "another module's guard": "from ..services.doors import guard\n\n\ndef route(conn, request, principal):\n"
+                              "    guard(conn, request, principal, 'doors.open')\n",
+    "a method of something else": "def route(conn, request, principal, lock):\n    lock.guard(conn, request, principal, 'x.y')\n",
+}
+
+
+@pytest.mark.parametrize("form", sorted(OTHER_NAMES))
+def test_the_ratchet_sees_the_gate_called_through_another_name(form):
+    assert _scan_source(OTHER_NAMES[form]) == ["new.permission"], form
+
+
+@pytest.mark.parametrize("form", sorted(NOT_THE_GATE))
+def test_the_ratchet_does_not_count_what_is_not_the_gate(form):
+    assert _scan_source(NOT_THE_GATE[form]) == [], form
+
+
+def test_a_permission_the_ratchet_cannot_read_fails_with_its_place():
+    """A permission passed through a variable cannot be read by the scan: it is reported with its place (and fails the comparison
+    below with it), never silently skipped."""
+    src = "from ..services import step_up\n\n\ndef route(conn, request, principal, perm):\n    step_up.guard(conn, request, principal, perm)\n"
+    found = _scan_source(src)
+    assert len(found) == 1 and found[0].startswith("<unreadable") and "<source>:5" in found[0], found
 
 
 def test_every_permission_a_route_asks_for_itself_is_counted():
