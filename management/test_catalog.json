@@ -31490,5 +31490,55 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-RESIDENT-LANG-AR-RU-2750-1",
+    "requirement_ids": [
+      "R-TENANTS-RESIDENT-LANG-AR-RU-2750-1"
+    ],
+    "task_ids": [
+      "TENANTS-RESIDENT-LANG-AR-RU-2750"
+    ],
+    "title": "Tenant Relations: the residents' page in Arabic and Russian, as languages a resident picks, loaded on demand",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The residents' page offers Arabic (right to left) and Russian beside Hebrew and English; the picked language is kept on the device; every string of the page has the two translations (a ratchet test fails on a missing key); the two packs load only when picked, so the page's first-load budget (42 KB gzip) holds; dates and numbers use the language's format; the committee mode and the notices are covered; evidence on three sizes in both languages; the translations are marked for a native review in the change note.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-19 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-LOBBY-QR-2750-1",
+    "requirement_ids": [
+      "R-TENANTS-LOBBY-QR-2750-1"
+    ],
+    "task_ids": [
+      "TENANTS-LOBBY-QR-2750"
+    ],
+    "title": "Tenant Relations: a printable lobby poster with the building's join QR code",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The management screen makes a printable A4 poster (PDF and print view) per building: the building name, a short Hebrew text (and English), the join QR of the residents' page and the join steps; the QR carries no secret beyond the existing public join link; regenerating the join code invalidates old posters and the screen says so; only managers of the building can make it; red first; evidence.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-19 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

@@ -1,15 +1,15 @@
 # Project status — generated view
 
-Generated: 2026-12-19T19:07:03.461629+00:00
+Generated: 2026-12-19T19:26:59.986814+00:00
 
-Tasks: 1090 | Requirements: 1206 | Tests: 1223 | Screens: 32
+Tasks: 1092 | Requirements: 1208 | Tests: 1225 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 77
+- BACKLOG: 79
 - BLOCKED: 27
 - DONE: 550
 - IN_PROGRESS: 8
@@ -20,7 +20,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 121
+- V2: 123
 - V3: 3
 
 ## Blockers
@@ -1145,3 +1145,5 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [TENANTS-COMMITTEE-BUILDING-PICKER-2750](tasks/TENANTS-COMMITTEE-BUILDING-PICKER-2750.md) | V2 | BACKLOG | Tenant Relations: a card that is a committee member in more than one building picks the building in committee mode | — |
 | [TENANTS-STEPUP-NO-MFA-WARNING-2750](tasks/TENANTS-STEPUP-NO-MFA-WARNING-2750.md) | V2 | BACKLOG | Step-up: when the committee step-up is on, an administrator with no second factor is named in the health as an orange warning | — |
 | [TENANTS-COMMITTEE-SCHEDULES-UI-2750](tasks/TENANTS-COMMITTEE-SCHEDULES-UI-2750.md) | V2 | BACKLOG | Tenant Relations: the management board to expose and approve committee schedule values, and the committee phone screen to change them | — |
+| [TENANTS-RESIDENT-LANG-AR-RU-2750](tasks/TENANTS-RESIDENT-LANG-AR-RU-2750.md) | V2 | BACKLOG | Tenant Relations: the residents' page in Arabic and Russian, as languages a resident picks, loaded on demand | — |
+| [TENANTS-LOBBY-QR-2750](tasks/TENANTS-LOBBY-QR-2750.md) | V2 | BACKLOG | Tenant Relations: a printable lobby poster with the building's join QR code | — |
