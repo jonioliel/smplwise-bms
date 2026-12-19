@@ -30810,7 +30810,7 @@
     ],
     "expected": "The overview cutaway judges each wall run by its point nearest to the camera, so no full-height run stands between the camera and a room; evidence on three viewports. Target 2.73.",
     "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN. | 2026-12-19 (RELEASE-2730-TRAIN, from docs/changes/STUDIO-ISO-WALL-SEGMENT-2730.md section 8 and STUDIO-ISO-SMALL-SCREENS-2730.md section 9): the tests are frontend/tests/unit-studio-room-occlude.spec.ts (the overview cutaway judges each run by its point nearest to the camera; the perspective overview on the desktop and the tablet), frontend/tests/unit-plan-3d-frame.spec.ts (the cutaway of the demo floor) and frontend/tests/evidence-studio-room-occlude.spec.ts (three sizes; narrowed to the acceptance by STUDIO-ISO-SMALL-SCREENS-2730). unit-plan-3d-determinism.spec.ts (T087) keeps its file; its 12 level-2 baselines changed in 29cfa2beb. Status stays NOT_RUN until the gate.",
     "commit": null,
     "environment": null,
     "evidence": [],

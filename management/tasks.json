@@ -44753,7 +44753,9 @@
       "A branch of its own, evidence on three viewports, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG from STUDIO-ROOM-OCCLUDE question 2 (unanswered = recommendation 2a)."
+      "2026-12-18: Registered as BACKLOG from STUDIO-ROOM-OCCLUDE question 2 (unanswered = recommendation 2a).",
+      "2026-12-19: the level-2 overview assertion failed on the tablet and the phone from the perspective preset in the 2.73 train (RELEASE-2730-TRAIN section 5); narrowed to the acceptance on pilot/STUDIO-ISO-SMALL-SCREENS-2730 (no full-height run in front of a sample point, the room in sight, the centre from iso; test-only, frontend/src unchanged) - docs/changes/STUDIO-ISO-SMALL-SCREENS-2730.md. Branch head 2c7d55c43, merged into the 2.73 train (a5bef3414 at ff1fb9ce2, 5cc015848 at 2c7d55c43).",
+      "2026-12-19 evening: the 2.73 full gate (tr2730r1, 6ceda1edb) failed unit-plan-3d-determinism at level 2 iso on three projects - the row's intended cutaway change (runner A/B: the row's two source files at the merge base 0 px, the branch the gate's 2075 / 2075 / 3630 px); 12 level-2 iso and perspective baselines refreshed on the runner (SW_UPDATE_VISUAL=1), commit 29cfa2beb; green on three projects - docs/changes/STUDIO-ISO-SMALL-SCREENS-2730.md sections 7 and 10."
     ],
     "owner": null,
     "commit": null,
