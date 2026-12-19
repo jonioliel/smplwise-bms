@@ -202,6 +202,12 @@ def get_card(conn: sqlite3.Connection, card_id: str) -> dict[str, Any] | None:
                              "AND b.deleted_at IS NULL", (card_id,)).fetchone())
 
 
+def card_row(conn: sqlite3.Connection, card_id: str) -> dict[str, Any] | None:
+    """A card in any state - live, removed, purged, or of a deleted apartment, floor or building - with its floor and building; None
+    when it does not exist (TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730: the sender's check of a notice to a card removed within the wait)."""
+    return _row(conn.execute(f"{_CARD_SQL} WHERE c.id = ?", (card_id,)).fetchone())
+
+
 def cards_of_unit(conn: sqlite3.Connection, unit_id: str) -> list[dict[str, Any]]:
     return [dict(r) for r in conn.execute(f"{_CARD_SQL} WHERE c.unit_id = ? AND c.removed_at IS NULL ORDER BY c.created_at, c.id", (unit_id,))]
 

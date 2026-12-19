@@ -73,7 +73,8 @@ def after_restore(conn: sqlite3.Connection, data_dir: Any = None) -> dict[str, i
     tried again by the next retention pass - re-review N1), and remove again the ones it says left (TENANTS-RESTORE-REPLAYS-REMOVAL-
     2730, review F6 M4). One content-free audit row says what the restore did here (review P13). Returns the counts {phones_ended,
     erased, purged, removed, failed} - the restore's answer carries them; the audit row adds `held` and `withdrawn`
-    (TENANTS-PRIVACY-BEHALF-HARDEN-2720). Never raises on a database before the module's migrations (nothing to end)."""
+    (TENANTS-PRIVACY-BEHALF-HARDEN-2720) and `watched` (TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730: the cards whose watch week after a
+    number change was filled from the log). Never raises on a database before the module's migrations (nothing to end)."""
     from ...audit import audit
     from ...db import now_iso
 
@@ -94,5 +95,5 @@ def after_restore(conn: sqlite3.Connection, data_dir: Any = None) -> dict[str, i
     # TENANTS-PRIVACY-BEHALF-HARDEN-2720 (R3 L2, M3): the audit row also counts the requests given the legacy wait and the ones a
     # resident's "I did not ask for this" withdrew again; the answer keeps its four counts (its wire model)
     audit(conn, actor=None, action="tenants.restore.after", decision="allowed", resource_type="tenant_building", resource_id="*",
-          details={**counts, "held": int(again.get("held", 0)), "withdrawn": int(again.get("withdrawn", 0))})
+          details={**counts, **{k: int(again.get(k, 0)) for k in ("held", "withdrawn", "watched")}})
     return counts

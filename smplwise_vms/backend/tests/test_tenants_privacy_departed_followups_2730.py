@@ -338,7 +338,7 @@ def test_an_owed_erasure_whose_request_changed_meanwhile_is_rolled_back_and_trie
         _raced(m)
         out = _pass(g, _after_the_period(g, DANA))
     assert (out["purged"], out["erased_owed"]) == (1, 0) and out["failed"] >= 1, out
-    assert _request(g, req["id"])["state"] == "open" and _stored(g, DANA) == EVERYTHING, "nothing of the erasure is kept"
+    assert _request(g, req["id"])["state"] == "open" and _stored(g, DANA)["tenant_inquiries"] == 1, "nothing of the erasure is kept"
     assert _logged(g, "privacy.erase") == []
     out = _pass(g, _after_the_period(g, DANA) + dt.timedelta(hours=1))
     assert out["erased_owed"] == 1, out

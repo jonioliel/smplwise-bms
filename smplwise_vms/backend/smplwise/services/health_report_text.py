@@ -146,6 +146,10 @@ TEXTS: dict[str, tuple[str, str]] = {
                                      "{n} networks reached the join request limit in the last 24 hours - probably many residents behind one cellular network. The limit can be raised in Settings › Tenant Relations › The gate."),
     "tenants_gate_networks.full": (" טבלת המעקב של השער התמלאה, ולקוחות חדשים קיבלו קצב איטי משותף. אפשר להגדיל אותה באותו מקום.",
                                    " The gate's tracking table was full, and new clients got a shared slow rate. It can be enlarged in the same place."),
+    # TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730 (finding 11): residents' erasure requests nobody carried out - a count only, never a name
+    "tenants_privacy.label": ("בקשות פרטיות של דיירים", "Residents' privacy requests"),
+    "tenants_privacy.overdue": ("בקשות מחיקה של דיירים שפתוחות יותר מ־{days} יום: {n}. בקשה שנרשמה בשם דייר, או שהתקבלה בשבוע שאחרי החלפת מספר, מבצע מנהל אחר או מנהל המערכת: קשרי דיירים › פרטיות.",
+                                "Residents' erasure requests open for more than {days} days: {n}. One recorded on a resident's behalf, or asked in the week after a number change, is carried out by another manager or an administrator: Tenant Relations › Privacy."),
     # SELF-HEAL-2660: the automatic camera restart (services/self_heal.py)
     "self_heal.label": ("אתחול אוטומטי של מצלמות", "Automatic camera restart"),
     "self_heal.detail": ("פועל · {attempts} הפעלות מחדש ב־24 השעות האחרונות · {recovered} מצלמות חזרו · {waiting} בהמתנה",
