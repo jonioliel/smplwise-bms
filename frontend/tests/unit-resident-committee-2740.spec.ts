@@ -74,12 +74,13 @@ test.describe('TENANTS-COMMITTEE-MODE-2740 committee mode on the residents\' pag
 
   test('the committee part keeps nothing offline, calls only the committee routes, sends no urgent flag and no style of its own file', () => {
     const c = code('committee-mode.ts');
-    expect(c).not.toMatch(/\bsaved\b|localStorage|sessionStorage|indexedDB|writePart|outbox/);
+    expect(c).not.toMatch(/\bctx\.saved\b|\.saved\.(?:read|write)|localStorage|sessionStorage|indexedDB|writePart|outbox/); // a word of the page may say "saved"; the code may not
     expect(c).not.toMatch(/\burgent\s*:|\baudience\b|\brule\s*:/); // the gate decides: the whole building, never urgent; the page cannot ask for less
     expect(c).not.toMatch(/\.css['"]/);
     expect(c).not.toMatch(/innerHTML|insertAdjacentHTML|outerHTML|style=|\.style\./);
-    const paths = [...c.matchAll(/ctx\.api\.(?:get|send)<[^>]*>\(\s*(?:'POST',\s*)?([`'][^`']*[`'])/g)].map((m) => m[1]);
-    for (const p of [...c.matchAll(/\b(?:load|write)(?:<[^>]*>)?\(ctx,\s*([`'][^`']*[`'])/g)].map((m) => m[1])) paths.push(p);
+    // one read door (load) and one write door (write) reach the gate; every address passed to them is a committee route
+    expect([...c.matchAll(/ctx\.api\.(?:get|send)\b/g)]).toHaveLength(2);
+    const paths = [...c.matchAll(/\b(?:load|write)(?:<[^>]*>)?\(ctx,\s*([`'][^`']*[`'])/g)].map((m) => m[1]);
     expect(paths.length).toBeGreaterThan(8);
     for (const p of paths) expect(p, p).toMatch(/^[`']c\//);
   });

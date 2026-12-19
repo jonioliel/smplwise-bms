@@ -112,7 +112,8 @@ const CSS = `.cm-list{list-style:none;margin:0;padding:0;display:flex;flex-direc
 .cm-msg.us{background:var(--sw-accent-soft)}.cm-msg.full .cm-clamp{-webkit-line-clamp:10}
 .cm-bar{display:flex;align-items:center;justify-content:space-between;gap:.5rem;min-block-size:2.75rem}
 .cm-bar h2{font-size:1.1875rem;font-weight:800}.cm-bar h2:focus{outline:none}
-textarea.field{resize:none}`;
+textarea.field,select.field{font-family:inherit;color:inherit}textarea.field{resize:none}
+.cm-field{gap:.375rem}`; /* a label sits closer to its own control than to the one above */
 let sheet: CSSStyleSheet | null = null;
 
 function adopt(): void {
@@ -285,7 +286,7 @@ function row(action: string, main: string, sub: string, run: () => void, tag?: s
 }
 
 function field(label: string, input: HTMLElement, hint?: string): HTMLElement {
-  return h('label', { class: 'stack' }, h('span', { class: 'label' }, label), input, hint ? h('span', { class: 'hint' }, hint) : null);
+  return h('label', { class: 'stack cm-field' }, h('span', { class: 'label' }, label), input, hint ? h('span', { class: 'hint' }, hint) : null);
 }
 
 // ---------------------------------------------------------------- the screens
