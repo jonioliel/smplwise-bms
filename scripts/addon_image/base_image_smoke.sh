@@ -71,9 +71,14 @@ cleanup() {
     docker rmi "$BASE" >> "$OUT/cleanup.log" 2>&1 && log "   removed $BASE (it was not on the host before this run)"
   fi
   if [ -f "$OUT/cache_listed" ]; then
-    local pass id n=0
-    for pass in 1 2 3 4; do   # a parent record is freed only after its children: a few passes
+    local pass id n=0 left prev=-1
+    # a parent record is freed only after its children, one level per pass (the image has about 20 build steps): pass again
+    # while a pass frees something, at most 40 times (19.12 runner: 4 fixed passes left 18 records of the run)
+    for pass in $(seq 1 40); do
       cache_ids > "$OUT/cache_after.txt"
+      left="$(comm -13 "$OUT/cache_before.txt" "$OUT/cache_after.txt" | wc -l)"
+      if [ "$left" = 0 ] || [ "$left" = "$prev" ]; then break; fi
+      prev="$left"
       for id in $(comm -13 "$OUT/cache_before.txt" "$OUT/cache_after.txt"); do
         # prune by id only where the daemon honours the filter (exactly one record listed): never a prune of the whole cache
         [ "$(docker buildx du --verbose --filter "id=$id" 2>/dev/null | awk '$1 == "ID:"' | wc -l)" = 1 ] || continue
@@ -292,7 +297,7 @@ EOF
 step test_image docker build --progress=plain -f "$OUT/snippets/Dockerfile.tests" --label "smplwise.row=$ROW" -t "$TIMG" "$ADDON/backend"
 # shellcheck disable=SC2086
 step media_tests docker run --rm --network none --entrypoint sh -e SW_REQUIRE_MEDIA_TOOLS=1 -e SW_REQUIRE_BILL_PDF=1 -w /app "$TIMG" \
-  -c "python3 -m pytest -q -rs -s -p no:cacheprovider -m 'not timing_lane' --basetemp=/tmp/pt $(echo $MEDIA_TESTS)"
+  -c "python3 -m pytest -rs -s -p no:cacheprovider -m 'not timing_lane' --basetemp=/tmp/pt $(echo $MEDIA_TESTS)"
 if grep -qE '^SKIPPED' "$OUT/media_tests.log"; then log "   NOTE: a media test was skipped (see media_tests.log)"; fi
 
 log "== size"
