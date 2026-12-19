@@ -41553,7 +41553,7 @@
     "test_ids": [
       "AT-STUDIO-ROOM-OCCLUDE-1"
     ],
-    "status": "DONE",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -41570,7 +41570,7 @@
       "2026-12-19: merged into RELEASE-2720-TRAIN at 5002328c9 and released in 2.72.0 (tag v2.72.0). Its suites ran in the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky."
     ],
     "owner": null,
-    "commit": "5002328c9",
+    "commit": "da23ffb1e",
     "actual_cost_usd": null
   },
   {
@@ -41594,7 +41594,7 @@
     "test_ids": [
       "AT-DEVICES-MOCK-VIEWPORTS-1"
     ],
-    "status": "DONE",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -41611,7 +41611,7 @@
       "2026-12-19: merged into RELEASE-2720-TRAIN at 6ff8030ab and released in 2.72.0 (tag v2.72.0). Its suites ran in the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky."
     ],
     "owner": null,
-    "commit": "6ff8030ab",
+    "commit": "da23ffb1e",
     "actual_cost_usd": null
   },
   {
@@ -42964,7 +42964,7 @@
     "test_ids": [
       "AT-TEST-APP-TIMER-LEAK-1"
     ],
-    "status": "DONE",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -42981,7 +42981,7 @@
       "2026-12-19: merged into RELEASE-2720-TRAIN at a6aaed8f4 and released in 2.72.0 (tag v2.72.0). Its suites ran in the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky."
     ],
     "owner": null,
-    "commit": "a6aaed8f4",
+    "commit": "da23ffb1e",
     "actual_cost_usd": null
   },
   {
@@ -43003,7 +43003,7 @@
     "test_ids": [
       "AT-RESIDENT-BUNDLE-HEADROOM-1"
     ],
-    "status": "DONE",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -43020,7 +43020,7 @@
       "2026-12-19: merged into RELEASE-2720-TRAIN at 73b2e7b98 and released in 2.72.0 (tag v2.72.0). Its suites ran in the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky."
     ],
     "owner": null,
-    "commit": "73b2e7b98",
+    "commit": "da23ffb1e",
     "actual_cost_usd": null
   },
   {
@@ -43080,7 +43080,7 @@
     "test_ids": [
       "AT-HA-2701-PREP-2720-1"
     ],
-    "status": "DONE",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -43097,7 +43097,7 @@
       "2026-12-19: merged into RELEASE-2720-TRAIN at 00318f9cc and released in 2.72.0 (tag v2.72.0). Its suites ran in the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky."
     ],
     "owner": null,
-    "commit": "00318f9cc",
+    "commit": "da23ffb1e",
     "actual_cost_usd": null
   },
   {
@@ -43121,7 +43121,7 @@
     "test_ids": [
       "AT-TENANTS-PRIVACY-BEHALF-HARDEN-2720-1"
     ],
-    "status": "DONE",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -43138,7 +43138,7 @@
       "2026-12-19: merged into RELEASE-2720-TRAIN at 0a5e4d77b and released in 2.72.0 (tag v2.72.0). Its suites ran in the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky."
     ],
     "owner": null,
-    "commit": "0a5e4d77b",
+    "commit": "da23ffb1e",
     "actual_cost_usd": null
   },
   {
@@ -43200,7 +43200,7 @@
     "test_ids": [
       "AT-REMOTE-SIGNIN-TESTS-2720-1"
     ],
-    "status": "DONE",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -43217,7 +43217,7 @@
       "2026-12-19: merged into RELEASE-2720-TRAIN at 2b9da16f0 and released in 2.72.0 (tag v2.72.0). Its suites ran in the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky."
     ],
     "owner": null,
-    "commit": "2b9da16f0",
+    "commit": "da23ffb1e",
     "actual_cost_usd": null
   },
   {
@@ -44317,7 +44317,7 @@
     "test_ids": [
       "AT-DEVICES-ROLLBACK-4XX-2720-1"
     ],
-    "status": "DONE",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -44334,7 +44334,7 @@
       "2026-12-19: merged into RELEASE-2720-TRAIN at d39e805eb and released in 2.72.0 (tag v2.72.0). Its suites ran in the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky."
     ],
     "owner": null,
-    "commit": "d39e805eb",
+    "commit": "da23ffb1e",
     "actual_cost_usd": null
   },
   {
@@ -44396,7 +44396,7 @@
     "test_ids": [
       "AT-MIRROR-BIND-ON-START-2720-1"
     ],
-    "status": "DONE",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -44413,7 +44413,7 @@
       "2026-12-19: merged into RELEASE-2720-TRAIN at 155e5ff13 and released in 2.72.0 (tag v2.72.0). Its suites ran in the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky."
     ],
     "owner": null,
-    "commit": "155e5ff13",
+    "commit": "da23ffb1e",
     "actual_cost_usd": null
   },
   {

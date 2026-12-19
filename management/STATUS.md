@@ -1,6 +1,6 @@
 # Project status — generated view
 
-Generated: 2026-12-19T12:32:11.644237+00:00
+Generated: 2026-12-19T13:07:54.483700+00:00
 
 Tasks: 1081 | Requirements: 1197 | Tests: 1214 | Screens: 32
 
@@ -9,11 +9,11 @@ No VMS implementation or hardware test is implied by this planning registry.
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 77
+- BACKLOG: 68
 - BLOCKED: 27
-- DONE: 549
-- IN_PROGRESS: 9
-- REVIEW: 419
+- DONE: 550
+- IN_PROGRESS: 8
+- REVIEW: 428
 
 ## Release scope counts
 - BETA: 20
@@ -1037,8 +1037,8 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [WIRE-NULL-TIMES-2670](tasks/WIRE-NULL-TIMES-2670.md) | V1 | REVIEW | Three answers with a time that is null while something is pending (HA entity before its state, a running automation run, a managed WisKey run) and the trace of a running run no longer answers 500 | PERSON-VALIDUNTIL-2670 |
 | [SUPPORT-WINDOW-READCONN-2670](tasks/SUPPORT-WINDOW-READCONN-2670.md) | PILOT | REVIEW | The installer's two read routes answer their refusal while the write lock is held; kept refusal rows written by the support window's closer (two rounds, the security review of 16.12) | SUPPORT-WINDOW-2670 |
 | [DEVICES-LIVE-REDS-2670](tasks/DEVICES-LIVE-REDS-2670.md) | V1 | REVIEW | Live specs red on the tablet / phone: evidence-devices, evidence-plan-studio-4 and the ALLON page of evidence-area-redesign follow the product (test drift; no product change) | GATE-REDS-2660 |
-| [STUDIO-ROOM-OCCLUDE](tasks/STUDIO-ROOM-OCCLUDE.md) | V1 | BACKLOG | Plan studio on the tablet: a selected room stays in sight - it no longer disappears behind a wall after the room focus | DEVICES-LIVE-REDS-2670 |
-| [DEVICES-MOCK-VIEWPORTS](tasks/DEVICES-MOCK-VIEWPORTS.md) | V1 | BACKLOG | The mocked devices fixture group runs evidence-devices on the tablet and the phone as well as the desktop | DEVICES-LIVE-REDS-2670 |
+| [STUDIO-ROOM-OCCLUDE](tasks/STUDIO-ROOM-OCCLUDE.md) | V1 | REVIEW | Plan studio on the tablet: a selected room stays in sight - it no longer disappears behind a wall after the room focus | DEVICES-LIVE-REDS-2670 |
+| [DEVICES-MOCK-VIEWPORTS](tasks/DEVICES-MOCK-VIEWPORTS.md) | V1 | REVIEW | The mocked devices fixture group runs evidence-devices on the tablet and the phone as well as the desktop | DEVICES-LIVE-REDS-2670 |
 | [TENANTS-CORE-2690](tasks/TENANTS-CORE-2690.md) | V2 | REVIEW | Tenant Relations foundation: units and cards, activity log, settings, permissions and roles, module switch, category shell | — |
 | [TENANTS-WA-2690](tasks/TENANTS-WA-2690.md) | V2 | REVIEW | Tenant Relations: the two WhatsApp uses on the shared number - share, code allowance, consent basis | TENANTS-CORE-2690 |
 | [TENANTS-STRUCT-2690](tasks/TENANTS-STRUCT-2690.md) | V2 | REVIEW | Tenant Relations: structure editor - wizard, per-floor edit, rename / merge / remove with a move, file import with a preview | TENANTS-CORE-2690 |
@@ -1071,13 +1071,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [DOOR-AUTOMATION-SHARD-DB-FLAKE](tasks/DOOR-AUTOMATION-SHARD-DB-FLAKE.md) | V1 | REVIEW | 26 setup errors in one backend shard of the 2.70 gate: test apps' pooled database connections reached the open-file limit; they are closed after every test (the 2.71 train) | — |
 | [RELEASE-2710-TRAIN](tasks/RELEASE-2710-TRAIN.md) | V1 | DONE | RELEASE-2710-TRAIN - 2.71.0 (2.70.0 plus GATE-BUILD-RESIDENT, DOOR-AUTOMATION-SHARD-DB-FLAKE, ACCESS-CENTER-UNAVAILABLE-TYPE and TENANTS-PRIVACY-ON-BEHALF) | — |
 | [TENANTS-PRIVACY-FORMER-TENANT](tasks/TENANTS-PRIVACY-FORMER-TENANT.md) | V2 | BACKLOG | Tenant Relations: the management records a copy request for a former resident (card removed, not yet purged) | TENANTS-PRIVACY-ON-BEHALF |
-| [TEST-APP-TIMER-LEAK](tasks/TEST-APP-TIMER-LEAK.md) | V1 | BACKLOG | A finished test's app leaves an automation timer running: it fires later and opens a database whose test folder is gone (backend shard 2 of the 2.70 gate run 1) | — |
-| [RESIDENT-BUNDLE-HEADROOM](tasks/RESIDENT-BUNDLE-HEADROOM.md) | V2 | BACKLOG | The residents' page has 513 bytes left of its 43,008-byte budget: a small weight saving before the next feature on the page, the cap not raised | — |
+| [TEST-APP-TIMER-LEAK](tasks/TEST-APP-TIMER-LEAK.md) | V1 | REVIEW | A finished test's app leaves an automation timer running: it fires later and opens a database whose test folder is gone (backend shard 2 of the 2.70 gate run 1) | — |
+| [RESIDENT-BUNDLE-HEADROOM](tasks/RESIDENT-BUNDLE-HEADROOM.md) | V2 | REVIEW | The residents' page has 513 bytes left of its 43,008-byte budget: a small weight saving before the next feature on the page, the cap not raised | — |
 | [GATE-FLAKES-2720](tasks/GATE-FLAKES-2720.md) | V2 | BACKLOG | Full-gate flakes seen in the 2.70 and 2.71 full runs: stabilise each one or quarantine it with a ticket | — |
-| [HA-2701-PREP-2720](tasks/HA-2701-PREP-2720.md) | V2 | BACKLOG | Compatibility tests for Home Assistant 2027.1: an action on an entity of another domain, run history by finish type, the new press names - against simulated data | — |
-| [TENANTS-PRIVACY-BEHALF-HARDEN-2720](tasks/TENANTS-PRIVACY-BEHALF-HARDEN-2720.md) | V2 | BACKLOG | Tenant Relations: remaining findings of review R3 on the erase-on-behalf path | TENANTS-PRIVACY-ON-BEHALF |
+| [HA-2701-PREP-2720](tasks/HA-2701-PREP-2720.md) | V2 | REVIEW | Compatibility tests for Home Assistant 2027.1: an action on an entity of another domain, run history by finish type, the new press names - against simulated data | — |
+| [TENANTS-PRIVACY-BEHALF-HARDEN-2720](tasks/TENANTS-PRIVACY-BEHALF-HARDEN-2720.md) | V2 | REVIEW | Tenant Relations: remaining findings of review R3 on the erase-on-behalf path | TENANTS-PRIVACY-ON-BEHALF |
 | [TENANTS-PRIVACY-PHONE-SWAP-2730](tasks/TENANTS-PRIVACY-PHONE-SWAP-2730.md) | V2 | BACKLOG | Tenant Relations: check and close the path where a manager swaps a card's number for their own, pairs the phone and requests erasure from the app without waiting or a second manager | TENANTS-PRIVACY-BEHALF-HARDEN-2720 |
-| [REMOTE-SIGNIN-TESTS-2720](tasks/REMOTE-SIGNIN-TESTS-2720.md) | V2 | BACKLOG | Remote sign-in test coverage from review F2 of 2.70 | — |
+| [REMOTE-SIGNIN-TESTS-2720](tasks/REMOTE-SIGNIN-TESTS-2720.md) | V2 | REVIEW | Remote sign-in test coverage from review F2 of 2.70 | — |
 | [TENANTS-PAY-BY-SIZE-2730](tasks/TENANTS-PAY-BY-SIZE-2730.md) | V2 | BACKLOG | Tenant Relations: the amount of a payment request by unit type or by area, with a preview | — |
 | [TENANTS-RESIDENT-KEY-2730](tasks/TENANTS-RESIDENT-KEY-2730.md) | V2 | BACKLOG | Tenant Relations: a separate signing key for the residents' app, and the first package on the download page | — |
 | [TENANTS-DEMO-2730](tasks/TENANTS-DEMO-2730.md) | V2 | BACKLOG | Tenant Relations in demo mode | — |
@@ -1106,10 +1106,10 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [TENANTS-CARD-DEVICE-BUTTONS-2730](tasks/TENANTS-CARD-DEVICE-BUTTONS-2730.md) | V2 | BACKLOG | Tenant Relations: two buttons on the resident card of the management screen - approve a device that waits for approval, and cancel the hold of a number that was put on hold | TENANTS-PRIVACY-ON-BEHALF |
 | [TENANTS-PRIVACY-NOTICE-LINK-2730](tasks/TENANTS-PRIVACY-NOTICE-LINK-2730.md) | V2 | BACKLOG | Tenant Relations: a privacy notice link set by the manager, on the residents' sign-in screen and on the printed join page | RESIDENT-BUNDLE-HEADROOM |
 | [TENANTS-IMPORT-SAME-FILE-UNITS-2730](tasks/TENANTS-IMPORT-SAME-FILE-UNITS-2730.md) | V2 | BACKLOG | Tenant Relations: in a resident import, an additional unit may refer to an apartment that is created in the same file, so the file need not be imported twice | — |
-| [DEVICES-ROLLBACK-4XX-2720](tasks/DEVICES-ROLLBACK-4XX-2720.md) | V2 | BACKLOG | Regression in the devices evidence spec: the test 'REAL action route ... a 4xx answer rolls the control back' fails on all three viewports | — |
+| [DEVICES-ROLLBACK-4XX-2720](tasks/DEVICES-ROLLBACK-4XX-2720.md) | V2 | REVIEW | Regression in the devices evidence spec: the test 'REAL action route ... a 4xx answer rolls the control back' fails on all three viewports | — |
 | [TENANTS-NUMBER-CHANGE-HISTORY-2730](tasks/TENANTS-NUMBER-CHANGE-HISTORY-2730.md) | V2 | BACKLOG | Tenant Relations: after a card's number is changed, whoever pairs the new number must not see the previous holder's inquiries or receive the full copy | TENANTS-PRIVACY-PHONE-SWAP-2730 |
-| [MIRROR-BIND-ON-START-2720](tasks/MIRROR-BIND-ON-START-2720.md) | V2 | BACKLOG | The automations and schedules mirrors bind to the database only on the first request to their routes: after an add-on restart, until someone opens those screens, an armed door automation may ignore automation_triggered | — |
-| [RELEASE-2720-TRAIN](tasks/RELEASE-2720-TRAIN.md) | V1 | IN_PROGRESS | RELEASE-2720-TRAIN - 2.72.0 (2.71.0 plus the 2.72 rows that pass their runner entry check) | — |
+| [MIRROR-BIND-ON-START-2720](tasks/MIRROR-BIND-ON-START-2720.md) | V2 | REVIEW | The automations and schedules mirrors bind to the database only on the first request to their routes: after an add-on restart, until someone opens those screens, an armed door automation may ignore automation_triggered | — |
+| [RELEASE-2720-TRAIN](tasks/RELEASE-2720-TRAIN.md) | V1 | DONE | RELEASE-2720-TRAIN - 2.72.0 (2.71.0 plus the 2.72 rows that pass their runner entry check) | — |
 | [TENANTS-ERASE-SURVIVES-DEPARTURE-2730](tasks/TENANTS-ERASE-SURVIVES-DEPARTURE-2730.md) | V2 | BACKLOG | An open erase request of a resident whose card was removed is dropped by the hourly purge, and the content stays | — |
 | [TENANTS-FORMER-RESIDENT-REQUESTS-2730](tasks/TENANTS-FORMER-RESIDENT-REQUESTS-2730.md) | V2 | BACKLOG | A former resident (card removed, not yet purged) has no way to ask for a copy or an erase while their data is still kept | — |
 | [TENANTS-MOVE-START-DATE-2730](tasks/TENANTS-MOVE-START-DATE-2730.md) | V2 | BACKLOG | A card moved to another unit shows the previous resident's payment rows of that unit, in the app and in the copy | — |

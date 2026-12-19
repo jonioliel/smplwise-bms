@@ -76,7 +76,7 @@ Only documentation and registry commits follow `da23ffb1e`. The publish script c
 - **This release commit:**
   - RELEASE-2720-TRAIN goes to DONE, with gated commit `da23ffb1e`.
   - AT-RELEASE-2720-TRAIN-1 goes to PASS.
-  - The nine merged rows go to DONE. Their acceptance tests go to PASS: their suites ran in the full run, where the only red was the one test file above.
+  - The nine merged rows go to REVIEW, as released rows of earlier trains do. Their acceptance tests go to PASS: their suites ran in the full run, where the only red was the one test file above.
   - The generated views are regenerated.
 
 ## 4. Not run
