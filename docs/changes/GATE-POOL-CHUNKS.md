@@ -17,10 +17,12 @@ test-seconds of every (spec file, project)), and through `~/work/slotb.sh` for t
 | the pool | 11,336 s (the engine had planned 9,245 s under the cap) |
 | the `--workers=1` preview chunks | 8 chunks of an equal estimate (1,856 s); measured 1,239-2,836 s: 0.67-0.79 of the estimate on the quiet machine (2 slots), 1.15-1.53 on the saturated one |
 
-Why the wide job waited: the pool starts the first job of its order that fits the free slots. A 6-worker job fits only when six slots
-are free at the same moment. When the cap rose (3,530-3,612 s) only 3-4 slots were free; every slot freed afterwards went to the next
-narrow job that fitted (backfill), so six free slots came only when every other job had started (6,854 s). (The 3-worker `dev_desktop`
-job, wider than the cap of 2, waited for the cap until 3,530 s.) The `--workers=1` chunks are balanced by recorded seconds; their spread comes from the CPU stretch
+Why the wide job waited: the pool starts the first job of its order that fits the free slots, and the live cap rose in three steps
+as the backend shards ended (5 slots at 3,530 s, 8 at 3,590 s, 10 at 3,612 s). At each step only 2-3 slots were free, so the 6-worker job
+did not fit and the next narrow job took them; every slot freed afterwards went to a narrow job again (backfill), and six free slots came
+only when every other job had started (6,854 s). The engine's own plan did not see it: it models the cap as one step (2 slots, then 10 at
+3,309 s), where the 6-worker job fits at once (planned pool 9,245 s). (The 3-worker `dev_desktop` job, wider than the cap of 2, waited
+for the cap until 3,530 s.) The `--workers=1` chunks are balanced by recorded seconds; their spread comes from the CPU stretch
 (the same test-seconds take about twice as long on the saturated machine), not from the balance.
 
 ## 2. Changes
@@ -76,7 +78,24 @@ test-seconds. The same CPU work, the same cap timeline, the engine's own order:
 With S between 13.6 and 15.7 cores the saving is 13-20 min. Marking the heavy jobs `first` changes the model's result by less than 20 s
 (it protects the tail when a heavy file runs longer than recorded); a chunk target of 1,000 s gives the same pool, 2,000 s is 4 min worse.
 
-### 3.3 Expected
+### 3.3 The engine's own `--plan` on this tree (runner, the recorded costs of the last gates, 1,620 spec files timed)
+`release_gate.py --plan --schedule v2` with 10 slots, 3 shards and the 2.73 memory budget, `GATE_PW_CHUNK_WORKERS=0` against the
+default (section 6):
+
+| | old plan | chunk plan |
+|---|---|---|
+| jobs | 47 | 72 |
+| worker-hours | 18.5 | 18.4 |
+| longest Playwright job | 77 min (`preview_desktop-tablet-mobile`, 6 workers) | 26 min (one `--workers=1` chunk) |
+| widest Playwright job (main pool, besides the 4-worker visual step) | 6 | 2 |
+| pool in the planner's model | ~157 min | ~157 min |
+
+Both plans sit at the floor of the planner's model (2 slots for 57 min, then the remaining 990 worker-minutes on 10 slots: ~156 min),
+because that model raises the cap in one step and the 6-worker job fits at once. The run did not behave like that (section 1); the
+chunk plan does not depend on how the cap rises, since no job needs more than two free slots. So the planner shows no loss, and the
+saving is the one of sections 3.1-3.2, which use the measured cap steps and load.
+
+### 3.4 Expected
 **About 16 min per full gate (range 12-20 min, at most 27): 194 -> about 178 min (-8 %).** GATE-SPEED-ANALYSIS-2720 estimated 18-27 min for
 proposal 2 and 5-10 min for proposal 4, overlapping. Not counted: about 25 more Playwright processes (each starts node and its browsers,
 ~10-20 s: 0.5-1 min of pool), and the visual step (4 workers, ~65 s) that now tends to start last. Targeted (`--after`) runs: a parallel
@@ -109,7 +128,48 @@ and the job table go to a follow-up row.
 
 ## 6. Tests
 
-To be filled from the runs (section added in the next commit of this branch).
+On the runner (through `~/work/slotb.sh`, in detached worktrees of the pushed commits, removed afterwards) unless marked PC. No gate.
+
+**Red: the tests on the base engine** (the engine files of `80716b1b7`):
+
+| tests at | `selftest_gate_pool_chunks.py` | `test_gate_pool_chunks.py` | old-mode pins |
+|---|---|---|---|
+| `787e9eb46` (tests commit) | 20 OK, 19 BROKEN, exit 1 | 4 failed, 2 passed | `selftest_gate_speed_2550.py` 62 OK, `selftest_gate_plan_mem_2600.py` 62 OK (the pins change nothing on the base) |
+| `893d28609` (the defaults case fixed; engine, install map, README and note of the base) | 19 OK, 20 BROKEN, exit 1 | 5 failed, 1 passed | - |
+
+The 19 OK cases on the base are the old-plan and coverage cases (part B: knob 0 and v1 = the frozen old plan; the 2.73 old-plan replay);
+they must stay green. The one backend test green on the base is the rollback guard (`test_knob_zero_restores_the_old_wide_job`). The
+defaults test was green on the base in `787e9eb46` (it only called `knob()`); `893d28609` makes it plan a group.
+
+**Green: the branch engine**
+
+| check | at | result |
+|---|---|---|
+| `selftest_gate_pool_chunks.py` | `0340636d1`, `893d28609` | 39 OK, 0 BROKEN (both) |
+| `selftest_gate_speed_2550.py` | `0340636d1` | 62 OK |
+| `selftest_gate_plan_mem_2600.py` | `0340636d1` | 62 OK, PASSED |
+| `selftest_gate_mem_2630.py` | `0340636d1` | 69 OK, PASSED |
+| `selftest_gate.py` | `0340636d1` | 91 OK, 1 SKIP, PASSED (193 s) |
+| `selftest_gate_engine_2580.py` | `0340636d1` | 32 OK, PASSED |
+| `selftest_gate_oom_2590.py` | `0340636d1` | 71 OK, PASSED |
+| `selftest_gate_fast.py` | `0340636d1` | 58 OK, PASSED |
+| `selftest_gate_trust.py` | `0340636d1` | 53 OK, PASSED |
+| `selftest_engine_sync.py` | `0340636d1` | 38 OK, PASSED |
+| `selftest_entry_check.py` | `0340636d1` | 45 OK, PASSED |
+| `selftest_fe_static.py` | `0340636d1` | 30 OK |
+| `test_selftest_hermetic.py` | `0340636d1` | exit 0 |
+| pytest, the 14 engine test files (`test_gate_pool_chunks`, `test_gate_speed`, `test_fixture_job`, `test_gate_addon_build`, `test_gate_anchor_relcheck`, `test_gate_build_resident`, `test_gate_engine_2580`, `test_gate_tablet_allowlist`, `test_gate_trust_2570`, `test_gate_trust_2571`, `test_gate_visual_block_t074`, `test_nightly_lightening_2560`, `test_select_tests`, `test_targeted_plan`) | `0340636d1` | 226 passed |
+| pytest `test_gate_pool_chunks.py` | `893d28609` | 6 passed |
+| `release_gate.py --plan --schedule v2`, knob 0 and default | `0340636d1` | exit 0 both; section 3.3 |
+| PC: `selftest_gate_pool_chunks.py`, `selftest_gate_speed_2550.py`, `selftest_gate_plan_mem_2600.py` (Windows, Python 3.12) | working tree of `893d28609` | SELFTEST OK / OK / PASSED |
+
+BLOCKED on the PC: the backend test (the PC's Python has no `fastapi` for the conftest); it ran on the runner instead.
+
+NOT_RUN:
+* a gate (forbidden for this row) and so the measured before/after: the 2.75 full gate (section 4);
+* the full backend suite and the Playwright suites: no product or frontend file changed (`scripts/gate/` and one new backend test
+  file); the pixel baselines are not touched; the next gate runs them all with the new plan;
+* a targeted (`--after`) run with the new plan.
 
 ## 7. Open points (built with the recommendation)
 1. Chunk width. (a) 2 workers (built: one runner per 2 workers, the pool still packs); (b) 1 worker (finest packing, twice the runners).
@@ -118,5 +178,7 @@ To be filled from the runs (section added in the next commit of this branch).
 ## 8. Registry lines (for the lead; `management/*.json` not edited here)
 - `tasks.json`, row GATE-POOL-CHUNKS: status REVIEW; branch `pilot/GATE-POOL-CHUNKS`; evidence `docs/changes/GATE-POOL-CHUNKS.md`; target the
   2.75 train (not 2.74); commit: the head of the branch.
-- `test_catalog.json`, row AT-GATE-POOL-CHUNKS-1: the self-test and the backend test (section 6); the timing comparison is an estimate
-  (section 3) until the 2.75 full gate measures it (section 4): NOT_RUN as a measurement.
+- `test_catalog.json`, row AT-GATE-POOL-CHUNKS-1: PASS on the runner for the plan properties - `selftest_gate_pool_chunks.py` 39 OK and
+  `test_gate_pool_chunks.py` 6 passed at `893d28609` (red on the base: 20 BROKEN, 5 failed); the gate self-tests and the 14 engine test
+  files green at `0340636d1` (section 6). The timing comparison is an estimate (section 3) until the 2.75 full gate measures it
+  (section 4): NOT_RUN as a measurement.
