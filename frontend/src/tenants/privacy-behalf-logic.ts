@@ -25,10 +25,20 @@ export function behalfBuildings<B extends BuildingLike>(buildings: readonly B[] 
 
 /** The search body of the picker: the current residents of the building matching the text (a name, an apartment, or - for a viewer
  * who may see numbers - a phone number), one short page. A body, never an address: the text may be a name or a number. */
-export function behalfSearchBody(q: string): CardSearchBody {
+export function behalfSearchBody(q: string, scope: BehalfScope = 'current'): CardSearchBody {
   const text = q.trim().slice(0, BEHALF_Q_MAX);
-  return { ...(text ? { q: text } : {}), offset: 0, limit: BEHALF_RESULTS };
+  return { ...(text ? { q: text } : {}), ...(scope === 'former' ? { status: 'former' } : {}), offset: 0, limit: BEHALF_RESULTS };
 }
+
+/** TENANTS-FORMER-RESIDENT-UI-2730: whom the picker lists - the current residents, or those who left (the residents search's `former`
+ * status: removed cards, purged ones included; only the management sees them, and the picker is only offered to managers). */
+export type BehalfScope = 'current' | 'former';
+
+interface RowLike { removed: boolean; name: string }
+/** A resident who left: the card was removed. (A card whose "lives until" passed is still live: the usual rules - the wait and the notice - apply.) */
+export const behalfIsFormer = (r: RowLike): boolean => r.removed;
+/** The card was purged: its name is gone (the row's name is empty) and nothing is left to copy - only an erasure of what is left. */
+export const behalfIsPurged = (r: RowLike): boolean => r.removed && r.name === '';
 
 /** The search found more than the dialog shows: the screen asks for a narrower search instead of a scrolling list. */
 export const behalfMore = (total: number, shown: number): boolean => total > shown;
@@ -42,6 +52,8 @@ export interface BehalfDraft {
   /** The manager confirms the resident asked for this themself. */
   confirmed: boolean;
   busy: boolean;
+  /** The picked card was purged (TENANTS-FORMER-RESIDENT-UI-2730): a copy has nothing to copy. */
+  purged?: boolean;
 }
 
 /** What is still missing before the request can be recorded, in the order the dialog asks for it ('' = ready). */
@@ -49,7 +61,7 @@ export function behalfMissing(d: BehalfDraft): '' | 'building' | 'resident' | 'k
   if (d.busy) return 'busy';
   if (!d.buildingId) return 'building';
   if (!d.cardId) return 'resident';
-  if (!d.kind) return 'kind';
+  if (!d.kind || (d.purged && d.kind === 'copy')) return 'kind';
   if (!d.channel) return 'channel';
   if (!d.confirmed) return 'confirm';
   return '';

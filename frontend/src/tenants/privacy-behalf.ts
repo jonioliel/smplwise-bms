@@ -15,7 +15,8 @@ import { tr } from '../i18n/msg/tenants-privacy';
 import { cardsPage } from './residents-api';
 import { recordRequest } from './privacy-api';
 import {
-  BEHALF_CHANNELS, BEHALF_RESULTS, behalfBody, behalfMissing, behalfMore, behalfOutcome, behalfSearchBody, type BehalfChannel, type BehalfDraft, type BehalfKind,
+  BEHALF_CHANNELS, BEHALF_RESULTS, behalfBody, behalfIsFormer, behalfIsPurged, behalfMissing, behalfMore, behalfOutcome, behalfSearchBody,
+  type BehalfChannel, type BehalfDraft, type BehalfKind, type BehalfScope,
 } from './privacy-behalf-logic';
 
 /** What the tab hears once a request was recorded (or the open one answered): its words and the person's name. */
@@ -32,12 +33,16 @@ const SEARCH_WAIT_MS = 250;
  * user, the resident is told and may cancel it, an erasure waits (the owner's M1 decision), another manager carries it out, and the
  * resident's page says it was recorded on their behalf. The server keeps every rule
  * (tenants.manage on the card's building, one open request per card and kind); an open request of that kind is the answer, said so.
+ * TENANTS-FORMER-RESIDENT-UI-2730 (review F6 M2, question 3a): a second list, "former residents" - the cards that were removed (the
+ * residents search's `former` status). A request for one has no wait and no notice (a resident who left has no page; the server writes it
+ * so), and once the card was purged nothing is left to copy: only an erasure of what is left. The rest of the dialog is the same.
  */
 @customElement('tenants-privacy-behalf')
 export class TenantsPrivacyBehalf extends LitElement {
   /** The buildings this user manages (summary's `can_manage`); the first one is picked. */
   @property({ attribute: false }) buildings: TenantsBuilding[] = [];
   @state() private buildingId = '';
+  @state() private scope: BehalfScope = 'current';
   @state() private q = '';
   @state() private rows: TenantResidentRow[] | null = null;
   @state() private total = 0;
@@ -95,6 +100,26 @@ export class TenantsPrivacyBehalf extends LitElement {
     return tenantsWordFor('resident', this.building()?.kind).toLowerCase();
   }
 
+  private pickScope(scope: BehalfScope) {
+    if (scope === this.scope) return;
+    this.scope = scope;
+    this.cardId = '';
+    this.confirmed = false;
+    this.kind = 'copy';
+    this.error = '';
+    void this.search();
+  }
+
+  /** The picked row, and whether it is a resident who left / a purged card. */
+  private picked(): TenantResidentRow | undefined {
+    return this.rows?.find((r) => r.id === this.cardId);
+  }
+
+  /** A purged card has no name: the vocabulary's "former resident" stands for it. */
+  private nameOf(r: TenantResidentRow): string {
+    return r.name || tenantsWordFor('formerResident', this.building()?.kind);
+  }
+
   private pickBuilding(id: string) {
     this.buildingId = id;
     this.cardId = '';
@@ -114,7 +139,7 @@ export class TenantsPrivacyBehalf extends LitElement {
     if (!this.buildingId) return;
     this.rows = null;
     try {
-      const page = await cardsPage(this.buildingId, behalfSearchBody(this.q));
+      const page = await cardsPage(this.buildingId, behalfSearchBody(this.q, this.scope));
       if (mine !== this.seq) return;
       this.rows = page.rows.slice(0, BEHALF_RESULTS);
       this.total = page.total;
@@ -137,18 +162,20 @@ export class TenantsPrivacyBehalf extends LitElement {
   }
 
   private draft(): BehalfDraft {
-    return { buildingId: this.buildingId, cardId: this.cardId, kind: this.kind, channel: this.channel, confirmed: this.confirmed, busy: this.busy };
+    const card = this.picked();
+    return { buildingId: this.buildingId, cardId: this.cardId, kind: this.kind, channel: this.channel, confirmed: this.confirmed, busy: this.busy,
+      purged: !!card && behalfIsPurged(card) };
   }
 
   private async submit() {
-    const card = this.rows?.find((r) => r.id === this.cardId);
+    const card = this.picked();
     const body = behalfBody(this.draft());
     if (!card || !body) return;
     this.busy = true;
     this.error = '';
     try {
       const answer = await recordRequest(body);
-      const detail: BehalfRecorded = { outcome: behalfOutcome(answer), name: card.name };
+      const detail: BehalfRecorded = { outcome: behalfOutcome(answer), name: this.nameOf(card) };
       this.dispatchEvent(new CustomEvent<BehalfRecorded>('recorded', { detail, bubbles: true, composed: true }));
     } catch (err) {
       this.error = describeError(err) || tr('לא ניתן היה לרשום את הבקשה. נסו שוב.');
@@ -161,14 +188,19 @@ export class TenantsPrivacyBehalf extends LitElement {
     const rows = this.rows;
     if (this.searchError) return html`<p class="error" role="alert" data-behalf-search-error>${this.searchError}</p>`;
     if (!rows) return html`<p class="hint" data-behalf-searching>${tr('מחפשים…')}</p>`;
-    if (!rows.length) return html`<p class="hint" data-behalf-none>${this.q.trim() ? tr('לא נמצא {resident} בשם או בדירה האלה.', { resident: this.resident() }) : tr('אין {residents} בבניין הזה.', { residents: tenantsWordFor('residents', this.building()?.kind).toLowerCase() })}</p>`;
+    const kind = this.building()?.kind;
+    const former = this.scope === 'former';
+    if (!rows.length) return html`<p class="hint" data-behalf-none>${this.q.trim()
+      ? tr('לא נמצא {resident} בשם או בדירה האלה.', { resident: tenantsWordFor(former ? 'formerResident' : 'resident', kind).toLowerCase() })
+      : tr('אין {residents} בבניין הזה.', { residents: tenantsWordFor(former ? 'formerResidents' : 'residents', kind).toLowerCase() })}</p>`;
     const unit = tenantsWordFor('unit', this.building()?.kind); // first in its part of the line: keeps its capital
     return html`<fieldset class="picks" data-behalf-results>
-      <legend>${tr('בחירת {resident}', { resident: this.resident() })}</legend>
+      <legend>${tr('בחירת {resident}', { resident: tenantsWordFor(former ? 'formerResident' : 'resident', kind).toLowerCase() })}</legend>
       ${rows.map((r) => html`<label class="pick" data-card=${r.id} ?data-picked=${r.id === this.cardId}>
-        <input type="radio" name="behalf-card" .checked=${r.id === this.cardId} @change=${() => { this.cardId = r.id; this.confirmed = false; this.error = ''; }}>
-        <b>${r.name}</b><span>${unit} ${r.unit_label}${r.floor_name ? ` · ${r.floor_name}` : ''}</span><span class="grow"></span>
-        ${r.app.state === 'paired' ? html`<span class="tag" data-has-app>${tr('יש אפליקציה')}</span>` : nothing}
+        <input type="radio" name="behalf-card" .checked=${r.id === this.cardId} @change=${() => { this.cardId = r.id; this.confirmed = false; this.error = ''; if (behalfIsPurged(r)) this.kind = 'erase'; }}>
+        <b>${this.nameOf(r)}</b><span>${unit} ${r.unit_label}${r.floor_name ? ` · ${r.floor_name}` : ''}</span><span class="grow"></span>
+        ${behalfIsFormer(r) ? html`<span class="tag" data-former>${behalfIsPurged(r) ? tr('הפרטים נמחקו') : tenantsWordFor('formerResident', kind)}</span>`
+          : r.app.state === 'paired' ? html`<span class="tag" data-has-app>${tr('יש אפליקציה')}</span>` : nothing}
       </label>`)}
       ${behalfMore(this.total, rows.length) ? html`<p class="hint" data-behalf-more>${tr('יש עוד {n}. אפשר לחדד את החיפוש.', { n: this.total - rows.length })}</p>` : nothing}
     </fieldset>`;
@@ -176,7 +208,9 @@ export class TenantsPrivacyBehalf extends LitElement {
 
   render() {
     const resident = this.resident();
-    const card = this.rows?.find((r) => r.id === this.cardId);
+    const card = this.picked();
+    const former = !!card && behalfIsFormer(card);
+    const purged = !!card && behalfIsPurged(card);
     const missing = behalfMissing(this.draft());
     const b = this.building();
     return html`<sw-dialog open heading=${tr('בקשה בשם {resident}', { resident })} subheading=${this.buildings.length === 1 ? (b?.name ?? '') : ''}
@@ -185,20 +219,27 @@ export class TenantsPrivacyBehalf extends LitElement {
         ${this.buildings.length > 1 ? html`<sw-field label=${tr('בניין')}><select data-behalf-building .value=${this.buildingId}
           @change=${(e: Event) => this.pickBuilding((e.target as HTMLSelectElement).value)}>
           ${this.buildings.map((x) => html`<option value=${x.id} ?selected=${x.id === this.buildingId}>${x.name}</option>`)}</select></sw-field>` : nothing}
+        <sw-segmented size="sm" block label=${tr('מי ברשימה')} value=${this.scope} data-behalf-scope
+          .options=${[{ value: 'current', label: tenantsWordFor('residents', b?.kind), attrs: { 'data-scope': 'current' } },
+            { value: 'former', label: tenantsWordFor('formerResidents', b?.kind), attrs: { 'data-scope': 'former' } }]}
+          @change=${(e: CustomEvent<SegmentedChange>) => this.pickScope(String(e.detail.value) as BehalfScope)}></sw-segmented>
         <sw-field type="search" .value=${this.q} label=${tr('חיפוש {resident}', { resident })} placeholder=${tr('שם או דירה')} data-behalf-search
           @input=${(e: Event) => this.typed((e.target as HTMLElement & { value: string }).value)} @search-clear=${() => this.typed('')}></sw-field>
         ${this.results()}
         <sw-segmented size="sm" block label=${tr('סוג הבקשה')} value=${this.kind} data-behalf-kind
-          .options=${[{ value: 'copy', label: tr('עותק של המידע'), attrs: { 'data-kind': 'copy' } }, { value: 'erase', label: tr('מחיקה'), attrs: { 'data-kind': 'erase' } }]}
+          .options=${[{ value: 'copy', label: tr('עותק של המידע'), disabled: purged, attrs: { 'data-kind': 'copy' } }, { value: 'erase', label: tr('מחיקה'), attrs: { 'data-kind': 'erase' } }]}
           @change=${(e: CustomEvent<SegmentedChange>) => (this.kind = String(e.detail.value) as BehalfKind)}></sw-segmented>
-        ${this.kind === 'erase' ? html`<p class="warn" data-behalf-erase-note>${tr('המחיקה לא מתבצעת עכשיו: ה{resident} יקבל הודעה ויוכל לבטל אותה, ומנהל נוסף יבצע אותה אחרי זמן ההמתנה ואחרי הקלדת ERASE.', { resident })}</p>` : nothing}
+        ${purged ? html`<p class="note" data-behalf-purged-note>${tr('פרטי הכרטיס כבר נמחקו, ואין מה להעתיק. אפשר לבקש רק מחיקה של מה שנשאר: פניות, הודעות ושליחות.')}</p>` : nothing}
+        ${this.kind === 'erase' && former ? html`<p class="warn" data-behalf-erase-note data-former-note>${tr('המחיקה לא מתבצעת עכשיו: מנהל נוסף יבצע אותה אחרי הקלדת ERASE. אין המתנה ואין הודעה, כי אין דף ל{former}.', { former: tenantsWordFor('formerResident', b?.kind).toLowerCase() })}</p>`
+        : this.kind === 'erase' ? html`<p class="warn" data-behalf-erase-note>${tr('המחיקה לא מתבצעת עכשיו: ה{resident} יקבל הודעה ויוכל לבטל אותה, ומנהל נוסף יבצע אותה אחרי זמן ההמתנה ואחרי הקלדת ERASE.', { resident })}</p>` : nothing}
         <sw-segmented size="sm" block label=${tr('איך הבקשה הגיעה')} value=${this.channel} data-behalf-channel radio
           .options=${BEHALF_CHANNELS.map((c) => ({ value: c, label: c === 'in_person' ? tr('באופן אישי') : c === 'phone' ? tr('בטלפון') : tr('בכתב'), attrs: { 'data-channel': c } }))}
           @change=${(e: CustomEvent<SegmentedChange>) => (this.channel = String(e.detail.value) as BehalfChannel)}></sw-segmented>
         <sw-checkbox data-behalf-confirm .checked=${this.confirmed} ?disabled=${!card}
-          label=${card ? tr('אישור: הבקשה התקבלה ישירות מ{name}', { name: card.name }) : tr('אישור: הבקשה התקבלה ישירות מה{resident}', { resident })}
+          label=${card ? tr('אישור: הבקשה התקבלה ישירות מ{name}', { name: this.nameOf(card) }) : tr('אישור: הבקשה התקבלה ישירות מה{resident}', { resident })}
           @change=${(e: Event) => (this.confirmed = checkedOf(e))}></sw-checkbox>
-        <p class="note" data-behalf-transparency>${tr('הבקשה תירשם ביומן הפעולות על שמך, עם השעה ושם ה{resident}. ה{resident} יקבל הודעה, מנהל נוסף או מנהל המערכת יטפל בה, וה{resident} יראה בדף שלו שהיא הוגשה בשמו על ידי ההנהלה.', { resident })}</p>
+        ${former ? html`<p class="note" data-behalf-transparency>${tr('הבקשה תירשם ביומן הפעולות על שמך, עם השעה והכרטיס. מנהל נוסף או מנהל המערכת יטפל בה. לא תישלח הודעה, כי אין דף ל{former}.', { former: tenantsWordFor('formerResident', b?.kind).toLowerCase() })}</p>`
+        : html`<p class="note" data-behalf-transparency>${tr('הבקשה תירשם ביומן הפעולות על שמך, עם השעה ושם ה{resident}. ה{resident} יקבל הודעה, מנהל נוסף או מנהל המערכת יטפל בה, וה{resident} יראה בדף שלו שהיא הוגשה בשמו על ידי ההנהלה.', { resident })}</p>`}
         ${this.error ? html`<p class="error" role="alert" data-behalf-error>${this.error}</p>` : nothing}
       </div>
       <sw-button slot="footer" @click=${() => this.close()}>${tr('ביטול')}</sw-button>
