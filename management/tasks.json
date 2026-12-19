@@ -43042,7 +43042,7 @@
     "test_ids": [
       "AT-GATE-FLAKES-2720-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -43055,10 +43055,11 @@
       "A branch of its own, the list of flaky tests with the decision per test, the fixes or quarantine entries, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -43162,7 +43163,7 @@
     "test_ids": [
       "AT-TENANTS-PRIVACY-PHONE-SWAP-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -43175,10 +43176,11 @@
       "A branch of its own, a failing-then-passing test, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -43239,7 +43241,7 @@
     "test_ids": [
       "AT-TENANTS-PAY-BY-SIZE-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -43252,10 +43254,11 @@
       "A branch of its own, tests first, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -43315,7 +43318,7 @@
     "test_ids": [
       "AT-TENANTS-DEMO-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -43328,10 +43331,11 @@
       "A branch of its own, demo seed, tests, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -43781,7 +43785,7 @@
     "test_ids": [
       "AT-PUBLIC-ORIGIN-SPLIT-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -43794,10 +43798,11 @@
       "A branch of its own, the health warning, the corrected guide, the new installation guide, tests, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -43933,7 +43938,7 @@
     "test_ids": [
       "AT-GATE-EDGE-VISIBILITY-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -43946,10 +43951,11 @@
       "A branch of its own, tests first, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -44009,7 +44015,7 @@
     "test_ids": [
       "AT-GATE-ANCHOR-RELCHECK-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -44022,10 +44028,11 @@
       "A branch of its own, the engine change, tests, review notes, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -44201,7 +44208,7 @@
     "test_ids": [
       "AT-TENANTS-CARD-DEVICE-BUTTONS-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -44214,10 +44221,11 @@
       "A small frontend branch of its own, tests, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit). Not started.",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -44241,7 +44249,7 @@
     "test_ids": [
       "AT-TENANTS-PRIVACY-NOTICE-LINK-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -44254,10 +44262,11 @@
       "A branch of its own, setting, both places, size measurement, tests, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit). Not started.",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -44279,7 +44288,7 @@
     "test_ids": [
       "AT-TENANTS-IMPORT-SAME-FILE-UNITS-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -44292,10 +44301,11 @@
       "A branch of its own, tests first, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit). Not started.",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -44358,7 +44368,7 @@
     "test_ids": [
       "AT-TENANTS-NUMBER-CHANGE-HISTORY-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -44371,10 +44381,11 @@
       "A branch of its own, tests first, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit). Not started.",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -44474,7 +44485,7 @@
     "test_ids": [
       "AT-TENANTS-ERASE-SURVIVES-DEPARTURE-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -44487,10 +44498,11 @@
       "A branch of its own, red tests, the fix, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG from the departed-tenant privacy review F6 (M1, question 5)."
+      "2026-12-18: Registered as BACKLOG from the departed-tenant privacy review F6 (M1, question 5).",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -44512,7 +44524,7 @@
     "test_ids": [
       "AT-TENANTS-FORMER-RESIDENT-REQUESTS-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -44525,10 +44537,11 @@
       "A branch of its own, red tests, the fix, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG from review F6 (M2, L3); owner question 2 unanswered = recommendation 2a."
+      "2026-12-18: Registered as BACKLOG from review F6 (M2, L3); owner question 2 unanswered = recommendation 2a.",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -44550,7 +44563,7 @@
     "test_ids": [
       "AT-TENANTS-MOVE-START-DATE-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -44563,10 +44576,11 @@
       "A branch of its own, red tests, the fix, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG from review F6 (M3); owner question 4 unanswered = recommendation 4a."
+      "2026-12-18: Registered as BACKLOG from review F6 (M3); owner question 4 unanswered = recommendation 4a.",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -44588,7 +44602,7 @@
     "test_ids": [
       "AT-TENANTS-RESTORE-REPLAYS-REMOVAL-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -44601,10 +44615,11 @@
       "A branch of its own, red tests, the fix, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG from review F6 (M4)."
+      "2026-12-18: Registered as BACKLOG from review F6 (M4).",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -44626,7 +44641,7 @@
     "test_ids": [
       "AT-TENANTS-PAY-NO-DATE-START-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -44639,10 +44654,11 @@
       "A branch of its own, tests, the fix, the security document, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG from review F6 (L1); owner question 3 unanswered = recommendation 3a."
+      "2026-12-18: Registered as BACKLOG from review F6 (L1); owner question 3 unanswered = recommendation 3a.",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -44664,7 +44680,7 @@
     "test_ids": [
       "AT-TENANTS-PRIVACY-LOG-BUILDING-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -44677,10 +44693,11 @@
       "A branch of its own, a test, the fix, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG from review F6 (L2)."
+      "2026-12-18: Registered as BACKLOG from review F6 (L2).",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -44702,7 +44719,7 @@
     "test_ids": [
       "AT-AUTH-REPLACE-ENDS-LIKE-LOGOUT-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -44715,10 +44732,11 @@
       "A branch of its own, red tests, the fix, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG from the 2.72 train security review (finding 3, and the reason part of finding 2)."
+      "2026-12-18: Registered as BACKLOG from the 2.72 train security review (finding 3, and the reason part of finding 2).",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -44740,7 +44758,7 @@
     "test_ids": [
       "AT-STUDIO-ISO-WALL-SEGMENT-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -44755,10 +44773,11 @@
     "evidence": [
       "2026-12-18: Registered as BACKLOG from STUDIO-ROOM-OCCLUDE question 2 (unanswered = recommendation 2a).",
       "2026-12-19: the level-2 overview assertion failed on the tablet and the phone from the perspective preset in the 2.73 train (RELEASE-2730-TRAIN section 5); narrowed to the acceptance on pilot/STUDIO-ISO-SMALL-SCREENS-2730 (no full-height run in front of a sample point, the room in sight, the centre from iso; test-only, frontend/src unchanged) - docs/changes/STUDIO-ISO-SMALL-SCREENS-2730.md. Branch head 2c7d55c43, merged into the 2.73 train (a5bef3414 at ff1fb9ce2, 5cc015848 at 2c7d55c43).",
-      "2026-12-19 evening: the 2.73 full gate (tr2730r1, 6ceda1edb) failed unit-plan-3d-determinism at level 2 iso on three projects - the row's intended cutaway change (runner A/B: the row's two source files at the merge base 0 px, the branch the gate's 2075 / 2075 / 3630 px); 12 level-2 iso and perspective baselines refreshed on the runner (SW_UPDATE_VISUAL=1), commit 29cfa2beb; green on three projects - docs/changes/STUDIO-ISO-SMALL-SCREENS-2730.md sections 7 and 10."
+      "2026-12-19 evening: the 2.73 full gate (tr2730r1, 6ceda1edb) failed unit-plan-3d-determinism at level 2 iso on three projects - the row's intended cutaway change (runner A/B: the row's two source files at the merge base 0 px, the branch the gate's 2075 / 2075 / 3630 px); 12 level-2 iso and perspective baselines refreshed on the runner (SW_UPDATE_VISUAL=1), commit 29cfa2beb; green on three projects - docs/changes/STUDIO-ISO-SMALL-SCREENS-2730.md sections 7 and 10.",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -44780,7 +44799,7 @@
     "test_ids": [
       "AT-FLAKE-TICKETS-CAL-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -44793,10 +44812,11 @@
       "A branch of its own, the root fix, the quarantine entry removed, change note"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG from GATE-FLAKES-2720 (the one flake that was quarantined, ticket FLAKE-TICKETS-CAL-2730, expiry 2026-12-25)."
+      "2026-12-19: Registered as BACKLOG from GATE-FLAKES-2720 (the one flake that was quarantined, ticket FLAKE-TICKETS-CAL-2730, expiry 2026-12-25).",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -44818,7 +44838,7 @@
     "test_ids": [
       "AT-TENANTS-EDITOR-PHONE-FIT-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -44831,10 +44851,11 @@
       "A branch of its own, the layout fix, evidence at three sizes, change note"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG from TENANTS-MOVE-START-DATE-2730 (question 6: the phone editor already scrolled by 50 px before that row)."
+      "2026-12-19: Registered as BACKLOG from TENANTS-MOVE-START-DATE-2730 (question 6: the phone editor already scrolled by 50 px before that row).",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -44894,7 +44915,7 @@
     "test_ids": [
       "AT-TENANTS-FORMER-RESIDENT-UI-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -44907,10 +44928,11 @@
       "A branch on top of TENANTS-PRIVACY-DEPARTED-2730, the screen change, unit and evidence tests, change note"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG from TENANTS-PRIVACY-DEPARTED-2730 (question 3a)."
+      "2026-12-19: Registered as BACKLOG from TENANTS-PRIVACY-DEPARTED-2730 (question 3a).",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -44970,7 +44992,7 @@
     "test_ids": [
       "AT-TENANTS-IMPORT-AREA-COLUMN-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -44983,10 +45005,11 @@
       "A branch of its own, tests, change note"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG from TENANTS-PAY-BY-SIZE-2730 (question 3)."
+      "2026-12-19: Registered as BACKLOG from TENANTS-PAY-BY-SIZE-2730 (question 3).",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -45008,7 +45031,7 @@
     "test_ids": [
       "AT-ADDON-OPTION-TRANSLATIONS-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -45021,10 +45044,11 @@
       "A branch of its own, the two files, a test, change note"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG from GATE-PUBLIC-HARDEN-2730 (ADDON-OPTION-TEXT: the add-on has no translations folder)."
+      "2026-12-19: Registered as BACKLOG from GATE-PUBLIC-HARDEN-2730 (ADDON-OPTION-TEXT: the add-on has no translations folder).",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -45046,7 +45070,7 @@
     "test_ids": [
       "AT-VENDOR-PORTAL-ORIGIN-CHECK-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -45059,10 +45083,11 @@
       "A branch of its own, red tests, the check, change note"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG from PUBLIC-ORIGIN-SPLIT-2730 (follow-up 2, option a)."
+      "2026-12-19: Registered as BACKLOG from PUBLIC-ORIGIN-SPLIT-2730 (follow-up 2, option a).",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -45160,7 +45185,7 @@
     "test_ids": [
       "AT-ORIGIN-HTTPS-ONLY-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -45173,10 +45198,11 @@
       "A branch on top of VENDOR-PORTAL-ORIGIN-CHECK-2730, red tests, the check, change note"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG from VENDOR-PORTAL-ORIGIN-CHECK-2730 (question 3, option a)."
+      "2026-12-19: Registered as BACKLOG from VENDOR-PORTAL-ORIGIN-CHECK-2730 (question 3, option a).",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -45274,7 +45300,7 @@
     "test_ids": [
       "AT-GATE-JOIN-LIMITS-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -45287,10 +45313,11 @@
       "A branch on top of GATE-EDGE-VISIBILITY-2730, red tests, the change, change note"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG from the 2.73 public surface review (private; findings M-1 and M-2)."
+      "2026-12-19: Registered as BACKLOG from the 2.73 public surface review (private; findings M-1 and M-2).",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -45312,7 +45339,7 @@
     "test_ids": [
       "AT-HEALTH-PUBLIC-LINES-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -45325,10 +45352,11 @@
       "A branch on top of GATE-JOIN-LIMITS-2730, red tests, the change, change note"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG from the 2.73 public surface review (private; findings L-3 and L-4)."
+      "2026-12-19: Registered as BACKLOG from the 2.73 public surface review (private; findings L-3 and L-4).",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -45350,7 +45378,7 @@
     "test_ids": [
       "AT-TENANTS-GATE-PAIR-RESUME-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -45363,10 +45391,11 @@
       "A branch on top of GATE-PUBLIC-HARDEN-2730, red tests, the change, evidence, change note"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG from the 2.73 public surface review (private; finding M-3) and GATE-PUBLIC-HARDEN-2730 open point 2 (option a)."
+      "2026-12-19: Registered as BACKLOG from the 2.73 public surface review (private; finding M-3) and GATE-PUBLIC-HARDEN-2730 open point 2 (option a).",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -45426,7 +45455,7 @@
     "test_ids": [
       "AT-TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -45439,10 +45468,11 @@
       "A branch on top of TENANTS-NUMBER-CHANGE-HISTORY-2730, red tests, the changes, change note"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG from the privacy review of PHONE-SWAP and DEPARTED (private; findings 4, 7, 9 second half, 10, 11 and 12)."
+      "2026-12-19: Registered as BACKLOG from the privacy review of PHONE-SWAP and DEPARTED (private; findings 4, 7, 9 second half, 10, 11 and 12).",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -45464,7 +45494,7 @@
     "test_ids": [
       "AT-STUDIO-ISO-SMALL-SCREENS-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -45477,10 +45507,50 @@
       "A branch on top of STUDIO-ISO-WALL-SEGMENT-2730, the fix or the narrowed assertion, change note"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG from the 2.73 train report (the row 12 assertion fails steadily on the tablet and the phone from the perspective preset)."
+      "2026-12-19: Registered as BACKLOG from the 2.73 train report (the row 12 assertion fails steadily on the tablet and the phone from the perspective preset).",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2730-TRAIN",
+    "title": "RELEASE-2730-TRAIN - 2.73.0 (2.72.0 plus the 2.73 rows that pass their runner entry check)",
+    "epic": "RELEASE",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "The train cut from release/2720-all at 8449ef1a9 merges only branches with a green runner entry check, builds the UI (build:addon) and passes release_check before the first full gate run, then passes one full release gate (with targeted or full re-runs after fixes); the migrations are contiguous and downgrade-safe since v2.72.0; the train document lists every row, merge, conflict and NOT_RUN."
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2730-TRAIN-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2730-TRAIN-1"
+    ],
+    "status": "DONE",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "release/2730-all, docs/changes/RELEASE-2730-TRAIN.md, the 2.73.0 release commit, tag v2.73.0, main and the add-on branch"
+    ],
+    "evidence": [
+      "2026-12-19: Registered at the publish (the train ran from 18.12 without its own row).",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
+    ],
+    "owner": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   }
 ]

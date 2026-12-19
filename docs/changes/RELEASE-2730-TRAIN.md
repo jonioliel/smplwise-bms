@@ -426,3 +426,18 @@ In this order, on the idle runner (nothing WisKey or agent beside it):
 7. **Answered by the lead** (in the train: `06f406fce`, section 4). **Row 27's registry lines** (its change note, section 9: STUDIO-ISO-WALL-SEGMENT-2730's evidence, AT-STUDIO-ISO-WALL-SEGMENT-2730-1
    gains `unit-studio-room-occlude.spec.ts`): results and evidence, so (a, recommended) the lead applies them at the publish with the
    other statuses; (b) a registry commit before.
+
+## 9. The second full gate and the publish (2026-12-19)
+
+- `release/2730-all` fast-forwarded to `935d17395` (`pilot/TRAIN-2730-AFTER`, rows 23 to 30). PC job 1 of the after part at
+  `06f406fce` ended green in every step: build:addon, bundle budget, release_check, tsc (app and tests), eslint, unused exports,
+  the unit specs, pytest on the 22 files, five runs of row 28's test (5 of 5), the vite build and the evidence of PAIR-RESUME and
+  residents-2690. Two PAIR-RESUME evidence pictures it rewrote in the worktree were restored, not committed.
+- **tr2730r2** (`release_gate2.sh release/2730-all --after gate_release-2730-all_6ceda1edb.json`, SHARDS=3 PW_SLOTS=10): no
+  coverage anchor behind the head, so the gate ran the FULL tier. 18:08:21 to 21:21:59 UTC (194 min), **PASS**: 0 hard, 0 failed,
+  0 flaky; backend 52,114 passed (34 skipped), preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72, release_check and the
+  add-on build green. Report: `gate_release-2730-all_935d17395.md` on the runner. `~/gate_clean.sh` ran after it.
+- The six failures of tr2730r1 are fixed by rows 27 to 30 (section 1) and all passed in tr2730r2.
+- Release commit: the registry (31 rows to REVIEW and their acceptance rows to PASS at `935d17395`; `RELEASE-2730-TRAIN`,
+  registered at the publish because the train had no row of its own, to DONE), the CHANGELOG date 2026-12-19 and this section.
+  Tag `v2.73.0`, `main` and the add-on branch follow by the publish script.

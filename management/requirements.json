@@ -20199,5 +20199,21 @@
     "test_ids": [
       "AT-STUDIO-ISO-SMALL-SCREENS-2730-1"
     ]
+  },
+  {
+    "id": "R-RELEASE-2730-TRAIN-1",
+    "title": "RELEASE-2730-TRAIN - 2.73.0 (2.72.0 plus the 2.73 rows that pass their runner entry check)",
+    "statement": "The train cut from release/2720-all at 8449ef1a9 merges only branches with a green runner entry check, builds the UI (build:addon) and passes release_check before the first full gate run, then passes one full release gate (with targeted or full re-runs after fixes); the migrations are contiguous and downgrade-safe since v2.72.0; the train document lists every row, merge, conflict and NOT_RUN.",
+    "task_ids": [
+      "RELEASE-2730-TRAIN"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RELEASE-2730-TRAIN-1"
+    ]
   }
 ]
