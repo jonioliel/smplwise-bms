@@ -12,15 +12,24 @@ It only observes - no answer, route or limit depends on it:
   operator's interface answers;
 - PUBLIC: the hostname of every request the public listener receives (tickets/public_app.PublicApp) - where the public pages answer.
 Memory only (a restart starts empty), at most MAX_HOSTS names per side - the one seen longest ago goes first - each with the time it was
-last seen. Nothing is written to the database, a log or an audit row, and no hostname leaves this module in a health text.
+last seen. No hostname is written to the database, a log or an audit row, and no hostname leaves this module in a health text.
+
+HEALTH-PUBLIC-LINES-2730: since the hostnames are memory only, every restart (every update) began with `not_compared`, which the health
+line showed as green. It is a neutral state now (`unknown`), and the last WARNING verdict that was seen (`shared`,
+`public_on_operator_host`) is kept across a restart in one settings value, REMEMBER_KEY: `{"state": <the verdict>, "at": <epoch
+seconds>}` - a state word and a time, never a hostname. The public listener's janitor writes it (`remember`, at most once an hour
+while the same warning holds) and drops it when the hostnames are compared and found apart; the health line shows it while the
+hostnames were not compared again since the start and its window (REMEMBER_FOR_S: the window of the verdict itself) has not ended.
 
 The public hostname itself is the existing setting: the host of the public pages' address (`public.base_url` of the tickets settings,
 "דף המטפלים"), the address every residents' link and tickets link is built from (tenants/link_send.base_url)."""
 from __future__ import annotations
 
+import json
 import re
 import threading
 import time
+from typing import Any
 from urllib.parse import urlsplit
 
 from ..test_reset import register_reset
@@ -37,6 +46,11 @@ PUBLIC_ON_OPERATOR_HOST = "public_on_operator_host"
 SEPARATE = "separate"
 NOT_COMPARED = "not_compared"
 WARN = (NO_PUBLIC_HOST, SHARED, PUBLIC_ON_OPERATOR_HOST)
+
+# HEALTH-PUBLIC-LINES-2730: the last warning seen, kept across a restart (a state word and a time - never a hostname)
+REMEMBER_KEY = "public_origin.last_warning"
+REMEMBER_FOR_S = {SHARED: OPERATOR_WINDOW_S, PUBLIC_ON_OPERATOR_HOST: PUBLIC_WINDOW_S}  # the verdicts from what was seen, and their windows
+REMEMBER_EVERY_S = 3600.0  # the same warning still seen refreshes its time at most once an hour (one write)
 
 
 def hostname(raw: str | bytes | None) -> str | None:
@@ -137,3 +151,54 @@ def verdict(base_url: str | None, now: float | None = None) -> str:
     if operator & PUBLIC.hosts(now, PUBLIC_WINDOW_S):
         return PUBLIC_ON_OPERATOR_HOST
     return SEPARATE if operator else NOT_COMPARED
+
+
+def remembered(raw: str | None, now: float) -> tuple[str, float] | None:
+    """The kept warning of the settings value `raw` - (state, time) - while its window lasts; None for no value, a malformed one, a
+    verdict that is not kept, or a time outside the window (also a time ahead of `now`)."""
+    try:
+        doc = json.loads(raw or "")
+    except ValueError:
+        return None
+    if not isinstance(doc, dict):
+        return None
+    state, at = doc.get("state"), doc.get("at")
+    if state not in REMEMBER_FOR_S or isinstance(at, bool) or not isinstance(at, (int, float)):
+        return None
+    if not 0 <= now - at <= REMEMBER_FOR_S[state]:
+        return None
+    return state, float(at)
+
+
+def kept_warning(conn: Any, now: float | None = None) -> tuple[str, float] | None:
+    """The kept warning in the database (`remembered` of REMEMBER_KEY); a read only."""
+    from ..db import get_setting
+
+    return remembered(get_setting(conn, REMEMBER_KEY), time.time() if now is None else now)
+
+
+def remember(db: Any, base_url: str | None, now: float | None = None) -> str | None:
+    """The janitor's step (tickets/public_runtime): keep the last warning verdict across a restart. A warning seen now (`shared`,
+    `public_on_operator_host`) is stored as a state word and a time - again only when the state changed or the time is an hour old;
+    `separate` (the hostnames were compared and are apart) drops what was kept; any other verdict leaves it as it is. Returns
+    `stored`, `cleared` or None (nothing written)."""
+    from ..db import get_setting, set_setting
+
+    at = time.time() if now is None else now
+    state = verdict(base_url, at)
+    if state not in REMEMBER_FOR_S and state != SEPARATE:
+        return None
+    with db.connection(mode="read", label="public_origin.kept") as conn:
+        raw = get_setting(conn, REMEMBER_KEY)
+    if state == SEPARATE:
+        if raw is None:
+            return None
+        with db.connection(label="public_origin.clear") as conn:
+            conn.execute("DELETE FROM settings WHERE key = ?", (REMEMBER_KEY,))
+        return "cleared"
+    kept = remembered(raw, at)
+    if kept is not None and kept[0] == state and at - kept[1] < REMEMBER_EVERY_S:
+        return None
+    with db.connection(label="public_origin.keep") as conn:
+        set_setting(conn, REMEMBER_KEY, json.dumps({"state": state, "at": int(at)}))
+    return "stored"

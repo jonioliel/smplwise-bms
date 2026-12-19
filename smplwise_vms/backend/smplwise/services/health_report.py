@@ -514,7 +514,10 @@ def public_origin_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
     residents' gate is open (`listener_state` = open), so an installation whose gate is off sees no change. An orange warning, never the
     banner (owner rule 10.12: a report check, not a `summary` item) when no https public address is set, when the operator's remote
     interface answered on the public hostname, or when the public pages answered on the operator's hostname in the last 24 hours
-    (services/public_origin.verdict). A state word only - never a hostname."""
+    (services/public_origin.verdict). A state word only - never a hostname.
+    HEALTH-PUBLIC-LINES-2730: before the hostnames are compared after a start (`not_compared`) the line is neutral (`unknown`), not green;
+    while so, a warning kept from before the restart (public_origin.kept_warning: a state word and a time) is shown as an orange
+    warning that says it was seen before the restart and how long ago."""
     try:
         from .tenants.gate_app import listener_state
         from .tickets import links
@@ -527,15 +530,31 @@ def public_origin_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
             return None
     except Exception:  # noqa: BLE001 - a database before the module's migrations: nothing to say
         return None
-    state = public_origin.verdict(pub["base_url"])
-    return _check("public_origin", t("health.public_origin.label"), "warn" if state in public_origin.WARN else "ok",
-                  t(f"health.public_origin.{state}"), state=state)
+    now = time.time()
+    state = public_origin.verdict(pub["base_url"], now)
+    kept = public_origin.kept_warning(conn, now) if state == public_origin.NOT_COMPARED else None
+    if kept is not None:
+        hours = max(1, int((now - kept[1] + 3599) // 3600))  # whole hours, rounded up
+        return _check("public_origin", t("health.public_origin.label"), "warn", t(f"health.public_origin.kept_{kept[0]}", hours=hours),
+                      state=state, last_warning=kept[0], last_warning_at=int(kept[1]))
+    status = "warn" if state in public_origin.WARN else "unknown" if state == public_origin.NOT_COMPARED else "ok"
+    return _check("public_origin", t("health.public_origin.label"), status, t(f"health.public_origin.{state}"), state=state,
+                  last_warning=None, last_warning_at=None)
+
+
+# HEALTH-PUBLIC-LINES-2730: requests that reached the gate from a trusted proxy without the client-address header warn when they are at
+# least this share of the gate's requests in the last 24 hours, and at least this many (one stray probe from the add-ons' network is
+# not a proxy that drops the header - when the proxy drops it, nearly every request comes that way)
+NO_HEADER_PERCENT = 10
+NO_HEADER_MIN = 5
 
 
 def tenants_gate_networks_check(conn: sqlite3.Connection, family: Any = None) -> dict[str, Any] | None:
     """TENANTS-ANSWERS-A-2690 (owner Q5, Q55): how many client networks found their join limit full in the last 24 hours - many residents
     of one cellular carrier look like one network - and whether the gate's tracking table was full. Only while Tenant Relations is on
-    and the gate's family exists. An orange warning, never a banner (owner rule 10.12); a count only, never a network."""
+    and the gate's family exists. An orange warning, never a banner (owner rule 10.12); a count only, never a network. Every part reads
+    the last 24 hours (HEALTH-PUBLIC-LINES-2730: also the requests without the client-address header - as a share of the gate's
+    requests - and the requests that failed inside the gate)."""
     try:
         from .tenants import settings_doc as tenants_settings
 
@@ -552,25 +571,31 @@ def tenants_gate_networks_check(conn: sqlite3.Connection, family: Any = None) ->
         joins = family.gate.join_windows_full()  # GATE-PUBLIC-HARDEN-2730: building links / the installation whose join window was full
         buildings, installation = int(joins["buildings"]), bool(joins["installation"])
         shares = int(joins.get("shares", 0))  # GATE-JOIN-LIMITS-2730: building links in which one network's share refused a request
-        edge = family.stats.snapshot()  # GATE-EDGE-VISIBILITY-2730: the gate's own counters, since the listener started
-        no_header = int(edge["counters"].get("client_trusted_no_header", 0))
-        route_errors = int(edge["by_class"].get("5xx", 0))
+        # GATE-EDGE-VISIBILITY-2730: the gate's own counters; HEALTH-PUBLIC-LINES-2730: the header-less requests and the 5xx answers of
+        # the last 24 hours (since the listener started, one stray request kept the line orange for weeks)
+        edge = family.stats.snapshot()
+        requests = int(edge.get("requests_24h", 0))
+        no_header = int((edge.get("recent_24h") or {}).get("client_trusted_no_header", 0))
+        route_errors = int(edge.get("errors_24h", 0))
         malformed = int(edge["counters"].get("headers_too_large", 0)) + int(edge["counters"].get("invalid_requests", 0))
     except Exception:  # noqa: BLE001 - a database before the module's migrations: nothing to say
         return None
+    no_header_share = no_header * 100 // requests if requests else 0
+    no_header_warn = no_header >= NO_HEADER_MIN and no_header_share >= NO_HEADER_PERCENT
     parts = [t("health.tenants_gate_networks.capped", n=n) if n else None,
              t("health.tenants_gate_networks.share_full", n=shares) if shares else None,
              t("health.tenants_gate_networks.buildings_full", n=buildings) if buildings else None,
              t("health.tenants_gate_networks.installation_full") if installation else None,
-             t("health.tenants_gate_networks.no_header", n=no_header) if no_header else None,
+             t("health.tenants_gate_networks.no_header", n=no_header, share=no_header_share) if no_header_warn else None,
              t("health.tenants_gate_networks.route_errors", n=route_errors) if route_errors else None]
     parts = [p for p in parts if p is not None]
     detail = cat(*[x for i, p in enumerate(parts) for x in ((" ", p) if i else (p,))]) if parts else t("health.tenants_gate_networks.ok")
     if full:
         detail = cat(detail, t("health.tenants_gate_networks.full"))
-    return _check("tenants_gate_networks", t("health.tenants_gate_networks.label"), "warn" if n or full or shares or buildings or installation or no_header or route_errors else "ok",
+    return _check("tenants_gate_networks", t("health.tenants_gate_networks.label"), "warn" if n or full or shares or buildings or installation or no_header_warn or route_errors else "ok",
                   detail, networks=n, table_full=full, share_full=shares, buildings_full=buildings, installation_full=installation,
-                  no_header=no_header, route_errors=route_errors, malformed_heads=malformed)
+                  no_header=no_header, no_header_share=no_header_share, route_errors=route_errors, requests_24h=requests,
+                  malformed_heads=malformed)
 
 
 def _transit_check(conn: sqlite3.Connection) -> dict[str, Any] | None:

@@ -789,8 +789,9 @@ class GateFamily:
         self.switch = GateSwitch(db)
         self.gate = GateLimiter(self.clock)
         # GATE-EDGE-VISIBILITY-2730: the gate's counters (in memory, one set per family - the tickets edge's `PublicStats`) and the budgets
-        # of its two log lines; nothing here is stored
-        self.stats = PublicStats(self.clock)
+        # of its two log lines; nothing here is stored. HEALTH-PUBLIC-LINES-2730: the header-less requests keep a 24-hour series too (the
+        # health line reads the last day, as it reads the requests and the 5xx answers)
+        self.stats = PublicStats(self.clock, recent=("client_trusted_no_header",))
         self._request_lines = LineBudget(self.clock, per_minute=REQUEST_LINES_PER_MINUTE)
         self._failure_lines = LineBudget(self.clock, per_minute=FAILURE_LINES_PER_MINUTE, sample_every=1)
         self._failure_held = 0
