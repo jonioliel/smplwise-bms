@@ -20,11 +20,13 @@ from __future__ import annotations
 
 import ast
 import datetime as dt
+import io
 import json
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
+from PIL import Image
 from tenants_gate_world import API, PHONE_A, PHONE_B, PHONE_C, PREFIX, build_gate, crid, net, set_switch
 
 DANA, ELI, BINA = "דנה לוי", "אלי מזרחי", "בינה כץ"
@@ -94,10 +96,22 @@ def _shape(r) -> tuple:
     return r.status_code, r.content, sorted((k, v) for k, v in r.headers.items() if k not in ("date", "connection"))
 
 
-def _inquiry(g, p: dict, to: str = "committee", subject: str = "נזילה בחדר המדרגות", text: str = "יש מים ליד המעלית") -> dict:
-    r = g.post(p, "/api/inquiries", {"client_request_id": crid(), "to": to, "subject": subject, "text": text})
+def _inquiry(g, p: dict, to: str = "committee", subject: str = "נזילה בחדר המדרגות", text: str = "יש מים ליד המעלית",
+             photo_id: str | None = None) -> dict:
+    body = {"client_request_id": crid(), "to": to, "subject": subject, "text": text, **({"photo_id": photo_id} if photo_id else {})}
+    r = g.post(p, "/api/inquiries", body)
     assert r.status_code == 201, r.text
     return r.json()["inquiry"]
+
+
+def _photo(g, p: dict) -> str:
+    """A resident's photo through the gate's own image intake (the residents' inquiry form); its id."""
+    buf = io.BytesIO()
+    Image.new("RGB", (320, 240), (90, 140, 200)).save(buf, "JPEG", quality=85)
+    r = p["client"].post(f"/{PREFIX}/api/inquiries/photo", files={"file": ("a.jpg", buf.getvalue(), "image/jpeg")},
+                         data={"client_request_id": crid()}, headers={"x-gate-session": p["session"]})
+    assert r.status_code == 201, r.text
+    return r.json()["photo"]["id"]
 
 
 def _charge(g, title: str = "ועד בית מרץ") -> dict:
@@ -286,8 +300,18 @@ def test_me_carries_committee_only_for_a_members_phone_and_the_request_is_writte
 @pytest.mark.parametrize("mode, allowed", [("chair_treasurer", {"chair", "treasurer"}), ("committee", {"chair", "treasurer", "member"}),
                                            ("nobody", set())])
 def test_the_payment_matrix_by_capacity_and_setting(g, mode, allowed):
+    eli = _phone(g, PHONE_B, 70)
+    c = _charge(g)
     p, m = _member_phone(g, capacity="member")
+    row = _my_row(g, eli, c["id"])
+    _report(g, eli, row["id"])  # a real report of another unit: the one thing a payments power could change
     _app(g, True, **{"committee.payments": mode})
+    uniform = _uniform(g, p)
+    rows_page, decide = f"/api/c/charges/{c['id']}/page/0", f"/api/c/charges/rows/{row['id']}"
+
+    def stored() -> dict:
+        return g.rows("SELECT state, revision FROM tenant_charge_units WHERE id = ?", row["id"])[0]
+
     for capacity in ("member", "treasurer", "chair"):
         m = _patch(g, m, capacity=capacity)
         home = g.get(p, "/api/c/home").json()
@@ -295,8 +319,27 @@ def test_the_payment_matrix_by_capacity_and_setting(g, mode, allowed):
         r = g.get(p, "/api/c/charges")
         assert r.status_code == (200 if capacity in allowed else 404), (mode, capacity, r.status_code)
         assert (home["payments"] is not None) is (capacity in allowed)
+        rev = int(stored()["revision"])
+        approve = {"client_request_id": crid(), "action": "approve", "revision": rev, "means": "cash", "reference": "קבלה 7"}
+        reset = {"client_request_id": crid(), "action": "reset", "revision": rev}
+        page = g.get(p, rows_page)
+        if capacity in allowed:
+            assert page.status_code == 200 and row["id"] in {x["id"] for x in page.json()["rows"]}, (mode, capacity)
+            stale = g.post(p, decide, {**approve, "revision": rev + 9})
+            assert stale.status_code == 409 and stale.json()["code"] == "row_moved", "the decision route is open to this capacity"
+        else:
+            # the rows page and both decisions are the uniform not-found for a capacity without the payments power - checked on the
+            # server, whatever the phone sends (review T1: these two checks had no test)
+            assert _shape(page) == uniform, (mode, capacity, page.status_code)
+            assert _shape(g.post(p, decide, approve)) == uniform, (mode, capacity, "approve")
+            assert _shape(g.post(p, decide, reset)) == uniform, (mode, capacity, "reset")
+        assert stored()["state"] == "reported", (mode, capacity)
     g.put_settings(buildings={g.ids["building"]: {"payments.enabled": False}})
     assert g.get(p, "/api/c/charges").status_code == 404, "the building's payments off: no payments in committee mode"
+    assert _shape(g.get(p, rows_page)) == uniform
+    rev = int(stored()["revision"])
+    assert _shape(g.post(p, decide, {"client_request_id": crid(), "action": "reset", "revision": rev})) == uniform
+    assert stored()["state"] == "reported"
 
 
 def test_messages_off_closes_the_message_routes_only(g):
@@ -389,6 +432,32 @@ def test_inquiries_page_in_fives(g):
     assert g.get(p, "/api/c/inquiries/page/999").status_code == 404
     assert g.get(p, "/api/c/inquiries/page/x1").status_code == 404
 
+
+
+def test_a_photo_only_of_a_committee_inquiry_of_the_members_building(g):
+    """Review T2: a photo is served only through a committee inquiry of the seat's building - another building's inquiry, an inquiry
+    addressed to the management and a real photo id under another inquiry's id are the uniform not-found."""
+    eli = _phone(g, PHONE_B, 76)
+    bina = _phone(g, PHONE_C, 77, "building_b")
+    theirs = _inquiry(g, eli, photo_id=_photo(g, eli))
+    to_management = _inquiry(g, eli, to="management", subject="חניה", photo_id=_photo(g, eli))
+    other_building = _inquiry(g, bina, subject="דלת הכניסה", photo_id=_photo(g, bina))
+    plain = _inquiry(g, eli, subject="בלי תמונה")
+    p, _m = _member_phone(g)
+
+    def photo_of(who: dict, inquiry: dict) -> str:
+        return g.get(who, f"/api/inquiries/{inquiry['id']}").json()["messages"][0]["photo"]["id"]
+
+    ph = photo_of(eli, theirs)
+    r = g.get(p, f"/api/c/inquiries/{theirs['id']}/photos/{ph}")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg", r.text[:200]
+    assert r.content == g.get(eli, f"/api/inquiries/{theirs['id']}/photos/{ph}").content, "the same stored file the resident sees"
+    uniform = _uniform(g, p)
+    for who, inquiry, why in ((eli, to_management, "addressed to the management"), (bina, other_building, "another building")):
+        r = g.get(p, f"/api/c/inquiries/{inquiry['id']}/photos/{photo_of(who, inquiry)}")
+        assert _shape(r) == uniform, (why, r.status_code)
+    r = g.get(p, f"/api/c/inquiries/{plain['id']}/photos/{ph}")
+    assert _shape(r) == uniform, ("a real photo under another inquiry of the building", r.status_code)
 
 # ================================================================ "I paid" reports
 
@@ -534,6 +603,37 @@ def test_another_members_token_is_not_this_members_message(g):
     r = _send(g, eli, "הודעה", pre["token"])
     assert r.status_code == 409 and r.json()["code"] == "request_reused"
     assert len(g.rows("SELECT * FROM tenant_messages")) == 1
+
+
+def test_a_send_needs_a_token_this_members_preview_handed_out(g):
+    """Review P1: the token's nonce is signed by the gate for this member and this plan, so every message needs a preview of its own -
+    a nonce nobody handed out, another member's preview of the same text, or the same text again with another nonce after a send is
+    refused (422 `token`) and sends nothing; a new preview of the same text may go again."""
+    _phone(g, PHONE_B, 78)
+    p, _m = _member_phone(g)
+    eli_member = _add(g, ELI, "chair")
+    eli = _phone(g, PHONE_B, 79)
+    _device(g, eli_member, eli["device_id"])
+    pre = _preview(g, p, "הודעה")
+    plan, nonce = pre["token"].split(".")
+    other_nonce = ("0" if nonce[0] != "0" else "1") + nonce[1:]
+
+    def refused(token: str, why: str) -> None:
+        r = _send(g, p, "הודעה", token)
+        assert r.status_code == 422 and r.json()["code"] == "invalid" and r.json()["fields"] == ["token"], (why, r.status_code, r.text[:200])
+
+    refused(f"{plan}.{'0' * 16}", "a nonce nobody handed out")
+    theirs = _preview(g, eli, "הודעה")
+    assert theirs["token"].split(".")[0] == plan, "the same text and audience: the same plan part"
+    refused(theirs["token"], "another member's preview")
+    assert len(g.rows("SELECT * FROM tenant_messages")) == 0
+    assert _send(g, p, "הודעה", pre["token"]).status_code == 201
+    refused(f"{plan}.{other_nonce}", "the same text again with another nonce, without a preview")
+    assert len(g.rows("SELECT * FROM tenant_messages")) == 1, "one preview, one message"
+    again = _preview(g, p, "הודעה")
+    assert again["token"] != pre["token"]
+    assert _send(g, p, "הודעה", again["token"]).status_code == 201, "a new preview: the same text may go again"
+    assert len(g.rows("SELECT * FROM tenant_messages")) == 2
 
 
 # ================================================================ nothing of a phone number
