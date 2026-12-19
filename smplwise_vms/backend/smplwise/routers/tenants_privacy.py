@@ -6,7 +6,8 @@ the copy: services/tenants/gate_privacy_data.py; the retention pass: services/te
 * POST /tenants/privacy/requests                   record a resident's request on their behalf {card_id, kind, attested: true, channel}
                                                     (`tenants.manage` on the card's building; TENANTS-PRIVACY-ON-BEHALF). Also for a former
                                                     resident - a removed card, or one of a deleted place - without the wait and the
-                                                    notice; after the purge an erasure only (TENANTS-FORMER-RESIDENT-REQUESTS-2730)
+                                                    notice; after the purge an erasure only (TENANTS-FORMER-RESIDENT-REQUESTS-2730);
+                                                    one that left within the wait keeps both (TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730)
 * POST /tenants/privacy/requests/{id}/fulfil       a copy becomes ready for the resident's app; an erasure is carried out ({confirm: ERASE},
                                                     the step-up hook). A request recorded in the management: another manager than the one
                                                     who recorded it (409 `tenants_privacy_second_manager`)
@@ -162,7 +163,8 @@ def record_request(request: Request, body: RequestIn, principal: Principal = Dep
     whom, when and the word; the resident's page says it was recorded on their behalf); one open request per kind and card -
     `existing` says the answer is the open one. The owner's M1 decision: a new erasure waits (`hold_until`), and the resident's notice
     leaves AFTER this transaction committed (the request exists before anything is sent). TENANTS-FORMER-RESIDENT-REQUESTS-2730: also
-    for a former resident, without the wait and the notice; after the purge only an erasure of what is left."""
+    for a former resident, without the wait and the notice; after the purge only an erasure of what is left.
+    TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730: a card that left within the wait keeps both (privacy.record)."""
     db = request.app.state.db
     with db.connection(label="tenants.privacy.record") as conn:
         v = Viewer(conn, principal)

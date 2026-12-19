@@ -598,6 +598,26 @@ def tenants_gate_networks_check(conn: sqlite3.Connection, family: Any = None) ->
                   malformed_heads=malformed)
 
 
+def tenants_privacy_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
+    """TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730 (review of 19.12, finding 11): erasure requests of residents open for more than 30 days -
+    typically one that needs another manager on a site with one - are an orange warning, never a banner (owner rule 10.12). Only while
+    Tenant Relations is on, and only when there is one; a count over the installation, never a name or a building."""
+    try:
+        from .tenants import privacy as tenants_privacy
+        from .tenants import settings_doc as tenants_settings
+
+        if not tenants_settings.module_on(conn):
+            return None
+        n = tenants_privacy.overdue_erasures(conn)
+    except Exception:  # noqa: BLE001 - a database before the module's migrations: nothing to say
+        return None
+    if not n:
+        return None
+    days = tenants_privacy.OVERDUE_ERASE_DAYS
+    return _check("tenants_privacy", t("health.tenants_privacy.label"), "warn", t("health.tenants_privacy.overdue", n=n, days=days),
+                  erasures=n, days=days)
+
+
 def _transit_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
     # BUSTIMES-295: the public-transport source (only while the module is in use): last success, age of the data, error count. No ticket action.
     from datetime import datetime, timezone
@@ -802,7 +822,7 @@ def build(settings: Settings, conn: sqlite3.Connection, probe: bool = True) -> d
     checks += _event_checks(settings, conn, ha_only)
     checks += _job_checks(settings, conn, ha_only)
     # the optional checks: each shows only when it has something to say
-    for extra in (_portal_check(), tenants_gate_check(conn), tenants_gate_networks_check(conn), public_origin_check(conn), _transit_check(conn), _restarts_check(settings), _secret_options_check(), _colour_check(settings, conn), _wiskey_requirements_check(settings),
+    for extra in (_portal_check(), tenants_gate_check(conn), tenants_gate_networks_check(conn), public_origin_check(conn), tenants_privacy_check(conn), _transit_check(conn), _restarts_check(settings), _secret_options_check(), _colour_check(settings, conn), _wiskey_requirements_check(settings),
                   _recording_proof_check(conn), _warranty_check(conn), _self_heal_check(settings, conn, ha_only)):
         if extra:
             checks.append(extra)

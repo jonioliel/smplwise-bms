@@ -6,7 +6,8 @@ THE INTERFACE other rows build against (GATE sends pairing codes, MSG / LINK / P
     handle = wa.send_code(db, phone_key=..., code="123456", minutes=5, lang=None, ref=attempt_id, on_outcome=fn)
     handle = wa.send_message(db, card_id=..., text=..., ref=recipient_row_id, urgent=False, publishing=False, on_outcome=fn)
 
-Both return AT ONCE a queued `Handle` and never raise for a reason that depends on the recipient: no database read, no send and no
+(and the two privacy notices of services/tenants/privacy.py: `send_previous` - the card's previous number after a number change -
+and `send_left` - a card removed within the resident's wait.) Both return AT ONCE a queued `Handle` and never raise for a reason that depends on the recipient: no database read, no send and no
 wait happen on the caller's thread, so an unknown number, a number at its cap, an exhausted code allowance and a real send all give
 the caller the same answer in the same time (security document T1 / section 6 "uniform answers"). Everything else happens on the
 module's own sender thread; the FINAL outcome arrives once through `on_outcome(Outcome)` (on that thread, outside every database
@@ -292,6 +293,12 @@ def send_message(db: Any, *, card_id: str, text: str, ref: str = "", urgent: boo
     return _submit(db, _Job(handle, "message", card_id=card_id, text=clean_text(text), urgent=bool(urgent), publishing=bool(publishing)))
 
 
+def _demo(db: Any) -> bool:
+    """TENANTS-DEMO-2730: while the database handle is in demo mode nothing leaves - not a message, not a pairing code. Checked before
+    any sender (the real one or a test's fake) is reached."""
+    return bool(getattr(db, "demo", False))
+
+
 def send_previous(db: Any, *, card_id: str, phone: str, phone_key: str, text: str, ref: str = "",
                   on_outcome: Callable[[Outcome], None] | None = None) -> Handle:
     """TENANTS-PRIVACY-PHONE-SWAP-2730 (review recommendation 2a): queue one message to the PREVIOUS number of a card whose number the
@@ -310,9 +317,47 @@ def send_previous(db: Any, *, card_id: str, phone: str, phone_key: str, text: st
     if not isinstance(text, str) or not text.strip():
         raise ValueError("text")
     handle = Handle(USE_MESSAGES, _ref(ref), on_outcome)
+    if _demo(db):  # TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730 (train 2.73): the privacy notices are senders too
+        complete(handle, NOT_SENT, DEMO_REASON)
+        return handle
     if SENDER is not None:
         return SENDER.send_previous(db, handle, card_id=card_id, phone=phone, phone_key=phone_key, text=clean_text(text))
     return _submit(db, _Job(handle, "message", card_id=card_id, phone_key=phone_key, previous=phone, text=clean_text(text)))
+
+
+def send_left(db: Any, *, card_id: str, text: str, ref: str = "", on_outcome: Callable[[Outcome], None] | None = None) -> Handle:
+    """TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730 (review of 19.12, finding 4): queue the privacy notice of a request the management recorded
+    on the behalf of a resident whose card was removed - or whose apartment, floor or building was deleted - less than the resident's
+    wait ago (services/tenants/privacy.record): the one way that resident learns of it in time, since their page went with the card. To
+    the number still on that card; just before the send (`may_receive_left`): the module is on, the card exists and is not purged, it
+    has its number and agreed to WhatsApp, and no live card of that number said no. A residents' message otherwise (the same account,
+    budget, share and pacing); never a publishing message. Nothing else may reach a removed card (`send_message` refuses it)."""
+    if not isinstance(card_id, str) or not card_id:
+        raise ValueError("card_id")
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("text")
+    handle = Handle(USE_MESSAGES, _ref(ref), on_outcome)
+    if _demo(db):
+        complete(handle, NOT_SENT, DEMO_REASON)
+        return handle
+    if SENDER is not None:
+        return SENDER.send_left(db, handle, card_id=card_id, text=clean_text(text))
+    return _submit(db, _Job(handle, "message", card_id=card_id, left=True, text=clean_text(text)))
+
+
+def may_receive_left(conn: sqlite3.Connection, card: dict[str, Any] | None) -> str | None:
+    """`may_receive` for `send_left`: a card that is not live any more may receive this one notice while it is not purged. `card`: a row
+    of store.card_row (any state). The opt-out word reaches live cards only, so a live card of the same number that said no holds it too."""
+    if card is None or card.get("purged_at"):
+        return "no_card"
+    if not card.get("phone") or not card.get("phone_key"):
+        return "no_phone"
+    if card.get("wa_consent") != "yes":
+        return "no_consent"
+    if conn.execute("SELECT 1 FROM tenant_cards WHERE phone_key = ? AND removed_at IS NULL AND wa_consent = 'no' LIMIT 1",
+                    (card["phone_key"],)).fetchone():
+        return "no_consent"
+    return None
 
 
 def _previous_target(conn: sqlite3.Connection, card: dict[str, Any] | None, job: "_Job") -> str | None:
@@ -325,12 +370,6 @@ def _previous_target(conn: sqlite3.Connection, card: dict[str, Any] | None, job:
                     (job.phone_key,)).fetchone():
         return "no_consent"
     return None
-
-
-def _demo(db: Any) -> bool:
-    """TENANTS-DEMO-2730: while the database handle is in demo mode nothing leaves - not a message, not a pairing code. Checked before
-    any sender (the real one or a test's fake) is reached."""
-    return bool(getattr(db, "demo", False))
 
 
 def alive(handle_id: str) -> bool:
@@ -529,6 +568,7 @@ class _Job:
     text: str = field(default="", repr=False)
     # TENANTS-PRIVACY-PHONE-SWAP-2730: a notice to the card's PREVIOUS number (`send_previous`) - the digits are held in memory only
     previous: str = field(default="", repr=False)
+    left: bool = False  # TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730: the notice to a card removed within the wait (`send_left`)
     urgent: bool = False
     publishing: bool = False
     attempt: int = 0
@@ -983,14 +1023,17 @@ def _run_message(worker: _Worker, job: _Job) -> None:
     if park is not None:
         _wait_parked(worker, job, park)
         return
-    from .store import get_card
+    from .store import card_row, get_card
 
     with db.connection(mode="read", label="tenants.wa.message") as conn:
         if not _module_on(conn):
             _finish(db, job, NOT_SENT, "module_off")
             return
-        card = get_card(conn, job.card_id)
-        why = _previous_target(conn, card, job) if job.previous else may_receive(conn, card, publishing=job.publishing)
+        card = card_row(conn, job.card_id) if job.left else get_card(conn, job.card_id)
+        if job.previous:
+            why = _previous_target(conn, card, job)
+        else:
+            why = may_receive_left(conn, card) if job.left else may_receive(conn, card, publishing=job.publishing)
         if why is not None:
             _finish(db, job, NOT_SENT, why)
             return
@@ -1080,7 +1123,7 @@ def _finish(db: Any, job: _Job, state: str, reason: str | None, account_key: str
                   resource_type="tenant_card" if job.kind == "message" else "tenant_pairing", resource_id=(job.card_id if job.kind == "message" else h.ref) or h.id,
                   reason=reason, details={"use": h.use, "state": state, "reason": reason, "account": account_key, "ref": h.ref, "handle": h.id,
                                           "attempt": job.attempt, "urgent": job.urgent})
-            if job.kind == "message" and not job.previous:  # a notice to a previous number is logged by its caller (privacy)
+            if job.kind == "message" and not job.previous and not job.left:  # a privacy notice is logged by its caller (privacy)
                 from .store import get_card
 
                 card = get_card(conn, job.card_id)

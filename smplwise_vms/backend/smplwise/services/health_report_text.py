@@ -177,6 +177,10 @@ TEXTS: dict[str, tuple[str, str]] = {
                                   "Before the last restart ({hours} h ago) the public pages and the operator's remote interface were seen on the same hostname. The hostnames were not compared again since the add-on started. If the public pages are not on a hostname of their own yet, move them in the tunnel and in the public pages settings."),
     "public_origin.kept_public_on_operator_host": ("לפני ההפעלה מחדש האחרונה (לפני {hours} שע׳) הדפים הציבוריים ענו גם על שם המארח של ממשק המפעיל. מאז שהתוסף עלה השמות עוד לא הושוו שוב. ודאו שהמסלולים של הדפים הציבוריים הוסרו מהמנהרה בשם המארח הזה.",
                                                    "Before the last restart ({hours} h ago) the public pages also answered on the hostname of the operator's interface. The hostnames were not compared again since the add-on started. Make sure the public pages' routes were removed from that hostname in the tunnel."),
+    # TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730 (finding 11): residents' erasure requests nobody carried out - a count only, never a name
+    "tenants_privacy.label": ("בקשות פרטיות של דיירים", "Residents' privacy requests"),
+    "tenants_privacy.overdue": ("בקשות מחיקה של דיירים שפתוחות יותר מ־{days} יום: {n}. בקשה שנרשמה בשם דייר, או שהתקבלה בשבוע שאחרי החלפת מספר, מבצע מנהל אחר או מנהל המערכת: קשרי דיירים › פרטיות.",
+                                "Residents' erasure requests open for more than {days} days: {n}. One recorded on a resident's behalf, or asked in the week after a number change, is carried out by another manager or an administrator: Tenant Relations › Privacy."),
     # SELF-HEAL-2660: the automatic camera restart (services/self_heal.py)
     "self_heal.label": ("אתחול אוטומטי של מצלמות", "Automatic camera restart"),
     "self_heal.detail": ("פועל · {attempts} הפעלות מחדש ב־24 השעות האחרונות · {recovered} מצלמות חזרו · {waiting} בהמתנה",

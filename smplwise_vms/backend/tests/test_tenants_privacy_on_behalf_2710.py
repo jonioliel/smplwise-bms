@@ -332,7 +332,9 @@ def test_extra_fields_never_say_who_asked_or_on_whose_behalf(g):
 def test_a_removed_card_or_one_of_a_deleted_unit_or_building_is_a_former_resident(g):
     """TENANTS-FORMER-RESIDENT-REQUESTS-2730 (review F6 M2, owner rule 2a) changed this case: it answered the uniform 404 - a former
     resident had no way at all to ask while their data was kept. Now the management of the card's building records the request (no
-    wait, no notice; another manager carries it out - test_tenants_privacy_departed_2730.py); a card that does not exist is still 404."""
+    wait, no notice; another manager carries it out - test_tenants_privacy_departed_2730.py); a card that does not exist is still 404.
+    TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730 (review of 19.12, finding 4): a card removed - or of a place deleted - less than the wait ago
+    keeps the wait from that moment; the building below was deleted just now."""
     dana = g.card_now(DANA)
     assert g.c.delete(f"{API}/tenants/cards/{dana['id']}?revision={dana['revision']}").status_code == 200
     assert _record(g, DANA, "copy").status_code == 200, "a former resident: recorded"
@@ -346,7 +348,10 @@ def test_a_removed_card_or_one_of_a_deleted_unit_or_building_is_a_former_residen
     assert g.c.delete(f"{API}/floors/{g.ids['floor_b1']}").status_code == 204
     assert g.c.delete(f"{API}/buildings/{g.ids['building_b']}").status_code == 204
     r = _record(g, "בינה כץ", "erase")
-    assert r.status_code == 200 and r.json()["request"]["hold_until"] is None, r.text
+    gone = min(g.rows("SELECT deleted_at FROM floors WHERE id = ?", g.ids["floor_b1"])[0]["deleted_at"],
+               g.rows("SELECT deleted_at FROM buildings WHERE id = ?", g.ids["building_b"])[0]["deleted_at"])
+    held = dt.datetime.strptime(gone, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC) + dt.timedelta(days=7)
+    assert r.status_code == 200 and r.json()["request"]["hold_until"] == held.strftime("%Y-%m-%dT%H:%M:%SZ"), r.text
     assert len(_requests(g)) == 3
     missing = g.c.post(f"{API}/tenants/privacy/requests", json={"card_id": "f" * 16, "kind": "copy", "attested": True, "channel": "phone"})
     assert missing.status_code == 404

@@ -273,6 +273,8 @@ Design note: `docs/operations/NVR_LESS_MODE.md`.
   included but only restored on request) and can be downloaded to a computer or uploaded into a fresh
   installation. "שחזר" loads a backup after typing RESTORE, either replacing the current project data or
   merging the missing items; the administrator who restores keeps access, and the restore is audited.
+  A restore does not bring back a resident card that was removed (Tenant Relations), also one removed by mistake: the restore
+  removes again every card the activity log says was removed. To bring the resident back, create a new card.
   Backups never contain the NVR or HA credentials and never video. The NVR connection (CR-022) is stored in the
   Arx database with its password encrypted (AES-256-GCM) under a separate key file in `/data/keys/`; neither the
   connection nor the key enters an Arx backup, so a backup restored onto another installation asks for the NVR

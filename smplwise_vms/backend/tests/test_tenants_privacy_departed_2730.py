@@ -282,11 +282,13 @@ def test_the_management_records_a_copy_for_a_removed_card_and_another_manager_ma
     assert g.wa.messages == []
 
 
-def test_an_erasure_for_a_removed_card_has_no_wait_and_another_manager_carries_it_out(g):
+def test_an_erasure_for_a_removed_card_has_no_wait_and_another_manager_carries_it_out(g, monkeypatch):
     """Owner rule 2a: the 7-day wait protects a resident who can cancel on their page - a former resident has none, so an erasure recorded
-    for a removed card does not wait (the default wait setting stays 7 days) and no notice is sent; another manager carries it out."""
+    for a card removed longer ago than the wait does not wait (the default wait setting stays 7 days) and no notice is sent; another
+    manager carries it out. TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730 (review of 19.12, finding 4): a card removed less than the wait ago
+    keeps the wait from the removal (test_tenants_privacy_departed_followups_2730.py), so this card left 8 days ago."""
     _seed_person_data(g)
-    _remove(g, DANA)
+    _remove_at(g, monkeypatch, DANA, _iso(dt.datetime.now(UTC) - dt.timedelta(days=8)))
     req = _record(g, DANA, "erase").json()["request"]
     assert (req["hold_until"], req["on_hold"], req["notice"], req["second_needed"]) == (None, False, "none", True)
     noa = _manager(g)
@@ -316,11 +318,10 @@ def test_after_the_purge_a_copy_is_refused_and_an_erasure_of_what_is_left_can_be
 
 def test_a_card_of_a_deleted_apartment_or_building_is_a_former_resident_too(g):
     """A card whose apartment, floor or building was deleted counts as removed (the retention pass's rule): the management may record for
-    it like for a removed card. A card that does not exist answers the uniform 404."""
-    from smplwise.db import now_iso
-
+    it like for a removed card (deleted 8 days ago: longer than the wait - TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730). A card that does
+    not exist answers the uniform 404."""
     with g.db.connection() as conn:
-        conn.execute("UPDATE tenant_units SET deleted_at = ? WHERE id = ?", (now_iso(), g.ids["a9"]))
+        conn.execute("UPDATE tenant_units SET deleted_at = ? WHERE id = ?", (_iso(dt.datetime.now(UTC) - dt.timedelta(days=8)), g.ids["a9"]))
     r = _record(g, ELI, "erase")
     assert r.status_code == 200 and r.json()["request"]["hold_until"] is None, r.text
     assert g.c.post(f"{API}/tenants/privacy/requests", json={"card_id": "0" * 16, "kind": "copy", "attested": True,

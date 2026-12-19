@@ -58,7 +58,7 @@ from . import activity, card_units, gate_devices, gate_number_watch, registry, r
 from . import gate_privacy_data as pd
 from . import settings_doc as sd
 from .gate_inquiry_store import delete_inquiry, remove_file
-from .model import FieldInvalid
+from .model import FieldInvalid, tail2
 
 log = logging.getLogger("smplwise.tenants.privacy")
 UTC = dt.timezone.utc
@@ -121,6 +121,17 @@ NOTICE_TEXTS: dict[str, dict[str, str]] = {
     "copy": {"he": "חברת הניהול רשמה בשמך בקשה לעותק של המידע שנשמר עליך. אם לא ביקשת אותה, אפשר לבטל אותה בדף שלך או לפנות לחברת הניהול.",
              "en": "The management recorded a request on your behalf for a copy of the data kept about you. If you did not ask for it, you "
                    "can cancel it on your page or contact the management."},
+    # TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730 (review of 19.12, finding 4): the card was removed within the wait - its page went with it
+    "erase_left": {"he": "חברת הניהול רשמה בשמך בקשה למחוק את המידע שנשמר עליך. הבקשה לא תבוצע לפני {date}. אם לא ביקשת אותה, אפשר לפנות "
+                         "לחברת הניהול.",
+                   "en": "The management recorded a request on your behalf to erase the data kept about you. It will not be carried out "
+                         "before {date}. If you did not ask for it, contact the management."},
+    "erase_now_left": {"he": "חברת הניהול רשמה בשמך בקשה למחוק את המידע שנשמר עליך. אם לא ביקשת אותה, אפשר לפנות לחברת הניהול מיד.",
+                       "en": "The management recorded a request on your behalf to erase the data kept about you. If you did not ask for it, "
+                             "contact the management right away."},
+    "copy_left": {"he": "חברת הניהול רשמה בשמך בקשה לעותק של המידע שנשמר עליך. אם לא ביקשת אותה, אפשר לפנות לחברת הניהול.",
+                  "en": "The management recorded a request on your behalf for a copy of the data kept about you. If you did not ask for it, "
+                        "contact the management."},
 }
 
 
@@ -300,20 +311,44 @@ def _moved(r: Mapping[str, Any], revision: Any) -> None:
 
 
 def _settle(conn: sqlite3.Connection, r: Mapping[str, Any], state: str, actor: activity.Actor, **extra: Any) -> None:
+    """Close the request (or make a copy ready) at the revision it was read with. TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730 (review of
+    19.12, finding 10): a row that did not change - another writer moved its revision meanwhile - raises 409 `tenants_privacy_moved`
+    instead of passing in silence, so the erasure beside it is rolled back with it (`fulfil`, `erase_owed`: one savepoint) and never
+    counted as done while its request stays open."""
     sets = ", ".join(f"{k} = ?" for k in extra)
-    conn.execute(f"UPDATE tenant_privacy_requests SET state = ?, handled_at = ?, handled_by = ?, revision = revision + 1"
-                 f"{', ' + sets if sets else ''} WHERE id = ? AND revision = ?",
-                 (state, now_iso(), actor.ref or actor.kind, *extra.values(), r["id"], r["revision"]))
+    n = conn.execute(f"UPDATE tenant_privacy_requests SET state = ?, handled_at = ?, handled_by = ?, revision = revision + 1"
+                     f"{', ' + sets if sets else ''} WHERE id = ? AND revision = ?",
+                     (state, now_iso(), actor.ref or actor.kind, *extra.values(), r["id"], r["revision"])).rowcount
+    if n != 1:
+        raise PrivacyError(409, "tenants_privacy_moved")
+
+
+# where a former resident's card left: its removal, or the deletion of its apartment, floor or building - the earliest
+_LEFT_AT = ("NULLIF(min(COALESCE(c.removed_at, '9999'), COALESCE(u.deleted_at, '9999'), COALESCE(f.deleted_at, '9999'), "
+            "COALESCE(b.deleted_at, '9999')), '9999')")
 
 
 def former_card(conn: sqlite3.Connection, card_id: str) -> dict[str, Any] | None:
     """TENANTS-FORMER-RESIDENT-REQUESTS-2730: the card of a former resident - removed (purged too), or of a deleted apartment, floor or
     building (the retention pass counts it as removed at that deletion) - with its floor and building; None for a live card of live
-    places (store.get_card) and for a card that does not exist."""
-    r = conn.execute("SELECT c.*, u.floor_id AS floor_id, f.building_id AS building_id FROM tenant_cards c JOIN tenant_units u ON u.id = c.unit_id "
-                     "JOIN floors f ON f.id = u.floor_id JOIN buildings b ON b.id = f.building_id WHERE c.id = ? AND (c.removed_at IS NOT NULL "
-                     "OR u.deleted_at IS NOT NULL OR f.deleted_at IS NOT NULL OR b.deleted_at IS NOT NULL)", (card_id,)).fetchone()
+    places (store.get_card) and for a card that does not exist. `left_at` (TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730): when it left - the
+    removal or the deletion, the earliest."""
+    r = conn.execute(f"SELECT c.*, u.floor_id AS floor_id, f.building_id AS building_id, {_LEFT_AT} AS left_at FROM tenant_cards c "
+                     "JOIN tenant_units u ON u.id = c.unit_id JOIN floors f ON f.id = u.floor_id JOIN buildings b ON b.id = f.building_id "
+                     "WHERE c.id = ? AND (c.removed_at IS NOT NULL OR u.deleted_at IS NOT NULL OR f.deleted_at IS NOT NULL "
+                     "OR b.deleted_at IS NOT NULL)", (card_id,)).fetchone()
     return dict(r) if r else None
+
+
+def _left_wait_until(card: Mapping[str, Any], days: int) -> str | None:
+    """TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730 (review of 19.12, finding 4): a former resident's card that left less than the resident's
+    wait ago and is not purged yet - the end of that wait counted from when it left (`left_at`); None when it left longer ago, when the
+    wait is 0, or once purged. A manager who removes a live card and records at once gains nothing over a live card's record."""
+    left = gate_number_watch.parse(card.get("left_at"))
+    if left is None or days <= 0 or card.get("purged_at"):
+        return None
+    end = _iso(left + dt.timedelta(days=days))
+    return end if end > _iso(_now()) else None
 
 
 def record(conn: sqlite3.Connection, card: Mapping[str, Any], kind: str, actor: activity.Actor, *, attested: Any, channel: Any,
@@ -329,7 +364,12 @@ def record(conn: sqlite3.Connection, card: Mapping[str, Any], kind: str, actor: 
     TENANTS-FORMER-RESIDENT-REQUESTS-2730 (`former`: the card of a former resident, `former_card`; review F6 M2, owner rule 2a): no
     wait and no notice - the wait lets a resident cancel on their page and a former resident has none (`notice: none`, or `off` by the
     setting); the watch week of a number change still holds; a purged card has nothing to copy (409 `tenants_privacy_card_purged`) -
-    only an erasure of what is left. The activity row says `former: true`."""
+    only an erasure of what is left. The activity row says `former: true`.
+    TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730 (review of 19.12, finding 4): one manager could remove a live card and record at once, and
+    the card was a former resident's - no wait, no notice. A former resident's card that left less than the wait ago and is not purged
+    (`_left_wait_until`) keeps both: an erasure waits until the wait counted from the removal (or the deletion) ends, and the resident is
+    told as a live card is, where there is a way - the page went with the card, so a WhatsApp notice to the number still on it when its
+    consent allows (`_notice_way` with `left`). A card that left longer ago is as above."""
     if not actor.ref:
         raise PrivacyError(403, "tenants_privacy_no_actor")
     if kind not in pd.KINDS:
@@ -343,13 +383,18 @@ def record(conn: sqlite3.Connection, card: Mapping[str, Any], kind: str, actor: 
     if pd.open_request(conn, card["id"], kind) is None:
         _within_limits(conn, card, kind, actor)  # re-review M2: only a record that would write a new request
     doc = sd.read(conn)
-    days = 0 if former else int(doc["values"]["privacy.behalf_erase_wait_days"])
-    hold_until = _iso(_now() + dt.timedelta(days=days)) if kind == "erase" and days > 0 else None
+    days = int(doc["values"]["privacy.behalf_erase_wait_days"])
+    left_until = _left_wait_until(card, days) if former else None  # TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730: it left within the wait
+    if former:
+        hold_until = left_until if kind == "erase" else None
+    else:
+        hold_until = _iso(_now() + dt.timedelta(days=days)) if kind == "erase" and days > 0 else None
     watch = gate_number_watch.watch_of(conn, card["id"])
     if watch is not None:  # TENANTS-PRIVACY-PHONE-SWAP-2730: inside the watch week the request waits at least until it ends
         hold_until = max(hold_until or "", watch["until"])
     on = bool(doc["values"]["privacy.behalf_notice"])
-    notice = ("none" if on else "off") if former else _notice_way(conn, card, on, kind)
+    left = former and left_until is not None
+    notice = ("none" if on else "off") if former and not left else _notice_way(conn, card, on, kind, left=left)
     queued = notice.endswith("whatsapp_queued")
     one, created = pd.ask_one(conn, card=dict(card), kind=kind, via="management", actor=actor, asked_by=actor.ref,
                               word={"attested": True, "channel": channel, **({"former": True} if former else {})}, hold_until=hold_until,
@@ -361,7 +406,8 @@ def record(conn: sqlite3.Connection, card: Mapping[str, Any], kind: str, actor: 
         activity.record(conn, action="privacy.notice", actor=actor, card_id=card["id"], unit_id=card.get("unit_id"),
                         building_id=card["building_id"], detail={"kind": kind, "notice": notice})
         if queued:
-            job = {"request_id": one["id"], "card_id": card["id"], "kind": kind, "text": notice_text(kind, card.get("lang"), hold_until)}
+            job = {"request_id": one["id"], "card_id": card["id"], "kind": kind, "text": notice_text(kind, card.get("lang"), hold_until, left=left),
+                   **({"left": True} if left else {})}
     return view(get_request(conn, one["id"]) or {}, actor.ref), not created, job
 
 
@@ -417,22 +463,24 @@ def _trace(conn: sqlite3.Connection, *, action: str, actor: activity.Actor, card
         activity.record(conn, action=action, actor=actor, card_id=card_id, building_id=building_id, detail=detail)
 
 
-def _notice_way(conn: sqlite3.Connection, card: Mapping[str, Any], on: bool, kind: str) -> str:
+def _notice_way(conn: sqlite3.Connection, card: Mapping[str, Any], on: bool, kind: str, *, left: bool = False) -> str:
     """How the resident can be told now (owner M1: the module's existing ways only): posted on the residents' page when the card's
     number has a paired phone (`page` - not that they read it, re-review L1), and a WhatsApp notice when it may reach the card and a
     number is mapped to the residents' messages - `whatsapp_queued` until its sending is confirmed (re-review L2), or
     `whatsapp_limited` when one was queued for this card in the last `WHATSAPP_NOTICE_HOURS` (re-review M2) - for an erase, only an
     earlier erase notice holds it, so a copy recorded first never silences the erase notice (round 3 review M1); `none`, or `off` (the
     setting). "This card" = the cards of its number (`_cards_of`, TENANTS-PRIVACY-BEHALF-HARDEN-2720 / R3 M2): the notice goes to the
-    number."""
+    number. `left` (TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730): a card removed within the wait - no page (a removed card's requests are on
+    no page), and the WhatsApp notice goes to the number still on the card (`wa.may_receive_left`)."""
     if not on:
         return "off"
     from . import delivery
 
-    page = bool(card.get("phone_key")) and conn.execute(
+    page = not left and bool(card.get("phone_key")) and conn.execute(
         "SELECT 1 FROM tenant_devices WHERE phone_key = ? AND state = 'active' LIMIT 1", (card["phone_key"],)).fetchone() is not None
     whatsapp = ""
-    if wa.may_receive(conn, dict(card)) is None and delivery.whatsapp_mapped(conn):
+    reach = wa.may_receive_left(conn, dict(card)) if left else wa.may_receive(conn, dict(card))
+    if reach is None and delivery.whatsapp_mapped(conn):
         only_erase = " AND kind = 'erase'" if kind == "erase" else ""
         cards, args = _cards_of(card)
         recent = conn.execute(f"SELECT 1 FROM tenant_privacy_requests WHERE card_id {cards} AND whatsapp_at >= ?" + only_erase + " LIMIT 1",
@@ -443,8 +491,11 @@ def _notice_way(conn: sqlite3.Connection, card: Mapping[str, Any], on: bool, kin
     return whatsapp or "none"
 
 
-def notice_text(kind: str, lang: Any, hold_until: str | None) -> str:
-    texts = NOTICE_TEXTS["copy" if kind == "copy" else "erase" if hold_until else "erase_now"]
+def notice_text(kind: str, lang: Any, hold_until: str | None, *, left: bool = False) -> str:
+    """The resident's notice; `left` (TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730): the card was removed within the wait - no page to cancel on,
+    so the text says only to contact the management."""
+    key = "copy" if kind == "copy" else "erase" if hold_until else "erase_now"
+    texts = NOTICE_TEXTS[f"{key}_left" if left else key]
     date = ""
     if hold_until:  # the day of the moment in UTC - never later than the local day here, so "not before" stays true
         date = dt.datetime.strptime(hold_until[:10], "%Y-%m-%d").strftime("%d.%m.%Y")
@@ -454,11 +505,12 @@ def notice_text(kind: str, lang: Any, hold_until: str | None) -> str:
 def dispatch_notice(db: Any, job: dict[str, Any] | None) -> None:
     """Hand the resident's WhatsApp notice to the module's WhatsApp interface - AFTER the request's transaction committed. Its outcome
     is logged (`privacy.notice` with `outcome`) and moves the request's notice from `..._queued` to `..._sent` or `..._failed`; an
-    unknown outcome leaves it queued (re-review L2)."""
+    unknown outcome leaves it queued (re-review L2). A card removed within the wait (`left`, TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730):
+    `wa.send_left`, which checks again just before the send that the card is not purged and its number still agrees."""
     if not job:
         return
-    wa.send_message(db, card_id=job["card_id"], text=job["text"], ref=job["request_id"],
-                    on_outcome=partial(_notice_outcome, db, job["request_id"], job["kind"]))
+    send = wa.send_left if job.get("left") else wa.send_message
+    send(db, card_id=job["card_id"], text=job["text"], ref=job["request_id"], on_outcome=partial(_notice_outcome, db, job["request_id"], job["kind"]))
 
 
 def _notice_outcome(db: Any, request_id: str, kind: str, outcome: Any) -> None:
@@ -530,8 +582,11 @@ def fulfil(conn: sqlite3.Connection, data_dir: Path, r: Mapping[str, Any], revis
         if confirm != ERASE_CONFIRM:
             raise FieldInvalid("confirm", "required")
         before_erase(conn, r, actor)
-        erase_card(conn, data_dir, r["card_id"], actor, request_id=r["id"])
-        _settle(conn, r, "done", actor)
+        # TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730 (finding 10): the erasure and the closing of its request stand or fall together - a
+        # refusal answers 409 and commits its audit rows, so nothing of an erasure whose request could not be closed may stay in it
+        with retention._savepoint(conn):
+            erase_card(conn, data_dir, r["card_id"], actor, request_id=r["id"])
+            _settle(conn, r, "done", actor)
     return view(get_request(conn, r["id"]) or {}, actor.ref)
 
 
@@ -707,6 +762,43 @@ def confirm_same_person(conn: sqlite3.Connection, card: Mapping[str, Any], revis
     return {"number_watch": watch_view(after, actor.ref), "revision": int(after.get("revision") or 0)}
 
 
+def watch_to_fill(conn: sqlite3.Connection) -> dict[str, tuple[str, str]]:
+    """TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730 (review of 19.12, finding 7): {card id: (when, who)} for the cards `fill_watch_from_log`
+    fills - read only. The log's rows of the last `WATCH_DAYS` first (few, on the index of `class, at`), then their cards."""
+    since = _iso(dt.datetime.now(UTC) - dt.timedelta(days=gate_number_watch.WATCH_DAYS))  # the log's clock (the database's)
+    rows = conn.execute("SELECT card_id, at, actor_kind, actor_ref, json_extract(detail_json, '$.phone.to') AS wrote FROM tenant_activity "
+                        "WHERE class = 'normal' AND at >= ? AND action = 'card.updated' AND json_extract(detail_json, '$.phone.to') != '' "
+                        "ORDER BY at, id", (since,)).fetchall()
+    ids = sorted({r["card_id"] for r in rows if r["card_id"]})
+    if not ids:
+        return {}
+    holds = {r["id"]: tail2(r["phone"]) for r in conn.execute(
+        f"SELECT id, phone FROM tenant_cards WHERE id IN ({','.join('?' * len(ids))}) AND phone_changed_at IS NULL AND phone != '' "
+        "AND purged_at IS NULL", ids).fetchall()}
+    found: dict[str, tuple[str, str]] = {}
+    for r in rows:
+        if r["card_id"] in holds and r["wrote"] == holds[r["card_id"]]:
+            found[r["card_id"]] = (r["at"], r["actor_ref"] or r["actor_kind"])  # the newest wins
+    return found
+
+
+def fill_watch_from_log(conn: sqlite3.Connection) -> int:
+    """TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730 (review of 19.12, finding 7): a card whose number the management changed before the
+    upgrade to migration 0254 - or that an archive made before it brings back - has no `phone_changed_at`, so its watch week never ran.
+    The start (startup_steps.fill_tenants_number_watch) and the restore (`after_restore`) fill it from the activity log, which keeps the
+    change: the newest `card.updated` row of the last `WATCH_DAYS` that wrote the number the card holds now (its last two digits, as
+    the log keeps them - store.update_card) sets when (`phone_changed_at` = the row's time) and who (`phone_changed_by` = its actor,
+    as store.update_card writes it). Only a card that has a number, is not purged and has no watch yet; a watch already set is never
+    moved, and `same_person_*` stay empty (nobody confirmed). A removed number opens nothing (the row wrote no number), and an archive
+    from before the change brings back a number that change did not write: no week. No revision and no activity row - the columns say
+    what the log already said. Returns how many cards it filled."""
+    n = 0
+    for cid, (at, by) in sorted(watch_to_fill(conn).items()):
+        n += int(conn.execute("UPDATE tenant_cards SET phone_changed_at = ?, phone_changed_by = ? WHERE id = ? AND phone_changed_at IS NULL",
+                              (at, by, cid)).rowcount or 0)
+    return n
+
+
 # ---------------------------------------------------------------- purge and erasure
 
 _CLEARED = ("name = '', phone = '', phone_key = '', phone_confirmed_at = NULL, wa_consent = 'unknown', wa_consent_at = NULL, "
@@ -865,6 +957,19 @@ def erase_owed(conn: sqlite3.Connection, data_dir: Path | str, actor: activity.A
     return out
 
 
+OVERDUE_ERASE_DAYS = 30  # TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730: an erasure open longer than this is a warning on the health screen
+
+
+def overdue_erasures(conn: sqlite3.Connection, days: int = OVERDUE_ERASE_DAYS) -> int:
+    """TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730 (review of 19.12, finding 11): how many erasure requests have been open for more than
+    `days` - typically one that needs another manager (recorded on the resident's behalf, or asked in the week after a number change)
+    on a site with a single manager, which nothing else brings to anyone's attention; on a purged card it also keeps the staff id of
+    whoever changed the number. A count over the installation, never a name (services/health_report.tenants_privacy_check)."""
+    since = _iso(dt.datetime.now(UTC) - dt.timedelta(days=days))  # the clock of `created_at` (the database's)
+    return int(conn.execute("SELECT COUNT(*) FROM tenant_privacy_requests WHERE kind = 'erase' AND state = 'open' AND created_at < ?",
+                            (since,)).fetchone()[0])
+
+
 # ---------------------------------------------------------------- inbound opt-out
 
 # ---------------------------------------------------------------- after a restore (review P5, P13)
@@ -934,10 +1039,13 @@ def after_restore(conn: sqlite3.Connection, data_dir: Path | str) -> dict[str, i
     the restore's answer carries the first four, its audit row all six (TENANTS-PRIVACY-BEHALF-HARDEN-2720, R3 L2;
     TENANTS-RESTORE-REPLAYS-REMOVAL-2730: `removed`). First, a request the
     resident said they did not ask for stays withdrawn (`withdraw_again`, R3 M3); then (TENANTS-PRIVACY-ON-BEHALF, re-review M1) an
-    archive from before 0253 brings no erasure recorded on the resident's behalf back without its wait (`hold_legacy`)."""
+    archive from before 0253 brings no erasure recorded on the resident's behalf back without its wait (`hold_legacy`).
+    TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730 (finding 7): last, an archive from before 0254 brings no card whose number was just changed
+    back without its watch week (`fill_watch_from_log`; `watched`, in the audit row only)."""
     withdrawn = withdraw_again(conn)
     held = hold_legacy(conn)
-    return {**reconcile(conn, data_dir, activity.Actor("system", "restore")), "held": held, "withdrawn": withdrawn}
+    out = {**reconcile(conn, data_dir, activity.Actor("system", "restore")), "held": held, "withdrawn": withdrawn}
+    return {**out, "watched": fill_watch_from_log(conn)}
 
 
 # ---------------------------------------------------------------- inbound opt-out
