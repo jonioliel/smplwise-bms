@@ -120,6 +120,8 @@ RESULTS PENDING
   counts), `tests/test_tenants_core_2690.py` (both committee gate modules in the router list), `tests/test_tenants_gate_attacks_2690.py`
   (both per-file allowances: SCHEDULES' full module names for `gate_committee_items.py`, MODE's short names for `gate_committee.py` and
   `gate_committee_store.py`), and `contracts/API_INVENTORY.md` (regenerated with `scripts/api_inventory.py`: 2161 routes).
+* MODE's newer head (`f057fe381`: the link setting and the RM1-RM3 fixes) is **not** merged here, by the lead's instruction: the train
+  merges it when it boards.
 * MODE's own merge condition carries over: row TENANTS-COMMITTEE-STEPUP-2740's S1 fix lands before or with MODE.
 * Shared files touched: `frontend/src/tenants/tenants-committee.ts` (an import line and the panel's `.members`), `frontend/src/resident/
   committee-mode.ts` (the row, the view, the part's loader), the English pack of the committee tab, the generated wire types (re-run
@@ -127,6 +129,8 @@ RESULTS PENDING
 * `smplwise_vms/www-resident` is not rebuilt here (the train rebuilds the UI at release).
 
 ## Questions (built on the recommendation, first option)
+
+Answered 2026-12-20 through the lead: 1a, 2a, 3a, 4a, 5a - as built.
 
 1. **A schedule on a plain relay**: (a) recommended - the preview says it in words and the administrator confirms, with a check box,
    that no lock, siren or gate hangs on the relay before exposing (the server's rules unchanged: it already holds a protected relay
