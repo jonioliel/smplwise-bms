@@ -386,8 +386,13 @@ Decoy attempts (unknown numbers) write no activity row - there is no card to wri
     is decided by when the request was asked: such a copy waits for the end of the week anyway, and a copy asked after the week is the
     whole copy (like the inquiry list then).
   * Storage: migration 0254 adds `phone_changed_at`, `phone_changed_by`, `same_person_at`, `same_person_by` to `tenant_cards` (times and
-    staff ids; an erasure clears them; a restore of an archive from before 0254 leaves them empty). The number is re-checked when the
-    train merges this branch. The card form says beside the number that a change opens the week.
+    staff ids; an erasure clears them). The number is re-checked when the train merges this branch. The card form says beside the
+    number that a change opens the week. **A change from before the columns** (2.73, TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730, review
+    19.12 finding 7): a number changed shortly before the upgrade, or a card an archive from before 0254 brings back, has empty
+    columns; every start and every restore fill them from the activity log - the newest `card.updated` row of the last 7 days that
+    wrote the number the card holds now (its last two digits, as the log keeps them) sets when and who. A watch already set is never
+    moved; a removed number or a number the change did not write (an archive from before the change) opens nothing. No migration;
+    the restore's audit row counts them (`watched`).
 * **A request's log rows follow the card** (2.73, TENANTS-PRIVACY-LOG-BUILDING-2730): every activity row about a privacy request (made
   ready, declined, withdrawn, held, refused, the notice's outcome) is written under the card's building **now**, the building whose
   managers see and handle the request - not the building where it was asked, for a card that moved since.
@@ -406,7 +411,11 @@ Decoy attempts (unknown numbers) write no activity row - there is no card to wri
   second person - recorded on the resident's behalf, or asked inside the watch week - is never carried out by the system: it stays open
   on the purged card, waits out its wait, and another manager carries out the erasure of what is left. While such a request is open the
   purged card keeps the time and the writer of its last number change (a time and a staff id, never the resident's data), so the
-  writer is still refused; they go when the request is handled. **An open inquiry of a purged card** is closed as "resident left" at
+  writer is still refused; they go when the request is handled. Such an erasure open for more than 30 days (typically a site with a
+  single manager) is an orange warning on the health screen, a count only (TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730, finding 11).
+  Closing a request checks that its row changed: when another writer moved it meanwhile the erasure beside it is rolled back (the
+  pass counts it failed and tries again; a manager gets 409 `tenants_privacy_moved`), never counted done while the request stays
+  open (finding 10). **An open inquiry of a purged card** is closed as "resident left" at
   the purge (`closed_by` system, `inquiry.closed` with `why: resident_left`; the pass also closes those of cards purged by an earlier
   version) and then follows the inquiries' clock - an open inquiry has no clock, so before this it was kept for ever.
 * **A former resident (2.73, review 18.12 M2 and L3, owner rule 2a).** The app ends with the card (its phones end at the removal), so
@@ -415,7 +424,16 @@ Decoy attempts (unknown numbers) write no activity row - there is no card to wri
   `tenants.manage` on the card's building records it (a viewer, a committee member or a manager of another building: the uniform 404 -
   former residents are the management's). Another manager carries it out, as for any request recorded in the management. There is no
   wait and no notice (`notice: none`): the wait protects a resident who can cancel on their page, and a former resident has none; the
-  watch week of a number change still applies. Until the purge both kinds can be recorded (a ready copy is handed over by the management
+  watch week of a number change still applies. **A card that left within the wait** (TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730, review
+  19.12 finding 4): one manager could remove a live card and record at once, and both of the resident's protections were gone. A
+  card removed - or of an apartment, floor or building deleted - less than the wait ago (the setting, 7 days by default) and not
+  purged keeps them: an erasure waits until the wait counted from the removal (or the deletion, the earliest) ends, and the resident
+  is told as for a live card where there is a way - the page went with the card, so a WhatsApp notice to the number still on the
+  card when the card agreed to WhatsApp and no live card of that number said no (`wa.send_left`, checked again just before the
+  send; the text says to contact the management, there is no page to cancel on); a copy does not wait but is told the same way. A
+  card that left longer ago is as above; with the wait set to 0 no removal counts as recent. The opt-out word reaches live cards
+  only: a former resident who says it after leaving is still told through the removed card unless a live card of the number said
+  no (residual, accepted). Until the purge both kinds can be recorded (a ready copy is handed over by the management
   - the former resident has no app); after the purge only an erasure of what is left (a copy answers 409
   `tenants_privacy_card_purged`, nothing to copy). The activity row says `former: true`. A request recorded on the resident's behalf
   whose card is removed during its wait keeps its wait and is held for another manager - the purge never carries it out; the
