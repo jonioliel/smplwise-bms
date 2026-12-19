@@ -48,7 +48,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import Response
 
 from ...db import get_setting, now_iso
-from ..tickets.public_http import UNIFORM_404, cross_origin, final_headers, is_json_type, payload
+from ..tickets.public_http import UNIFORM_404, final_headers, foreign_origin, is_json_type, payload
 from ..tickets.public_prefix import RESERVED, resolve_path
 from ..tickets.ratelimit import classify_client, forwarded_values
 from . import activity, gate_card_units, gate_crypto, gate_devices, gate_links, gate_pairing, gate_session, registry
@@ -1180,12 +1180,9 @@ class GateFamily:
 
 
 def _foreign_origin(want: dict[bytes, list[bytes]]) -> bool:
-    """A browser's request from another origin (public_http.cross_origin); a repeated `Origin` or `Sec-Fetch-Site` is refused too."""
-    site, origin, host = want[b"sec-fetch-site"], want[b"origin"], want[b"host"]
-    if len(site) > 1 or len(origin) > 1:
-        return True
-    return cross_origin(site[0].decode("latin-1") if site else None, origin[0].decode("latin-1") if origin else None,
-                        host[0].decode("latin-1") if len(host) == 1 else None) is not None
+    """A browser's request from another origin - public_http.foreign_origin, the one check the vendor portal's cookie routes use too
+    (VENDOR-PORTAL-ORIGIN-CHECK-2730); a repeated `Origin` or `Sec-Fetch-Site` is refused too."""
+    return foreign_origin(want[b"sec-fetch-site"], want[b"origin"], want[b"host"])
 
 
 def _cookie_value(values: list[bytes]) -> str | None:
