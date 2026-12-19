@@ -60,7 +60,7 @@ export function lockOf(s: Pick<TenantCommitteeSetting, 'may_change' | 'locked' |
 }
 
 /** A setting counts as "on" for the header's "n of m on": a true switch, a number, a choice that is not off / nobody. */
-export function settingOn(s: Pick<TenantCommitteeSetting, 'type' | 'value'>): boolean {
+function settingOn(s: Pick<TenantCommitteeSetting, 'type' | 'value'>): boolean {
   if (s.type === 'bool') return s.value === true;
   if (s.type === 'choice') return s.value !== 'off' && s.value !== 'nobody';
   return true;
