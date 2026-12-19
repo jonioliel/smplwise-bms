@@ -108,7 +108,7 @@ const CSS = `.cm-list{list-style:none;margin:0;padding:0;display:flex;flex-direc
 .cm-row .grow{display:flex;flex-direction:column}.cm-row b{font-weight:650}
 .cm-one{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cm-clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;white-space:pre-line}
-.cm-msg{display:flex;flex-direction:column;gap:.125rem;padding:.5rem .75rem;border-radius:var(--sw-r-md);background:var(--sw-surface-3);font-size:.9375rem}
+.cm-msg{display:flex;flex-direction:column;gap:.125rem;inline-size:100%;padding:.5rem .75rem;border-radius:var(--sw-r-md);border:var(--sw-hair) solid var(--sw-border);background:var(--sw-surface-3);text-align:start;font-size:.9375rem}
 .cm-msg.us{background:var(--sw-accent-soft)}.cm-msg.full .cm-clamp{-webkit-line-clamp:10}
 .cm-bar{display:flex;align-items:center;justify-content:space-between;gap:.5rem;min-block-size:2.75rem}
 .cm-bar h2{font-size:1.1875rem;font-weight:800}.cm-bar h2:focus{outline:none}
