@@ -9,7 +9,8 @@ from typing import Any
 
 MODULE_KEY = "tenants.enabled"
 
-UNIT_KINDS: tuple[str, ...] = ("apartment", "shop", "office", "storage", "vacant")
+# TENANTS-UNIT-KIND-PARKING-2740: `parking` (one parking space) joined the kinds; the units table checks the same list (migration 0257)
+UNIT_KINDS: tuple[str, ...] = ("apartment", "shop", "office", "storage", "parking", "vacant")
 CARD_ROLES: tuple[str, ...] = ("owner", "tenant", "committee", "committee_chair", "committee_treasurer", "business", "other")
 COMMITTEE_ROLES: frozenset[str] = frozenset({"committee", "committee_chair", "committee_treasurer"})
 CONSENT: tuple[str, ...] = ("unknown", "yes", "no")

@@ -126,6 +126,7 @@ export const en = {
   'חנויות': 'Shops',
   'משרדים': 'Offices',
   'מחסנים': 'Storage rooms',
+  'חניות': 'Parking spaces', // TENANTS-UNIT-KIND-PARKING-2740
   'פנויות': 'Vacant',
   'תאריך התשלום רחוק מדי. בדרישה חודשית: עד חודש אחורה ועד שנה קדימה; בדרישה חד-פעמית: עד שנה לכל כיוון.': 'The due date is too far off. A monthly demand: up to a month back and a year ahead; a one-off demand: up to a year either way.',
   'הקישור לא תקין. כתבו כתובת https מלאה של אתר התשלום, בלי שם משתמש לפני הכתובת.': 'The link is not valid. Write the full https address of the payment site, with no user name before the address.',
@@ -141,6 +142,7 @@ export const en = {
   'חנות': 'Shop',
   'משרד': 'Office',
   'מחסן': 'Storage',
+  'חניה': 'Parking',
   'יחידה פנויה': 'Vacant unit',
   'לפי סוג יחידה': 'By unit kind',
   'לפי שטח (מ"ר)': 'By area (m²)',

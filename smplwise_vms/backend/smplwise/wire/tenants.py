@@ -14,7 +14,7 @@ NO_JSON: frozenset[str] = frozenset()
 # JSON routes without a model yet (counted by scripts/wire_ratchet.py)
 UNMODELLED: frozenset[str] = frozenset()
 
-UnitKind = Literal["apartment", "shop", "office", "storage", "vacant"]
+UnitKind = Literal["apartment", "shop", "office", "storage", "parking", "vacant"]  # services/tenants/model.UNIT_KINDS
 CardRole = Literal["owner", "tenant", "committee", "committee_chair", "committee_treasurer", "business", "other"]
 Consent = Literal["unknown", "yes", "no"]
 

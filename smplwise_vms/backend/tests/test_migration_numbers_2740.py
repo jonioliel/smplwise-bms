@@ -90,13 +90,19 @@ def test_a_database_that_ran_the_committee_pilot_as_0254_starts_with_every_rows_
 
 def test_after_the_committee_pilot_the_runner_then_the_guard_add_exactly_the_missing_columns(settings, tmp_path, monkeypatch):
     """The same history, step by step: the runner first (0255, 0256 over its own tables, and later - nothing fails), then the guard adds
-    exactly 0254's six columns."""
+    exactly 0254's columns that are still missing: five. TENANTS-UNIT-KIND-PARKING-2740's 0257 rebuilds tenant_units with every column,
+    area_centi included (its copy takes the column NULL where the table has none, as here), so that one is there before the guard."""
     monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", _committee_pilot(tmp_path))
     database = dbmod.Database(settings.db_path)
     database.migrate()
     monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", REAL_MIGRATIONS)
     assert database.migrate() == [255, 256, *LATER]
-    assert sorted(database.ensure_migration_objects()) == sorted(f"{t}.{c}" for t, c in PAY_COLUMNS)
+    assert 257 in LATER, "the parking rebuild is one of the later migrations"
+    with database.connection(mode="read") as conn:
+        assert _has(conn, (("tenant_units", "area_centi"),)) == [True], "0257 wrote the units table with area_centi"
+    assert sorted(database.ensure_migration_objects()) == sorted(f"{t}.{c}" for t, c in PAY_COLUMNS if t != "tenant_units")
+    with database.connection(mode="read") as conn:
+        assert all(_has(conn, PAY_COLUMNS))
     assert database.ensure_migration_objects() == []
 
 

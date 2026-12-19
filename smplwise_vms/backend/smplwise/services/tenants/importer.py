@@ -131,6 +131,8 @@ for _kind, _names in {
     "shop": ("חנות", "shop", "store", "retail"),
     "office": ("משרד", "office"),
     "storage": ("מחסן", "storage", "storeroom", "store room"),
+    # TENANTS-UNIT-KIND-PARKING-2740: one parking space (a car park, "חניון", is not a kind word)
+    "parking": ("חניה", "חנייה", "מקום חניה", "מקום חנייה", "parking", "parking space", "parking spot"),
     "vacant": ("ריקה", "ריק", "פנויה", "פנוי", "vacant", "empty"),
 }.items():
     for _n in (*_names, _kind):

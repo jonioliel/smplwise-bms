@@ -94,6 +94,7 @@ const he = {
   'lg.shop': 'חנות',
   'lg.office': 'משרד',
   'lg.storage': 'מחסן',
+  'lg.parking': 'חניה', // TENANTS-UNIT-KIND-PARKING-2740: one parking space
   'lg.vacant': 'ריקה',
   cardsN: '{n} כרטיסים',
   // the floor editor
@@ -117,6 +118,7 @@ const he = {
   'k.shop': 'חנות',
   'k.office': 'משרד',
   'k.storage': 'מחסן',
+  'k.parking': 'חניה',
   'k.vacant': 'ריקה',
   merge: 'איחוד',
   mergeWith: 'איחוד עם {label}',

@@ -131,7 +131,7 @@ export interface TenantUnit {
   id: string;
   floor_id: string;
   label: string;
-  kind: "apartment" | "office" | "shop" | "storage" | "vacant";
+  kind: "apartment" | "office" | "parking" | "shop" | "storage" | "vacant";
   entrance: string;
   sort_order: number;
   cards: number;
