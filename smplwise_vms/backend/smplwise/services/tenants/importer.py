@@ -85,7 +85,7 @@ ANSWER_UNITS = 300
 FLOOR_WORD_MAX = 30
 
 FIELDS: tuple[str, ...] = ("building", "floor", "unit", "kind", "entrance", "name", "phone", "role", "lang", "wa_consent", "marketing_consent", "note",
-                          "extra_units")
+                          "extra_units", "area")
 ALIASES: dict[str, str] = {}
 for _field, _names in {
     "building": ("בניין", "מבנה", "שם הבניין", "building", "bldg", "tower"),
@@ -102,6 +102,9 @@ for _field, _names in {
     "note": ("הערה", "הערות", "note", "notes", "remarks"),
     # TENANTS-MULTI-UNIT: the person's other units in this building, labels separated by commas
     "extra_units": ("יחידות נוספות", "דירות נוספות", "יחידה נוספת", "extra units", "additional units", "other units"),
+    # TENANTS-IMPORT-AREA-COLUMN-2730: the unit's area in square metres (what a demand by area prices the unit by)
+    "area": ("שטח", "שטח במ\"ר", "שטח במ״ר", "שטח (מ\"ר)", "שטח (מ״ר)", "שטח מ\"ר", "שטח מ״ר", "מ\"ר", "מ״ר", "שטח בנוי", "area", "area m2", "area (m2)",
+             "area (sqm)", "area sqm", "size", "size m2", "size (m2)", "sqm", "sq m", "m2", "square meters", "square metres"),
 }.items():
     for _n in _names:
         ALIASES[_n] = _field
@@ -143,6 +146,7 @@ _FLOOR_PREFIX = re.compile(r"^(קומה|floor|level|קו')\s*", re.IGNORECASE)
 _LEVEL = re.compile(r"^-?\d{1,4}$")
 _XL_INT = re.compile(r"^-?\d+\.0+$")
 _LOCAL_NO_ZERO = re.compile(r"^[1-9]\d{7,8}$")
+_AREA = re.compile(r"^([0-9]{1,6})(?:[.,]([0-9]))?$")  # TENANTS-IMPORT-AREA-COLUMN-2730: square metres, one decimal at most (a comma may be the point)
 
 
 class ImportRefused(Exception):
@@ -456,6 +460,16 @@ def map_columns(header: list[str]) -> list[str | None]:
     return fields
 
 
+def parse_area(cell: str) -> int | None:
+    """TENANTS-IMPORT-AREA-COLUMN-2730: an area cell in hundredths of a square metre (85.5 -> 8550), or None when it is not a positive
+    number with at most one decimal within the unit cap (`store.AREA_MAX`). Ascii digits only; no sign, exponent, unit or thousands mark."""
+    m = _AREA.match(cell.strip())
+    if m is None:
+        return None
+    centi = int(m.group(1)) * 100 + int(m.group(2) or 0) * 10
+    return centi if 1 <= centi <= store.AREA_MAX else None
+
+
 def _word(value: str) -> str:
     return re.sub(r"\s+", " ", value.strip()).casefold()
 
@@ -503,6 +517,9 @@ class _Unit:
     label: str
     kind: str
     entrance: str = ""
+    revision: int = 0  # an existing unit's revision (the area update checks it)
+    area: int | None = None  # the area the unit holds now, in hundredths of a square metre
+    area_file: int | None = None  # the area a good row of this file gives it
     keys: set[str] = field(default_factory=set)  # phone keys of its live (and planned) cards
     names: set[str] = field(default_factory=set)  # case-folded names of its cards without a number
     cards: list[dict[str, Any]] = field(default_factory=list)  # its existing live cards
@@ -525,6 +542,8 @@ class Plan:
     # TENANTS-MULTI-UNIT: {"card": a card id or "new:<n>", "unit_id": the unit's id, None for a unit this file creates,
     # "unit_key": the plan's key of the unit} - TENANTS-IMPORT-SAME-FILE-UNITS-2730: the key finds the unit the plan creates first
     links: list[dict[str, Any]] = field(default_factory=list)
+    # TENANTS-IMPORT-AREA-COLUMN-2730: [{"unit_id", "revision", "area_centi"}] - areas the file sets on units that already exist
+    areas: list[dict[str, Any]] = field(default_factory=list)
 
 
 _PLANS: dict[str, Plan] = {}
@@ -623,7 +642,8 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
     units: dict[str, _Unit] = {}  # by case-folded label
     per_level: dict[int, int] = {}  # live and planned units per floor level (the units-per-floor cap)
     for u in structure._units(conn, building_id):
-        unit = _Unit(u["id"], u["id"], level_of_floor.get(u["floor_id"], -10**6), u["floor_id"], u["label"], u["kind"], entrance=u["entrance"])
+        unit = _Unit(u["id"], u["id"], level_of_floor.get(u["floor_id"], -10**6), u["floor_id"], u["label"], u["kind"], entrance=u["entrance"],
+                     revision=u["revision"], area=u.get("area_centi"))
         units[u["label"].casefold()] = unit
         if u["floor_id"] in level_of_floor:
             per_level[level_of_floor[u["floor_id"]]] = per_level.get(level_of_floor[u["floor_id"]], 0) + 1
@@ -707,6 +727,12 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
             floor = matches[0] if matches else None
         raw_label = get.get("unit", "")
         label = _clean(raw_label)
+        area_raw = get.get("area", "").strip()
+        area = parse_area(area_raw) if area_raw else None
+        if area_raw and area is None:  # TENANTS-IMPORT-AREA-COLUMN-2730: reported for this row; the rest of the file goes on
+            res["unit"] = label
+            bad("area_invalid")
+            continue
         if not label:
             bad("unit_missing")
             continue
@@ -776,6 +802,9 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
         unit = units.get(label.casefold())
         if unit is not None and (unit.level != level or (floor is not None and unit.floor_id is not None and unit.floor_id != floor["id"])):
             bad("unit_other_floor")
+            continue
+        if area is not None and unit is not None and unit.area_file is not None and unit.area_file != area:
+            bad("area_conflict")  # another good row of this file gave the same apartment another area
             continue
         if name and ((unit is None and kind == "vacant") or (unit is not None and unit.kind == "vacant")):
             bad("vacant_with_card")  # review F-08: a vacant unit holds no card
@@ -853,6 +882,7 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
             bad("extra_units_full")
             continue
         # the row is good: commit its effects to the plan
+        area_set = False
         if floor is None and level not in new_floors:
             new_floors[level] = {"level": level, "name": f"{floor_word} {level}"}
             creates.append("floor")
@@ -863,6 +893,9 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
             new_units.append(unit)
             per_level[level] = per_level.get(level, 0) + 1
             creates.append("unit")
+        if area is not None and unit.area_file is None:  # TENANTS-IMPORT-AREA-COLUMN-2730: the first good row with an area sets it
+            unit.area_file = area
+            area_set = unit.id is None or unit.area != area
         if card_op and "new" in card_op:
             cards_new.append({"unit": unit.key, **card_op["new"]})
             card_id = f"new:{len(cards_new) - 1}"
@@ -892,9 +925,13 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
             res["sets"] = [k for k in CARD_EXTRA if k in card_op["patch"]]
         if new_links:
             res["sets"] = [*res["sets"], "extra_units"]
+        if area is not None:
+            res["sets"] = [*res["sets"], "area"]
         if creates:
             res["action"] = "create"
-        elif card_op and "update" in card_op and (card_op["patch"] or new_links):
+        elif card_op and "update" in card_op and (card_op["patch"] or new_links or area_set):
+            res["action"] = "update"
+        elif area_set:
             res["action"] = "update"
         else:
             res["action"] = "unchanged"
@@ -908,11 +945,15 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
         totals["links"] = len(links)
         if any(link["unit_id"] is None for link in links):  # TENANTS-IMPORT-SAME-FILE-UNITS-2730
             totals["same_file_links"] = sum(1 for link in links if link["unit_id"] is None)
-    needs = {"structure": bool(new_floors or new_units), "manage": bool(cards_new or cards_update or links)}
+    area_updates = [{"unit_id": u.id, "revision": u.revision, "area_centi": u.area_file} for u in units.values()
+                    if u.id is not None and u.area_file is not None and u.area_file != u.area]
+    if area_updates or any(u.area_file is not None for u in new_units):  # TENANTS-IMPORT-AREA-COLUMN-2730: only when the file sets an area
+        totals["areas"] = len(area_updates) + sum(1 for u in new_units if u.area_file is not None)
+    needs = {"structure": bool(new_floors or new_units or area_updates), "manage": bool(cards_new or cards_update or links)}
     plan = Plan(secrets.token_hex(8), user_id, building_id, _clock(), structure.revision_token(conn, building_id),
                 structure.cards_token(conn, building_id), sorted(new_floors.values(), key=lambda f: f["level"]),
-                [{"key": u.key, "level": u.level, "floor_id": u.floor_id, "label": u.label, "kind": u.kind, "entrance": u.entrance} for u in new_units],
-                cards_new, cards_update, totals, needs, links)
+                [{"key": u.key, "level": u.level, "floor_id": u.floor_id, "label": u.label, "kind": u.kind, "entrance": u.entrance, "area_centi": u.area_file} for u in new_units],
+                cards_new, cards_update, totals, needs, links, area_updates)
     if totals["rows"] > totals["errors"]:
         _keep(plan)
     bad_rows = [r for r in results if r["errors"]][:ANSWER_ROWS_BAD]
@@ -969,10 +1010,13 @@ def apply(conn: sqlite3.Connection, plan: Plan, *, actor: Actor) -> dict[str, in
             fid = u["floor_id"] or floor_of_level[u["level"]]
             order[fid] = order.get(fid, 0) + structure.SORT_STEP
             uid = new_id()
-            conn.execute("INSERT INTO tenant_units(id, floor_id, label, kind, entrance, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                         (uid, fid, u["label"], u["kind"], u.get("entrance", ""), order[fid], now, now))
+            conn.execute("INSERT INTO tenant_units(id, floor_id, label, kind, entrance, sort_order, area_centi, created_at, updated_at) "
+                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                         (uid, fid, u["label"], u["kind"], u.get("entrance", ""), order[fid], u.get("area_centi"), now, now))
             activity.record(conn, action="unit.created", actor=actor, unit_id=uid, building_id=bid, detail={"kind": u["kind"], "via": "import"})
             unit_ids[u["key"]] = uid
+        for a in plan.areas:  # TENANTS-IMPORT-AREA-COLUMN-2730: the same write as a hand edit (one `unit.updated` line each)
+            store.update_unit(conn, a["unit_id"], a["revision"], {"area_centi": a["area_centi"]}, actor=actor)
         new_cards: list[str] = []
         for c in plan.cards_new:
             fields = {k: c[k] for k in ("name", "role", "lang", *CARD_EXTRA) if k in c}
