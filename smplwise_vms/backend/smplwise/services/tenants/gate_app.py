@@ -1042,7 +1042,7 @@ class GateFamily:
             if declared is not None and declared > rule.max_body:
                 await self._send(send, 413, payload("too_large", max_bytes=rule.max_body), close=True)
                 return
-        if rule.template in COOKIE_OUT and _foreign_origin(want):
+        if _origin_checked(rule.template) and _foreign_origin(want):
             # PUBLIC-ORIGIN-SPLIT-2730 (security review F1, L3): a route that reads or sets the browser's cookie answers only a page of
             # this very origin - also a sibling hostname of the same site (which a SameSite=Strict cookie still reaches) is refused.
             # Before the limits, the body and any database read: nothing is spent but the static budget a scan pays anyway
@@ -1258,6 +1258,13 @@ class GateFamily:
                 extra.append((lk, v))
         cookie = ctx.set_cookie if rule.template in COOKIE_OUT else None
         await self._send(send, status, body, extra=extra, content_type=ctype, cookie=cookie)
+
+
+def _origin_checked(template: str) -> bool:
+    """Whether the gate refuses this route to a browser request of another origin: every route that reads OR sets the browser's cookie
+    (COOKIE_IN | COOKIE_OUT; security review of 2.73, L-5 - a route added one day that only reads the cookie is checked too), as the
+    portal's edge derives its list from both of its sets (public_http.PORTAL_COOKIE_ROUTES). Read at call time, never copied."""
+    return template in COOKIE_IN or template in COOKIE_OUT
 
 
 def _foreign_origin(want: dict[bytes, list[bytes]]) -> bool:

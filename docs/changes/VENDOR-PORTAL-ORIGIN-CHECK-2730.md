@@ -54,7 +54,8 @@ One function for both listeners' families: `public_http.foreign_origin` (the hea
 - `Sec-Fetch-Site` present and not `same-origin` (`cross-site`, `same-site`, `none`) -> refused;
 - no `Sec-Fetch-Site` and an `Origin` that is not the request's own host and port (another hostname, another port of the same
   hostname, `null`, a path, a malformed value), or a repeated `Origin` / `Sec-Fetch-Site` -> refused. The scheme is not compared:
-  behind the tunnel the listener cannot see the scheme the browser used (open question 3);
+  behind the tunnel the listener cannot see the scheme the browser used (open question 3). **Changed by ORIGIN-HTTPS-ONLY-2730:**
+  only an `https` Origin of the request's own hostname and port counts as the page's own;
 - **neither header -> allowed**, as on the gate: a client without fetch metadata is not a browser page and has no ambient cookie a page
   could use (every current browser sends `Sec-Fetch-Site`, and an `Origin` on every cross-origin POST). The portal's own page fetches
   with `credentials: 'same-origin'` from its own origin, so the browser sends `Sec-Fetch-Site: same-origin`.
@@ -124,7 +125,8 @@ Revert the commits of this branch. No data, setting or migration to undo; the ga
    `http://<the public hostname>` (port 80 against a Host without a port) counts as the same origin, on the gate as on the portal. The
    public hostname is HTTPS-only by construction (the tunnel, HSTS with subdomains), so such a page should not exist. (a) a small row of
    its own that refuses an `Origin` whose scheme is not `https` on both families (one line in the shared rule, with the gate's tests);
-   (b) leave it. Recommendation (a). Not changed here: the brief was to reuse the gate's rule as it is.
+   (b) leave it. Recommendation (a). Not changed here: the brief was to reuse the gate's rule as it is. **Built (a) in
+   ORIGIN-HTTPS-ONLY-2730** (`docs/changes/ORIGIN-HTTPS-ONLY-2730.md`).
 
 ## Registry lines (for the lead; this row does not edit `management/*.json`)
 
