@@ -11,6 +11,7 @@ import { STATUS_KIND, STATUS_LABEL, fmtUptime, type HealthReport } from '../api/
 import { pushHelpFailedPanel } from '../components/recorder-push-help-lazy';
 import { pushHelpOfCheck } from '../components/recorder-alert-link-logic';
 import { timeText } from '../api/day-format';
+import { navigate } from '../router';
 import { tr } from '../i18n/msg/system-a';
 import { SystemDiagnostics } from './system-diagnostics';
 
@@ -26,7 +27,7 @@ function renderReport(h: SystemDiagnostics) {
     <sw-card heading=${tr('בריאות המערכת')} subheading=${tr('מצב נפרד לכל רכיב, לא נורה אחת')}>
       <div class="hsum"><sw-badge kind=${STATUS_KIND[r.status]} label=${r.status === 'ok' ? tr('הכל תקין') : r.status === 'warn' ? tr('יש מה לבדוק') : tr('יש תקלה')}></sw-badge><span>${tr('גרסה')} <span class="ltr">${r.version}</span> ${tr('· פעיל {fmtUptime} · נבדק', { fmtUptime: fmtUptime(r.uptime_s) })} <span class="ltr" data-health-checked>${checked}</span></span><span class="grow"></span><sw-button size="sm" icon="refresh" ?disabled=${h.reportBusy} @click=${() => h.loadReport(true)}>${h.reportBusy ? tr('בודק…') : tr('בדוק עכשיו')}</sw-button></div>
       ${r.installation && !r.installation.supported ? html`<div class="hcard error" role="alert" data-health-unsupported=${r.installation.reason ?? ""}><div class="hh"><span>${tr('התקנה לא נתמכת')}</span></div><div class="hd">${r.installation.message} ${r.installation.action}</div></div>` : nothing}
-      <div class="hgrid">${r.checks.map((c) => html`<div class="hcard ${c.status}" data-health-card=${c.id}><div class="hh"><span>${c.label}</span><sw-badge kind=${STATUS_KIND[c.status]} label=${STATUS_LABEL[c.status]}></sw-badge></div><div class="hd">${c.detail}</div>${renderVideoHints(c)}${renderFeedCounters(c)}${renderPushHelpKey(h, c)}</div>`)}</div>
+      <div class="hgrid">${r.checks.map((c) => html`<div class="hcard ${c.status}" data-health-card=${c.id}><div class="hh"><span>${c.label}</span><sw-badge kind=${STATUS_KIND[c.status]} label=${STATUS_LABEL[c.status]}></sw-badge></div><div class="hd">${c.detail}</div>${renderVideoHints(c)}${renderFeedCounters(c)}${renderPushHelpKey(h, c)}${renderStepUpSettingsKey(c)}</div>`)}</div>
       <div class="muted" style="margin-block-start:10px">${tr('בדיקות המכשירים (NVR, go2rtc) נשמרות {probe_ttl_s} שניות; "בדוק עכשיו" מריץ אותן מחדש. זרמים זרים ב־go2rtc לעולם אינם נוגעים.', { probe_ttl_s: r.probe_ttl_s })}</div>
     </sw-card>
     ${renderModuleHealth(h)}
@@ -58,6 +59,14 @@ function renderLogExport(h: SystemDiagnostics) {
 function renderPushHelpKey(h: SystemDiagnostics, c: HealthReport['checks'][number]) {
   if (c.id !== 'events_ingest' || c.meta.push_help !== true) return nothing;
   return html`<button type="button" class="linkbtn" data-health-push-help aria-haspopup="dialog" @click=${() => h.openPushHelp(pushHelpOfCheck(c.meta))}>${tr('איך מגדירים?')}</button>${h.pushHelpFailed ? pushHelpFailedPanel() : nothing}`;
+}
+
+/** TENANTS-STEPUP-NO-MFA-WARNING-2750: the orange card of the administrators and management users who have no step-up method (the
+ * server sends it only while step-up is on; the names to a system administrator only) leads to Users & permissions › Two-step
+ * verification - the step-up switch and the compliance view (sw-factor-policy-admin). */
+function renderStepUpSettingsKey(c: HealthReport['checks'][number]) {
+  if (c.id !== 'step_up_methods') return nothing;
+  return html`<button type="button" class="linkbtn" data-health-step-up-settings @click=${() => navigate('/system/access', { tab: 'factor' })}>${tr('להגדרות האבטחה')}</button>`;
 }
 
 /** The recorder's saved name for the dialog's sub-heading: the link names only the id; the alarm-channel card knows the name. */

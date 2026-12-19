@@ -534,6 +534,34 @@ def tenants_gate_networks_check(conn: sqlite3.Connection, family: Any = None) ->
                   networks=n, table_full=full)
 
 
+def step_up_methods_check(conn: sqlite3.Connection, *, names: bool = False) -> dict[str, Any] | None:
+    """TENANTS-STEPUP-NO-MFA-WARNING-2750 (the re-check of F6, S4: residual risk R1 of TENANTS-COMMITTEE-STEPUP-2740): while step-up is
+    on, an administrator or a management user with no step-up method is never asked (services/step_up_coverage.uncovered). An orange
+    WARNING with how many (owner rule 10.12: never the top banner - the summary does not carry it); shown only while step-up is on and
+    someone is concerned. `names` (the report's answer to a system administrator only, routers/health.py): who, the first
+    `step_up_coverage.NAMES_MAX` of them by name, the rest counted. The card's key opens Users & permissions › Two-step verification
+    (screens/system-diagnostics-health-view.ts)."""
+    from . import step_up, step_up_coverage
+
+    try:
+        if not step_up.enabled(conn):
+            return None
+        people = step_up_coverage.uncovered(conn)
+    except Exception:  # noqa: BLE001 - the report never fails because of this reading
+        return None
+    if not people:
+        return None
+    n = len(people)
+    detail: Any = t("health.step_up_methods.one") if n == 1 else t("health.step_up_methods.many", n=n)
+    if names:
+        cap = step_up_coverage.NAMES_MAX
+        listed: Any = ", ".join(str(p["name"]) for p in people[:cap])
+        if n > cap:
+            listed = cat(listed, t("health.step_up_methods.more", n=n - cap))
+        detail = cat(detail, t("health.step_up_methods.names", names=listed))
+    return _check("step_up_methods", t("health.step_up_methods.label"), "warn", detail, missing=n)
+
+
 def _transit_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
     # BUSTIMES-295: the public-transport source (only while the module is in use): last success, age of the data, error count. No ticket action.
     from datetime import datetime, timezone
@@ -727,7 +755,9 @@ def _worst(checks: list[dict[str, Any]]) -> str:
     return worst
 
 
-def build(settings: Settings, conn: sqlite3.Connection, probe: bool = True) -> dict[str, Any]:
+def build(settings: Settings, conn: sqlite3.Connection, probe: bool = True, names: bool = False) -> dict[str, Any]:
+    """`names` (TENANTS-STEPUP-NO-MFA-WARNING-2750): the report goes to a system administrator, who is told who has no step-up method;
+    every other reader (the module page, the support and fleet documents, readiness) gets the count only."""
     checks: list[dict[str, Any]] = [_db_check(settings, conn), _storage_check(settings)]
     # devices (probed, cached)
     ha_only = is_ha_only(settings)
@@ -739,7 +769,7 @@ def build(settings: Settings, conn: sqlite3.Connection, probe: bool = True) -> d
     checks += _job_checks(settings, conn, ha_only)
     # the optional checks: each shows only when it has something to say
     for extra in (_portal_check(), tenants_gate_check(conn), tenants_gate_networks_check(conn), _transit_check(conn), _restarts_check(settings), _secret_options_check(), _colour_check(settings, conn), _wiskey_requirements_check(settings),
-                  _recording_proof_check(conn), _warranty_check(conn), _self_heal_check(settings, conn, ha_only)):
+                  _recording_proof_check(conn), _warranty_check(conn), _self_heal_check(settings, conn, ha_only), step_up_methods_check(conn, names=names)):
         if extra:
             checks.append(extra)
     health_levels.add_levels(checks)  # HEALTH-WARN-2620: `level` (ok | warning | error) beside every status
