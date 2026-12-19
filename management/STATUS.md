@@ -1,15 +1,15 @@
 # Project status — generated view
 
-Generated: 2026-12-19T11:04:35.837770+00:00
+Generated: 2026-12-19T11:25:46.418398+00:00
 
-Tasks: 1075 | Requirements: 1191 | Tests: 1208 | Screens: 32
+Tasks: 1076 | Requirements: 1192 | Tests: 1209 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 71
+- BACKLOG: 72
 - BLOCKED: 27
 - DONE: 549
 - IN_PROGRESS: 9
@@ -20,7 +20,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 106
+- V2: 107
 - V3: 3
 
 ## Blockers
@@ -1130,3 +1130,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [ESLINT-TESTS-2730](tasks/ESLINT-TESTS-2730.md) | V2 | BACKLOG | eslint ignores frontend/tests: lint the test files too | — |
 | [ORIGIN-HTTPS-ONLY-2730](tasks/ORIGIN-HTTPS-ONLY-2730.md) | V2 | BACKLOG | Origin check on the public cookie routes: only the secure origin of the public hostname counts as the site's own | — |
 | [COOKIE-HOST-PREFIX-PUBLIC-2740](tasks/COOKIE-HOST-PREFIX-PUBLIC-2740.md) | V2 | BACKLOG | The resident gate and vendor portal cookies move to the __Host- prefix, with both names read during a transition | — |
+| [TENANTS-IMPORT-TEMPLATE-2740](tasks/TENANTS-IMPORT-TEMPLATE-2740.md) | V2 | BACKLOG | Tenant Relations: a downloadable import template naming every column the resident and unit import accepts | — |

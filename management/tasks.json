@@ -45204,5 +45204,43 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-IMPORT-TEMPLATE-2740",
+    "title": "Tenant Relations: a downloadable import template naming every column the resident and unit import accepts",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "The import screen offers a template file to download (xlsx, and csv if the import takes it) whose header row names every accepted column in the screen's language (Hebrew or English), with one example line that the import itself accepts without an error; a test imports the template and fails if a column the importer accepts is missing from it or a template column is not accepted; the hint line points to the template. Target 2.74."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-IMPORT-TEMPLATE-2740-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-IMPORT-TEMPLATE-2740-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch on top of TENANTS-IMPORT-AREA-COLUMN-2730, the template, tests, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from TENANTS-IMPORT-AREA-COLUMN-2730 (question 1: there is no import template or import guide)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

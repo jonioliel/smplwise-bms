@@ -20087,5 +20087,21 @@
     "test_ids": [
       "AT-COOKIE-HOST-PREFIX-PUBLIC-2740-1"
     ]
+  },
+  {
+    "id": "R-TENANTS-IMPORT-TEMPLATE-2740-1",
+    "title": "Tenant Relations: a downloadable import template naming every column the resident and unit import accepts",
+    "statement": "The import screen offers a template file to download (xlsx, and csv if the import takes it) whose header row names every accepted column in the screen's language (Hebrew or English), with one example line that the import itself accepts without an error; a test imports the template and fails if a column the importer accepts is missing from it or a template column is not accepted; the hint line points to the template. Target 2.74.",
+    "task_ids": [
+      "TENANTS-IMPORT-TEMPLATE-2740"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-IMPORT-TEMPLATE-2740-1"
+    ]
   }
 ]

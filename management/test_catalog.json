@@ -31115,5 +31115,30 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-IMPORT-TEMPLATE-2740-1",
+    "requirement_ids": [
+      "R-TENANTS-IMPORT-TEMPLATE-2740-1"
+    ],
+    "task_ids": [
+      "TENANTS-IMPORT-TEMPLATE-2740"
+    ],
+    "title": "Tenant Relations: a downloadable import template naming every column the resident and unit import accepts",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The import screen offers a template file to download (xlsx, and csv if the import takes it) whose header row names every accepted column in the screen's language (Hebrew or English), with one example line that the import itself accepts without an error; a test imports the template and fails if a column the importer accepts is missing from it or a template column is not accepted; the hint line points to the template. Target 2.74.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]
