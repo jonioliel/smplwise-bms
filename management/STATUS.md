@@ -1,15 +1,15 @@
 # Project status — generated view
 
-Generated: 2026-12-18T15:25:31.525057+00:00
+Generated: 2026-12-19T08:14:19.047766+00:00
 
-Tasks: 1063 | Requirements: 1179 | Tests: 1196 | Screens: 32
+Tasks: 1073 | Requirements: 1189 | Tests: 1206 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 59
+- BACKLOG: 69
 - BLOCKED: 27
 - DONE: 549
 - IN_PROGRESS: 9
@@ -20,7 +20,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 94
+- V2: 104
 - V3: 3
 
 ## Blockers
@@ -1118,3 +1118,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [TENANTS-PRIVACY-LOG-BUILDING-2730](tasks/TENANTS-PRIVACY-LOG-BUILDING-2730.md) | V2 | BACKLOG | After a card moves between buildings, the log rows of its privacy request are written under the first building | — |
 | [AUTH-REPLACE-ENDS-LIKE-LOGOUT-2730](tasks/AUTH-REPLACE-ENDS-LIKE-LOGOUT-2730.md) | V2 | BACKLOG | A home-system sign-in that replaces an Arx session ends less than a logout does | — |
 | [STUDIO-ISO-WALL-SEGMENT-2730](tasks/STUDIO-ISO-WALL-SEGMENT-2730.md) | V2 | BACKLOG | In the overall iso view the existing cutaway keeps the south-west wall run at full height, so a room behind it cannot be clicked | — |
+| [FLAKE-TICKETS-CAL-2730](tasks/FLAKE-TICKETS-CAL-2730.md) | V2 | BACKLOG | evidence-tickets-calendar.spec.ts:47 [mobile] is quarantined as flaky: find the root cause, fix it and lift the quarantine before 2026-12-25 | — |
+| [TENANTS-EDITOR-PHONE-FIT-2730](tasks/TENANTS-EDITOR-PHONE-FIT-2730.md) | V2 | BACKLOG | Tenant Relations: on a phone the resident card editor holds about 50 px more than it shows, so its dialog scrolls | — |
+| [TENANTS-COMMITTEE-STEPUP-2740](tasks/TENANTS-COMMITTEE-STEPUP-2740.md) | V2 | BACKLOG | Tenant Relations 1B: step-up on adding a committee member, resuming one, and naming the chair | — |
+| [TENANTS-FORMER-RESIDENT-UI-2730](tasks/TENANTS-FORMER-RESIDENT-UI-2730.md) | V2 | BACKLOG | Tenant Relations: the management screen can file a copy or erase request for a former resident | — |
+| [TENANTS-UNIT-KIND-PARKING-2740](tasks/TENANTS-UNIT-KIND-PARKING-2740.md) | V2 | BACKLOG | Tenant Relations: parking as a unit kind | — |
+| [TENANTS-IMPORT-AREA-COLUMN-2730](tasks/TENANTS-IMPORT-AREA-COLUMN-2730.md) | V2 | BACKLOG | Tenant Relations: an area column in the resident and unit import | — |
+| [ADDON-OPTION-TRANSLATIONS-2730](tasks/ADDON-OPTION-TRANSLATIONS-2730.md) | V2 | BACKLOG | The add-on has no translations folder: its options show raw keys in the configuration screen | — |
+| [VENDOR-PORTAL-ORIGIN-CHECK-2730](tasks/VENDOR-PORTAL-ORIGIN-CHECK-2730.md) | V2 | BACKLOG | The vendor portal's cookie routes get the same Origin check as the gate's cookie routes | — |
+| [COOKIE-HOST-PREFIX-2740](tasks/COOKIE-HOST-PREFIX-2740.md) | V2 | BACKLOG | Design note: moving the Arx and gate cookies from the __Secure- prefix to __Host- with Path=/ | — |
+| [ESLINT-TESTS-2730](tasks/ESLINT-TESTS-2730.md) | V2 | BACKLOG | eslint ignores frontend/tests: lint the test files too | — |
