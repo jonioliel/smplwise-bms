@@ -31,7 +31,8 @@ const summary = (kind: Kind): TenantsSummary => ({
   kind,
   buildings: [{ id: 'b1', name: 'בניין הדקל', site_id: 's1', site_name: 'אתר לדוגמה', kind, floors: 3, units: 7, cards: 5, committee: false, can_manage: true, sees_phones: false }],
   can: { view: true, manage: true, structure: false, phones: false, file: false, file_export: false, reveal: false, messages_send: false, messages_urgent: false, receipts: false,
-    inbox: false, inbox_committee: false, payments_view: false, payments_manage: false, committee: false, configure: true },
+    inbox: false, inbox_committee: false, payments_view: false, payments_manage: false, committee: false, configure: true,
+    committee_manage: false, committee_expose: false, committee_approve: false }, // TENANTS-COMMITTEE-SCREEN-2740
 });
 const CARDS: TenantCardList = {
   unit: unit('u1', 'f0', '1', 2),

@@ -94,6 +94,10 @@ RULES: dict[str, Rule] = {
     "tenant_privacy_requests": Rule("clock", "retention.activity_months after it was handled; a ready copy closes after its window"),
     "tenant_card_units": Rule("purge", "a card's extra units go at its purge or erasure (a removed card's links are read by nothing until "
                                        "then)"),  # TENANTS-MULTI-UNIT (0252)
+    # TENANTS-COMMITTEE-SCREEN-2740 (0254): a membership, ended or not, is the card's history - it goes at the card's purge or erasure
+    # (a trigger of the migration); a phone's committee approval goes with its membership
+    "tenant_committee_members": Rule("purge", "a card's committee memberships go at its purge or erasure (the card's history until then)"),
+    "tenant_committee_devices": Rule("with_parent", "a phone's committee approval goes with its membership (and ends with the phone)"),
 }
 
 TEMPLATE_KEEP_DAYS = 30

@@ -1802,6 +1802,13 @@ Ingress identity and the scoped role check named in its handler; errors use the 
 | tenants | POST | `/api/v1/tenants/charges/{charge_id}/close` | TENANTS-PAY-2690: close a demand - it opens no new period and leaves the residents' page; its rows stay for the records. |
 | tenants | GET | `/api/v1/tenants/charges/{charge_id}/export` | TENANTS-PAY-2690: one period of the demand as CSV - the screen's rows, order and words; the audit row is written first. |
 | tenants | POST | `/api/v1/tenants/charges/{charge_id}/units/{unit_id}/mark` | TENANTS-PAY-2690: the treasurer's mark of one unit's row - paid needs a means and a reference; exempt; back to unpaid. |
+| tenants | GET | `/api/v1/tenants/committee` | The "committee and permissions" screen of one building (the first one the caller may open when none is named). |
+| tenants | GET | `/api/v1/tenants/committee/activity` | "Recently done": the building's committee rows, newest first (content-free; who acted and the card's name). `manage` only. |
+| tenants | POST | `/api/v1/tenants/committee/devices/{device_id}/approve` | Approve an active paired phone of the member card's own number for committee mode (the step-up hook, when it is on). |
+| tenants | POST | `/api/v1/tenants/committee/devices/{device_id}/revoke` | Revoke a phone's approval for committee mode (the phone stays paired for the residents' app). |
+| tenants | POST | `/api/v1/tenants/committee/members` | Enable a committee membership for a live card of the building (one live membership per card). |
+| tenants | DELETE | `/api/v1/tenants/committee/members/{member_id}` | End a membership; its phone approvals are revoked with it. The card stays; the history stays in "recently done". |
+| tenants | PATCH | `/api/v1/tenants/committee/members/{member_id}` | Suspend, resume or change the capacity of a live membership (the row's revision). |
 | tenants | DELETE | `/api/v1/tenants/devices/{device_id}` | End a paired phone now (a lost or stolen phone): its next request is refused. Audited (`device.revoked`, reason management). |
 | tenants | DELETE | `/api/v1/tenants/floors/{floor_id}` | TENANTS-STRUCT-2690 (review F-03): remove an empty floor this screen added to the site's tree - holding no unit and used by |
 | tenants | POST | `/api/v1/tenants/import/apply` | TENANTS-STRUCT-2690: write exactly a preview (once, by its author); refused when the building or its cards changed since. |

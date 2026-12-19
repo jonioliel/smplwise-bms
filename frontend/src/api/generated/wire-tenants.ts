@@ -176,6 +176,9 @@ export interface TenantsCan {
   payments_manage: boolean;
   committee: boolean;
   configure: boolean;
+  committee_manage: boolean;
+  committee_expose: boolean;
+  committee_approve: boolean;
 }
 
 /** A building whose overrides this caller may change (every live building for the system administrator). */

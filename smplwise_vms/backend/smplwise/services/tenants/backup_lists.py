@@ -19,7 +19,10 @@ services/backup.py reads these lists once (one line there); a later row edits on
 * `after_restore` (TENANTS-PRIVACY-2690): the pairings are not in the archive, but the phones paired on THIS installation before the
   restore are still in its tables - they belonged to the replaced data. Every restore ends them (with their credentials and replayed
   answers; the pairing attempts stay, so the caps and the pause of a number go on): after a restore every phone pairs again by number
-  and code, so no pairing outlives the data it was made for (security document T19)."""
+  and code, so no pairing outlives the data it was made for (security document T19). TENANTS-COMMITTEE-SCREEN-2740 (security review F5
+  F1): the committee approvals are deleted with the pairings, and no committee membership comes back live by itself - every live one is
+  suspended (or ended when its card is gone or in another building; services/tenants/committee.after_restore), so a removal made after
+  the archive cannot return through a restore, also with `committee.app_devices` = `any`."""
 from __future__ import annotations
 
 import sqlite3
@@ -34,6 +37,7 @@ PROJECT: tuple[str, ...] = (
     "tenant_inquiries", "tenant_inquiry_messages", "tenant_inquiry_files", "tenant_inquiry_canned",  # row INBOX (0246)
     "tenant_charges", "tenant_charge_units", "tenant_payment_reports",  # row PAY (0247)
     "tenant_privacy_requests",  # row PRIVACY (0249): residents' requests for a copy or erasure (no personal data)
+    "tenant_committee_members",  # TENANTS-COMMITTEE-SCREEN-2740 (0254): committee memberships, restored with the cards
 )
 KEEP_WHEN_ABSENT: frozenset[str] = frozenset(PROJECT)
 NEVER: frozenset[str] = frozenset({
@@ -41,6 +45,9 @@ NEVER: frozenset[str] = frozenset({
     "tenant_app_seen",  # row LINK (0248): per device, follows the devices
     "tenant_inquiry_photo_refusals",  # row INBOX (0246): this box's daily counts of refused photos - no person; PRIVACY decided it stays here
     "tenant_join_codes",  # TENANTS-ANSWERS-A-2690 (0250): the administrator's one-time join codes, hashed under this installation's key
+    # TENANTS-COMMITTEE-SCREEN-2740 (0254): a phone's approval for committee mode follows the phones - never carried; every restore
+    # deletes them (after_restore), so a committee phone is approved again after it pairs again
+    "tenant_committee_devices",
 })
 SETTINGS_KEEP_PREFIXES: tuple[str, ...] = ("tenants.gate.",)
 APPEND_ONLY: frozenset[str] = frozenset({"tenant_activity"})
@@ -73,8 +80,9 @@ def after_restore(conn: sqlite3.Connection, data_dir: Any = None) -> dict[str, i
     tried again by the next retention pass - re-review N1), and remove again the ones it says left (TENANTS-RESTORE-REPLAYS-REMOVAL-
     2730, review F6 M4). One content-free audit row says what the restore did here (review P13). Returns the counts {phones_ended,
     erased, purged, removed, failed} - the restore's answer carries them; the audit row adds `held` and `withdrawn`
-    (TENANTS-PRIVACY-BEHALF-HARDEN-2720) and `watched` (TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730: the cards whose watch week after a
-    number change was filled from the log). Never raises on a database before the module's migrations (nothing to end)."""
+    (TENANTS-PRIVACY-BEHALF-HARDEN-2720), `watched` (TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730: the cards whose watch week after a
+    number change was filled from the log) and `committee_suspended` / `committee_ended` (TENANTS-COMMITTEE-SCREEN-2740). Never raises
+    on a database before the module's migrations (nothing to end)."""
     from ...audit import audit
     from ...db import now_iso
 
@@ -83,7 +91,7 @@ def after_restore(conn: sqlite3.Connection, data_dir: Any = None) -> dict[str, i
         return {"phones_ended": 0, "erased": 0, "purged": 0, "removed": 0, "failed": 0}
     n = int(conn.execute("UPDATE tenant_devices SET state = 'revoked', ended_reason = 'restore', ended_by = 'system', ended_at = ? "
                          "WHERE state IN ('active', 'pending_approval')", (now_iso(),)).rowcount or 0)
-    for t in ("tenant_device_tokens", "tenant_gate_requests"):
+    for t in ("tenant_device_tokens", "tenant_gate_requests", "tenant_committee_devices"):
         if t in tables:
             conn.execute(f"DELETE FROM {t}")
     again: dict[str, int] = {}
@@ -92,8 +100,15 @@ def after_restore(conn: sqlite3.Connection, data_dir: Any = None) -> dict[str, i
 
         again = privacy.after_restore(conn, data_dir)
     counts = {"phones_ended": n, **{k: int(again.get(k, 0)) for k in ("erased", "purged", "removed", "failed")}}
+    committee = {"suspended": 0, "ended": 0}
+    if {"tenant_committee_members", "tenant_cards"} <= tables:
+        from . import committee as committee_mod
+
+        committee = committee_mod.after_restore(conn)  # after the re-erasure, whose card hook already ended an erased card's membership
     # TENANTS-PRIVACY-BEHALF-HARDEN-2720 (R3 L2, M3): the audit row also counts the requests given the legacy wait and the ones a
-    # resident's "I did not ask for this" withdrew again; the answer keeps its four counts (its wire model)
+    # resident's "I did not ask for this" withdrew again; TENANTS-COMMITTEE-SCREEN-2740 (review F5 F1): and the memberships the restore
+    # suspended or ended. The answer keeps its counts (its wire model)
     audit(conn, actor=None, action="tenants.restore.after", decision="allowed", resource_type="tenant_building", resource_id="*",
-          details={**counts, **{k: int(again.get(k, 0)) for k in ("held", "withdrawn", "watched")}})
+          details={**counts, **{k: int(again.get(k, 0)) for k in ("held", "withdrawn", "watched")},
+                   "committee_suspended": committee["suspended"], "committee_ended": committee["ended"]})
     return counts
