@@ -194,7 +194,8 @@ class TenantCardDetail(TenantCard):
     """One card in full. `phone_shown` only on a READ of the card when the setting shows numbers unmasked and the caller may see them
     (the read is logged as a reveal; a write's answer never carries it); `note` and the bookkeeping fields (`phone_confirmed`,
     `wa_consent_via`, `marketing_consent`, `link_sent_count`, `created_at`, `updated_at`) only for a caller who may manage the card
-    (null otherwise)."""
+    (null otherwise). TENANTS-GATE-PAIR-RESUME-2730: `pairing_blocked_until` (the management's only, absent otherwise): until when
+    new pairings of the card's number are held - the gate's pause or a lasting per-number cap - or null."""
     building_id: str
     floor_id: str
     phone_confirmed: bool | None
@@ -206,6 +207,10 @@ class TenantCardDetail(TenantCard):
     created_at: str | None
     updated_at: str | None
     number_watch: TenantNumberWatch | None = None  # TENANTS-PRIVACY-PHONE-SWAP-2730: a manager's view while the week runs
+    # TENANTS-GATE-PAIR-RESUME-2730: until when (UTC) new pairings of the card's number are held - the residents' gate's pause after
+    # three failed attempts, or a per-number cap that lasts more than two minutes; null when nothing is held. The management's only
+    # (absent otherwise), like `note`: the card's "paused until" and its "resume pairing" key (POST .../pairing/resume)
+    pairing_blocked_until: str | None = None
 
 
 class TenantCardList(ExactModel):

@@ -8,10 +8,10 @@ import { describeError } from '../api/client';
 import { can } from '../api/session';
 import { LongListsController, perPageFor } from '../api/long-lists';
 import type { TenantCardDetail } from '../api/generated/wire-tenants';
-import { confirmSamePerson, deviceSource, makeJoinCode, revealPhone } from './residents-api';
+import { confirmSamePerson, deviceSource, makeJoinCode, resumePairing, revealPhone } from './residents-api';
 import {
-  appState, COMMITTEE_ROLES, dayText, deviceKeys, instantDay, instantTime, isoToday, liveDevices, NO_PAIRING, numberWatchState, pageCountOf, phoneCell,
-  REVEAL_MS, statusOf, type DeviceView, type TenantDevice, type TenantPairing,
+  appState, COMMITTEE_ROLES, dayText, deviceKeys, instantDay, instantDayTime, instantTime, isoToday, liveDevices, NO_PAIRING, numberWatchState,
+  pageCountOf, pairingHeldUntil, phoneCell, REVEAL_MS, statusOf, type DeviceView, type TenantDevice, type TenantPairing,
 } from './residents-logic';
 import { CONSENT_TEXT, CONSENT_VIA_TEXT, ROLE_TEXT, STATUS_TEXT } from './residents-words';
 import { residentsCss } from './residents-styles';
@@ -56,6 +56,10 @@ export class TenantsResidentCard extends LitElement {
   @state() private joinBusy = false;
   @state() private sameBusy = false;
   @state() private sameError = '';
+  /** TENANTS-GATE-PAIR-RESUME-2730: "resume pairing" - busy, its refusal, and the card it lifted (hidden until the card is read again) */
+  @state() private resumeBusy = false;
+  @state() private resumeError = '';
+  @state() private resumed = '';
   private joinTimer = 0;
   private lists = new LongListsController(this, () => (this.devPage = 1));
   private hideTimer = 0;
@@ -160,6 +164,39 @@ export class TenantsResidentCard extends LitElement {
     }
   }
 
+  /** TENANTS-GATE-PAIR-RESUME-2730: lift the number's pairing hold through the gate's existing route (`tenants.manage`, audited). */
+  private async resumeHold(c: TenantCardDetail) {
+    const ok = await confirmDialog({
+      heading: tr('חידוש צימוד'),
+      body: tr('הצימוד של המספר הזה מושהה אחרי ניסיונות חוזרים, אולי של מישהו אחר. אחרי החידוש אפשר לנסות שוב מיד. הפעולה נרשמת ביומן.'),
+      confirmLabel: tr('חידוש'),
+    });
+    if (!ok) return;
+    this.resumeBusy = true;
+    this.resumeError = '';
+    try {
+      await resumePairing(c.id);
+      if (this.card?.id !== c.id) return;
+      this.resumed = c.id;
+      this.fire('card-changed'); // the screen reads the card again: its hold is gone
+    } catch (e) {
+      this.resumeError = describeError(e);
+    } finally {
+      this.resumeBusy = false;
+    }
+  }
+
+  /** TENANTS-GATE-PAIR-RESUME-2730: while new pairings of the number are held, until when, and "resume pairing" (the management only). */
+  private holdRow(c: TenantCardDetail) {
+    const until = this.resumed === c.id ? null : pairingHeldUntil(c, this.canManage);
+    if (!until) return nothing;
+    const text = tr('מושהה עד {time}', { time: instantDayTime(until) });
+    return html`<div class="kv" data-pairing-held><span class="k">${tr('צימוד')}</span>
+        <span class="v"><span class="tag warn" data-pairing-held-until title=${text}>${text}</span></span>
+        <button type="button" class="pill mini" data-pairing-resume ?disabled=${this.resumeBusy} @click=${() => void this.resumeHold(c)}>${tr('חידוש צימוד')}</button></div>
+      ${this.resumeError ? html`<div class="err" role="alert">${this.resumeError}</div>` : nothing}`;
+  }
+
   protected willUpdate(changed: PropertyValues<this>): void {
     if (changed.has('card') || changed.has('canManage')) {
       const key = this.card ? `${this.card.id}:${this.card.revision}:${this.card.app.devices}:${this.canManage ? 'm' : ''}` : '';
@@ -168,9 +205,11 @@ export class TenantsResidentCard extends LitElement {
         this.shown = '';
         this.revealError = '';
         this.sameError = '';
+        this.resumeError = '';
         this.devPage = 1;
         window.clearTimeout(this.hideTimer);
       }
+      this.resumed = ''; // a card read again shows the server's hold, whatever it is now
       if (key !== this.loadedFor) {
         this.loadedFor = key;
         void this.loadDevices();
@@ -414,6 +453,7 @@ export class TenantsResidentCard extends LitElement {
       ${dates ? html`<div class="kv"><span class="k">${tr('מגורים')}</span><span class="v muted">${c.lives_from ? tr('מ־{d}', { d: dayText(c.lives_from) }) : ''}${c.lives_from && c.lives_until ? ' · ' : ''}${c.lives_until ? tr('עד {d}', { d: dayText(c.lives_until) }) : ''}</span><span></span></div>` : nothing}
       ${this.unitsRow(c)}
       ${this.joinRow(c)}
+      ${this.holdRow(c)}
       ${this.appRows(c)}
       ${c.note ? html`<div class="kv"><span class="k">${tr('הערה')}</span><span class="v note" title=${c.note}>${c.note}</span><span></span></div>` : nothing}
     </div>`;

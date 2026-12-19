@@ -8,7 +8,8 @@
   test_gate_join_limits_2730.py.
 * GATE-LINK-READ-COUNT - the installation's building-link read window is counted only once the link was found (the edge reads it).
 * GATE-JOIN-CODE-EDGES - the administrator's join code is spent only by the pairing that makes the device (a refusal after the match
-  keeps it); the administrator is told when the number's pairing is paused or at its cap, instead of a code that cannot work.
+  keeps it). Its refusal while the number's pairing is paused or at its cap was replaced by TENANTS-GATE-PAIR-RESUME-2730: the code is
+  made and lets the number's next attempt through (tests/test_tenants_gate_pair_resume_2730.py).
 * ADDON-OPTION-TEXT - the add-on option `tickets_public` is described as the public listener of the handler page AND the residents'
   page.
 
@@ -250,20 +251,13 @@ def _pause(g, phone: str) -> None:
     _drain()
 
 
-def test_the_administrator_is_told_when_the_number_is_paused(g):
+def test_a_join_code_is_made_and_works_while_the_number_is_paused(g):
+    """TENANTS-GATE-PAIR-RESUME-2730 replaced this row's refusal (409 `tenants_join_code_paused`): a live join code now lets the
+    number's next attempt through the pause, so the code is made - and works - without lifting the pause first."""
     card = _refuse_whatsapp(g)
     _no_whatsapp(g)
     _pause(g, PHONE_A)
     assert g.c.get(f"{API}/tenants/cards/{card['id']}/devices").json()["pairing"]["paused"] is True
-    r = join_code(g, card["id"])
-    assert r.status_code == 409 and r.json()["code"] == "tenants_join_code_paused", r.text
-    assert r.json()["details"]["until"], "when it ends"
-    assert "מושהה" in r.json()["user_message"]
-    assert not g.rows("SELECT id FROM tenant_join_codes"), "no code that cannot work is made"
-    from smplwise.services.tenants.text import join_msg
-
-    assert "paused" in join_msg("paused", until="10:00").render("en")
-    assert g.c.post(f"{API}/tenants/cards/{card['id']}/pairing/resume", json={}).status_code == 200
     r = join_code(g, card["id"])
     assert r.status_code == 200, r.text
     g.clock.advance(61)
@@ -272,9 +266,10 @@ def test_the_administrator_is_told_when_the_number_is_paused(g):
     _drain()
     v = g.verify(s.json()["attempt"], r.json()["code"], cl)
     assert v.status_code == 200, v.text
+    assert g.c.post(f"{API}/tenants/cards/{card['id']}/pairing/resume", json={}).status_code == 200, "the management still lifts it"
 
 
-def test_the_administrator_is_told_when_the_number_is_at_its_cap(g):
+def test_a_join_code_is_made_and_works_while_the_number_is_at_its_cap(g):
     card = _refuse_whatsapp(g)
     _no_whatsapp(g)
     cl = g.public(net(430))
@@ -283,23 +278,19 @@ def test_the_administrator_is_told_when_the_number_is_at_its_cap(g):
         g.start(PHONE_A, cl)
         _drain()
     r = join_code(g, card["id"])
-    assert r.status_code == 409 and r.json()["code"] == "tenants_join_code_paused", r.text
-    assert not g.rows("SELECT id FROM tenant_join_codes")
-    g.clock.advance(3600)
-    r = join_code(g, card["id"])
     assert r.status_code == 200, r.text
     s = g.start(PHONE_A, cl)
     _drain()
     assert g.verify(s.json()["attempt"], r.json()["code"], cl).status_code == 200
 
 
-def test_a_paused_check_spends_no_reveal(g):
+def test_a_join_code_made_while_paused_passes_the_reveal_window_like_any(g):
     card = _refuse_whatsapp(g)
     _no_whatsapp(g)
     g.put_settings({"privacy.phone_search_per_minute": 1})
     _pause(g, PHONE_A)
-    assert [join_code(g, card["id"]).status_code for _ in range(3)] == [409, 409, 409]
-    assert g.c.post(f"{API}/tenants/cards/{card['id']}/phone/reveal", json={}).status_code == 200, "the reveal window is untouched"
+    assert [join_code(g, card["id"]).status_code for _ in range(3)] == [200, 429, 429]
+    assert g.c.post(f"{API}/tenants/cards/{card['id']}/phone/reveal", json={}).status_code == 429, "the same window"
 
 
 # ================================================================ ADDON-OPTION-TEXT

@@ -39,6 +39,9 @@ export const makeJoinCode = (cardId: string) => post<TenantJoinCode>(path`tenant
 /** TENANTS-PRIVACY-PHONE-SWAP-2730: another manager than the one who changed the card's number confirms it is the same person. */
 export const confirmSamePerson = (cardId: string, revision: number) =>
   post<TenantNumberWatchAnswer>(path`tenants/cards/${cardId}/same-person`, { revision });
+/** TENANTS-GATE-PAIR-RESUME-2730: the card's "resume pairing" - the gate's existing route lifts the number's pause and caps
+ * (`tenants.manage`, audited); the answer is the number's paired phones and its pairing state. */
+export const resumePairing = (cardId: string) => post<TenantCardDevices>(path`tenants/cards/${cardId}/pairing/resume`);
 
 // ------------------------------------------------------------------------------------------------ paired phones (TENANTS-GATE-2690)
 
