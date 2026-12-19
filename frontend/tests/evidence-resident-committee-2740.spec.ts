@@ -11,6 +11,9 @@ import { fileURLToPath } from 'node:url';
 // with how it was paid and a reference, or sent back; a message to the whole building with its preview and a second press, within the
 // day's cap; the phone that is not approved yet; a seat that closed; a page opened offline shows nothing of committee mode. Every
 // committee screen fits the window without scrolling (360 x 640 included). Invented data only.
+// TENANTS-COMMITTEE-PHOTOS-PHONE-2750 (the last describe): a committee inquiry's photo in the conversation - a thumbnail beside its
+// message, tap to enlarge, close returns to the same place - asked only from the committee photo route of the conversation on the screen;
+// the pictures are drawn by the browser for the test, never real photos.
 //   npm run build:resident && npx playwright test -c playwright.resident-committee.config.ts --workers=2
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const BUNDLE = [process.env.SW_RESIDENT_BUNDLE, path.resolve(HERE, '../dist-resident'), path.resolve(HERE, '../../smplwise_vms/www-resident')]
@@ -26,7 +29,7 @@ const PHONE = /(?:\+?972|0)5\d[-\s]?\d{3}[-\s]?\d{4}/;
 test.skip(!BUNDLE, 'the residents\' page is not built here (npm run build:resident)');
 
 type Seat = { state: 'on' | 'ask' | 'pending'; capacity: 'chair' | 'treasurer' | 'member'; can: Record<string, boolean> } | null;
-interface Msg { id: string; author: 'resident' | 'committee'; mine: boolean; text: string; at: string; photo: null }
+interface Msg { id: string; author: 'resident' | 'committee'; mine: boolean; text: string; at: string; photo: { id: string } | null }
 interface Inq { id: string; subject: string; unit: string; name: string; state: string; own: boolean; created_at: string; updated_at: string; revision: number; messages: Msg[] }
 interface PayRow { id: string; unit: string; state: string; means: string | null; reported_at: string | null; own: boolean; revision: number }
 interface Gate {
@@ -40,6 +43,12 @@ interface Gate {
   sent: Array<{ id: string; title: string; state: string; people: number; in_app: number; by_whatsapp: number; at: string; mine: boolean }>;
   bodies: Array<{ route: string; body: Record<string, unknown> }>;
   assets: string[];
+  /** TENANTS-COMMITTEE-PHOTOS-PHONE-2750: every gate request the page made (`GET /c/home`, ...), the photo bytes the gate serves, the
+   * photo ids it answers with the uniform not-found, and the card's language */
+  calls: string[];
+  jpeg: Buffer | null;
+  photoDown: Set<string>;
+  lang: 'he' | 'en';
 }
 
 const SEAT: Seat = { state: 'on', capacity: 'chair', can: { inquiries: true, messages: true, payments: true, schedules: false } };
@@ -60,6 +69,7 @@ function newGate(over: Partial<Gate> = {}): Gate {
   inquiries[3].unit = '23'; // the member's own apartment
   return {
     committee: SEAT, closed: false, down: false, inquiries, left: 2, perDay: 2, sent: [], bodies: [], assets: [],
+    calls: [], jpeg: null, photoDown: new Set(), lang: 'he',
     rows: [
       { id: 'p1', unit: '4', state: 'reported', means: 'transfer', reported_at: '2027-03-02T10:00:00Z', own: false, revision: 2 },
       { id: 'p2', unit: '7', state: 'reported', means: 'cash', reported_at: '2027-03-03T10:00:00Z', own: false, revision: 2 },
@@ -97,6 +107,7 @@ async function serve(page: Page, gate: Gate): Promise<void> {
     if (!p.startsWith('/home/api/')) return json(route, 404, { code: 'not_found' });
     if (gate.down) return route.abort('internetdisconnected');
     const name = `${req.method()} ${p.slice('/home/api'.length)}`;
+    gate.calls.push(name);
     const body = req.postData() ? JSON.parse(req.postData()!) as Record<string, unknown> : null;
     if (body) gate.bodies.push({ route: name, body });
     if (name === 'POST /session') {
@@ -107,7 +118,7 @@ async function serve(page: Page, gate: Gate): Promise<void> {
     if (name === 'GET /me') {
       return json(route, 200, {
         device: { id: 'd1', kind: 'browser', label: 'Android · Chrome', paired_at: '2026-12-15T09:00:00Z' },
-        cards: [{ id: 'c1', name: 'דנה לוי', role: 'committee_chair', building: 'מגדל האלה', unit: '23', lang: 'he' }],
+        cards: [{ id: 'c1', name: 'דנה לוי', role: 'committee_chair', building: 'מגדל האלה', unit: '23', lang: gate.lang }],
         consent: { asked: true, answer: 'yes' }, new_devices: 0, features: ['inquiries', 'payments', 'committee'],
         ...(gate.committee ? { committee: gate.committee } : {}),
       });
@@ -130,6 +141,15 @@ async function serve(page: Page, gate: Gate): Promise<void> {
       const n = Number(list[1] ?? 0);
       return json(route, 200, { page: n, pages: Math.ceil(open.length / 5), open: open.length, new: open.filter((i) => i.state === 'new').length,
         items: open.slice(n * 5, n * 5 + 5).map(item) });
+    }
+    // TENANTS-COMMITTEE-PHOTOS-PHONE-2750: the committee photo route - a photo of a message of that committee inquiry, else the uniform
+    // not-found (gate_committee.r_photo); the bytes are an image the test drew, never a real photo
+    const photo = /^GET \/c\/inquiries\/(q\d+)\/photos\/([A-Za-z0-9_-]+)$/.exec(name);
+    if (photo) {
+      const q = gate.inquiries.find((i) => i.id === photo[1]);
+      const known = q?.messages.some((m) => m.photo?.id === photo[2]);
+      if (!known || !gate.jpeg || gate.photoDown.has(photo[2])) return json(route, 404, { code: 'not_found' });
+      return route.fulfill({ status: 200, headers: { ...HEADERS, 'content-type': 'image/jpeg' }, body: gate.jpeg });
     }
     const one = /^(GET|POST) \/c\/inquiries\/(q\d+)(?:\/(reply|close))?$/.exec(name);
     if (one) {
@@ -388,5 +408,141 @@ test.describe('TENANTS-COMMITTEE-MODE-2740 committee mode on the residents\' pag
     await expect(page.locator('nav [data-tab="committee"]')).toHaveCount(0);
     expect(await page.evaluate(() => Object.keys(localStorage).map((k) => localStorage.getItem(k) ?? '').join('\n'))).not.toMatch(/"committee"\s*:/);
     await fits(page, info, '16-offline', false); // the resident's own home, not a committee screen
+  });
+});
+
+// ---------------------------------------------------------------- TENANTS-COMMITTEE-PHOTOS-PHONE-2750: a committee inquiry's photo
+
+/** The second inquiry carries two photos - one on its first message, one on its newest - with the committee's answer between them, so
+ * its conversation has two pages and opens on the newest. */
+function withPhotos(gate: Gate): Gate {
+  gate.inquiries[1].messages = [
+    { id: 'm1a', author: 'resident', mine: false, text: 'המעלית נעצרה בין הקומה השנייה לשלישית. מצרפת תמונה של הלוח בכניסה.', at: '2027-02-26T07:30:00Z', photo: { id: 'ph1' } },
+    { id: 'm1b', author: 'committee', mine: false, text: 'תודה, הזמנו טכנאי למחר.', at: '2027-02-26T09:00:00Z', photo: null },
+    { id: 'm1c', author: 'resident', mine: false, text: 'זה קרה שוב הבוקר.', at: '2027-02-27T07:10:00Z', photo: { id: 'ph2' } },
+  ];
+  return gate;
+}
+
+/** An invented picture (a gradient and two shapes, 960 x 720) that the browser draws as a JPEG - never a real photo. */
+async function drawnJpeg(page: Page): Promise<Buffer> {
+  const url = await page.evaluate(() => {
+    const c = document.createElement('canvas');
+    c.width = 960;
+    c.height = 720;
+    const g = c.getContext('2d')!;
+    const grad = g.createLinearGradient(0, 0, 960, 720);
+    grad.addColorStop(0, '#9ec5e8');
+    grad.addColorStop(1, '#2f5d7c');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 960, 720);
+    g.fillStyle = '#f4f1ea';
+    g.fillRect(300, 110, 360, 500);
+    g.fillStyle = '#c0392b';
+    g.beginPath();
+    g.arc(480, 300, 64, 0, Math.PI * 2);
+    g.fill();
+    return c.toDataURL('image/jpeg', 0.85);
+  });
+  return Buffer.from(url.slice(url.indexOf(',') + 1), 'base64');
+}
+
+const photoCalls = (gate: Gate) => gate.calls.filter((c) => c.includes('photos'));
+const meCalls = (gate: Gate) => gate.calls.filter((c) => c === 'GET /me').length;
+/** The picture is decoded, as wide as asked, and drawn from an object URL (never an address of the gate). */
+const drawn = (img: ReturnType<Page['locator']>, width: number) =>
+  img.evaluate((el: HTMLImageElement, w) => el.complete && el.naturalWidth === w && el.src.startsWith('blob:'), width);
+
+test.describe('TENANTS-COMMITTEE-PHOTOS-PHONE-2750 a committee inquiry\'s photo in the conversation', () => {
+  test('a thumbnail beside its message, tap to enlarge, close returns to the same place; only the committee photo route of this conversation', async ({ page }, info) => {
+    const gate = withPhotos(newGate());
+    gate.jpeg = await drawnJpeg(page);
+    await open(page, gate);
+    await committee(page);
+    await page.locator('[data-action="inquiries"]').click();
+    // a conversation without a photo asks for none
+    await page.locator('[data-view="inq"] [data-action="open"]').first().click();
+    await expect(page.locator('[data-view="conv"] [data-msg]')).toHaveCount(2);
+    await expect(page.locator('[data-view="conv"] [data-photo]')).toHaveCount(0);
+    await page.locator('[data-action="back"]').click();
+    await page.locator('[data-view="inq"] [data-action="open"]').nth(1).click();
+    const c = page.locator('[data-screen="committee"][data-view="conv"]');
+    // it opens on the newest two messages: the committee's answer, and the resident's message with the second photo beside it
+    await expect(c.locator('[data-msg]')).toHaveCount(2);
+    const t2 = c.locator('[data-photo="ph2"]');
+    await expect(t2).toHaveAttribute('data-state', 'ready');
+    await expect(t2).toHaveAttribute('aria-label', 'להגדיל את התמונה');
+    expect(await drawn(t2.locator('img'), 960)).toBe(true);
+    expect(photoCalls(gate)).toEqual(['GET /c/inquiries/q2/photos/ph2']); // only the photo on the screen
+    await fits(page, info, 'p1-conversation-photo');
+    // the older page: the first message and its photo
+    await c.locator('[data-action="prev"]').click();
+    const t1 = page.locator('[data-view="conv"] [data-photo="ph1"]');
+    await expect(t1).toHaveAttribute('data-state', 'ready');
+    const where = await page.locator('[data-view="conv"] .cm-bar small').last().textContent();
+    expect(where).toBe('1 מתוך 2');
+    // tap to enlarge: the photo alone, as wide as the column, the close button focused
+    const small = (await t1.boundingBox())!.width;
+    await t1.click();
+    const big = page.locator('[data-screen="committee"][data-view="photo"]');
+    await expect(big).toBeVisible();
+    await expect(big.locator('h2')).toHaveText('תמונה מהפנייה');
+    expect(await drawn(big.locator('img'), 960)).toBe(true);
+    await expect(big.locator('[data-action="photo-close"]')).toBeFocused();
+    const box = await big.locator('img').boundingBox();
+    expect(box!.width).toBeGreaterThan(3 * small); // enlarged: several times the thumbnail
+    await fits(page, info, 'p2-photo-enlarged');
+    // close: the same conversation on the same page, the focus back on the same photo, nothing asked again
+    await big.locator('[data-action="photo-close"]').click();
+    await expect(page.locator('[data-view="conv"] [data-photo="ph1"]')).toBeFocused();
+    expect(await page.locator('[data-view="conv"] .cm-bar small').last().textContent()).toBe(where);
+    // Escape closes it as well
+    await page.locator('[data-view="conv"] [data-photo="ph1"]').click();
+    await expect(page.locator('[data-screen="committee"][data-view="photo"]')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-view="conv"] [data-photo="ph1"]')).toBeFocused();
+    expect(photoCalls(gate)).toEqual(['GET /c/inquiries/q2/photos/ph2', 'GET /c/inquiries/q2/photos/ph1']);
+    // the member's own unit's inquiry, the payments and the message screens ask for no photo; nothing of a photo is saved on the phone
+    await page.locator('[data-action="back"]').click();
+    await page.locator('[data-view="inq"] [data-action="open"]', { hasText: 'שלכם' }).click();
+    await expect(page.locator('[data-view="conv"]')).toContainText('זו פנייה של הדירה שלכם');
+    await page.locator('nav [data-tab="home"]').click();
+    await page.locator('nav [data-tab="committee"]').click();
+    expect(photoCalls(gate)).toEqual(['GET /c/inquiries/q2/photos/ph2', 'GET /c/inquiries/q2/photos/ph1']);
+    for (const call of photoCalls(gate)) expect(call).toMatch(/^GET \/c\/inquiries\/q2\/photos\/ph[12]$/); // never the resident's own route
+    const saved = await page.evaluate(() => Object.keys(localStorage).map((k) => localStorage.getItem(k) ?? '').join('\n'));
+    expect(saved).not.toMatch(/ph1|ph2|blob:|photos/);
+  });
+
+  test('in English; a photo that does not load is a tile to try again, `me` is asked again and committee mode stays', async ({ page }, info) => {
+    const gate = withPhotos(newGate({ lang: 'en' }));
+    gate.jpeg = await drawnJpeg(page);
+    gate.photoDown.add('ph2');
+    await open(page, gate);
+    await committee(page);
+    await page.locator('[data-action="inquiries"]').click();
+    const before = meCalls(gate);
+    await page.locator('[data-view="inq"] [data-action="open"]').nth(1).click();
+    const t2 = page.locator('[data-view="conv"] [data-photo="ph2"]');
+    await expect(t2).toHaveAttribute('data-state', 'failed');
+    await expect(t2).toHaveAttribute('aria-label', 'The photo did not load. Try again');
+    // the same not-found as a closed seat: the page asks for `me` again; the seat is still open, so the conversation stays
+    await expect.poll(() => meCalls(gate)).toBe(before + 1);
+    await expect(page.locator('nav [data-tab="committee"]')).toHaveCount(1);
+    await expect(page.locator('[data-screen="committee"][data-view="conv"] [data-photo="ph2"]')).toHaveAttribute('data-state', 'failed');
+    await fits(page, info, 'p3-photo-retry-en');
+    // the photo is back: a press on the tile asks once more
+    gate.photoDown.clear();
+    await page.locator('[data-view="conv"] [data-photo="ph2"]').click();
+    await expect(page.locator('[data-view="conv"] [data-photo="ph2"]')).toHaveAttribute('data-state', 'ready');
+    await expect(page.locator('[data-view="conv"] [data-photo="ph2"]')).toHaveAttribute('aria-label', 'Enlarge the photo');
+    await page.locator('[data-view="conv"] [data-photo="ph2"]').click();
+    const big = page.locator('[data-screen="committee"][data-view="photo"]');
+    await expect(big.locator('h2')).toHaveText('Photo from the inquiry');
+    await expect(big.locator('img')).toHaveAttribute('alt', 'The photo attached to the inquiry');
+    await fits(page, info, 'p4-photo-enlarged-en');
+    await big.locator('[data-action="photo-close"]').click();
+    await expect(page.locator('[data-view="conv"] [data-photo="ph2"]')).toBeFocused();
+    expect(photoCalls(gate)).toEqual(['GET /c/inquiries/q2/photos/ph2', 'GET /c/inquiries/q2/photos/ph2']);
   });
 });
