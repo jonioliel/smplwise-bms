@@ -610,8 +610,11 @@ def test_gate_modules_import_allow_list():
     upload_pair = {"smplwise.services.tickets.image_intake", "smplwise.services.tickets.public_multipart"}
     # TENANTS-ANSWERS-A-2690 (owner Q35): the first screen's developer logo is the company logo's one reader (stamped, checked bytes)
     logo = {"smplwise.services.brand_assets"}
+    # TENANTS-COMMITTEE-SCHEDULES-2740: the committee's schedule values read the seat (committee) and the item rules (committee_items) -
+    # pure rules over the module's own tables, no schedule code; for that file alone
+    committee_items = {"smplwise.services.tenants.committee", "smplwise.services.tenants.committee_items"}
     per_file: dict[str, set[str]] = {"gate_inquiries.py": upload_pair, "gate_inquiry_store.py": upload_pair, "gate_app.py": logo,
-                                     "gate_links.py": logo}
+                                     "gate_links.py": logo, "gate_committee_items.py": committee_items}
     assert not allowed & set().union(*per_file.values()), "a per-file allowance is never in the common list"
     found: dict[str, set[str]] = {}
     for path in sorted((PKG / "services" / "tenants").glob("gate_*.py")):
@@ -635,7 +638,7 @@ def test_gate_modules_import_allow_list():
         for m in mods:
             if m.startswith(tenants):
                 short = m[len(tenants):]
-                assert short in allowed_tenants or short.startswith("gate_"), (name, m)
+                assert short in allowed_tenants or short.startswith("gate_") or m in per_file.get(name, set()), (name, m)
                 continue
             assert m in allowed or m in per_file.get(name, set()), (name, m)
 

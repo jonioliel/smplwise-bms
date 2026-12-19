@@ -38,6 +38,9 @@ PROJECT: tuple[str, ...] = (
     "tenant_charges", "tenant_charge_units", "tenant_payment_reports",  # row PAY (0247)
     "tenant_privacy_requests",  # row PRIVACY (0249): residents' requests for a copy or erasure (no personal data)
     "tenant_committee_members",  # TENANTS-COMMITTEE-SCREEN-2740 (0254): committee memberships, restored with the cards
+    # TENANTS-COMMITTEE-SCHEDULES-2740 (0258): exposed values and their requests - after a restore every item needs re-exposure and every
+    # open request expires (committee_items.after_restore): a schedule id from the archive proves nothing about today's schedule
+    "tenant_committee_items", "tenant_committee_changes",
 )
 KEEP_WHEN_ABSENT: frozenset[str] = frozenset(PROJECT)
 NEVER: frozenset[str] = frozenset({
@@ -102,6 +105,10 @@ def after_restore(conn: sqlite3.Connection, data_dir: Any = None) -> dict[str, i
         from . import committee as committee_mod
 
         committee = committee_mod.after_restore(conn)  # after the re-erasure, whose card hook already ended an erased card's membership
+    if "tenant_committee_items" in tables:
+        from . import committee_items
+
+        committee_items.after_restore(conn)  # TENANTS-COMMITTEE-SCHEDULES-2740: every item needs re-exposure, open requests expire
     audit(conn, actor=None, action="tenants.restore.after", decision="allowed", resource_type="tenant_building", resource_id="*",
           details={**counts, "committee_suspended": committee["suspended"], "committee_ended": committee["ended"]})
     return counts

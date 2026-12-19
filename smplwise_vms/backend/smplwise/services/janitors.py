@@ -271,6 +271,8 @@ STEPS: tuple[Step, ...] = (
     Step("tenants inquiry photos", "services.tenants.inquiries:janitor", ("db", "data_dir"), "tenants inquiry photos janitor failed"),  # TENANTS-INBOX-2690: unused photos
     # TENANTS-PRIVACY-2690: the residents' data retention pass (hourly inside) and the WhatsApp opt-out subscription following the module
     Step("tenants retention", "services.tenants.retention:janitor", ("db", "data_dir"), "tenants retention janitor failed"),
+    # TENANTS-COMMITTEE-SCHEDULES-2740: committee requests nothing took, unapproved ones expire after a day, unknown outcomes settled by a read
+    Step("tenants committee schedules", "services.committee_schedules:janitor", ("db", "settings"), "tenants committee schedules janitor failed"),
     # NVR-less mode: no NVR storage report to keep warm, no NVR recording to stop (these two were never guarded)
     Step("storage warm", "services.storage:warm", ("db", "settings"), None, nvr_only=True),  # non-blocking; keeps the storage report warm between opens
     Step("manual recordings stop", "services.nvr_write:stop_expired_manual", ("db", "settings"), None, nvr_only=True),  # A1: manual recordings past their planned stop

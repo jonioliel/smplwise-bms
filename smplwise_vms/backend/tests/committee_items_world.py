@@ -159,6 +159,7 @@ def build_world(settings, monkeypatch, *, sync: bool = True) -> World:
     r = g.c.patch(f"{API}/settings", json={"schedules.enabled": "true", "schedules.shabbat_sensor": SHABBAT, "schedules.shabbat_sensor_force": True})
     assert r.status_code == 200, r.text
     monkeypatch.setattr(committee_schedules, "SYNC", sync)
+    monkeypatch.setattr(committee_schedules, "BACKGROUND", False)  # never a thread in tests: inline (sync) or only when the test runs it
     start = dt.datetime(2026, 12, 19, 9, 0, tzinfo=dt.timezone.utc)
     clock = {"t": start}
     monkeypatch.setattr(committee_items, "CLOCK", lambda: clock["t"])

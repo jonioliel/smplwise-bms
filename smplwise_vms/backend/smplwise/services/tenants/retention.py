@@ -94,6 +94,10 @@ RULES: dict[str, Rule] = {
     # (a trigger of the migration); a phone's committee approval goes with its membership
     "tenant_committee_members": Rule("purge", "a card's committee memberships go at its purge or erasure (the card's history until then)"),
     "tenant_committee_devices": Rule("with_parent", "a phone's committee approval goes with its membership (and ends with the phone)"),
+    # TENANTS-COMMITTEE-SCHEDULES-2740 (0258): a settled committee request after retention.activity_months (a live one never; the
+    # migration's trigger keeps the last 28 days); a withdrawn exposure when its last request has gone (services/committee_schedules.prune)
+    "tenant_committee_items": Rule("clock", "a withdrawn exposure goes when no request of it is left (retention.activity_months); a live one is kept"),
+    "tenant_committee_changes": Rule("clock", "retention.activity_months after it was asked, once settled (a live request is kept)"),
 }
 
 TEMPLATE_KEEP_DAYS = 30

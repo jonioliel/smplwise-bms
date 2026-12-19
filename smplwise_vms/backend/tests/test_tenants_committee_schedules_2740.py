@@ -99,7 +99,7 @@ def test_exposing_needs_the_expose_permission_and_the_schedule_rights_on_every_d
     item = w.expose(headers=eve["headers"])["item"]
     assert (item["field"], item["value"], item["min"], item["max"], item["step"], item["state"]) == ("start", 480, 420, 540, 15, "active")
     # the gate is a door-class device: without `schedule.sensitive` the same person may not expose it
-    r = w.expose(GATE, headers=eve["headers"], expect=403, lo=360, hi=480, step=30)
+    r = w.expose(GATE, headers=eve["headers"], expect=403, lo=360, hi=450, step=30)
     assert r["code"] == "sensitive_permission_required"
 
 
@@ -311,7 +311,7 @@ def test_the_same_request_id_is_answered_once(wq):
 # ================================================================ waits for a manager
 
 def test_a_sensitive_item_waits_for_a_manager_and_nothing_is_sent_before(w):
-    item = w.expose(GATE, lo=360, hi=480, step=30)["item"]
+    item = w.expose(GATE, lo=360, hi=450, step=30)["item"]
     assert item["sensitive"] is True
     r = w.ask(item["id"], 420, 390)
     assert r["change"]["state"] == "waiting_approval"
