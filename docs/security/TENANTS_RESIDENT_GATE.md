@@ -240,10 +240,11 @@ closed vocabularies, counts - never a number, code, link, credential, session, m
 | Privacy request asked, made ready, declined, withdrawn (number changed, card purged), copy handed over, erased | `privacy.*` | A |
 | Privacy request recorded by the management on the resident's behalf (section 11): who (the acting user), for whom (the card), when, and the manager's word | `privacy.requested` with `via: management`, `on_behalf: true`, `attested: true`, `channel` (`in_person` / `phone` / `written`) | A |
 | How the resident was told of it (section 11) | `privacy.notice` with `kind` and `notice` (`page`, `whatsapp_queued`, `whatsapp_limited`, `page_` + either, `none`, `off`); the WhatsApp outcome as a second row with `outcome` (the system as the actor) | A |
-| An attempt to carry out an erasure before its wait ended (section 11) | `privacy.erase_held` with `kind` and `hold_until` (the refused principal as the actor) | A |
+| An attempt to carry out an erasure before its wait ended (section 11) | `privacy.erase_held` with `kind` and `hold_until` (the refused principal as the actor); once a day per person and request | A |
+| A record on the resident's behalf refused by a limit, or a request refused to the manager who recorded it (section 11) | `privacy.refused` with `kind` and `why` (`behalf_limit`, `resident_cancelled`, `second_manager` - then also `request`, and `hold_until` while the wait runs); once a day per person, card and refusal | A |
 | The resident said they did not ask for it (section 11) | `privacy.withdrawn` with `kind` and `why: not_requested` (the resident's device as the actor) | A |
 | A copy handed over with the full number in it | `reveal.phone` (beside `privacy.export`) | A |
-| A restore: phones ended, residents erased or purged again | audit `tenants.restore.after` with the counts | A |
+| A restore: phones ended, residents erased or purged again; requests given the legacy wait (`held`) or withdrawn again (`withdrawn`) | audit `tenants.restore.after` with the counts | A |
 | Rate limit closed a network or the surface | one row per window and kind | A |
 
 Decoy attempts (unknown numbers) write no activity row - there is no card to write about - and are counted only in the rate-limit row.
@@ -308,12 +309,23 @@ Decoy attempts (unknown numbers) write no activity row - there is no card to wri
     `whatsapp_limited`, logged and shown to the management). Recording again while a request of that kind is open is not limited: the
     open request is the answer and nothing is written. The wording of the notice is fixed, so the limits are against harassment and
     wearing the notice out, not against content.
+  * *The limits are the person's (2.72, TENANTS-PRIVACY-BEHALF-HARDEN-2720):* all three count over every card that holds the
+    number - a removed card too, until it is purged and its number cleared - so removing a card and adding it again, or a second card
+    on the same number, starts nothing afresh; a card without a number counts alone. The block and the cap are read from the activity
+    log (the resident's own "I did not ask for this" rows and the management's records), which a restore merges and never replaces,
+    so restoring an older archive resets neither.
   * *An early attempt is a trace (re-review L3):* carrying out an erasure before its wait ended is refused (409) and logged and
-    audited (`privacy.erase_held` with `hold_until`).
+    audited (`privacy.erase_held` with `hold_until`). Since 2.72 every refusal of these protections leaves a trace: a record refused
+    by the block or the cap, and the recorder's own attempt to carry out what they recorded (`privacy.refused`). A trace is written
+    once a day (UTC) per person, card and refusal: pressing again is refused as before but does not fill the log or the resident's copy.
   * *Requests from before 0253 (re-review M1, lead's decision 18.12):* 2.69 and 2.70 already let the management record an erasure on
     a resident's behalf. Migration 0253 gives such a request still open the default wait (7 days, `LEGACY_WAIT_DAYS`) from the
     upgrade and `notice: none`; a restore of an archive made before 0253 does the same at the restore (`privacy.hold_legacy`, run by
-    `after_restore`). A copy, the resident's own request and a handled one are left as they were.
+    `after_restore`). A copy, the resident's own request and a handled one are left as they were. A database that ran an earlier
+    text of 0253 (a pilot build) gets the current table at start-up (`services/tenants/privacy_schema.py`).
+  * *A restore keeps the resident's answer (2.72):* an open request recorded on the resident's behalf that the log says the resident
+    answered "I did not ask for this" after it was recorded is withdrawn again by the restore, with the time and the device of that
+    answer (`privacy.after_restore`; a `privacy.withdrawn` row with the restore as the actor).
   * *"I did not ask for this"* on the residents' page, beside an open request made on the resident's behalf (a two-step control: the
     first press asks "yes, I did not ask for it" - re-review L4)
     (`POST /<prefix>/api/privacy/not-requested` {request_id, client_request_id}): it withdraws the request (`withdrawn_why:

@@ -14,7 +14,7 @@
 import type { Result } from './api';
 import { h, icon, ICONS } from './dom';
 import { registerSection, type SectionCtx } from './registry';
-import { dateText, text, type Lang, type Words } from './text';
+import { dateText, fill, text, type Lang, type Words } from './text';
 
 type State = 'unpaid' | 'late' | 'reported' | 'paid' | 'exempt';
 type Means = 'transfer' | 'cash' | 'cheque' | 'app' | 'other';
@@ -108,7 +108,7 @@ let who: string | null = null;
 const FRESH_MS = 60_000;
 
 function say(ctx: SectionCtx, key: PayKey, vars: Record<string, string | number> = {}): string {
-  return ctx.t(PAY_WORDS[key]).replace(/\{(\w+)\}/g, (whole, name: string) => (name in vars ? String(vars[name]) : whole));
+  return fill(ctx.t(PAY_WORDS[key]), vars);
 }
 
 /** Minor units as money in the page language (no 'he-IL' tag: the page's rule; Intl's 'he' formats the same). */

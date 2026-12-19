@@ -185,7 +185,9 @@ def _process_state_is_per_test():
     - `ha_sync.STATE` link flag and its `disconnected_since` stamp, back to their import-time values (about twenty fixtures
       set `STATE.connected = True` and never undo it);
     - `bridge_install.STATE`, back to its import-time content (GATE-HYGIENE-2402: a "bridge copy waiting for a restart" leaked
-      into test_self_update*.py).
+      into test_self_update*.py);
+    - `automations.MIRROR` / `schedules.MIRROR`: timers cancelled, bound to no database (TEST-APP-TIMER-LEAK: a finished test's
+      debounce timer fired later on a deleted test database - gate 2.70 shard 2; proof in tests/test_app_timer_leak.py).
 
     The fixtures test files still carry for their own singletons are listed, as a to-do, in tests/singletons_unregistered.txt
     (tests/test_singletons_registered.py)."""

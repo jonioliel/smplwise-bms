@@ -617,6 +617,22 @@ def test_the_notice_goes_by_whatsapp_when_it_may_reach_the_resident_and_names_no
     assert len([m for m in g.wa.messages if m.card_id == g.cards[ELI]["id"]]) == 1
 
 
+def test_a_copy_notice_does_not_silence_the_erase_notice_recorded_after_it(g, monkeypatch):
+    """Round 3 review M1: the 24-hour WhatsApp cap must not let a copy recorded first hold back the notice of an erase recorded after
+    it - the resident would never hear of the erase. An erase notice is held only by an earlier erase notice; a copy by any notice."""
+    _at(monkeypatch, T0)
+    _whatsapp_reaches(g, monkeypatch, ELI)
+    noa = _manager(g)
+    copy = _record(g, ELI, "copy", noa).json()["request"]
+    assert copy["notice"] == "whatsapp_queued"
+    erase = _record(g, ELI, "erase", noa).json()["request"]
+    assert erase["notice"] == "whatsapp_queued", "the erase notice is not held by the copy's"
+    sent = [m for m in g.wa.messages if m.card_id == g.cards[ELI]["id"]]
+    assert len(sent) == 2
+    assert [json.loads(x["detail_json"]) for x in _logged(g, "privacy.notice") if "outcome" not in json.loads(x["detail_json"])] == [
+        {"kind": "copy", "notice": "whatsapp_queued"}, {"kind": "erase", "notice": "whatsapp_queued"}]
+
+
 def test_a_whatsapp_notice_that_did_not_leave_says_so_to_the_management(g, monkeypatch):
     from smplwise.services.tenants import wa
 

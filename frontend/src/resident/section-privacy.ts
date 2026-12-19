@@ -13,7 +13,7 @@
  */
 import { h, icon, ICONS, twoStep } from './dom';
 import { registerSettingsPart, type SectionCtx } from './registry';
-import { dateText, type Words } from './text';
+import { dateText, fill, type Words } from './text';
 
 type Kind = 'copy' | 'erase';
 type State = 'open' | 'ready' | 'done' | 'declined' | 'withdrawn';
@@ -103,7 +103,7 @@ function startFor(ctx: SectionCtx): void {
 const live = (ctx: SectionCtx): boolean => ctx.generation === stateFor;
 
 function say(ctx: SectionCtx, key: WordKey, vars: Record<string, string> = {}): string {
-  return ctx.t(PRIVACY_WORDS[key]).replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? vars[k] : m));
+  return fill(ctx.t(PRIVACY_WORDS[key]), vars);
 }
 
 function load(ctx: SectionCtx): void {
