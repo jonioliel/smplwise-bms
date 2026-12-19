@@ -445,6 +445,12 @@ export class WiskeyPeople extends LitElement {
       else this.fail(err);
     } finally {
       this.inflight = false;
+      // GATE-FLAKES-2720: a refresh that overtook a reload (a WisKey notice while a filter's list was loading) answers that reload's
+      // question - the same query, filters and first page, the same address: it even shares the reload's request while that is in
+      // flight - and the reload's own reply is dropped as stale, so it never cleared `busy`.
+      // With no rows (a filter that matches nobody) the screen then showed the skeleton for good instead of "no results", and "load
+      // more" and the refresh key stayed disabled. The latest request clears it, whichever path sent it.
+      if (generation === this.generation) this.busy = false;
       if (this.queued) {
         this.queued = false;
         void this.refresh();

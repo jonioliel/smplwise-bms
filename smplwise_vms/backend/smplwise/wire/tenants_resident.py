@@ -62,13 +62,15 @@ class ResidentLogos(ExactModel):
 class ResidentBuilding(ExactModel):
     """`GET /<prefix>/api/building` (the link's public face, first screen): the building's public name, the organisation shown above it
     ('' when `show_site_name` is off), the site kind and language; TENANTS-ANSWERS-A-2690: the page's name ('' = the page's own "My
-    building"), the logos and the timeouts."""
+    building"), the logos and the timeouts; TENANTS-PRIVACY-NOTICE-LINK-2730: `privacy_notice_url`, the management's https link to its
+    privacy notice ('' = none: the page shows nothing)."""
     building: str
     organization: str
     kind: str
     lang: str
     page_name: str
     show_site_name: bool
+    privacy_notice_url: str
     logos: ResidentLogos
     timeouts: ResidentTimeouts
 

@@ -11,7 +11,7 @@
 import type { BuildingFace, GateClient, Me } from './api';
 import { logoAddress, type Place } from './base';
 import { appVersionOf, updateOfferOf, type AppBridge, type UpdateOffer } from './bridge';
-import { h, icon, ICONS, logoImage } from './dom';
+import { h, icon, ICONS, logoImage, noticeLink } from './dom';
 import { swLogo } from './logo';
 import { bootPlan, chooseLang, codeReady, digitsOf, exchangeOutcome, pairRefusal, phoneLooksValid, type Worded } from './flow';
 import { entryPage, tabsFor, type SectionCtx } from './registry';
@@ -339,7 +339,8 @@ export class ResidentApp {
         h('label', { class: 'label', attrs: { for: 'res-phone' } }, this.t('phoneLabel')),
         input,
         err,
-        h('button', { class: 'btn', attrs: { type: 'submit', 'data-action': 'send-code', disabled: this.busy } }, this.t(this.busy ? 'sending' : 'sendCode'))));
+        h('button', { class: 'btn', attrs: { type: 'submit', 'data-action': 'send-code', disabled: this.busy } }, this.t(this.busy ? 'sending' : 'sendCode'))),
+      noticeLink(this.face?.privacy_notice_url, this.t('privacyNotice')));
   }
 
   private async sendCode(raw: string): Promise<void> {

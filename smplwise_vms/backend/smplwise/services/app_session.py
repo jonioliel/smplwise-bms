@@ -840,6 +840,48 @@ def logout(db: Database, conn_like: Any, cookie_value: str) -> bool:
         raise
 
 
+REPLACED_REASON = "sign_in_replaced"  # not `replaced`: on these rows that word already means "a redeem / a new family replaced it"
+
+
+def end_replaced(db: Database, cookie_value: str | None, conn_like: Any = None, by_user: str | None = None) -> bool:
+    """AUTH-REPLACE-ENDS-LIKE-LOGOUT-2730 (security review 2.72, F3): a sign-in through the platform's own login (`POST auth/session`) that
+    arrived with a live web-session cookie replaces that cookie in the WebView. The web session it stood for ends on the server too, so a copy
+    of the old value opens nothing; its WebSockets are queued here and closed at once by the caller (ha_user_auth.exchange).
+    - ANOTHER user signed in: the phone is no longer signed in as the replaced user, so what the web sign-out ends (`logout`, decision 394)
+      ends as well - the family (the phone's saved sign-in, so the app cannot silently sign the phone back in as that user), this device's
+      token and push registration and the session's browser push. The device's pinned key is NOT released: only the user's own end releases
+      it (Q296), and whoever signed in over the session is not shown to be that user.
+    - The SAME user signed in again: only the web session ends; the phone is still signed in as them (its saved sign-in and device token
+      stay, so the app's next exchange works as before).
+    False = no live web session. Never raises (the platform sign-in has already succeeded)."""
+    if not is_cookie(cookie_value):
+        return False
+    try:
+        from .ha_user_auth import mask_address, request_meta
+
+        ip = mask_address(request_meta(conn_like).get("client_ip", "")) if conn_like is not None else ""
+        with db.connection(label="app session replaced") as conn:
+            row = conn.execute("SELECT * FROM app_web_sessions WHERE sid_hash = ?", (sid_hash_of(cookie_value),)).fetchone()
+            if row is None or row["revoked_at"]:
+                return False
+            actor = ar._system(row["user_id"])
+            other = (by_user or "") != row["user_id"]
+            _end_where(conn, "sid_hash = ?", (row["sid_hash"],), REPLACED_REASON)
+            if other:
+                ar.revoke_family(conn, row["family_id"], REPLACED_REASON, actor=actor, subject=row["user_id"])
+                from . import presence
+
+                presence.end_on_sign_out(conn, row["user_id"], "replaced", device_ids=[row["device_id"]], actor=actor,
+                                         sign_ins=("a:" + row["public_id"],))
+            audit(conn, actor=actor, action="auth.app_session.signed_out", decision="allowed", resource_type="mobile_device", resource_id=row["device_id"],
+                  reason="replaced", details={"session": row["public_id"], "family": row["family_id"], "ip": ip, "by": by_user or "",
+                                              "saved_sign_in_ended": other})
+    except Exception:  # noqa: BLE001 - the platform sign-in stands; the web session then ends by its own idle / absolute expiry
+        log.exception("could not end the replaced app web session")
+        return False
+    return True
+
+
 # ---------------------------------------------------------------- the sessions list (decision 396, review S-04)
 
 def list_rows(conn: sqlite3.Connection, user_id: str | None = None) -> list[dict[str, Any]]:

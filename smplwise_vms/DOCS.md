@@ -11,6 +11,33 @@ scopes, and an audit log. Live video, playback and events arrive in the followin
    `https://github.com/jonioliel/smplwise-bms` → **Add**.
 2. Install **SmplWise Arx**. The Supervisor builds the image locally (a few minutes on first install).
 3. Open the add-on **Configuration** tab:
+   The configuration screen shows each option under a readable name and description (add-on folder `translations/en.yaml`, Hebrew in `translations/he.yaml`); below, each option is listed by its key, and the name the screen shows is:
+     - `bootstrap_admin_username` — First administrator (Home Assistant username)
+     - `nvr_host` — Recorder address (deprecated)
+     - `nvr_http_port` — Recorder HTTP port (deprecated)
+     - `nvr_rtsp_port` — Recorder RTSP port (deprecated)
+     - `nvr_username` — Recorder user name (deprecated)
+     - `go2rtc_url` — go2rtc address
+     - `go2rtc_api_username` — go2rtc API user name
+     - `wiskey_username` — WisKey stations RTSP user name
+     - `remote_access` — Remote access through a tunnel
+     - `remote_path` — Remote access path
+     - `push_relay_url` — Phone push relay address
+     - `unifiedpush_servers` — Push servers without Google
+     - `fleet_report_url` — Health report receiver address
+     - `cast_relay` — Send to screen (cast relay)
+     - `tickets_public` — Public handler pages (service tickets and residents' page)
+     - `notice_boards` — TV notice boards
+     - `frigate_enabled` — Enable the Frigate recorder type
+     - `db_write_gate` — Single database writer queue
+     - `db_conn_pool` — Reuse database connections
+     - `log_level` — Log level
+     - `nvr_password` — Recorder password (deprecated, leave empty)
+     - `go2rtc_api_password` — go2rtc API password (deprecated, leave empty)
+     - `wiskey_password` — WisKey stations password (deprecated, leave empty)
+     - `wiskey_background_token` — WisKey background token (deprecated, leave empty)
+     - `openai_api_key` — OpenAI key (deprecated, leave empty)
+     - `push_relay_key` — Push relay key (deprecated, leave empty)
    - `bootstrap_admin_username` — the Home Assistant **username** (not display name) that becomes the
      VMS system administrator. The grant happens once, on that user's first visit, and is written to
      the audit log. Leave everything else empty for now if you only want to try the maps.
@@ -64,12 +91,15 @@ scopes, and an audit log. Live video, playback and events arrive in the followin
      browser opens its board's link (`/b/<slug>#t=...`) with no sign-in; it serves only the TV page, its files and the read-only
      board feed. Off by default; to use it, turn the option on, map a host port in the add-on's Network settings, restart, and
      enter that address in הגדרות › לוח הודעות › "כתובת הלוחות לטלוויזיות".
-   - `tickets_public` (default `false`, CR-038) — the service requests' handler page: outside contacts and vendors update a
-     request through a personal link, without an account. The page has its own listener on container port **18093/tcp**,
-     reached only through the Cloudflare tunnel - never map that port on the host. Off by default; to use it, turn the option
-     on, restart the add-on, route the tunnel's public hostname to the container port, then in הגדרות › the module › כללי
-     enter the public address in "דף המטפלים" and press "בדיקת כתובת". Sending to an outside contact stays unavailable until
-     all of this is in place. See `docs/changes/CR-038-TICKETS-MODULE.md` sections 10 and 14.
+   - `tickets_public` (default `false`, CR-038) — the public listener on container port **18093/tcp**, for two pages: the
+     service requests' handler page (outside contacts and vendors update a request through a personal link, without an
+     account) and the residents' page of Tenant Relations (residents join with their phone number and use their building's
+     page). The listener is reached only through the Cloudflare tunnel - never map that port on the host. Off by default; to
+     use it, turn the option on, restart the add-on, route the tunnel's public hostname to the container port, then in
+     הגדרות › the module › כללי enter the public address in "דף המטפלים" and press "בדיקת כתובת". Sending to an outside
+     contact stays unavailable until all of this is in place. The residents' page also needs Tenant Relations and its own
+     switch "דף הדיירים" in the Tenant Relations settings; with the option off it stays closed. See
+     `docs/changes/CR-038-TICKETS-MODULE.md` sections 10 and 14.
    - `nvr_password`, `go2rtc_api_password`, `wiskey_password`, `wiskey_background_token`, `openai_api_key`, `push_relay_key` —
      **deprecated, leave empty (2.6.3 and 2.6.4; removal postponed one more version)**: the former secret options stay declared for these versions so an upgrade keeps
      their old values until Arx has moved them into its encrypted store (הגדרות › חיבורים › סודות; the NVR password lives in the
@@ -243,6 +273,8 @@ Design note: `docs/operations/NVR_LESS_MODE.md`.
   included but only restored on request) and can be downloaded to a computer or uploaded into a fresh
   installation. "שחזר" loads a backup after typing RESTORE, either replacing the current project data or
   merging the missing items; the administrator who restores keeps access, and the restore is audited.
+  A restore does not bring back a resident card that was removed (Tenant Relations), also one removed by mistake: the restore
+  removes again every card the activity log says was removed. To bring the resident back, create a new card.
   Backups never contain the NVR or HA credentials and never video. The NVR connection (CR-022) is stored in the
   Arx database with its password encrypted (AES-256-GCM) under a separate key file in `/data/keys/`; neither the
   connection nor the key enters an Arx backup, so a backup restored onto another installation asks for the NVR
@@ -1179,8 +1211,11 @@ in a build that contains them.
    **Path prefix (2.5.8, TK255).** The public address is `https://<host>`; the listener serves ITSELF under one path segment, the
    setting `public.path_prefix` (default `support`; single segment, `[a-z0-9_-]`, 2-32 characters, not a reserved word such as `api`,
    `assets`, `arx`; `t` selects the old form). Vendor links are built as `<host>/<prefix>/#<token>` (e-mail: `<host>/<prefix>/r/<rid>`).
-   Cloudflare needs ONE tunnel route, path `^/support(/.*)?$` -> `http://<add-on host>:18093`, placed BEFORE the empty-path Home
-   Assistant route, and NO Rewrite/Transform rule. Only the exact known routes under the prefix are served; every other path (the bare
+   Cloudflare needs ONE tunnel route on the dedicated hostname of step 2 (an empty path: that hostname carries nothing else) ->
+   `http://<add-on host>:18093`, and NO Rewrite/Transform rule. 2.73 (PUBLIC-ORIGIN-SPLIT-2730): never put the public pages on the
+   hostname of Home Assistant or of the remote channel (`/arx`) - one hostname is one browser origin, and the separate port isolates
+   nothing a browser sees; while the residents' gate is open the health report warns ("Public pages hostname") when no public address
+   is set or the hostnames are shared. Steps: `docs/ops/CLOUDFLARE_SETUP_HE.md`, `docs/ops/TENANTS_GATE_SETUP_HE.md`. Only the exact known routes under the prefix are served; every other path (the bare
    `/support`, another letter case, `//`, `/../`, `%2e`, `%2f`, a backslash) gets the same uniform 404 and nothing is ever redirected.
    Links sent before (`/t/...`) keep working while `public.legacy_t_paths` is on (default on; needs the old `^/t(/.*)?$` route too).
    An address saved since 2.5.4 with its own prefix (`https://host/support`) keeps working: the address's path wins over the setting.

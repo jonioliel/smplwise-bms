@@ -20183,5 +20183,37 @@
     "test_ids": [
       "AT-TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730-1"
     ]
+  },
+  {
+    "id": "R-STUDIO-ISO-SMALL-SCREENS-2730-1",
+    "title": "Studio: level 2's overview cutaway keeps the room clear from the perspective preset on the tablet and the phone",
+    "statement": "The studio evidence assertion added by STUDIO-ISO-WALL-SEGMENT-2730 (no full-height run in front of the room from the iso and the perspective presets) holds on desktop, tablet and phone, three repeats each; either the product's perspective cutaway or camera is fixed on small stages, or the assertion is narrowed to the presets it is specified for with the reason in the change note; the iso preset and the desktop are unchanged; red first. Blocks 2.73.",
+    "task_ids": [
+      "STUDIO-ISO-SMALL-SCREENS-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-STUDIO-ISO-SMALL-SCREENS-2730-1"
+    ]
+  },
+  {
+    "id": "R-RELEASE-2730-TRAIN-1",
+    "title": "RELEASE-2730-TRAIN - 2.73.0 (2.72.0 plus the 2.73 rows that pass their runner entry check)",
+    "statement": "The train cut from release/2720-all at 8449ef1a9 merges only branches with a green runner entry check, builds the UI (build:addon) and passes release_check before the first full gate run, then passes one full release gate (with targeted or full re-runs after fixes); the migrations are contiguous and downgrade-safe since v2.72.0; the train document lists every row, merge, conflict and NOT_RUN.",
+    "task_ids": [
+      "RELEASE-2730-TRAIN"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RELEASE-2730-TRAIN-1"
+    ]
   }
 ]

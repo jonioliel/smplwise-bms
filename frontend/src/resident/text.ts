@@ -22,6 +22,7 @@ export const WORDS = {
     he: 'הכניסו את מספר הנייד שרשום אצל הנהלת הבניין, ונשלח אליו קוד בוואטסאפ.',
     en: 'Enter the mobile number the building management has on file, and we will send a code to it on WhatsApp.',
   },
+  privacyNotice: { he: 'הודעת פרטיות', en: 'Privacy notice' },
   phoneLabel: { he: 'מספר נייד', en: 'Mobile number' },
   sendCode: { he: 'שליחת קוד', en: 'Send a code' },
   sending: { he: 'שולח…', en: 'Sending…' },

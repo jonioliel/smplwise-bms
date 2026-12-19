@@ -207,6 +207,8 @@ export const en = {
   'h.invite.resend': "Off: those who got it and did not install are listed and not sent again. Their own card can always send it",
   'k.page.name': 'Resident page name',
   'h.page.name': 'Empty = My building',
+  'k.page.privacy_notice_url': 'Privacy notice link',
+  'h.page.privacy_notice_url': 'An https address only, up to 200 characters. Empty = nothing is shown. Shown on the residents\' sign-in screen and on the printed join page',
   'k.page.show_our_logo': 'SmplWise logo on the first screen',
   'k.page.show_developer_logo': "Developer's logo on the first screen",
   'h.page.show_developer_logo': 'The company logo of Settings › General › system look',

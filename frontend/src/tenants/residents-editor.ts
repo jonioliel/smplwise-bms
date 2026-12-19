@@ -11,7 +11,7 @@ import { dateInputLang } from '../api/day-format';
 import type { TenantCardDetail } from '../api/generated/wire-tenants';
 import { createCard, patchCard } from './residents-api';
 import {
-  addsNumber, CONSENTS, createBody, formOf, NAME_MAX, NOTE_MAX, patchBody, phoneChangeWarning, phoneUsage, refusalOf, ROLES, validateForm,
+  addsNumber, CONSENTS, createBody, formOf, NAME_MAX, NOTE_MAX, opensNumberWatch, patchBody, phoneChangeWarning, phoneUsage, refusalOf, ROLES, validateForm,
   type CardForm, type FieldError, type Refusal,
 } from './residents-logic';
 import { CONSENT_TEXT, ROLE_TEXT } from './residents-words';
@@ -55,6 +55,15 @@ export class TenantsResidentEditor extends LitElement {
     .err { color: var(--sw-danger-text); font-size: var(--sw-fs-sm); }
     .foot { display: flex; justify-content: flex-end; gap: var(--sw-s-2); inline-size: 100%; }
     textarea { resize: none; }
+    /* TENANTS-MOVE-PAY-DATES-2730 / TENANTS-EDITOR-PHONE-FIT-2730: on the phone (the form's one-column breakpoint, residents-styles.ts)
+       the two date hints are the inputs' titles, not lines of their own, and the two dates sit side by side as on the desktop; every
+       other field keeps its own full row. The 390 x 844 editor held 50 px more than its dialog shows (the form's row gap 12 -> 8 px
+       takes the rest). Nothing is hidden: the same fields, the same texts. */
+    @media (max-width: 56.1875em) { /* 899px */
+      .form { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sw-s-2) var(--sw-s-3); }
+      .form > :not(sw-field[data-date]) { grid-column: 1 / -1; }
+      sw-field[data-date]::part(hint) { display: none; }
+    }
   `];
 
   protected willUpdate(changed: PropertyValues<this>): void {
@@ -157,6 +166,8 @@ export class TenantsResidentEditor extends LitElement {
     const roles: DropdownItem[] = ROLES.map((r) => ({ id: r, label: ROLE_TEXT()[r] }));
     const consents = CONSENTS.map((c) => ({ value: c, label: CONSENT_TEXT()[c] }));
     const general = this.refusal && !this.refusal.field ? this.refusalText(this.refusal) : '';
+    // TENANTS-PAY-NO-DATE-START-2730 / TENANTS-MOVE-START-DATE-2730: the date decides from which month the resident sees payments
+    const fromHint = f.lives_from ? tr('הדייר רואה תשלומים מהחודש הזה.') : tr('ריק: תשלומים מחודש יצירת הכרטיס.');
     return html`<sw-dialog open wide heading=${creating ? tr('כרטיס דייר חדש') : tr('עריכת כרטיס דייר')} subheading=${this.unitName} ?locked=${this.busy} @close=${() => this.close()}>
       <div class="form" data-tenants-editor>
         <sw-field class="full" label=${tr('שם')}>
@@ -178,14 +189,15 @@ export class TenantsResidentEditor extends LitElement {
             @click=${() => this.set({ clearPhone: !f.clearPhone, phone: '' })}>${f.clearPhone ? tr('ביטול ההסרה') : tr('הסרת המספר')}</button>` : nothing}
         </div>
         ${phoneChangeWarning(creating, f) ? html`<div class="full note-box" role="status" data-phone-change>
-          <sw-icon name="warning" size="16"></sw-icon><span>${tr('שינוי המספר מנתק את כל הטלפונים שצומדו לכרטיס ומאפס את ההסכמה לוואטסאפ. הדייר יתחבר מחדש עם המספר החדש.')}</span></div>` : nothing}
+          <sw-icon name="warning" size="16"></sw-icon><span>${tr('שינוי המספר מנתק את כל הטלפונים שצומדו לכרטיס ומאפס את ההסכמה לוואטסאפ. הדייר יתחבר מחדש עם המספר החדש.')}${opensNumberWatch(creating, f)
+            ? html` <span data-watch-note>${tr('שינוי מספר פותח 7 ימי השגחה על בקשות פרטיות.')}</span>` : nothing}</span></div>` : nothing}
         <sw-segmented class="full" label=${tr('הסכמה לוואטסאפ')} .options=${consents} .value=${f.wa_consent} data-f="consent"
           @change=${(e: CustomEvent<{ value: string }>) => this.set({ wa_consent: e.detail.value as CardForm['wa_consent'] })}></sw-segmented>
-        <sw-field label=${tr('גר מתאריך')}>
-          <input data-f="from" type="date" lang=${dateInputLang()} .value=${f.lives_from} @input=${(e: Event) => this.set({ lives_from: (e.target as HTMLInputElement).value })} />
+        <sw-field label=${tr('גר מתאריך')} data-date data-from-hint=${f.lives_from ? 'set' : 'empty'} hint=${fromHint}>
+          <input data-f="from" type="date" lang=${dateInputLang()} title=${fromHint} .value=${f.lives_from} @input=${(e: Event) => this.set({ lives_from: (e.target as HTMLInputElement).value })} />
         </sw-field>
-        <sw-field label=${tr('עד תאריך')} hint=${tr('אחרי התאריך הוא דייר לשעבר.')}>
-          <input data-f="until" type="date" lang=${dateInputLang()} .value=${f.lives_until} @input=${(e: Event) => this.set({ lives_until: (e.target as HTMLInputElement).value })} />
+        <sw-field label=${tr('עד תאריך')} data-date hint=${tr('אחרי התאריך הוא דייר לשעבר.')}>
+          <input data-f="until" type="date" lang=${dateInputLang()} title=${tr('אחרי התאריך הוא דייר לשעבר.')} .value=${f.lives_until} @input=${(e: Event) => this.set({ lives_until: (e.target as HTMLInputElement).value })} />
           ${this.field('lives_until')}
         </sw-field>
         <sw-field class="full" label=${tr('הערה פנימית')} hint=${tr('רק ההנהלה רואה.')}>

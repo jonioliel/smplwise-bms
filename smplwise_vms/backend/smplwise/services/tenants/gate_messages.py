@@ -51,17 +51,17 @@ def _page(request: Request, before: str | None) -> JSONResponse:
         who = gate_app.resident(request, conn)
         seq = None
         if before is not None:
-            seq = store.seq_of(conn, before, who.card_ids)
+            seq = store.seq_of(conn, before, who.card_ids, hidden=who.hidden)
             if seq is None:
                 raise gate_app.GateAnswer(404, "not_found")
-        rows = store.feed(conn, who.card_ids, before_seq=seq, limit=store.FEED_PAGE + 1)
+        rows = store.feed(conn, who.card_ids, before_seq=seq, limit=store.FEED_PAGE + 1, hidden=who.hidden)
     more = len(rows) > store.FEED_PAGE
     rows = rows[:store.FEED_PAGE]
     unseen = [r["id"] for r in rows if r["seen_at"] is None]
     if unseen:
         with fam.db.connection(label="tenants.gate.write") as conn:
             who = gate_app.resident(request, conn)
-            store.mark_seen(conn, unseen, who.card_ids, who.actor())
+            store.mark_seen(conn, unseen, who.card_ids, who.actor(), hidden=who.hidden)
     return _answer(200, {"messages": [store.feed_item(r) for r in rows], "next": rows[-1]["id"] if more and rows else None})
 
 
@@ -83,7 +83,7 @@ def r_message_read(request: Request, message_id: str) -> Any:
         who = gate_app.resident(request, conn)
 
         def do() -> tuple[int, dict[str, Any]]:
-            at = store.mark_read(conn, message_id, who.card_ids, who.actor())
+            at = store.mark_read(conn, message_id, who.card_ids, who.actor(), hidden=who.hidden)
             if at is None:
                 raise gate_app.GateAnswer(404, "not_found")  # not the resident's message: exactly like no message (T10)
             return 200, {"ok": True, "id": message_id, "read_at": at}

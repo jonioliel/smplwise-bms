@@ -430,7 +430,7 @@ export class TicketsList extends TicketsViewBase {
     // AUDIT30-C-TICKETS (#6): the title is sw-page's; the view switch and "+ חדשה" are its actions (#8 / B6: "+ חדשה" moves to the
     // `primary` slot once branch B adds it). Under the frame's header: ONE toolbar.
     return html`${tools ? html`<div class="pact" slot="actions">
-          ${listViewSwitch(this.cal ? 'calendar' : cards ? 'cards' : 'table', !!this.meta?.can.manage, this.pickMode)}
+          ${listViewSwitch(this.cal ? 'calendar' : cards ? 'cards' : 'table', !!this.meta?.can.manage, this.pickMode, !this.meta)}
           ${pending ? html`<span class="btn primary newbtn" aria-hidden="true" style="visibility:hidden">${tIcon('plus')}<span class="lbl">${tt('newShort')}</span></span>` : nothing}
           ${canCreate ? html`<button type="button" class="btn primary newbtn" data-new aria-label=${tt('newTitle')} @click=${() => writeHref(listHref(this.r.scope, this.r.filters, { create: true }), false)}>${tIcon('plus')}<span class="lbl">${tt('newShort')}</span></button>` : nothing}
         </div>` : nothing}

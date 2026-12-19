@@ -15,7 +15,8 @@ import { del, get, patch, path, post, query } from '../api/client';
 import type { TenantCardAnswer, TenantPhoneReveal } from '../api/generated/wire-tenants';
 import type { TenantsResidentsOverview, TenantsResidentsPage } from '../api/generated/wire-tenants-residents';
 import type { TenantCardDevices, TenantJoinCode } from '../api/generated/wire-tenants-gate';
-import type { CardSearchBody, TenantDevice } from './residents-logic';
+import type { TenantNumberWatchAnswer } from '../api/generated/wire-tenants-privacy';
+import { NO_PAIRING, type CardSearchBody, type DeviceView, type TenantDevice } from './residents-logic';
 
 export const residentsOf = (buildingId: string) => get<TenantsResidentsOverview>(path`tenants/buildings/${buildingId}/residents`);
 
@@ -35,6 +36,12 @@ export const revealPhone = (cardId: string) => post<TenantPhoneReveal>(path`tena
 /** TENANTS-ANSWERS-A-2690 (owner Q58): a one-time join code for a number that refused WhatsApp - the system administrator only; shown
  * once (the server keeps only its hash), never sent anywhere. */
 export const makeJoinCode = (cardId: string) => post<TenantJoinCode>(path`tenants/cards/${cardId}/join-code`);
+/** TENANTS-PRIVACY-PHONE-SWAP-2730: another manager than the one who changed the card's number confirms it is the same person. */
+export const confirmSamePerson = (cardId: string, revision: number) =>
+  post<TenantNumberWatchAnswer>(path`tenants/cards/${cardId}/same-person`, { revision });
+/** TENANTS-GATE-PAIR-RESUME-2730: the card's "resume pairing" - the gate's existing route lifts the number's pause and caps
+ * (`tenants.manage`, audited); the answer is the number's paired phones and its pairing state. */
+export const resumePairing = (cardId: string) => post<TenantCardDevices>(path`tenants/cards/${cardId}/pairing/resume`);
 
 // ------------------------------------------------------------------------------------------------ paired phones (TENANTS-GATE-2690)
 
@@ -43,14 +50,35 @@ export interface DeviceSource {
   list(cardId: string): Promise<TenantDevice[]>;
   /** End one pairing at once (the gate checks the device's state on every request: access ends on the next one). */
   revoke(deviceId: string): Promise<void>;
+  /** TENANTS-CARD-DEVICE-BUTTONS-2730: the phones and the number's pairing state in one read. */
+  view(cardId: string): Promise<DeviceView>;
+  /** The management approves a phone that waits (POST .../devices/approve; `tenants.manage`, audited `device.approved`). */
+  approve(cardId: string, deviceId: string): Promise<DeviceView>;
+  /** The management lifts the number's pause and caps (POST .../pairing/resume; `tenants.manage`, audited `pair.resumed`). */
+  resume(cardId: string): Promise<DeviceView>;
+}
+
+function viewOf(r: TenantCardDevices | null | undefined): DeviceView {
+  return {
+    devices: Array.isArray(r?.devices) ? r.devices.map((d): TenantDevice => ({ update_available: false, ...d })) : [],
+    pairing: { ...NO_PAIRING, ...(r?.pairing ?? {}) },
+  };
 }
 
 const httpDevices: DeviceSource = {
   async list(cardId) {
     // RELEASE-2690-TRAIN: the gate's answer, as generated from its model (wire-tenants-gate). CR 8.1 names `update_available`, which
     // the gate's model does not send yet: false until it does (a follow-up of row GATE) - a value it sends wins.
-    const r = await get<TenantCardDevices>(path`tenants/cards/${cardId}/devices`);
-    return Array.isArray(r?.devices) ? r.devices.map((d): TenantDevice => ({ update_available: false, ...d })) : [];
+    return (await httpDevices.view(cardId)).devices;
+  },
+  async view(cardId) {
+    return viewOf(await get<TenantCardDevices>(path`tenants/cards/${cardId}/devices`));
+  },
+  async approve(cardId, deviceId) {
+    return viewOf(await post<TenantCardDevices>(path`tenants/cards/${cardId}/devices/approve`, { device_id: deviceId, approve: true }));
+  },
+  async resume(cardId) {
+    return viewOf(await post<TenantCardDevices>(path`tenants/cards/${cardId}/pairing/resume`));
   },
   async revoke(deviceId) {
     await del(path`tenants/devices/${deviceId}`);

@@ -3,6 +3,10 @@
  * No DOM, no network: the screen (`tenants-payments.ts`) and its unit spec read these. Money is an integer of minor units (agorot)
  * end to end - the form turns the typed amount into minor units here, and the screen formats minor units back; there is no card,
  * bank or standing-order field anywhere.
+ *
+ * TENANTS-PAY-BY-SIZE-2730: a demand sets each unit's amount one of three ways (`Split`): the same amount for everyone (the body as
+ * before), an amount per unit kind, or a rate per square metre with the unit's area rounded to a whole currency unit (`areaAmount`, the
+ * server's `gate_payments.area_amount`). Areas travel as hundredths of a square metre (`areaOf` / `areaText`).
  */
 import type { TenantCharge, TenantChargeCounts, TenantChargeUnit } from '../api/generated/wire-tenants-payments';
 import { localeFor } from '../i18n/locale';
@@ -13,18 +17,22 @@ export type Means = NonNullable<TenantChargeUnit['means']>;
 export type Currency = TenantCharge['currency'];
 export type Recurrence = TenantCharge['recurrence'];
 export type MarkAction = 'paid' | 'exempt' | 'unpaid';
+export type Split = TenantCharge['split'];
 
 /** The states in the order the screen counts and lists them: what needs attention first. */
 export const STATES: readonly Shown[] = ['late', 'unpaid', 'reported', 'paid', 'exempt'];
 export const MEANS: readonly Means[] = ['transfer', 'cash', 'cheque', 'app', 'other'];
 export const CURRENCIES: readonly Currency[] = ['ILS', 'USD', 'EUR'];
 export const KINDS = ['apartment', 'shop', 'office', 'storage', 'vacant'] as const;
+export type Kind = (typeof KINDS)[number];
+export const SPLITS: readonly Split[] = ['same', 'kind', 'area'];
 const DEFAULT_KINDS: readonly string[] = ['apartment', 'shop', 'office'];
 export const TITLE_MAX = 80;
 const PAYEE_MAX = 120;
 const LINK_MAX = 200;
 export const REFERENCE_MAX = 40;
 const AMOUNT_MAX = 100_000_000;
+const AREA_MAX = 10_000_000; // hundredths of a square metre: 100,000 m2 (the server's cap)
 
 /** The typed amount ("1,250", "1250.5", "₪ 300") in minor units; null when it is not a positive amount with at most two decimals. */
 export function minorOf(text: string): number | null {
@@ -33,6 +41,41 @@ export function minorOf(text: string): number | null {
   if (!m) return null;
   const minor = Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0') || 0);
   return minor >= 1 && minor <= AMOUNT_MAX ? minor : null;
+}
+
+/** TENANTS-PAY-BY-SIZE-2730: the typed area ("85.5", "1,200") in hundredths of a square metre; null when it is not a positive area
+ * with at most two decimals, up to 100,000 m2. */
+export function areaOf(text: string): number | null {
+  const t = String(text ?? '').replace(/[\s,]/g, '');
+  const m = /^(\d{1,6})(?:\.(\d{1,2}))?$/.exec(t);
+  if (!m) return null;
+  const centi = Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0') || 0);
+  return centi >= 1 && centi <= AREA_MAX ? centi : null;
+}
+
+/** An area in hundredths of a square metre as the screen writes it ("85.5", "62", "120.37"); '' for none. */
+export function areaText(centi: number | null | undefined, lang: string): string {
+  if (typeof centi !== 'number' || !Number.isFinite(centi)) return '';
+  try {
+    return new Intl.NumberFormat(lang === 'en' ? 'en-IL' : localeFor(lang), { maximumFractionDigits: 2, useGrouping: false }).format(centi / 100);
+  } catch {
+    return String(centi / 100);
+  }
+}
+
+/** The amount of an area at a rate per square metre, rounded to a whole currency unit, half up, in minor units - the server's rule
+ * (85.50 m2 x 12.50 = 1068.75 -> 1069.00). */
+export function areaAmount(centi: number, rateMinor: number): number {
+  return Math.floor((centi * rateMinor + 5000) / 10000) * 100;
+}
+
+/** How a demand prices its units, in a few words: its amount, "by unit kind", or its rate per square metre. The words are the
+ * screen's (payments-words.ts `SPLIT_WORDS`): this module holds no text. */
+export function splitLabelOf(c: Pick<TenantCharge, 'split' | 'amount_minor' | 'area_rate_minor' | 'currency'>, lang: string,
+  words: { byKind: () => string; perSqm: (rate: string) => string }): string {
+  if (c.split === 'kind') return words.byKind();
+  if (c.split === 'area') return words.perSqm(moneyText(c.area_rate_minor ?? 0, c.currency, lang));
+  return moneyText(c.amount_minor, c.currency, lang);
 }
 
 /** Minor units as money in the page's language ("‏250 ‏₪", "₪250.50"); whole amounts without decimals. */
@@ -102,7 +145,13 @@ export function marksFor(state: Shown): MarkAction[] {
 
 export interface ChargeForm {
   title: string;
+  /** TENANTS-PAY-BY-SIZE-2730: how each unit's amount is set */
+  split: Split;
   amount: string;
+  /** the typed amount of each unit kind (`kind`); '' = that kind is not charged */
+  kindAmounts: Record<Kind, string>;
+  /** the typed rate per square metre (`area`) */
+  rate: string;
   currency: Currency;
   due_date: string;
   recurrence: Recurrence;
@@ -115,12 +164,18 @@ export interface ChargeForm {
   pay_link: string;
 }
 
-export type ChargeField = 'title' | 'amount_minor' | 'due_date' | 'audience' | 'payee' | 'pay_link';
+export type ChargeField = 'title' | 'amount_minor' | 'kind_amounts' | 'area_rate_minor' | 'due_date' | 'audience' | 'payee' | 'pay_link';
 export type FormError = 'required' | 'too_long' | 'amount' | 'date' | 'date_window' | 'audience' | 'card_like' | 'link';
 
 export const emptyForm = (today: string): ChargeForm => ({
-  title: '', amount: '', currency: 'ILS', due_date: today, recurrence: 'once', scope: 'all', floors: [], units: [], kinds: [...DEFAULT_KINDS], payee: '', pay_link: '',
+  title: '', split: 'same', amount: '', kindAmounts: { apartment: '', shop: '', office: '', storage: '', vacant: '' }, rate: '', currency: 'ILS', due_date: today,
+  recurrence: 'once', scope: 'all', floors: [], units: [], kinds: [...DEFAULT_KINDS], payee: '', pay_link: '',
 });
+
+/** The kinds a demand by kind charges: those with a typed amount, in the vocabulary's order. */
+function pricedKinds(f: Pick<ChargeForm, 'kindAmounts'>): Kind[] {
+  return KINDS.filter((k) => f.kindAmounts[k].trim() !== '');
+}
 
 // ------------------------------------------------------------------------------------------------ the card / IBAN check
 // The server's rule (services/tenants/payments.py `refused_text`, security review 2026-12-15), both checked against
@@ -288,13 +343,20 @@ export function validateCharge(f: ChargeForm, today?: string): Partial<Record<Ch
   if (!title) e.title = 'required';
   else if (title.length > TITLE_MAX) e.title = 'too_long';
   else if (refusedText('title', title)) e.title = 'card_like';
-  if (minorOf(f.amount) === null) e.amount_minor = 'amount';
+  if (f.split === 'same' && minorOf(f.amount) === null) e.amount_minor = 'amount';
+  if (f.split === 'kind') {
+    const typed = pricedKinds(f);
+    if (!typed.length) e.kind_amounts = 'required';
+    else if (typed.some((k) => minorOf(f.kindAmounts[k]) === null)) e.kind_amounts = 'amount';
+  }
+  if (f.split === 'area' && minorOf(f.rate) === null) e.area_rate_minor = 'amount';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(f.due_date)) e.due_date = 'date';
   else if (today && /^\d{4}-\d{2}-\d{2}$/.test(today)) {
     const [low, high] = dueWindow(f.recurrence, today);
     if (f.due_date < low || f.due_date > high) e.due_date = 'date_window';
   }
-  if ((f.scope === 'floors' && (!f.floors.length || !f.kinds.length)) || (f.scope === 'units' && !f.units.length) || (f.scope === 'all' && !f.kinds.length)) e.audience = 'audience';
+  const noKinds = f.split !== 'kind' && !f.kinds.length; // by kind, the kinds with an amount are the audience's kinds
+  if ((f.scope === 'floors' && (!f.floors.length || noKinds)) || (f.scope === 'units' && !f.units.length) || (f.scope === 'all' && noKinds)) e.audience = 'audience';
   if (f.payee.trim().length > PAYEE_MAX) e.payee = 'too_long';
   else if (refusedText('payee', f.payee.trim())) e.payee = 'card_like';
   const link = f.pay_link.trim();
@@ -303,11 +365,17 @@ export function validateCharge(f: ChargeForm, today?: string): Partial<Record<Ch
   return e;
 }
 
-/** The body of POST /tenants/charges. Nothing else is sent: no card, bank or standing-order field exists. */
+/** The body of POST /tenants/charges (and of its preview). Nothing else is sent: no card, bank or standing-order field exists.
+ * TENANTS-PAY-BY-SIZE-2730: the same amount for everyone sends the body as before; by kind, `kind_amounts` and the kinds with an amount
+ * as the audience's kinds; by area, `area_rate_minor`. Only the chosen way's field is sent (the server refuses another way's). */
 export function chargeBody(buildingId: string, f: ChargeForm): Record<string, unknown> {
-  const audience = f.scope === 'units' ? { units: [...f.units] } : f.scope === 'floors' ? { floors: [...f.floors], kinds: [...f.kinds] } : { kinds: [...f.kinds] };
+  const kinds = f.split === 'kind' ? pricedKinds(f) : [...f.kinds];
+  const audience = f.scope === 'units' ? { units: [...f.units] } : f.scope === 'floors' ? { floors: [...f.floors], kinds } : { kinds };
+  const way: Record<string, unknown> = f.split === 'kind'
+    ? { split: 'kind', kind_amounts: Object.fromEntries(pricedKinds(f).map((k) => [k, minorOf(f.kindAmounts[k]) ?? 0])) }
+    : f.split === 'area' ? { split: 'area', area_rate_minor: minorOf(f.rate) ?? 0 } : { amount_minor: minorOf(f.amount) ?? 0 };
   return {
-    building_id: buildingId, title: f.title.trim(), amount_minor: minorOf(f.amount) ?? 0, currency: f.currency, due_date: f.due_date, recurrence: f.recurrence,
+    building_id: buildingId, title: f.title.trim(), ...way, currency: f.currency, due_date: f.due_date, recurrence: f.recurrence,
     audience, payee: f.payee.trim(), pay_link: f.pay_link.trim(),
   };
 }
@@ -323,7 +391,7 @@ export function markBody(row: Pick<TenantChargeUnit, 'period' | 'revision'>, act
 }
 
 export interface Refusal {
-  key: 'charge_moved' | 'charge_closed' | 'means_reference' | 'card_like' | 'has_payments' | 'date_window' | 'link' | 'gone' | 'forbidden' | 'invalid';
+  key: 'charge_moved' | 'charge_closed' | 'means_reference' | 'card_like' | 'has_payments' | 'date_window' | 'link' | 'split_units' | 'gone' | 'forbidden' | 'invalid';
   fields?: string[];
 }
 
@@ -336,6 +404,7 @@ export function refusalOf(status: number, code: string, details: Record<string, 
   if (code === 'tenants_charge_closed') return { key: 'charge_closed' };
   if (code === 'tenants_means_reference') return { key: 'means_reference', fields };
   if (code === 'tenants_charge_has_payments') return { key: 'has_payments' };
+  if (code === 'tenants_split_units') return { key: 'split_units', fields }; // TENANTS-PAY-BY-SIZE-2730: a unit the way cannot price
   if (problems.some((p) => p.code === 'card_like')) return { key: 'card_like', fields: problems.map((p) => String(p.field ?? '')) };
   if (problems.some((p) => p.code === 'date_window')) return { key: 'date_window', fields: ['due_date'] };
   if (problems.some((p) => p.code === 'https_link')) return { key: 'link', fields: ['pay_link'] };

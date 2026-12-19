@@ -516,6 +516,13 @@ def select_gate2(root: Path, base: str, head: str = "HEAD", after: dict | None =
     design_changed = False
     fe_src_changed = False
     passthrough = []
+    # GATE-ANCHOR-RELCHECK (review F1): select_tests.select() maps a smplwise_vms/www* change to the tests that read the committed
+    # bundle. An installed select_tests_v1 older than that mapping would silently leave them out: the full backend instead (fail closed).
+    if not hasattr(st, "BUNDLE_READERS"):
+        www = [p for _, p in changes if re.match(r"^smplwise_vms/www[^/]*/", p)]
+        if www:
+            full["backend"].append(f"{www[0]} (the installed select_tests.py has no bundle-reader mapping, GATE-ANCHOR-RELCHECK: "
+                                   "install it)")
     for s, p in changes:
         if p.startswith(FE + "/src/"):
             fe_src_changed = True

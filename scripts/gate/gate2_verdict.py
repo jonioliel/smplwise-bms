@@ -132,6 +132,26 @@ def classify(report: dict, entries: list[dict]) -> dict:
             "flaky": [i for i in report.get("items", []) if i.get("status") == "FLAKY"]}
 
 
+def known_release_check_only(report: dict, hard: list[dict]) -> list[dict]:
+    """GATE-ANCHOR-RELCHECK: the known release_check failures (gate_entry.release_check_known: name, reason, detail) when they are the
+    run's ONLY hard failures - the release_check item and its count row - and gate_entry's rule would let the run anchor its own targeted
+    re-run; else []. A summary helper: it never changes a verdict, and a rule that cannot be loaded means [] (the old next step)."""
+    rows = ("release_check",)
+    if not hard or any(not (i.get("category") in rows or (i.get("category") == "baseline" and str(i.get("id")) in rows)) for i in hard):
+        return []
+    try:
+        here = str(Path(__file__).resolve().parent)
+        if here not in sys.path:
+            sys.path.insert(0, here)
+        import gate_entry as ge   # lazy: gate_entry imports this module
+        ok, _why, known = ge.release_check_known(report)
+        if ok and ge.after_run_completed(report)[0] and ge.full_run_completed(report, is_after=True)[0]:
+            return known
+    except Exception:  # noqa: BLE001 - a summary helper never changes the verdict
+        return []
+    return []
+
+
 def side_records(rpath: Path) -> list[str]:
     """GATE-TRUST-2540: the records release_gate2.sh keeps next to the report - the coverage anchor of a targeted --after run (TR-09,
     gate_<b>_<sha>.anchor.json) and the backend lint lane of the worktree under test (TR-05, .lint.json) - as summary lines."""
@@ -153,6 +173,11 @@ def side_records(rpath: Path) -> list[str]:
             else:
                 state = "NONE -> this gate ran the FULL tier instead of the targeted --after selection"
             out.append(f"- coverage anchor of the targeted re-run (TR-09): {state} - {d.get('why', '')}")
+            for t in d.get("tolerated") or []:   # GATE-ANCHOR-RELCHECK: every tolerated known release_check failure, with its reason
+                if isinstance(t, dict):
+                    out.append(f"  - tolerated as a KNOWN release_check failure ({t.get('role', '?')} {t.get('report', '?')} @ {t.get('sha', '?')}, "
+                               f"{t.get('item', '?')}): " + "; ".join(f"{k.get('check')} - {k.get('reason')}" for k in t.get("checks") or []
+                                                                     if isinstance(k, dict)))
         else:
             total = d.get("total")
             what = d.get("state", "?") + (f", {total} finding(s)" if total is not None else "") + (", BLOCKING" if d.get("blocked") else "")
@@ -220,7 +245,18 @@ def summary_md(report: dict, sel: dict | None, c: dict, probs: list[str], branch
     elif probs:
         lines += ["", "## Quarantine file problems", ""] + [f"- {p}" for p in probs]
     if g2 == "FAIL":
-        if c["hard"]:
+        known = known_release_check_only(report, c["hard"])
+        if known:   # GATE-ANCHOR-RELCHECK: the only hard failure is a known release_check failure: this run still anchors the re-run
+            lines += ["", "## Next step (instead of a full re-gate)", "",
+                      "The only hard failure is a KNOWN release_check failure (GATE-ANCHOR-RELCHECK): it says nothing about which tests "
+                      "ran, so this full run can still anchor its targeted re-run within the usual limits (commits, hours and product "
+                      "source files behind the head; gate_entry.py anchor tolerates it and records it):", ""]
+            lines += [f"- {k['check']}: {k['reason']}" for k in known]
+            lines += ["", "Rebuild the shipped UI from the branch head (`cd frontend && npm run build:addon`, commit smplwise_vms/www*), fix "
+                      "any test failure listed above, push to the same branch, then:", "",
+                      "```", f"~/gate2/release_gate2.sh {branch or report.get('branch')} --after {rpath}", "```", "",
+                      "The targeted run runs release_check again (every run does): its own verdict needs it green."]
+        elif c["hard"]:
             lines += ["", "## Next step", "", "A hard failure (tsc / build / release_check / engine guard): fix it and run the gate again (a targeted re-run cannot prove a build)."]
         else:
             lines += ["", "## Next step (instead of a full re-gate)", "",

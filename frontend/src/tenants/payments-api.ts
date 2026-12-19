@@ -4,7 +4,9 @@
  */
 import { apiBlob, del, get, path, post, query } from '../api/client';
 import { dispositionName, saveBlob } from '../api/download';
-import type { TenantChargeAnswer, TenantChargeDetail, TenantChargeList, TenantChargeUnitAnswer } from '../api/generated/wire-tenants-payments';
+import type {
+  TenantChargeAnswer, TenantChargeDetail, TenantChargeList, TenantChargePreview, TenantChargeUnitAnswer,
+} from '../api/generated/wire-tenants-payments';
 
 export const chargesOf = (params: { building_id?: string; state?: 'open' | 'closed' | 'all'; offset?: number; limit?: number }) =>
   get<TenantChargeList>('tenants/charges' + query(params));
@@ -27,3 +29,6 @@ export async function exportCharge(chargeId: string, period: string, lang: 'he' 
   const r = await apiBlob(path`tenants/charges/${chargeId}/export` + query({ period, lang }));
   saveBlob(r.blob, dispositionName(r.headers.get('Content-Disposition'), `payments-${period}.csv`));
 }
+
+/** TENANTS-PAY-BY-SIZE-2730: what a new demand would open - every unit and its amount, or why it has none; nothing is written. */
+export const previewCharge = (body: Record<string, unknown>) => post<TenantChargePreview>('tenants/charges/preview', body);

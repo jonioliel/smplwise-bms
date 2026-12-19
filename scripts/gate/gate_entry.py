@@ -58,6 +58,21 @@ it. When the anchor is ANOTHER report, the record carries "select_base" = the an
 from there (plus the --after report's failures), never from the --after report's sha. No anchor -> rc 1, and release_gate2.sh runs the FULL tier
 instead, with the reason printed and stored in gate_<b>_<sha>.anchor.json (gate2_verdict.py puts it into the gate-2 summary).
 --accept "<reason>" (release_gate2.sh --accept-no-anchor) keeps the targeted run, with the reason on record.
+
+Known release_check failures (GATE-ANCHOR-RELCHECK): a failed release_check leaves the count-drop row `baseline: release_check` (0
+passed vs 1), and every `baseline` FAIL made a run "incomplete" - so a full run red only because the committed UI bundle was not
+rebuilt (2.66, 2.70, 2.71) could not anchor its targeted re-run. That ONE row no longer counts as incomplete when the engine's own
+release_check record (`release_check` in the report, written since this change) shows exit 1, a finished checklist, and EVERY failed
+check on the closed list RELCHECK_ANCHOR_NEUTRAL (matched by name and by the shape of its detail), at least one of them not the tag
+check. release_check is a static check of the committed tree (seconds) and runs again in every targeted run, so the re-run's own
+verdict still needs it green. The gate's Playwright runs test the dist the gate builds itself; the backend tests that READ the
+committed bundle (select_tests.BUNDLE_READERS / BUNDLE_READ_RE) read the old one in the first run, and they run again in the targeted
+run: the rebuild that fixes these checks changes smplwise_vms/www*, and any such change selects them (review F1). The exemption holds
+for the --after report too, a full run or a selection run (after_run_completed); a selection --after report is then anchored by
+another green full run within the limits (review F2). Anything else - another failed
+check, an unreadable checklist, a timeout or crash, a report of an older engine, tsc / build / count drops / engine-level failures -
+keeps the rule above. The anchor record lists every tolerated case with its reason (`tolerated`, and in its `why`). The nightly rule
+(`decide`, `judge_nightly`) is unchanged: there a release_check failure is still a hard failure.
 """
 from __future__ import annotations
 
@@ -295,6 +310,98 @@ def process_failures(doc: dict) -> list[dict]:
     return out
 
 
+# GATE-ANCHOR-RELCHECK: the CLOSED list of release_check failures that do not stop a run from anchoring its targeted re-run: each is
+# fixed by a rebuild of the committed bundle or a later release step, and the targeted run checks it again. Exact check names of
+# scripts/release_check.py, each with the shape its detail must have (re.match: anchored at the start) and the reason it is tolerated.
+# A new entry is an engine change with a security review (it widens what a gate result is trusted for). Order is the report order.
+RELCHECK_TAG_CHECK = "git tag for this version"
+_V = r"\d+\.\d+\.\d+"
+RELCHECK_ANCHOR_NEUTRAL: tuple[dict, ...] = (
+    {"check": "shipped UI bundle built from these sources (www/build-stamp.json)",
+     "detail": rf"the frontend sources differ from the ones www was built from \(|www/build-stamp\.json says version {_V}, config\.yaml says {_V}:",
+     "reason": "stale UI build stamp: the committed bundle (smplwise_vms/www*) was built from older frontend sources or for the "
+               "previous version. The gate's Playwright runs test the dist the gate builds from the tree under test, not the committed "
+               "bundle; the backend tests that read the committed bundle saw the old one, and they run again in the targeted run "
+               "(the rebuild changes smplwise_vms/www*, which selects them: select_tests.BUNDLE_READERS / BUNDLE_READ_RE). Fix: cd "
+               "frontend && npm run build:addon, commit www; the targeted run runs release_check and those tests again"},
+    {"check": "shipped UI bundle built for this version (www/arx-sw.js shell cache)",
+     "detail": rf"www/arx-sw\.js carries arx-shell-{_V}, config\.yaml says {_V}:",
+     "reason": "the committed bundle's service worker carries the previous version's shell cache: the bundle was not rebuilt after the "
+               "version bump (same cause and fix as the build stamp). The Playwright runs do not use the committed bundle; the backend "
+               "tests that read it run again in the targeted run (the rebuild changes smplwise_vms/www*, which selects them), and so "
+               "does release_check"},
+    {"check": RELCHECK_TAG_CHECK,
+     "detail": rf"v{_V} not yet \(",
+     "reason": "the version tag does not exist yet: it is created after the owner approves the release, and release_check never "
+               "counts it in its result (it is listed as failed in every run before the tag)"},
+)
+INCOMPLETE_CATS = ("gate", "baseline", "requirements")
+
+
+def _is_relcheck_row(i: dict) -> bool:
+    return i.get("category") == "baseline" and str(i.get("id")) == "release_check"
+
+
+def release_check_known(doc: dict) -> tuple[bool, str, list[dict]]:
+    """GATE-ANCHOR-RELCHECK: (ok, why, known). ok when the report's release_check failure is KNOWN: the engine's record says exit 1 (a
+    finished "NOT ready" checklist), not timed out, the checklist was read, the report counts exactly that one release_check failure,
+    and every failed check is on RELCHECK_ANCHOR_NEUTRAL by name and detail shape, at least one of them not the tag check (the tag never
+    makes release_check exit 1). known = [{"check", "reason", "detail"}] in report order. Fail closed: anything unexpected is not ok."""
+    rec = doc.get("release_check") if isinstance(doc, dict) else None
+    if not isinstance(rec, dict):
+        return False, "the report carries no release_check record (an engine before GATE-ANCHOR-RELCHECK)", []
+    rc, to = rec.get("rc"), rec.get("timed_out")
+    if to is not False or rc != 1 or isinstance(rc, bool):
+        return False, f"release_check exit {rc}{' (timed out)' if to else ''} - only exit 1 with a finished checklist can be known", []
+    if rec.get("checklist_error"):
+        return False, f"its checklist could not be read ({str(rec['checklist_error'])[:80]})", []
+    c = ((doc.get("counts") or {}).get("release_check")) or {}
+    if c.get("fail") != 1 or c.get("pass", 0) != 0:
+        return False, f"the report's release_check count ({c}) is not one failure", []
+    failed = rec.get("failed")
+    if not isinstance(failed, list) or not failed:
+        return False, "the record lists no failed check", []
+    known, unknown = [], []
+    for f in failed:
+        if not isinstance(f, dict):
+            unknown.append(repr(f)[:60])
+            continue
+        name, detail = str(f.get("name", "")), str(f.get("detail", ""))
+        rule = next((r for r in RELCHECK_ANCHOR_NEUTRAL if r["check"] == name), None)
+        if rule is None or not re.match(rule["detail"], detail):
+            unknown.append(f"{name}: {detail[:80]}")
+        else:
+            known.append({"check": name, "reason": rule["reason"], "detail": detail[:200]})
+    if unknown:
+        return False, f"release_check failed on a check outside the known list ({unknown[0]})", []
+    if all(k["check"] == RELCHECK_TAG_CHECK for k in known):
+        return False, "exit 1 with only the tag check failed - not a known failure", []
+    return True, "known release_check failure(s) only: " + "; ".join(k["check"] for k in known), known
+
+
+def incomplete_items(doc: dict) -> tuple[list[dict], list[dict], str]:
+    """(the FAIL items that make a run incomplete, the known release_check failures tolerated, a note). The incomplete items are every
+    `gate` / `baseline` / `requirements` FAIL, except the count-drop row `baseline: release_check` when release_check_known() says the
+    failure is known (GATE-ANCHOR-RELCHECK); the note says why that row was NOT tolerated, when it is present and not tolerated."""
+    bad = [i for i in doc.get("items", []) if i.get("status") == "FAIL" and i.get("category") in INCOMPLETE_CATS]
+    if not any(_is_relcheck_row(i) for i in bad):
+        return bad, [], ""
+    ok, why, known = release_check_known(doc)
+    if not ok:
+        return bad, [], f"not a known release_check failure: {why}"
+    return [i for i in bad if not _is_relcheck_row(i)], known, ""
+
+
+def _incomplete_text(bad: list[dict], note: str) -> str:
+    """'category: id' of the first incomplete item, with the note when that item is the release_check row (GATE-ANCHOR-RELCHECK)."""
+    first = bad[0]
+    return f"{first.get('category')}: {str(first.get('id'))[:80]}" + (f"; {note}" if note and _is_relcheck_row(first) else "")
+
+
+def _tolerated_text(known: list[dict]) -> str:
+    return "known release_check failure tolerated: " + "; ".join(k["check"] for k in known) + " - GATE-ANCHOR-RELCHECK"
+
+
 def full_run_completed(doc: dict, is_after: bool = False) -> tuple[bool, str]:
     """A FULL tier-L run that really ran the suite: not a selection, the backend ran, no engine-level (`gate`) failure and no
     count-drop (`baseline`) failure. Its verdict may be red (its failures are listed).
@@ -309,9 +416,10 @@ def full_run_completed(doc: dict, is_after: bool = False) -> tuple[bool, str]:
     if ((doc.get("counts") or {}).get("backend") or {}).get("pass", 0) <= 0:
         return False, "the backend did not run"
     # FIX-GATE-2570 (SA2-05 a): `requirements` = a product requirement missing from the test interpreter: its tests did not run
-    bad = [i for i in doc.get("items", []) if i.get("status") == "FAIL" and i.get("category") in ("gate", "baseline", "requirements")]
+    # GATE-ANCHOR-RELCHECK: the count-drop row of a KNOWN release_check failure is not an incomplete-run reason (incomplete_items)
+    bad, known, note = incomplete_items(doc)
     if bad:
-        return False, f"incomplete ({bad[0].get('category')}: {str(bad[0].get('id'))[:80]})"
+        return False, f"incomplete ({_incomplete_text(bad, note)})"
     for i in process_failures(doc):
         if not is_after:
             return False, (f"incomplete (process-level failure {i.get('category')}: {str(i.get('id'))[:80]} - its tests ran in no run; "
@@ -319,7 +427,7 @@ def full_run_completed(doc: dict, is_after: bool = False) -> tuple[bool, str]:
         if not (isinstance(i.get("files"), list) and i["files"]):
             return False, (f"incomplete (process-level failure {i.get('category')}: {str(i.get('id'))[:80]} names no files - "
                            "the targeted run could not re-select them)")
-    return True, "complete"
+    return True, f"complete ({_tolerated_text(known)})" if known else "complete"
 
 
 def after_run_completed(adoc: dict) -> tuple[bool, str]:
@@ -332,16 +440,16 @@ def after_run_completed(adoc: dict) -> tuple[bool, str]:
         return False, "the --after report could not be read"
     if skipped_categories(adoc):
         return False, f"a partial run (categories not run: {', '.join(skipped_categories(adoc))})"
-    bad = [i for i in adoc.get("items", []) if i.get("status") == "FAIL" and i.get("category") in ("gate", "baseline", "requirements")]
+    bad, known, note = incomplete_items(adoc)     # GATE-ANCHOR-RELCHECK: a KNOWN release_check failure's count row is not one
     if bad:
-        return False, f"it stopped before its end ({bad[0].get('category')}: {str(bad[0].get('id'))[:80]})"
+        return False, f"it stopped before its end ({_incomplete_text(bad, note)})"
     if gb.mode_of(adoc) == "full" and ((adoc.get("counts") or {}).get("backend") or {}).get("pass", 0) <= 0:
         return False, "the backend did not run"
     for i in process_failures(adoc):
         if not (isinstance(i.get("files"), list) and i["files"]):
             return False, (f"process-level failure {i.get('category')}: {str(i.get('id'))[:80]} names no files - "
                            "the targeted run could not re-select them")
-    return True, "complete"
+    return True, f"complete ({_tolerated_text(known)})" if known else "complete"
 
 
 def _same_report(doc: dict, adoc: dict) -> bool:
@@ -378,6 +486,11 @@ def anchor_check(results: Path, repo: Path, head: str, branch: str, after, now=N
             out["why"] = (f"the --after report @ {asha} did not complete its own run ({a_why}): what it did not reach ran in no run, "
                           "so no earlier run can anchor a targeted re-run from its sha -> FULL tier")
             return _accepted(out, accept)
+        # GATE-ANCHOR-RELCHECK: every known release_check failure the decision tolerated goes on record, with its reason
+        a_known = incomplete_items(adoc if isinstance(adoc, dict) else {})[1]
+        if a_known:
+            out["tolerated"] = [{"report": Path(after).name, "sha": asha, "role": "the --after report", "item": "baseline: release_check",
+                                 "why": "a known release_check failure is not an incomplete run (GATE-ANCHOR-RELCHECK)", "checks": a_known}]
     nearest = ""
     for fin, doc, name, kind in run_reports(results):
         age_h = (now - fin).total_seconds() / 3600
@@ -418,9 +531,11 @@ def anchor_check(results: Path, repo: Path, head: str, branch: str, after, now=N
             # covered it. From the --after report itself it is that report's sha, as before.
             is_self = kind == "gate" and _same_report(doc, adoc if isinstance(adoc, dict) else {})
             out["select_base"] = str(out.get("after_sha") or "") if is_self or after is None else str(doc.get("sha"))
+            tol = [k for t in out.get("tolerated") or [] for k in t["checks"]]
             out.update({"ok": True, "anchor": cand,
                         "why": f"coverage anchor {name} ({what}) @ {doc.get('sha')}: {rel['commits']} commit(s) and {age_h:.0f} h behind "
-                               f"the head, {rel['product_files']} product source file(s) changed since"})
+                               f"the head, {rel['product_files']} product source file(s) changed since"
+                               + (f"; {_tolerated_text(tol)} (reasons in `tolerated`; the targeted run runs release_check again)" if tol else "")})
             return out
         cand["problems"] = problems
         if len(out["rejected"]) < 5:

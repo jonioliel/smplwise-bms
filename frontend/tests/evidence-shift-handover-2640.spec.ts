@@ -303,9 +303,14 @@ test.describe('shift handover evidence', () => {
     const cur0 = count((c) => c.path === 'shift-handovers/current');
     const sum0 = count((c) => c.path.startsWith('?range='));
     for (let i = 1; i <= 3; i += 1) {
-      // one minute at a time: the screen sets its next poll when the answer arrives (real network time), not on a fixed beat
+      // one minute at a time: the screen sets its next poll when the answer arrives (real network time), not on a fixed beat.
+      // GATE-FLAKES-2720 (2.70 full run, phone: 2 reads, 3 expected): the next minute was run while this read's answer was still on its
+      // way; the answer then set the next poll a minute after a moment inside that run, past its end. The clock moves on only once the
+      // answer has arrived.
+      const answer = page.waitForResponse((r) => r.url().endsWith('/api/v1/shift-handovers/current'));
       await page.clock.runFor(61_000);
       await expect.poll(() => count((c) => c.path === 'shift-handovers/current')).toBeGreaterThanOrEqual(cur0 + i);
+      await (await answer).finished();
     }
     expect(count((c) => c.path.startsWith('?range='))).toBe(sum0); // the same window: no new read (and no new audit row)
     await s.locator('[data-shift-period] [data-period="day"]').click();

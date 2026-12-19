@@ -38,6 +38,25 @@ class MessageRequest:
     publishing: bool
 
 
+@dataclass
+class PreviousRequest:
+    """TENANTS-PRIVACY-PHONE-SWAP-2730: a notice to a card's previous number (`wa.send_previous`)."""
+    handle: wa.Handle
+    card_id: str
+    phone: str = field(repr=False)
+    phone_key: str = field(repr=False)
+    text: str = field(repr=False)
+
+
+@dataclass
+class LeftRequest:
+    """TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730: the privacy notice to the number of a card removed within the resident's wait
+    (`wa.send_left`)."""
+    handle: wa.Handle
+    card_id: str
+    text: str = field(repr=False)
+
+
 class FakeTenantsWa:
     def __init__(self, *, default: str = wa.SENT, reason: str | None = None, hold: bool = False, account_key: str | None = "entry:FAKE") -> None:
         self.default = default
@@ -46,6 +65,8 @@ class FakeTenantsWa:
         self.account_key = account_key
         self.codes: list[CodeRequest] = []
         self.messages: list[MessageRequest] = []
+        self.previous: list[PreviousRequest] = []
+        self.left: list[LeftRequest] = []
 
     @classmethod
     def install(cls, monkeypatch: Any, **kw: Any) -> "FakeTenantsWa":
@@ -60,6 +81,14 @@ class FakeTenantsWa:
 
     def send_message(self, db: Any, handle: wa.Handle, *, card_id: str, text: str, urgent: bool, publishing: bool) -> wa.Handle:
         self.messages.append(MessageRequest(handle, card_id, text, urgent, publishing))
+        return self._maybe_finish(handle)
+
+    def send_previous(self, db: Any, handle: wa.Handle, *, card_id: str, phone: str, phone_key: str, text: str) -> wa.Handle:
+        self.previous.append(PreviousRequest(handle, card_id, phone, phone_key, text))
+        return self._maybe_finish(handle)
+
+    def send_left(self, db: Any, handle: wa.Handle, *, card_id: str, text: str) -> wa.Handle:
+        self.left.append(LeftRequest(handle, card_id, text))
         return self._maybe_finish(handle)
 
     def _maybe_finish(self, handle: wa.Handle) -> wa.Handle:
@@ -78,4 +107,4 @@ class FakeTenantsWa:
         return wa.complete(handle, state, reason, self.account_key if state in (wa.SENT, wa.UNKNOWN, wa.REFUSED) else None)
 
     def settle_all(self, state: str = wa.SENT, reason: str | None = None) -> int:
-        return sum(1 for r in [*self.codes, *self.messages] if self.settle(r.handle, state, reason))
+        return sum(1 for r in [*self.codes, *self.messages, *self.previous, *self.left] if self.settle(r.handle, state, reason))

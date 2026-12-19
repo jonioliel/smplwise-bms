@@ -94,6 +94,7 @@ def public_face(conn: sqlite3.Connection, building: dict[str, Any]) -> dict[str,
     developer = ba.logo_files(conn).get("light") if sd.effective(conn, "page.show_developer_logo", None, doc=doc) else None
     return {"building": building["name"], "organization": org, "kind": vocabulary.site_kind(conn, building["id"], doc=doc),
             "lang": "he", "page_name": str(sd.effective(conn, "page.name", None, doc=doc) or ""), "show_site_name": show_site,
+            "privacy_notice_url": str(sd.effective(conn, "page.privacy_notice_url", None, doc=doc) or ""),
             "logos": {"ours": bool(sd.effective(conn, "page.show_our_logo", None, doc=doc)), "developer": developer}}
 
 

@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import {
-  BEHALF_CHANNELS, BEHALF_RESULTS, behalfBody, behalfBuildings, behalfMissing, behalfMore, behalfOutcome, behalfSearchBody, behalfSource, type BehalfDraft,
+  BEHALF_CHANNELS, BEHALF_RESULTS, behalfBody, behalfBuildings, behalfIsFormer, behalfIsPurged, behalfMissing, behalfMore, behalfOutcome, behalfSearchBody, behalfSource,
+  type BehalfDraft,
 } from '../src/tenants/privacy-behalf-logic';
 import { settingWarning } from '../src/tenants/logic';
 
@@ -73,5 +74,31 @@ test.describe('TENANTS-PRIVACY-ON-BEHALF pure logic', () => {
     expect(behalfSource({ via: 'app', asked_by_name: 'נועה' })).toEqual({ by: 'app' }); // the app's own request never names a user
     expect(behalfSource({ via: 'management', asked_by_name: ' נועה כהן ' })).toEqual({ by: 'management', name: 'נועה כהן' });
     expect(behalfSource({ via: 'management', asked_by_name: '' })).toEqual({ by: 'management', name: '' }); // a user no longer known
+  });
+});
+
+// TENANTS-FORMER-RESIDENT-UI-2730 (docs/changes/TENANTS-FORMER-RESIDENT-UI-2730.md): the picker's second scope - a resident who left.
+test.describe('TENANTS-FORMER-RESIDENT-UI-2730 pure logic', () => {
+  test('the former scope searches the removed cards (a body with status "former"); the current scope is unchanged', () => {
+    expect(behalfSearchBody('דנה', 'former')).toEqual({ q: 'דנה', status: 'former', offset: 0, limit: 5 });
+    expect(behalfSearchBody('', 'former')).toEqual({ status: 'former', offset: 0, limit: 5 });
+    expect(behalfSearchBody('דנה', 'current')).toEqual({ q: 'דנה', offset: 0, limit: 5 });
+    expect(behalfSearchBody('דנה')).toEqual({ q: 'דנה', offset: 0, limit: 5 }); // the default status is left out, as before
+  });
+
+  test('a row is a former resident when its card was removed; a purged one (no name left) has nothing to copy', () => {
+    expect(behalfIsFormer({ removed: true, name: 'רות' })).toBe(true);
+    expect(behalfIsFormer({ removed: false, name: 'רות' })).toBe(false); // moved out by date, card still live: the usual rules
+    expect(behalfIsPurged({ removed: true, name: '' })).toBe(true);
+    expect(behalfIsPurged({ removed: true, name: 'רות' })).toBe(false);
+    expect(behalfIsPurged({ removed: false, name: '' })).toBe(false);
+  });
+
+  test('a copy of a purged card is never offered: only an erasure of what is left', () => {
+    expect(behalfMissing(draft({ purged: true, kind: 'copy' }))).toBe('kind');
+    expect(behalfBody(draft({ purged: true, kind: 'copy' }))).toBeNull();
+    expect(behalfMissing(draft({ purged: true, kind: 'erase' }))).toBe('');
+    expect(behalfBody(draft({ purged: true, kind: 'erase' }))).toEqual({ card_id: 'c1', kind: 'erase', attested: true, channel: 'phone' });
+    expect(behalfMissing(draft({ purged: false, kind: 'copy' }))).toBe('');
   });
 });

@@ -10,7 +10,8 @@ off its paths answer the tickets edge's uniform 404, byte for byte). Inside the 
    (registry.gate_routers()); any other path, any query string, any method not in the table -> the uniform 404 (a scan pays the static
    budget). The prefix is mapped exactly like the tickets prefix (public_prefix.resolve_path: plain ASCII, no encoding tricks);
 2. the request's shape before anything else: header count / size (431), both framings (400), a body only where the route takes one
-   (413), JSON (or the route's multipart) only (415), the size cap;
+   (413), JSON (or the route's multipart) only (415), the size cap; a route that reads or sets the browser's cookie (COOKIE_OUT)
+   refuses a browser request of another origin by its fetch metadata, 403 `cross_site` (PUBLIC-ORIGIN-SPLIT-2730, review F1 L3);
 3. the rate limits (gate_limits) BEFORE the body is read and before any database read - per network, per building link (its hash),
    per device (the in-memory session; the device inside a credential once the body is read), for the whole installation - and the
    body phase itself (`body_net` per network). A session route needs `X-Gate-Session` (never a cookie, never a query): unknown or
@@ -47,12 +48,14 @@ from fastapi import FastAPI, Request
 from fastapi.responses import Response
 
 from ...db import get_setting, now_iso
-from ..tickets.public_http import UNIFORM_404, final_headers, is_json_type, payload
+from ..tickets.public_http import UNIFORM_404, final_headers, foreign_origin, is_json_type, payload
+from ..tickets.public_log import LineBudget, PublicStats, log_gate_request
 from ..tickets.public_prefix import RESERVED, resolve_path
 from ..tickets.ratelimit import classify_client, forwarded_values
-from . import activity, gate_card_units, gate_crypto, gate_devices, gate_links, gate_pairing, gate_session, registry
+from . import activity, gate_card_units, gate_crypto, gate_devices, gate_links, gate_number_watch, gate_pairing, gate_session, registry
 from . import settings_doc as sd
-from .gate_limits import GateLimiter, GateLimits
+from .gate_limits import GateLimiter, GateLimits, join_key, join_problem, join_windows
+from .gate_limits import share_key as _share_key_of
 from .gate_privacy_data import NOTICE_VERSION  # TENANTS-PRIVACY-2690: the consent notice's version, stored with every answer
 from .model import FieldInvalid, normalise_phone
 
@@ -61,6 +64,8 @@ log = logging.getLogger("smplwise.tenants.gate")
 COOKIE = "__Secure-arx_res"
 SESSION_HEADER = b"x-gate-session"
 LINK_HEADER = b"x-gate-building"
+REQUEST_LINES_PER_MINUTE = 60  # GATE-EDGE-VISIBILITY-2730: INFO / WARNING request lines at most per minute (as the tickets edge)
+FAILURE_LINES_PER_MINUTE = 20  # ... and the failure line of a route that raises: a path that fails on every request cannot fill the log
 MAX_HEADERS = 64
 MAX_HEAD_BYTES = 16 * 1024
 JSON_MAX = 16 * 1024
@@ -140,10 +145,14 @@ class GateCtx:
 
 @dataclass
 class Resident:
-    """The resident behind a session, read from the database for this request: the device and the live cards of its number."""
+    """The resident behind a session, read from the database for this request: the device and the live cards of its number.
+    `hidden` (TENANTS-PRIVACY-PHONE-SWAP-2730, review fix 2): {card id: time} - the cards whose history before that time (the watch
+    week after the management wrote a new number on them) this phone does not see; every gate route that reads a card's history
+    filters by it (gate_number_watch.hidden / hidden_sql)."""
 
     device: dict[str, Any]
     cards: list[dict[str, Any]]
+    hidden: dict[str, str] = field(default_factory=dict)
 
     @property
     def device_id(self) -> str:
@@ -325,7 +334,9 @@ def resident(request: Request, conn: Any) -> Resident:
     if found is None:
         fam.sessions.close(ctx.session)
         raise GateAnswer(401, "session_required")
-    return Resident(*found)
+    who = Resident(*found)
+    who.hidden = gate_number_watch.hidden_since(conn, who.card_ids)
+    return who
 
 
 def write_once(request: Request, route: str, obj: dict[str, Any], conn: Any, who: Resident,
@@ -405,6 +416,18 @@ def r_logo(request: Request, name: str) -> Response:
     return Response(got[1], status_code=200, media_type=got[0], headers={"cache-control": "public, max-age=31536000, immutable"})
 
 
+def _slow_down(wait: int) -> Response:
+    """The edge's own "slow down" (429), for a window a route counts once the link resolved."""
+    return Response(payload("rate_limited", retry_after_s=wait), status_code=429, media_type="application/json",
+                    headers={"retry-after": str(wait)})
+
+
+def share_key(link: str | None, net: str) -> str:
+    """GATE-PUBLIC-HARDEN-2730: the key of one client network's share of a building link's join window (`start_link_net`) - the link's
+    hash and the network as joining counts it (IPv6 by its /48, GATE-JOIN-LIMITS-2730). Never shown or stored."""
+    return _share_key_of(gate_crypto.sha(link or ""), net)
+
+
 def r_building(request: Request) -> Response:
     fam, ctx = _fam(request), _ctx(request)
     with fam.db.connection(mode="read", label="tenants.gate.link.read") as conn:
@@ -412,6 +435,11 @@ def r_building(request: Request) -> Response:
         if building is None:
             ctx.failure = "unknown_link"
             return _not_found()
+        # GATE-PUBLIC-HARDEN-2730 (row GATE-LINK-READ-COUNT): the installation's link-read window counts only now that the link was
+        # found (the edge only read it), so made-up links never spend it
+        wait = fam.gate.admit("link_read", [("link_read_all", "*")])
+        if wait:
+            return _slow_down(wait)
         return _json(200, {**gate_links.public_face(conn, building), "timeouts": fam.switch.tuning.page()})
 
 
@@ -432,12 +460,13 @@ def r_pair_start(request: Request) -> Response:
     if building is None:
         ctx.failure = "unknown_link"
         return _not_found()
-    # the link resolved: now the installation's and the link's windows count (the edge only read them - round-3 review G5); the
+    # the link resolved: now the installation's and the link's windows count (the edge only read them - round-3 review G5), and the
+    # network's share of the link's window (GATE-PUBLIC-HARDEN-2730: one network never fills a building's window by itself); the
     # answer to a full one is the edge's own "slow down"
-    wait = fam.gate.admit("pair_start", [("start_link", gate_crypto.sha(ctx.link or "")), ("start_all", "*")])
+    wait = fam.gate.admit("pair_start", [("start_link", gate_crypto.sha(ctx.link or "")), ("start_all", "*"),
+                                         ("start_link_net", share_key(ctx.link, ctx.net))])
     if wait:
-        return Response(payload("rate_limited", retry_after_s=wait), status_code=429, media_type="application/json",
-                        headers={"retry-after": str(wait)})
+        return _slow_down(wait)
     return _json(200, gate_pairing.start(fam.db, fam.key(), building, digits, client, fam.clock))
 
 
@@ -558,8 +587,10 @@ def r_me(request: Request) -> Response:
         # TENANTS-PRIVACY-ON-BEHALF (owner M1): the open requests the management recorded on this person's behalf - the home screen
         # tells them (the module's own notice on the residents' page; who recorded it is never said)
         ids = who.card_ids
+        # TENANTS-PRIVACY-PHONE-SWAP-2730 review fix 2: never a request of the card's previous holder (the watch week)
+        not_hidden, args = gate_number_watch.hidden_sql(who.hidden, "card_id", "created_at")
         behalf = conn.execute(f"SELECT COUNT(*) FROM tenant_privacy_requests WHERE card_id IN ({','.join('?' * len(ids))}) "
-                              "AND via = 'management' AND state = 'open'", ids).fetchone()[0] if ids else 0
+                              f"AND via = 'management' AND state = 'open'{not_hidden}", (*ids, *args)).fetchone()[0] if ids else 0
         d = who.device
         return _json(200, {
             "device": {"id": d["id"], "kind": gate_devices.rules_kind(d), "label": d["label"], "paired_at": d["paired_at"]},
@@ -765,6 +796,13 @@ class GateFamily:
         self.shell_dir = shell_dir if shell_dir is not None and shell_dir.is_dir() else None
         self.switch = GateSwitch(db)
         self.gate = GateLimiter(self.clock)
+        # GATE-EDGE-VISIBILITY-2730: the gate's counters (in memory, one set per family - the tickets edge's `PublicStats`) and the budgets
+        # of its two log lines; nothing here is stored. HEALTH-PUBLIC-LINES-2730: the header-less requests keep a 24-hour series too (the
+        # health line reads the last day, as it reads the requests and the 5xx answers)
+        self.stats = PublicStats(self.clock, recent=("client_trusted_no_header",))
+        self._request_lines = LineBudget(self.clock, per_minute=REQUEST_LINES_PER_MINUTE)
+        self._failure_lines = LineBudget(self.clock, per_minute=FAILURE_LINES_PER_MINUTE, sample_every=1)
+        self._failure_held = 0
         self.switch.on_tuning = self._tune
         self.sessions = gate_session.Sessions(self.clock)
         self.api, self.rules, self.features = build_inner(self)
@@ -782,8 +820,15 @@ class GateFamily:
 
     def _tune(self, t: Tuning) -> None:
         """TENANTS-ANSWERS-A-2690 Q5 / Q55: the join windows per client network and the tracking table follow the settings; every
-        other limit is kept as it is."""
-        self.gate.limits = replace(self.gate.limits, start_net=((600.0, t.join_10min), (86400.0, t.join_day)), max_keys=t.tracking,
+        other limit is kept as it is. GATE-PUBLIC-HARDEN-2730: a network's share of a building's join window, the building's and the
+        installation's follow the per-network settings too (gate_limits.join_windows), and pass the consistency check first - a set
+        that fails it keeps the join windows in use (the settings refuse such a set before they save it)."""
+        joins = join_windows(t.join_10min, t.join_day)
+        problem = join_problem(replace(self.gate.limits, **joins))
+        if problem:
+            log.warning("tenants gate: the join settings were not applied (%s)", problem)
+            joins = {}
+        self.gate.limits = replace(self.gate.limits, **joins, max_keys=t.tracking,
                                    when_full=t.when_full if t.when_full in ("shared_slow", "drop_oldest") else GateLimits.when_full)
 
     def deadlines(self, *, upload: bool, slow: bool) -> tuple[float, float]:
@@ -911,17 +956,36 @@ class GateFamily:
                     raise _Deadline()
 
     async def __call__(self, scope: dict[str, Any], receive: Callable, send: Callable) -> None:
-        await self._handle(scope, receive, send)
+        """GATE-EDGE-VISIBILITY-2730: every request is counted and gets one request line (the route template, the status, the duration
+        and where the client address came from - never the path, a header, an address or anything the client sent)."""
+        import time
+
+        started = time.monotonic()
+        box: dict[str, Any] = {"template": "unmatched", "source": "unknown", "status": 0}
+
+        async def seen(message: dict[str, Any]) -> None:
+            if message.get("type") == "http.response.start":
+                box["status"] = int(message["status"])
+            await send(message)
+
+        try:
+            await self._handle(scope, receive, seen, box)
+        finally:
+            status = box["status"] or 499  # nothing sent: the client went away
+            self.stats.request(status)
+            log_gate_request(self._request_lines, str(scope.get("method") or "?"), box["template"], status,
+                             (time.monotonic() - started) * 1000, box["source"], stats=self.stats)
 
     async def _refuse(self, send: Callable, wait: int, *, close: bool) -> None:
         await self._send(send, 429, payload("rate_limited", retry_after_s=wait), close=close, extra=[(b"retry-after", str(wait).encode("ascii"))])
 
-    async def _handle(self, scope: dict[str, Any], receive: Callable, send: Callable) -> None:
+    async def _handle(self, scope: dict[str, Any], receive: Callable, send: Callable, box: dict[str, Any] | None = None) -> None:
+        box = box if box is not None else {}
         method = str(scope.get("method") or "")
         raw: list[tuple[bytes, bytes]] = list(scope.get("headers") or [])
         ip_header = self.client_ip_header().encode("ascii")
         want: dict[bytes, list[bytes]] = {k: [] for k in (b"content-length", b"transfer-encoding", b"content-type", b"cookie", SESSION_HEADER,
-                                                          LINK_HEADER, ip_header)}
+                                                          LINK_HEADER, ip_header, b"origin", b"sec-fetch-site", b"host")}
         size = 0
         for k, v in raw:
             size += len(k) + len(v) + 4
@@ -929,8 +993,11 @@ class GateFamily:
                 want[k.lower()].append(v)
         client = scope.get("client")
         peer = client[0] if isinstance(client, (list, tuple)) and client else None
-        net, _source = classify_client(peer, forwarded_values(ip_header.decode("ascii"), [v.decode("latin-1") for v in want[ip_header]]),
+        net, source = classify_client(peer, forwarded_values(ip_header.decode("ascii"), [v.decode("latin-1") for v in want[ip_header]]),
                                        self.trusted())
+        box["source"] = source
+        if source in ("trusted_no_header", "unknown"):
+            self.stats.bump("client_" + source)  # health: the proxy assumption is visible when it does not hold (as the tickets edge, V3)
         chunked = bool(want[b"transfer-encoding"])
         declared: int | None = None
         if len(want[b"content-length"]) == 1 and not chunked:
@@ -940,14 +1007,22 @@ class GateFamily:
                 declared = None
         has_body = chunked or (declared or 0) > 0
         if len(raw) > MAX_HEADERS or size > MAX_HEAD_BYTES:
+            box["template"] = "(malformed)"
+            self.stats.bump("headers_too_large")
+            self.gate.fail("static_net", net)  # a malformed head costs its network like an unmatched request (as the tickets edge)
             await self._send(send, 431, payload("headers_too_large"), close=True)
             return
         if chunked and want[b"content-length"]:
+            box["template"] = "(malformed)"
+            self.stats.bump("invalid_requests")
+            self.gate.fail("static_net", net)
             await self._send(send, 400, payload("bad_request"), close=True)
             return
         resolved = resolve_path(str(scope.get("path") or ""), scope.get("raw_path"), self.switch.prefix, False)
         path = "/r" + resolved[0][2:] if resolved is not None else None
         rule = self.match(method, path) if path is not None and not scope.get("query_string") else None
+        if rule is not None:
+            box["template"] = rule.template
         if rule is None:
             wait = self.gate.admit("static", [("static_net", net)])
             if wait:
@@ -969,6 +1044,16 @@ class GateFamily:
             if declared is not None and declared > rule.max_body:
                 await self._send(send, 413, payload("too_large", max_bytes=rule.max_body), close=True)
                 return
+        if _origin_checked(rule.template) and _foreign_origin(want):
+            # PUBLIC-ORIGIN-SPLIT-2730 (security review F1, L3): a route that reads or sets the browser's cookie answers only a page of
+            # this very origin - also a sibling hostname of the same site (which a SameSite=Strict cookie still reaches) is refused.
+            # Before the limits, the body and any database read: nothing is spent but the static budget a scan pays anyway
+            wait = self.gate.admit("static", [("static_net", net)])
+            if wait:
+                await self._refuse(send, wait, close=has_body)
+                return
+            await self._send(send, 403, payload("cross_site"), close=has_body)
+            return
         # the limits, from what the request carries, BEFORE the body is read and before any database read: a slow body pays its
         # route's window and the body budget like a fast one (delta review N1). Who sends it is known first, in memory (delta review
         # 2, R2/R4/R8): a session route's session, a browser exchange's cookie. A request of a known device is held by that device's
@@ -988,13 +1073,16 @@ class GateFamily:
         elif rule.kind in ("link_read", "pair_start"):
             over = [("unknown_link_net", net)]
             if rule.kind == "link_read":
-                checks = [("link_read_net", net), ("link_read_all", "*")]
+                # the network's window is counted here; the installation's is only READ here and counted by the route once the link
+                # was found - made-up links never spend it (GATE-PUBLIC-HARDEN-2730, row GATE-LINK-READ-COUNT; as G5 for pairing)
+                checks = [("link_read_net", net)]
+                over += [("link_read_all", "*")]
             else:
-                # the network's window is counted here; the installation's and the link's are only READ here (a full one refuses before
-                # any database read) and counted by the route once the link resolved - a made-up link spends neither, and no series is
-                # kept for it (round-3 review G5)
-                checks = [("start_net", net)]
-                over += [("start_link", gate_crypto.sha(link or "")), ("start_all", "*")]
+                # the network's window is counted here (IPv6 by its /48 - GATE-JOIN-LIMITS-2730); the installation's, the link's and
+                # the network's share of the link's are only READ here (a full one refuses before any database read) and counted by
+                # the route once the link resolved - a made-up link spends none, and no series is kept for it (round-3 review G5)
+                checks = [("start_net", join_key(net))]
+                over += [("start_link", gate_crypto.sha(link or "")), ("start_all", "*"), ("start_link_net", share_key(link, net))]
         elif rule.kind == "pair_verify":
             checks = [("verify_net", net)]
         elif rule.kind == "exchange":
@@ -1143,7 +1231,13 @@ class GateFamily:
         except Exception as exc:  # noqa: BLE001 - nothing about the request is logged (no message text); the answer says only that it failed
             tb = traceback.extract_tb(exc.__traceback__)
             where = f"{Path(tb[-1].filename).name}:{tb[-1].lineno}" if tb else "?"
-            log.warning("tenants gate route failed: %s (%s at %s)", rule.template, type(exc).__name__, where)
+            if self._failure_lines.admit(500):  # capped per minute; the lines held back are counted and the next line says how many
+                held, self._failure_held = self._failure_held, 0
+                log.warning("tenants gate route failed: %s (%s at %s)%s", rule.template, type(exc).__name__, where,
+                            f" - {held} more held back in the last minute" if held else "")
+            else:
+                self._failure_held += 1
+                self.stats.bump("failure_lines_suppressed")
             if not streaming:
                 await self._send(send, 500, payload("server_error"))
             return
@@ -1166,6 +1260,19 @@ class GateFamily:
                 extra.append((lk, v))
         cookie = ctx.set_cookie if rule.template in COOKIE_OUT else None
         await self._send(send, status, body, extra=extra, content_type=ctype, cookie=cookie)
+
+
+def _origin_checked(template: str) -> bool:
+    """Whether the gate refuses this route to a browser request of another origin: every route that reads OR sets the browser's cookie
+    (COOKIE_IN | COOKIE_OUT; security review of 2.73, L-5 - a route added one day that only reads the cookie is checked too), as the
+    portal's edge derives its list from both of its sets (public_http.PORTAL_COOKIE_ROUTES). Read at call time, never copied."""
+    return template in COOKIE_IN or template in COOKIE_OUT
+
+
+def _foreign_origin(want: dict[bytes, list[bytes]]) -> bool:
+    """A browser's request from another origin - public_http.foreign_origin, the one check the vendor portal's cookie routes use too
+    (VENDOR-PORTAL-ORIGIN-CHECK-2730); a repeated `Origin` or `Sec-Fetch-Site` is refused too."""
+    return foreign_origin(want[b"sec-fetch-site"], want[b"origin"], want[b"host"])
 
 
 def _cookie_value(values: list[bytes]) -> str | None:

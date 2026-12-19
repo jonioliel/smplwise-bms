@@ -23,11 +23,12 @@ import copy
 import json
 import re
 import sqlite3
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable
 
 from ...db import get_setting
 from ..tickets import public_prefix as tickets_public_prefix
+from . import gate_limits
 from .model import SITE_KINDS
 
 SETTING_KEY = "tenants.settings"
@@ -80,11 +81,26 @@ class Spec:
         if self.kind == "text":
             if not isinstance(value, str):
                 raise SettingsInvalid(key, "type")
+            if self.check is not None:  # a text with its own shape (an address): judged as written, never silently cleaned
+                return self.check(key, value.strip(), self.max_len)
             text = re.sub(r"[\x00-\x1f\x7f‎‏‪-‮]", "", value).strip()
             if len(text) > self.max_len or "{" in text or "}" in text:
                 raise SettingsInvalid(key, "invalid")
             return text
         raise SettingsInvalid(key, "kind")
+
+
+# TENANTS-PRIVACY-NOTICE-LINK-2730: an address a person is sent to - https only, plain ASCII, a host (no user name, no spaces, no bidi marks),
+# at most `max_len` characters. '' is "none". The residents' page and the printed sheet show it as written.
+NOTICE_URL_RE = re.compile(r"^https://[A-Za-z0-9][A-Za-z0-9.-]*(?::[0-9]{1,5})?(?:[/?#][\x21-\x7e]*)?$")
+NOTICE_URL_BAD = re.compile(r"[<>\"'`{}\\^|]")
+NOTICE_URL_MAX = 200
+
+
+def _https_url(key: str, text: str, max_len: int) -> str:
+    if text and (len(text) > max_len or not NOTICE_URL_RE.match(text) or NOTICE_URL_BAD.search(text)):
+        raise SettingsInvalid(key, "invalid")
+    return text
 
 
 def _int(default: int, lo: int, hi: int, who: str = "mgmt", per_building: bool = False, zero_ok: bool = False) -> Spec:
@@ -204,6 +220,8 @@ SCHEMA: dict[str, Spec] = {
     "page.show_our_logo": _bool(True),
     "page.show_developer_logo": _bool(True),
     "page.show_site_name": _bool(True),
+    # TENANTS-PRIVACY-NOTICE-LINK-2730: the management's privacy notice - a link on the first screen and on the printed join sheet ('' = none)
+    "page.privacy_notice_url": Spec("", "text", "mgmt", max_len=NOTICE_URL_MAX, check=_https_url),
 }
 MONTH_KEYS = tuple(k for k in SCHEMA if k.startswith("retention.") and k.endswith("_months") and k != "retention.floor_months")
 CROSS_GATE_KEYS = ("gate.join_per_10min", "gate.join_per_day", "gate.request_ms", "gate.slow_request_ms")
@@ -300,6 +318,12 @@ def _cross_problem(values: dict[str, Any]) -> str | None:
         return "retention.former_resident_days:below_floor"
     if values["gate.join_per_day"] < values["gate.join_per_10min"]:  # TENANTS-ANSWERS-A-2690 Q5: a day holds at least ten minutes
         return "gate.join_per_day:below_10min"
+    # GATE-PUBLIC-HARDEN-2730 (row GATE-JOIN-LINK-SHARE): the join windows these settings give a building and the installation pass the
+    # gate's consistency check (one network at most two thirds of a building's window - GATE-JOIN-LIMITS-2730 - one building at most a
+    # fifth of the installation's)
+    joins = gate_limits.join_windows(values["gate.join_per_10min"], values["gate.join_per_day"])
+    if gate_limits.join_problem(replace(gate_limits.GateLimits(), **joins)):
+        return "gate.join_per_10min:join_windows"
     if values["gate.slow_request_ms"] > values["gate.request_ms"]:  # Q57: the slow network's wait is never longer than the normal one
         return "gate.slow_request_ms:above_normal"
     return None
