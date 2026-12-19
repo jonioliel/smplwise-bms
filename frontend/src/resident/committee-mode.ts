@@ -442,17 +442,17 @@ function zoomView(ctx: SectionCtx, url: string): Parts {
 }
 
 /** TENANTS-COMMITTEE-BUILDING-PICKER-2750: the building picker - two or three buildings side by side, more as a list to choose from;
- * none for one building. Another building starts its screens again from its home: nothing of the previous building stays. */
+ * none for one building. A name keeps its own direction (`dir="auto"`): a Hebrew name on an English page is cut at its end, not its start. Another building starts its screens again from its home: nothing of the previous building stays. */
 function picker(ctx: SectionCtx): HTMLElement | null {
   if (buildings.length < 2) return null;
   const label = say(ctx, 'building');
   if (buildings.length > 3) {
-    return h('select', { class: 'field', attrs: { 'data-building-picker': '', 'aria-label': label },
+    return h('select', { class: 'field', attrs: { 'data-building-picker': '', 'aria-label': label, dir: 'auto' },
       on: { change: (e) => pick(ctx, (e.target as HTMLSelectElement).value, 'select[data-building-picker]') } },
     ...buildings.map((b) => h('option', { attrs: { value: b.id, selected: b.id === picked } }, b.name)));
   }
   return h('div', { class: 'seg wide cm-pick', attrs: { role: 'group', 'aria-label': label, 'data-building-picker': '' } },
-    ...buildings.map((b) => h('button', { class: 'seg-btn', attrs: { type: 'button', 'aria-pressed': b.id === picked ? 'true' : 'false', 'data-building': b.id },
+    ...buildings.map((b) => h('button', { class: 'seg-btn', attrs: { type: 'button', 'aria-pressed': b.id === picked ? 'true' : 'false', 'data-building': b.id, dir: 'auto' },
       on: { click: () => pick(ctx, b.id, '[data-building-picker] [aria-pressed="true"]') } }, b.name)));
 }
 
