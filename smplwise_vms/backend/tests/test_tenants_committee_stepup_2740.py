@@ -16,8 +16,10 @@ is stale. Pinned:
   revoking a phone;
 * one request that resumes AND promotes asks once;
 * a building's manager (scoped `tenants_manager`) is asked the same;
-* the cheap refusals come before the gate (review of F6, S2): a card that already has a membership, a card of another building, a stale
-  revision and an ended membership answer 404 / 409 without asking, and with a 0-minute window they do not spend the one-request proof;
+* the cheap refusals come before the gate (review of F6, S2; the phone approval since the re-check, RS1): a card that already has a
+  membership, a card of another building, a stale revision, an ended membership, a phone that does not exist and a phone of another
+  number answer 404 / 409 without asking, and with a 0-minute window they do not spend the one-request proof; approving a phone that is
+  approved already writes nothing and asks nothing;
 * every write route of the committee screen is either in the "asks" list or in the "never asks, because ..." list, and each route that
   asks reaches the gate (review of F6, S3: a new route fails until it is put in one);
 * step-up off (the default): the three actions ask nothing, also with a code enrolled and the local channel covered.
@@ -29,7 +31,7 @@ import json
 import types
 
 import pytest
-from tenants_gate_world import API, PHONE_A, build_gate
+from tenants_gate_world import API, PHONE_A, PHONE_B, build_gate
 
 from smplwise.db import set_setting
 from smplwise.services import second_factor as sf
@@ -218,11 +220,15 @@ def test_making_a_member_the_treasurer_asks_a_fresh_step_up(g, clock):
     assert r.status_code == 200, r.text
     m = r.json()["member"]
     assert _seat(g, DANA, p["device_id"]).can["payments"] is False
+    s = _ok(_patch(g, _ok(_add(g, ELI), 201), state="suspended"))
     uid = _enrol(g, clock)
     _switch(g, step_up_on=True)
     _refused(g, _patch(g, m, capacity="treasurer"), "PATCH", MEMBER)
     assert _row(g, m) == {"state": "active", "capacity": "member", "revision": m["revision"]}, "nothing changed"
     assert _seat(g, DANA, p["device_id"]).can["payments"] is False, "a refused promotion opens no payment approvals"
+    # a suspended membership raised to treasurer is asked too (re-check of F6, RS2: the rank a later resume would open)
+    _refused(g, _patch(g, s, capacity="treasurer"), "PATCH", MEMBER)
+    assert _row(g, s) == {"state": "suspended", "capacity": "member", "revision": s["revision"]}, "nothing changed"
     _prove(g, uid)
     t = _ok(_patch(g, m, capacity="treasurer"))
     assert t["capacity"] == "treasurer" and _seat(g, DANA, p["device_id"]).can["payments"] is True
@@ -299,12 +305,16 @@ def test_suspending_a_step_down_a_no_op_ending_and_revoking_ask_nothing(g, clock
 def test_the_cheap_refusals_answer_before_the_gate_and_keep_a_one_request_proof(g, clock):
     """`security.step_up_minutes` = 0: a proof is good for ONE gated request. A card that already has a membership, a card of another
     building, a stale revision and an ended membership are refused (404 / 409) before the gate - nothing is asked, and the proof stays
-    for the request that needs it. (The caller holds `tenants.committee.manage` on the building already: answering first discloses
-    nothing.)"""
+    for the request that needs it. The same for the approval of a phone (re-check of F6, RS1): a phone that does not exist, a phone of
+    another number and an ended membership answer 404 first, and a phone approved already is approved again without a question (it
+    writes nothing, as a change that changes nothing). (The caller holds `tenants.committee.manage` on the building already: answering
+    first discloses nothing.)"""
     bina = "בינה כץ"
     dana = _ok(_add(g, DANA), 201)
     eli = _ok(_add(g, ELI), 201)
     eli_now = _ok(_patch(g, eli, state="suspended"))
+    mine, elis = g.pair(PHONE_A), g.pair(PHONE_B)
+    assert _approve(g, dana, mine["device_id"]).status_code == 200  # step-up not on yet
     uid = _enrol(g, clock)
     _switch(g, step_up_on=True)
     with g.db.connection() as conn:
@@ -316,6 +326,10 @@ def test_the_cheap_refusals_answer_before_the_gate_and_keep_a_one_request_proof(
         assert _add_to_a(g, bina).status_code == 404  # a card of another building
         r = _patch(g, eli, state="active")  # the revision from before the suspension
         assert r.status_code == 409 and r.json()["code"] == "tenants_committee_member_moved", r.text
+        assert _approve(g, dana, "no-such-phone").status_code == 404
+        assert _approve(g, dana, elis["device_id"]).status_code == 404  # an active phone, of another number
+        r = _approve(g, dana, mine["device_id"])  # approved already: twice = once, nothing written
+        assert r.status_code == 200 and r.json()["member"]["devices"][0]["committee"] == "approved", r.text
 
     cheap_refusals()
     assert _audit(g, "auth.step_up.required") == [], "nothing was asked"
@@ -329,7 +343,12 @@ def test_the_cheap_refusals_answer_before_the_gate_and_keep_a_one_request_proof(
     before = len(_audit(g, "auth.step_up.required"))
     r = _patch(g, r.json()["member"], state="active", capacity="chair")
     assert r.status_code == 409 and r.json()["code"] == "tenants_committee_member_ended", r.text
+    assert _approve(g, dana, mine["device_id"]).status_code == 404  # an ended membership approves no phone: 404, never a question
     assert len(_audit(g, "auth.step_up.required")) == before
+
+
+def _approve(g, member: dict, device_id: str):
+    return g.c.post(f"{API}/tenants/committee/devices/{device_id}/approve", json={"member_id": member["id"]})
 
 
 def _add_to_a(g, who: str):
@@ -342,7 +361,7 @@ def _add_to_a(g, who: str):
 ASKS: dict[tuple[str, str], str] = {
     ("POST", "/tenants/committee/members"): "adds a member - with `committee.app_devices` = `any` that alone opens a seat",
     ("PATCH", "/tenants/committee/members/{member_id}"): "a resume or a rise in rank (`_widens`); a suspension, a step down or a no-op asks nothing",
-    ("POST", "/tenants/committee/devices/{device_id}/approve"): "approves a phone for committee mode",
+    ("POST", "/tenants/committee/devices/{device_id}/approve"): "approves a phone for committee mode (one approved already asks nothing)",
 }
 NEVER_ASKS: dict[tuple[str, str], str] = {
     ("DELETE", "/tenants/committee/members/{member_id}"): "ends a membership (and revokes its phones): only takes authority away",
@@ -354,7 +373,9 @@ def test_every_committee_write_route_asks_or_says_why_not(g):
     """A ratchet: `tenants.committee.manage` is not one of step_up.GATED_PERMISSIONS (suspending, ending and revoking must not ask), so
     the central route-table ratchet (tests/test_mfa_stepup_gates_2490.py) does not see these routes. Every write route under
     `/tenants/committee` is in ASKS (and its code reaches `step_up.guard`) or in NEVER_ASKS with a reason; a new route fails here until
-    it is put in one, and an entry that names no route fails too."""
+    it is put in one, and an entry that names no route fails too. The ASKS half is a static scan: it proves the route's code holds a
+    reachable call of the gate, not that the call runs for the cases that widen - a route put in ASKS needs its own behaviour test (as
+    the three of today have, here and in tests/test_tenants_committee_2740.py)."""
     from step_up_route_scan import Scanner, write_routes
 
     routes = {(m, p): r for m, p, r in write_routes(g.c.app) if p == "/tenants/committee" or p.startswith("/tenants/committee/")}
