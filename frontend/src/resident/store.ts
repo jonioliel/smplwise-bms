@@ -11,8 +11,7 @@
  * This module is the only place the page touches localStorage (tests/unit-resident-2690.spec.ts).
  */
 import { timeoutsOf, type BuildingFace, type Me } from './api';
-import { LOGO_NAME_RE } from './base';
-import { LINK_RE } from './base';
+import { LINK_RE, LOGO_NAME_RE, noticeAddress } from './base';
 import type { Lang } from './text';
 
 /** Every key of the residents' page starts so; nothing else on the origin uses it. */
@@ -60,6 +59,8 @@ function faceOf(v: unknown): BuildingFace | null {
     const dev = v.logos.developer;
     face.logos = { ours: v.logos.ours, developer: typeof dev === 'string' && LOGO_NAME_RE.test(dev) ? dev : null };
   }
+  const notice = noticeAddress(v.privacy_notice_url);
+  if (notice) face.privacy_notice_url = notice;
   const waits = timeoutsOf(v.timeouts);
   if (waits) face.timeouts = waits;
   return face;

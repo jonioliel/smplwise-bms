@@ -19,7 +19,7 @@ const SHA = '3f'.repeat(32);
 const SITE = 'https://res.example.test';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
-interface Opts { canManage?: boolean; release?: boolean; address?: boolean; staleOnce?: boolean; canReplace?: boolean; pageReady?: boolean }
+interface Opts { notice?: string; canManage?: boolean; release?: boolean; address?: boolean; staleOnce?: boolean; canReplace?: boolean; pageReady?: boolean }
 interface Calls { previews: Record<string, unknown>[]; sends: Record<string, unknown>[]; replaces: number }
 
 const unit = (id: string, floor: string, label: string, cards: number) =>
@@ -42,7 +42,7 @@ const detail = (c: ReturnType<typeof card>) => ({
 function linkView(o: Opts, value = LINK) {
   return {
     building_id: 'b1', building: { id: 'b1', name: 'מגדל הים' }, url: o.address === false ? null : `${SITE}/home/d#${value}`, address_ready: o.address !== false, gate_on: true,
-    page_ready: o.pageReady !== false, can_replace: o.canReplace !== false,
+    page_ready: o.pageReady !== false, can_replace: o.canReplace !== false, privacy_notice_url: o.notice ?? '',
     counts: { cards: 14, paired: 5, sent_not_paired: 3, not_sent: 6 },
     release: o.release === false ? { available: false, problem: 'debug_signed' } : { available: true, version_code: 3, version_name: '1.0.2', size: 15 * 1024 * 1024, sha256: SHA, problem: null },
   };
@@ -248,6 +248,28 @@ test.describe('TENANTS-LINK-2690 the residents app link', () => {
     expect(d).toBe(shown);
     await expect(sheet).not.toContainText(LINK);
     expect(await page.evaluate(() => document.documentElement.classList.contains('tl-printing'))).toBe(true);
+  });
+
+  test('the printable sheet shows the privacy notice link when one is set, and nothing when none is (TENANTS-PRIVACY-NOTICE-LINK-2730)', async ({ page }) => {
+    await open(page, { notice: 'https://notice.example.test/privacy' });
+    await page.evaluate(() => { (window as unknown as { print: () => void }).print = () => undefined; });
+    const k = key(page);
+    await k.locator('[data-invite-open]').click();
+    await k.locator('[data-invite-print]').click();
+    const sheet = page.locator('body > [data-invite-sheet]');
+    await expect(sheet.locator('[data-invite-sheet-notice]')).toContainText('https://notice.example.test/privacy');
+    await expect(sheet.locator('[data-invite-sheet-notice]')).toContainText('הודעת פרטיות');
+    await expect(sheet.locator('a')).toHaveCount(0);
+  });
+
+  test('the printable sheet has no privacy line when no link is set', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => { (window as unknown as { print: () => void }).print = () => undefined; });
+    const k = key(page);
+    await k.locator('[data-invite-open]').click();
+    await k.locator('[data-invite-print]').click();
+    await expect(page.locator('body > [data-invite-sheet] [data-invite-sheet-notice]')).toHaveCount(0);
+    await expect(page.locator('body > [data-invite-sheet]')).toHaveCount(1);
   });
 
   test('the card key sends to one card after its preview (one person: no second confirmation)', async ({ page }) => {

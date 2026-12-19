@@ -45,6 +45,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.requests import ClientDisconnect
 
 from .. import safe_paths
+from ..public_origin import PUBLIC as PUBLIC_HOSTS
 from . import cost_files, image_intake, links, store_links
 from .codes import CodeEngine, CodeRefused
 from .cost_files import photo_headers
@@ -421,6 +422,10 @@ class PublicApp:
         return tuple(self.edge.trusted)
 
     async def __call__(self, scope: dict[str, Any], receive: Callable, send: Callable) -> None:
+        if scope.get("type") in ("http", "websocket"):
+            # PUBLIC-ORIGIN-SPLIT-2730 (security review F1, H1): the hostname the public pages answered on, for the health line that
+            # warns when it is the operator's (memory only, bounded; changes no answer)
+            PUBLIC_HOSTS.note_scope(scope)
         # PARTNERAPI113-295 (owner answer 164): `/p/...` belongs to the partner app - its own guard, credential, limits and answers; the
         # tickets edge (and its module switch) never sees it. Without a partner app the path falls through to the edge's uniform 404.
         if self.partner is not None and scope.get("type") in ("http", "websocket") and str(scope.get("path") or "").startswith("/p/"):

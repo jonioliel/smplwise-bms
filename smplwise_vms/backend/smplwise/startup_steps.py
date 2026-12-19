@@ -87,6 +87,43 @@ def ensure_shared_spaces_schema(app: FastAPI, settings: Settings, applied: list[
         log.exception("could not check the shared spaces schema")
 
 
+def ensure_tenants_privacy_schema(app: FastAPI, settings: Settings, applied: list[int] | None) -> None:
+    """TENANTS-PRIVACY-BEHALF-HARDEN-2720 (R3 review L3): a database that ran an earlier text of migration 0253 (a pilot build) gets the
+    current privacy requests table (services/tenants/privacy_schema.py). Read only on every other database."""
+    try:
+        from .services.tenants import privacy_schema
+
+        with app.state.db.connection(mode="read", label="tenants.privacy_schema.check") as conn:
+            if not privacy_schema.needs_rebuild(conn):
+                return
+        with app.state.db.connection(label="tenants.privacy_schema.rebuild") as conn:
+            fixed = privacy_schema.ensure_schema(conn)
+        app.state.db.invalidate_pool()  # nothing parsed before the rebuild is reused
+        if fixed:
+            log.warning("tenants privacy schema: %s", fixed)
+    except Exception:  # noqa: BLE001 - never block the start; records on a resident's behalf fail as before and the next start tries again
+        log.exception("could not check the tenants privacy requests schema")
+
+
+def fill_tenants_number_watch(app: FastAPI, settings: Settings, applied: list[int] | None) -> None:
+    """TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730 (review of 19.12, finding 7): a card whose number the management changed shortly before the
+    upgrade to the watch week (migration 0255) came with empty watch columns, so its week never ran. Every start fills them from the
+    activity log for a change of the last 7 days that wrote the card's current number (services/tenants/privacy.fill_watch_from_log;
+    a watch already set is never moved, so a later start finds nothing). Read only when there is nothing to fill (the usual start)."""
+    try:
+        from .services.tenants import privacy
+
+        with app.state.db.connection(mode="read", label="tenants.number_watch.check") as conn:
+            if not privacy.watch_to_fill(conn):
+                return
+        with app.state.db.connection(label="tenants.number_watch.fill") as conn:
+            filled = privacy.fill_watch_from_log(conn)
+        if filled:
+            log.info("tenants: the watch week of %s recent number change(s) was filled from the activity log", filled)
+    except Exception:  # noqa: BLE001 - never block the start (a database before the module's migrations: nothing to fill); next start again
+        log.warning("could not fill the watch week of recent number changes", exc_info=True)
+
+
 def mark_uptime_rules(app: FastAPI, settings: Settings, applied: list[int] | None) -> None:
     """REPORT-UPTIME-2650 (review R1-1): stores once when the site first ran the recorder alerts of 2.64.1 (building_report_extra.mark_upgrade);
     the monthly report does not count a quiet notice or a short silence of a recorder that began before that moment for its cameras. Runs
@@ -210,6 +247,8 @@ AFTER_MIGRATE: tuple[AfterMigrate, ...] = (
     load_mic_mode,
     ensure_migration_objects,
     ensure_shared_spaces_schema,
+    ensure_tenants_privacy_schema,
+    fill_tenants_number_watch,
     mark_uptime_rules,
     record_version,
     settle_update_run,

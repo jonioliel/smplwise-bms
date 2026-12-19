@@ -79,12 +79,13 @@ const sheetCss = `
 .tl-print-sheet svg { inline-size: 80mm; block-size: 80mm; }
 .tl-print-sheet ol { text-align: start; font-size: 13pt; line-height: 1.5; margin: 0; padding-inline-start: 7mm; max-inline-size: 150mm; }
 .tl-print-sheet .tl-note { font-size: 11pt; max-inline-size: 150mm; margin: 0; }
-.tl-print-sheet .tl-site { font-size: 14pt; margin: 0; direction: ltr; unicode-bidi: isolate; font-family: ui-monospace, Menlo, Consolas, monospace; }
+.tl-print-sheet .tl-site { font-size: 14pt; margin: 0; overflow-wrap: anywhere; direction: ltr; unicode-bidi: isolate; font-family: ui-monospace, Menlo, Consolas, monospace; }
 `;
 let printStyles: CSSStyleSheet | null = null;
 
-/** The printable sheet: the building's name, the same link as a QR code and short steps - no resident detail (light DOM, CSP-safe). */
-export function printSheet(name: string, url: string, doc: Document = document): void {
+/** The printable sheet: the building's name, the same link as a QR code and short steps - no resident detail (light DOM, CSP-safe).
+ * TENANTS-PRIVACY-NOTICE-LINK-2730: `notice` (the management's https privacy notice address, '' = none) is printed in words as the last line. */
+export function printSheet(name: string, url: string, doc: Document = document, notice = ''): void {
   try {
     if (!printStyles) {
       printStyles = new CSSStyleSheet();
@@ -137,6 +138,16 @@ export function printSheet(name: string, url: string, doc: Document = document):
   note.className = 'tl-note';
   note.textContent = tr('אף אחד מההנהלה לא יבקש מכם את הקוד. אם הקוד הזה הוחלף, הקוד הישן כבר לא פותח דבר.');
   sheet.append(h, sub, code, site, steps, note);
+  if (notice) {
+    const pn = doc.createElement('p');
+    pn.className = 'tl-note';
+    pn.setAttribute('data-invite-sheet-notice', '');
+    const addr = doc.createElement('span');  // the address in words, left to right inside the line
+    addr.className = 'tl-site';
+    addr.textContent = notice;
+    pn.append(`${tr('הודעת פרטיות:')} `, addr);
+    sheet.append(pn);
+  }
   doc.body.append(sheet);
   const html = doc.documentElement;
   const done = () => {
@@ -357,7 +368,7 @@ export class TenantsInviteKey extends InviteBase {
             <span class="url" data-invite-url title=${v.url}>${v.url}</span>
             <div class="row">
               <button type="button" class="pill" data-invite-copy @click=${() => void this.copy()}><sw-icon name="copy" size="15"></sw-icon>${this.copied ? tr('הועתק') : tr('העתקה')}</button>
-              <button type="button" class="pill" data-invite-print @click=${() => printSheet(v.building.name, v.url!)}><sw-icon name="qr" size="15"></sw-icon>${tr('דף להדפסה')}</button>
+              <button type="button" class="pill" data-invite-print @click=${() => printSheet(v.building.name, v.url!, document, v.privacy_notice_url)}><sw-icon name="qr" size="15"></sw-icon>${tr('דף להדפסה')}</button>
               ${v.can_replace ? html`<button type="button" class="pill danger" data-invite-replace ?disabled=${this.busy} @click=${() => void this.replace()}><sw-icon name="refresh" size="15"></sw-icon>${tr('החלפת הקישור')}</button>` : nothing}
             </div>
             <span class="muted">${tr('קישור אחד לבניין. הוא מציג רק את שם הבניין; כדי להיכנס צריך גם את מספר הטלפון הרשום וקוד חד־פעמי.')}</span></div></div>`

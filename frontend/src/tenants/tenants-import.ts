@@ -151,7 +151,7 @@ export class TenantsImport extends LitElement {
       : r.action === 'create' ? { tone: 'acc', text: r.creates.map((c) => this.t(`cr.${c}`)).join(' + ') }
         : r.action === 'update' ? { tone: '', text: this.t('act.update') } : { tone: 'ok', text: this.t('act.unchanged') };
     return html`<div class="row" data-import-row=${r.row} data-action=${r.action}><span class="no">${r.row}</span>
-      <div class="tx"><b dir="auto">${this.t('rowPlace', { floor: r.floor || '—', unit: unitW, label: r.unit || '—' })}</b>${person ? html`<small>${person}</small>` : nothing}</div>
+      <div class="tx"><b dir="auto">${this.t('rowPlace', { floor: r.floor || '—', unit: unitW, label: r.unit || '—' })}</b>${person ? html`<small>${person}</small>` : nothing}${r.depends_on?.length ? html`<small data-import-depends>${r.depends_on.map((d) => this.t('rowDepends', { label: d.unit, row: d.row })).join(' · ')}</small>` : nothing}</div>
       <span class="tag" data-tone=${tag.tone} title=${r.warnings.map((w) => twAny(`w.${w}`, this.kind)).join(' · ')}>${tag.text}</span></div>`;
   }
 
@@ -193,10 +193,11 @@ export class TenantsImport extends LitElement {
       { n: p.totals.cards_new, t: this.t('imp.cardsNew'), s: this.t('imp.cardsNewHint'), tone: 'ok', key: 'cards' },
       { n: p.totals.cards_updated, t: this.t('imp.cardsUpdated'), s: this.t('imp.cardsUpdatedHint'), tone: '', key: 'updated' },
       { n: p.totals.links ?? 0, t: this.t('imp.links'), s: this.t('imp.linksHint'), tone: '', key: 'links' },
+      { n: p.totals.areas ?? 0, t: this.t('imp.areas'), s: this.t('imp.areasHint'), tone: '', key: 'areas' },
       { n: p.totals.unchanged, t: this.t('imp.unchanged'), s: '', tone: '', key: 'unchanged' },
       { n: p.totals.errors, t: this.t('imp.errors'), s: this.t('imp.errorsHint'), tone: 'bad', key: 'errors' },
     ].filter((x) => x.n > 0 || x.key === 'errors' || x.key === 'cards') : [];
-    const nothingToSave = !!p && p.totals.floors_new + p.totals.units_new + p.totals.cards_new + p.totals.cards_updated + (p.totals.links ?? 0) === 0;
+    const nothingToSave = !!p && p.totals.floors_new + p.totals.units_new + p.totals.cards_new + p.totals.cards_updated + (p.totals.links ?? 0) + (p.totals.areas ?? 0) === 0;
     const allowed = !!p && p.can_apply;
     return html`<section class="panel" data-step="will" ?data-on=${this.step === 'will'} data-import-summary>
       <h3>${this.t('imp.will')}</h3>

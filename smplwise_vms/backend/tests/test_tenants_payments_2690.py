@@ -761,7 +761,8 @@ def test_old_debts_never_drop_off_the_residents_list(g, monkeypatch):
 
 def test_a_new_resident_sees_only_periods_from_the_move_in_month(g, monkeypatch):
     """Owner decision: a resident who moved in sees (and may report) only the periods from the month written as "lives from" on the
-    card; the previous occupant's periods stay with the management. A card without a date sees every open period of the apartment."""
+    card; the previous occupant's periods stay with the management. A card without a date starts at the month it was created
+    (TENANTS-PAY-NO-DATE-START-2730, tests/test_tenants_move_pay_dates_2730.py)."""
     from smplwise.rbac import Principal
     from smplwise.services.tenants import access, registry
 

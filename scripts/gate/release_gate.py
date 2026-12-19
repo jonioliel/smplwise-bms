@@ -4452,6 +4452,26 @@ def fixture_lane_run(wt, fe, logd, extra, hard_fail):
                                            files=next((job_files(j) for j in jobs if j["label"] == lab), None))
 
 
+def release_check_record(rc, timed_out, path):
+    """GATE-ANCHOR-RELCHECK: the facts of this run's release_check, for the coverage-anchor rule of a targeted --after re-run
+    (gate2/gate_entry.py release_check_known; the engine judges nothing here): its exit code, whether it timed out, and every check its
+    own --json checklist reports as failed (name + detail). A checklist that cannot be read, has no checks or holds something that is
+    not a check is recorded as `checklist_error` - the rule then refuses the run as an anchor (fail closed)."""
+    rec = {"rc": rc, "timed_out": bool(timed_out), "checklist": Path(path).name, "failed": []}
+    try:
+        doc = json.loads(Path(path).read_text(encoding="utf-8"))
+        checks = doc.get("checks") if isinstance(doc, dict) else None
+        if not isinstance(checks, list) or not checks:
+            raise ValueError("the checklist has no checks")
+        if not all(isinstance(c, dict) and isinstance(c.get("name"), str) for c in checks):
+            raise ValueError("the checklist holds an entry that is not a named check")
+        rec["checks"] = len(checks)
+        rec["failed"] = [{"name": c["name"], "detail": str(c.get("detail", ""))[:300]} for c in checks if c.get("ok") is not True]
+    except (OSError, ValueError, RecursionError) as exc:      # RecursionError: a checklist nested too deep (review F5)
+        rec["checklist_error"] = f"{exc.__class__.__name__}: {str(exc)[:160]}"
+    return rec
+
+
 def compute_verdict(hard_fail):
     return "pass" if sum(v["fail"] for v in COUNTS.values()) == 0 and not hard_fail else "fail"
 
@@ -4594,10 +4614,14 @@ def main():
         if not LANE:   # the timing lane checks no release (GATELANES-297)
             with Phase("release_check", "release_check.py"):
                 rlog = logd / "release_check.log"
-                rc, to = run([PY, "scripts/release_check.py", "--root", ".", "--json", str(logd / "release_check.json")], wt, rlog, timeout=300)
+                rjson = logd / "release_check.json"
+                rjson.unlink(missing_ok=True)   # GATE-ANCHOR-RELCHECK: an earlier run's checklist (resume, same sha) never speaks for this one
+                rc, to = run([PY, "scripts/release_check.py", "--root", ".", "--json", str(rjson)], wt, rlog, timeout=300)
                 txt = rlog.read_text(errors="replace") if rlog.exists() else ""
                 extra["release_check_output"] = txt
                 extra["release_check_rc"] = rc
+                # GATE-ANCHOR-RELCHECK: the exit code + the failed checks of its own checklist, for the coverage-anchor rule (gate_entry.py)
+                extra["release_check"] = release_check_record(rc, to, rjson)
                 count("release_check", "pass" if rc == 0 else "fail")
                 if rc != 0:
                     item("release_check", "scripts/release_check.py", "FAIL", f"rc={rc}; " + " | ".join(l.strip() for l in txt.splitlines() if re.search(r"fail|missing|differ", l, re.I))[:220])

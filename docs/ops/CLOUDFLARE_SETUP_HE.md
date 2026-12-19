@@ -1,107 +1,124 @@
-# הגדרות Cloudflare לדף הציבורי של SmplWise Arx - מדריך צעד אחר צעד
+# הגדרות Cloudflare לדפים הציבוריים של SmplWise Arx - מדריך צעד אחר צעד
 
 > למי: הבעלים / המתקין, בלי צורך בידע מוקדם ב-Cloudflare. כל צעד מסתיים בבדיקה.
-> מה המדריך מכסה: ניתוב `/support` (בכל גודל אותיות), הנתיב `/.well-known/assetlinks.json`, איסור מטמון על ה-API הציבורי,
-> וכללי הגבלת קצב לאזור הספקים ולקבצי בקשות הצעת מחיר, ובסוף רשימת בדיקה עם פקודות `curl`.
+> מה המדריך מכסה: **שם מארח ייעודי לדפים הציבוריים** (צעד 0), ניתוב השרת הציבורי (דף המטפלים `/support`, דף הדיירים, אזור
+> הספקים), הנתיב `/.well-known/assetlinks.json`, איסור מטמון על ה-API הציבורי, וכללי הגבלת קצב, ובסוף רשימת בדיקה עם פקודות `curl`.
 > מה המדריך **לא** עושה: אינו משנה את הקוד, ואינו מחליף את `docs/operations/ARX_CLOUDFLARE_GUIDE_HE.md` (הקמת המנהרה עצמה) ואת
-> `docs/user-guide/he/46-tickets_HE.md` חלק א, סעיף 7 (המקור לחלק מהערכים כאן).
+> `docs/user-guide/he/46-tickets_HE.md` חלק א, סעיף 7 (המקור לחלק מהערכים כאן). להפעלת שער הדיירים ראו גם
+> `docs/ops/TENANTS_GATE_SETUP_HE.md`.
 >
-> **אומת / לא אומת.** הערכים של השרת (מספרי הגבלה, נתיבים, כותרות) נקראו מהקוד ומהמסמכים של הענף `integ/264` ומצוינים עם מקור.
-> **לא נבדק מול Cloudflare אמיתי**: שמות התפריטים בלוח הבקרה משתנים מעת לעת, ואם השדה "Path" של מסלול במנהרה מקבל ביטוי עם `(?i)`
-> (ראו צעד 1). המדריך הקיים של המנהרה מקבל ביטויים כמו `^/arx(/|$)`, ולכן הציפייה סבירה, אך זה נבדק רק בצעד האימות.
+> **עדכון 2.73 (PUBLIC-ORIGIN-SPLIT-2730):** הגרסה הקודמת של המדריך התקינה את הדפים הציבוריים, את ממשק המפעיל (`/arx`) ואת מערכת
+> הבית על **שם מארח אחד**. בדפדפן זה מקור (origin) אחד, ולכן השרת הנפרד בפורט אחר לא בודד דבר מבחינת הדפדפן. מעכשיו הדפים
+> הציבוריים מקבלים שם מארח ייעודי משלהם (צעד 0), ובדף הבריאות של Arx יש שורה שבודקת את זה (צעד 7).
+>
+> **אומת / לא אומת.** הערכים של השרת (מספרי הגבלה, נתיבים, כותרות) נקראו מהקוד ומהמסמכים ומצוינים עם מקור.
+> **לא נבדק מול Cloudflare אמיתי**: שמות התפריטים בלוח הבקרה משתנים מעת לעת, וגם לא אילו יכולות אפשר לכבות לשם מארח אחד בלבד.
 
 ## מונחים ומה להכין מראש
 
-- **HOST** - שם המארח הציבורי, לדוגמה `ecc.smplwise.com`. בכל פקודת `curl` למטה מחליפים את `HOST` בשם שלכם.
+- **PUBLIC_HOST** - שם המארח **הייעודי** לדפים הציבוריים, לדוגמה `public.example.com`. רק השרת הציבורי של התוסף עונה עליו.
+- **HOME_HOST** - שם המארח הקיים של מערכת הבית ושל ממשק המפעיל מרחוק (`/arx`), לדוגמה `home.example.com`.
+- בכל פקודת `curl` למטה מחליפים את שני השמות בשמות שלכם. **אסור ששני השמות יהיו זהים.**
 - **התוסף** - תוסף SmplWise ב-Home Assistant. בדוגמאות של המדריך הקיים שם המארח הפנימי שלו הוא `0b8c26d5-smplwise-vms`
   (מקור: `ARX_CLOUDFLARE_GUIDE_HE.md` סעיף 5). **בדקו את השם אצלכם** לפני שמעתיקים.
-- **פורט 8099** - האפליקציה הראשית (Arx, וגם `/.well-known/assetlinks.json`). **פורט 18093** - השרת הציבורי הנפרד של הדף
-  (`/support`). שני הפורטים נשארים **בלי מיפוי (Map) למארח**; רק המנהרה מגיעה אליהם.
+- **פורט 8099** - האפליקציה הראשית (Arx, וגם `/.well-known/assetlinks.json`). **פורט 18093** - השרת הציבורי הנפרד: דף המטפלים
+  (`/support`), דף הדיירים (ברירת מחדל `/home`) וממשק השותפים (`/p/v1`). שני הפורטים נשארים **בלי מיפוי (Map) למארח**; רק המנהרה מגיעה אליהם.
 - **נתיב הדף** - ברירת מחדל `support` (ההגדרה `public.path_prefix`). אם שיניתם אותו, החליפו בכל מקום במדריך.
-- ודאו שבאפשרויות התוסף `tickets_public` פעיל, ושבהגדרות › ניהול השירות › כללי › "דף המטפלים" הוזנה הכתובת הציבורית.
-- סדר הכללים בסוף (צעד 6) חשוב: מסלולים ספציפיים **לפני** מסלול ה-Home Assistant הכללי.
+- ודאו שבאפשרויות התוסף `tickets_public` פעיל. האפשרות פותחת את השרת הציבורי כולו, כולל שער הדיירים.
 
-הגדירו משתנה אחד בטרמינל כדי שפקודות הבדיקה יעבדו בהעתקה:
+הגדירו שני משתנים בטרמינל כדי שפקודות הבדיקה יעבדו בהעתקה:
 
 ```bash
-HOST=ecc.smplwise.com        # החליפו בשם המארח שלכם
+PUBLIC_HOST=public.example.com   # החליפו בשם הייעודי של הדפים הציבוריים
+HOME_HOST=home.example.com       # החליפו בשם של מערכת הבית וממשק המפעיל
 ```
 
 ---
 
-## צעד 1. ניתוב `/support` ו-`/Support` (ללא תלות באותיות) אל השרת הציבורי
+## צעד 0. שם מארח ייעודי לדפים הציבוריים (חובה)
 
-**למה:** מסלול שמוגדר `^/support(/.*)?$` רגיש לאותיות. ספק שמקליד `/Support` יגיע ל-Home Assistant ולא לדף.
-השרת עצמו מגיש את שורש הדף בכל גודל אותיות (`/support`, `/support/`, `/Support`, `/SUPPORT/`) **רק כשאזור הספקים פעיל**
-(מקור: `docs/changes/CR-VENDOR-PORTAL.md` סעיף 1, והמדריך למשתמש חלק 7 סעיף 6). נתיבים עמוקים יותר נשארים רגישים לאותיות
-ומקבלים 404 אחיד, וזה תקין.
+**למה:** הדפדפן מפריד בין אתרים לפי מקור: פרוטוקול, שם מארח ופורט. הוא לא רואה לאיזה פורט של התוסף המנהרה מעבירה את הבקשה.
+כשדף המטפלים, דף הדיירים, ממשק המפעיל ומערכת הבית נמצאים על אותו שם מארח, הם מקור אחד. סקריפט שרץ בדף ציבורי, למשל בגלל באג
+עתידי או תלות שנפגעה, יכול אז לקרוא את מה שמערכת הבית שומרת בדפדפן ולשלוח בקשות לממשק המפעיל בשם המפעיל. גם בכיוון ההפוך: סקריפט
+בדפים של מערכת הבית יכול להשתמש בעוגייה של דייר. שם מארח נפרד הופך אותם לשני מקורות, והדפדפן מפריד ביניהם.
 
-> **הערה על החלטה קודמת:** ב-`CR-VENDOR-PORTAL.md` סעיף 9 פריט 5 הבעלים קבע (2026-10-17) שמסלול לא-רגיש-לאותיות **אינו נדרש** והספקים
-> מקבלים כתובת באותיות קטנות. הצעד הזה אופציונלי ומתאים אם רוצים שגם הקלדה ב-`/Support` תעבוד. אם מדלגים עליו, עוברים לצעד 1א בלבד.
+**איזה שם לבחור:**
+- **עדיף:** שם מארח בדומיין (zone) אחר מזה של `HOME_HOST`. כך הם גם שני "אתרים" בעיני הדפדפן, ועוגיות של אחד לא מגיעות לשני.
+- **מספיק:** שם מארח אחר באותו דומיין, למשל `public.example.com` ליד `home.example.com`. שני מקורות נפרדים, אבל אותו אתר.
+- **אסור:** `HOME_HOST` עצמו, או אותו שם עם פורט אחר.
+- **מתי מחליטים:** לפני שמזמינים דיירים. אפליקציית הדיירים נקשרת לכתובת שבה הדייר הצטרף. אם שם המארח משתנה אחר כך, כל דייר צריך
+  לפתוח את הקישור החדש ולהצטרף מחדש.
 
-### צעד 1א (חובה) - המסלול הרגיל
+**שלבים:**
 
-1. היכנסו ל-Cloudflare: **Zero Trust ‏› Networks ‏› Tunnels** (לפעמים "Connectors"), לחצו על שם המנהרה ‏› **Edit** ‏› לשונית
-   **Published application routes** (או "Public Hostnames").
-2. אם כבר קיים מסלול ל-`/support`, פתחו אותו וודאו שהערכים כמו בטבלה, ועברו לבדיקה. אם לא - **Add a published application route**.
-3. מלאו:
+1. ב-DNS של הדומיין אין צורך ליצור רשומה ידנית: Cloudflare יוצרת אותה כשמוסיפים את המסלול בשלב הבא (**לא אומת** בכל סוגי החשבונות;
+   אם הרשומה לא נוצרה, הוסיפו CNAME לשם המנהרה כמו לשמות האחרים).
+2. **Zero Trust ‏› Networks ‏› Tunnels**, שם המנהרה ‏› **Edit** ‏› **Published application routes** (או "Public Hostnames") ‏›
+   **Add a published application route**, ומלאו:
 
 | שדה | ערך להקלדה |
 |---|---|
-| Hostname | `HOST` (למשל `ecc.smplwise.com`) |
-| Path | `^/support(/.*)?$` |
+| Hostname | `PUBLIC_HOST` (למשל `public.example.com`) |
+| Path | ריק - כל שם המארח הולך לשרת הציבורי |
 | Service type | `HTTP` |
 | URL | `<שם-התוסף>:18093` (למשל `0b8c26d5-smplwise-vms:18093`) |
 
-   מקור הערכים: המדריך למשתמש חלק 7 "נתיב הדף" סעיף 1, ו-`DOCS.md` ("המסלול `^/support(/.*)?$` אל `http://<add-on host>:18093`").
-4. תחת **Additional application settings ‏› Connection** (או `originRequest`): `keepAliveTimeout` = `4s` (חייב להיות **קצר מ-5 שניות**),
-   `keepAliveConnections` = `8` (לא יותר). מקור: המדריך למשתמש חלק א, סעיף 5 פריט 2.
-5. שמרו (**Save**).
+3. תחת **Additional application settings ‏› Connection** (או `originRequest`): `keepAliveTimeout` = `4s` (חייב להיות **קצר מ-5 שניות**),
+   `keepAliveConnections` = `8` (לא יותר). מקור: המדריך למשתמש חלק א, סעיף 5 פריט 2. **אל תגדירו** `httpHostHeader`: השער משווה את
+   כותרת `Origin` של הדפדפן לשם המארח שהדפדפן ביקש.
+4. שמרו (**Save**).
+5. ב-Arx, **בהגדרות הדפים הציבוריים** (ניהול השירות ‏› כללי ‏› "דף המטפלים"): הכתובת הציבורית היא `https://PUBLIC_HOST`, שם מארח בלבד.
+   הנתיב נקבע בשדה "נתיב הדף". שמרו ולחצו **בדיקת כתובת**; היא צריכה להצליח. מהכתובת הזו נבנים גם הקישורים לספקים וגם הקישור לדיירים.
+6. **הסירו מ-`HOME_HOST`** כל מסלול שמוביל לפורט 18093 (`^/support(/.*)?$`, `^/t(/.*)?$` וכדומה). אם הם נשארים, הדפים הציבוריים
+   עונים גם על שם המארח של ממשק המפעיל, וההפרדה לא קיימת. במערכת שכבר פועלת קראו קודם את "מעבר מאתר קיים" למטה.
 
-**בדיקה 1א:**
-
-```bash
-curl -s -o /dev/null -w "%{http_code}\n" "https://$HOST/support/"
-```
-
-מצופה: `200` כשהדף פועל (`tickets_public` פעיל). לאימות שהתשובה באמת מהשרת הציבורי ולא מ-Home Assistant:
+**בדיקה 0:**
 
 ```bash
-curl -sI "https://$HOST/support/" | grep -i -E "x-robots-tag|x-content-type-options"
+curl -sI "https://$PUBLIC_HOST/support/" | grep -i "x-robots-tag"        # מצופה: x-robots-tag: noindex, nofollow
+curl -s "https://$PUBLIC_HOST/"; echo                                     # מצופה: {"code":"link_unavailable"} - השרת הציבורי, לא מערכת הבית
+curl -sI "https://$HOME_HOST/support/" | grep -i -c "x-robots-tag"        # מצופה: 0 - הדפים הציבוריים לא עונים על HOME_HOST
 ```
 
-מצופה: שורה `x-robots-tag: noindex, nofollow` (מקור: `public_http.py`, כותרות האבטחה). אם אין - התשובה לא מהשרת הציבורי; בדקו את
-פורט 18093 ואת סדר המסלולים (צעד 6). בנוסף: בכרטיס "דף המטפלים" ב-Arx לחצו **בדיקת כתובת**; היא צריכה להצליח.
+### מעבר מאתר קיים ששם המארח שלו משותף
 
-### צעד 1ב (אופציונלי) - `/Support` בכל גודל אותיות
+1. צרו את המסלול של `PUBLIC_HOST` (שלבים 2-4) **בלי** לגעת עדיין במסלולים של `HOME_HOST`.
+2. שנו את הכתובת הציבורית ל-`https://PUBLIC_HOST` ובדקו אותה (שלב 5). מעכשיו כל קישור חדש, לספקים ולדיירים, נבנה על השם החדש.
+3. **קישורים שכבר נשלחו** עדיין מצביעים על השם הישן:
+   - קישורי ספקים לבקשות פתוחות: שלחו אותם מחדש מתוך הבקשה, או השאירו את המסלול הישן לזמן קצר בלבד.
+   - קישור הבניין לדיירים וקוד ה-QR המודפס בלובי: הדפיסו ושלחו מחדש מתוך Arx. הקישור עצמו לא משתנה, רק שם המארח.
+   - דיירים שכבר הצטרפו באפליקציה: האפליקציה קשורה לשם הישן. הם פותחים את הקישור החדש ומצטרפים מחדש.
+4. הסירו את המסלולים לפורט 18093 מ-`HOME_HOST` (שלב 6). כל עוד הם קיימים ומשמשים, שורת הבריאות "שם המארח של הדפים הציבוריים"
+   מציגה אזהרה כתומה (צעד 7).
 
-1. באותו מסלול, החליפו את ה-Path ל:
+---
 
-```
-(?i)^/support(/.*)?$
-```
+## צעד 1. ניתוב הדפים הציבוריים
 
-   הביטוי הזה (`(?i)` = "בלי הבחנה בין אותיות גדולות לקטנות") הוא דוגמה שניתנה בבקשה; **לא אומת** שהשדה במנהרה שלכם מקבל אותו.
-2. אם הלוח דוחה את הביטוי - **חלופה בטוחה בלי `(?i)`**: השאירו את המסלול של צעד 1א והוסיפו עוד שני מסלולים, בכל אחד אותו URL
-   (`<שם-התוסף>:18093`): ‏`^/Support(/.*)?$` ו-`^/SUPPORT(/.*)?$`. (שילובים אחרים כמו `/SuPPort` לא ייתפסו; זה מספיק לשימוש רגיל.)
-3. שמרו.
+עם שם מארח ייעודי (צעד 0) **מסלול אחד** מספיק: Path ריק על `PUBLIC_HOST` אל `<שם-התוסף>:18093`. השרת הציבורי מחליט בעצמו מה לענות:
+- `/support/...` - דף המטפלים ואזור הספקים. השורש (`/support`, `/Support`, `/SUPPORT/`) מוגש בכל גודל אותיות **רק כשאזור הספקים פעיל**
+  (מקור: `docs/changes/CR-VENDOR-PORTAL.md` סעיף 1). נתיבים עמוקים יותר רגישים לאותיות.
+- `/<קידומת השער>/...` (ברירת מחדל `/home/`) - דף הדיירים, רק כשקשרי דיירים והשער פעילים.
+- `/t/...` - קישורים ישנים, כל עוד ההגדרה `public.legacy_t_paths` פעילה.
+- כל נתיב אחר - 404 אחיד, בלי הפניות.
 
-**בדיקה 1ב** (אזור הספקים חייב להיות **פעיל**, אחרת התשובה היא 404 אחיד גם כשהניתוב נכון):
+לכן אין צורך במסלולים נפרדים ל-`/support` ול-`/Support`, ואין צורך בביטוי `(?i)` שלא אומת.
+
+**בדיקה 1** (אזור הספקים פעיל):
 
 ```bash
-for p in /support /support/ /Support /SUPPORT/; do printf "%s -> " "$p"; curl -s -o /dev/null -w "%{http_code}\n" "https://$HOST$p"; done
+for p in /support /support/ /Support /SUPPORT/; do printf "%s -> " "$p"; curl -s -o /dev/null -w "%{http_code}\n" "https://$PUBLIC_HOST$p"; done
 ```
 
-מצופה כשאזור הספקים פעיל: `200` לארבעתן. כשהוא כבוי: `404` לכולן מלבד `/support/` (שמחזיר את דף "לא זמין" הרגיל) - זה תקין ולא
-תקלה בניתוב. לבדיקה שהניתוב נכון כשהאזור כבוי, השוו: `curl -sI https://$HOST/Support | grep -i x-robots-tag` צריך להחזיר את הכותרת
-(התשובה הגיעה לשרת הציבורי), בעוד ש-Home Assistant לא מחזיר אותה.
+מצופה כשאזור הספקים פעיל: `200` לארבעתן. כשהוא כבוי: `404` לכולן מלבד `/support/`, שמחזיר את דף "לא זמין" הרגיל. זה תקין.
+בכל מקרה `curl -sI https://$PUBLIC_HOST/Support | grep -i x-robots-tag` מחזיר את הכותרת: התשובה הגיעה לשרת הציבורי.
 
 ---
 
 ## צעד 2. הנתיב `/.well-known/assetlinks.json` בלבד - בלי כוכבית
 
-**למה:** אפליקציית Android של Arx משתמשת ב-passkeys בתוך ה-WebView, ואנדרואיד מושך את הקובץ הזה מהשורש של שם המארח. השורש הולך
-ל-Home Assistant, ולכן צריך מסלול נוסף **לנתיב הזה בלבד** אל תוסף Arx (פורט **8099**, לא 18093).
+**למה:** אפליקציית Android של Arx משתמשת ב-passkeys בתוך ה-WebView, ואנדרואיד מושך את הקובץ הזה מהשורש של שם המארח **של Arx**,
+כלומר `HOME_HOST`. השורש שם הולך ל-Home Assistant, ולכן צריך מסלול נוסף **לנתיב הזה בלבד** אל תוסף Arx (פורט **8099**, לא 18093).
 מקור: `docs/changes/CR-USR2-ARX-ONLY-IDENTITY.md` סעיף 10.1: "the exact path `/.well-known/assetlinks.json`, never a wildcard
 (a non-prefixed path lands on the local channel; §10.6 F9)" ו-`CR-011-SECOND-FACTOR_HE.md` סעיף 4.C.
 
@@ -117,7 +134,7 @@ for p in /support /support/ /Support /SUPPORT/; do printf "%s -> " "$p"; curl -s
 
 | שדה | ערך להקלדה |
 |---|---|
-| Hostname | `HOST` |
+| Hostname | `HOME_HOST` |
 | Path | `^/\.well-known/assetlinks\.json$` |
 | Service type | `HTTP` |
 | URL | `<שם-התוסף>:8099` (למשל `0b8c26d5-smplwise-vms:8099`) |
@@ -128,9 +145,9 @@ for p in /support /support/ /Support /SUPPORT/; do printf "%s -> " "$p"; curl -s
 **בדיקה 2:**
 
 ```bash
-curl -s -i "https://$HOST/.well-known/assetlinks.json"          # הנתיב המדויק
-curl -s -o /dev/null -w "%{http_code}\n" "https://$HOST/.well-known/assetlinks.json/"   # עם לוכסן סופי
-curl -s -o /dev/null -w "%{http_code}\n" "https://$HOST/.well-known/security.txt"       # נתיב אחר באותה תיקייה
+curl -s -i "https://$HOME_HOST/.well-known/assetlinks.json"          # הנתיב המדויק
+curl -s -o /dev/null -w "%{http_code}\n" "https://$HOME_HOST/.well-known/assetlinks.json/"   # עם לוכסן סופי
+curl -s -o /dev/null -w "%{http_code}\n" "https://$HOME_HOST/.well-known/security.txt"       # נתיב אחר באותה תיקייה
 ```
 
 מצופה:
@@ -142,26 +159,26 @@ curl -s -o /dev/null -w "%{http_code}\n" "https://$HOST/.well-known/security.txt
 
 ---
 
-## צעד 3. בלי "Cache Everything" ובלי Edge TTL על `/support/api/*`
+## צעד 3. בלי "Cache Everything" ובלי Edge TTL על ה-API הציבורי
 
-**למה:** האסימון של הספק נשלח בכותרת (`x-ticket-token`) ולא בכתובת. כלל "Cache Everything" מתעלם מכותרת `Cache-Control: private, no-store`
-של השרת, ועלול לשמור קובץ או תשובה ולהגיש אותם **לכל מי שמבקש את אותה כתובת**. מקור: המדריך למשתמש חלק 7 "נתיב הדף" סעיף 5,
-ו-`CR-RFQ-ATTACHMENTS.md` החלטה 13. הכלל חל על כל `/support/api/*`, ובכלל זה נתיבי הכרטיס (`/support/api/ticket*`), בקשת ההצעה
-(`/support/api/rfq*`), הקבצים (`/support/api/rfq/file/*`, `/support/api/ticket/rfq-file/*`), ואזור הספקים (`/support/api/portal/*`).
+**למה:** האסימון של הספק נשלח בכותרת (`x-ticket-token`) ולא בכתובת, וגם הסשן של הדייר נשלח בכותרת. כלל "Cache Everything" מתעלם
+מכותרת `Cache-Control: private, no-store` של השרת, ועלול לשמור קובץ או תשובה ולהגיש אותם **לכל מי שמבקש את אותה כתובת**. מקור: המדריך
+למשתמש חלק 7 "נתיב הדף" סעיף 5, ו-`CR-RFQ-ATTACHMENTS.md` החלטה 13. הכלל חל על כל `/support/api/*` (הכרטיס, בקשת ההצעה, הקבצים
+ואזור הספקים) ועל `/home/api/*` של דף הדיירים.
 
 **שלבים:**
 
-1. **בדיקת כללים קיימים (חשוב):** ב-Cloudflare בחרו את הדומיין (Zone) ‏› **Caching ‏› Cache Rules**. חפשו כל כלל שמתאים ל-`HOST`
-   או ל-`/support/*` ושמגדיר "Eligible for cache" / "Cache Everything" / "Edge TTL". בנוסף **Rules ‏› Page Rules** (אם קיים אצלכם):
-   חפשו כלל כמו `*HOST/*` עם Cache Level: Everything. כל כלל כזה שחל על הנתיב - ערכו אותו כך שיוציא את `/support/api/` או מחקו אותו.
-2. צרו כלל מפורש: **Caching ‏› Cache Rules ‏› Create rule** (שם: `support-api-bypass`).
+1. **בדיקת כללים קיימים (חשוב):** ב-Cloudflare בחרו את הדומיין (Zone) ‏› **Caching ‏› Cache Rules**. חפשו כל כלל שמתאים ל-`PUBLIC_HOST`
+   או לכל שמות המארח ושמגדיר "Eligible for cache" / "Cache Everything" / "Edge TTL". בנוסף **Rules ‏› Page Rules** (אם קיים אצלכם):
+   חפשו כלל עם Cache Level: Everything. כל כלל כזה שחל על `PUBLIC_HOST` - ערכו אותו כך שיוציא את ה-API, או מחקו אותו.
+2. צרו כלל מפורש: **Caching ‏› Cache Rules ‏› Create rule** (שם: `public-api-bypass`).
    - **If incoming requests match** ‏› **Edit expression**, והדביקו:
 
 ```
-(http.host eq "HOST" and starts_with(http.request.uri.path, "/support/api/"))
+(http.host eq "PUBLIC_HOST" and (starts_with(http.request.uri.path, "/support/api/") or starts_with(http.request.uri.path, "/home/api/")))
 ```
 
-   (החליפו `HOST`.) אם שיניתם את נתיב הדף, החליפו `/support/`.
+   (החליפו `PUBLIC_HOST`.) אם שיניתם את נתיב הדף או את קידומת השער, החליפו `/support/` ו-`/home/`.
    - **Then** ‏› **Cache eligibility: Bypass cache**.
    - שמרו (**Deploy**). שימו את הכלל **מעל** כל כלל מטמון אחר.
 3. **לא** לכבות מטמון על `/support/assets/*` ו-`/support/brand/*`: אלה קבצי עיצוב עם שם מגובב (hash) שהשרת מגיש עם
@@ -172,7 +189,7 @@ curl -s -o /dev/null -w "%{http_code}\n" "https://$HOST/.well-known/security.txt
 
 ```bash
 for i in 1 2; do curl -s -D - -o /dev/null -H "x-ticket-token: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" \
-  "https://$HOST/support/api/ticket" | grep -i -E "^HTTP|cf-cache-status|cache-control"; echo ---; done
+  "https://$PUBLIC_HOST/support/api/ticket" | grep -i -E "^HTTP|cf-cache-status|cache-control"; echo ---; done
 ```
 
 מצופה בכל אחת משתי הבקשות: `cf-cache-status` הוא `DYNAMIC` או `BYPASS` (או שהכותרת חסרה), **לא** `HIT` ולא `MISS` אחרי `HIT`;
@@ -183,8 +200,10 @@ for i in 1 2; do curl -s -D - -o /dev/null -H "x-ticket-token: aaaaaaaaaaaaaaaaa
 
 ## צעד 4. כללי הגבלת קצב (Rate limiting)
 
-הגבלות הקצב ב-Cloudflare הן **הקו הראשון**; לשרת עצמו יש הגבלות משלו שחלות בכל מקרה (מקור: `ratelimit.py`, `PublicLimits`). כלל ה-Cloudflare
-נבנה כך שלא יחסום לפני השרת משתמש לגיטימי: הערכים שלו **שווים או גבוהים** מתקציב השרת למשתמש רגיל.
+הגבלות הקצב ב-Cloudflare הן **הקו הראשון** לדף המטפלים; לשרת עצמו יש הגבלות משלו שחלות בכל מקרה (מקור: `ratelimit.py`, `PublicLimits`).
+כלל ה-Cloudflare נבנה כך שלא יחסום לפני השרת משתמש לגיטימי: הערכים שלו **שווים או גבוהים** מתקציב השרת למשתמש רגיל.
+לשער הדיירים יש מגבלות משלו לפי רשת, לפי בניין ולכל ההתקנה (הגדרות ‏› קשרי דיירים ‏› השער). הרבה דיירים מאחורי אותה רשת סלולרית נראים
+ככתובת אחת, ולכן לא מוסיפים לשער כלל לפי IP ב-Cloudflare בלי מדידה.
 
 **איך יוצרים כלל (חל על כל כללי הצעד):** בחרו את הדומיין (Zone) ‏› **Security ‏› WAF ‏› Rate limiting rules ‏› Create rule**
 (המסלול כמו ב-`ARX_CLOUDFLARE_GUIDE_HE.md` סעיף 6.1). מלאו: שם, **If incoming requests match ‏› Edit expression** (הדביקו את הביטוי),
@@ -210,18 +229,18 @@ for i in 1 2; do curl -s -D - -o /dev/null -H "x-ticket-token: aaaaaaaaaaaaaaaaa
 - **Edit expression:**
 
 ```
-(http.host eq "HOST" and starts_with(http.request.uri.path, "/support/api/"))
+(http.host eq "PUBLIC_HOST" and starts_with(http.request.uri.path, "/support/api/"))
 ```
 
 - Characteristics: **IP**. Requests: **120**. Period: **1 minute** (אם 60 שניות לא זמין - הקרובה ביותר שזמינה). Action: **Block**, Duration: **10 minutes**.
-- שמות מוצעים: `support-api-general`.
+- שם מוצע: `support-api-general`.
 
 ### צעד 4ב - אזור הספקים (כשהוא פעיל)
 
 - **Edit expression:**
 
 ```
-(http.host eq "HOST" and http.request.method eq "POST" and http.request.uri.path in {"/support/api/portal/start" "/support/api/portal/verify"})
+(http.host eq "PUBLIC_HOST" and http.request.method eq "POST" and http.request.uri.path in {"/support/api/portal/start" "/support/api/portal/verify"})
 ```
 
 - Characteristics: **IP**. Requests: **10**. Period: **10 minutes**. Action: **Block**, Duration: **1 hour**.
@@ -237,7 +256,7 @@ for i in 1 2; do curl -s -D - -o /dev/null -H "x-ticket-token: aaaaaaaaaaaaaaaaa
 - **Edit expression:**
 
 ```
-(http.host eq "HOST" and (starts_with(http.request.uri.path, "/support/api/rfq/file/") or starts_with(http.request.uri.path, "/support/api/ticket/rfq-file/")) and not ends_with(http.request.uri.path, "/thumb"))
+(http.host eq "PUBLIC_HOST" and (starts_with(http.request.uri.path, "/support/api/rfq/file/") or starts_with(http.request.uri.path, "/support/api/ticket/rfq-file/")) and not ends_with(http.request.uri.path, "/thumb"))
 ```
 
 - Characteristics: **IP**. Requests: **20**. Period: **1 minute**. Action: **Block**, Duration: **10 minutes**.
@@ -250,7 +269,7 @@ for i in 1 2; do curl -s -D - -o /dev/null -H "x-ticket-token: aaaaaaaaaaaaaaaaa
 # 4ב: בקשות עם מספר פגום - אין הודעה, אין תופעת לוואי; השרת עונה 422 לכל אחת
 for i in $(seq 1 14); do
   curl -s -o /dev/null -w "$i %{http_code}\n" -X POST -H "content-type: application/json" \
-    -d '{"phone":"x"}' "https://$HOST/support/api/portal/start"
+    -d '{"phone":"x"}' "https://$PUBLIC_HOST/support/api/portal/start"
 done
 ```
 
@@ -263,7 +282,7 @@ done
 # 4ג: אסימון מומצא - ייספר ככשל בחיפוש בשרת (404), לכן רק 5 בקשות
 for i in $(seq 1 5); do
   curl -s -o /dev/null -w "$i %{http_code}\n" -H "x-ticket-token: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" \
-    "https://$HOST/support/api/rfq/file/0000000000000000"
+    "https://$PUBLIC_HOST/support/api/rfq/file/0000000000000000"
 done
 ```
 
@@ -274,57 +293,89 @@ done
 
 ## צעד 5. עדכון הגדרות נלוות שכבר נדרשות (בדיקה בלבד)
 
-אלה לא חדשות, אך נכשלות בשקט: ודאו שהן קיימות (מקור: המדריך למשתמש חלק 7 סעיף 2):
+אלה לא חדשות, אך נכשלות בשקט: ודאו שהן כבויות לשם המארח של הדפים הציבוריים (מקור: המדריך למשתמש חלק 7 סעיף 2):
 
 1. **Rocket Loader** - כבוי (**Speed ‏› Optimization ‏› Content Optimization**).
 2. **Email Address Obfuscation** - כבוי (**Scrape Shield**).
-3. **Bot Fight Mode** - כבוי לשם המארח של הדף (הוא עלול להזריק סקריפט; הדף רץ תחת CSP שמתירה סקריפט מאותו מקור בלבד).
-   לפי `ARX_CLOUDFLARE_GUIDE_HE.md` 6.1 הוא מומלץ ל-Arx; שני המסמכים מדברים על שם מארח אחד, ולכן **זו סתירה פתוחה** (שאלה 3 למטה).
+3. **Bot Fight Mode** - כבוי לדפים הציבוריים (הוא עלול להזריק סקריפט; הדפים רצים תחת CSP שמתירה סקריפט מאותו מקור בלבד).
+   לפי `ARX_CLOUDFLARE_GUIDE_HE.md` 6.1 הוא מומלץ ל-Arx. כשהדפים הציבוריים בדומיין (zone) נפרד, כל דומיין מקבל את ההגדרה שלו.
+   כשהם באותו דומיין, **לא אומת** אם אפשר לכבות את היכולת לשם מארח אחד בלבד (שאלה 3 למטה).
 
 **בדיקה 5:**
 
 ```bash
-curl -s "https://$HOST/support/" | grep -i -c -E "rocket|cloudflare-static|email-protection"
+curl -s "https://$PUBLIC_HOST/support/" | grep -i -c -E "rocket|cloudflare-static|email-protection"
 ```
 
 מצופה: `0`. מספר גדול מאפס = Cloudflare מזריקה משהו לדף; בטלו את היכולת.
 
 ---
 
-## צעד 6. סדר המסלולים במנהרה
+## צעד 6. המסלולים בכל שם מארח
 
-המנהרה מתאימה את המסלולים **מלמעלה למטה** ועוצרת בראשון שמתאים. הסדר הנדרש:
+המנהרה מתאימה את המסלולים **מלמעלה למטה** ועוצרת בראשון שמתאים. הסדר חשוב רק בתוך אותו שם מארח.
+
+**`PUBLIC_HOST`** (הדפים הציבוריים בלבד):
 
 | # | Path | אל | מקור |
 |---|---|---|---|
-| 1 | `^/support(/.*)?$` (או `(?i)^/support(/.*)?$`) | `<שם-התוסף>:18093` | צעד 1 |
-| 2 | `^/\.well-known/assetlinks\.json$` | `<שם-התוסף>:8099` | צעד 2 (רק אם נדרש) |
-| 3 | `^/arx(/\|$)` | `<שם-התוסף>:8099` | `ARX_CLOUDFLARE_GUIDE_HE.md` |
-| 4 | `^/t(/.*)?$` | `<שם-התוסף>:18093` | רק כל עוד יש קישורים ישנים בצורת `/t/...` (המדריך למשתמש חלק 7 "קישורים ישנים") |
+| 1 | (ריק) | `<שם-התוסף>:18093` | צעד 0 |
+
+**`HOME_HOST`** (מערכת הבית וממשק המפעיל):
+
+| # | Path | אל | מקור |
+|---|---|---|---|
+| 1 | `^/\.well-known/assetlinks\.json$` | `<שם-התוסף>:8099` | צעד 2 (רק אם נדרש) |
+| 2 | `^/arx(/\|$)` | `<שם-התוסף>:8099` | `ARX_CLOUDFLARE_GUIDE_HE.md` |
 | אחרון | (ריק / `*`) | `homeassistant:8123` | מסלול Home Assistant |
 
-**בדיקה 6:** ‏`curl -s -o /dev/null -w "%{http_code}\n" https://$HOST/` צריך להמשיך להחזיר את Home Assistant (כמו לפני השינויים, בדרך כלל `200` או הפניה `302`/`301`).
+**על `HOME_HOST` אין שום מסלול לפורט 18093**: לא `^/support(/.*)?$` ולא `^/t(/.*)?$` (אחרי תקופת המעבר, ראו צעד 0).
+
+**בדיקה 6:** ‏`curl -s -o /dev/null -w "%{http_code}\n" https://$HOME_HOST/` צריך להמשיך להחזיר את Home Assistant (כמו לפני השינויים, בדרך כלל `200` או הפניה `302`/`301`).
+
+---
+
+## צעד 7. שורת הבריאות "שם המארח של הדפים הציבוריים"
+
+כששער הדיירים פתוח, דף הבריאות של Arx מציג את השורה **"שם המארח של הדפים הציבוריים"**. זו אזהרה כתומה בדף הבריאות בלבד, לא באנר.
+השורה לא מציגה אף שם מארח. המצבים:
+
+| מצב | מה רואים | מה עושים |
+|---|---|---|
+| תקין | "לדפים הציבוריים יש שם מארח משלהם" | כלום |
+| לא ידוע (ניטרלי, לא ירוק): עוד לא הושווה | "ממשק המפעיל מרחוק לא היה בשימוש מאז שהתוסף עלה" | היכנסו פעם אחת דרך `https://HOME_HOST/arx/` ורעננו את דף הבריאות |
+| אזהרה: נראתה לפני ההפעלה מחדש | "לפני ההפעלה מחדש האחרונה..." ושם המצב שנראה אז | היכנסו פעם אחת דרך `https://HOME_HOST/arx/` ורעננו. אם האזהרה חוזרת, טפלו בה לפי השורות שלמטה |
+| אזהרה: אין כתובת | אין כתובת ציבורית (https) לדף הדיירים | צעד 0 שלב 5 |
+| אזהרה: שם משותף | הדפים הציבוריים וממשק המפעיל על אותו שם מארח | צעד 0 כולו, ואחריו "מעבר מאתר קיים" |
+| אזהרה: מסלול ישן | ב-24 השעות האחרונות הדפים הציבוריים ענו גם על שם המארח של ממשק המפעיל | צעד 0 שלב 6 |
+
+השורה מכירה את שם המארח של ממשק המפעיל רק מבקשות שהגיעו אליו מאז שהתוסף עלה, ושומרת אותו בזיכרון בלבד. היא לא יודעת על איזה שם
+מארח נמצאת מערכת הבית כשהגישה מרחוק ל-Arx כבויה. את זה בודקים בבדיקה 0 ובבדיקה 6.
+בין הפעלות השורה זוכרת רק את האזהרה האחרונה שראתה: מילת מצב וזמן, בלי שם מארח. היא מציגה אותה עד שהשמות מושווים שוב, או עד
+שעובר הזמן של אותה אזהרה (שבוע לשם משותף, 24 שעות למסלול ישן).
 
 ---
 
 ## רשימת בדיקה סופית
 
-סמנו כל שורה אחרי שהפקודה החזירה את המצופה. כולן מניחות `HOST` מוגדר (ראו תחילת המדריך).
+סמנו כל שורה אחרי שהפקודה החזירה את המצופה. כולן מניחות ש-`PUBLIC_HOST` ו-`HOME_HOST` מוגדרים (ראו תחילת המדריך).
 
 | # | מה נבדק | פקודה | מצופה |
 |---|---|---|---|
-| 1 | הדף מגיע לשרת הציבורי | `curl -sI https://$HOST/support/ \| grep -i x-robots-tag` | `x-robots-tag: noindex, nofollow` |
-| 2 | כתיב `/Support` (אם בוצע צעד 1ב, ואזור הספקים פעיל) | `curl -s -o /dev/null -w "%{http_code}\n" https://$HOST/Support` | `200` |
-| 3 | הנתיב המדויק של assetlinks (אם נדרש) | `curl -s -i https://$HOST/.well-known/assetlinks.json` | `200` + JSON (או `404` JSON של Arx עם `"code":"not_found"` כשהיכולת כבויה) |
-| 4 | assetlinks בלי כוכבית | `curl -s -o /dev/null -w "%{http_code}\n" https://$HOST/.well-known/security.txt` | תשובת Home Assistant, **לא** JSON של Arx |
-| 5 | אין מטמון ב-API | `curl -s -D - -o /dev/null -H "x-ticket-token: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" https://$HOST/support/api/ticket \| grep -i -E "cf-cache-status\|cache-control"` | `cf-cache-status` הוא `DYNAMIC`/`BYPASS` או חסר, ו-`cache-control: no-store` |
-| 6 | הכלל הכללי קיים | Security ‏› WAF ‏› Rate limiting rules | ‏`support-api-general` פעיל (120 / דקה) |
-| 7 | כלל אזור הספקים עובד (בדיקה 4ב) | לולאת 14 בקשות `POST /support/api/portal/start` עם `{"phone":"x"}` | ‏422 ואחרי 10 - חסימה |
-| 8 | כלל הקבצים קיים | Security ‏› WAF ‏› Rate limiting rules | ‏`support-rfq-files` פעיל (20 / דקה) |
-| 9 | נכסים עם שם מגובב עדיין במטמון | `curl -sI https://$HOST/support/assets/<שם-קובץ-מגובב-מהדף> \| grep -i -E "cache-control\|cf-cache-status"` | `public, max-age=31536000, immutable`; ‏`cf-cache-status` יכול להיות `HIT` בבקשה השנייה |
-| 10 | אין הזרקת סקריפטים (צעד 5) | `curl -s https://$HOST/support/ \| grep -i -c -E "rocket\|cloudflare-static\|email-protection"` | `0` |
-| 11 | Home Assistant לא נפגע (צעד 6) | `curl -s -o /dev/null -w "%{http_code}\n" https://$HOST/` | כמו לפני השינוי |
-| 12 | בדיקת הכתובת ב-Arx | הגדרות › ניהול השירות › כללי › "דף המטפלים" › **בדיקת כתובת** | הצלחה (רק אז נחשב הניתוב כמאומת מול Cloudflare אמיתי) |
+| 1 | הדף מגיע לשרת הציבורי | `curl -sI https://$PUBLIC_HOST/support/ \| grep -i x-robots-tag` | `x-robots-tag: noindex, nofollow` |
+| 2 | כל `PUBLIC_HOST` הולך לשרת הציבורי | `curl -s https://$PUBLIC_HOST/` | `{"code":"link_unavailable"}` |
+| 3 | הדפים הציבוריים לא עונים על `HOME_HOST` | `curl -sI https://$HOME_HOST/support/ \| grep -i -c x-robots-tag` | `0` |
+| 4 | הנתיב המדויק של assetlinks (אם נדרש) | `curl -s -i https://$HOME_HOST/.well-known/assetlinks.json` | `200` + JSON (או `404` JSON של Arx עם `"code":"not_found"` כשהיכולת כבויה) |
+| 5 | assetlinks בלי כוכבית | `curl -s -o /dev/null -w "%{http_code}\n" https://$HOME_HOST/.well-known/security.txt` | תשובת Home Assistant, **לא** JSON של Arx |
+| 6 | אין מטמון ב-API | `curl -s -D - -o /dev/null -H "x-ticket-token: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" https://$PUBLIC_HOST/support/api/ticket \| grep -i -E "cf-cache-status\|cache-control"` | `cf-cache-status` הוא `DYNAMIC`/`BYPASS` או חסר, ו-`cache-control: no-store` |
+| 7 | הכלל הכללי קיים | Security ‏› WAF ‏› Rate limiting rules | ‏`support-api-general` פעיל (120 / דקה) |
+| 8 | כלל אזור הספקים עובד (בדיקה 4ב) | לולאת 14 בקשות `POST /support/api/portal/start` עם `{"phone":"x"}` | ‏422 ואחרי 10 - חסימה |
+| 9 | כלל הקבצים קיים | Security ‏› WAF ‏› Rate limiting rules | ‏`support-rfq-files` פעיל (20 / דקה) |
+| 10 | נכסים עם שם מגובב עדיין במטמון | `curl -sI https://$PUBLIC_HOST/support/assets/<שם-קובץ-מגובב-מהדף> \| grep -i -E "cache-control\|cf-cache-status"` | `public, max-age=31536000, immutable`; ‏`cf-cache-status` יכול להיות `HIT` בבקשה השנייה |
+| 11 | אין הזרקת סקריפטים (צעד 5) | `curl -s https://$PUBLIC_HOST/support/ \| grep -i -c -E "rocket\|cloudflare-static\|email-protection"` | `0` |
+| 12 | Home Assistant לא נפגע (צעד 6) | `curl -s -o /dev/null -w "%{http_code}\n" https://$HOME_HOST/` | כמו לפני השינוי |
+| 13 | בדיקת הכתובת ב-Arx | הגדרות הדפים הציבוריים ‏› **בדיקת כתובת** | הצלחה (רק אז נחשב הניתוב כמאומת מול Cloudflare אמיתי) |
+| 14 | שורת הבריאות (כששער הדיירים פתוח) | דף הבריאות ‏› "שם המארח של הדפים הציבוריים" | תקין |
 
 (שימו לב: בטבלה סימן `\|` בתוך פקודה הוא רק כדי שהטבלה תוצג נכון; בטרמינל מקלידים `|` רגיל.)
 
@@ -332,16 +383,19 @@ curl -s "https://$HOST/support/" | grep -i -c -E "rocket|cloudflare-static|email
 
 | סימפטום | סיבה סבירה | מה עושים |
 |---|---|---|
-| `/support/` מחזיר דף של Home Assistant | המסלול של הדף מופיע **אחרי** מסלול ה-HA, או כתובת היעד שגויה | העבירו את המסלול למעלה (צעד 6), בדקו `:18093` |
-| `/Support` מחזיר 404 גם עם צעד 1ב | אזור הספקים כבוי, או הלוח לא קיבל את `(?i)` | הפעילו את אזור הספקים, או השתמשו בחלופה של שלושה מסלולים (צעד 1ב שלב 2) |
+| `https://PUBLIC_HOST/support/` מחזיר דף של Home Assistant | המסלול של `PUBLIC_HOST` חסר, או כתובת היעד שגויה | צעד 0 שלב 2, בדקו `:18093` |
+| `/support/` עדיין עונה על `HOME_HOST` | מסלול ישן לפורט 18093 נשאר על `HOME_HOST` | צעד 0 שלב 6 |
+| `/Support` מחזיר 404 | אזור הספקים כבוי | הפעילו את אזור הספקים; בלעדיו רק `/support/` עונה |
 | `cf-cache-status: HIT` ב-API | כלל "Cache Everything" או Page Rule ישן | צעד 3 שלב 1; מחקו או ערכו |
 | משתמשים לגיטימיים מקבלים 429 | הסף ב-Cloudflare נמוך מדי | העלו את הסף, או עברו מ-Block ל-Managed Challenge; זכרו שכל המשתמשים מאחורי NAT משותף נספרים כ-IP אחד |
-| כל המבקרים נחסמים יחד | Arx רואה את כתובת cloudflared ולא את הלקוח | בכרטיס "דף המטפלים" בדקו רשתות proxy מהימנות והכותרת `cf-connecting-ip` ("בדיקת כתובת") |
+| כל המבקרים נחסמים יחד | Arx רואה את כתובת cloudflared ולא את הלקוח | בהגדרות הדפים הציבוריים בדקו רשתות proxy מהימנות והכותרת `cf-connecting-ip` ("בדיקת כתובת") |
+| דייר מקבל 403 `cross_site` בכניסה | הוגדר `httpHostHeader` במסלול, או שהדף נטען משם מארח אחר | הסירו את `httpHostHeader` מהגדרות המסלול, וודאו שהקישור הוא על `PUBLIC_HOST` |
 
 ## שאלות פתוחות / ערכים שלא הוגדרו במסמכים
 
 1. **ערכי כלל 4א (120 / דקה) וכלל 4ג (20 / דקה) ומשך החסימה** הם ברירות מחדל מוצעות שסומנו כך; המסמכים לא קובעים אותם. הערך של 4ב (10 / 10 דקות) מצוטט מהמסמכים, אך הצמצום ל-`start` ו-`verify` הוא הצעה שלנו.
 2. **האם נדרש `assetlinks.json`**: סתירה בין `ARX_ANDROID_SHELL_HE.md` ל-`CR-USR2` (ראו צעד 2). דורש הכרעת הבעלים.
-3. **Bot Fight Mode**: ‏`46-tickets_HE.md` חלק 7 אומר לכבות לשם המארח של הדף; `ARX_CLOUDFLARE_GUIDE_HE.md` 6.1 ממליץ להפעיל ל-Arx. כשהדף ו-Arx חולקים שם מארח (למשל `ecc.smplwise.com`) אי אפשר לקיים את שניהם. לא הוכרע כאן.
-4. **`(?i)` בשדה Path של המנהרה**, וכן תקופות וכמות כללי ה-Rate Limiting בתוכנית שלכם - לא אומתו מול Cloudflare אמיתי.
-5. **ההחלטה מ-2026-10-17** (`CR-VENDOR-PORTAL.md` סעיף 9 פריט 5) שמסלול לא-רגיש-לאותיות אינו נדרש: צעד 1ב אופציונלי בשל כך.
+3. **Bot Fight Mode**: ‏`46-tickets_HE.md` חלק 7 אומר לכבות לדפים הציבוריים; `ARX_CLOUDFLARE_GUIDE_HE.md` 6.1 ממליץ להפעיל ל-Arx. עם שם מארח
+   ייעודי בדומיין נפרד אין סתירה. באותו דומיין לא אומת אם אפשר לכבות אותו לשם מארח אחד. לא הוכרע כאן.
+4. **תקופות וכמות כללי ה-Rate Limiting** בתוכנית שלכם - לא אומתו מול Cloudflare אמיתי.
+5. **ההחלטה מ-2026-10-17** (`CR-VENDOR-PORTAL.md` סעיף 9 פריט 5) שמסלול לא-רגיש-לאותיות אינו נדרש: עם מסלול על כל `PUBLIC_HOST` (צעד 1) הנושא נסגר מעצמו.

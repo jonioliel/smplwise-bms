@@ -90,7 +90,7 @@ def _unit_view(u: dict[str, Any]) -> dict[str, Any]:
     cards = int(u.get("cards") or 0)
     state = "occupied" if cards else ("vacant" if u["kind"] == "vacant" else "empty")  # review F-08: cards always read as occupied
     return {"id": u["id"], "floor_id": u["floor_id"], "label": u["label"], "kind": u["kind"], "entrance": u["entrance"], "sort_order": u["sort_order"],
-            "cards": cards, "state": state, "revision": u["revision"]}
+            "cards": cards, "state": state, "revision": u["revision"], "area_centi": u.get("area_centi")}
 
 
 def _editor(conn: sqlite3.Connection, v: Viewer, building: sqlite3.Row) -> dict[str, Any]:
@@ -298,6 +298,8 @@ class UnitPatch(BaseModel):
     entrance: StrictStr | None = Field(default=None, max_length=200)
     sort_order: StrictInt | None = Field(default=None, ge=0, le=1_000_000)
     floor_id: StrictStr | None = Field(default=None, max_length=64)
+    # TENANTS-PAY-BY-SIZE-2730: the unit's area in hundredths of a square metre (8550 = 85.50 m2); null clears it
+    area_centi: StrictInt | None = Field(default=None, ge=1, le=10_000_000)
 
 
 @router.patch("/tenants/units/{unit_id}", **wire(W.TenantsUnitAnswer))
@@ -309,6 +311,8 @@ def patch_unit(request: Request, unit_id: str, body: UnitPatch, principal: Princ
     b = _building(v, u["building_id"])
     _may_edit(v, principal, u["building_id"])
     patch = {k: val for k, val in body.model_dump(exclude_unset=True).items() if k != "revision" and val is not None}
+    if "area_centi" in body.model_fields_set:
+        patch["area_centi"] = body.area_centi  # TENANTS-PAY-BY-SIZE-2730: null is a value here (the area cleared)
     try:
         if patch.get("kind") == "vacant" and u["kind"] != "vacant" and store.cards_of_unit(conn, unit_id):
             raise store.TenantsError("tenants_unit_not_empty", 409, {"field": "kind"})  # review F-08

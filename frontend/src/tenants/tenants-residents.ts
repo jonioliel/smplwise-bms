@@ -708,6 +708,7 @@ export class TenantsResidents extends LitElement {
       <div class="fgrid" data-move-dialog>
         <sw-dropdown block label=${tr('הדירה החדשה')} .items=${items} .value=${this.moveTo} placeholder=${tr('בחרו דירה')} @change=${(e: CustomEvent<{ id: string }>) => (this.moveTo = e.detail.id)}></sw-dropdown>
         <p class="muted">${tr('המספר, ההסכמה והטלפונים המצומדים עוברים עם הכרטיס. המגבלה של מספרים לדירה נבדקת בדירה החדשה.')}</p>
+        <p class="muted" data-move-start>${tr('אם תאריך המגורים מוקדם יותר, הוא יהיה יום ההעברה: הדייר לא יראה תשלומים של מי שגר בדירה לפניו.')}</p>
         ${this.moveError ? html`<div class="err" role="alert" data-move-error>${this.moveError}</div>` : nothing}
       </div>
       <div class="foot" slot="footer">

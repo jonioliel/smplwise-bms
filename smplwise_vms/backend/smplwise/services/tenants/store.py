@@ -24,7 +24,7 @@ from . import activity, card_units, registry
 from . import settings_doc as sd
 from .activity import Actor
 from .model import (CARD_ROLES, CONSENT, ENTRANCE_MAX, LABEL_MAX, LANGS, NAME_MAX, NOTE_MAX, UNIT_KINDS, FieldInvalid, choice,
-                    clean_text, date_or_none, normalise_phone, tail2)
+                    clean_text, date_or_none, is_test_phone, normalise_phone, tail2)
 
 CARD_FIELDS: tuple[str, ...] = ("name", "role", "phone", "lang", "lives_from", "lives_until", "note", "wa_consent", "marketing_consent")
 
@@ -109,8 +109,21 @@ def create_unit(conn: sqlite3.Connection, *, floor_id: str, label: str, kind: st
     return get_unit(conn, uid) or {}
 
 
+AREA_MAX = 10_000_000  # TENANTS-PAY-BY-SIZE-2730: hundredths of a square metre (100,000 m2; migration 0254 holds the same cap)
+
+
+def clean_area(value: Any) -> int | None:
+    """A unit's area in hundredths of a square metre (8550 = 85.50 m2), 1 .. AREA_MAX; None clears it."""
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= AREA_MAX:
+        raise FieldInvalid("area_centi", "area")
+    return value
+
+
 def update_unit(conn: sqlite3.Connection, unit_id: str, revision: int, patch: dict[str, Any], *, actor: Actor) -> dict[str, Any]:
-    """Rename / change kind / entrance / order / floor (inside the same building); cards and pairings stay with the unit."""
+    """Rename / change kind / entrance / order / floor (inside the same building) / area (TENANTS-PAY-BY-SIZE-2730: what a demand by
+    area prices the unit by; None clears it); cards and pairings stay with the unit."""
     from .access import building_of_floor
 
     unit = get_unit(conn, unit_id)
@@ -129,17 +142,20 @@ def update_unit(conn: sqlite3.Connection, unit_id: str, revision: int, patch: di
         if isinstance(patch["sort_order"], bool) or not isinstance(patch["sort_order"], int):
             raise FieldInvalid("sort_order", "integer")
         new["sort_order"] = patch["sort_order"]
+    if "area_centi" in patch:
+        new["area_centi"] = clean_area(patch["area_centi"])
     if "floor_id" in patch and patch["floor_id"] != unit["floor_id"]:
         if building_of_floor(conn, patch["floor_id"]) != unit["building_id"]:
             raise TenantsError("tenants_floor_gone", 404)
         new["floor_id"] = patch["floor_id"]
     if new["label"] != unit["label"] and _label_taken(conn, unit["building_id"], new["label"], exclude=unit_id):
         raise TenantsError("tenants_label_taken", 409, {"field": "label"})
-    changed = {k: _change(unit[k], new[k]) for k in ("label", "kind", "entrance", "sort_order", "floor_id") if unit[k] != new[k]}
+    changed = {k: _change(unit[k], new[k]) for k in ("label", "kind", "entrance", "sort_order", "floor_id", "area_centi") if unit[k] != new[k]}
     if not changed:
         return unit
-    conn.execute("UPDATE tenant_units SET label = ?, kind = ?, entrance = ?, sort_order = ?, floor_id = ?, updated_at = ?, revision = revision + 1 "
-                 "WHERE id = ?", (new["label"], new["kind"], new["entrance"], new["sort_order"], new["floor_id"], now_iso(), unit_id))
+    conn.execute("UPDATE tenant_units SET label = ?, kind = ?, entrance = ?, sort_order = ?, floor_id = ?, area_centi = ?, updated_at = ?, "
+                 "revision = revision + 1 WHERE id = ?",
+                 (new["label"], new["kind"], new["entrance"], new["sort_order"], new["floor_id"], new["area_centi"], now_iso(), unit_id))
     activity.record(conn, action="unit.updated", actor=actor, unit_id=unit_id, building_id=unit["building_id"], detail=changed)
     return get_unit(conn, unit_id) or {}
 
@@ -202,6 +218,12 @@ def get_card(conn: sqlite3.Connection, card_id: str) -> dict[str, Any] | None:
                              "AND b.deleted_at IS NULL", (card_id,)).fetchone())
 
 
+def card_row(conn: sqlite3.Connection, card_id: str) -> dict[str, Any] | None:
+    """A card in any state - live, removed, purged, or of a deleted apartment, floor or building - with its floor and building; None
+    when it does not exist (TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730: the sender's check of a notice to a card removed within the wait)."""
+    return _row(conn.execute(f"{_CARD_SQL} WHERE c.id = ?", (card_id,)).fetchone())
+
+
 def cards_of_unit(conn: sqlite3.Connection, unit_id: str) -> list[dict[str, Any]]:
     return [dict(r) for r in conn.execute(f"{_CARD_SQL} WHERE c.unit_id = ? AND c.removed_at IS NULL ORDER BY c.created_at, c.id", (unit_id,))]
 
@@ -221,6 +243,15 @@ def check_phone_rules(conn: sqlite3.Connection, unit: dict[str, Any], key: str, 
     limit = int(sd.effective(conn, "pairing.phones_per_unit", unit["building_id"]))
     if len(keys) + 1 > limit:
         raise TenantsError("tenants_phone_limit", 409, {"field": "phone", "limit": limit})
+
+
+def demo_phone_guard(conn: sqlite3.Connection, digits: str) -> None:
+    """TENANTS-DEMO-2730: while the database handle is in demo mode only a number of the fictional test block is accepted."""
+    if not digits:
+        return
+    db = database_of(conn)
+    if db is not None and getattr(db, "demo", False) and not is_test_phone(digits):
+        raise FieldInvalid("phone", "demo_range")
 
 
 def _clean_card_fields(fields: dict[str, Any], *, creating: bool) -> dict[str, Any]:
@@ -260,6 +291,7 @@ def create_card(conn: sqlite3.Connection, *, unit_id: str, fields: dict[str, Any
         raise TenantsError("tenants_unit_gone", 404)
     clean = _clean_card_fields(fields, creating=True)
     digits = clean.get("phone", "")
+    demo_phone_guard(conn, digits)
     key = phone_key(conn, digits)
     check_phone_rules(conn, unit, key)
     cid, now = new_id(), now_iso()
@@ -308,12 +340,18 @@ def update_card(conn: sqlite3.Connection, card_id: str, revision: int, patch: di
         detail["note"] = {"changed": True}  # the note is the management's text: the log says only that it changed
     phone_changed = "phone" in clean and clean["phone"] != card["phone"]
     if phone_changed:
+        demo_phone_guard(conn, clean["phone"])
         key = phone_key(conn, clean["phone"])
         check_phone_rules(conn, {"id": card["unit_id"], "building_id": card["building_id"]}, key, exclude_card=card_id)
         card_units.check_number_everywhere(conn, card, key)  # TENANTS-MULTI-UNIT: the rules of every extra unit too
         sets.update(phone=clean["phone"], phone_key=key, phone_confirmed_at=None, wa_consent="unknown", wa_consent_at=None, wa_consent_via=None,
                     wa_consent_notice=None)
         detail["phone"] = {"from": tail2(card["phone"]), "to": tail2(clean["phone"])}
+        if clean["phone"]:
+            # TENANTS-PRIVACY-PHONE-SWAP-2730: a NEW number written on this card opens its watch week (gate_number_watch) - who wrote it
+            # and when; a removed number opens none (nothing can pair to it). A confirmation of "the same person" belongs to the
+            # previous change
+            sets.update(phone_changed_at=now, phone_changed_by=actor.ref or actor.kind, same_person_at=None, same_person_by="")
     consent_from = card["wa_consent"]
     consent_to = sets.get("wa_consent", consent_from)
     if "wa_consent" in clean and clean["wa_consent"] != consent_to:
@@ -338,18 +376,37 @@ def update_card(conn: sqlite3.Connection, card_id: str, revision: int, patch: di
     return after
 
 
+def arrival_day(conn: sqlite3.Connection, card_id: str, unit_id: str) -> str:
+    """The day the card arrives in `unit_id` (TENANTS-MOVE-START-DATE-2730): today on the site's calendar - or, when the card already
+    holds that unit as an extra unit, the day it has been there since (the link's "lives from", else the site's day it was added)."""
+    from .gate_payments import local_date, today
+
+    link = conn.execute("SELECT lives_from, created_at FROM tenant_card_units WHERE card_id = ? AND unit_id = ?", (card_id, unit_id)).fetchone()
+    if link is not None:
+        return link["lives_from"] or local_date(conn, link["created_at"]) or today(conn)
+    return today(conn)
+
+
 def move_card(conn: sqlite3.Connection, card_id: str, revision: int, unit_id: str, *, actor: Actor) -> dict[str, Any]:
+    """The card's home moves to `unit_id` (by hand, or with its unit by a merge or a removal with a target - services/tenants/
+    structure._move_all). TENANTS-MOVE-START-DATE-2730 (review F6 M3): its "lives from" becomes the day it arrives there
+    (`arrival_day`) when that is later, so the new unit's rows of the people who lived there before are never its own - in the tab,
+    "I paid", the copy and the file (gate_payments.first_period). A move back and forth never widens the window; the management may set
+    an earlier date by hand afterwards. The log row says that the date changed, never the date."""
     card = _live_for_write(conn, card_id, revision)
     target = get_unit(conn, unit_id)
     if target is None:
         raise TenantsError("tenants_unit_gone", 404)
     if target["id"] == card["unit_id"]:
         return card
+    since = max(card["lives_from"] or "", arrival_day(conn, card_id, unit_id))  # read before on_move drops a link to the target
     card_units.on_move(conn, card, target)  # TENANTS-MULTI-UNIT: another building is refused while extra units are held
     check_phone_rules(conn, target, card["phone_key"], exclude_card=card_id)
-    conn.execute("UPDATE tenant_cards SET unit_id = ?, updated_at = ?, revision = revision + 1 WHERE id = ?", (unit_id, now_iso(), card_id))
+    conn.execute("UPDATE tenant_cards SET unit_id = ?, lives_from = ?, updated_at = ?, revision = revision + 1 WHERE id = ?",
+                 (unit_id, since, now_iso(), card_id))
     activity.record(conn, action="card.moved", actor=actor, card_id=card_id, unit_id=unit_id, building_id=target["building_id"],
-                    detail={"from_unit": card["unit_id"], "to_unit": unit_id, **({"from_building": card["building_id"]} if card["building_id"] != target["building_id"] else {})})
+                    detail={"from_unit": card["unit_id"], "to_unit": unit_id, **({"from_building": card["building_id"]} if card["building_id"] != target["building_id"] else {}),
+                            **({"lives_from": {"changed": True}} if since != card["lives_from"] else {})})
     after = get_card(conn, card_id) or {}
     registry.card_event(conn, "moved", card, after)
     return after

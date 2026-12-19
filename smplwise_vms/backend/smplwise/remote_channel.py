@@ -27,6 +27,7 @@ import re
 from typing import Any
 
 from .config import Settings
+from .services.public_origin import OPERATOR as OPERATOR_HOSTS
 
 CHANNEL_KEY = "sw_channel"
 REMOTE = "remote"
@@ -383,6 +384,9 @@ class RemoteChannel:
                 await run_in_threadpool(_audit_csrf, scope, headers, sid)
                 await _plain(send, 403, csrf_body(reason))
                 return
+        # PUBLIC-ORIGIN-SPLIT-2730 (security review F1, H1): the hostname the operator's interface answers on, for the health line that
+        # warns when the public pages share it (memory only, bounded; changes no answer)
+        OPERATOR_HOSTS.note_scope(scope)
         child = dict(scope)
         child["root_path"] = (scope.get("root_path") or "") + prefix
         child["headers"] = _clean_headers(headers)

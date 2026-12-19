@@ -10,10 +10,14 @@
  * "made on your behalf by the management"; the gate never names the staff member. The owner's M1 decision: while it is open, "I did not
  * ask for this" beside it withdraws it (POST privacy/not-requested - the gate checks it is this person's own), and an erasure says the
  * day before which it is not carried out (`hold_until`).
+ * TENANTS-PRIVACY-PHONE-SWAP-2730: a request asked in the week after the management changed the card's number waits until the week
+ * ends - a copy too, and a request from the app too; the page shows the day (`hold_until`), never who changed the number.
+ * TENANTS-NUMBER-CHANGE-HISTORY-2730: such a copy holds only what was recorded on the card since the change (the earlier history was the
+ * previous holder's) - the copy names the time (`limited_from`) and the summary says what it leaves out.
  */
 import { h, icon, ICONS, twoStep } from './dom';
 import { registerSettingsPart, type SectionCtx } from './registry';
-import { dateText, type Words } from './text';
+import { dateText, fill, type Words } from './text';
 
 type Kind = 'copy' | 'erase';
 type State = 'open' | 'ready' | 'done' | 'declined' | 'withdrawn';
@@ -26,7 +30,9 @@ interface PrivacyRequest {
 interface PrivacyAnswer { requests: PrivacyRequest[]; copy_ready: boolean }
 type SectionName = 'cards' | 'extra_units' | 'consent_history' | 'messages' | 'inquiries' | 'payments' | 'payment_reports' | 'devices' | 'activity'
   | 'link_sends' | 'privacy_requests';
-interface CopyAnswer { generated_at: string; sections: Partial<Record<SectionName, unknown[]>> }
+/** TENANTS-NUMBER-CHANGE-HISTORY-2730: `limited_from` - the copy of a request asked in the week after the management changed the
+ * card's number leaves out what was recorded on the card before that time (the previous holder's), one date per such card. */
+interface CopyAnswer { generated_at: string; sections: Partial<Record<SectionName, unknown[]>>; limited_from?: string[] }
 const SECTION_ORDER: readonly SectionName[] = ['cards', 'extra_units', 'consent_history', 'messages', 'inquiries', 'payments', 'payment_reports', 'devices', 'activity',
   'link_sends', 'privacy_requests'];
 
@@ -39,6 +45,8 @@ const PRIVACY_WORDS = {
   copyReady: { he: 'העותק מוכן. אפשר לצפות בו עד {date}.', en: 'Your copy is ready. You can view it until {date}.' },
   download: { he: 'הצגת העותק', en: 'Show the copy' },
   copyHolds: { he: 'העותק הוכן ב־{date} וכולל:', en: 'The copy was made on {date} and holds:' },
+  // TENANTS-NUMBER-CHANGE-HISTORY-2730: what was recorded before the number on the card was changed belongs to its previous holder
+  copyLimited: { he: 'העותק לא כולל את מה שנרשם בכרטיס לפני שהמספר בו הוחלף ב־{date}.', en: 'The copy leaves out what was recorded on the card before its number was changed on {date}.' },
   items: { he: '{n} פריטים', en: '{n} items' },
   copyAll: { he: 'העתקת העותק המלא', en: 'Copy the full copy' },
   copied: { he: 'העותק המלא הועתק. אפשר להדביק אותו בהודעה או בקובץ.', en: 'The full copy was copied. You can paste it into a message or a file.' },
@@ -60,6 +68,7 @@ const PRIVACY_WORDS = {
   // TENANTS-PRIVACY-ON-BEHALF: the request was recorded by the management on the resident's behalf (no staff name: the gate never names one)
   onBehalf: { he: 'הבקשה הוגשה בשמך על ידי חברת הניהול. אם לא ביקשת אותה, אפשר לפנות לחברת הניהול.', en: 'This request was made on your behalf by the management. If you did not ask for it, contact the management.' },
   hold: { he: 'המחיקה לא תבוצע לפני {date}.', en: 'It will not be carried out before {date}.' },
+  holdCopy: { he: 'העותק לא יוכן לפני {date}.', en: 'The copy will not be made before {date}.' },
   notMine: { he: 'לא ביקשתי', en: 'I did not ask for this' },
   notMineConfirm: { he: 'כן, לא ביקשתי', en: 'Yes, I did not ask for it' },
   cancelled: { he: 'הבקשה בוטלה. חברת הניהול תראה שלא ביקשת אותה.', en: 'The request was cancelled. The management will see you did not ask for it.' },
@@ -103,7 +112,7 @@ function startFor(ctx: SectionCtx): void {
 const live = (ctx: SectionCtx): boolean => ctx.generation === stateFor;
 
 function say(ctx: SectionCtx, key: WordKey, vars: Record<string, string> = {}): string {
-  return ctx.t(PRIVACY_WORDS[key]).replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? vars[k] : m));
+  return fill(ctx.t(PRIVACY_WORDS[key]), vars);
 }
 
 function load(ctx: SectionCtx): void {
@@ -197,11 +206,20 @@ function copyView(ctx: SectionCtx, c: CopyAnswer): HTMLElement {
   return h('div', { class: 'stack', attrs: { 'data-role': 'privacy-copy-view' } },
     h('p', { class: 'state' }, say(ctx, 'copyHolds', { date: dateText(ctx.lang, c.generated_at, true) })),
     h('ul', { class: 'facts' }, ...rows),
+    ...(Array.isArray(c.limited_from) ? c.limited_from : []).map((at) =>
+      h('p', { class: 'hint', attrs: { 'data-role': 'privacy-copy-limited' } }, say(ctx, 'copyLimited', { date: dateText(ctx.lang, at) }))),
     h('button', { class: 'btn', attrs: { type: 'button', 'data-action': 'privacy-clipboard' }, on: { click: () => copyToClipboard(ctx) } },
       say(ctx, 'copyAll')));
 }
 
 const open = (kind: Kind): PrivacyRequest | undefined => answer?.requests.find((r) => r.kind === kind && (r.state === 'open' || r.state === 'ready'));
+
+/** The day before which an open request is not carried out (`hold_until`; null without one): the wait of a request recorded on the
+ * resident's behalf, or the week after the management changed the card's number (TENANTS-PRIVACY-PHONE-SWAP-2730). */
+function holdLine(ctx: SectionCtx, req: PrivacyRequest | undefined): HTMLElement | null {
+  if (req?.state !== 'open' || !req.hold_until) return null;
+  return h('p', { class: 'hint', attrs: { 'data-role': 'privacy-hold' } }, say(ctx, req.kind === 'erase' ? 'hold' : 'holdCopy', { date: dateText(ctx.lang, req.hold_until) }));
+}
 
 /** The mark of a request the management recorded on the resident's behalf (null for the resident's own); while it is open, its wait
  * and "I did not ask for this". */
@@ -212,8 +230,7 @@ function behalfMark(ctx: SectionCtx, req: PrivacyRequest | undefined): HTMLEleme
   // re-review L4: a short confirmation, the page's own two-step control
   const step = twoStep({ label: say(ctx, 'notMine'), confirm: say(ctx, 'notMineConfirm'), cancel: say(ctx, 'cancel'), action: 'privacy-not-mine', run: () => ask(ctx, req.kind, req.id) });
   if (busy || !ctx.online) step.querySelectorAll('button').forEach((b) => b.setAttribute('disabled', ''));
-  return h('div', { class: 'stack' }, mark,
-    req.hold_until ? h('p', { class: 'hint', attrs: { 'data-role': 'privacy-hold' } }, say(ctx, 'hold', { date: dateText(ctx.lang, req.hold_until) })) : null, step);
+  return h('div', { class: 'stack' }, mark, holdLine(ctx, req), step);
 }
 
 function copyRow(ctx: SectionCtx): HTMLElement {
@@ -228,7 +245,7 @@ function copyRow(ctx: SectionCtx): HTMLElement {
   }
   if (req) {
     return h('div', { class: 'stack', attrs: { 'data-role': 'privacy-copy' } },
-      h('p', { class: 'state' }, say(ctx, 'copyAsked', { date: dateText(ctx.lang, req.created_at) })), behalfMark(ctx, req));
+      h('p', { class: 'state' }, say(ctx, 'copyAsked', { date: dateText(ctx.lang, req.created_at) })), behalfMark(ctx, req) ?? holdLine(ctx, req));
   }
   return h('button', { class: 'btn soft', attrs: { type: 'button', 'data-action': 'privacy-copy', disabled: off }, on: { click: () => ask(ctx, 'copy') } },
     say(ctx, 'askCopy'));
@@ -238,7 +255,7 @@ function eraseRow(ctx: SectionCtx): HTMLElement {
   const req = open('erase');
   if (req) {
     return h('div', { class: 'stack', attrs: { 'data-role': 'privacy-erase' } },
-      h('p', { class: 'state' }, say(ctx, 'eraseAsked', { date: dateText(ctx.lang, req.created_at) })), behalfMark(ctx, req));
+      h('p', { class: 'state' }, say(ctx, 'eraseAsked', { date: dateText(ctx.lang, req.created_at) })), behalfMark(ctx, req) ?? holdLine(ctx, req));
   }
   const step = twoStep({
     label: say(ctx, 'askErase'), confirm: say(ctx, 'eraseConfirm'), cancel: say(ctx, 'cancel'), action: 'privacy-erase', danger: true,

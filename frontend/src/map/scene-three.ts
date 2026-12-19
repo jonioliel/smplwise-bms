@@ -6,7 +6,8 @@
  * every wall and object (one instanced gradient plane - vertex AO cannot ride on shared unit geometry and a screen-space
  * pass would need the post-processing chain and a depth target on every frame), ACES tone mapping, and the cutaway:
  * walls on the camera's side facing it drop to CUTAWAY_HEIGHT_M, decided per quantised azimuth (scene-frame.cutawayIds -
- * deterministic for a camera state) and never from a camera preset. One InstancedMesh per instance group (a unit box or
+ * deterministic for a camera state; a run counts by its point nearest to the camera, STUDIO-ISO-WALL-SEGMENT-2730) and
+ * never from a camera preset. One InstancedMesh per instance group (a unit box or
  * a unit cylinder scaled per instance), a Mesh per prism, a Sprite per room / plan label (the temperature chips and the
  * entity pills are DOM labels of the element, laid out on the projected points), a fixed pool of MAX_GLOW_LIGHTS point
  * lights for the glows; OrbitControls with touch; the presets top / iso (a true isometric on an orthographic camera:
@@ -20,7 +21,7 @@
 import { rad } from './num';
 import { ACESFilmicToneMapping, AmbientLight, BoxGeometry, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DirectionalLight, DoubleSide, Euler, Float32BufferAttribute, FogExp2, GLTFExporter, Group, HemisphereLight, InstancedMesh, LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, NeutralToneMapping, NoToneMapping, Object3D, OrbitControls, OrthographicCamera, PCFShadowMap, PCFSoftShadowMap, PMREMGenerator, PerspectiveCamera, Plane, PlaneGeometry, PointLight, Quaternion, Raycaster, SRGBColorSpace, Scene, ShapeUtils, Sprite, SpriteMaterial, Vector2, Vector3, WebGLRenderer, type WebGLRenderTarget } from './three-bundle';
 import type { SceneDescription, ScenePart, Vec3 } from './scene-builder';
-import { CUTAWAY_HEIGHT_M, ISO_DIR, NO_INSETS, PERSP_DIR, azimuthDeg, clampThumb, contentExtent, cutBox, cutawayIds, glowPoolWanted, insetFractions, isoFitFrame, isoFrame, levelExtent, perspFit, quantiseAzimuth, sceneExtent, type Extent, type FrameInsets, type IsoFrame } from './scene-frame';
+import { CUTAWAY_HEIGHT_M, ISO_DIR, NO_INSETS, PERSP_DIR, azimuthDeg, clampThumb, contentExtent, cutBox, cutawayIds, glowPoolWanted, insetFractions, isoFitFrame, isoFrame, levelExtent, perspFit, quantiseAzimuth, sceneExtent, SIGHT_CUT_STEP_M, SIGHT_MARGIN_M, sightClearY, sightCut, type Extent, type FrameInsets, type IsoFrame } from './scene-frame';
 import { DEFAULT_REAL, REAL_KINDS, sectionCutY, RealMaterials, disposeDeep, RealModels, backdropColors, buildExterior, buildReal, lampColor, paintSky, assetBase, glowPlanOf, applyBackdrop, STUDIO, type Exterior, type RealBuilt, type RealSettings } from './scene-real';
 import type { GlowRoom } from './room-glow';
 import { DEFAULT_SITE, lightRecipe, poolLamps, shadowPenumbraTexels, sunPosition, type LightRecipe, type SunPosition } from './sun';
@@ -163,6 +164,14 @@ const SUN_DIR: Vec3 = (() => {
 const WALL_TOKEN_3D = 'map-wall-3d';
 const STRUCTURE_TOKEN = 'map-structure';
 const CAP_HEIGHT_M = 0.025;
+/** STUDIO-ROOM-OCCLUDE: the focused room's sight cut is decided again once the perspective eye moved this far (a still camera never
+ * re-cuts; an orbit or the focus move re-cuts in these steps). */
+const SIGHT_STEP_M = 0.25;
+/** Level 3: the section plane lowered for a focused room keeps at least this much of the top level's walls (and objects) standing. */
+const SIGHT_PLANE_MIN_M = 0.15;
+/** Level 3: the kinds whose part above the section plane takes no click (the structure a room is seen over; an object keeps its
+ * click, as PLAN3D-FURNMERGE-2434 has it). */
+const SECTION_PICK_KINDS: ReadonlySet<string> = new Set(['wall', 'lintel', 'sill', 'head', 'window', 'door']);
 /** Level 2's light: a bright hemisphere (a white sky over a cool ground) and a warm sun, exposed for ACES so a
  * mid-grey wall reads mid-grey - the tokens' colours are the albedo, the picture must not sink into shadow. */
 const HEMI_SKY = 0xffffff;
@@ -418,7 +427,15 @@ export class SceneView {
   private userCamera = false;
   /** The azimuth the cutaway was last applied for (null = nothing cut). */
   private cutAzimuth: number | null = null;
-  private cutNow = new Set<string>();
+  /** The parts cut now and the height each keeps over its level's floor (CUTAWAY_HEIGHT_M; lower for the sight cut of a focused room). */
+  private cutNow = new Map<string, number>();
+  /** STUDIO-ROOM-OCCLUDE: the room the room card holds in focus (null = none), its plate as resolved for the description in force,
+   * and the key (the room and the quantised eye) the sight cut was last decided for (null = no sight cut). */
+  private focusRoomId: string | null = null;
+  private focusPlate: { desc: SceneDescription; id: string; part: ScenePart | null } | null = null;
+  private sightKey: string | null = null;
+  /** Level 3: the section plane's height while the focused room stands behind a wall's cut (null = the setting's height). */
+  private sightPlaneY: number | null = null;
   /** The dark section caps on the cut walls (level 2): one instanced box, rebuilt with the cut set. */
   private caps: InstancedMesh | null = null;
   private quality: QualityLevel;
@@ -623,6 +640,8 @@ export class SceneView {
     this.sun = null;
     this.rig = null;
     this.cutAzimuth = null;
+    this.sightKey = null;
+    this.sightPlaneY = null;
     this.cutNow.clear();
     const night = this.night;
     // the realistic level's renderer state is undone for levels 1-2 (their pictures must not move)
@@ -926,7 +945,8 @@ export class SceneView {
     const d = this.desc;
     const top = d && d.levels.length ? [...d.levels].sort((a, b) => b.elevation_m - a.elevation_m || (a.id < b.id ? -1 : 1))[0] : null;
     const on = !!top && this.real.sectionCut && !this.walking && typeof this.preset === 'string';
-    const y = top ? sectionCutY(top, this.real.wallCut) : 0;
+    // STUDIO-ROOM-OCCLUDE: lowered while a focused room stands behind a wall's cut (updateCutaway: sightPlaneY)
+    const y = top ? Math.min(sectionCutY(top, this.real.wallCut), this.sightPlaneY ?? Infinity) : 0;
     this.clipPlane.constant = y;
     this.realMats.setClip(on ? [this.clipPlane] : null);
     // the camera cones (level-2 illustrations kept at level 3) are cut with the walls: a cone stands from the floor to
@@ -1415,6 +1435,8 @@ export class SceneView {
     this.cones = [];
     this.smallGroups = [];
     this.cutAzimuth = null;
+    this.sightKey = null;
+    this.sightPlaneY = null;
     this.cutNow.clear();
     this.caps = null; // disposed with the root's children
     this.realBuilt = null;
@@ -1559,7 +1581,8 @@ export class SceneView {
     for (const part of parts) {
       const line = new LineSegments(this.boxEdges, this.outlineMaterial);
       // a cut part is outlined as drawn: the kept box, or nothing at all when the cut hides it
-      const cut = this.cutNow.has(part.id) ? cutBox(part, elevation.get(part.level_id ?? '') ?? 0, CUTAWAY_HEIGHT_M) : { y: part.position[1], h: part.size[1] };
+      const kept = this.cutNow.get(part.id);
+      const cut = kept !== undefined ? cutBox(part, elevation.get(part.level_id ?? '') ?? 0, kept) : { y: part.position[1], h: part.size[1] };
       if (!cut) continue;
       if (part.shape === 'prism') {
         const poly = part.polygon ?? [];
@@ -1876,26 +1899,72 @@ export class SceneView {
     }
   }
 
-  /** Apply the cutaway for the camera's azimuth when it changed since the last application: the parts that leave the
-   * set get their original box back, the parts that enter it are clipped (or hidden, scaled to nothing). */
+  /** STUDIO-ROOM-OCCLUDE: the room the room card focuses (its zone id; null = none). While it is set, the walls standing between the
+   * eye and the room's floor are cut like the cutaway's (CUTAWAY_HEIGHT_M, with the section caps at level 2; lower when a sight line
+   * passes lower through them) at levels 1 and 2, from every orbit pose (scene-frame.sightCut): the room stays in sight and
+   * clickable after the focus has moved the camera to it. At level 3, which cuts every wall with one section plane, the plane comes
+   * down instead as far as the room's sight lines need (sightClearY), never under SIGHT_PLANE_MIN_M. Not in the walk, not from a
+   * camera's own view. */
+  setFocusRoom(id: string | null): void {
+    if (id === this.focusRoomId) return;
+    this.focusRoomId = id;
+    this.invalidate();
+  }
+
+  /** The sight cut wanted now: the focused room's plate and where its sight lines end, keyed by the room and the eye quantised to
+   * SIGHT_STEP_M (perspective) or the view direction (orthographic), so a still camera decides it once; null = none. */
+  private wantedSight(): { key: string; room: ScenePart; eyeOf: (p: Vec3) => Vec3 } | null {
+    const id = this.focusRoomId;
+    const d = this.desc;
+    if (!id || !d || this.walking || typeof this.preset !== 'string') return null;
+    if (this.focusPlate?.desc !== d || this.focusPlate.id !== id) this.focusPlate = { desc: d, id, part: d.parts.find((p) => p.kind === 'room' && p.userData.id === id && !!p.polygon?.length) ?? null };
+    const room = this.focusPlate.part;
+    if (!room) return null; // the room is not drawn (another level, the rooms layer off)
+    const cam = this.active.position;
+    if (this.active === this.ortho) {
+      const t = this.controls.target;
+      const dir = new Vector3().subVectors(cam, t);
+      const far = dir.length();
+      if (far < 1e-6) return null;
+      dir.divideScalar(far);
+      const q = (v: number) => Math.round(v * 400);
+      return { key: `${id}|o|${q(dir.x)},${q(dir.y)},${q(dir.z)}`, room, eyeOf: (p) => [p[0] + dir.x * far, p[1] + dir.y * far, p[2] + dir.z * far] };
+    }
+    const q = (v: number) => Math.round(v / SIGHT_STEP_M);
+    const eye: Vec3 = [cam.x, cam.y, cam.z];
+    return { key: `${id}|p|${q(cam.x)},${q(cam.y)},${q(cam.z)}`, room, eyeOf: () => eye };
+  }
+
+  /** Apply the cutaway for the camera's azimuth, and the focused room's sight cut for the eye, when either changed since the last
+   * application: the parts that leave the set get their original box back, the parts that enter it are clipped (or hidden, scaled to
+   * nothing). */
   private updateCutaway(): void {
     const az = this.wantedCutAzimuth();
-    if (az === this.cutAzimuth) return;
+    const sight = this.wantedSight();
+    const sk = sight ? sight.key : null;
+    if (az === this.cutAzimuth && sk === this.sightKey) return;
     this.cutAzimuth = az;
+    this.sightKey = sk;
     const d = this.desc;
     if (!d || !this.extent) return;
-    const next = new Set(az === null ? [] : cutawayIds(d, az, this.extent));
+    if (this.quality === 3) {
+      this.setSightPlane(sight ? this.sightPlaneFor(d, sight.room, sight.eyeOf) : null);
+      return; // level 3 has no part-wise cutaway: its section plane cuts
+    }
+    const next = new Map<string, number>(az === null ? [] : cutawayIds(d, az, this.extent).map((id): [string, number] => [id, CUTAWAY_HEIGHT_M]));
+    if (sight) for (const [id, h] of sightCut(d, sight.room, sight.eyeOf)) next.set(id, Math.min(h, next.get(id) ?? CUTAWAY_HEIGHT_M));
+    if (next.size === this.cutNow.size && [...next].every(([id, h]) => this.cutNow.get(id) === h)) return; // the same cut: nothing moves
     const elevation = new Map(d.levels.map((l) => [l.id, l.elevation_m]));
-    for (const id of this.cutNow) {
+    for (const id of this.cutNow.keys()) {
       if (next.has(id)) continue;
       const pl = this.placed.get(id);
       if (pl) this.writeBox(pl, pl.part.position[1], pl.part.size[1]);
     }
-    for (const id of next) {
-      if (this.cutNow.has(id)) continue;
+    for (const [id, h] of next) {
+      if (this.cutNow.get(id) === h) continue;
       const pl = this.placed.get(id);
       if (!pl) continue;
-      const box = cutBox(pl.part, elevation.get(pl.part.level_id ?? '') ?? 0, CUTAWAY_HEIGHT_M);
+      const box = cutBox(pl.part, elevation.get(pl.part.level_id ?? '') ?? 0, h);
       if (box) this.writeBox(pl, box.y, box.h);
       else this.writeBox(pl, (elevation.get(pl.part.level_id ?? '') ?? 0) - 1, 0);
     }
@@ -1906,6 +1975,30 @@ export class SceneView {
     if (this.selectedId) this.setSelected(this.selectedId); // the outline follows the cut
   }
 
+  /** STUDIO-ROOM-OCCLUDE (level 3): where the section plane must stand for the focused room's sight lines - under the setting's
+   * height only when a wall or an opening keeps a sight line there, SIGHT_MARGIN_M under that line in SIGHT_CUT_STEP_M steps, never
+   * under SIGHT_PLANE_MIN_M over the top level's floor; null = the setting's height (nothing in the way, or the room is not on the top
+   * level the plane cuts). */
+  private sightPlaneFor(d: SceneDescription, room: ScenePart, eyeOf: (p: Vec3) => Vec3): number | null {
+    const top = d.levels.length ? [...d.levels].sort((a, b) => b.elevation_m - a.elevation_m || (a.id < b.id ? -1 : 1))[0] : null;
+    if (!top || room.level_id !== top.id || !this.real.sectionCut) return null;
+    const base = sectionCutY(top, this.real.wallCut);
+    const clear = Math.round(Math.floor((sightClearY(d, room, eyeOf) - SIGHT_MARGIN_M) / SIGHT_CUT_STEP_M + 1e-9) * SIGHT_CUT_STEP_M * 1000) / 1000;
+    return clear >= base ? null : Math.max(top.elevation_m + SIGHT_PLANE_MIN_M, clear);
+  }
+
+  private setSightPlane(y: number | null): void {
+    if (y === this.sightPlaneY) return;
+    this.sightPlaneY = y;
+    this.applyCut();
+    this.invalidate();
+  }
+
+  /** The section plane's height now (tests): the setting's, or lower for a focused room (null below level 3 or without a cut). */
+  sectionPlaneY(): number | null {
+    return this.cutPlanes ? this.clipPlane.constant : null;
+  }
+
   /** The section caps: a thin dark box (map-structure) on top of every cut wall - the architectural convention that a
    * cut face reads as ink. One instanced box; none when nothing is cut. */
   private rebuildCaps(elevation: Map<string, number>): void {
@@ -1914,7 +2007,8 @@ export class SceneView {
       this.caps.dispose();
       this.caps = null;
     }
-    const walls = [...this.cutNow].sort().map((id) => this.placed.get(id)).filter((pl): pl is Placed => !!pl && pl.part.kind === 'wall');
+    // a wall the sight cut hides altogether (height 0, or a base above its cut) shows no cap
+    const walls = [...this.cutNow.keys()].sort().map((id) => this.placed.get(id)).filter((pl): pl is Placed => !!pl && pl.part.kind === 'wall' && !!cutBox(pl.part, elevation.get(pl.part.level_id ?? '') ?? 0, this.cutNow.get(pl.part.id)));
     if (!walls.length || this.quality !== 2) return;
     const mesh = new InstancedMesh(this.unitBox, this.material(STRUCTURE_TOKEN, 1, false, 'floor'), walls.length);
     const m = new Matrix4();
@@ -1922,7 +2016,7 @@ export class SceneView {
     const e = new Euler();
     walls.forEach((pl, i) => {
       const p = pl.part;
-      const top = (elevation.get(p.level_id ?? '') ?? 0) + CUTAWAY_HEIGHT_M;
+      const top = (elevation.get(p.level_id ?? '') ?? 0) + (this.cutNow.get(p.id) ?? CUTAWAY_HEIGHT_M);
       q.setFromEuler(e.set(rad(p.rotation[0]), rad(p.rotation[1]), rad(p.rotation[2]), 'YXZ'));
       m.compose(new Vector3(p.position[0], top + CAP_HEIGHT_M / 2 - 0.004, p.position[2]), q, new Vector3(p.size[0] + 0.004, CAP_HEIGHT_M, p.size[2] + 0.004));
       mesh.setMatrixAt(i, m);
@@ -1937,7 +2031,7 @@ export class SceneView {
 
   /** The ids the cutaway holds now (tests). */
   cutawayNow(): string[] {
-    return [...this.cutNow].sort();
+    return [...this.cutNow.keys()].sort();
   }
 
   /** How many times the parts were realised since the view was made (tests: a fade step adds none). */
@@ -1946,6 +2040,17 @@ export class SceneView {
   }
 
   // ---- picking
+
+  /** STUDIO-ROOM-OCCLUDE: whether a hit lies on the part of a mesh the level-3 section plane cuts away. The ray caster knows nothing
+   * of clipping planes, so a click on a room seen over a cut wall met the wall's invisible upper part (the selected room could not
+   * be clicked again to clear it): such a hit on the structure is passed over (pick, SECTION_PICK_KINDS), as the eye passes over it. */
+  private clippedAway(o: Object3D, at: Vector3): boolean {
+    const planes = this.cutPlanes;
+    if (!planes) return false;
+    const m = (o as { material?: { clippingPlanes?: Plane[] | null } | { clippingPlanes?: Plane[] | null }[] }).material;
+    const mats = Array.isArray(m) ? m : m ? [m] : [];
+    return mats.some((x) => !!x.clippingPlanes?.some((pl) => planes.includes(pl) && pl.distanceToPoint(at) < -1e-4));
+  }
 
   /** Where the ray of the last successful pick met its part (scene metres): read by pickAt. */
   private lastHitPoint = new Vector3();
@@ -1974,6 +2079,8 @@ export class SceneView {
       }
       const part = parts[index];
       if (!part) continue;
+      // STUDIO-ROOM-OCCLUDE: the part of a wall (or of an opening in it) the level-3 section plane cut away takes no click
+      if (SECTION_PICK_KINDS.has(part.kind) && this.clippedAway(hit.object, hit.point)) continue;
       if (part.kind === 'floor') {
         if (this.plateOpacity(part) < 1) continue; // a translucent upper plate: the click goes on to the level below
         return null; // an opaque plate: an empty click

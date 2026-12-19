@@ -15,13 +15,13 @@ import { dateInputLang } from '../api/day-format';
 import { LongListsController, perPageFor } from '../api/long-lists';
 import { tenantsStructure } from '../api/tenants';
 import type { TenantsStructure } from '../api/generated/wire-tenants';
-import type { TenantCharge, TenantChargeDetail, TenantChargeList, TenantChargeUnit } from '../api/generated/wire-tenants-payments';
+import type { TenantCharge, TenantChargeDetail, TenantChargeList, TenantChargePreview, TenantChargeUnit } from '../api/generated/wire-tenants-payments';
 import * as api from './payments-api';
 import {
-  chargeBody, CURRENCIES, dayOf, emptyForm, instantOf, isoDay, KINDS, kpisOf, markBody, marksFor, MEANS, moneyText, notesOf, pagesOf, periodText, REFERENCE_MAX, refusalOf, STATES,
-  validateCharge, type ChargeField, type ChargeForm, type FormError, type MarkAction, type Means, type Refusal, type Shown,
+  areaText, chargeBody, CURRENCIES, dayOf, emptyForm, instantOf, isoDay, KINDS, kpisOf, markBody, marksFor, MEANS, moneyText, notesOf, pagesOf, periodText, REFERENCE_MAX,
+  refusalOf, SPLITS, splitLabelOf, STATES, validateCharge, type ChargeField, type ChargeForm, type FormError, type MarkAction, type Means, type Refusal, type Shown,
 } from './payments-logic';
-import { kindText, meansText, recurrenceText, STATE_SWATCH, stateTag, stateText } from './payments-words';
+import { kindOne, kindText, meansText, problemText, recurrenceText, SPLIT_WORDS, splitText, STATE_SWATCH, stateTag, stateText } from './payments-words';
 import { residentsCss } from './residents-styles';
 import { tr } from '../i18n/msg/tenants-payments';
 import { docLang } from '../i18n/core';
@@ -30,6 +30,7 @@ type Step = 'building' | 'unit';
 
 const LIST_PER_PAGE = 6;
 const ATTENTION_PER_PAGE = 5;
+const PREVIEW_PER_PAGE = 8; // TENANTS-PAY-BY-SIZE-2730: the preview of a new demand is paged, never a long list
 
 /**
  * TENANTS-PAY-2690 `<tenants-payments>`: the "תשלומים" tab of Tenant Relations (design docs/changes/CR-TENANTS-2690.md sections 8.1
@@ -45,6 +46,11 @@ const ATTENTION_PER_PAGE = 5;
  * What a caller may see and do comes from the server (the building's `can_manage`, the detail's `can_manage` and `mode`). There is no
  * card, bank or standing-order field: the payment itself happens outside the system. The export downloads the period's rows in the
  * screen's order and words. Below 1100 px the demands list becomes a picker in the bar; below 900 px one column at a time.
+ *
+ * TENANTS-PAY-BY-SIZE-2730: the new-demand form picks how each unit's amount is set - the same amount for everyone, an amount per unit
+ * kind, or a rate per square metre with the unit's area (set in the building structure), rounded to a whole currency unit - and a
+ * preview lists every unit with its amount (paged) before the demand is opened; a unit that cannot be priced is named and stops it.
+ * Each unit's row shows its own amount (and the area it was priced by).
  */
 @customElement('tenants-payments')
 export class TenantsPayments extends LitElement {
@@ -72,6 +78,9 @@ export class TenantsPayments extends LitElement {
   @state() private formRefusal: Refusal | null = null;
   @state() private formMessage = '';
   @state() private structure: TenantsStructure | null = null;
+  @state() private newStep: 'form' | 'preview' = 'form';
+  @state() private preview: TenantChargePreview | null = null;
+  @state() private previewPage = 1;
   private lists = new LongListsController(this, () => {
     this.listPage = 1;
     this.attentionPage = 1;
@@ -111,6 +120,19 @@ export class TenantsPayments extends LitElement {
     .fgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sw-s-3); }
     .fgrid .full { grid-column: 1 / -1; }
     .rows { display: flex; flex-direction: column; gap: var(--sw-s-1h); flex: 1; min-block-size: 0; }
+    /* TENANTS-PAY-BY-SIZE-2730: the amount of each kind, and the preview of a new demand (paged rows: the list never scrolls) */
+    .kgrid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--sw-s-2); }
+    .kgrid input { min-inline-size: 0; }
+    .pv { display: flex; flex-direction: column; gap: var(--sw-s-2); }
+    .pv-sum { margin: 0; font-size: var(--sw-fs-sm); color: var(--sw-heading); font-weight: var(--sw-fw-semibold); }
+    .pv-list { display: flex; flex-direction: column; gap: var(--sw-s-1); overflow: hidden; }
+    .pv-row { display: grid; grid-template-columns: minmax(0, 1fr) max-content; align-items: center; gap: var(--sw-s-2); padding: var(--sw-s-1h) var(--sw-s-3);
+      border-radius: var(--sw-r-md); background: var(--sw-surface-2); font-size: var(--sw-fs-sm); min-block-size: var(--sw-ctl-h-sm); }
+    .pv-row .tx { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pv-row small { color: var(--sw-text-2); }
+    .pv-row b { color: var(--sw-heading); font-weight: var(--sw-fw-semibold); }
+    .pv-row[data-problem] { background: var(--sw-danger-soft); }
+    .pv-row[data-problem] b { color: var(--sw-danger-text); }
     sw-state-panel { flex: 1; min-block-size: 0; }
     @media (max-width: 1099px) {
       .cols { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
@@ -129,6 +151,7 @@ export class TenantsPayments extends LitElement {
       .note-inline[data-with-row] { display: none; }
       .cols { grid-template-columns: minmax(0, 1fr); }
       .fgrid { grid-template-columns: minmax(0, 1fr); }
+      .kgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .charge-picker { flex-basis: 100%; max-inline-size: none; order: 5; }
     }
   `];
@@ -334,6 +357,8 @@ export class TenantsPayments extends LitElement {
     this.formErrors = {};
     this.formRefusal = null;
     this.formMessage = '';
+    this.newStep = 'form';
+    this.preview = null;
     this.newOpen = true;
     if (this.structure?.building_id !== this.buildingId) {
       this.structure = null;
@@ -347,11 +372,43 @@ export class TenantsPayments extends LitElement {
 
   private setForm(patch: Partial<ChargeForm>) {
     this.form = { ...this.form, ...patch };
-    const touched = Object.keys(patch).map((k) => (k === 'amount' ? 'amount_minor' : k === 'scope' || k === 'floors' || k === 'units' || k === 'kinds' ? 'audience' : k));
+    const touched = Object.keys(patch).map((k) => (k === 'amount' ? 'amount_minor' : k === 'kindAmounts' ? 'kind_amounts' : k === 'rate' ? 'area_rate_minor'
+      : k === 'scope' || k === 'floors' || k === 'units' || k === 'kinds' ? 'audience' : k));
     if (touched.some((k) => k in this.formErrors)) {
       const next = { ...this.formErrors };
       for (const k of touched) delete next[k as ChargeField];
       this.formErrors = next;
+    }
+  }
+
+  /** The form's refusal in the screen's words (the preview and the demand answer the same checks); answers the refusal. */
+  private formRefused(e: unknown): Refusal | null {
+    const r = e instanceof ApiError ? refusalOf(e.status, e.body.code, e.body.details as Record<string, unknown> | undefined) : null;
+    this.formRefusal = r;
+    this.formMessage = r?.key === 'card_like' ? tr('הטקסט נראה כמו מספר כרטיס או חשבון. אין לרשום כאן פרטי תשלום.')
+      : r?.key === 'date_window' ? tr('תאריך התשלום רחוק מדי. בדרישה חודשית: עד חודש אחורה ועד שנה קדימה; בדרישה חד-פעמית: עד שנה לכל כיוון.')
+      : r?.key === 'link' ? tr('הקישור לא תקין. כתבו כתובת https מלאה של אתר התשלום, בלי שם משתמש לפני הכתובת.')
+      : r?.key === 'split_units' ? tr('יש יחידות שאי אפשר לחשב להן סכום. הן מסומנות בתצוגה המקדימה.')
+      : describeError(e);
+    return r;
+  }
+
+  /** TENANTS-PAY-BY-SIZE-2730: the form's own check, then the server's preview of every unit's amount (nothing is written yet). */
+  private async previewNew() {
+    const errors = validateCharge(this.form, isoDay());
+    this.formErrors = errors;
+    this.formRefusal = null;
+    this.formMessage = '';
+    if (Object.keys(errors).length || this.busy) return;
+    this.busy = true;
+    try {
+      this.preview = await api.previewCharge(chargeBody(this.buildingId, this.form));
+      this.previewPage = 1;
+      this.newStep = 'preview';
+    } catch (e) {
+      this.formRefused(e);
+    } finally {
+      this.busy = false;
     }
   }
 
@@ -360,7 +417,11 @@ export class TenantsPayments extends LitElement {
     this.formErrors = errors;
     this.formRefusal = null;
     this.formMessage = '';
-    if (Object.keys(errors).length || this.busy) return;
+    if (Object.keys(errors).length) {
+      this.newStep = 'form';
+      return;
+    }
+    if (this.busy || !this.preview || this.preview.problems > 0) return;
     this.busy = true;
     try {
       const r = await api.createCharge(chargeBody(this.buildingId, this.form));
@@ -372,12 +433,9 @@ export class TenantsPayments extends LitElement {
       await this.loadList();
       await this.pickCharge(r.charge.id);
     } catch (e) {
-      const r = e instanceof ApiError ? refusalOf(e.status, e.body.code, e.body.details as Record<string, unknown> | undefined) : null;
-      this.formRefusal = r;
-      this.formMessage = r?.key === 'card_like' ? tr('הטקסט נראה כמו מספר כרטיס או חשבון. אין לרשום כאן פרטי תשלום.')
-        : r?.key === 'date_window' ? tr('תאריך התשלום רחוק מדי. בדרישה חודשית: עד חודש אחורה ועד שנה קדימה; בדרישה חד-פעמית: עד שנה לכל כיוון.')
-        : r?.key === 'link' ? tr('הקישור לא תקין. כתבו כתובת https מלאה של אתר התשלום, בלי שם משתמש לפני הכתובת.')
-        : describeError(e);
+      // the building changed since the preview (an area, a unit): show the fresh preview; any other refusal belongs to the form
+      if (this.formRefused(e)?.key === 'split_units') void api.previewCharge(chargeBody(this.buildingId, this.form)).then((p) => { this.preview = p; this.previewPage = 1; }, () => undefined);
+      else this.newStep = 'form';
     } finally {
       this.busy = false;
     }
@@ -408,7 +466,7 @@ export class TenantsPayments extends LitElement {
   private chargePicker() {
     const cs = this.list?.charges ?? [];
     if (!cs.length) return nothing;
-    const items: DropdownItem[] = cs.map((c) => ({ id: c.id, label: `${c.title} · ${this.money(c, c.amount_minor)}` }));
+    const items: DropdownItem[] = cs.map((c) => ({ id: c.id, label: `${c.title} · ${this.priceOf(c)}` }));
     return html`<sw-dropdown class="charge-picker" block label=${tr('דרישת תשלום')} .items=${items} .value=${this.chargeId} data-charge-picker
       @change=${(e: CustomEvent<{ id: string }>) => void this.pickCharge(e.detail.id)}></sw-dropdown>`;
   }
@@ -429,7 +487,7 @@ export class TenantsPayments extends LitElement {
               <small>${recurrenceText(c.recurrence)} · ${c.recurrence === 'monthly' ? periodText(c.period, this.textLang()) : tr('עד {d}', { d: dayOf(c.due_date) })} · ${tr('{n}/{t} הסתיימו', { n: done, t: k.total })}</small>
               <div class="bar-meter" aria-hidden="true"><i style="--p:${k.total ? Math.round((done / k.total) * 100) : 0}%"></i></div></div>
             <span class="tags">${c.state === 'closed' ? html`<span class="tag">${tr('סגורה')}</span>` : k.counts.reported ? html`<span class="tag acc num">${tr('{n} לאישור', { n: k.counts.reported })}</span>` : k.counts.late ? html`<span class="tag bad num">${tr('{n} באיחור', { n: k.counts.late })}</span>` : nothing}
-              <span class="amt num">${this.money(c, c.amount_minor)}</span></span>
+              <span class="amt num">${this.priceOf(c)}</span></span>
           </button></div>`;
         })}
         ${l && !l.charges.length ? html`<sw-state-panel icon="list" state="empty" compact quiet heading=${this.filter === 'closed' ? tr('אין דרישות סגורות') : tr('אין דרישות תשלום')}
@@ -455,7 +513,7 @@ export class TenantsPayments extends LitElement {
     const periods: DropdownItem[] = d.periods.map((p) => ({ id: p, label: periodText(p, this.textLang()) }));
     const k = kpisOf(d.counts);
     return html`<section class="panel" data-step="building" ?data-on=${this.step === 'building'} data-payments-picture=${c.id}>
-      <h2><span class="t" title=${c.title}>${c.title}</span><small>${this.money(c, c.amount_minor)} · ${recurrenceText(c.recurrence)}${c.state === 'closed' ? ` · ${tr('סגורה')}` : ''}</small><span class="sp"></span>
+      <h2><span class="t" title=${c.title}>${c.title}</span><small>${this.priceOf(c)} · ${recurrenceText(c.recurrence)}${c.state === 'closed' ? ` · ${tr('סגורה')}` : ''}</small><span class="sp"></span>
         ${c.recurrence === 'monthly' && periods.length > 1 ? html`<sw-dropdown dd-size="sm" label=${tr('תקופה')} .items=${periods} .value=${d.period} data-period
           @change=${(e: CustomEvent<{ id: string }>) => void this.pickCharge(c.id, e.detail.id)}></sw-dropdown>` : html`<span class="tag" data-period=${d.period}>${periodText(d.period, this.textLang())}</span>`}</h2>
       ${this.detailError ? html`<div class="err" role="alert">${this.detailError}</div>` : nothing}
@@ -487,6 +545,11 @@ export class TenantsPayments extends LitElement {
     </section>`;
   }
 
+  /** TENANTS-PAY-BY-SIZE-2730: how a demand prices its units - its amount, "by unit kind", or its rate per square metre. */
+  private priceOf(c: TenantCharge): string {
+    return splitLabelOf({ ...c, split: c.split ?? 'same', area_rate_minor: c.area_rate_minor ?? null }, this.textLang(), SPLIT_WORDS);
+  }
+
   private modeText(mode: TenantChargeDetail['mode']): string {
     return mode === 'treasurer_only' ? tr('רק הגזבר מסמן תשלום. לדיירים אין כפתור "שילמתי".')
       : mode === 'report_enough' ? tr('דיווח "שילמתי" של דייר מסמן מיד "שולם".')
@@ -512,7 +575,7 @@ export class TenantsPayments extends LitElement {
         <span class="t">${tr('{unit} {label}', { unit: tr('יחידה'), label: row.unit_label })}</span><small>${row.floor_name}</small><span class="sp"></span>
         <span class="tag ${stateTag(row.state)}" data-row-state=${row.state}>${stateText(row.state)}</span></h2>
       <dl class="facts">
-        <dt>${tr('סכום')}</dt><dd class="num">${this.money(c, c.amount_minor)}</dd>
+        <dt>${tr('סכום')}</dt><dd class="num" data-row-amount>${this.money(c, row.amount_minor ?? c.amount_minor)}${row.area_centi ? ` · ${tr('{area} מ"ר', { area: areaText(row.area_centi, this.textLang()) })}` : ''}</dd>
         <dt>${tr('תאריך יעד')}</dt><dd>${dayOf(row.due_date)}</dd>
         ${row.reported_at ? html`<dt>${tr('דיווח "שילמתי"')}</dt><dd title=${notes.join(' · ')}>${instantOf(row.reported_at)}${row.reporters?.length ? ` · ${row.reporters.map((p) => p.name || tr('כרטיס שנמחק')).join(', ')}` : ''}${notes.length ? html`<span class="note-inline" ?data-with-row=${noteRow} data-report-note>${notes.join(' · ')}</span>` : nothing}</dd>` : nothing}
         ${noteRow ? html`<dt data-note-row>${tr('הערת הדייר')}</dt><dd data-note-row data-report-note title=${notes.join(' · ')}>${notes.join(' · ')}</dd>` : nothing}
@@ -539,12 +602,50 @@ export class TenantsPayments extends LitElement {
     </section>`;
   }
 
+  /** TENANTS-PAY-BY-SIZE-2730: the amount part of the form - one amount, an amount per kind, or a rate per square metre. */
+  private amountFields(f: ChargeForm, err: (field: ChargeField) => unknown) {
+    if (f.split === 'kind') {
+      return html`<div class="full" data-kind-amounts><div class="kgrid" role="group" aria-label=${tr('סכום לכל סוג יחידה')}>
+          ${KINDS.map((k) => html`<sw-field label=${kindOne(k)}><input data-kind-amount=${k} inputmode="decimal" dir="ltr" .value=${f.kindAmounts[k]}
+            @input=${(e: Event) => this.setForm({ kindAmounts: { ...f.kindAmounts, [k]: (e.target as HTMLInputElement).value } })} /></sw-field>`)}</div>
+        <p class="hint">${tr('סוג בלי סכום לא נכלל בדרישה.')}</p>${err('kind_amounts')}</div>`;
+    }
+    if (f.split === 'area') {
+      return html`<sw-field label=${tr('תעריף למ"ר')} hint=${f.currency === 'ILS' ? tr('השטח של כל יחידה מתוך מבנה הבניין, כפול התעריף, מעוגל לשקל שלם.')
+          : tr('השטח של כל יחידה מתוך מבנה הבניין, כפול התעריף, מעוגל לסכום שלם במטבע.')}>
+        <input data-f="rate" inputmode="decimal" dir="ltr" .value=${f.rate} @input=${(e: Event) => this.setForm({ rate: (e.target as HTMLInputElement).value })} />${err('area_rate_minor')}</sw-field>`;
+    }
+    return html`<sw-field label=${tr('סכום ליחידה')}><input data-f="amount" inputmode="decimal" dir="ltr" .value=${f.amount} @input=${(e: Event) => this.setForm({ amount: (e.target as HTMLInputElement).value })} />${err('amount_minor')}</sw-field>`;
+  }
+
+  /** TENANTS-PAY-BY-SIZE-2730: every unit of the new demand with its amount (paged), before it is opened. */
+  private previewPart(p: TenantChargePreview) {
+    const lang = this.textLang();
+    const pages = pagesOf(p.units.length, PREVIEW_PER_PAGE);
+    const page = Math.min(this.previewPage, pages);
+    const shown = p.units.slice((page - 1) * PREVIEW_PER_PAGE, page * PREVIEW_PER_PAGE);
+    const noArea = p.units.some((u) => u.problem === 'no_area');
+    return html`<div class="pv" data-preview>
+      <p class="pv-sum" data-preview-total>${tr('{n} יחידות · סה"כ {total}', { n: p.count, total: moneyText(p.total_minor, p.currency, lang) })}</p>
+      ${p.problems ? html`<div class="err" role="alert" data-preview-problems>${tr('אי אפשר לחשב סכום ל-{n} יחידות, והן מסומנות ברשימה. הדרישה תיפתח כשלכל יחידה יהיה סכום.', { n: p.problems })}
+        ${noArea ? tr('את השטח מזינים במסך "מבנה הבניין".') : tr('אפשר לתת סכום לסוג שלהן או להוציא אותן מהדרישה.')}</div>` : nothing}
+      <div class="pv-list" role="list" aria-label=${tr('הסכום של כל יחידה')} data-preview-list>
+        ${shown.map((u) => html`<div role="listitem" class="pv-row" data-preview-row=${u.unit_id} data-problem=${u.problem ?? nothing}>
+          <span class="tx">${tr('{unit} {label}', { unit: tr('יחידה'), label: u.unit_label })} <small>· ${u.floor_name} · ${kindOne(u.unit_kind)}${u.area_centi ? ` · ${tr('{area} מ"ר', { area: areaText(u.area_centi, lang) })}` : ''}</small></span>
+          <b class="num">${u.amount_minor !== null ? moneyText(u.amount_minor, p.currency, lang) : problemText(u.problem)}</b></div>`)}
+      </div>
+      ${pages > 1 ? html`<div class="foot"><span></span><sw-pager .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.previewPage = e.detail.page)}></sw-pager></div>` : nothing}
+      ${this.formMessage ? html`<div class="err" role="alert" data-form-error>${this.formMessage}</div>` : nothing}
+    </div>`;
+  }
+
   private newDialog() {
     if (!this.newOpen) return nothing;
     const f = this.form;
     const err = (field: ChargeField) => {
       const e = this.formErrors[field];
-      const text = e === 'required' ? tr('שדה חובה.') : e === 'too_long' ? tr('הטקסט ארוך מדי.') : e === 'amount' ? tr('כתבו סכום חיובי, עד שתי ספרות אחרי הנקודה.')
+      const text = e === 'required' && field === 'kind_amounts' ? tr('כתבו סכום לסוג אחד לפחות.')
+        : e === 'required' ? tr('שדה חובה.') : e === 'too_long' ? tr('הטקסט ארוך מדי.') : e === 'amount' ? tr('כתבו סכום חיובי, עד שתי ספרות אחרי הנקודה.')
         : e === 'date' ? tr('בחרו תאריך.') : e === 'audience' ? tr('בחרו למי הדרישה.') : e === 'card_like' ? tr('הטקסט נראה כמו מספר כרטיס או חשבון. אין לרשום כאן פרטי תשלום.')
         : e === 'date_window' ? tr('תאריך התשלום רחוק מדי. בדרישה חודשית: עד חודש אחורה ועד שנה קדימה; בדרישה חד-פעמית: עד שנה לכל כיוון.')
         : e === 'link' ? tr('הקישור לא תקין. כתבו כתובת https מלאה של אתר התשלום, בלי שם משתמש לפני הכתובת.') : this.formRefusal?.fields?.includes(field) ? this.formMessage : '';
@@ -553,10 +654,22 @@ export class TenantsPayments extends LitElement {
     const floors = [...(this.structure?.floors ?? [])].sort((a, b) => b.level - a.level);
     const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
     const currencies: DropdownItem[] = CURRENCIES.map((c) => ({ id: c, label: c === 'ILS' ? tr('שקל (₪)') : c === 'USD' ? tr('דולר ($)') : tr('אירו (€)') }));
-    return html`<sw-dialog open wide heading=${tr('דרישת תשלום חדשה')} subheading=${this.list?.buildings.find((b) => b.id === this.buildingId)?.name ?? ''} @close=${() => (this.newOpen = false)}>
+    const building = this.list?.buildings.find((b) => b.id === this.buildingId)?.name ?? '';
+    if (this.newStep === 'preview' && this.preview) {
+      return html`<sw-dialog open wide heading=${tr('תצוגה מקדימה: {title}', { title: f.title.trim() })} subheading=${`${building} · ${splitText(f.split)}`} @close=${() => (this.newOpen = false)}>
+        ${this.previewPart(this.preview)}
+        <div class="foot" slot="footer">
+          <button type="button" class="pill" data-preview-back @click=${() => { this.newStep = 'form'; this.formMessage = ''; this.formRefusal = null; }}>${tr('חזרה לעריכה')}</button>
+          <button type="button" class="pill primary" data-save-charge ?disabled=${this.busy || this.preview.problems > 0} @click=${() => void this.saveNew()}>${tr('פתיחת הדרישה')}</button>
+        </div>
+      </sw-dialog>`;
+    }
+    return html`<sw-dialog open wide heading=${tr('דרישת תשלום חדשה')} subheading=${building} @close=${() => (this.newOpen = false)}>
       <div class="fgrid" data-new-charge>
         <sw-field class="full" label=${tr('כותרת')}><input data-f="title" maxlength="100" .value=${f.title} placeholder=${tr('למשל: ועד בית ינואר')} @input=${(e: Event) => this.setForm({ title: (e.target as HTMLInputElement).value })} />${err('title')}</sw-field>
-        <sw-field label=${tr('סכום ליחידה')}><input data-f="amount" inputmode="decimal" dir="ltr" .value=${f.amount} @input=${(e: Event) => this.setForm({ amount: (e.target as HTMLInputElement).value })} />${err('amount_minor')}</sw-field>
+        <sw-segmented class="full" block label=${tr('הסכום של כל יחידה')} .options=${SPLITS.map((x) => ({ value: x, label: splitText(x) }))} .value=${f.split} data-f="split"
+          @change=${(e: CustomEvent<{ value: string }>) => this.setForm({ split: e.detail.value as ChargeForm['split'] })}></sw-segmented>
+        ${this.amountFields(f, err)}
         <sw-dropdown block label=${tr('מטבע')} .items=${currencies} .value=${f.currency} data-f="currency" @change=${(e: CustomEvent<{ id: string }>) => this.setForm({ currency: e.detail.id as ChargeForm['currency'] })}></sw-dropdown>
         <sw-field label=${f.recurrence === 'monthly' ? tr('תאריך יעד ראשון') : tr('תאריך יעד')}><input data-f="due" type="date" lang=${dateInputLang()} .value=${f.due_date} @input=${(e: Event) => this.setForm({ due_date: (e.target as HTMLInputElement).value })} />${err('due_date')}</sw-field>
         <sw-segmented block label=${tr('חזרה')} .options=${[{ value: 'once', label: recurrenceText('once') }, { value: 'monthly', label: recurrenceText('monthly') }]} .value=${f.recurrence} data-f="recurrence"
@@ -567,7 +680,7 @@ export class TenantsPayments extends LitElement {
           ${floors.map((x) => html`<button type="button" class="pill mini" aria-pressed=${f.floors.includes(x.id) ? 'true' : 'false'} @click=${() => this.setForm({ floors: toggle(f.floors, x.id) })}>${x.name}</button>`)}</div>` : nothing}
         ${f.scope === 'units' ? html`<div class="full chips" role="group" aria-label=${tr('יחידות')} data-units>
           ${floors.flatMap((x) => x.units).map((u) => html`<button type="button" class="pill mini" aria-pressed=${f.units.includes(u.id) ? 'true' : 'false'} @click=${() => this.setForm({ units: toggle(f.units, u.id) })}>${u.label}</button>`)}</div>` : nothing}
-        ${f.scope !== 'units' ? html`<div class="full chips" role="group" aria-label=${tr('סוגי יחידות')} data-kinds>
+        ${f.scope !== 'units' && f.split !== 'kind' ? html`<div class="full chips" role="group" aria-label=${tr('סוגי יחידות')} data-kinds>
           ${KINDS.map((k) => html`<button type="button" class="pill mini" aria-pressed=${f.kinds.includes(k) ? 'true' : 'false'} @click=${() => this.setForm({ kinds: toggle(f.kinds, k) })}>${kindText(k)}</button>`)}</div>` : nothing}
         ${this.formErrors.audience ? html`<div class="full">${err('audience')}</div>` : nothing}
         <sw-field label=${tr('למי משלמים')} hint=${tr('למשל: גזבר הוועד, דירה 9')}><input data-f="payee" maxlength="140" .value=${f.payee} @input=${(e: Event) => this.setForm({ payee: (e.target as HTMLInputElement).value })} />${err('payee')}</sw-field>
@@ -577,7 +690,7 @@ export class TenantsPayments extends LitElement {
       </div>
       <div class="foot" slot="footer">
         <button type="button" class="pill" @click=${() => (this.newOpen = false)}>${tr('ביטול')}</button>
-        <button type="button" class="pill primary" data-save-charge ?disabled=${this.busy} @click=${() => void this.saveNew()}>${tr('פתיחת הדרישה')}</button>
+        <button type="button" class="pill primary" data-preview-charge ?disabled=${this.busy} @click=${() => void this.previewNew()}>${tr('תצוגה מקדימה')}</button>
       </div>
     </sw-dialog>`;
   }

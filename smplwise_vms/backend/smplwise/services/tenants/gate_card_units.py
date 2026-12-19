@@ -28,12 +28,13 @@ def extra_units(conn: sqlite3.Connection, card_ids: list[str]) -> dict[str, list
 
 def units_of_cards(conn: sqlite3.Connection, cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Every unit of these cards (each card row with `id`, `unit_id`, `unit_label`, `building_id`): the home unit first, then its extra
-    units - [{card, unit_id, label, building_id, extra, lives_from}] (`lives_from` of an extra unit only; None for a home unit, whose
-    date is the card's own)."""
+    units - [{card, unit_id, label, building_id, extra, lives_from, added_at}] (`lives_from` and `added_at` of an extra unit only; None
+    for a home unit, whose dates are the card's own)."""
     extras = extra_units(conn, [c["id"] for c in cards])
     out: list[dict[str, Any]] = []
     for c in cards:
-        out.append({"card": c, "unit_id": c["unit_id"], "label": c["unit_label"], "building_id": c["building_id"], "extra": False, "lives_from": None})
+        out.append({"card": c, "unit_id": c["unit_id"], "label": c["unit_label"], "building_id": c["building_id"], "extra": False, "lives_from": None,
+                    "added_at": None})
         out.extend({"card": c, "unit_id": u["unit_id"], "label": u["label"], "building_id": u["building_id"], "extra": True,
-                    "lives_from": u["lives_from"]} for u in extras.get(c["id"], []))
+                    "lives_from": u["lives_from"], "added_at": u["added_at"]} for u in extras.get(c["id"], []))
     return out

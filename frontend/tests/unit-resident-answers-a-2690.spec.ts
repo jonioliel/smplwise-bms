@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { ANSWER_GRACE_MS, DEFAULT_TIMEOUTS, GateClient, failureOf, timeoutsOf } from '../src/resident/api';
 import { LOGO_NAME_RE, logoAddress } from '../src/resident/base';
 import { pairRefusal, tooSlow, writeRefusal } from '../src/resident/flow';
-import { SW_SYMBOL_D, SW_WORDMARK_D } from '../src/resident/logo';
+import { OUTLINE_DIGITS, SW_SYMBOL_PACKED, SW_WORDMARK_PACKED, unpackOutline, type PackedOutline } from '../src/resident/logo';
 import { SavedState } from '../src/resident/store';
 import { WORDS } from '../src/resident/text';
 import { text as downloadText } from '../src/resident/download-page';
@@ -81,10 +81,62 @@ test('Q35: the developer logo is loaded only from the gate\'s own logo route, by
   expect(dom).toMatch(/LOGO_ADDRESS_RE\.test\(address\)/);
 });
 
-test('Q35: our logo on the page is the approved artwork (the copy in src/resident equals design/sw-logo-art.ts)', () => {
+/** RESIDENT-BUNDLE-HEADROOM-2720: the packer of src/resident/logo.ts's copy (the format is described there). When the kit changes, pack
+ * design/sw-logo-art.ts's SYMBOL_D and WORDMARK_D with it and paste the results into SW_SYMBOL_PACKED and SW_WORDMARK_PACKED. */
+function packOutline(d: string): PackedOutline {
+  const pairs: Record<string, number> = { M: 1, L: 1, C: 3, Z: 0 };
+  const digits = (z: number, width: number) => {
+    let out = '';
+    for (let i = 0; i < width; i += 1, z = Math.floor(z / 32)) out = OUTLINE_DIGITS.charAt(z % 32) + out;
+    return out;
+  };
+  const at = [0, 0];
+  let n = 0;
+  let shape = '';
+  let numbers = '';
+  let left = 0;
+  for (const t of d.split(' ')) {
+    if (/^[A-Z]$/.test(t)) {
+      if (!(t in pairs)) throw new Error(`a command the packing does not know: ${t}`);
+      shape += t;
+      left = 2 * (pairs[t] ?? 0);
+      continue;
+    }
+    if (left === 0) {
+      shape += '+'; // one more pair without a letter
+      left = 2;
+    }
+    left -= 1;
+    const v = Math.round(Number(t) * 1000);
+    const delta = v - (at[n % 2] ?? 0);
+    at[n++ % 2] = v;
+    const z = delta < 0 ? -2 * delta - 1 : 2 * delta;
+    if (z >= 32 ** 5) throw new Error(`a step too wide to pack: ${t}`);
+    numbers += z < 32 ** 3 ? digits(z, 3) : `w${digits(z, 5)}`;
+  }
+  return { shape, numbers };
+}
+
+test('Q35: our logo on the page is the approved artwork (the packed copy in src/resident unpacks to design/sw-logo-art.ts)', () => {
   const art = readFileSync(path.join(FRONTEND, 'src', 'design', 'sw-logo-art.ts'), 'utf8');
-  expect(art).toContain(`const SYMBOL_D = '${SW_SYMBOL_D}';`);
-  expect(art).toContain(`const WORDMARK_D = '${SW_WORDMARK_D}';`);
+  for (const [name, packed] of [['SYMBOL_D', SW_SYMBOL_PACKED], ['WORDMARK_D', SW_WORDMARK_PACKED]] as const) {
+    const kit = art.match(new RegExp(`const ${name} = '([^']+)';`))?.[1] ?? '';
+    // the kit's form, which the packing keeps: command letters and three-decimal numbers, one space apart
+    expect(kit, name).toMatch(/^M( ([MCLZ]|-?\d+\.\d{3}))+$/);
+    expect(packed, `${name}: pack design/sw-logo-art.ts again with packOutline()`).toEqual(packOutline(kit));
+    // number for number the kit's path text (a negative zero is written as zero: the same point)
+    expect(unpackOutline(packed), name).toBe(kit.replace(/-0\.000\b/g, '0.000'));
+  }
+  // the digits: 32 different characters, none of them `w` (the wide form's mark), a quote, a backslash or a line end
+  expect(new Set(OUTLINE_DIGITS).size).toBe(32);
+  expect(OUTLINE_DIGITS).toHaveLength(32);
+  expect(OUTLINE_DIGITS).not.toMatch(/[w'"`\\$\n\r]/);
+  // the format by hand: x +5 and y 0 (the first number in the wide form), then x -1 (zig-zag 1) and y +1 (zig-zag 2), and one more pair
+  // of the line without a letter - each number from the previous one of its axis
+  const d = (...values: number[]) => values.map((v) => OUTLINE_DIGITS.charAt(v)).join('');
+  const rest = `${d(0, 0, 0)}${d(0, 0, 1)}${d(0, 0, 2)}${d(0, 0, 1)}${d(0, 0, 2)}`;
+  expect(unpackOutline({ shape: 'ML+Z', numbers: `w${d(0, 0, 0, 0, 10)}${rest}` })).toBe('M 0.005 0.000 L 0.004 0.001 0.003 0.002 Z');
+  expect(packOutline('M 0.005 0.000 L 0.004 0.001 0.003 0.002 Z')).toEqual({ shape: 'ML+Z', numbers: `${d(0, 0, 10)}${rest}` });
   expect(art).toMatch(/horizontal: \{ w: 1369, h: 217, symbol: \[0, 0, 1\], wordmark: \[514, 11, 1\] \}/);
 });
 

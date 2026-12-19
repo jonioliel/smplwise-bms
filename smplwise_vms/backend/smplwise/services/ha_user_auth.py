@@ -1486,6 +1486,15 @@ async def exchange(app_state: Any, settings: Settings, conn_like: Any, token: st
     except ChainRevoked:  # review M2: a revoke of this sign-in landed while the token was being validated
         _remember_rejected(token)
         raise await rejected("remote_session_revoked", unauthenticated("remote_session_revoked", REVOKED_HE), principal)
+    if replaces and replaces.startswith(("l.", "a.")):
+        # REMOTE-SIGNIN-TESTS-2720: the Arx-user session this sign-in replaces in the browser ends too. AUTH-REPLACE-ENDS-LIKE-LOGOUT-2730
+        # (security review 2.72, F3): so does the phone app's web session (`a.`), and both end what a sign-out ends - their sockets close
+        # now, as `DELETE auth/session` closes them, not on the background pass
+        from . import app_session, local_identity
+
+        end = local_identity.end_replaced if replaces.startswith("l.") else app_session.end_replaced
+        await run_in_threadpool(end, db, replaces, conn_like, principal.user_id)
+        await _close_sockets()
     if factor == "code" or answered is not None:  # MFA-STEPUP-TRAIN-2490: the code was shown moments ago - a fresh step-up proof
         from . import step_up
 

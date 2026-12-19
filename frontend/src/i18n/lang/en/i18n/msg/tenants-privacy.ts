@@ -93,4 +93,19 @@ export const en = {
   'לא נשלחה הודעה: אין ל{resident} ערוץ': 'No notice was sent: the {resident} has no channel',
   'ההודעה ל{resident} כבויה בהגדרות': 'The notice to the {resident} is off in the settings',
   'לרשום את הבקשה': 'Record the request',
+  'המספר בכרטיס שונה בידי ההנהלה ב־{date}': 'The number on the card was changed by the management on {date}',
+  'ממתינה עד {date}: שבוע השגחה אחרי שינוי המספר': 'Waiting until {date}: the watch week after a number change',
+  'מנהל אחר או מנהל המערכת יבצע אותה: את המספר בכרטיס שינית לאחרונה': 'Another manager or the system administrator carries it out: you recently changed the number on the card',
+  // TENANTS-FORMER-RESIDENT-UI-2730: a request for a resident who left
+  'מי ברשימה': 'Who is listed',
+  'הפרטים נמחקו': 'Details erased',
+  'פרטי הכרטיס כבר נמחקו, ואין מה להעתיק. אפשר לבקש רק מחיקה של מה שנשאר: פניות, הודעות ושליחות.': 'The card\'s details were already erased, so there is nothing to copy. Only an erasure of what is left can be requested: inquiries, messages and sends.',
+  'המחיקה לא מתבצעת עכשיו: מנהל נוסף יבצע אותה אחרי הקלדת ERASE. אין המתנה ואין הודעה, כי אין דף ל{former}.': 'Nothing is erased now: another manager carries it out after typing ERASE. There is no wait and no notice, because a {former} has no page.',
+  'הבקשה תירשם ביומן הפעולות על שמך, עם השעה והכרטיס. מנהל נוסף או מנהל המערכת יטפל בה. לא תישלח הודעה, כי אין דף ל{former}.': 'The request is logged under your name, with the time and the card. Another manager or the system administrator handles it. No notice is sent, because a {former} has no page.',
+  'לא נשלחה הודעה: אין דף ל{former}': 'No notice was sent: a {former} has no page',
+  // TENANTS-PRIVACY-PHONE-SWAP-2730 review fix 1 (19.12) and TENANTS-NUMBER-CHANGE-HISTORY-2730
+  'המספר הקודם קיבל הודעה בוואטסאפ על השינוי': 'The previous number was told of the change by WhatsApp',
+  'ההודעה למספר הקודם בדרך, טרם אושרה': 'The notice to the previous number is on its way, not confirmed yet',
+  'המספר הקודם לא קיבל הודעה על השינוי': 'The previous number was not told of the change',
+  'העותק יכלול רק מה שנרשם מאז שינוי המספר ב־{date}, אלא אם מנהל אחר יאשר שזה אותו {resident}': 'The copy will hold only what was recorded since the number change on {date}, unless another manager confirms it is the same {resident}',
 };

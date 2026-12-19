@@ -2,7 +2,8 @@
  * TENANTS-PAY-2690: the words of the payment states and means, read at render time (the page's language). They are the export's words
  * (services/tenants/payments.py STATE_WORDS / MEANS_WORDS), so the CSV says what the screen says.
  */
-import type { CellState, Means, Recurrence } from './payments-logic';
+import type { CellState, Means, Recurrence, Split } from './payments-logic';
+import type { TenantChargePreviewUnit } from '../api/generated/wire-tenants-payments';
 import { tr } from '../i18n/msg/tenants-payments';
 
 export function stateText(s: CellState): string {
@@ -39,6 +40,37 @@ export function kindText(k: string): string {
     case 'storage': return tr('מחסנים');
     case 'vacant': return tr('פנויות');
     default: return k;
+  }
+}
+
+/** TENANTS-PAY-BY-SIZE-2730: one unit of a kind ("דירה"), for the amount of each kind. */
+export function kindOne(k: string): string {
+  switch (k) {
+    case 'apartment': return tr('דירה');
+    case 'shop': return tr('חנות');
+    case 'office': return tr('משרד');
+    case 'storage': return tr('מחסן');
+    case 'vacant': return tr('יחידה פנויה');
+    default: return k;
+  }
+}
+
+/** TENANTS-PAY-BY-SIZE-2730: the three ways of a demand's amount, as the form offers them. */
+export function splitText(s: Split): string {
+  return s === 'kind' ? tr('לפי סוג יחידה') : s === 'area' ? tr('לפי שטח (מ"ר)') : tr('אותו סכום לכולם');
+}
+
+/** TENANTS-PAY-BY-SIZE-2730: the words of payments-logic.ts `splitLabelOf` (read at render time). */
+export const SPLIT_WORDS = { byKind: () => tr('לפי סוג יחידה'), perSqm: (rate: string) => tr('{rate} למ"ר', { rate }) };
+
+/** TENANTS-PAY-BY-SIZE-2730: why the preview has no amount for a unit. */
+export function problemText(p: TenantChargePreviewUnit['problem']): string {
+  switch (p) {
+    case 'no_amount': return tr('אין סכום לסוג הזה');
+    case 'no_area': return tr('אין שטח');
+    case 'zero': return tr('אפס אחרי העיגול');
+    case 'too_high': return tr('גבוה מהמותר');
+    default: return '';
   }
 }
 

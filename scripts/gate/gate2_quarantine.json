@@ -34,6 +34,17 @@
    "reason": "41 px against a 40 px limit only under pool load (gate 2630r3, pool and retry); 20/20 on the idle runner and green in the nightly of 12.12; UI sources identical to 2630r2, where it passed",
    "removed": "2026-12-12",
    "removed_reason": "fixed: GATE-FLAKES-2640 pins the notice-board pixel specs to ?look=performance:full (e9f339d8d); the 12 baselines refreshed on the runner without the PERF-2490 probe (748568b4d); verify 99/0, board / rooms --repeat-each=5 60/0; PIXEL-NOTICE-DARK-2631, RELEASE-2631-ALL"
+  },
+  {
+   "match": "evidence-tickets-calendar.spec.ts:47 [mobile]",
+   "category": "preview",
+   "ticket": "FLAKE-TICKETS-CAL-2730",
+   "owner": "lead",
+   "added": "2026-12-18",
+   "expires": "2026-12-25",
+   "reason": "the calendar key was clicked and the calendar never appeared (60 s) on the phone project in the 2.70 full run tr2700r2 (one-worker lane), passed alone; no page state was kept and the code shows no path from that click to no calendar; GATE-FLAKES-2720",
+   "removed": "2026-12-19",
+   "removed_reason": "fixed in FLAKE-TICKETS-CAL-2730: the view switch is held disabled until the rights arrive (the board key joined and moved the calendar key under the press)"
   }
  ]
 }

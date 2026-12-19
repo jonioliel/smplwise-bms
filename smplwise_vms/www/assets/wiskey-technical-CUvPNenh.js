@@ -1,1 +1,0 @@
-import{A as i,dn as t,b as e}from"./index-rU0n2HXg.js";function l(a){return a?e`<details class="wk-technical" data-wk-technical><summary>${t()}</summary><bdi dir="ltr"><code>${a}</code></bdi></details>`:i}export{l as t};
