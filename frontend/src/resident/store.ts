@@ -13,7 +13,7 @@
 import { timeoutsOf, type BuildingFace, type Me } from './api';
 import { LOGO_NAME_RE } from './base';
 import { LINK_RE } from './base';
-import type { Lang } from './text';
+import { isLang, type Lang } from './text';
 
 /** Every key of the residents' page starts so; nothing else on the origin uses it. */
 export const STORE_PREFIX = 'arx-resident:';
@@ -121,7 +121,7 @@ function clean(raw: unknown, now: Date): { saved: Saved; expired: boolean } {
   const link = str(raw.link, 64);
   s.link = link && LINK_RE.test(link) ? link : null;
   s.face = faceOf(raw.face);
-  s.lang = raw.lang === 'he' || raw.lang === 'en' ? raw.lang : null;
+  s.lang = isLang(raw.lang) ? raw.lang : null; // TENANTS-RESIDENT-LANG-AR-RU-2750: any of the page's four languages, the device's choice
   s.paired = raw.paired === true;
   s.me = meOf(raw.me);
   s.savedAt = str(raw.savedAt, 40);

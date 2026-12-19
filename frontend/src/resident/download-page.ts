@@ -15,9 +15,11 @@
  */
 import { publicFetch, type PublicFetch } from './api';
 import { registerEntryPage } from './registry';
-import { fill, pick } from './text';
+import { fill, isPackLang, loadPack, localeOf, pick, RTL, spoken, type Lang } from './text';
 
-export type Lang = 'he' | 'en';
+// TENANTS-RESIDENT-LANG-AR-RU-2750: the page's four languages; Arabic or Russian only when the resident picked it on this device (the
+// entry slot's language), else the page's own rule below (the browser's he / en, then the building's)
+export type { Lang };
 export type Platform = 'android' | 'ios' | 'other';
 
 /** The app's hand-off address (row ANDROID registers it): the scheme and the package of the residents' app. */
@@ -72,7 +74,7 @@ export function text(lang: Lang, key: TextKey, vars: Record<string, string | num
 }
 
 export function textTable(lang: Lang): Record<TextKey, string> {
-  return Object.fromEntries(TEXT_KEYS.map((k) => [k, lang === 'en' ? TEXT[k].en : TEXT[k].he])) as Record<TextKey, string>;
+  return Object.fromEntries(TEXT_KEYS.map((k) => [k, pick(lang, TEXT[k])])) as Record<TextKey, string>;
 }
 
 /** The phone, from what the browser says about itself. An iPad that says "Macintosh" is told apart by its touch points. */
@@ -83,7 +85,7 @@ export function detectPlatform(userAgent: string, maxTouchPoints = 0): Platform 
   return 'other';
 }
 
-export function chooseLang(browserLang: string | undefined, buildingLang: string | undefined): Lang {
+export function chooseLang(browserLang: string | undefined, buildingLang: string | undefined): 'he' | 'en' {
   const b = (browserLang || '').toLowerCase();
   if (b.startsWith('he') || b.startsWith('iw')) return 'he';
   if (b.startsWith('en')) return 'en';
@@ -132,7 +134,13 @@ export function offerOf(body: unknown, base: string): Offer | null {
 
 export function sizeText(bytes: number, lang: Lang): string {
   const mb = bytes / (1024 * 1024);
-  return `${mb.toFixed(1)} ${text(lang, 'mb')}`;
+  let n: string;
+  try {
+    n = new Intl.NumberFormat(localeOf(lang), { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false }).format(mb);
+  } catch {
+    n = mb.toFixed(1);
+  }
+  return `${n} ${text(lang, 'mb')}`;
 }
 
 // ---------------------------------------------------------------- the page
@@ -146,6 +154,8 @@ interface DownloadEnv {
   root?: HTMLElement;
   /** the clock (tests) */
   now?: () => number;
+  /** the language the resident picked on this device, when it is one of the packs' (Arabic, Russian); else the page's own rule */
+  picked?: Lang | null;
 }
 
 /** A file address lives 30 minutes on the gate and serves a few fetches (gate_download TICKET_TTL_S, FETCHES_PER_TICKET): the page asks
@@ -251,13 +261,15 @@ export async function mountDownloadPage(host: HTMLElement, env: DownloadEnv): Pr
   const base = gateBase(env.location.pathname);
   const link = linkFromHash(env.location.hash);
   const platform = detectPlatform(env.navigator.userAgent, env.navigator.maxTouchPoints ?? 0);
-  let lang = chooseLang(env.navigator.language, undefined);
+  const picked = env.picked && isPackLang(env.picked) ? env.picked : null;
+  if (picked) await loadPack(picked); // without it (offline) the words of the same direction
+  let lang: Lang = picked ?? chooseLang(env.navigator.language, undefined);
   const page = el(doc, 'main', { class: 'dl', 'data-download-page': platform });
   const setLang = (l: Lang) => {
     lang = l;
     const r = env.root ?? doc.documentElement;
-    r.setAttribute('lang', l);
-    r.setAttribute('dir', l === 'he' ? 'rtl' : 'ltr');
+    r.setAttribute('lang', spoken(l));
+    r.setAttribute('dir', RTL[l] ? 'rtl' : 'ltr');
   };
   setLang(lang);
   host.replaceChildren(page);
@@ -284,7 +296,7 @@ export async function mountDownloadPage(host: HTMLElement, env: DownloadEnv): Pr
     page.replaceChildren(el(doc, 'h1', {}, text(lang, 'title')), say('failed', 'err'), again);
     return;
   }
-  setLang(chooseLang(env.navigator.language, face?.lang));
+  setLang(picked ?? chooseLang(env.navigator.language, face?.lang));
   const head = [el(doc, 'h1', { 'data-building': '' }, String(face?.building ?? '')), el(doc, 'p', { class: 'org' }, `${text(lang, 'title')} · ${String(face?.organization ?? '')}`)];
   const browserKey = (key: TextKey, primary = false) => el(doc, 'a', { class: primary ? 'btn' : 'btn secondary', href: residentsPageUrl(base, link), 'data-continue': '' }, text(lang, key));
 
@@ -359,9 +371,12 @@ export async function mountDownloadPage(host: HTMLElement, env: DownloadEnv): Pr
 // keeps its own language choice and its own "continue" addresses; every request goes through api.ts's public door.
 registerEntryPage({
   route: 'd',
-  render: () => {
+  render: (ctx) => {
     const host = document.createElement('div');
-    void mountDownloadPage(host, { location: window.location, navigator: window.navigator, request: publicFetch(window.fetch.bind(window)), root: document.documentElement });
+    void mountDownloadPage(host, {
+      location: window.location, navigator: window.navigator, request: publicFetch(window.fetch.bind(window)), root: document.documentElement,
+      picked: ctx.lang,
+    });
     return host;
   },
 });

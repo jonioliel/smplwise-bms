@@ -14,7 +14,7 @@
 import type { Result } from './api';
 import { h, icon, ICONS } from './dom';
 import { registerSection, type SectionCtx } from './registry';
-import { dateText, fill, text, type Lang, type Words } from './text';
+import { dateText, fill, localeOf, text, type Lang, type Words } from './text';
 
 type State = 'unpaid' | 'late' | 'reported' | 'paid' | 'exempt';
 type Means = 'transfer' | 'cash' | 'cheque' | 'app' | 'other';
@@ -114,7 +114,7 @@ function say(ctx: SectionCtx, key: PayKey, vars: Record<string, string | number>
 /** Minor units as money in the page language (no 'he-IL' tag: the page's rule; Intl's 'he' formats the same). */
 export function moneyOf(minor: number, currency: string, lang: Lang): string {
   try {
-    return new Intl.NumberFormat(lang === 'en' ? 'en-GB' : 'he', { style: 'currency', currency, minimumFractionDigits: minor % 100 ? 2 : 0, maximumFractionDigits: 2 }).format(minor / 100);
+    return new Intl.NumberFormat(localeOf(lang), { style: 'currency', currency, minimumFractionDigits: minor % 100 ? 2 : 0, maximumFractionDigits: 2 }).format(minor / 100);
   } catch {
     return `${(minor / 100).toFixed(minor % 100 ? 2 : 0)} ${currency}`;
   }

@@ -213,7 +213,9 @@ test.describe('TENANTS-RESIDENT-LANG-AR-RU-2750 the residents\' page in Arabic a
     expect(chooseLang(null, null, null, ['ru-RU', 'en-GB'])).toBe('en');
   });
 
-  test('dates and numbers in each language\'s own format (Arabic with the Western digits the codes and amounts use)', () => {
+  test('dates and numbers in each language\'s own format (Arabic with the Western digits the codes and amounts use)', async () => {
+    await T.loadPack('ar'); // a pack language's dates follow its words: they too wait for the pack (each test may run in a fresh worker)
+    await T.loadPack('ru');
     const iso = '2026-12-19T10:05:00Z';
     expect(T.dateText('he', iso)).toMatch(/בדצמ/);
     expect(T.dateText('en', iso)).toBe('19 Dec 2026');

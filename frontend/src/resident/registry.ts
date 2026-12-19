@@ -37,7 +37,8 @@ export interface SectionCtx {
   /** the page's generation: every sign-out (and a device the gate has ended) starts a new one - a section that keeps state of its own
    * starts it again when this changes, so the next person on the same page load sees nothing of the previous one */
   generation: number;
-  setLang(lang: Lang): void;
+  /** true once the page speaks it; false when its pack could not load (offline) - the language stays as it was */
+  setLang(lang: Lang): Promise<boolean>;
   signout(): Promise<boolean>;
   update: UpdateOffer | null;
   installUpdate(): void;

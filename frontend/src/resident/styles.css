@@ -177,6 +177,29 @@ button {
   font-weight: 600;
 }
 .seg-btn[aria-pressed='true'] { background: var(--sw-surface); color: var(--sw-accent-text); box-shadow: var(--sw-shadow); }
+/* TENANTS-RESIDENT-LANG-AR-RU-2750: settings' four languages - two to a row on a phone, one row where they fit */
+.seg.langs { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); border-radius: var(--sw-r-lg); }
+.seg.langs .seg-btn { min-inline-size: 0; border-radius: var(--sw-r-md); }
+
+/* the first screen's language picker: the phone's own list, a pill with the globe and the language named in its own script */
+.lang-pick { position: relative; display: inline-flex; align-items: center; flex: none; color: var(--sw-text-2); }
+.lang-pick .ic { position: absolute; inset-inline-start: 0.75rem; inline-size: 1.125rem; block-size: 1.125rem; pointer-events: none; }
+.lang-pick .ic.end { inset-inline-start: auto; inset-inline-end: 0.625rem; inline-size: 1rem; block-size: 1rem; }
+.lang-select {
+  appearance: none;
+  -webkit-appearance: none;
+  min-block-size: 2.75rem;
+  padding-block: 0;
+  padding-inline: 2.375rem 2rem;
+  border: 0;
+  border-radius: var(--sw-r-pill);
+  background: var(--sw-surface-3);
+  color: var(--sw-text);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+}
 
 .two-step { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .two-step .btn { flex: 1 1 auto; white-space: nowrap; } /* side by side when they fit, else one under the other */

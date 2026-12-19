@@ -14,7 +14,7 @@ import { h, icon, ICONS, twoStep } from './dom';
 import { consentMode, managedByRefusal, writeRefusal } from './flow';
 import { registerSection, settingsPartsFor, type SectionCtx } from './registry';
 import { takePhonesNext } from './section-home';
-import { LANG_SELF, LANGS, WORDS, dateText, text, type Key } from './text';
+import { LANG_SELF, LANGS, WORDS, dateText, text, type Key, type Lang } from './text';
 
 type View = 'main' | 'phones';
 let view: View = 'main';
@@ -24,6 +24,8 @@ let devicesError: Key | null = null;
 let consentManaged = false;
 let consentRefused: { tried: 'yes' | 'no'; was: 'yes' | 'no' | null; failure: Failure } | null = null;
 let busy = false;
+/** TENANTS-RESIDENT-LANG-AR-RU-2750: the last pick could not load its pack (offline) */
+let langFailed = false;
 /** the generation the state above belongs to; `consentManaged` stays - it describes the gate, not the person */
 let stateFor = -1;
 
@@ -36,6 +38,7 @@ function startFor(ctx: SectionCtx): void {
   devicesError = null;
   consentRefused = null;
   busy = false;
+  langFailed = false;
 }
 
 /** An answer still belongs to the person on the page (a sign-out since then makes it the previous person's). */
@@ -120,6 +123,16 @@ function consentPart(ctx: SectionCtx): HTMLElement {
     ctx.online || mode === 'managed' ? null : h('p', { class: 'hint' }, say(ctx, 'needsConnection')));
 }
 
+function pickLang(ctx: SectionCtx, lang: Lang): void {
+  if (lang === ctx.lang) return;
+  langFailed = false;
+  void ctx.setLang(lang).then((ok) => {
+    if (ok || !live(ctx)) return;
+    langFailed = true;
+    ctx.rerender();
+  });
+}
+
 function extraParts(ctx: SectionCtx): Node[] {
   const out: Node[] = [];
   for (const p of settingsPartsFor(ctx.me)) {
@@ -137,12 +150,15 @@ function mainView(ctx: SectionCtx): HTMLElement {
   const details = part('details', ICONS.user, say(ctx, 'detailsTitle'),
     h('ul', { class: 'facts' }, ...ctx.me.cards.map((c) => h('li', null, h('b', null, c.name),
       h('span', null, `${c.building} · ${(c.units?.length ? c.units.map((u) => u.label) : [c.unit]).map((unit) => say(ctx, 'unitLine', { unit })).join(' · ')}`)))));
+  // TENANTS-RESIDENT-LANG-AR-RU-2750: four languages, two to a row on a phone, one row where it fits; a pick whose pack cannot load
+  // (offline) keeps the language and says so
   const language = part('language', ICONS.globe, say(ctx, 'languageTitle'),
-    h('div', { class: 'seg wide', attrs: { role: 'group', 'aria-label': say(ctx, 'languageTitle') } },
+    h('div', { class: 'seg wide langs', attrs: { role: 'group', 'aria-label': say(ctx, 'languageTitle') } },
       ...LANGS.map((l) => h('button', {
         class: 'seg-btn', attrs: { type: 'button', lang: l, 'aria-pressed': l === ctx.lang ? 'true' : 'false', 'data-action': `lang-${l}` },
-        on: { click: () => ctx.setLang(l) },
-      }, LANG_SELF[l]))));
+        on: { click: () => pickLang(ctx, l) },
+      }, LANG_SELF[l]))),
+    langFailed ? h('p', { class: 'refusal', attrs: { role: 'alert', 'data-role': 'lang-refusal' } }, icon(ICONS.alert), say(ctx, 'langFailed')) : null);
   const phones = part('phones', ICONS.phone, say(ctx, 'phonesTitle'),
     h('p', null, say(ctx, 'phonesLead')),
     h('button', {
