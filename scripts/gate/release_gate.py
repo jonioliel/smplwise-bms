@@ -2965,9 +2965,10 @@ def recycle_files():
 
 
 def backend_segments(names, wmap=None, max_files=None):
-    """GATE-BACKEND-RECYCLE: a shard's files `names` (in its order) cut into consecutive segments: ceil(len / max_files) of about
-    equal weight (wmap: file -> expected seconds; none known: by count), never more than max_files (default recycle_files()) files
-    each. Every file exactly once, in order. A shard of at most max_files files (or max_files 0) is one segment: it is not recycled."""
+    """GATE-BACKEND-RECYCLE: a shard's files `names` (in its order) cut into ceil(len / max_files) consecutive segments, never more
+    than max_files (default recycle_files()) files each, whose LARGEST weight (wmap: file -> expected seconds; none known: by count)
+    is as small as possible - the shard reserves the memory of its largest segment. Every file exactly once, in order. A shard of at
+    most max_files files (or max_files 0) is one segment: it is not recycled."""
     names = list(names)
     mf = recycle_files() if max_files is None else int(max_files)
     if not names:
@@ -2978,16 +2979,32 @@ def backend_segments(names, wmap=None, max_files=None):
     if sum(ws) <= 0:
         ws = [1.0] * len(names)
     nseg = -(-len(names) // mf)
-    target = sum(ws) / nseg
-    segs, cur, cw = [], [], 0.0
-    for x, w in zip(names, ws):
-        if cur and (len(cur) >= mf or (cw + w / 2.0 > target and len(segs) < nseg - 1)):
-            segs.append(cur)
-            cur, cw = [], 0.0
-        cur.append(x)
-        cw += w
-    segs.append(cur)
-    return segs
+
+    def pack(cap):   # the longest prefixes under both limits; the fewest segments for this cap (greedy is optimal here)
+        segs, cur, cw = [], [], 0.0
+        for x, w in zip(names, ws):
+            if cur and (len(cur) >= mf or cw + w > cap + 1e-9):
+                segs.append(cur)
+                cur, cw = [], 0.0
+            cur.append(x)
+            cw += w
+        segs.append(cur)
+        return segs
+
+    lo, hi = max(ws), sum(ws)
+    best = pack(hi)   # by count alone: exactly nseg segments
+    for _ in range(64):   # the least cap that still packs into nseg segments
+        if hi - lo <= 1e-6 * max(1.0, hi):
+            break
+        mid = (lo + hi) / 2.0
+        s = pack(mid)
+        if len(s) <= nseg:
+            best, hi = s, mid
+        else:
+            lo = mid
+    if len(pack(lo)) <= nseg:
+        best = pack(lo)
+    return best
 
 
 def chunk_weights(parts, wmap, max_files=None):
