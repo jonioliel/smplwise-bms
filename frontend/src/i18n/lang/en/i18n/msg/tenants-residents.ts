@@ -3,6 +3,14 @@
 /* eslint-disable */
 
 export const en = {
+  'אישור מכשיר': 'Approve phone',
+  'הטלפון "{label}" ממתין לאישור ההנהלה. אחרי האישור הוא יקבל את עדכוני הבניין. אם הדייר כבר הגיע למספר המכשירים המותר, המכשיר שלא נעשה בו שימוש הכי הרבה זמן ינותק. האישור יירשם ביומן.': 'The phone "{label}" is waiting for the management\'s approval. Once approved it receives the building\'s updates. If the resident is already at the allowed number of devices, the one not used for the longest time is disconnected. The approval is written to the log.',
+  'אישור': 'Approve',
+  'ביטול השהיה': 'Lift the pause',
+  'חיבור טלפונים למספר הזה הושהה אחרי ניסיונות כושלים. ביטול ההשהיה מאפס את הניסיונות, והדייר יוכל לבקש קוד חדש מיד. הפעולה תירשם ביומן.': 'Pairing phones to this number was paused after failed attempts. Lifting the pause resets the attempts, and the resident can ask for a new code at once. The action is written to the log.',
+  'חיבור טלפונים': 'Phone pairing',
+  'מושהה עד {date} {time}': 'Paused until {date} {time}',
+  'מושהה': 'Paused',
   '{unit} {label} · {n}': '{unit} {label} · {n}',
   '{unit} {label}': '{unit} {label}',
   'הכרטיס של {name} נוצר.': '{name}\'s card was created.',
