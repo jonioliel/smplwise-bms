@@ -1,0 +1,612 @@
+"""TENANTS-COMMITTEE-SCHEDULES-2740 (docs/changes/TENANTS-COMMITTEE-SCHEDULES-2740.md; design docs/changes/CR-TENANTS-1B-2740.md sections
+4.1, 5.3, 5.5, 5.6, 6, 7 and 12): schedule values exposed to a building's committee. A schedule change is a PHYSICAL action, so every test
+here runs against the FAKE scheduler component and bridge (tests/fake_scheduler.py) - never a real system.
+
+What is pinned here, one rule per test group:
+* exposing: a system administrator exposes ONE value (a clock time or a duration) of ONE slot inside a bound; it needs
+  `tenants.committee.expose` on the building AND the schedule rights (`schedule.manage`, `schedule.sensitive` for a sensitive item, the
+  control rights) on EVERY device of the schedule; a schedule the product does not fully understand, and any alarm, siren or lock action,
+  is refused; a sun time or a point slot offers no clock value; the bound holds the current value on its step and never crosses the
+  neighbouring slot; one live item per schedule;
+* the gate routes only RECORD a request: they import no schedule code, answer 202 with a state and never "applied" before the executor
+  finished; the seat (membership, approved phone, the building's settings, the capacity, the phone kind) is re-read and anything missing
+  is the uniform 404; the value is inside the bound, on the step and `from` is the current value; the daily cap;
+* the executor checks everything AGAIN when it applies (seat, device, capacity, live item, the schedule's fingerprint, the bound, the
+  step, the current value, the caps, the exposer's standing authority) and fails closed on any mismatch - a schedule changed outside
+  breaks the item; it writes through the existing schedule update path (its audit row says `via: tenants.committee`);
+* a sensitive item, or a building in approval mode, waits for a manager holding `tenants.committee.approve` and the schedule rights;
+* an unknown device outcome is never sent again: the schedule is read and the decision follows what is found;
+* undo inside the configured window, only while the value is still the current one;
+* the change rows move forward only; after a restore every item needs re-exposure and open requests expire.
+
+Every name and number is invented (the 050-000-0xxx block)."""
+from __future__ import annotations
+
+import ast
+import datetime as dt
+import sqlite3
+from pathlib import Path
+
+import pytest
+from committee_items_world import ALARM, DANA, ELI, GATE, OFFICE, SHUTTER, SUNSET, UNKNOWN, build_world, teardown_world
+from tenants_gate_world import API, PHONE_B, crid
+
+PKG = Path(__file__).resolve().parents[1] / "smplwise"
+
+
+@pytest.fixture()
+def w(settings, monkeypatch):
+    world = build_world(settings, monkeypatch)
+    yield world
+    teardown_world()
+
+
+@pytest.fixture()
+def wq(settings, monkeypatch):
+    """The same world with the executor NOT woken by the gate: a request stays queued until the test runs `w.run()`."""
+    world = build_world(settings, monkeypatch, sync=False)
+    yield world
+    teardown_world()
+
+
+def _role(w, name: str, permissions: list[str], sensitive: list[str]) -> str:
+    r = w.c.post(f"{API}/access/roles", json={"name": name, "permissions": permissions, "sensitive": sensitive})
+    assert r.status_code in (200, 201), r.text
+    return r.json()["id"]
+
+
+def _grant(w, user: str, name: str, permissions: list[str], sensitive: list[str], scope_type: str = "installation", scope_id: str = "*") -> dict:
+    from conftest import as_user
+
+    w.c.get(f"{API}/me", headers=as_user(user))
+    role_id = _role(w, name, permissions, sensitive)
+    r = w.c.post(f"{API}/access/bindings", json={"subject_kind": "user", "subject_id": f"dev-{user}", "role_id": role_id, "scope_type": scope_type,
+                                                 "scope_id": scope_id})
+    assert r.status_code == 201, r.text
+    return {"headers": as_user(user), "binding": r.json()["id"]}
+
+
+EXPOSER = ["tenants.view", "tenants.committee.expose", "schedule.view", "devices.read", "entity.state.read", "devices.control",
+           "schedule.manage", "ha.entity.control"]
+
+
+def _exposer(w, user: str = "eve", sensitive: bool = False) -> dict:
+    perms = EXPOSER + (["schedule.sensitive"] if sensitive else [])
+    sens = ["tenants.committee.expose", "schedule.manage", "ha.entity.control"] + (["schedule.sensitive"] if sensitive else [])
+    return _grant(w, user, f"exposer-{user}", perms, sens)
+
+
+def _activity(w, action: str) -> list[dict]:
+    return w.g.rows("SELECT action, actor_kind, building_id, detail_json FROM tenant_activity WHERE action = ? ORDER BY id", action)
+
+
+def _audit(w, action: str) -> list[dict]:
+    return w.g.rows("SELECT action, decision, actor_user_id, details_json FROM audit_log WHERE action = ? ORDER BY rowid", action)
+
+
+# ================================================================ exposing
+
+def test_exposing_needs_the_expose_permission_and_the_schedule_rights_on_every_device(w):
+    # the management company holds `approve` and `manage`, never `expose`: the audited 403
+    manager = w.g.bind("noa", "tenants_manager", "building", w.building)
+    w.expose(headers=manager, expect=403)
+    # `expose` alone, without the schedule rights: refused for the schedule's device
+    bare = _grant(w, "rina", "expose-only", ["tenants.view", "tenants.committee.expose"], ["tenants.committee.expose"])
+    r = w.expose(headers=bare["headers"], expect=403)
+    assert r["code"] in ("forbidden", "entity_not_controllable"), r
+    # `expose` with the schedule rights on the light: allowed
+    eve = _exposer(w)
+    item = w.expose(headers=eve["headers"])["item"]
+    assert (item["field"], item["value"], item["min"], item["max"], item["step"], item["state"]) == ("start", 480, 420, 540, 15, "active")
+    # the gate is a door-class device: without `schedule.sensitive` the same person may not expose it
+    r = w.expose(GATE, headers=eve["headers"], expect=403, lo=360, hi=480, step=30)
+    assert r["code"] == "sensitive_permission_required"
+
+
+def test_alarm_siren_lock_and_schedules_not_fully_understood_are_never_exposed(w):
+    r = w.expose(ALARM, expect=422, fld="start", lo=1380, hi=1439, step=1)
+    assert r["code"] == "tenants_committee_class_forbidden"
+    r = w.expose(UNKNOWN, expect=422, fld="start", lo=240, hi=360, step=15)
+    assert r["code"] == "tenants_committee_not_understood"
+    # a lock (and a siren) is refused whatever the bound: a schedule that also locks the front door
+    sid = w.fake._add({"name": "Lock at night", "weekdays": ["daily"], "repeat_type": "repeat",
+                       "timeslots": [{"start": "22:00:00", "stop": None, "conditions": [], "condition_type": None, "track_conditions": False,
+                                      "actions": [{"service": "lock.lock", "entity_id": "lock.front_door", "service_data": {}}]}]})
+    from smplwise.services import schedules
+
+    schedules.MIRROR.pull(None, "test")
+    w.sids["lock"] = sid
+    r = w.expose("lock", expect=422, lo=1260, hi=1380, step=30)
+    assert r["code"] == "tenants_committee_class_forbidden"
+    # none of them is offered as a candidate
+    cands = w.c.get(f"{API}/tenants/committee/items/candidates", params={"building_id": w.building})
+    assert cands.status_code == 200, cands.text
+    offered = {c["schedule_id"] for c in cands.json()["candidates"]}
+    assert w.sids[OFFICE] in offered and w.sids[SHUTTER] in offered
+    assert not {w.sids[ALARM], w.sids[UNKNOWN], sid} & offered
+    assert not _activity(w, "committee.item_exposed")
+
+
+def test_a_sun_time_or_a_point_slot_offers_no_clock_value(w):
+    r = w.expose(SUNSET, expect=422, fld="start", lo=1000, hi=1100, step=10)
+    assert r["code"] == "tenants_committee_not_a_clock_time"
+    r = w.expose(OFFICE, expect=422, slot=1, fld="duration", lo=10, hi=60, step=10)
+    assert r["code"] == "tenants_committee_not_a_clock_time"  # a point action has no stop and no duration
+    # a duration of a fixed window is a value: 08:00-18:00 is 600 minutes
+    p = w.preview(fld="duration", lo=540, hi=600, step=30)
+    assert (p["kind"], p["current"], p["sensitive"]) == ("duration", 600, False)
+    r = w.preview(fld="duration", lo=540, hi=660, step=30, expect=422)  # 08:00 + 11:00 would pass 18:00, where slot 1 starts
+    assert r["details"]["problem"] == "overlaps"
+
+
+def test_the_bound_holds_the_current_value_on_its_step_and_never_crosses_a_neighbour(w):
+    r = w.expose(expect=422, lo=500, hi=600, step=10)  # 08:00 outside 08:20-10:00
+    assert r["code"] == "tenants_committee_bound" and r["details"]["problem"] == "current_outside"
+    r = w.expose(expect=422, lo=420, hi=540, step=7)
+    assert r["code"] == "tenants_committee_bound" and r["details"]["problem"] == "step"
+    # the stop of slot 0 may not pass 18:00, where slot 1 starts
+    r = w.expose(expect=422, fld="stop", lo=1020, hi=1140, step=30)
+    assert r["code"] == "tenants_committee_bound" and r["details"]["problem"] == "overlaps"
+    assert w.expose(fld="stop", lo=1020, hi=1080, step=30)["item"]["value"] == 1080
+
+
+def test_one_live_item_per_schedule_and_a_stale_revision_is_refused(w):
+    w.expose()
+    r = w.expose(expect=409, fld="stop", lo=1020, hi=1080, step=30)
+    assert r["code"] == "tenants_committee_item_exists"
+    r = w.expose(SHUTTER, expect=409, lo=360, hi=480, step=30, base_revision="0" * 16)
+    assert r["code"] == "schedule_changed"
+
+
+def test_exposing_writes_the_item_and_its_log_rows_content_free(w):
+    item = w.expose()["item"]
+    [row] = _activity(w, "committee.item_exposed")
+    assert row["building_id"] == w.building and item["id"] in row["detail_json"] and "תאורת" not in row["detail_json"]
+    assert _audit(w, "tenants.committee.item_exposed"), "an exposure is in the installation's audit log"
+    listed = w.items()
+    assert [i["id"] for i in listed] == [item["id"]] and listed[0]["schedule_name"]
+
+
+# ================================================================ the gate routes record only
+
+def test_the_gate_modules_import_no_schedule_identity_or_router_code():
+    for name in ("gate_committee_items.py", "committee_items.py"):
+        tree = ast.parse((PKG / "services" / "tenants" / name).read_text(encoding="utf-8"))
+        mods: set[str] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom):
+                base = {0: "", 1: "smplwise.services.tenants", 2: "smplwise.services", 3: "smplwise"}[node.level]
+                mods.add(f"{base}.{node.module}" if node.level and node.module else (node.module or base))
+                if node.level and not node.module:
+                    mods.update(f"{base}.{a.name}" for a in node.names)
+            elif isinstance(node, ast.Import):
+                mods.update(a.name for a in node.names)
+        bad = [m for m in mods if any(x in m for x in ("schedule", "rbac", "routers", "committee_schedules", "service_identity", "auth", "ha_"))]
+        assert not bad, (name, bad)
+
+
+def test_the_gate_records_a_request_answers_202_with_a_state_and_never_applied(wq):
+    w = wq
+    item = w.expose()["item"]
+    listed = w.gate_items()["items"]
+    assert [(i["id"], i["value"], i["min"], i["max"], i["step"], i["kind"]) for i in listed] == [(item["id"], 480, 420, 540, 15, "time")]
+    r = w.ask(item["id"], 480, 450)
+    assert r["change"]["state"] == "queued" and (r["change"]["from"], r["change"]["to"]) == (480, 450)
+    assert w.edits() == [], "the gate route itself sends nothing"
+    assert w.slot(OFFICE, 0)["start"] == "08:00:00"
+    assert w.gate_items()["items"][0]["change"]["state"] == "queued"
+    assert w.run() == 1
+    row = w.change_row(r["change"]["id"])
+    assert row["state"] == "applied" and row["authority"] == w.item_row(item["id"])["exposed_by"]
+    assert w.slot(OFFICE, 0)["start"] == "07:30:00"
+    shown = w.gate_items()["items"][0]
+    assert shown["value"] == 450 and shown["change"]["state"] == "applied"
+
+
+def test_an_immediate_change_goes_through_the_schedule_update_path_with_its_audit(w):
+    item = w.expose()["item"]
+    r = w.ask(item["id"], 480, 510)
+    assert r["change"]["state"] == "queued", "the answer is written before the executor ran"
+    row = w.change_row(r["change"]["id"])
+    assert row["state"] == "applied" and row["op_id"]
+    assert w.slot(OFFICE, 0)["start"] == "08:30:00" and w.slot(OFFICE, 0)["stop"] == "18:00:00"
+    assert len(w.edits()) == 1 and w.edits()[0]["sensitive"] is False
+    [upd] = [a for a in _audit(w, "schedule.update") if a["decision"] == "allowed"]
+    assert '"via": "tenants.committee"' in upd["details_json"] or '"via":"tenants.committee"' in upd["details_json"]
+    for key in (item["id"], r["change"]["id"], w.member["id"]):
+        assert key in upd["details_json"]
+    assert _activity(w, "committee.change_requested") and _activity(w, "committee.change_applied")
+    assert not _audit(w, "tenants.committee.change_requested"), "a request alone changes nothing: not in the audit log"
+    assert _audit(w, "tenants.committee.change_applied")
+
+
+def test_a_duration_change_moves_the_stop_only(w):
+    item = w.expose(fld="duration", lo=540, hi=600, step=30)["item"]
+    r = w.ask(item["id"], 600, 570)
+    assert w.change_row(r["change"]["id"])["state"] == "applied"
+    assert (w.slot(OFFICE, 0)["start"], w.slot(OFFICE, 0)["stop"]) == ("08:00:00", "17:30:00")
+
+
+def test_without_a_live_seat_every_route_is_the_uniform_404(w):
+    item = w.expose()["item"]
+    # no membership: Eli's phone
+    eli = w.g.pair(PHONE_B, kind="android")
+    w.g.session(eli)
+    w.gate_items(eli, expect=404)
+    w.ask(item["id"], 480, 450, paired=eli, expect=404)
+    # a member, but `committee.schedules_by` = chair and Eli is a member: no schedules part
+    m = w.c.post(f"{API}/tenants/committee/members", json={"building_id": w.building, "card_id": w.g.cards[ELI]["id"], "capacity": "member"}).json()["member"]
+    assert w.c.post(f"{API}/tenants/committee/devices/{eli['device_id']}/approve", json={"member_id": m["id"]}).status_code == 200
+    w.gate_items(eli, expect=404)
+    w.settings(**{"committee.schedules_by": "committee"})
+    assert w.gate_items(eli)["items"], "the whole committee may change once the setting says so"
+    # committee.schedules off for the building
+    w.settings(**{"committee.schedules": "off"})
+    w.gate_items(expect=404)
+    w.ask(item["id"], 480, 450, expect=404)
+    w.settings(**{"committee.schedules": "immediate"})
+    # committee mode off for the building
+    w.settings(**{"committee.app": False})
+    w.gate_items(expect=404)
+    w.settings(**{"committee.app": True})
+    # a suspended membership
+    member = w.c.get(f"{API}/tenants/committee", params={"building_id": w.building}).json()["members"]
+    dana = next(x for x in member if x["id"] == w.member["id"])
+    assert w.c.patch(f"{API}/tenants/committee/members/{dana['id']}", json={"revision": dana["revision"], "state": "suspended"}).status_code == 200
+    w.gate_items(expect=404)
+    assert w.edits() == []
+
+
+def test_a_browser_phone_cannot_change_a_schedule_while_the_setting_says_app(w):
+    item = w.expose()["item"]
+    browser = w.g.pair("050-000-0101", kind="browser")
+    w.g.session(browser)
+    assert w.c.post(f"{API}/tenants/committee/devices/{browser['device_id']}/approve", json={"member_id": w.member["id"]}).status_code == 200
+    w.gate_items(browser, expect=404)
+    w.ask(item["id"], 480, 450, paired=browser, expect=404)
+    w.g.put_settings(values={"committee.schedules_devices": "app_and_browser"})
+    assert w.gate_items(browser)["items"]
+
+
+def test_the_value_must_be_inside_the_bound_on_the_step_and_from_the_current_value(wq):
+    w = wq
+    item = w.expose()["item"]
+    r = w.ask(item["id"], 480, 600, expect=422)
+    assert r["code"] == "out_of_bound"
+    w.ask(item["id"], 480, 400, expect=422)
+    assert len(_activity(w, "committee.limited")) == 1, "one limited row per item, kind and day"
+    r = w.ask(item["id"], 480, 455, expect=422)
+    assert r["code"] == "off_step"
+    r = w.ask(item["id"], 450, 465, expect=409)
+    assert r["code"] == "value_moved" and r["current"] == 480
+    w.ask(item["id"], 480, 465)
+    r = w.ask(item["id"], 480, 495, expect=409)
+    assert r["code"] == "change_pending", "one open request per item"
+    assert w.edits() == []
+
+
+def test_the_daily_cap_per_item(w):
+    w.g.put_settings(values={"committee.schedules_per_day": 2})
+    item = w.expose()["item"]
+    w.ask(item["id"], 480, 465)
+    w.ask(item["id"], 465, 450)
+    r = w.ask(item["id"], 450, 435, expect=429)
+    assert r["code"] == "limited"
+    assert [json for json in (x["detail_json"] for x in _activity(w, "committee.limited")) if '"cap"' in json]
+    w.clock["t"] += dt.timedelta(hours=25)
+    w.ask(item["id"], 450, 435)
+
+
+def test_the_same_request_id_is_answered_once(wq):
+    w = wq
+    item = w.expose()["item"]
+    rid = crid()
+    first = w.ask(item["id"], 480, 465, rid=rid)
+    again = w.ask(item["id"], 480, 465, rid=rid)
+    assert first == again
+    assert len(w.g.rows("SELECT id FROM tenant_committee_changes")) == 1
+    w.ask(item["id"], 480, 450, rid=rid, expect=409)
+
+
+# ================================================================ waits for a manager
+
+def test_a_sensitive_item_waits_for_a_manager_and_nothing_is_sent_before(w):
+    item = w.expose(GATE, lo=360, hi=480, step=30)["item"]
+    assert item["sensitive"] is True
+    r = w.ask(item["id"], 420, 390)
+    assert r["change"]["state"] == "waiting_approval"
+    assert w.change_row(r["change"]["id"])["wait_reason"] == "sensitive"
+    assert w.edits() == []
+    # the management company may approve only with the schedule rights on the gate: tenants_manager alone is refused
+    manager = w.g.bind("noa", "tenants_manager", "building", w.building)
+    w.decide(r["change"]["id"], "approve", {"confirm_lowering": True}, headers=manager, expect=403)
+    assert w.edits() == []
+    # opening a gate lowers protection: the explicit confirmation is required
+    out = w.decide(r["change"]["id"], "approve", {}, expect=409)
+    assert out["code"] == "lowering_confirmation_required"
+    done = w.decide(r["change"]["id"], "approve", {"confirm_lowering": True})
+    assert done["change"]["state"] == "applied"
+    assert w.slot(GATE, 0)["start"] == "06:30:00" and w.edits()[-1]["sensitive"] is True
+    row = w.change_row(r["change"]["id"])
+    assert row["authority"] and row["decided_by"] == row["authority"]
+
+
+def test_approval_mode_makes_every_change_wait_and_a_decline_takes_a_closed_reason(w):
+    w.settings(**{"committee.schedules": "approval"})
+    item = w.expose()["item"]
+    r = w.ask(item["id"], 480, 450)
+    assert r["change"]["state"] == "waiting_approval" and w.change_row(r["change"]["id"])["wait_reason"] == "approval_mode"
+    w.decide(r["change"]["id"], "decline", {"reason": "because"}, expect=422)
+    out = w.decide(r["change"]["id"], "decline", {"reason": "not_now"})
+    assert out["change"]["state"] == "declined"
+    assert w.edits() == [] and w.slot(OFFICE, 0)["start"] == "08:00:00"
+    assert _activity(w, "committee.change_declined")
+    w.decide(r["change"]["id"], "approve", {}, expect=409)
+
+
+def test_a_member_withdraws_a_waiting_request(w):
+    w.settings(**{"committee.schedules": "approval"})
+    item = w.expose()["item"]
+    r = w.ask(item["id"], 480, 450)
+    out = w.withdraw(item["id"])
+    assert out["change"]["state"] == "withdrawn" and w.change_row(r["change"]["id"])["state"] == "withdrawn"
+    w.withdraw(item["id"], expect=404)
+
+
+# ================================================================ checked again when applied
+
+def test_a_schedule_changed_outside_breaks_the_item_and_the_change_fails(wq):
+    w = wq
+    item = w.expose()["item"]
+    r = w.ask(item["id"], 480, 450)
+    w.fake.items[w.sids[OFFICE]]["timeslots"][1]["start"] = "18:30:00"  # someone edited the schedule in the original component
+    assert w.run() == 1
+    row = w.change_row(r["change"]["id"])
+    assert (row["state"], row["reason"]) == ("failed", "changed_outside")
+    assert w.item_row(item["id"])["state"] == "needs_exposure" and w.edits() == []
+    assert _activity(w, "committee.item_broken") and _activity(w, "committee.change_failed")
+    assert w.gate_items()["items"][0]["state"] == "needs_exposure"  # shown as stopped, never changeable
+    r2 = w.g.post(w.dana, f"/api/c/items/{item['id']}/value", {"client_request_id": crid(), "from": 480, "to": 450})
+    assert r2.status_code in (404, 409)
+
+
+def test_the_exposed_value_changed_outside_fails_closed(wq):
+    w = wq
+    item = w.expose()["item"]
+    r = w.ask(item["id"], 480, 450)
+    w.fake.items[w.sids[OFFICE]]["timeslots"][0]["start"] = "07:45:00"
+    w.run()
+    row = w.change_row(r["change"]["id"])
+    assert (row["state"], row["reason"]) == ("failed", "value_moved") and w.edits() == []
+    assert w.item_row(item["id"])["value"] == 465, "the item learns the value it found"
+
+
+def test_the_seat_is_checked_again_when_applied(wq):
+    w = wq
+    item = w.expose()["item"]
+    r = w.ask(item["id"], 480, 450)
+    dana = next(x for x in w.c.get(f"{API}/tenants/committee", params={"building_id": w.building}).json()["members"] if x["id"] == w.member["id"])
+    assert w.c.patch(f"{API}/tenants/committee/members/{dana['id']}", json={"revision": dana["revision"], "state": "suspended"}).status_code == 200
+    w.run()
+    row = w.change_row(r["change"]["id"])
+    assert (row["state"], row["reason"]) == ("failed", "seat_lost") and w.edits() == []
+
+
+def test_the_bound_and_the_item_state_are_checked_again_when_applied(wq):
+    w = wq
+    item = w.expose()["item"]
+    r = w.ask(item["id"], 480, 450)
+    p = w.c.patch(f"{API}/tenants/committee/items/{item['id']}", json={"revision": item["revision"], "min": 465, "max": 540})
+    assert p.status_code == 200, p.text
+    w.run()
+    assert (w.change_row(r["change"]["id"])["state"], w.change_row(r["change"]["id"])["reason"]) == ("failed", "out_of_bound")
+    cur = w.item(item["id"])
+    r2 = w.ask(item["id"], 480, 495)
+    p = w.c.patch(f"{API}/tenants/committee/items/{item['id']}", json={"revision": cur["revision"], "paused": True})
+    assert p.status_code == 200, p.text
+    w.run()
+    assert w.change_row(r2["change"]["id"])["reason"] == "item_paused" and w.edits() == []
+    assert w.gate_items()["items"][0]["state"] == "paused"
+    w.ask(item["id"], 480, 495, expect=409)
+
+
+def test_an_exposer_who_lost_the_permission_stops_the_item(wq):
+    w = wq
+    eve = _exposer(w)
+    item = w.expose(headers=eve["headers"])["item"]
+    r = w.ask(item["id"], 480, 450)
+    assert w.c.delete(f"{API}/access/bindings/{eve['binding']}").status_code in (200, 204)
+    w.run()
+    row = w.change_row(r["change"]["id"])
+    assert (row["state"], row["reason"]) == ("failed", "authority_lost") and w.edits() == []
+    it = w.item_row(item["id"])
+    assert (it["state"], it["broken_reason"]) == ("needs_exposure", "authority_lost")
+
+
+def test_the_daily_cap_is_checked_again_when_applied(wq):
+    w = wq
+    item = w.expose()["item"]
+    r = w.ask(item["id"], 480, 450)
+    w.g.put_settings(values={"committee.schedules_per_day": 1})
+    # another request of the same item slipped in directly (a second process): the executor counts again
+    with w.g.db.connection() as conn:
+        conn.execute("INSERT INTO tenant_committee_changes(id, item_id, building_id, kind, by_kind, member_id, device_id, value_from, value_to, state, "
+                     "requested_at, updated_at) VALUES ('ffffffffffffff01', ?, ?, 'change', 'member', ?, ?, 480, 465, 'declined', ?, ?)",
+                     (item["id"], w.building, w.member["id"], w.dana["device_id"], "2026-12-19T08:59:00Z", "2026-12-19T08:59:00Z"))
+    w.run()
+    assert (w.change_row(r["change"]["id"])["state"], w.change_row(r["change"]["id"])["reason"]) == ("failed", "limited")
+
+
+# ================================================================ unknown outcomes are never sent again
+
+def test_an_answer_lost_after_the_change_was_made_is_settled_by_a_read(w, monkeypatch):
+    item = w.expose()["item"]
+    real = w.tr.bridge
+
+    def lost(payload):
+        real(payload)  # the component made the change ...
+        from smplwise.errors import ApiError
+
+        raise ApiError(504, "scheduler_timeout", "lost")  # ... and the answer was lost
+
+    monkeypatch.setattr(w.tr, "bridge", lost)
+    r = w.ask(item["id"], 480, 450)
+    row = w.change_row(r["change"]["id"])
+    assert row["state"] == "applied" and len(w.edits()) == 1, "read back, never sent again"
+
+
+def test_a_timeout_before_the_change_is_failed_by_the_read_and_never_retried(w):
+    item = w.expose()["item"]
+    w.fake.timeout_next.add("edit")
+    r = w.ask(item["id"], 480, 450)
+    row = w.change_row(r["change"]["id"])
+    assert (row["state"], row["reason"]) == ("failed", "not_applied") and len(w.edits()) == 1
+    w.run()
+    assert len(w.edits()) == 1
+
+
+def test_an_unknown_outcome_waits_for_a_read_when_the_system_is_unreachable(w, monkeypatch):
+    item = w.expose()["item"]
+    real = w.tr.bridge
+
+    def lost(payload):
+        real(payload)
+        w.tr.up = False  # the system went away with the answer
+        from smplwise.errors import ApiError
+
+        raise ApiError(504, "scheduler_timeout", "lost")
+
+    monkeypatch.setattr(w.tr, "bridge", lost)
+    r = w.ask(item["id"], 480, 450)
+    assert w.change_row(r["change"]["id"])["state"] == "unknown"
+    w.run()
+    assert w.change_row(r["change"]["id"])["state"] == "unknown" and len(w.edits()) == 1
+    w.tr.up = True
+    monkeypatch.setattr(w.tr, "bridge", real)
+    from smplwise.services import committee_schedules
+
+    committee_schedules.settle_unknown(w.g.db)
+    assert w.change_row(r["change"]["id"])["state"] == "applied" and len(w.edits()) == 1
+
+
+def test_a_refused_change_fails_and_is_not_retried(w):
+    item = w.expose()["item"]
+    w.fake.fail_next["edit"] = "unauthorized"
+    r = w.ask(item["id"], 480, 450)
+    row = w.change_row(r["change"]["id"])
+    assert (row["state"], row["reason"]) == ("failed", "refused") and len(w.edits()) == 1
+    w.run()
+    assert len(w.edits()) == 1
+
+
+# ================================================================ undo
+
+def test_undo_inside_the_window_restores_the_previous_value(w):
+    item = w.expose()["item"]
+    r = w.ask(item["id"], 480, 450)
+    shown = w.gate_items()["items"][0]
+    assert shown["undo"] and shown["undo"]["change_id"] == r["change"]["id"]
+    u = w.undo(item["id"])
+    assert u["change"]["state"] == "queued" and (u["change"]["from"], u["change"]["to"]) == (450, 480)
+    assert w.slot(OFFICE, 0)["start"] == "08:00:00"
+    assert w.change_row(r["change"]["id"])["state"] == "undone"
+    assert _activity(w, "committee.change_undone")
+    w.undo(item["id"], expect=409)
+
+
+def test_undo_after_the_window_or_after_the_value_moved_is_refused(w):
+    item = w.expose()["item"]
+    w.ask(item["id"], 480, 450)
+    w.clock["t"] += dt.timedelta(hours=25)
+    r = w.undo(item["id"], expect=409)
+    assert r["code"] == "no_undo"
+    w.g.put_settings(values={"committee.undo_hours": 48})
+    assert w.gate_items()["items"][0]["undo"]
+    w.fake.items[w.sids[OFFICE]]["timeslots"][0]["start"] = "07:45:00"
+    from smplwise.services import schedules
+
+    schedules.MIRROR.pull(None, "test")
+    w.run()
+    r = w.undo(item["id"])
+    assert w.change_row(r["change"]["id"])["state"] == "failed"
+    assert w.slot(OFFICE, 0)["start"] == "07:45:00", "the value found outside is never overwritten by an undo"
+
+
+def test_a_manager_undoes_a_change_on_his_own_authority(w):
+    item = w.expose()["item"]
+    r = w.ask(item["id"], 480, 450)
+    out = w.decide(r["change"]["id"], "undo", {})
+    assert out["change"]["state"] == "applied" and out["change"]["kind"] == "undo"
+    assert w.slot(OFFICE, 0)["start"] == "08:00:00"
+    manager = w.g.bind("noa", "tenants_manager", "building", w.building)
+    r2 = w.ask(item["id"], 480, 450)
+    w.decide(r2["change"]["id"], "undo", {}, headers=manager, expect=403)
+
+
+# ================================================================ rows, withdrawal, restore
+
+def test_change_states_move_forward_only(w):
+    item = w.expose()["item"]
+    r = w.ask(item["id"], 480, 450)
+    with pytest.raises(sqlite3.IntegrityError):
+        with w.g.db.connection() as conn:
+            conn.execute("UPDATE tenant_committee_changes SET state = 'queued' WHERE id = ?", (r["change"]["id"],))
+    with pytest.raises(sqlite3.IntegrityError):
+        with w.g.db.connection() as conn:
+            conn.execute("UPDATE tenant_committee_changes SET value_to = 400 WHERE id = ?", (r["change"]["id"],))
+    with pytest.raises(sqlite3.IntegrityError):
+        with w.g.db.connection() as conn:
+            conn.execute("DELETE FROM tenant_committee_changes WHERE id = ?", (r["change"]["id"],))
+    from smplwise.services.tenants import committee_items
+
+    text = (PKG / "migrations" / "0258_tenants_committee_items.sql").read_text(encoding="utf-8")
+    for old, new in committee_items.FORWARD.items():
+        assert f"OLD.state = '{old}'" in text, old
+        for s in new:
+            assert f"'{s}'" in text
+
+
+def test_withdrawing_an_item_closes_its_open_requests(w):
+    w.settings(**{"committee.schedules": "approval"})
+    item = w.expose()["item"]
+    r = w.ask(item["id"], 480, 450)
+    d = w.c.delete(f"{API}/tenants/committee/items/{item['id']}", params={"revision": w.item(item["id"])["revision"]})
+    assert d.status_code == 200, d.text
+    assert w.change_row(r["change"]["id"])["state"] == "withdrawn"
+    assert w.items() == [] and _activity(w, "committee.item_withdrawn")
+    assert w.gate_items()["items"] == []
+    w.expose(fld="stop", lo=1020, hi=1080, step=30)  # a new exposure of the schedule is possible again
+
+
+def test_after_a_restore_every_item_needs_re_exposure_and_open_requests_expire(w):
+    w.settings(**{"committee.schedules": "approval"})
+    item = w.expose()["item"]
+    r = w.ask(item["id"], 480, 450)
+    from smplwise.services.tenants import backup_lists
+
+    with w.g.db.connection() as conn:
+        backup_lists.after_restore(conn)
+    assert w.change_row(r["change"]["id"])["state"] == "expired"
+    it = w.item_row(item["id"])
+    assert (it["state"], it["broken_reason"]) == ("needs_exposure", "restore")
+
+
+def test_the_new_tables_have_retention_backup_and_copy_decisions(w):
+    from smplwise.services.tenants import backup_lists, retention
+    from smplwise.services.tenants import gate_privacy_data as pd
+
+    for t in ("tenant_committee_items", "tenant_committee_changes"):
+        assert t in retention.RULES
+        assert t in backup_lists.PROJECT or t in backup_lists.NEVER
+        assert t in pd.NOT_ABOUT_A_PERSON or t in pd.EXPORT_COLUMNS
+
+
+def test_the_operator_routes_answer_the_uniform_404_while_the_module_is_off(w):
+    from tenants_gate_world import set_switch
+
+    set_switch(w.g.db, "tenants.enabled", False)
+    for method, path in (("get", "/tenants/committee/items"), ("get", "/tenants/committee/changes"), ("get", "/tenants/committee/items/candidates")):
+        r = getattr(w.c, method)(f"{API}{path}", params={"building_id": w.building})
+        assert r.status_code == 404, (path, r.text)
+    r = w.c.post(f"{API}/tenants/committee/items", json=w.body(name_he="x", base_revision="0"))
+    assert r.status_code == 404
