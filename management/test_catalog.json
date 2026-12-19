@@ -31140,5 +31140,105 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-GATE-JOIN-LIMITS-2730-1",
+    "requirement_ids": [
+      "R-GATE-JOIN-LIMITS-2730-1"
+    ],
+    "task_ids": [
+      "GATE-JOIN-LIMITS-2730"
+    ],
+    "title": "Resident gate joining: one network's share of a building keeps a ten-minute shape, its refusals show in health, and IPv6 joining is counted by a wider prefix",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "With the default settings one client network can start as many pairings on one building in ten minutes as the join setting allows and at most two thirds of the building's hourly window in an hour; a refusal by that share is remembered and counted per building like the network and building windows, and the health line of the residents' gate says in one sentence that one network reached its share and where to raise the limit; IPv6 joining is counted by a wider prefix than today; the change note's sentence about a raised setting is corrected; red tests first, one per point. Target 2.73.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-HEALTH-PUBLIC-LINES-2730-1",
+    "requirement_ids": [
+      "R-HEALTH-PUBLIC-LINES-2730-1"
+    ],
+    "task_ids": [
+      "HEALTH-PUBLIC-LINES-2730"
+    ],
+    "title": "Health lines of the public surface: a 24-hour view for gate errors and requests without the client address, and a neutral state before the hostnames are compared",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The residents' gate health line turns orange for server errors or requests without the client-address header only within the last 24 hours and above a share of the requests, not for one such request since the start; the public origin line shows a neutral state, not ok, before the hostnames have been compared after a restart, and keeps its last warning across a restart without storing a hostname; red tests first. Target 2.73.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-GATE-PAIR-RESUME-2730-1",
+    "requirement_ids": [
+      "R-TENANTS-GATE-PAIR-RESUME-2730-1"
+    ],
+    "task_ids": [
+      "TENANTS-GATE-PAIR-RESUME-2730"
+    ],
+    "title": "Tenant Relations: a resume pairing button in the resident card, and a live join code that passes a paused number",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "When a resident's number is paused for pairing, the card shows the pause and its end time and a resume pairing button that calls the existing resume route with the same permission; a join code handed out by the management lets the number's next attempt through the pause, with the code's own tries and expiry unchanged; the button is absent when nothing is paused; red tests first; evidence at three sizes. Target 2.73.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-AUTH-REPLACE-GAPS-2740-1",
+    "requirement_ids": [
+      "R-AUTH-REPLACE-GAPS-2740-1"
+    ],
+    "task_ids": [
+      "AUTH-REPLACE-GAPS-2740"
+    ],
+    "title": "A sign-in that replaces a live session ends that session whatever its kind, on every sign-in path",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "One helper ends the session that the browser's cookie names, whatever its kind, and every sign-in path calls it (the platform sign-in, the Arx user's password, second step and passkey, and the phone app's redeem), with sockets, push registration and device token ended as a sign-out ends them; a pending second step is dropped and its cookie cleared when another sign-in replaces it; a refused sign-in ends nothing; red tests per path. Target 2.74.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

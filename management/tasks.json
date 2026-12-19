@@ -45242,5 +45242,157 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-JOIN-LIMITS-2730",
+    "title": "Resident gate joining: one network's share of a building keeps a ten-minute shape, its refusals show in health, and IPv6 joining is counted by a wider prefix",
+    "epic": "SECURITY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "With the default settings one client network can start as many pairings on one building in ten minutes as the join setting allows and at most two thirds of the building's hourly window in an hour; a refusal by that share is remembered and counted per building like the network and building windows, and the health line of the residents' gate says in one sentence that one network reached its share and where to raise the limit; IPv6 joining is counted by a wider prefix than today; the change note's sentence about a raised setting is corrected; red tests first, one per point. Target 2.73."
+    ],
+    "requirement_ids": [
+      "R-GATE-JOIN-LIMITS-2730-1"
+    ],
+    "test_ids": [
+      "AT-GATE-JOIN-LIMITS-2730-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch on top of GATE-EDGE-VISIBILITY-2730, red tests, the change, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from the 2.73 public surface review (private; findings M-1 and M-2)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "HEALTH-PUBLIC-LINES-2730",
+    "title": "Health lines of the public surface: a 24-hour view for gate errors and requests without the client address, and a neutral state before the hostnames are compared",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The residents' gate health line turns orange for server errors or requests without the client-address header only within the last 24 hours and above a share of the requests, not for one such request since the start; the public origin line shows a neutral state, not ok, before the hostnames have been compared after a restart, and keeps its last warning across a restart without storing a hostname; red tests first. Target 2.73."
+    ],
+    "requirement_ids": [
+      "R-HEALTH-PUBLIC-LINES-2730-1"
+    ],
+    "test_ids": [
+      "AT-HEALTH-PUBLIC-LINES-2730-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch on top of GATE-JOIN-LIMITS-2730, red tests, the change, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from the 2.73 public surface review (private; findings L-3 and L-4)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-GATE-PAIR-RESUME-2730",
+    "title": "Tenant Relations: a resume pairing button in the resident card, and a live join code that passes a paused number",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "When a resident's number is paused for pairing, the card shows the pause and its end time and a resume pairing button that calls the existing resume route with the same permission; a join code handed out by the management lets the number's next attempt through the pause, with the code's own tries and expiry unchanged; the button is absent when nothing is paused; red tests first; evidence at three sizes. Target 2.73."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-GATE-PAIR-RESUME-2730-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-GATE-PAIR-RESUME-2730-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch on top of GATE-PUBLIC-HARDEN-2730, red tests, the change, evidence, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from the 2.73 public surface review (private; finding M-3) and GATE-PUBLIC-HARDEN-2730 open point 2 (option a)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "AUTH-REPLACE-GAPS-2740",
+    "title": "A sign-in that replaces a live session ends that session whatever its kind, on every sign-in path",
+    "epic": "SECURITY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "One helper ends the session that the browser's cookie names, whatever its kind, and every sign-in path calls it (the platform sign-in, the Arx user's password, second step and passkey, and the phone app's redeem), with sockets, push registration and device token ended as a sign-out ends them; a pending second step is dropped and its cookie cleared when another sign-in replaces it; a refused sign-in ends nothing; red tests per path. Target 2.74."
+    ],
+    "requirement_ids": [
+      "R-AUTH-REPLACE-GAPS-2740-1"
+    ],
+    "test_ids": [
+      "AT-AUTH-REPLACE-GAPS-2740-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch on top of AUTH-REPLACE-ENDS-LIKE-LOGOUT-2730, red tests, the change, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from the 2.73 public surface review (private; findings L-1 and L-2)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]
