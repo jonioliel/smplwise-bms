@@ -1,15 +1,15 @@
 # Project status — generated view
 
-Generated: 2026-12-19T08:14:19.047766+00:00
+Generated: 2026-12-19T11:04:35.837770+00:00
 
-Tasks: 1073 | Requirements: 1189 | Tests: 1206 | Screens: 32
+Tasks: 1075 | Requirements: 1191 | Tests: 1208 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 69
+- BACKLOG: 71
 - BLOCKED: 27
 - DONE: 549
 - IN_PROGRESS: 9
@@ -20,7 +20,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 104
+- V2: 106
 - V3: 3
 
 ## Blockers
@@ -1128,3 +1128,5 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [VENDOR-PORTAL-ORIGIN-CHECK-2730](tasks/VENDOR-PORTAL-ORIGIN-CHECK-2730.md) | V2 | BACKLOG | The vendor portal's cookie routes get the same Origin check as the gate's cookie routes | — |
 | [COOKIE-HOST-PREFIX-2740](tasks/COOKIE-HOST-PREFIX-2740.md) | V2 | BACKLOG | Design note: moving the Arx and gate cookies from the __Secure- prefix to __Host- with Path=/ | — |
 | [ESLINT-TESTS-2730](tasks/ESLINT-TESTS-2730.md) | V2 | BACKLOG | eslint ignores frontend/tests: lint the test files too | — |
+| [ORIGIN-HTTPS-ONLY-2730](tasks/ORIGIN-HTTPS-ONLY-2730.md) | V2 | BACKLOG | Origin check on the public cookie routes: only the secure origin of the public hostname counts as the site's own | — |
+| [COOKIE-HOST-PREFIX-PUBLIC-2740](tasks/COOKIE-HOST-PREFIX-PUBLIC-2740.md) | V2 | BACKLOG | The resident gate and vendor portal cookies move to the __Host- prefix, with both names read during a transition | — |

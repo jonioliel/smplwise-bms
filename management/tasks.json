@@ -45128,5 +45128,81 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "ORIGIN-HTTPS-ONLY-2730",
+    "title": "Origin check on the public cookie routes: only the secure origin of the public hostname counts as the site's own",
+    "epic": "SECURITY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The shared Origin check used by the resident gate and the vendor portal treats an Origin as the site's own only when its scheme, host and port are those of the public secure origin; any other scheme with the public hostname is refused with the same refusal as a foreign Origin on every gate and portal cookie route; requests with no Origin and the local add-on rules are unchanged; red tests first. Target 2.73."
+    ],
+    "requirement_ids": [
+      "R-ORIGIN-HTTPS-ONLY-2730-1"
+    ],
+    "test_ids": [
+      "AT-ORIGIN-HTTPS-ONLY-2730-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch on top of VENDOR-PORTAL-ORIGIN-CHECK-2730, red tests, the check, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from VENDOR-PORTAL-ORIGIN-CHECK-2730 (question 3, option a)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "COOKIE-HOST-PREFIX-PUBLIC-2740",
+    "title": "The resident gate and vendor portal cookies move to the __Host- prefix, with both names read during a transition",
+    "epic": "SECURITY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "As option C of docs/security/COOKIE_PREFIX_DESIGN.md: the resident gate and vendor portal set their cookies under the __Host- prefix, the old names are still read for at least 30 days and cleared when replaced, existing sessions continue without a sign-out, every cookie name that is set is in the list the cross-site check reads (a test fails when one is missing), and the Arx session cookies are unchanged; red tests first. Target 2.74."
+    ],
+    "requirement_ids": [
+      "R-COOKIE-HOST-PREFIX-PUBLIC-2740-1"
+    ],
+    "test_ids": [
+      "AT-COOKIE-HOST-PREFIX-PUBLIC-2740-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch on top of COOKIE-HOST-PREFIX-2740, red tests, the change, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from COOKIE-HOST-PREFIX-2740 (recommendation C; the owner question takes the recommended option)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

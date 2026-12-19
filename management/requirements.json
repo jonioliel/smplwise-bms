@@ -20055,5 +20055,37 @@
     "test_ids": [
       "AT-ESLINT-TESTS-2730-1"
     ]
+  },
+  {
+    "id": "R-ORIGIN-HTTPS-ONLY-2730-1",
+    "title": "Origin check on the public cookie routes: only the secure origin of the public hostname counts as the site's own",
+    "statement": "The shared Origin check used by the resident gate and the vendor portal treats an Origin as the site's own only when its scheme, host and port are those of the public secure origin; any other scheme with the public hostname is refused with the same refusal as a foreign Origin on every gate and portal cookie route; requests with no Origin and the local add-on rules are unchanged; red tests first. Target 2.73.",
+    "task_ids": [
+      "ORIGIN-HTTPS-ONLY-2730"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ORIGIN-HTTPS-ONLY-2730-1"
+    ]
+  },
+  {
+    "id": "R-COOKIE-HOST-PREFIX-PUBLIC-2740-1",
+    "title": "The resident gate and vendor portal cookies move to the __Host- prefix, with both names read during a transition",
+    "statement": "As option C of docs/security/COOKIE_PREFIX_DESIGN.md: the resident gate and vendor portal set their cookies under the __Host- prefix, the old names are still read for at least 30 days and cleared when replaced, existing sessions continue without a sign-out, every cookie name that is set is in the list the cross-site check reads (a test fails when one is missing), and the Arx session cookies are unchanged; red tests first. Target 2.74.",
+    "task_ids": [
+      "COOKIE-HOST-PREFIX-PUBLIC-2740"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-COOKIE-HOST-PREFIX-PUBLIC-2740-1"
+    ]
   }
 ]
