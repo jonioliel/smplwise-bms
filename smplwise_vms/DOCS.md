@@ -11,6 +11,33 @@ scopes, and an audit log. Live video, playback and events arrive in the followin
    `https://github.com/jonioliel/smplwise-bms` → **Add**.
 2. Install **SmplWise Arx**. The Supervisor builds the image locally (a few minutes on first install).
 3. Open the add-on **Configuration** tab:
+   The configuration screen shows each option under a readable name and description (add-on folder `translations/en.yaml`, Hebrew in `translations/he.yaml`); below, each option is listed by its key, and the name the screen shows is:
+     - `bootstrap_admin_username` — First administrator (Home Assistant username)
+     - `nvr_host` — Recorder address (deprecated)
+     - `nvr_http_port` — Recorder HTTP port (deprecated)
+     - `nvr_rtsp_port` — Recorder RTSP port (deprecated)
+     - `nvr_username` — Recorder user name (deprecated)
+     - `go2rtc_url` — go2rtc address
+     - `go2rtc_api_username` — go2rtc API user name
+     - `wiskey_username` — WisKey stations RTSP user name
+     - `remote_access` — Remote access through a tunnel
+     - `remote_path` — Remote access path
+     - `push_relay_url` — Phone push relay address
+     - `unifiedpush_servers` — Push servers without Google
+     - `fleet_report_url` — Health report receiver address
+     - `cast_relay` — Send to screen (cast relay)
+     - `tickets_public` — Public handler pages (service tickets and residents' page)
+     - `notice_boards` — TV notice boards
+     - `frigate_enabled` — Enable the Frigate recorder type
+     - `db_write_gate` — Single database writer queue
+     - `db_conn_pool` — Reuse database connections
+     - `log_level` — Log level
+     - `nvr_password` — Recorder password (deprecated, leave empty)
+     - `go2rtc_api_password` — go2rtc API password (deprecated, leave empty)
+     - `wiskey_password` — WisKey stations password (deprecated, leave empty)
+     - `wiskey_background_token` — WisKey background token (deprecated, leave empty)
+     - `openai_api_key` — OpenAI key (deprecated, leave empty)
+     - `push_relay_key` — Push relay key (deprecated, leave empty)
    - `bootstrap_admin_username` — the Home Assistant **username** (not display name) that becomes the
      VMS system administrator. The grant happens once, on that user's first visit, and is written to
      the audit log. Leave everything else empty for now if you only want to try the maps.
