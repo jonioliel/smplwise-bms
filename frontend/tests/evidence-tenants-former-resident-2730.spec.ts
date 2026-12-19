@@ -200,6 +200,8 @@ test.describe('Tenant Relations: a privacy request for a resident who left (oper
   test('English: the scope, the tags and the no-wait note read in English', async ({ page }, info) => {
     await page.addInitScript(() => localStorage.setItem('sw.ui.lang', 'en'));
     await install(page);
+    // the user's own language preference on the server too, the same as this browser's copy (else the page reloads to reconcile them)
+    await page.route('**/api/v1/me/prefs', (route) => json(route, { prefs: { 'ui.lang': 'en' }, stored: [], updated_at: null }));
     await openDialog(page);
     const d = dialog(page);
     await d.locator('[data-behalf-scope] [data-scope="former"]').click();
