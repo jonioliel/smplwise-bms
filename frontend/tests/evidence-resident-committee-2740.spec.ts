@@ -622,6 +622,7 @@ test.describe('TENANTS-COMMITTEE-BUILDING-PICKER-2750 a member of two buildings 
     await expect(list).not.toContainText('נזילה בחדר המדרגות');
     await expect(picker(page)).toHaveCount(0); // the picker is on the committee home only
     await page.locator('[data-action="back"]').click();
+    await expect(page.locator('[data-action="inquiries"]')).toContainText('1 חדשות · 2 פתוחות'); // the home's answer is in
     expect(named(gate, from)).toEqual(['b2']);
 
     // the membership in the second building ended: the next committee request is the uniform not-found, `me` lists one building, the
