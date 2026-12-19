@@ -27,7 +27,9 @@ Per request, before any database read and before one byte of the body is read:
 8. the request's `Cookie`, `Range` and conditional headers are removed before the app sees them (no partial or 304 answers);
    the app never sets a cookie (any `Set-Cookie` is dropped), nor `ETag` / `Last-Modified` / `Accept-Ranges`. VPORTAL exception,
    narrow: the vendor portal's ONE session cookie (PORTAL_COOKIE) is read for PORTAL_SESSION_ROUTES (its strictly shaped value in
-   PublicRequest.portal_session - the header itself still never reaches the app) and set only by PORTAL_COOKIE_SETTERS;
+   PublicRequest.portal_session - the header itself still never reaches the app) and set only by PORTAL_COOKIE_SETTERS; while the
+   legacy name is still read (COOKIE-HOST-PREFIX-PUBLIC-2740), the edge itself also moves a legacy cookie on a session route's
+   success (portal_move_cookies, never the route);
 9. every response carries the headers of spec 10.4 (CSP without 'unsafe-inline', frame / referrer / sniffing / opener /
    resource / permissions policies, `X-Robots-Tag`, `Strict-Transport-Security`), `Cache-Control: no-store` unless the route
    set its own, no `Server`, no CORS headers, all in one canonical order (two answers with the same status and body are
@@ -55,6 +57,7 @@ from typing import Any, Callable, Sequence
 
 from starlette.requests import ClientDisconnect
 
+from ... import cookie_names
 from . import image_intake, links, public_prefix
 from .cost_files import PDF_MAX_BYTES
 from .public_log import SERVER_LOG, PublicStats, exception_summary, log_request
@@ -230,11 +233,19 @@ ROUTES: tuple[RouteRule, ...] = (
     _json("/t/api/evidence/receipt", "token_read", 256),
     _json("/t/api/evidence/leave", "token_read", 64),
 )
-# VPORTAL: the portal session cookie. `__Secure-` (the browser keeps it only from an HTTPS answer and sends it only over HTTPS),
-# HttpOnly (no script reads it), SameSite=Strict (no cross-site request carries it), Path = the portal's API path under the public
-# prefix (no other route ever receives it). The edge passes ONLY this cookie, and only to these routes; any other cookie is dropped as
-# before, and a `Set-Cookie` leaves only from the routes in PORTAL_COOKIE_SETTERS and only for this name.
-PORTAL_COOKIE = "__Secure-arx_vp"
+# VPORTAL: the portal session cookie. COOKIE-HOST-PREFIX-PUBLIC-2740: `__Host-` - Secure (the browser keeps it only from an HTTPS
+# answer and sends it only over HTTPS), Path=/ and no Domain (a sibling hostname of the same site can neither plant nor shadow it) -,
+# HttpOnly (no script reads it), SameSite=Strict (no cross-site request carries it). With Path=/ the browser sends it to every route of
+# the public hostname; the edge still passes ONLY this cookie, and only to PORTAL_SESSION_ROUTES (every other route never sees the
+# header), and a `Set-Cookie` leaves only from the routes in PORTAL_COOKIE_SETTERS and only for this name (or the legacy name's end).
+# The former `__Secure-arx_vp` (Path=/<prefix>/api/portal) is read when the new name is absent, until cookie_names.LEGACY_READ_UNTIL;
+# a session route's success moves it (portal_move_cookies: the same value under the new name for the session's remaining lifetime,
+# and the legacy one expired at exactly its old path).
+PORTAL_COOKIE = cookie_names.PORTAL
+PORTAL_COOKIE_LEGACY = cookie_names.PORTAL_LEGACY
+# the app's note to the edge, in the request's state (public_portal.live_session): the live session's remaining seconds, set only
+# for a request that carried the legacy name - the edge then moves the cookie in that answer (a refusal moves nothing)
+PORTAL_MOVE_KEY = "sw_portal_move"
 PORTAL_SESSION_ROUTES = frozenset({"/t/api/portal/items", "/t/api/portal/open", "/t/api/portal/logout",
                                    # VPORTALRFQ: the same cookie (its Path already covers them); never a setter
                                    "/t/api/portal/rfqs", "/t/api/portal/rfqs/open", "/t/api/portal/techs", "/t/api/portal/techs/cancel"})
@@ -253,22 +264,65 @@ def portal_origin_checked(rule: RouteRule) -> bool:
     return rule.method not in SAFE_METHODS and rule.template in PORTAL_COOKIE_ROUTES
 
 
-def portal_cookie(values: Sequence[bytes]) -> str | None:
-    """The portal session value of the request's Cookie header(s), or None: exactly one `__Secure-arx_vp` pair whose value is a
-    session value's shape (43 base64url characters). Two of them (a planted second cookie) or any other shape is None."""
-    found: list[str] = []
+@dataclass(frozen=True)
+class PortalCookie:
+    value: str | None  # the session value the request names (strictly shaped), or None
+    legacy_used: bool = False  # it came from the legacy name (the answer moves it to the new one)
+    legacy_present: bool = False  # the request carried the legacy name at all (the answer expires it)
+
+
+def read_portal_cookie(values: Sequence[bytes]) -> PortalCookie:
+    """The portal session of the request's Cookie header(s), chosen by NAME, never by the order of the header: the new name when it is
+    present (a legacy one is then never used, whatever it holds), else the legacy one. Exactly one pair of the name in use, whose value
+    is a session value's shape (43 base64url characters); two of them (a planted second cookie) or any other shape is no session."""
+    found: dict[str, list[str]] = {PORTAL_COOKIE: [], PORTAL_COOKIE_LEGACY: []}
     for raw in values:
         try:
             text = raw.decode("latin-1")
         except UnicodeDecodeError:  # pragma: no cover - latin-1 decodes every byte
-            return None
+            return PortalCookie(None)
         for part in text.split(";"):
             name, sep, value = part.strip().partition("=")
-            if sep and name == PORTAL_COOKIE:
-                found.append(value.strip())
-    if len(found) != 1 or _PORTAL_VALUE.fullmatch(found[0]) is None:
-        return None
-    return found[0]
+            if sep and name in found:
+                found[name].append(value.strip())
+    legacy_present = bool(found[PORTAL_COOKIE_LEGACY])
+    legacy_used = not found[PORTAL_COOKIE] and legacy_present
+    chosen = found[PORTAL_COOKIE] or found[PORTAL_COOKIE_LEGACY]
+    if len(chosen) != 1 or _PORTAL_VALUE.fullmatch(chosen[0]) is None:
+        return PortalCookie(None, legacy_present=legacy_present)
+    return PortalCookie(chosen[0], legacy_used=legacy_used, legacy_present=legacy_present)
+
+
+def portal_cookie(values: Sequence[bytes]) -> str | None:
+    """The portal session value of the request's Cookie header(s), or None (read_portal_cookie)."""
+    return read_portal_cookie(values).value
+
+
+def portal_set_cookie(value: str, max_age: int) -> str:
+    """The portal session cookie. `__Host-` requires Secure, Path=/ and no Domain, or the browser drops it silently."""
+    return f"{PORTAL_COOKIE}={value}; Path=/; Max-Age={int(max_age)}; Secure; HttpOnly; SameSite=Strict"
+
+
+def portal_legacy_clear(prefix: str) -> str:
+    """The legacy cookie's end: Max-Age=0 at EXACTLY the path it was set with (at any other path the browser keeps it)."""
+    return f"{PORTAL_COOKIE_LEGACY}=; Path=/{prefix}/api/portal; Max-Age=0; Secure; HttpOnly; SameSite=Strict"
+
+
+def portal_move_cookies(prefix: str, read: PortalCookie, remaining_s: Any) -> list[bytes]:
+    """The Set-Cookie values that move a legacy portal cookie, for a session route's success: the same session under the new name for its
+    remaining lifetime (never longer: the session is never extended), and the legacy cookie expired at its old path. Nothing when the
+    request carried no legacy cookie or the app did not confirm a live session (`remaining_s`, PORTAL_MOVE_KEY)."""
+    if not read.legacy_present or isinstance(remaining_s, bool) or not isinstance(remaining_s, int) or remaining_s <= 0:
+        return []
+    out = [portal_set_cookie(read.value, remaining_s)] if read.legacy_used and read.value else []
+    return [v.encode("latin-1") for v in out + [portal_legacy_clear(prefix)]]
+
+
+def _portal_set_cookie_ok(value: bytes) -> bool:
+    """A setter route's own Set-Cookie: the portal cookie, or the legacy name's end (an empty value, Max-Age=0) - never another name."""
+    if value.startswith(PORTAL_COOKIE.encode("ascii") + b"="):
+        return True
+    return value.startswith(PORTAL_COOKIE_LEGACY.encode("ascii") + b"=;") and b"; Max-Age=0;" in value
 
 
 @dataclass(frozen=True)
@@ -288,6 +342,7 @@ class PublicRequest:
     source: str = "peer"  # where the client address came from: header | peer | trusted_no_header | unknown
     prefix: str = "t"  # TK255: the public prefix this request used (`support`, or `t` for a legacy link): the shell points its assets at it
     portal_session: str | None = None  # VPORTAL: the portal cookie's value (PORTAL_SESSION_ROUTES only; strictly shaped, never logged)
+    portal_legacy: bool = False  # COOKIE-HOST-PREFIX-PUBLIC-2740: the request carried the legacy portal cookie (PORTAL_SESSION_ROUTES only)
 
 
 class BodyTooLarge(Exception):
@@ -305,16 +360,19 @@ def payload(code: str, **extra: Any) -> bytes:
 _RANK = {b"content-type": 0, b"content-length": 1}
 
 
-def final_headers(headers: Sequence[tuple[bytes, bytes]], *, close: bool, portal_cookie_ok: bool = False) -> list[tuple[bytes, bytes]]:
+def final_headers(headers: Sequence[tuple[bytes, bytes]], *, close: bool, portal_cookie_ok: bool = False,
+                  portal_moved: Sequence[bytes] = ()) -> list[tuple[bytes, bytes]]:
     """Every response's header list, in ONE canonical order whoever built it (the edge or a route): the route's own headers
     minus what the public surface never sends (cookies, a server banner, CORS, a connection header, our security headers in
     another spelling), sorted (content-type, content-length, then by name), `cache-control: no-store` unless the route chose,
     then the security headers, then `connection: close` when the request body was not read to its end. Two answers with the
-    same status and body are therefore byte-identical (the uniform 404)."""
+    same status and body are therefore byte-identical (the uniform 404). `portal_moved`: the edge's own move of a legacy portal
+    cookie (portal_move_cookies), never a route's header."""
     kept = [(k.lower(), v) for k, v in headers
             if k.lower() not in _DROPPED_RESPONSE and not k.lower().startswith(b"access-control-")]
     if portal_cookie_ok:  # VPORTAL: the portal session cookie, from PORTAL_COOKIE_SETTERS only, and never another name
-        kept += [(b"set-cookie", v) for k, v in headers if k.lower() == b"set-cookie" and v.startswith(PORTAL_COOKIE.encode("ascii") + b"=")]
+        kept += [(b"set-cookie", v) for k, v in headers if k.lower() == b"set-cookie" and _portal_set_cookie_ok(v)]
+    kept += [(b"set-cookie", v) for v in portal_moved]
     if not any(k == b"cache-control" for k, _ in kept):
         kept.append((b"cache-control", b"no-store"))
     kept.sort(key=lambda kv: (_RANK.get(kv[0], 2), kv[0]))
@@ -694,13 +752,14 @@ class PublicEdge:
         child["path"] = box["public_path"]  # the app only knows `/t/...`; the edge already proved the public spelling
         child["raw_path"] = box["public_path"].encode("ascii")
         child["headers"] = [(k, v) for k, v in raw_headers if k.lower() not in _DROPPED_REQUEST]
+        portal = read_portal_cookie(wanted[b"cookie"]) if rule.template in PORTAL_SESSION_ROUTES else PortalCookie(None)
         state = dict(scope.get("state") or {})
         state[STATE_KEY] = PublicRequest(rule=rule, net=net, token_hash=token_hash, token_key=token_key,
                                          session=_single(wanted[b"x-ticket-session"]),
                                          user_agent=(_single(wanted[b"user-agent"]) or "")[:512],
                                          content_type=content_type, content_length=declared, started=started,
                                          cost=cost, source=source, prefix=box["public_prefix"],
-                                         portal_session=portal_cookie(wanted[b"cookie"]) if rule.template in PORTAL_SESSION_ROUTES else None)
+                                         portal_session=portal.value, portal_legacy=portal.legacy_present)
         child["state"] = state
         deadline = started + rule.deadline_s
 
@@ -741,8 +800,11 @@ class PublicEdge:
                 box["status"] = int(message.get("status") or 500)
                 # an answer before the body was read (a dead link's 404, a 409, a busy 429): drained only for a proved token
                 ended = await self._drain(receive, flags, deadline, declared, cost, box)
+                # COOKIE-HOST-PREFIX-PUBLIC-2740: a success of a portal session route that carried the legacy cookie moves it (the app
+                # confirmed the live session and its remaining lifetime in the state); a refusal or a uniform 404 moves nothing
+                moved = portal_move_cookies(box["public_prefix"], portal, state.get(PORTAL_MOVE_KEY)) if box["status"] < 400 else []
                 message = {**message, "headers": final_headers(message.get("headers") or [], close=not ended,
-                                                               portal_cookie_ok=rule.template in PORTAL_COOKIE_SETTERS)}
+                                                               portal_cookie_ok=rule.template in PORTAL_COOKIE_SETTERS, portal_moved=moved)}
             await send(message)
 
         # The public app maps BodyTooLarge / BodyDeadline to 413 / 408 itself (its exception handlers) and answers any other

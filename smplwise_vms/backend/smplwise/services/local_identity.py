@@ -44,6 +44,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
+from .. import cookie_names
 from ..config import Settings
 from ..errors import ApiError
 from ..rbac import LOCAL_ADMIN_PERMISSIONS, Principal
@@ -55,8 +56,8 @@ log = logging.getLogger("smplwise.local_identity")
 FEATURE_KEY = "security.local_identity"
 ID_PREFIX = "l_"
 COOKIE_PREFIX = "l."
-PENDING_COOKIE_SECURE = "__Secure-arx_pending"
-PENDING_COOKIE_PLAIN = "arx_pending"
+PENDING_COOKIE_SECURE = cookie_names.ARX_PENDING  # COOKIE-HOST-PREFIX-PUBLIC-2740: the names live in smplwise/cookie_names.py
+PENDING_COOKIE_PLAIN = cookie_names.ARX_PENDING_PLAIN
 
 SIGN_IN_FAILED_HE = "שם המשתמש או הסיסמה אינם נכונים."
 LINK_INVALID_HE = "הקישור אינו בתוקף. בקש מהמנהל קישור חדש."

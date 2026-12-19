@@ -45,6 +45,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 from urllib.parse import urlparse
 
+from .. import cookie_names
 from ..config import Settings
 from ..errors import ApiError, unauthenticated
 from ..rbac import Principal
@@ -67,8 +68,8 @@ ORIGIN_HE = "חיבור ממקור לא מורשה."
 REVOKED_HE = "הכניסה הזו נותקה (מרשימת הכניסות מרחוק). יש להיכנס מחדש."
 REMOTE_UNAVAILABLE_HE = "לא ניתן לאמת את הכניסה כרגע. נסה שוב בעוד רגע."
 
-COOKIE_SECURE = "__Secure-arx_session"
-COOKIE_PLAIN = "arx_session"  # only outside the add-on over plain http (a developer / Playwright backend)
+COOKIE_SECURE = cookie_names.ARX_SESSION  # COOKIE-HOST-PREFIX-PUBLIC-2740: every product cookie name lives in smplwise/cookie_names.py
+COOKIE_PLAIN = cookie_names.ARX_SESSION_PLAIN  # only outside the add-on over plain http (a developer / Playwright backend)
 
 REVALIDATE_EVERY_S = 60.0
 ACTIVE_WINDOW_S = 120.0
