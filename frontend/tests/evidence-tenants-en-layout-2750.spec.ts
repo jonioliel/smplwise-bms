@@ -111,14 +111,15 @@ async function overflow(page: Page) {
  * Every text drawn inside `host` (its light children and every shadow tree below it), as laid out, and what is wrong with it:
  *  - "spills": a text leaves the key, pill or button that holds it sideways (a segmented key's label wider than its key);
  *  - "cut": a box that clips sideways (overflow other than visible) cuts the text;
- *  - "over": two texts are drawn over each other.
+ *  - "over": two texts are drawn over each other (only their visible parts count: a dialog's body that scrolls hides the text under
+ *    its footer, and that text is not drawn over the footer's buttons).
  * A text is measured by its own range (an ellipsis or a clip does not shorten it). Vertical clipping is not judged here: a paged list
  * or a dialog's body may hide rows below; the screens' own no-scroll rule is `overflow()`.
  */
 async function textFaults(host: Locator): Promise<string[]> {
   return host.evaluate((root) => {
     const faults: string[] = [];
-    const texts: { text: string; r: DOMRect }[] = [];
+    const texts: { text: string; r: { left: number; right: number; top: number; bottom: number } }[] = [];
     const up = (el: Element): Element | null => el.assignedSlot ?? el.parentElement ?? ((el.getRootNode() as ShadowRoot).host ?? null);
     const name = (el: Element) => `${el.localName}${el.classList.length ? '.' + [...el.classList].join('.') : ''}`;
     const SKIP = new Set(['style', 'script', 'template', 'option', 'title', 'textarea', 'select']);
@@ -130,20 +131,30 @@ async function textFaults(host: Locator): Promise<string[]> {
       range.selectNodeContents(t);
       const r = range.getBoundingClientRect();
       if (r.width < 1 || r.height < 1) return;
-      texts.push({ text, r });
-      for (let a: Element | null = el, holder = true; a && a !== document.documentElement; a = up(a)) {
+      // the part of the text left visible by the boxes that clip it
+      const seen = { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+      for (let a: Element | null = el, holder = true, cut = false; a && a !== document.documentElement; a = up(a)) {
         const box = a.getBoundingClientRect();
         const isKey = a.localName === 'button' || a.classList.contains('pill') || a.classList.contains('tag');
         if (holder && isKey) {
           holder = false;
           if (r.left < box.left - 1 || r.right > box.right + 1) faults.push(`spills: "${text}" (${Math.round(r.width)} px) leaves its ${name(a)} (${Math.round(box.width)} px)`);
         }
-        const ox = getComputedStyle(a).overflowX;
-        if (ox !== 'visible' && (r.left < box.left - 1 || r.right > box.right + 1)) {
-          faults.push(`cut: "${text}" (${Math.round(r.left)}..${Math.round(r.right)}) by ${name(a)} (${Math.round(box.left)}..${Math.round(box.right)})`);
-          break;
+        const cs = getComputedStyle(a);
+        if (cs.overflowX !== 'visible') {
+          if (!cut && (r.left < box.left - 1 || r.right > box.right + 1)) {
+            cut = true;
+            faults.push(`cut: "${text}" (${Math.round(r.left)}..${Math.round(r.right)}) by ${name(a)} (${Math.round(box.left)}..${Math.round(box.right)})`);
+          }
+          seen.left = Math.max(seen.left, box.left);
+          seen.right = Math.min(seen.right, box.right);
+        }
+        if (cs.overflowY !== 'visible') {
+          seen.top = Math.max(seen.top, box.top);
+          seen.bottom = Math.min(seen.bottom, box.bottom);
         }
       }
+      if (seen.right - seen.left > 1 && seen.bottom - seen.top > 1) texts.push({ text, r: seen });
     };
     const visit = (n: Node) => {
       if (n.nodeType === Node.TEXT_NODE) return take(n as Text);
