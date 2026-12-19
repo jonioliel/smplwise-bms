@@ -221,3 +221,24 @@ A WisKey HA acceptance run was OOM-killed beside a gate on 10.12. Details and th
   busy too. `python3 ~/gate2/runner_queue.py status` says who holds the runner.
 
 Self-test: `python3 scripts/gate/selftest_gate_mem_2630.py` (installed as `~/gate2/selftest_gate_mem_2630.py`).
+
+### Wide Playwright jobs in chunks of 1-2 workers (GATE-POOL-CHUNKS)
+
+Why: in the 2.73 full gate (`935d17395`) the one 6-worker preview job (1,129 spec files) could start only when six slots were free at
+once; narrow jobs backfilled every freed slot, so it started at 6,854 s of an 11,337 s pool and ran its 4,483 s alone with 4 slots idle
+and the CPU at 67 %. Details, the replay and the expected saving: `docs/changes/GATE-POOL-CHUNKS.md`.
+
+- Chunk mode (`GATE_PW_CHUNK_WORKERS`, v2 default 2, v1 0 = off): `plan_pw_jobs()` plans every group of the main pool in chunks.
+  A parallel group becomes `n = max(ceil(old width / 2), ceil(rest / (GATE_CHUNK_TARGET_SECS x 2)))` jobs `<group>_p<i>` of at most
+  2 workers (at most `GATE_PW_MAX_CHUNKS`, 16, and never more than the files), balanced by recorded seconds (longest file first
+  onto the lightest chunk). A small selection is never narrower than the old width rule.
+- Heavy work first: a (file, project) unit of a parallel group, or a whole file of a `--workers=1` group, with at least
+  max(`GATE_HEAVY_SPLIT_SECS` 300, `GATE_HEAVY_SPLIT_FRAC` 0.25 x the chunk target) = 375 s recorded runs as a one-worker job
+  `<group>_h<k>` (at most `GATE_HEAVY_MAX_JOBS`, 6, per group; untimed files never move; a `--workers=1` file is never split by
+  project). These jobs are marked `first`: `_order()` and every `pool_order()` candidate start them before the rest.
+- The `--workers=1` groups keep their rule (`ceil(rest / target)` one-worker chunks, at most `GATE_W1_MAX_CHUNKS`) on the rest.
+- Coverage: the same (spec, project) pairs run, each in exactly one job, on the same server with the same grep; only the process
+  boundaries move. The early layout stage is never chunked.
+- Rollback: `GATE_PW_CHUNK_WORKERS=0` gives exactly the old plan (one wide job per parallel group, the old order).
+
+Self-test: `python3 scripts/gate/selftest_gate_pool_chunks.py` (installed as `~/gate2/selftest_gate_pool_chunks.py`).
