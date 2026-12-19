@@ -157,6 +157,7 @@ const he = {
   'c.committee.app_devices.approved': 'רק טלפון שאושר',
   'c.committee.app_devices.any': 'כל טלפון מחובר של חבר',
   'k.committee.app_messages_per_day': 'הודעות מהטלפון ביום',
+  'k.committee.app_links': 'קישורים בהודעת ועד מהטלפון', // TENANTS-COMMITTEE-MODE-2740: owner answer to question 8
   'k.committee.schedules': 'שינוי תזמונים בידי הוועד',
   'c.committee.schedules.off': 'כבוי',
   'c.committee.schedules.immediate': 'מיד, עם ביטול',

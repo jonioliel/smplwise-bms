@@ -44,7 +44,8 @@ DEVICE_END_REASONS: tuple[str, ...] = ("management", "member_ended", "number_cha
 ACTIVITY_PAGE_MAX = 50
 # the keys the screen shows in "what the committee may do" (the existing committee keys, then this row's; the door row is shown locked)
 SCREEN_KEYS: tuple[str, ...] = (
-    "committee.app", "committee.app_devices", "committee.app_messages_per_day", "committee.messages", "committee.payments", "committee.phones",
+    "committee.app", "committee.app_devices", "committee.app_messages_per_day", "committee.app_links", "committee.messages", "committee.payments",
+    "committee.phones",
     "committee.file", "committee.schedules", "committee.schedules_by", "committee.schedules_devices", "committee.schedules_per_day",
     "committee.undo_hours", "phase1b.door",
 )

@@ -96,6 +96,7 @@ export const COMMITTEE_WORDS = {
   limit: { he: 'הגעתם למכסת ההודעות של היום.', en: 'Today\'s message limit was reached.' },
   changed: { he: 'מי שיקבל את ההודעה השתנה. בדקו שוב ושלחו.', en: 'Who gets it has changed. Check again and send.' },
   nobody: { he: 'אין בבניין אף אחד לשלוח אליו.', en: 'There is nobody in the building to send to.' },
+  links: { he: 'בבניין הזה אין קישורים בהודעה מהטלפון. הסירו את כתובת האינטרנט ונסו שוב.', en: 'This building keeps links out of a message from the phone. Remove the web address and try again.' },
   recent: { he: 'נשלחו לאחרונה', en: 'Sent recently' },
   photo: { he: 'צורפה תמונה', en: 'A photo is attached' },
   error: { he: 'הפעולה לא הצליחה. נסו שוב.', en: 'That did not work. Try again.' },
@@ -456,7 +457,8 @@ function composeView(ctx: SectionCtx): Parts {
 }
 
 function limitOf(f: Failure): Key | null {
-  return f.code === 'message_limit' ? 'limit' : f.code === 'preview_changed' ? 'changed' : f.code === 'audience_empty' ? 'nobody' : null;
+  return f.code === 'message_limit' ? 'limit' : f.code === 'preview_changed' ? 'changed' : f.code === 'audience_empty' ? 'nobody'
+    : f.code === 'links_not_allowed' ? 'links' : null; // owner answer to question 8: the building keeps links out
 }
 
 function recentLine(ctx: SectionCtx): HTMLElement | null {
@@ -478,6 +480,7 @@ function previewView(ctx: SectionCtx): Parts {
       (f) => {
         const k = limitOf(f);
         if (k === 'changed') { preview = null; view = { k: 'compose' }; cache = null; } // who gets it changed: preview again before sending
+        if (k === 'links') { preview = null; view = { k: 'compose' }; } // links were turned off meanwhile: back to the text
         return k;
       });
   };
