@@ -5,7 +5,7 @@
  * its `revision` and `plan` (the server refuses a plan the building no longer gives). The file import sends the file's bytes as the
  * body; its preview never carries a full phone number. Without a backend (the static demo) the module is off and nothing is called.
  */
-import { api, get, patch, path, post, query } from './client';
+import { api, apiBlob, get, patch, path, post, query } from './client';
 import type {
   TenantsFloorAdded, TenantsFloorRemoved, TenantsImportApplied, TenantsImportPreview, TenantsStructureEditor, TenantsStructurePlan,
   TenantsUnitAnswer, TenantsUnitRemoved,
@@ -81,6 +81,11 @@ const RAW = { 'Content-Type': 'application/octet-stream' };
 /** Read a CSV or Excel file against the building: what it will create and which rows are wrong. Nothing is stored. */
 export const importPreview = (buildingId: string, file: Blob, floorWord: string) =>
   api<TenantsImportPreview>('tenants/import/preview' + query({ building_id: buildingId, floor_word: floorWord }), { method: 'POST', body: file, headers: RAW });
+
+/** TENANTS-IMPORT-TEMPLATE-2740: the import's template for the building - every column the import reads, named in `lang`, and one
+ * sample row it accepts as it is. The server writes the file from the importer's own column names (no list here). */
+export const importTemplate = async (buildingId: string, format: 'xlsx' | 'csv', lang: 'he' | 'en'): Promise<Blob> =>
+  (await apiBlob('tenants/import/template' + query({ building_id: buildingId, format, lang }))).blob;
 
 /** Write exactly a preview (once, by its author); refused when the building or its cards changed since. */
 export const importApply = (planId: string) => post<TenantsImportApplied>('tenants/import/apply', { plan_id: planId });

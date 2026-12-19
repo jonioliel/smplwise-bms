@@ -144,7 +144,11 @@ const he = {
   'imp.ignored': 'לא מיובאת',
   'imp.fileRows': '{n} שורות',
   'imp.rowsShown': 'מוצגות {shown} מתוך {n} שורות. מספרי הטלפון מוסתרים גם כאן.',
-  'imp.empty': 'בוחרים קובץ עם עמודות קומה ו{unit}; אפשר גם שם, טלפון, תפקיד ושטח במ״ר (מספר חיובי, ספרה אחת אחרי הנקודה לכל היותר).',
+  'imp.empty': 'בוחרים קובץ עם עמודות קומה ו{unit}; אפשר גם שם, טלפון, תפקיד ושטח במ״ר (מספר חיובי, ספרה אחת אחרי הנקודה לכל היותר). כל העמודות ושורת דוגמה נמצאות בתבנית להורדה.',
+  // TENANTS-IMPORT-TEMPLATE-2740: the template downloads (the file is the server's: every column the import reads, one sample row)
+  'imp.template': 'הורדת תבנית (Excel)',
+  'imp.templateCsv': 'תבנית CSV',
+  templateFile: 'תבנית-ייבוא',
   'imp.reading': 'קורא את הקובץ…',
   'imp.will': 'מה ייווצר בשמירה',
   'imp.floorsNew': 'קומות חדשות',

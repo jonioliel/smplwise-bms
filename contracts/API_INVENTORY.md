@@ -1813,6 +1813,7 @@ Ingress identity and the scoped role check named in its handler; errors use the 
 | tenants | DELETE | `/api/v1/tenants/floors/{floor_id}` | TENANTS-STRUCT-2690 (review F-03): remove an empty floor this screen added to the site's tree - holding no unit and used by |
 | tenants | POST | `/api/v1/tenants/import/apply` | TENANTS-STRUCT-2690: write exactly a preview (once, by its author); refused when the building or its cards changed since. |
 | tenants | POST | `/api/v1/tenants/import/preview` | TENANTS-STRUCT-2690: read a CSV or Excel file (the raw body) and answer what it will create and which rows are wrong. Nothing |
+| tenants | GET | `/api/v1/tenants/import/template` | TENANTS-IMPORT-TEMPLATE-2740: the import's template - every column the import reads, named in `lang`, and one sample row it |
 | tenants | GET | `/api/v1/tenants/inquiries` | The inquiries the caller may see, newest activity first; `counts` by state over all of them. |
 | tenants | GET | `/api/v1/tenants/inquiries/{inquiry_id}` | One inquiry and its conversation. Opening a new inquiry makes it `open` for every addressee (a side write). |
 | tenants | POST | `/api/v1/tenants/inquiries/{inquiry_id}/close` |  |

@@ -190,6 +190,11 @@ class Mock {
         rows_shown: 4,
       });
     }
+    if (p === 'tenants/import/template') { // TENANTS-IMPORT-TEMPLATE-2740: the file itself is the server's (tests/test_tenants_import_template_2740.py)
+      const csv = u.searchParams.get('format') === 'csv';
+      return route.fulfill({ status: 200, contentType: csv ? 'text/csv; charset=utf-8' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        headers: { 'Content-Disposition': `attachment; filename="tenants-import-template.${csv ? 'csv' : 'xlsx'}"` }, body: Buffer.from(csv ? 'קומה,דירה\r\n' : 'PK') });
+    }
     if (p === 'tenants/import/apply') {
       const f: F = { id: `f${++this.seq}`, name: 'קומה 3', level: 3, units: [{ id: `u${++this.seq}`, label: '31', kind: 'apartment', cards: 1, revision: 1 }, { id: `u${++this.seq}`, label: '32', kind: 'apartment', cards: 1, revision: 1 }] };
       this.floors.push(f);
@@ -402,6 +407,29 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
     await imp.locator('[data-import-save]').click();
     await expect.poll(() => mock.calls.filter((c) => c.path === 'tenants/import/apply').map((c) => c.body)).toEqual([{ plan_id: 'imp-1' }]);
     await expect(imp.locator('[data-import-note]')).toHaveText('הייבוא נשמר.');
+  });
+
+  test('the file import offers its template in Excel and CSV, in the screen language', async ({ page }, info) => {
+    // TENANTS-IMPORT-TEMPLATE-2740: the guidance line points to the template; each button downloads the server's file for this building
+    const mock = await install(page);
+    await page.goto(url('/tenants/structure'));
+    const s = screen(page);
+    await s.locator('[data-structure-mode] [data-mode="import"]').click();
+    const imp = s.locator('tenants-import');
+    await expect(imp.locator('[data-import-file] .hint').first()).toContainText('בתבנית להורדה');
+    await expect(imp.locator('[data-import-template="xlsx"]')).toBeVisible();
+    await expect(imp.locator('[data-import-template="csv"]')).toBeVisible();
+    await noScroll(page);
+    await shot(page, `import-template-${info.project.name}`);
+    let download = page.waitForEvent('download');
+    await imp.locator('[data-import-template="xlsx"]').click();
+    expect((await download).suggestedFilename()).toBe('תבנית-ייבוא-בניין-הדקל.xlsx');
+    download = page.waitForEvent('download');
+    await imp.locator('[data-import-template="csv"]').click();
+    expect((await download).suggestedFilename()).toBe('תבנית-ייבוא-בניין-הדקל.csv');
+    expect(mock.calls.filter((c) => c.path === 'tenants/import/template').map((c) => [c.method, c.query])).toEqual([
+      ['GET', '?building_id=b1&format=xlsx&lang=he'], ['GET', '?building_id=b1&format=csv&lang=he']]);
+    expect(mock.calls.filter((c) => c.path.startsWith('tenants/import/') && c.path !== 'tenants/import/template')).toEqual([]);
   });
 
   test('commercial wording: units and contact cards', async ({ page }, info) => {
