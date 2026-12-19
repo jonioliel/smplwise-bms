@@ -45,6 +45,19 @@ export interface TenantLinkPerson {
 }
 
 /**
+ * TENANTS-LOBBY-QR-2750: the lobby poster line of the link screen. `code`: the poster code of the live link (printed in the poster's
+ * foot; a poster with another code opens nothing); `since`: when the live link was made or last replaced (UTC); `last_made_at`: when
+ * the last poster was made (PDF or print view), None before any; `stale`: that last poster carries another code - the link was
+ * replaced after it, so the posters made before no longer work.
+ */
+export interface TenantLinkPoster {
+  code: string;
+  since: string | null;
+  last_made_at: string | null;
+  stale: boolean;
+}
+
+/**
  * Who gets the link (never sent before), who gets it again (sent before, still no paired phone), who cannot and why, how many have a
  * paired phone already (not in the audience), what stops the whole send, and `plan` - the send must carry it.
  */
@@ -84,6 +97,7 @@ export interface TenantLinkView {
   privacy_notice_url: string;
   counts: TenantLinkCounts;
   release: TenantAppRelease;
+  poster: TenantLinkPoster;
 }
 
 /**
@@ -96,10 +110,41 @@ export interface TenantLinkWhatsapp {
   minutes: number | null;
 }
 
+/**
+ * TENANTS-LOBBY-QR-2750: the lobby poster of a building - the print view draws it, the PDF route renders the same model. `url` is the
+ * QR code's text: the building's page address, the same public join link as `TenantLinkView.url`, and nothing else; `site` its host,
+ * printed under the code; `code` the poster code; `day` the local day it was made (dd.mm.yyyy); `privacy_notice_url` printed in words
+ * when set ('' = none).
+ */
+export interface TenantLobbyPoster {
+  building: TenantLinkBuilding;
+  url: string;
+  site: string;
+  code: string;
+  since: string | null;
+  made_at: string;
+  day: string;
+  privacy_notice_url: string;
+  he: TenantPosterTexts;
+  en: TenantPosterTexts;
+}
+
+/** TENANTS-LOBBY-QR-2750: the texts of one language of the lobby poster (Hebrew and English are both printed). */
+export interface TenantPosterTexts {
+  title: string;
+  lead: string;
+  how: string;
+  steps: string[];
+  note: string;
+  foot: string;
+  privacy: string;
+}
+
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */
 export interface TenantsLinkRoutes {
   "GET /api/v1/tenants/buildings/{building_id}/link": TenantLinkView;
   "POST /api/v1/tenants/buildings/{building_id}/link/replace": TenantLinkView;
   "POST /api/v1/tenants/link/send/preview": TenantLinkPreview;
   "POST /api/v1/tenants/link/send": TenantLinkSent;
+  "GET /api/v1/tenants/buildings/{building_id}/link/poster": TenantLobbyPoster;
 }

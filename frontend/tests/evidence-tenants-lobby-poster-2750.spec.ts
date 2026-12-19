@@ -181,10 +181,11 @@ test.describe('TENANTS-LOBBY-QR-2750 the lobby poster', () => {
     expect(await page.evaluate(() => document.documentElement.classList.contains('tl-printing'))).toBe(true);
     // the printed page: A4 portrait, the poster alone
     await page.emulateMedia({ media: 'print' });
-    const box = await s.evaluate((el) => { const r = el.getBoundingClientRect(); return { w: r.width, h: r.height }; });
+    const box = await s.evaluate((el) => { const r = el.getBoundingClientRect(); return { w: r.width, h: r.height, over: el.scrollHeight - el.clientHeight }; });
     expect(Math.abs(box.w - 793.7), 'A4 width, 210 mm').toBeLessThanOrEqual(2);
     expect(box.h, 'within one A4 page, 297 mm').toBeLessThanOrEqual(1123.5);
-    expect(await scr(page).evaluate((el) => getComputedStyle(el).display)).toBe('none');
+    expect(box.over, 'everything fits on the page, the foot included').toBeLessThanOrEqual(1);
+    await expect(scr(page), 'the poster prints alone').toBeHidden();
     await page.setViewportSize({ width: 800, height: 1130 });
     await page.screenshot({ path: path.join(OUT, `poster-print-${info.project.name}.png`), fullPage: true });
   });
