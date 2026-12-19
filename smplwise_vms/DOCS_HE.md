@@ -15,6 +15,33 @@ JPG עם בחירת עמוד, סיבוב וחיתוך), מיקום מצלמות 
    `https://github.com/jonioliel/smplwise-bms` ← **הוספה**.
 2. להתקין את **SmplWise Arx**. ה-Supervisor בונה את התמונה מקומית (כמה דקות בהתקנה הראשונה).
 3. לפתוח את לשונית **Configuration** של ה-add-on:
+   מסך ההגדרות מציג כל אפשרות בשם ובתיאור קריאים (בתיקיית ה-add-on: `translations/he.yaml`, והאנגלית ב-`translations/en.yaml`); להלן כל אפשרות לפי המפתח שלה, והשם שהמסך מציג הוא:
+     - `bootstrap_admin_username` — מנהל ראשון (שם משתמש ב-Home Assistant)
+     - `nvr_host` — כתובת המקליט (הוצא משימוש)
+     - `nvr_http_port` — פורט HTTP של המקליט (הוצא משימוש)
+     - `nvr_rtsp_port` — פורט RTSP של המקליט (הוצא משימוש)
+     - `nvr_username` — שם משתמש של המקליט (הוצא משימוש)
+     - `go2rtc_url` — כתובת go2rtc
+     - `go2rtc_api_username` — שם משתמש ל-API של go2rtc
+     - `wiskey_username` — שם משתמש RTSP של עמדות WisKey
+     - `remote_access` — גישה מרחוק דרך מנהרה
+     - `remote_path` — נתיב הגישה מרחוק
+     - `push_relay_url` — כתובת ממסר ההתראות לטלפון
+     - `unifiedpush_servers` — שרתי דחיפה בלי גוגל
+     - `fleet_report_url` — כתובת מקבל דוח הבריאות
+     - `cast_relay` — שדר למסך (ממסר שידור)
+     - `tickets_public` — דפים ציבוריים (דף המטפלים של בקשות שירות ודף הדיירים)
+     - `notice_boards` — לוחות הודעות לטלוויזיה
+     - `frigate_enabled` — הפעלת סוג המקליט Frigate
+     - `db_write_gate` — תור כתיבה יחיד למסד הנתונים
+     - `db_conn_pool` — שימוש חוזר בחיבורי מסד הנתונים
+     - `log_level` — רמת יומן
+     - `nvr_password` — סיסמת המקליט (הוצא משימוש, להשאיר ריק)
+     - `go2rtc_api_password` — סיסמת ה-API של go2rtc (הוצא משימוש, להשאיר ריק)
+     - `wiskey_password` — סיסמת עמדות WisKey (הוצא משימוש, להשאיר ריק)
+     - `wiskey_background_token` — אסימון הרקע של WisKey (הוצא משימוש, להשאיר ריק)
+     - `openai_api_key` — מפתח OpenAI (הוצא משימוש, להשאיר ריק)
+     - `push_relay_key` — מפתח ממסר ההתראות (הוצא משימוש, להשאיר ריק)
    - `bootstrap_admin_username` — ה**שם משתמש** (username, לא שם תצוגה) של Home Assistant שהופך למנהל
      המערכת של ה-VMS. ההענקה מתבצעת פעם אחת, בביקור הראשון של אותו משתמש, ונכתבת ליומן הביקורת.
      ניתן להשאיר הכול ריק בשלב זה אם רוצים רק לנסות את המפות.
