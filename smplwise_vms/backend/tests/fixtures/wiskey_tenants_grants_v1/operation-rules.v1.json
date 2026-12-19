@@ -1,0 +1,419 @@
+{
+  "format": "arx-tenants-door-grants-operation-rules.v1",
+  "contract": "arx-tenants-door-grants.v1",
+  "about": "For every operation of the contract: the idempotency key, the revision check, the unknown-outcome rule, the closed subset of refusal codes it can answer and the Arx-side rate limits (the keys of capabilities.v1 limits). Section 6.1 and 6.2 of docs/integrations/wiskey/tenants-grants-v1/TENANTS_DOOR_GRANTS_CONTRACT_V1.md.",
+  "unknown_outcome_rules": {
+    "offer_nothing": "fail closed: no operation is offered",
+    "journal_decides": "the create journal decides; never a second create",
+    "hold_and_read": "hold the person; a fresh read settles it; never re-sent",
+    "hold_and_read_code_never_shown": "as hold_and_read, and the code is never shown",
+    "stay_revoking_and_read": "stay revoking; a fresh read decides; a new attempt has a new id",
+    "unknown_never_empty": "shown as unknown, never as empty",
+    "treat_as_live_then_cancel": "never shown; counted live until a read ends it"
+  },
+  "operations": {
+    "capabilities.read": {
+      "kind": "read",
+      "idempotency": {
+        "key": null,
+        "one_per": null,
+        "replay": null,
+        "note": "A read changes nothing and may be repeated."
+      },
+      "revision_check": {
+        "field": null,
+        "against": "None for the read; every later write records the owner grant revision it was decided under."
+      },
+      "unknown_outcome": {
+        "rule": "offer_nothing",
+        "note": "No clean read means no operation is offered (fail closed); the previous answer is never reused."
+      },
+      "refusals": [
+        "connection_unavailable",
+        "timeout",
+        "contract_mismatch"
+      ],
+      "rate_limit": {
+        "arx": [],
+        "held_back_by_arx": false,
+        "note": "Read on connect, after a grant change and before every write decision."
+      }
+    },
+    "person.ensure": {
+      "kind": "write",
+      "idempotency": {
+        "key": "/operation_id",
+        "one_per": "card link attempt (journaled before dispatch)",
+        "replay": "recorded_state",
+        "note": "Never a second create for the same card while one is unresolved."
+      },
+      "revision_check": {
+        "field": "/person/expected_revision",
+        "against": "Linking an existing person: the revision of the fresh read that matched it. A create has no revision."
+      },
+      "unknown_outcome": {
+        "rule": "journal_decides",
+        "note": "The link stays unresolved; the write's status read or a read by the create's reference decides; never re-sent."
+      },
+      "refusals": [
+        "feature_off",
+        "capability_missing",
+        "service_grant_required",
+        "service_grant_denied",
+        "service_grant_expired",
+        "service_target_denied",
+        "service_field_denied",
+        "user_not_found",
+        "revision_conflict",
+        "outcome_pending",
+        "service_operation_conflict",
+        "service_write_outcome_unknown",
+        "rate_limited",
+        "approval_required",
+        "connection_unavailable",
+        "timeout",
+        "contract_mismatch",
+        "restore_review_required"
+      ],
+      "rate_limit": {
+        "arx": [
+          "person_writes_per_minute"
+        ],
+        "held_back_by_arx": true,
+        "note": "Per building."
+      }
+    },
+    "grant.apply": {
+      "kind": "write",
+      "idempotency": {
+        "key": "/operation_id",
+        "one_per": "decided scope (grant revision)",
+        "replay": "recorded_state",
+        "note": ""
+      },
+      "revision_check": {
+        "field": "/person/expected_revision",
+        "against": "The person revision of the fresh read the scope was decided on."
+      },
+      "unknown_outcome": {
+        "rule": "hold_and_read",
+        "note": "The person is held (outcome_pending); a fresh read settles it against the grant's current scope; never re-sent."
+      },
+      "refusals": [
+        "feature_off",
+        "capability_missing",
+        "service_grant_required",
+        "service_grant_denied",
+        "service_grant_expired",
+        "service_target_denied",
+        "service_field_denied",
+        "person_not_created_by_arx",
+        "user_not_found",
+        "revision_conflict",
+        "outcome_pending",
+        "service_operation_conflict",
+        "service_write_outcome_unknown",
+        "rate_limited",
+        "approval_required",
+        "station_read_only",
+        "invalid_validity",
+        "invalid_assignments",
+        "unmanaged_lock",
+        "connection_unavailable",
+        "timeout",
+        "contract_mismatch",
+        "restore_review_required"
+      ],
+      "rate_limit": {
+        "arx": [
+          "person_writes_per_minute"
+        ],
+        "held_back_by_arx": true,
+        "note": "Per building; a narrowing is never held back."
+      }
+    },
+    "code.issue": {
+      "kind": "write",
+      "idempotency": {
+        "key": "/operation_id",
+        "one_per": "first-code decision of a grant",
+        "replay": "recorded_state_without_code",
+        "note": "A duplicate of a code write is never completed and never carries the code again."
+      },
+      "revision_check": {
+        "field": "/person/expected_revision",
+        "against": "The person revision of the fresh read before the code write."
+      },
+      "unknown_outcome": {
+        "rule": "hold_and_read_code_never_shown",
+        "note": "The code in hand is dropped and never shown; after the fresh read the card offers a new code."
+      },
+      "refusals": [
+        "feature_off",
+        "capability_missing",
+        "service_grant_required",
+        "service_grant_denied",
+        "service_grant_expired",
+        "service_target_denied",
+        "service_field_denied",
+        "person_not_created_by_arx",
+        "user_not_found",
+        "revision_conflict",
+        "pin_conflict",
+        "outcome_pending",
+        "service_operation_conflict",
+        "service_write_outcome_unknown",
+        "rate_limited",
+        "approval_required",
+        "connection_unavailable",
+        "timeout",
+        "contract_mismatch",
+        "restore_review_required"
+      ],
+      "rate_limit": {
+        "arx": [
+          "person_writes_per_minute"
+        ],
+        "held_back_by_arx": true,
+        "note": "Per building; once per grant."
+      }
+    },
+    "code.rotate": {
+      "kind": "write",
+      "idempotency": {
+        "key": "/operation_id",
+        "one_per": "rotation request",
+        "replay": "recorded_state_without_code",
+        "note": "A duplicate of a code write is never completed and never carries the code again."
+      },
+      "revision_check": {
+        "field": "/person/expected_revision",
+        "against": "The person revision of the fresh read before the code write."
+      },
+      "unknown_outcome": {
+        "rule": "hold_and_read_code_never_shown",
+        "note": "The code in hand is dropped and never shown; the old code may or may not still work until the read settles it."
+      },
+      "refusals": [
+        "feature_off",
+        "capability_missing",
+        "service_grant_required",
+        "service_grant_denied",
+        "service_grant_expired",
+        "service_target_denied",
+        "service_field_denied",
+        "person_not_created_by_arx",
+        "user_not_found",
+        "revision_conflict",
+        "pin_conflict",
+        "outcome_pending",
+        "service_operation_conflict",
+        "service_write_outcome_unknown",
+        "rate_limited",
+        "approval_required",
+        "connection_unavailable",
+        "timeout",
+        "contract_mismatch",
+        "restore_review_required"
+      ],
+      "rate_limit": {
+        "arx": [
+          "code_rotations_per_card_per_day",
+          "person_writes_per_minute"
+        ],
+        "held_back_by_arx": true,
+        "note": "Per card per day, and counted in the building's person writes."
+      }
+    },
+    "grant.revoke": {
+      "kind": "write",
+      "idempotency": {
+        "key": "/operation_id",
+        "one_per": "revoke attempt",
+        "replay": "recorded_state",
+        "note": "At least once: after a refusal, or a read that is not clean, the next attempt is a new id."
+      },
+      "revision_check": {
+        "field": "/expected_revision",
+        "against": "The person revision of the fresh read before the revoke-all write."
+      },
+      "unknown_outcome": {
+        "rule": "stay_revoking_and_read",
+        "note": "The grant stays revoking; a fresh read decides; if it is not clean, a new revoke with a new id."
+      },
+      "refusals": [
+        "capability_missing",
+        "service_grant_required",
+        "service_grant_denied",
+        "service_grant_expired",
+        "service_target_denied",
+        "service_field_denied",
+        "person_not_created_by_arx",
+        "user_not_found",
+        "revision_conflict",
+        "outcome_pending",
+        "service_operation_conflict",
+        "service_write_outcome_unknown",
+        "rate_limited",
+        "approval_required",
+        "connection_unavailable",
+        "timeout",
+        "contract_mismatch"
+      ],
+      "rate_limit": {
+        "arx": [],
+        "held_back_by_arx": false,
+        "note": "Never held back by Arx; a WisKey rate limit keeps the grant revoking until the next attempt."
+      }
+    },
+    "grant.read": {
+      "kind": "read",
+      "idempotency": {
+        "key": null,
+        "one_per": null,
+        "replay": null,
+        "note": "A read changes nothing and may be repeated."
+      },
+      "revision_check": {
+        "field": null,
+        "against": "None; the read gives the revision the next write is checked against."
+      },
+      "unknown_outcome": {
+        "rule": "unknown_never_empty",
+        "note": "No clean read is shown as unknown, never as no access; nothing is decided on it."
+      },
+      "refusals": [
+        "capability_missing",
+        "user_not_found",
+        "connection_unavailable",
+        "timeout",
+        "contract_mismatch"
+      ],
+      "rate_limit": {
+        "arx": [],
+        "held_back_by_arx": false,
+        "note": "One fresh read per decision; screens show the stored state."
+      }
+    },
+    "guest.issue": {
+      "kind": "write",
+      "idempotency": {
+        "key": "/operation_id",
+        "one_per": "resident request",
+        "replay": "recorded_state_without_code",
+        "note": "The same id never makes a second guest; a lost code is not shown again: cancel and ask again."
+      },
+      "revision_check": {
+        "field": null,
+        "against": "A new visitor person; its scope and code write is checked against the revision its own create returned."
+      },
+      "unknown_outcome": {
+        "rule": "treat_as_live_then_cancel",
+        "note": "The code is never shown; the guest counts as live for the unit's limit until a read ends it with guest.cancel."
+      },
+      "refusals": [
+        "feature_off",
+        "capability_missing",
+        "service_grant_required",
+        "service_grant_denied",
+        "service_grant_expired",
+        "service_target_denied",
+        "service_field_denied",
+        "revision_conflict",
+        "pin_conflict",
+        "service_operation_conflict",
+        "service_write_outcome_unknown",
+        "rate_limited",
+        "approval_required",
+        "station_read_only",
+        "invalid_validity",
+        "connection_unavailable",
+        "timeout",
+        "contract_mismatch",
+        "restore_review_required",
+        "guest_window_too_long",
+        "guest_quota_exceeded",
+        "guest_door_not_lobby",
+        "host_access_inactive"
+      ],
+      "rate_limit": {
+        "arx": [
+          "guest_codes_live_per_unit",
+          "guest_codes_per_unit_per_day"
+        ],
+        "held_back_by_arx": true,
+        "note": "Per unit."
+      }
+    },
+    "guest.cancel": {
+      "kind": "write",
+      "idempotency": {
+        "key": "/operation_id",
+        "one_per": "cancel attempt",
+        "replay": "recorded_state",
+        "note": "At least once, like grant.revoke."
+      },
+      "revision_check": {
+        "field": null,
+        "against": "The visitor person's revision from the fresh read in the same operation (the resident never sees it)."
+      },
+      "unknown_outcome": {
+        "rule": "stay_revoking_and_read",
+        "note": "The guest code stays ending; a fresh read decides; if it is not clean, a new cancel with a new id."
+      },
+      "refusals": [
+        "capability_missing",
+        "service_grant_required",
+        "service_grant_denied",
+        "service_grant_expired",
+        "service_target_denied",
+        "service_field_denied",
+        "user_not_found",
+        "revision_conflict",
+        "outcome_pending",
+        "service_operation_conflict",
+        "service_write_outcome_unknown",
+        "rate_limited",
+        "approval_required",
+        "connection_unavailable",
+        "timeout",
+        "contract_mismatch"
+      ],
+      "rate_limit": {
+        "arx": [],
+        "held_back_by_arx": false,
+        "note": "Never held back by Arx."
+      }
+    },
+    "entries.read": {
+      "kind": "read",
+      "idempotency": {
+        "key": null,
+        "one_per": null,
+        "replay": null,
+        "note": "A read changes nothing and may be repeated."
+      },
+      "revision_check": {
+        "field": null,
+        "against": "None; pages are read by cursor."
+      },
+      "unknown_outcome": {
+        "rule": "unknown_never_empty",
+        "note": "No clean page is shown as unknown, never as no entries."
+      },
+      "refusals": [
+        "capability_missing",
+        "connection_unavailable",
+        "timeout",
+        "contract_mismatch"
+      ],
+      "rate_limit": {
+        "arx": [
+          "entries_reads_per_card_per_minute"
+        ],
+        "held_back_by_arx": true,
+        "note": "Per card; a second read inside the minute is served from the last page."
+      }
+    }
+  }
+}

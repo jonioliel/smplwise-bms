@@ -1,0 +1,50 @@
+{
+  "contract": "arx-tenants-door-grants.v1",
+  "operation": "grant.apply",
+  "operation_id": "op-5f2c9a1e7b3d4c60",
+  "building_ref": "bld-north",
+  "card_ref": "card-4b12",
+  "person": {
+    "mode": "existing",
+    "wiskey_person_id": "wk-person-000184",
+    "expected_revision": 7
+  },
+  "scope": {
+    "doors": [
+      {
+        "station_id": "station-lobby-1",
+        "relays": [
+          3
+        ]
+      },
+      {
+        "station_id": "station-garage-1",
+        "relays": [
+          1,
+          2
+        ]
+      }
+    ],
+    "valid_from": "2026-12-21T06:00:00Z",
+    "valid_until": "2027-03-21T06:00:00Z",
+    "hours": {
+      "days": [
+        "sun",
+        "mon",
+        "tue",
+        "wed",
+        "thu"
+      ],
+      "from": "06:00",
+      "to": "23:00",
+      "time_zone": "Asia/Jerusalem"
+    }
+  },
+  "code_action": "keep",
+  "decided_by": {
+    "kind": "operator",
+    "ref": "user-7c1e",
+    "permission_revision": 41
+  },
+  "requested_at": "2026-12-18T10:01:00Z"
+}
