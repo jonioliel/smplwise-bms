@@ -98,10 +98,11 @@ def _switch(g, *, step_up_on: bool | None) -> None:
 
 
 def _prove(g, user_id: str, headers: dict | None = None) -> None:
-    """A current code at auth/step-up/verify (the step used at the enrolment is forgotten first: one 30 s step per test)."""
+    """A current code at auth/step-up/verify with the refused action, as the shell's dialog sends it (the step used at the enrolment is
+    forgotten first: one 30 s step per test)."""
     with g.db.connection() as conn:
         conn.execute("UPDATE auth_totp SET last_step = last_step - 100 WHERE user_id = ?", (user_id,))
-    r = g.c.post(f"{API}/auth/step-up/verify", json={"code": _code(g, user_id)}, headers=headers)
+    r = g.c.post(f"{API}/auth/step-up/verify", json={"method": "totp", "code": _code(g, user_id), "action": ACTION}, headers=headers)
     assert r.status_code == 200, r.text
 
 
@@ -164,6 +165,8 @@ def test_adding_a_member_asks_a_fresh_step_up_and_a_refused_add_opens_no_seat(g,
     assert "committee.member_added" not in _actions(g)
     assert _seat(g, DANA, p["device_id"]) is None, "a refused add opens no seat"
     _prove(g, uid)
+    ok = [json.loads(a["details_json"]) for a in _audit(g, "auth.step_up.ok")]
+    assert ok and ok[-1]["action"] == ACTION and ok[-1]["method"] == "totp", ok
     m = _ok(_add(g, DANA, "chair"), 201)
     assert (m["state"], m["capacity"]) == ("active", "chair")
     assert _seat(g, DANA, p["device_id"]) is not None
