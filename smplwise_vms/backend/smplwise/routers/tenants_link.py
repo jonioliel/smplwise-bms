@@ -75,6 +75,7 @@ def _view(request: Request, conn: sqlite3.Connection, building_id: str, can_repl
     return {"building_id": building_id, "building": {"id": building_id, "name": _building_name(conn, building_id)}, "url": url,
             "address_ready": url is not None, "gate_on": bool(sw["enabled"] and sw["gate_enabled"]),
             "page_ready": link_send.page_dir(_settings(request)) is not None, "can_replace": can_replace,
+            "privacy_notice_url": str(sd.effective(conn, "page.privacy_notice_url", None) or ""),
             "counts": link_send.link_counts(conn, building_id), "release": release if release is not None else _release(request)}
 
 

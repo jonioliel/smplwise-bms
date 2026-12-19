@@ -70,7 +70,8 @@ export interface TenantLinkSent {
  * The building's app link: `url` is the download page with the link in its fragment (null while the site has no public https
  * address: `address_ready` false); `gate_on` false while the residents' gate is off (the link opens nothing then); `page_ready` false
  * while this build has no residents' page (the link would open nothing - it is not sent); `can_replace` whether this caller may replace
- * the link (`tenants.configure` on the building).
+ * the link (`tenants.configure` on the building). `privacy_notice_url` (TENANTS-PRIVACY-NOTICE-LINK-2730): the management's https link to
+ * its privacy notice for the printed sheet ('' = none).
  */
 export interface TenantLinkView {
   building_id: string;
@@ -80,6 +81,7 @@ export interface TenantLinkView {
   gate_on: boolean;
   page_ready: boolean;
   can_replace: boolean;
+  privacy_notice_url: string;
   counts: TenantLinkCounts;
   release: TenantAppRelease;
 }

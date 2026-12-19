@@ -144,7 +144,7 @@ def test_first_screen_shows_only_public_names(g):
     assert r.status_code == 200, r.text
     body = r.json()
     # TENANTS-ANSWERS-A-2690: the page's name, the first screen's switches and the request waits - settings, never a resident's data
-    assert set(body) == {"building", "organization", "kind", "lang", "page_name", "show_site_name", "logos", "timeouts"}
+    assert set(body) == {"building", "organization", "kind", "lang", "page_name", "show_site_name", "logos", "timeouts", "privacy_notice_url"}
     assert body["building"] == "מבנה א"
     text = r.text
     for card in g.cards.values():
