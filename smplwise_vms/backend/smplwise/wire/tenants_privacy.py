@@ -26,6 +26,8 @@ WithdrawnWhy = Literal["number_changed", "card_purged", "not_requested"]
 # TENANTS-PRIVACY-PHONE-SWAP-2730: why the caller does not carry an open request out - they recorded it in the management, or they wrote
 # the card's number in the week before it came
 SecondWhy = Literal["recorded", "number_changed"]
+# TENANTS-PRIVACY-PHONE-SWAP-2730 review fix 1 (19.12): whether the card's previous number was told of the change that opened the week
+NumberNotice = Literal["sent", "pending", "not_sent"]
 
 
 class TenantPrivacyCard(ExactModel):
@@ -45,7 +47,10 @@ class TenantPrivacyRequest(ExactModel):
     M1 decision: `hold_until` - an erasure recorded on the resident's behalf is not carried out before it; `on_hold` - it is open and
     that time has not come (409 `tenants_privacy_on_hold` until then); `notice` - how the resident was told; `withdrawn_why`.
     TENANTS-PRIVACY-PHONE-SWAP-2730: `number_changed_at` - the management wrote a new number on the card and this request came inside the
-    week after (it waits until the week ends, for a copy too); `second_why` - why the caller does not carry it out (`second_needed`)."""
+    week after (it waits until the week ends, for a copy too); `second_why` - why the caller does not carry it out (`second_needed`).
+    Review fix 1 (19.12): `number_notice` - for such a request, whether the previous number was told of the change (null otherwise).
+    TENANTS-NUMBER-CHANGE-HISTORY-2730: `copy_from` - an open or ready copy asked inside that week and not confirmed as the same person
+    holds only what was recorded on the card since this time (null: the whole copy)."""
     id: str
     kind: PrivacyKind
     state: PrivacyState
@@ -61,6 +66,8 @@ class TenantPrivacyRequest(ExactModel):
     second_needed: bool
     second_why: SecondWhy | None
     number_changed_at: str | None
+    number_notice: NumberNotice | None
+    copy_from: str | None
     hold_until: str | None
     on_hold: bool
     notice: PrivacyNotice

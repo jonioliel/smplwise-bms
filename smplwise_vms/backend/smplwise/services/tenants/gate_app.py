@@ -50,7 +50,7 @@ from ...db import get_setting, now_iso
 from ..tickets.public_http import UNIFORM_404, final_headers, is_json_type, payload
 from ..tickets.public_prefix import RESERVED, resolve_path
 from ..tickets.ratelimit import classify_client, forwarded_values
-from . import activity, gate_card_units, gate_crypto, gate_devices, gate_links, gate_pairing, gate_session, registry
+from . import activity, gate_card_units, gate_crypto, gate_devices, gate_links, gate_number_watch, gate_pairing, gate_session, registry
 from . import settings_doc as sd
 from .gate_limits import GateLimiter, GateLimits
 from .gate_privacy_data import NOTICE_VERSION  # TENANTS-PRIVACY-2690: the consent notice's version, stored with every answer
@@ -140,10 +140,14 @@ class GateCtx:
 
 @dataclass
 class Resident:
-    """The resident behind a session, read from the database for this request: the device and the live cards of its number."""
+    """The resident behind a session, read from the database for this request: the device and the live cards of its number.
+    `hidden` (TENANTS-PRIVACY-PHONE-SWAP-2730, review fix 2): {card id: time} - the cards whose history before that time (the watch
+    week after the management wrote a new number on them) this phone does not see; every gate route that reads a card's history
+    filters by it (gate_number_watch.hidden / hidden_sql)."""
 
     device: dict[str, Any]
     cards: list[dict[str, Any]]
+    hidden: dict[str, str] = field(default_factory=dict)
 
     @property
     def device_id(self) -> str:
@@ -325,7 +329,9 @@ def resident(request: Request, conn: Any) -> Resident:
     if found is None:
         fam.sessions.close(ctx.session)
         raise GateAnswer(401, "session_required")
-    return Resident(*found)
+    who = Resident(*found)
+    who.hidden = gate_number_watch.hidden_since(conn, who.card_ids)
+    return who
 
 
 def write_once(request: Request, route: str, obj: dict[str, Any], conn: Any, who: Resident,
@@ -558,8 +564,10 @@ def r_me(request: Request) -> Response:
         # TENANTS-PRIVACY-ON-BEHALF (owner M1): the open requests the management recorded on this person's behalf - the home screen
         # tells them (the module's own notice on the residents' page; who recorded it is never said)
         ids = who.card_ids
+        # TENANTS-PRIVACY-PHONE-SWAP-2730 review fix 2: never a request of the card's previous holder (the watch week)
+        not_hidden, args = gate_number_watch.hidden_sql(who.hidden, "card_id", "created_at")
         behalf = conn.execute(f"SELECT COUNT(*) FROM tenant_privacy_requests WHERE card_id IN ({','.join('?' * len(ids))}) "
-                              "AND via = 'management' AND state = 'open'", ids).fetchone()[0] if ids else 0
+                              f"AND via = 'management' AND state = 'open'{not_hidden}", (*ids, *args)).fetchone()[0] if ids else 0
         d = who.device
         return _json(200, {
             "device": {"id": d["id"], "kind": gate_devices.rules_kind(d), "label": d["label"], "paired_at": d["paired_at"]},

@@ -68,7 +68,7 @@ def _not_mine_body(request: Request) -> dict[str, Any]:
 
 
 def _mine(conn: Any, who: Any) -> dict[str, Any]:
-    rows = pd.requests_of(conn, who.card_ids)
+    rows = pd.requests_of(conn, who.card_ids, hidden=who.hidden)  # review fix 2: never the card's previous holder's (the watch week)
     return {"requests": [pd.request_view(r) for r in rows], "copy_ready": bool(pd.ready_cards(conn, who.cards))}
 
 
@@ -108,7 +108,7 @@ def not_requested(request: Request) -> Response:
         def do() -> tuple[int, dict[str, Any]]:
             if not pd.not_requested(conn, cards=who.cards, request_id=obj["request_id"], actor=who.actor()):
                 raise GateAnswer(404, "not_found")
-            return 200, {"requests": [pd.request_view(r) for r in pd.requests_of(conn, who.card_ids)]}
+            return 200, {"requests": [pd.request_view(r) for r in pd.requests_of(conn, who.card_ids, hidden=who.hidden)]}
 
         return write_once(request, f"privacy.not_requested:{obj['request_id']}", obj, conn, who, do)
 
@@ -124,10 +124,12 @@ def my_copy(request: Request) -> Response:
         if pd.recent_reads(conn, [c["id"] for c in cards]) >= COPY_READS_HOUR:
             return Response(payload("rate_limited", retry_after_s=COPY_RETRY_S), status_code=429, media_type="application/json",
                             headers={"retry-after": str(COPY_RETRY_S)})
-        body = pd.copy_bytes(pd.build_copy(conn, cards))
+        # TENANTS-NUMBER-CHANGE-HISTORY-2730: a copy asked in the watch week after a number change holds what came since the change
+        cuts = pd.ready_cuts(conn, cards)
+        body = pd.copy_bytes(pd.build_copy(conn, cards, limited_from=cuts))
         device_id = who.device_id
     with fam.db.connection(label="tenants.gate.privacy.copy_log") as w:
         for c in cards:
             activity.record(w, action="privacy.export", actor=activity.Actor("resident", device_id), card_id=c["id"], unit_id=c.get("unit_id"),
-                            building_id=c["building_id"], detail={"via": "app"})
+                            building_id=c["building_id"], detail={"via": "app", **({"limited": True} if c["id"] in cuts else {})})
     return Response(body, status_code=200, media_type="application/json", headers=COPY_HEADERS)

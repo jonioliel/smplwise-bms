@@ -19,6 +19,14 @@ outside the section's allow-list raises `ExportLeak`, and nothing leaves. A late
 after it put its table's columns on the lists here. The apartment's payment rows start at the card's move-in month (the residents'
 payments tab's own rule, `gate_payments.move_in_periods`) and never carry the treasurer's means, reference or decision.
 
+A COPY AFTER A NUMBER CHANGE (TENANTS-NUMBER-CHANGE-HISTORY-2730). The copy of a request asked in the watch week after the
+management wrote a new number on the card (gate_number_watch.copy_from: not confirmed as the same person) holds what was recorded on
+that card since the change: `build_copy(..., limited_from={card id: time})`. Each section says how (`CopyPart.limit`): the rows dated
+before the time are left out (the inquiries, the messages received, the consent answers, the payment reports, the activity rows, the
+link sends, the privacy requests), the card keeps what the app shows the new number anyway (name, apartment, the new number) without
+the earlier marketing answer and link sends, and the apartment's payment rows, the extra units and the number's own phones stay; a
+section registered without a rule is left out whole (fails closed). The copy names the times in `limited_from` (the page says so).
+
 WHAT THE MANAGEMENT MAY SEE. The resident's own copy (the app) holds every section. The management's hand-over is built with
 `withheld`: the parts the caller may not see on the card's building (`WITHHOLD`: the full number, each inbox, the payments, the read
 marks) are left out, and the copy names them in `omitted` (the operator route decides them from the caller's permissions).
@@ -34,6 +42,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import sqlite3
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -152,12 +161,15 @@ class ExportLeak(RuntimeError):
 @dataclass(frozen=True)
 class CopyPart:
     """One section of the copy: rows of `table` with the keys `columns` (each on the allow-list of `table`); `children` maps a key of
-    a row to the table of the nested row (or rows) under it. `rows(conn, cards)` answers the rows of exactly these cards."""
+    a row to the table of the nested row (or rows) under it. `rows(conn, cards)` answers the rows of exactly these cards.
+    `limit(row, since)` (TENANTS-NUMBER-CHANGE-HISTORY-2730): the row as a copy limited to what was recorded since `since` holds it,
+    or None to leave it out; a part without one is left out whole of such a copy (a later row decides before its data can leave)."""
     section: str
     table: str
     columns: tuple[str, ...]
     rows: Callable[[sqlite3.Connection, list[dict[str, Any]]], list[dict[str, Any]]] = field(compare=False)
     children: tuple[tuple[str, str], ...] = ()
+    limit: Callable[[dict[str, Any], str], dict[str, Any] | None] | None = field(default=None, compare=False)
 
 
 def allowed_keys(table: str) -> tuple[str, ...]:
@@ -334,23 +346,68 @@ def _devices(conn: sqlite3.Connection, cards: list[dict[str, Any]]) -> list[dict
                                           "ORDER BY d.paired_at, d.id", keys)]
 
 
+# ---------------------------------------------------------------- the limits of a copy after a number change (NUMBER-CHANGE-HISTORY)
+
+def _kept(row: dict[str, Any], _since: str) -> dict[str, Any]:
+    """The card's, not one holder's history: the apartment's payment rows (the payments tab's own rule), the extra units, the phones of
+    the card's number now (the previous number's phones carry another number's key)."""
+    return row
+
+
+def _dated(key: str, *, after: bool = False) -> Callable[[dict[str, Any], str], dict[str, Any] | None]:
+    """Kept when the row's `key` is at or after `since` (`after`: strictly after - the rows the change itself wrote are about the
+    previous holder: their requests withdrawn, their consent reset, their number told)."""
+    def keep(row: dict[str, Any], since: str) -> dict[str, Any] | None:
+        at = str(row.get(key) or "")
+        return row if (at > since if after else at >= since) else None
+    return keep
+
+
+def _card_since(row: dict[str, Any], since: str) -> dict[str, Any]:
+    """The card stays (the app shows its name and apartment to the new number anyway); the answers and sends dated before the change
+    were the previous holder's - their marketing answer and the app-link sends to their number go."""
+    out = dict(row)
+    if out.get("marketing_consent_at") and str(out["marketing_consent_at"]) < since:
+        out["marketing_consent"] = out["marketing_consent_at"] = None
+    if out.get("link_sent_at") and str(out["link_sent_at"]) < since:
+        out["link_sent_at"] = out["link_sent_count"] = None
+    return out
+
+
+def _consent_since(row: dict[str, Any], since: str) -> dict[str, Any] | None:
+    """The consent answers after the change; never the reset the change wrote (its `from` is the previous holder's answer)."""
+    return row if str(row.get("at") or "") > since and row.get("via") != "number_changed" else None
+
+
+def _request_since(row: dict[str, Any], since: str) -> dict[str, Any] | None:
+    """The requests asked since the change; never one the change withdrew (it was open when the number changed: the previous holder's)."""
+    return row if str(row.get("created_at") or "") >= since and row.get("withdrawn_why") != "number_changed" else None
+
+
+def _message_since(row: dict[str, Any], since: str) -> dict[str, Any] | None:
+    sent = str((row.get("message") or {}).get("sent_at") or "")
+    return row if sent >= since else None
+
+
 for _part in (
-    CopyPart("cards", "tenant_cards", EXPORT_COLUMNS["tenant_cards"] + ("building",), _cards, (("apartment", "tenant_units"),)),
-    CopyPart("extra_units", "tenant_card_units", EXPORT_COLUMNS["tenant_card_units"], _extra_units, (("apartment", "tenant_units"),)),
-    CopyPart("consent_history", "tenant_activity", EXPORT_COLUMNS["tenant_activity"] + DERIVED_KEYS["tenant_activity"], _consent_history),
-    CopyPart("messages", "tenant_message_recipients", EXPORT_COLUMNS["tenant_message_recipients"], _messages, (("message", "tenant_messages"),)),
+    CopyPart("cards", "tenant_cards", EXPORT_COLUMNS["tenant_cards"] + ("building",), _cards, (("apartment", "tenant_units"),), _card_since),
+    CopyPart("extra_units", "tenant_card_units", EXPORT_COLUMNS["tenant_card_units"], _extra_units, (("apartment", "tenant_units"),), _kept),
+    CopyPart("consent_history", "tenant_activity", EXPORT_COLUMNS["tenant_activity"] + DERIVED_KEYS["tenant_activity"], _consent_history,
+             limit=_consent_since),
+    CopyPart("messages", "tenant_message_recipients", EXPORT_COLUMNS["tenant_message_recipients"], _messages, (("message", "tenant_messages"),),
+             _message_since),
     CopyPart("inquiries", "tenant_inquiries", EXPORT_COLUMNS["tenant_inquiries"], _inquiries,
-             (("conversation", "tenant_inquiry_messages"), ("photos", "tenant_inquiry_files"))),
-    CopyPart("payments", "tenant_charge_units", EXPORT_COLUMNS["tenant_charge_units"], _payments, (("charge", "tenant_charges"),)),
+             (("conversation", "tenant_inquiry_messages"), ("photos", "tenant_inquiry_files")), _dated("created_at")),
+    CopyPart("payments", "tenant_charge_units", EXPORT_COLUMNS["tenant_charge_units"], _payments, (("charge", "tenant_charges"),), _kept),
     CopyPart("payment_reports", "tenant_payment_reports", EXPORT_COLUMNS["tenant_payment_reports"],
-             _simple("tenant_payment_reports", "t.card_id IN ({marks})", "t.reported_at, t.id")),
-    CopyPart("devices", "tenant_devices", EXPORT_COLUMNS["tenant_devices"], _devices),
+             _simple("tenant_payment_reports", "t.card_id IN ({marks})", "t.reported_at, t.id"), limit=_dated("reported_at")),
+    CopyPart("devices", "tenant_devices", EXPORT_COLUMNS["tenant_devices"], _devices, limit=_kept),
     CopyPart("activity", "tenant_activity", EXPORT_COLUMNS["tenant_activity"],
-             _simple("tenant_activity", "t.card_id IN ({marks})", "t.id")),
+             _simple("tenant_activity", "t.card_id IN ({marks})", "t.id"), limit=_dated("at", after=True)),
     CopyPart("link_sends", "tenant_link_sends", EXPORT_COLUMNS["tenant_link_sends"],
-             _simple("tenant_link_sends", "t.card_id IN ({marks})", "t.created_at, t.id")),
+             _simple("tenant_link_sends", "t.card_id IN ({marks})", "t.created_at, t.id"), limit=_dated("created_at")),
     CopyPart("privacy_requests", "tenant_privacy_requests", EXPORT_COLUMNS["tenant_privacy_requests"],
-             _simple("tenant_privacy_requests", "t.card_id IN ({marks})", "t.created_at, t.id")),
+             _simple("tenant_privacy_requests", "t.card_id IN ({marks})", "t.created_at, t.id"), limit=_request_since),
 ):
     register_part(_part)
 
@@ -373,34 +430,49 @@ def _checked(row: Any, keys: set[str], children: dict[str, str], where: str) -> 
 _WITHHELD_SECTIONS: dict[str, tuple[str, ...]] = {"payments": ("payments", "payment_reports"), "messages": ("messages",)}
 
 
-def build_copy(conn: sqlite3.Connection, cards: list[dict[str, Any]], *, withheld: frozenset[str] | set[str] = frozenset()) -> dict[str, Any]:
+def build_copy(conn: sqlite3.Connection, cards: list[dict[str, Any]], *, withheld: frozenset[str] | set[str] = frozenset(),
+               limited_from: Mapping[str, str] | None = None) -> dict[str, Any]:
     """The copy of these cards (one person's), every section checked against the allow-list (ExportLeak on a key outside it).
-    `withheld` (words of WITHHOLD; the management's hand-over only): the parts left out, named in the copy's `omitted`."""
+    `withheld` (words of WITHHOLD; the management's hand-over only): the parts left out, named in the copy's `omitted`.
+    `limited_from` (TENANTS-NUMBER-CHANGE-HISTORY-2730): {card id: time} - of these cards only what was recorded since that time (the
+    sections' `limit`), named in the copy's `limited_from`. The cards without one are read together as before; each time's cards
+    after them."""
     ids = sorted({str(c["id"]) for c in cards})
     if not ids:
         raise ValueError("no cards")
     if set(withheld) - set(WITHHOLD):
         raise ValueError("withheld")
     # the sections read the cards' rows again here (the caller passes ids it decided on; nothing else of its dicts is trusted)
-    cards = [dict(r) for r in conn.execute(f"SELECT id, unit_id, phone_key, created_at FROM tenant_cards WHERE id IN ({_marks(ids)}) ORDER BY id",
-                                           ids)]
-    if len(cards) != len(ids):
+    rows_of = {r["id"]: dict(r) for r in conn.execute(f"SELECT id, unit_id, phone_key, created_at FROM tenant_cards WHERE id IN ({_marks(ids)}) "
+                                                        "ORDER BY id", ids)}
+    if len(rows_of) != len(ids):
         raise ValueError("unknown card")
+    cuts = {i: str(at) for i, at in (limited_from or {}).items() if i in rows_of and at}
+    groups: list[tuple[str | None, list[dict[str, Any]]]] = []
+    whole = [rows_of[i] for i in ids if i not in cuts]
+    if whole:
+        groups.append((None, whole))
+    for since in sorted(set(cuts.values())):
+        groups.append((since, [rows_of[i] for i in ids if cuts.get(i) == since]))
     empty = {s for w in withheld for s in _WITHHELD_SECTIONS.get(w, ())}
     hidden_to = {w.split("_", 1)[1] for w in withheld if w.startswith("inquiries_")}
-    sections: dict[str, list[dict[str, Any]]] = {}
-    for name, part in _PARTS.items():
-        rows = [] if name in empty else part.rows(conn, cards)
-        if name == "cards" and "phone" in withheld:
-            rows = [{k: v for k, v in r.items() if k != "phone"} for r in rows]
-        if name == "inquiries" and hidden_to:
-            rows = [r for r in rows if r.get("addressed_to") not in hidden_to]
-        keys = set(part.columns)
-        for row in rows:
-            _checked(row, keys, dict(part.children), name)
-        sections[name] = rows
+    sections: dict[str, list[dict[str, Any]]] = {name: [] for name in _PARTS}
+    for since, group in groups:
+        for name, part in _PARTS.items():
+            rows = [] if name in empty else part.rows(conn, group)
+            if since is not None:
+                keep = part.limit
+                rows = [] if keep is None else [r for r in (keep(row, since) for row in rows) if r is not None]
+            if name == "cards" and "phone" in withheld:
+                rows = [{k: v for k, v in r.items() if k != "phone"} for r in rows]
+            if name == "inquiries" and hidden_to:
+                rows = [r for r in rows if r.get("addressed_to") not in hidden_to]
+            keys = set(part.columns)
+            for row in rows:
+                _checked(row, keys, dict(part.children), name)
+            sections[name].extend(rows)
     return {"kind": "tenants.copy", "generated_at": now_iso(), "notice_version": NOTICE_VERSION, "omitted": sorted(withheld),
-            "sections": sections}
+            "limited_from": sorted(set(cuts.values())), "sections": sections}
 
 
 def copy_bytes(copy: dict[str, Any]) -> bytes:
@@ -421,11 +493,20 @@ def request_view(r: dict[str, Any]) -> dict[str, Any]:
             "ready_until": r["ready_until"], "reason": r["reason"], "hold_until": r["hold_until"]}
 
 
-def requests_of(conn: sqlite3.Connection, card_ids: list[str], limit: int = LIST_MAX) -> list[dict[str, Any]]:
+def requests_of(conn: sqlite3.Connection, card_ids: list[str], limit: int = LIST_MAX,
+                hidden: Mapping[str, str] | None = None) -> list[dict[str, Any]]:
+    """The requests of these cards, newest first. `hidden` (TENANTS-PRIVACY-PHONE-SWAP-2730 review fix 2; the session's
+    `Resident.hidden`): a card's requests from before its number changed were the previous holder's - left out in the watch week, and
+    so are the ones the change itself withdrew (`withdrawn_why` number_changed: open when the number changed, even in its second)."""
     if not card_ids:
         return []
-    return [dict(r) for r in conn.execute(f"SELECT {', '.join(_REQUEST_COLS)} FROM tenant_privacy_requests WHERE card_id IN ({_marks(card_ids)}) "
-                                          "ORDER BY created_at DESC, id DESC LIMIT ?", (*card_ids, limit))]
+    not_hidden, args = gate_number_watch.hidden_sql(hidden or {}, "card_id", "created_at")
+    if hidden:
+        cut = sorted(hidden)
+        not_hidden += f" AND NOT (card_id IN ({_marks(cut)}) AND COALESCE(withdrawn_why, '') = 'number_changed')"
+        args = [*args, *cut]
+    return [dict(r) for r in conn.execute(f"SELECT {', '.join(_REQUEST_COLS)} FROM tenant_privacy_requests WHERE card_id IN ({_marks(card_ids)})"
+                                          f"{not_hidden} ORDER BY created_at DESC, id DESC LIMIT ?", (*card_ids, *args, limit))]
 
 
 def open_request(conn: sqlite3.Connection, card_id: str, kind: str) -> dict[str, Any] | None:
@@ -512,6 +593,22 @@ def recent_reads(conn: sqlite3.Connection, card_ids: list[str], now: dt.datetime
     row = conn.execute(f"SELECT MAX(n) FROM (SELECT COUNT(*) AS n FROM tenant_activity WHERE card_id IN ({_marks(card_ids)}) "
                        "AND action = 'privacy.export' AND actor_kind = 'resident' AND at > ? GROUP BY card_id)", (*card_ids, since)).fetchone()
     return int(row[0] or 0) if row else 0
+
+
+def ready_cuts(conn: sqlite3.Connection, cards: list[dict[str, Any]]) -> dict[str, str]:
+    """TENANTS-NUMBER-CHANGE-HISTORY-2730: {card id: time} for the cards among these whose ready copy was asked inside the watch week
+    of the card's last number change and not confirmed as the same person - their copy holds only what came since that time."""
+    ids = _ids(cards)
+    if not ids:
+        return {}
+    out: dict[str, str] = {}
+    for r in conn.execute(f"SELECT r.card_id, r.created_at, c.phone_changed_at, c.same_person_at FROM tenant_privacy_requests r "
+                          f"JOIN tenant_cards c ON c.id = r.card_id WHERE r.card_id IN ({_marks(ids)}) AND r.kind = 'copy' AND r.state = 'ready' "
+                          "AND r.ready_until > ?", (*ids, now_iso())):
+        since = gate_number_watch.copy_from(r[2], r[3], r[1])
+        if since:
+            out[r[0]] = since
+    return out
 
 
 def ready_cards(conn: sqlite3.Connection, cards: list[dict[str, Any]]) -> list[dict[str, Any]]:

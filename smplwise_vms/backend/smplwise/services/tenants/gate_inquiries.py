@@ -99,7 +99,7 @@ def _mine(conn: Any, who: gate_app.Resident, inquiry_id: str) -> dict[str, Any]:
     row = st.get(conn, inquiry_id)
     if row is None or row["card_id"] not in who.card_ids:
         raise GateAnswer(404, "not_found")  # a foreign inquiry is exactly an unknown one (T10)
-    if gate_number_watch.hidden(row, gate_number_watch.hidden_since(conn, [row["card_id"]])):
+    if gate_number_watch.hidden(row, who.hidden):
         raise GateAnswer(404, "not_found")  # TENANTS-PRIVACY-PHONE-SWAP-2730: opened before the number changed - not this phone's yet
     return row
 
@@ -149,11 +149,11 @@ def r_list(request: Request) -> Response:
     with fam.db.connection(mode="read", label="tenants.gate.read") as conn:
         who = gate_app.resident(request, conn)
         ids = who.card_ids
-        rows = st.inquiries_of_cards(conn, ids, LIST_MAX) if ids else []
         # TENANTS-PRIVACY-PHONE-SWAP-2730 (review 3a): in the week after the management wrote a new number on a card, the inquiries
-        # opened before the change are not the new number's - unless another manager confirmed it is the same person
-        since = gate_number_watch.hidden_since(conn, ids) if ids else {}
-        items = [_row(conn, dict(r)) for r in rows if not gate_number_watch.hidden(r, since)]
+        # opened before the change are not the new number's - unless another manager confirmed it is the same person.
+        # TENANTS-NUMBER-CHANGE-HISTORY-2730: left out by the reading itself, so they never take a place of the newest LIST_MAX
+        rows = st.inquiries_of_cards(conn, ids, LIST_MAX, hidden=who.hidden) if ids else []
+        items = [_row(conn, dict(r)) for r in rows]
         # TENANTS-MULTI-UNIT: one option per unit of the person (the home unit first); the page shows a picker only for more than one
         options = [{"card_id": u["card"]["id"], "unit_id": u["unit_id"], "building": u["card"]["building_name"], "unit": u["label"],
                     "to": st.addressees(conn, u["building_id"])} for u in gate_card_units.units_of_cards(conn, who.cards)]
@@ -189,7 +189,7 @@ def _create(request: Request, conn: Any, obj: dict[str, Any]) -> Response:
             subject = st.subject(obj["subject"])
             body = st.text(obj.get("text"), required=False)
             photo = st.check_photo(conn, obj.get("photo_id"), who.device_id)
-            st.check_new_inquiry(conn, card["id"])
+            st.check_new_inquiry(conn, card["id"], since=who.hidden.get(card["id"]))  # never counts what this phone does not see
             if photo:
                 st.check_attach(conn, photo, card["id"], None)
         except st.InquiryError as e:

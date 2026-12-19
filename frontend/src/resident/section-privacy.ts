@@ -12,6 +12,8 @@
  * day before which it is not carried out (`hold_until`).
  * TENANTS-PRIVACY-PHONE-SWAP-2730: a request asked in the week after the management changed the card's number waits until the week
  * ends - a copy too, and a request from the app too; the page shows the day (`hold_until`), never who changed the number.
+ * TENANTS-NUMBER-CHANGE-HISTORY-2730: such a copy holds only what was recorded on the card since the change (the earlier history was the
+ * previous holder's) - the copy names the time (`limited_from`) and the summary says what it leaves out.
  */
 import { h, icon, ICONS, twoStep } from './dom';
 import { registerSettingsPart, type SectionCtx } from './registry';
@@ -28,7 +30,9 @@ interface PrivacyRequest {
 interface PrivacyAnswer { requests: PrivacyRequest[]; copy_ready: boolean }
 type SectionName = 'cards' | 'extra_units' | 'consent_history' | 'messages' | 'inquiries' | 'payments' | 'payment_reports' | 'devices' | 'activity'
   | 'link_sends' | 'privacy_requests';
-interface CopyAnswer { generated_at: string; sections: Partial<Record<SectionName, unknown[]>> }
+/** TENANTS-NUMBER-CHANGE-HISTORY-2730: `limited_from` - the copy of a request asked in the week after the management changed the
+ * card's number leaves out what was recorded on the card before that time (the previous holder's), one date per such card. */
+interface CopyAnswer { generated_at: string; sections: Partial<Record<SectionName, unknown[]>>; limited_from?: string[] }
 const SECTION_ORDER: readonly SectionName[] = ['cards', 'extra_units', 'consent_history', 'messages', 'inquiries', 'payments', 'payment_reports', 'devices', 'activity',
   'link_sends', 'privacy_requests'];
 
@@ -41,6 +45,8 @@ const PRIVACY_WORDS = {
   copyReady: { he: 'העותק מוכן. אפשר לצפות בו עד {date}.', en: 'Your copy is ready. You can view it until {date}.' },
   download: { he: 'הצגת העותק', en: 'Show the copy' },
   copyHolds: { he: 'העותק הוכן ב־{date} וכולל:', en: 'The copy was made on {date} and holds:' },
+  // TENANTS-NUMBER-CHANGE-HISTORY-2730: what was recorded before the number on the card was changed belongs to its previous holder
+  copyLimited: { he: 'העותק לא כולל את מה שנרשם בכרטיס לפני שהמספר בו הוחלף ב־{date}.', en: 'The copy leaves out what was recorded on the card before its number was changed on {date}.' },
   items: { he: '{n} פריטים', en: '{n} items' },
   copyAll: { he: 'העתקת העותק המלא', en: 'Copy the full copy' },
   copied: { he: 'העותק המלא הועתק. אפשר להדביק אותו בהודעה או בקובץ.', en: 'The full copy was copied. You can paste it into a message or a file.' },
@@ -200,6 +206,8 @@ function copyView(ctx: SectionCtx, c: CopyAnswer): HTMLElement {
   return h('div', { class: 'stack', attrs: { 'data-role': 'privacy-copy-view' } },
     h('p', { class: 'state' }, say(ctx, 'copyHolds', { date: dateText(ctx.lang, c.generated_at, true) })),
     h('ul', { class: 'facts' }, ...rows),
+    ...(Array.isArray(c.limited_from) ? c.limited_from : []).map((at) =>
+      h('p', { class: 'hint', attrs: { 'data-role': 'privacy-copy-limited' } }, say(ctx, 'copyLimited', { date: dateText(ctx.lang, at) }))),
     h('button', { class: 'btn', attrs: { type: 'button', 'data-action': 'privacy-clipboard' }, on: { click: () => copyToClipboard(ctx) } },
       say(ctx, 'copyAll')));
 }

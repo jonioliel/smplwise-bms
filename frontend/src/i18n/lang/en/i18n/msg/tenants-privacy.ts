@@ -96,4 +96,9 @@ export const en = {
   'המספר בכרטיס שונה בידי ההנהלה ב־{date}': 'The number on the card was changed by the management on {date}',
   'ממתינה עד {date}: שבוע השגחה אחרי שינוי המספר': 'Waiting until {date}: the watch week after a number change',
   'מנהל אחר או מנהל המערכת יבצע אותה: את המספר בכרטיס שינית לאחרונה': 'Another manager or the system administrator carries it out: you recently changed the number on the card',
+  // TENANTS-PRIVACY-PHONE-SWAP-2730 review fix 1 (19.12) and TENANTS-NUMBER-CHANGE-HISTORY-2730
+  'המספר הקודם קיבל הודעה בוואטסאפ על השינוי': 'The previous number was told of the change by WhatsApp',
+  'ההודעה למספר הקודם בדרך, טרם אושרה': 'The notice to the previous number is on its way, not confirmed yet',
+  'המספר הקודם לא קיבל הודעה על השינוי': 'The previous number was not told of the change',
+  'העותק יכלול רק מה שנרשם מאז שינוי המספר ב־{date}, אלא אם מנהל אחר יאשר שזה אותו {resident}': 'The copy will hold only what was recorded since the number change on {date}, unless another manager confirms it is the same {resident}',
 };
