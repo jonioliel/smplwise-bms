@@ -207,6 +207,11 @@ SCHEMA: dict[str, Spec] = {
     "gate.upload_s": _int(30, 10, 120, "sys"),
     # Q56: phones that may wait for the management's approval: at least the device limit (default 3); 0 = no limit
     "pairing.pending_max": _int(3, 1, 20, zero_ok=True),
+    # TENANTS-GATE-PAIR-HOLD-ALERT-2750: a resident card whose number's new pairings entered the hold this many times within this many
+    # hours, and were not resumed since the latest, is an orange line of the system health (never a banner, never a message to the
+    # resident). System keys: the line is the system administrator's, and a management that could raise them would quiet its own warning
+    "pairing.hold_alert_times": _int(3, 2, 20, "sys"),
+    "pairing.hold_alert_hours": _int(24, 1, 168, "sys"),
     # Q17: a resident's WhatsApp to the management is handled only when the management turned it on (the opt-out word always works)
     "messages.whatsapp_inbound": _bool(False),
     # Q48: reminders by WhatsApp to residents without the app (then at most two WhatsApp messages per message, messages.WA_PER_RECIPIENT)

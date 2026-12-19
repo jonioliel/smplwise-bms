@@ -59,6 +59,7 @@ export const en = {
   'הצגה': 'Show',
   'הצגת הקוד': 'Code shown',
   'הצגת מספר הטלפון': 'Phone number shown',
+  'הצימוד הושהה': 'Pairing paused',
   'הצימוד שוחרר': 'Pairing released',
   'הקוד מוסתר. הצגה נרשמת ביומן.': 'The code is hidden. Showing it is logged.',
   'הרשאות לדלתות יופיעו כאן': 'Door permissions will appear here',

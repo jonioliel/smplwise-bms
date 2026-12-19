@@ -510,6 +510,7 @@ ACTION_WORDS: dict[str, dict[str, str]] = {
         "privacy.requested": "בקשת פרטיות", "privacy.export": "ייצוא המידע של הדייר", "privacy.erase": "מחיקת המידע של הדייר",
         "privacy.ready": "עותק המידע מוכן", "privacy.declined": "בקשת פרטיות נדחתה", "search.phone": "חיפוש לפי מספר טלפון",
         "privacy.withdrawn": "בקשה בוטלה",  # RELEASE-2690-TRAIN (FILE merge note M2): the action exists with row PRIVACY
+        "pair.held": "הצימוד הושהה",  # TENANTS-GATE-PAIR-HOLD-ALERT-2750
     },
     "en": {
         "card.created": "Resident card opened", "card.updated": "Details changed", "card.moved": "Moved to another apartment",
@@ -525,6 +526,7 @@ ACTION_WORDS: dict[str, dict[str, str]] = {
         "file.exported": "File exported", "privacy.requested": "Privacy request", "privacy.export": "Resident's data exported",
         "privacy.erase": "Resident's data erased", "privacy.ready": "Data copy ready", "privacy.declined": "Privacy request declined",
         "search.phone": "Search by phone number", "privacy.withdrawn": "Request withdrawn",
+        "pair.held": "Pairing paused",  # TENANTS-GATE-PAIR-HOLD-ALERT-2750
     },
 }
 STATE_WORDS: dict[str, dict[str, str]] = {
