@@ -96,6 +96,7 @@ export const COMMITTEE_WORDS = {
   limit: { he: 'הגעתם למכסת ההודעות של היום.', en: 'Today\'s message limit was reached.' },
   changed: { he: 'מי שיקבל את ההודעה השתנה. בדקו שוב ושלחו.', en: 'Who gets it has changed. Check again and send.' },
   nobody: { he: 'אין בבניין אף אחד לשלוח אליו.', en: 'There is nobody in the building to send to.' },
+  again: { he: 'צריך לבדוק שוב למי תגיע ההודעה. לחצו "לראות למי זה יגיע" ושלחו.', en: 'Check again who gets it: press "See who gets it", then send.' },
   links: { he: 'בבניין הזה אין קישורים בהודעה מהטלפון. הסירו את כתובת האינטרנט ונסו שוב.', en: 'This building keeps links out of a message from the phone. Remove the web address and try again.' },
   recent: { he: 'נשלחו לאחרונה', en: 'Sent recently' },
   photo: { he: 'צורפה תמונה', en: 'A photo is attached' },
@@ -456,10 +457,16 @@ function composeView(ctx: SectionCtx): Parts {
     h('button', { class: 'btn', attrs: { type: 'button', 'data-action': 'preview', disabled: busy }, on: { click: ask } }, say(ctx, 'preview')), recentLine(ctx)];
 }
 
-function limitOf(f: Failure): Key | null {
+/** A refused message's word (exported for the unit test). A 422 naming the token (re-check RM3: the membership was replaced or the
+ * gate's key changed since the preview) is not "try again" with the same token: the member previews again. */
+export function limitOf(f: Failure): Key | null {
   return f.code === 'message_limit' ? 'limit' : f.code === 'preview_changed' ? 'changed' : f.code === 'audience_empty' ? 'nobody'
-    : f.code === 'links_not_allowed' ? 'links' : null; // owner answer to question 8: the building keeps links out
+    : f.code === 'links_not_allowed' ? 'links' // owner answer to question 8: the building keeps links out
+    : f.code === 'invalid' && f.fields?.includes('token') ? 'again' : null;
 }
+
+/** The refusals after which the preview no longer stands: back to the text, to preview again before sending. */
+export const backToText = (k: Key | null): boolean => k === 'changed' || k === 'again' || k === 'links';
 
 function recentLine(ctx: SectionCtx): HTMLElement | null {
   const data = load<{ messages: Sent[]; left: number; per_day: number }>(ctx, 'c/messages');
@@ -479,8 +486,7 @@ function previewView(ctx: SectionCtx): Parts {
       () => { draft.title = draft.body = ''; preview = null; notice = { key: 'sent', ok: true }; go(ctx, { k: 'home' }, true); },
       (f) => {
         const k = limitOf(f);
-        if (k === 'changed') { preview = null; view = { k: 'compose' }; cache = null; } // who gets it changed: preview again before sending
-        if (k === 'links') { preview = null; view = { k: 'compose' }; } // links were turned off meanwhile: back to the text
+        if (backToText(k)) { preview = null; view = { k: 'compose' }; cache = null; } // the preview no longer stands: preview again
         return k;
       });
   };
