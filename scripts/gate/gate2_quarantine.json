@@ -1,6 +1,16 @@
 {
  "_comment": "Gate 2 managed quarantine (GATE2-295, docs/release/GATE_V2.md section 5). A quarantined test ALWAYS runs; when every FAIL of a gate-2 run matches an active entry, release_gate2.sh re-runs only those tests once on the same sha, and a second red is a real FAIL. Each entry: match (substring of the report item id), category (backend|preview|dev|pixel|fixture|visual|*; visual since T074: match a `screen / state / scheme / project` case id), ticket, owner, added, expires (at most 7 days after added; owner decision 30.10 night, ENTRY-CHECK-2310), reason (all required). An EXPIRED entry explains nothing: its test counts as a failure again, and every gate, nightly and entry-check report lists it. Edit with gate_quarantine.py add|remove|check (validated). Candidates: gate2_verdict.py propose. Entries are added by the lead with a ticket; the list starts empty on purpose.",
- "entries": [],
+ "entries": [
+  {
+   "match": "evidence-tickets-calendar.spec.ts:47 [mobile]",
+   "category": "preview",
+   "ticket": "FLAKE-TICKETS-CAL-2730",
+   "owner": "lead",
+   "added": "2026-12-18",
+   "expires": "2026-12-25",
+   "reason": "the calendar key was clicked and the calendar never appeared (60 s) on the phone project in the 2.70 full run tr2700r2 (one-worker lane), passed alone; no page state was kept and the code shows no path from that click to no calendar; GATE-FLAKES-2720"
+  }
+ ],
  "history": [
   {
    "match": "[mobile] pixel: CR-036 S12",

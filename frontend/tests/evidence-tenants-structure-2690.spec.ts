@@ -230,6 +230,15 @@ const phone = (name: string) => name === 'mobile';
 async function stepTo(page: Page, project: string, step: 'wizard' | 'building' | 'floor') {
   if (phone(project)) await screen(page).locator(`[data-structure-steps] [data-step-key="${step}"]`).click();
 }
+/** GATE-FLAKES-2720: the editor's address, then its first load (the buildings, then the first one's editor: two reads on a cold page).
+ * A test used to look for its first control at once with the default 5 s, and on the desktop nothing else waited (on the phone the first
+ * step press does); under a full run's load the editor was not drawn yet (2.70: "the quick start", the stepper not found). */
+async function openEditor(page: Page) {
+  await page.goto(url('/tenants/structure'));
+  const s = screen(page);
+  await expect(s.locator('[data-structure-picture]')).toBeVisible({ timeout: 30_000 });
+  return s;
+}
 async function shot(page: Page, name: string) {
   await page.screenshot({ path: path.join(OUT, `${name}.png`) });
 }
@@ -239,9 +248,7 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
 
   test('a tab for the structure right; floors from the tree; a missing floor is added to the tree and removed here', async ({ page }, info) => {
     const mock = await install(page);
-    await page.goto(url('/tenants/structure'));
-    const s = screen(page);
-    await expect(s.locator('[data-structure-picture]')).toBeVisible();
+    const s = await openEditor(page);
     // the category's tabs: residents, the structure, the notice board (the phone shows the area tabs differently: skipped there, as CORE's shell evidence does)
     if (!phone(info.project.name)) await expect(page.locator('sw-app sw-tabs[data-area-tabs]').first().locator('[role="tab"]')).toHaveText(['דיירים', 'מבנה הבניין', 'פרטיות', 'לוח הודעות']); // + PRIVACY (tenants.manage)
     await expect(s.locator('[data-structure-counts]')).toContainText('7 דירות ב-3 קומות');
@@ -275,8 +282,7 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
 
   test('the quick start shows its dry run on the picture and applies exactly it', async ({ page }, info) => {
     const mock = await install(page);
-    await page.goto(url('/tenants/structure'));
-    const s = screen(page);
+    const s = await openEditor(page);
     await stepTo(page, info.project.name, 'wizard');
     const per = s.locator('[data-stepper="per"]');
     await expect(per.locator('b')).toHaveText('2');
@@ -306,8 +312,7 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
 
   test('a unit with cards is not removed without moving them; a hand-added unit takes a letter; rename and merge', async ({ page }, info) => {
     const mock = await install(page);
-    await page.goto(url('/tenants/structure'));
-    const s = screen(page);
+    const s = await openEditor(page);
     await stepTo(page, info.project.name, 'building');
     await s.locator('[data-structure-picture] [data-unit="u3"]').click();
     await stepTo(page, info.project.name, 'floor');
@@ -344,8 +349,7 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
 
   test('the file import shows what will be created and the rows with errors, and saves only on the press', async ({ page }, info) => {
     const mock = await install(page);
-    await page.goto(url('/tenants/structure'));
-    const s = screen(page);
+    const s = await openEditor(page);
     await s.locator('[data-structure-mode] [data-mode="import"]').click();
     await expect(s.locator('tenants-import [data-import-floor-word]')).toHaveValue('קומה');
     await s.locator('tenants-import input[data-import-input]').setInputFiles({ name: 'דיירים.csv', mimeType: 'text/csv', buffer: Buffer.from('קומה,דירה,שם,טלפון\n3,31,נועה,0501111141\n', 'utf8') });
@@ -376,8 +380,7 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
 
   test('commercial wording: units and contact cards', async ({ page }, info) => {
     await install(page, MANAGER, 'commercial');
-    await page.goto(url('/tenants/structure'));
-    const s = screen(page);
+    const s = await openEditor(page);
     await expect(s.locator('.sub')).toContainText('יחידות מוגדרות כאן');
     await stepTo(page, info.project.name, 'building');
     await expect(s.locator('[data-structure-counts]')).toContainText('7 יחידות');
@@ -391,9 +394,7 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
 
   test('the chairperson has the tab and sees the structure read-only (owner answer Q23)', async ({ page }, info) => {
     const mock = await install(page, CHAIR, 'residential');
-    await page.goto(url('/tenants/structure'));
-    const s = screen(page);
-    await expect(s.locator('[data-structure-picture]')).toBeVisible();
+    const s = await openEditor(page);
     // RELEASE-2690-TRAIN: row PAY's tab joins the row for the chairperson (tenants.committee is one of the payments tab's permissions)
     if (!phone(info.project.name)) await expect(page.locator('sw-app sw-tabs[data-area-tabs]').first().locator('[role="tab"]')).toHaveText(['דיירים', 'מבנה הבניין', 'תשלומים', 'לוח הודעות']);
     await expect(s.locator('[data-wizard-preview]')).toHaveCount(0);

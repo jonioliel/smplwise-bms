@@ -163,12 +163,15 @@ export interface PeopleMock {
   sockets: WebSocketRoute[];
   /** TESTDEBT3-295: how many typed people-list requests were fully ANSWERED (the request count in `hits` rises when it is sent). */
   answered: number;
+  /** GATE-FLAKES-2720: how many people-list requests had their answer DECIDED - `mode` read - in any mode (`answered` counts only the
+   * lists): a spec that changes `mode` waits for this, so a request already on its way is not answered with the new mode. */
+  decided: number;
 }
 
 export function newMock(role: Role = 'admin'): PeopleMock {
   return {
     role, scope: ['gate', 'lobby'], employeeNoVisible: true, people: directory(), mode: 'ready', delay: 0, stale: false, incomplete: null, detail: 'ok', photo: 'ok', photoEnabled: true,
-    pageCap: 50, messaging: false, hits: [], writes: [], revision: 1, sockets: [], answered: 0,
+    pageCap: 50, messaging: false, hits: [], writes: [], revision: 1, sockets: [], answered: 0, decided: 0,
     msg: {
       mode: 'ok', failFor: {}, burst: 0, feature: true, enabled: true, freeText: true, bulkMax: 10, quota: { limit: 6, used: 1 }, credentialTemplate: false, templatesRevision: 3,
       paceMs: 0, revealPhone: null, delayMs: 0, history: {}, optOut: {}, historyFails: 0,
@@ -450,6 +453,7 @@ export async function install(page: Page, st: PeopleMock) {
     if ((await messaging(st, method, p, req.postDataJSON(), json)) !== null) return; // handled (the helper answers `null` for a path that is not its own)
     if (p === 'access-control/people') {
       if (st.delay) await new Promise((r) => setTimeout(r, st.delay));
+      st.decided += 1; // every answer below is chosen in this same turn (no await before `json`)
       if (st.mode === 'forbidden') return forbidden();
       if (st.mode === 'unsupported') return json({ ...head('unsupported', 'not_listed'), people: null });
       if (st.mode === 'connecting') return json({ ...head('connecting'), people: null });
