@@ -70,7 +70,7 @@ from ..services import step_up
 from ..services import user_passkeys as upk
 from .. import guarded_route
 from ._common import rid as _rid
-from .local_identity import _error, _public_guard, _success, _user_row
+from .local_identity import _error, _public_guard, _signed_in, _user_row
 from ..wire import local_passkeys as W
 from ..wire import second_factor as SW
 from ..wire import wire
@@ -96,7 +96,7 @@ class CredentialBody(BaseModel):
 # ---------------------------------------------------------------- public: the second step and passkey first
 
 def _pending_id(request: Request) -> str | None:
-    return request.cookies.get(li.PENDING_COOKIE_SECURE) or (None if settings_of(request).in_addon else request.cookies.get(li.PENDING_COOKIE_PLAIN))
+    return li.pending_id_of(settings_of(request), request)
 
 
 def _ip_limit(request: Request, key: str, limits: list[tuple[float, int]]) -> JSONResponse | None:
@@ -120,7 +120,7 @@ async def second_step_passkey(body: CredentialBody, request: Request) -> Respons
     if refused is not None:
         return refused
     r = await run_in_threadpool(lpk.second_factor_sign_in, request.app.state.db, settings_of(request), request, _pending_id(request), body.credential, _rid(request))
-    return _success(request, r)
+    return await _signed_in(request, r)  # AUTH-REPLACE-GAPS-2740: what the browser held before ends
 
 
 @public_post("/auth/local/passkey/options", **wire(W.AssertionOptions))
@@ -143,8 +143,7 @@ async def passwordless_sign_in(body: CredentialBody, request: Request) -> Respon
         await asyncio.sleep(r.sleep_s)  # the global storm tier's wait, on the event loop
     if r.status == "failed":
         return _error(request, 401, "passkey_invalid", lpk.INVALID_HE)
-    response = _success(request, r)
-    return response
+    return await _signed_in(request, r)  # AUTH-REPLACE-GAPS-2740: what the browser held before ends
 
 
 # ---------------------------------------------------------------- self

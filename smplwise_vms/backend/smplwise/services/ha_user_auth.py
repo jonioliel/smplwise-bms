@@ -1486,15 +1486,9 @@ async def exchange(app_state: Any, settings: Settings, conn_like: Any, token: st
     except ChainRevoked:  # review M2: a revoke of this sign-in landed while the token was being validated
         _remember_rejected(token)
         raise await rejected("remote_session_revoked", unauthenticated("remote_session_revoked", REVOKED_HE), principal)
-    if replaces and replaces.startswith(("l.", "a.")):
-        # REMOTE-SIGNIN-TESTS-2720: the Arx-user session this sign-in replaces in the browser ends too. AUTH-REPLACE-ENDS-LIKE-LOGOUT-2730
-        # (security review 2.72, F3): so does the phone app's web session (`a.`), and both end what a sign-out ends - their sockets close
-        # now, as `DELETE auth/session` closes them, not on the background pass
-        from . import app_session, local_identity
-
-        end = local_identity.end_replaced if replaces.startswith("l.") else app_session.end_replaced
-        await run_in_threadpool(end, db, replaces, conn_like, principal.user_id)
-        await _close_sockets()
+    # REMOTE-SIGNIN-TESTS-2720 / AUTH-REPLACE-ENDS-LIKE-LOGOUT-2730: the session this sign-in replaces in the browser ends as a sign-out ends it,
+    # its sockets now. AUTH-REPLACE-GAPS-2740: whatever its kind (also another platform user's), and the open second step the browser held
+    await end_replaced_session(app_state, settings, conn_like, principal.user_id)
     if factor == "code" or answered is not None:  # MFA-STEPUP-TRAIN-2490: the code was shown moments ago - a fresh step-up proof
         from . import step_up
 
@@ -1560,6 +1554,70 @@ def _end_device_credentials(db: Any, user_id: str, reason: str, **kw: Any) -> in
     except Exception:  # noqa: BLE001
         log.warning("could not end the device credentials of a signed-out user", exc_info=True)
         return 0
+
+
+# ---------------------------------------------------------------- a sign-in that replaces the browser's session (AUTH-REPLACE-GAPS-2740)
+
+def end_replaced_session_sync(db: Any, settings: Settings, conn_like: Any, by_user: str | None) -> bool:
+    """AUTH-REPLACE-GAPS-2740 (security review 2.73, L-1 / L-2): the one rule for "a sign-in replaced what this browser held". Every sign-in
+    route calls it once its new session exists - the platform's login (`exchange`), an Arx user's password, second step and passkeys
+    (routers/local_identity._signed_in) and the phone app's redeem (routers/app_refresh.session_redeem); never for a refused sign-in, never
+    for a password step that still owes the second factor:
+    - the open second step the request's pending cookie names is dropped (the route clears the cookie);
+    - the session the request's session cookie names ends as a sign-out of it ends it, whatever its kind: an Arx user's `l.` chain
+      (local_identity.end_replaced), the phone app's `a.` web session (app_session.end_replaced) or a platform session
+      (`_end_replaced_platform`). `by_user` is the user of the new session: another user's session ends with what that user's sign-out
+      ends; the same user's session ends alone (the identity in the browser did not change, so the phone keeps its saved sign-in).
+    The caller closes the queued sockets (`end_replaced_session`). Never raises: the new sign-in stands. True = a live session ended."""
+    from . import app_session, local_identity
+
+    try:
+        local_identity.drop_pending(local_identity.pending_id_of(settings, conn_like))
+        sid = session_id_of(settings, conn_like)
+        if not sid:
+            return False
+        if sid.startswith(local_identity.COOKIE_PREFIX):
+            return local_identity.end_replaced(db, sid, conn_like, by_user)
+        if sid.startswith(app_session.COOKIE_PREFIX):
+            return app_session.end_replaced(db, sid, conn_like, by_user)
+        return _end_replaced_platform(db, sid, conn_like, by_user)
+    except Exception:  # noqa: BLE001 - the new sign-in stands; the old session then ends by its own expiry
+        log.exception("could not end the session a sign-in replaced")
+        return False
+
+
+async def end_replaced_session(app_state: Any, settings: Settings, conn_like: Any, by_user: str | None) -> bool:
+    """end_replaced_session_sync off the event loop, then the ended session's sockets close now (code 4401), as `DELETE auth/session` closes
+    them - not on the background pass."""
+    from starlette.concurrency import run_in_threadpool
+
+    ended = await run_in_threadpool(end_replaced_session_sync, app_state.db, settings, conn_like, by_user)
+    await _close_sockets()
+    return ended
+
+
+def _end_replaced_platform(db: Any, sid: str, conn_like: Any, by_user: str | None) -> bool:
+    """The platform session a new sign-in replaced in this browser.
+    - Another user's (an Arx user's sign-in, another platform user's login): what `logout` ends - the session's whole sign-in, inside the
+      phone app the replaced user's device token and push registration, the browser push of that sign-in.
+    - The same user's (the phone app's redeem): only this session; the phone stays signed in as them. A session whose token carries no
+      `iss` is left as it is: a family may be anchored on that very session (app_refresh.session_anchor).
+    The login's own rotation (the same user, STORE.create) never reaches here: that old session is gone already."""
+    s = STORE.peek(sid)
+    if s is None or s.via != "cookie":
+        return False
+    same = bool(by_user) and s.principal.user_id == by_user
+    if same and not s.iss_hash:
+        return False
+    if (STORE.drop(sid) if same else STORE.drop_chain(sid)) is None:
+        return False
+    meta = request_meta(conn_like) if conn_like is not None else {}
+    _audit(db, actor=s.principal, action="auth.remote_session.revoked", decision="allowed", reason="replaced",
+           meta={"id": public_id(s.sign_in()), "ip": mask_address(meta.get("client_ip", "")), "by": by_user or ""})
+    if not same:
+        _end_device_credentials(db, s.principal.user_id, "replaced", user_agents=(s.user_agent, meta.get("user_agent", "")), actor=s.principal,
+                                sign_ins=(s.sign_in(),))
+    return True
 
 
 # ---------------------------------------------------------------- per request (resolve_principal's remote branch)

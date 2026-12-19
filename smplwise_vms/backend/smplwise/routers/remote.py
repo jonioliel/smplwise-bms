@@ -134,6 +134,10 @@ async def create_session(request: Request) -> JSONResponse:
     name = hua.cookie_name(settings, request)
     response.set_cookie(name, session.sid, max_age=max_age, path=settings.remote_path + "/", httponly=True,
                         secure=name == hua.COOKIE_SECURE, samesite="strict")
+    from ..services import local_identity as li
+
+    if li.pending_id_of(settings, request):  # AUTH-REPLACE-GAPS-2740 (review 2.73, L-1): the open second step ended in `exchange`; its cookie too
+        response.headers.append("set-cookie", li.pending_cookie(settings, request, "", 0))
     return response
 
 
