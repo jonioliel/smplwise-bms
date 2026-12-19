@@ -281,12 +281,17 @@ def test_the_unit_route_the_editor_the_structure_and_the_apartment_file_carry_pa
 
 
 def test_the_quick_start_takes_parking_as_the_floor_kind(w):
-    body = {"apply": False, "per_floor": 2, "numbering": "keep", "default_kind": "parking",
+    # the world's floors already hold their units: a new floor gets its units from the default kind, a floor with an exception of kind
+    # parking turns its kept units into parking spaces (a dry run: nothing is written)
+    body = {"apply": False, "per_floor": 2, "numbering": "keep", "default_kind": "parking", "add_floors": [{"level": 40, "name": "חניון"}],
             "exceptions": [{"floor_id": w.ids["floor3"], "count": 2, "kind": "parking"}]}
     r = w.c.post(f"{API}/tenants/buildings/{w.ids['building']}/structure/wizard", json=body)
     assert r.status_code == 200, r.text
-    created = [u for f in r.json()["floors"] for u in f["units"] if u["action"] == "create"]
-    assert created and {u["kind"] for u in created} == {"parking"}
+    floors = r.json()["floors"]
+    added = [f for f in floors if f["new"]]
+    assert len(added) == 1 and [(u["action"], u["kind"]) for u in added[0]["units"]] == [("create", "parking")] * 2
+    third = next(f for f in floors if f["floor_id"] == w.ids["floor3"])
+    assert {u["kind"] for u in third["units"] if u["action"] != "remove"} == {"parking"}
     r = w.c.post(f"{API}/tenants/buildings/{w.ids['building']}/structure/wizard", json={**body, "default_kind": "castle"})
     assert r.status_code == 422, r.text
 
