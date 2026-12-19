@@ -319,6 +319,38 @@ def _single(values: list[bytes]) -> str | None:
         return None
 
 
+_DEFAULT_PORTS = {"https": 443, "http": 80}
+
+
+def cross_origin(site: str | None, origin: str | None, host: str | None) -> str | None:
+    """PUBLIC-ORIGIN-SPLIT-2730 (security review F1, L3): why a browser request may not use a cookie route of this listener, or None.
+
+    - `cross_site`: its `Sec-Fetch-Site` (every current browser sends it) is not `same-origin` - another site, or a sibling hostname of
+      the same site (`same-site`, which a SameSite=Strict cookie still reaches: the home system on a neighbouring hostname), or `none`;
+    - `origin_mismatch`: no fetch metadata, and an `Origin` that is not this request's own scheme-host-port (another hostname, another
+      port of the same hostname, `null`, a path, a malformed value);
+    - None: same-origin - or neither header at all (the residents' app is a native client: it has no ambient cookie a page could use).
+    `host` is the request's Host header (behind the tunnel: the public hostname the browser asked for)."""
+    if site is not None:
+        return None if site.strip().lower() == "same-origin" else "cross_site"
+    if origin is None:
+        return None
+    from urllib.parse import urlsplit
+
+    try:
+        o = urlsplit(origin.strip())
+        h = urlsplit("//" + (host or "").strip())
+        o_port, h_port = o.port, h.port
+    except ValueError:
+        return "origin_mismatch"
+    scheme = (o.scheme or "").lower()
+    if scheme not in _DEFAULT_PORTS or not o.hostname or not h.hostname or o.path not in ("", "/") or o.query or o.fragment or o.username:
+        return "origin_mismatch"
+    default = _DEFAULT_PORTS[scheme]
+    same = o.hostname.rstrip(".") == h.hostname.rstrip(".") and (o_port or default) == (h_port or default)
+    return None if same else "origin_mismatch"
+
+
 def is_json_type(value: str | None) -> bool:
     if not value:
         return False

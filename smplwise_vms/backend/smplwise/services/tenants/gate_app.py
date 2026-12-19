@@ -10,7 +10,8 @@ off its paths answer the tickets edge's uniform 404, byte for byte). Inside the 
    (registry.gate_routers()); any other path, any query string, any method not in the table -> the uniform 404 (a scan pays the static
    budget). The prefix is mapped exactly like the tickets prefix (public_prefix.resolve_path: plain ASCII, no encoding tricks);
 2. the request's shape before anything else: header count / size (431), both framings (400), a body only where the route takes one
-   (413), JSON (or the route's multipart) only (415), the size cap;
+   (413), JSON (or the route's multipart) only (415), the size cap; a route that reads or sets the browser's cookie (COOKIE_OUT)
+   refuses a browser request of another origin by its fetch metadata, 403 `cross_site` (PUBLIC-ORIGIN-SPLIT-2730, review F1 L3);
 3. the rate limits (gate_limits) BEFORE the body is read and before any database read - per network, per building link (its hash),
    per device (the in-memory session; the device inside a credential once the body is read), for the whole installation - and the
    body phase itself (`body_net` per network). A session route needs `X-Gate-Session` (never a cookie, never a query): unknown or
@@ -47,7 +48,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import Response
 
 from ...db import get_setting, now_iso
-from ..tickets.public_http import UNIFORM_404, final_headers, is_json_type, payload
+from ..tickets.public_http import UNIFORM_404, cross_origin, final_headers, is_json_type, payload
 from ..tickets.public_log import LineBudget, PublicStats, log_gate_request
 from ..tickets.public_prefix import RESERVED, resolve_path
 from ..tickets.ratelimit import classify_client, forwarded_values
@@ -974,7 +975,7 @@ class GateFamily:
         raw: list[tuple[bytes, bytes]] = list(scope.get("headers") or [])
         ip_header = self.client_ip_header().encode("ascii")
         want: dict[bytes, list[bytes]] = {k: [] for k in (b"content-length", b"transfer-encoding", b"content-type", b"cookie", SESSION_HEADER,
-                                                          LINK_HEADER, ip_header)}
+                                                          LINK_HEADER, ip_header, b"origin", b"sec-fetch-site", b"host")}
         size = 0
         for k, v in raw:
             size += len(k) + len(v) + 4
@@ -1033,6 +1034,16 @@ class GateFamily:
             if declared is not None and declared > rule.max_body:
                 await self._send(send, 413, payload("too_large", max_bytes=rule.max_body), close=True)
                 return
+        if rule.template in COOKIE_OUT and _foreign_origin(want):
+            # PUBLIC-ORIGIN-SPLIT-2730 (security review F1, L3): a route that reads or sets the browser's cookie answers only a page of
+            # this very origin - also a sibling hostname of the same site (which a SameSite=Strict cookie still reaches) is refused.
+            # Before the limits, the body and any database read: nothing is spent but the static budget a scan pays anyway
+            wait = self.gate.admit("static", [("static_net", net)])
+            if wait:
+                await self._refuse(send, wait, close=has_body)
+                return
+            await self._send(send, 403, payload("cross_site"), close=has_body)
+            return
         # the limits, from what the request carries, BEFORE the body is read and before any database read: a slow body pays its
         # route's window and the body budget like a fast one (delta review N1). Who sends it is known first, in memory (delta review
         # 2, R2/R4/R8): a session route's session, a browser exchange's cookie. A request of a known device is held by that device's
@@ -1239,6 +1250,15 @@ class GateFamily:
                 extra.append((lk, v))
         cookie = ctx.set_cookie if rule.template in COOKIE_OUT else None
         await self._send(send, status, body, extra=extra, content_type=ctype, cookie=cookie)
+
+
+def _foreign_origin(want: dict[bytes, list[bytes]]) -> bool:
+    """A browser's request from another origin (public_http.cross_origin); a repeated `Origin` or `Sec-Fetch-Site` is refused too."""
+    site, origin, host = want[b"sec-fetch-site"], want[b"origin"], want[b"host"]
+    if len(site) > 1 or len(origin) > 1:
+        return True
+    return cross_origin(site[0].decode("latin-1") if site else None, origin[0].decode("latin-1") if origin else None,
+                        host[0].decode("latin-1") if len(host) == 1 else None) is not None
 
 
 def _cookie_value(values: list[bytes]) -> str | None:
