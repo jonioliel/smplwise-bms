@@ -75,6 +75,8 @@ INSTALL_MAP: dict[str, list[str]] = {
     "runner_queue.py": ["gate2/runner_queue.py", "runner_queue.py"],
     "release_gate.sh": ["release_gate.sh"],   # the v1 wrapper (~/release_gate.sh) takes the queue too; it was a hand copy (INSTALL_ON_RUNNER.md)
     "selftest_gate_mem_2630.py": ["gate2/selftest_gate_mem_2630.py"],
+    # GATE-BACKEND-RECYCLE / GATE-MEM-RECAL: the recycled backend shards and the calibrated memory model (reads its neighbours)
+    "selftest_gate_recycle.py": ["gate2/selftest_gate_recycle.py"],
 }
 
 # what a release gate checks: (repo path, installed path, strict). STRICT = the engine a release gate runs.

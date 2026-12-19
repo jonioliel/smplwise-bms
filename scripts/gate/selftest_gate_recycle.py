@@ -445,11 +445,17 @@ def part_r(rg):
     check("R ... and the segments after it still ran (test_r1 2 + test_r2 1 + test_r7 2 = 5 passed; test_r4 shared the broken segment)",
           cc.get("pass") == 5, cc)
 
-    # 5. a shard whose every test is deselected stays the old FAIL; one deselected segment among others is no failure (case 1)
-    _, le, _ = shard_run(rg, "r_desel", 1, drop=("test_r1.py", "test_r2.py", "test_r3.py", "test_r4.py", "test_r7.py"))
+    # 5. a shard whose every test is deselected gets the verdict an unrecycled one gets (the base engine: pytest's "2 deselected" line
+    #    is no summary for parse_pytest -> "died", every file finished by the progress record -> RECOVERED, nothing re-run); one
+    #    deselected segment among others is no failure (case 1)
+    drop = ("test_r1.py", "test_r2.py", "test_r3.py", "test_r4.py", "test_r7.py")
+    shard_run(rg, "r_desel0", 0, drop=drop)
+    it0 = dict(items(rg).get("shard 1") or {})
+    shard_run(rg, "r_desel", 1, drop=drop)
     ite = items(rg)
-    check("R every segment deselected (nothing ran): a FAIL, as an unrecycled shard that ran zero tests",
-          ite.get("shard 1", {}).get("status") == "FAIL", ite)
+    check("R every segment deselected (nothing ran): the same verdict and reason as the unrecycled shard of the same files",
+          bool(it0) and {k: ite.get("shard 1", {}).get(k) for k in ("status", "reason")} == {k: it0.get(k) for k in ("status", "reason")},
+          (it0, ite.get("shard 1")))
 
     # 6. POSIX: a segment killed by a signal -> the driver dies of the same signal (rc < 0 for the engine)
     if POSIX:
