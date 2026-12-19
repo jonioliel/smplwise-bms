@@ -55,10 +55,14 @@ export class TenantsResidentEditor extends LitElement {
     .err { color: var(--sw-danger-text); font-size: var(--sw-fs-sm); }
     .foot { display: flex; justify-content: flex-end; gap: var(--sw-s-2); inline-size: 100%; }
     textarea { resize: none; }
-    /* TENANTS-MOVE-PAY-DATES-2730: on the phone (one column) the date's hint is the field's title, not a line of its own - the phone's
-       editor is not made taller (it already holds more than the screen: docs/changes/TENANTS-MOVE-START-DATE-2730.md) */
-    @media (max-width: 56.1875em) { /* 899px, the form's own one-column breakpoint (residents-styles.ts) */
-      sw-field[data-from-hint]::part(hint) { display: none; }
+    /* TENANTS-MOVE-PAY-DATES-2730 / TENANTS-EDITOR-PHONE-FIT-2730: on the phone (the form's one-column breakpoint, residents-styles.ts)
+       the two date hints are the inputs' titles, not lines of their own, and the two dates sit side by side as on the desktop; every
+       other field keeps its own full row. The 390 x 844 editor held 50 px more than its dialog shows (the form's row gap 12 -> 8 px
+       takes the rest). Nothing is hidden: the same fields, the same texts. */
+    @media (max-width: 56.1875em) { /* 899px */
+      .form { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sw-s-2) var(--sw-s-3); }
+      .form > :not(sw-field[data-date]) { grid-column: 1 / -1; }
+      sw-field[data-date]::part(hint) { display: none; }
     }
   `];
 
@@ -189,11 +193,11 @@ export class TenantsResidentEditor extends LitElement {
             ? html` <span data-watch-note>${tr('שינוי מספר פותח 7 ימי השגחה על בקשות פרטיות.')}</span>` : nothing}</span></div>` : nothing}
         <sw-segmented class="full" label=${tr('הסכמה לוואטסאפ')} .options=${consents} .value=${f.wa_consent} data-f="consent"
           @change=${(e: CustomEvent<{ value: string }>) => this.set({ wa_consent: e.detail.value as CardForm['wa_consent'] })}></sw-segmented>
-        <sw-field label=${tr('גר מתאריך')} data-from-hint=${f.lives_from ? 'set' : 'empty'} hint=${fromHint}>
+        <sw-field label=${tr('גר מתאריך')} data-date data-from-hint=${f.lives_from ? 'set' : 'empty'} hint=${fromHint}>
           <input data-f="from" type="date" lang=${dateInputLang()} title=${fromHint} .value=${f.lives_from} @input=${(e: Event) => this.set({ lives_from: (e.target as HTMLInputElement).value })} />
         </sw-field>
-        <sw-field label=${tr('עד תאריך')} hint=${tr('אחרי התאריך הוא דייר לשעבר.')}>
-          <input data-f="until" type="date" lang=${dateInputLang()} .value=${f.lives_until} @input=${(e: Event) => this.set({ lives_until: (e.target as HTMLInputElement).value })} />
+        <sw-field label=${tr('עד תאריך')} data-date hint=${tr('אחרי התאריך הוא דייר לשעבר.')}>
+          <input data-f="until" type="date" lang=${dateInputLang()} title=${tr('אחרי התאריך הוא דייר לשעבר.')} .value=${f.lives_until} @input=${(e: Event) => this.set({ lives_until: (e.target as HTMLInputElement).value })} />
           ${this.field('lives_until')}
         </sw-field>
         <sw-field class="full" label=${tr('הערה פנימית')} hint=${tr('רק ההנהלה רואה.')}>
