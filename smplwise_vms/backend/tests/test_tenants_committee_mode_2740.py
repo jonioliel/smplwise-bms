@@ -177,6 +177,7 @@ def test_every_committee_route_is_the_uniform_not_found_until_every_condition_ho
     assert g.get(p, "/api/c/home").status_code == 200
     second = _phone(g, PHONE_A, 62)  # the same member's second phone, never approved
     _sweep(g, second, routes, "a phone of the member that was not approved")
+    g.session(p)  # the sweep moved the clock an hour on: a new session of the same approved phone
     assert g.get(p, "/api/c/home").status_code == 200, "the approved phone keeps its seat"
     g.put_settings(values={"committee.app_devices": "any"})
     assert g.get(second, "/api/c/home").status_code == 200, "`any`: every paired phone of the member's number"
