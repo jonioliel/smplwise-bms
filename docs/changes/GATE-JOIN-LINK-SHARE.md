@@ -6,7 +6,7 @@ file, no migration, no setting, no device or site contact. `management/*.json` i
 
 ## State and next step
 
-**State: code and tests pushed; the test runs are NOT_RUN at the time of this note (queued on the test server).** Section 5.
+**State: done and pushed; not merged.** Red 2 failed / 10 passed, green 335 passed, all seven mutations caught (section 5).
 
 Next step: the lead merges the branch into the 2.75 train and applies the registry lines of section 7. The open points of section 6 are
 answered (1 a, 2 a, 3 a), each as built.
@@ -94,13 +94,25 @@ afterwards), Python 3.12.3 of the server's repository venv. ruff 0.17.5 on this 
 
 | Run | Commit | Files | Result |
 |---|---|---|---|
-| Red | `1be398918` | the two new files | **NOT_RUN** at the time of this note: the job `~/work/gjls-job.sh` is queued on the test server (slot B held by another job); its log is `~/work/gjls-out/job.log`. Expected: 2 failed (the download offer's missing `Retry-After`), 10 passed |
-| Green | `1698e2433` | the two new files and nine row files | **NOT_RUN**, same job |
+| Red, before the code | `1be398918` | the two new files | **2 failed, 10 passed** (60 s), as expected: `test_a_found_link_is_counted_once_per_read_on_both_routes` and `test_an_unknown_link_still_pays_the_callers_network`, both on the download offer's 429 without `Retry-After`. The other ten hold behaviour that was already on the base (section 1) |
+| Green | `1698e2433` | the two new files and nine row files: `test_gate_public_harden_2730.py`, `test_gate_join_limits_2730.py`, `test_gate_edge_visibility_2730.py`, `test_health_report.py`, `test_tenants_gate_attacks_2690.py`, `test_tenants_gate_2690.py`, `test_tenants_answers_a_2690.py`, `test_tenants_link_2690.py`, `test_tenants_android_2690.py` | **335 passed**, 0 failed (4 min 24 s) |
 | ruff | `1be398918`, `1698e2433` | the new test files, `gate_download.py` | All checks passed (workstation) |
 
 ### 5.2 Mutations (the new files against a deliberately broken copy)
 
-**NOT_RUN**, same job. Seven mutations: `v6_prefix_64`, `share_per_link_only`, `share_is_whole_building`, `gate_skips_check`, `settings_skip_check`, `health_drops_share`, `link_read_all_at_edge` (`gjls-mutate.py`).
+Each mutation was applied to a throw-away worktree of `1698e2433`, the two new files were run, and the worktree was restored (`git checkout`, then a clean `git status`) before the next one. Every mutation was caught.
+
+| Mutation | What it breaks | Result | Failing tests |
+|---|---|---|---|
+| `v6_prefix_64` | `JOIN_V6_PREFIX = 64`: IPv6 joining by the /64 | caught: 2 failed, 10 passed | `test_ipv6_the_share_of_a_building_is_counted_per_48`, `test_ipv6_share_keys_group_by_the_48` |
+| `share_per_link_only` | the share's key drops the network: one share for the whole building | caught: 4 failed, 8 passed | both IPv4 tests, both IPv6 tests |
+| `share_is_whole_building` | `NET_SHARE = (3, 3)`: one network may take the whole building's hour | caught: 4 failed, 8 passed | the IPv4 and IPv6 share tests, `test_the_settings_refuse_an_inconsistent_set_and_save_nothing` (the windows after it), `test_a_consistent_raised_set_is_applied_to_every_join_window` |
+| `gate_skips_check` | `_tune` applies a set without `join_problem` | caught: 1 failed, 11 passed | `test_the_gate_keeps_its_join_windows_when_a_set_fails_the_check` |
+| `settings_skip_check` | the settings save without the join-window rule | caught: 1 failed, 11 passed | `test_the_settings_refuse_an_inconsistent_set_and_save_nothing` |
+| `health_drops_share` | the health line never counts share refusals | caught: 3 failed, 9 passed | the IPv4 and IPv6 share tests, `test_the_health_line_is_green_when_quiet_and_again_after_a_day` |
+| `link_read_all_at_edge` | the installation's link-read window counted before the lookup, on both routes (the 2.71 code) | caught: 3 failed, 9 passed | `test_a_found_link_is_counted_once_per_read_on_both_routes`, `test_an_unknown_link_spends_nothing_of_the_installations_window`, `test_a_flood_of_unknown_links_never_exhausts_the_installations_window` |
+
+Machine: the test server, slot B, one job `~/work/gjls-job.sh` (23:19-23:29 UTC, 19.12; 01:19-01:29 local, 20.12). The job, its mutation helper, its output and its three worktrees were removed afterwards.
 
 NOT_RUN:
 
@@ -138,18 +150,18 @@ For the lead to apply with `scripts/project_status.py --write`:
 - `management/tasks.json`, `GATE-JOIN-LINK-SHARE`: `status` BACKLOG -> REVIEW; `commit` `<this branch's head>`; `acceptance`: "/56" ->
   "/48" (open point 1, recommendation a); `evidence` += "2026-12-20: delivered in 2.73.0 by GATE-PUBLIC-HARDEN-2730 and GATE-JOIN-LIMITS-2730
   (IPv6 joining by the /48). pilot/GATE-JOIN-LINK-SHARE (1be398918 the row's acceptance tests, 1698e2433 the download offer's Retry-After,
-  docs head): tests/test_gate_join_link_share_2750.py (8) green on the base and at the head, each clause caught by a deliberate mutation;
-  row files NOT_RUN at the note. Runner and full gate NOT_RUN. docs/changes/GATE-JOIN-LINK-SHARE.md".
+  docs head): tests/test_gate_join_link_share_2750.py (8) green on the base and at the head, each clause caught by a deliberate mutation
+  (7 of 7); with the nine row files 335 passed on the test server. Runner and full gate NOT_RUN. docs/changes/GATE-JOIN-LINK-SHARE.md".
 - `management/tasks.json`, `GATE-LINK-READ-COUNT`: `status` BACKLOG -> REVIEW; `commit` `<this branch's head>`; `acceptance`: "target
   version 2.73" -> "delivered in 2.73.0; the download offer's Retry-After in 2.75"; `evidence` += "2026-12-20: delivered in 2.73.0 by
-  GATE-PUBLIC-HARDEN-2730 section 2. pilot/GATE-JOIN-LINK-SHARE: tests/test_gate_link_read_count_2750.py (4) - red on the base NOT_RUN at the note,
-  green at 1698e2433; the download offer's 429 now carries Retry-After (gate_download.app_release_offer). Runner and full gate NOT_RUN.
+  GATE-PUBLIC-HARDEN-2730 section 2. pilot/GATE-JOIN-LINK-SHARE: tests/test_gate_link_read_count_2750.py (4) - red on the base (2 failed,
+  10 passed with the other file), green at 1698e2433 (335 passed with the row files); the download offer's 429 now carries Retry-After (gate_download.app_release_offer). Runner and full gate NOT_RUN.
   docs/changes/GATE-JOIN-LINK-SHARE.md".
 - `management/test_catalog.json`, `AT-GATE-JOIN-LINK-SHARE-1`: stays NOT_RUN until the runner run; `expected`: "/56" -> "/48"; `notes` +=
-  "Local workstation run 2026-12-20: tests/test_gate_join_link_share_2750.py green at 1698e2433; runner NOT_RUN." Evidence file:
+  "Test-server run 2026-12-20 (slot B): tests/test_gate_join_link_share_2750.py green at 1698e2433 (335 passed with the row files), 7 of 7 mutations caught; entry check and full gate NOT_RUN." Evidence file:
   `smplwise_vms/backend/tests/test_gate_join_link_share_2750.py`.
-- `management/test_catalog.json`, `AT-GATE-LINK-READ-COUNT-1`: stays NOT_RUN until the runner run; `notes` += "Local workstation run
-  2026-12-20: tests/test_gate_link_read_count_2750.py red on 1be398918 (the download offer's Retry-After), green at 1698e2433; runner NOT_RUN."
+- `management/test_catalog.json`, `AT-GATE-LINK-READ-COUNT-1`: stays NOT_RUN until the runner run; `notes` += "Test-server run
+  2026-12-20 (slot B): tests/test_gate_link_read_count_2750.py red on 1be398918 (2 failed: the download offer's Retry-After), green at 1698e2433; entry check and full gate NOT_RUN."
   Evidence file: `smplwise_vms/backend/tests/test_gate_link_read_count_2750.py`.
 - Optional, for the lead: GATE-JOIN-CODE-EDGES and ADDON-OPTION-TEXT were delivered by the same GATE-PUBLIC-HARDEN-2730 (its sections 3 and 4)
   and are still BACKLOG.
