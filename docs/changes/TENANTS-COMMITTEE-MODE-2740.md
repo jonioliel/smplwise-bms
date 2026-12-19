@@ -59,6 +59,9 @@
 
 * `docs/security/TENANTS_RESIDENT_GATE.md` section 15, "Committee mode" (the seat, the one answer for "no", what a member may do,
   writes, no phone number and nothing offline, the page part, residual risks).
+* `docs/design/evidence/TENANTS-COMMITTEE-MODE-2740/` - the committee screens from the evidence run, each at 360x640 (`phone-360`),
+  412x915 (`phone-412`) and 1024x768 (`tablet`): home, the inquiries, a conversation, the decision with a refused reference, the
+  message preview, a phone that asks for approval, and offline (invented data only).
 
 ## Security
 
@@ -90,10 +93,10 @@ same measure as the bundle test in `frontend/tests/unit-resident-2690.spec.ts`.
 | File | Raw bytes | Gzip bytes | Ceiling (gzip) | Headroom |
 |---|---|---|---|---|
 | Entry before this row (the brief; row RESIDENT-BUNDLE-HEADROOM) | | 40,199 | 43,008 (42 KiB) | 2,809 |
-| Entry with this row: `resident-*.js` + `style-*.css` | 106,877 + 13,351 | 37,527 + 3,291 = **40,818** | 43,008 | **2,190** |
-| Committee part `committee-mode-*.js` | 19,991 | **7,256** | 12,288 a part; 16,384 all parts | 5,032; 9,128 |
+| Entry with this row: `resident-*.js` + `style-*.css` | 106,877 + 13,351 | 37,526 + 3,291 = **40,817** | 43,008 | **2,191** |
+| Committee part `committee-mode-*.js` | 20,070 | **7,264** | 12,288 a part; 16,384 all parts | 5,024; 9,120 |
 
-* The row adds **619 bytes gzip** to the entry: the tab and its loader (`section-committee.ts`), the store's filter, and the dynamic
+* The row adds **618 bytes gzip** to the entry: the tab and its loader (`section-committee.ts`), the store's filter, and the dynamic
   import of the part. Everything else of committee mode (the screens, the words, the style rules) is in the part.
 * The part imports only the entry (the page's `dom`, icons and helpers are shared, not copied). `index.html` names only the entry's
   script and style; the part is requested only when `/me` carries `committee` and the member opens the committee tab (unit test: the
@@ -103,7 +106,8 @@ same measure as the bundle test in `frontend/tests/unit-resident-2690.spec.ts`.
   12 KiB, all of them at most 16 KiB (row SCHEDULES adds its own part under the same rule).
 * The entry reaches the part through Vite's import helper with an empty list of dependencies (`modulePreload: false`, one style
   sheet), so no `<link rel="modulepreload">` is ever added: the part is one plain request, allowed by the page's CSP (`script-src 'self'`).
-* Measured at `99875d07a` (the first measurement, at `601652956`, gave 40,817 / 7,221: the same within the file names).
+* Measured at `f575417eb`, the code head (earlier: `601652956` 40,817 / 7,221; `99875d07a` 40,818 / 7,256 - the entry moves by a byte
+  with the part's file name).
 
 ## Tests
 
@@ -120,7 +124,7 @@ Every run below is real, on the PC, through the heavy-job limiter (`run_heavy.sh
 | Unit | `99875d07a` | `unit-resident-committee-2740` (5), `unit-resident-2690` (with the bundle test against the fresh build), `unit-resident-payments-2690`, `unit-resident-answers-a-2690` | **53 passed** |
 | Evidence: committee mode | `99875d07a` | `evidence-resident-committee-2740` (5 tests) at 360x640, 412x915 and 1024x768, `--workers=2` | **15 passed** |
 | Evidence: the residents' page | `99875d07a` | `playwright.resident.config.ts` (`evidence-resident-2690`, `evidence-resident-answers-a-2690`; a `/me` without `committee`: the tabs and the saved state of every resident) at 1440x900, 1024x768, 390x844 | **54 passed** (their tracked pictures restored, not committed) |
-@@FE3@@
+| Third page run | `f575417eb` | eslint (`committee-mode.ts`), build and sizes, unit (`unit-resident-committee-2740`, `unit-resident-2690`), evidence committee mode at the three sizes, ruff on the row's server test file (tsc not repeated: only a style-rule string changed after the clean tsc) | eslint clean, build passed, **unit 41 passed**, **evidence 15 passed**, ruff clean; the pictures in `docs/design/evidence/TENANTS-COMMITTEE-MODE-2740/` are from this run |
 
 How the runs got there (the code of the gate did not change after `7c014bddc`; every fix below is in a test or in the page's look):
 
@@ -195,8 +199,8 @@ added the focus move to each screen's title and `aria-expanded` on the messages 
 * `evidence` (one line): `2026-12-19: branch pilot/TENANTS-COMMITTEE-MODE-2740, code 7c014bddc and fab830e84 (server tests 14fcec0e5
   first; the red run not recorded), code head f575417eb; PC through run_heavy: server - the row's file 18 passed, neighbours 516 passed
   and 1 skipped, ruff clean; tsc and eslint clean; build passed; unit 53 passed; evidence 15 passed at 360x640, 412x915 and 1024x768
-  (--workers=2) and the residents' page evidence 54 passed. Bundle: entry 40,818 B gzip of 43,008 (headroom 2,190, was 2,809),
-  committee part 7,256 B gzip (ceiling 12,288). No migration. Not run: the red run, the test server's entry check (server off), the
+  (--workers=2) and the residents' page evidence 54 passed; at f575417eb unit 41 and evidence 15 passed again. Bundle: entry 40,817 B
+  gzip of 43,008 (headroom 2,191, was 2,809), committee part 7,264 B gzip (ceiling 12,288). No migration. Not run: the red run, the test server's entry check (server off), the
   full gate, the security review. Change note docs/changes/TENANTS-COMMITTEE-MODE-2740.md.`
 
 `management/test_catalog.json`, row `AT-TENANTS-COMMITTEE-MODE-2740-1`:
