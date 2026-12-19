@@ -324,8 +324,7 @@ def end(conn: sqlite3.Connection, member_id: str, revision: int, *, actor: activ
     return member_view(conn, member_id)
 
 
-def approve_device(conn: sqlite3.Connection, member_id: str, device_id: str, *, actor: activity.Actor) -> dict[str, Any]:
-    """Approve an active paired phone of the member card's own number for committee mode (404 for any other phone). Twice = once."""
+def _approval(conn: sqlite3.Connection, member_id: str, device_id: str) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], Any]:
     m = get_member(conn, member_id)
     if m is None or m["state"] == "ended":
         raise _nf()
@@ -335,6 +334,21 @@ def approve_device(conn: sqlite3.Connection, member_id: str, device_id: str, *, 
         raise _nf()
     row = conn.execute("SELECT id, state FROM tenant_committee_devices WHERE member_id = ? AND device_id = ? AND state != 'revoked'",
                        (member_id, device_id)).fetchone()
+    return m, card, device, row
+
+
+def check_approve(conn: sqlite3.Connection, member_id: str, device_id: str) -> bool:
+    """The refusals of `approve_device` that write nothing - 404 when the membership is unknown or ended, or the phone is not an active
+    paired phone of the member card's own number - and whether the phone is approved already (approving it again writes nothing).
+    The screen's route asks them before the step-up gate (TENANTS-COMMITTEE-STEPUP-2740, re-check of F6 RS1); `approve_device` asks
+    them again in the same transaction."""
+    row = _approval(conn, member_id, device_id)[3]
+    return row is not None and row["state"] == "approved"
+
+
+def approve_device(conn: sqlite3.Connection, member_id: str, device_id: str, *, actor: activity.Actor) -> dict[str, Any]:
+    """Approve an active paired phone of the member card's own number for committee mode (404 for any other phone). Twice = once."""
+    m, card, device, row = _approval(conn, member_id, device_id)
     if row is not None and row["state"] == "approved":
         return member_view(conn, member_id)
     now = now_iso()
