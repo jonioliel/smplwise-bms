@@ -202,7 +202,9 @@ Numbers are provisional; the final numbers are set at merge time by the train's 
 | none | CONTRACT | No migration. |
 
 Final numbers (RELEASE-2740-TRAIN, `docs/changes/RELEASE-2740-TRAIN.md` section 3): 2.73 took 0254 and 0255, so SCREEN's
-migration is **0256** (`0256_tenants_committee.sql`); MODE and SCHEDULES take the next free numbers when they join the train.
+migration is **0256** (`0256_tenants_committee.sql`); TENANTS-UNIT-KIND-PARKING-2740 (outside this request) merged next and took
+**0257**; SCHEDULES keeps its branch's **0258** (`0258_tenants_committee_items.sql`); MODE, if it adds its migration, takes the next free
+number when it joins the train.
 
 * **Retention**: changes and requests follow `retention.activity_months`. A membership is deleted with its card's purge; device approvals
   go with their membership.

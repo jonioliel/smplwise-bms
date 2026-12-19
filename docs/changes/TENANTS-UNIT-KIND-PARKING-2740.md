@@ -5,7 +5,7 @@
 | Branch | `pilot/TENANTS-UNIT-KIND-PARKING-2740`, cut from `origin/release/2730-all` (6ceda1edb: 2.73 with TENANTS-PAY-BY-SIZE-2730, the import's area column and the same-file units) |
 | Source | the owner's plan of 2026-12-18 and question 1 of `TENANTS-PAY-BY-SIZE-2730.md` (a separate small row adds parking with its own migration) |
 | Acceptance | Parking is a unit kind beside apartment, shop, office, storage and vacant: a migration for the kind, the import accepts it, the split-by-kind charge offers it, the screens show it in Hebrew and English; existing storage units are left as they are. |
-| Migration | `0259_tenants_unit_kind_parking.sql` - **PROVISIONAL** (see section 6) |
+| Migration | **`0257_tenants_unit_kind_parking.sql`** - the 2.74 train's number (`docs/changes/RELEASE-2740-TRAIN.md` section 3). This branch numbered it 0259, provisional (section 6); the train gave 0256 to the committee and 0257 to this file, and the committee items keep 0258 |
 
 ## State and next step
 
@@ -132,6 +132,12 @@ on desktop and tablet, 2+2+2 on the phone), the parking chip of the audience and
 
 ## 6. Merge notes
 
+* **RELEASE-2740-TRAIN (merged at 0d43653a2):** the train renamed the file to `0257_tenants_unit_kind_parking.sql` and set `MIGRATION`
+  in `tests/test_tenants_unit_kind_parking_2740.py` (and the comment in `services/tenants/model.py`); not guarded, as decision 3 asks.
+  `scripts/gen_wire_types.py` on the merged tree rewrote nothing. The train's own `tests/test_migration_numbers_2740.py` (the committee
+  pilot's history) took the same care as `test_migration_numbers_2730.py`: after 0257 the guard adds the five columns of 0254 that are
+  not on `tenant_units`. The template row's help names no list of kinds, so nothing was added there. The notes below are the branch's,
+  as written.
 * **Migration number 0259 is PROVISIONAL.** The base ends at 0255; rows of 2.74 hold 0254 (committee, to be renumbered), 0256-0258.
   The train sets the final number: rename the file and change `MIGRATION` / `NUMBER` at the top of
   `tests/test_tenants_unit_kind_parking_2740.py`; nothing else reads the number. Until then the four contiguity checks fail on this
