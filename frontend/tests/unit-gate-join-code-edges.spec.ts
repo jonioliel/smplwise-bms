@@ -3,16 +3,15 @@ import { joinCodeHeldUntil } from '../src/tenants/residents-logic';
 import { makeJoinCode } from '../src/tenants/residents-api';
 import { en } from '../src/i18n/lang/en/i18n/msg/tenants-residents';
 
-// GATE-JOIN-CODE-EDGES: the system administrator is told when the number of a join code is on hold - the join-code answer's
-// `held_until` (UTC; the same time as the card's `pairing_blocked_until`) and the card's sentence beside the code. Node only, a stubbed
-// fetch; invented ids only.
+// GATE-JOIN-CODE-EDGES: the system administrator is told when the number of a join code is on hold - the join-code dialog's sentence
+// (until when, the code gets past the pause, the resident starts over) and the answer's `held_until` (UTC; the same time as the card's
+// `pairing_blocked_until`), which makes a card read before the hold show it. Node only, a stubbed fetch; invented ids only.
 //   npx playwright test -c playwright.unit.config.ts tests/unit-gate-join-code-edges.spec.ts
 
 const NOW = Date.parse('2026-12-19T10:00:00Z');
-// the card's hold row just below names until when ("מושהה עד D.M HH:MM"); the sentence says what the code and the resident do
-const HELD_TEXT = 'הקוד עוקף את ההשהיה: הדייר מתחיל מחדש בדף ומקליד אותו.';
+const HELD_TEXT = 'הצימוד של המספר מושהה עד {time}. הקוד עוקף את ההשהיה: הדייר מתחיל מחדש בדף ומקליד אותו.';
 
-test('the card names the hold beside a new code only while the answer says the number is held', () => {
+test('the answer\'s hold counts only while it is not over', () => {
   const answer = { code: '482913', minutes: 30, expires_at: '2026-12-19T10:30:00Z' };
   expect(joinCodeHeldUntil({ ...answer, held_until: '2026-12-20T08:30:00Z' }, NOW)).toBe('2026-12-20T08:30:00Z');
   expect(joinCodeHeldUntil({ ...answer, held_until: null }, NOW)).toBeNull(); // nothing held
@@ -22,10 +21,10 @@ test('the card names the hold beside a new code only while the answer says the n
   expect(joinCodeHeldUntil({ ...answer, held_until: 'not a time' }, NOW)).toBeNull();
 });
 
-test('the sentence has its English', () => {
+test('the dialog\'s sentence has its English, with the same place for the time', () => {
   const english = (en as Record<string, string>)[HELD_TEXT];
-  expect(english).toBe('The code gets past the pause: the resident starts again on the page and types it.');
-  expect(english.match(/\{\w+\}/g)).toBeNull();
+  expect(english).toBe('Pairing for this number is paused until {time}. The code gets past the pause: the resident starts over on the page and types it.');
+  expect(english.match(/\{\w+\}/g)).toEqual(['{time}']);
 });
 
 test('the join-code call is the existing route, once, and passes the hold through', async () => {

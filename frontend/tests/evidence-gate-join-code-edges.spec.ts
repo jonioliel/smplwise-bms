@@ -6,10 +6,11 @@ import { gotoApp } from './helpers/app-ready';
 import { settle } from './helpers/settle';
 
 // GATE-JOIN-CODE-EDGES: the system administrator is told when the number of a new join code is on hold (#/tenants/residents), every
-// project (desktop 1440x900, tablet 1024x768, phone 390x844), against a mocked API: the join-code answer names the end of the number's
-// hold (`held_until`); the card shows one sentence under the code - it gets past the pause, the resident starts again on the page and
-// types it - beside the card's own hold row with its end time; a card read before the hold began is read again so that row shows; no
-// hold, no sentence; the English texts; nothing scrolls in the control screen. Invented data only.
+// project (desktop 1440x900, tablet 1024x768, phone 390x844), against a mocked API: while the card shows the number's hold, the
+// join-code dialog says until when, that the code gets past the pause and that the resident starts over; after the code is made the
+// card's own hold row ("paused until", "resume pairing") stands beside it; a card read before the hold began is read again when the
+// answer names the hold (`held_until`), so the row appears; no hold, no sentence and no extra read; the English texts; nothing scrolls
+// in the control screen. Invented data only.
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(HERE, '../../docs/design/evidence/GATE-JOIN-CODE-EDGES');
@@ -23,6 +24,8 @@ interface Opts {
   /** the card was read before the hold began: its first reads name no hold */
   stale?: boolean;
   lang?: 'en';
+  /** take a picture of the open dialog under this name */
+  dialogShot?: string;
 }
 
 const unit = (id: string, floor: string, label: string, cards: number) =>
@@ -44,7 +47,7 @@ function cardOf(id: string, name: string, consent: 'no' | 'yes') {
 }
 
 async function install(page: Page, o: Opts = {}) {
-  const calls = { joins: [] as string[], cardReads: [] as string[], readsBeforeJoin: 0 };
+  const calls = { joins: [] as string[], cardReads: [] as string[], readsBeforeJoin: 0, dialog: '' };
   const held = o.held ?? true;
   let cardKnows = held && !o.stale;
   await page.clock.setFixedTime(new Date(NOW));
@@ -107,6 +110,7 @@ const screenUrl = () => `/?design=a&skin=classic&scheme=light#/tenants/residents
 const scr = (page: Page) => page.locator('sw-app tenants-residents');
 const card = (page: Page) => scr(page).locator('tenants-resident-card');
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1440) < 900;
+const dialogText = (page: Page) => page.locator('sw-confirm-dialog [data-confirm-text]');
 
 /** Nothing in the screen scrolls: not the document, not the screen, not a panel, and the card fits its panel. */
 async function noScroll(page: Page) {
@@ -143,45 +147,53 @@ async function makeCodeOn(page: Page, calls: Awaited<ReturnType<typeof install>>
   await settle(page);
   calls.readsBeforeJoin = calls.cardReads.length;
   await card(page).locator('[data-join-make]').click();
+  await expect(dialogText(page)).toBeVisible();
+  calls.dialog = (await dialogText(page).innerText()).replace(/\s+/g, ' ').trim();
+  if (o.dialogShot) await page.screenshot({ path: path.join(OUT, `${o.dialogShot}-${test.info().project.name}.png`) });
   await page.locator('sw-confirm-dialog [data-confirm-ok]').click();
   await expect(card(page).locator('[data-join-code]')).toHaveText(CODE);
   expect(calls.joins).toEqual(['c-held']);
   return calls;
 }
 
-test.describe('GATE-JOIN-CODE-EDGES the join code names the number\'s hold', () => {
-  test('a held number: the new code carries one sentence beside the card\'s hold row; nothing scrolls', async ({ page }) => {
-    await makeCode(page);
-    const note = card(page).locator('[data-join-held]');
-    await expect(note).toHaveText('הקוד עוקף את ההשהיה: הדייר מתחיל מחדש בדף ומקליד אותו.');
-    await expect(note).toHaveAttribute('role', 'status');
-    // the card's hold row names until when, with its "resume pairing"
+const HE_HELD = 'הצימוד של המספר מושהה עד 20.12 10:30. הקוד עוקף את ההשהיה: הדייר מתחיל מחדש בדף ומקליד אותו.';
+const EN_HELD = 'Pairing for this number is paused until 20.12 10:30. The code gets past the pause: the resident starts over on the page and types it.';
+
+test.describe('GATE-JOIN-CODE-EDGES the join code tells the administrator about the number\'s hold', () => {
+  test('a held number: the dialog says until when and what the resident does; the hold row stands beside the code; nothing scrolls', async ({ page }) => {
+    const calls = await makeCode(page, { dialogShot: 'dialog' });
+    expect(calls.dialog).toContain(HE_HELD);
+    expect(calls.dialog).toContain('הסירוב לוואטסאפ נשאר בתוקף.'); // the dialog's own text stays
     await expect(card(page).locator('[data-pairing-held-until]')).toHaveText('מושהה עד 20.12 10:30');
+    await expect(card(page).locator('[data-pairing-resume]')).toBeVisible();
+    await settle(page);
+    expect(calls.cardReads.length).toBe(calls.readsBeforeJoin); // the card already showed the hold: no extra read
     await noScroll(page);
     await page.screenshot({ path: path.join(OUT, `held-${test.info().project.name}.png`) });
   });
 
-  test('a card read before the hold began is read again: its hold row shows beside the sentence', async ({ page }) => {
+  test('a card read before the hold began: the answer\'s hold makes the card read again, and its hold row appears beside the code', async ({ page }) => {
     const calls = await makeCodeOn(page, await install(page, { stale: true }));
-    await expect(card(page).locator('[data-join-held]')).toBeVisible();
+    expect(calls.dialog).not.toContain('מושהה'); // nothing was known when the dialog opened
+    await expect.poll(() => calls.cardReads.length).toBeGreaterThan(calls.readsBeforeJoin);
     await expect(card(page).locator('[data-pairing-held-until]')).toHaveText('מושהה עד 20.12 10:30');
-    await expect.poll(() => calls.cardReads.length).toBeGreaterThan(calls.readsBeforeJoin); // read again after the answer
     await expect(card(page).locator('[data-join-code]')).toHaveText(CODE); // the code stays on the card read again
     await noScroll(page);
   });
 
-  test('no hold, no sentence, and the card is not read again for it', async ({ page }) => {
+  test('no hold: no sentence in the dialog, no hold row and no extra read', async ({ page }) => {
     const calls = await makeCode(page, { held: false });
+    expect(calls.dialog).not.toContain('מושהה');
     await expect(card(page).locator('[data-join-valid]')).toBeVisible();
-    await expect(card(page).locator('[data-join-held]')).toHaveCount(0);
+    await expect(card(page).locator('[data-pairing-held]')).toHaveCount(0);
     await settle(page);
     expect(calls.cardReads.length).toBe(calls.readsBeforeJoin);
     await noScroll(page);
   });
 
   test('the English interface', async ({ page }) => {
-    await makeCode(page, { lang: 'en' });
-    await expect(card(page).locator('[data-join-held]')).toHaveText('The code gets past the pause: the resident starts again on the page and types it.');
+    const calls = await makeCode(page, { lang: 'en', dialogShot: 'dialog-en' });
+    expect(calls.dialog).toContain(EN_HELD);
     await expect(card(page).locator('[data-pairing-held-until]')).toHaveText('Paused until 20.12 10:30');
     await noScroll(page);
     await page.screenshot({ path: path.join(OUT, `held-en-${test.info().project.name}.png`) });
