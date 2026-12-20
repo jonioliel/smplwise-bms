@@ -136,6 +136,11 @@ export class MiniElement extends MiniNode {
     return out;
   }
   querySelector(selector: string): MiniElement | null { return this.querySelectorAll(selector)[0] ?? null; }
+  /** RESIDENT-FRAME-REDRAW-2760: the nearest of this element and its ancestors that a simple selector (one step) matches */
+  closest(selector: string): MiniElement | null {
+    for (let n: MiniElement | null = this; n; n = n.parentNode) if (matchesOne(n, selector.trim())) return n;
+    return null;
+  }
 }
 
 function matchesOne(el: MiniElement, step: string): boolean {
