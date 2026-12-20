@@ -41,10 +41,8 @@ const ITEM = {
   change: { id: 'c1', kind: 'change', state: 'applying', from: 450, to: 465, requested_at: '2026-12-20T05:00:00Z', by_committee: true },
 };
 
-interface Rig { ctx: SectionCtx; reads: () => number; draw: () => El }
 function ctxOf(generation: number, deviceId: string, counter: { n: number }): SectionCtx {
-  let ctx: SectionCtx;
-  ctx = {
+  const ctx = {
     lang: 'en', online: true, generation,
     me: { device: { id: deviceId, kind: 'app' }, committee: { state: 'on', can: { schedules: true } } },
     api: {
