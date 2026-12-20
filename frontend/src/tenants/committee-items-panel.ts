@@ -457,7 +457,9 @@ export class TenantsCommitteeItems extends LitElement {
     this.busy = true;
     this.dialogNote = '';
     try {
-      await exposeItem({ ...this.body(), name_he: this.draft.nameHe.trim(), name_en: this.draft.nameEn.trim(), base_revision: p.revision });
+      // TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750: the server refuses a relay schedule's exposure without the administrator's confirmation
+      await exposeItem({ ...this.body(), name_he: this.draft.nameHe.trim(), name_en: this.draft.nameEn.trim(), base_revision: p.revision,
+        relay_ack: needsRelayConfirm(p.warnings) && this.relayChecked });
       this.exposing = false;
       this.note = tr('הפריט נחשף לוועד.');
       this.page = 1;

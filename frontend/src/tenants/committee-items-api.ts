@@ -17,7 +17,7 @@ export type {
 } from '../api/generated/wire-tenants-committee-items';
 
 export interface BoundBody { building_id: string; schedule_id: string; slot_index: number; field: ValueField; min: number; max: number; step: number }
-export interface ExposeBody extends BoundBody { name_he: string; name_en: string; base_revision: string }
+export interface ExposeBody extends BoundBody { name_he: string; name_en: string; base_revision: string; relay_ack?: boolean }
 export interface ItemChange { revision: number; min?: number; max?: number; step?: number; name_he?: string; name_en?: string; paused?: boolean }
 
 export const listItems = (buildingId: string) => get<TenantCommitteeItems>('tenants/committee/items' + query({ building_id: buildingId }));

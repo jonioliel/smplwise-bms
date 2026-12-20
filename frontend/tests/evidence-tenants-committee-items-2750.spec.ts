@@ -226,6 +226,7 @@ test.describe('Tenant Relations: the schedule values the committee may change (o
     await d.locator('[data-expose-run]').click();
     await expect.poll(() => calls.find((c) => c.method === 'POST' && c.path === 'tenants/committee/items')?.body).toEqual({
       building_id: 'b1', schedule_id: 'sR', slot_index: 0, field: 'start', min: 420, max: 540, step: 15, name_he: 'ממסר הלובי', name_en: 'Lobby relay', base_revision: 'rev-r',
+      relay_ack: true,
     });
     await expect(panel(page).locator('[data-items-note]')).toHaveText('הפריט נחשף לוועד.');
     expect(calls.find((c) => c.path === 'tenants/committee/items/preview')!.body).toEqual({ building_id: 'b1', schedule_id: 'sR', slot_index: 0, field: 'start', min: 420, max: 540, step: 15 });
