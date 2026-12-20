@@ -18,6 +18,9 @@ import { fileURLToPath } from 'node:url';
 // TENANTS-COMMITTEE-BUILDING-PICKER-2750 (after it): a member of two buildings picks the building on the committee home; every committee
 // request names the picked building (`X-Gate-Committee`) and the in-memory gate answers that building's seat only; a membership that
 // ends drops its building at the next request; one building - no picker; an older gate (no list of buildings) - no building named.
+// Security review P1: the picker shows full names (wrapped, never cut; four or more: a list of full names to open), the page's header
+// names the picked building, and the send confirmation and a payment decision name it in full - two buildings whose names differ only
+// at their end, in Hebrew and English.
 //   npm run build:resident && npx playwright test -c playwright.resident-committee.config.ts --workers=2
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const BUNDLE = [process.env.SW_RESIDENT_BUNDLE, path.resolve(HERE, '../dist-resident'), path.resolve(HERE, '../../smplwise_vms/www-resident')]
@@ -126,7 +129,10 @@ async function serve(page: Page, gate: Gate): Promise<void> {
     if (name === 'GET /me') {
       return json(route, 200, {
         device: { id: 'd1', kind: 'browser', label: 'Android · Chrome', paired_at: '2026-12-15T09:00:00Z' },
-        cards: [{ id: 'c1', name: 'דנה לוי', role: 'committee_chair', building: 'מגדל האלה', unit: '23', lang: gate.lang }],
+        // a card in each building where the number is a member (TENANTS-COMMITTEE-BUILDING-PICKER-2750), else the one card
+        cards: gate.buildings?.length
+          ? gate.buildings.map((b, i) => ({ id: `c${i + 1}`, name: 'דנה לוי', role: 'committee_chair', building: b.name, unit: i ? String(5 + i) : '23', lang: gate.lang }))
+          : [{ id: 'c1', name: 'דנה לוי', role: 'committee_chair', building: 'מגדל האלה', unit: '23', lang: gate.lang }],
         consent: { asked: true, answer: 'yes' }, new_devices: 0, features: ['inquiries', 'payments', 'committee'],
         ...(gate.buildings
           ? gate.buildings.length ? { committee: { state: gate.buildings[0].state, capacity: 'chair', can: SEAT!.can,
@@ -628,6 +634,12 @@ function withBuildings(gate: Gate, second: 'on' | 'ask' = 'on', more: Array<{ id
 }
 
 const picker = (page: Page) => page.locator('[data-screen="committee"] [data-building-picker]');
+const heading = (page: Page) => page.locator('header.top h1');
+/** Each choice of the picker shows its whole name: nothing hidden, nothing cut with an ellipsis (security review P1). */
+const whole = (page: Page) => picker(page).locator('[data-building]').evaluateAll((els) => els.map((e) => {
+  const st = getComputedStyle(e);
+  return { text: e.textContent, cut: e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1, ellipsis: st.textOverflow === 'ellipsis' && st.overflow !== 'visible' && st.whiteSpace === 'nowrap' };
+}));
 const choices = (page: Page) => picker(page).locator('[data-building]')
   .evaluateAll((els) => els.map((e) => [e.getAttribute('data-building'), e.textContent, e.getAttribute('aria-pressed')]));
 const named = (gate: Gate, from = 0) => [...new Set(gate.picks.slice(from))];
@@ -641,6 +653,8 @@ test.describe('TENANTS-COMMITTEE-BUILDING-PICKER-2750 a member of two buildings 
     expect(await choices(page)).toEqual([['b1', 'מגדל האלה', 'true'], ['b2', NAME_B, 'false']]);
     await expect(page.locator('[data-action="inquiries"]')).toContainText('2 חדשות · 7 פתוחות');
     expect(named(gate)).toEqual(['b1']); // the first building, named from the first committee request
+    await expect(heading(page)).toHaveText('מגדל האלה');
+    expect((await whole(page)).filter((c) => c.cut || c.ellipsis)).toEqual([]); // the long name wraps, whole
     await fits(page, info, 'p5-two-buildings');
 
     let from = gate.picks.length;
@@ -649,6 +663,8 @@ test.describe('TENANTS-COMMITTEE-BUILDING-PICKER-2750 a member of two buildings 
     await expect(picker(page).locator('[data-building="b2"]')).toBeFocused();
     await expect(page.locator('[data-action="inquiries"]')).toContainText('1 חדשות · 2 פתוחות');
     expect(named(gate, from)).toEqual(['b2']);
+    await expect(heading(page)).toHaveText(NAME_B); // the page's header names the picked building (review P1)
+    await expect(page.locator('header.top .units')).toHaveText('דירה 6');
     await fits(page, info, 'p6-picked-building');
     await page.locator('[data-action="inquiries"]').click();
     const list = page.locator('[data-screen="committee"][data-view="inq"]');
@@ -667,6 +683,7 @@ test.describe('TENANTS-COMMITTEE-BUILDING-PICKER-2750 a member of two buildings 
     await expect(page.locator('[data-screen="committee"][data-view="home"]')).toBeVisible({ timeout: 15_000 });
     await expect(page.locator('[data-action="inquiries"]')).toContainText('2 חדשות · 7 פתוחות');
     await expect(picker(page)).toHaveCount(0);
+    await expect(heading(page)).toHaveText('מגדל האלה');
     expect(gate.picks.slice(from)[0]).toBe('b2');
     expect(named(gate, from + 1)).toEqual(['b1']);
     expect(await page.evaluate(() => Object.keys(localStorage).map((k) => localStorage.getItem(k) ?? '').join('\n'))).not.toMatch(/הדקל|"b2"/);
@@ -680,6 +697,8 @@ test.describe('TENANTS-COMMITTEE-BUILDING-PICKER-2750 a member of two buildings 
     await picker(page).locator('[data-building="b2"]').click();
     await expect(page.locator('[data-screen="committee"][data-view="ask"]')).toBeVisible();
     await expect(picker(page).locator('[data-building="b2"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(heading(page)).toHaveText(NAME_B);
+    expect((await whole(page)).filter((c) => c.cut || c.ellipsis)).toEqual([]);
     await fits(page, info, 'p7-building-ask-en');
     const from = gate.picks.length;
     await page.locator('[data-action="ask"]').click();
@@ -691,20 +710,28 @@ test.describe('TENANTS-COMMITTEE-BUILDING-PICKER-2750 a member of two buildings 
     await expect(page.locator('[data-action="inquiries"]')).toContainText('2 new · 7 open');
   });
 
-  test('four buildings: the picker is a list to choose from; one building or an older gate: no picker', async ({ page }, info) => {
-    const gate = withBuildings(newGate(), 'on', [{ id: 'b3', name: 'גבעת הברושים 3' }, { id: 'b4', name: 'שדרות האלונים 22' }]);
+  test('four buildings: the picker is a list of full names to open; one building or an older gate: no picker', async ({ page }, info) => {
+    const gate = withBuildings(newGate(), 'on', [{ id: 'b3', name: 'גבעת הברושים 3' }, { id: 'b4', name: 'שדרות האלונים 22, הכניסה הצפונית ליד הגינה' }]);
     await open(page, gate);
     await committee(page);
-    const select = page.locator('[data-screen="committee"] select[data-building-picker]');
-    await expect(select).toHaveAttribute('aria-label', 'הבניין');
-    expect(await select.locator('option').evaluateAll((els) => els.map((e) => [(e as HTMLOptionElement).value, e.textContent])))
-      .toEqual([['b1', 'מגדל האלה'], ['b2', NAME_B], ['b3', 'גבעת הברושים 3'], ['b4', 'שדרות האלונים 22']]);
+    await expect(page.locator('[data-screen="committee"] select')).toHaveCount(0); // never a select that cuts a long name
+    await expect(picker(page)).toHaveAttribute('aria-label', 'הבניין');
+    const toggle = picker(page).locator('[data-action="buildings"]');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(toggle).toContainText('מגדל האלה');
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(await choices(page)).toEqual([['b1', 'מגדל האלה', 'true'], ['b2', NAME_B, 'false'], ['b3', 'גבעת הברושים 3', 'false'],
+      ['b4', 'שדרות האלונים 22, הכניסה הצפונית ליד הגינה', 'false']]);
+    expect((await whole(page)).filter((c) => c.cut || c.ellipsis)).toEqual([]);
+    await fits(page, info, 'p8-four-buildings');
     const from = gate.picks.length;
-    await select.selectOption('b3');
+    await picker(page).locator('[data-building="b3"]').click();
     await expect(page.locator('[data-action="inquiries"]')).toContainText('0 חדשות · 1 פתוחות');
     expect(named(gate, from)).toEqual(['b3']);
-    await expect(page.locator('[data-screen="committee"] select[data-building-picker]')).toHaveValue('b3');
-    await fits(page, info, 'p8-four-buildings');
+    await expect(picker(page).locator('[data-action="buildings"]')).toHaveAttribute('aria-expanded', 'false');
+    await expect(picker(page).locator('[data-action="buildings"]')).toBeFocused();
+    await expect(heading(page)).toHaveText('גבעת הברושים 3');
 
     // one building: no picker, and its id is named on every committee request
     gate.buildings = gate.buildings!.slice(0, 1);
@@ -729,3 +756,63 @@ test.describe('TENANTS-COMMITTEE-BUILDING-PICKER-2750 a member of two buildings 
     expect(named(gate, mark)).toEqual(['-']);
   });
 });
+
+// ---------------------------------------------------------------- security review P1: say which building, in full
+
+const NEAR_A = 'שדרות הנשיא 12, כניסה א';
+const NEAR_B = 'שדרות הנשיא 12, כניסה ב';
+
+/** Two buildings whose names differ only at their end (the same street and number, another entrance). */
+function nearNames(gate: Gate): Gate {
+  withBuildings(gate);
+  gate.buildings![0].name = NEAR_A;
+  gate.buildings![1].name = NEAR_B;
+  return gate;
+}
+
+const where = (page: Page) => page.locator('[data-screen="committee"] [data-where]');
+
+for (const lang of ['he', 'en'] as const) {
+  test.describe(`TENANTS-COMMITTEE-BUILDING-PICKER-2750 security review P1: names that differ only at the end (${lang})`, () => {
+    test('the picker and the header show the whole name; the send confirmation and the payment decision name the building', async ({ page }, info) => {
+      const gate = nearNames(newGate({ lang }));
+      const at = (n: string) => (lang === 'he' ? `הבניין: ${n}` : `Building: ${n}`);
+      await open(page, gate);
+      await committee(page);
+      expect(await choices(page)).toEqual([['b1', NEAR_A, 'true'], ['b2', NEAR_B, 'false']]);
+      expect((await whole(page)).filter((c) => c.cut || c.ellipsis)).toEqual([]);
+      await expect(heading(page)).toHaveText(NEAR_A);
+      await picker(page).locator('[data-building="b2"]').click();
+      await expect(picker(page).locator('[data-building="b2"]')).toHaveAttribute('aria-pressed', 'true');
+      await expect(heading(page)).toHaveText(NEAR_B);
+      await expect(page.locator('[data-action="inquiries"]')).toContainText(lang === 'he' ? '1 חדשות · 2 פתוחות' : '1 new · 2 open');
+      await fits(page, info, lang === 'he' ? 'p9-names-differ-at-end' : 'p12-names-differ-at-end-en');
+      // a message to the whole building: its confirmation names the building in full, in the name's own direction
+      await page.locator('[data-action="message"]').click();
+      await page.locator('[data-field="title"]').fill(lang === 'he' ? 'אסיפת דיירים ביום שלישי' : 'Residents\' meeting on Tuesday');
+      await page.locator('[data-action="preview"]').click();
+      await expect(page.locator('[data-screen="committee"][data-view="preview"]')).toBeVisible();
+      await expect(where(page)).toHaveText(at(NEAR_B));
+      await expect(where(page).locator('[dir="auto"]')).toHaveText(NEAR_B);
+      await expect(heading(page)).toHaveText(NEAR_B);
+      await fits(page, info, lang === 'he' ? 'p10-message-confirm' : 'p13-message-confirm-en');
+      expect(named(gate, 0).slice(-1)).toEqual(['b2']);
+      await page.locator('[data-action="back"]').click();
+      await page.locator('[data-action="back"]').click();
+      // an "I paid" report: the decision names the building
+      await page.locator('[data-action="charges"]').click();
+      await page.locator('[data-action="charge"]').first().click();
+      await page.locator('[data-action="row"]').first().click();
+      await expect(page.locator('[data-screen="committee"][data-view="row"]')).toBeVisible();
+      await expect(where(page)).toHaveText(at(NEAR_B));
+      if (lang === 'he') await fits(page, info, 'p11-payment-decision');
+      // an answer to an inquiry names it too
+      for (let i = 0; i < 3; i++) await page.locator('[data-action="back"]').click();
+      await page.locator('[data-action="inquiries"]').click();
+      await page.locator('[data-view="inq"] [data-action="open"]').first().click();
+      await page.locator('[data-action="reply"]').click();
+      await expect(page.locator('[data-screen="committee"][data-view="reply"]')).toBeVisible();
+      await expect(where(page)).toHaveText(at(NEAR_B));
+    });
+  });
+}

@@ -12,14 +12,20 @@ What is pinned here:
   to another building's seat;
 * a membership that ends (or is suspended, or the building's committee mode goes off) drops its building at the next request, and the
   other building's seat stays; each building needs its own approval of the phone;
-* a request that names no building (an older page) is served as before: the first seat in the gate's order.
+* a request that names no building (an older page) is served as before: the first seat in the gate's order;
+* security review P2: a write's request id is kept per building - the same id under another building is `request_reused`, never a
+  replay of the other building's answer (also after that membership ended), never an approval request skipped for the second building;
+* security review P3: the item routes with a real item of the other building (a demand's rows, a photo), the day's-cap row of the
+  picked building's member, and the inner app never seeing the header.
 
 Every name and number is invented (the 050-000-0xxx block)."""
 from __future__ import annotations
 
+import io
 import json
 
 import pytest
+from PIL import Image
 from tenants_gate_world import API, PHONE_A, PHONE_B, PHONE_C, PREFIX, build_gate, crid, net
 
 DANA, DANA_B = "דנה לוי", "דנה לוי-כהן"  # one person, one number: a card in each building
@@ -64,7 +70,7 @@ def _phone(g, phone: str, peer: int, building: str = "building") -> dict:
     return p
 
 
-def _two(g, *, member_b: bool = True, approve_b: bool = True) -> tuple[dict, dict, dict | None]:
+def _two(g, *, member_b: bool = True, approve_b: bool = True, capacity_b: str = "member") -> tuple[dict, dict, dict | None]:
     """Dana's number holds a card in each building (A-5 and B-7) and - unless told otherwise - a membership in each (chair in A, member
     in B), committee mode on in both, one phone approved for both."""
     _unit(g, "b7", "floor_b1", "7")
@@ -72,7 +78,7 @@ def _two(g, *, member_b: bool = True, approve_b: bool = True) -> tuple[dict, dic
     _app(g, True, "building")
     _app(g, True, "building_b")
     ma = _add(g, DANA, "chair", "building")
-    mb = _add(g, DANA_B, "member", "building_b") if member_b else None
+    mb = _add(g, DANA_B, capacity_b, "building_b") if member_b else None
     p = _phone(g, PHONE_A, 60)
     ma = _device(g, ma, p["device_id"])
     if mb is not None and approve_b:
@@ -127,6 +133,46 @@ def _buildings(g, p: dict) -> list[tuple[str, str]]:
 
 def _member_row(g, member_id: str) -> dict:
     return g.rows("SELECT * FROM tenant_committee_members WHERE id = ?", member_id)[0]
+
+
+def _end(g, member: dict) -> None:
+    r = g.c.delete(f"{API}/tenants/committee/members/{member['id']}", params={"revision": _member_row(g, member["id"])["revision"]})
+    assert r.status_code == 200, r.text
+
+
+def _photo(p: dict) -> str:
+    """A resident's photo through the gate's own image intake (the residents' inquiry form); its id."""
+    buf = io.BytesIO()
+    Image.new("RGB", (320, 240), (90, 140, 200)).save(buf, "JPEG", quality=85)
+    r = p["client"].post(f"/{PREFIX}/api/inquiries/photo", files={"file": ("a.jpg", buf.getvalue(), "image/jpeg")},
+                         data={"client_request_id": crid()}, headers={"x-gate-session": p["session"]})
+    assert r.status_code == 201, r.text
+    return r.json()["photo"]["id"]
+
+
+def _charge_b(g, bina: dict) -> tuple[dict, dict]:
+    """A demand of building B and Bina's row of it, reported as paid."""
+    body = {"building_id": g.ids["building_b"], "title": "ועד מגדל", "amount_minor": 1000, "currency": "ILS", "due_date": "2027-03-10",
+            "recurrence": "once", "payee": "הוועד"}
+    r = g.c.post(f"{API}/tenants/charges", json=body)
+    assert r.status_code == 201, r.text
+    charge = r.json()["charge"]
+    rows = g.get(bina, "/api/charges").json()["charges"]
+    row = next(x for x in rows if g.rows("SELECT charge_id FROM tenant_charge_units WHERE id = ?", x["id"])[0]["charge_id"] == charge["id"])
+    r = g.post(bina, f"/api/charges/{row['id']}/report", {"client_request_id": crid(), "means": "transfer"})
+    assert r.status_code == 200, r.text
+    return charge, row
+
+
+def _token(g, p: dict, building: str, title: str) -> str:
+    pre = _c(g, p, "POST", "/api/c/message/preview", building, {"title": title, "body": ""})
+    assert pre.status_code == 200, pre.text
+    return pre.json()["token"]
+
+
+def _send(g, p: dict, building: str, title: str, token: str, rid: str | None = None):
+    return _c(g, p, "POST", "/api/c/message", building, {"client_request_id": rid or crid(), "title": title, "body": "", "token": token,
+                                                         "confirm": True})
 
 
 # ================================================================ /api/me
@@ -256,3 +302,143 @@ def test_each_building_needs_its_own_approval_of_the_phone(g):
     _device(g, mb, p["device_id"])
     assert _c(g, p, "GET", "/api/c/home", b).status_code == 200
     assert _buildings(g, p) == [(a, "on"), (b, "on")]
+
+
+# ================================================================ security review P2: the write-once key names the building
+
+def test_a_replay_names_its_building_another_building_is_request_reused(g):
+    """Measured by the review (`replay_of_a_reply_after_the_membership_ended`): an answer, a decision and a message sent in building B
+    with request ids X, Y, Z; the membership in B ends. The same requests naming B are the uniform not-found; naming A - or none, the
+    first seat - they are `request_reused`, never a replay of building B's stored answer."""
+    p, _ma, mb = _two(g, capacity_b="treasurer")
+    assert mb is not None
+    a, b = g.ids["building"], g.ids["building_b"]
+    bina = _phone(g, PHONE_C, 62, "building_b")
+    qb = _inquiry(g, bina, "המעלית בבניין ב")
+    _charge, row = _charge_b(g, bina)
+    rev = _c(g, p, "GET", f"/api/c/inquiries/{qb['id']}", b).json()["inquiry"]["revision"]
+    reply = (f"/api/c/inquiries/{qb['id']}/reply", {"client_request_id": crid(), "text": "נטפל בזה מחר", "revision": rev})
+    rrev = next(x for x in _c(g, p, "GET", f"/api/c/charges/{_charge['id']}/page/0", b).json()["rows"] if x["id"] == row["id"])["revision"]
+    decide = (f"/api/c/charges/rows/{row['id']}", {"client_request_id": crid(), "action": "approve", "revision": rrev, "means": "transfer",
+                                                   "reference": "קבלה 7"})
+    message = ("/api/c/message", {"client_request_id": crid(), "title": "אסיפה", "body": "", "token": _token(g, p, b, "אסיפה"), "confirm": True})
+    first = {}
+    for path, body in (reply, decide, message):
+        r = _c(g, p, "POST", path, b, body)
+        assert r.status_code in (200, 201), (path, r.text)
+        first[path] = r
+        again = _c(g, p, "POST", path, b, body)
+        assert again.headers.get("x-idempotent-replay") == "1" and again.json() == r.json(), ("the same building replays", path)
+    _end(g, mb)
+    uniform = _uniform(p)
+    for path, body in (reply, decide, message):
+        assert _shape(_c(g, p, "POST", path, b, body)) == uniform, ("the ended building", path)
+        for named in (a, None):
+            r = _c(g, p, "POST", path, named, body)
+            assert r.status_code == 409 and r.json()["code"] == "request_reused", ("another building", path, named, r.status_code, r.text[:200])
+            assert "x-idempotent-replay" not in r.headers
+            assert "המעלית" not in r.text and "אסיפה" not in r.text and row["id"] not in r.text, "nothing of building B's answer"
+
+
+def test_the_same_request_id_under_another_building_is_not_a_replay(g):
+    """Measured by the review (`replay_across_buildings`): both buildings wait for an approval of the phone; the request for building
+    A with id X, then for building B with the same id, is `request_reused` - never A's answer replayed, never B's request skipped."""
+    p, ma, mb = _two(g, approve_b=False)
+    assert mb is not None
+    a, b = g.ids["building"], g.ids["building_b"]
+    _device(g, ma, p["device_id"], "revoke")
+    assert _buildings(g, p) == [(a, "ask"), (b, "ask")]
+    rid = crid()
+    r = _c(g, p, "POST", "/api/c/device", a, {"client_request_id": rid})
+    assert r.status_code == 200 and r.json() == {"state": "pending"}, r.text
+    r = _c(g, p, "POST", "/api/c/device", b, {"client_request_id": rid})
+    assert r.status_code == 409 and r.json()["code"] == "request_reused", r.text
+    rows = g.rows("SELECT member_id, state FROM tenant_committee_devices WHERE device_id = ? AND state != 'revoked'", p["device_id"])
+    assert {(x["member_id"], x["state"]) for x in rows} == {(ma["id"], "pending")}, "no request was written for building B"
+    r = _c(g, p, "POST", "/api/c/device", b, {"client_request_id": crid()})
+    assert r.status_code == 200 and r.json() == {"state": "pending"}, r.text
+    assert _buildings(g, p) == [(a, "pending"), (b, "pending")]
+
+
+# ================================================================ security review P3: an item of the other building, the cap row, the header
+
+def test_a_demands_rows_and_a_decision_are_the_picked_buildings(g):
+    """Review mutation R9 (the rows of a demand read the first seat): a real demand of building B, read and decided naming B, is the
+    uniform not-found naming A or none."""
+    p, _ma, mb = _two(g, capacity_b="treasurer")
+    assert mb is not None
+    a, b = g.ids["building"], g.ids["building_b"]
+    bina = _phone(g, PHONE_C, 62, "building_b")
+    charge, row = _charge_b(g, bina)
+    uniform = _uniform(p)
+    page = _c(g, p, "GET", f"/api/c/charges/{charge['id']}/page/0", b)
+    assert page.status_code == 200 and row["id"] in [x["id"] for x in page.json()["rows"]], page.text
+    assert charge["id"] in _c(g, p, "GET", "/api/c/charges", b).text
+    assert charge["id"] not in _c(g, p, "GET", "/api/c/charges", a).text
+    for named in (a, None):
+        assert _shape(_c(g, p, "GET", f"/api/c/charges/{charge['id']}/page/0", named)) == uniform, ("rows naming", named)
+    rev = next(x for x in page.json()["rows"] if x["id"] == row["id"])["revision"]
+    body = {"action": "approve", "revision": rev, "means": "transfer", "reference": "קבלה 7"}
+    for named in (a, None):
+        r = _c(g, p, "POST", f"/api/c/charges/rows/{row['id']}", named, {**body, "client_request_id": crid()})
+        assert _shape(r) == uniform, ("a decision naming", named)
+    r = _c(g, p, "POST", f"/api/c/charges/rows/{row['id']}", b, {**body, "client_request_id": crid()})
+    assert r.status_code == 200 and r.json()["row"]["state"] == "paid", r.text
+    assert g.rows("SELECT decided_by FROM tenant_charge_units WHERE id = ?", row["id"])[0]["decided_by"] == f"member:{mb['id']}"
+
+
+def test_a_photo_is_read_in_the_picked_building_only(g):
+    """Review mutation R6 (the photo route reads the first seat): a real photo of building B's committee inquiry, naming B, is its
+    bytes; naming A or none it is the uniform not-found."""
+    p, _ma, _mb = _two(g)
+    a, b = g.ids["building"], g.ids["building_b"]
+    bina = _phone(g, PHONE_C, 62, "building_b")
+    r = g.post(bina, "/api/inquiries", {"client_request_id": crid(), "to": "committee", "subject": "דלת הכניסה", "text": "לא ננעלת",
+                                        "photo_id": _photo(bina)})
+    assert r.status_code == 201, r.text
+    qb = r.json()["inquiry"]
+    ph = g.get(bina, f"/api/inquiries/{qb['id']}").json()["messages"][0]["photo"]["id"]
+    got = _c(g, p, "GET", f"/api/c/inquiries/{qb['id']}/photos/{ph}", b)
+    assert got.status_code == 200 and got.headers["content-type"] == "image/jpeg", got.text[:200]
+    uniform = _uniform(p)
+    for named in (a, None):
+        assert _shape(_c(g, p, "GET", f"/api/c/inquiries/{qb['id']}/photos/{ph}", named)) == uniform, ("naming", named)
+
+
+def test_the_days_cap_row_is_the_picked_buildings_member(g):
+    """Review mutation C4 (`_note_limited` reads the first seat): over building B's daily cap, the one `committee.limited` row names
+    building B, Dana's card there and her membership there - never building A's."""
+    p, ma, mb = _two(g)
+    assert mb is not None
+    b = g.ids["building_b"]
+    _phone(g, PHONE_C, 62, "building_b")
+    tokens = [(title, _token(g, p, b, title)) for title in ("אסיפה", "ניקיון", "גינון")]  # previews while the day still has room
+    for title, token in tokens[:2]:
+        r = _send(g, p, b, title, token)
+        assert r.status_code == 201, r.text
+    over = _send(g, p, b, *tokens[2])
+    assert over.status_code == 409 and over.json()["code"] == "message_limit", over.text
+    rows = g.rows("SELECT card_id, building_id, detail_json FROM tenant_activity WHERE action = 'committee.limited'")
+    assert [(x["card_id"], x["building_id"], json.loads(x["detail_json"])["member"]) for x in rows] == [(g.cards[DANA_B]["id"], b, mb["id"])]
+    assert ma["id"] != mb["id"]
+
+
+def test_the_inner_app_never_sees_the_header(g, monkeypatch):
+    """Review mutation E3 (the edge passes `x-gate-committee` on): the committee route reads the picked building from the edge's own
+    context; the request the inner app gets carries neither that header nor the session header."""
+    from smplwise.services.tenants import gate_committee
+
+    p, _ma, _mb = _two(g)
+    seen: list[set[str]] = []
+    real = gate_committee._picked
+
+    def spy(request):
+        seen.append({k.lower() for k in request.headers.keys()})
+        return real(request)
+
+    monkeypatch.setattr(gate_committee, "_picked", spy)
+    r = _c(g, p, "GET", "/api/c/home", g.ids["building_b"])
+    assert r.status_code == 200 and r.json()["building"] == "מגדל הדקל", r.text
+    assert seen, "the committee route read the picked building"
+    for headers in seen:
+        assert HEADER not in headers and "x-gate-session" not in headers, headers
