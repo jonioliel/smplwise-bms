@@ -868,7 +868,7 @@ MEM_SEED = {
                (628.9, 1304), (628.9, 1991), (3188.4, 4260), (3188.4, 4344), (3188.4, 4229), (1375.0, 2532), (1375.0, 2747),
                (1375.0, 2767), (1375.0, 2040), (1375.0, 2110), (1375.0, 2372), (528.2, 1182), (528.2, 1273), (528.2, 2107)],
     "heavy": {"test_doorwin2_calendar.py": 805, "test_error_contract_inventory_2490.py": 1182, "test_request_strict_f123_2520.py": 1337},
-    "full_weight": 10762.2, "full_files": 1390,
+    "full_weight": 10836.4, "full_files": 1393,   # 3 x 3587.4 + the heavy 27.5 + 17.6 + 29.1; 463 + 463 + 464 + 3
 }
 _MEMCAL = [None]     # GATE-MEM-RECAL: mem_calibration() of this process (computed once)
 
@@ -1317,7 +1317,7 @@ def mem_records(roots=None, limit=None, days=None, now=None):
     """GATE-MEM-RECAL: the measured backend processes of the recorded gate reports - the newest `limit` (GATE_MEM_CAL_REPORTS) reports
     with a record, at most `days` (GATE_MEM_CAL_DAYS) old, of `roots` (default: the results directory + GATE_COSTS_DIR; the selection,
     engine, anchor, ... JSONs are not reports). Returns {"chunks": [(weight, peak MB, report)], "heavy": {file: peak MB}, "reports":
-    [names], "full": (weight, files) of the largest balanced backend among them or None}. Per balanced shard: one record of its weight
+    [names], "full": (weight, files) of the largest backend among them (all its shards, the heavy ones too) or None}. Per balanced shard: one record of its weight
     and its peak (environment.guard.shard_rss_max_mb); a recycled shard (backend_shards[i].segments) one record PER SEGMENT that ran -
     its own peak (wait4), else the shard's (an upper bound). A heavy one-file shard: its file's record."""
     limit = MEM_CAL_REPORTS if limit is None else max(1, int(limit))
@@ -1359,13 +1359,13 @@ def mem_records(roots=None, limit=None, days=None, now=None):
                 pk, w = float(peaks.get(str(x.get("shard"))) or 0.0), float(x.get("weight") or 0.0)
             except (TypeError, ValueError, AttributeError):
                 continue
+            bw, bf = bw + w, bf + int(x.get("files") or 0)   # the run's whole backend, the heavy one-file shards included
             if x.get("alone"):
                 if pk > 0:
                     f = os.path.basename(str(x["alone"]))
                     out["heavy"][f] = max(out["heavy"].get(f, 0), int(pk))
                     got += 1
                 continue
-            bw, bf = bw + w, bf + int(x.get("files") or 0)
             segs = x.get("segments") or []
             if segs:
                 for s in segs:
@@ -1465,21 +1465,33 @@ def heavy_mb(name=None):
     return int(math.ceil(float(v) * MEM_CAL_MARGIN - 1e-6))
 
 
-def shard_reservations(walls, alone=None, total=None, chunks=None):
+def cost_scale(total):
+    """GATE-MEM-RECAL: the factor from a caller's backend seconds to the engine's (the calibration's full-suite weight / `total`, the
+    caller's weight of the same whole suite). The planner (gate2_select.estimate) weighs the files by the cost seed (gate2_costs.json:
+    18,297 s for the backend), the engine and its records by the runner's junit (~10.8k s); the envelope is in the engine's seconds.
+    None: no total, the GATE-MEM-2630 model (its share is scale-free) or the flat one."""
+    if not MEM_CAL_ON or _FLAT_SHARD or not total or float(total) <= 0:
+        return None
+    return mem_calibration()["full_weight"] / float(total)
+
+
+def shard_reservations(walls, alone=None, total=None, chunks=None, scale=None):
     """GATE-MEM-2630: the memory (MB) each backend shard reserves, in the order of `walls` (its weight / expected seconds).
     GATE-MEM-RECAL (the default): a balanced shard reserves chunk_mb() of its weight - of its LARGEST SEGMENT's weight when it is
     recycled (GATE-BACKEND-RECYCLE: `chunks[i]`, each segment is a fresh process); a heavy one-file shard (alone[i]: True or its file
     name) heavy_mb() of its file. GATE_MEM_CAL=0 (the GATE-MEM-2630 model): a heavy one GATE_MEM_HEAVY_SHARD_MB, a balanced one
     GATE_MEM_SHARD_BASE_MB + its share of the whole backend's growth (GATE_MEM_BACKEND_GROWTH_MB x weight (its segment's when
     recycled) / total; total = the weight of ALL backend files of the tree, so a selection's small shards reserve little; default: the
-    sum of the balanced weights given). GATE_MEM_PER_SHARD_MB set: that flat value each."""
+    sum of the balanced weights given). GATE_MEM_PER_SHARD_MB set: that flat value each. `scale` (cost_scale()): the weights are in
+    another unit than the calibration's (the planner's seed seconds) - the calibrated estimate converts them first."""
     walls = [max(0.0, float(w or 0.0)) for w in walls]
     alone = list(alone) if alone is not None else [False] * len(walls)
     chunks = list(chunks) if chunks is not None and len(chunks) == len(walls) else [None] * len(walls)
     if _FLAT_SHARD:
         return [MEM_PER_SHARD_MB] * len(walls)
     if MEM_CAL_ON:
-        return [heavy_mb(a) if a else chunk_mb(c if c else w) for w, a, c in zip(walls, alone, chunks)]
+        f = float(scale) if scale else 1.0
+        return [heavy_mb(a) if a else chunk_mb((c if c else w) * f) for w, a, c in zip(walls, alone, chunks)]
     bal = [w for w, a in zip(walls, alone) if not a]
     tot = float(total) if total else sum(bal)
     out = []
