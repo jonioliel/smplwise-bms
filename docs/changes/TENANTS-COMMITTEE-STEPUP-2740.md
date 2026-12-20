@@ -6,7 +6,7 @@
 |---|---|
 | Branch | `pilot/TENANTS-COMMITTEE-STEPUP-2740`, from `origin/pilot/TENANTS-COMMITTEE-SCREEN-2740` at `5f65b409c` |
 | Origin | Security review F5, finding F6 (`docs/changes/TENANTS-COMMITTEE-SCREEN-2740.md`): the step-up hook covered the phone approval only; the option recorded there - gate adding a member, resuming one and changing a capacity to chair the same way - is what this row builds |
-| Status | **Built, review fixes in** - code `40944f5fe`, red tests `c5dbe15cc` (run red before the code); the independent re-check of F6 (2026-12-19, "approved with fixes"): red tests `39afb6976`, fixes `faf3c9dc0` (section "The re-check of F6" below). Every number under "Tests" is from a real run on the PC through the heavy-job limiter (`run_heavy.sh`); the test server was kept for the 2.73 full check and was not contacted |
+| Status | **Built, review fixes in** - code `40944f5fe`, red tests `c5dbe15cc` (run red before the code); the independent re-check of F6 (2026-12-19, "approved with fixes"): red tests `39afb6976`, fixes `faf3c9dc0`; the second re-check ("approved", two small leftovers RS1 and RS2): red tests `63abba77e`, fixes `5388b20fe` (section "The re-check of F6" below). Every number under "Tests" is from a real run: on the PC through the heavy-job limiter (`run_heavy.sh`) up to `8adcc4ebe`, and for the second re-check's fixes on the test server through `slotb.sh` (allowed from 2026-12-20 01:05, no gate running; each table names its machine) |
 | Migration | None |
 | Owner decision kept | Step-up stays OFF by default (owner answer Q2 = b of 2026-11-24): with it off nothing in this row asks anything |
 | Next step | 1. the train merges the branch after `pilot/TENANTS-COMMITTEE-SCREEN-2740`, before MODE (it is cut from SCREEN; rebase on the 2.74 train base with SCREEN); 2. the registry lines at the end go into `management/*.json` (this row does not edit them); 3. the residual risk R1 below goes to the owner |
@@ -27,12 +27,17 @@ prove with), three more actions call the same hook the phone approval already ca
 
 * `RANK` (`member` 0, `treasurer` 1, `chair` 2) is what `committee.capacity_can` implies: a treasurer never holds more than a chair, a member
   never more than a treasurer. A test pins that it ranks exactly the capacities of `committee.CAPACITIES`.
-* The cheap refusals come first (re-check of F6, S2): adding a card that is not a live card of the building (404) or already has a live
-  membership (409 `tenants_committee_member_exists`), and a PATCH on an ended membership (409 `..._ended`) or with a stale revision
-  (409 `..._moved`) answer before the gate - so with `security.step_up_minutes` = 0 a request refused anyway never spends the one-request
-  proof. They are `committee.check_add` and `committee.check_live` (new, public; `add` itself calls `check_add`, `change` / `end` keep
-  `_checked`), and they run again inside the write, in the same BEGIN IMMEDIATE transaction. The caller already holds
-  `tenants.committee.manage` on the building when they run, so answering first discloses nothing he could not read on the screen.
+* The cheap refusals come first, on all three routes that ask (re-check of F6, S2; the phone approval since the second re-check, RS1):
+  adding a card that is not a live card of the building (404) or already has a live membership (409 `tenants_committee_member_exists`),
+  a PATCH on an ended membership (409 `..._ended`) or with a stale revision (409 `..._moved`), and approving a phone for an unknown or
+  ended membership or a phone that is not an active paired phone of the member card's number (404) answer before the gate - so with
+  `security.step_up_minutes` = 0 a request refused anyway never spends the one-request proof. They are `committee.check_add`,
+  `committee.check_live` and `committee.check_approve` (new, public; `add` calls `check_add`, `approve_device` shares `check_approve`'s
+  lookup, `change` / `end` keep `_checked`), and they run again inside the write, in the same BEGIN IMMEDIATE transaction. The caller
+  already holds `tenants.committee.manage` on the building when they run, so answering first discloses nothing he could not read on the
+  screen.
+* Approving a phone that is approved already writes nothing ("twice = once", as before this row) and so asks nothing - as a PATCH that
+  changes nothing.
 * The decision for a PATCH (`_widens`) reads the row inside the request's own write transaction (`get_conn` is BEGIN IMMEDIATE), so it
   judges exactly the row the change will apply to. One request that resumes and promotes asks once (the gate marks the request).
 * What lowers or keeps authority asks nothing: suspending, a step down in rank (chair to treasurer, treasurer to member), the same rank, a
@@ -69,6 +74,15 @@ phone approval before this row) - question 1 below.
 | S3 (low) | No ratchet on the committee write routes (`tenants.committee.manage` is not one of `step_up.GATED_PERMISSIONS`, so the central ratchet does not see them) | `test_every_committee_write_route_asks_or_says_why_not`: every write route under `/tenants/committee` of the real app is in `ASKS` (and the static route scan of `tests/step_up_route_scan.py` sees it reach `step_up.guard`) or in `NEVER_ASKS` with its reason; a new route in neither list fails, and so does a listed route that is gone |
 | S4 (note) | A manager with no step-up method enrolled is never asked, even with step-up on | No code change (the system's breadth, not this row's): residual risk R1 below |
 
+**The second re-check (2026-12-19, at `8adcc4ebe`: approved; S1 to S3 closed, 11 of 12 mutations caught).** Its two small leftovers are
+done; its RS3 is for the train:
+
+| Finding | What it said | Done |
+|---|---|---|
+| RS1 (low) | The phone approval still asked before its cheap refusals: with a 0-minute window approving a phone that does not exist spent the proof, and the "after its cheap refusals" sentence was true for two routes of three | `committee.check_approve` before the gate (above). The cheap-refusals test approves a phone that does not exist, a phone of another number, a phone approved already (200, no question) and a phone of an ended membership, before and after the proof. The router's text and this note name the three routes |
+| RS2 (low, a test) | A rise on a suspended membership was pinned for chair only: the mutation "member to treasurer free while suspended" passed the whole file | The treasurer test raises a suspended membership to treasurer too (refused, the row unchanged); the same mutation run against it fails (caught; the test server, below) |
+| RS3 (note, for the train) | When SCHEDULES merges, the ratchet goes red by design: seven write routes arrive under `/tenants/committee/items...` and `/tenants/committee/changes/...`; and the `ASKS` half is a static scan (a reachable call, not one that runs for every widening case) | Nothing in this branch: the merge lists each new route in `ASKS` or `NEVER_ASKS` (expose, change and withdraw an item and approve, decline and undo a change reach `step_up.guard`; `items/preview` writes nothing) - never by narrowing the path filter. The ratchet's docstring now says that a route put in `ASKS` needs its own behaviour test |
+
 ### Residual risks (for the owner)
 
 * **R1 - no method, no question.** While step-up is on, a caller with no method to prove with (no authenticator code, passkey or phone
@@ -97,13 +111,13 @@ row with its method and route.
 | `test_adding_a_member_asks_a_fresh_step_up_and_a_refused_add_opens_no_seat` | review F6's case: `committee.app_devices` = `any`, a paired phone; the refused add opens no seat; after the code the add passes (the `auth.step_up.ok` row names the action) and the seat opens |
 | `test_resuming_a_suspended_member_asks_a_fresh_step_up` | the membership stays suspended at its revision; only the suspension's activity row |
 | `test_making_a_member_the_chair_asks_a_fresh_step_up` | the capacity stays; a suspended member made the chair is asked too |
-| `test_making_a_member_the_treasurer_asks_a_fresh_step_up` (S1) | committee mode on, an approved phone: member to treasurer is refused, the row stays and the seat's payment approvals stay closed; after the code they open; past the window treasurer to chair is refused too; `RANK` ranks exactly `CAPACITIES` |
+| `test_making_a_member_the_treasurer_asks_a_fresh_step_up` (S1, RS2) | committee mode on, an approved phone: member to treasurer is refused, the row stays and the seat's payment approvals stay closed; a suspended membership raised to treasurer is refused too, the row unchanged; after the code the first one opens; past the window treasurer to chair is refused too; `RANK` ranks exactly `CAPACITIES` |
 | `test_one_request_that_resumes_and_promotes_asks_once` | one refusal row for the one request; after the code both apply |
 | `test_one_proof_covers_the_window_and_after_it_the_next_action_asks_again` | one proof: resume, add and promote; 6 minutes later the next promotion is refused |
 | `test_a_buildings_manager_is_asked_the_same` | a `tenants_manager` scoped to the building, with his own code |
 | `test_suspending_a_step_down_a_no_op_ending_and_revoking_ask_nothing` | step-up on and stale: no-op resume, no-op chair, the same rank, chair to treasurer, treasurer to member, suspend, revoke, end - no refusal row |
-| `test_the_cheap_refusals_answer_before_the_gate_and_keep_a_one_request_proof` (S2) | `security.step_up_minutes` = 0: a duplicate add (409), a card of another building (404) and a stale revision (409) ask nothing, before and after a proof; the proof then serves the resume that needs it, and the next rise is refused (one proof, one request); an ended membership answers 409 without asking |
-| `test_every_committee_write_route_asks_or_says_why_not` (S3) | the real app's write routes under `/tenants/committee` equal `ASKS` + `NEVER_ASKS` (each with its reason); each route in `ASKS` reaches `step_up.guard` by the static route scan |
+| `test_the_cheap_refusals_answer_before_the_gate_and_keep_a_one_request_proof` (S2, RS1) | `security.step_up_minutes` = 0: a duplicate add (409), a card of another building (404), a stale revision (409), approving a phone that does not exist (404) or a phone of another number (404), and approving a phone approved already (200) ask nothing, before and after a proof; the proof then serves the resume that needs it, and the next rise is refused (one proof, one request); an ended membership answers 409 to a PATCH and 404 to a phone approval without asking |
+| `test_every_committee_write_route_asks_or_says_why_not` (S3) | the real app's write routes under `/tenants/committee` equal `ASKS` + `NEVER_ASKS` (each with its reason); each route in `ASKS` reaches `step_up.guard` by the static route scan (a route put in `ASKS` needs its own behaviour test as well, RS3) |
 | `test_with_step_up_off_by_default_the_three_actions_ask_nothing` | `security.step_up` never written (the default) with a code enrolled and the local channel covered: add, resume, promote pass, no refusal row |
 | `test_with_step_up_switched_off_the_three_actions_ask_nothing` | the same with the switch written `off` |
 
@@ -132,6 +146,17 @@ row with its method and route.
 | `npm run build` | exit 0 |
 | Playwright `--workers=2`, three sizes, on the build: `evidence-tenants-committee-stepup-2740` (its mock now rank-based) | **9 passed (1.6m)**: 3 tests at three sizes. `dist` and `test-results` were deleted after it; the four screenshots the run rewrote were restored (no screen changed; the committed ones stay) |
 
+### Runs of the second re-check's fixes (the test server through `~/work/slotb.sh` - allowed for heavy runs from 2026-12-20 01:05 while no gate runs; one job in a detached worktree: red at `63abba77e`, the mutation, then green at `5388b20fe`)
+
+| Check | Result |
+|---|---|
+| **Red**, the test file of `63abba77e` on the code before the fixes (test server) | **12 tests: 1 failed, 11 passed.** RS1: `test_the_cheap_refusals_answer_before_the_gate_and_keep_a_one_request_proof` failed at the approval of a phone that does not exist (403 `step_up_required`, expected 404). The RS2 case passed, as it must on the right code |
+| Mutation M11 of the re-check (member to treasurer free while suspended), applied to the same code, the treasurer test (`-k treasurer`; test server) | **caught: 1 failed** - `test_making_a_member_the_treasurer_asks_a_fresh_step_up` at the new RS2 case (the suspended membership became treasurer with 200, expected 403). The mutation was reverted before the fix was checked out (0 changed files) |
+| `scripts/api_inventory.py` at `5388b20fe` (test server) | exit 0; 2151 routes; no change to `contracts/API_INVENTORY.md` (no route summary changed) |
+| ruff (the repository's F rules) on the router, `services/tenants/committee.py` and the test file (PC, a lint, not a test run) | clean |
+| Server tests at `5388b20fe` (test server): `test_tenants_committee_stepup_2740`, `test_tenants_committee_2740` (the phone approval's own behaviour test), `test_tenants_gate_attacks_2690` (the gate's import allow-list), `test_mfa_stepup_gates_2490` (the central route-table ratchet) | **137 tests: 137 passed, 0 failed** (exit 0) |
+| The worktree on the test server | removed after the run, with the job's files |
+
 ### The new evidence spec (`frontend/tests/evidence-tenants-committee-stepup-2740.spec.ts`, 3 tests at three sizes)
 
 On the real build against mocked routes (invented names), with the server's refusal modelled as `services/step_up.py` answers it: adding a
@@ -146,8 +171,8 @@ screen rather than a change. Screenshots: `docs/design/evidence/TENANTS-COMMITTE
 
 ## Not run
 
-* **The full gate** (the whole server suite and the whole browser suite) and anything on the test server: the server is kept for the 2.73
-  full check and was not contacted. The train's gate runs it. To repeat this row's lanes there:
+* **The full gate** (the whole server suite and the whole browser suite): not run (the test server ran only this row's lanes of the
+  second re-check, through `slotb.sh`). The train's gate runs it. To repeat this row's lanes there:
   `cd smplwise_vms/backend && python -m pytest tests/test_tenants_committee_stepup_2740.py tests/test_tenants_committee_2740.py tests/test_tenants_gate_attacks_2690.py tests/test_mfa_stepup_2490.py tests/test_mfa_stepup_gates_2490.py tests/test_mfa_secfix_2500.py tests/test_secfix_stepup_lockout_2520.py -q`
   and `cd frontend && npm run build && npx playwright test tests/evidence-tenants-committee-stepup-2740.spec.ts tests/evidence-tenants-committee-2740.spec.ts tests/unit-tenants-committee-2740.spec.ts --workers=2`.
 * **The committee screen's unit and evidence specs after the re-check fixes**: not re-run (no file under `frontend/src` changed, and their
@@ -156,8 +181,11 @@ screen rather than a change. Screenshots: `docs/design/evidence/TENANTS-COMMITTE
 * **A real authenticator app, passkey or phone key**: the server tests compute the current code from the enrolled secret (the same
   algorithm); the browser spec mocks the server. No lab or installation was touched.
 * **Pixel baselines**: none for this row (no screen changed); the evidence screenshots are for review only.
-* **The security reviewer's re-check of F6**: done (2026-12-19, approved with fixes; the fixes are above). A second look at the fixes
-  themselves: not done.
+* **The security reviewer's re-check of F6**: done twice (2026-12-19: approved with fixes; then, at `8adcc4ebe`, approved). A look at
+  the RS1 / RS2 fixes themselves: not done.
+* **After the RS1 / RS2 fixes**: `test_mfa_stepup_2490`, `test_mfa_secfix_2500`, `test_secfix_stepup_lockout_2520` and
+  `test_release_check` were not re-run (no step-up file and nothing they read changed; they passed - release_check but its UI-bundle
+  stamp - at `faf3c9dc0`), and no browser check ran (no file under `frontend/` changed).
 
 ## Open questions (built on the recommendation)
 
@@ -171,11 +199,14 @@ screen rather than a change. Screenshots: `docs/design/evidence/TENANTS-COMMITTE
 ## Merge notes
 
 * Cut from `pilot/TENANTS-COMMITTEE-SCREEN-2740` (`5f65b409c`): merge after SCREEN. Files shared with SCREEN: `routers/tenants_committee.py`,
-  `services/tenants/committee.py` (two small public functions, `check_add` and `check_live`; `add` calls the first; no new import, so the
-  gate's import allow-list is unchanged), `tests/test_tenants_committee_2740.py` (docstrings only), `docs/changes/CR-TENANTS-1B-2740.md`
+  `services/tenants/committee.py` (three small public functions, `check_add`, `check_live` and `check_approve`; `add` calls the first,
+  `approve_device` shares the last one's lookup; no new import, so the gate's import allow-list is unchanged), `tests/test_tenants_committee_2740.py` (docstrings only), `docs/changes/CR-TENANTS-1B-2740.md`
   (two table cells), `contracts/API_INVENTORY.md` (generated: a conflict is resolved by re-running `scripts/api_inventory.py`).
 * Rows MODE (gate and the residents' page) and SCHEDULES are built in parallel on the same base; checked on 2026-12-19 against their
   pushed heads, neither changes any file this row changes (except the generated `www` bundle MODE carries, which this row does not touch).
+* **When SCHEDULES merges, `test_every_committee_write_route_asks_or_says_why_not` fails on purpose** (re-check RS3): its seven new write
+  routes under `/tenants/committee/items...` and `/tenants/committee/changes/...` must each be listed in `ASKS` or `NEVER_ASKS` with its
+  reason - not hidden by narrowing the test's path filter.
 
 ## Registry lines (for `management/*.json`; this row does not edit them)
 
@@ -189,13 +220,14 @@ screen rather than a change. Screenshots: `docs/design/evidence/TENANTS-COMMITTE
   rise in rank asks; cheap refusals before the gate; a ratchet over the committee write routes); PC through run_heavy: server - the
   row's file, the committee file, the gate attacks and the step-up files: 182 tests, 181 passed, 1 failed (release_check, the UI-bundle stamp only - 1 of 29 checks, as on the base);
   tsc tests and build passed; Playwright evidence 9 passed at 1440x900, 1024x768 and 390x844 (--workers=2; unit + both evidence
-  specs 54 passed at 40944f5fe). No migration. Not run: full gate, test server (kept for 2.73). Change note
-  docs/changes/TENANTS-COMMITTEE-STEPUP-2740.md.`
+  specs 54 passed at 40944f5fe); second re-check approved at 8adcc4ebe, its RS1 / RS2: red 63abba77e (12 tests, 1 failed, 11 passed; mutation M11 caught) (the
+  phone approval's cheap refusals before the gate; a rise to treasurer on a suspended membership pinned), fixes 5388b20fe: on the test server (slotb) the row's file, the committee file, the gate attacks and the route ratchet 137 passed, 0 failed. No migration.
+  Not run: full gate. Change note docs/changes/TENANTS-COMMITTEE-STEPUP-2740.md.`
 
 `management/test_catalog.json`, row `AT-TENANTS-COMMITTEE-STEPUP-2740-1`:
 
 * `status`: `NOT_RUN` as a catalog record (the branch runs are in this note; the 2.74 release gate is the proof)
-* `commit`: `faf3c9dc0`
+* `commit`: `5388b20fe`
 * `evidence`: `["docs/changes/TENANTS-COMMITTEE-STEPUP-2740.md", "docs/design/evidence/TENANTS-COMMITTEE-STEPUP-2740/"]`
 * test files: `smplwise_vms/backend/tests/test_tenants_committee_stepup_2740.py`,
   `frontend/tests/evidence-tenants-committee-stepup-2740.spec.ts`
