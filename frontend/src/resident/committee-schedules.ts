@@ -62,6 +62,8 @@ export const SCHEDULE_WORDS = {
   'st.expired': { he: 'פג תוקף', en: 'Expired' },
   'st.withdrawn': { he: 'בוטלה', en: 'Withdrawn' },
   'st.unknown': { he: 'לא ידוע אם בוצעה. בודקים שוב…', en: 'Not known whether it was made. Checking again…' },
+  // the polling reached its cap (review R3): the screen no longer checks by itself
+  'st.unknownStill': { he: 'לא ידוע אם בוצעה. אפשר לרענן.', en: 'Not known whether it was made. You can refresh.' },
   'wait.sensitive': { he: 'ערך רגיש: כל שינוי ממתין להנהלה', en: 'A sensitive value: every change waits for the management' },
   'wait.approval_mode': { he: 'בבניין הזה כל שינוי ממתין להנהלה', en: 'In this building every change waits for the management' },
   'wait.step_up': { he: 'ממתינה לאישור של מנהל', en: 'Waiting for a manager to confirm' },
@@ -367,7 +369,7 @@ function requestBlock(ctx: SectionCtx, it: Item): HTMLElement | null {
   if (!ch) return null;
   const g = phoneGroup(ch.state);
   const why = reasonOf(ctx, ch);
-  const st = `st.${ch.state}`;
+  const st = capped && ch.state === 'unknown' ? 'st.unknownStill' : `st.${ch.state}`;
   const word = say(ctx, `g.${g}` as Key);
   const exact = has(st) ? say(ctx, st) : word; // a state the part has no words for: the group's word only (review R4)
   return h('div', { class: 'cs-req', attrs: { 'data-request': ch.state, 'data-group': g, role: 'status', 'aria-label': say(ctx, 'last') } },
@@ -434,7 +436,7 @@ function itemScreen(ctx: SectionCtx, home: () => void): (Node | null)[] {
     // a value of a newer server's kind (review R4): its name and "not available" - no stepper, no request, nothing to press
     return [top, h('div', { class: 'card', attrs: { 'data-item': it.id, 'data-state': it.state } },
       h('div', { class: 'card-head' }, icon(ICONS.clock), h('span', { class: 'grow' }, h('b', { class: 'cm-one' }, name))),
-      h('div', { class: 'cs-value' }, h('b', { attrs: { 'data-value': '' } }, say(ctx, 'unavailable')))), pager];
+      h('p', { class: 'hint', attrs: { 'data-value': '' } }, say(ctx, 'unavailable'))), pager];
   }
   const note = it.state === 'paused' ? say(ctx, 'paused') : it.state !== 'active' ? say(ctx, 'stopped') : '';
   const left = it.left_today > 0 ? say(ctx, 'left', { n: it.left_today }) : say(ctx, 'leftNone');

@@ -335,11 +335,14 @@ test.describe('TENANTS-COMMITTEE-SCHEDULES-UI-2750 review: a request still movin
     expect(gate.failed).toBe(1);
     expect(gate.gets - start).toBe(1 + POLL);
     await expect(s.locator('[data-action="refresh"]')).toBeVisible();
+    await expect(s.locator('[data-request="unknown"]')).toContainText('אפשר לרענן'); // no longer "checking again"
+    await expect(s.locator('[data-request="unknown"]')).not.toContainText('בודקים שוב');
     await fits(page, info, '10-refresh');
     const n = gate.gets;
     await s.locator('[data-action="refresh"]').click();
     await expect.poll(() => gate.gets).toBe(n + 1);
     await expect(s.locator('[data-action="refresh"]')).toHaveCount(0);
+    await expect(s.locator('[data-request="unknown"]')).toContainText('בודקים שוב');
   });
 
   test('the screen stops asking while another tab is shown, and reads the gate again on coming back', async ({ page }) => {
