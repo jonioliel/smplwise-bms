@@ -97,15 +97,13 @@ async function install(page: Page, o: Opts = {}): Promise<Calls> {
     }
     if (p === 'tenants/buildings/b1/link/poster' && m === 'GET') {
       calls.posters += 1;
-      lastMade = '2026-12-19T10:00:00Z';
-      stale = false;
+      lastMade = '2026-12-19T10:00:00Z'; // TENANTS-LOBBY-POSTER-WARNING-2750: a new poster keeps the warning (only the mark clears it)
       return json(route, posterModel(value, code, o));
     }
     if (p === 'tenants/buildings/b1/link/poster.pdf' && m === 'GET') {
       calls.pdfs += 1;
       if (o.pdfFails) return json(route, { code: 'pdf_unavailable', user_message: 'אי אפשר להכין את קובץ ה־PDF כרגע. נסו שוב בעוד רגע.', retryable: true }, 503);
       lastMade = '2026-12-19T10:00:00Z';
-      stale = false;
       return route.fulfill({ status: 200, contentType: 'application/pdf', headers: { 'Content-Disposition': `attachment; filename="lobby-poster-${code}.pdf"` },
         body: Buffer.from('%PDF-1.7\n% a fake poster\n') });
     }
@@ -221,10 +219,11 @@ test.describe('TENANTS-LOBBY-QR-2750 the lobby poster', () => {
     await expect(d.locator('[data-invite-done]')).toContainText('כרזה חדשה');
     await dialogFits(page);
     await shot(page, info, 'dialog-poster-stale');
-    // the new poster carries the new code, and the warning goes once it is made
+    // the new poster carries the new code; the warning stays until a manager marks the posters replaced
+    // (TENANTS-LOBBY-POSTER-WARNING-2750, tests/evidence-tenants-lobby-poster-warning-2750.spec.ts)
     await d.locator('[data-poster-print]').click();
     await expect(sheet(page).locator('[data-poster-foot]')).toContainText('PRD-NEW');
-    await expect(d.locator('[data-poster]')).toHaveAttribute('data-poster-state', 'current');
+    await expect(d.locator('[data-poster]')).toHaveAttribute('data-poster-state', 'stale');
   });
 
   test('a stale poster is said on opening the screen too (another manager replaced the link)', async ({ page }) => {
