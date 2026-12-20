@@ -100,6 +100,11 @@ const he = {
   // the floor editor
   floorCards: '{n} {cards}',
   unitsOnFloor: '{units} בקומה',
+  // TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750: the unit list's page keys (also the wide screens' up / down keys, which said "the floors
+  // above / below") and, on a phone, the page's place read out to a screen reader
+  unitsPrev: 'ה{units} הקודמות',
+  unitsNext: 'ה{units} הבאות',
+  unitsPage: '{units} {from}–{to} מתוך {n}',
   addUnit: 'הוספת {unit}',
   noUnitsOnFloor: 'בקומה אין {units}. מוסיפים בעזרת +.',
   pickUnit: 'בחירת {unit} בתמונה או ברשימה',

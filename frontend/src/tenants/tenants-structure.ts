@@ -20,11 +20,14 @@ import {
 import { kindWord, siteKindOf, sw, tw, type SiteKind, type TsKey } from '../i18n/tenants-structure';
 import { areaOf, areaText } from './payments-logic';
 import { docLang } from '../i18n/core';
+import { PHONE_MQ } from '../design/mobile-polish-css';
 
 /** Up to this many buildings the chooser is a segmented control; more go in a list field. */
 const SEGMENTED_MAX = 4;
-/** The floor editor's unit list pages (a control screen never scrolls). */
+/** The floor editor's unit list pages (a control screen never scrolls): 8 a page (four rows of two) on a tablet and a desktop... */
 const UNITS_PER_PAGE = 8;
+/** ...and 4 (two rows) on a phone (TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750: a third row scrolled the phone's floor step). */
+const UNITS_PER_PAGE_PHONE = 4;
 const KINDS: readonly UnitKind[] = ['apartment', 'shop', 'office', 'storage', 'parking', 'vacant'];
 type Step = 'wizard' | 'building' | 'floor';
 type Ask = { what: 'remove' | 'merge' | 'drop' | 'floor'; key: string } | null;
@@ -65,6 +68,15 @@ export class TenantsStructure extends LitElement {
   /** TENANTS-PAY-BY-SIZE-2730: the chosen unit's area as typed (m2) */
   @state() private areaDraft = '';
   @state() private floorDraft: { level: number; name: string } | null = null;
+  /** TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750: a phone (the shared phone query): the unit list pages by 4, its keys beside it */
+  @state() private phone = typeof matchMedia === 'function' && matchMedia(PHONE_MQ).matches;
+  private phoneMq: MediaQueryList | null = null;
+  private onPhone = (e: MediaQueryListEvent) => {
+    this.phone = e.matches;
+    // the page size changed: show the page that holds the chosen unit
+    const i = this.floor?.units.findIndex((u) => u.key === this.unitKey) ?? -1;
+    this.unitPage = i >= 0 ? Math.floor(i / this.perPage) : 0;
+  };
   private seq = 0;
   /** The building the quick start's form was set up for (a later save keeps the user's choices). */
   private formFor = '';
@@ -130,6 +142,19 @@ export class TenantsStructure extends LitElement {
       background: var(--sw-surface); color: var(--sw-text); min-inline-size: 0; inline-size: 100%; box-sizing: border-box; }
     .row2 { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sw-s-2); align-items: end; }
     .pager { display: flex; align-items: center; justify-content: space-between; font-size: var(--sw-fs-xs); color: var(--sw-text-3); }
+    /* TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750: the phone's paged list - "previous" and "next" stand beside the two rows of two (a row
+       of keys under them would cost the step more height than the third row of apartments it saves), as tall as the two rows, never
+       under 44 px; an empty slot keeps the second row on a short last page, so the keys and the card under the list never move */
+    .paged { display: flex; align-items: stretch; gap: var(--sw-s-1); min-inline-size: 0; position: relative; }
+    .paged > .ulist { flex: 1; min-inline-size: 0; align-content: start; }
+    .pgkey { font: inherit; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0;
+      min-inline-size: max(var(--sw-touch-desktop), var(--sw-touch)); min-block-size: max(var(--sw-touch-desktop), var(--sw-touch));
+      border-radius: var(--sw-r-md); border: thin solid var(--sw-border); background: var(--sw-surface); color: var(--sw-text-2); cursor: pointer; }
+    .pgkey:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); outline-offset: var(--sw-focus-offset); }
+    .pgkey[disabled] { opacity: var(--sw-disabled-opacity, 0.4); cursor: default; }
+    .uslot { min-block-size: var(--sw-ctl-h-md); }
+    /* the page's place, for a screen reader (the cells say it on screen): read out when the page changes */
+    .sr { position: absolute; inset-block-start: 0; inset-inline-start: 0; max-inline-size: 100%; clip-path: inset(50%); white-space: nowrap; pointer-events: none; }
     .cols[data-ro] { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
     .steps { display: none; }
     @media (max-width: 63.9375em) {
@@ -140,12 +165,40 @@ export class TenantsStructure extends LitElement {
          title there (the input's tooltip and description) instead of a line of its own */
       .name-field::part(hint) { display: none; }
     }
-    @media (pointer: coarse) { .pill, .ucell { min-block-size: var(--sw-touch); } }
+    @media (pointer: coarse) { .pill, .ucell, .uslot { min-block-size: var(--sw-touch); } }
   `;
 
   connectedCallback() {
     super.connectedCallback();
+    if (typeof matchMedia === 'function') {
+      this.phoneMq = matchMedia(PHONE_MQ);
+      this.phone = this.phoneMq.matches;
+      this.phoneMq.addEventListener('change', this.onPhone);
+    }
     void this.load();
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this.phoneMq?.removeEventListener('change', this.onPhone);
+    this.phoneMq = null;
+  }
+
+  /** How many units a page of the floor editor's list shows. */
+  private get perPage(): number {
+    return this.phone ? UNITS_PER_PAGE_PHONE : UNITS_PER_PAGE;
+  }
+
+  /**
+   * Turn the unit list's page. The chosen unit stays chosen (its card stays open). When the key that was pressed turns off (the first
+   * or the last page), the focus moves to the first unit of the page shown instead of falling to the document.
+   */
+  private async turn(to: number, e: Event) {
+    const key = e.currentTarget as HTMLButtonElement;
+    const had = this.shadowRoot?.activeElement === key;
+    this.unitPage = to;
+    await this.updateComplete;
+    if (had && key.disabled) this.renderRoot.querySelector<HTMLElement>('[data-unit-list] .ucell')?.focus();
   }
 
   private get kind(): SiteKind {
@@ -202,7 +255,7 @@ export class TenantsStructure extends LitElement {
     if (!f?.units.some((u) => u.key === this.unitKey)) this.unitKey = f?.units[0]?.key ?? '';
     this.nameDraft = f?.units.find((u) => u.key === this.unitKey)?.label ?? '';
     this.areaDraft = this.areaOfUnit(f?.units.find((u) => u.key === this.unitKey));
-    if (f) this.unitPage = Math.min(this.unitPage, Math.max(0, Math.ceil(f.units.length / UNITS_PER_PAGE) - 1));
+    if (f) this.unitPage = Math.min(this.unitPage, Math.max(0, Math.ceil(f.units.length / this.perPage) - 1));
     if (this.formFor !== v.building_id) {
       // a newly opened building: the quick start starts from the usual count of its floors (the median), 4 on an empty building
       this.formFor = v.building_id;
@@ -306,7 +359,7 @@ export class TenantsStructure extends LitElement {
     this.unitKey = key;
     const f = this.floor;
     const i = f?.units.findIndex((u) => u.key === key) ?? -1;
-    if (i >= 0) this.unitPage = Math.floor(i / UNITS_PER_PAGE);
+    if (i >= 0) this.unitPage = Math.floor(i / this.perPage);
     this.nameDraft = f?.units[i]?.label ?? '';
     this.areaDraft = this.areaOfUnit(f?.units[i]);
     this.ask = null;
@@ -361,7 +414,7 @@ export class TenantsStructure extends LitElement {
       this.unitKey = r.unit.id;
       this.show(r.structure);
       this.nameDraft = r.unit.label;
-      this.unitPage = Math.floor(Math.max(0, (this.floor?.units.length ?? 1) - 1) / UNITS_PER_PAGE);
+      this.unitPage = Math.floor(Math.max(0, (this.floor?.units.length ?? 1) - 1) / this.perPage);
       this.note = '';
     });
   }
@@ -516,9 +569,10 @@ export class TenantsStructure extends LitElement {
     // indexOf here found nothing and left "merge" disabled for every unit - RELEASE-2690-TRAIN)
     const i = u ? f.units.findIndex((x) => x.key === u.key) : -1;
     const next = i >= 0 ? f.units[i + 1] : undefined;
-    const pages = Math.max(1, Math.ceil(f.units.length / UNITS_PER_PAGE));
+    const per = this.perPage;
+    const pages = Math.max(1, Math.ceil(f.units.length / per));
     const page = Math.min(this.unitPage, pages - 1);
-    const shown = f.units.slice(page * UNITS_PER_PAGE, page * UNITS_PER_PAGE + UNITS_PER_PAGE);
+    const shown = f.units.slice(page * per, page * per + per);
     const edit = this.canEdit && !this.plan;
     const targets = this.blocked ? moveTargets(this.stored, u?.id ?? '') : [];
     const others = this.stored.filter((x) => x.key !== f.key && x.id);
@@ -526,11 +580,7 @@ export class TenantsStructure extends LitElement {
       <h3><span>${f.name}</span><small>${this.t('floorCards', { n: cards })}</small><span class="sp"></span>
         ${edit ? this.stepper(f.units.length, 0, this.view!.limits.per_floor, (n) => (n > f.units.length ? void this.grow() : this.shrink(f)),
           this.t('unitsOnFloor'), 'floor') : nothing}</h3>
-      ${f.units.length ? html`<div class="ulist" role="group" aria-label=${this.t('unitsOnFloor')} data-unit-list>${shown.map((x) => html`<button type="button" class="ucell"
-          aria-current=${x.key === this.unitKey ? 'true' : 'false'} data-cell=${x.label} @click=${() => this.pickUnit(x.key)}>
-          <b title=${x.label}>${x.label}</b><small>${x.cards ? this.t('cardsN', { n: x.cards }) : kindWord(x.kind, this.kind)}</small></button>`)}</div>
-        ${pages > 1 ? html`<div class="pager" data-unit-pager><button class="pill" ?disabled=${page === 0} @click=${() => (this.unitPage = page - 1)} aria-label=${this.t('floorsUp')}><sw-icon name="chevronUp" size="14"></sw-icon></button>
-          <span>${page + 1} / ${pages}</span><button class="pill" ?disabled=${page >= pages - 1} @click=${() => (this.unitPage = page + 1)} aria-label=${this.t('floorsDown')}><sw-icon name="chevronDown" size="14"></sw-icon></button></div>` : nothing}`
+      ${f.units.length ? this.unitList(shown, page, pages, f.units.length)
         : html`<p class="hint" data-structure-state="no-units">${this.t('noUnitsOnFloor')}</p>
           ${edit && f.removable && this.ask?.what !== 'floor' ? html`<div class="foot"><span class="sp"></span><sw-button size="sm" variant="ghost" icon="trash" ?disabled=${this.busy}
             data-floor-remove @click=${() => { this.blocked = null; this.ask = { what: 'floor', key: f.key }; }}>${this.t('floorRemove')}</sw-button></div>` : nothing}`}
@@ -573,13 +623,37 @@ export class TenantsStructure extends LitElement {
     </section>`;
   }
 
+  /**
+   * The floor editor's unit list, one page of it. A tablet and a desktop: the page's key row under the list (8 a page). A phone (4 a
+   * page): "previous" and "next" beside the two rows, as tall as they are, and the page's place for a screen reader.
+   */
+  private unitList(shown: PicUnit[], page: number, pages: number, total: number) {
+    const list = html`<div class="ulist" role="group" aria-label=${this.t('unitsOnFloor')} data-unit-list>${shown.map((x) => html`<button type="button" class="ucell"
+        aria-current=${x.key === this.unitKey ? 'true' : 'false'} data-cell=${x.label} @click=${() => this.pickUnit(x.key)}>
+        <b title=${x.label}>${x.label}</b><small>${x.cards ? this.t('cardsN', { n: x.cards }) : kindWord(x.kind, this.kind)}</small></button>`)}${
+      this.phone && pages > 1 ? Array.from({ length: UNITS_PER_PAGE_PHONE - shown.length }, () => html`<span class="uslot" aria-hidden="true"></span>`) : nothing}</div>`;
+    if (pages <= 1) return list;
+    // the keys read in the page's direction: "previous" at the start, "next" at the end (the chevrons turn with the direction); the
+    // wide screens keep their up / down keys under the list
+    const prev = (cls: string, icon: 'chevronBack' | 'chevronUp', size: number) => html`<button type="button" class=${cls} data-unit-prev ?disabled=${page === 0}
+      aria-label=${this.t('unitsPrev')} @click=${(e: Event) => void this.turn(page - 1, e)}><sw-icon name=${icon} size=${size}></sw-icon></button>`;
+    const next = (cls: string, icon: 'chevron' | 'chevronDown', size: number) => html`<button type="button" class=${cls} data-unit-next ?disabled=${page >= pages - 1}
+      aria-label=${this.t('unitsNext')} @click=${(e: Event) => void this.turn(page + 1, e)}><sw-icon name=${icon} size=${size}></sw-icon></button>`;
+    if (this.phone) {
+      const from = page * UNITS_PER_PAGE_PHONE + 1;
+      return html`<div class="paged" data-unit-pager>${prev('pgkey', 'chevronBack', 18)}${list}${next('pgkey', 'chevron', 18)}
+        <span class="sr" role="status" data-unit-page>${this.t('unitsPage', { from, to: Math.min(total, from + UNITS_PER_PAGE_PHONE - 1), n: total })}</span></div>`;
+    }
+    return html`${list}<div class="pager" data-unit-pager>${prev('pill', 'chevronUp', 14)}<span>${page + 1} / ${pages}</span>${next('pill', 'chevronDown', 14)}</div>`;
+  }
+
   /** "One fewer" on a floor: the last unit is chosen; it is removed after a confirmation, or - holding cards - only with a move. */
   private shrink(f: PicFloor) {
     const last = f.units[f.units.length - 1];
     if (!last) return;
     this.unitKey = last.key;
     this.nameDraft = last.label;
-    this.unitPage = Math.floor((f.units.length - 1) / UNITS_PER_PAGE);
+    this.unitPage = Math.floor((f.units.length - 1) / this.perPage);
     this.moveTo = '';
     if (last.cards) {
       this.ask = null;
