@@ -87,6 +87,22 @@ def test_a_plain_relay_says_the_system_cannot_see_what_it_drives(w):
     assert r["sensitive"] is False, "information only: an unmarked relay is still plain"
 
 
+def test_the_relay_warning_is_the_relay_ack_rule_itself(w, monkeypatch):
+    """RELEASE-2750-TRAIN (the chain review's C1): the preview's `relay` warning is `has_relay`, the rule that asks for `relay_ack` at
+    the exposure - if the rule says no relay the warning says none, and if it says relay the warning says it, whatever the classes."""
+    from smplwise.services import committee_schedules as cs
+
+    _schedule(w, "relay", "Lobby relay", "switch.turn_on", "switch.hall_lights")
+    _unmark(w, "switch.hall_lights")
+    real = cs.has_relay
+    monkeypatch.setattr(cs, "has_relay", lambda cls: False)
+    assert "relay" not in w.preview(pattern="relay", lo=420, hi=540, step=15)["warnings"]
+    monkeypatch.setattr(cs, "has_relay", lambda cls: True)
+    assert w.preview()["warnings"][:1] == ["relay"], "a plain light the rule calls a relay: the warning follows the rule"
+    monkeypatch.setattr(cs, "has_relay", real)
+    assert w.preview(pattern="relay", lo=420, hi=540, step=15)["warnings"] == ["relay"]
+
+
 def test_a_protected_relay_says_protected_and_waits(w):
     """F2: a switch carrying the protection mark - every change will wait for a manager, and the preview says why."""
     _schedule(w, "relay", "Lobby relay", "switch.turn_on", "switch.hall_lights")

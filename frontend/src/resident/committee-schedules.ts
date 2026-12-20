@@ -83,8 +83,10 @@ export const SCHEDULE_WORDS = {
   'fail.unavailable': { he: 'מערכת התזמונים לא זמינה כרגע', en: 'The schedule system is not available now' },
   'fail.not_applied': { he: 'השינוי לא נקלט בתזמון', en: 'The change did not take' },
   'fail.invalid': { he: 'הבקשה לא תקינה', en: 'The request is not valid' },
-  // row TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750: the executor stopped a change that left a disabled schedule on
-  'fail.left_enabled': { he: 'השינוי נעצר: התזמון נשאר פעיל', en: 'Stopped: the schedule was left on' },
+  // row TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750: the executor stopped a change that left a disabled schedule on. RELEASE-2750-TRAIN
+  // (the chain review's I3): the schedule's state is the management's to read, like R7's two reasons - the phone says it will be checked
+  // (the board keeps "the change stopped: the schedule was left on", tenants/committee-items-words.ts)
+  'fail.left_enabled': { he: 'ההנהלה תבדוק את זה.', en: 'The management will check it.' },
   'decline.not_now': { he: 'סיבה: לא עכשיו', en: 'Reason: not now' },
   'decline.out_of_policy': { he: 'סיבה: לא לפי המדיניות', en: 'Reason: against the policy' },
   'decline.safety': { he: 'סיבה: בטיחות', en: 'Reason: safety' },

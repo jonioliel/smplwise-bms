@@ -357,7 +357,6 @@ const RU: Readonly<Record<string, string>> = {
   'The schedule system is not available now': 'Система расписаний сейчас недоступна',
   'The change did not take': 'Изменение не применилось',
   'The request is not valid': 'Запрос недействителен',
-  'Stopped: the schedule was left on': 'Остановлено: расписание осталось включённым',
   'Reason: not now': 'Причина: не сейчас',
   'Reason: against the policy': 'Причина: противоречит правилам',
   'Reason: safety': 'Причина: безопасность',

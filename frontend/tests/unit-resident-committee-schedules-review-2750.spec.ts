@@ -66,8 +66,12 @@ test.describe('TENANTS-COMMITTEE-SCHEDULES-UI-2750 review: the phone part', () =
     expect(`${a.he} ${a.en}`).not.toMatch(/הרשא|rights|elsewhere|במקום אחר/);
   });
 
-  test('the new failure word: a change that left a disabled schedule on', () => {
-    expect(SCHEDULE_WORDS['fail.left_enabled']).toEqual({ he: 'השינוי נעצר: התזמון נשאר פעיל', en: 'Stopped: the schedule was left on' });
+  test('the new failure word: a change that left a disabled schedule on reads "the management will check it" too (chain review I3)', () => {
+    // RELEASE-2750-TRAIN: folded like R7's two reasons; the board (tenants/committee-items-words.ts) keeps the sentence about the schedule
+    expect(SCHEDULE_WORDS['fail.left_enabled']).toEqual(SCHEDULE_WORDS['fail.authority_lost']);
+    expect(SCHEDULE_WORDS['fail.left_enabled']).toEqual({ he: 'ההנהלה תבדוק את זה.', en: 'The management will check it.' });
+    const w = SCHEDULE_WORDS['fail.left_enabled'];
+    expect(`${w.he} ${w.en}`).not.toMatch(/פעיל|left on|schedule/);
   });
 
   test('the refresh control has its words', () => {

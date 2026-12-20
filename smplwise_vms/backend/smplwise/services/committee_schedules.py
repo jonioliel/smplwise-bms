@@ -378,12 +378,14 @@ def preview_warnings(conn: sqlite3.Connection, core: dict[str, Any], cls: dict[s
     * `disabled` - the schedule is off: every change waits for a manager, and an item stops when a change left the schedule on.
     * `other_building` - a device of the schedule is placed in another building than the committee's (the home mapping's own answer)."""
     found: set[str] = set()
+    # RELEASE-2750-TRAIN (the chain review's C1): the `relay` warning IS the rule that asks for `relay_ack` (`has_relay`), one function,
+    # so the board shows its confirmation box exactly when the exposure needs it - the two can never drift apart
+    if has_relay(cls):
+        found.add("relay")
     for si, slot in enumerate(core["slots"]):
         for ai, _a in enumerate(slot["actions"]):
             res = cls["slots"][si]["actions"][ai] if si < len(cls["slots"]) and ai < len(cls["slots"][si]["actions"]) else {}
-            if res.get("class") == "switch":
-                found.add("relay")
-            elif res.get("class") == "door":
+            if res.get("class") == "door":
                 found.add("door")
     if protected(conn, core):
         found.add("protected")

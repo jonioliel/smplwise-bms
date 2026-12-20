@@ -357,7 +357,6 @@ const AR: Readonly<Record<string, string>> = {
   'The schedule system is not available now': 'نظام الجداول الزمنية غير متاح الآن',
   'The change did not take': 'لم يُطبَّق التغيير',
   'The request is not valid': 'الطلب غير صالح',
-  'Stopped: the schedule was left on': 'توقف التغيير: بقي الجدول الزمني مفعّلًا',
   'Reason: not now': 'السبب: ليس الآن',
   'Reason: against the policy': 'السبب: مخالف للسياسة',
   'Reason: safety': 'السبب: السلامة',
