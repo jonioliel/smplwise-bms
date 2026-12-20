@@ -444,13 +444,13 @@ function itemScreen(ctx: SectionCtx, home: () => void): (Node | null)[] {
     h('button', { class: 'btn small soft', attrs: { type: 'button', 'data-action': 'next', disabled: at >= pages - 1 }, on: { click: turn(at + 1) } }, say(ctx, 'next'))) : null;
   if (!fieldKnown(it.field) || (it.kind !== 'time' && it.kind !== 'duration')) {
     // a value of a newer server's kind (review R4): its name and "not available" - no stepper, no request, nothing to press
-    return [top, h('div', { class: 'card', attrs: { 'data-item': it.id, 'data-state': it.state } },
+    return [top, h('div', { class: 'card', attrs: { 'data-item': it.id, 'data-state': it.state, 'data-key': it.id } },
       h('div', { class: 'card-head' }, icon(ICONS.clock), h('span', { class: 'grow' }, h('b', { class: 'cm-one' }, name))),
       h('p', { class: 'hint', attrs: { 'data-value': '' } }, say(ctx, 'unavailable'))), pager];
   }
   const note = it.state === 'paused' ? say(ctx, 'paused') : it.state !== 'active' ? say(ctx, 'stopped') : '';
   const left = it.left_today > 0 ? say(ctx, 'left', { n: it.left_today }) : say(ctx, 'leftNone');
-  const card = h('div', { class: 'card', attrs: { 'data-item': it.id, 'data-state': it.state } },
+  const card = h('div', { class: 'card', attrs: { 'data-item': it.id, 'data-state': it.state, 'data-key': it.id } },
     h('div', { class: 'card-head' }, icon(ICONS.clock), h('span', { class: 'grow' }, h('b', { class: 'cm-one' }, name), h('small', { class: 'cm-one' }, say(ctx, `f.${it.field}` as Key)))),
     stepper(ctx, it),
     h('div', { class: 'cs-meta' },
