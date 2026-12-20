@@ -20471,5 +20471,21 @@
     "test_ids": [
       "AT-TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750-1"
     ]
+  },
+  {
+    "id": "R-TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750-1",
+    "title": "Committee schedules: exposing a value on a relay schedule needs a server-side acknowledgement that is logged",
+    "statement": "The expose route refuses (422) a schedule that includes a relay unless the request carries the relay acknowledgement; the acknowledgement is written to the exposure log with who and when; the management board sends it from its existing checkbox; tests; change note",
+    "task_ids": [
+      "TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750-1"
+    ]
   }
 ]

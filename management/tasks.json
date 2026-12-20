@@ -46185,5 +46185,43 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750",
+    "title": "Committee schedules: exposing a value on a relay schedule needs a server-side acknowledgement that is logged",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "The expose route refuses (422) a schedule that includes a relay unless the request carries the relay acknowledgement; the acknowledgement is written to the exposure log with who and when; the management board sends it from its existing checkbox; tests; change note"
+    ],
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "the expose route in smplwise/routers/tenants_committee_items.py and its service, the board's request, their tests; docs/changes/TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from the SCHEDULES-UI security review R6, question 1a"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]
