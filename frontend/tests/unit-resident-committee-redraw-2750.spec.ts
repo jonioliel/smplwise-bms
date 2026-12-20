@@ -70,9 +70,11 @@ function page(doc: MiniDocument, gate: Gate) {
   doc.body.appendChild(root);
   let frames = 0;
   const ctx = (): SectionCtx => ({
-    lang: 'he', me: ME, online: true, api: { get: gate.get, send: gate.send }, saved: { read: () => null, write: () => {} },
+    lang: 'he', me: ME, online: true, saved: { read: () => null, write: () => {} },
+    // the photos route (TENANTS-COMMITTEE-PHOTOS-PHONE-2750): no message here carries a photo, so it is never asked
+    api: { get: gate.get, send: gate.send, image: async () => ({ ok: false, failure: failureOf(404, { code: 'not_found' }) }) },
     t: (w) => pick('he', w), go: () => {}, rerender: () => draw(), refreshMe: async () => draw(), generation,
-    setLang: () => {}, signout: async () => true, update: null, installUpdate: () => {}, appVersion: null,
+    setLang: async () => true, signout: async () => true, update: null, installUpdate: () => {}, appVersion: null,
   });
   function draw(): void {
     frames++;
