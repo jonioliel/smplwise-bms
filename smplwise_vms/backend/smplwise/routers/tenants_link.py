@@ -62,8 +62,9 @@ register("tenants_link", {
     "poster_pdf_unavailable": ("אי אפשר להכין את קובץ ה־PDF של הכרזה כרגע. נסו שוב בעוד רגע, או הדפיסו את הכרזה מהדפדפן.",
                                "The poster PDF cannot be made right now. Try again in a moment, or print the poster from the browser."),
     # TENANTS-LOBBY-POSTER-WARNING-2750
-    "poster_code_changed": ("קוד הכרזה השתנה בינתיים. פתחו את החלון מחדש ובדקו את הכרזות.",
-                            "The poster code changed meanwhile. Open the window again and check the posters."),
+    "poster_code_changed": ("קוד הכרזה השתנה בינתיים, והחלון מציג עכשיו את הקוד החדש. בדקו שהכרזות נושאות אותו לפני הסימון.",
+                            "The poster code changed meanwhile, and the window now shows the new code. Check that the posters carry it "
+                            "before you mark them."),
 })
 
 

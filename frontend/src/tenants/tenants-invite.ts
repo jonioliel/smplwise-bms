@@ -293,13 +293,29 @@ export class TenantsInviteKey extends InviteBase {
     if (!ok) return;
     this.posterBusy = true;
     this.posterError = '';
+    let marked = false;
     try {
       const poster = await postersReplaced(this.buildingId, code);
       if (this.view) this.view = { ...this.view, poster };
+      marked = true;
     } catch (e) {
       this.posterError = describeError(e);
+      // security review P-5: a 409 means the live code moved on (the link was replaced meanwhile) - read the link again so the line
+      // shows the code to check the posters against; the reason stays beside it
+      if (e instanceof ApiError && e.status === 409) {
+        try {
+          this.view = await buildingLink(this.buildingId);
+        } catch {
+          /* the reason already shows; the dialog opened again reads the link */
+        }
+      }
     } finally {
       this.posterBusy = false;
+    }
+    if (marked) {
+      // the mark key is gone with the warning: the focus moves to "print the poster" rather than falling to the page
+      await this.updateComplete;
+      this.renderRoot.querySelector<HTMLElement>('[data-poster-print]')?.focus();
     }
   }
 

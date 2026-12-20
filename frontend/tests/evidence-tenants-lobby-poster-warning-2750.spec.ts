@@ -101,7 +101,7 @@ async function install(page: Page, o: Opts = {}): Promise<Calls> {
       calls.marks.push(body);
       if (o.markRefused || body.code !== code) {
         if (o.markRefused) { value = LINK; code = 'KMR-TWO'; } // another manager replaced the link meanwhile: the live code moved on
-        return json(route, { code: 'tenants_poster_code_changed', user_message: 'קוד הכרזה השתנה בינתיים. פתחו את החלון מחדש ובדקו את הכרזות.' }, 409);
+        return json(route, { code: 'tenants_poster_code_changed', user_message: 'קוד הכרזה השתנה בינתיים, והחלון מציג עכשיו את הקוד החדש. בדקו שהכרזות נושאות אותו לפני הסימון.' }, 409);
       }
       stale = false;
       return json(route, view().poster);
