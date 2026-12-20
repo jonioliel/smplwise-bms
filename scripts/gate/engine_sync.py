@@ -70,6 +70,7 @@ INSTALL_MAP: dict[str, list[str]] = {
     "selftest_gate_engine_2580.py": ["gate2/selftest_gate_engine_2580.py"],   # GATE-ENGINE-2580: CD5-01 / heavy shards / CD5-07
     "selftest_gate_oom_2590.py": ["gate2/selftest_gate_oom_2590.py"],   # GATE-OOM-2590: killed-shard re-run, OOM detection, memory caps
     "selftest_gate_plan_mem_2600.py": ["gate2/selftest_gate_plan_mem_2600.py"],   # GATE-PLAN-MEM-2600: the memory-aware plan and pool order
+    "selftest_gate_eslint_tests_2750.py": ["gate2/selftest_gate_eslint_tests_2750.py"],   # GATE-ESLINT-TESTS-2750: the tests-lint step
     # RUNNER-QUEUE-2630: the runner queue (release_gate2.sh in ~/gate2 and release_gate.sh in ~ call it from their own directory;
     # the WisKey acceptance wrapper calls ~/gate2/runner_queue.py) and GATE-MEM-2630's self-test
     "runner_queue.py": ["gate2/runner_queue.py", "runner_queue.py"],
