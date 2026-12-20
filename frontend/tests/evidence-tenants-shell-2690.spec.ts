@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installGeneratorMock, url } from './generator-mocks';
 import type { TenantCardList, TenantsSettings, TenantsStructure, TenantsSummary } from '../src/api/tenants';
+import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 
 // TENANTS-CORE-2690: the category shell of Tenant Relations on the REAL build against mocked routes (fake buildings and names only) -
 // module off: the rail is as before (the notice board entry, no category); module on: the category stands in the board's place, opens
@@ -110,8 +111,7 @@ async function install(page: Page, o: { on: boolean; kind?: Kind; perms?: string
 }
 
 async function noSidewaysScroll(page: Page) {
-  const over = await page.evaluate(() => document.scrollingElement!.scrollWidth - document.scrollingElement!.clientWidth);
-  expect(over).toBeLessThanOrEqual(1);
+  await expectNoSidewaysScroll(page);
 }
 
 /** The rail on desktop and tablet; the phone's bar (or its area picker) carries the same entries. */

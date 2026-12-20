@@ -7,6 +7,7 @@ import { settle } from './helpers/settle';
 import { pageScroll } from './helpers/skin-qa-probe';
 import type { TenantCommitteeMember, TenantCommitteeSetting, TenantCommitteeView } from '../src/api/generated/wire-tenants-committee';
 import type { TenantResidentRow } from '../src/api/generated/wire-tenants-residents';
+import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 
 // TENANTS-COMMITTEE-STEPUP-2740 evidence (docs/changes/TENANTS-COMMITTEE-STEPUP-2740.md): step-up ON in the mock (it ships OFF). The three
 // committee actions that open or widen a seat - adding a member, resuming a suspended member, raising a member's rank (here treasurer to
@@ -149,6 +150,7 @@ async function dialogOpenNoScroll(page: Page, where: string): Promise<void> {
   await settle(page);
   const over = await pageScroll(page);
   expect(over.sideways, `${where}: no sideways scroll`).toBeLessThanOrEqual(1);
+  await expectNoSidewaysScroll(page, where);
   expect(over.vertical, `${where}: the page does not scroll`).toBeLessThanOrEqual(1);
   const inner = await stepUp(page).locator('sw-dialog').evaluate((el) => {
     const body = el.shadowRoot!.querySelector<HTMLElement>('.body');

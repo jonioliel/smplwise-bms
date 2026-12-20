@@ -2,6 +2,7 @@ import { test, expect, type Page, type Route, type TestInfo } from '@playwright/
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 
 // TENANTS-ANSWERS-A-2690 evidence: the residents' page's first screen with the owner's answers Q34 / Q35 - our logo, the developer's logo
 // (served from the gate's own `logo/` route), the site name and the page's name - each switched on and off, and the slow-network words of
@@ -70,6 +71,7 @@ async function noScroll(page: Page): Promise<void> {
   const over = await page.evaluate(() => [document.scrollingElement!.scrollWidth - document.scrollingElement!.clientWidth,
     document.scrollingElement!.scrollHeight - document.scrollingElement!.clientHeight]);
   expect(over[0], 'nothing scrolls sideways').toBeLessThanOrEqual(1);
+  await expectNoSidewaysScroll(page, 'the first screen');
   expect(over[1], 'the first screen fits without scrolling').toBeLessThanOrEqual(1);
 }
 

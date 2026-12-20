@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installGeneratorMock } from './generator-mocks';
 import { gotoApp } from './helpers/app-ready';
+import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 
 // TENANTS-LINK-2690: the residents' app link (CR-TENANTS-2690 8.1, 10.3, 13 "App link"), every project (desktop 1440x900, tablet
 // 1024x768, phone 390x844), against a mocked API: the bar key and its dialog (the link, its QR code, copying, the printable sheet with
@@ -150,6 +151,7 @@ async function dialogFits(page: Page) {
   });
   expect(r.body, 'the dialog does not scroll').toBeLessThanOrEqual(1);
   expect(r.docW, 'no sideways scroll').toBeLessThanOrEqual(1);
+  await expectNoSidewaysScroll(page, 'the invite dialog');
 }
 
 test.describe('TENANTS-LINK-2690 the residents app link', () => {
