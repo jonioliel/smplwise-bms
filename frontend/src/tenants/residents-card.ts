@@ -76,6 +76,10 @@ export class TenantsResidentCard extends LitElement {
     .kv .v.muted { font-weight: var(--sw-fw-regular); color: var(--sw-text-2); }
     .kv .v.ph { font-variant-numeric: tabular-nums; unicode-bidi: isolate; direction: ltr; text-align: end; justify-self: start; letter-spacing: 0.04em; }
     .kv .v.note { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-weight: var(--sw-fw-regular); }
+    /* GATE-JOIN-CODE-EXHAUSTED-HINT-2750: the spent warning wraps (two short lines at most, inside the row's height) in a narrow column
+       rather than being cut - the phone's card column is narrower than the sentence */
+    .kv .v.wrap { white-space: normal; }
+    .kv .v.wrap .tag { flex: 0 1 auto; min-inline-size: 0; white-space: normal; text-wrap: balance; line-height: 1.25; padding-block: calc(var(--sw-s-1) / 2); border-radius: var(--sw-r-md); }
     .devs { display: flex; flex-direction: column; min-block-size: 0; flex: 0 1 auto; }
     .dev { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: var(--sw-s-2); padding-block: var(--sw-s-1); border-block-start: thin solid color-mix(in srgb, var(--sw-border) 60%, transparent); }
     .dev sw-icon { color: var(--sw-text-2); }
@@ -141,7 +145,7 @@ export class TenantsResidentCard extends LitElement {
     const made = !spent && this.joinCode?.card === c.id ? this.joinCode : null;
     const spentText = tr('הניסיונות נוצלו, צרו קוד חדש');
     const value = spent
-      ? html`<span class="v"><span class="tag warn" data-join-spent title=${spentText}>${spentText}</span></span>`
+      ? html`<span class="v wrap"><span class="tag warn" data-join-spent>${spentText}</span></span>`
       : made
         ? html`<span class="v ph" data-join-code>${made.code}</span>`
         : html`<span class="v muted">${tr('לדייר שסירב לוואטסאפ')}</span>`;
