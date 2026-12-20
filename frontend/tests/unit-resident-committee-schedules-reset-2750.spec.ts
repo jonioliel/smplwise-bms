@@ -1,32 +1,15 @@
 import { test, expect } from '@playwright/test';
 import type { SectionCtx } from '../src/resident/registry';
+import { fakeDocument, type FakeEl } from './helpers/fake-document';
 
 // TENANTS-COMMITTEE-SCHEDULES-RESET-2750 (review R10 of TENANTS-COMMITTEE-SCHEDULES-UI-2750): committee mode's reset must reach the
 // schedule-values part, so after a sign-out, an ended device or another building nothing of the previous one stays in the part's
 // memory (its list, its draft, its polling timer). Node only, with a tiny stand-in for the page's DOM; invented sample data only.
 //   npx playwright test -c playwright.unit.config.ts tests/unit-resident-committee-schedules-reset-2750.spec.ts
 
-// ---- a tiny DOM: elements remember attributes, listeners and children; anything else is a no-op
-class El {
-  attrs = new Map<string, string>();
-  listeners = new Map<string, ((e: unknown) => void)[]>();
-  kids: unknown[] = [];
-  className = '';
-  constructor(public tag: string) {
-    return new Proxy(this, { get: (t, k, r) => (k in t || typeof k === 'symbol' || k === 'then' ? Reflect.get(t, k, r) : () => undefined) });
-  }
-  setAttribute(k: string, v: string): void { this.attrs.set(k, v); }
-  addEventListener(ev: string, fn: (e: unknown) => void): void { this.listeners.set(ev, [...(this.listeners.get(ev) ?? []), fn]); }
-  appendChild(c: unknown): unknown { this.kids.push(c); return c; }
-  append(...c: unknown[]): void { this.kids.push(...c); }
-  replaceChildren(...c: unknown[]): void { this.kids = c; }
-  find(pred: (e: El) => boolean): El | null {
-    if (pred(this)) return this;
-    for (const k of this.kids) if (k instanceof El) { const f = k.find(pred); if (f) return f; }
-    return null;
-  }
-}
-const byAction = (root: El, a: string): El | null => root.find((e) => e.attrs.get('data-action') === a);
+// ---- the page: a small fake document (tests/helpers/fake-document.ts). RELEASE-2750-TRAIN, with TENANTS-COMMITTEE-MODE-REDRAW-2750:
+// committee mode keeps one section and patches it while it is on the page, so the frame below puts it on the page as app.ts does
+const byAction = (root: FakeEl, a: string): FakeEl | null => root.having('data-action', a)[0] ?? null;
 
 // ---- timers: the part's own (4 s and slower) polling timers are the ones counted
 const realSetTimeout = globalThis.setTimeout;
@@ -64,16 +47,16 @@ let mode: typeof import('../src/resident/committee-mode');
 let part: typeof import('../src/resident/committee-schedules');
 const counter = { n: 0 };
 let current: SectionCtx;
-let drawn: El | null = null;
+let drawn: FakeEl | null = null;
+let page: ReturnType<typeof fakeDocument>;
+/** the page's frame draws the committee tab: its section, on the page */
+const frame = (): void => {
+  drawn = mode.renderCommittee(current) as unknown as FakeEl;
+  page.show(drawn);
+};
 
 test.beforeAll(async () => {
-  const doc = {
-    hidden: false, adoptedStyleSheets: [] as unknown[],
-    createElement: (t: string) => new El(t), createElementNS: (_n: string, t: string) => new El(t), createTextNode: (s: string) => ({ text: s }),
-    addEventListener: () => undefined,
-    querySelector: (sel: string) => (sel.includes('data-view="items"') ? {} : null),
-  };
-  Object.assign(globalThis, { document: doc });
+  page = fakeDocument();
   globalThis.setTimeout = ((fn: () => void, ms?: number) => {
     if ((ms ?? 0) >= 4000) { const id = nextId++; live.set(id, ms ?? 0); return id as unknown as ReturnType<typeof setTimeout>; }
     return realSetTimeout(fn, ms);
@@ -82,18 +65,18 @@ test.beforeAll(async () => {
   mode = await import('../src/resident/committee-mode');
   part = await import('../src/resident/committee-schedules');
 });
-test.afterAll(() => { globalThis.setTimeout = realSetTimeout; globalThis.clearTimeout = realClearTimeout; });
+test.afterAll(() => { globalThis.setTimeout = realSetTimeout; globalThis.clearTimeout = realClearTimeout; page.restore(); });
 
 /** One signed-in committee member who opens the schedules screen and has a request in motion (the part holds a list and polls). */
 async function openSchedules(generation: number, deviceId: string): Promise<void> {
   live = new Map();
   counter.n = 0;
   current = ctxOf(generation, deviceId, counter);
-  (current as { rerender: () => void }).rerender = () => { drawn = mode.renderCommittee(current) as unknown as El; };
-  drawn = mode.renderCommittee(current) as unknown as El; // home asks for its answer
+  (current as { rerender: () => void }).rerender = frame;
+  frame(); // home asks for its answer
   await flush();
-  drawn = mode.renderCommittee(current) as unknown as El; // home drawn
-  byAction(drawn, 'schedules')!.listeners.get('click')![0]({});
+  frame(); // home drawn
+  byAction(drawn!, 'schedules')!.fire('click');
   await flush(); await flush(); await flush(); // the part is loaded, the list is read
   expect(counter.n, 'the part read its list').toBeGreaterThanOrEqual(1);
   expect(live.size, 'a request is moving: the part polls').toBe(1);

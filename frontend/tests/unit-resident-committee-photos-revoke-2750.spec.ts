@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as part from '../src/resident/committee-mode';
 import type { SectionCtx } from '../src/resident/registry';
+import { fakeDocument, type FakeEl } from './helpers/fake-document';
 
 // TENANTS-COMMITTEE-PHOTOS-PHONE-2750, security review F1/F2: a committee photo's object URL lives only while its conversation is on the
 // screen. Leaving the conversation (back to the list, another conversation), the seat's not-found, a withdrawn approval, leaving the tab
@@ -20,76 +21,11 @@ const code = (name: string): string => readFileSync(path.join(RES, name), 'utf8'
   .replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0xff, 0xd9]);
 
-// ---------------------------------------------------------------- a small fake document: what dom.ts and committee-mode.ts use
+// ---------------------------------------------------------------- the page: a small fake document (tests/helpers/fake-document.ts)
 
-class FakeNode {
-  parentNode: FakeEl | null = null;
-  get textContent(): string { return ''; }
-  remove(): void {
-    const p = this.parentNode;
-    if (!p) return;
-    p.childNodes.splice(p.childNodes.indexOf(this), 1);
-    this.parentNode = null;
-  }
-}
-
-class FakeText extends FakeNode {
-  constructor(readonly data: string) { super(); }
-  override get textContent(): string { return this.data; }
-}
-
-class FakeEl extends FakeNode {
-  childNodes: FakeNode[] = [];
-  readonly attrs = new Map<string, string>();
-  readonly listeners = new Map<string, Array<(e: unknown) => void>>();
-  className = '';
-  src = '';
-  alt = '';
-  decoding = '';
-  value = '';
-  constructor(readonly tagName: string) { super(); }
-  setAttribute(k: string, v: string): void { this.attrs.set(k, String(v)); }
-  getAttribute(k: string): string | null { return this.attrs.get(k) ?? null; }
-  removeAttribute(k: string): void { this.attrs.delete(k); }
-  addEventListener(type: string, fn: (e: unknown) => void): void { this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn]); }
-  appendChild<T extends FakeNode>(c: T): T {
-    c.remove();
-    c.parentNode = this;
-    this.childNodes.push(c);
-    return c;
-  }
-  append(...cs: Array<FakeNode | string>): void { for (const c of cs) this.appendChild(typeof c === 'string' ? new FakeText(c) : c); }
-  replaceChildren(...cs: Array<FakeNode | string>): void {
-    for (const c of this.childNodes) c.parentNode = null;
-    this.childNodes = [];
-    this.append(...cs);
-  }
-  get firstElementChild(): FakeEl | null { return (this.childNodes.find((c) => c instanceof FakeEl) as FakeEl | undefined) ?? null; }
-  override get textContent(): string { return this.childNodes.map((c) => c.textContent).join(''); }
-  focus(): void {}
-  /** every element below this one, in document order */
-  all(): FakeEl[] {
-    return this.childNodes.flatMap((c) => (c instanceof FakeEl ? [c, ...c.all()] : []));
-  }
-}
-
-/** The page's root while a test draws: document.querySelector finds an element of the last `[name="value"]` of a selector in it. */
+/** The section the page shows now (committee mode's, while the frame draws its tab); `page` is the fake document of the running test. */
 let shown: FakeEl | null = null;
-
-function select(selector: string): FakeEl | null {
-  const parts = [...selector.matchAll(/\[([a-z-]+)(?:="([^"]*)")?\]/g)];
-  const last = parts[parts.length - 1];
-  if (!last || !shown) return null;
-  return [shown, ...shown.all()].find((el) => (last[2] === undefined ? el.attrs.has(last[1]) : el.getAttribute(last[1]) === last[2])) ?? null;
-}
-
-const fakeDocument = {
-  createElement: (tag: string) => new FakeEl(tag),
-  createElementNS: (_ns: string, tag: string) => new FakeEl(tag),
-  createTextNode: (text: string) => new FakeText(text),
-  querySelector: (selector: string) => select(selector),
-  adoptedStyleSheets: [] as unknown[],
-};
+let page: ReturnType<typeof fakeDocument>;
 
 // ---------------------------------------------------------------- the gate, from memory
 
@@ -147,9 +83,16 @@ function world() {
     t: (w: { he: string }) => w.he,
     go: () => {},
     // the frame draws the committee tab while `me` carries committee; when it no longer does, the tab is gone and the frame tells it so
+    // (RELEASE-2750-TRAIN, with TENANTS-COMMITTEE-MODE-REDRAW-2750: the section is on the page while the tab is drawn, as app.ts puts it
+    // into its main; a tab that is gone leaves the page - committee mode patches its kept section only while it is on the page)
     rerender: () => {
-      if (seat.committee) shown = part.renderCommittee(ctx as unknown as SectionCtx) as unknown as FakeEl;
-      else (part as { leaveCommittee?: (ended: boolean) => void }).leaveCommittee?.(false);
+      if (seat.committee) {
+        shown = part.renderCommittee(ctx as unknown as SectionCtx) as unknown as FakeEl;
+        page.show(shown);
+      } else {
+        page.show(null);
+        (part as { leaveCommittee?: (ended: boolean) => void }).leaveCommittee?.(false);
+      }
     },
     refreshMe: () => new Promise<void>((resolve) => { meAnswered = () => { nextMe(); resolve(); ctx.rerender(); }; }),
   };
@@ -160,7 +103,7 @@ function world() {
     return el;
   };
   const click = async (el: FakeEl): Promise<void> => {
-    for (const fn of el.listeners.get('click') ?? []) fn({ target: el, preventDefault() {} });
+    el.fire('click');
     await settle();
   };
   return {
@@ -183,14 +126,14 @@ function world() {
   };
 }
 
-const ORIGINAL = { create: URL.createObjectURL, revoke: URL.revokeObjectURL, document: (globalThis as { document?: unknown }).document };
+const ORIGINAL = { create: URL.createObjectURL, revoke: URL.revokeObjectURL };
 
 test.describe('TENANTS-COMMITTEE-PHOTOS-PHONE-2750 a committee photo lives only while its conversation is on the screen (review F1/F2)', () => {
-  test.beforeEach(() => { (globalThis as { document?: unknown }).document = fakeDocument; });
+  test.beforeEach(() => { page = fakeDocument(); });
   test.afterEach(() => {
     URL.createObjectURL = ORIGINAL.create;
     URL.revokeObjectURL = ORIGINAL.revoke;
-    (globalThis as { document?: unknown }).document = ORIGINAL.document;
+    page.restore();
     shown = null;
   });
 

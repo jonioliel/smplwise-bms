@@ -181,7 +181,7 @@ test.describe('TENANTS-COMMITTEE-BUILDING-PICKER-2750 security review: say which
     const w = world(names.map((n, i) => B(`b${i + 1}`, n)));
     try {
       await w.start();
-      expect(w.root().all().filter((el) => el.tagName === 'select')).toHaveLength(0);
+      expect(w.root().all().filter((el) => el.tagName.toLowerCase() === 'select')).toHaveLength(0); // (an element's tagName is upper case, as a browser's)
       const toggle = w.one('data-action', 'buildings');
       expect(toggle.getAttribute('aria-expanded')).toBe('false');
       expect(toggle.textContent).toContain(A_NAME);
