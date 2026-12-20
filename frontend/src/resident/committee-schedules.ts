@@ -166,7 +166,7 @@ export const polling = (items: readonly { change: { state: string } | null }[]):
 export const POLL_CAP = 45;
 export const POLL_MS = 4000;
 const POLL_SLOWEST = 30_000;
-export interface PollState { moving: boolean; shown: boolean; reads: number; fails: number }
+interface PollState { moving: boolean; shown: boolean; reads: number; fails: number }
 /** Review R3: whether, and in how long, the gate is asked again - only while a request is being carried out and the screen is shown, at
  * most POLL_CAP reads (a failed one counts: it is tried again later, twice as late each time, at most 30 s), then a refresh control. */
 export function nextPoll(s: PollState): number | 'idle' | 'hidden' | 'cap' {
