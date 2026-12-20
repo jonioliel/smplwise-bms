@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installGeneratorMock, url } from './generator-mocks';
 import type { TenantPrivacyRequest, TenantRetention } from '../src/api/generated/wire-tenants-privacy';
+import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 
 // TENANTS-PRIVACY-2690: the operator's privacy tab of Tenant Relations on the REAL build against mocked routes (invented buildings and
 // names only) - the residents' requests (open, then all), "prepare the copy" with the request's revision, the ready copy downloaded as a
@@ -77,8 +78,7 @@ async function install(page: Page, perms = PERMS): Promise<Call[]> {
 }
 
 async function noSidewaysScroll(page: Page) {
-  const over = await page.evaluate(() => document.scrollingElement!.scrollWidth - document.scrollingElement!.clientWidth);
-  expect(over).toBeLessThanOrEqual(1);
+  await expectNoSidewaysScroll(page);
 }
 
 const wide = () => test.info().project.name !== 'mobile';

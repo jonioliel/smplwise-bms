@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installGeneratorMock, url } from './generator-mocks';
+import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 
 // TENANTS-STRUCT-2690 (docs/changes/TENANTS-STRUCT-2690.md): the "מבנה הבניין" view of Tenant Relations on the REAL build against a
 // small stateful mock of its routes (fake buildings and names only) - the view is a tab for the structure right only; floors come from
@@ -227,6 +228,7 @@ async function noScroll(page: Page) {
     return { docY: doc.scrollHeight - doc.clientHeight, docX: doc.scrollWidth - doc.clientWidth, mainY: main ? main.scrollHeight - main.clientHeight : 0 };
   });
   expect(o.docX).toBeLessThanOrEqual(1);
+  await expectNoSidewaysScroll(page, 'the structure screen');
   expect(o.docY).toBeLessThanOrEqual(1);
   expect(o.mainY).toBeLessThanOrEqual(1);
 }
