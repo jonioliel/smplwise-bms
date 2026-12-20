@@ -14,13 +14,22 @@ lead's order, with `rerere.enabled` on, so the real merges replay the recorded r
 
 ## State and next step
 
+* **The real train** (`pilot/TRAIN-2750`, pushed; the head is this document's commit, on the notice-link fix `54b8caa47`): every row of section 7 and TENANTS-RESIDENT-LANG-AR-RU-2750's
+  newer head, merged on 20.12 night by `real_merge_2750.sh` (version 2, rehearsed on the local `scratch/train2750-rehearsal`) on top of
+  2.74.0 as published (`origin/main` `101fc2330`, tag v2.74.0 = `059580207`). Section 11 has the merges, the checks and what is open.
+* **Next:** the 2.75 gate (the lead starts it), then - before 2.75 is published - LOBBY-QR's real PDF test on the test server
+  (`cd smplwise_vms/backend && python -m pytest -q tests/test_tenants_lobby_poster_2750.py -k real_poster`; fpdf2 is not on the PC).
+
+## State earlier on 20.12 (before the real merges)
+
 * **The real train** (`pilot/TRAIN-2750`, pushed): rows 1 to 4 - the four branches green on their exact heads - and three train fixes
   (`2b1baca01`, `120df8ccf`, `65ba30bc1`). Its PC checks are green after the fixes (section 5); its backend tests ran in part (NOT_RUN).
 * **Nothing else boarded:** the watcher checked no other head while the night run and the 2.74 gate ran, and the test server stopped
   answering at about 07:30 UTC (the lead: do not wait for it). LOBBY-QR's newer head (`aaa4b9792`) is not in the real train either.
 * **The dry run** (`scratch/train2750-dry`, local) holds every branch the lead listed, in order, with the train commits each needs
   (section 7); the real merges replay its resolutions (rerere) and repeat its fix commits.
-* **Next:** once the watcher is back, each waiting branch boards on a green check of its exact head, in the order of section 7, with
+* **Next:** the real merges by section 10 (and `real_merge_2750.sh` beside the dry run's results) once the lead says so; until then
+  as written here: once the watcher is back, each waiting branch boards on a green check of its exact head, in the order of section 7, with
   `contracts/API_INVENTORY.md` regenerated after the merges that touch it; then 2.74's release commit (the lead's), the 2.75 gate, and -
   before 2.75 is published - LOBBY-QR's real PDF test on the test server (`cd smplwise_vms/backend && python -m pytest -q
   tests/test_tenants_lobby_poster_2750.py -k real_poster`, the branch note's sections 5 and 9; fpdf2 is not on the PC).
@@ -55,6 +64,75 @@ Written when the lead closed the session (about 09:20 UTC). No merge was started
   3. The train's backend tests beyond the first 104 (section 6), the 2.75 gate, 2.74's release commit (the lead), and before
      publishing 2.75 LOBBY-QR's real PDF test on the test server (`-k real_poster`).
   4. The questions of section 9.
+
+## State 20.12 afternoon (the dry run continued)
+
+Written by the train agent who took over the dry run after the handoff (from about 10:00 UTC). The test server still did not answer
+(not tried again: the lead's word), so no entry check ran and **nothing was merged into the real train**.
+
+* **The real train on `origin`** is `d91ffac59`: the lead's registry commit ("twelve follow-up rows": `management/` and the board)
+  over `d09927b5b` (this document). Every branch head the lead listed is still the head the dry run merged (`git fetch origin`,
+  `git ls-remote`, about 10:45 UTC; section 10).
+* **The dry run's head is the commit of this text** (`e29769729` and this document; 167 commits over `2b1baca01`). It now holds this
+  document, brought from `d91ffac59` and edited here only.
+* **Job 1 and job 2 read** (copies in `C:\cloude\wt-train-2750-dry.results\dbe1` and `dfe2`):
+  * Job 1's gate self-tests: six exit 0. `selftest_gate_eslint_tests_2750.py` exited 1 on the PC: `AttributeError: module 'signal'
+    has no attribute 'SIGKILL'`.
+  * Job 2 at `a65a084e5`:
+    * `tsc` of the app: exit 0. `tsc` of the tests: **2 errors**, both in REDRAW's unit spec.
+    * eslint: exit 0. The build: exit 0.
+    * Unit specs: **13 failed, 350 passed of 363**. Four each in photos-revoke, picker-review and schedules-reset, and the bundle
+      test.
+    * The entry: **43,024 B gzip of 43,008, 16 over**.
+    * `unused-exports --enforce`: exit 0.
+    * pytest of NO-MFA's file: 40 passed, 1 skipped.
+* **The causes** (systematic debugging; no requirement of a test was weakened):
+  1. **The 12 committee failures.** The three specs (PHOTOS', PICKER's review, RESET's) each had their own stand-in document, two of
+     them inline, all written before REDRAW. Those stand-ins cannot hold REDRAW's kept section:
+     * Committee mode now draws into one section it keeps and patches (`committee-patch.ts`). Its own redraw runs only
+       `if (host?.isConnected)`.
+     * The stand-ins had no `isConnected`, no `nodeType`, and no `contains` / `insertBefore` / `removeChild`. So after the first
+       press nothing was drawn again, and the next screen of the action never came (`data-action=... Received: undefined`).
+     * Their frames also took `renderCommittee`'s return value as a fresh screen each time.
+
+     REDRAW's own spec runs on `helpers/mini-dom.ts`, which models all of that. The fix is in the harness only (`c11501ad7`):
+     * `helpers/fake-document.ts` is rebuilt on `mini-dom`, and the three specs draw through a page that keeps the section as the
+       app's frame does.
+     * No assertion changed, except the case of one `tagName` comparison (`mini-dom` gives upper case, as the DOM does).
+  2. **A real regression of the merge, found inside PICKER's review P1.**
+     * After REDRAW, `pick()` redrew the committee section only. So the page's header (`header.top h1`, which the frame takes from
+       `heading()`) still named the building picked before. P1 asks that the header name the picked building.
+     * The spec read `heading()` directly, not what the frame drew, so it could not see this.
+     * Red, `ccca896b5`: the spec now reads the header the frame drew. **2 failed**: expected the second or third building,
+       received the first.
+     * Green, `a38b15bb0`: a building picked draws the page's frame again (`(frame ?? ctx).rerender()`), and the frame draws the kept
+       section into itself. All 49 committee unit specs passed.
+  3. **`tsc` of the tests.** REDRAW's spec, written on its own branch before PHOTOS and LANG-AR-RU, gave its context no
+     `api.image`, and its `setLang` returned `void` instead of `Promise<boolean>`. Fixed in `831332a73`.
+  4. **The entry.** It is 43,024 B gzip, 109 B over the 42,915 measured at `bf98171d0`. REDRAW's note puts its listener relay in
+     `dom.ts`, which sits in the entry, at +120 B; the split among the rows merged after `bf98171d0` was not measured.
+     Question 6 is decided a: the ceiling is 44 KiB (45,056), in `f1de2adc6`.
+  5. **The self-test.** `selftest_gate_eslint_tests_2750.py` says its pure cases run everywhere, and it already shims `os.killpg`.
+     But its timeout case reaches `signal.SIGKILL`, which Windows does not have. `93f048433` adds the shim
+     `selftest_gate_oom_2590.py` uses. After it, on the PC (direct): 30 OK, 1 SKIP (the process cases need a POSIX machine),
+     "SELFTEST OK".
+  6. **The self-test again (job 3).** With node on the job's PATH, its process cases ran on Windows: the "POSIX machine" check
+     `hasattr(os, "killpg")` saw the self-test's own shim. The SIGKILL error had hidden this before. 30 OK and 3 BROKEN, red; the
+     check is now `os.name == "posix"` (`e29769729`), and after it: 30 OK, 1 SKIP, exit 0.
+  7. **Still red: all committee parts together over 16 KiB** (job 3, the bundle test).
+     * The measurement: `committee-mode` 10,708 + `committee-schedules` 6,475 = 17,183 B gzip, 799 over 16,384. It was 16,315 at
+       `bf98171d0`, before REDRAW.
+     * The cause is a coupling of rows. Each row measured its part alone: REDRAW's base had no schedules part (its part 8,311), and
+       SCHEDULES-UI's base had no REDRAW. In the train PICKER, PHOTOS and REDRAW grow `committee-mode`, and SCHEDULES-UI adds a part
+       of its own.
+     * The ceiling is CR-TENANTS-1B-2740 section 8's (a proposal confirmed by a first measurement). It is not the entry ceiling the
+       lead let me raise, so it was **not changed**. Question 10 is open; the bundle test stays red until it is answered.
+* **Job 3** (queue, at `f1de2adc6`): section 7, "Checks of the dry run".
+* **What remains:**
+  * the entry checks and the real merges: section 10 and `C:\cloude\wt-train-2750-dry.results\real_merge_2750.sh`;
+  * the 2.75 gate;
+  * the evidence specs (NOT_RUN, section 6);
+  * the questions of section 9 (6 decided; 7 to 10 are new; 10 holds the bundle test, which is red).
 
 ## 1. Contents (merge order)
 
@@ -161,9 +239,20 @@ rows); the residents' pack ratchet (node, the spec's rule): 303 words, 0 missing
   poster's unit spec ran (direct); the dry run's `tsc` covers the same change (it carries `38128b30d`).
 * **A native speaker's reading** of the Arabic and Russian lines (question 4).
 
-* **Dry run:** every evidence spec (Playwright against a build) of the dry rows - TABLET, LOW-PHONE, REDRAW, the committee screens,
-  NOSCROLL's 15 specs (memory; the gate runs them); job 2 and the self-tests (above); the units, `unused-exports` and the two pytest
-  fixes have not been re-run after their fixes on the full set (job 2 does it).
+* **Dry run:** every evidence spec (Playwright against a build) of the dry rows was not run on the PC (memory; the gate runs them).
+  That covers TABLET, LOW-PHONE, REDRAW, the committee screens and NOSCROLL's 15 specs. Above all, the committee evidence's header
+  check after a building is picked: `evidence-resident-committee-2740.spec.ts`, PICKER's describe, it checks `header.top h1` after
+  the pick. It needs the fix `a38b15bb0`. Command: `cd frontend && npm run build:resident && npx playwright test -c
+  playwright.resident-committee.config.ts --workers=1`, then the same with `playwright.resident-committee-redraw.config.ts` and
+  `playwright.resident-committee-schedules.config.ts`.
+* **Dry run, 20.12 afternoon:**
+  * The process cases of `selftest_gate_eslint_tests_2750.py` need a POSIX machine and node, so they SKIP on the PC. They run on the
+    runner: `python3 scripts/gate/selftest_gate_eslint_tests_2750.py`.
+  * pytest was not run again after job 2. The commits since `a65a084e5` change no Python file but the self-test.
+  * The backend pytest of the rows beyond job 1's two sets was not run on the PC. The gate runs it.
+  * The bundle test's last check: the build folder holds only `assets` and `index.html`. The test stopped at the committee parts'
+    ceiling before it (question 10). Command, after a build: `cd frontend && SW_RESIDENT_BUNDLE=<the build> npx playwright test -c
+    playwright.unit.config.ts tests/unit-resident-2690.spec.ts --workers=1`.
 
 ## 7. The dry run (`scratch/train2750-dry`, local only)
 
@@ -238,7 +327,15 @@ The other merges went without a conflict (GATE-ESLINT-TESTS after RECYCLE and PO
 | `058c323d2` | the last UI row | fix(merge): LANG-AR-RU's neutral-words rule (T1, `unit-resident-lang-2750.spec.ts`: no "unknown" / "not registered" word in any pack value) - the pack lines of `977de82a2` for SCHEDULES-UI's "not known" state broke it (red in the dry unit job: 1 failed of 368, "ar: Unknown"): 'Unknown' -> 'غير واضح' / 'Не ясно', the two Russian "Not known whether it was made..." lines -> 'Пока не ясно, выполнено ли. ...'; 0 banned lines, pack ratchet 388 / 0 / 0 |
 | `d15627089` | SCHEDULES-UI (11) | fix(merge): `unused-exports --enforce` failed on 5 new file-local exports, all SCHEDULES-UI's and file-local on its own head too: `PollState`, `BoundBody`, `ExposeBody`, `ItemChange`, `RequestGroup` - the `export` keyword goes |
 | `a41697db1` | NO-MFA (9), once SCHEDULES-2740 (2.74) is in - so right after NO-MFA's merge | fix(merge): the step-up health warning's list `step_up_coverage.DIRECT_ASKED` lacked the two permissions SCHEDULES-2740's routes pass to `step_up.guard` (`tenants.committee.expose`, `tenants.committee.approve`; NO-MFA was cut from 2.73). Red in the dry pytest: 1 failed, 383 passed, 1 skipped - `test_every_permission_a_route_asks_for_itself_is_counted`, exactly these two names |
-| `e49cbb921`, `38128b30d` | - | the real train's `120df8ccf` and `65ba30bc1` (section 4), cherry-picked so the dry checks run on the same base; not repeated |
+| `a65a084e5` | NO-MFA (9), after `a41697db1` | fix(merge): NO-MFA's package-walking test (`test_stepup_no_mfa_warning_2750.py`) is on `tests/gate_always_run.json`. The neighbours' pytest was red, 1 failed: `test_gate_always_run.py::test_every_package_scanner_is_listed_or_reviewed` (a test that walks the package must run in every gate). Added after the handoff text above was written |
+| `93f048433` | GATE-ESLINT-TESTS (16) | fix(merge): `selftest_gate_eslint_tests_2750.py`'s timeout case reaches `signal.SIGKILL`, which Windows does not have. The test says its pure cases run everywhere, and it shims `os.killpg` already, so the same shim as `selftest_gate_oom_2590.py` is added. Red in job 1 (`AttributeError`); after it, on the PC: 30 OK, 1 SKIP (process cases), "SELFTEST OK" |
+| `e29769729` | GATE-ESLINT-TESTS (16), after `93f048433` | fix(merge): the same self-test decides "a POSIX machine" by `os.name`, not by `hasattr(os, "killpg")`, which its own Windows shim makes true. Red in job 3 (node on PATH): 30 OK, 3 BROKEN, the process cases running into Windows' `TIMEOUT.EXE`. Green, direct with node on PATH: 30 OK, 1 SKIP, exit 0. The runner is unchanged (`os.name` is posix there) |
+| `c11501ad7` | REDRAW (24) | fix(merge): the committee specs draw into a page that keeps REDRAW's section, through `helpers/fake-document.ts` rebuilt on REDRAW's `helpers/mini-dom.ts`. This is the cause of job 2's 12 failures: photos-revoke, picker-review and schedules-reset, 4 each. The specs' stand-in documents had no `isConnected` and no node API, so REDRAW's own redraw (`if (host?.isConnected)`) and its patch drew nothing. The harness only; no assertion changed but `tagName`'s case |
+| `ccca896b5` (red) | REDRAW (24) | test(merge): PICKER's review P1 with REDRAW. The spec's frame keeps the header it drew (`heading()` after the drawing), and the test expects the second and third building's names after each pick. Red: 2 failed (received the first building's name) |
+| `a38b15bb0` | REDRAW (24) | fix(merge): a building picked draws the page's frame again (`(frame ?? ctx).rerender()` in `pick()`), so the header names it. Committee mode's own drawings still patch only the section. Green: 49 passed, every `unit-resident-committee-*` spec |
+| `831332a73` | REDRAW (24) | fix(merge): REDRAW's unit spec gives its context `api.image` (PHOTOS) and a `setLang` of LANG-AR-RU's type. These were the 2 errors of `tsc` of the tests in job 2 |
+| `f1de2adc6` | REDRAW (24), the last | fix(merge): the residents' page entry ceiling is 44 KiB (45,056 B), question 6 a. The change is in `unit-resident-2690.spec.ts` (title, bound, the reason with the measured numbers) and a comment in `unit-resident-lang-2750.spec.ts`. These are the only places that hold the ceiling: `scripts/bundle-budget.mjs` does not cover the residents' page, and there is no baseline file. Measured: 43,024 at `a65a084e5`, 43,023 at `f1de2adc6` |
+| `e49cbb921`, `38128b30d` | - | the real train's `120df8ccf` and `65ba30bc1` (section 4), cherry-picked so the dry checks run on the same base; not repeated (`git patch-id`: the same patches) |
 
 **Checks of the dry run** (PC; "queue" = `run_heavy.sh`, one job at a time as the lead asked; "direct" = a script in place):
 
@@ -250,7 +347,8 @@ The other merges went without a conflict (GATE-ESLINT-TESTS after RECYCLE and PO
 | `unused-exports --enforce` | queue | FAIL, 5 file-local exports of SCHEDULES-UI - fixed in `d15627089` |
 | pytest, the rows' changed tests (15 files) | queue, from about `25a7a9860` | **1 failed, 383 passed, 1 skipped** (25 min): the step-up coverage - fixed in `a41697db1` |
 | pytest, neighbours (17 files) | queue | **1 failed, 381 passed, 1 skipped** (13 min): the always-run list - fixed in `a65a084e5` (the selection's own computation after it: no unlisted scanner, direct) |
-| gate self-tests (`selftest_gate_pool_chunks`, `_recycle`, `_eslint_tests_2750`, `_speed_2550`, `_plan_mem_2600`, `_mem_2630`, `selftest_engine_sync`) | queue, job 1's last steps | running at the handoff - results in `C:\Users\jon\AppData\Local\Temp\claude\s\161311719888\scratchpad\dbe1\summary.txt` |
+| gate self-tests (`selftest_gate_pool_chunks`, `_recycle`, `_eslint_tests_2750`, `_speed_2550`, `_plan_mem_2600`, `_mem_2630`, `selftest_engine_sync`) | queue, job 1's last steps (results copied to `C:\cloude\wt-train-2750-dry.results\dbe1`) | six exit 0; **`selftest_gate_eslint_tests_2750` exit 1** on the PC: `AttributeError: module 'signal' has no attribute 'SIGKILL'` (its timeout case through `release_gate.fe_lint_tests_finish`) - fixed in `93f048433` |
+| `selftest_gate_eslint_tests_2750.py` after `93f048433` | direct (Python 3.12), at `93f048433` | **30 OK, 1 SKIP** (process cases: a POSIX machine and node), "SELFTEST OK", exit 0 |
 | `scripts/release_check.py` | direct, at `38128b30d` | 26 ok; the same 2 FAIL expected before the release rebuild and 1 WARN as the train; **migrations contiguous: 259, last `0259_tenants_number_clock.sql`**; downgrade-safe since v2.73.0 (4 added, 2 compatible, 2 with notes) |
 | `scripts/design_ratchet.py` | direct | no count above the baseline |
 | `gen_wire_types.py --check`; `api_inventory.py` | direct, after RESET and after LOBBY's newer head | exit 0; 2166 routes, no row changed |
@@ -262,8 +360,29 @@ The other merges went without a conflict (GATE-ESLINT-TESTS after RECYCLE and PO
 **Job 2** (queue, starts when job 1 ends; at the head with REDRAW, TABLET, RESET, LOBBY's and NOSCROLL's merges and every fix):
 `tsc` app and tests, eslint on every file these merges touch, the residents' build and **its entry against 43,008**, the unit specs
 (REDRAW's, RESET's and the review spec among them), `unused-exports --enforce`, and pytest `test_stepup_no_mfa_warning_2750.py` +
-`test_tenants_lobby_poster_2750.py` (the fix and LOBBY's newer tests). Results in `C:\Users\jon\AppData\Local\Temp\claude\s\161311719888\scratchpad\dfe2\summary.txt` - not read before the
-handoff, so **NOT_RUN as far as this document goes**.
+`test_tenants_lobby_poster_2750.py` (the fix and LOBBY's newer tests). It ran at `a65a084e5` (09:17-09:27 UTC; copied to
+`C:\cloude\wt-train-2750-dry.results\dfe2`):
+* `tsc`: app exit 0, tests **2 errors**, both in REDRAW's unit spec (fixed in `831332a73`).
+* eslint exit 0; the build exit 0.
+* The entry: **43,024 B gzip of 43,008, 16 over** (decided by question 6 a: `f1de2adc6`).
+* Unit specs: **13 failed, 350 passed of 363**. The bundle test, plus four each in photos-revoke, picker-review and schedules-reset
+  (`c11501ad7`; the header check `ccca896b5` / `a38b15bb0`).
+* `unused-exports --enforce`: exit 0.
+* pytest: **40 passed, 1 skipped**. The skip is the poster's real render, which needs fpdf2 (the test server).
+
+**Job 3** (queue, `C:\cloude\wt-train-2750-dry.results\job_j3.sh`, at `f1de2adc6`; it was preceded by two narrow runs):
+* **j3a** (the 4 specs PHOTOS / PICKER review / RESET / REDRAW, `--workers=1`): run with the harness fix and the new header check,
+  but before the code fix. **17 passed, 2 failed**: exactly the header check, which received the first building's name.
+* **j3b** (every `unit-resident-committee-*` spec, with the code fix): **49 passed**.
+
+| Check | Result |
+|---|---|
+| `tsc --noEmit` app / tests | exit 0 (183 s) / exit 0 (275 s) |
+| eslint, the 9 touched files (`committee-mode.ts`, the two helpers, the 4 committee specs, the two bundle and lang specs) | exit 0 |
+| residents' build; its entry | build exit 0; entry `resident-*.js` 39,424 + `style-*.css` 3,599 = **43,023 B gzip of 45,056: 2,033 B left**. Parts: `committee-mode` 10,708, `committee-schedules` 6,475, `lang-ar` 10,659, `lang-ru` 11,440 B gzip |
+| unit specs (`unit-resident-*`, `unit-tenants-*`, `unit-gate-join-code-edges`, `unit-i18n-*`, `unit-count-*`, `--workers=1`, the bundle test against the build above) | **1 failed, 376 passed of 377** (4.4 min). The one: the bundle test's second ceiling, all committee parts together at most 16 KiB (16,384): **17,183** = `committee-mode` 10,708 + `committee-schedules` 6,475, 799 over (question 10, open). In the same test the entry passed (43,023 of 45,056) and each part passed its 12 KiB. The test stops at its first failed check, so its last check (the build folder holds only `assets` and `index.html`) did not run |
+| `unused-exports --enforce` | exit 0: no export outside the baseline (unreferenced 46, file-local 51) |
+| `selftest_gate_eslint_tests_2750.py`; `ruff` on it | self-test **exit 1: 30 OK, 3 BROKEN**. The process cases ran on the PC (node is on the job's PATH): the check `hasattr(os, "killpg")` saw the self-test's own shim, and the gate's command reached Windows' `TIMEOUT.EXE`. Fixed in `e29769729`; after it, with node on PATH (direct): 30 OK, 1 SKIP, exit 0. ruff: 1 finding, RUF100 (an unused `# noqa: E402`, line 22). That is the branch head's own (`20a80e30e`, the same line), and not a gate check: the gate runs no ruff on `scripts/gate`, and ruff with no config finds 11 / 3 / 6 in `selftest_gate_recycle` / `_pool_chunks` / `_oom_2590` too. Not changed |
 
 ## 8. Registry lines (for the lead; `management/*.json` is not edited here)
 
@@ -339,3 +458,197 @@ BACKLOG in the registry today (the lead's commit `4638984da` and earlier).
       committee rows' words and the relay are small and needed; a margin of ~2 KB for 2.76);
    b) keep the ceiling and move REDRAW's relay out of the entry (a hook `h` calls, installed by the committee part);
    c) keep the ceiling and drop REDRAW from 2.75.
+   **Decided 20.12 (the lead's instruction to the train agent): a.**
+   * At `a65a084e5` the entry measured 43,024 (16 over), and 43,023 at `f1de2adc6`, of 45,056.
+   * The ceiling is held in `unit-resident-2690.spec.ts` only (the comment in `unit-resident-lang-2750.spec.ts` follows it). It
+     moved in `f1de2adc6`, which records the reason.
+
+7. **A building picked draws the page's frame again** (`a38b15bb0`: P1 with REDRAW).
+   * One whole drawing of the page happens per pick: the header, the tab bar and the kept section patched in it. Focus returns to the
+     picked building (`focusLater`).
+   * Committee mode's other drawings still patch the section only.
+
+   a) keep it (recommended: a pick is a rare, deliberate step, and the header naming the right building is a security requirement);
+   b) a narrower path in 2.76: the frame gives committee mode a way to write the header alone (a `ctx.heading` setter), so a pick
+      draws no frame;
+   c) take the header out of P1 (not recommended: the review asked for it).
+8. **A rehearsal of the real merges before they run** (section 10).
+   * The real order differs from the dry run's: TABLET first, RESET right after SCHEDULES-UI, the newer heads in place of the older
+     ones. So a few fix commits are cherry-picked onto a context the dry run never had: `bf98171d0`, `058c323d2`, `d15627089`,
+     `a41697db1`.
+
+   a) rehearse once on a local scratch branch from the real train's head (`REHEARSAL=1`, section 10; about 20 minutes, nothing
+      pushed). Then run the real one (recommended: it shows every stop before the real branch is touched);
+   b) run the real merge directly: the script stops at the first problem and changes nothing more.
+9. **The committee evidence on the PC before the gate** (section 6: the header check after a pick, REDRAW's and the schedules'
+   evidence).
+   a) leave them to the 2.75 gate (recommended: the PC is short of memory, and the unit spec pins the same header rule);
+   b) run the three committee configs through the queue before the real merges (`--workers=1`, about 15 minutes).
+10. **All committee parts together: 17,183 B gzip against 16 KiB** (`unit-resident-2690.spec.ts`, the bundle test's last ceiling;
+    CR-TENANTS-1B-2740 section 8 proposed 16 KiB for all parts and 12 KiB for MODE alone). The bundle test is red until this is
+    answered. It is the only red of job 3.
+    * One part is within its 12 KiB: `committee-mode` 10,708 (1,580 left).
+    * `committee-mode` grew 846 B after `bf98171d0`. Most of it is REDRAW's kept section and `committee-patch.ts`; REDRAW's note
+      measured +819 B on its own branch. RESET's `reset()` and the pick fix are in the rest.
+    * The parts load only on a phone with a committee seat; no other resident's phone loads them.
+
+    a) raise the total for all parts to 18 KiB (18,432) in the spec, with the measured number and the reason, as question 6 did for
+       the entry; one part keeps 12 KiB (recommended: 1,249 B left for 2.76, and every resident's phone is untouched). This is a
+       one-line change plus its comment, as a train commit after REDRAW. **It is not made here:** the lead allowed the entry ceiling
+       only, and this ceiling is the change request's;
+    b) keep 16 KiB, and make REDRAW's patch smaller or share it with the schedules part, as a train commit (about 800 B to find; not
+       measured whether it can be done);
+    c) keep 16 KiB and take REDRAW out of 2.75. The five commits after it go with it: the specs' harness builds on REDRAW's
+       `mini-dom`, and the pick fix answers REDRAW's patching. The ceilings would then have to be measured again (the parts were
+       16,315 and the entry 42,915 at `bf98171d0`).
+
+## 10. Real merge instructions (written 20.12 afternoon; run 20.12 night by real_merge_2750.sh - section 11)
+
+The script `C:\cloude\wt-train-2750-dry.results\real_merge_2750.sh` does each step below in order. A template list of the heads is
+beside it: `entry_ok_2750.template.txt`. It is written for the real train at **`d91ffac59`** and the dry run's head (the commit of
+this text).
+
+**Before the script, the lead's word is needed.** Until then no branch is merged into the real train.
+1. The test server answers, and the watcher's entry check is `ok` on **each exact head** in the table below.
+2. The lead says the merges may start.
+3. The heads that passed are written into `C:\cloude\wt-train-2750-dry.results\entry_ok_2750.txt`, one per line.
+
+The script stops, and changes nothing more, at the first:
+* head that moved on `origin`;
+* head without a confirmed check;
+* conflict rerere did not resolve;
+* cherry-pick that does not apply.
+
+After the stop is fixed by hand, the script runs again. A head already merged, and a commit already cherry-picked (its `cherry picked
+from commit` line), are skipped.
+
+**Heads** (`git fetch origin`, then `git ls-remote origin 'refs/heads/pilot/*'`, 20.12 about 10:45 UTC; each is the head the dry run
+merged):
+
+| Step | Row | Head on `origin` | The dry run's merge (its resolution) | Then cherry-pick (`-x`) | What to check |
+|---|---|---|---|---|---|
+| 1 | TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750, with FLOOR-PAGING-PHONE `a850df196` and FLOOR-STEP-LOW-PHONE `5f0e9d74a` | `452e1b2e9` | `62ab8cc53` (and `6356d7d85`) | - | no conflict expected (PHONE's base is row 1) |
+| 2 | GATE-WINDOWS-V6-48-2750, the newer head | `9feb7a601` | `25a7a9860` (and `56434d761`) | - | no conflict |
+| 3 | GATE-JOIN-CODE-EDGES | `756a0a856` | `534135e90` | - | no conflict |
+| 4 | TENANTS-GATE-PAIR-HOLD-ALERT-2750 | `03b4b4f0a` | `2126dd620` | - | no conflict |
+| 5 | TENANTS-STEPUP-NO-MFA-WARNING-2750 | `a2de9e6bd` | `05e63eb02` | `a41697db1`, `a65a084e5` | rerere: `health_report.py`, `health_report_text.py` |
+| 6 | TENANTS-COMMITTEE-BUILDING-PICKER-2750, with PHOTOS-PHONE `61e78e8c7` | `5b875ac8e` | `3b92ae339` | - | rerere: `gate_app.py`, `gate_committee.py`, the committee evidence fixture |
+| 7 | TENANTS-COMMITTEE-SCHEDULES-UI-2750 | `e729ab145` | `be877b1a8` | `d15627089` | rerere: `committee-mode.ts`, plus the three replayed 2.74 files; the inventory regenerated (2166) |
+| 8 | TENANTS-COMMITTEE-SCHEDULES-RESET-2750 | `a8dc66533` | `4a2f01e38` | - | rerere: `committee-mode.ts` `reset()`; the inventory regenerated |
+| 9 | TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750, the newer head, with UNKNOWN `5da36704d` and LEFT-ENABLED `8bb13137c` | `5b169242d` | `60bce07fa` (and `a57f87fa1`, `cb73ac79e`) | `6ba1e7517` | the dry run merged the older head `8b9c5fa92` first: here the newer one goes in alone |
+| 10 | TENANTS-NUMBER-CHANGE-CLOCK-2750 | `c41afa7d8` | `0953f18e6` | `d56bce996` (red), `67802f8fb` | the migration is 0259 after them |
+| 11 | GATE-BACKEND-RECYCLE, with GATE-MEM-RECAL | `cbd34c6ed` | `e4f864ec4` | - | no conflict |
+| 12 | GATE-POOL-CHUNKS | `ce860e006` | `1927fbca4` | `977de82a2` | rerere: `README_GATE_FAST.md`, `engine_sync.py` |
+| 13 | GATE-ESLINT-TESTS-2750 | `20a80e30e` | `356cc439f` | `bf98171d0`, `058c323d2`, `93f048433`, `e29769729` | no conflict; `INSTALL_MAP` carries the three self-tests |
+| 14 | TENANTS-LOBBY-QR-2750, the newer head (a second merge: the train holds `ffb6c7504`) | `aaa4b9792` | `b12e04bb2` | - | rerere: `docs/security/TENANTS_RESIDENT_GATE.md`; the inventory regenerated |
+| 15 | TENANTS-NOSCROLL-WIDTH-CHECK-2750 | `9186bb90f` | `535d7b97e` | - | rerere: the parking spec |
+| 16 | TENANTS-COMMITTEE-MODE-REDRAW-2750 | `b18311f36` | `c11bfbac5` | `c11501ad7`, `ccca896b5` (red), `a38b15bb0`, `831332a73`, `f1de2adc6` | `committee-mode.ts` and `committee-schedules.ts` taken whole from `c11bfbac5` (rerere holds only the conflict hunks) |
+
+Not repeated:
+* `e49cbb921` and `38128b30d`: the real train's `120df8ccf` and `65ba30bc1` (the same patches, by `git patch-id`).
+* The dry merges of the older heads: `8b9c5fa92`, `f73b442bb`, and FLOOR-PAGING-PHONE alone.
+
+**Each merge:**
+* `git merge --no-ff --no-commit --rerere-autoupdate <head>`.
+* What rerere did not resolve stops the script.
+* The inventory is regenerated with `scripts/api_inventory.py`.
+* A file rerere resolved whose text is not the dry merge's is named in the log. The order differs, so this can be right; the final
+  tree check decides.
+* The message file (`msg-RELEASE-2750-real-<row>.txt`, beside the script) gets `head -1` before `git commit -F`.
+
+**At the end:**
+1. The real tree must equal the dry run's head, except for `management/`, `PROJECT_BOARD.html` and this document (the lead's registry
+   commits). Every other difference stops the script.
+2. `git diff --check` from `d91ffac59`.
+3. `gen_wire_types.py --check`, exit 0.
+4. `api_inventory.py`: unchanged, 2166 routes.
+
+Nothing is pushed.
+
+**After the script:**
+1. This document: `git checkout scratch/train2750-dry -- docs/changes/RELEASE-2750-TRAIN.md`, then sections 1, 2, 4, 5 and 6 for the real
+   merge commits (they are in the script's log), as a `docs(changes): RELEASE-2750-TRAIN - ...` commit.
+2. `git push origin HEAD:pilot/TRAIN-2750`. The watcher checks the train's head.
+3. The PC checks are the dry run's: it is the same tree, job 3 at `f1de2adc6` and the self-test at `e29769729`. **The bundle test is
+   red until question 10 is answered** (with a, its commit follows REDRAW). The 2.75 gate runs the rest, including the
+   evidence specs and the NOT_RUN items of section 6.
+4. Then the registry lines (section 8), and LOBBY-QR's real PDF test on the test server before 2.75 is published.
+
+**A rehearsal** (question 8 a) runs the same script on a local branch. In the dry worktree:
+
+    git switch -c scratch/train2750-rehearsal d91ffac59
+    WT=C:/cloude/wt-train-2750-dry TRAIN_BASE=d91ffac59 REHEARSAL=1 bash C:/cloude/wt-train-2750-dry.results/real_merge_2750.sh
+
+* With `REHEARSAL=1` there are no `origin` checks and no entry list, and only a `scratch/*` branch is accepted.
+* Afterwards: `git switch scratch/train2750-dry`, and delete the rehearsal branch.
+
+## 11. The real merges (20.12 night)
+
+Run on 20.12 from about 20:55 UTC in `C:\cloude\wt-train-2750` by `real_merge_2750.sh` (version 2, kept beside the dry run's results,
+outside the repository), after a rehearsal of every step on the local branch `scratch/train2750-rehearsal` (`63f90f9d8`, never pushed;
+its account: `rehearsal_2750.md` beside the script). Base: `d91ffac59`. Pushed to `pilot/TRAIN-2750` without force, in two parts:
+`78f4b63e6` (the rows of section 7 and the UI built), then TENANTS-RESIDENT-LANG-AR-RU-2750's newer head, its build, the notice-link evidence fix and this document.
+
+**The entry checks** (the watcher's `watch.log`, read only): every head below is `ok` on its exact head. TENANTS-STEPUP-NO-MFA-WARNING-2750
+`a2de9e6bd` had only a 25-minute timeout (00:40); the lead ran its check again with a 60-minute cap: `ok` at 20:08:08 UTC.
+TENANTS-RESIDENT-LANG-AR-RU-2750 `fe4d314e1`: `ok` at 21:00:19 UTC.
+
+**2.74:** 2.74.0 is published (tag v2.74.0 = `059580207`), so the 2.74 base is `origin/main` (`101fc2330`: the gated `25b565e5c` and
+the release commit). Its merge `11df053a3` conflicted in the registry's generated views only (`management/STATUS.md`,
+`PROJECT_BOARD.html`); `tasks.json` and `test_catalog.json` merged cleanly and the views were written again by
+`scripts/project_status.py --write`.
+
+| # | Step | Head | Real commit(s) |
+|---|---|---|---|
+| 1 | 2.74.0 (`origin/main`) | `101fc2330` | `11df053a3` |
+| 2 | TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750 (with PHONE, LOW-PHONE) | `452e1b2e9` | `5a7e81f03` |
+| 3 | TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750 (its review fixes F-1, F-3, F-5) | `800d1c4b7` | `7f759ad8b` |
+| 4 | GATE-WINDOWS-V6-48-2750 | `9feb7a601` | `3a4019ac2` |
+| 5 | GATE-JOIN-CODE-EDGES | `756a0a856` | `c83afd25b` |
+| 6 | GATE-JOIN-CODE-EXHAUSTED-HINT-2750 | `ab16bda42` | `9250cdcd5` |
+| 7 | TENANTS-GATE-PAIR-HOLD-ALERT-2750 | `03b4b4f0a` | `a57d1c102` |
+| 8 | TENANTS-STEPUP-NO-MFA-WARNING-2750, then three train commits | `a2de9e6bd` | `3904bd18a`, `f31c4d0c8`, `a644265d8`, `1992a755a` |
+| 9 | TENANTS-COMMITTEE-BUILDING-PICKER-2750 (with PHOTOS-PHONE) | `5b875ac8e` | `0f435b92c` |
+| 10 | TENANTS-COMMITTEE-SCHEDULES-UI-2750 (FE2-14's baseline in the merge) | `e729ab145` | `b63bc20d3` |
+| 11 | TENANTS-COMMITTEE-SCHEDULES-RESET-2750 | `a8dc66533` | `942e8a6a2` |
+| 12 | TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750, then two train commits | `5b169242d` | `804658ff8`, `e1cb4ca32`, `4355040b9` |
+| 13 | TENANTS-NUMBER-CHANGE-CLOCK-2750, then its migration 0259 (red, green) | `c41afa7d8` | `81da0503f`, `de18bc6d3`, `c6ca64d68` |
+| 14 | GATE-BACKEND-RECYCLE (with GATE-MEM-RECAL) | `cbd34c6ed` | `5f4e425fc` |
+| 15 | GATE-POOL-CHUNKS, then the committee rows' Arabic and Russian lines | `ce860e006` | `1930440a9`, `27ba1e0b4` |
+| 16 | GATE-ESLINT-TESTS-2750, then four train commits | `20a80e30e` | `1748cf5a7`, `cd4c5a9f5`, `cf51a5dd3`, `80a26ee5c`, `3de83cbc8` |
+| 17 | TENANTS-LOBBY-QR-2750 (its newer head, a second merge) | `aaa4b9792` | `6ca6be4a6` |
+| 18 | TENANTS-LOBBY-POSTER-WARNING-2750, then the count-forms guard's verb "hangs" | `35250334b` | `834263ded`, `78122dd1e` |
+| 19 | TENANTS-NOSCROLL-WIDTH-CHECK-2750 | `9186bb90f` | `f154616b3` |
+| 20 | TENANTS-COMMITTEE-MODE-REDRAW-2750, then six train commits (the last: all committee parts together 18 KiB, the owner's decision of 20.12, CR-TENANTS-1B-2740 section 8) | `b18311f36` | `9485b6f32`, `865c2d896`, `937edcdba`, `590386ea1`, `c1e333bd7`, `8fe0cdfe4`, `90aadde14` |
+| 21 | the UI built (`build:addon`, the bundle budget enforced) | - | `78f4b63e6` |
+| 22 | TENANTS-RESIDENT-LANG-AR-RU-2750's newer head (five commits on `681b77b0a`: "preliminary translation", the owner's decision of 20.12) | `fe4d314e1` | `8af43c217` |
+| 23 | the UI built again | - | `8d984cb22` |
+| 24 | fix(test): the notice-link evidence picks English from the first screen's language list (since LANG-AR-RU the lang-* buttons are in settings only; it failed 3 of 3, also on `d91ffac59`) | - | `54b8caa47` |
+
+**Conflicts:** every conflict of steps 2-20 was the rehearsal's and was replayed by rerere (the rehearsal's account lists each, with
+its resolution); POSTER-WARNING's `activity.py` and the resident gate's security document keep both sides; generated files
+(`contracts/API_INVENTORY.md`, `frontend/src/api/generated/wire-*.ts`) were regenerated, never hand-merged. Step 22 had one:
+`frontend/src/resident/app.ts`, the foot of the first screen - the train's privacy-notice link and the row's preliminary line; both,
+the notice link first and the preliminary line at the very foot (resolved once on a local check branch, replayed by rerere).
+
+**Checks (this PC, through the heavy-job queue, one worker):**
+* The tree at `78f4b63e6` equals the rehearsal's (`63f90f9d8`) but the six files of 2.74.0's release commit (management/, the board,
+  RELEASE-2740-TRAIN.md); the built www equals the rehearsal's build but `build-stamp.json`. `git diff --check` clean,
+  `gen_wire_types --check` exit 0, `contracts/API_INVENTORY.md` unchanged (2,167 routes). The rehearsal's checks therefore hold for it:
+  backend 14 files 241 passed, 1 skipped (fpdf); units 401 passed of 403 at the rehearsal's build, the two failures fixed by the train
+  commits of steps 18 and 20 (then 50 passed, 0 failed); FE2-14 1 passed; tsc of the app and the tests and eslint clean; evidence: the
+  structure screen 27 passed, FLOOR-FIT 42 passed and 60 skipped by design, parking on the phone 4 passed.
+* The bundle budget (enforced) at both builds: the first page 680,956 B gzip of 699,000, raw 2,324,207 of 2,396,000.
+* After step 22 (`8d984cb22`): the bundle budget enforced as above; the residents' units (`unit-resident-*`) 109 passed; the Arabic and
+  Russian evidence (`playwright.resident-lang.config.ts`) 18 passed; on a local check merge with the same frontend (`6657cef83`): tsc
+  of the tests and eslint of the row's seven files clean. After step 24: `playwright.resident.config.ts` whole - 60 passed, 0 failed
+  (the notice-link spec before the fix: 3 failed, 3 passed; after it 6 passed, its no-scroll checks included); eslint of the spec clean.
+  The evidence pictures the runs wrote were put back but the three refreshed `*-first-notice-en.png` (the Hebrew and no-notice
+  pictures of notice-link, answers-a and resident-2690 also differ now - the first screen's language list - and are left for their rows).
+* The residents' page after step 22 (gzip): entry 39,757 + 3,637 = 43,394 of 45,056 (1,662 left); committee-mode 10,707 and
+  committee-schedules 6,473 (each at most 12 KiB, together 17,180 of 18,432); lang-ar 10,706 and lang-ru 11,488 (each at most 16 KiB).
+  Every ceiling holds; none was changed.
+
+**NOT_RUN:** the full suite and the 2.75 gate (the lead starts it); the poster's real PDF (`test_tenants_lobby_poster_2750.py -k
+real_poster`, the test server, before 2.75 is published); the committee, EXHAUSTED-HINT and POSTER-WARNING evidence specs on the PC
+(the gate runs them).
