@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 // with the building's messages, inquiries, payments, settings and committee mode all speak it, with its dates and numbers; the choice
 // stays after a reload; a pack that cannot load leaves the page in the language of the same direction until the connection is back.
 // The gate's data is written in the language itself, so a Hebrew letter on a screen is a word of the page left untranslated.
+// Owner decision 2026-12-20: both languages are marked "preliminary translation" in their own words (the pickers' marks, the note on the
+// first screen and in settings), never in Hebrew or English, and the note never makes a screen scroll.
 // Invented data only.
 //   npm run build:resident && npx playwright test -c playwright.resident-lang.config.ts --workers=2
 // Pictures: docs/design/evidence/resident-lang-2750/<project>-<lang>-<n>-<name>.png
@@ -28,6 +30,12 @@ const TYPES: Record<string, string> = { '.js': 'text/javascript', '.css': 'text/
 const HEBREW = /[֐-׿]/;
 const ARABIC_INDIC_DIGIT = /[٠-٩۰-۹]/;
 const NAMES = ['עברית', 'English', 'العربية', 'Русский']; // the picker names every language in its own script
+/** Owner decision 2026-12-20 (option b): Arabic and Russian open now, marked "preliminary translation" in their own words until a native
+ * reader approves them - beside the name in both pickers (in every language: a speaker sees it before picking), and as one quiet line on
+ * the first screen and in settings while the page speaks them (a line of the pack; never a banner, never a cause of scrolling). */
+const MARK = { ar: 'ترجمة أولية', ru: 'предварительный перевод' } as const;
+const LABELS = ['עברית', 'English', `العربية · ${MARK.ar}`, `Русский · ${MARK.ru}`];
+const NOTE = { ar: 'هذه ترجمة أولية', ru: 'Это предварительный перевод' } as const;
 
 test.skip(!BUNDLE, 'the residents\' page is not built here (npm run build:resident)');
 
@@ -247,6 +255,50 @@ async function healthy(page: Page, info: TestInfo, lang: Lang | 'he', name: stri
   expect(r.csp, `${name}: no CSP refusal`).toEqual([]);
 }
 
+/** The note of a preliminary translation (owner decision 2026-12-20): one line in the screen's own flow (not a banner, not fixed, not in
+ * the header), in the language, and never the cause of a scroll - a screen that fits the window without it fits with it. */
+async function noted(page: Page, lang: Lang, where: string): Promise<void> {
+  const note = page.locator('[data-role="preliminary"]');
+  await expect(note, `${where}: one note`).toHaveCount(1);
+  await expect(note, `${where}: the note in the language`).toContainText(NOTE[lang]);
+  const r = await note.evaluate((n) => {
+    const d = document.documentElement;
+    const position = getComputedStyle(n).position;
+    const withIt = d.scrollHeight - window.innerHeight;
+    const at = n.parentNode!;
+    const next = n.nextSibling;
+    n.remove();
+    const without = d.scrollHeight - window.innerHeight;
+    at.insertBefore(n, next);
+    return { position, withIt, without, banner: n.closest('header, .banner, nav, [role="status"], [role="alert"]') !== null, lines: n.getBoundingClientRect().height / parseFloat(getComputedStyle(n).lineHeight) };
+  });
+  expect(r.position, `${where}: a line in the flow`).toBe('static');
+  expect(r.banner, `${where}: not a banner`).toBe(false);
+  expect(r.lines, `${where}: a short line`).toBeLessThanOrEqual(3.1);
+  expect(r.withIt <= 0 || r.without > 0, `${where}: the note makes the screen scroll (${r.withIt} px)`).toBe(true);
+}
+
+/** The pickers' marks: the list on the first screen and the buttons in settings mark Arabic and Russian, never Hebrew or English. */
+async function marked(page: Page): Promise<void> {
+  const select = page.locator('[data-screen="first"] select[data-action="lang"]');
+  if (await select.count()) await expect(select.locator('option')).toHaveText(LABELS);
+  const part = page.locator('[data-screen="settings"] [data-part="language"]');
+  if (await part.count()) {
+    for (const l of ['he', 'en'] as const) await expect(part.locator(`[data-action="lang-${l}"] small`), l).toHaveCount(0);
+    for (const l of ['ar', 'ru'] as const) await expect(part.locator(`[data-action="lang-${l}"] small`), l).toHaveText(MARK[l]);
+    // a mark stays inside its button at every size (the Russian mark holds one long word, "предварительный")
+    const out = await part.locator('[data-action^="lang-"] small').evaluateAll((marks) => marks.filter((s) => {
+      const b = s.closest('button')!.getBoundingClientRect();
+      const r = s.getBoundingClientRect();
+      return s.scrollWidth > s.clientWidth + 1 || r.left < b.left - 1 || r.right > b.right + 1;
+    }).map((s) => `${s.textContent} ${s.scrollWidth}/${s.clientWidth}`));
+    expect(out, 'every mark inside its button').toEqual([]);
+  }
+}
+
+/** The settings' language part in view, for its picture. */
+const toLanguage = (page: Page) => page.locator('[data-part="language"]').evaluate((n) => n.scrollIntoView({ block: 'center' }));
+
 for (const lang of ['ar', 'ru'] as const) {
   const says = SAYS[lang];
   const data = DATA[lang];
@@ -259,11 +311,19 @@ for (const lang of ['ar', 'ru'] as const) {
       await expect(first).toBeVisible({ timeout: 30_000 });
       await expect(page.locator('html')).toHaveAttribute('lang', 'he');
       expect(packs(gate), 'no pack before the pick').toEqual([]);
+      await marked(page); // the list marks Arabic and Russian before either is picked
+      await expect(page.locator('[data-role="preliminary"]'), 'Hebrew: no note').toHaveCount(0);
       await first.locator('select[data-action="lang"]').selectOption(lang);
       await expect(page.locator('html')).toHaveAttribute('lang', lang);
       await expect(first.locator('[data-action="send-code"]')).toHaveText(says.send);
       expect(packs(gate).map((a) => a.split('-').slice(0, 2).join('-'))).toEqual([`lang-${lang}`]);
-      await healthy(page, info, lang, '1-first');
+      await marked(page);
+      await expect(first.locator('[data-role="lang-now"]'), 'the closed picker shows the name; the mark is in its list').toHaveText(NAMES[lang === 'ar' ? 2 : 3]);
+      await noted(page, lang, 'first screen');
+      const below = await first.locator('[data-role="preliminary"]').evaluate((n) =>
+        n.getBoundingClientRect().top - document.querySelector('[data-action="send-code"]')!.getBoundingClientRect().bottom);
+      expect(below, 'the note is at the bottom of the first screen').toBeGreaterThanOrEqual(0);
+      await healthy(page, info, lang, '1-first', true);
 
       await first.locator('input[autocomplete="tel"]').fill('050-123-4567');
       await first.locator('[data-action="send-code"]').click();
@@ -296,6 +356,11 @@ for (const lang of ['ar', 'ru'] as const) {
       await expect(settings.locator(`[data-action="lang-${lang}"]`)).toHaveAttribute('aria-pressed', 'true');
       await expect(settings).toContainText(says.language);
       await healthy(page, info, lang, '6-settings');
+      await marked(page);
+      await expect(settings.locator('[data-part="language"] [data-role="preliminary"]'), 'the note in the language part').toHaveCount(1);
+      await noted(page, lang, 'settings');
+      await toLanguage(page);
+      await healthy(page, info, lang, '10-settings-language');
 
       await page.reload();
       await expect(page.locator('nav [data-tab="settings"]')).toContainText(says.settings, { timeout: 30_000 });
@@ -356,10 +421,14 @@ test.describe('TENANTS-RESIDENT-LANG-AR-RU-2750 a pack that cannot load; Hebrew 
     await expect(page.locator('html')).toHaveAttribute('lang', 'en'); // the words shown are English, and the page says so
     await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
     await expect(page.locator('nav [data-tab="settings"]')).toContainText('Settings');
+    await page.locator('nav [data-tab="settings"]').click();
+    await expect(page.locator('[data-action="lang-ru"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('[data-role="preliminary"]'), 'no note while the words are English').toHaveCount(0);
     gate.packDown.clear();
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
     await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
     await expect(page.locator('nav [data-tab="settings"]')).toContainText('Настройки');
+    await expect(page.locator('[data-role="preliminary"]'), 'the note once the words are Russian').toContainText(NOTE.ru);
 
     gate.packDown.add('ar');
     await page.locator('nav [data-tab="settings"]').click();
@@ -372,16 +441,23 @@ test.describe('TENANTS-RESIDENT-LANG-AR-RU-2750 a pack that cannot load; Hebrew 
     await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
     await expect(page.locator('[data-role="lang-refusal"]')).toHaveCount(0);
+    await expect(page.locator('[data-role="preliminary"]')).toContainText(NOTE.ar);
   });
 
-  test('Hebrew and English never request a pack', async ({ page }, info) => {
+  test('Hebrew and English never request a pack, and carry no note; their list still marks Arabic and Russian', async ({ page }, info) => {
     const gate = newGate('ru', { paired: true });
     await open(page, gate);
     await expect(page.locator('[data-screen="home"]')).toBeVisible({ timeout: 30_000 });
     await page.locator('nav [data-tab="settings"]').click();
     await healthy(page, info, 'he', '0-settings');
+    await marked(page);
+    await expect(page.locator('[data-role="preliminary"]'), 'Hebrew: no note').toHaveCount(0);
+    await toLanguage(page);
+    await healthy(page, info, 'he', '0-settings-language');
     await page.locator('[data-action="lang-en"]').click();
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await marked(page);
+    await expect(page.locator('[data-role="preliminary"]'), 'English: no note').toHaveCount(0);
     await page.locator('[data-action="lang-he"]').click();
     await expect(page.locator('html')).toHaveAttribute('lang', 'he');
     expect(packs(gate)).toEqual([]);

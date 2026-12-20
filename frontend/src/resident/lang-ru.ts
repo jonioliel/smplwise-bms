@@ -5,7 +5,8 @@
  * English, the language of the same direction.
  * NOT YET REVIEWED BY A NATIVE SPEAKER (docs/changes/TENANTS-RESIDENT-LANG-AR-RU-2750.md): the polite "вы"; buttons in the infinitive; no
  * line assumes the reader's gender (no past tense of "I"); a count after a colon or as an abbreviation (no plural agreement).
- * tests/unit-resident-lang-2750.spec.ts fails on a missing or a stale line.
+ * tests/unit-resident-lang-2750.spec.ts fails on a missing or a stale line. One line has no { he, en } pair: '#preliminary', the note of a
+ * preliminary translation (owner decision 2026-12-20), at the end.
  */
 const RU: Readonly<Record<string, string>> = {
   // text.ts: the frame, the way in, home and settings
@@ -404,5 +405,8 @@ const RU: Readonly<Record<string, string>> = {
   'Open this link on your phone: on Android you install the app, on an iPhone the page opens in the browser.': 'Откройте эту ссылку на телефоне: на Android устанавливается приложение, на iPhone страница открывается в браузере.',
   'MB': 'МБ',
   'To sign in you type your phone number and get a one-time code on WhatsApp. Nobody will ever ask you for it.': 'Чтобы войти, введите номер телефона и получите одноразовый код в WhatsApp. Никто не будет просить у вас этот код.',
+  // the one pack-only line (owner decision 2026-12-20; text.ts NOTE): the note of a preliminary translation, shown while Russian is
+  // flagged preliminary. Its English: "This is a preliminary translation. If something is unclear, tell the building management."
+  '#preliminary': 'Это предварительный перевод. Если что-то непонятно, сообщите управляющей компании.',
 };
 export default RU;

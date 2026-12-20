@@ -81,6 +81,15 @@ const packOf = async (lang: 'ar' | 'ru'): Promise<Pack> =>
   (lang === 'ar' ? (await import('../src/resident/lang-ar')).default : (await import('../src/resident/lang-ru')).default) as Pack;
 
 const holes = (s: string): string[] => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+/** Owner decision 2026-12-20 (option b): the languages open now, marked "preliminary translation" in their own words until a native
+ * reader approves them. The page's note is a pack-only line (its English, the source of both translations: "This is a preliminary
+ * translation. If something is unclear, tell the building management."), so Hebrew and English never carry it. */
+const PACK_ONLY: readonly string[] = [T.NOTE];
+const MARKS = { ar: 'ترجمة أولية', ru: 'предварительный перевод' } as const;
+const NOTES = {
+  ar: 'هذه ترجمة أولية. إذا كان هناك شيء غير واضح، يُرجى إبلاغ إدارة المبنى.',
+  ru: 'Это предварительный перевод. Если что-то непонятно, сообщите управляющей компании.',
+} as const;
 const HEBREW = /[֐-׿]/;
 const ARABIC = /[؀-ۿ]/;
 const CYRILLIC = /[Ѐ-ӿ]/;
@@ -122,7 +131,8 @@ test.describe('TENANTS-RESIDENT-LANG-AR-RU-2750 the residents\' page in Arabic a
       const pack = await packOf(lang);
       const missing = [...words.keys()].filter((k) => !Object.prototype.hasOwnProperty.call(pack, k));
       expect(missing, `${lang}: words of the page with no ${lang} line (add them to src/resident/lang-${lang}.ts)`).toEqual([]);
-      const stale = Object.keys(pack).filter((k) => !words.has(k));
+      // a pack-only line (the note of a preliminary translation, owner decision 2026-12-20) has no Hebrew or English pair: its own test below
+      const stale = Object.keys(pack).filter((k) => !words.has(k) && !PACK_ONLY.includes(k));
       expect(stale, `${lang}: lines of src/resident/lang-${lang}.ts no word of the page uses any more`).toEqual([]);
       const script = lang === 'ar' ? ARABIC : CYRILLIC;
       for (const [k, src] of words) {
@@ -160,6 +170,9 @@ test.describe('TENANTS-RESIDENT-LANG-AR-RU-2750 the residents\' page in Arabic a
   test('a picked language speaks once its pack is loaded; before that the words of the same direction (Arabic: Hebrew, Russian: English)', async () => {
     expect(T.text('ar', 'sendCode')).toBe(T.WORDS.sendCode.he);
     expect(T.text('ru', 'sendCode')).toBe(T.WORDS.sendCode.en);
+    // the note of a preliminary translation is a pack line: none while the words on the screen are still Hebrew or English
+    expect(T.preliminaryNote('ar')).toBeNull();
+    expect(T.preliminaryNote('ru')).toBeNull();
     expect(await T.loadPack('he')).toBe(true);
     expect(await T.loadPack('en')).toBe(true);
     expect(await T.loadPack('ar')).toBe(true);
@@ -179,6 +192,38 @@ test.describe('TENANTS-RESIDENT-LANG-AR-RU-2750 the residents\' page in Arabic a
     expect(T.pick('ar', { he: 'שלום', en: 'not a word of the page' })).toBe('שלום');
     expect(T.pick('ru', { he: 'שלום', en: 'constructor' })).toBe('constructor');
     expect(T.pick('ru', { he: 'שלום', en: '__proto__' })).toBe('__proto__');
+  });
+
+  test('owner decision 2026-12-20: the "preliminary translation" mark is shown for the flagged languages only (Arabic and Russian), in their own words; one flag per language turns it off', async () => {
+    // one flag per language: both on until a native reader approves the pack; Hebrew and English have none
+    expect(T.PRELIMINARY).toEqual({ ar: { preliminary: true, mark: MARKS.ar }, ru: { preliminary: true, mark: MARKS.ru } });
+    expect(T.LANGS.map((l) => T.markOf(l))).toEqual([null, null, MARKS.ar, MARKS.ru]);
+    // the pickers name each language in its own script, the flagged ones with their mark beside the name
+    expect(T.LANGS.map((l) => T.langLabel(l))).toEqual(['עברית', 'English', `العربية · ${MARKS.ar}`, `Русский · ${MARKS.ru}`]);
+    expect(ARABIC.test(MARKS.ar) && !CYRILLIC.test(MARKS.ar) && CYRILLIC.test(MARKS.ru) && !ARABIC.test(MARKS.ru)).toBe(true);
+
+    // the page's note: a line of the language's own pack, shown only while the page speaks a flagged language
+    await T.loadPack('ar');
+    await T.loadPack('ru');
+    expect(PACK_ONLY).toEqual(['#preliminary']);
+    for (const lang of ['ar', 'ru'] as const) {
+      const pack = await packOf(lang);
+      expect(Object.keys(pack).filter((k) => k.startsWith('#')), `${lang}: the pack-only lines`).toEqual(PACK_ONLY);
+      expect(pack[T.NOTE], `${lang}: the note`).toBe(NOTES[lang]);
+      expect(HEBREW.test(NOTES[lang]) || ARABIC_INDIC_DIGIT.test(NOTES[lang])).toBe(false);
+      expect((lang === 'ar' ? ARABIC : CYRILLIC).test(NOTES[lang])).toBe(true);
+    }
+    expect(T.LANGS.map((l) => T.preliminaryNote(l))).toEqual([null, null, NOTES.ar, NOTES.ru]);
+    // no Hebrew or English line was added for it: a word of the page would be shown in Hebrew and English too
+    expect(Object.values(T.WORDS).some((w) => /preliminary/i.test(w.en))).toBe(false);
+
+    // a flag set to false (a native reader approved Russian): Russian loses its mark and its note, Arabic keeps its own
+    const approved = { ...T.PRELIMINARY, ru: { ...T.PRELIMINARY.ru, preliminary: false } };
+    expect(T.LANGS.map((l) => T.markOf(l, approved))).toEqual([null, null, MARKS.ar, null]);
+    expect(T.langLabel('ru', approved)).toBe('Русский');
+    expect(T.langLabel('ar', approved)).toBe(`العربية · ${MARKS.ar}`);
+    expect(T.preliminaryNote('ru', approved)).toBeNull();
+    expect(T.preliminaryNote('ar', approved)).toBe(NOTES.ar);
   });
 
   test('the words stay neutral in the new languages too (T1): "if this number is on the list", never "this number is not ours"', async () => {
@@ -255,9 +300,12 @@ test.describe('TENANTS-RESIDENT-LANG-AR-RU-2750 the residents\' page in Arabic a
       expect(body.toString('utf8'), parts[0]).not.toMatch(/\bimport\b/); // words only: the part needs nothing of the page
       expect(entry, `the entry reaches ${parts[0]} by its file name`).toContain(parts[0]);
     }
-    // the entry's own Arabic and Cyrillic: only the two languages' names in the picker (an escaped letter counts too)
+    // the entry's own Arabic and Cyrillic: only the two languages' names in the picker and their "preliminary translation" marks (owner
+    // decision 2026-12-20; an escaped letter counts too). The page's note is in the packs only: none of its words, in any language
     const plain = entry.replace(/\\u([0-9a-fA-F]{4})/g, (_m, x: string) => String.fromCharCode(parseInt(x, 16)));
-    expect([...new Set([...plain.matchAll(/[؀-ۿ]+/g)].map((m) => m[0]))]).toEqual(['العربية']);
-    expect([...new Set([...plain.matchAll(/[Ѐ-ӿ]+/g)].map((m) => m[0]))]).toEqual(['Русский']);
+    const own = (re: RegExp) => [...new Set([...plain.matchAll(re)].map((m) => m[0]))].sort();
+    expect(own(/[؀-ۿ]+/g)).toEqual(['العربية', ...MARKS.ar.split(' ')].sort());
+    expect(own(/[Ѐ-ӿ]+/g)).toEqual(['Русский', ...MARKS.ru.split(' ')].sort());
+    expect(plain).not.toMatch(/preliminary translation|tell the building management/i);
   });
 });
