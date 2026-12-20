@@ -176,6 +176,8 @@ test.describe('RESIDENT-FRAME-REDRAW-2760 the frame and the tabs draw only what 
     await settle();
     expect(!!p.$('[data-banner="updating"]')).toBe(true);
     const asked = p.gate.count('POST session');
+    const retry = p.$('[data-banner] [data-action="retry"]')!;
+    retry.focus(); // a finger's press focuses the button
     const landed = await press(p, '[data-banner] [data-action="retry"]', async () => {
       void p.app.back(); // the connection came back: the page asks the gate again and draws the frame
       await settle();
@@ -183,6 +185,7 @@ test.describe('RESIDENT-FRAME-REDRAW-2760 the frame and the tabs draw only what 
     });
     expect(landed, 'the press goes down and up on the same button').toBe(true);
     expect(p.gate.count('POST session') - asked, 'the drawing asked once, the press once').toBe(2);
+    expect(p.doc.activeElement === retry, 'the frame drawn again in place leaves the focus on the pressed button').toBe(true);
   });
 
   test('a tab change draws only the tab: the header and the bottom bar stay, the pressed tab keeps the focus', async () => {
@@ -190,6 +193,7 @@ test.describe('RESIDENT-FRAME-REDRAW-2760 the frame and the tabs draw only what 
     p.gate.answer('GET messages', FEED);
     await settle();
     const before = frameNodes(p);
+    const home = p.$('[data-screen="home"]');
     const settings = p.$('nav [data-tab="settings"]')!;
     settings.focus();
     settings.click();
@@ -197,6 +201,7 @@ test.describe('RESIDENT-FRAME-REDRAW-2760 the frame and the tabs draw only what 
     expect(same(frameNodes(p), before)).toBe(true);
     expect(!!p.$('[data-screen="settings"]')).toBe(true);
     expect(!p.$('[data-screen="home"]')).toBe(true);
+    expect(p.$('[data-screen="settings"]') !== home, 'another tab is drawn anew, never made out of the one before').toBe(true);
     expect(p.doc.activeElement === settings).toBe(true);
     expect(settings.getAttribute('aria-current')).toBe('page');
     expect(p.$('nav [data-tab="home"]')!.hasAttribute('aria-current')).toBe(false);
