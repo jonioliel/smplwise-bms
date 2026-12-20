@@ -110,6 +110,7 @@ New keys in the `tenants.settings` document:
 | `committee.app` committee mode in the app | off | management | yes |
 | `committee.app_devices` which devices | `approved` (each device approved once); alternative `any` | administrator | no |
 | `committee.app_messages_per_day` building messages from the phone per day | 2 (1 to 10) | management | yes |
+| `committee.app_links` web addresses in a building message from the phone (added with TENANTS-COMMITTEE-MODE-2740, the owner's answer to its question 8, 2026-12-19) | on (kept, as before); off refuses a message whose title or body holds a web address (422 `links_not_allowed`) | management | yes |
 | `committee.schedules` committee schedule changes | `off`; `immediate` (within the bound, sensitive waits); `approval` (everything waits) | administrator | yes |
 | `committee.schedules_by` who in the committee changes | `chair`; alternative `committee` | management | yes |
 | `committee.schedules_devices` from which device | `app`; alternative `app_and_browser` | administrator | no |
