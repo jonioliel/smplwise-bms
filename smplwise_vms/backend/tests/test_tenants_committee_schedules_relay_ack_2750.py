@@ -91,6 +91,39 @@ def test_a_schedule_without_a_relay_needs_no_confirmation_and_records_none(w, ac
     assert detail["item"] == item["id"] and "relay_ack" not in detail, "nothing to confirm on a light"
 
 
+def _light_and_relay(w, where: str) -> None:
+    """A schedule whose exposed value (slot 0, the start) belongs to a light, with a plain relay further on: in a second slot, or as the
+    second action of the same slot."""
+    from smplwise.services import schedules
+
+    light = {"service": "light.turn_on", "entity_id": "light.office", "service_data": {}}
+    relay = {"service": "switch.turn_on", "entity_id": "switch.hall_lights", "service_data": {}}
+
+    def slot(start: str, stop: str, actions: list[dict]) -> dict:
+        return {"start": start, "stop": stop, "conditions": [], "condition_type": None, "track_conditions": False, "actions": actions}
+
+    slots = ([slot("08:00:00", "10:00:00", [light]), slot("12:00:00", "14:00:00", [relay])] if where == "second_slot"
+             else [slot("08:00:00", "10:00:00", [light, relay])])
+    w.sids[RELAY] = w.fake._add({"name": "Office light and relay", "weekdays": ["daily"], "repeat_type": "repeat", "timeslots": slots})
+    schedules.MIRROR.pull(None, "test")
+    with w.g.db.connection() as conn:
+        conn.execute("DELETE FROM device_bulk_protected WHERE entity_id = 'switch.hall_lights'")
+
+
+@pytest.mark.parametrize("where", ["second_slot", "second_action"])
+def test_a_relay_anywhere_in_the_schedule_needs_the_confirmation(w, where):
+    """Chain review C5 (a), mutants N9 / N9b: the relay is not where the exposed value is - in the schedule's second slot, or as the
+    second action of the exposed slot. It moves with the committee's change all the same, so the confirmation is asked and recorded."""
+    _light_and_relay(w, where)
+    r = w.expose(RELAY, expect=422, lo=420, hi=540, step=15)
+    assert r["code"] == "tenants_committee_relay_ack"
+    assert w.g.rows("SELECT id FROM tenant_committee_items") == [] and _exposed(w) == []
+    item = w.expose(RELAY, lo=420, hi=540, step=15, relay_ack=True)["item"]
+    (row,) = _exposed(w)
+    detail = json.loads(row["detail_json"])
+    assert detail["item"] == item["id"] and detail["relay_ack"] is True
+
+
 def test_the_confirmation_stands_in_for_no_other_rule(w):
     """The content's rules come first and the confirmation never replaces one: a relay with a bound off its step is refused for the
     bound; the confirmation is a strict boolean."""
