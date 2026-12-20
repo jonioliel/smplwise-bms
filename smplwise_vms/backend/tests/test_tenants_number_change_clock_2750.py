@@ -235,10 +235,11 @@ def _now() -> str:
 
 def test_a_change_after_a_clock_stepped_back_is_dated_after_the_previous_holders_rows(g, monkeypatch):
     """Review F1: Dana writes while the host's clock is 5 seconds ahead - her inquiry, her "I paid" and her copy request (declined) are
-    dated then; the clock is corrected and Noa changes the number. The new phone does not list her inquiry or request, her inquiry
-    answers 404 and the new phone's copy holds none of it: the change is dated after her rows (their newest time, a stamp above theirs).
-    The week of that change runs although it is dated ahead of the clock: the new phone's own copy request waits for it and the
-    manager who wrote the number may not carry it out."""
+    dated and stamped then; the clock is corrected (the add-on restarted: its stamps start from the clock again) and Noa changes the
+    number. The new phone does not list her inquiry or request, her inquiry answers 404 and the new phone's copy holds none of it: the
+    change is dated after her rows (their newest time, a stamp above theirs). The week of that change runs although it is dated ahead
+    of the clock: the new phone's own copy request (stamped after the change) is inside it - it waits for the week and the manager who
+    wrote the number may not carry it out."""
     from smplwise.services.tenants import gate_number_watch as nw
 
     (row,) = _unpaid_rows(g, 1)
@@ -249,10 +250,10 @@ def test_a_change_after_a_clock_stepped_back_is_dated_after_the_previous_holders
     noa, ron = _manager(g), _manager(g, "ron")
     assert _decline(g, _row(g, "copy", ron), ron).status_code == 200
     ahead = _shifted(_now(), 5)
-    with g.db.connection() as conn:  # what the clock said when she wrote
-        for table, column in (("tenant_inquiries", "created_at"), ("tenant_payment_reports", "reported_at"),
-                              ("tenant_privacy_requests", "created_at")):
-            conn.execute(f"UPDATE {table} SET {column} = ? WHERE card_id = ?", (ahead, _card_id(g)))
+    with g.db.connection() as conn:  # what the clock said when she wrote: the time and the stamp
+        for table, column, stamp in (("tenant_inquiries", "created_at", "created_us"), ("tenant_payment_reports", "reported_at", "reported_us"),
+                                     ("tenant_privacy_requests", "created_at", "created_us")):
+            conn.execute(f"UPDATE {table} SET {column} = ?, {stamp} = {stamp} + 5000000 WHERE card_id = ?", (ahead, _card_id(g)))
     _swap(g, noa)
     mine = _signed_in(g, MINE)
     listed = g.get(mine, "/api/inquiries")
