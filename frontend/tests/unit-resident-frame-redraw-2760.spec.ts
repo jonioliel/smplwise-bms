@@ -149,6 +149,8 @@ test.describe('RESIDENT-FRAME-REDRAW-2760 the frame and the tabs draw only what 
     // the switch kept its node and runs the handler of the drawing it is now: pressed again, it asks for the consent back
     expect(await press(p, '[data-action="consent-switch"]')).toBe(true);
     expect(p.gate.calls.find((c) => c.what === 'POST consent')?.body).toMatchObject({ answer: 'yes' });
+    p.gate.answer('POST consent', { ok: true }); // the write ends: settings keeps no write of this spec running for the next one
+    await settle();
   });
 
   test('a press on the bottom bar that spans a drawing lands once', async () => {
