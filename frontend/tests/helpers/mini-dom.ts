@@ -93,7 +93,7 @@ export class MiniElement extends MiniNode {
     this.childNodes.splice(i, 1);
     c.parentNode = null;
     const doc = this.ownerDocument;
-    if (wasIn && doc.activeElement && (doc.activeElement === c || (c instanceof MiniElement && c.contains(doc.activeElement)))) doc.activeElement = doc.body;
+    if (wasIn && doc.activeElement && ((doc.activeElement as MiniNode) === c || (c instanceof MiniElement && c.contains(doc.activeElement)))) doc.activeElement = doc.body;
     return c;
   }
   replaceChildren(...cs: Array<MiniNode | string>): void {
