@@ -100,7 +100,7 @@ export function toneOf(it: Pick<TenantCommitteeItem, 'state' | 'change'>): ItemT
 }
 
 /** A request in four words the screen says (the request's own closed reason is said next to it). */
-export type RequestGroup = 'pending' | 'done' | 'failed' | 'unknown';
+type RequestGroup = 'pending' | 'done' | 'failed' | 'unknown';
 export function groupOf(state: TenantCommitteeChange['state']): RequestGroup {
   if (state === 'queued' || state === 'waiting_approval' || state === 'applying') return 'pending';
   if (state === 'applied' || state === 'undone') return 'done';
