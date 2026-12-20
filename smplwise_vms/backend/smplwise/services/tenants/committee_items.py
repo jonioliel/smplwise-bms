@@ -41,7 +41,7 @@ FORWARD: dict[str, frozenset[str]] = {  # = the migration's trigger (a test comp
 WAIT_REASONS: tuple[str, ...] = ("sensitive", "approval_mode", "step_up", "disabled")  # disabled: review F3 (never on standing authority)
 FAIL_REASONS: tuple[str, ...] = ("seat_lost", "item_paused", "item_gone", "needs_exposure", "authority_lost", "changed_outside", "value_moved",
                                  "out_of_bound", "off_step", "limited", "refused", "unavailable", "not_applied", "invalid",
-                                 "left_enabled")  # left_enabled: row UNKNOWN-2750 (an unknown outcome left a disabled schedule enabled)
+                                 "left_enabled")  # left_enabled: rows UNKNOWN-2750 / LEFT-ENABLED-2750 (a disabled schedule left enabled)
 BROKEN_REASONS: tuple[str, ...] = ("schedule_gone", "changed_outside", "authority_lost", "not_understood", "forbidden_class", "restore",
                                    "outcome_unclear", "left_enabled")  # left_enabled: review F3 (a disabled schedule stayed enabled)
 DECLINE_REASONS: tuple[str, ...] = ("not_now", "out_of_policy", "safety", "other")

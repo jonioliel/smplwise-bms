@@ -23,7 +23,8 @@ rights, validation, door guard, identity check, lowering confirmation, the signe
 anyone's session). A sensitive or lowering content never runs on standing authority. When the outcome is unknown (the answer was lost),
 the change is `unknown` and settled by a read - never sent again. A read that finds the new value in a schedule that was disabled when the
 change was handed over and runs now stops the item (`left_enabled`), and the change fails with the same word - it is never `applied`
-(row TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750, recheck finding R1).
+(row TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750, recheck finding R1). An answered edit whose update path says the disabled schedule stayed
+enabled (`not_disabled`) ends the same way (row TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750).
 
 APPROVING (a manager: `tenants.committee.approve` on the building AND the schedule rights, `schedule.sensitive` for a sensitive item):
 synchronous, on the approver's own rights and request (his step-up, his lowering confirmation). A manager's undo is the same."""
@@ -460,10 +461,10 @@ def _log(conn: sqlite3.Connection, action: str, ch: dict[str, Any], actor: activ
                     detail={"item": ch["item_id"], "change": ch["id"], **detail})
 
 
-def _fail(conn: sqlite3.Connection, ch: dict[str, Any], from_state: str, reason: str, actor: activity.Actor = SYSTEM) -> bool:
+def _fail(conn: sqlite3.Connection, ch: dict[str, Any], from_state: str, reason: str, actor: activity.Actor = SYSTEM, **cols: Any) -> bool:
     if reason not in I.FAIL_REASONS:
         reason = "refused"
-    if I.move(conn, ch["id"], from_state, "failed", reason=reason):
+    if I.move(conn, ch["id"], from_state, "failed", reason=reason, **cols):
         _log(conn, "committee.change_failed", ch, actor, reason=reason)
         return True
     return False
@@ -547,12 +548,15 @@ def _sent_disabled(conn: sqlite3.Connection, ch: dict[str, Any]) -> bool:
     return isinstance(asked, dict) and asked.get("enabled") is False
 
 
-def _left_enabled(conn: sqlite3.Connection, ch: dict[str, Any], item: dict[str, Any], actor: activity.Actor) -> None:
-    """Row UNKNOWN-2750 (recheck R1): the new value is in, but the schedule - disabled when the change was handed over - runs now, and no
-    answer said so (the update path re-applies the disable only after an answered edit). What the manager approved was a value of a
-    disabled schedule, so the change is NOT `applied`: it fails with `left_enabled`. The item takes the value the schedule holds and
-    stops (`left_enabled`, its log row) until a system administrator looks at it again; nothing is sent - not the change, not a disable."""
-    if not _fail(conn, ch, "unknown", "left_enabled", actor):
+def _left_enabled(conn: sqlite3.Connection, ch: dict[str, Any], item: dict[str, Any], actor: activity.Actor, *, from_state: str = "unknown",
+                  op_id: str | None = None) -> None:
+    """The new value is in, but the schedule - disabled when the change was handed over - runs now. What the manager approved was a value
+    of a disabled schedule, so the change is NOT `applied`: it fails with `left_enabled`. The item takes the value the schedule holds and
+    stops (`left_enabled`, its log row) until a system administrator looks at it again; nothing is sent - not the change, not a disable.
+    Two ways in, one ending: row UNKNOWN-2750 (recheck R1) - no answer, a read found it (`from_state` `unknown`); row LEFT-ENABLED-2750
+    (question 1 = a of row UNKNOWN-2750) - the update path ANSWERED `not_disabled` (`from_state` `applying`, with its operation id)."""
+    once = {"op_id": op_id} if op_id else {}  # written once (migration 0258): the unknown path stored it already
+    if not _fail(conn, ch, from_state, "left_enabled", actor, **once):
         return
     I.set_item(conn, item["id"], value=ch["value_to"], updated_by="system")
     I.break_item(conn, I.get_item(conn, item["id"]) or item, "left_enabled", actor)
@@ -724,12 +728,16 @@ def carry_out(conn: sqlite3.Connection, ch: dict[str, Any], *, principal: Princi
         _settle_read(conn, I.get_change(conn, ch["id"]) or ch, item, actor, disabled=disabled)
         return I.get_change(conn, ch["id"]) or ch
     after = store.cache_row(conn, item["schedule_id"])  # the update path read the schedule back into the cache
-    _applied(conn, ch, item, "applying", (out or {}).get("op_id"), actor, store.item_of(after) if after is not None else None)
+    op_id = (out or {}).get("op_id")
     warnings = ((out or {}).get("schedule") or {}).get("warnings") or []
     if any(isinstance(x, dict) and x.get("code") == "not_disabled" for x in warnings):
-        # review F3: the schedule was disabled and the update path could not keep it so - the value is in, but the schedule now runs. The
-        # item stops (a system administrator looks at it again), with its log row; the schedule's own audit has the refused disable
-        I.break_item(conn, I.get_item(conn, item["id"]) or item, "left_enabled", actor)
+        # review F3 and row LEFT-ENABLED-2750: the schedule was disabled and the update path could not keep it so - the value is in, but
+        # the schedule now runs. The change ends as a lost answer that found the same (row UNKNOWN-2750): failed with left_enabled, never
+        # applied; the item stops with its log row; the schedule's own audit has the refused disable. The update path's answer decides,
+        # not the cache: after a disable that worked, a failed re-read leaves the cache saying "enabled"
+        _left_enabled(conn, ch, item, actor, from_state="applying", op_id=op_id)
+        return I.get_change(conn, ch["id"]) or ch
+    _applied(conn, ch, item, "applying", op_id, actor, store.item_of(after) if after is not None else None)
     return I.get_change(conn, ch["id"]) or ch
 
 
