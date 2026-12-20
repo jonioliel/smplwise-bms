@@ -20407,5 +20407,37 @@
     "test_ids": [
       "AT-GATE-ANCHOR-FILES-2740-1"
     ]
+  },
+  {
+    "id": "R-TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750-1",
+    "title": "Committee schedules: an unknown outcome on a schedule that was off and is now on stops the exposed value",
+    "statement": "When the reading that settles an unknown outcome finds the schedule was off before the change and is on now, the exposed value is stopped with a reason and the request is not recorded as done; test with the fake component; change note",
+    "task_ids": [
+      "TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750-1"
+    ]
+  },
+  {
+    "id": "R-GATE-WINDOWS-V6-48-2750-1",
+    "title": "Resident gate: the link read, unknown link and page windows count IPv6 by /48 like the join window",
+    "statement": "The gate's per-network windows other than the join window group IPv6 by /48 (today /64), so a /48 holder cannot fill the gate's tracking table; IPv4 stays /24; tests; change note",
+    "task_ids": [
+      "GATE-WINDOWS-V6-48-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-GATE-WINDOWS-V6-48-2750-1"
+    ]
   }
 ]

@@ -31679,5 +31679,55 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750-1",
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750-1"
+    ],
+    "task_ids": [
+      "TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750"
+    ],
+    "title": "Committee schedules: an unknown outcome on a schedule that was off and is now on stops the exposed value",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "When the reading that settles an unknown outcome finds the schedule was off before the change and is on now, the exposed value is stopped with a reason and the request is not recorded as done; test with the fake component; change note",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-GATE-WINDOWS-V6-48-2750-1",
+    "requirement_ids": [
+      "R-GATE-WINDOWS-V6-48-2750-1"
+    ],
+    "task_ids": [
+      "GATE-WINDOWS-V6-48-2750"
+    ],
+    "title": "Resident gate: the link read, unknown link and page windows count IPv6 by /48 like the join window",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The gate's per-network windows other than the join window group IPv6 by /48 (today /64), so a /48 holder cannot fill the gate's tracking table; IPv4 stays /24; tests; change note",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]
