@@ -513,9 +513,16 @@ its message is on the screen, and never through the resident's own photo route. 
 ids and only from ids of the gate's shape (`photoPath`). An `<img>` cannot carry the session header, so the gate client reads the bytes
 (`image`: the same door as a read - a plain relative gate path, the session header, no cookie, `cache: no-store`, no redirect) and the
 part draws them from an object URL it made itself (`blob:`, already in the listener's `img-src`); no address of an answer is ever an
-image's source. The object URLs live in the page's memory only and are revoked when another conversation, another person or a closed
-seat comes; nothing of a photo is saved on the phone. A photo's not-found asks for `me` again, as any committee not-found does, so a
-closed seat takes the tab away; while the seat is open the conversation stays and the thumbnail offers to try again.
+image's source. The object URLs live in the page's memory only, and only while their conversation is on the screen (the photo shown
+large is part of it): the committee tab revokes them as soon as it draws anything else - the list, another conversation, the seat's
+not-found, the approval screens, the offline note; the page tells the tab when it stops drawing it - another tab, the tab taken away
+after `me`, a screen that is not the app - and the photos go; a sign-out or a device the gate ended forgets everything of committee
+mode, the photos first. A photo's answer that arrives for a conversation no longer on the screen is dropped before an object URL is
+made. Nothing of a photo is saved on the phone. A photo's not-found asks for `me` again, as any committee not-found does: a closed
+seat takes the tab away (and the photos with it), a withdrawn approval draws the approval screen (the photos go); while the seat is
+open the conversation stays and the thumbnail offers to try again. Pinned by `frontend/tests/unit-resident-committee-photos-revoke-2750.spec.ts`
+(the object URLs counted on each of these paths) and the committee evidence (the page's live object URLs after "back", another tab and a
+seat closed through a photo's not-found).
 
 **The page part.** Committee mode is a separate script loaded by a dynamic import only when a member opens the committee tab; a
 resident's phone never downloads it. It is static, public code with no data, served from the same assets path under the same name rule

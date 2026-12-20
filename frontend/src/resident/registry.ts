@@ -55,6 +55,10 @@ export interface Section {
   icon: string;
   available?(me: Me): boolean;
   render(ctx: SectionCtx): Node;
+  /** TENANTS-COMMITTEE-PHOTOS-PHONE-2750 (security review F1): the frame no longer draws this section - another tab, the tab went away,
+   * a screen that is not the app - or the person is gone (`ended`: a sign-out, a device the gate ended). A section that holds something
+   * of its screen in memory lets it go (committee mode: its photos' object URLs; when ended, everything). */
+  leave?(ended: boolean): void;
 }
 
 export interface HomePart {
