@@ -7,3 +7,4 @@ import './section-settings';
 import './section-payments';
 import './download-page'; // row LINK: the download page, the entry page of /<prefix>/d (RELEASE-2690-TRAIN)
 import './section-privacy'; // row PRIVACY: "my data" in settings (a copy, erasure)
+import './section-committee'; // row COMMITTEE-MODE (2.74): the committee tab; its screens are a separate part loaded only for a member

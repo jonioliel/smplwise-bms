@@ -143,6 +143,7 @@ export const en = {
   'c.committee.app_devices.approved': 'Approved phones only',
   'c.committee.app_devices.any': 'Any paired phone of a member',
   'k.committee.app_messages_per_day': 'Messages from the phone a day',
+  'k.committee.app_links': 'Links in a committee message from the phone',
   'k.committee.schedules': 'Schedule changes by the committee',
   'c.committee.schedules.off': 'Off',
   'c.committee.schedules.immediate': 'At once, with undo',
