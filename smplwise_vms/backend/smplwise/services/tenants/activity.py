@@ -45,6 +45,8 @@ ACTIONS: frozenset[str] = frozenset({
     # the app link (LINK)
     "link.sent", "link.replaced",
     "link.poster",  # TENANTS-LOBBY-QR-2750: a lobby poster of the building was made (its poster code and pdf / print; never the link)
+    "link.posters_replaced",  # TENANTS-LOBBY-POSTER-WARNING-2750: a manager marked the lobby posters replaced (the live poster code;
+    # audited - it ends the warning that old posters open nothing, for every manager)
     # reveals, exports and privacy (CORE / FILE / PRIVACY)
     "reveal.phone", "reveal.code", "file.exported", "privacy.requested", "privacy.export", "privacy.erase",
     "privacy.ready", "privacy.declined",  # TENANTS-PRIVACY-2690: a copy made ready for its window; a request declined (closed reason)
@@ -62,7 +64,8 @@ ACTIONS: frozenset[str] = frozenset({
 SENSITIVE_ACTIONS: frozenset[str] = frozenset({"reveal.phone", "reveal.code", "file.exported", "privacy.export", "search.phone"})
 AUDITED_PREFIXES: tuple[str, ...] = ("reveal.", "pair.", "privacy.")
 AUDITED_ACTIONS: frozenset[str] = frozenset({a for a in ACTIONS if a.startswith(AUDITED_PREFIXES)} | {"file.exported", "device.revoked", "device.signed_out",
-                                                                                                    "link.replaced", "search.phone"})
+                                                                                                    "link.replaced", "search.phone",
+                                                                                                    "link.posters_replaced"})
 ACTOR_KINDS: tuple[str, ...] = ("resident", "user", "system")
 FORBIDDEN_KEYS: frozenset[str] = frozenset({"code", "token", "credential", "session", "text", "body", "link", "secret", "password", "number",
                                             "digits", "message", "address", "ip"})

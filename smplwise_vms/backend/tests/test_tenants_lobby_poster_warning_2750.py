@@ -20,8 +20,11 @@ from __future__ import annotations
 import json
 from typing import Any
 
+import test_tenants_lobby_poster_2750 as lobby_qr
 from tenants_gate_world import API, set_switch
-from test_tenants_lobby_poster_2750 import bid, g, link_view, poster, poster_pdf  # noqa: F401 - `g` is the poster world fixture
+from test_tenants_lobby_poster_2750 import bid, link_view, poster, poster_pdf
+
+g = lobby_qr.g  # the poster world fixture (a fake PDF renderer, two buildings, a public address)
 
 MARK = "link.posters_replaced"
 

@@ -49,7 +49,13 @@ export const en = {
   'כרזה להדפסה': 'Print the poster',
   'כרזה בגודל A4 להדפסה, עם קוד ה־QR של הבניין.': "An A4 poster to print, with the building's QR code.",
   'כרזה אחרונה הוכנה ב־{d}, עם הקוד הזה.': 'The last poster was made on {d}, with this code.',
-  'הקישור הוחלף אחרי הכרזה האחרונה ({d}). כרזות שהודפסו לפני כן כבר לא פותחות דבר.': 'The link was replaced after the last poster ({d}). Posters printed before it open nothing any more.',
+  // TENANTS-LOBBY-POSTER-WARNING-2750: the warning stays until the posters are marked replaced
+  'הקישור הוחלף. כרזות עם קוד קודם כבר לא פותחות דבר.': 'The link was replaced. Posters with an earlier code open nothing.',
+  'סימון שהוחלפו': 'Mark replaced',
+  'סימון שהכרזות הוחלפו': 'Mark the posters replaced',
+  'סמנו רק אחרי שכרזה עם הקוד {code} תלויה בכל כניסה של הבניין. האזהרה תיעלם לכל המנהלים, והסימון יירשם ביומן.':
+    'Mark only once a poster with code {code} hangs at every entrance of the building. The warning goes for every manager, and the mark is logged.',
+  'סימון': 'Mark',
   'שליחה שוב': 'Send again',
   'שליחת קישור': 'Send the link',
   'אין מספר טלפון בכרטיס': 'No phone number on the card',

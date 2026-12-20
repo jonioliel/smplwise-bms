@@ -47,8 +47,9 @@ export interface TenantLinkPerson {
 /**
  * TENANTS-LOBBY-QR-2750: the lobby poster line of the link screen. `code`: the poster code of the live link (printed in the poster's
  * foot; a poster with another code opens nothing); `since`: when the live link was made or last replaced (UTC); `last_made_at`: when
- * the last poster was made (PDF or print view), None before any; `stale`: that last poster carries another code - the link was
- * replaced after it, so the posters made before no longer work.
+ * the last poster was made (PDF or print view), None before any; `stale`: posters with another code may still hang - a poster made
+ * since the last "posters replaced" mark (or the mark itself) carries another code, so it opens nothing; a new poster alone does not
+ * clear it, a manager's mark does (TENANTS-LOBBY-POSTER-WARNING-2750). Also the answer of that mark.
  */
 export interface TenantLinkPoster {
   code: string;
@@ -147,4 +148,5 @@ export interface TenantsLinkRoutes {
   "POST /api/v1/tenants/link/send/preview": TenantLinkPreview;
   "POST /api/v1/tenants/link/send": TenantLinkSent;
   "GET /api/v1/tenants/buildings/{building_id}/link/poster": TenantLobbyPoster;
+  "POST /api/v1/tenants/buildings/{building_id}/link/posters-replaced": TenantLinkPoster;
 }
