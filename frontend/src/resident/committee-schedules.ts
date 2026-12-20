@@ -387,7 +387,7 @@ function actions(ctx: SectionCtx, it: Item): HTMLElement | null {
     ? h('button', { class: 'btn soft', attrs: { type: 'button', 'data-action': 'refresh', disabled: loading }, on: { click: () => fetchItems(ctx) } }, say(ctx, 'refresh'))
     : null;
   if (it.state === 'active' && ch && ch.by_committee && (ch.state === 'queued' || ch.state === 'waiting_approval')) {
-    return h('div', { class: 'two-step' }, refresh, ...(confirmWithdraw
+    return h('div', { class: 'two-step' }, confirmWithdraw ? null : refresh, ...(confirmWithdraw
       ? [h('button', { class: 'btn small danger', attrs: { type: 'button', 'data-action': 'withdraw-confirm', disabled: busy }, on: { click: () => void write(ctx, it, 'withdraw') } }, say(ctx, 'withdrawYes')),
         h('button', { class: 'btn small soft', attrs: { type: 'button', 'data-action': 'withdraw-cancel' }, on: { click: () => { confirmWithdraw = false; ctx.rerender(); } } }, say(ctx, 'cancel'))]
       : [h('button', { class: 'btn small soft', attrs: { type: 'button', 'data-action': 'withdraw' }, on: { click: () => { confirmWithdraw = true; ctx.rerender(); } } }, say(ctx, 'withdraw'))]));
@@ -479,7 +479,7 @@ export function renderSchedules(ctx: SectionCtx, home: () => void): (Node | null
   }
   watch(ctx);
   if (!data && !loading && !failed) fetchItems(ctx);
-  // coming back to the screen (from another tab of the page, or from the committee home): the old screen is still in the document while
+  // coming back to the screen (from another tab of the page, or back online): the old screen is still in the document while
   // the new one is drawn, so a screen that is not there yet is one being entered - read again (review R3)
   else if (data && !loading && !document.querySelector('[data-screen="committee"][data-view="items"]')) fetchItems(ctx);
   return screen === 'review' ? reviewScreen(ctx) : itemScreen(ctx, leave);
