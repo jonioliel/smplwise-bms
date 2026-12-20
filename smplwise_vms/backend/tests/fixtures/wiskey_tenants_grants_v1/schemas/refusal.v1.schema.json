@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arx.invalid/contracts/wiskey/tenants-grants-v1/refusal.v1.schema.json",
+  "title": "a refused, not sent or unknown operation - the closed vocabulary only",
+  "x-arx-stored": false,
+  "type": "object",
+  "properties": {
+    "contract": {
+      "$ref": "common.v1.schema.json#/$defs/contract"
+    },
+    "operation": {
+      "$ref": "common.v1.schema.json#/$defs/operation"
+    },
+    "operation_id": {
+      "$ref": "common.v1.schema.json#/$defs/operation_id"
+    },
+    "outcome": {
+      "enum": [
+        "not_sent",
+        "refused",
+        "unknown"
+      ]
+    },
+    "refusal": {
+      "$ref": "common.v1.schema.json#/$defs/refusal_code"
+    },
+    "retry": {
+      "enum": [
+        "no",
+        "fresh_read_new_operation",
+        "later_new_operation",
+        "after_owner_action",
+        "after_management_action"
+      ]
+    },
+    "at": {
+      "$ref": "common.v1.schema.json#/$defs/instant"
+    }
+  },
+  "required": [
+    "contract",
+    "operation",
+    "operation_id",
+    "outcome",
+    "refusal",
+    "retry",
+    "at"
+  ],
+  "additionalProperties": false
+}

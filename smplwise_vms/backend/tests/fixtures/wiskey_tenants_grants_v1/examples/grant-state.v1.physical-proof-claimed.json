@@ -1,0 +1,34 @@
+{
+  "contract": "arx-tenants-door-grants.v1",
+  "card_ref": "card-4b12",
+  "wiskey_person_id": "wk-person-000184",
+  "origin": "created_from_arx",
+  "person_revision": 8,
+  "active": true,
+  "scope_known": true,
+  "scope": {
+    "doors": [
+      {
+        "station_id": "station-lobby-1",
+        "relays": [
+          1
+        ]
+      },
+      {
+        "station_id": "station-garage-1",
+        "relays": [
+          1,
+          2
+        ]
+      }
+    ],
+    "valid_from": "2026-12-21T06:00:00Z",
+    "valid_until": "2027-03-21T06:00:00Z",
+    "hours": null
+  },
+  "pin_configured": true,
+  "central_sync": "synced",
+  "physical_proof": "proven",
+  "revocation": "none",
+  "read_at": "2026-12-18T10:05:00Z"
+}

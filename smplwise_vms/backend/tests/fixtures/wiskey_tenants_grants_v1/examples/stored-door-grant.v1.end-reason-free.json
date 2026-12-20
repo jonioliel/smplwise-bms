@@ -1,0 +1,41 @@
+{
+  "grant_ref": "grt-88c2",
+  "card_ref": "card-4b12",
+  "building_ref": "bld-north",
+  "link_ref": "lnk-30a1",
+  "scope": {
+    "doors": [
+      {
+        "station_id": "station-lobby-1",
+        "relays": [
+          1
+        ]
+      },
+      {
+        "station_id": "station-garage-1",
+        "relays": [
+          1,
+          2
+        ]
+      }
+    ],
+    "valid_from": "2026-12-21T06:00:00Z",
+    "valid_until": "2027-03-21T06:00:00Z",
+    "hours": null
+  },
+  "state": "active",
+  "pushed": true,
+  "needs_push": false,
+  "code_state": "issued",
+  "code_issued_at": "2026-12-18T10:03:00Z",
+  "approved_by": {
+    "kind": "operator",
+    "ref": "user-7c1e",
+    "permission_revision": 41
+  },
+  "approval_revision": 41,
+  "end_reason": "left",
+  "created_at": "2026-12-18T10:00:00Z",
+  "updated_at": "2026-12-18T10:03:00Z",
+  "revision": 4
+}

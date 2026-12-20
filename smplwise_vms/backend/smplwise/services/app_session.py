@@ -321,6 +321,7 @@ class Redeemed:
     cookie_value: str = field(default="", repr=False)
     expires_at: float = 0.0
     count_failure: bool = False  # an unknown / spent / lapsed code counts on the client's failure tier
+    user_id: str = ""  # AUTH-REPLACE-GAPS-2740: the user the new web session belongs to (the route ends what the browser held before)
 
 
 CROSS_SITE_VALUES = ("cross-site", "same-site")
@@ -457,7 +458,7 @@ def redeem(conn: sqlite3.Connection, code: str, *, origin: str, meta: dict[str, 
           request_id=request_id,
           details={"session": pid, "family": fam["family_id"], "key_fp": dk.fingerprint_prefix(fam["device_key_fp"]), "admin_capped": admin,
                    "ha_mfa": None if _col(fam, "ha_mfa") is None else bool(_col(fam, "ha_mfa")), "gate": _gate(conn, uid), "via": "app", "ip": ip})
-    return Redeemed(True, cookie_value=value, expires_at=expires)
+    return Redeemed(True, cookie_value=value, expires_at=expires, user_id=uid)
 
 
 # ---------------------------------------------------------------- the session object and its cache

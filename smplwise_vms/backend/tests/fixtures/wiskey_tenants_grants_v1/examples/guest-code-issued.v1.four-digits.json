@@ -1,0 +1,19 @@
+{
+  "contract": "arx-tenants-door-grants.v1",
+  "operation_id": "op-2b6e0f9c4a7d1e85",
+  "guest_ref": "guest-71d0",
+  "doors": [
+    {
+      "station_id": "station-lobby-1",
+      "relays": [
+        1
+      ]
+    }
+  ],
+  "valid_from": "2026-12-18T16:00:00Z",
+  "valid_until": "2026-12-18T18:00:00Z",
+  "max_uses": 1,
+  "max_uses_enforced": false,
+  "code": "0000",
+  "shown_once": true
+}

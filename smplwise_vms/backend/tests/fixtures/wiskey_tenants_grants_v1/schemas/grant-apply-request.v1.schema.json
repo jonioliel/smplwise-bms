@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arx.invalid/contracts/wiskey/tenants-grants-v1/grant-apply-request.v1.schema.json",
+  "title": "person.ensure / grant.apply / code.issue / code.rotate - one decided change of a resident card's door access",
+  "x-arx-stored": false,
+  "type": "object",
+  "properties": {
+    "contract": {
+      "$ref": "common.v1.schema.json#/$defs/contract"
+    },
+    "operation": {
+      "enum": [
+        "person.ensure",
+        "grant.apply",
+        "code.issue",
+        "code.rotate"
+      ]
+    },
+    "operation_id": {
+      "$ref": "common.v1.schema.json#/$defs/operation_id"
+    },
+    "building_ref": {
+      "$ref": "common.v1.schema.json#/$defs/ref"
+    },
+    "card_ref": {
+      "$ref": "common.v1.schema.json#/$defs/ref"
+    },
+    "person": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "const": "create"
+            },
+            "display_name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32
+            }
+          },
+          "required": [
+            "mode",
+            "display_name"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "const": "existing"
+            },
+            "wiskey_person_id": {
+              "$ref": "common.v1.schema.json#/$defs/wiskey_person_id"
+            },
+            "expected_revision": {
+              "$ref": "common.v1.schema.json#/$defs/revision"
+            }
+          },
+          "required": [
+            "mode",
+            "wiskey_person_id",
+            "expected_revision"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "scope": {
+      "oneOf": [
+        {
+          "$ref": "common.v1.schema.json#/$defs/scope"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "code_action": {
+      "enum": [
+        "keep",
+        "issue",
+        "rotate"
+      ]
+    },
+    "decided_by": {
+      "$ref": "common.v1.schema.json#/$defs/actor"
+    },
+    "requested_at": {
+      "$ref": "common.v1.schema.json#/$defs/instant"
+    }
+  },
+  "required": [
+    "contract",
+    "operation",
+    "operation_id",
+    "building_ref",
+    "card_ref",
+    "person",
+    "scope",
+    "code_action",
+    "decided_by",
+    "requested_at"
+  ],
+  "additionalProperties": false
+}

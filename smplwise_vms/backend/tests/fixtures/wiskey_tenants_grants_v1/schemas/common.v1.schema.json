@@ -1,0 +1,263 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arx.invalid/contracts/wiskey/tenants-grants-v1/common.v1.schema.json",
+  "title": "Shared definitions of the tenants door-grants contract v1",
+  "x-arx-stored": false,
+  "$defs": {
+    "contract": {
+      "const": "arx-tenants-door-grants.v1"
+    },
+    "instant": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+      "description": "A UTC instant, seconds precision, always with Z."
+    },
+    "ref": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,64}$",
+      "description": "An Arx id (cards, units, buildings, grants)."
+    },
+    "operation_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{16,64}$",
+      "description": "The idempotency key: one per decided operation, never reused for a different request."
+    },
+    "operation": {
+      "enum": [
+        "capabilities.read",
+        "person.ensure",
+        "grant.apply",
+        "code.issue",
+        "code.rotate",
+        "grant.revoke",
+        "grant.read",
+        "guest.issue",
+        "guest.cancel",
+        "entries.read"
+      ]
+    },
+    "wiskey_person_id": {
+      "type": "string",
+      "pattern": "^[^\u0000-\u001f]{1,128}$"
+    },
+    "station_id": {
+      "type": "string",
+      "pattern": "^[^\u0000-\u001f]{1,128}$"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "relay": {
+      "enum": [
+        1,
+        2
+      ]
+    },
+    "door": {
+      "type": "object",
+      "properties": {
+        "station_id": {
+          "$ref": "common.v1.schema.json#/$defs/station_id"
+        },
+        "relays": {
+          "type": "array",
+          "items": {
+            "$ref": "common.v1.schema.json#/$defs/relay"
+          },
+          "minItems": 1,
+          "maxItems": 2,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "station_id",
+        "relays"
+      ],
+      "additionalProperties": false
+    },
+    "doors": {
+      "type": "array",
+      "items": {
+        "$ref": "common.v1.schema.json#/$defs/door"
+      },
+      "minItems": 1,
+      "maxItems": 32,
+      "uniqueItems": true
+    },
+    "clock": {
+      "type": "string",
+      "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+    },
+    "hours": {
+      "type": "object",
+      "properties": {
+        "days": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "sun",
+              "mon",
+              "tue",
+              "wed",
+              "thu",
+              "fri",
+              "sat"
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 7,
+          "uniqueItems": true
+        },
+        "from": {
+          "$ref": "common.v1.schema.json#/$defs/clock"
+        },
+        "to": {
+          "$ref": "common.v1.schema.json#/$defs/clock"
+        },
+        "time_zone": {
+          "type": "string",
+          "pattern": "^[A-Za-z_]+(/[A-Za-z0-9_+-]+){0,2}$",
+          "description": "The IANA zone the hours are read in; never a fixed offset."
+        }
+      },
+      "required": [
+        "days",
+        "from",
+        "to",
+        "time_zone"
+      ],
+      "additionalProperties": false
+    },
+    "scope": {
+      "type": "object",
+      "properties": {
+        "doors": {
+          "$ref": "common.v1.schema.json#/$defs/doors"
+        },
+        "valid_from": {
+          "$ref": "common.v1.schema.json#/$defs/instant"
+        },
+        "valid_until": {
+          "$ref": "common.v1.schema.json#/$defs/instant"
+        },
+        "hours": {
+          "oneOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/hours"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "doors",
+        "valid_from",
+        "valid_until",
+        "hours"
+      ],
+      "additionalProperties": false
+    },
+    "actor": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "operator",
+            "resident",
+            "system"
+          ]
+        },
+        "ref": {
+          "$ref": "common.v1.schema.json#/$defs/ref"
+        },
+        "permission_revision": {
+          "oneOf": [
+            {
+              "$ref": "common.v1.schema.json#/$defs/revision"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "ref",
+        "permission_revision"
+      ],
+      "additionalProperties": false
+    },
+    "origin": {
+      "enum": [
+        "created_from_arx",
+        "matched"
+      ]
+    },
+    "revoke_reason": {
+      "enum": [
+        "card_removed",
+        "phone_changed",
+        "moved_out",
+        "tenancy_ended",
+        "module_off",
+        "door_feature_off",
+        "door_eligibility_ended",
+        "privacy_erasure",
+        "restored_from_backup",
+        "manual",
+        "approver_lost_authority",
+        "wiskey_person_missing"
+      ]
+    },
+    "guest_end_reason": {
+      "enum": [
+        "window_ended",
+        "single_entry_used",
+        "host_access_ended",
+        "guest_feature_off",
+        "module_off",
+        "cancelled_by_resident",
+        "cancelled_by_management",
+        "restored_from_backup",
+        "privacy_erasure"
+      ]
+    },
+    "refusal_code": {
+      "enum": [
+        "feature_off",
+        "capability_missing",
+        "service_grant_required",
+        "service_grant_denied",
+        "service_grant_expired",
+        "service_target_denied",
+        "service_field_denied",
+        "person_not_created_by_arx",
+        "user_not_found",
+        "revision_conflict",
+        "pin_conflict",
+        "outcome_pending",
+        "service_write_outcome_unknown",
+        "timeout",
+        "connection_unavailable",
+        "rate_limited",
+        "approval_required",
+        "station_read_only",
+        "invalid_validity",
+        "invalid_assignments",
+        "unmanaged_lock",
+        "service_operation_conflict",
+        "contract_mismatch",
+        "restore_review_required",
+        "guest_window_too_long",
+        "guest_quota_exceeded",
+        "guest_door_not_lobby",
+        "host_access_inactive"
+      ]
+    }
+  }
+}

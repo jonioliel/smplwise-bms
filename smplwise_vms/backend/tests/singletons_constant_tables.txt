@@ -32,8 +32,10 @@ smplwise.services.semantic.LOCAL  # the descriptor of the local search provider,
 smplwise.services.tickets.public_store.NO_GRANT  # the "no grant" marker object (scope None), read only
 smplwise.services.tenants.registry._CARD_HOOKS  # TENANTS-CORE-2690: card hooks; register_card_hook() at import of the gate row
 smplwise.services.tenants.registry._DEVICE_COUNTER  # TENANTS-CORE-2690: the paired-device counter; register_device_counter() at import of the gate row
+smplwise.services.tenants.registry._DEVICE_END_HOOKS  # TENANTS-COMMITTEE-SCREEN-2740: device-end hooks; register_device_end_hook() at import of the committee module
 smplwise.services.tenants.registry._FILE_PARTS  # TENANTS-CORE-2690: resident-file parts; register_file_part() at import of the owning rows
 smplwise.services.tenants.registry._PAIRING_HOLD  # TENANTS-GATE-PAIR-RESUME-2730: the pairing hold of a number; register_pairing_hold() at import of the gate row
 smplwise.services.tenants.inquiries._REPLY_LISTENERS  # TENANTS-INBOX-2690: answer listeners; register_reply_listener() at import of the messages row
+smplwise.services.tenants.committee_items._WAKE  # TENANTS-COMMITTEE-SCHEDULES-2740: the executor's wake-up; register_wake() at import of services/committee_schedules
 smplwise.services.tenants.gate_privacy_data._PARTS  # TENANTS-PRIVACY-2690: the person's copy parts; register_part() at import (this module, later rows)
 smplwise.services.tenants.gate_privacy_data.SECTION_TABLES  # TENANTS-PRIVACY-2690: section -> table of those parts, filled by register_part()

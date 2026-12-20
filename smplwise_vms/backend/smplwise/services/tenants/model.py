@@ -9,7 +9,8 @@ from typing import Any
 
 MODULE_KEY = "tenants.enabled"
 
-UNIT_KINDS: tuple[str, ...] = ("apartment", "shop", "office", "storage", "vacant")
+# TENANTS-UNIT-KIND-PARKING-2740: `parking` (one parking space) joined the kinds; the units table checks the same list (migration 0257)
+UNIT_KINDS: tuple[str, ...] = ("apartment", "shop", "office", "storage", "parking", "vacant")
 CARD_ROLES: tuple[str, ...] = ("owner", "tenant", "committee", "committee_chair", "committee_treasurer", "business", "other")
 COMMITTEE_ROLES: frozenset[str] = frozenset({"committee", "committee_chair", "committee_treasurer"})
 CONSENT: tuple[str, ...] = ("unknown", "yes", "no")
@@ -22,6 +23,11 @@ PERMISSIONS: tuple[str, ...] = (
     "tenants.view", "tenants.manage", "tenants.structure", "tenants.phones", "tenants.file", "tenants.file.export", "tenants.reveal",
     "tenants.messages.send", "tenants.messages.urgent", "tenants.receipts", "tenants.inbox", "tenants.inbox.committee",
     "tenants.payments.view", "tenants.payments.manage", "tenants.committee", "tenants.configure",
+    # TENANTS-COMMITTEE-SCREEN-2740 (CR-TENANTS-1B-2740 section 4.1; 16 -> 19): committee mode of phase 1B. `manage` enables, suspends and
+    # ends a card's membership and approves a phone for committee mode (the management, the system administrator); `expose` shows a
+    # schedule value to the committee (the system administrator only); `approve` decides a committee change that waits (the management,
+    # the system administrator). No committee role holds one; `expose` and `approve` also need the schedule permissions (row SCHEDULES).
+    "tenants.committee.manage", "tenants.committee.expose", "tenants.committee.approve",
 )
 VIEW = "tenants.view"
 MANAGE = "tenants.manage"
@@ -33,6 +39,9 @@ COMMITTEE = "tenants.committee"
 PAYMENTS_VIEW = "tenants.payments.view"
 MESSAGES_SEND = "tenants.messages.send"
 CONFIGURE = "tenants.configure"
+COMMITTEE_MANAGE = "tenants.committee.manage"
+COMMITTEE_EXPOSE = "tenants.committee.expose"
+COMMITTEE_APPROVE = "tenants.committee.approve"
 SYSTEM_CONFIGURE = "system.configure"
 
 # TENANTS-DEMO-2730: the fictional block of demo mode. 1-202-555-0100 .. 0199 is the North American range reserved for fiction (never

@@ -130,6 +130,7 @@ GOLDEN = [
     ("services.tickets.messaging:RUNTIME.janitor", ("db",), "tickets messaging janitor failed", False),
     ("services.tenants.inquiries:janitor", ("db", "data_dir"), "tenants inquiry photos janitor failed", False),
     ("services.tenants.retention:janitor", ("db", "data_dir"), "tenants retention janitor failed", False),
+    ("services.committee_schedules:janitor", ("db", "settings"), "tenants committee schedules janitor failed", False),
     ("services.storage:warm", ("db", "settings"), None, True),
     ("services.nvr_write:stop_expired_manual", ("db", "settings"), None, True),
     ("services.nvr_settings:settle_pending", ("db", "settings"), "nvr stream janitor failed", True),

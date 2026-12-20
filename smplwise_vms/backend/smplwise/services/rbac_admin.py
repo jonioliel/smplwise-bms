@@ -475,6 +475,10 @@ PERMISSION_LABELS: dict[str, str] = {
     "tenants.payments.manage": "קשרי דיירים: ניהול דרישות תשלום ואישור תשלומים",
     "tenants.committee": "קשרי דיירים: מסמן חבר ועד (הגדרות הוועד קובעות מה הוא רואה)",
     "tenants.configure": "קשרי דיירים: הגדרות המודול של חברת הניהול וקישור הבניין",
+    # TENANTS-COMMITTEE-SCREEN-2740 (CR-TENANTS-1B-2740 section 4.1): committee mode of phase 1B - sensitive, never implied
+    "tenants.committee.manage": "קשרי דיירים: ניהול חברי ועד ואישור טלפונים למצב ועד",
+    "tenants.committee.expose": "קשרי דיירים: חשיפת ערכי תזמון לוועד",
+    "tenants.committee.approve": "קשרי דיירים: אישור או דחייה של שינויים שהוועד ביקש",
 }
 
 # I18N-BACKEND-2490: every label is a `Msg` (smplwise/i18n.py; the texts in services/rbac_admin_text.py): its string value is the Hebrew

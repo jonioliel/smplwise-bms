@@ -70,7 +70,8 @@ RECURRENCES: tuple[str, ...] = ("once", "monthly")
 STORED_STATES: tuple[str, ...] = ("unpaid", "reported", "paid", "exempt")
 SHOWN_STATES: tuple[str, ...] = ("unpaid", "late", "reported", "paid", "exempt")
 PAID_MARKS: tuple[str, ...] = ("report_then_approve", "treasurer_only", "report_enough")
-DEFAULT_KINDS: tuple[str, ...] = ("apartment", "shop", "office")  # no storeroom and no vacant unit unless the audience names them
+# no storeroom, no parking space (TENANTS-UNIT-KIND-PARKING-2740) and no vacant unit unless the audience names them
+DEFAULT_KINDS: tuple[str, ...] = ("apartment", "shop", "office")
 SPLITS: tuple[str, ...] = ("same", "kind", "area")  # TENANTS-PAY-BY-SIZE-2730: how a demand sets each unit's amount
 AMOUNT_MAX = 100_000_000  # one row's amount in minor units (migrations 0247 / 0254 hold the same cap)
 AREA_MAX = 10_000_000  # a unit's area in hundredths of a square metre: 100,000 m2 (migration 0254)
