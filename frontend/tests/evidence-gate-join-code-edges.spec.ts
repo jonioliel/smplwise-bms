@@ -149,6 +149,7 @@ async function makeCodeOn(page: Page, calls: Awaited<ReturnType<typeof install>>
   await card(page).locator('[data-join-make]').click();
   await expect(dialogText(page)).toBeVisible();
   calls.dialog = (await dialogText(page).innerText()).replace(/\s+/g, ' ').trim();
+  if (o.dialogShot) await settle(page); // the dialog's opening transition has ended
   if (o.dialogShot) await page.screenshot({ path: path.join(OUT, `${o.dialogShot}-${test.info().project.name}.png`) });
   await page.locator('sw-confirm-dialog [data-confirm-ok]').click();
   await expect(card(page).locator('[data-join-code]')).toHaveText(CODE);
