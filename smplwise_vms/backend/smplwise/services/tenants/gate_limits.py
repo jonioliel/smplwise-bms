@@ -82,25 +82,38 @@ INSTALLATION_HOUR_MIN = 300  # ... and the installation's (300 an hour)
 # (gate_app._reading_key, R2) and the usual largest assignment to one site, so one site counts as one network however its addresses are
 # split. Many phones of one carrier may share a /48, as they share an address behind IPv4 carrier NAT: the per-network join settings
 # were widened for that (owner answer Q5).
-# GATE-WINDOWS-V6-48-2750: the same key for EVERY window counted per client network (`NET_WINDOWS`): the page, the link read, the unknown
-# link, the verify, the exchange, the session, the body, the slow body and the download windows no longer hold one series per /64 (one
-# host with a /48 holds 65,536 of them), and the reading pool and the download slots use this one function too.
+# GATE-WINDOWS-V6-48-2750: every window counted per client network is keyed by a prefix too (`NET_WINDOWS`), so one host with a /48 cannot
+# hold 65,536 series in each (the limiter's table is bounded). Joining keeps the /48 (above); the other windows' values are set for one
+# household, which a provider assigns a /56 (review M3-1: neighbours of one provider share a /48), so they count by the /56 -
+# 256 series for a /48. The reading pool and the download slots (concurrency, not a budget) keep the /48.
 JOIN_V6_PREFIX = 48
+WINDOW_V6_PREFIX = 56
 NET_WINDOWS: frozenset[str] = frozenset({"static_net", "link_read_net", "unknown_link_net", "start_net", "verify_net", "exchange_net",
                                          "session_net", "download_net", "body_net", "slow_body_net"})
+JOIN_NET_WINDOWS: frozenset[str] = frozenset({"start_net"})  # counted by the /48 (`net_key`); the others of NET_WINDOWS by the /56
 # the health page counts the building links (and the installation) whose join window was full, and the building links in which one
 # network's share refused a request (GATE-JOIN-LIMITS-2730) - by the link's hash, never a network
 FULL_TRACKED = ("start_link", "start_all", "start_link_net")
 
 
-def net_key(net: str) -> str:
-    """The key a client network is counted under, in every per-network window: IPv6 by its /48, any other key (an IPv4 /24, `unknown`)
-    as it is. A count only - never shown."""
+def _prefix_key(net: str, prefix: int) -> str:
     try:
         n = ipaddress.ip_network(net, strict=False)
     except ValueError:
         return net
-    return str(n.supernet(new_prefix=JOIN_V6_PREFIX)) if n.version == 6 and n.prefixlen > JOIN_V6_PREFIX else net
+    return str(n.supernet(new_prefix=prefix)) if n.version == 6 and n.prefixlen > prefix else net
+
+
+def net_key(net: str) -> str:
+    """The key a client network is counted under for joining, the reading pool and the download slots: IPv6 by its /48, any other key
+    (an IPv4 /24, `unknown`) as it is. A count only - never shown."""
+    return _prefix_key(net, JOIN_V6_PREFIX)
+
+
+def window_key(net: str) -> str:
+    """The key a client network is counted under in the per-network windows other than joining: IPv6 by its /56 (a household), any
+    other key as it is. A count only - never shown."""
+    return _prefix_key(net, WINDOW_V6_PREFIX)
 
 
 join_key = net_key  # the name GATE-JOIN-LIMITS-2730 gave it: joining counts a network the same way
@@ -196,8 +209,10 @@ class GateLimiter:
 
     @staticmethod
     def _k(name: str, key: str) -> str:
-        """The key a window counts `key` under: a per-network window by `net_key` (GATE-WINDOWS-V6-48-2750), every other as it is."""
-        return net_key(key) if name in NET_WINDOWS else key
+        """The key a window counts `key` under: a per-network window by `net_key` (joining) or `window_key` (the others; GATE-WINDOWS-V6-48-2750), every other as it is."""
+        if name not in NET_WINDOWS:
+            return key
+        return net_key(key) if name in JOIN_NET_WINDOWS else window_key(key)
 
     def _windows(self, name: str) -> Windows:
         return getattr(self.limits, name)
