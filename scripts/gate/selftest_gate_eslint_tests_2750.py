@@ -201,7 +201,8 @@ try:
           src.count("fe_lint_tests_start(") >= 2 and src.count("fe_lint_tests_finish(") >= 2)
 
     # ---- real processes (POSIX + node): a fake eslint.js that passes, finds, or hangs
-    if not (hasattr(os, "killpg") and shutil.which("node")):
+    # os.name, not hasattr(os, "killpg"): the shim above gives Windows an os.killpg (RELEASE-2750-TRAIN)
+    if not (os.name == "posix" and shutil.which("node")):
         print("SKIP    process cases: need a POSIX machine and node")
     else:
         pfe = make_tree(TMP / "proc")
