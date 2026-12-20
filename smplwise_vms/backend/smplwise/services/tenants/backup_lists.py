@@ -12,7 +12,11 @@ services/backup.py reads these lists once (one line there); a later row edits on
 * SETTINGS_KEEP_PREFIXES: `tenants.gate.*` (the gate switch, its path segment, the browser switch) describes THIS installation's
   exposure - never exported, never restored. The document `tenants.settings` and the switch `tenants.enabled` travel.
 * APPEND_ONLY: the activity log is merged by every restore, never emptied (a `replace` restore keeps the rows that were there and adds
-  the archive's; the table's triggers refuse DELETE and ignore a REPLACE of an existing row - migration 0243).
+  the archive's; the table's triggers refuse DELETE and ignore a REPLACE of an existing row - migration 0243). TENANTS-COMMITTEE-
+  SCHEDULES-2740 (security review F1): the committee's exposed values and their requests are merged the same way - the requests' delete
+  trigger keeps the live and the recent ones, so emptying them refused every `replace` restore once one request existed; a row that is
+  there stays as it is (its state included), an archive row of an id that exists or of an item that is not there is skipped (migration
+  0258), and committee_items.after_restore then stops every item and expires every open request.
 * `rekey_cards`: `tenant_cards.phone_key` is the number hashed under THIS installation's messaging key, which never travels. A restore
   recomputes it from `phone` for every archive row before writing (both modes), and fails before anything is deleted when the key cannot
   be read; otherwise the once-per-apartment rule, the search by number and the gate's lookup would silently miss every restored card.
@@ -38,6 +42,9 @@ PROJECT: tuple[str, ...] = (
     "tenant_charges", "tenant_charge_units", "tenant_payment_reports",  # row PAY (0247)
     "tenant_privacy_requests",  # row PRIVACY (0249): residents' requests for a copy or erasure (no personal data)
     "tenant_committee_members",  # TENANTS-COMMITTEE-SCREEN-2740 (0256): committee memberships, restored with the cards
+    # TENANTS-COMMITTEE-SCHEDULES-2740 (0258): exposed values and their requests - after a restore every item needs re-exposure and every
+    # open request expires (committee_items.after_restore): a schedule id from the archive proves nothing about today's schedule
+    "tenant_committee_items", "tenant_committee_changes",
 )
 KEEP_WHEN_ABSENT: frozenset[str] = frozenset(PROJECT)
 NEVER: frozenset[str] = frozenset({
@@ -50,7 +57,7 @@ NEVER: frozenset[str] = frozenset({
     "tenant_committee_devices",
 })
 SETTINGS_KEEP_PREFIXES: tuple[str, ...] = ("tenants.gate.",)
-APPEND_ONLY: frozenset[str] = frozenset({"tenant_activity"})
+APPEND_ONLY: frozenset[str] = frozenset({"tenant_activity", "tenant_committee_items", "tenant_committee_changes"})
 
 
 def rekey_cards(data_dir: Path, data: dict[str, list[dict[str, Any]]]) -> int:
@@ -105,6 +112,10 @@ def after_restore(conn: sqlite3.Connection, data_dir: Any = None) -> dict[str, i
         from . import committee as committee_mod
 
         committee = committee_mod.after_restore(conn)  # after the re-erasure, whose card hook already ended an erased card's membership
+    if "tenant_committee_items" in tables:
+        from . import committee_items
+
+        committee_items.after_restore(conn)  # TENANTS-COMMITTEE-SCHEDULES-2740: every item needs re-exposure, open requests expire
     # TENANTS-PRIVACY-BEHALF-HARDEN-2720 (R3 L2, M3): the audit row also counts the requests given the legacy wait and the ones a
     # resident's "I did not ask for this" withdrew again; TENANTS-COMMITTEE-SCREEN-2740 (review F5 F1): and the memberships the restore
     # suspended or ended. The answer keeps its counts (its wire model)

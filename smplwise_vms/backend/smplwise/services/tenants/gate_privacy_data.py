@@ -140,6 +140,9 @@ NOT_ABOUT_A_PERSON: frozenset[str] = frozenset({
     "tenant_building_links", "tenant_pair_attempts", "tenant_device_tokens", "tenant_gate_requests", "tenant_app_seen",
     "tenant_activity_retention", "tenant_message_templates", "tenant_inquiry_canned", "tenant_inquiry_photo_refusals",
     "tenant_join_codes",  # RELEASE-2690-TRAIN: row ANSWERS-A's one-time join codes - a keyed hash, a credential of the gate
+    # TENANTS-COMMITTEE-SCHEDULES-2740: a schedule value exposed to a building's committee (no person), and the committee's requests -
+    # acts of the committee seat (a membership id, the values); the person's own part is the activity row of each request, on the card
+    "tenant_committee_items", "tenant_committee_changes",
 })
 NEVER_IN_A_COPY: frozenset[str] = frozenset({
     "phone_key", "public_key", "key_id", "attempt_hash", "code_hash", "current_hash", "previous_hash", "sibling_hash", "link_hash",
