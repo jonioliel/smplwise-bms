@@ -6,6 +6,7 @@
 # ruff: noqa: F811
 from __future__ import annotations
 
+import asyncio
 import socket
 import threading
 import time
@@ -67,8 +68,8 @@ def test_cd4_01_one_refused_address_still_refuses_the_name(monkeypatch):
 def test_cd4_06_a_snapshot_that_failed_twice_is_repaired_once_by_a_reconcile(app_s, monkeypatch):
     app, s = app_s
     eid = "sensor.cd406_repair"
-    monkeypatch.setattr(ha_sync, "DRAIN_S", 0.2)
-    monkeypatch.setattr(ha_sync, "SNAPSHOT_REPAIR_DELAY_S", 0.2)
+    monkeypatch.setattr(ha_sync, "DRAIN_S", 0.2)  # only a timeout that must run out (the gate job keeps the worker busy); no outcome depends on it
+    monkeypatch.setattr(ha_sync, "SNAPSHOT_REPAIR_DELAY_S", 0.0)  # GATE-FLAKY-CD4-2750: the repair is held by the event below, not by a short sleep
     calls = {"n": 0}
 
     def broken(db, states, seen):
@@ -81,12 +82,27 @@ def test_cd4_06_a_snapshot_that_failed_twice_is_repaired_once_by_a_reconcile(app
     fake = FakeHa()
     fake.states.append(_event(eid, None, "NEW", 5)["new_state"])
     seen: dict = {}
+    # GATE-FLAKY-CD4-2750: once the snapshot job failed twice, the repair reconcile asks for the listing; that call waits on `hold` until the
+    # script has read the flag, so "the flag is still set before the repair" no longer races a 0.2 s timer on a busy machine
+    hold: dict = {}
+    real_call = fake.call
+
+    async def call(msg_type, **kw):
+        if msg_type == "get_states" and calls["n"] >= 2:
+            hold["asked"] = True
+            await hold["release"].wait()
+        return await real_call(msg_type, **kw)
+
+    fake.call = call
 
     async def script(_on_event, _call):
+        hold["release"] = asyncio.Event()
         gate.set()
         await wait_until(ha_sync.STATE_WORKER.idle)
         await wait_until(lambda: calls["n"] >= 2)
+        await wait_until(lambda: hold.get("asked"))  # the repair is scheduled and reached its listing; nothing stored yet
         seen["flag_before"] = ha_sync.STATE.snapshot_pending
+        hold["release"].set()
         await wait_until(lambda: not ha_sync.STATE.snapshot_pending)
 
     try:
