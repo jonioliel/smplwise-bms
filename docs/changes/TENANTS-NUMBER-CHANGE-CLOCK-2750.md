@@ -6,7 +6,7 @@
 |---|---|
 | Branch | `pilot/TENANTS-NUMBER-CHANGE-CLOCK-2750`, from `origin/release/2730-all` (`935d17395`) |
 | Row | **TENANTS-NUMBER-CHANGE-CLOCK-2750** (registered as BACKLOG in `18d6f8662` on `pilot/TRAIN-2740-REGISTRY`; P3, backend). The source is the residual risk that TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730 recorded after its flaky test. |
-| Status | **Ready for the train.** Red `1c9efb3a5` (9 of 10 new tests failed on the base code), green `3318d5a95` (622 of 623 tests of the row's file and its neighbours passed; the one failure is a migration contiguity test - the provisional number's gap - and it passes with the train's number). Both runs on the test server (section Tests). |
+| Status | **The review's fixes are in; the server runs wait for the 2.74 gate.** First round: red `1c9efb3a5`, green `3318d5a95` (both on the test server, section Tests). The independent security review of `db0d688a0` (20.12): **APPROVED WITH FIXES** (`private/review/REVIEW_NUMBER_CHANGE_CLOCK_2750_2026-12-20.md`, not in the repository) - all four findings fixed on this branch (section "The review of 20.12"): red `30bfc8eb0` + `735bc4a1e`, green `edfebbc00`. |
 | Migration | **0271 - PROVISIONAL** (the lead's number; the train gives the final one). Four nullable INTEGER columns, no backfill. On this branch alone the migrations have a gap (0256-0270), so the contiguity checks fail here and pass on the integrated train (section Tests). |
 | Next step | 1. The lead merges the branch into its train and gives the migration its final number (rename the file; decide whether it joins `db.GUARDED_MIGRATIONS`). 2. The train's gate runs the NOT_RUN items in section Tests. 3. Registry: the lines at the end (`management/*.json` was not edited here). 4. The owner's questions below (built as recommended). |
 
@@ -31,9 +31,12 @@ made the test deterministic and recorded the residual risk: a request - or an in
 * **Why not a sequence table.** A global counter would order the rows across tables too, but it needs a table of its own and a write
   on every insert, for a tie that only matters inside one second.
 * **Built: an order stamp.** A new INTEGER column beside the time of the change and of each holder row the rule compares: microseconds
-  since the epoch, strictly increasing within the process (`gate_number_watch.order_stamp`: a clock stepped back never orders a later
-  write before an earlier one). It is taken on the write connection, inside the write lock (`BEGIN IMMEDIATE`), so the stamps follow
-  the order of the writes. The time columns, the wire and the screens are unchanged.
+  since the epoch, and inside the process above every stamp given before (`gate_number_watch.order_stamp`: a clock stepped back
+  inside the process never orders a later write below an earlier one). It is taken on the write connection, inside the write lock
+  (`BEGIN IMMEDIATE`), so inside the process the stamps follow the order of the writes. The stamps order **one second only**: a row
+  dated in an earlier second is before the change whatever its stamp, and a restart starts the stamps from the clock again. A clock
+  stepped back by a second or more is answered by the change's date (the review of 20.12, F1 - below). The time columns, the wire and
+  the screens are unchanged.
 * **The comparison** (`gate_number_watch.before`, and the same rule in SQL in `hidden_sql`): a row is before the change when its second
   is earlier; in the change's own second, unless both stamps are known and the row's is the later one. A row or a change without a
   stamp counts as before the change there - it fails closed, like the rest of the rule (a row without a date was already hidden). In
@@ -48,7 +51,7 @@ made the test deterministic and recorded the residual risk: a request - or an in
 
 | Table | Column | Written by |
 |---|---|---|
-| `tenant_cards` | `phone_changed_us` | `store.update_card` with `phone_changed_at` (a new number on an existing card); cleared with it (`privacy._forget_watch`); `privacy.fill_watch_from_log` (a change made before 0255) writes none |
+| `tenant_cards` | `phone_changed_us` | `store.update_card` with `phone_changed_at` (a new number on an existing card), both from `gate_number_watch.change_cut` (review F1); cleared with it (`privacy._forget_watch`); `privacy.fill_watch_from_log` (a change made before 0255) writes none |
 | `tenant_privacy_requests` | `created_us` | `gate_privacy_data.ask_one` - the app's request and the management's record on the resident's behalf |
 | `tenant_inquiries` | `created_us` | `gate_inquiry_store.insert_inquiry` (the app) |
 | `tenant_payment_reports` | `reported_us` | `gate_payments_store.insert_report` (the resident's "I paid") |
@@ -68,10 +71,47 @@ These are the holder's own rows that the rule compares. The demo seed writes non
   sections read their row's stamp under a private key (`_order`) that the limit uses and that is removed before the allow-list check -
   a stamp is never in a copy (the allow-list check would refuse the copy if one stayed). The section limit functions now receive the
   `Cut` (`since.at` is the time they compared before).
-* **Unchanged on purpose:** the messages to residents, the app-link sends and the card's own dates (`marketing_consent_at`,
-  `link_sent_at`) carry no stamp and keep the whole-second rule (a message the management sends in the change's second is shown, as
-  before); the activity rows and the consent answers keep "strictly after the change" (the rows the change itself writes are the
-  previous holder's), which already counts their whole second as before.
+* **No stamp, the same rule** (changed by the review of 20.12, F4 - first built as "unchanged"): the messages to residents, the
+  app-link sends and the card's own dates (`marketing_consent_at`, `link_sent_at`) carry no stamp; a row of theirs in the change's
+  own second now counts as before the change (its order is not known): hidden from the new phone's feed (`hidden_sql` without a stamp
+  column: `<=`) and left out of its limited copy. The activity rows and the consent answers keep "strictly after the change" (the
+  rows the change itself writes are the previous holder's), which already counts their whole second as before.
+
+## The review of 20.12 (APPROVED WITH FIXES) and what was changed for it
+
+The independent security review of `db0d688a0` found no High finding and asked for four fixes. All four are on this branch.
+
+* **F1 (Medium, not a regression) - a clock stepped back.** The stamps order one second only. When the host's clock was ahead while
+  the previous holder wrote and then corrected (an NTP step, a wrong hardware clock after a start, a manual fix), the change was dated
+  before her rows; the new phone listed them, opened them by id and got them in its copy for the whole week. **Fix, in the write:**
+  `store.update_card` takes the change's time and stamp from `gate_number_watch.change_cut`. The time is the newest of now, the card's
+  last change, its `marketing_consent_at` and `link_sent_at`, and the times of its privacy requests, inquiries, payment reports,
+  messages, link sends and activity rows (read by card id inside the write lock the function already holds). The stamp is above every
+  stamp those rows and the last change carry, and `order_stamp(after)` raises the process's stamps to it, so the rows written after
+  the change are stamped above it after a restart too. Every earlier row is then at most in the change's second, where the stamps (or
+  "unknown order is before") put it before. With the clock running forward the time is `now` itself, as before.
+  * **The week of a change dated ahead of the clock.** Without more, such a change would have no running week (`open_now` asked
+    `start <= now`): nothing hidden, no wait for the new phone's requests, and no second manager. So `open_now` counts the week from
+    the change until `until` with no lower bound (the change has happened, whatever its date says), and `in_watch` counts a request
+    dated before the change as inside the week when both stamps say it was written after the change (`privacy._watched` - the
+    management's list and the second manager - and both copy limits, `privacy._copy_from` and `gate_privacy_data.ready_cuts`, pass
+    the stamps). Both changes widen the week, never narrow it.
+  * Not chosen: deciding by the stamps alone whenever both are known - it would let a stamp move a row to another second and would
+    trust a stale stamp that an older version leaves beside a newer time after a rollback (the review advises against it).
+  * **Residual (recorded, fails closed):** while the clock has not caught up with such a change, the new number's own rows are dated
+    before the change and are hidden from its own phone for the week; the week's end and the requests' wait follow the change's date
+    (later by the size of the step).
+* **F4 (Low; the note's question 2) - rows without a stamp in the change's second.** Answer a (no new columns), closed together with
+  F1: the change is never dated before them (`change_cut`), and in the change's own second they count as before it - the message
+  feed (and its paging cursor and "read"), the copy's messages (`sent_at > since`), link sends (`created_at > since`) and the card's
+  `marketing_consent_at` / `link_sent_at` (`<= since` removed). Not chosen: dating the change one second after such rows - it would
+  move the change's date in the common case (a broadcast in the same second) and hide the new holder's stamped rows of the next second.
+* **F2 (Low) - a stamp that is not an integer.** Only a damaged or hand-edited archive brings one. `hidden_sql` now reads it as no
+  stamp (`CASE WHEN typeof(col) = 'integer' THEN col ELSE -1 END`), as the Python rule does: the lists and the check by id agree.
+* **F3 (Low) - four mutations survived the tests.** New or stronger tests: equal stamps in the SQL (a row given the change's own stamp:
+  not listed, 404), the copy's inquiries section in the change's second, the home screen's count after a change without a stamp, and
+  forgetting a stamped watch (and the log's fill beside a stamp left on the card).
+* **F1c - the sentence about a clock stepped back** is corrected in `order_stamp`'s docstring, this note and the security document.
 
 ## Migration 0271 (provisional)
 
@@ -147,18 +187,21 @@ Also (PC): `ruff check` on every changed Python file - passed.
 
 ## Questions (built as recommended; the owner may change them)
 
+The lead answered both on 20.12 (1a, 2a); question 2's answer was then closed with the fix of F1, without new columns (see the
+review section).
+
 1. **A row whose order in the change's second is not known** (written before this version, or a change filled from the log). Built:
    **a) it counts as before the change** - hidden from the new phone for the week and left out of its limited copy (fails closed; the
    new phone cannot have made a row in that second). b) The old rule for such rows (shown, kept in the copy) - only the rows written
    from this version on would be ordered.
-2. **The management's messages and link sends in the change's second.** Built: **a) unchanged** - they carry no stamp and keep the
-   whole-second rule (a message sent in the very second of the change is shown to the new phone). b) Stamp them too (two more columns),
-   so a message sent in that second just before the change is hidden as well.
+2. **The management's messages and link sends in the change's second.** Built first: **a) unchanged** - they carry no stamp and kept
+   the whole-second rule. b) Stamp them too (two more columns). Answer: a, and after the review they count as before the change in its
+   second (no stamp: unknown order) - no new columns.
 
 ## Registry lines (management/*.json not edited)
 
 - `tasks.json`: TENANTS-NUMBER-CHANGE-CLOCK-2750 (registered as BACKLOG in `18d6f8662`) -> REVIEW, branch
   `pilot/TENANTS-NUMBER-CHANGE-CLOCK-2750` (from `origin/release/2730-all` `935d17395`), migration 0271 provisional (the train
   renumbers it), target the next train, evidence: this note's section Tests.
-- `test_catalog.json`: new file `smplwise_vms/backend/tests/test_tenants_number_change_clock_2750.py` (10 tests, backend, tier M,
+- `test_catalog.json`: new file `smplwise_vms/backend/tests/test_tenants_number_change_clock_2750.py` (14 tests, backend, tier M,
   area tenants privacy / number watch); changed: `test_tenants_privacy_phone_swap_review_2730.py` (a docstring only).

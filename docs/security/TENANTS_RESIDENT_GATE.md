@@ -395,12 +395,19 @@ Decoy attempts (unknown numbers) write no activity row - there is no card to wri
     inquiries) and their ids answer like unknown ones (an inquiry's conversation, reply and photo; a message's paging cursor and
     "read") - the rule is applied in the reading itself (`gate_number_watch.hidden_sql`), so a hidden row never takes a place in a list.
     **The change's own second** (TENANTS-NUMBER-CHANGE-CLOCK-2750): the times are whole seconds, so the change and the holder's own
-    rows the rule compares - privacy requests, inquiries, payment reports - also carry an order stamp (microseconds, strictly
-    increasing, taken inside the write lock). Inside the change's second the stamps decide; a row or a change without one (written
-    before the stamps, or a change filled from the log) counts as before the change there - hidden, and left out of a limited copy (a
-    new number's phone cannot pair in that second). Every other second is decided by the whole seconds as before, and no older row is
-    given a stamp. Messages, link sends and the card's own dates carry none and keep the whole-second rule (the activity rows and the
-    consent answers keep "strictly after the change").
+    rows the rule compares - privacy requests, inquiries, payment reports - also carry an order stamp (microseconds, taken inside the
+    write lock; inside the process each one is above every stamp before it, also when the clock is stepped back). Inside the change's
+    second the stamps decide; a row or a change without one (written before the stamps, a change filled from the log, or a stamp that
+    is not an integer) counts as before the change there - hidden, and left out of a limited copy (a new number's phone cannot pair in
+    that second). So do the rows that carry no stamp at all - messages, link sends, the card's marketing answer and link send - in that
+    second (the activity rows and the consent answers keep "strictly after the change"). Every other second is decided by the whole
+    seconds, and no older row is given a stamp. **A clock stepped back** (the review of 20.12): the stamps order one second only, so a
+    change is never dated before a row the card already has - its time is the newest of now and those rows' times (requests,
+    inquiries, payment reports, messages, link sends, activity, the card's own dates), its stamp above theirs. Such a change can be
+    dated ahead of the clock (by the size of the step); its watch week runs from the change all the same, and a request written after
+    it by the stamps is inside the week (it waits, and the manager who wrote the number may not carry it out). Residual: while the
+    clock has not caught up, the new number's own rows are dated before the change and are hidden from its phone for the week (fails
+    closed); the watch's other times (`until`, the hold) follow the change's date.
     Until another manager than the one who wrote the number confirms on the card that it is the same person
     (`POST /tenants/cards/{card_id}/same-person` {revision}, `tenants.manage` on the card's building; the writer gets 409
     `tenants_same_person_changer`; no running week or a second confirmation 409 `tenants_same_person_none`; logged and audited as
