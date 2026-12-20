@@ -1521,10 +1521,11 @@ def test_r3_l1_made_up_file_addresses_are_told_to_slow_down(g):
 
 def test_r3_l1_a_range_past_the_end_and_a_busy_answer_pay_the_window_too(g, monkeypatch):
     from smplwise.services.tenants import gate_download
+    from smplwise.services.tenants.gate_limits import net_key
     from smplwise.services.tickets.ratelimit import network_key, parse_address
 
     fam = g.app.gate_family
-    key = network_key(parse_address(net(1202)))
+    key = net_key(network_key(parse_address(net(1202))))  # GATE-WINDOWS-V6-48-2750: the window counts IPv6 by its /48
 
     def paid() -> int:
         return len(fam.gate._hits.get(("static_net", key), ()))  # noqa: SLF001

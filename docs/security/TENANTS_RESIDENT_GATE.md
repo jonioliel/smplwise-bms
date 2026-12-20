@@ -199,7 +199,7 @@ page tells when a building's or the installation's join window was full in the l
 | App package download, per client network | 6 an hour |
 | Decoy and real attempt rows kept | 24 hours; a hard cap on open rows, the oldest expired first |
 
-The client network is taken as the listener already takes it (the configured header from a trusted peer only).
+The client network is taken as the listener already takes it (the configured header from a trusted peer only). Every window counted per client network (the page and unmatched paths, the building-link read, unknown links, `pair/start`, `pair/verify`, the session exchange, session requests, bodies and slow bodies, the app package download) counts an IPv6 client by its /48 and an IPv4 client by its /24 - one function, `gate_limits.net_key`, which the shared reading pool and the download slots use too (GATE-WINDOWS-V6-48-2750; before it only joining counted by the /48, the other windows by the listener's /64, so one host with a /48 could fill the limiter's table).
 
 ## 8. Separation from the operator identity
 

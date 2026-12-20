@@ -33,7 +33,6 @@ Nothing here reaches the operator's identity, sessions or routes (an import allo
 from __future__ import annotations
 
 import asyncio
-import ipaddress
 import json
 import logging
 import mimetypes
@@ -54,7 +53,7 @@ from ..tickets.public_prefix import RESERVED, resolve_path
 from ..tickets.ratelimit import classify_client, forwarded_values
 from . import activity, gate_card_units, gate_crypto, gate_devices, gate_links, gate_number_watch, gate_pairing, gate_session, registry
 from . import settings_doc as sd
-from .gate_limits import GateLimiter, GateLimits, join_key, join_problem, join_windows
+from .gate_limits import GateLimiter, GateLimits, join_key, join_problem, join_windows, net_key
 from .gate_limits import share_key as _share_key_of
 from .gate_privacy_data import NOTICE_VERSION  # TENANTS-PRIVACY-2690: the consent notice's version, stored with every answer
 from .model import FieldInvalid, normalise_phone
@@ -1303,12 +1302,8 @@ def _credential_device(key: bytes, body: bytes, cookie: str | None) -> str | Non
 
 def _reading_key(net: str) -> str:
     """The key of the shared reading pool's per-network cap: the network, IPv6 by its /48 (R2: one host with a /48 holds two slots,
-    not 65,536 of them; the cap is about concurrency, not a budget)."""
-    try:
-        n = ipaddress.ip_network(net, strict=False)
-    except ValueError:
-        return net
-    return str(n.supernet(new_prefix=48)) if n.version == 6 and n.prefixlen > 48 else net
+    not 65,536 of them; the cap is about concurrency, not a budget). The one key of every per-network window (`gate_limits.net_key`)."""
+    return net_key(net)
 
 
 def janitor(family: GateFamily | None, db: Any, *, full: bool = True) -> None:
