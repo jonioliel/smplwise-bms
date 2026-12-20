@@ -18,7 +18,8 @@ What it records (nothing is changed in the tests or the product unless a "candid
   * SW_MEM_PROBE_TRACE=1: tracemalloc from the warm-up mark (SW_MEM_PROBE_FRAMES frames, default 6), so every trace alive at the
     end is an allocation made after warm-up that is still referenced - grouped by file, line and traceback;
   * SW_MEM_PROBE_GC_EVERY=N: a full collection every N tests, memory before / after (how much of the growth was garbage);
-  * SW_MEM_PROBE_CHAIN=1: for an application still alive after the final collection, the referrer chain to a module.
+  * SW_MEM_PROBE_CHAIN=1: for an application still alive after the final collection, the path from a module's globals or a
+    thread's frame that keeps it alive.
 Candidate switches (to measure a fix before writing it): SW_MEM_PROBE_FREEZE=1 (gc.freeze() once the collection is complete),
 SW_MEM_PROBE_GC_MODULE=1 (a full collection at the end of every test module), SW_MEM_PROBE_TRIM=1 (the same collection, then the
 C heap's free memory handed back to the system: glibc malloc_trim(0) on Linux, the CRT's _heapmin() on Windows). Allocator settings
@@ -319,30 +320,69 @@ def _reports_held(session) -> dict:
     return {"reports": n, "section_chars": chars, "by_kind": dict(by_kind.most_common(12))}
 
 
-def _chain(target, max_depth: int = 14) -> tuple[str | None, list]:
-    """Breadth-first from `target` back through the collector's referrers to a module's globals: what keeps it alive."""
-    ignore = {id(ROWS), id(SNAP), id(_APP_REFS)}
-    roots = {id(m.__dict__): name for name, m in list(sys.modules.items()) if getattr(m, "__dict__", None) is not None}
-    seen = {id(target)}
-    queue = collections.deque([(target, [])])
-    deadline = time.monotonic() + 90   # gc.get_referrers scans the whole heap on every call: the search is bounded in time
-    while queue and len(seen) < 400_000 and time.monotonic() < deadline:
-        obj, path = queue.popleft()
-        if len(path) > max_depth:
-            continue
-        for ref in gc.get_referrers(obj):
-            if id(ref) in seen or id(ref) in ignore or isinstance(ref, types.FrameType) or ref is queue:
+def _holders(targets: list, budget: int = 3_000_000, seconds: float = 180.0) -> dict[int, tuple[str | None, list]]:
+    """What keeps `targets` alive: one breadth-first walk FORWARD (gc.get_referents) from every module's globals and every live
+    thread's frames, so the first path that reaches a target is the shortest one from a root. One walk for all targets, bounded
+    in objects and time (a backward search through gc.get_referrers scans the whole heap per step and does not finish)."""
+    want = {id(t) for t in targets}
+    skip = {id(ROWS), id(SNAP), id(_APP_REFS), id(GCLOG), id(FIXTURES), id(STATE), id(targets)}
+    atomic = (str, bytes, int, float, bool, complex, type(None))
+    parent: dict[int, object] = {}
+    label: dict[int, str] = {}
+    queue: collections.deque = collections.deque()
+    roots = [(f"module {name}", m.__dict__) for name, m in list(sys.modules.items()) if getattr(m, "__dict__", None) is not None]
+    for tid, frame in sys._current_frames().items():
+        while frame is not None:
+            if frame.f_code.co_filename != __file__:  # the probe's own frames hold the targets it is looking for
+                # a running frame does not show its locals to gc.get_referents: f_locals (a snapshot dict) does
+                roots.append((f"thread {tid} frame {frame.f_code.co_qualname} {os.path.basename(frame.f_code.co_filename)}:"
+                              f"{frame.f_lineno}", frame.f_locals))
+            frame = frame.f_back
+    for name, o in roots:
+        if id(o) not in label:
+            label[id(o)] = name
+            parent[id(o)] = None
+            queue.append(o)
+    found: dict[int, object] = {}
+    deadline = time.monotonic() + seconds
+    while queue and len(found) < len(want) and len(parent) < budget and time.monotonic() < deadline:
+        o = queue.popleft()
+        for r in gc.get_referents(o):
+            i = id(r)
+            if i in parent or i in skip or isinstance(r, atomic):
                 continue
-            seen.add(id(ref))
-            if id(ref) in roots:
-                return roots[id(ref)], path + [ref]
-            queue.append((ref, path + [ref]))
-    return None, []
+            parent[i] = o
+            if i in want:
+                found[i] = r
+            queue.append(r)
+    out: dict[int, tuple[str | None, list]] = {}
+    for i, obj in found.items():
+        path, cur = [obj], parent.get(i)
+        while cur is not None:
+            path.append(cur)
+            cur = parent.get(id(cur))
+        out[i] = (label.get(id(path[-1])), path[::-1])
+    return out
 
 
-def _describe(o) -> str:
+def _describe(o, nxt=None) -> str:
+    """One step of a holder path: the object, and where in it the next step sits (a dict key, a sequence index, an attribute)."""
+    where = ""
+    if nxt is not None:
+        if isinstance(o, dict):
+            where = next((f" [{k!r}]"[:80] for k, v in o.items() if v is nxt), "")
+        elif isinstance(o, (list, tuple)):
+            where = next((f" [{i}]" for i, v in enumerate(o) if v is nxt), "")
+        elif getattr(o, "__dict__", None) is nxt:
+            where = " .__dict__"
+    return _what(o) + where
+
+
+def _what(o) -> str:
     t = type(o)
     name = f"{t.__module__}.{t.__qualname__}"
+    if isinstance(o, types.FrameType):
+        return f"frame {o.f_code.co_qualname} {os.path.basename(o.f_code.co_filename)}:{o.f_lineno}"
     if isinstance(o, dict):
         return f"{name} keys={list(o.keys())[:6]!r}"[:240]
     if isinstance(o, (list, tuple, set)):
@@ -384,10 +424,15 @@ def pytest_sessionfinish(session, exitstatus):
     with open(OUT, "w", encoding="utf-8") as f:   # written before the (slow) chain search, rewritten after it
         json.dump(rep, f, ensure_ascii=False, indent=1, default=str)
     if CHAIN and alive:
+        picked = [alive[0], alive[len(alive) // 2]] if len(alive) > 1 else alive
+        objs = [r() for r, _ in picked]
+        found = _holders([o for o in objs if o is not None])
         rep["chains"] = []
-        for r, born in ([alive[0], alive[len(alive) // 2]] if len(alive) > 1 else alive):
-            root, path = _chain(r())
-            rep["chains"].append({"born_at": born, "root_module": root, "path": [_describe(p) for p in reversed(path)]})
+        for (r, born), o in zip(picked, objs):
+            root, path = found.get(id(o), (None, []))
+            rep["chains"].append({"born_at": born, "root_module": root,
+                                  "path": [_describe(p, path[k + 1] if k + 1 < len(path) else None) for k, p in enumerate(path)]})
+        del objs, found
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(rep, f, ensure_ascii=False, indent=1, default=str)
 
