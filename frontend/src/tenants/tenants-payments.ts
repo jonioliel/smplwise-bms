@@ -119,6 +119,10 @@ export class TenantsPayments extends LitElement {
     .chips { display: flex; flex-wrap: wrap; gap: var(--sw-s-1h); max-block-size: calc(var(--sw-ctl-h-sm) * 4 + var(--sw-s-1h) * 3); overflow-y: auto; }
     .fgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sw-s-3); }
     .fgrid .full { grid-column: 1 / -1; }
+    /* TENANTS-EN-LAYOUT-PHONE-2750: a key of the form's segmented controls is never narrower than its label (on the English phone the
+       split control cut "The same amount for all" and the audience control "The whole building"): the keys share the track equally
+       while every label fits, and a key that does not fit moves to the track's next line (the control's own wrapped look). */
+    .fgrid sw-segmented::part(key) { min-inline-size: max-content; }
     .rows { display: flex; flex-direction: column; gap: var(--sw-s-1h); flex: 1; min-block-size: 0; }
     /* TENANTS-PAY-BY-SIZE-2730: the amount of each kind, and the preview of a new demand (paged rows: the list never scrolls) */
     .kgrid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--sw-s-2); } /* TENANTS-UNIT-KIND-PARKING-2740: six kinds */
