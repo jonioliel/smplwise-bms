@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { failureOf, type GateClient, type Me, type Result } from '../src/resident/api';
 import { ResidentApp } from '../src/resident/app';
+import { h } from '../src/resident/dom';
+import { patch } from '../src/resident/patch';
 import '../src/resident/sections';
 import { SavedState } from '../src/resident/store';
 import { installMiniDom, type MiniDocument, type MiniElement } from './helpers/mini-dom';
@@ -342,5 +344,14 @@ test.describe('RESIDENT-FRAME-REDRAW-2760 the frame and the tabs draw only what 
     await settle();
     expect(!!p.$('[data-screen="committee"] [data-action="inquiries"]'), 'the answer reached the section on the page').toBe(true);
     expect(p.$$('[data-screen="committee"]').length).toBe(1);
+  });
+
+  test('the patch matches a node without a key in order: a sibling of its kind that goes before it never takes its place', () => {
+    restore = installMiniDom().restore;
+    const old = h('div', null, h('p', null, 'a'), h('span', null, 'x'), h('p', null, 'b'));
+    const kept = old.childNodes[2];
+    patch(old, h('div', null, h('span', null, 'x'), h('p', null, 'b')));
+    expect(old.childNodes.length).toBe(2);
+    expect(old.childNodes[1] === kept, 'the p after the span stays (a focus in it would stay)').toBe(true);
   });
 });
