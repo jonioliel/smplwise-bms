@@ -225,7 +225,8 @@ test.describe('TENANTS-UNIT-KIND-PARKING-2740 parking as a unit kind', () => {
     await stepTo(page, info.project.name, 'floor');
     await expect(s.locator('[data-cell-edit="3"] button[data-kind="parking"]')).toHaveText('Parking');
     // TENANTS-EN-LAYOUT-PHONE-2750 removed the English phone's overflow this test used to step around (the screen's English lead
-    // squeezed beside the mode switch: 102 px on the PC, 62 px on the runner), so the phone keeps the full no-scroll rule too
+    // squeezed beside the mode switch; 102 px here, with floor 1 picked, on the PC and on the runner alike), so the phone keeps the
+    // full no-scroll rule too
     await noScroll(page);
     await shot(page, `floor-editor-en-${info.project.name}`);
   });
