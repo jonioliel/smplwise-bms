@@ -22,9 +22,10 @@ over in person; the answer is the only place the code ever appears.
   through the hold stay under two attempts' worth. Without a live code the hold is as before. The administrator's route therefore makes
   a code while the number is held (GATE-PUBLIC-HARDEN-2730 refused it then).
 * `make` tells the administrator the hold (GATE-JOIN-CODE-EDGES): the answer carries `held_until`, until when the number's new pairings
-  are held as the code is made (`gate_devices.held_until`, the card's `pairing_blocked_until`), else None. The card shows it beside the
-  code with what the resident does - start again on the page and type the code: an attempt the resident began while the number was held
-  and before the code was made is a decoy, and stays one. Read on the administrator's route only; nothing of it is kept or logged.
+  are held as the code is made (`gate_devices.held_until`, the card's `pairing_blocked_until`), else None; a card read before the hold
+  began is read again, so its hold row shows it. While the card shows the hold, its dialog tells the administrator before the code is
+  made that the resident starts over on the page: an attempt the resident began while the number was held and before the code was
+  made is a decoy, and stays one. Read on the administrator's route only; nothing of it is kept or logged.
 The consent stays `no`: pairing with a join code opens the app; it never turns WhatsApp on."""
 from __future__ import annotations
 

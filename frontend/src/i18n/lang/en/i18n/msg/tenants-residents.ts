@@ -219,8 +219,8 @@ export const en = {
   'לדייר שסירב לוואטסאפ': 'For a resident who refused WhatsApp',
   'בתוקף {n} דקות': 'Valid for {n} minutes',
   'יצירה': 'Make',
-  // GATE-JOIN-CODE-EDGES: the administrator is told when the number of a new join code is on hold
-  'הקוד עוקף את ההשהיה: הדייר מתחיל מחדש בדף ומקליד אותו.': 'The code gets past the pause: the resident starts again on the page and types it.',
+  // GATE-JOIN-CODE-EDGES: the administrator is told, before a join code is made, that the number is on hold
+  'הצימוד של המספר מושהה עד {time}. הקוד עוקף את ההשהיה: הדייר מתחיל מחדש בדף ומקליד אותו.': 'Pairing for this number is paused until {time}. The code gets past the pause: the resident starts over on the page and types it.',
   // TENANTS-GATE-PAIR-RESUME-2730: the number's pairing hold and "resume pairing"
   'צימוד': 'Pairing',
   'מושהה עד {time}': 'Paused until {time}',

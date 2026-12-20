@@ -50,9 +50,8 @@ export class TenantsResidentCard extends LitElement {
   /** TENANTS-CARD-DEVICE-BUTTONS-2730: the number's pairing state (paused?) and the busy mark of "lift the pause" */
   @state() private pairing: TenantPairing = NO_PAIRING;
   @state() private resuming = false;
-  /** TENANTS-ANSWERS-A-2690 Q58: the join code just made - in memory only, shown once, gone with the card or after its minutes.
-   * GATE-JOIN-CODE-EDGES: `held` - until when the number was held as the code was made (the answer's `held_until`), else null. */
-  @state() private joinCode: { card: string; code: string; minutes: number; held: string | null } | null = null;
+  /** TENANTS-ANSWERS-A-2690 Q58: the join code just made - in memory only, shown once, gone with the card or after its minutes */
+  @state() private joinCode: { card: string; code: string; minutes: number } | null = null;
   @state() private joinError = '';
   @state() private joinBusy = false;
   @state() private sameBusy = false;
@@ -85,7 +84,6 @@ export class TenantsResidentCard extends LitElement {
     .acts { display: inline-flex; gap: var(--sw-s-1); flex: none; margin-inline-start: var(--sw-s-1); }
     .pill.icon { padding: 0; inline-size: var(--sw-ctl-h-md); justify-content: center; }
     .err { color: var(--sw-danger-text); font-size: var(--sw-fs-sm); }
-    .jheld { color: var(--sw-warning-text); font-size: var(--sw-fs-sm); line-height: 1.35; flex: none; text-wrap: pretty; }
     .dpager { display: flex; justify-content: flex-end; flex: none; }
     .units { display: flex; flex-wrap: nowrap; gap: var(--sw-s-1); min-inline-size: 0; overflow: hidden; }
     .units .tag { display: inline-flex; align-items: center; gap: calc(var(--sw-s-1) / 2); flex: none; }
@@ -102,9 +100,16 @@ export class TenantsResidentCard extends LitElement {
 
   /** TENANTS-ANSWERS-A-2690 (owner Q58): the system administrator's one-time join code for a number that refused WhatsApp. */
   private async makeJoin(c: TenantCardDetail) {
+    const body = tr('המספר הזה סירב לקבל וואטסאפ, ולכן קוד החיבור לא נשלח אליו. אפשר ליצור קוד חד־פעמי ולמסור אותו לדייר באופן אישי. הקוד יוצג פעם אחת בלבד ויירשם ביומן. הסירוב לוואטסאפ נשאר בתוקף.');
+    // GATE-JOIN-CODE-EDGES: while the card shows the number's hold, the administrator is told before the code is made - until when, that
+    // the code gets past it, and that the resident starts over (an attempt begun while the number was held and before the code was made
+    // does not take the code). The dialog carries it: the card itself has no room for another line on every screen size.
+    const until = this.heldUntil(c);
     const ok = await confirmDialog({
       heading: tr('קוד חיבור ידני'),
-      body: tr('המספר הזה סירב לקבל וואטסאפ, ולכן קוד החיבור לא נשלח אליו. אפשר ליצור קוד חד־פעמי ולמסור אותו לדייר באופן אישי. הקוד יוצג פעם אחת בלבד ויירשם ביומן. הסירוב לוואטסאפ נשאר בתוקף.'),
+      body: until
+        ? `${body}\n\n${tr('הצימוד של המספר מושהה עד {time}. הקוד עוקף את ההשהיה: הדייר מתחיל מחדש בדף ומקליד אותו.', { time: instantDayTime(until) })}`
+        : body,
       confirmLabel: tr('יצירת קוד'),
     });
     if (!ok) return;
@@ -113,13 +118,12 @@ export class TenantsResidentCard extends LitElement {
     try {
       const r = await makeJoinCode(c.id);
       if (this.card?.id !== c.id) return;
-      const held = joinCodeHeldUntil(r);
-      this.joinCode = { card: c.id, code: r.code, minutes: r.minutes, held };
+      this.joinCode = { card: c.id, code: r.code, minutes: r.minutes };
       window.clearTimeout(this.joinTimer);
       this.joinTimer = window.setTimeout(() => (this.joinCode = null), r.minutes * 60_000);
-      // GATE-JOIN-CODE-EDGES: the hold's end shows in the card's own row ("paused until"); a card read before the hold began does not
-      // show it yet, so the screen reads the card again
-      if (held && !this.heldUntil(this.card ?? c)) this.fire('card-changed');
+      // GATE-JOIN-CODE-EDGES: the answer names the hold as it is now; a card read before the hold began does not show it in its own row
+      // ("paused until", with "resume pairing"), so the screen reads the card again and the row appears beside the code
+      if (joinCodeHeldUntil(r) && !this.heldUntil(this.card ?? c)) this.fire('card-changed');
     } catch (e) {
       this.joinError = describeError(e);
     } finally {
@@ -136,14 +140,8 @@ export class TenantsResidentCard extends LitElement {
     const action = made
       ? html`<span class="muted" data-join-valid>${tr('בתוקף {n} דקות', { n: made.minutes })}</span>`
       : html`<button type="button" class="pill mini" data-join-make ?disabled=${this.joinBusy} @click=${() => void this.makeJoin(c)}><sw-icon name="lock" size="14"></sw-icon>${tr('יצירה')}</button>`;
-    // GATE-JOIN-CODE-EDGES: the administrator is told the number is on hold - the card's hold row just below names until when; this
-    // sentence says that the code gets past it and that the resident starts again and types it (an attempt begun while the number was
-    // held and before the code was made does not take the code)
-    const held = made?.held
-      ? html`<div class="jheld" role="status" data-join-held>${tr('הקוד עוקף את ההשהיה: הדייר מתחיל מחדש בדף ומקליד אותו.')}</div>`
-      : nothing;
     return html`<div class="kv" data-join-row><span class="k">${tr('קוד חיבור ידני')}</span>${value}${action}</div>
-      ${held}${this.joinError ? html`<div class="err" role="alert">${this.joinError}</div>` : nothing}`;
+      ${this.joinError ? html`<div class="err" role="alert">${this.joinError}</div>` : nothing}`;
   }
 
   /** TENANTS-PRIVACY-PHONE-SWAP-2730: the week after the management changed the card's number (the management's view only) - until
