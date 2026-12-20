@@ -316,3 +316,82 @@ contact. The worktree, its scripts and outputs and the temporary folders were re
 4. T070 and CR-BRIDGE-STRUCT-2440: the lead decided to close them, but the registry has no closed state for a row that was not
    delivered. **Answered (the lead, 20.12): (a)** - both stay BACKLOG with the decision in their evidence.
 5. The CHANGELOG's date is 2026-12-20, the planned publish day: (a) the publish commit corrects it if the publish moves (recommended).
+
+## 9. Gate run tr2740r2: the full gate's seven failures and their fixes
+
+The lead's full gate of 2.74 on `c96831794` (its report `gate_pilot-TRAIN-2740_c96831794.gate2.md` on the test server, 195 min):
+**FAIL** with 0 hard failures, **7 test failures**, 0 quarantined and 1 flaky. Fixed on 2026-12-20 in a separate worktree
+(`C:\cloude\wt-fix-2740` on `pilot/TRAIN-2740` itself; `frontend\node_modules` a junction to the main checkout), pushed to
+`pilot/TRAIN-2740` without force. The red runs used a second, detached worktree at `c96831794` (`C:\cloude\wt-fix-2740-red`, removed
+afterwards) with only the new or changed tests copied in. The test server was only read (the gate's report and logs); nothing ran
+there. The targeted re-run is the lead's: `~/gate2/release_gate2.sh pilot/TRAIN-2740 --after
+~/smplwise-results/gate_pilot-TRAIN-2740_c96831794.json`.
+
+| # | Failure (gate) | Cause | Fix |
+|---|---|---|---|
+| 1-3 | `unit-fix-fe2-2570.spec.ts:227` FE2-14 on desktop, tablet and phone: "a new generated family nobody imports" - `wire-tenants-committee-items` | 2.74 ships only the server side of the committee's schedule values (TENANTS-COMMITTEE-SCHEDULES-2740); the client and panel that import the family are TENANTS-COMMITTEE-SCHEDULES-UI-2750, in 2.75 | **test only:** the family joins `NOT_IMPORTED_BASELINE` for one version, with a note that 2.75 takes it off. Not chosen: keeping the generator from writing it - a change to `scripts/gen_wire_types.py` and its `--check` for one version that 2.75 would undo, while the router already declares the wire models |
+| 4 | `evidence-tenants-unit-kind-parking-2740.spec.ts:236` on the phone, English: "the parking pill adds no row and no height" (`{main: 883, rows: 2}` against `{main: 843, rows: 1}`) | the check was a stand-in. The English floor editor on the phone **scrolls** at 2.74, with five kinds and with six: the red run here measured the shell **102 px** too tall (the figure TENANTS-EN-LAYOUT-PHONE-2750 measured on the PC and on the server). The row only proved that parking adds nothing, and on the server's fonts the sixth pill does add a pill row, so the stand-in failed there. The defect behind it is real: a control screen that scrolls, against the owner's rule | **product fix, the minimum of TENANTS-EN-LAYOUT-PHONE-2750 for this screen:** its English copy (`mode.edit` "Edit", `mode.import` "Import a file", the lead `sub`, the floor note `who`; Hebrew not touched, no new key, the placeholders as in Hebrew) and the English management guide's two "Import a file". The spec takes EN-LAYOUT's change (the helper removed, the phone runs the full `noScroll()`). The three files are byte for byte EN-LAYOUT's (`209e4a99e`, `7c7541250`), so the 2.75 train, which has EN-LAYOUT, merges them without a conflict. EN-LAYOUT's layout rules (the segmented key minimum on the structure screen and the payment form, the quick start's `.foot.ends`, the title block's basis) stay in 2.75: they fix other states and move Hebrew layouts. The shipped UI is rebuilt (`build:addon`) and the CHANGELOG has a bilingual "Fixed" line |
+| 5 | `test_router_sql_ratchet_2620.py`: `routers/tenants_committee_items.py: execute 1 > baseline 0`, `sql 1 > baseline 0` | `GET /tenants/committee/changes` built and ran its statement in the router | the statement and its builder moved verbatim to `services/tenants/router_store.py` (`committee_changes_page`; the CR-ROUTER-SQL-2450 pattern: same text, same arguments, the connection the route hands it); the router calls it with `CHANGES_PAGE + 1` as before. No behaviour change |
+| 6-7 | `test_error_envelope_family678_2520.py::test_the_ratchet_baseline_holds_and_records_these_families_at_zero` and `test_error_contract_inventory_2490.py::test_the_inventory_runs_on_the_real_code`: "tenants: 1 legacy 422 sites (baseline 0)", shape `field` | the same route refused an unknown `state` with `ApiError(422, "invalid", ..., details={"field": "state"})` | `field_error("מצב לא מוכר.", ["state"], code="invalid")`: the one field-error envelope of ADR-019, `details.fields == ["state"]`; the status, the code and the text unchanged. The legacy `details.field` is not kept: nothing reads it - the 2.74 UI does not call the route, the 2.75 schedule-values panel (SCHEDULES-UI) and RELAY-ACK do not list the changes, and no test of a 2.74 or 2.75 branch checks the key |
+
+**A regression test for the route** (findings 5 to 7): `tests/test_tenants_committee_changes_list_2740.py` - an unknown state is the
+field-error envelope naming `state` (red on the base), and the listing keeps newest first, the state filter and `before` paging
+(green on the base and after the move).
+
+**Flaky, for the record (not changed here):** `evidence-resident-committee-2740.spec.ts:332` on desktop failed once in the gate and
+passed alone. At line 358 it waits for "הגעתם למכסת ההודעות" after the preview press of a second message; the compose view said
+"כתבו כותרת." instead, so the press reached a compose view whose title was still empty - the title's `fill()` and the view's opening
+raced under the gate's load. A candidate for a small 2.75 test row (wait for the title's value before the press); quarantine only if it
+repeats.
+
+### Train commits of this run
+
+| Commit | What |
+|---|---|
+| `d5d27f68a` | fix(merge): FE2-14 lists `wire-tenants-committee-items` until 2.75 imports it (test only) |
+| `bb1081ea5` | test(merge): red - `GET /tenants/committee/changes`, its listing and its unknown-state 422 (the new test file) |
+| `727b9f3a8` | fix(merge): the listing's SQL moves to `services/tenants/router_store.py` |
+| `a8439f649` | fix(merge): the unknown state is the ADR-019 field-error envelope |
+| `59b8da1b6` | test(merge): red - the English floor editor on the phone keeps the full no-scroll rule (EN-LAYOUT's spec change) |
+| `7c3beeec4` | fix(merge): the English structure screen fits the phone (EN-LAYOUT's copy and the guide) |
+| `59fc6b929` | fix(merge): the UI rebuilt at `7c3beeec4` for the copy fix (`build:addon`; stamp 2465 inputs, sha256 `0ebdd086dfd0...`; www only, www-public and www-resident unchanged) |
+| this commit | docs(changes): this section; the CHANGELOG's "Fixed" line |
+
+### Checks (real runs, all on this PC through the heavy-job limiter unless marked direct)
+
+| Check | Where, at | Result |
+|---|---|---|
+| **Red, backend:** the router SQL ratchet, the two error-contract tests and the new listing test (4 files, 27 tests) | PC, the base `c96831794` + the new test | **4 failed, 23 passed** - exactly the gate's three (`execute 1 > baseline 0`; `tenants: 1 legacy 422 sites`; `'field'` in the 422 shapes) and the new envelope test (`KeyError: 'fields'`); the listing test passed |
+| **Red, UI:** `npm run build`, then `evidence-tenants-unit-kind-parking-2740.spec.ts` on the phone with EN-LAYOUT's spec change | PC, the base `c96831794` | build exit 0; **1 failed, 3 passed** - the English floor editor: "the shell does not scroll", **102 px** (`mainY`) |
+| **Red, UI:** FE2-14 (`unit-fix-fe2-2570.spec.ts`, the base spec) | PC, the base | **1 failed, 10 passed** - "a new generated family nobody imports" (`wire-tenants-committee-items`), the gate's failure |
+| ruff (the repository's rules, `F`) on the two changed modules and the new test | PC direct, `a8439f649` | clean |
+| **Green, backend:** the four files above + `test_tenants_committee_schedules_2740.py`, `test_tenants_committee_stepup_2740.py`, `test_get_routes_read_conn.py`, `test_sql_boundary_report.py`, `test_whats_new_2640.py`, `test_release_notes_marker.py` (10 files; the last two read the CHANGELOG line of this commit) | PC, `7c3beeec4` + this commit's CHANGELOG line | **991 passed** (43 min 47 s on the loaded PC) |
+| **The build:** `npm run build:addon`; `bundle-budget --dir ../smplwise_vms/www --enforce` | PC, `7c3beeec4` | exit 0; OK (gzip 699000, -18049; raw 2396000, -71815; 0 debug maps) - committed `59fc6b929` |
+| `tsc --noEmit -p tsconfig.tests.json` (the app's `tsc` ran in the build); `eslint` on the changed source file | PC, `7c3beeec4` | exit 0; exit 0 |
+| `scripts/count_forms_check.mjs`; `scripts/i18n_missing_keys.mjs` | PC, `7c3beeec4` | 52645 texts, 0 findings; hard-coded Hebrew 0, kept 953 (its one placeholder finding is the known `tickets/rfq-text` one) |
+| **Green, UI:** `evidence-tenants-unit-kind-parking-2740.spec.ts`, desktop, tablet and phone, against the **shipped bundle** (`vite preview --outDir ../smplwise_vms/www`) | PC, `7c3beeec4`, 1 worker | **12 passed** (1.5 min) - the phone's English floor editor keeps the full no-scroll rule |
+| **Green, UI unit:** FE2-14 (`unit-fix-fe2-2570`), `unit-i18n-en-ratchet-2490`, `unit-i18n-lang-packs-2443`, `unit-tenants-structure-2690`, `unit-tenants-unit-kind-parking-2740` | PC, `7c3beeec4` | **42 passed** |
+| `scripts/release_check.py` | PC, after the build | both bundle checks ok (the shell cache `arx-shell-2.74.0`; the stamp = this checkout's inputs); "ready for the owner's approval" |
+
+### NOT_RUN
+
+* The targeted gate re-run on the server (the lead's; command above) - the proof for the release, on Linux and the gate's fonts.
+* `evidence-tenants-structure-2690.spec.ts` (the screen's Hebrew evidence, nine tests): not run here to keep the PC's queue short - the
+  change is English copy only and Hebrew is not touched; the targeted re-run covers it. Command:
+  `SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/evidence-tenants-structure-2690.spec.ts --workers=1`.
+* No pixel baseline was checked or changed on the PC (the copy changes only English screens; no pixel spec of this screen in English is
+  known); if one changes, it is refreshed on the server.
+* The whole backend suite and the whole UI suite (never on the PC).
+* Nothing on an installation, the lab, Home Assistant, go2rtc or WisKey.
+
+### For the 2.75 train
+
+* FE2-14: take `wire-tenants-committee-items` off `NOT_IMPORTED_BASELINE` in the merge that brings SCHEDULES-UI (the test's second check
+  fails until it does).
+* The English copy, the guide and the parking spec are EN-LAYOUT's bytes: merging this head into the 2.75 train should leave those three
+  files without a conflict; EN-LAYOUT's change note can say that its copy part shipped in 2.74.
+* `routers/tenants_committee_items.py`: the 2.75 rows (RELAY-ACK, RESET, UI) change other parts of the file; the changed lines here (the
+  `field_error` import, the `router_store` import, the listing) are apart from theirs. A later row that adds SQL to the router uses the
+  store too.
+* The unknown-state 422 now answers `details.fields`; nothing in 2.75 reads `details.field` there.
+* The rebuilt `www` trees and `build-stamp.json` conflict with any 2.75 build commit as usual: the 2.75 train rebuilds after its merges.
