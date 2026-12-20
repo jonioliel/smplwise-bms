@@ -34,6 +34,7 @@ from ..services import schedules as store
 from ..services import step_up
 from ..services.tenants import activity
 from ..services.tenants import committee_items as I
+from ..services.tenants import router_store as rstore
 from ..services.tenants.access import Viewer, live_buildings
 from ..services.tenants.model import COMMITTEE_APPROVE, COMMITTEE_EXPOSE, VIEW
 from ..wire import tenants_committee_items as W
@@ -233,15 +234,7 @@ def list_changes(building_id: str = Query(..., max_length=64), state: str | None
     _any_of(v, conn, principal, building)
     if state is not None and state not in I.CHANGE_STATES:
         raise ApiError(422, "invalid", "מצב לא מוכר.", details={"field": "state"})
-    sql = "SELECT * FROM tenant_committee_changes WHERE building_id = ?"
-    args: list[Any] = [building]
-    if state:
-        sql += " AND state = ?"
-        args.append(state)
-    if before:
-        sql += " AND requested_at < ?"
-        args.append(before)
-    rows = [dict(r) for r in conn.execute(sql + " ORDER BY requested_at DESC, rowid DESC LIMIT ?", (*args, CHANGES_PAGE + 1)).fetchall()]
+    rows = [dict(r) for r in rstore.committee_changes_page(conn, building, state, before, CHANGES_PAGE + 1)]
     more = len(rows) > CHANGES_PAGE
     rows = rows[:CHANGES_PAGE]
     out: dict[str, Any] = {"changes": [S.change_view(r) for r in rows]}
