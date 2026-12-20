@@ -213,8 +213,8 @@ same measure as the bundle test in `frontend/tests/unit-resident-2690.spec.ts`.
 
 ## Tests
 
-Every run below is real and on the row's files only: on the PC through the heavy-job limiter (`run_heavy.sh`), except the last table
-(the re-check's fixes), which ran on the test server.
+Every run below is real and on the row's files only: on the PC through the heavy-job limiter (`run_heavy.sh`), except the last two
+tables (the re-check's fixes and the links re-check's fixes), which ran on the test server.
 
 | Check | Commit | Scope | Result |
 |---|---|---|---|
@@ -279,6 +279,27 @@ only; red = the page files `api.ts` and `committee-mode.ts` as they were at `330
 | Build and sizes | `npm run build:resident` | passed; entry 40,844 B gzip (headroom 2,164), committee part 7,494 B gzip (+111 for the token path) |
 | Unit | `unit-resident-committee-2740`, `unit-resident-2690` (with the bundle test against the fresh build), `unit-resident-payments-2690`, `unit-resident-answers-a-2690`, `unit-tenants-committee-2740`, `unit-tenants-core-2690` | **74 passed** (the bundle test that timed out on the PC passed) |
 | Evidence: the phone | `evidence-resident-committee-2740` (6 tests) at the three sizes | **18 passed** (the pictures in this row's folder stay those of the PC run at `5a00b9a56`) |
+
+**The links re-check's fixes** (one job on the **test server**, `~/work/slotb.sh`, slot B, 2026-12-20 00:07:26 to 00:26:12 UTC; a
+detached checkout of `d1489647a`; red = the row's links tests of the head against `gate_committee.py` as it was at `9f64f0a3a`, then
+restored; each mutation an exact-text edit of `gate_committee.py` against the row's file `-k links`, restored with `git checkout --`,
+the file unchanged after them; the checkout was clean after the job and was removed):
+
+| Step | What | Result |
+|---|---|---|
+| Red | `-k links` (28 cases) against the check before the fixes | **13 failed, 15 passed** - failed: `end-at-hyphen` (LK2), `any-ending-gle`, `-be`, `-li`, `-icu`, `punycode-ending`, `file-name-js`, `file-name-pdf` (LK1), `variation-selector`, `grapheme-joiner` (LK3), `ipv4`, `ipv4-port`, `ipv4-path` (LK4); passed: the rows of the rules that were there (`scheme`, `www`, `ideographic-dot`, `two-letter-ending`, `direction-marks`), the five texts that go, the replay order and the four earlier links tests |
+| Baseline | `-k links` at the head | passed (exit 0) |
+| The re-check's 16 mutations | L1 the preview without the check; L2 the send without it; L3 and L4 the cap first; L5 format characters kept; L6 no NFKC; L7 not case-blind; L8 the installation's value; L9 the body only; L10 the ideographic dots not folded; L11 no scheme rule; L12 no `www.` rule; L14 the links check before the replay; L15 no two-letter ending; L16 no closing condition; L17 the refusal always names the body | **all 16 caught** (L1 4 failed, L2 2, L3 1, L4 2, L5 1, L6 1, L7 1, L8 4, L9 1, L10 1, L11 1, L12 1, L14 1, L15 5, L16 1, L17 1) - the six that survived the re-check (L10, L11, L12, L14, L15, L16) each by its own row |
+| The fixes undone | R1 a list of eight endings (LK1); R2 a hyphen continues the ending (LK2); R3 only format characters removed (LK3); R4 no IPv4 rule (LK4); R5 the IPv4 rule without its closing condition | **all 5 caught** (R1 7 failed, R2 1, R3 2, R4 3, R5 1) |
+| X1 | the explicit `xn--` alternative removed | **survived, as expected**: an equivalent change today (the letters rule matches `xn` before the hyphen); recorded |
+| Green: server | the row's file (25 tests, 49 cases) | **49 passed** |
+| ruff | `gate_committee.py` and the row's test file | clean |
+| tsc | `tsconfig.tests.json` | clean |
+| eslint | `committee-words.ts`, the English `msg/tenants-committee.ts`, `committee-logic.ts` | clean |
+| Unit | `unit-tenants-committee-2740`, `unit-tenants-core-2690`, `unit-resident-committee-2740`, `--workers=4` | **26 passed** |
+
+On the PC, before the job (light, not a test run): the check on the 18 rows, the 5 texts, the earlier addresses and texts, and 12 hostile
+850-character bodies (worst under 10 ms).
 
 How the runs got there (the code of the gate did not change after `7c014bddc` until the review's fix `147dd955e`; every fix below is in a
 test or in the page's look):
@@ -395,11 +416,17 @@ added the focus move to each screen's title and `aria-expanded` on the messages 
   RM3 unit spec failed against the page before the fix, mutations N6 and N7 caught by the new token test; green - the row's file 25
   passed, ruff, tsc and eslint clean, build passed (entry 40,844 B gzip, headroom 2,164; part 7,494), unit 74 passed, phone evidence 18
   passed (--workers=4). Not run: the residents' page evidence after RM3, a re-read of the new commits, the full gate.`
+* `evidence`, a fourth line: `2026-12-20: the re-check of the links setting (approved with fixes): LK1 any ending of 2 to 24 letters
+  or xn--, LK2 the hyphen ends the address, LK3 Mn and Me dropped for the check, LK4 IPv4 with or without a port or a path, LK6 one test
+  row per rule (tests 5e4ea85df first), LK8-LK10 section 15 and the switch's words (code d1489647a). Test server (one job at d1489647a):
+  red - 13 of the 28 links cases failed against the check before the fixes; the re-check's 16 mutations and the 5 fixes undone all
+  caught, X1 (an equivalent change) survived as expected; green - the row's file 49 passed, ruff, tsc and eslint clean, unit 26 passed.
+  Not run: the committee tab's pictures after LK9, a re-read of the fixes, the full gate.`
 
 `management/test_catalog.json`, row `AT-TENANTS-COMMITTEE-MODE-2740-1`:
 
 * `status`: `NOT_RUN` as a catalog record (the branch runs are in this note; the 2.74 release gate is the proof)
-* `commit`: `10aecfb4a` (the re-check's RM3 fix, the last code change; the server's last change `5a00b9a56`, the links setting)
+* `commit`: `d1489647a` (the links re-check's fixes, the last code change; the page's last change `10aecfb4a`)
 * `evidence`: `["docs/changes/TENANTS-COMMITTEE-MODE-2740.md", "docs/design/evidence/TENANTS-COMMITTEE-MODE-2740/"]`
 * test files: `smplwise_vms/backend/tests/test_tenants_committee_mode_2740.py`, `frontend/tests/unit-resident-committee-2740.spec.ts`,
   `frontend/tests/evidence-resident-committee-2740.spec.ts` (config `frontend/playwright.resident-committee.config.ts`), and the bundle
