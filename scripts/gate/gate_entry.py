@@ -24,7 +24,7 @@ CLI (all print JSON, except rule):
   gate_entry.py tagcheck --results DIR [--days 7]     rc 0 when a FULL green nightly on main is <= N days old (plan rule 3A for tagging)
   gate_entry.py rule
   gate_entry.py lint [--root CHECKOUT] [--json OUT]    the backend static check (lint_backend.py); rc 1 when it blocks, else 0
-  gate_entry.py anchor --results DIR --repo DIR --head REF --branch B --after REPORT [--max-commits 20] [--max-hours 36]
+  gate_entry.py anchor --results DIR --repo DIR --head REF --branch B --after REPORT [--max-commits 80] [--max-hours 36]
                        [--max-product-files 40] [--accept REASON] [--json OUT] [--now ISO]
                                                        rc 0 when a targeted --after run has a coverage anchor (TR-09), 1 when not
 
@@ -58,6 +58,14 @@ it. When the anchor is ANOTHER report, the record carries "select_base" = the an
 from there (plus the --after report's failures), never from the --after report's sha. No anchor -> rc 1, and release_gate2.sh runs the FULL tier
 instead, with the reason printed and stored in gate_<b>_<sha>.anchor.json (gate2_verdict.py puts it into the gate-2 summary).
 --accept "<reason>" (release_gate2.sh --accept-no-anchor) keeps the targeted run, with the reason on record.
+
+The limits (GATE-ANCHOR-FILES-2740): what decides is WHAT changed since the anchor - at most 40 product source files - and its AGE -
+at most 36 h. The commit count is only a loose backstop, 80 (it was 20): a train's after-part merges about 30 rows, so the 2.73 second
+run was 49 commits behind with 28 product files and ran the FULL tier (194 min) on the commit count alone. The targeted selection
+follows the changed files (the tree diff base...head), so the file count measures what it re-tests; a merge hides no file from a tree
+diff. The backstop stays because the 40-file count sees only the three product paths: a change made of many commits outside them
+(tests, scripts, the committed bundles) is bounded by nothing else. The product files are counted with --no-renames, as the selection
+sees them (a rename = a removed and an added path). GATE2_ANCHOR_MAX_COMMITS / _MAX_HOURS / _MAX_PRODUCT_FILES override the limits.
 
 Known release_check failures (GATE-ANCHOR-RELCHECK): a failed release_check leaves the count-drop row `baseline: release_check` (0
 passed vs 1), and every `baseline` FAIL made a run "incomplete" - so a full run red only because the committed UI bundle was not
@@ -245,7 +253,8 @@ def write_json(path, doc) -> None:
 
 
 # ---------------------------------------------------------------- coverage anchor of a targeted --after run (GATE-TRUST-2540, TR-09)
-ANCHOR_MAX_COMMITS = int(os.environ.get("GATE2_ANCHOR_MAX_COMMITS", "20"))
+# GATE-ANCHOR-FILES-2740: the product files and the age decide; the commit count is a loose backstop (80, was 20 - rule in the module doc)
+ANCHOR_MAX_COMMITS = int(os.environ.get("GATE2_ANCHOR_MAX_COMMITS", "80"))
 ANCHOR_MAX_HOURS = float(os.environ.get("GATE2_ANCHOR_MAX_HOURS", "36"))
 ANCHOR_MAX_PRODUCT_FILES = int(os.environ.get("GATE2_ANCHOR_MAX_PRODUCT_FILES", "40"))
 PRODUCT_PATHS = ("frontend/src", "smplwise_vms/backend/smplwise", "custom_components")
@@ -269,7 +278,8 @@ def git_relation(repo: Path, sha: str, head: str) -> dict:
         if _git(repo, "merge-base", "--is-ancestor", sha, head).returncode != 0:
             return none
         n = _git(repo, "rev-list", "--count", f"{sha}..{head}")
-        d = _git(repo, "diff", "--name-only", sha, head, "--", *PRODUCT_PATHS)
+        # GATE-ANCHOR-FILES-2740: --no-renames - a rename counts as the removed and the added path, as select_tests.changed_files sees it
+        d = _git(repo, "diff", "--name-only", "--no-renames", sha, head, "--", *PRODUCT_PATHS)
     except (OSError, subprocess.SubprocessError):
         return none
     return {"ancestor": True, "commits": int(n.stdout.strip()) if n.returncode == 0 and n.stdout.strip().isdigit() else None,

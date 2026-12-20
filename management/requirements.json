@@ -19499,7 +19499,7 @@
   {
     "id": "R-GATE-JOIN-LINK-SHARE-1",
     "title": "One network cannot fill a building's join window alone",
-    "statement": "The join window of a building is limited per network so that a single network cannot fill it: IPv6 addresses are counted by /56, a consistency check runs between the related settings, and a health line shows the state. Tests cover IPv4, IPv6 grouping, the settings check and the health line. Done before the gate is opened at a real site.",
+    "statement": "The join window of a building is limited per network so that a single network cannot fill it: IPv6 addresses are counted by /48, a consistency check runs between the related settings, and a health line shows the state. Tests cover IPv4, IPv6 grouping, the settings check and the health line. Done before the gate is opened at a real site.",
     "task_ids": [
       "GATE-JOIN-LINK-SHARE"
     ],
@@ -20406,6 +20406,198 @@
     "status": "PLANNED",
     "test_ids": [
       "AT-GATE-ANCHOR-FILES-2740-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750-1",
+    "title": "Committee schedules: an unknown outcome on a schedule that was off and is now on stops the exposed value",
+    "statement": "When the reading that settles an unknown outcome finds the schedule was off before the change and is on now, the exposed value is stopped with a reason and the request is not recorded as done; test with the fake component; change note",
+    "task_ids": [
+      "TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750-1"
+    ]
+  },
+  {
+    "id": "R-GATE-WINDOWS-V6-48-2750-1",
+    "title": "Resident gate: the link read, unknown link and page windows count IPv6 by /48 like the join window",
+    "statement": "The gate's per-network windows other than the join window group IPv6 by /48 (today /64), so a /48 holder cannot fill the gate's tracking table; IPv4 stays /24; tests; change note",
+    "task_ids": [
+      "GATE-WINDOWS-V6-48-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-GATE-WINDOWS-V6-48-2750-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750-1",
+    "title": "Tenants structure: a large floor on the phone pages its apartments instead of scrolling",
+    "statement": "On the phone, the floor step of the structure screen shows at most 4 apartments per page with previous/next, so a floor of 5 to 8 apartments never scrolls in Hebrew or English at 360x640 and 412x915; tablet and desktop unchanged; evidence at three sizes in both languages; change note",
+    "task_ids": [
+      "TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750-1",
+    "title": "Committee schedules: a change that leaves an off schedule on fails with left_enabled on both paths, and the screens name it",
+    "statement": "When the answered path finds the schedule was off and is now on, the request fails with left_enabled like the unknown path (today it stays applied); the management board and the committee phone screen show the left_enabled failure in Hebrew and English (FAIL_WORDS, fail.left_enabled); tests; change note",
+    "task_ids": [
+      "TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750-1",
+    "title": "Committee schedules: exposing a value on a relay schedule needs a server-side acknowledgement that is logged",
+    "statement": "The expose route refuses (422) a schedule that includes a relay unless the request carries the relay acknowledgement; the acknowledgement is written to the exposure log with who and when; the management board sends it from its existing checkbox; tests; change note",
+    "task_ids": [
+      "TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-COMMITTEE-MODE-REDRAW-2750-1",
+    "title": "Committee mode: a gate answer updates only what changed, so a click during a refresh is never lost",
+    "statement": "In committee mode a gate answer (poll or push) no longer re-renders the whole page; only the parts whose data changed update, focus and an open confirm step survive, and a click that lands during a refresh is applied exactly once; unit test and evidence spec (phone and desktop); change note",
+    "task_ids": [
+      "TENANTS-COMMITTEE-MODE-REDRAW-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-MODE-REDRAW-2750-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-NOSCROLL-WIDTH-CHECK-2750-1",
+    "title": "No-scroll specs also check that the page is never wider than the screen",
+    "statement": "The 2690 and 2740 no-scroll evidence specs also assert document width equals viewport width (no sideways scroll) at every size and language they already cover; a mutant that widens one element by 1 px is caught; change note",
+    "task_ids": [
+      "TENANTS-NOSCROLL-WIDTH-CHECK-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P3",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-NOSCROLL-WIDTH-CHECK-2750-1"
+    ]
+  },
+  {
+    "id": "R-GATE-ESLINT-TESTS-2750-1",
+    "title": "Release gate: eslint also checks the test files, in its own background step",
+    "statement": "The release gate runs `lint:tests` (frontend/tests, from ESLINT-TESTS-2730) as a second background step with its own time budget and memory cap beside the existing src lint; a finding fails the gate; selftest covers pass, finding and timeout; change note",
+    "task_ids": [
+      "GATE-ESLINT-TESTS-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P3",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-GATE-ESLINT-TESTS-2750-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750-1",
+    "title": "Tenants structure: on a low phone the floor step shows the apartment list and the apartment card one after the other",
+    "statement": "On a phone lower than about 700 px (360x640), choosing an apartment in the structure screen's floor step opens its card in place of the list, with a back button that returns to the same page and selection, so the step never scrolls in Hebrew or English; taller phones, tablet and desktop unchanged; evidence at three sizes in both languages; change note",
+    "task_ids": [
+      "TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P3",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750-1",
+    "title": "Tenants structure: on the tablet a large floor pages 6 apartments at a time",
+    "statement": "On the tablet (1024x768), the structure screen's floor step pages 6 apartments at a time so a floor of 8 never scrolls in Hebrew or English; phone and desktop unchanged; evidence in both languages; change note",
+    "task_ids": [
+      "TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P3",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750-1"
+    ]
+  },
+  {
+    "id": "R-GATE-FLAKY-CD4-2750-1",
+    "title": "Gate: make test_fix_cd4_2572 test_cd4_06 independent of timing",
+    "statement": "tests/test_fix_cd4_2572.py::test_cd4_06 no longer depends on 0.2 s sleeps and a worker thread's timing: it waits on an explicit event or a fake clock, passes 50 of 50 runs in one process and under the recycled runner, and still fails on the behaviour it guards (mutant); change note",
+    "task_ids": [
+      "GATE-FLAKY-CD4-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P3",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-GATE-FLAKY-CD4-2750-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-COMMITTEE-SCHEDULES-RESET-2750-1",
+    "title": "Committee schedules: signing out clears the schedules part together with committee mode",
+    "statement": "The committee schedules part of the phone app is reset by the same reset as committee mode, so after sign-out, device end or building change nothing of it stays in memory; unit test; change note",
+    "task_ids": [
+      "TENANTS-COMMITTEE-SCHEDULES-RESET-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P3",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-SCHEDULES-RESET-2750-1"
     ]
   }
 ]

@@ -581,3 +581,105 @@ new route family, and records what was **not** run.
     (no new channel was built). A pairing with the system administrator's one-time join code (a number that refused WhatsApp) does not
     change the number and opens no week: it is the administrator's tool, logged as `pair.join_code`. The week is measured from the management's last
     change (the residents' import never changes the number of an existing card: it matches cards by their number).
+
+## 15. Committee mode (row TENANTS-COMMITTEE-MODE-2740, phase 1B)
+
+Committee mode lets a committee member act from the residents' page: inquiries addressed to the committee, "I paid" reports, and a
+message to the whole building. Design: `docs/changes/CR-TENANTS-1B-2740.md` sections 4, 5.2 and 8. Code: the gate router
+`services/tenants/gate_committee.py` (14 routes under `/r/api/c/`, no SQL) and its store `gate_committee_store.py`; the page part
+`frontend/src/resident/committee-mode.ts`, loaded by `section-committee.ts`. Tests: `tests/test_tenants_committee_mode_2740.py`,
+`frontend/tests/unit-resident-committee-2740.spec.ts`, `frontend/tests/evidence-resident-committee-2740.spec.ts`.
+
+**The seat is read again on every request.** A route of committee mode answers only when all of these hold at that moment: the module
+is on, the gate is on, the building's `committee.app` is on, the session's card (a live card of the session's number) has a membership
+of the card's own building whose state is `active` (a membership has no dates: it is active, suspended or ended), and this device is
+approved for committee mode (or the system setting `committee.app_devices` is `any`). A role label on a card is never authority; the
+powers come from the membership's capacity and the building's settings, read on the same request. Nothing of the seat is cached: a membership ended, a device revoked or the setting turned off closes
+the next request.
+
+**One answer for "no".** When any condition is missing, every committee route answers the gate's uniform not-found - byte for byte the
+answer of a route that does not exist (`test_every_committee_route_is_the_uniform_not_found_until_every_condition_holds`). The seat
+is checked before the body is read, so a non-member learns nothing from a 422 either. What a stranger can still tell, by the gate's
+design and stated plainly: a request without a session is refused with 401 before any route runs, and an oversized body with 413, the
+same as on every gate route; the code is public, so the route names are not a secret.
+
+**Outside the Origin rule, on purpose.** The committee routes are session routes: the session travels in the `X-Gate-Session` header,
+the edge strips every `Cookie` header before the inner app, and no cookie reaches them. The gate's Origin rule guards the routes that
+read or set the gate's cookie (row ORIGIN-HTTPS-ONLY-2730), so these routes are outside it by design: no ambient credential reaches them,
+a page of another origin cannot set the header without a preflight, and the listener answers no CORS and no `OPTIONS`.
+
+**What a member may do.**
+* Inquiries: only those addressed to the committee in the member's own building; never one opened from the member's own unit or card
+  (409 `own_item`, the item is shown without actions). The resident reads "the committee", never the member's name (the reply's author
+  name is empty; the member is recorded by an internal reference only).
+* Payments: only where the member's capacity and the building's `committee.payments` allow it and payments are on; only a row that is
+  `reported`; never the member's own unit. Approving needs how it was paid and a reference, as on the computer; a card-like or
+  account-like reference is refused (the operator's rule) and never stored.
+* A message: the whole building only, never urgent, never on the board, the building's WhatsApp rule; within the building's daily cap
+  (`committee.app_messages_per_day`, default 2, counted inside the send's own transaction); a second press (`confirm: true`); a cap
+  reached writes one `committee.limited` row per building and day. The send needs a token that a preview of this member handed out and
+  whose plan still matches the audience and the text of this moment: the token's nonce carries an HMAC under the gate's module key over
+  the plan, the membership and its random part, so a made-up nonce or another member's token is refused (422), and the whole token is
+  the message's one-time send key - each message needs a preview of its own, and the same token twice is the same message. A changed
+  audience or text answers 409 `preview_changed` with a fresh preview (counts and a new token), which the page shows before the member
+  presses again.
+  What the token is not, so that nothing leans on it for more: it has **no age** (the re-check's question 1, answer (a): kept without
+  one, recorded here) - a token is good until its plan changes, the module key changes or the membership is replaced, and the seat,
+  the messages power, the day's cap and the plan are all read again at the send, so nothing stale reaches an audience that changed;
+  its signature is **32 bits**, sized for a one-message key behind a seated session and the gate's write limiter, not for a
+  credential (a wrong guess is one write of a seated phone and answers 422); and a **409 `preview_changed` hands out a valid token
+  too**, by design (it carries the fresh preview the page shows). A refused token (422, field `token`) sends the page back to the
+  text to preview again, as after `preview_changed`.
+* Links in a message (the owner's answer, 2026-12-19): kept by default, as before; a building's `committee.app_links` (the
+  management's, per building) off keeps them out. Then a web address in the title or the body - a scheme (`https://`, `ftp://`),
+  `www.`, a bare domain name under any ending of 2 to 24 letters or a punycode ending (`example.dev`, `forms.gle/x`; an e-mail
+  address's domain too, because a phone shows it as a link), ended by anything but a letter or a digit (a hyphen ends it, as on a
+  phone), or an IPv4 address with or without a port or a path - is refused with 422 `links_not_allowed` (the fields named) at the
+  preview, before the send, and at the send itself. The check reads the text the message would keep (control and format characters
+  already removed), with the direction marks the cleaning keeps and the invisible marks a browser drops from an address (variation
+  selectors, the grapheme joiner: categories Mn and Me) removed too - for the check only, the message keeps its text - NFKC-folded
+  (full-width letters and dots, the ideographic full stop) and case-blind, and it comes before the day's cap: a refused message is not
+  counted and writes no `committee.limited` row. A second press of a message already sent answers that message, also after the setting
+  was turned off. A change of the setting is audited like every settings change (`tenants.settings`, who and from -> to); only a holder
+  of `tenants.configure` on the building may make it.
+  The price of "any ending" (the re-check's LK1, accepted): text that only looks like an address is refused too - a file name
+  (`node.js`, `report.pdf`), a missing space after a full stop (`hello.World`, `8.am`), a four-part version number (`1.2.3.4`). The
+  phone's notice tells the member to remove the address and try again; numbers with a dot (`9.30`, `3.5`, `v2.74.0`), short
+  abbreviations (`e.g.`, `U.S`) and Hebrew around a dot go.
+  The setting covers the message to the whole building only: the committee's answer to one resident's inquiry from the phone
+  (`POST /api/c/inquiries/{id}/reply`) keeps its links, as an answer from the computer does - it reaches only the resident who wrote.
+
+**Writes.** Every write carries a client request id and is stored once (a replay answers the same and says so); the same id with
+another body is 409. A stale revision is 409 (`inquiry_moved`, `row_moved`). The gate's per-device write limiter (20 an hour) applies to
+committee writes like any other. Every committee action writes the module's activity row (`inquiry.replied` / `inquiry.closed` with
+`by: member`, `payment.approved` / `payment.reset` with `via: app`, `committee.message_sent`, `committee.device_asked`,
+`committee.limited`); a payment decision also writes the installation audit row `tenants.payments.mark` (actor kind resident).
+
+**No phone number, nothing offline.** No committee answer carries a stored phone number, a number key or another person's device
+(`test_no_committee_answer_carries_a_phone_number`): every answer is built field by field and no number column is read. Free text is the
+exception: an inquiry's subject and messages, a resident's name and a message the committee received are what a resident typed, and
+may hold a number that resident chose to write.
+The page part keeps nothing on the phone: no saved copy, no queued write (a decision sent late would act on stale state); the page's
+store drops `committee` from what it saves and saves the committee tab as home, so a page opened offline has no committee tab.
+
+**The page part.** Committee mode is a separate script loaded by a dynamic import only when a member opens the committee tab; a
+resident's phone never downloads it. It is static, public code with no data, served from the same assets path under the same name rule
+and the same CSP (its few style rules are a constructed sheet, not an inline style). The main bundle keeps its ceiling; the part has its
+own (12 KiB gzip for one part, 16 KiB for all committee parts), checked by `frontend/tests/unit-resident-2690.spec.ts` on the build.
+
+**Residual risks.** (1) A member's phone that is lost stays a committee phone until the management revokes its approval or the
+resident's devices are ended; the approval step is the control. (2) A member reads the names and unit labels of the residents who wrote
+to the committee, as the committee does on the computer (never a stored phone number; free text as typed). (3) The day's message cap
+counts the building, not the member: two members share it. (4) A message from a committee phone is sent to the whole building signed by
+the committee. By default a link in it is kept as written (control and format characters are removed), as the owner decided: the
+cap, the activity row and the management's withdraw are the controls. A building that does not want links from a phone has
+`committee.app_links` turned off by its management, and the server then refuses a web address at the preview and at the send.
+What still goes with the setting off, as text a phone may show as a link: a domain whose last label is in another script, Hebrew
+included (`אתר.com`, `пример.рф`; the re-check's LK5 - a label must be ASCII letters and digits, so Hebrew around a dot is never
+refused); `tel:` and `sms:` forms and plain phone numbers (a phone links them, and they are not web addresses); a host name without a
+dot (`localhost:8080`); an address spelled out in words or defanged (`example dot com`, `example[.]com`); an address cut by a line
+break or by a character that is neither format nor mark (a Hangul filler, a braille blank - a browser does not fold these away
+either). The pattern's repeats are bounded: the search stays linear in the text (the worst 850-character body measured: a few
+milliseconds). (5) The payments power is the
+membership's capacity at that moment: a capacity changed on the operator's screen is honoured by the next request of an already approved
+phone, so a change of capacity is guarded where the operator makes it (row TENANTS-COMMITTEE-STEPUP-2740).

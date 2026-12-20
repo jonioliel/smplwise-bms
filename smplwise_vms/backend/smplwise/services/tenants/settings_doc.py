@@ -157,6 +157,9 @@ SCHEMA: dict[str, Spec] = {
     "committee.app": _bool(False, "mgmt", True),  # committee mode in the residents' app for this building
     "committee.app_devices": _choice("approved", ("approved", "any"), "sys"),  # every phone approved once / any paired phone of a member
     "committee.app_messages_per_day": _int(2, 1, 10, "mgmt", True),  # messages to the building from the phone, a day
+    # TENANTS-COMMITTEE-MODE-2740 (owner answer to question 8, 19.12): links stay in a message from the phone, as before, and the
+    # management may keep them out per building - off, a web address in the title or the body is refused (422 `links_not_allowed`)
+    "committee.app_links": _bool(True, "mgmt", True),
     "committee.schedules": _choice("off", ("off", "immediate", "approval"), "sys", True),  # replaces phase1b.committee_schedules
     "committee.schedules_by": _choice("chair", ("chair", "committee"), "mgmt", True),  # who in the committee changes an exposed value
     "committee.schedules_devices": _choice("app", ("app", "app_and_browser"), "sys"),  # from which kind of phone

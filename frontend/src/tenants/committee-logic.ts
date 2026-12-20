@@ -29,6 +29,7 @@ export const POWER_ROWS: Readonly<Record<PowerGroup, readonly PowerRow[]>> = {
     { kind: 'setting', key: 'committee.app_devices', heading: 'mode' },
     { kind: 'setting', key: 'committee.messages', heading: 'messages' },
     { kind: 'setting', key: 'committee.app_messages_per_day', heading: 'messages' },
+    { kind: 'setting', key: 'committee.app_links', heading: 'messages' }, // TENANTS-COMMITTEE-MODE-2740: owner answer to question 8
   ],
   residents: [
     { kind: 'setting', key: 'committee.phones', heading: 'residents' },

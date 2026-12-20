@@ -48,8 +48,11 @@
 * **Settings** (`settings_doc.py`): `committee.app`, `committee.app_devices`, `committee.app_messages_per_day`, `committee.schedules`,
   `committee.schedules_by`, `committee.schedules_devices`, `committee.schedules_per_day`, `committee.undo_hours` (defaults, owners,
   bounds and per-building flags as in CR section 4.4; every one closed by default). `phase1b.committee_schedules` is gone from the schema;
-  a stored value (installation or a building's own) is read once as `committee.schedules` (`True` -> `immediate`, `False` -> `off`) and
+  a stored value (installation or a building's own) is read once as `committee.schedules` (`True` -> `approval` since security review F5 F2 - this line said `immediate` until RELEASE-2740-TRAIN; the code, `settings_doc.LEGACY`, and CR section 4.4 say `approval` - `False` -> `off`) and
   written under the new key on the next save.
+  A ninth key, `committee.app_links` (on by default, management, per building: off refuses a phone message with a web address), came
+  later with TENANTS-COMMITTEE-MODE-2740 (the owner's answer to its question 8, 2026-12-19); it is not this row's, and it joined the
+  2.74 train with MODE (RELEASE-2740-TRAIN).
 * **Logs**: the `committee.*` words of CR section 7 in the module's closed vocabulary; `committee.` joins the audited prefixes (every
   `committee.*` word is audited except `committee.change_requested`). Details are ids, closed words and from -> to only.
 * **Privacy, retention, backup**: the person's copy carries the memberships with their phone rows (`CopyPart` "committee"); retention:

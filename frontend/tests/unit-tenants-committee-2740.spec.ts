@@ -28,7 +28,7 @@ const setting = (o: Partial<TenantCommitteeSetting>): TenantCommitteeSetting => 
   locked: false, ...o,
 });
 // the server's committee keys on the screen (services/tenants/committee.py SCREEN_KEYS, without the locked door key)
-const SERVER_KEYS = ['committee.app', 'committee.app_devices', 'committee.app_messages_per_day', 'committee.messages', 'committee.payments',
+const SERVER_KEYS = ['committee.app', 'committee.app_devices', 'committee.app_messages_per_day', 'committee.app_links', 'committee.messages', 'committee.payments',
   'committee.phones', 'committee.file', 'committee.schedules', 'committee.schedules_by', 'committee.schedules_devices',
   'committee.schedules_per_day', 'committee.undo_hours'];
 
