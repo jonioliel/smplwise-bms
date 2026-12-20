@@ -334,7 +334,10 @@ added the focus move to each screen's title and `aria-expanded` on the messages 
 * **The security review's re-check** of the fixes: the links re-check read `8dfdf414e..f057fe381`; nobody has re-read its fixes
   (`5e4ea85df` and after).
 * **The committee tab's pictures** `18-links-setting-*` show the switch's earlier sub-line ("a message with a web address"); the
-  evidence run of the committee tab was not repeated after LK9 (only the words changed).
+  evidence run of the committee tab was not repeated after LK9 (only the words changed). **Updated by RELEASE-2740-TRAIN (20.12):** the evidence
+  run of the committee tab was repeated on the test server at the train's head `2fec5f442` (`evidence-tenants-committee-2740`, three
+  sizes, 18 passed) and the three pictures replaced from its `committee-desktop`, `committee-tablet` and `powers-mobile`: they show the
+  LK9 sub-line ("a message with a recognised web address is not sent"). Row SCREEN's own pictures that the run rewrote were restored.
 * **The residents' page evidence after RM3** (`playwright.resident.config.ts`; `api.ts` is shared by the whole page): last run at
   `99875d07a`. By hand: `cd frontend && npm run build:resident && SW_RESIDENT_BUNDLE=$PWD/dist-resident npx playwright test -c playwright.resident.config.ts --workers=2`.
 * **After the review fixes**, only the server side was re-run (the row's file, the gate's import allow-list, the routers' SQL ratchet,

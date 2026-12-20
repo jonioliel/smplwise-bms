@@ -11,14 +11,11 @@ started. No status in `management/*.json` changed (the registry changes are the 
 
 ## State and next step
 
-**Phase 1 done** (rows 1 to 7, the migration renumbered and guarded, the API inventory regenerated; `4b42b89a3`). **Phase 2 so far:**
-2.73.0 from `main`, PARKING (0257), the committee tab's i18n fix, the lead's three BACKLOG rows, three fixes the server's runs found,
-REGISTRY-DELIVERED-AUDIT-2740 (documents), SCHEDULES (0258) with the re-check's RS3 and R2, and two follow-up rows; head `99ede24cd`
-pushed to `pilot/TRAIN-2740`.
-
-**Next step (on the lead's message):** the new STEPUP head `b905f8d6d` and GATE-ANCHOR-FILES-2740 `fc4b0f473` when their entry
-checks are green; TENANTS-COMMITTEE-MODE-2740 `d1489647a` when its entry check is green and the lead reports its server results
-green; then the version commit (2.74.0), the CHANGELOG, the registry changes of section 7, `build:addon` and `release_check`.
+**Every branch is in** (rows 1 to 12, `main` at 2.73.0, the registry audit's document), then the version commit (2.74.0 and the
+CHANGELOG), the registry commit (the audit's changes, the train's rows to REVIEW) and three follow-up rows; pushed to
+`pilot/TRAIN-2740`; the UI built at `2fec5f442` and committed (`3b86a19da`): `build:addon`, `bundle-budget` and `release_check` green
+("ready for the owner's approval"; only the tag FAIL, made at the publish). **Next:** the lead's preparation of the full gate (the
+engine install of section 7 from the merged checkout on the test server, `slot.priority`, an empty queue), then the gate on his word.
 
 ## 1. Contents (merge order)
 
@@ -36,6 +33,9 @@ green; then the version commit (2.74.0), the CHANGELOG, the registry changes of 
 | 8 | TENANTS-UNIT-KIND-PARKING-2740 (phase 2, after its green entry check on the runner) | `0d43653a2` | `3c3457d3d` | `6ceda1edb` (`release/2730-all` with PAY-BY-SIZE, the import's area column and the same-file units) |
 | - | REGISTRY-DELIVERED-AUDIT-2740 (one document; its registry changes are applied in the release commit, section 7) | `03bd18f4f` | `9cb8063b0` | `71e591bf5` (this train) |
 | 9 | TENANTS-COMMITTEE-SCHEDULES-2740 (after its re-check; the lead's go 20.12) | `fe5418dc8` | `f58d9ec92` | `5f65b409c` (row 1's head) |
+| 10 | TENANTS-COMMITTEE-STEPUP-2740, the second re-check (RS1, RS2; `63abba77e` red, `5388b20fe` fix) - over row 2 | `b905f8d6d` | `7a84c45aa` | `8adcc4ebe` (row 2's head) |
+| 11 | TENANTS-COMMITTEE-MODE-2740 (the links LK1 to LK10; `5e4ea85df` red, `d1489647a` code, `db08eeb55` results) | `db08eeb55` | `e0f57cc13` | `faf3c9dc0` (an earlier STEPUP head); merge bases with the train `5f65b409c` (row 1) and `8449ef1a9` (2.72) |
+| 12 | GATE-ANCHOR-FILES-2740 | `fc4b0f473` | `f1f413bd0` | `80716b1b7` (this train) |
 
 Every head was checked against the lead's list on `origin` before its merge (all seven matched; fetched again before rows 5 to 7: no
 change). Every base is in the train (the merge base of each branch with the train is the base above), so each merge brought only its
@@ -76,14 +76,23 @@ request come back); with the two tables swapped the test fails, as shipped it pa
 was off and is now on) is the follow-up row TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750 (section 4). **R3** (a database that ran an earlier
 build of the branch keeps the old tables) is repeated in the migration's header; before the lab test such tables are dropped.
 
-**Waiting** (phase 2, on the lead's message):
+**Rows 10 to 12 (20.12, the lead's order: STEPUP, MODE, ANCHOR-FILES).** STEPUP's new head had its entry check (ok, 00:46);
+MODE's code head `d1489647a` had its entry check (ok, 00:43) and the lead reported its server results green (red 13 of 28, all 16 of
+the reviewer's mutations and R1 to R5 caught, green 49 tests in the row's file, 26 unit specs); `db08eeb55` on it is documents only.
+GATE-ANCHOR-FILES had no entry check on the watcher (not in its state or its queue); as the lead allowed for MODE, the train's entry
+check after the merge covers it, and its own test and `tests/test_gate_always_run.py` passed on the merged tree (PC, 30 passed - the new
+test file needs no always-run entry). STEPUP: one conflict (section 2). MODE: five conflicts (section 2); its 0254 committee file is
+the train's 0256 (git followed the rename) and it adds no migration; `api_inventory.py` after it: 2164 routes, no change (MODE's
+routes are the gate's, outside `/api/v1`); `gen_wire_types.py --check` clean; section 15 of `docs/security/TENANTS_RESIDENT_GATE.md`
+is whole (identical to the branch's, checked by `diff`). The lead's note for MODE was done in `a8626080e`: `committee.app_links` in
+CR-TENANTS-1B section 4.4 and in the SCREEN change note (a later key, not that row's); that note also said a stored
+`phase1b.committee_schedules` True is read as `immediate`, while the code (`settings_doc.LEGACY`) and the CR say `approval` since
+security review F5 F2 - the line was corrected. ANCHOR-FILES changes engine files: the engine install before the gate (section 7).
+MODE's pictures `18-links-setting-*` were taken again at `2fec5f442` (section 5) and replaced in this document's commit.
 
-| What | Head | Waits for | Known at the merge |
-|---|---|---|---|
-| TENANTS-COMMITTEE-MODE-2740 (the links LK1 to LK10) | `d1489647a` | its entry check green and the lead's word on its server results | five text conflicts (a preview on `99ede24cd`): `contracts/API_INVENTORY.md` (regenerate), `docs/security/TENANTS_RESIDENT_GATE.md` (2.73's item 12 and MODE's new section 15 - both), `backup_lists.py` (2.73's `removed` count, SCHEDULES' restore step and the audit counts - the train's lines kept, MODE's own additions added), `test_tenants_core_2690.py` (the gate modules: both `gate_committee_items` and `gate_committee`), `test_tenants_gate_attacks_2690.py` (the per-file allowances: SCHEDULES' by module name and MODE's by short name - both kept); then `committee.app_links` in CR-TENANTS-1B and the SCREEN change note (the lead's docs note). No migration of its own |
-| TENANTS-COMMITTEE-STEPUP-2740, the second re-check (RS1, RS2) | `b905f8d6d` (`63abba77e` red, `5388b20fe` fix, `b905f8d6d` documents) | its entry check green | one text conflict in the route-list test: the branch's new reason for the phone approval ("one approved already asks nothing") with the train's seven SCHEDULES lines - both |
-| GATE-ANCHOR-FILES-2740 | `fc4b0f473` | its entry check green | merges without a conflict; it changes engine files, so the engine is installed on the test server before the 2.74 gate (section 7) |
-| REGISTRY-DELIVERED-AUDIT-2740's registry changes | (merged as a document, `9cb8063b0`) | the release commit | applied there only (section 7) |
+**The release commits.** `36f327ac7`: 2.74.0 in `config.yaml`, the `Dockerfile` label and `__version__`, the bilingual CHANGELOG
+section (dated 2026-12-20, the planned publish day; question 5), the API inventory (header only: 2.74.0, 2164 routes).
+`c2b56de36`: the registry (section 7, item 2). `2fec5f442`: one more BACKLOG row the lead sent.
 
 ## 2. Conflicts and their resolution
 
@@ -99,6 +108,12 @@ invented. Each resolution is also written in its merge commit's message.
 | TENANTS-COMMITTEE-SCHEDULES-2740 (`f58d9ec92`) | `services/tenants/backup_lists.py` | the train's 0256 comment against the branch's 0254 one with the two new tables after it; in `after_restore` the train's audit comment (held / withdrawn / watched, committee counts) against the branch's `committee_items.after_restore` step | the train's comment with the branch's two tables (`tenant_committee_items`, `tenant_committee_changes`, in that order); the branch's step after `committee.after_restore`, then the train's audit row unchanged |
 | TENANTS-COMMITTEE-SCHEDULES-2740 (`f58d9ec92`) | `tests/test_tenants_gate_attacks_2690.py` | the gate's per-file import allowances: the train's `request_line` for `gate_app.py` (GATE-EDGE-VISIBILITY-2730) against the branch's `committee_items` for its new `gate_committee_items.py` | both kept, each for its own file |
 | TENANTS-COMMITTEE-SCHEDULES-2740 (`f58d9ec92`) | `contracts/API_INVENTORY.md` | the generated header line (the branch said 2.70.0 / 2161 routes) | regenerated on the merged tree: 2.73.0 / 2164 routes |
+| TENANTS-COMMITTEE-STEPUP-2740 second re-check (`7a84c45aa`) | `tests/test_tenants_committee_stepup_2740.py` `ASKS` | the branch's new reason for the phone approval ("one approved already asks nothing") against the train's seven SCHEDULES lines after the old reason | both: the branch's line, then the train's lines; the train's comment now names the SCHEDULES behaviour tests the branch's new rule asks for (a route in ASKS needs one) |
+| TENANTS-COMMITTEE-MODE-2740 (`e0f57cc13`) | `services/tenants/backup_lists.py` (three hunks) | the branch carries only row SCREEN's older lines (no `removed` count, no SCHEDULES step, the audit counts written one by one) | the train's side in all three: 2.73's `removed`, SCHEDULES' `committee_items.after_restore`, the audit's held / withdrawn / watched counts; MODE adds nothing of its own to the file |
+| TENANTS-COMMITTEE-MODE-2740 (`e0f57cc13`) | `tests/test_tenants_core_2690.py` | the gate modules list: SCHEDULES' `gate_committee_items` against MODE's `gate_committee` | both, in the registry's order (`gate_committee`, `gate_committee_items`) - git's recorded resolution, checked against `registry.GATE_ROUTER_MODULES` |
+| TENANTS-COMMITTEE-MODE-2740 (`e0f57cc13`) | `tests/test_tenants_gate_attacks_2690.py` | the per-file import allowances: SCHEDULES names its modules in full (`per_file`), MODE by short name in a new `per_file_tenants` with its own never-in-the-common-list check | both kept; the tenants import check accepts either form (one condition, commented) |
+| TENANTS-COMMITTEE-MODE-2740 (`e0f57cc13`) | `docs/security/TENANTS_RESIDENT_GATE.md` | 2.73's item 12 at the end of section 14 against MODE's new section 15 | item 12, then section 15 unchanged |
+| TENANTS-COMMITTEE-MODE-2740 (`e0f57cc13`) | `contracts/API_INVENTORY.md` | the generated header line | regenerated on the merged tree: 2164 routes, no change |
 | AUTH-REPLACE-GAPS-2740 (`de4c37256`) | `services/local_identity.py` | the pending cookie's two names: row 4 reads them from `smplwise/cookie_names.py` (`ARX_PENDING`, `ARX_PENDING_PLAIN`, the same values), this row keeps the literals and adds `PENDING_PATH = "/api/v1/auth/"` | both kept: the names from `cookie_names`, then `PENDING_PATH` with its comment. The row's new `pending_id_of` / `pending_cookie` and its router calls use these constants, so row 4's list of cookie names (`cookie_names.ALL`, which its test checks against every place that sets a cookie) needs no new name |
 
 Merged without a conflict but checked by reading:
@@ -205,8 +220,17 @@ no two on one number. `--from v2.73.0`: **PASS**, three added - 0256 and 0257 "n
 | `f58d9ec92` | merge: TENANTS-COMMITTEE-SCHEDULES-2740, 0258 kept (sections 1 to 3) |
 | `b5fd0eb95` | fix(merge): the SCHEDULES re-check's RS3 (STEPUP's route lists) and R2 (the restore order: comment and empty-database test) (section 1) |
 | `99ede24cd` | chore(registry): TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750 (re-check R1) and GATE-WINDOWS-V6-48-2750 (GATE-JOIN-LINK-SHARE question 3a), both TENANTS / P3 / backend / BACKLOG; 1097 tasks, 1213 requirements |
-| this commit | docs(changes): this document (its first commit; it is kept up to date at every later merge) |
-| the next commit | fix(merge): the behaviour test of SCHEDULES' three "asks" routes that had none (section 1) |
+| `15d1e2039` | docs(changes): this document, its first commit |
+| `b996edb19` | fix(merge): the behaviour test of SCHEDULES' three "asks" routes that had none (section 1) |
+| `7a84c45aa` | merge: TENANTS-COMMITTEE-STEPUP-2740 second re-check `b905f8d6d` (row 10) |
+| `e0f57cc13` | merge: TENANTS-COMMITTEE-MODE-2740 `db08eeb55` (row 11) |
+| `a8626080e` | docs(merge): `committee.app_links` in CR-TENANTS-1B and the SCREEN change note; that note's `phase1b.committee_schedules` line corrected |
+| `f1f413bd0` | merge: GATE-ANCHOR-FILES-2740 `fc4b0f473` (row 12) |
+| `36f327ac7` | release: 2.74.0 - the version, the bilingual CHANGELOG section, the API inventory (2164 routes) |
+| `c2b56de36` | chore(registry): the audit's changes, the train's 13 rows to REVIEW, two BACKLOG rows (section 7) |
+| `2fec5f442` | chore(registry): TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750 (BACKLOG) |
+| `3b86a19da` | fix(merge): the UI built at `2fec5f442` for 2.74.0 - stamp 2465 inputs, sha256 `385277cae944...`; trees www `d8e83881`, www-public `e34d5e08` (unchanged since 2.73), www-resident `d8c69192`. The last commit that touches code or a build input |
+| this commit | docs(changes): this document after the build; MODE's three `18-links-setting-*` pictures taken again (its change note says so) |
 
 ## 5. Checks (real runs)
 
@@ -233,7 +257,14 @@ contact. The worktree, its scripts and outputs and the temporary folders were re
 | The restore onto an empty database (R2) | PC, one test | 1 passed; with the two tables swapped in the list: fails (the request is skipped) - the list restored after |
 | Changing, withdrawing and undoing ask for step-up (the behaviour test of the three "asks" routes) | PC, one test | 1 passed |
 | **The train's entry check** (the watcher on the server) | `0e3cb58f9`, `ef00e4b94` | ok, ok |
-| **The train's entry check after SCHEDULES** (a migration changed: the full backend tier) | `99ede24cd` | PENDING (queued) |
+| **The train's entry check** after SCHEDULES and the last merges (a migration changed: the full backend tier) | the watcher | not yet run when this was written (the watcher was busy with other branches); the lead's full gate is the proof |
+| STEPUP `b905f8d6d`, MODE `d1489647a` entry checks | the watcher | ok (00:46), ok (00:43) |
+| `api_inventory.py`, `gen_wire_types.py --check` after MODE | PC, `e0f57cc13` | 2164 routes, no change; clean |
+| GATE-ANCHOR-FILES' test + `tests/test_gate_always_run.py` | PC, the merged tree before `f1f413bd0` | 30 passed |
+| ruff on `smplwise/` and the changed tests; `count_forms_check.mjs`; `i18n_missing_keys.mjs` | PC direct, `f1f413bd0` | clean; 52647 texts, 0 findings; hard-coded literals 0, kept 953 |
+| **UI job 3** | server, `2fec5f442` | tsc app / tests / scripts 0 / 0 / 0; eslint (the train's changed `src` files) 0; unused exports OK (no export outside the baseline); i18n split dry 0; **unit specs 107 passed** (the committee, core, import template, structure, parking, the English ratchet, count forms and nouns, language packs, the residents' page and its committee mode); design ratchet: no count above the baseline; spec waits 0 findings in 8 files |
+| Evidence `evidence-tenants-committee-2740`, three sizes, on `npm run build` | server, `2fec5f442` | **18 passed**; MODE's `18-links-setting-*` replaced from `committee-desktop`, `committee-tablet`, `powers-mobile` (checked by eye: the LK9 sub-line); SCREEN's own pictures the run rewrote restored |
+| **The build** (`build:addon`, `bundle-budget --enforce`, `release_check`) | PC through the limiter, `2fec5f442` | exit 0; OK (447 .js files, 0 debug maps); "ready for the owner's approval" - the only FAIL the v2.74.0 tag, the nightly / full-gate check NOT_CHECKED on a PC. Committed `3b86a19da` |
 
 ## 6. NOT_RUN
 
@@ -242,7 +273,8 @@ contact. The worktree, its scripts and outputs and the temporary folders were re
 * The committee settings page (twelve `committee.*` keys) in a browser: no pixel or evidence run in any row or in the train (question 3).
 * Any Playwright evidence run of the merged screens in the train: none was needed by a conflict (the rows' own runs are in their change
   notes); the gate's browser suite covers them.
-* `build:addon`, `bundle-budget` and `release_check` after the build: they wait for the last merge (section 7).
+* The residents' page evidence (`playwright.resident.config.ts`) after MODE's last fixes: not run in the train (MODE's note lists it);
+  the gate's browser suite covers the page.
 * Nothing on an installation, the lab, Home Assistant, go2rtc or WisKey.
 
 ## 7. Phase 2 and the release (the next steps)
@@ -259,7 +291,7 @@ contact. The worktree, its scripts and outputs and the temporary folders were re
    `b905f8d6d`) and of MODE (the links, LK1 to LK10: `d1489647a`) merge when the lead says.
 2. The version commit (2.74.0 in `config.yaml`, `Dockerfile`, `smplwise/__init__.py`), the bilingual CHANGELOG section, the API
    inventory again.
-   **The registry in the 2.74 release commit** (the lead, 20.12; `docs/changes/REGISTRY-DELIVERED-AUDIT-2740.md`, merged as documents
+   **The registry** (done in `c2b56de36`, its own commit after the version commit, as the lead asked; the lead, 20.12; `docs/changes/REGISTRY-DELIVERED-AUDIT-2740.md`, merged as documents
    at `9cb8063b0`, applied only then so the registry does not conflict twice): the six rows already on `main` - GATE-JOIN-LINK-SHARE,
    GATE-LINK-READ-COUNT, ADDON-OPTION-TEXT, TENANTS-PRIVACY-FORMER-TENANT, HEADER-ORDER-WARMUP-2631, PIXEL-NOTICE-DARK-2631 - to
    REVIEW with the audit's evidence; RELEASE-2620-ALL, RELEASE-2630-ALL, RELEASE-2631-ALL, RELEASE-2632-ALL to DONE (their tags exist;
@@ -269,8 +301,8 @@ contact. The worktree, its scripts and outputs and the temporary folders were re
    **The gate engine:** GATE-ANCHOR-FILES-2740 changes engine files (`scripts/gate/gate_entry.py`, `release_gate2.sh`); before the
    2.74 gate the engine is installed on the test server from the merged commit (`engine_sync.py install --src <checkout> --apply
    --suffix .bak_2012`, its change note section 6) - the lead does it as part of the gate's preparation.
-3. `npm run build:addon`, `bundle-budget`, `release_check` (it fails the UI-bundle stamp until then - section 5), the build committed
-   with `git add -A smplwise_vms/www smplwise_vms/www-public smplwise_vms/www-resident` only.
+3. **Done:** `npm run build:addon`, `bundle-budget`, `release_check`, the build committed with `git add -A smplwise_vms/www
+   smplwise_vms/www-public smplwise_vms/www-resident` only (`3b86a19da`, section 5).
 4. The full gate on the server (the lead).
 
 ## 8. Open questions (the recommendation first)
@@ -281,5 +313,6 @@ contact. The worktree, its scripts and outputs and the temporary folders were re
    which older code never reads (section 3) (recommended); (b) extend the note.
 3. The committee settings page has no browser run anywhere: (a) the lead runs its pixel and evidence check before the gate
    (recommended); (b) the gate's browser suite alone.
-4. `~/work/slot.priority` on the server has no line for 2.74: (a) none needed while the train's jobs are few (recommended); (b) add
-   one for the gate's preparation.
+4. T070 and CR-BRIDGE-STRUCT-2440: the lead decided to close them, but the registry has no closed state for a row that was not
+   delivered. **Answered (the lead, 20.12): (a)** - both stay BACKLOG with the decision in their evidence.
+5. The CHANGELOG's date is 2026-12-20, the planned publish day: (a) the publish commit corrects it if the publish moves (recommended).
