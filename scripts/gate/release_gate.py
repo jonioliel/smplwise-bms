@@ -82,6 +82,9 @@ never a pass; =require: NOT_RUN fails the gate; =off: not started. GATE_ADDON_BU
 Frontend static checks (CR-FE-GATES-ENFORCE-2442, docs/changes/CR-FE-GATES-ENFORCE-2442.md): a branch that carries
 frontend/scripts/gates-baseline.json gets three BLOCKING checks of category fe_static. Right after the build: the entry-chunk budget
 (`node scripts/bundle-budget.mjs --dir dist --enforce`) and the unused-export baseline (`node scripts/unused-exports.mjs --enforce`).
+GATE-ESLINT-TESTS-2750: `npm run lint:tests` (eslint over frontend/tests) is a SECOND background step beside the src lint, with its own budget
+(GATE_FE_LINT_TESTS_SECS, 900), heap cap (GATE_FE_LINT_TESTS_HEAP_MB, 6144) and planned memory (GATE_MEM_LINT_TESTS_MB, 5000): it starts beside
+the Playwright work only when that fits, else after it. Its report line is fe_static `eslint_tests`; a finding fails the gate like src.
 ESLint over src/ (type-aware, minutes) is started IN THE BACKGROUND after release_check and collected after Playwright. A non-zero
 exit is a FAIL. GATE_FE_STATIC=auto (default): a check that could not finish (over GATE_FE_LINT_SECS, 1800; eslint not in
 node_modules) is a skipped NOT_RUN item with its reason, never a pass; =require: NOT_RUN fails the gate; =off: nothing runs. A
@@ -195,6 +198,9 @@ ADDON_BUILD_SCRIPT = "scripts/gate/addon_build_check.sh"
 ADDON_BUILD_CAT = "addon_build"
 FE_STATIC = (os.environ.get("GATE_FE_STATIC") or "auto").strip().lower()   # auto | require | off (CR-FE-GATES-ENFORCE-2442)
 FE_LINT_SECS = int(os.environ.get("GATE_FE_LINT_SECS") or "1800")          # ESLint's budget (type-aware lint of all of src/)
+FE_LINT_TESTS_SECS = int(os.environ.get("GATE_FE_LINT_TESTS_SECS") or "900")        # GATE-ESLINT-TESTS-2750: the tests lint's own budget
+FE_LINT_TESTS_HEAP_MB = int(os.environ.get("GATE_FE_LINT_TESTS_HEAP_MB") or "6144")  # its node heap cap (= the npm script lint:tests)
+MEM_LINT_TESTS_MB = int(os.environ.get("GATE_MEM_LINT_TESTS_MB") or "5000")          # what it is planned to need (measured 3.7-5 GB)
 FE_STATIC_CAT = "fe_static"
 FE_STATIC_MARK = "frontend/scripts/gates-baseline.json"                    # a branch without it predates the blocking checks
 # GATE-BUILD-RESIDENT (docs/changes/GATE-BUILD-RESIDENT.md): the residents' page is its own Vite build (frontend/vite.resident.config.ts).
@@ -1352,6 +1358,14 @@ def slot_cap(budget0, live, req, per_shard=None, per_worker=None, reserve=None, 
     return max(min(ms, req), min(req, fit))
 
 
+def lint_tests_fits(avail_mb):
+    """GATE-ESLINT-TESTS-2750: True when the tests lint may start NOW beside the running shards / Playwright: its planned memory, the
+    floor and the cap's minimum Playwright slots all fit in `avail_mb` (MemAvailable now). None (no /proc) or GATE_MEM_SIZING=0: True."""
+    if avail_mb is None or not MEM_SIZING:
+        return True
+    return avail_mb >= MEM_LINT_TESTS_MB + MEM_FLOOR_MB + PW_MIN_SLOTS * MEM_PER_PW_WORKER_MB
+
+
 def mem_plan(budget0, shards, req, shard_mb=None):
     """The memory plan the report and the log show: what was asked, what fits, the cap the pool starts with. GATE-MEM-2630: shard_mb =
     the balanced shards' reservations (default: shards x MEM_PER_SHARD_MB); the need includes /dev/shm and the floor."""
@@ -1361,6 +1375,10 @@ def mem_plan(budget0, shards, req, shard_mb=None):
     plan = {"budget_mb": budget0, "shards": shards, "requested_slots": req, "slots": cap, "need_mb_at_request": need,
             "per_shard_mb": max(res) if res else MEM_PER_SHARD_MB, "shard_mb": res, "per_worker_mb": MEM_PER_PW_WORKER_MB,
             "reserve_mb": MEM_RESERVE_MB, "shm_mb": MEM_SHM_MB, "floor_mb": MEM_FLOOR_MB, "sizing": MEM_SIZING,
+            "lint_tests_mb": MEM_LINT_TESTS_MB,
+            "lint_tests_note": (f"lint:tests (eslint over frontend/tests) needs ~{MEM_LINT_TESTS_MB} MB on top of the {MEM_RESERVE_MB} MB reserve: it starts "
+                                f"beside the shards / Playwright only when MemAvailable covers it + {MEM_FLOOR_MB} MB floor + {PW_MIN_SLOTS} worker slot(s), "
+                                "else it runs after Playwright (GATE-ESLINT-TESTS-2750)"),
             "model": "flat GATE_MEM_PER_SHARD_MB" if _FLAT_SHARD else f"share of {MEM_BACKEND_GROWTH_MB} MB growth + {MEM_SHARD_BASE_MB} MB base"}
     sh_txt = (f"{shards} backend shard(s) x {res[0]} MB" if res and len(set(res)) == 1
               else f"{shards} backend shard(s) ({'+'.join(str(x) for x in res) or '0'} MB)")
@@ -2234,6 +2252,76 @@ def fe_lint_finish(h, extra):
         p.wait()
     reap(p)
     return fe_static_record("eslint", FE_LINT_IDENT, fe_static_settle(rc, timed_out, _log_text(h["log"]), mode), extra, int(time.time() - h["t0"]))
+
+
+FE_LINT_TESTS_IDENT = "ESLint tests (frontend: npm run lint:tests = eslint tests, eslint.config.mjs + eslint-suppressions.json)"
+
+
+def lint_tests_script(fe):
+    """The branch's `lint:tests` npm script, or None (a branch older than ESLINT-TESTS-2730, or no package.json)."""
+    try:
+        pkg = json.loads((Path(fe) / "package.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    scripts = pkg.get("scripts") if isinstance(pkg, dict) else None
+    return scripts.get("lint:tests") if isinstance(scripts, dict) else None
+
+
+def lint_tests_cmd(cli, secs, heap_mb):
+    """GATE-ESLINT-TESTS-2750: eslint over tests/ as its own process: the time budget (timeout -k), low priority, and the node heap cap -
+    the same flags as the npm script lint:tests, called without npm so the budget and the cap belong to this step."""
+    return ["timeout", "-k", "10", str(secs), "nice", "-n", "10", "node", f"--max-old-space-size={heap_mb}", str(cli), "tests",
+            "--pass-on-unpruned-suppressions"]
+
+
+def _lint_tests_spawn(fe, logd):
+    cli = Path(fe) / "node_modules" / "eslint" / "bin" / "eslint.js"
+    log = Path(logd) / "fe_static_eslint_tests.log"
+    if log.exists():
+        log.unlink()
+    return {"proc": spawn(lint_tests_cmd(cli, FE_LINT_TESTS_SECS, FE_LINT_TESTS_HEAP_MB), fe, log), "t0": time.time(), "log": log}
+
+
+def fe_lint_tests_start(wt, fe, logd, avail_mb=None):
+    """GATE-ESLINT-TESTS-2750: start `lint:tests` in the background beside the src lint. Returns a handle, {"done": reason} when it cannot
+    start, {"defer": ...} when the memory plan says it does not fit next to the running work (it is started at the collection point, after
+    Playwright), or None when the checks are off / the branch has no lint:tests script. avail_mb: MemAvailable now (default: measured)."""
+    if fe_static_skip(wt) or not lint_tests_script(fe):
+        return None
+    cli = Path(fe) / "node_modules" / "eslint" / "bin" / "eslint.js"
+    if not (cli.is_file() and (Path(fe) / "node_modules" / "typescript-eslint").exists()):
+        return {"done": "eslint / typescript-eslint are not in frontend/node_modules (npm ci of this package-lock.json installs them)"}
+    avail = mem_budget_mb() if avail_mb is None else avail_mb
+    if not lint_tests_fits(avail):
+        print(f"fe_static: lint:tests deferred until Playwright is done ({avail} MB available, plan needs {MEM_LINT_TESTS_MB} MB + floor + slots)")
+        return {"defer": True, "fe": fe, "logd": logd, "avail_mb": avail}
+    return _lint_tests_spawn(fe, logd)
+
+
+def fe_lint_tests_finish(h, extra):
+    """Collect the tests lint (its own budget; a deferred one is started now). Records fe_static `eslint_tests`: exit 0 PASS, a finding
+    FAIL, over its budget / not startable NOT_RUN (a FAIL under GATE_FE_STATIC=require)."""
+    mode = fe_static_mode()
+    if "done" in h:
+        return fe_static_record("eslint_tests", FE_LINT_TESTS_IDENT, fe_static_settle(0, False, "", mode, not_run=h["done"]), extra)
+    if h.get("defer"):
+        h = _lint_tests_spawn(h["fe"], h["logd"])
+    p = h["proc"]
+    wait = max(5.0, min(FE_LINT_TESTS_SECS + 20 - (time.time() - h["t0"]), left()))
+    timed_out = False
+    try:
+        rc = p.wait(timeout=wait)
+    except subprocess.TimeoutExpired:
+        timed_out, rc = True, 124
+        try:
+            os.killpg(p.pid, signal.SIGTERM)
+            time.sleep(3)
+            os.killpg(p.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+        p.wait()
+    reap(p)
+    return fe_static_record("eslint_tests", FE_LINT_TESTS_IDENT, fe_static_settle(rc, timed_out, _log_text(h["log"]), mode), extra, int(time.time() - h["t0"]))
 
 
 def resident_build_script(fe):
@@ -4392,7 +4480,7 @@ def write_reports(sha, verdict, extra):
             md += ["", "```", "\n".join(a["log_tail"])[-3000:], "```"]
     if extra.get("fe_static"):   # CR-FE-GATES-ENFORCE-2442
         fs_ = extra["fe_static"]
-        md += ["", "## בדיקות סטטיות של הממשק (fe_static): ESLint, תקציב קובץ הכניסה, exports לא בשימוש", ""]
+        md += ["", "## בדיקות סטטיות של הממשק (fe_static): ESLint (src), ESLint (tests), תקציב קובץ הכניסה, exports לא בשימוש", ""]
         if fs_.get("not_run"):
             md += [f"- NOT_RUN: {fs_['not_run']}"]
         md += [f"- {k}: {v['result']} ({v.get('seconds', 0)} s)" + (f" - {v['reason']}" if v.get("reason") else "") for k, v in fs_.items() if isinstance(v, dict)]
@@ -4528,6 +4616,7 @@ def main():
     only = None
     abuild = None
     felint = None
+    felint_tests = None
     if SELECT_BASE:
         with Phase("select", f"diff selection against {SELECT_BASE}"):
             try:
@@ -4630,6 +4719,8 @@ def main():
             abuild = addon_build_start(wt, logd)
         with Phase("fe-lint-start", "ESLint started (background)"):   # CR-FE-GATES-ENFORCE-2442: collected after Playwright
             felint = fe_lint_start(wt, fe, logd)
+        with Phase("fe-lint-tests-start", "ESLint tests started (background)"):   # GATE-ESLINT-TESTS-2750: beside the src lint when memory fits
+            felint_tests = fe_lint_tests_start(wt, fe, logd)
         cls = classify(fe, TIER)
         fixture_json_failure()   # FIX-GATE-2570 (CD2-03): an unreadable fixture_specs.json is a FAIL, never a silent fallback
         if SELECTION:
@@ -4695,6 +4786,10 @@ def main():
             with Phase("fe-lint-wait", "ESLint: collecting"):
                 fe_lint_finish(felint, extra)
                 felint = None
+        if felint_tests is not None:
+            with Phase("fe-lint-tests-wait", "ESLint tests: collecting"):
+                fe_lint_tests_finish(felint_tests, extra)
+                felint_tests = None
         if abuild is not None:
             with Phase("addon-build-wait", "Supervisor build check: collecting"):
                 addon_build_finish(abuild, extra)
