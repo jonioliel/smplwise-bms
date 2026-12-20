@@ -618,6 +618,40 @@ def tenants_privacy_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
                   erasures=n, days=days)
 
 
+PAIR_HOLDS_SHOWN = 5  # TENANTS-GATE-PAIR-HOLD-ALERT-2750: cards named in the line's text (the rest is "and N more"; the meta has 20)
+
+
+def tenants_pair_holds_check(conn: sqlite3.Connection, now: float | None = None) -> dict[str, Any] | None:
+    """TENANTS-GATE-PAIR-HOLD-ALERT-2750 (what was left of M-3 of the internal review of 2.73): anyone who holds a building link and a
+    resident's number can put the number's new pairings on hold, again after every resume. A resident card whose number entered the
+    hold `pairing.hold_alert_times` times (3) in the last `pairing.hold_alert_hours` hours (24), and was not resumed since the latest,
+    is an orange warning that names the building and the unit - never the number - and never a banner (owner rule 10.12: a report
+    check, not a `summary` item); nothing is sent to the resident. It clears when the pairing is resumed on the card, when another
+    number is written on the card or the number is removed (review F3), or when the window passes. The report is the system
+    administrator's (`system.configure`, review F4). Only while Tenant Relations is on, and only when there is such a card. `now`: a
+    test seam (the activity log's time)."""
+    try:
+        from .tenants import gate_devices
+        from .tenants import settings_doc as tenants_settings
+
+        if not tenants_settings.module_on(conn):
+            return None
+        values = tenants_settings.read(conn)["values"]
+        times, hours = int(values["pairing.hold_alert_times"]), int(values["pairing.hold_alert_hours"])
+        n, cards = gate_devices.repeated_holds(conn, time.time() if now is None else now, times, hours)
+    except Exception:  # noqa: BLE001 - a database before the module's migrations: nothing to say
+        return None
+    if not n:
+        return None
+    shown = [t("health.tenants_pair_holds.card", building=c["building"], unit=c["unit"], n=c["holds"]) for c in cards[:PAIR_HOLDS_SHOWN]]
+    listing = join("; ", shown)
+    if n > len(shown):
+        listing = cat(listing, t("health.tenants_pair_holds.more", n=n - len(shown)))
+    return _check("tenants_pair_holds", t("health.tenants_pair_holds.label"), "warn",
+                  t("health.tenants_pair_holds.detail", times=times, hours=hours, cards=listing), cards=n, times=times, hours=hours,
+                  items=[{k: c[k] for k in ("card_id", "building_id", "unit_id", "holds")} for c in cards])
+
+
 def _transit_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
     # BUSTIMES-295: the public-transport source (only while the module is in use): last success, age of the data, error count. No ticket action.
     from datetime import datetime, timezone
@@ -822,7 +856,7 @@ def build(settings: Settings, conn: sqlite3.Connection, probe: bool = True) -> d
     checks += _event_checks(settings, conn, ha_only)
     checks += _job_checks(settings, conn, ha_only)
     # the optional checks: each shows only when it has something to say
-    for extra in (_portal_check(), tenants_gate_check(conn), tenants_gate_networks_check(conn), public_origin_check(conn), tenants_privacy_check(conn), _transit_check(conn), _restarts_check(settings), _secret_options_check(), _colour_check(settings, conn), _wiskey_requirements_check(settings),
+    for extra in (_portal_check(), tenants_gate_check(conn), tenants_gate_networks_check(conn), public_origin_check(conn), tenants_privacy_check(conn), tenants_pair_holds_check(conn), _transit_check(conn), _restarts_check(settings), _secret_options_check(), _colour_check(settings, conn), _wiskey_requirements_check(settings),
                   _recording_proof_check(conn), _warranty_check(conn), _self_heal_check(settings, conn, ha_only)):
         if extra:
             checks.append(extra)

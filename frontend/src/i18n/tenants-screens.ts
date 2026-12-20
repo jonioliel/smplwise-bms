@@ -230,6 +230,13 @@ const he = {
   'h.pairing.pending_max': 'טלפונים',
   'x.pairing.pending_max': 'לפחות כמו מספר המכשירים לטלפון',
   'z.pairing.pending_max': '0 = ללא הגבלה',
+  // TENANTS-GATE-PAIR-HOLD-ALERT-2750: the health warning of repeated pairing holds (system keys)
+  'k.pairing.hold_alert_times': 'השהיות צימוד שמעלות אזהרה',
+  'h.pairing.hold_alert_times': 'פעמים',
+  'x.pairing.hold_alert_times': 'כשהצימוד של אותו כרטיס דייר מושהה כך וכך פעמים בחלון הזמן, מסך הבריאות מציג אזהרה כתומה עם הבניין והיחידה. לדייר לא נשלחת הודעה',
+  'k.pairing.hold_alert_hours': 'חלון הזמן של אזהרת ההשהיות',
+  'h.pairing.hold_alert_hours': 'שעות',
+  'x.pairing.hold_alert_hours': 'האזהרה יורדת כשמחדשים את הצימוד בכרטיס הדייר או כשחלון הזמן עובר',
   'k.messages.whatsapp_inbound': 'דיירים יכולים לפנות להנהלה בוואטסאפ',
   'h.messages.whatsapp_inbound': 'כבוי: הודעה מדייר לא פותחת פנייה ולא מקבלת תשובה. מילת ההסרה עובדת תמיד',
   'k.messages.whatsapp_reminders': 'תזכורות בוואטסאפ',

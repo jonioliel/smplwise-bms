@@ -28,6 +28,7 @@ export const ACTION_TEXT = (): Record<string, string> => ({
   'privacy.requested': tr('בקשת פרטיות'), 'privacy.export': tr('ייצוא המידע של הדייר'), 'privacy.erase': tr('מחיקת המידע של הדייר'),
   'privacy.ready': tr('עותק המידע מוכן'), 'privacy.declined': tr('בקשת פרטיות נדחתה'), 'search.phone': tr('חיפוש לפי מספר טלפון'),
   'privacy.withdrawn': tr('בקשה בוטלה'), // RELEASE-2690-TRAIN (FILE merge note M2): the action exists with row PRIVACY
+  'pair.held': tr('הצימוד הושהה'), // TENANTS-GATE-PAIR-HOLD-ALERT-2750: the number's new pairings entered the hold
 });
 
 export const STATE_TEXT = (): Record<string, string> => ({
