@@ -4,14 +4,14 @@
 
 | | |
 |---|---|
-| Row | `TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750` (P3, backend), train 2.74 |
+| Row | `TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750` (P3, backend), train 2.75 (the 2.74 train `pilot/TRAIN-2740` closed at `c96831794`; the 2750 rows ride `pilot/TRAIN-2750`) |
 | Title | Committee schedules: an unknown outcome on a schedule that was off and is now on stops the exposed value |
 | Branch | `pilot/TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750`, from `origin/pilot/TENANTS-COMMITTEE-SCHEDULES-2740` `fe5418dc8` |
 | Commits | red tests `9c2245fd1`, fix `16106b995`, this note (the branch head) |
 | Source | the security recheck of row SCHEDULES (private review file, chapter "Recheck", finding **R1**, Low) |
 | Physical effect | **Fewer claims, no new write.** The fix decides an unknown outcome differently; it sends nothing (no change, no disable). Every test runs against the fake scheduler component (`tests/fake_scheduler.py`); nothing ran against a real system |
 | Migration | **None.** The branch's migration stays `0258`; no `0272` was needed (see "Where the earlier state comes from") |
-| Next step | 1. the 2.74 train merges the branch after row SCHEDULES; 2. the registry lines at the end go into `management/*.json` (this row does not edit them); 3. the UI row adds the words for the new fail reason (see "For the UI row"); 4. the follow-up row `TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750` aligns the answered path (question 1 = a) |
+| Next step | 1. the 2.75 train merges the branch (row SCHEDULES, its base, rides 2.74); 2. the registry lines at the end go into `management/*.json` (this row does not edit them); 3. the UI row adds the words for the new fail reason (see "For the UI row"); 4. the follow-up row `TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750` aligns the answered path (question 1 = a) |
 
 ## The finding (R1)
 
@@ -132,9 +132,24 @@ F3 tests), then restored (the copy was clean after).
 | M5 - the item not stopped | KILLED (the first run did not apply it - its text was not unique; the corrected mutant, run on its own on the server) | both lost-answer cases and the later read (3 failed) |
 | M6 - the reviewer's minimal fix: the item stops but the change stays `applied` | KILLED | both lost-answer cases and the later read (3 failed) - the acceptance "not recorded as done" |
 
+### After the chain review (2026-12-20, findings C5 and C6)
+
+This paragraph and the train number (2.75, not 2.74) were corrected in the branch `pilot/TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750`
+(which contains this branch), not here: this branch belongs to another agent. The independent chain review found two paths of this row's
+code that no test walked (C5); their tests are in the branch `pilot/TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750` at `55a1a6020`, in the
+same file (section "the chain review (2026-12-20), finding C5"):
+
+* a process stopped right after the edit of a disabled schedule (the request `applying`, no operation id): `_sent_disabled` finds the
+  operation row by the acting user and `tc-<change id>` - mutant N3 (that lookup removed) fails it;
+* an unexpected (non-`ApiError`) failure after the same edit: the unexpected-failure path passes `disabled` to the settling read -
+  mutant N4 (`disabled` not passed) survives alone and fails with N3: on that path the operation row always keeps `{"enabled": false}`, so
+  the lookup gives the same answer (equivalent while that holds).
+
+Their runs (on the PC; the server was unavailable) are in that branch's note `TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750.md`.
+
 ### Not run
 
-* The full release gate (the 2.74 train's).
+* The full release gate (the 2.75 train's).
 * Any lab, device or real schedule step - not needed and not allowed for this row.
 * The UI branch with the new word (`TENANTS-COMMITTEE-SCHEDULES-UI-2750`): not this row.
 
@@ -161,7 +176,7 @@ known limit 1 above.
 
 `management/tasks.json`, row `TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750`:
 
-* `status`: `REVIEW` (built and tested on the branch; the merge is the 2.74 train's)
+* `status`: `REVIEW` (built and tested on the branch; the merge is the 2.75 train's)
 * `evidence` (one line): `2026-12-20: branch pilot/TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750 from pilot/TENANTS-COMMITTEE-SCHEDULES-2740 fe5418dc8; recheck finding R1 - an unknown outcome whose settling read finds the new value in a schedule that was disabled when handed over and is enabled now: the change fails left_enabled (never applied), the item stops left_enabled with its log row, nothing is sent again; no migration. Test server through slotb, fake scheduler only: red 3 failed / 57 passed at 9c2245fd1 (exactly the R1 tests), green 60 passed at 16106b995, neighbours 238 tests 237 passed 1 failed (expected: migration contiguity, provisional 0258), ruff clean, 6 of 6 mutants killed (M1-M6). Decisions: question 1 = a (follow-up row TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750), question 2 = a (known limit). Not run: full gate, any lab step. Change note docs/changes/TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750.md.`
 
 `management/test_catalog.json`, a new row `AT-TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750-1`:
@@ -169,7 +184,7 @@ known limit 1 above.
 * `title`: committee schedules - an unknown outcome that left a disabled schedule enabled (lost answer as a timeout or a dropped link,
   or applied late and read by the janitor) stops the item with `left_enabled` and is never `applied`; a disabled schedule that stayed
   disabled is `applied`; never sent again
-* `status`: `NOT_RUN` as a catalog record (the branch runs are in this note; the 2.74 release gate is the proof)
+* `status`: `NOT_RUN` as a catalog record (the branch runs are in this note; the 2.75 release gate is the proof)
 * `commit`: the branch head (fix `16106b995`, red tests `9c2245fd1`)
 * `evidence`: `["docs/changes/TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750.md"]`
 * test file: `smplwise_vms/backend/tests/test_tenants_committee_schedules_2740.py` (section "TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750";
