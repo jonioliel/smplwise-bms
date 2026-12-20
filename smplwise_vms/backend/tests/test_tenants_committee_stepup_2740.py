@@ -343,10 +343,21 @@ ASKS: dict[tuple[str, str], str] = {
     ("POST", "/tenants/committee/members"): "adds a member - with `committee.app_devices` = `any` that alone opens a seat",
     ("PATCH", "/tenants/committee/members/{member_id}"): "a resume or a rise in rank (`_widens`); a suspension, a step down or a no-op asks nothing",
     ("POST", "/tenants/committee/devices/{device_id}/approve"): "approves a phone for committee mode",
+    # RELEASE-2740-TRAIN (re-check RS3): TENANTS-COMMITTEE-SCHEDULES-2740's write routes (routers/tenants_committee_items.py). Each one
+    # below goes through its `_exposer` (`tenants.committee.expose`) or `_approver` (`tenants.committee.approve`), which call the gate
+    ("POST", "/tenants/committee/items"): "exposes a schedule value to the committee (`_exposer`)",
+    ("PATCH", "/tenants/committee/items/{item_id}"): "changes an exposed value's bounds, names or pause (`_exposer`)",
+    ("DELETE", "/tenants/committee/items/{item_id}"): "withdraws an exposed value - the row's choice: the same `_exposer` check, so it asks too",
+    ("POST", "/tenants/committee/changes/{change_id}/approve"): "approves a committee request, carried out on the approver's rights (`_approver`)",
+    ("POST", "/tenants/committee/changes/{change_id}/decline"): "declines a request - the row's choice: the same `_approver` check, so it asks too",
+    ("POST", "/tenants/committee/changes/{change_id}/undo"): "a manager reverses an applied change on his own schedule rights (`_approver`)",
 }
 NEVER_ASKS: dict[tuple[str, str], str] = {
     ("DELETE", "/tenants/committee/members/{member_id}"): "ends a membership (and revokes its phones): only takes authority away",
     ("POST", "/tenants/committee/devices/{device_id}/revoke"): "revokes a phone's approval: only takes authority away",
+    # RELEASE-2740-TRAIN (RS3): SCHEDULES' one write route that does not ask
+    ("POST", "/tenants/committee/items/preview"): "a dry run of an exposure: checks it and answers the current value, writes nothing "
+                                                  "(the exposing itself asks)",
 }
 
 

@@ -44,6 +44,9 @@ PROJECT: tuple[str, ...] = (
     "tenant_committee_members",  # TENANTS-COMMITTEE-SCREEN-2740 (0256): committee memberships, restored with the cards
     # TENANTS-COMMITTEE-SCHEDULES-2740 (0258): exposed values and their requests - after a restore every item needs re-exposure and every
     # open request expires (committee_items.after_restore): a schedule id from the archive proves nothing about today's schedule
+    # RELEASE-2740-TRAIN (re-check R2): the ORDER is load-bearing - the restore inserts these tables in this order, and the requests' insert
+    # trigger skips a request whose item is not there, so the items come first (tests/test_tenants_committee_schedules_2740.py restores
+    # onto an empty database)
     "tenant_committee_items", "tenant_committee_changes",
 )
 KEEP_WHEN_ABSENT: frozenset[str] = frozenset(PROJECT)

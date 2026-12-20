@@ -753,6 +753,32 @@ def test_a_restore_merges_the_committee_rows_and_closes_the_open_ones_in_both_mo
     assert len(w.edits()) == 1
 
 
+def test_a_restore_onto_an_empty_database_brings_the_items_and_their_requests_back(w, tmp_path):
+    """RELEASE-2740-TRAIN (re-check R2): the restore inserts backup_lists.PROJECT in its order and a request whose item is not there is
+    skipped, so the items must come before the requests. The test above restores onto a database that still has the rows; this one
+    restores the archive onto an empty one (a fresh installation) - the applied request comes back with its item. Reordering the two
+    tables in the list fails it."""
+    from smplwise import db as dbmod
+    from smplwise.services import backup
+    from smplwise.services.tenants import backup_lists
+
+    assert backup_lists.PROJECT.index("tenant_committee_items") < backup_lists.PROJECT.index("tenant_committee_changes")
+    item = w.expose()["item"]
+    a = w.ask(item["id"], 480, 450)
+    assert w.change_row(a["change"]["id"])["state"] == "applied"
+    e = w.c.post(f"{API}/backups", json={"note": "committee schedules, empty database"}).json()
+    fresh = dbmod.Database(tmp_path / "fresh.db")
+    fresh.migrate()
+    with fresh.connection() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM tenant_committee_items").fetchone()[0] == 0
+        backup.restore(w.g.settings, conn, backup.backups_dir(w.g.settings) / e["name"], mode="replace", process_hooks=False)
+    with fresh.connection(mode="read") as conn:
+        items = [dict(r) for r in conn.execute("SELECT id, state FROM tenant_committee_items")]
+        changes = [dict(r) for r in conn.execute("SELECT id, item_id, state FROM tenant_committee_changes")]
+    assert [x["id"] for x in items] == [item["id"]]
+    assert changes == [{"id": a["change"]["id"], "item_id": item["id"], "state": "applied"}]
+
+
 def test_the_rows_are_written_once_whatever_the_insert_says(w):
     """F5: an INSERT OR REPLACE never rewrites a request or an item, a request of an item that is not there is skipped, and who carried
     a change out is written once."""
