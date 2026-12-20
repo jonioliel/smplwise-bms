@@ -1375,10 +1375,6 @@ def mem_plan(budget0, shards, req, shard_mb=None):
     plan = {"budget_mb": budget0, "shards": shards, "requested_slots": req, "slots": cap, "need_mb_at_request": need,
             "per_shard_mb": max(res) if res else MEM_PER_SHARD_MB, "shard_mb": res, "per_worker_mb": MEM_PER_PW_WORKER_MB,
             "reserve_mb": MEM_RESERVE_MB, "shm_mb": MEM_SHM_MB, "floor_mb": MEM_FLOOR_MB, "sizing": MEM_SIZING,
-            "lint_tests_mb": MEM_LINT_TESTS_MB,
-            "lint_tests_note": (f"lint:tests (eslint over frontend/tests) needs ~{MEM_LINT_TESTS_MB} MB on top of the {MEM_RESERVE_MB} MB reserve: it starts "
-                                f"beside the shards / Playwright only when MemAvailable covers it + {MEM_FLOOR_MB} MB floor + {PW_MIN_SLOTS} worker slot(s), "
-                                "else it runs after Playwright (GATE-ESLINT-TESTS-2750)"),
             "model": "flat GATE_MEM_PER_SHARD_MB" if _FLAT_SHARD else f"share of {MEM_BACKEND_GROWTH_MB} MB growth + {MEM_SHARD_BASE_MB} MB base"}
     sh_txt = (f"{shards} backend shard(s) x {res[0]} MB" if res and len(set(res)) == 1
               else f"{shards} backend shard(s) ({'+'.join(str(x) for x in res) or '0'} MB)")
@@ -1392,6 +1388,10 @@ def mem_plan(budget0, shards, req, shard_mb=None):
                         f"for {cap} of the {req} requested Playwright worker slots ({MEM_PER_PW_WORKER_MB} MB each); the cap rises as shards end")
     else:
         plan["note"] = f"{budget0} MB available: {shards} backend shard(s) and the {req} requested slots fit (need {need} MB)"
+    plan["lint_tests_mb"] = MEM_LINT_TESTS_MB   # GATE-ESLINT-TESTS-2750
+    plan["lint_tests_note"] = (f"lint:tests (eslint over frontend/tests) needs ~{MEM_LINT_TESTS_MB} MB on top of the {MEM_RESERVE_MB} MB reserve: it starts "
+                               f"beside the shards / Playwright only when MemAvailable covers it + {MEM_FLOOR_MB} MB floor + {PW_MIN_SLOTS} worker slot(s), "
+                               "else it runs after Playwright")
     if budget0 is not None and MEM_SIZING:   # GATE-MEM-2630: the shards alone eat the floor - the cap's minimum cannot keep it
         floor_need = MEM_RESERVE_MB + MEM_SHM_MB + MEM_FLOOR_MB + sum(res) + min(PW_MIN_SLOTS, req) * MEM_PER_PW_WORKER_MB
         if floor_need > budget0:
