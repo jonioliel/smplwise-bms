@@ -13,7 +13,8 @@ import { fileURLToPath } from 'node:url';
 // committee screen fits the window without scrolling (360 x 640 included). Invented data only.
 // TENANTS-COMMITTEE-PHOTOS-PHONE-2750 (the last describe): a committee inquiry's photo in the conversation - a thumbnail beside its
 // message, tap to enlarge, close returns to the same place - asked only from the committee photo route of the conversation on the screen;
-// the pictures are drawn by the browser for the test, never real photos.
+// the pictures are drawn by the browser for the test, never real photos. Security review F1/F2: the page's live object URLs are counted
+// (an init script wraps URL.createObjectURL / URL.revokeObjectURL) - a photo lives only while its conversation is on the screen.
 //   npm run build:resident && npx playwright test -c playwright.resident-committee.config.ts --workers=2
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const BUNDLE = [process.env.SW_RESIDENT_BUNDLE, path.resolve(HERE, '../dist-resident'), path.resolve(HERE, '../../smplwise_vms/www-resident')]
@@ -212,6 +213,13 @@ async function open(page: Page, gate: Gate): Promise<void> {
   await page.addInitScript(() => {
     (window as unknown as { __csp: string[] }).__csp = [];
     document.addEventListener('securitypolicyviolation', (e) => (window as unknown as { __csp: string[] }).__csp.push(`${e.violatedDirective} ${e.blockedURI}`));
+    // TENANTS-COMMITTEE-PHOTOS-PHONE-2750 (review F1/F2): the object URLs the page made and has not revoked yet
+    const live = new Set<string>();
+    const make = URL.createObjectURL.bind(URL);
+    const revoke = URL.revokeObjectURL.bind(URL);
+    URL.createObjectURL = (o: Blob | MediaSource) => { const u = make(o); live.add(u); return u; };
+    URL.revokeObjectURL = (u: string) => { live.delete(u); revoke(u); };
+    (window as unknown as { __blobs: () => number }).__blobs = () => live.size;
   });
   await serve(page, gate);
   await page.goto(`${ORIGIN}/home/`);
@@ -448,6 +456,8 @@ async function drawnJpeg(page: Page): Promise<Buffer> {
 }
 
 const photoCalls = (gate: Gate) => gate.calls.filter((c) => c.includes('photos'));
+/** the object URLs the page holds now (review F1/F2) */
+const blobs = (page: Page) => page.evaluate(() => (window as unknown as { __blobs: () => number }).__blobs());
 const meCalls = (gate: Gate) => gate.calls.filter((c) => c === 'GET /me').length;
 /** The picture is decoded, as wide as asked, and drawn from an object URL (never an address of the gate). */
 const drawn = (img: ReturnType<Page['locator']>, width: number) =>
@@ -502,8 +512,11 @@ test.describe('TENANTS-COMMITTEE-PHOTOS-PHONE-2750 a committee inquiry\'s photo 
     await page.keyboard.press('Escape');
     await expect(page.locator('[data-view="conv"] [data-photo="ph1"]')).toBeFocused();
     expect(photoCalls(gate)).toEqual(['GET /c/inquiries/q2/photos/ph2', 'GET /c/inquiries/q2/photos/ph1']);
+    expect(await blobs(page)).toBe(2); // the conversation's two photos, while it is on the screen
     // the member's own unit's inquiry, the payments and the message screens ask for no photo; nothing of a photo is saved on the phone
     await page.locator('[data-action="back"]').click();
+    await expect(page.locator('[data-screen="committee"][data-view="inq"]')).toBeVisible();
+    await expect.poll(() => blobs(page)).toBe(0); // back to the list: the photos are revoked (review F1)
     await page.locator('[data-view="inq"] [data-action="open"]', { hasText: 'שלכם' }).click();
     await expect(page.locator('[data-view="conv"]')).toContainText('זו פנייה של הדירה שלכם');
     await page.locator('nav [data-tab="home"]').click();
@@ -512,6 +525,18 @@ test.describe('TENANTS-COMMITTEE-PHOTOS-PHONE-2750 a committee inquiry\'s photo 
     for (const call of photoCalls(gate)) expect(call).toMatch(/^GET \/c\/inquiries\/q2\/photos\/ph[12]$/); // never the resident's own route
     const saved = await page.evaluate(() => Object.keys(localStorage).map((k) => localStorage.getItem(k) ?? '').join('\n'));
     expect(saved).not.toMatch(/ph1|ph2|blob:|photos/);
+    // another tab while a conversation with a photo is open: the photo is revoked; back on the committee tab it is read again
+    await page.locator('[data-action="back"]').click();
+    await page.locator('[data-view="inq"] [data-action="open"]').nth(1).click();
+    await expect(page.locator('[data-view="conv"] [data-photo="ph2"]')).toHaveAttribute('data-state', 'ready');
+    expect(await blobs(page)).toBe(1);
+    await page.locator('nav [data-tab="home"]').click();
+    await expect(page.locator('[data-screen="home"]')).toBeVisible();
+    await expect.poll(() => blobs(page)).toBe(0);
+    await page.locator('nav [data-tab="committee"]').click();
+    await expect(page.locator('[data-view="conv"] [data-photo="ph2"]')).toHaveAttribute('data-state', 'ready');
+    expect(await blobs(page)).toBe(1);
+    expect(photoCalls(gate)).toEqual(['GET /c/inquiries/q2/photos/ph2', 'GET /c/inquiries/q2/photos/ph1', 'GET /c/inquiries/q2/photos/ph2', 'GET /c/inquiries/q2/photos/ph2']);
   });
 
   test('in English; a photo that does not load is a tile to try again, `me` is asked again and committee mode stays', async ({ page }, info) => {
@@ -544,5 +569,14 @@ test.describe('TENANTS-COMMITTEE-PHOTOS-PHONE-2750 a committee inquiry\'s photo 
     await big.locator('[data-action="photo-close"]').click();
     await expect(page.locator('[data-view="conv"] [data-photo="ph2"]')).toBeFocused();
     expect(photoCalls(gate)).toEqual(['GET /c/inquiries/q2/photos/ph2', 'GET /c/inquiries/q2/photos/ph2']);
+    expect(await blobs(page)).toBe(1);
+    // the membership ends, then the older page's photo answers with the not-found: `me` has no committee, the tab goes away, and the
+    // photo already drawn is revoked with it (review F1)
+    gate.committee = null;
+    await page.locator('[data-view="conv"] [data-action="prev"]').click();
+    await expect(page.locator('nav [data-tab="committee"]')).toHaveCount(0);
+    await expect(page.locator('[data-screen="home"]')).toBeVisible();
+    await expect.poll(() => blobs(page)).toBe(0);
+    expect(photoCalls(gate)).toEqual(['GET /c/inquiries/q2/photos/ph2', 'GET /c/inquiries/q2/photos/ph2', 'GET /c/inquiries/q2/photos/ph1']);
   });
 });
