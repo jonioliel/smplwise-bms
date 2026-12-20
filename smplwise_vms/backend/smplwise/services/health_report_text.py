@@ -188,6 +188,18 @@ TEXTS: dict[str, tuple[str, str]] = {
                                   "New phone pairing was put on hold {times} times or more in the last {hours} hours for: {cards}. Someone else may be requesting codes for the resident's number. Check and resume pairing on the resident card; the warning clears when it is resumed, when the number on the card is changed or removed, or when the time window passes. The resident is not told."),
     "tenants_pair_holds.card": ("{building} · יחידה {unit} ({n} פעמים)", "{building} · unit {unit} ({n} times)"),
     "tenants_pair_holds.more": (" ועוד {n}", " and {n} more"),
+    # TENANTS-STEPUP-NO-MFA-WARNING-2750 (residual risk R1 of TENANTS-COMMITTEE-STEPUP-2740): step-up on, and administrators or management
+    # users without a step-up method are never asked - the count; the names for a system administrator only
+    "step_up_methods.label": ("אישור לפני שינויים רגישים", "Confirm before sensitive changes"),
+    "step_up_methods.one": ("אחד המנהלים או משתמשי ההנהלה עדיין לא רשם דרך אימות נוספת, ולכן הוא לא נשאל לאישור לפני שינויים רגישים. מפעילים אימות דו־שלבי ב״החשבון שלי״.",
+                            "One administrator or management user has not registered a second factor yet, so they are never asked to confirm a sensitive change. Turn on two-step verification in My account."),
+    "step_up_methods.many": ("{n} מנהלים ומשתמשי הנהלה עדיין לא רשמו דרך אימות נוספת, ולכן הם לא נשאלים לאישור לפני שינויים רגישים. מפעילים אימות דו־שלבי ב״החשבון שלי״.",
+                             "{n} administrators and management users have not registered a second factor yet, so they are never asked to confirm a sensitive change. Turn on two-step verification in My account."),
+    # review N6: one separator - the sentence's full stop - before the names
+    "step_up_methods.names": (" בלי דרך אימות: {names}", " Without a method: {names}"),
+    "step_up_methods.more": (" ועוד {n}", " and {n} more"),
+    # review N5: a person with neither a display name nor a username (never the internal id)
+    "step_up_methods.unnamed": ("משתמש ללא שם", "Unnamed user"),
     # SELF-HEAL-2660: the automatic camera restart (services/self_heal.py)
     "self_heal.label": ("אתחול אוטומטי של מצלמות", "Automatic camera restart"),
     "self_heal.detail": ("פועל · {attempts} הפעלות מחדש ב־24 השעות האחרונות · {recovered} מצלמות חזרו · {waiting} בהמתנה",

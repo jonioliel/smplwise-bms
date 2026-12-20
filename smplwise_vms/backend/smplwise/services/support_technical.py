@@ -55,10 +55,13 @@ def _cameras(conn: sqlite3.Connection, lang: str) -> list[dict[str, Any]]:
 
 def build(settings: Any, conn: sqlite3.Connection, report: dict[str, Any], lang: str) -> dict[str, Any]:
     """`report`: services/health_report.build's answer (the caller runs it - it may ask the devices - outside its write lock)."""
-    from . import recorder_health
+    from . import health_levels, recorder_health
+    from .health_report import status_outside
 
+    # TENANTS-STEPUP-NO-MFA-WARNING-2750 (review N2): the overall status without the checks this document drops (LOCAL_ONLY_CHECKS)
+    status = status_outside(report)
     return {
-        "status": report["status"], "level": report["level"], "version": report["version"], "mode": report["mode"], "uptime_s": report["uptime_s"],
+        "status": status, "level": report["level"] if status == report["status"] else health_levels.level_of(status), "version": report["version"], "mode": report["mode"], "uptime_s": report["uptime_s"],
         "checked_at": report["checked_at"], "checks": _checks(report, lang),
         "recorders": [_recorder(r, lang) for r in recorder_health.view(conn, settings)], "cameras": _cameras(conn, lang),
     }
