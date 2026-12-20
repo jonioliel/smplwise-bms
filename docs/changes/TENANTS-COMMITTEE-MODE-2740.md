@@ -6,7 +6,7 @@
 |---|---|
 | Branch | `pilot/TENANTS-COMMITTEE-MODE-2740`, from `origin/pilot/TENANTS-COMMITTEE-SCREEN-2740` 5f65b409c, with `origin/release/2720-all` 8449ef1a9 merged in (`7d7bfcda4`) |
 | Design | `docs/changes/CR-TENANTS-1B-2740.md` sections 4.3, 5.1, 5.2, 7, 8 and 10.3; the card `management/tasks/TENANTS-COMMITTEE-MODE-2740.md` |
-| Status | **Built; security review: approved with fixes** (independent review of 2026-12-19 at `cc25139e5`; the fixes are `9468b6113` tests and `147dd955e` code, section "Security review" below). **The owner's answer to question 8** (links kept, a building setting) is built: tests `ddd489b98` and `1f2fec8ca` first, code `5a00b9a56` (section "Links in a phone message" below). The server tests were committed before the code (`14fcec0e5`, code `7c014bddc`); every number under "Tests" is from a real run on the PC through the heavy-job limiter, and the re-check's fixes (RM1-RM4, tests `33067b290`, code `10aecfb4a`) from a real run on the test server |
+| Status | **Built; security review: approved with fixes** (independent review of 2026-12-19 at `cc25139e5`; the fixes are `9468b6113` tests and `147dd955e` code, section "Security review" below). **The owner's answer to question 8** (links kept, a building setting) is built: tests `ddd489b98` and `1f2fec8ca` first, code `5a00b9a56` (section "Links in a phone message" below). **The re-check of the links setting** (2026-12-20, approved with fixes): LK1-LK4, LK6 and LK8-LK10 fixed before the merge, tests `5e4ea85df` first (section "Re-check of the links setting" below). The server tests were committed before the code (`14fcec0e5`, code `7c014bddc`); every number under "Tests" is from a real run on the PC through the heavy-job limiter, and the re-check's fixes (RM1-RM4, tests `33067b290`, code `10aecfb4a`) from a real run on the test server |
 | Migration | **None.** The member is recorded by reference (`member:<id>`) in columns that exist; nothing new is stored. (The brief's provisional number 0257 is not used) |
 | Owner questions | CR section 12: built on recommendation (a) of each (Q3: a separate part with its own ceiling; Q4: the whole building, not urgent, two a day, preview and confirmation; Q5: no phone numbers on the phone). New questions of this row: section "Questions" (question 8 answered by the owner on 2026-12-19: keep links, and a setting can turn them off) |
 | Next step | 1. **merge condition**: this row enters a train only after STEPUP's S1 fix `faf3c9dc0` (review C1, re-check RM4; already so in `train/2740-all`); 2. the train merges it after SCREEN (merge points below); 3. the registry lines at the end go into `management/*.json` (this row does not edit them) |
@@ -67,7 +67,8 @@
 ### The management's screens
 
 * The committee tab ("committee and permissions", row SCREEN) shows the new switch in its first group, under "messages", beside the
-  day's cap: "links in a message from the phone" - "off: a message with a web address is not sent" (`committee-logic.ts`,
+  day's cap: "links in a message from the phone" - "off: a message with a recognised web address is not sent" (the re-check's LK9:
+  no more than the check does; `committee-logic.ts`,
   `committee-words.ts`, the English in `i18n/lang/en/i18n/msg/tenants-committee.ts`). The settings page shows it in its committee group
   by its label `k.committee.app_links` in Hebrew and English (`i18n/tenants-screens.ts` and its English pack).
 
@@ -94,7 +95,7 @@
 | A photo only through a committee inquiry of the member's building | the inquiry is selected through the seat's building and `addressed_to = committee`, the photo through that inquiry | `test_a_photo_only_of_a_committee_inquiry_of_the_members_building` |
 | Writes idempotent; a stale revision 409 | `gate_app.write_once` by client request id (a replay says so; another body 409 `request_reused`); revision-guarded updates (409 `inquiry_moved` / `row_moved`); approval only from `reported` (409 `not_reported`) | the inquiry and payment tests above |
 | A phone message: the whole building only, never urgent, within the daily cap, after a preview | the content is fixed by the server (rule all, urgent false, board false); the send needs a token a preview of **this member** handed out (its nonce carries an HMAC under the gate's module key over the plan, the membership and its random part; else 422 `token`) whose plan still matches the audience and the text (409 `preview_changed`); the whole token is the one-time send key, so each message needs a preview of its own; `confirm: true` (409 `confirm_needed`); `committee.app_messages_per_day`, counted inside the send's transaction (409 `message_limit`, one `committee.limited` row a day); messages off -> those routes 404 | `test_a_message_goes_to_the_whole_building_never_urgent_within_the_days_cap`, `test_another_members_token_is_not_this_members_message`, `test_a_send_needs_a_token_this_members_preview_handed_out`, `test_messages_off_closes_the_message_routes_only` |
-| Links in a phone message: kept by default (the owner's answer to question 8); the building's setting off keeps them out | `committee.app_links` (bool, default on, `mgmt`, per building); off -> a web address in the cleaned title or body (a scheme, `www.`, a bare domain name under a common top-level domain, an e-mail address's domain; direction marks removed, NFKC-folded, case-blind, bounded repeats) is 422 `links_not_allowed` with the fields named, at the preview and at the send, before the day's cap (nothing sent, nothing counted, no `committee.limited` row); a change is audited (`tenants.settings`); only `tenants.configure` on the building changes it | `test_links_off_a_web_address_is_refused_at_the_preview_and_the_send_and_nothing_is_sent_or_counted`, `test_links_off_the_refusal_comes_before_the_days_cap_and_writes_no_limit_row`, `test_links_on_by_default_and_per_building_a_web_address_goes_as_today`, `test_the_links_setting_is_a_building_setting_of_the_management_logged_and_changed_only_by_its_holder`; evidence `17-links` |
+| Links in a phone message: kept by default (the owner's answer to question 8); the building's setting off keeps them out | `committee.app_links` (bool, default on, `mgmt`, per building); off -> a web address in the cleaned title or body (a scheme, `www.`, a bare domain name under any ending of 2 to 24 letters or a punycode ending, ended by anything but a letter or a digit, an e-mail address's domain, an IPv4 address with or without a port or a path; direction marks and invisible marks removed, NFKC-folded, the ideographic full stop folded, case-blind, bounded repeats) is 422 `links_not_allowed` with the fields named, at the preview and at the send, before the day's cap (nothing sent, nothing counted, no `committee.limited` row); a change is audited (`tenants.settings`); only `tenants.configure` on the building changes it | `test_links_off_a_web_address_is_refused_at_the_preview_and_the_send_and_nothing_is_sent_or_counted`, `test_links_off_the_refusal_comes_before_the_days_cap_and_writes_no_limit_row`, `test_links_on_by_default_and_per_building_a_web_address_goes_as_today`, `test_the_links_setting_is_a_building_setting_of_the_management_logged_and_changed_only_by_its_holder`, `test_links_each_rule_on_its_own_refuses_an_address_that_is_not_dot_com` (18 rows, one rule each), `test_links_text_that_is_not_an_address_goes` (5 rows), `test_links_off_after_a_send_the_same_press_again_is_the_first_message`; evidence `17-links` |
 | No answer carries a phone number | the answers are built field by field; no number column is read (free text a resident typed - a subject, a message, a name - may hold a number that resident wrote) | `test_no_committee_answer_carries_a_phone_number` |
 | Nothing of committee mode is kept offline | the part has no saved copy and no queued write; `store.ts` drops `committee` and the committee tab | unit `nothing of committee mode is saved on the phone`; evidence tests 1 and 5 |
 | The gate modules reach no operator code | the import allow-list | `test_committee_gate_modules_reach_no_operator_code`, `test_gate_modules_import_allow_list` |
@@ -144,17 +145,45 @@ management's, per building) is on the committee tab under "messages" and on the 
 web address in the title or the body of a phone message with 422 `links_not_allowed` (the fields named), at the preview and at the
 send:
 
-* what counts: a scheme (`https://`, `ftp://`, any letters before `://`), `www.`, or a bare domain name under a common top-level domain
-  (`example.com`, `example.co.il`, `bit.ly/x`); an e-mail address's domain too, because a phone shows it as a link;
+* what counts: a scheme (`https://`, `ftp://`, any letters before `://`), `www.`, a bare domain name under any ending of 2 to 24
+  letters or a punycode ending `xn--...` (`example.dev`, `example.co.il`, `forms.gle/x`), ended by anything but a letter or a digit (a
+  hyphen ends it, as on a phone), or an IPv4 address with or without a port or a path (`192.0.2.10:8080/x`); an e-mail address's
+  domain too, because a phone shows it as a link (the re-check of 2026-12-20, LK1, LK2 and LK4: before it the ending had to be one of
+  35, a hyphen let the address through, and a bare IPv4 address went);
 * where it is read: the text the message would keep (the cleaning removed control and format characters), with the direction marks the
-  cleaning keeps removed as well, NFKC-folded (full-width letters and dots, the ideographic full stop) and case-blind; the pattern has
-  bounded repeats, so it stays linear in the text (the worst 850-character body measured on the PC: about 60 ms);
-* when: before the day's cap - a refused message is not sent, not counted, and writes no `committee.limited` row; a replay of an
-  already sent press answers the first message as before;
+  cleaning keeps and the invisible marks a browser drops from an address (variation selectors, the grapheme joiner: categories Mn and
+  Me, LK3) removed as well - for the check only - NFKC-folded (full-width letters and dots, the ideographic full stop) and case-blind;
+  the pattern has bounded repeats, so it stays linear in the text (the worst 850-character body measured on the PC: under 10 ms);
+* when: before the day's cap - a refused message is not sent, not counted, and writes no `committee.limited` row; a second press of an
+  already sent message answers the first message as before, also after the setting was turned off (held by a test since LK6);
 * who changes it: a holder of `tenants.configure` on the building (the settings route's own rule); every change is audited as
   `tenants.settings` with who and from -> to;
-* what it does not catch (section 15, residual risk 4): an address spelled out in words, under a top-level domain outside the list, or a
-  domain in another script.
+* the price of any ending (LK1, accepted by the lead): text that only looks like an address is refused too - a file name (`node.js`,
+  `report.pdf`), a missing space after a full stop (`hello.World`, `8.am`), a four-part version number (`1.2.3.4`); numbers with a dot,
+  short abbreviations and Hebrew around a dot go;
+* the scope (LK10): the message to the whole building only; the committee's answer to one resident's inquiry keeps its links;
+* what it does not catch (section 15, residual risk 4, completed by LK8): a last label in another script, Hebrew included (LK5, left
+  open), `tel:` and `sms:` forms and plain phone numbers, a host name without a dot, an address spelled out in words or defanged, and
+  one cut by a line break or a filler character.
+
+## Re-check of the links setting (2026-12-20) and what was done
+
+The re-check read `8dfdf414e..f057fe381` (`private/review/RECHECK_MODE_LINKS_2740_2026-12-20.md`, not in the public repository):
+**approved with fixes** - the setting's wiring is right, the check was easy to get around. The lead chose to fix before the merge into
+the 2.74 train. Tests `5e4ea85df` first (red), then the code and the documents.
+
+| Finding | What | Done |
+|---|---|---|
+| LK1 (medium) | The bare-domain rule knew 35 endings: `forms.gle`, `youtu.be`, `.dev` and the like went | Any ending of 2 to 24 letters, or a punycode ending `xn--...` (the explicit `xn--` alternative is covered by the letters today; it keeps a punycode ending off the hyphen boundary). The false refusals are accepted and written down (above and section 15) |
+| LK2 (medium-low) | `example.com-` went (a hyphen in the closing condition) | The closing condition is "no letter or digit" |
+| LK3 (low-medium) | Invisible marks of category Mn (a variation selector, the grapheme joiner) split an address for the check only | The check drops categories Mn and Me as well as Cf, for the check only. The fillers (Hangul, braille blank) are not dropped: a browser does not fold them away either (residual risk 4) |
+| LK4 (low) | A bare IPv4 address went | A fourth rule: four numbers 0-255 joined by dots, not part of a longer run of numbers, with or without a port or a path |
+| LK5 (low; recorded) | A label in another script | Left open by the lead's choice and recorded in residual risk 4 (a Hebrew label: Hebrew around a dot is never refused) |
+| LK6 (low, tests) | Six mutations survived the links tests (the ideographic dots, the scheme rule, the `www.` rule, the replay order, `il`, the closing condition) | `test_links_each_rule_on_its_own_refuses_an_address_that_is_not_dot_com` - one row per rule, none of them `.com`; `test_links_text_that_is_not_an_address_goes` - the boundaries; `test_links_off_after_a_send_the_same_press_again_is_the_first_message` - the order against the replay. The mutations rerun: section "Tests" |
+| LK7 (low, the record) | The note pointed at server results it did not hold | Done at `9f64f0a3a`: the table "The re-check's fixes" under "Tests" (checked again here) |
+| LK8 (note) | Residual risk 4 incomplete | Section 15, residual risk 4: what still goes with the setting off |
+| LK9 (note) | The switch's sub-line promised more than the check | "off: a message with a recognised web address is not sent" (Hebrew and English) |
+| LK10 (note) | The scope | Section 15 and above: the answer to one resident's inquiry keeps its links |
 
 ## Bundle measurements
 
@@ -281,8 +310,10 @@ added the focus move to each screen's title and `aria-expanded` on the messages 
   `cd smplwise_vms/backend && python -m pytest tests/test_tenants_committee_mode_2740.py tests/test_tenants_committee_2740.py tests/test_tenants_gate_2690.py tests/test_tenants_gate_attacks_2690.py tests/test_tenants_core_2690.py tests/test_tenants_inquiries_2690.py tests/test_tenants_payments_2690.py tests/test_tenants_messages_2690.py tests/test_tenants_privacy_2690.py tests/test_tenants_link_2690.py tests/test_tenants_residents_2690.py tests/test_router_sql_ratchet_2620.py tests/test_wire_consumption_2450.py -q`
   and `cd frontend && npx tsc --noEmit -p tsconfig.tests.json && npm run build:resident && SW_RESIDENT_BUNDLE=$PWD/dist-resident npx playwright test -c playwright.unit.config.ts tests/unit-resident-committee-2740.spec.ts tests/unit-resident-2690.spec.ts && npx playwright test -c playwright.resident-committee.config.ts --workers=2`.
 * **The full gate** (the whole server suite and the whole browser suite): the train's gate runs it.
-* **The security review's re-check** of the fixes: the re-check read them at `8dfdf414e`; nobody has re-read the links setting
-  (`ddd489b98`, `1f2fec8ca`, `5a00b9a56`) or the re-check's fixes (`33067b290`, `10aecfb4a`).
+* **The security review's re-check** of the fixes: the links re-check read `8dfdf414e..f057fe381`; nobody has re-read its fixes
+  (`5e4ea85df` and after).
+* **The committee tab's pictures** `18-links-setting-*` show the switch's earlier sub-line ("a message with a web address"); the
+  evidence run of the committee tab was not repeated after LK9 (only the words changed).
 * **The residents' page evidence after RM3** (`playwright.resident.config.ts`; `api.ts` is shared by the whole page): last run at
   `99875d07a`. By hand: `cd frontend && npm run build:resident && SW_RESIDENT_BUNDLE=$PWD/dist-resident npx playwright test -c playwright.resident.config.ts --workers=2`.
 * **After the review fixes**, only the server side was re-run (the row's file, the gate's import allow-list, the routers' SQL ratchet,

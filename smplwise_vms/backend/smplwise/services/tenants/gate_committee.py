@@ -42,12 +42,15 @@ moment (409 `preview_changed`) and keeps the whole token as the message's one-ti
 own, and the same token twice is the same message.
 
 LINKS (owner answer to question 8, 19.12). Links stay in a phone message by default, as before; the building's `committee.app_links`
-off keeps them out. Then a web address in the title or the body - a scheme (`https://`, `ftp://`), `www.` or a bare domain name under
-a common top-level domain (`example.com`, `bit.ly/x`), an e-mail address's domain too (a phone shows it as a link) - is refused
-with 422 `links_not_allowed`, the fields named, at the preview and at the send. It is checked on the text the message would keep
-(control and format characters already removed by the cleaning), with the direction marks the cleaning keeps removed too,
-NFKC-folded (full-width letters and dots) and case-blind; and before the day's cap: a refused message is not counted and writes no
-`committee.limited` row. The list of top-level domains is not every one: an address under another one still goes as text.
+off keeps them out. Then a web address in the title or the body - a scheme (`https://`, `ftp://`), `www.`, a bare domain name under
+any ending of 2 to 24 letters (`example.dev`, `forms.gle/x`), an e-mail address's domain too (a phone shows it as a link), or an
+IPv4 address with or without a port or a path - is refused with 422 `links_not_allowed`, the fields named, at the preview and at the
+send. It is checked on the text the message would keep (control and format characters already removed by the cleaning), with the
+direction marks the cleaning keeps and the invisible marks (variation selectors, the grapheme joiner) removed too, NFKC-folded
+(full-width letters and dots) and case-blind; and before the day's cap: a refused message is not counted and writes no
+`committee.limited` row. Any ending means a few false refusals (`node.js`, `report.pdf`), accepted (re-check LK1); what still goes is
+in the security document, section 15, residual risk 4. An answer to one resident's inquiry is not a message to the building: it keeps
+its links (re-check LK10).
 
 This module holds no SQL (the routers' SQL ratchet): every statement is in gate_committee_store."""
 from __future__ import annotations
@@ -90,13 +93,19 @@ TOKEN_MAX = 64
 LIMIT_KIND = "messages_per_day"
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
 _PAGE = re.compile(r"^[0-9]{1,3}$")
-# a web address while the building keeps links out of a phone message (see LINKS above): a scheme, www., a bare domain name (also
-# an e-mail address's); bounded repeats keep the search linear in the text
-_TLDS = ("com", "net", "org", "info", "biz", "io", "co", "il", "me", "ly", "app", "link", "site", "online", "xyz", "top", "club", "shop",
-         "store", "live", "ai", "to", "gl", "tk", "ws", "cc", "tv", "ru", "uk", "us", "de", "fr", "eu", "gov", "edu")
-_LINK = re.compile(r"(?<![a-z0-9])[a-z][a-z0-9+.\-]{0,30}://|(?<![a-z0-9])www\d{0,3}\.|(?<![a-z0-9])(?:[a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?\.){1,10}(?:"
-                   + "|".join(_TLDS) + r")(?![a-z0-9\-])", re.IGNORECASE)
+# a web address while the building keeps links out of a phone message (see LINKS above), one rule a line: a scheme; www.; a bare
+# domain name (also an e-mail address's) under any ending of 2 to 24 letters or a punycode ending `xn--...`, that no letter or digit
+# follows (a hyphen ends it, as on a phone); an IPv4 address, with or without a port or a path. Bounded repeats keep the search
+# linear in the text
+_OCTET = r"(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])"
+_LINK = re.compile(r"(?<![a-z0-9])[a-z][a-z0-9+.\-]{0,30}://"
+                   r"|(?<![a-z0-9])www[0-9]{0,3}\."
+                   r"|(?<![a-z0-9])(?:[a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?\.){1,10}(?:xn--[a-z0-9\-]{1,59}|[a-z]{2,24})(?![a-z0-9])"
+                   r"|(?<![0-9.])(?:" + _OCTET + r"\.){3}" + _OCTET + r"(?![0-9]|\.[0-9])", re.IGNORECASE)
 _DOTS = str.maketrans({"\u3002": ".", "\uff61": ".", "\ufe52": "."})  # the ideographic and small full stops a linkifier may read as dots
+# removed for the check only (the message keeps its text): format characters (the direction marks the cleaning keeps) and the
+# invisible marks a browser drops from an address - variation selectors, the grapheme joiner (categories Mn and Me)
+_HIDDEN = ("Cf", "Mn", "Me")
 
 
 # ---------------------------------------------------------------- helpers
@@ -491,8 +500,9 @@ def _content(obj: dict[str, Any]) -> dict[str, Any]:
 
 
 def _has_link(text: str) -> bool:
-    """A web address in the cleaned text, also behind a direction mark (the cleaning keeps them) or in full-width letters."""
-    folded = unicodedata.normalize("NFKC", "".join(ch for ch in text if unicodedata.category(ch) != "Cf")).translate(_DOTS)
+    """A web address in the cleaned text, also behind a direction mark (the cleaning keeps them), an invisible mark or in
+    full-width letters."""
+    folded = "".join(ch for ch in unicodedata.normalize("NFKC", text) if unicodedata.category(ch) not in _HIDDEN).translate(_DOTS)
     return _LINK.search(folded) is not None
 
 
