@@ -800,7 +800,7 @@ def test_a_protected_switch_is_sensitive_for_the_committee(w):
     _schedule(w, "relay", "Lobby relay", "switch.turn_on", "switch.hall_lights")
     with w.g.db.connection() as conn:
         conn.execute("DELETE FROM device_bulk_protected WHERE entity_id = 'switch.hall_lights'")
-    item = w.expose("relay", lo=420, hi=540, step=15)["item"]
+    item = w.expose("relay", lo=420, hi=540, step=15, relay_ack=True)["item"]  # row RELAY-ACK-2750: a relay is exposed with its confirmation
     assert item["sensitive"] is False
     first = w.ask(item["id"], 480, 465)
     assert w.change_row(first["change"]["id"])["state"] == "applied", "an unmarked relay is plain"
