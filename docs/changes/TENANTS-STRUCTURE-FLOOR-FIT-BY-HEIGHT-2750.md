@@ -5,15 +5,17 @@
 | Branch | `pilot/TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750`, from `origin/pilot/TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750` 452e1b2e9 (it holds TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750 and TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750) |
 | Source | The three rows' questions 1a: `docs/changes/TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750.md` section 8 (phones of 700-885 px still scrolled), `docs/changes/TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750.md` section 8 (1280x720 and 1024x700 still scrolled), `docs/changes/TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750.md` section 7 |
 | Priority | P3, frontend |
+| Review | 94b4c645a approved with fixes F-1, F-3, F-5 and F-2 documented (section 10) |
 | Acceptance | The floor step's view and the number of apartments a page are set by measuring the height the screen really has, not by fixed width / height thresholds; no scroll at any size (owner rule for control screens); no jitter (no measure loop that moves the layout back and forth); paging, accessibility, RTL and what the existing specs require are kept; evidence at three sizes at least; change note |
-| Commits | red `614239fd7` (tests only); green `59f81d064` (code, and the two test lines of section 5.2); this note and the evidence in the next commit |
+| Commits | red `614239fd7` (tests only); green `59f81d064` (code, and the two test lines of section 5.2); this note and the evidence `94b4c645a`; review fixes: red `e8740a366`, green `720582129`, this note's section 10 in the next commit |
 
 ## State and next step
 
 **State:** REVIEW - built red-first; green on the PC (`59f81d064`): nothing scrolls at the 11 sizes, Hebrew and English, floors of 4, 8
-and 12; 7 mutations caught. The test server was closed to this row: its lanes are NOT_RUN, with the commands (section 5.4).
+and 12; 7 mutations caught. Review fixes F-1, F-3, F-5 (and F-2 documented) red-first, green at `720582129` (section 10): 9 of 10
+mutations caught. The test server was closed to this row: its lanes are NOT_RUN, with the commands (section 5.4).
 
-**Next:** the lead registers the row (section 10); the train's gate runs the specs on the server (section 5.4).
+**Next:** the lead registers the row (section 11); the train's gate runs the specs on the server (section 5.4).
 
 ## 1. What was wrong (measured at the base)
 
@@ -183,8 +185,8 @@ The green code was compared byte for byte with the files the green run tested be
 * **The test server** (Linux, the gate's fonts) - closed to this row (the 2.75 train's gate; agents may not start jobs there):
   `git -C ~/smplwisebms fetch -q origin && git -C ~/smplwisebms worktree add --detach ~/work/floor-fit-2750 origin/pilot/TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750`,
   then in `~/work/floor-fit-2750/frontend`: `ln -s ~/smplwisebms/frontend/node_modules node_modules && npx vite build && SW_BASE_URL=http://127.0.0.1:47633/ ~/work/slotb.sh npx playwright test tests/evidence-tenants-floor-fit-by-height-2750.spec.ts tests/evidence-tenants-floor-paging-tablet-2750.spec.ts tests/evidence-tenants-floor-step-low-phone-2750.spec.ts tests/evidence-tenants-floor-paging-phone-2750.spec.ts tests/evidence-tenants-en-layout-2750.spec.ts tests/evidence-tenants-unit-kind-parking-2740.spec.ts tests/evidence-tenants-structure-2690.spec.ts --workers=4`
-  (expected: 133 passed), then `npx playwright test -c playwright.unit.config.ts tests/unit-tenants-floor-fit-2750.spec.ts tests/unit-tenants-structure-2690.spec.ts tests/unit-tenants-unit-kind-parking-2740.spec.ts tests/unit-i18n-en-ratchet-2490.spec.ts tests/unit-i18n-lang-packs-2443.spec.ts tests/unit-noscroll-lists-2443.spec.ts --workers=4`
-  (expected: 42 passed); remove the worktree afterwards.
+  (expected: 137 passed), then `npx playwright test -c playwright.unit.config.ts tests/unit-tenants-floor-fit-2750.spec.ts tests/unit-tenants-structure-2690.spec.ts tests/unit-tenants-unit-kind-parking-2740.spec.ts tests/unit-i18n-en-ratchet-2490.spec.ts tests/unit-i18n-lang-packs-2443.spec.ts tests/unit-noscroll-lists-2443.spec.ts --workers=4`
+  (expected: 44 passed); remove the worktree afterwards.
 * The full gate and the pixel lanes: the train's gate.
 * A real phone and tablet, a screen reader (the names, the status line and the focus were checked in the DOM only), a slow font
   load, and the add-on: not in this row.
@@ -201,7 +203,7 @@ The green code was compared byte for byte with the files the green run tested be
 * Pixel baselines: no `pixel-*` spec and no `toHaveScreenshot` baseline shows this screen's floor step. **No baseline changes.**
 * The branch is cut from `pilot/TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750` (452e1b2e9), which holds the phone and low-phone rows:
   merging this branch brings all four rows. The same file (`tenants-structure.ts`) - merged after them, nothing conflicts.
-* First-page bundle: the entry chunk is 680,997 B gzip of the 699,000 budget (the base: 680,957; the +40 B are the new chunk names
+* First-page bundle: the entry chunk is 680,997 B gzip of the 699,000 budget at `59f81d064`, 680,990 B at `720582129` (the base: 680,957; the +40 B are the new chunk names
   the entry imports) - the fit lives in the tenants chunk (`structure-logic.ts`, `tenants-structure.ts`); the entry already held
   `scrollParentOf` and `docLangRaw` (its source map lists neither changed file).
 
@@ -259,11 +261,83 @@ nothing is cut at the bottom at any of the sizes.
    b. Bring the row of keys back on screens tall enough for it.
 
    Built: a.
+6. **The quick start alone on a computer lower than 610 px** (review F-1, measured): at 1280x600 it is 8 px taller than the screen in
+   both languages and in either layout (side by side it is taller still) - the floor step fits there; before this row the quick start
+   chosen at that size scrolled the same, and it was hidden when the panels turned. The quick start is not the floor step, so this row
+   does not take from it.
+   a. (recommended) A follow-up row: the quick start fits a computer of 600 px (its steppers two to a line, or its example shorter).
+   b. Leave it: 600 px is the lowest computer height the row sweeps.
+
+   Built: nothing (a. is a new row).
 
 The design skill (`impeccable`) asks to probe the user once before a refinement; this row's brief says not to stop to ask, so the
 recommendation was built and the questions are here instead.
 
-## 10. Registry lines (for the lead: `management/tasks.json` / `management/test_catalog.json` are not edited by this row)
+## 10. Review fixes (2026-12-20, review of 94b4c645a: approved with fixes)
+
+The owner's answers to the reviewer's questions, by the recommendation: **2a** - F-1 is fixed before the train; **3a** - the computer
+keeps no visible page counter (the page's place is the screen reader's status line only, as built; question 5 above stays a).
+
+* **F-1 (medium) - the panel being worked on stays on screen.** When the measure turns the panels one at a time on a wide window
+  (`data-fit-steps`), the panel shown was the step chosen before - the building, at first - since side by side nothing changes the
+  step: work in the quick start or the floor panel, and the panel holding the focus was hidden and the focus lost. Now the step turned
+  to is the panel being worked on: the last action's - a pointer or the focus in a panel, or a step chosen after it (the steps'
+  control, a unit or a floor picked, a plan to look at; `step` is a setter, so choosing the step already chosen counts too) - else the
+  one that holds the focus (`closest('.cols > [data-step]')`); its focus stays. The last action comes first because a unit picked in
+  the building's picture is the floor's work while the focus stays on the picture's key: the first green run, focus first, showed the
+  building there (6 of the first green run's 10 failures: the sweeps, the tablet's 1024x700 floors and empty floor). The reviewer's
+  estimated way there ("+ Floor" in the quick start) does not get there with the specs' building: the new floor's form makes the quick
+  start shorter (the probe, not committed: at 1280x640-800 the three panels stay side by side). The test takes the same turn by the
+  window: the focus on the quick start's plus key at 1280x800, the window lowered to 1280x620 (measured by a probe, not committed: the
+  panels turn below 630 px in Hebrew and below 670 in English, and the quick start alone fits from 610 px; at 600 it is 8 px taller
+  than the screen - question 6); then a click on the floor panel's title (no focus) and lower to 1280x600.
+* **F-5 - the focus in a field survives a new layout.** The focus kept was only the floor step's keys (an apartment, the back and page
+  keys). Now any element: the element itself while it is in the page; drawn anew (the card alone is a new card), the one element its
+  own data attributes find (not the `data-sw-*` a design-system component adds - sw-field marks the field it wraps, not this screen) -
+  several (a plus key of three steppers) is no answer - with a field's caret; and the list-or-card view turned
+  on with the focus in the card (its fields, its question) shows the card, not the list. The test types "12" in the card's name field at
+  390x844, the caret after the "1", and lowers the phone to 390x700 (the card alone, drawn anew): the field keeps the focus, the text
+  and the caret.
+* **F-3 (low) - a key that flaps holds the tight layout.** A size that comes and goes with the layout itself (a bar that shows only
+  while the page is short) would restart the fit over and over - the loosest layout and the tight one in turn. `fitRestarts`
+  (structure-logic.ts) keeps the restarts of the last second; a key restarted for twice in it holds the third time - the layout stays as
+  drawn (its rows within the width's) and only tightens (`floorFitStep`'s `hold`). A window dragged through new sizes never repeats a
+  key so fast and is never held. Counting by key, not all restarts, is the cheaper guard that does not hold a drag.
+* **F-2 (low) - decision, documented: the layout does not loosen for the same key.** For one key (the scroller's size, the building,
+  the floor and its unit count, who edits, a dry run, the language) the measure only tightens. A question that closes, a shorter card
+  or a font that loaded does not give rows back; the next key does (a resized or turned screen, another floor, a unit added or
+  removed, the other language). Why: loosening while the user works would draw a looser layout, measure it, and tighten again - the
+  back-and-forth the row forbids - and the cost is a row or the list-or-card view until the next key, never a scroll. (The review's
+  text did not reach this row: F-2 is documented as understood from the coordinator's note.)
+
+### 10.1 Tests (real results, the PC)
+
+| Run | Where | What | Result |
+| --- | --- | --- | --- |
+| Red | PC, `--workers=1` | the red tests (`e8740a366`) on the build of `59f81d064` | unit: the spec cannot load (`FIT_FLAP_MS` is not exported); evidence `-g "review F-"`: **4 failed** (F-1 he and en: the building shown, the focus lost; F-5 he and en: the focus, the text and the caret lost), 8 skipped (other projects) |
+| Green run 1 | PC, `--workers=1` | the 7 evidence and 6 unit specs (section 5.4) | unit 44 passed; evidence 127 passed, **10 failed**: 6 a pick in the building's picture shown as the building (the sweeps on the computer and the tablet, the tablet's 1024x700 floors and empty floor) (focus first - the order fixed, section 10 F-1), 2 the quick start alone at 1280x600 8 px over (the test moved to 620, question 6), 2 the focus display listing sw-field's `data-sw-field-named` (the test leaves out `data-sw-*`; the code's selector too) |
+| Probe | PC, not committed | 1280 x 720-590, he and en, the focus on the quick start | the panels turn below 630 px (he) and 670 (en); the quick start alone fits from 610 px, 8 px over at 600 and 18 at 590, in both languages |
+| Green run 2 (`720582129`) | PC, `--workers=1` | the same | tsc 0 (both configs), eslint 0, build clean, entry 680,990 B gzip, impeccable detect `[]`, design ratchet OK; unit **44 passed** (35 s); evidence **137 passed**, 0 failed, 130 skipped in 11.8 min (the row's spec 42 of 42) |
+
+Mutations at `720582129` (each reverted, the sources compared after; the component's each built):
+
+| Mutation | Caught by | Result |
+| --- | --- | --- |
+| F3a a key held only the fourth time (`>= 3`) | the unit spec (flapping keys) | caught, 1 failed |
+| F3b `hold` ignored | the unit spec (held keys) | caught, 1 failed |
+| F3c held rows not within the width's | the unit spec (held keys) | caught, 1 failed |
+| F1a the panel worked on not set on the turn | F-1 he and en | caught, 2 failed |
+| F1b no pointer as an action | F-1 he and en (the click on the floor's title) | caught, 2 failed |
+| F1c the focus before the last action | the computer's sweeps he and en | caught, 2 failed |
+| F1d a step chosen is no action (the setter does not mark) | the computer's sweeps he and en | caught, 2 failed |
+| F5a no element drawn anew found by its selector | F-5 he and en | caught, 2 failed |
+| F5b no caret back | F-5 he and en | caught, 2 failed |
+| F5c the selector keeps sw-field's `data-sw-*` | F-5 he and en | **survived** (2 passed): sw-field marks the new field before the focus comes back, so the full selector finds it too; the exclusion is kept as a guard for the order of those marks |
+
+The evidence shots: the 11 committed ones were compared with this run's - 8 byte-identical, 3 (he 1024x700, 1280x720, 768x1024)
+differ by 11-106 pixels of font antialiasing in a thin strip, the same layout; they are not replaced. No pixel baseline changed.
+
+## 11. Registry lines (for the lead: `management/tasks.json` / `management/test_catalog.json` are not edited by this row)
 
 * `management/tasks.json`, row `TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750` (add it if the train has not: P3, frontend, 2.75,
   source = the questions 1a of TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750 and TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750): `status`
@@ -273,7 +347,10 @@ recommendation was built and the questions are here instead.
   the paging-tablet, low-phone, paging-phone, EN-layout, parking and structure specs, unit 42 passed, tsc / eslint / design ratchet /
   impeccable detect / build clean, entry 680,997 B gzip; 7 mutations caught (5 logic, 2 component); the floor step never scrolls at
   360x640-1440x900 (11 sizes, he and en, floors of 4 / 8 / 12, page 2, the question, loading / error / empty) - formerly up to
-  133 px; server lanes NOT_RUN (2.75 gate); owner questions 1-5; evidence
+  133 px; review 94b4c645a approved with fixes -> red e8740a366 (unit spec cannot load; evidence 4 failed) -> green 720582129
+  (evidence 137 passed, unit 44 passed, entry 680,990 B gzip; 9 of 10 mutations caught): the panels turned show the panel worked on
+  with its focus (F-1), the focus and the caret in a card field survive a new layout (F-5), a flapping key holds the tight layout
+  (F-3), the layout never loosens for one key - documented (F-2); server lanes NOT_RUN (2.75 gate); owner questions 1-6; evidence
   docs/design/evidence/TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750/; details docs/changes/TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750.md`.
 * `management/test_catalog.json`, new row `AT-TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750-1` (task
   `TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750`, frontend evidence, `tests/evidence-tenants-floor-fit-by-height-2750.spec.ts`, 3
@@ -282,11 +359,13 @@ recommendation was built and the questions are here instead.
   remove question - nor while loading, after an error, with no buildings or on an empty floor; the page shows whole rows of two, at
   most the width's page (4 / 6 / 8), its 44 px keys named and beside the list; where the list and the card do not fit together the
   card shows alone with the back key; a resized window measures again and gets its rows back; height sweeps never scroll and every
-  layout holds still". `status` stays NOT_RUN until the train's gate runs it; `notes` += `PC 2026-12-20 at 59f81d064: 38 of 38 (he
-  and en, 3 projects); server NOT_RUN (2.75 gate)`.
+  layout holds still; a wide window that turns the panels one at a time shows the panel worked on with its focus, and a phone turned
+  lower while typing in the card keeps the field's focus, text and caret". `status` stays NOT_RUN until the train's gate runs it;
+  `notes` += `PC 2026-12-20 at 720582129: 42 of 42 (he and en, 3 projects); server NOT_RUN (2.75 gate)`.
 * `management/test_catalog.json`, new row `AT-TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750-2` (same task, frontend unit,
   `tests/unit-tenants-floor-fit-2750.spec.ts`): "The floor step's measured fit tightens in order - fewer rows side by side (never
   under two), the panels one at a time, fewer rows, the list or the card one at a time, fewer rows to one - restarts on a new key,
-  takes a single pixel over as an overflow, and on 2000 modelled screens only tightens, ends within 10 steps and holds". `status`
-  PASS on the PC; `notes` += `PC 2026-12-20 at 59f81d064: 8 of 8`.
+  takes a single pixel over as an overflow, and on 2000 modelled screens only tightens, ends within 10 steps and holds; a key restarted
+  for twice within a second holds the tight layout, a window dragged through new sizes never". `status` PASS on the PC; `notes` +=
+  `PC 2026-12-20 at 720582129: 10 of 10`.
 * After editing them: `python scripts/project_status.py --write` and commit the regenerated views.
