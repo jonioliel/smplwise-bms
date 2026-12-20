@@ -181,10 +181,14 @@ then on the resident who types the right code is answered "wrong code". That pub
 decoy and for any wrong code (T1), so nothing tells the stranger that a code exists or that its tries are spent. On the management side
 only, the card's devices view (`GET /tenants/cards/{id}/devices`, and the answers of approve and resume) carries a closed reason
 `pairing.join_code`: `spent` while the number is held and the attempts through the hold since the live code was made spent their five
-tries - the same statement the start reads (`gate_join_codes.passes`), so the card says what the resident meets - else null. It is
-null for every caller without `system.configure` (the join code's own permission); it is read with the module key never created, and
-the read writes nothing. The card's join-code row then says "the tries are used up, make a new code" beside its existing key; a new
-code has its own tries and clears the reason, and so does the end of the hold (the usual attempt takes the code again).
+tries - the same statement the start reads (`gate_join_codes.passes`), and "held" is the start's own test (a cap or the pause, to its
+very end; not the card's hold row, which hides a hold in its last two minutes - security review J-1), so the card says what the
+resident meets - else null. It is null for every caller without `system.configure` (the join code's own permission); it is read with
+the module key never created (no key file: null, and still no file - review J-2), and the read writes nothing. The card's join-code
+row then says "the tries are used up, make a new code" beside its existing key. After a new code the card reads the devices view
+again rather than clearing the reason itself (review J-3): a new code has its own tries, except that an attempt in the code's own
+second counts against it, and then the server still says `spent`. The end of the hold clears it too (the usual attempt takes the code
+again).
 
 Consent: a pairing code is sent at the person's own request to the number the management wrote on their card. Whether that needs a
 stored consent is a point for the legal review; the design does not depend on the answer (a setting can require the management to

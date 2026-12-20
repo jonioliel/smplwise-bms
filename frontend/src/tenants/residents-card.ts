@@ -123,8 +123,9 @@ export class TenantsResidentCard extends LitElement {
       const r = await makeJoinCode(c.id);
       if (this.card?.id !== c.id) return;
       this.joinCode = { card: c.id, code: r.code, minutes: r.minutes };
-      // GATE-JOIN-CODE-EXHAUSTED-HINT-2750: the new code has its own tries - a "spent" read before it no longer holds
-      this.pairing = { ...this.pairing, join_code: null };
+      // GATE-JOIN-CODE-EXHAUSTED-HINT-2750 (security review J-3): the reason is the server's - the card reads the devices view again
+      // rather than clearing it: a code made in the same second as the spent attempt is already spent (gate_join_codes.passes)
+      void this.refreshPairing(c);
       window.clearTimeout(this.joinTimer);
       this.joinTimer = window.setTimeout(() => (this.joinCode = null), r.minutes * 60_000);
       // GATE-JOIN-CODE-EDGES: the answer names the hold as it is now; a card read before the hold began does not show it in its own row
@@ -271,6 +272,17 @@ export class TenantsResidentCard extends LitElement {
         this.devices = [];
         this.devicesError = describeError(e);
       }
+    }
+  }
+
+  /** The number's pairing state read again without clearing what the card shows meanwhile (a failed read keeps it: the next read of the
+   * card shows the server's state). */
+  private async refreshPairing(c: TenantCardDetail) {
+    try {
+      const view = await deviceSource().view(c.id);
+      if (this.card?.id === c.id) this.take(view);
+    } catch {
+      /* the card keeps what it shows until it is read again */
     }
   }
 

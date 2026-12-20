@@ -38,7 +38,7 @@ from typing import Any
 
 from ...db import new_id
 from . import activity, gate_crypto
-from .gate_devices import held_until, iso
+from .gate_devices import held_until, iso, number_state
 
 JOIN_MINUTES = 30
 THROUGH = 2  # tenant_pair_attempts.card_found of an attempt through the hold (0 a decoy, 1 a real attempt)
@@ -72,16 +72,19 @@ def passes(conn: sqlite3.Connection, key: bytes, phone_key: str, now: float, tri
 
 def reason(conn: sqlite3.Connection, key: bytes, phone_key: str, now: float, tries: int) -> str | None:
     """GATE-JOIN-CODE-EXHAUSTED-HINT-2750: why the number's live join code no longer lets an attempt in, from a closed list - `SPENT`
-    while the number is held (its pause or a lasting cap, as the card's hold row shows it) and the attempts that went through the hold
-    since the code was made spent `tries`: gate_pairing.start makes the number's next attempt a decoy, so the resident who types the
-    code is answered "wrong code" and a new code is needed. Else None: no live code, a code that still lets an attempt through, a code
-    under another module key (its tries are not why), or no hold (the usual attempt takes the code). The administrator's route only."""
+    while the number is held and the attempts that went through the hold since the code was made spent `tries`: gate_pairing.start
+    makes the number's next attempt a decoy, so the resident who types the code is answered "wrong code" and a new code is needed.
+    "Held" is the start's own test - a cap or the pause, to its very end - not the card's hold row (`held_until`, which hides a hold
+    in its last HOLD_GRACE_S): the reason lasts as long as the resident is refused (security review J-1). Else None: no live code, a
+    code that still lets an attempt through, a code under another module key (its tries are not why), or no hold (the usual attempt
+    takes the code). The administrator's route only."""
     if not phone_key:
         return None
     row = conn.execute(_PASS_SQL, (phone_key, iso(now))).fetchone()
     if row is None or row["key_id"] != gate_crypto.key_id(key) or int(row["spent"]) < tries:
         return None
-    return SPENT if held_until(conn, phone_key, now) is not None else None
+    st = number_state(conn, phone_key, now)
+    return SPENT if st["capped"] or st["paused_until"] is not None else None
 
 
 def _hash(key: bytes, join_id: str, code: str) -> str:
