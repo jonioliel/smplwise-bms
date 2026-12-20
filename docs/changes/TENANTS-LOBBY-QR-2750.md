@@ -8,8 +8,9 @@
 
 ## State and next step
 
-**State:** done and pushed; red then green on this PC (section 4). What did not run is in section 5 - above all the REAL PDF render
-(fpdf2 is not installed on this PC), which needs the runner.
+**State:** done and pushed; red then green on this PC (section 4); the independent security review's poster findings (20.12) are
+fixed or recorded (section 9). What did not run is in section 5 - above all the REAL PDF render (fpdf2 is not installed on this PC):
+**it must run and pass on the runner before 2.75 is published** (review L1-1).
 **Next step:** the lead merges the row into the 2.75 train; the runner runs the real render test of section 5 with the train's gate
 (`npm run build:addon` as usual - no tracked build output is touched here).
 
@@ -47,7 +48,8 @@
 * **PDF.** `services/lobby_poster_pdf.py` + `services/lobby_poster_engine.py`, the recording certificate's pattern exactly: the isolated
   render child of the report PDFs (`bill_pdf.run_report_child`: scrubbed environment, no network, own process group, timeout, memory /
   page / size caps), fpdf2 only, the bundled Heebo / Noto fonts, Hebrew through the shaping engine (`pdf_shaping.HEBREW`). One render
-  at a time (`pdf_busy` after 20 s). No new library. Hebrew sentences are drawn one per line where they fit (the fpdf2 2.8.9 wrapped-line
+  at a time; a busy renderer answers `pdf_busy` within a second (review L1-2). Each manager may make 6 PDFs a minute (the per-user
+  window of the reveals and exports; 429 `rate_limited` past it, nothing rendered or recorded). No new library. Hebrew sentences are drawn one per line where they fit (the fpdf2 2.8.9 wrapped-line
   quirk of RECORDING-CERT-2650); a layout that would not fit one page is drawn again with a smaller QR code (86 / 76 / 66 mm) and refused
   (`pdf_page_limit`) only when even the smallest does not fit. The creation date is the poster's `made_at`, so the same poster renders
   the same bytes.
@@ -138,10 +140,14 @@ fit check now also asserts that no key or the address is cut at the dialog's sid
 
 ## 5. Not run
 
-* **The real PDF render** - `test_the_real_poster_is_one_a4_page_with_both_languages` skips here: fpdf2 is not installed in the PC's
+* **The real PDF render - a condition before 2.75 is published (review L1-1)** - `test_the_real_poster_is_one_a4_page_with_both_languages` skips here: fpdf2 is not installed in the PC's
   `.venv` nor in `py -3.12` (PyMuPDF only in the latter). On the runner, from `smplwise_vms/backend`:
   `python -m pytest -q tests/test_tenants_lobby_poster_2750.py -k real_poster` (it checks: one page 595.28 x 841.89 pt, the code, the
-  day, the site, "How to join", the English step 3, Hebrew words, no link in the text, the same bytes twice).
+  day, the site, "How to join", the English step 3, Hebrew words, no link in the text, nor in the document's metadata or raw bytes,
+  the title ending in the poster code, the same bytes twice). The review's form on the runner:
+  `~/work/slotb.sh ~/smplwisebms/.venv/bin/python -m pytest -q tests/test_tenants_lobby_poster_2750.py -k real_poster`.
+  Until then the layout code itself runs here against a recording stand-in of fpdf2 (section 9), which checks every drawn text and
+  document property but not fpdf2's own output.
 * The full gate and the release check of the 2.75 train (the train's gate runs them).
 * A printed paper copy and a phone scan of a real printed poster (lab work; the code equals the dialog's code, which is pinned).
 
@@ -153,6 +159,11 @@ fit check now also asserts that no key or the address is cut at the dialog's sid
   without a warning (the old posters still open nothing - the gate answers 404).
 * The poster is allowed while the residents' gate is off or the residents' page is not installed yet; the dialog's existing warnings
   stay above it.
+* **The warning clears when a new poster is made, not when the paper is replaced** (review L1-3): opening the print view records a
+  poster (`print`) - even when the print dialog is cancelled - and the warning goes for every manager. The review's recommendation, a
+  warning that stays until a manager marks "the posters were replaced at every entrance", is a follow-up row (not built here).
+* Sheets printed before 2.75 (the old "printable sheet") wrote no row: a replacement after the upgrade and before the first poster shows
+  no warning (review I-3).
 
 ## 7. Rollback
 
@@ -167,10 +178,45 @@ The old printable sheet returns with the revert.
 3. The old Hebrew-only printed sheet: (a) replaced by the bilingual poster - built; (b) both kept.
 4. The poster's title by the site kind (residents / businesses / both): (a) yes - built; (b) always "residents".
 
-## 9. Registry lines (for the lead; `management/*.json` is not edited here)
+## 9. The independent security review (20.12) - the poster's findings
+
+`private/review/REVIEW_GATE_JOIN_LOBBY_2750_2026-12-20.md`: mergeable, with one condition before publishing (the real render, L1-1).
+
+| Finding | What was done |
+|---|---|
+| L1-1 the real engine never ran; "the link is never in words" was guarded only by the skipped test, and not in the metadata | New `test_the_drawn_poster_never_carries_the_link_in_words_or_metadata`: the engine's real layout code runs (on every machine) against a recording stand-in of fpdf2 that records every drawn text and every document property, and fails on an unknown drawing call; the link (value or whole address) is in neither, the title ends in the poster code, the poster's own texts are drawn. The real-render test also checks the PDF's metadata and raw bytes. The real render itself: NOT_RUN here, a condition before publishing (section 5) |
+| L1-2 no rate window on the PDF route, up to 20 s waiting on a worker thread | 6 PDFs a minute per manager (the same `NumberSearches` window as the reveals and exports, `lobby_poster.take_pdf`), taken after the permission and address checks and before the render; 429 `rate_limited` with `retry_after_s`. The lock wait is 1 s (was 20 s). Tests: `test_the_pdf_route_has_a_per_manager_window` (the 7th in the window refused, nothing rendered or recorded, another manager not affected), `test_a_busy_renderer_refuses_at_once` |
+| L1-3 GET routes that write; the warning clears without a print | Known limit, recorded (section 6); a follow-up row: the warning stays until a manager marks the posters replaced |
+| L1-4 `stale` not tested across buildings | `test_a_poster_in_another_building_does_not_touch_the_warning`: another building's posters neither raise nor clear the warning |
+| L1-5 the security document not updated | `docs/security/TENANTS_RESIDENT_GATE.md`: T15 (the link public on purpose), new 5.5 "The lobby poster" (what the QR carries, the code, who makes it, the PDF, what is logged, after a replacement and its limits), the PDF window in section 7, `link.poster` in section 10, the tests in section 13, residual risk 13 |
+
+Tests of this round, on this PC, `pytest` run directly (the coordinator allowed it for this file and its close neighbours; the PC queue
+was stuck):
+
+* **Red** (commit cf83f4ae7, the tests alone on the green code): `tests/test_tenants_lobby_poster_2750.py` - 16 tests: **2 failed**
+  (`test_the_pdf_route_has_a_per_manager_window`: no `PDF_PER_MINUTE`; `test_a_busy_renderer_refuses_at_once`: the busy renderer
+  waited 20 s), 1 skipped (the real render, no fpdf2), 13 passed - the two new guards (`..._in_words_or_metadata`,
+  `..._another_building_...`) pass on the code as it was and are proven by the mutations below.
+* **Green** (commit bd25d92be): `tests/test_tenants_lobby_poster_2750.py`, `test_tenants_link_2690.py`, `test_singletons_registered.py`,
+  `test_i18n_backend_2490.py` / `b` / `c` - **172 passed, 2 skipped, 0 failed** (14 min). The skips: the real render (no fpdf2) and
+  `test_tenants_link_2690.py:247` (no symbolic links on this PC).
+
+Mutations (on the committed green code, each applied, the poster test file run in full, reverted with `git checkout`; the tree clean
+after all of them):
+
+| Mutation | What it breaks | Result |
+|---|---|---|
+| M1e (the review's) | the last poster read without the building filter | **caught**: `test_a_poster_in_another_building_does_not_touch_the_warning` failed (was surviving) |
+| M1g (the review's) | the engine draws the whole page address in words under the code | **caught on this PC**: `test_the_drawn_poster_never_carries_the_link_in_words_or_metadata` failed (was surviving on the PC) |
+| M1h | the engine writes the address into the PDF's Subject | **caught**: the same test failed |
+| M2a | the PDF route without the window | **caught**: `test_the_pdf_route_has_a_per_manager_window` failed |
+| M2b | the render lock waited 20 s again | **caught**: `test_a_busy_renderer_refuses_at_once` failed |
+
+## 10. Registry lines (for the lead; `management/*.json` is not edited here)
 
 * `management/tasks.json` row `TENANTS-LOBBY-QR-2750`: status `REVIEW`, branch `pilot/TENANTS-LOBBY-QR-2750` (red d712f393a, green
-  afe1efbd8, then the phone follow-up commit - the branch head),
+  afe1efbd8, the phone follow-up ffb6c7504, the review round: red cf83f4ae7, green bd25d92be, and this document's commit - the branch
+  head); condition before publishing 2.75: the real render on the runner (section 5),
   evidence `docs/design/evidence/TENANTS-LOBBY-QR-2750/`, change note `docs/changes/TENANTS-LOBBY-QR-2750.md`.
 * `management/test_catalog.json`: add `smplwise_vms/backend/tests/test_tenants_lobby_poster_2750.py` (backend, tier M; the real-render
   case needs fpdf2 - runner), `frontend/tests/unit-tenants-lobby-poster-2750.spec.ts` (unit, S),
