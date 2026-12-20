@@ -402,3 +402,8 @@ button {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* TENANTS-RESIDENT-LANG-AR-RU-2750: a button's label wraps only when the button alone cannot fit its row (a long Russian label, as
+   "ask to delete my data" on a 360 px phone); buttons that fit keep one line and stand side by side as before, because a flex item's
+   basis is still its one-line width */
+.two-step .btn, .card .actions .btn { white-space: normal; text-align: center; padding-block: 0.5rem; }
