@@ -143,6 +143,8 @@ try:
     log = logd / "fe_static_eslint_tests.log"
     log.write_text("", encoding="utf-8")
     g.os.killpg = getattr(g.os, "killpg", None) or (lambda *a: None)   # Windows has no process groups; the fake handle needs none
+    if not hasattr(g.signal, "SIGKILL"):   # nor SIGKILL: the timeout path names it (the same shim as selftest_gate_oom_2590.py)
+        g.signal.SIGKILL = g.signal.SIGTERM
     real_killpg, real_sleep = g.os.killpg, g.time.sleep
 
     reset()
