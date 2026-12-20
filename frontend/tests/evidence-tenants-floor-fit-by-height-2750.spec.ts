@@ -312,7 +312,9 @@ test.describe('TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750 the floor step fits th
 
     test(`${lang}: a sweep of window heights never scrolls the floor step, and every size holds still`, async ({ page }, info) => {
       const width = info.project.name === 'mobile' ? 390 : info.project.name === 'tablet' ? 1024 : 1280;
-      const [from, to] = info.project.name === 'mobile' ? [600, 940] : [600, 880];
+      // a phone from the lowest phone of the row's sizes (360x640) up: lower than that the card alone - its kind choices on two lines in
+      // English - is taller than the screen (390x600: 8 px; the change note's question 3)
+      const [from, to] = info.project.name === 'mobile' ? [640, 940] : [600, 880];
       const data: Data = { n: 8, state: 'ready' };
       await page.setViewportSize({ width, height: to });
       await install(page, lang, data);

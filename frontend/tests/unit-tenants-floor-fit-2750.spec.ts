@@ -18,9 +18,9 @@ test('the loosest layout: the panels side by side, the width\'s rows, the list a
   expect(FIT_MIN_TOGETHER).toBe(2);
 });
 
-test('a layout that fits stays as it is (a pixel of rounding is not an overflow)', () => {
+test('a layout that fits stays as it is; a single pixel over scrolls, so it is an overflow too', () => {
   expect(floorFitStep(fit(), read({ over: 0 }))).toBeNull();
-  expect(floorFitStep(fit(), read({ over: 1 }))).toBeNull();
+  expect(floorFitStep(fit(), read({ over: 1 }))).toEqual(fit({ rows: 3 }));
   expect(floorFitStep(fit({ rows: 2, one: true, steps: true }), read({ over: 0 }))).toBeNull();
 });
 
@@ -115,6 +115,6 @@ test('no jitter: for any screen, the measure tightens in order, ends within a fe
     expect(f.rows, `model ${i}: never under one row`).toBeGreaterThanOrEqual(1);
     // whenever the tightest layout there is fits, the measure ends in a layout that fits
     const tightest: FloorFit = { key: 'k', steps: m.wide, one: m.canOne, rows: 1 };
-    if (measureModel(m, tightest).over <= 1) expect(measureModel(m, f).over, `model ${i}: ends in a layout that fits`).toBeLessThanOrEqual(1);
+    if (measureModel(m, tightest).over <= 0) expect(measureModel(m, f).over, `model ${i}: ends in a layout that fits`).toBeLessThanOrEqual(0);
   }
 });
