@@ -71,6 +71,8 @@ export class MiniElement extends MiniNode {
   // ---------------------------------------------------------------- children
   get firstChild(): MiniNode | null { return this.childNodes[0] ?? null; }
   get firstElementChild(): MiniElement | null { return (this.childNodes.find((c) => c instanceof MiniElement) as MiniElement | undefined) ?? null; }
+  /** RESIDENT-FRAME-REDRAW-2760: the inquiries tab draws its list only when it has items (`childElementCount`) */
+  get childElementCount(): number { return this.childNodes.filter((c) => c instanceof MiniElement).length; }
   override get textContent(): string { return this.childNodes.map((c) => c.textContent).join(''); }
   appendChild<T extends MiniNode>(c: T): T { return this.insertBefore(c, null); }
   append(...cs: Array<MiniNode | string>): void {

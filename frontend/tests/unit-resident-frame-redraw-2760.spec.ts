@@ -146,6 +146,9 @@ test.describe('RESIDENT-FRAME-REDRAW-2760 the frame and the tabs draw only what 
     expect(p.doc.activeElement === phones, 'the focus stays on the control that had it').toBe(true);
     expect(changedIn(p, from, ['header', 'nav']), 'an answer that changed no word of the frame touches nothing in it').toEqual([]);
     expect(p.$('[data-action="consent-switch"]')!.getAttribute('aria-checked')).toBe('false');
+    // the switch kept its node and runs the handler of the drawing it is now: pressed again, it asks for the consent back
+    expect(await press(p, '[data-action="consent-switch"]')).toBe(true);
+    expect(p.gate.calls.find((c) => c.what === 'POST consent')?.body).toMatchObject({ answer: 'yes' });
   });
 
   test('a press on the bottom bar that spans a drawing lands once', async () => {
