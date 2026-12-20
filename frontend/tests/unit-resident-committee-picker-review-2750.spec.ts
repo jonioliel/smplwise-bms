@@ -54,6 +54,8 @@ function world(list: Building[] | null) {
   const reads: string[] = [];
   const seat = { list };
   let root: FakeEl | null = null;
+  /** the page's header as the frame drew it last: app.ts asks the drawn section which building it acts in (`heading`) after it drew it */
+  let header: string | null = null;
   const ctx = {
     lang: 'he',
     online: true,
@@ -74,7 +76,7 @@ function world(list: Building[] | null) {
     saved: { read: () => null, write: () => {} },
     t: (w: { he: string }) => w.he,
     go: () => {},
-    rerender: () => { root = part.renderCommittee(ctx as unknown as SectionCtx) as unknown as FakeEl; doc.show(root); },
+    rerender: () => { root = part.renderCommittee(ctx as unknown as SectionCtx) as unknown as FakeEl; doc.show(root); header = heading(); },
     refreshMe: async () => { ctx.rerender(); },
   };
   const settle = async (): Promise<void> => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)); };
@@ -86,6 +88,7 @@ function world(list: Building[] | null) {
   return {
     ctx, reads, seat, settle,
     view: () => root!.getAttribute('data-view'),
+    header: () => header,
     root: () => root!,
     one,
     press: async (action: string) => { one('data-action', action).fire('click'); await settle(); },
@@ -125,8 +128,11 @@ test.describe('TENANTS-COMMITTEE-BUILDING-PICKER-2750 security review: say which
     try {
       await w.start();
       expect(heading()).toBe(A_NAME);
+      expect(w.header()).toBe(A_NAME);
       await w.pick('b2');
       expect(heading()).toBe(B_NAME);
+      // RELEASE-2750-TRAIN (REDRAW keeps the section and patches it): a pick draws the page's frame again, so its header names the building
+      expect(w.header(), 'the page\'s header, drawn again after the pick').toBe(B_NAME);
       // a message to the whole building: the confirmation names the building, the name in its own direction
       await w.press('message');
       await w.type('title', 'אסיפת דיירים');
@@ -196,6 +202,7 @@ test.describe('TENANTS-COMMITTEE-BUILDING-PICKER-2750 security review: say which
       expect(w.one('data-action', 'buildings').getAttribute('aria-expanded')).toBe('false');
       expect(w.one('data-action', 'buildings').textContent).toContain(names[2]);
       expect(heading()).toBe(names[2]);
+      expect(w.header(), 'the page\'s header, drawn again after the pick').toBe(names[2]);
     } finally { w.done(); }
   });
 
