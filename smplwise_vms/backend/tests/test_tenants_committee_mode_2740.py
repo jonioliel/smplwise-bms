@@ -14,7 +14,8 @@ What is pinned here:
 * the phone's message goes to the whole building only, is never urgent, never on the board, needs the preview's token and a confirmation,
   and stays within the day's cap (409 `message_limit`, one `committee.limited` row a day);
 * `committee.app_links` (the owner's answer to question 8: on by default, the building's own): off, a web address in the phone's
-  message is refused (422 `links_not_allowed`) at the preview and the send, after the cleaning and before the day's cap;
+  message is refused (422 `links_not_allowed`) at the preview and the send, after the cleaning and before the day's cap; each rule of
+  the check is held on its own (a scheme, `www.`, any ending of letters, an IPv4 address, the folds of dots and invisible marks);
 * no answer carries a phone number or a number key; the resident sees "the committee", never the member.
 
 Every name and number is invented (the 050-000-0xxx block)."""
@@ -750,6 +751,71 @@ def test_links_on_by_default_and_per_building_a_web_address_goes_as_today(g):
     assert _send(g, p, "עוד פרטים", pre["token"], "www.example.com").status_code == 201
     g.put_settings(buildings={g.ids["building"]: {"committee.app_links": None}})  # the building's own value removed
     _links_refused(g.post(p, "/api/c/message/preview", {"title": "פרטים", "body": "www.example.com"}), ["body"], "the installation's off")
+
+
+# Re-check of the links setting (2026-12-20): each rule of the check on its own, on an address that is not `.com` (LK6), and the
+# re-check's bypasses (LK1-LK4). (id, the body): removing the rule the id names lets that body through.
+LINK_RULES = (
+    ("scheme", "https://localhost/vaad"),  # no dot at all: only `://` holds it
+    ("www", "www.ועד-הבית"),  # a Hebrew name after `www.`: only `www.` holds it
+    ("ideographic-dot", "vaad。org。il"),  # no ASCII dot: only the fold of the ideographic full stop holds it
+    ("two-letter-ending", "vaad-habait.il"),  # the shortest endings (il, co, ly)
+    ("end-at-hyphen", "example.org-לפרטים"),  # LK2: a phone ends the link at the hyphen
+    ("any-ending-gle", "forms.gle/abc"),  # LK1: any ending of 2 to 24 letters, not a list
+    ("any-ending-be", "youtu.be/abc"),
+    ("any-ending-li", "did.li/abc"),
+    ("any-ending-icu", "example.icu/login"),
+    ("punycode-ending", "xn--e1afmkfd.xn--p1ai"),
+    ("file-name-js", "node.js"),  # the price of LK1: a file name reads as an address (accepted; section 15)
+    ("file-name-pdf", "report.pdf"),
+    ("variation-selector", "example️.org"),  # LK3: an invisible mark (category Mn) the cleaning keeps
+    ("grapheme-joiner", "example.o͏rg"),
+    ("direction-marks", "example‎.‏org"),  # the marks the cleaning keeps (category Cf)
+    ("ipv4", "192.0.2.10"),  # LK4: an IPv4 address without a scheme
+    ("ipv4-port", "192.0.2.10:8080"),
+    ("ipv4-path", "פרטים ב-192.0.2.10/login"),
+)
+LINK_FREE = (  # not an address: the boundaries of the rules
+    ("numbers", "בשעה 9.30 בלובי, סעיף 3.5 בתקנון, 12.50 ש\"ח"),
+    ("short-words", "e.g. a.m. U.S י.כהן"),
+    ("versions", "גרסה v2.74.0, סעיף 1.2.3.4.5"),
+    ("ending-then-digit", "example.org1"),  # an ending followed by a digit is not an ending
+    ("three-numbers", "192.0.2"),
+)
+
+
+@pytest.mark.parametrize("text", [t for _, t in LINK_RULES], ids=[i for i, _ in LINK_RULES])
+def test_links_each_rule_on_its_own_refuses_an_address_that_is_not_dot_com(text):
+    """Re-check LK1-LK4 and LK6: the check, on the text the message would keep (the route's own cleaning), finds each of these; each
+    row is held by the one rule its id names, so a later edit that drops a rule fails here."""
+    from smplwise.services.tenants import gate_committee as gc
+
+    content = gc._content({"title": "פרטים", "body": text})
+    assert gc._has_link(content["body"]), (text, content["body"])
+
+
+@pytest.mark.parametrize("text", [t for _, t in LINK_FREE], ids=[i for i, _ in LINK_FREE])
+def test_links_text_that_is_not_an_address_goes(text):
+    from smplwise.services.tenants import gate_committee as gc
+
+    content = gc._content({"title": "פרטים", "body": text})
+    assert not gc._has_link(content["body"]), (text, content["body"])
+
+
+def test_links_off_after_a_send_the_same_press_again_is_the_first_message(g):
+    """Re-check LK6 (L14): the send looks for the token's message before the links check, so a second press of a message already sent
+    answers that message even after the building turned links off; a new message with the address is refused."""
+    _phone(g, PHONE_B, 88)
+    p, _m = _member_phone(g, peer=89)
+    body = "vaad-habait.org.il/asefa"
+    pre = _preview(g, p, "פרטים באתר", body)
+    first = _send(g, p, "פרטים באתר", pre["token"], body)
+    assert first.status_code == 201, first.text
+    _app(g, True, **{"committee.app_links": False})
+    again = _send(g, p, "פרטים באתר", pre["token"], body)
+    assert again.status_code == 201 and again.json()["message"]["id"] == first.json()["message"]["id"], again.text
+    assert len(g.rows("SELECT * FROM tenant_messages")) == 1
+    _links_refused(g.post(p, "/api/c/message/preview", {"title": "פרטים באתר", "body": body}), ["body"], "a new message")
 
 
 def _role(g, role_id: str, permissions: list[str]) -> None:

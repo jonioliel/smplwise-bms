@@ -499,12 +499,22 @@ a page of another origin cannot set the header without a preflight, and the list
   text to preview again, as after `preview_changed`.
 * Links in a message (the owner's answer, 2026-12-19): kept by default, as before; a building's `committee.app_links` (the
   management's, per building) off keeps them out. Then a web address in the title or the body - a scheme (`https://`, `ftp://`),
-  `www.`, or a bare domain name under a common top-level domain, an e-mail address's domain too (a phone shows it as a link) - is
-  refused with 422 `links_not_allowed` (the fields named) at the preview, before the send, and at the send itself. The check reads
-  the text the message would keep (control and format characters already removed), with the direction marks the cleaning keeps
-  removed too, NFKC-folded (full-width letters and dots) and case-blind, and it comes before the day's cap: a refused message is not
-  counted and writes no `committee.limited` row. A change of the setting is audited like every settings change (`tenants.settings`, who and
-  from -> to); only a holder of `tenants.configure` on the building may make it.
+  `www.`, a bare domain name under any ending of 2 to 24 letters or a punycode ending (`example.dev`, `forms.gle/x`; an e-mail
+  address's domain too, because a phone shows it as a link), ended by anything but a letter or a digit (a hyphen ends it, as on a
+  phone), or an IPv4 address with or without a port or a path - is refused with 422 `links_not_allowed` (the fields named) at the
+  preview, before the send, and at the send itself. The check reads the text the message would keep (control and format characters
+  already removed), with the direction marks the cleaning keeps and the invisible marks a browser drops from an address (variation
+  selectors, the grapheme joiner: categories Mn and Me) removed too - for the check only, the message keeps its text - NFKC-folded
+  (full-width letters and dots, the ideographic full stop) and case-blind, and it comes before the day's cap: a refused message is not
+  counted and writes no `committee.limited` row. A second press of a message already sent answers that message, also after the setting
+  was turned off. A change of the setting is audited like every settings change (`tenants.settings`, who and from -> to); only a holder
+  of `tenants.configure` on the building may make it.
+  The price of "any ending" (the re-check's LK1, accepted): text that only looks like an address is refused too - a file name
+  (`node.js`, `report.pdf`), a missing space after a full stop (`hello.World`, `8.am`), a four-part version number (`1.2.3.4`). The
+  phone's notice tells the member to remove the address and try again; numbers with a dot (`9.30`, `3.5`, `v2.74.0`), short
+  abbreviations (`e.g.`, `U.S`) and Hebrew around a dot go.
+  The setting covers the message to the whole building only: the committee's answer to one resident's inquiry from the phone
+  (`POST /api/c/inquiries/{id}/reply`) keeps its links, as an answer from the computer does - it reaches only the resident who wrote.
 
 **Writes.** Every write carries a client request id and is stored once (a replay answers the same and says so); the same id with
 another body is 409. A stale revision is 409 (`inquiry_moved`, `row_moved`). The gate's per-device write limiter (20 an hour) applies to
@@ -531,7 +541,12 @@ counts the building, not the member: two members share it. (4) A message from a 
 the committee. By default a link in it is kept as written (control and format characters are removed), as the owner decided: the
 cap, the activity row and the management's withdraw are the controls. A building that does not want links from a phone has
 `committee.app_links` turned off by its management, and the server then refuses a web address at the preview and at the send.
-What stays with the setting off: an address the check does not know - spelled out in words, under a top-level domain outside its
-list, or a domain in another script - still goes as text, and a phone may show such text as a link. (5) The payments power is the
+What still goes with the setting off, as text a phone may show as a link: a domain whose last label is in another script, Hebrew
+included (`אתר.com`, `пример.рф`; the re-check's LK5 - a label must be ASCII letters and digits, so Hebrew around a dot is never
+refused); `tel:` and `sms:` forms and plain phone numbers (a phone links them, and they are not web addresses); a host name without a
+dot (`localhost:8080`); an address spelled out in words or defanged (`example dot com`, `example[.]com`); an address cut by a line
+break or by a character that is neither format nor mark (a Hangul filler, a braille blank - a browser does not fold these away
+either). The pattern's repeats are bounded: the search stays linear in the text (the worst 850-character body measured: a few
+milliseconds). (5) The payments power is the
 membership's capacity at that moment: a capacity changed on the operator's screen is honoured by the next request of an already approved
 phone, so a change of capacity is guarded where the operator makes it (row TENANTS-COMMITTEE-STEPUP-2740).

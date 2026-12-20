@@ -95,7 +95,7 @@ export const en = {
   'הודעות מהטלפון ביום': 'Messages from the phone a day',
   'לבניין, מכל חברי הוועד יחד': 'For the building, from all members together',
   'קישורים בהודעה מהטלפון': 'Links in a message from the phone',
-  'כבוי: הודעה עם כתובת אינטרנט לא נשלחת': 'Off: a message with a web address is not sent',
+  'כבוי: הודעה עם כתובת אינטרנט מזוהה לא נשלחת': 'Off: a message with a recognised web address is not sent',
   'מספרי הטלפון של הדיירים': 'Residents\' phone numbers',
   'כבוי: שם ו{unit} בלבד': 'Off: name and {unit} only',
   'תיק הדייר': 'The resident file',
