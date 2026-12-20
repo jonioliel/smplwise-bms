@@ -1,15 +1,15 @@
 # Project status — generated view
 
-Generated: 2026-12-20T01:05:03.972135+00:00
+Generated: 2026-12-20T03:28:22.317708+00:00
 
-Tasks: 1100 | Requirements: 1216 | Tests: 1233 | Screens: 32
+Tasks: 1107 | Requirements: 1223 | Tests: 1240 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 38
+- BACKLOG: 45
 - BLOCKED: 27
 - DONE: 555
 - IN_PROGRESS: 2
@@ -20,7 +20,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 131
+- V2: 138
 - V3: 3
 
 ## Blockers
@@ -1155,3 +1155,10 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750](tasks/TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750.md) | V2 | BACKLOG | Tenants structure: a large floor on the phone pages its apartments instead of scrolling | — |
 | [TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750](tasks/TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750.md) | V2 | BACKLOG | Committee schedules: a change that leaves an off schedule on fails with left_enabled on both paths, and the screens name it | — |
 | [TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750](tasks/TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750.md) | V2 | BACKLOG | Committee schedules: exposing a value on a relay schedule needs a server-side acknowledgement that is logged | — |
+| [TENANTS-COMMITTEE-MODE-REDRAW-2750](tasks/TENANTS-COMMITTEE-MODE-REDRAW-2750.md) | V2 | BACKLOG | Committee mode: a gate answer updates only what changed, so a click during a refresh is never lost | — |
+| [TENANTS-NOSCROLL-WIDTH-CHECK-2750](tasks/TENANTS-NOSCROLL-WIDTH-CHECK-2750.md) | V2 | BACKLOG | No-scroll specs also check that the page is never wider than the screen | — |
+| [GATE-ESLINT-TESTS-2750](tasks/GATE-ESLINT-TESTS-2750.md) | V2 | BACKLOG | Release gate: eslint also checks the test files, in its own background step | — |
+| [TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750](tasks/TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750.md) | V2 | BACKLOG | Tenants structure: on a low phone the floor step shows the apartment list and the apartment card one after the other | — |
+| [TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750](tasks/TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750.md) | V2 | BACKLOG | Tenants structure: on the tablet a large floor pages 6 apartments at a time | — |
+| [GATE-FLAKY-CD4-2750](tasks/GATE-FLAKY-CD4-2750.md) | V2 | BACKLOG | Gate: make test_fix_cd4_2572 test_cd4_06 independent of timing | — |
+| [TENANTS-COMMITTEE-SCHEDULES-RESET-2750](tasks/TENANTS-COMMITTEE-SCHEDULES-RESET-2750.md) | V2 | BACKLOG | Committee schedules: signing out clears the schedules part together with committee mode | — |

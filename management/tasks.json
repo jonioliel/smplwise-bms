@@ -43930,7 +43930,8 @@
       "A branch of its own, tests first, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-20: Built on pilot/GATE-JOIN-CODE-EDGES (756a0a856); targets 2.75, not 2.73"
     ],
     "owner": null,
     "commit": null,
@@ -46219,6 +46220,272 @@
     ],
     "evidence": [
       "2026-12-20: Registered from the SCHEDULES-UI security review R6, question 1a"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-COMMITTEE-MODE-REDRAW-2750",
+    "title": "Committee mode: a gate answer updates only what changed, so a click during a refresh is never lost",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "In committee mode a gate answer (poll or push) no longer re-renders the whole page; only the parts whose data changed update, focus and an open confirm step survive, and a click that lands during a refresh is applied exactly once; unit test and evidence spec (phone and desktop); change note"
+    ],
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-MODE-REDRAW-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-MODE-REDRAW-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "the committee mode view in frontend/src/resident/ and its unit and evidence specs; docs/changes/TENANTS-COMMITTEE-MODE-REDRAW-2750.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from the TENANTS-COMMITTEE-MODE-2740 links fix report (the whole page redraws on every gate answer and clicks get lost)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-NOSCROLL-WIDTH-CHECK-2750",
+    "title": "No-scroll specs also check that the page is never wider than the screen",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The 2690 and 2740 no-scroll evidence specs also assert document width equals viewport width (no sideways scroll) at every size and language they already cover; a mutant that widens one element by 1 px is caught; change note"
+    ],
+    "requirement_ids": [
+      "R-TENANTS-NOSCROLL-WIDTH-CHECK-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-NOSCROLL-WIDTH-CHECK-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "the 2690 and 2740 no-scroll evidence specs; docs/changes/TENANTS-NOSCROLL-WIDTH-CHECK-2750.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from the TENANTS-EN-LAYOUT-PHONE-2750 report"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-ESLINT-TESTS-2750",
+    "title": "Release gate: eslint also checks the test files, in its own background step",
+    "epic": "QA",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The release gate runs `lint:tests` (frontend/tests, from ESLINT-TESTS-2730) as a second background step with its own time budget and memory cap beside the existing src lint; a finding fails the gate; selftest covers pass, finding and timeout; change note"
+    ],
+    "requirement_ids": [
+      "R-GATE-ESLINT-TESTS-2750-1"
+    ],
+    "test_ids": [
+      "AT-GATE-ESLINT-TESTS-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "scripts/gate/ release gate step and its selftest; docs/changes/GATE-ESLINT-TESTS-2750.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from ESLINT-TESTS-2730 question 1a"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750",
+    "title": "Tenants structure: on a low phone the floor step shows the apartment list and the apartment card one after the other",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "On a phone lower than about 700 px (360x640), choosing an apartment in the structure screen's floor step opens its card in place of the list, with a back button that returns to the same page and selection, so the step never scrolls in Hebrew or English; taller phones, tablet and desktop unchanged; evidence at three sizes in both languages; change note"
+    ],
+    "requirement_ids": [
+      "R-TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "the structure screen's floor step and its evidence spec; docs/changes/TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750 question 1a (207-226 px scroll at 360x640 even with 4 apartments)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750",
+    "title": "Tenants structure: on the tablet a large floor pages 6 apartments at a time",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "On the tablet (1024x768), the structure screen's floor step pages 6 apartments at a time so a floor of 8 never scrolls in Hebrew or English; phone and desktop unchanged; evidence in both languages; change note"
+    ],
+    "requirement_ids": [
+      "R-TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "the structure screen's floor step and its evidence spec; docs/changes/TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750 question 2a (8 px scroll on the tablet)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-FLAKY-CD4-2750",
+    "title": "Gate: make test_fix_cd4_2572 test_cd4_06 independent of timing",
+    "epic": "QA",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "tests/test_fix_cd4_2572.py::test_cd4_06 no longer depends on 0.2 s sleeps and a worker thread's timing: it waits on an explicit event or a fake clock, passes 50 of 50 runs in one process and under the recycled runner, and still fails on the behaviour it guards (mutant); change note"
+    ],
+    "requirement_ids": [
+      "R-GATE-FLAKY-CD4-2750-1"
+    ],
+    "test_ids": [
+      "AT-GATE-FLAKY-CD4-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/tests/test_fix_cd4_2572.py; docs/changes/GATE-FLAKY-CD4-2750.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from GATE-BACKEND-RECYCLE question 3a (failed in one process, passed recycled)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-COMMITTEE-SCHEDULES-RESET-2750",
+    "title": "Committee schedules: signing out clears the schedules part together with committee mode",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The committee schedules part of the phone app is reset by the same reset as committee mode, so after sign-out, device end or building change nothing of it stays in memory; unit test; change note"
+    ],
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-SCHEDULES-RESET-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-SCHEDULES-RESET-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/resident/ committee mode reset and the schedules part, unit spec; docs/changes/TENANTS-COMMITTEE-SCHEDULES-RESET-2750.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from the TENANTS-COMMITTEE-SCHEDULES-UI-2750 security review R10, question 1a (after MODE joined 2.74)"
     ],
     "owner": null,
     "commit": null,
