@@ -45,6 +45,8 @@ export const FAIL_WORDS: Readonly<Record<string, () => string>> = {
   unavailable: () => tr('רכיב התזמונים לא זמין כרגע'),
   not_applied: () => tr('השינוי לא נקלט בתזמון'),
   invalid: () => tr('בקשה לא תקינה'),
+  // row TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750 (the executor's reason from TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750)
+  left_enabled: () => tr('השינוי נעצר: התזמון נשאר פעיל'),
 };
 
 /** Why an item stopped and needs a new exposure (committee_items.BROKEN_REASONS). */

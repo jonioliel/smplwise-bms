@@ -70,8 +70,9 @@ export const SCHEDULE_WORDS = {
   'fail.item_paused': { he: 'ההנהלה השהתה את השינויים', en: 'The management paused changes' },
   'fail.item_gone': { he: 'הערך כבר לא פתוח לשינוי', en: 'The value is no longer open to change' },
   'fail.needs_exposure': { he: 'הערך נעצר. ההנהלה תבדוק אותו.', en: 'The value stopped. The management will check it.' },
-  'fail.authority_lost': { he: 'ההרשאה על התזמון השתנתה', en: 'The rights over the schedule changed' },
-  'fail.changed_outside': { he: 'התזמון שונה בינתיים במקום אחר', en: 'The schedule was changed elsewhere meanwhile' },
+  // review R7: what changed on the management's side is the management's to read; the phone says only that it will be checked
+  'fail.authority_lost': { he: 'לא בוצעה. ההנהלה תבדוק את זה.', en: 'Not made. The management will check it.' },
+  'fail.changed_outside': { he: 'לא בוצעה. ההנהלה תבדוק את זה.', en: 'Not made. The management will check it.' },
   'fail.value_moved': { he: 'הערך השתנה בינתיים', en: 'The value changed meanwhile' },
   'fail.out_of_bound': { he: 'מחוץ לגבולות', en: 'Outside the bounds' },
   'fail.off_step': { he: 'לא בקפיצות שנקבעו', en: 'Not on the set steps' },
@@ -80,6 +81,8 @@ export const SCHEDULE_WORDS = {
   'fail.unavailable': { he: 'מערכת התזמונים לא זמינה כרגע', en: 'The schedule system is not available now' },
   'fail.not_applied': { he: 'השינוי לא נקלט בתזמון', en: 'The change did not take' },
   'fail.invalid': { he: 'הבקשה לא תקינה', en: 'The request is not valid' },
+  // row TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750: the executor stopped a change that left a disabled schedule on
+  'fail.left_enabled': { he: 'השינוי נעצר: התזמון נשאר פעיל', en: 'Stopped: the schedule was left on' },
   'decline.not_now': { he: 'סיבה: לא עכשיו', en: 'Reason: not now' },
   'decline.out_of_policy': { he: 'סיבה: לא לפי המדיניות', en: 'Reason: against the policy' },
   'decline.safety': { he: 'סיבה: בטיחות', en: 'Reason: safety' },
@@ -103,6 +106,8 @@ export const SCHEDULE_WORDS = {
   'r.no_undo': { he: 'אי אפשר להחזיר את השינוי הזה עכשיו.', en: 'This change cannot be undone now.' },
   'r.bound': { he: 'הערך מחוץ לגבולות שנקבעו.', en: 'The value is outside the set bounds.' },
   error: { he: 'הפעולה לא הצליחה. נסו שוב.', en: 'That did not work. Try again.' },
+  refresh: { he: 'לרענן', en: 'Refresh' },
+  unavailable: { he: 'לא זמין', en: 'Not available' },
   page: { he: '{n} מתוך {of}', en: '{n} of {of}' },
   prev: { he: 'הקודם', en: 'Previous' },
   next: { he: 'הבא', en: 'Next' },
@@ -120,7 +125,7 @@ const MINUS = 'M5 12h14';
 type State = 'queued' | 'waiting_approval' | 'applying' | 'applied' | 'declined' | 'failed' | 'undone' | 'expired' | 'withdrawn' | 'unknown';
 interface Change { id: string; kind: 'change' | 'undo'; state: State; from: number; to: number; requested_at: string; by_committee: boolean; reason?: string; wait_reason?: string }
 interface Item {
-  id: string; name_he: string; name_en: string; field: 'start' | 'stop' | 'duration'; kind: 'time' | 'duration'; value: number; min: number; max: number;
+  id: string; name_he: string; name_en: string; field: string; kind: 'time' | 'duration'; value: number; min: number; max: number;
   step: number; state: string; needs_approval: boolean; left_today: number; change: Change | null; undo: { change_id: string; to: number; until: string | null } | null;
 }
 interface Answer { items: Item[]; per_day: number; undo_hours: number }
@@ -154,6 +159,24 @@ export function phoneGroup(s: string): Group {
 
 export const polling = (items: readonly { change: { state: string } | null }[]): boolean =>
   items.some((i) => !!i.change && MOVING.includes(i.change.state));
+
+/** The reads after the one a screen starts with (45 x 4 s: three minutes, the gate's own hold for an unclear outcome). */
+export const POLL_CAP = 45;
+export const POLL_MS = 4000;
+const POLL_SLOWEST = 30_000;
+export interface PollState { moving: boolean; shown: boolean; reads: number; fails: number }
+/** Review R3: whether, and in how long, the gate is asked again - only while a request is being carried out and the screen is shown, at
+ * most POLL_CAP reads (a failed one counts: it is tried again later, twice as late each time, at most 30 s), then a refresh control. */
+export function nextPoll(s: PollState): number | 'idle' | 'hidden' | 'cap' {
+  if (!s.moving) return 'idle';
+  if (!s.shown) return 'hidden';
+  if (s.reads >= POLL_CAP) return 'cap';
+  return Math.min(POLL_MS * 2 ** s.fails, POLL_SLOWEST);
+}
+
+const FIELDS: readonly string[] = ['start', 'stop', 'duration'];
+/** Review R4: a field this part has words and a stepper for; any other (a newer server's) reads "not available", without a stepper. */
+export const fieldKnown = (f: string): boolean => FIELDS.includes(f);
 
 /** A value as people read it: a 24 h clock (the end of the day 24:00), or a duration in hours and minutes. */
 export function valueText(kind: 'time' | 'duration', v: number, lang: Lang): string {
@@ -197,7 +220,10 @@ let screen: 'item' | 'review' = 'item';
 let draft: number | null = null;
 let confirmWithdraw = false;
 let notice: { key: Key; ok: boolean } | null = null;
-let polls = 0;
+/** reads since the screen's own read; failed reads in a row; the cap was reached while a request still moves */
+let reads = 0;
+let fails = 0;
+let capped = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let epoch = 0;
 /** a 404 is being checked: `me` still says the seat may change schedules, so the next 404 is this phone's (the building's rule) */
@@ -208,8 +234,8 @@ function reset(): void {
   epoch++;
   clearTimeout(timer);
   data = null;
-  loading = failed = blocked = busy = confirmWithdraw = probing = false;
-  at = polls = 0;
+  loading = failed = blocked = busy = confirmWithdraw = probing = capped = false;
+  at = reads = fails = 0;
   screen = 'item';
   draft = null;
   notice = null;
@@ -218,37 +244,63 @@ function reset(): void {
 const say = (ctx: SectionCtx, key: Key, vars: Record<string, string | number> = {}): string => fill(ctx.t(W[key]), vars);
 const has = (key: string): key is Key => Object.prototype.hasOwnProperty.call(W, key);
 
+/** A read of the items. A screen's own read (not `quiet`: opening it, coming back to it, the refresh control, after a request) starts
+ * the polling count again; a quiet one is the polling's. */
 function fetchItems(ctx: SectionCtx, quiet = false): void {
   if (loading) return;
   loading = true;
-  if (!quiet) failed = false;
+  if (!quiet) { failed = capped = false; reads = fails = 0; }
   const e = epoch;
   void ctx.api.get<Answer>('c/items').then((r) => {
     if (e !== epoch) return;
     loading = false;
     if (r.ok) {
       probing = false;
+      fails = 0;
       data = r.value;
       at = Math.min(at, Math.max(0, data.items.length - 1));
       const it = data.items[at];
       if (it && draft !== null && !mayAsk(it, draft) && screen === 'item') draft = null;
       poll(ctx);
-    } else if (!lost(ctx, r.failure) && !quiet) failed = true;
+    } else if (!lost(ctx, r.failure)) {
+      if (!quiet) failed = true;
+      fails++; // the connection dropped for a moment, say: the polling goes on, later (review R3)
+      poll(ctx);
+    }
     ctx.rerender();
   });
 }
 
-/** While a request is being carried out, the gate is asked again every four seconds (three minutes at most: the gate's own hold for an
- * unclear outcome), and only while the screen is shown. */
+const moving = (): boolean => !!data && polling(data.items);
+/** The schedules screen is what the person sees now: the page is not hidden and the committee tab shows it. */
+const shownNow = (): boolean => !document.hidden && !!document.querySelector('[data-screen="committee"][data-view="items"]');
+
+/** While a request is being carried out, the gate is asked again (nextPoll: every four seconds, at most POLL_CAP reads), and only while
+ * the screen is shown - checked when the timer fires; coming back to the screen or to the page reads again (renderSchedules, watch). */
 function poll(ctx: SectionCtx): void {
   clearTimeout(timer);
-  if (!data || !polling(data.items) || polls >= 45) { polls = 0; return; }
-  polls++;
+  const wait = nextPoll({ moving: moving(), shown: true, reads, fails });
+  capped = wait === 'cap';
+  if (typeof wait !== 'number') return;
   const e = epoch;
   timer = setTimeout(() => {
-    if (e !== epoch || !document.querySelector('[data-screen="committee"][data-view="items"]')) return;
+    if (e !== epoch) return;
+    if (typeof nextPoll({ moving: moving(), shown: shownNow(), reads, fails }) !== 'number') return;
+    reads++;
     fetchItems(ctx, true);
-  }, 4000);
+  }, wait);
+}
+
+/** The page shown again (the phone unlocked, the app brought back): the schedules screen, if it is the one shown, reads the gate again. */
+let live: SectionCtx | null = null;
+let watching = false;
+function watch(ctx: SectionCtx): void {
+  live = ctx;
+  if (watching) return;
+  watching = true;
+  document.addEventListener('visibilitychange', () => {
+    if (live && data && !loading && !blocked && shownNow()) fetchItems(live);
+  });
 }
 
 /** A 404: the seat or this phone may not change schedules now - ask for `me` again; a seat that still may is a phone the building does
@@ -317,7 +369,7 @@ function requestBlock(ctx: SectionCtx, it: Item): HTMLElement | null {
   const why = reasonOf(ctx, ch);
   const st = `st.${ch.state}`;
   const word = say(ctx, `g.${g}` as Key);
-  const exact = has(st) ? say(ctx, st) : ch.state;
+  const exact = has(st) ? say(ctx, st) : word; // a state the part has no words for: the group's word only (review R4)
   return h('div', { class: 'cs-req', attrs: { 'data-request': ch.state, 'data-group': g, role: 'status', 'aria-label': say(ctx, 'last') } },
     h('div', { class: 'cs-line' }, h('b', { class: 'num' }, say(ctx, 'fromTo', { from: valueText(it.kind, ch.from, ctx.lang), to: valueText(it.kind, ch.to, ctx.lang) })),
       h('span', { class: 'tag', attrs: { 'data-group': g } }, word)),
@@ -328,12 +380,17 @@ function requestBlock(ctx: SectionCtx, it: Item): HTMLElement | null {
 function actions(ctx: SectionCtx, it: Item): HTMLElement | null {
   const ch = it.change;
   const target = draft ?? it.value;
+  // the polling reached its cap while this request is still being carried out: the person asks for the next read (review R3)
+  const refresh = capped && ch && MOVING.includes(ch.state)
+    ? h('button', { class: 'btn soft', attrs: { type: 'button', 'data-action': 'refresh', disabled: loading }, on: { click: () => fetchItems(ctx) } }, say(ctx, 'refresh'))
+    : null;
   if (it.state === 'active' && ch && ch.by_committee && (ch.state === 'queued' || ch.state === 'waiting_approval')) {
-    return h('div', { class: 'two-step' }, ...(confirmWithdraw
+    return h('div', { class: 'two-step' }, refresh, ...(confirmWithdraw
       ? [h('button', { class: 'btn small danger', attrs: { type: 'button', 'data-action': 'withdraw-confirm', disabled: busy }, on: { click: () => void write(ctx, it, 'withdraw') } }, say(ctx, 'withdrawYes')),
         h('button', { class: 'btn small soft', attrs: { type: 'button', 'data-action': 'withdraw-cancel' }, on: { click: () => { confirmWithdraw = false; ctx.rerender(); } } }, say(ctx, 'cancel'))]
       : [h('button', { class: 'btn small soft', attrs: { type: 'button', 'data-action': 'withdraw' }, on: { click: () => { confirmWithdraw = true; ctx.rerender(); } } }, say(ctx, 'withdraw'))]));
   }
+  if (refresh) return refresh;
   const ask = h('button', { class: 'btn', attrs: { type: 'button', 'data-action': 'check', disabled: busy || !mayAsk(it, target) }, on: { click: () => { screen = 'review'; notice = null; ctx.rerender(); } } }, say(ctx, 'check'));
   if (it.undo && draft === null) {
     return h('button', { class: 'btn soft', attrs: { type: 'button', 'data-action': 'undo', disabled: busy },
@@ -367,6 +424,18 @@ function itemScreen(ctx: SectionCtx, home: () => void): (Node | null)[] {
   if (!data.items.length) return [top, h('div', { class: 'empty' }, icon(ICONS.clock, 'ic big'), h('h2', null, say(ctx, 'none')), h('p', null, say(ctx, 'noneHint')))];
   const it = data.items[at];
   const name = ctx.lang === 'en' && it.name_en ? it.name_en : it.name_he;
+  const pages = data.items.length;
+  const turn = (n: number) => (): void => { at = n; draft = null; confirmWithdraw = false; notice = null; ctx.rerender(); };
+  const pager = pages > 1 ? h('div', { class: 'cm-bar' },
+    h('button', { class: 'btn small soft', attrs: { type: 'button', 'data-action': 'prev', disabled: at === 0 }, on: { click: turn(at - 1) } }, say(ctx, 'prev')),
+    h('small', null, say(ctx, 'page', { n: at + 1, of: pages })),
+    h('button', { class: 'btn small soft', attrs: { type: 'button', 'data-action': 'next', disabled: at >= pages - 1 }, on: { click: turn(at + 1) } }, say(ctx, 'next'))) : null;
+  if (!fieldKnown(it.field) || (it.kind !== 'time' && it.kind !== 'duration')) {
+    // a value of a newer server's kind (review R4): its name and "not available" - no stepper, no request, nothing to press
+    return [top, h('div', { class: 'card', attrs: { 'data-item': it.id, 'data-state': it.state } },
+      h('div', { class: 'card-head' }, icon(ICONS.clock), h('span', { class: 'grow' }, h('b', { class: 'cm-one' }, name))),
+      h('div', { class: 'cs-value' }, h('b', { attrs: { 'data-value': '' } }, say(ctx, 'unavailable')))), pager];
+  }
   const note = it.state === 'paused' ? say(ctx, 'paused') : it.state !== 'active' ? say(ctx, 'stopped') : '';
   const left = it.left_today > 0 ? say(ctx, 'left', { n: it.left_today }) : say(ctx, 'leftNone');
   const card = h('div', { class: 'card', attrs: { 'data-item': it.id, 'data-state': it.state } },
@@ -375,12 +444,6 @@ function itemScreen(ctx: SectionCtx, home: () => void): (Node | null)[] {
     h('div', { class: 'cs-meta' },
       h('small', { class: 'num' }, say(ctx, 'bound', { min: valueText(it.kind, it.min, ctx.lang), max: valueText(it.kind, it.max, ctx.lang), step: it.step })),
       note ? h('p', { class: 'note' }, note) : h('small', null, it.undo?.until && draft === null ? say(ctx, 'undoUntil', { until: dateText(ctx.lang, it.undo.until, true) }) : left)));
-  const pages = data.items.length;
-  const turn = (n: number) => (): void => { at = n; draft = null; confirmWithdraw = false; notice = null; ctx.rerender(); };
-  const pager = pages > 1 ? h('div', { class: 'cm-bar' },
-    h('button', { class: 'btn small soft', attrs: { type: 'button', 'data-action': 'prev', disabled: at === 0 }, on: { click: turn(at - 1) } }, say(ctx, 'prev')),
-    h('small', null, say(ctx, 'page', { n: at + 1, of: pages })),
-    h('button', { class: 'btn small soft', attrs: { type: 'button', 'data-action': 'next', disabled: at >= pages - 1 }, on: { click: turn(at + 1) } }, say(ctx, 'next'))) : null;
   return [top, card, shown(ctx) ?? requestBlock(ctx, it), it.state === 'active' ? actions(ctx, it) : null, pager];
 }
 
@@ -412,6 +475,10 @@ export function renderSchedules(ctx: SectionCtx, home: () => void): (Node | null
     return [bar(ctx, say(ctx, 'title'), leave), h('p', { class: 'note', attrs: { 'data-schedules-blocked': ctx.me.device.kind } },
       icon(ICONS.shield), say(ctx, ctx.me.device.kind === 'browser' ? 'appOnly' : 'notHere'))];
   }
+  watch(ctx);
   if (!data && !loading && !failed) fetchItems(ctx);
+  // coming back to the screen (from another tab of the page, or from the committee home): the old screen is still in the document while
+  // the new one is drawn, so a screen that is not there yet is one being entered - read again (review R3)
+  else if (data && !loading && !document.querySelector('[data-screen="committee"][data-view="items"]')) fetchItems(ctx);
   return screen === 'review' ? reviewScreen(ctx) : itemScreen(ctx, leave);
 }

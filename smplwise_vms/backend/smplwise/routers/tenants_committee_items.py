@@ -20,11 +20,12 @@ to carry a change out, the same schedule rights. The module's uniform 404 while 
 caller may not read answers 404."""
 from __future__ import annotations
 
+import re
 import sqlite3
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, field_validator
 
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..errors import ApiError
@@ -139,10 +140,35 @@ class PreviewIn(BaseModel):
     step: StrictInt = Field(ge=1, le=60)  # the closed steps (committee_items.STEPS) are judged with the bound: one answer for both
 
 
+# TENANTS-COMMITTEE-SCHEDULES-UI-2750 (security review R5): a name reaches the committee's phones as it is written, so it is trimmed, the
+# Hebrew one is never empty, and neither holds a control character (C0, DEL, C1) or a direction embedding, override or isolate
+# (U+202A-202E, U+2066-2069) - one could make a name read as something else. A refusal is the 422 `validation` of every body.
+_NAME_REFUSED = re.compile(r"[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")
+
+
+def _name(v: str, *, required: bool) -> str:
+    out = v.strip()
+    if _NAME_REFUSED.search(out):
+        raise ValueError("a name holds no control character and no direction mark")
+    if required and not out:
+        raise ValueError("the name is empty")
+    return out
+
+
 class ExposeIn(PreviewIn):
     name_he: StrictStr = Field(min_length=1, max_length=I.NAME_MAX)
     name_en: StrictStr = Field("", max_length=I.NAME_MAX)
     base_revision: StrictStr = Field(max_length=64)
+
+    @field_validator("name_he")
+    @classmethod
+    def _name_he(cls, v: str) -> str:
+        return _name(v, required=True)
+
+    @field_validator("name_en")
+    @classmethod
+    def _name_en(cls, v: str) -> str:
+        return _name(v, required=False)
 
 
 def _exposer(request: Request, v: Viewer, conn: sqlite3.Connection, principal: Principal, building_id: str) -> str:
@@ -192,6 +218,16 @@ class ItemPatch(BaseModel):
     name_he: StrictStr | None = Field(None, min_length=1, max_length=I.NAME_MAX)
     name_en: StrictStr | None = Field(None, max_length=I.NAME_MAX)
     paused: StrictBool | None = None
+
+    @field_validator("name_he")
+    @classmethod
+    def _name_he(cls, v: str | None) -> str | None:
+        return None if v is None else _name(v, required=True)
+
+    @field_validator("name_en")
+    @classmethod
+    def _name_en(cls, v: str | None) -> str | None:
+        return None if v is None else _name(v, required=False)
 
 
 @router.patch("/tenants/committee/items/{item_id}", **wire(W.TenantCommitteeItemAnswer))

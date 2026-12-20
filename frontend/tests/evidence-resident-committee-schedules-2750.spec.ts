@@ -315,7 +315,8 @@ async function tick(page: Page, gate: Gate, max = 200): Promise<void> {
     const n = gate.gets;
     await page.clock.runFor(4_100);
     for (let k = 0; k < 10 && gate.gets === n; k += 1) await page.waitForTimeout(30);
-    idle = gate.gets === n ? idle + 1 : 0;
+    if (gate.gets === n) idle += 1;
+    else { idle = 0; await page.waitForTimeout(40); } // the answer is drawn and the next read is set before the clock moves on
   }
 }
 
@@ -366,7 +367,8 @@ test.describe('TENANTS-COMMITTEE-SCHEDULES-UI-2750 review: a request still movin
 
   test('a value of a field the part does not know reads "not available", without a stepper; the others stay reachable', async ({ page }, info) => {
     const gate = newGate();
-    gate.items.push(it('i5', 'ערך מסוג חדש', 'A new kind of value', { field: 'weird' as Item['field'] }));
+    gate.items.push(it('i5', 'ערך מסוג חדש', 'A new kind of value', { field: 'weird' as unknown as Item['field'] }));
+    gate.items.push(it('i6', 'שער החניה', 'Parking gate', { change: ch('c6', 'i6', 'held_by_server' as unknown as State, 450, 480) }));
     await open(page, gate);
     await schedules(page);
     const s = screen(page);
@@ -375,6 +377,11 @@ test.describe('TENANTS-COMMITTEE-SCHEDULES-UI-2750 review: a request still movin
     await expect(s.locator('[data-item="i5"] [data-value]')).toHaveText('לא זמין');
     await expect(s.locator('[data-action="more"], [data-action="less"], [data-action="check"]')).toHaveCount(0);
     await fits(page, info, '11-unknown-field');
+    // a request state the part has no words for: its group's word only, never the server's own word
+    await s.locator('[data-action="next"]').click();
+    await expect(s.locator('[data-request]')).toContainText('לא בוצעה');
+    await expect(s.locator('[data-request]')).not.toContainText('held_by_server');
+    await s.locator('[data-action="prev"]').click();
     await s.locator('[data-action="prev"]').click();
     await expect(s.locator('[data-item="i4"]')).toBeVisible();
   });

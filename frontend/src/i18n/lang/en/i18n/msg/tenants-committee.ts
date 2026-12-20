@@ -165,6 +165,7 @@ export const en = {
   'ביקש: {who}': 'Asked by: {who}',
   'בקשה': 'Request',
   'בקשה לא תקינה': 'Invalid request',
+  'השינוי נעצר: התזמון נשאר פעיל': 'Stopped: the schedule was left on',
   'בתור לביצוע': 'Queued',
   'גבולות ושם': 'Bounds and name',
   'דלת, שער או חניה': 'Door, gate or garage',
