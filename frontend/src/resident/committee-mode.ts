@@ -8,7 +8,9 @@
  *  - payments: the open demands, a period's rows five to a screen (reported first), approving a report (how it was paid and a reference,
  *    as at the computer) or sending it back;
  *  - a message to the whole building: a title and a text, a preview of who gets it (counts only), then a second press. Never urgent,
- *    never to part of the building, within the building's daily cap.
+ *    never to part of the building, within the building's daily cap;
+ *  - schedule changes (TENANTS-COMMITTEE-SCHEDULES-UI-2750): a row for a member who may change schedules opens a part of its own
+ *    (committee-schedules.ts), loaded by a dynamic import only then - the values the management exposed, within their bounds.
  * Every screen fits 360 x 640 without scrolling: short lists with pages, clamped texts. Nothing here is saved on the phone (no
  * `ctx.saved`, no queued write): committee mode needs a connection, and a decision sent late would act on stale state. Every answer is
  * read again from the gate when a screen opens; a 404 means the seat closed (the membership, the approval or the setting changed), and
@@ -101,6 +103,9 @@ export const COMMITTEE_WORDS = {
   recent: { he: 'נשלחו לאחרונה', en: 'Sent recently' },
   photo: { he: 'צורפה תמונה', en: 'A photo is attached' },
   error: { he: 'הפעולה לא הצליחה. נסו שוב.', en: 'That did not work. Try again.' },
+  schedules: { he: 'שינוי תזמונים', en: 'Schedule changes' },
+  schedLine: { he: 'שעות שההנהלה פתחה לשינוי בידי הוועד', en: 'Times the management opened to the committee' },
+  partFailed: { he: 'לא נטען. לנסות שוב', en: 'Not loaded. Try again' },
 } satisfies Record<string, Words>;
 const W = COMMITTEE_WORDS;
 type Key = keyof typeof W;
@@ -148,7 +153,7 @@ interface Sent { id: string; title: string; people: number; at: string; mine: bo
 type View =
   | { k: 'home' } | { k: 'inq'; page: number } | { k: 'conv'; id: string; page: number } | { k: 'reply'; id: string }
   | { k: 'charges'; page: number } | { k: 'rows'; id: string; page: number } | { k: 'row'; charge: string; page: number; id: string }
-  | { k: 'compose' } | { k: 'preview' };
+  | { k: 'compose' } | { k: 'preview' } | { k: 'items' };
 
 const PAGE = 5;
 const MSGS = 2;
@@ -302,7 +307,8 @@ function homeView(ctx: SectionCtx): Parts {
     home.payments ? row('charges', say(ctx, 'reports'), say(ctx, 'repLine', { n: home.payments.reported }), () => go(ctx, { k: 'charges', page: 0 }),
       home.payments.reported ? String(home.payments.reported) : undefined) : null,
     home.messages ? row('message', say(ctx, 'message'), say(ctx, 'msgLine', { left: home.messages.left, per: home.messages.per_day }),
-      () => go(ctx, { k: 'compose' })) : null);
+      () => go(ctx, { k: 'compose' })) : null,
+    home.can.schedules ? row('schedules', say(ctx, 'schedules'), say(ctx, 'schedLine'), () => go(ctx, { k: 'items' })) : null);
   return [bar(ctx, say(ctx, 'title'), null), shown(ctx), list];
 }
 
@@ -498,6 +504,28 @@ function previewView(ctx: SectionCtx): Parts {
     h('button', { class: 'btn soft', attrs: { type: 'button', 'data-action': 'edit' }, on: { click: () => go(ctx, { k: 'compose' }) } }, say(ctx, 'edit')))];
 }
 
+// ---------------------------------------------------------------- schedule changes: a part of its own (committee-schedules.ts)
+
+interface SchedulesPart { renderSchedules(ctx: SectionCtx, home: () => void): Parts }
+let schedulesPart: SchedulesPart | null = null;
+let partLoading = false;
+let partFailed = false;
+
+function loadPart(ctx: SectionCtx): void {
+  partLoading = true;
+  partFailed = false;
+  import('./committee-schedules').then((m) => { schedulesPart = m; }, () => { partFailed = true; })
+    .finally(() => { partLoading = false; ctx.rerender(); });
+}
+
+function schedulesView(ctx: SectionCtx): Parts {
+  if (schedulesPart) return schedulesPart.renderSchedules(ctx, () => go(ctx, { k: 'home' }));
+  if (!partLoading && !partFailed) loadPart(ctx);
+  return [bar(ctx, say(ctx, 'schedules'), { k: 'home' }), partFailed
+    ? h('button', { class: 'btn soft', attrs: { type: 'button', 'data-action': 'retry' }, on: { click: () => loadPart(ctx) } }, say(ctx, 'partFailed'))
+    : h('p', { class: 'hint' }, say(ctx, 'loading'))];
+}
+
 function askView(ctx: SectionCtx, state: 'ask' | 'pending'): Parts {
   const button = state === 'ask'
     ? h('button', { class: 'btn', attrs: { type: 'button', 'data-action': 'ask', disabled: busy }, on: { click: () => void write(ctx, 'c/device', { client_request_id: requestId() }, () => void ctx.refreshMe()) } }, say(ctx, 'askBtn'))
@@ -516,6 +544,7 @@ function screen(ctx: SectionCtx): Parts {
     case 'row': return decisionView(ctx, view.charge, view.page, view.id);
     case 'compose': return composeView(ctx);
     case 'preview': return previewView(ctx);
+    case 'items': return schedulesView(ctx);
     default: return homeView(ctx);
   }
 }

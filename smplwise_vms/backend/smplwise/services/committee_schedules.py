@@ -348,12 +348,52 @@ def check_exposure(conn: sqlite3.Connection, principal: Principal, *, schedule_i
     return item, core, cls
 
 
-def preview(conn: sqlite3.Connection, principal: Principal, **kw: Any) -> dict[str, Any]:
+# TENANTS-COMMITTEE-SCHEDULES-UI-2750: what the exposure preview says in words, in this order (closed words; the panel draws one line each)
+PREVIEW_WARNINGS: tuple[str, ...] = ("relay", "protected", "door", "lowering", "disabled", "other_building")
+
+
+def preview_warnings(conn: sqlite3.Connection, core: dict[str, Any], cls: dict[str, Any], building_id: str | None) -> list[str]:
+    """TENANTS-COMMITTEE-SCHEDULES-UI-2750 (review F2 (c), F3 and the review's opinion on question 3): the warnings the administrator reads
+    BEFORE exposing. Information only - nothing here decides: a refused schedule is refused by `check_exposure`, and what waits for a
+    manager is `content_sensitive` and the executor's own rules, unchanged.
+    * `relay` - an action on a plain switch: the system cannot see what a relay drives (a lock, a siren or a gate wired to it would move
+      with the committee's change); the administrator confirms it knowingly. A helper never reaches a preview (opaque: refused).
+    * `protected` - a device of the schedule carries the switch-protection mark: every change will wait for a manager.
+    * `door` - a door, gate or garage: every change will wait for a manager, who confirms it explicitly.
+    * `lowering` - a change of this schedule may lower security (open, unlock, disarm): the approver confirms it explicitly.
+    * `disabled` - the schedule is off: every change waits for a manager, and an item stops when a change left the schedule on.
+    * `other_building` - a device of the schedule is placed in another building than the committee's (the home mapping's own answer)."""
+    found: set[str] = set()
+    for si, slot in enumerate(core["slots"]):
+        for ai, _a in enumerate(slot["actions"]):
+            res = cls["slots"][si]["actions"][ai] if si < len(cls["slots"]) and ai < len(cls["slots"][si]["actions"]) else {}
+            if res.get("class") == "switch":
+                found.add("relay")
+            elif res.get("class") == "door":
+                found.add("door")
+    if protected(conn, core):
+        found.add("protected")
+    if cls.get("lowering"):
+        found.add("lowering")
+    if not core.get("enabled"):
+        found.add("disabled")
+    if building_id:
+        from . import building_scope
+
+        placed = building_scope.entity_targets(conn)
+        ids = {str(a.get("entity_id") or "") for slot in core["slots"] for a in slot["actions"] if a.get("entity_id")}
+        if any(eid in placed and placed[eid][0] != building_id for eid in ids):
+            found.add("other_building")
+    return [w for w in PREVIEW_WARNINGS if w in found]
+
+
+def preview(conn: sqlite3.Connection, principal: Principal, building_id: str | None = None, **kw: Any) -> dict[str, Any]:
     item, core, cls = check_exposure(conn, principal, **kw)
     return {"schedule_id": kw["schedule_id"], "name": str(item.get("name") or ""), "kind": I.kind_of(kw["field"]),
             "current": value_of(core, kw["slot_index"], kw["field"]), "sensitive": content_sensitive(conn, core, cls),
             "lowering": bool(cls["lowering"]), "enabled": bool(core.get("enabled")),
-            "revision": (store.cache_row(conn, kw["schedule_id"]) or {"revision": ""})["revision"]}
+            "revision": (store.cache_row(conn, kw["schedule_id"]) or {"revision": ""})["revision"],
+            "warnings": preview_warnings(conn, core, cls, building_id)}
 
 
 def expose(conn: sqlite3.Connection, principal: Principal, actor: activity.Actor, *, building_id: str, schedule_id: str, slot_index: int,
