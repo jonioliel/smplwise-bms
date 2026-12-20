@@ -164,6 +164,37 @@ async function shapes(page: Page): Promise<string[]> {
 }
 
 const structure = (page: Page) => page.locator('sw-app tenants-index tenants-structure');
+/**
+ * The panels of the editor and the focus (review of the row, F-1 / F-5): whether they stand one at a time, the step chosen, the panels
+ * on screen, and what holds the focus inside the screen - its panel, its stepper, its data attributes, and a field's value and caret.
+ */
+async function panels(page: Page) {
+  await settle(page);
+  return page.evaluate(() => {
+    const find = (r: Document | ShadowRoot): Element | null => {
+      const hit = r.querySelector('tenants-structure');
+      if (hit) return hit;
+      for (const el of r.querySelectorAll('*')) {
+        const deep = el.shadowRoot ? find(el.shadowRoot) : null;
+        if (deep) return deep;
+      }
+      return null;
+    };
+    const host = find(document) as HTMLElement;
+    const root = host.shadowRoot as ShadowRoot;
+    const a = root.activeElement as HTMLElement | null;
+    const field = a instanceof HTMLInputElement ? a : null;
+    return {
+      steps: host.hasAttribute('data-fit-steps'),
+      step: (root.querySelector('[data-structure-steps]') as unknown as { value?: string } | null)?.value ?? '',
+      shown: [...root.querySelectorAll('.cols > [data-step]')].filter((e) => e.getClientRects().length > 0).map((e) => (e as HTMLElement).dataset.step ?? ''),
+      focus: a ? [a.closest('.cols > [data-step]')?.getAttribute('data-step') ?? '-', a.closest('[data-stepper]')?.getAttribute('data-stepper') ?? '-',
+        a.getAttributeNames().filter((n) => n.startsWith('data-')).join(',')].join(' / ') : 'none',
+      value: field?.value ?? null,
+      caret: field ? field.selectionStart : null,
+    };
+  });
+}
 /** The measurements of a state, one file each (the change note's tables read them). */
 function keep(key: string, value: unknown) {
   fs.writeFileSync(path.join(OUT, `measure-${key}.json`), JSON.stringify(value));
@@ -308,6 +339,53 @@ test.describe('TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750 the floor step fits th
       await expect(s.locator('[data-unit-list]'), 'back at 390x844: the list and the card together again').toBeVisible();
       await expect(s.locator('[data-unit-back]')).toHaveCount(0);
       expect.soft((await measure(page)).overflow, '390x844 again: nothing scrolls').toEqual(FITS);
+    });
+
+    // review F-1: a wide window that turns the panels one at a time (measured) shows the panel being worked on - the one holding the
+    // focus, else the one last touched - not the step chosen before (the building, at first); the focus stays where it was
+    test(`${lang}: the panels turn one at a time - the panel being worked on stays on screen, with its focus (review F-1)`, async ({ page }, info) => {
+      test.skip(info.project.name !== 'desktop', 'the computer project');
+      const data: Data = { n: 12, state: 'ready' };
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await install(page, lang, data);
+      await page.goto(url('/tenants/structure'));
+      const s = structure(page);
+      await expect(s.locator('[data-structure-picture]')).toBeVisible({ timeout: 30_000 });
+      expect((await panels(page)).steps, '1280x800: the panels side by side').toBe(false);
+      // the focus on the quick start's "apartments per floor" plus key, then the window lower
+      await s.locator('[data-structure-wizard] [data-stepper="per"] [data-more]').click();
+      await page.setViewportSize({ width: 1280, height: 600 });
+      expect.soft(await panels(page), '1280x600 with the focus in the quick start: the quick start is the panel shown, its key focused')
+        .toMatchObject({ steps: true, step: 'wizard', shown: ['wizard'], focus: 'wizard / per / data-more' });
+      expect.soft((await measure(page)).overflow, '1280x600, the quick start: nothing scrolls').toEqual(FITS);
+      // side by side again; a click on the floor panel's title (it takes no focus), then lower: the floor panel
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await expect.poll(async () => (await panels(page)).steps, '1280x800 again: side by side').toBe(false);
+      await s.locator('[data-structure-floor] h3 > span').first().click();
+      await page.setViewportSize({ width: 1280, height: 600 });
+      expect.soft(await panels(page), '1280x600 after a click in the floor panel: the floor panel is shown')
+        .toMatchObject({ steps: true, step: 'floor', shown: ['floor'] });
+      expect.soft((await measure(page)).overflow, '1280x600, the floor: nothing scrolls').toEqual(FITS);
+    });
+
+    // review F-5: typing in the card when the layout tightens (a lower window here; a font that loads, elsewhere) - the card is drawn
+    // anew alone, and its field keeps the focus, the text typed and the caret
+    test(`${lang}: the phone turned lower while typing in the card - the field keeps the focus, the text and the caret (review F-5)`, async ({ page }, info) => {
+      test.skip(info.project.name !== 'mobile', 'the phone project');
+      const data: Data = { n: 8, state: 'ready' };
+      await page.setViewportSize({ width: 390, height: 844 });
+      await install(page, lang, data);
+      const s = await openFloor(page);
+      await expect(s.locator('[data-unit-list]'), '390x844: the list and the card together').toBeVisible();
+      const name = s.locator('[data-cell-edit="1"] [data-unit-name]');
+      await name.fill('12');
+      await name.evaluate((el: HTMLInputElement) => el.setSelectionRange(1, 1));
+      expect(await panels(page), '390x844: typing in the name field').toMatchObject({ value: '12', caret: 1 });
+      await page.setViewportSize({ width: 390, height: 700 });
+      await expect(s.locator('[data-unit-back]'), '390x700: the card alone').toBeVisible();
+      expect.soft(await panels(page), '390x700: the name field keeps the focus, the text and the caret')
+        .toMatchObject({ focus: 'floor / - / data-unit-name', value: '12', caret: 1 });
+      expect.soft((await measure(page)).overflow, '390x700 while typing: nothing scrolls').toEqual(FITS);
     });
 
     test(`${lang}: a sweep of window heights never scrolls the floor step, and every size holds still`, async ({ page }, info) => {

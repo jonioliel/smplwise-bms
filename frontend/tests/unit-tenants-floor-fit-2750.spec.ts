@@ -1,10 +1,12 @@
 import { test, expect } from '@playwright/test';
-import { FIT_MIN_TOGETHER, floorFitStep, looseFit, type FloorFit, type FloorFitRead } from '../src/tenants/structure-logic';
+import {
+  FIT_FLAP_MS, FIT_MIN_TOGETHER, fitRestarts, floorFitStep, looseFit, type FitRestart, type FloorFit, type FloorFitRead,
+} from '../src/tenants/structure-logic';
 
 // TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750 (docs/changes/TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750.md): the measured fit of the
 // structure editor's floor step, in Node. One step reads what the screen measured (how far the shell's scroller overflows, whether the
 // floor panel is the one that sets the height, one row of the unit list) and answers the next, tighter layout - or null when it fits or
-// nothing of the floor step's is left to take. Per key (the scroller's size, the floor, its unit count, the language, the fonts) the
+// nothing of the floor step's is left to take. Per key (the scroller's size, the floor, its unit count, the language) the
 // layout only ever tightens: the panels side by side with fewer rows (never under two), then the panels one at a time, then the floor
 // step's list or card one at a time, then fewer rows again. A new key starts over from the loosest layout. So the measure can never move
 // the layout back and forth (no jitter), and it ends in a few steps.
@@ -71,6 +73,36 @@ test('a phone (two rows, one panel by its width): the list or the card one at a 
   // a reader, a dry run, an empty floor: no card to open - the list takes fewer rows instead, to one
   expect(floorFitStep(phone(), p({ over: 30, canOne: false }))).toEqual(phone({ rows: 1 }));
   expect(floorFitStep(phone({ rows: 1 }), p({ over: 30, canOne: false }))).toBeNull();
+});
+
+// review F-3: a key that flaps - a size that comes and goes with the layout itself (a bar that shows only when the page is short) -
+// would restart the fit over and over. A key the fit restarted for twice in the last FIT_FLAP_MS holds the tight layout a third time.
+test('a key that keeps coming back holds the tight layout; a window dragged through new sizes never does (review F-3)', () => {
+  const run = (keys: string[], every: number) => {
+    let log: FitRestart[] = [];
+    return keys.map((k, i) => {
+      const r = fitRestarts(log, k, 1000 + i * every);
+      log = r.log;
+      return r.hold;
+    });
+  };
+  // a window dragged: every size new - never held
+  expect(run(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], 16)).toEqual([false, false, false, false, false, false, false, false]);
+  // two sizes in turn, fast: the third time back to a size holds it
+  expect(run(['A', 'B', 'A', 'B', 'A', 'B'], 16)).toEqual([false, false, false, false, true, true]);
+  // the same, slower than the window: a user going back and forth, never held
+  expect(run(['A', 'B', 'A', 'B', 'A', 'B'], FIT_FLAP_MS / 2 + 1)).toEqual([false, false, false, false, false, false]);
+  // the log keeps the window only
+  const r = fitRestarts([{ key: 'A', at: 0 }, { key: 'A', at: 10 }, { key: 'B', at: FIT_FLAP_MS }], 'A', FIT_FLAP_MS + 15);
+  expect(r).toEqual({ log: [{ key: 'B', at: FIT_FLAP_MS }, { key: 'A', at: FIT_FLAP_MS + 15 }], hold: false });
+});
+
+test('held, a new key keeps the layout drawn (its rows within the width\'s) and only tightens from it (review F-3)', () => {
+  expect(floorFitStep(fit({ steps: true, rows: 2, one: true }), read({ key: 'b', over: 0 }), true)).toEqual(fit({ key: 'b', steps: true, rows: 2, one: true }));
+  expect(floorFitStep(fit({ steps: true, rows: 3 }), read({ key: 'b', cap: 2, over: 0 }), true)).toEqual(fit({ key: 'b', steps: true, rows: 2 }));
+  expect(floorFitStep(fit({ steps: true, rows: 2 }), read({ key: 'b', over: 20 }), true)).toEqual(fit({ key: 'b', steps: true, rows: 4, one: true }));
+  // not held: the new key starts over, as before
+  expect(floorFitStep(fit({ steps: true, rows: 2, one: true }), read({ key: 'b', over: 0 }), false)).toEqual(looseFit('b', 4));
 });
 
 /** A small model of the screen: the heights of its parts, and how far the scroller overflows in a layout. */
