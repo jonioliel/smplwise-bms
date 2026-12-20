@@ -50,6 +50,7 @@ export const en = {
   'סורקים את הקוד במצלמת הטלפון. הקוד מוביל לאתר שכתובתו מודפסת מתחתיו.': "Scan the code with the phone's camera. The code leads to the site whose address is printed under it.",
   'באנדרואיד מורידים ומתקינים את האפליקציה לפי ההוראות בדף. באייפון הדף נפתח בדפדפן.': 'On Android, download and install the app as the page explains. On an iPhone the page opens in the browser.',
   'בכניסה מקלידים את מספר הטלפון שרשום אצל ההנהלה ומקבלים קוד חד־פעמי בוואטסאפ.': 'To sign in, type the phone number registered with the management and get a one-time code on WhatsApp.',
+  'הודעת פרטיות:': 'Privacy notice:',
   'אף אחד מההנהלה לא יבקש מכם את הקוד. אם הקוד הזה הוחלף, הקוד הישן כבר לא פותח דבר.': 'Nobody from the management will ask you for the code. If this code was replaced, the old one opens nothing.',
   'אין מספר טלפון בכרטיס': 'No phone number on the card',
   'אין הסכמה לקבל הודעות בוואטסאפ': 'No consent to WhatsApp messages',

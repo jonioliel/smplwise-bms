@@ -48,6 +48,8 @@ export class TenantsStructurePicture extends LitElement {
     .u[data-k='shop'] { background: var(--sw-warning-soft); color: var(--sw-warning-text); }
     .u[data-k='office'] { background: var(--sw-success-soft); color: var(--sw-success-text); }
     .u[data-k='storage'] { background: repeating-linear-gradient(135deg, var(--sw-surface-3) 0 var(--sw-s-1), var(--sw-surface) var(--sw-s-1) var(--sw-s-2)); }
+    /* TENANTS-UNIT-KIND-PARKING-2740: a parking space - upright stripes like the lines of a parking row (the storeroom's are slanted) */
+    .u[data-k='parking'] { background: repeating-linear-gradient(90deg, var(--sw-surface-3) 0 var(--sw-s-1), var(--sw-surface) var(--sw-s-1) var(--sw-s-2)); }
     .u[data-k='vacant'] { background: transparent; border: thin dashed var(--sw-text-3); color: var(--sw-text-3); }
     .u[data-cards]::before { content: ''; position: absolute; inset-block-end: var(--sw-s-1); inset-inline-start: 50%; inline-size: var(--sw-s-3); block-size: var(--sw-focus-w);
       border-radius: var(--sw-r-pill); background: currentColor; opacity: 0.55; transform: translateX(-50%); }
@@ -69,6 +71,9 @@ export class TenantsStructurePicture extends LitElement {
     .legend i[data-k='new'] { background: var(--sw-accent); }
     .legend i[data-k='shop'] { background: var(--sw-warning-soft); }
     .legend i[data-k='office'] { background: var(--sw-success-soft); }
+    /* the legend's swatch of each striped kind is striped the same way (the storeroom's was a plain swatch, now told apart from parking) */
+    .legend i[data-k='storage'] { background: repeating-linear-gradient(135deg, var(--sw-surface-3) 0 var(--sw-s-1), var(--sw-surface) var(--sw-s-1) var(--sw-s-2)); }
+    .legend i[data-k='parking'] { background: repeating-linear-gradient(90deg, var(--sw-surface-3) 0 var(--sw-s-1), var(--sw-surface) var(--sw-s-1) var(--sw-s-2)); }
     .legend i[data-k='vacant'] { background: transparent; border: thin dashed var(--sw-text-3); }
     .legend i[data-k='blocked'] { background: transparent; border: var(--sw-focus-w) solid var(--sw-warning); }
     @media (hover: hover) and (pointer: fine) { .u:not([disabled]):hover, .fno:hover { box-shadow: 0 0 0 var(--sw-focus-w) var(--sw-border-strong); } }
@@ -118,7 +123,7 @@ export class TenantsStructurePicture extends LitElement {
       <div class="legend" aria-hidden="true">
         ${marks.has('new') ? html`<span><i data-k="new"></i>${tw('lg.new', this.kind)}</span>` : nothing}
         ${marks.has('blocked') ? html`<span><i data-k="blocked"></i>${tw('lg.cards', this.kind)}</span>` : nothing}
-        ${(['shop', 'office', 'storage', 'vacant'] as const).filter((k) => kinds.has(k)).map((k) => html`<span><i data-k=${k}></i>${tw(`lg.${k}`, this.kind)}</span>`)}
+        ${(['shop', 'office', 'storage', 'parking', 'vacant'] as const).filter((k) => kinds.has(k)).map((k) => html`<span><i data-k=${k}></i>${tw(`lg.${k}`, this.kind)}</span>`)}
       </div>
     </div>`;
   }

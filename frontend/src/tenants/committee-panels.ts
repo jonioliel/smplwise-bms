@@ -6,7 +6,7 @@
  */
 
 /** One panel of the column: a custom element drawn with the shown building (`building-id` attribute) once its module is loaded. */
-export interface CommitteePanel {
+interface CommitteePanel {
   /** a stable id (the panel's `data-committee-panel` hook) */
   id: string;
   /** the panel's custom element */

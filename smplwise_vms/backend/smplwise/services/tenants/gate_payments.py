@@ -21,9 +21,20 @@ The rules:
   is DUE for a delivery channel (`reminder_kind`: N days before, on the day, every 7 days after) are offered to row MSG through
   services/tenants/payments.due_reminders - this row sends nothing itself.
 * "I paid" is written to the activity log and to the installation's audit log (`tenants.payments.report`; content-free).
-* A resident sees (and reports) the periods of his apartment from the month of his card's "lives from" date (owner decision; a card
-  without the date sees every open period); every open row (unpaid, late, reported) is served, the oldest first, and only the settled
-  rows (paid, exempt) are cut to the newest `RESIDENT_ROWS_MAX`.
+* TENANTS-PAY-BY-SIZE-2730: each row owes its own amount (`amount_due_minor`), set when its period opens by the demand's way
+  (`split`): `same` - the demand's amount; `kind` - the amount of the unit's kind (the kinds with an amount are the audience unless the
+  audience names kinds or units); `area` - the unit's area x the rate per square metre, rounded to a whole currency unit, half up
+  (`area_amount`). A unit the way cannot price (no amount for its kind, no area, a rounded zero, above the cap) gets no row: the
+  operator side refuses such a demand before it opens, and a later monthly period leaves the unit out (its picture shows "not in the
+  demand"). A row made before the column existed reads its demand's amount.
+* A resident sees (and reports) the periods of his apartment from the month of his card's "lives from" date (owner decision); every
+  open row (unpaid, late, reported) is served, the oldest first, and only the settled rows (paid, exempt) are cut to the newest
+  `RESIDENT_ROWS_MAX`. ONE start rule (`first_period`) for the tab, "I paid", the copy of "my data", the management's resident file
+  and a reminder's audience: TENANTS-PAY-NO-DATE-START-2730 (review F6 L1, owner question 3a) - a card without the date starts at the
+  site's month it was created, an extra unit without one at the month it was added (never "every period": the months before are the
+  previous occupant's); the management may set an earlier date by hand. TENANTS-MOVE-START-DATE-2730 (review F6 M3, owner question
+  4a) - a card moved to another unit gets the day of the move as its "lives from" when that is later (services/tenants/store.move_card,
+  card_units.relink_unit for an extra unit that follows its unit), so it never sees that unit's months before it arrived.
 * The site's calendar day decides "today" (the installation's zone, `time.zone`; never a fixed offset).
 
 The residents' routes (GATE's family, paths under the gate prefix): GET /api/charges - my apartments' rows of the open demands, never
@@ -59,7 +70,11 @@ RECURRENCES: tuple[str, ...] = ("once", "monthly")
 STORED_STATES: tuple[str, ...] = ("unpaid", "reported", "paid", "exempt")
 SHOWN_STATES: tuple[str, ...] = ("unpaid", "late", "reported", "paid", "exempt")
 PAID_MARKS: tuple[str, ...] = ("report_then_approve", "treasurer_only", "report_enough")
-DEFAULT_KINDS: tuple[str, ...] = ("apartment", "shop", "office")  # no storeroom and no vacant unit unless the audience names them
+# no storeroom, no parking space (TENANTS-UNIT-KIND-PARKING-2740) and no vacant unit unless the audience names them
+DEFAULT_KINDS: tuple[str, ...] = ("apartment", "shop", "office")
+SPLITS: tuple[str, ...] = ("same", "kind", "area")  # TENANTS-PAY-BY-SIZE-2730: how a demand sets each unit's amount
+AMOUNT_MAX = 100_000_000  # one row's amount in minor units (migrations 0247 / 0254 hold the same cap)
+AREA_MAX = 10_000_000  # a unit's area in hundredths of a square metre: 100,000 m2 (migration 0254)
 OPEN_AHEAD_DAYS = 14  # a monthly period opens this many days before its due date (the longest "remind before" setting)
 PERIODS_PER_PASS = 3  # at most this many periods of one demand are opened in one pass (security review M1)
 RESIDENT_ROWS_MAX = 60  # the settled rows (paid, exempt) a resident is served, the newest first
@@ -302,9 +317,10 @@ def _ids(raw: Any, field: str) -> list[str]:
     return sorted(set(raw))
 
 
-def clean_audience(conn: Any, building_id: str, raw: Any) -> dict[str, list[str]]:
+def clean_audience(conn: Any, building_id: str, raw: Any, default_kinds: tuple[str, ...] = DEFAULT_KINDS) -> dict[str, list[str]]:
     """The audience rule of one building: `units` (exactly those), else `floors` (default: every floor) x `kinds` (default: apartments,
-    shops and offices). Every floor and unit must be live in the building; an audience with no unit is refused."""
+    shops and offices; by kind, the kinds with an amount - `default_kinds`). Every floor and unit must be live in the building; an
+    audience with no unit is refused."""
     if raw is None:
         raw = {}
     if not isinstance(raw, dict) or set(raw) - {"floors", "units", "kinds"}:
@@ -321,25 +337,94 @@ def clean_audience(conn: Any, building_id: str, raw: Any) -> dict[str, list[str]
         n = pstore.live_unit_count(conn, building_id, rule["units"])
         if n != len(rule["units"]):
             raise FieldInvalid("audience.units", "not_in_building")
-    if not audience_units(conn, building_id, rule):
+    if not audience_units(conn, building_id, rule, default_kinds):
         raise FieldInvalid("audience", "empty")
     return rule
 
 
-def audience_units(conn: Any, building_id: str, rule: dict[str, Any]) -> list[str]:
+def audience_units(conn: Any, building_id: str, rule: dict[str, Any], default_kinds: tuple[str, ...] = DEFAULT_KINDS) -> list[str]:
     """The live units of the rule now, from the roof down."""
-    return pstore.audience_unit_ids(conn, building_id, rule, DEFAULT_KINDS)
+    return pstore.audience_unit_ids(conn, building_id, rule, default_kinds)
+
+
+# ---------------------------------------------------------------- the amount of each unit (TENANTS-PAY-BY-SIZE-2730)
+
+def area_amount(area_centi: int, rate_minor: int) -> int:
+    """The amount of an area (hundredths of a square metre) at a rate per square metre (minor units), rounded to a whole currency unit,
+    half up, in minor units: 85.50 m2 x 12.50 = 1068.75 -> 1069.00. Integers only (no float on money)."""
+    return (int(area_centi) * int(rate_minor) + 5000) // 10000 * 100
+
+
+def kind_amounts_of(charge: dict[str, Any]) -> dict[str, int]:
+    """{kind: amount in minor units} of a demand by kind ({} for another way or a damaged value)."""
+    try:
+        raw = json.loads(charge.get("kind_amounts_json") or "{}")
+    except ValueError:
+        return {}
+    return {k: v for k, v in raw.items() if k in UNIT_KINDS and isinstance(v, int) and not isinstance(v, bool)} if isinstance(raw, dict) else {}
+
+
+def default_kinds_of(split: str, kind_amounts: dict[str, int]) -> tuple[str, ...]:
+    """The kinds of an audience that names none: by kind, the kinds with an amount (in the vocabulary's order); else the default."""
+    if split == "kind":
+        return tuple(k for k in UNIT_KINDS if k in kind_amounts)
+    return DEFAULT_KINDS
+
+
+def unit_price(split: str, *, amount_minor: int | None, kind_amounts: dict[str, int], area_rate_minor: int | None, kind: str,
+               area_centi: int | None) -> tuple[int | None, str | None]:
+    """(the unit's amount in minor units, None) or (None, why not): `no_amount` - no amount for its kind; `no_area` - the unit has no
+    area; `zero` - the area at the rate rounds to nothing; `too_high` - above one row's cap."""
+    if split == "kind":
+        amount = kind_amounts.get(kind)
+        if amount is None:
+            return None, "no_amount"
+    elif split == "area":
+        if not area_centi or not area_rate_minor:
+            return None, "no_area"
+        amount = area_amount(area_centi, area_rate_minor)
+        if amount < 1:
+            return None, "zero"
+    else:
+        amount = amount_minor
+        if amount is None:
+            return None, "no_amount"
+    if amount > AMOUNT_MAX:
+        return None, "too_high"
+    return int(amount), None
+
+
+def priced_units(conn: Any, building_id: str, rule: dict[str, Any], split: str, *, amount_minor: int | None, kind_amounts: dict[str, int],
+                 area_rate_minor: int | None) -> list[dict[str, Any]]:
+    """The live units of the audience now, from the roof down, each with `amount_minor` and `problem` (unit_price) and the area it is
+    priced by (`area` only)."""
+    out: list[dict[str, Any]] = []
+    for u in pstore.audience_unit_rows(conn, building_id, rule, default_kinds_of(split, kind_amounts)):
+        amount, problem = unit_price(split, amount_minor=amount_minor, kind_amounts=kind_amounts, area_rate_minor=area_rate_minor, kind=u["kind"],
+                                     area_centi=u["area_centi"])
+        out.append({**dict(u), "amount_minor": amount, "problem": problem, "priced_area": u["area_centi"] if split == "area" else None})
+    return out
+
+
+def charge_priced_units(conn: Any, charge: dict[str, Any]) -> list[dict[str, Any]]:
+    """priced_units of a stored demand (its audience rule and way; a demand made before 0254 is `same`)."""
+    split = charge.get("split") or "same"
+    return priced_units(conn, charge["building_id"], json.loads(charge["audience_json"] or "{}"), split, amount_minor=int(charge["amount_minor"]),
+                        kind_amounts=kind_amounts_of(charge), area_rate_minor=charge.get("area_rate_minor"))
 
 
 # ---------------------------------------------------------------- periods
 
 def open_period(conn: Any, charge: dict[str, Any], due: str, stamp: str, *, late: bool = False) -> int:
     """One row per unit of the demand's audience for the period of `due` (idempotent); the number of rows written. `late`: the period
-    is opened after its due date (a back-filled month) - shown as late, never reminded."""
-    rule = json.loads(charge["audience_json"] or "{}")
+    is opened after its due date (a back-filled month) - shown as late, never reminded. TENANTS-PAY-BY-SIZE-2730: each row owes the
+    amount the demand's way gives its unit on this day; a unit it cannot price gets no row."""
     n = 0
-    for unit_id in audience_units(conn, charge["building_id"], rule):
-        n += pstore.insert_period_row(conn, new_id(), charge["id"], unit_id, period_of(due), due, 1 if late else 0, stamp)
+    for u in charge_priced_units(conn, charge):
+        if u["problem"] is not None:
+            continue
+        n += pstore.insert_period_row(conn, new_id(), charge["id"], u["id"], period_of(due), due, 1 if late else 0, stamp,
+                                      amount_due_minor=u["amount_minor"], area_centi=u["priced_area"])
     return n
 
 
@@ -393,18 +478,26 @@ def _resident_units(conn: Any, cards: list[dict[str, Any]], doc: dict[str, Any])
     units: dict[str, dict[str, Any]] = {}
     for u in gate_card_units.units_of_cards(conn, cards):  # TENANTS-MULTI-UNIT: the home unit and every extra unit, once per unit
         if u["building_id"] in on_buildings and u["unit_id"] not in units:
-            units[u["unit_id"]] = {**u["card"], "since_date": u["lives_from"]} if u["extra"] else u["card"]
+            units[u["unit_id"]] = {**u["card"], "since_date": u["lives_from"], "since_added": u["added_at"]} if u["extra"] else u["card"]
     return units
 
 
+def first_period(conn: Any, lives_from: str | None, arrived_at: str | None) -> str:
+    """The first period a person sees in a unit: the month of the "lives from" date; without it, the site's month of the instant the
+    card was created (or the extra unit was added) - TENANTS-PAY-NO-DATE-START-2730. '' only for a row with neither (none exists: both
+    columns are NOT NULL or set at the write)."""
+    return (lives_from or "")[:7] or local_date(conn, arrived_at)[:7]
+
+
 def move_in_periods(conn: Any, units: dict[str, dict[str, Any]]) -> dict[str, str]:
-    """{unit id: the first period the session's card there sees}: the month of the card's "lives from" date, '' when it has none."""
+    """{unit id: the first period the session's card there sees} by `first_period`: the card's own date (else its creation month) in
+    its home unit; an extra unit's own date (else the month it was added), never the home unit's (TENANTS-MULTI-UNIT)."""
     ids = [c["id"] for c in units.values()]
     if not ids:
         return {}
-    found = {r[0]: (r[1] or "")[:7] for r in pstore.cards_lives_from(conn, ids)}
-    # TENANTS-MULTI-UNIT: an extra unit starts at its own date ('' = every period), never at the home unit's
-    return {unit_id: ((card["since_date"] or "")[:7] if "since_date" in card else found.get(card["id"], "")) for unit_id, card in units.items()}
+    found = {r["id"]: first_period(conn, r["lives_from"], r["created_at"]) for r in pstore.cards_start(conn, ids)}
+    return {unit_id: (first_period(conn, card["since_date"], card.get("since_added")) if "since_date" in card else found.get(card["id"], ""))
+            for unit_id, card in units.items()}
 
 
 def resident_rows(conn: Any, cards: list[dict[str, Any]], doc: dict[str, Any]) -> list[dict[str, Any]] | None:

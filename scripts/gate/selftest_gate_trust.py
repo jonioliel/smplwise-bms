@@ -11,6 +11,8 @@ TR-07  the count-drop baseline: the tracked file is a floor, raised per category
 TR-09  a targeted --after run needs a coverage anchor: a completed full run (green, or red and the --after report itself - FIX-GATE-2570)
        or a green nightly at an
        ancestor within N commits / H hours / F product files; otherwise release_gate2.sh runs the FULL tier and says why.
+       GATE-ANCHOR-RELCHECK: a full run red only through a KNOWN release_check failure (closed list) still anchors its own re-run;
+       tsc / build red next to it, another release_check failure or a report without the release_check record do not.
 """
 import datetime as dt
 import io
@@ -211,6 +213,43 @@ def main_part_tr09():
     check("TR-09 --accept-no-anchor keeps the targeted run, with the reason on record", r["ok"] and "docs-only" in r.get("accepted", "") and "ACCEPTED" in r["why"], r)
     side_files = {f"gate_x_{shas[3]}.engine.json": {"verdict": "pass", "sha": shas[3], "tier": "L"}, f"gate_x_{shas[3]}.anchor.json": {"ok": True}}
     check("TR-09 side records (.engine/.anchor json) never count as a run", not run(res("side", side_files))["ok"])
+    # GATE-ANCHOR-RELCHECK: a full run red only through a KNOWN release_check failure (the 2.71 first run: www not rebuilt) anchors its
+    # own targeted re-run, with the tolerated checks on record; tsc / build red next to it, or another release_check failure, do not
+    stamp, tag = "shipped UI bundle built from these sources (www/build-stamp.json)", "git tag for this version"
+    known = [{"name": stamp, "detail": "the frontend sources differ from the ones www was built from (stamp a over 1 files, this "
+                                       "checkout b over 1 files): the add-on would ship a UI that is not the build of this source"},
+             {"name": tag, "detail": "v2.72.0 not yet (created after the owner approves)"}]
+
+    def relcheck(failed, *more):
+        d = report(shas[2], verdict="fail", hours_ago=5, items=[
+            {"category": "release_check", "id": "scripts/release_check.py", "status": "FAIL", "reason": "rc=1"},
+            {"category": "baseline", "id": "release_check", "status": "FAIL", "reason": "0 passed vs baseline 1"}, *more])
+        d["counts"]["release_check"] = {"pass": 0, "fail": 1, "flaky": 0, "known": 0, "skipped": 0}
+        d["release_check"] = {"rc": 1, "timed_out": False, "checks": 31, "failed": failed}
+        return d
+
+    def self_anchor(name, d):
+        wj(after_self, d)
+        return ge.anchor_check(res(name, {f"gate_release-2540-train_{shas[2]}.json": d}), repo, head, BR, after_self, NOW,
+                               quarantine=TMP / "no_quarantine.json")
+
+    r = self_anchor("relcheck_known", relcheck(known))
+    check("GATE-ANCHOR-RELCHECK a full run red only through a known release_check failure (stale UI build stamp + no tag yet) anchors "
+          "its own targeted re-run, and the record names each tolerated check with its reason",
+          r["ok"] and not r.get("accepted") and r["anchor"]["sha"] == shas[2] and [k["check"] for k in r["tolerated"][0]["checks"]] == [stamp, tag]
+          and all(k["reason"] for k in r["tolerated"][0]["checks"]) and "GATE-ANCHOR-RELCHECK" in r["why"], r)
+    for what in ("tsc", "build"):
+        r = self_anchor(f"relcheck_{what}", relcheck(known, {"category": "baseline", "id": what, "status": "FAIL", "reason": "0 passed vs baseline 1"}))
+        check(f"GATE-ANCHOR-RELCHECK ... but not with {what} red next to it (FULL tier)",
+              not r["ok"] and f"baseline: {what}" in r["why"] and not r.get("tolerated"), r)
+    r = self_anchor("relcheck_other", relcheck([{"name": "migrations contiguous", "detail": "253 files"}, known[1]]))
+    check("GATE-ANCHOR-RELCHECK ... and not when release_check failed on a check outside the closed list (FULL tier, and it says why)",
+          not r["ok"] and "outside the known list" in r["why"], r)
+    old_engine = relcheck(known)
+    del old_engine["release_check"]
+    r = self_anchor("relcheck_old_engine", old_engine)
+    check("GATE-ANCHOR-RELCHECK ... and not for a report of an older engine without the release_check record (fail closed)",
+          not r["ok"] and "no release_check record" in r["why"], r)
     # the CLI as release_gate2.sh calls it: rc and the JSON record
     out = TMP / "anchor" / "cli.anchor.json"
     after = TMP / "anchor" / "after.json"

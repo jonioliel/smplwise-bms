@@ -17,7 +17,9 @@ Backend mapping (smplwise_vms/backend):
   * a test file is selected when it imports a module of that closure, or its name contains the stem of a changed module (or the
     package name of a module under services/<pkg>/), or it calls an API path segment that a changed router serves;
   * a changed test helper (tests/*.py that is not test_*) selects the test files that import it; conftest.py and the db
-    template are full-tier triggers.
+    template are full-tier triggers;
+  * any change under smplwise_vms/www* (the committed UI bundles www, www-public, www-resident) selects the backend tests that read
+    them (BUNDLE_READERS + BUNDLE_READ_RE, GATE-ANCHOR-RELCHECK review F1) - no import closure reaches them from a bundle file.
 Frontend mapping (frontend/):
   * a changed src file -> the src files that import it, transitively, not through the hubs (main.ts, router.ts, shell/); the
     custom elements those files define (@customElement / customElements.define) -> every spec that mentions one of the tags;
@@ -82,6 +84,30 @@ PACKAGE_SCAN_RE = re.compile(
     r"""|\b_routers\(\)|pkgutil\.(?:iter_modules|walk_packages)\("""   # the router registry
     r"""|\bapp\.(?:router\.)?routes\b"""                            # the app's whole route table
     r"""|ls-files""")                                               # the repository
+# GATE-ANCHOR-RELCHECK (review F1): backend tests that read the COMMITTED UI bundles of the checkout (smplwise_vms/www, www-public,
+# www-resident), not a copy in a temp directory. No import closure, name stem or API path reaches them from a bundle file, so a diff of
+# the bundle alone - the standard "npm run build:addon, commit www, run --after" after a first run red on a stale build stamp - selected
+# none of them, and they never saw the bundle that ships. Any change under smplwise_vms/www* (deletions included) now selects the
+# reviewed list BUNDLE_READERS and every test file whose text matches BUNDLE_READ_RE (a new reader is picked up from the checkout under
+# test, no engine reinstall). The extra files run only when the bundle changed, so the rule is a mapping, not gate_always_run.json.
+BUNDLE_PATH_RE = re.compile(r"^smplwise_vms/www[^/]*/")
+BUNDLE_READERS = (
+    "test_lovelace_card.py",                 # www/index.html + www/assets: relative asset paths, one three chunk, not in the entry
+    "test_font_licences.py",                 # www/fonts: a licence next to every shipped font
+    "test_camera_viewfinder_policy.py",      # www-public: the vendor page ships no getUserMedia
+    "test_tickets_public_prefix.py",         # www-public/assets: the public link prefix in the built page
+    "test_third_party_notices.py",           # www/assets: the WisKey MIT notice in the built bundle
+    "test_remote_access.py",                 # www: no secret in the built UI
+    "test_tickets_public_server.py",         # www: the public page is never built into the main app's www
+    "test_tickets_s4_wiring.py",             # www: no /t/ directory in the main app's www
+    "test_build_guards_2438.py",             # www*: no debug source map shipped
+    "test_release_bundle_version_2520.py",   # www/arx-sw.js: release_check's bundle row on this tree
+)
+BUNDLE_READ_RE = re.compile(
+    r"""\b(?:REPO|ROOT)\s*/\s*['"]smplwise_vms['"]\s*/\s*['"]www"""             # REPO / "smplwise_vms" / "www..."
+    r"""|\.parents\[\d\]\s*/\s*['"]www"""                                         # Path(__file__).resolve().parents[2] / "www..."
+    r"""|\b(?:run_checks|shipped_source_maps)\(\s*(?:\w+\.)?(?:REPO|ROOT)\b""")   # release_check run on the checkout itself
+BUNDLE_WHY = "reads the committed UI bundle (smplwise_vms/www* changed)"
 SECURITY_RE = re.compile(r"security|rbac|perm|auth|secret|csrf|privacy|scope|role|passkey|webauthn|login|session|ingress|grant|harden|poc", re.I)
 TAG_RE = re.compile(r"""(?:@customElement\(\s*|customElements\.define\(\s*)['"]([a-z][a-z0-9]*-[a-z0-9-]+)['"]""")
 TS_IMPORT_RE = re.compile(r"""(?:\bfrom\s*|\bimport\s*\(?\s*)['"]([./][^'"]+)['"]""")
@@ -294,6 +320,12 @@ def select(root: Path, changes: list[tuple[str, str]], version_only_paths: set[s
             badd(n, "security/permission suite")
     for n, why in sorted(always_run_backend(root).items()):
         badd(n, f"always-run ({ALWAYS_RUN_FILE}): {why}")
+    if any(BUNDLE_PATH_RE.match(p) for p in paths):      # GATE-ANCHOR-RELCHECK (review F1): the rebuilt bundle is re-tested
+        for n in BUNDLE_READERS:
+            badd(n, BUNDLE_WHY)
+        for n in all_tests:
+            if BUNDLE_READ_RE.search(_read(be / "tests" / n)):
+                badd(n, BUNDLE_WHY)
     if not reasons["backend"]:
         mods = py_modules(be)
         changed_mods, helpers, routes, stems = set(), set(), set(), set()

@@ -6,7 +6,8 @@
  * every wall and object (one instanced gradient plane - vertex AO cannot ride on shared unit geometry and a screen-space
  * pass would need the post-processing chain and a depth target on every frame), ACES tone mapping, and the cutaway:
  * walls on the camera's side facing it drop to CUTAWAY_HEIGHT_M, decided per quantised azimuth (scene-frame.cutawayIds -
- * deterministic for a camera state) and never from a camera preset. One InstancedMesh per instance group (a unit box or
+ * deterministic for a camera state; a run counts by its point nearest to the camera, STUDIO-ISO-WALL-SEGMENT-2730) and
+ * never from a camera preset. One InstancedMesh per instance group (a unit box or
  * a unit cylinder scaled per instance), a Mesh per prism, a Sprite per room / plan label (the temperature chips and the
  * entity pills are DOM labels of the element, laid out on the projected points), a fixed pool of MAX_GLOW_LIGHTS point
  * lights for the glows; OrbitControls with touch; the presets top / iso (a true isometric on an orthographic camera:

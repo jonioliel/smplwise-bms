@@ -6,7 +6,8 @@
 /**
  * `GET /<prefix>/api/building` (the link's public face, first screen): the building's public name, the organisation shown above it
  * ('' when `show_site_name` is off), the site kind and language; TENANTS-ANSWERS-A-2690: the page's name ('' = the page's own "My
- * building"), the logos and the timeouts.
+ * building"), the logos and the timeouts; TENANTS-PRIVACY-NOTICE-LINK-2730: `privacy_notice_url`, the management's https link to its
+ * privacy notice ('' = none: the page shows nothing).
  */
 export interface ResidentBuilding {
   building: string;
@@ -15,6 +16,7 @@ export interface ResidentBuilding {
   lang: string;
   page_name: string;
   show_site_name: boolean;
+  privacy_notice_url: string;
   logos: ResidentLogos;
   timeouts: ResidentTimeouts;
 }

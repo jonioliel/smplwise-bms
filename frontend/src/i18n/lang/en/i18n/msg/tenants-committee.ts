@@ -94,6 +94,8 @@ export const en = {
   'גם מהמחשב, למי שמחזיק את ההרשאה': 'Also from a computer, for a holder of the permission',
   'הודעות מהטלפון ביום': 'Messages from the phone a day',
   'לבניין, מכל חברי הוועד יחד': 'For the building, from all members together',
+  'קישורים בהודעה מהטלפון': 'Links in a message from the phone',
+  'כבוי: הודעה עם כתובת אינטרנט מזוהה לא נשלחת': 'Off: a message with a recognised web address is not sent',
   'מספרי הטלפון של הדיירים': 'Residents\' phone numbers',
   'כבוי: שם ו{unit} בלבד': 'Off: name and {unit} only',
   'תיק הדייר': 'The resident file',
@@ -275,4 +277,11 @@ export const en = {
   'תזמון בלי שם': 'A schedule without a name',
   'תזמון שכבר חשוף לא מוצע שוב.': 'A schedule already exposed is not offered again.',
   'תצוגה': 'View',
+  // RELEASE-2740-TRAIN: a commercial site's words for the committee (tenants/committee-words.ts SWAP), one per form of ועד
+  'נציגות': 'representatives',
+  'הנציגות': 'the representatives',
+  'בנציגות': 'in the representatives',
+  'לנציגות': 'to the representatives',
+  'מהנציגות': 'from the representatives',
+  'שהנציגות': 'that the representatives',
 };

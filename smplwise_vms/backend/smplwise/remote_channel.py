@@ -26,7 +26,9 @@ import json
 import re
 from typing import Any
 
+from . import cookie_names
 from .config import Settings
+from .services.public_origin import OPERATOR as OPERATOR_HOSTS
 
 CHANNEL_KEY = "sw_channel"
 REMOTE = "remote"
@@ -213,7 +215,11 @@ ROUTE_GATED_ON_REMOTE = (("/api/v1/calendar/feed", re.compile(r"^/api/v1/calenda
 
 def _route_gated(kind: str, method: str, rest: str) -> bool:
     return kind == "http" and any(method in methods and shape.fullmatch(rest) is not None for _, shape, methods in ROUTE_GATED_ON_REMOTE)
-SESSION_COOKIES = ("__Secure-arx_session", "arx_session")
+# COOKIE-HOST-PREFIX-PUBLIC-2740 (design risk R1): EVERY cookie name the server sets (cookie_names.ALL - the Arx session first, then the
+# sign-in step and the public pages' cookies, new and legacy). A state-changing request carrying any of them proves its origin; a name
+# missing here would let a request carrying only that cookie skip the rule (tests/test_cookie_host_prefix_public_2740.py scans every
+# place that sets a cookie). Only the Arx session authenticates on this channel - the others are refused here, never honoured.
+SESSION_COOKIES = cookie_names.ALL
 # What a client must send, machine-readable (the phone apps read `details` to pick the right message): the session cookie is only
 # accepted on a state-changing request that proves its origin. `reason` is one of csrf_reasons() below.
 CSRF_REQUIRED = {"header": "Origin", "value": "<scheme>://<host[:port]> of this server, no path", "alternative": "Sec-Fetch-Site: same-origin"}
@@ -235,12 +241,15 @@ def _header(headers: list[tuple[bytes, bytes]], name: bytes) -> str | None:
 
 
 def _session_cookie(headers: list[tuple[bytes, bytes]]) -> str | None:
+    """The value of the product cookie the request carries, chosen by NAME in the order of SESSION_COOKIES (the Arx session first,
+    whatever the order of the header): the trigger of the cross-site rule and the session its refusal's audit names."""
     raw = ";".join(v.decode("latin-1") for k, v in headers if k.lower() == b"cookie")
+    found: dict[str, str] = {}
     for part in raw.split(";"):
         name, _, value = part.strip().partition("=")
         if name in SESSION_COOKIES and value:
-            return value
-    return None
+            found.setdefault(name, value)
+    return next((found[name] for name in SESSION_COOKIES if name in found), None)
 
 
 def csrf_reason(scope: dict, headers: list[tuple[bytes, bytes]]) -> str | None:
@@ -383,6 +392,9 @@ class RemoteChannel:
                 await run_in_threadpool(_audit_csrf, scope, headers, sid)
                 await _plain(send, 403, csrf_body(reason))
                 return
+        # PUBLIC-ORIGIN-SPLIT-2730 (security review F1, H1): the hostname the operator's interface answers on, for the health line that
+        # warns when the public pages share it (memory only, bounded; changes no answer)
+        OPERATOR_HOSTS.note_scope(scope)
         child = dict(scope)
         child["root_path"] = (scope.get("root_path") or "") + prefix
         child["headers"] = _clean_headers(headers)

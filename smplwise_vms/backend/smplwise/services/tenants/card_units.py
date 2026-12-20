@@ -183,9 +183,10 @@ def relink_unit(conn: sqlite3.Connection, unit_id: str, target: dict[str, Any], 
     of a card whose home is the target, or that already holds the target, is dropped; any other points to the target, under the
     target's number rules (a refusal names the card, never the number). Links of removed cards are dropped. Returns the links moved."""
     from . import store
+    from .gate_payments import today
 
     moved = 0
-    for r in conn.execute("SELECT l.id, l.card_id, c.unit_id AS home, c.removed_at, c.phone_key, c.name FROM tenant_card_units l "
+    for r in conn.execute("SELECT l.id, l.card_id, l.lives_from, c.unit_id AS home, c.removed_at, c.phone_key, c.name FROM tenant_card_units l "
                           "JOIN tenant_cards c ON c.id = l.card_id WHERE l.unit_id = ? ORDER BY l.created_at, l.id", (unit_id,)).fetchall():
         has_target = conn.execute("SELECT 1 FROM tenant_card_units WHERE card_id = ? AND unit_id = ?", (r["card_id"], target["id"])).fetchone()
         if r["removed_at"] or r["home"] == target["id"] or has_target:
@@ -199,12 +200,14 @@ def relink_unit(conn: sqlite3.Connection, unit_id: str, target: dict[str, Any], 
             if e.code == "tenants_phone_limit":
                 raise store.TenantsError("tenants_move_phone_limit", 409, {"limit": e.details.get("limit"), "unit": target["label"]}) from e
             raise
-        conn.execute("UPDATE tenant_card_units SET unit_id = ? WHERE id = ?", (target["id"], r["id"]))
+        # TENANTS-MOVE-START-DATE-2730: the person arrives in the target today - its rows of the people who lived there before are not theirs
+        since = max(r["lives_from"] or "", today(conn))
+        conn.execute("UPDATE tenant_card_units SET unit_id = ?, lives_from = ? WHERE id = ?", (target["id"], since, r["id"]))
         _bump(conn, r["card_id"])
         activity.record(conn, action="card.unit_removed", actor=actor, card_id=r["card_id"], unit_id=unit_id, building_id=target["building_id"],
                         detail={"via": via})
         activity.record(conn, action="card.unit_added", actor=actor, card_id=r["card_id"], unit_id=target["id"], building_id=target["building_id"],
-                        detail={"via": via})
+                        detail={"via": via, **({"lives_from": {"changed": True}} if since != r["lives_from"] else {})})
         moved += 1
     return moved
 

@@ -14,11 +14,15 @@ their limits and kinds; docs/changes/CR-VENDOR-PORTAL.md has the design and the 
   without a session every body is the same 404, never a 422).
 - `POST /t/api/portal/logout`  - ends the session and clears the cookie; idempotent - the SAME answer (200 + the clearing cookie)
   with a live, a dead or no session (review F5: it reveals nothing; the route itself is visible through `config` while on).
+  COOKIE-HOST-PREFIX-PUBLIC-2740: the cookie is `__Host-arx_vp` (Path=/); logout expires it AND the legacy `__Secure-arx_vp` at its old
+  path, and a session route's success on the legacy name moves it (live_session notes the remaining lifetime; the edge sets it).
 - `GET  /t/brand/<stamp>.jpg`  - the organisation's logo (brand.py), only the current stamp; immutable.
 - VPORTALRFQ (portal_more.py; CR-VENDOR-PORTAL section 12; each section OFF by default, the uniform 404 while off):
   `GET /t/api/portal/rfqs` + `POST /t/api/portal/rfqs/open` (his open invitations; his own RFQ link's token), `GET /t/api/portal/techs`
   + `POST /t/api/portal/techs` + `POST /t/api/portal/techs/cancel` (company technician requests). The session first, then the switch,
   then the body.
+VENDOR-PORTAL-ORIGIN-CHECK-2730: every POST above but `start` (the routes of the cookie, public_http.portal_origin_checked) never reaches
+this router for a browser request of another origin - the edge answers it 403 `cross_site` (the uniform 404 while the portal is off).
 Bodies are read with `read_json()` into strict models (W17: never FastAPI's Body); every answer is `{"code": ...}`-shaped or the
 uniform 404; no number, code or session value is ever logged."""
 from __future__ import annotations
@@ -41,7 +45,8 @@ from starlette.concurrency import run_in_threadpool
 from ...db import Database
 from . import brand, portal_more, vendor_portal
 from .public_app import PublicError, public_request, read_json
-from .public_http import PORTAL_COOKIE
+from .public_http import PORTAL_MOVE_KEY, portal_legacy_clear, portal_set_cookie
+from .timeutil import parse_utc
 from ...test_reset import register_reset
 
 log = logging.getLogger("smplwise.tickets.vendor_portal")
@@ -239,11 +244,6 @@ class TechIn(_Strict):
     replaces: str | None = Field(default=None, max_length=64)
 
 
-def cookie(prefix: str, value: str, max_age: int) -> str:
-    """The portal session cookie (public_http.PORTAL_COOKIE): only the portal's API path under the public prefix receives it."""
-    return f"{PORTAL_COOKIE}={value}; Path=/{prefix}/api/portal; Max-Age={max_age}; Secure; HttpOnly; SameSite=Strict"
-
-
 def build_router(db: Database, *, clock: Callable[[], float] | None = None, data_dir: Path | None = None,
                  listener: str = DEFAULT_LISTENER) -> APIRouter:
     r = APIRouter()
@@ -324,7 +324,7 @@ def build_router(db: Database, *, clock: Callable[[], float] | None = None, data
             raise PublicError(422, "code_invalid")
         ttl = int(vendor_portal.SESSION_TTL.total_seconds())
         res = JSONResponse({"ok": True, "expires_in_s": ttl})
-        res.headers.append("set-cookie", cookie(public_request(request).prefix, value, ttl))
+        res.headers.append("set-cookie", portal_set_cookie(value, ttl))
         return res
 
     async def live_session(request: Request) -> vendor_portal.Session:
@@ -338,6 +338,12 @@ def build_router(db: Database, *, clock: Callable[[], float] | None = None, data
         sess = await run_in_threadpool(read, go)
         if sess is None:
             raise PublicError(404, "link_unavailable")
+        if public_request(request).portal_legacy:
+            # COOKIE-HOST-PREFIX-PUBLIC-2740: the request carried the legacy cookie and its session is live - the edge moves the cookie in
+            # this answer, with the session's REMAINING lifetime (30 minutes absolute, never extended)
+            ends = parse_utc(sess.expires_at)
+            if ends is not None:
+                request.scope.setdefault("state", {})[PORTAL_MOVE_KEY] = int((ends - now()).total_seconds())
         return sess
 
     @r.get("/t/api/portal/items")
@@ -363,7 +369,8 @@ def build_router(db: Database, *, clock: Callable[[], float] | None = None, data
         if value is not None:
             await run_in_threadpool(write, vendor_portal.logout, value, now())
         res = JSONResponse({"ok": True})
-        res.headers.append("set-cookie", cookie(public_request(request).prefix, "", 0))
+        res.headers.append("set-cookie", portal_set_cookie("", 0))
+        res.headers.append("set-cookie", portal_legacy_clear(public_request(request).prefix))  # both names end, each at its own path
         return res
 
     # ---------------------------------------------------------------- VPORTALRFQ (portal_more.py): each behind its own switch.

@@ -8,7 +8,8 @@ of a number (docs/security/TENANTS_RESIDENT_GATE.md sections 5, 6, 9, 10, 11; T5
   switched off (a trigger of migration 0244) and when the module key is replaced. Every end writes `device.revoked` /
   `device.signed_out` on the number's cards (audited) with the reason in words.
 * The per-number caps (1 a minute, 3 an hour, 6 a day) and the pause (three dead attempts within 24 hours pause new pairings for 24
-  hours) are counted over the attempts in the database (`number_state`); the management lifts them (`lift_pause`).
+  hours) are counted over the attempts in the database (`number_state`); the management lifts them (`lift_pause`). The resident card
+  shows until when they hold (`held_until`, TENANTS-GATE-PAIR-RESUME-2730) beside its "resume pairing" key.
 
 Times are the gate's clock (`now_s`; a test seam), stored as UTC ISO seconds."""
 from __future__ import annotations
@@ -33,6 +34,7 @@ PAUSE_DEAD = 3
 PAUSE_S = 86400
 ATTEMPT_KEEP_S = 86400
 DEVICE_KEEP_S = 30 * 86400
+HOLD_GRACE_S = 120  # a pause or cap that ends this soon is not shown as a hold (GATE-PUBLIC-HARDEN-2730's grace)
 
 _CLOCK: list[Callable[[], float]] = [time.time]
 # the kind shown to the management and the resident, in SQL (see rules_kind)
@@ -234,15 +236,21 @@ _ATTEMPTS_SQL = ("SELECT created_at, state, ended_at FROM tenant_pair_attempts W
 
 
 def number_state(conn: sqlite3.Connection, phone_key: str, now: float) -> dict[str, Any]:
-    """{"minute", "hour", "day" (attempts in each window), "capped", "paused_until" (UTC ISO or None), "last_attempt_at"}. One read,
-    the same for a number on a card and for any other number."""
+    """{"minute", "hour", "day" (attempts in each window), "capped", "capped_until" (UTC ISO or None: when every cap has room again),
+    "paused_until" (UTC ISO or None), "last_attempt_at"}. One read, the same for a number on a card and for any other number."""
     since = iso(now - 2 * PAUSE_S)
     rows = conn.execute(_ATTEMPTS_SQL, (phone_key, since, since)).fetchall()
     out: dict[str, Any] = {}
     created = [parse_iso(r["created_at"]) or 0.0 for r in rows]
-    for name, window, _most in CAP_WINDOWS:
-        out[name] = sum(1 for t in created if t > now - window)
+    free: float | None = None
+    for name, window, most in CAP_WINDOWS:
+        inside = sorted(t for t in created if t > now - window)
+        out[name] = len(inside)
+        if len(inside) >= most:  # GATE-PUBLIC-HARDEN-2730: room again once the oldest of the last `most` leaves the window
+            at = inside[len(inside) - most] + window
+            free = at if free is None else max(free, at)
     out["capped"] = any(out[name] >= most for name, _w, most in CAP_WINDOWS)
+    out["capped_until"] = iso(free) if free is not None else None
     dead = sorted(t for t in (parse_iso(r["ended_at"]) for r in rows if r["state"] == "dead") if t is not None)
     until = None
     for i in range(len(dead) - PAUSE_DEAD + 1):
@@ -253,6 +261,21 @@ def number_state(conn: sqlite3.Connection, phone_key: str, now: float) -> dict[s
     out["paused_until"] = iso(until) if until else None
     out["last_attempt_at"] = rows[-1]["created_at"] if rows else None
     return out
+
+
+def held_until(conn: sqlite3.Connection, phone_key: str, now: float) -> str | None:
+    """Until when (UTC ISO) new pairings of the number are held - its pause, or a cap that has no room yet - else None. A hold that
+    ends within HOLD_GRACE_S (the one-a-minute cap right after the resident's own try) is None: it is over before anyone acts on it.
+    GATE-PUBLIC-HARDEN-2730 wrote it for the join code's refusal; TENANTS-GATE-PAIR-RESUME-2730 moved it here for the resident card
+    (`pairing_blocked_until`, through the core's registry), where the management lifts the hold."""
+    st = number_state(conn, phone_key, now)
+    times = [x for x in (st["paused_until"], st["capped_until"]) if x]
+    until = max(times) if times else None
+    return until if until is not None and until > iso(now + HOLD_GRACE_S) else None
+
+
+def _card_hold(conn: sqlite3.Connection, phone_key: str) -> str | None:
+    return held_until(conn, phone_key, now_s())
 
 
 def lift_pause(conn: sqlite3.Connection, phone_key: str, cards: list[dict[str, Any]], actor: activity.Actor) -> int:
@@ -298,6 +321,7 @@ def device_counter(conn: sqlite3.Connection, card_ids: list[str]) -> dict[str, i
 def register() -> None:
     registry.register_card_hook(card_hook)
     registry.register_device_counter(device_counter)
+    registry.register_pairing_hold(_card_hold)  # TENANTS-GATE-PAIR-RESUME-2730: the card's "paused until" and its "resume pairing"
 
 
 register()

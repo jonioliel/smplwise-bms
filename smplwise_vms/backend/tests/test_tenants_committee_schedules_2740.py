@@ -753,6 +753,32 @@ def test_a_restore_merges_the_committee_rows_and_closes_the_open_ones_in_both_mo
     assert len(w.edits()) == 1
 
 
+def test_a_restore_onto_an_empty_database_brings_the_items_and_their_requests_back(w, tmp_path):
+    """RELEASE-2740-TRAIN (re-check R2): the restore inserts backup_lists.PROJECT in its order and a request whose item is not there is
+    skipped, so the items must come before the requests. The test above restores onto a database that still has the rows; this one
+    restores the archive onto an empty one (a fresh installation) - the applied request comes back with its item. Reordering the two
+    tables in the list fails it."""
+    from smplwise import db as dbmod
+    from smplwise.services import backup
+    from smplwise.services.tenants import backup_lists
+
+    assert backup_lists.PROJECT.index("tenant_committee_items") < backup_lists.PROJECT.index("tenant_committee_changes")
+    item = w.expose()["item"]
+    a = w.ask(item["id"], 480, 450)
+    assert w.change_row(a["change"]["id"])["state"] == "applied"
+    e = w.c.post(f"{API}/backups", json={"note": "committee schedules, empty database"}).json()
+    fresh = dbmod.Database(tmp_path / "fresh.db")
+    fresh.migrate()
+    with fresh.connection() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM tenant_committee_items").fetchone()[0] == 0
+        backup.restore(w.g.settings, conn, backup.backups_dir(w.g.settings) / e["name"], mode="replace", process_hooks=False)
+    with fresh.connection(mode="read") as conn:
+        items = [dict(r) for r in conn.execute("SELECT id, state FROM tenant_committee_items")]
+        changes = [dict(r) for r in conn.execute("SELECT id, item_id, state FROM tenant_committee_changes")]
+    assert [x["id"] for x in items] == [item["id"]]
+    assert changes == [{"id": a["change"]["id"], "item_id": item["id"], "state": "applied"}]
+
+
 def test_the_rows_are_written_once_whatever_the_insert_says(w):
     """F5: an INSERT OR REPLACE never rewrites a request or an item, a request of an item that is not there is skipped, and who carried
     a change out is written once."""
@@ -901,6 +927,25 @@ def test_exposing_asks_for_step_up_when_it_is_on_and_nothing_is_written(w, monke
     assert w.expose(expect=403)["code"] == "step_up_required"
     assert w.g.rows("SELECT id FROM tenant_committee_items") == [] and not _activity(w, "committee.item_exposed")
     assert [a for a in _audit(w, "auth.step_up.required") if "tenants.committee.expose" in (a["details_json"] or "")]
+
+
+def test_changing_withdrawing_and_undoing_ask_for_step_up_when_it_is_on(w, monkeypatch):
+    """RELEASE-2740-TRAIN (STEPUP's route lists, RS3): a route in STEPUP's ASKS needs its own behaviour test - exposing, approving and
+    declining have theirs above; changing and withdrawing an item and a manager's undo are refused here with step-up on, and nothing
+    moves (the item stays active, the applied value stays, one edit of the schedule)."""
+    item = w.expose()["item"]
+    r = w.ask(item["id"], 480, 450)
+    assert w.change_row(r["change"]["id"])["state"] == "applied" and w.slot(OFFICE, 0)["start"] == "07:30:00"
+    _step_up_on(w, monkeypatch)
+    rev = w.item(item["id"])["revision"]
+    p = w.c.patch(f"{API}/tenants/committee/items/{item['id']}", json={"revision": rev, "paused": True})
+    assert p.status_code == 403 and p.json()["code"] == "step_up_required", p.text
+    d = w.c.delete(f"{API}/tenants/committee/items/{item['id']}", params={"revision": rev})
+    assert d.status_code == 403 and d.json()["code"] == "step_up_required", d.text
+    assert w.decide(r["change"]["id"], "undo", {}, expect=403)["code"] == "step_up_required"
+    assert w.item_row(item["id"])["state"] == "active" and w.slot(OFFICE, 0)["start"] == "07:30:00" and len(w.edits()) == 1
+    asked = [a["details_json"] or "" for a in _audit(w, "auth.step_up.required")]
+    assert sum("tenants.committee.expose" in a for a in asked) == 2 and sum("tenants.committee.approve" in a for a in asked) == 1
 
 
 def test_a_plain_item_whose_device_became_a_door_waits_and_turns_sensitive(w):

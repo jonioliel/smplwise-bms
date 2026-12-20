@@ -6,7 +6,7 @@ import { defineConfig, devices } from '@playwright/test';
 //   npm run build:resident && npx playwright test -c playwright.resident.config.ts --workers=2
 export default defineConfig({
   testDir: 'tests',
-  testMatch: /evidence-resident-(2690|answers-a-2690)\.spec\.ts$/, // TENANTS-ANSWERS-A-2690: the first screen's logos and names
+  testMatch: /evidence-resident-(2690|answers-a-2690|notice-link-2730)\.spec\.ts$/, // TENANTS-ANSWERS-A-2690: the first screen's logos and names
   timeout: 60_000,
   retries: 0,
   reporter: [['list']],

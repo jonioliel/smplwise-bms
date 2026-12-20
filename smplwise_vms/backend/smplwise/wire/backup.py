@@ -267,10 +267,12 @@ class BackupRestoreBackupSafetyArchive(ExactModel):
 
 class BackupRestoreBackupTenants(ExactModel):
     """TENANTS-PRIVACY-2690: phones whose pairing the restore ended; residents erased / purged again because the log says so; cards
-    whose re-erasure failed (the next hourly retention pass tries them again)."""
+    whose re-erasure failed (the next hourly retention pass tries them again). TENANTS-RESTORE-REPLAYS-REMOVAL-2730: `removed` -
+    residents who left after the archive was made, removed again at the time they left."""
     phones_ended: Num
     erased: Num
     purged: Num
+    removed: Num
     failed: Num
 
 

@@ -1,5 +1,5 @@
 name: SmplWise Arx
-version: "2.72.0"
+version: "2.74.0"
 slug: smplwise_vms
 description: Map-centred video management for Hikvision NVRs and Home Assistant (pilot build)
 url: https://github.com/jonioliel/smplwise-bms
@@ -33,8 +33,9 @@ watchdog: http://[HOST]:[PORT:8099]/healthz
 # path token; recorders that cannot send a path are matched by their source address.
 # CR-028: the cast relay for "send to screen" (Google Cast TVs fetch the camera's HLS from here, one short-lived token per cast). Unmapped
 # (null) by default and the listener runs only when the option `cast_relay` is on: nothing is reachable until the owner does both.
-# CR-038: the handler page for service tickets (people outside the system update a ticket through a personal link). Unmapped
-# (null): the Cloudflare tunnel reaches the container port - never map it on the host. Listens only with the option `tickets_public`.
+# CR-038: the public listener - the handler page for service tickets (people outside the system update a ticket through a personal
+# link) and the residents' page of Tenant Relations (each also has its own switch in Arx). Unmapped (null): the
+# Cloudflare tunnel reaches the container port - never map it on the host. Listens only with the option `tickets_public`.
 # CR-NOTICE106: the TV boards of the notice board (a TV browser opens its board's link; read-only, one revocable token per board).
 # Unmapped (null) by default and the listener runs only when the option `notice_boards` is on.
 ports:
@@ -45,7 +46,7 @@ ports:
 ports_description:
   18091/tcp: Provision-ISR alarm push (optional; only for recorders set to push events)
   18092/tcp: Cast relay for media screens (optional; only with the cast_relay option)
-  18093/tcp: Handler page for service tickets (optional; only with the tickets_public option)
+  18093/tcp: Public pages - service tickets handler page and residents' page (optional; only with the tickets_public option)
   18094/tcp: TV notice boards (optional; only with the notice_boards option)
 backup: hot
 # WKWRITE-295: the WisKey people-write lineage (services/wiskey_write_lineage.py) is kept OUT of the add-on backup; after a restore
@@ -85,7 +86,8 @@ options:
   fleet_report_url: ""
   # CR-028: "send to screen" - the cast relay listener (container port 18092; map a host port in Network too). Off by default.
   cast_relay: false
-  # CR-038: the service tickets' handler page (container port 18093, reached through the Cloudflare tunnel only). Off by default.
+  # CR-038: the public listener - the service tickets' handler page and the residents' page of Tenant Relations (container port 18093,
+  # reached through the Cloudflare tunnel only). Off by default.
   tickets_public: false
   # CR-NOTICE106: the TV notice boards' listener (container port 18094; map a host port in Network too). Off by default.
   notice_boards: false

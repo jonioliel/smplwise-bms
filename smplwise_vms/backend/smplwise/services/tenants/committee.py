@@ -15,7 +15,7 @@ THE CARD'S LIFE. A card hook (registry.card_event, the same transaction as the c
 phone approvals and suspends the membership (security review F5 F3: a new number may be another person, and with
 `committee.app_devices` = `any` no approval would stand between a card editor and the seat - a manager resumes it); a move or a removal
 ends the membership (`moved`, `card_removed`) and revokes its phones. A floor moved to another building ends the memberships of its
-cards (`floor_moved`, called by services/floor_move.apply - F4). Two triggers of migration 0254 cover the rest whatever path writes: a
+cards (`floor_moved`, called by services/floor_move.apply - F4). Two triggers of migration 0256 cover the rest whatever path writes: a
 phone that ends loses its approval (the device-end hook writes its committee log row - F5), and the purge of a card deletes its
 memberships. A restore suspends every live membership (`after_restore`, called by backup_lists.after_restore - F1).
 
@@ -44,7 +44,8 @@ DEVICE_END_REASONS: tuple[str, ...] = ("management", "member_ended", "number_cha
 ACTIVITY_PAGE_MAX = 50
 # the keys the screen shows in "what the committee may do" (the existing committee keys, then this row's; the door row is shown locked)
 SCREEN_KEYS: tuple[str, ...] = (
-    "committee.app", "committee.app_devices", "committee.app_messages_per_day", "committee.messages", "committee.payments", "committee.phones",
+    "committee.app", "committee.app_devices", "committee.app_messages_per_day", "committee.app_links", "committee.messages", "committee.payments",
+    "committee.phones",
     "committee.file", "committee.schedules", "committee.schedules_by", "committee.schedules_devices", "committee.schedules_per_day",
     "committee.undo_hours", "phase1b.door",
 )
@@ -219,15 +220,23 @@ def _unit_of(conn: sqlite3.Connection, card_id: str) -> str | None:
     return row["unit_id"] if row else None
 
 
-def add(conn: sqlite3.Connection, *, building_id: str, card_id: str, capacity: str, actor: activity.Actor) -> dict[str, Any]:
-    """Enable a membership for a live card of this building (404 otherwise; 409 when the card already has a live one)."""
-    if capacity not in CAPACITIES:
-        raise ValueError("capacity")
+def check_add(conn: sqlite3.Connection, building_id: str, card_id: str) -> dict[str, Any]:
+    """The refusals of `add` that write nothing: 404 when the card is not a live card of this building, 409 when it already has a live
+    membership. Returns the card. The screen's route asks them before the step-up gate (TENANTS-COMMITTEE-STEPUP-2740, review of F6 S2:
+    a request refused anyway never spends a one-request proof); `add` asks them again in the same transaction."""
     card = _live_card(conn, card_id)
     if card is None or card["building_id"] != building_id:
         raise _nf()
     if live_member_of_card(conn, card_id) is not None:
         raise CommitteeError(409, "tenants_committee_member_exists")
+    return card
+
+
+def add(conn: sqlite3.Connection, *, building_id: str, card_id: str, capacity: str, actor: activity.Actor) -> dict[str, Any]:
+    """Enable a membership for a live card of this building (404 otherwise; 409 when the card already has a live one)."""
+    if capacity not in CAPACITIES:
+        raise ValueError("capacity")
+    card = check_add(conn, building_id, card_id)
     now = now_iso()
     m = {"id": new_id(), "card_id": card_id, "building_id": building_id, "capacity": capacity, "state": "active", "started_by": actor.ref or actor.kind,
          "started_at": now, "updated_at": now, "revision": 1}
@@ -249,6 +258,12 @@ def _checked(conn: sqlite3.Connection, member_id: str, revision: int) -> dict[st
     if m["revision"] != revision:
         raise CommitteeError(409, "tenants_committee_member_moved")
     return m
+
+
+def check_live(conn: sqlite3.Connection, member_id: str, revision: int) -> dict[str, Any]:
+    """The refusals of `change` and `end` that write nothing - 404 unknown, 409 ended, 409 moved (a stale revision) - and the row as it
+    is. The screen's route asks them before the step-up gate (TENANTS-COMMITTEE-STEPUP-2740, review of F6 S2)."""
+    return _checked(conn, member_id, revision)
 
 
 def change(conn: sqlite3.Connection, member_id: str, revision: int, *, actor: activity.Actor, state: str | None = None,
@@ -310,8 +325,7 @@ def end(conn: sqlite3.Connection, member_id: str, revision: int, *, actor: activ
     return member_view(conn, member_id)
 
 
-def approve_device(conn: sqlite3.Connection, member_id: str, device_id: str, *, actor: activity.Actor) -> dict[str, Any]:
-    """Approve an active paired phone of the member card's own number for committee mode (404 for any other phone). Twice = once."""
+def _approval(conn: sqlite3.Connection, member_id: str, device_id: str) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], Any]:
     m = get_member(conn, member_id)
     if m is None or m["state"] == "ended":
         raise _nf()
@@ -321,6 +335,21 @@ def approve_device(conn: sqlite3.Connection, member_id: str, device_id: str, *, 
         raise _nf()
     row = conn.execute("SELECT id, state FROM tenant_committee_devices WHERE member_id = ? AND device_id = ? AND state != 'revoked'",
                        (member_id, device_id)).fetchone()
+    return m, card, device, row
+
+
+def check_approve(conn: sqlite3.Connection, member_id: str, device_id: str) -> bool:
+    """The refusals of `approve_device` that write nothing - 404 when the membership is unknown or ended, or the phone is not an active
+    paired phone of the member card's own number - and whether the phone is approved already (approving it again writes nothing).
+    The screen's route asks them before the step-up gate (TENANTS-COMMITTEE-STEPUP-2740, re-check of F6 RS1); `approve_device` asks
+    them again in the same transaction."""
+    row = _approval(conn, member_id, device_id)[3]
+    return row is not None and row["state"] == "approved"
+
+
+def approve_device(conn: sqlite3.Connection, member_id: str, device_id: str, *, actor: activity.Actor) -> dict[str, Any]:
+    """Approve an active paired phone of the member card's own number for committee mode (404 for any other phone). Twice = once."""
+    m, card, device, row = _approval(conn, member_id, device_id)
     if row is not None and row["state"] == "approved":
         return member_view(conn, member_id)
     now = now_iso()
@@ -408,7 +437,7 @@ def _has_tables(conn: sqlite3.Connection) -> bool:
 
 
 def device_end_hook(conn: sqlite3.Connection, device: dict[str, Any], actor: activity.Actor) -> None:
-    """registry.device_ended (gate_devices, the transaction that ended the phone): the trigger of migration 0254 revoked the phone's
+    """registry.device_ended (gate_devices, the transaction that ended the phone): the trigger of migration 0256 revoked the phone's
     committee approvals (`device_ended`); this writes their committee log rows (activity and audit - F5). A phone ends once, so every
     such row of this phone belongs to this end."""
     if not _has_tables(conn):

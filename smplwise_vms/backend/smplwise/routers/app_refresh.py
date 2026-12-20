@@ -368,10 +368,17 @@ def session_redeem(request: Request, code: str = Query("", max_length=100)) -> R
         return failed
     from ..services import local_identity as li
 
+    # AUTH-REPLACE-GAPS-2740 (review 2.73, L-2): the session this browser held (the same user's: another user's is refused above) and its
+    # open second step end now that the web session exists; the sockets close at once
+    pending = li.pending_id_of(settings, request)
+    hua.end_replaced_session_sync(_db(request), settings, request, out.user_id)
+    li.close_sockets_from_thread()
     name = hua.cookie_name(settings, request)
     max_age = max(1, int(out.expires_at - svc._now()))
     response = Response(status_code=303, headers={**headers, "Location": home})
     response.headers.append("set-cookie", li.cookie_header(name, out.cookie_value, home, secure=name == hua.COOKIE_SECURE, max_age=max_age))
+    if pending:
+        response.headers.append("set-cookie", li.pending_cookie(settings, request, "", 0))
     return response
 
 

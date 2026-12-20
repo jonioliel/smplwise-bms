@@ -3,10 +3,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import '../src/resident/sections';
-import { COMMITTEE_WORDS } from '../src/resident/committee-mode';
+import { COMMITTEE_WORDS, backToText, limitOf } from '../src/resident/committee-mode';
 import { MAX_TABS, sections, tabsFor } from '../src/resident/registry';
 import { SavedState, STORE_KEY } from '../src/resident/store';
-import type { Me } from '../src/resident/api';
+import { failureOf, type Me } from '../src/resident/api';
 
 // TENANTS-COMMITTEE-MODE-2740: committee mode of the residents' page (src/resident/section-committee.ts registers the tab, the screens are
 // the separate part src/resident/committee-mode.ts), Node only: the tab, what is never saved, and the source guards that keep committee
@@ -83,6 +83,22 @@ test.describe('TENANTS-COMMITTEE-MODE-2740 committee mode on the residents\' pag
     const paths = [...c.matchAll(/\b(?:load|write)(?:<[^>]*>)?\(ctx,\s*([`'][^`']*[`'])/g)].map((m) => m[1]);
     expect(paths.length).toBeGreaterThan(8);
     for (const p of paths) expect(p, p).toMatch(/^[`']c\//);
+  });
+
+  test('a refused send that needs a new preview goes back to the text: a changed plan, a refused token, links kept out', () => {
+    // re-check RM3: a 422 whose fields name the token (the membership was replaced, the gate's key changed) is not "try again" on the
+    // same screen with the same token - the member previews again, as after 409 preview_changed
+    expect(limitOf(failureOf(409, { code: 'preview_changed', preview: {} }))).toBe('changed');
+    expect(limitOf(failureOf(422, { code: 'invalid', fields: ['token'] }))).toBe('again');
+    expect(limitOf(failureOf(422, { code: 'links_not_allowed', fields: ['body'] }))).toBe('links');
+    expect(limitOf(failureOf(409, { code: 'message_limit', per_day: 2 }))).toBe('limit');
+    expect(limitOf(failureOf(409, { code: 'audience_empty' }))).toBe('nobody');
+    expect(limitOf(failureOf(422, { code: 'invalid', fields: ['title'] }))).toBeNull(); // another field: the general failure
+    expect(limitOf(failureOf(422, { code: 'invalid' }))).toBeNull();
+    for (const k of ['changed', 'again', 'links'] as const) expect(backToText(k), k).toBe(true);
+    for (const k of ['limit', 'nobody', null] as const) expect(backToText(k), String(k)).toBe(false);
+    expect(failureOf(422, { code: 'invalid', fields: ['token', 7, null] }).fields).toEqual(['token']); // only the names a gate sends
+    expect(failureOf(500, {}).fields).toBeUndefined();
   });
 
   test('every word of committee mode has Hebrew and English, and no word names a phone number field', () => {

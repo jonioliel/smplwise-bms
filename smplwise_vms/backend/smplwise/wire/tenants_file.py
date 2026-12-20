@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from . import ExactModel
-from .tenants import TenantCard
+from .tenants import TenantCard, UnitKind
 
 # routes without a JSON body
 NO_JSON: frozenset[str] = frozenset({"GET /tenants/cards/{card_id}/file/export", "GET /tenants/units/{unit_id}/file/export"})
@@ -64,7 +64,7 @@ class TenantFile(ExactModel):
 class TenantFileUnit(ExactModel):
     id: str
     label: str
-    kind: Literal["apartment", "shop", "office", "storage", "vacant"]
+    kind: UnitKind  # TENANTS-UNIT-KIND-PARKING-2740: the one unit-kind type (it was its own copy of the list)
     floor_id: str
     floor_name: str
     building_id: str

@@ -321,7 +321,9 @@ def _offer(fam: Any, release: app_release.Release, ticket: _Ticket) -> dict[str,
 @router.get("/api/app/release")
 def app_release_offer(request: Request) -> Response:
     fam, ctx = request.app.state.family, request.scope["gate"]
-    wait = fam.gate.admit("link_read", [("link_read_net", ctx.net), ("link_read_all", "*")], also_over=[("unknown_link_net", ctx.net)])
+    # GATE-PUBLIC-HARDEN-2730 (row GATE-LINK-READ-COUNT): the installation's link-read window is only read before the link is looked
+    # up, and counted once it was found - made-up links never spend it
+    wait = fam.gate.admit("link_read", [("link_read_net", ctx.net)], also_over=[("unknown_link_net", ctx.net), ("link_read_all", "*")])
     if wait:
         raise GateAnswer(429, "rate_limited", retry_after_s=wait)
     key = fam.key()
@@ -330,6 +332,9 @@ def app_release_offer(request: Request) -> Response:
     if building is None:
         ctx.failure = "unknown_link"
         raise GateAnswer(404, "not_found")
+    wait = fam.gate.admit("link_read", [("link_read_all", "*")])
+    if wait:
+        raise GateAnswer(429, "rate_limited", retry_after_s=wait)
     release = app_release.load(app_release.downloads_dir())
     if release is None:
         return _json({"available": False})

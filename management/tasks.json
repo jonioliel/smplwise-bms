@@ -4081,7 +4081,8 @@
       "2026-09-22: the legacy parity comparison is no longer gated on T003/T004 - the owner excluded both (the new adapter proved itself in six test rounds on the installation). What remains for this card is the staged rollout with a real rollback on the owner's installation and the decommission approval; the dry run, the mapping and the runbook are in place.",
       "2026-11-06 (T070-T006-2406, branch docs/T070-T006-2406 from release/2405-train a8e1ef724, not merged; docs/changes/T070-T006-2406.md): static parity check scripts/legacy_parity.py (legacy surface extracted from the 1.5.27 source: 47 routes, 14 option keys, 0 HA entities/services; docs/legacy/PARITY_MAP.json 25 capabilities; checks C1-C8 PASS: every route claimed once, Arx routes in the API inventory, evidence present, gaps decided, options mapped to current Arx targets, HA exposure, go2rtc names disjoint, distinct slugs) - report docs/legacy/PARITY_REPORT.md; status counts better 8 / same 6 / replaced 5 / dropped 3 / partial 1 / missing 2 (camera reboot, recorded-days summary: owner questions). migrate_legacy.py fixed: the NVR connection maps to Settings > Connections > NVR (not the deprecated nvr_password option). Migration plan, cutover/rollback and LAB-T070-01..07 in the change doc. Tests (workstation): test_legacy_parity_t070.py 10 + test_migrate_legacy.py 3 passed. NOT_RUN: every LAB item; AT139/AT140 NOT_RUN; status stays BACKLOG.",
       "2026-11-07 (BOARD-DECISIONS-2407): dependencies T004 removed (owner decision 2026-11-07, relayed by the lead; no written answers file). Both are OBSOLETE (owner exclusion 2026-09-22, marked 2026-11-05 in BOARD-RULE-2404); the legacy comparison they stood for is done in the lab session now. Dependencies now: T036, T055, T068. Status BACKLOG unchanged; acceptance tests unchanged.",
-      "2026-12-11 (TASKS-SYNC-2630): decision pending (drift appendix of versions_plan_2026-12-11_HE.html: old generic row with no current scope; the lead / owner decides close or keep). Status unchanged."
+      "2026-12-11 (TASKS-SYNC-2630): decision pending (drift appendix of versions_plan_2026-12-11_HE.html: old generic row with no current scope; the lead / owner decides close or keep). Status unchanged.",
+      "2026-12-20: Closed by the lead's decision (REGISTRY-DELIVERED-AUDIT-2740 (docs/changes/REGISTRY-DELIVERED-AUDIT-2740.md, merged on the 2.74 train at 9cb8063b0): external - hardware and a real migration against the old system; only design notes exist, the decision pending since TASKS-SYNC-2630). Not delivered; T068 and T071 stay open. applied in the 2.74 train's registry commit (the lead's decision, 20.12). The registry has no closed state for a row that was not delivered (DONE needs its acceptance rows PASS and its dependencies DONE (T036, T055, T068), and a scope exception needs an approved requirement change), so the status stays BACKLOG with this decision recorded; the lead chooses the registry form (RELEASE-2740-TRAIN section 8)."
     ],
     "owner": null,
     "commit": null,
@@ -22051,7 +22052,8 @@
     ],
     "evidence": [
       "2026-11-19 (TASKS-SYNC-1911): the change note docs/changes/CR-BRIDGE-STRUCT-2440.md (note commit 83ee10144, in 2.43.8) records that NO code was changed: the row's premise does not hold (the suite pins the shape the finding wants to remove). Lead decision needed; card stays BACKLOG. The acceptance test is NOT_RUN.",
-      "2026-12-11 (TASKS-SYNC-2630): decision pending (drift appendix of versions_plan_2026-12-11_HE.html: old generic row with no current scope; the lead / owner decides close or keep). Status unchanged."
+      "2026-12-11 (TASKS-SYNC-2630): decision pending (drift appendix of versions_plan_2026-12-11_HE.html: old generic row with no current scope; the lead / owner decides close or keep). Status unchanged.",
+      "2026-12-20: Closed by the lead's decision (REGISTRY-DELIVERED-AUDIT-2740 (docs/changes/REGISTRY-DELIVERED-AUDIT-2740.md, merged on the 2.74 train at 9cb8063b0)): docs/changes/CR-BRIDGE-STRUCT-2440.md records that the row's premise does not hold; nothing to build. Not delivered. applied in the 2.74 train's registry commit (the lead's decision, 20.12). The registry has no closed state for a row that was not delivered (DONE needs its acceptance row PASS, and a scope exception needs an approved requirement change), so the status stays BACKLOG with this decision recorded; the lead chooses the registry form (RELEASE-2740-TRAIN section 8)."
     ],
     "owner": null,
     "commit": null,
@@ -38133,7 +38135,7 @@
     "test_ids": [
       "AT-RELEASE-2620-ALL-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "DONE",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -38149,10 +38151,11 @@
       "2026-12-10 (RELEASE-2620-ALL): Registered. release/2620-all assembled on the PC from v2.61.0 (25ba15b82): REVIEW-2610-LOWS, CR-ROUTER-SQL-2620 and AKUVOX-OPEN-2620 merged with no conflicts; version bumped to 2.62.0 with a DRAFT CHANGELOG section. HEALTH-WARN-2620 still to merge; UI rebuild, pixel baselines and the release gate on the runner NOT_RUN; nothing tagged or published. Train note docs/changes/RELEASE-2620-ALL.md.",
       "2026-12-10 (RELEASE-2620-ALL): AKUVOX-OPEN-2620 follow-up 165cdf0de (owner Q2 = b) merged at faab36517; HEALTH-WARN-2620 (89239a53a) at d2354c1e5, COLOR-FLAG-2620 (09b9a08a3) at 62ce5b579, NVR-PUSH-AUTOCONF-2620 (9a8f2bae9) at 4ff765c97 (conflicts: API inventory version line, en components pack - both sides kept). CAMWALL-FILL-2620 and XBROWSER-FIX still to come; runner build, pixels and gate NOT_RUN.",
       "2026-12-10 (RELEASE-2620-ALL): CAMWALL-FILL-2620 (f388139b1) merged at f589d1b99, no conflicts; merge fixes fd8cf0932 (HEALTH-WARN BannerTone file-private, unused-exports) and 3394be48b (unused en api-core entry, unit-i18n-api-2442). XBROWSER-FIX-2620 and HEADER-ORDER-2620 still to come.",
-      "2026-12-10 (RELEASE-2620-ALL): XBROWSER-FIX-2620 (ce7094038) merged at 60fed3a0e, no conflicts. The runner is off the network (21:35); runner steps wait for the lead."
+      "2026-12-10 (RELEASE-2620-ALL): XBROWSER-FIX-2620 (ce7094038) merged at 60fed3a0e, no conflicts. The runner is off the network (21:35); runner steps wait for the lead.",
+      "2026-12-20: Released - tag v2.62.0 is an ancestor of main (REGISTRY-DELIVERED-AUDIT-2740 (docs/changes/REGISTRY-DELIVERED-AUDIT-2740.md, merged on the 2.74 train at 9cb8063b0)). DONE by the lead's decision over the audit's proposed REVIEW (a release-train container, not work), applied in the 2.74 train's registry commit (the lead's decision, 20.12)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "edd280db2",
     "actual_cost_usd": null
   },
   {
@@ -38913,7 +38916,7 @@
     "test_ids": [
       "AT-RELEASE-2630-ALL-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "DONE",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -38926,10 +38929,11 @@
       "Train merges, version bump, bilingual changelog, UI rebuild, the release gate on the runner; the tag and the publish are the lead's after the owner's approval"
     ],
     "evidence": [
-      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Rows: AKUVOX-UNLOCK-2621, HEADER-ORDER-2620, COLOR-FOLLOWUP-2621, CAMWALL-REDESIGN-2630, PHONE-LAYOUT-SAVE-2630, SETTLE-SHADOW-2630, WISKEY-ONECLICK-2630, WALL-ROOMS-2630, DOOR-RESULT-2630, I18N-SYSNOTES-2630, RECORDER-ALERT-LINK-2630, ECC-READBACK-2630. Nothing assembled, tagged or published. Acceptance test NOT_RUN as a catalog record."
+      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Rows: AKUVOX-UNLOCK-2621, HEADER-ORDER-2620, COLOR-FOLLOWUP-2621, CAMWALL-REDESIGN-2630, PHONE-LAYOUT-SAVE-2630, SETTLE-SHADOW-2630, WISKEY-ONECLICK-2630, WALL-ROOMS-2630, DOOR-RESULT-2630, I18N-SYSNOTES-2630, RECORDER-ALERT-LINK-2630, ECC-READBACK-2630. Nothing assembled, tagged or published. Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-20: Released - tag v2.63.0 is an ancestor of main (REGISTRY-DELIVERED-AUDIT-2740 (docs/changes/REGISTRY-DELIVERED-AUDIT-2740.md, merged on the 2.74 train at 9cb8063b0)). DONE by the lead's decision over the audit's proposed REVIEW (a release-train container, not work), applied in the 2.74 train's registry commit (the lead's decision, 20.12)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "5b5a2ca9e",
     "actual_cost_usd": null
   },
   {
@@ -39154,7 +39158,7 @@
     "test_ids": [
       "AT-RELEASE-2631-ALL-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "DONE",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -39167,10 +39171,11 @@
       "Branch release/2631-all (worktree C:\\cloude\\smplwise-2631all), train merges, version bump 2.63.1, bilingual CHANGELOG section, train note docs/changes/RELEASE-2631-ALL.md, UI rebuild, pixel lane and the release gate on the runner; the tag and the publish are the lead's after the owner's approval"
     ],
     "evidence": [
-      "2026-12-12: Registered as IN_PROGRESS, target 2.63.1. Rows merged: HA-TOKEN-ROTATION-2631, I18N-SYSNOTES-2631, I18N-FOLLOWUP-2632, SMALL-FIXES-2631, CAMWALL-FOLLOWUP-2631, REVIEW-FIXES-2631, WISKEY-BUNDLE-2631, BULK-REBOOT-2631, and with the lead's go CAMGEAR-2631 (fix/2631-camgear), GATE-FLAKES-2640 and AKUVOX-CONTRACT-2631 (train note section 1). Nothing tagged or published. Acceptance test NOT_RUN as a catalog record."
+      "2026-12-12: Registered as IN_PROGRESS, target 2.63.1. Rows merged: HA-TOKEN-ROTATION-2631, I18N-SYSNOTES-2631, I18N-FOLLOWUP-2632, SMALL-FIXES-2631, CAMWALL-FOLLOWUP-2631, REVIEW-FIXES-2631, WISKEY-BUNDLE-2631, BULK-REBOOT-2631, and with the lead's go CAMGEAR-2631 (fix/2631-camgear), GATE-FLAKES-2640 and AKUVOX-CONTRACT-2631 (train note section 1). Nothing tagged or published. Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-20: Released - tag v2.63.1 is an ancestor of main (REGISTRY-DELIVERED-AUDIT-2740 (docs/changes/REGISTRY-DELIVERED-AUDIT-2740.md, merged on the 2.74 train at 9cb8063b0)). DONE by the lead's decision over the audit's proposed REVIEW (a release-train container, not work), applied in the 2.74 train's registry commit (the lead's decision, 20.12)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f24f3183e",
     "actual_cost_usd": null
   },
   {
@@ -39192,7 +39197,7 @@
     "test_ids": [
       "AT-HEADER-ORDER-WARMUP-2631-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -39206,10 +39211,11 @@
     ],
     "evidence": [
       "2026-12-12 (RELEASE-2631-ALL): Registered as IN_PROGRESS. Evidence so far (RELEASE-2630-ALL 6.5-6.7): production build 10/10 alone, the whole spec 140/140 under the gate's load in 2630r3 (the M3 wall case included; the quarantine entry was not needed). The removal waits for the 2.63.0 final gate's result (phase B of the train). Acceptance test NOT_RUN as a catalog record.",
-      "2026-12-12 (RELEASE-2631-ALL): The final 2.63.0 gate 2630r4 PASSED at e17838031 with the M3 wall case not red (the spec on the preview lane; RELEASE-2630-ALL 6.9). The quarantine entry is removed in the train with gate_quarantine.py remove (kept in history; check: 1 active, 0 expired, 0 invalid). Stays IN_PROGRESS until the 2.63.1 gate passes without it (the runner's live list is refreshed from the train in phase B)."
+      "2026-12-12 (RELEASE-2631-ALL): The final 2.63.0 gate 2630r4 PASSED at e17838031 with the M3 wall case not red (the spec on the preview lane; RELEASE-2630-ALL 6.9). The quarantine entry is removed in the train with gate_quarantine.py remove (kept in history; check: 1 active, 0 expired, 0 invalid). Stays IN_PROGRESS until the 2.63.1 gate passes without it (the runner's live list is refreshed from the train in phase B).",
+      "2026-12-20: Delivered on main (REGISTRY-DELIVERED-AUDIT-2740 (docs/changes/REGISTRY-DELIVERED-AUDIT-2740.md, merged on the 2.74 train at 9cb8063b0)): the quarantine entry is removed (gate2_quarantine.json on main keeps it only with a removed_reason; green in 2630r3/2630r4), commit 754e9d59e; shipped in v2.63.1. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "754e9d59e",
     "actual_cost_usd": null
   },
   {
@@ -39231,7 +39237,7 @@
     "test_ids": [
       "AT-PIXEL-NOTICE-DARK-2631-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -39246,10 +39252,11 @@
     "evidence": [
       "2026-12-12 (RELEASE-2631-ALL): Registered as IN_PROGRESS. Gate 2630r3: 41 px of 40 in the pool and its retry; 20/20 alone on the idle runner; green in the nightly of 12.12 and in 2630r1 / 2630r2; the diff images were not kept. Quarantined on release/2630-all (e17838031, expires 2026-12-18). Acceptance test NOT_RUN as a catalog record.",
       "2026-12-12 (RELEASE-2631-ALL): Cause found by GATE-FLAKES-2640 (e9f339d8d, merged at 8dbe2a62a): the PERF-2490 frame probe layer (380 x 280, bottom inline-end corner) caught in the Linux baselines; the notice-board specs now open with ?look=performance:full so the probe never starts. Remaining in this train: refresh the 12 baselines on the runner (GATE-FLAKES-2640 section 6), review them by eye, then remove the quarantine entry from the repository and the runner's copy.",
-      "2026-12-12 (RELEASE-2631-ALL): Diff images captured on the runner at e4ef65644 (pinned spec, old baselines): the 41 px (and 56 px of pixel-mb-filter-2520:30, the same counts as 2630r3) are the first card's title - grayscale antialiasing in the baselines, taken while the PERF-2490 probe layer was up, against subpixel antialiasing at rest; the probe's bars in the corner stay under the threshold. The 12 baselines of GATE-FLAKES-2640 section 6 refreshed and reviewed by eye (748568b4d); verify without -u 99 passed, the board / rooms tests --repeat-each=5 60 passed. Quarantine entry removed (gate_quarantine.py remove, kept in history; the spec line is now :67, so the old entry no longer matched anyway); the runner's live list is refreshed from the committed file before the gate. Stays IN_PROGRESS until the shot is green in the 2.63.1 full gate."
+      "2026-12-12 (RELEASE-2631-ALL): Diff images captured on the runner at e4ef65644 (pinned spec, old baselines): the 41 px (and 56 px of pixel-mb-filter-2520:30, the same counts as 2630r3) are the first card's title - grayscale antialiasing in the baselines, taken while the PERF-2490 probe layer was up, against subpixel antialiasing at rest; the probe's bars in the corner stay under the threshold. The 12 baselines of GATE-FLAKES-2640 section 6 refreshed and reviewed by eye (748568b4d); verify without -u 99 passed, the board / rooms tests --repeat-each=5 60 passed. Quarantine entry removed (gate_quarantine.py remove, kept in history; the spec line is now :67, so the old entry no longer matched anyway); the runner's live list is refreshed from the committed file before the gate. Stays IN_PROGRESS until the shot is green in the 2.63.1 full gate.",
+      "2026-12-20: Delivered on main (REGISTRY-DELIVERED-AUDIT-2740 (docs/changes/REGISTRY-DELIVERED-AUDIT-2740.md, merged on the 2.74 train at 9cb8063b0)): the quarantine entry is removed; GATE-FLAKES-2640 pins the notice-board pixel specs to ?look=performance:full with refreshed baselines, commit e85e916c0; shipped in v2.63.1 / 2.64. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "e85e916c0",
     "actual_cost_usd": null
   },
   {
@@ -39510,7 +39517,7 @@
     "test_ids": [
       "AT-RELEASE-2632-ALL-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "DONE",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -39524,10 +39531,11 @@
     ],
     "evidence": [
       "2026-12-12: Registered as IN_PROGRESS, target 2.63.2. Cut from release/2631-all at 185d9b2f6; rows merged: NMC-VIDEO-2632 (merge 0b72d9cc9), then the 2.63.1 gate-PASS note (release/2631-all f24f3183e, merge 8f5fec2c6). Nothing tagged or published. Acceptance test NOT_RUN as a catalog record.",
-      "2026-12-13 (run 2): gate 2632r1 PASSED at 4c5caa777 (the lead's report) but the code review held the release. Merged FIX-2632-REVIEW (954ff4841) and COLORFIX-FRAME-2633 (401734d36), merge test e2a2b36ec, CHANGELOG 84d38a59b, registry 0c3c10c08; UI rebuilt on the PC with the runner recipe (the PC reproduced run 1's runner bundle byte for byte except the stamp's commit and time): 55758d660, patch sha256 7e3da7be277f; release_check ready (only the tag fails). PC checks in docs/changes/RELEASE-2632-ALL.md section 9. Gate 2632r2 is the lead's. Nothing tagged or published."
+      "2026-12-13 (run 2): gate 2632r1 PASSED at 4c5caa777 (the lead's report) but the code review held the release. Merged FIX-2632-REVIEW (954ff4841) and COLORFIX-FRAME-2633 (401734d36), merge test e2a2b36ec, CHANGELOG 84d38a59b, registry 0c3c10c08; UI rebuilt on the PC with the runner recipe (the PC reproduced run 1's runner bundle byte for byte except the stamp's commit and time): 55758d660, patch sha256 7e3da7be277f; release_check ready (only the tag fails). PC checks in docs/changes/RELEASE-2632-ALL.md section 9. Gate 2632r2 is the lead's. Nothing tagged or published.",
+      "2026-12-20: Released - tag v2.63.2 is an ancestor of main (REGISTRY-DELIVERED-AUDIT-2740 (docs/changes/REGISTRY-DELIVERED-AUDIT-2740.md, merged on the 2.74 train at 9cb8063b0)). DONE by the lead's decision over the audit's proposed REVIEW (a release-train container, not work), applied in the 2.74 train's registry commit (the lead's decision, 20.12)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "5a7727406",
     "actual_cost_usd": null
   },
   {
@@ -41553,7 +41561,7 @@
     "test_ids": [
       "AT-STUDIO-ROOM-OCCLUDE-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -41566,10 +41574,11 @@
       "A frontend change in the 3D plan's room focus (room-focus.ts focusPose / roomCardPlace) with its test; change note docs/changes/STUDIO-ROOM-OCCLUDE.md"
     ],
     "evidence": [
-      "2026-12-16: registered by the lead from DEVICES-LIVE-REDS-2670's product finding (its change note, section 4 'Live map 2 on the tablet' and open question 2): with the room selected (quality level 2, the top preset) every point of the room is the west wall to the view's own pick, so the room cannot be clicked again on the tablet; on the desktop the same step passes."
+      "2026-12-16: registered by the lead from DEVICES-LIVE-REDS-2670's product finding (its change note, section 4 'Live map 2 on the tablet' and open question 2): with the room selected (quality level 2, the top preset) every point of the room is the west wall to the view's own pick, so the room cannot be clicked again on the tablet; on the desktop the same step passes.",
+      "2026-12-19: merged into RELEASE-2720-TRAIN at 5002328c9 and released in 2.72.0 (tag v2.72.0). Its suites ran in the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "da23ffb1e",
     "actual_cost_usd": null
   },
   {
@@ -41593,7 +41602,7 @@
     "test_ids": [
       "AT-DEVICES-MOCK-VIEWPORTS-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -41606,10 +41615,11 @@
       "frontend/tests/fixtures/fixture_specs.json (projects of evidence-devices.spec.ts) with a runner proof on three projects; change note docs/changes/DEVICES-MOCK-VIEWPORTS.md"
     ],
     "evidence": [
-      "2026-12-16: registered by the lead from DEVICES-LIVE-REDS-2670's open question 3 (fixture_specs.json has \"evidence-devices.spec.ts\": {\"gate\": false, \"projects\": [\"desktop\"]})."
+      "2026-12-16: registered by the lead from DEVICES-LIVE-REDS-2670's open question 3 (fixture_specs.json has \"evidence-devices.spec.ts\": {\"gate\": false, \"projects\": [\"desktop\"]}).",
+      "2026-12-19: merged into RELEASE-2720-TRAIN at 6ff8030ab and released in 2.72.0 (tag v2.72.0). Its suites ran in the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "da23ffb1e",
     "actual_cost_usd": null
   },
   {
@@ -42924,7 +42934,7 @@
     "test_ids": [
       "AT-TENANTS-PRIVACY-FORMER-TENANT-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -42937,10 +42947,11 @@
       "A branch of its own after the owner's answer on the delivery of the copy; tests first; change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (RELEASE-2710-TRAIN release prep) from TENANTS-PRIVACY-ON-BEHALF open question 1 (recommended: a follow-up row; built behaviour: current residents only). Not started."
+      "2026-12-18: Registered as BACKLOG (RELEASE-2710-TRAIN release prep) from TENANTS-PRIVACY-ON-BEHALF open question 1 (recommended: a follow-up row; built behaviour: current residents only). Not started.",
+      "2026-12-20: Delivered on main (REGISTRY-DELIVERED-AUDIT-2740 (docs/changes/REGISTRY-DELIVERED-AUDIT-2740.md, merged on the 2.74 train at 9cb8063b0)): delivered under other names in 2.73: TENANTS-FORMER-RESIDENT-REQUESTS-2730 and TENANTS-FORMER-RESIDENT-UI-2730 (both REVIEW with commit 935d17395). REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -42962,7 +42973,7 @@
     "test_ids": [
       "AT-TEST-APP-TIMER-LEAK-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -42975,10 +42986,11 @@
       "The test fixtures (and the product only if a real defect is proven), a regression test, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (RELEASE-2710-TRAIN release prep) from DOOR-AUTOMATION-SHARD-DB-FLAKE change note section 3: shard 2 of the 2.70 full gate run 1 logged two warnings from automations._timer_fire - a finished test's app timer opening a database whose directory was already removed (warning only; not changed by that row). Not started."
+      "2026-12-18: Registered as BACKLOG (RELEASE-2710-TRAIN release prep) from DOOR-AUTOMATION-SHARD-DB-FLAKE change note section 3: shard 2 of the 2.70 full gate run 1 logged two warnings from automations._timer_fire - a finished test's app timer opening a database whose directory was already removed (warning only; not changed by that row). Not started.",
+      "2026-12-19: merged into RELEASE-2720-TRAIN at a6aaed8f4 and released in 2.72.0 (tag v2.72.0). Its suites ran in the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "da23ffb1e",
     "actual_cost_usd": null
   },
   {
@@ -43000,7 +43012,7 @@
     "test_ids": [
       "AT-RESIDENT-BUNDLE-HEADROOM-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -43013,10 +43025,11 @@
       "A small frontend row: the measurement, the saving, unit-resident-2690 and the residents' evidence specs; change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (RELEASE-2710-TRAIN release prep) from RELEASE-2710-TRAIN section 5 and open question 2: the 2.71 train's residents' page is 42,495 bytes gzip of 43,008 (513 left; 2.70 left 1,180); the lead decided a saving row, not a higher cap. Not started."
+      "2026-12-18: Registered as BACKLOG (RELEASE-2710-TRAIN release prep) from RELEASE-2710-TRAIN section 5 and open question 2: the 2.71 train's residents' page is 42,495 bytes gzip of 43,008 (513 left; 2.70 left 1,180); the lead decided a saving row, not a higher cap. Not started.",
+      "2026-12-19: merged into RELEASE-2720-TRAIN at 73b2e7b98 and released in 2.72.0 (tag v2.72.0). Its suites ran in the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "da23ffb1e",
     "actual_cost_usd": null
   },
   {
@@ -43038,7 +43051,7 @@
     "test_ids": [
       "AT-GATE-FLAKES-2720-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -43051,10 +43064,11 @@
       "A branch of its own, the list of flaky tests with the decision per test, the fixes or quarantine entries, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -43076,7 +43090,7 @@
     "test_ids": [
       "AT-HA-2701-PREP-2720-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -43089,10 +43103,11 @@
       "A branch of its own, fixtures and tests for the three changes, change note with the list of differences"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-19: merged into RELEASE-2720-TRAIN at 00318f9cc and released in 2.72.0 (tag v2.72.0). Its suites ran in the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "da23ffb1e",
     "actual_cost_usd": null
   },
   {
@@ -43116,7 +43131,7 @@
     "test_ids": [
       "AT-TENANTS-PRIVACY-BEHALF-HARDEN-2720-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -43129,10 +43144,11 @@
       "A branch of its own, tests first, change note listing each finding with its result"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-19: merged into RELEASE-2720-TRAIN at 0a5e4d77b and released in 2.72.0 (tag v2.72.0). Its suites ran in the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "da23ffb1e",
     "actual_cost_usd": null
   },
   {
@@ -43156,7 +43172,7 @@
     "test_ids": [
       "AT-TENANTS-PRIVACY-PHONE-SWAP-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -43169,10 +43185,11 @@
       "A branch of its own, a failing-then-passing test, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -43194,7 +43211,7 @@
     "test_ids": [
       "AT-REMOTE-SIGNIN-TESTS-2720-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -43207,10 +43224,11 @@
       "A branch of its own, tests, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-19: merged into RELEASE-2720-TRAIN at 2b9da16f0 and released in 2.72.0 (tag v2.72.0). Its suites ran in the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "da23ffb1e",
     "actual_cost_usd": null
   },
   {
@@ -43232,7 +43250,7 @@
     "test_ids": [
       "AT-TENANTS-PAY-BY-SIZE-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -43245,10 +43263,11 @@
       "A branch of its own, tests first, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -43308,7 +43327,7 @@
     "test_ids": [
       "AT-TENANTS-DEMO-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -43321,10 +43340,11 @@
       "A branch of its own, demo seed, tests, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -43346,7 +43366,7 @@
     "test_ids": [
       "AT-TENANTS-LAUNCH-KIT-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -43359,10 +43379,11 @@
       "Documents in docs/ for the public parts and in private/ for the rest"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at a61e8f993, branch head dbe9237d1; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "a61e8f993",
     "actual_cost_usd": null
   },
   {
@@ -43384,7 +43405,7 @@
     "test_ids": [
       "AT-TENANTS-1B-CR-2740-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -43397,10 +43418,11 @@
       "docs/changes/CR-TENANTS-1B-2740.md (public copy) and the private design"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at 52567aab1, branch head 5f65b409c (the change request arrived with TENANTS-COMMITTEE-SCREEN-2740); the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "52567aab1",
     "actual_cost_usd": null
   },
   {
@@ -43424,7 +43446,7 @@
     "test_ids": [
       "AT-TENANTS-COMMITTEE-SCREEN-2740-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -43437,10 +43459,11 @@
       "A branch of its own, migration, services, routes, screen, tests, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at 52567aab1, branch head 5f65b409c; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "52567aab1",
     "actual_cost_usd": null
   },
   {
@@ -43465,7 +43488,7 @@
     "test_ids": [
       "AT-TENANTS-COMMITTEE-MODE-2740-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -43478,10 +43501,11 @@
       "A branch of its own, migration (additive), gate services and routes, the committee chunk, tests, security section, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at e0f57cc13, branch head db08eeb55 (code d1489647a, entry check ok); the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "e0f57cc13",
     "actual_cost_usd": null
   },
   {
@@ -43506,7 +43530,7 @@
     "test_ids": [
       "AT-TENANTS-COMMITTEE-SCHEDULES-2740-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -43519,10 +43543,11 @@
       "A branch of its own, migration, services, applier, routes, panels, tests against fakes, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at f58d9ec92, branch head fe5418dc8; migration 0258; re-check RS3 and R2 in b5fd0eb95, the behaviour test in b996edb19; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f58d9ec92",
     "actual_cost_usd": null
   },
   {
@@ -43546,7 +43571,7 @@
     "test_ids": [
       "AT-TENANTS-WISKEY-GRANTS-CONTRACT-2740-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -43559,10 +43584,11 @@
       "A branch of its own, the contract document, schemas and fixtures, tests, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at 76e4e401a, branch head fc422e40c; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "76e4e401a",
     "actual_cost_usd": null
   },
   {
@@ -43774,7 +43800,7 @@
     "test_ids": [
       "AT-PUBLIC-ORIGIN-SPLIT-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -43787,10 +43813,11 @@
       "A branch of its own, the health warning, the corrected guide, the new installation guide, tests, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -43804,7 +43831,7 @@
     "owner_role": "backend",
     "requires_hardware": false,
     "acceptance": [
-      "The join window of a building is limited per network so that a single network cannot fill it: IPv6 addresses are counted by /56, a consistency check runs between the related settings, and a health line shows the state. Tests cover IPv4, IPv6 grouping, the settings check and the health line. Done before the gate is opened at a real site."
+      "The join window of a building is limited per network so that a single network cannot fill it: IPv6 addresses are counted by /48, a consistency check runs between the related settings, and a health line shows the state. Tests cover IPv4, IPv6 grouping, the settings check and the health line. Done before the gate is opened at a real site."
     ],
     "requirement_ids": [
       "R-GATE-JOIN-LINK-SHARE-1"
@@ -43812,7 +43839,7 @@
     "test_ids": [
       "AT-GATE-JOIN-LINK-SHARE-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -43825,10 +43852,11 @@
       "A branch of its own, tests first, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-20: Delivered on main (REGISTRY-DELIVERED-AUDIT-2740 (docs/changes/REGISTRY-DELIVERED-AUDIT-2740.md, merged on the 2.74 train at 9cb8063b0)): built as section 1 of GATE-PUBLIC-HARDEN-2730 (fix 937165b4d) and refined by GATE-JOIN-LIMITS-2730 (two thirds of the building's hour per network; IPv6 by /48, wider than the /56 the row first named - the acceptance now says /48); tests test_gate_public_harden_2730.py and test_gate_join_limits_2730.py on main; shipped in v2.73.0. The unmerged branch pilot/GATE-JOIN-LINK-SHARE (through-the-listener tests, a Retry-After fix) is a follow-up for its own train. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "937165b4d",
     "actual_cost_usd": null
   },
   {
@@ -43850,7 +43878,7 @@
     "test_ids": [
       "AT-GATE-LINK-READ-COUNT-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -43863,10 +43891,11 @@
       "A branch of its own, tests first, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-20: Delivered on main (REGISTRY-DELIVERED-AUDIT-2740 (docs/changes/REGISTRY-DELIVERED-AUDIT-2740.md, merged on the 2.74 train at 9cb8063b0)): section 2 of GATE-PUBLIC-HARDEN-2730 (937165b4d): the installation's link-read window is counted only after the link is found; tests in test_gate_public_harden_2730.py on main; shipped in v2.73.0. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "937165b4d",
     "actual_cost_usd": null
   },
   {
@@ -43901,7 +43930,8 @@
       "A branch of its own, tests first, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-20: Built on pilot/GATE-JOIN-CODE-EDGES (756a0a856); targets 2.75, not 2.73"
     ],
     "owner": null,
     "commit": null,
@@ -43926,7 +43956,7 @@
     "test_ids": [
       "AT-GATE-EDGE-VISIBILITY-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -43939,10 +43969,11 @@
       "A branch of its own, tests first, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -43964,7 +43995,7 @@
     "test_ids": [
       "AT-ADDON-OPTION-TEXT-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -43977,7 +44008,8 @@
       "A small branch, the text change, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-20: Delivered on main (REGISTRY-DELIVERED-AUDIT-2740 (docs/changes/REGISTRY-DELIVERED-AUDIT-2740.md, merged on the 2.74 train at 9cb8063b0)): section 4 of GATE-PUBLIC-HARDEN-2730 (config.yaml, DOCS.md, DOCS_HE.md) and ADDON-OPTION-TRANSLATIONS-2730 (translations/en.yaml, he.yaml); tests test_addon_option_translations_2730.py and test_gate_public_harden_2730.py on main; shipped in v2.73.0. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12)."
     ],
     "owner": null,
     "commit": null,
@@ -44002,7 +44034,7 @@
     "test_ids": [
       "AT-GATE-ANCHOR-RELCHECK-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -44015,10 +44047,11 @@
       "A branch of its own, the engine change, tests, review notes, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -44194,7 +44227,7 @@
     "test_ids": [
       "AT-TENANTS-CARD-DEVICE-BUTTONS-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -44207,10 +44240,11 @@
       "A small frontend branch of its own, tests, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit). Not started.",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -44234,7 +44268,7 @@
     "test_ids": [
       "AT-TENANTS-PRIVACY-NOTICE-LINK-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -44247,10 +44281,11 @@
       "A branch of its own, setting, both places, size measurement, tests, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit). Not started.",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -44272,7 +44307,7 @@
     "test_ids": [
       "AT-TENANTS-IMPORT-SAME-FILE-UNITS-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -44285,10 +44320,11 @@
       "A branch of its own, tests first, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit). Not started.",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -44310,7 +44346,7 @@
     "test_ids": [
       "AT-DEVICES-ROLLBACK-4XX-2720-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -44323,10 +44359,11 @@
       "A branch of its own, the root-cause note, the fix, the three viewport runs, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit). Not started.",
+      "2026-12-19: merged into RELEASE-2720-TRAIN at d39e805eb and released in 2.72.0 (tag v2.72.0). Its suites ran in the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "da23ffb1e",
     "actual_cost_usd": null
   },
   {
@@ -44350,7 +44387,7 @@
     "test_ids": [
       "AT-TENANTS-NUMBER-CHANGE-HISTORY-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -44363,10 +44400,11 @@
       "A branch of its own, tests first, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit). Not started.",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -44388,7 +44426,7 @@
     "test_ids": [
       "AT-MIRROR-BIND-ON-START-2720-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -44401,10 +44439,11 @@
       "A branch of its own cut from TEST-APP-TIMER-LEAK-2720, the red test, the fix, change note with the impact on published versions"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (RELEASE-2720-TRAIN registry) from the TEST-APP-TIMER-LEAK report, owner rule unanswered = recommendation (1a: a separate product row)."
+      "2026-12-18: Registered as BACKLOG (RELEASE-2720-TRAIN registry) from the TEST-APP-TIMER-LEAK report, owner rule unanswered = recommendation (1a: a separate product row).",
+      "2026-12-19: merged into RELEASE-2720-TRAIN at 155e5ff13 and released in 2.72.0 (tag v2.72.0). Its suites ran in the full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "da23ffb1e",
     "actual_cost_usd": null
   },
   {
@@ -44426,7 +44465,7 @@
     "test_ids": [
       "AT-RELEASE-2720-TRAIN-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "DONE",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -44439,10 +44478,11 @@
       "Branch release/2720-all (worktree C:\\cloude\\wt-train-2720, local branch train/2720-all), the branch merges, the train fixes, docs/changes/RELEASE-2720-TRAIN.md, the version bump, the UI rebuild before r1, the release gate, the publish"
     ],
     "evidence": [
-      "2026-12-18: cut from v2.71.0 at 57d805184 (train/2720-all); registered IN_PROGRESS."
+      "2026-12-18: cut from v2.71.0 at 57d805184 (train/2720-all); registered IN_PROGRESS.",
+      "2026-12-19: 2.72.0 RELEASED. full gate tr2720r1 at bc0652bb2 (191 min) red only in tests/test_asgi_wiskey_295.py (4 tests, the start-up probe; test-only fix GATE-FIX-ASGI-2720 c193b85da); backend 51,752 passed, preview 32,054, dev 1,193, fixture 324, pixel 542, 0 failed elsewhere; release gate tr2720r2 at da23ffb1e (targeted --after, 11 min 37 s) PASS: 0 hard, 0 failed, 0 flaky. Release commit (docs and registry only after the gated da23ffb1e); tag v2.72.0, main and addon. docs/changes/RELEASE-2720-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "da23ffb1e",
     "actual_cost_usd": null
   },
   {
@@ -44464,7 +44504,7 @@
     "test_ids": [
       "AT-TENANTS-ERASE-SURVIVES-DEPARTURE-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -44477,10 +44517,11 @@
       "A branch of its own, red tests, the fix, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG from the departed-tenant privacy review F6 (M1, question 5)."
+      "2026-12-18: Registered as BACKLOG from the departed-tenant privacy review F6 (M1, question 5).",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -44502,7 +44543,7 @@
     "test_ids": [
       "AT-TENANTS-FORMER-RESIDENT-REQUESTS-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -44515,10 +44556,11 @@
       "A branch of its own, red tests, the fix, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG from review F6 (M2, L3); owner question 2 unanswered = recommendation 2a."
+      "2026-12-18: Registered as BACKLOG from review F6 (M2, L3); owner question 2 unanswered = recommendation 2a.",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -44540,7 +44582,7 @@
     "test_ids": [
       "AT-TENANTS-MOVE-START-DATE-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -44553,10 +44595,11 @@
       "A branch of its own, red tests, the fix, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG from review F6 (M3); owner question 4 unanswered = recommendation 4a."
+      "2026-12-18: Registered as BACKLOG from review F6 (M3); owner question 4 unanswered = recommendation 4a.",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -44578,7 +44621,7 @@
     "test_ids": [
       "AT-TENANTS-RESTORE-REPLAYS-REMOVAL-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -44591,10 +44634,11 @@
       "A branch of its own, red tests, the fix, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG from review F6 (M4)."
+      "2026-12-18: Registered as BACKLOG from review F6 (M4).",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -44616,7 +44660,7 @@
     "test_ids": [
       "AT-TENANTS-PAY-NO-DATE-START-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -44629,10 +44673,11 @@
       "A branch of its own, tests, the fix, the security document, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG from review F6 (L1); owner question 3 unanswered = recommendation 3a."
+      "2026-12-18: Registered as BACKLOG from review F6 (L1); owner question 3 unanswered = recommendation 3a.",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -44654,7 +44699,7 @@
     "test_ids": [
       "AT-TENANTS-PRIVACY-LOG-BUILDING-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -44667,10 +44712,11 @@
       "A branch of its own, a test, the fix, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG from review F6 (L2)."
+      "2026-12-18: Registered as BACKLOG from review F6 (L2).",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -44692,7 +44738,7 @@
     "test_ids": [
       "AT-AUTH-REPLACE-ENDS-LIKE-LOGOUT-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -44705,10 +44751,11 @@
       "A branch of its own, red tests, the fix, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG from the 2.72 train security review (finding 3, and the reason part of finding 2)."
+      "2026-12-18: Registered as BACKLOG from the 2.72 train security review (finding 3, and the reason part of finding 2).",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -44730,7 +44777,7 @@
     "test_ids": [
       "AT-STUDIO-ISO-WALL-SEGMENT-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -44743,10 +44790,13 @@
       "A branch of its own, evidence on three viewports, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG from STUDIO-ROOM-OCCLUDE question 2 (unanswered = recommendation 2a)."
+      "2026-12-18: Registered as BACKLOG from STUDIO-ROOM-OCCLUDE question 2 (unanswered = recommendation 2a).",
+      "2026-12-19: the level-2 overview assertion failed on the tablet and the phone from the perspective preset in the 2.73 train (RELEASE-2730-TRAIN section 5); narrowed to the acceptance on pilot/STUDIO-ISO-SMALL-SCREENS-2730 (no full-height run in front of a sample point, the room in sight, the centre from iso; test-only, frontend/src unchanged) - docs/changes/STUDIO-ISO-SMALL-SCREENS-2730.md. Branch head 2c7d55c43, merged into the 2.73 train (a5bef3414 at ff1fb9ce2, 5cc015848 at 2c7d55c43).",
+      "2026-12-19 evening: the 2.73 full gate (tr2730r1, 6ceda1edb) failed unit-plan-3d-determinism at level 2 iso on three projects - the row's intended cutaway change (runner A/B: the row's two source files at the merge base 0 px, the branch the gate's 2075 / 2075 / 3630 px); 12 level-2 iso and perspective baselines refreshed on the runner (SW_UPDATE_VISUAL=1), commit 29cfa2beb; green on three projects - docs/changes/STUDIO-ISO-SMALL-SCREENS-2730.md sections 7 and 10.",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -44768,7 +44818,7 @@
     "test_ids": [
       "AT-FLAKE-TICKETS-CAL-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -44781,10 +44831,11 @@
       "A branch of its own, the root fix, the quarantine entry removed, change note"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG from GATE-FLAKES-2720 (the one flake that was quarantined, ticket FLAKE-TICKETS-CAL-2730, expiry 2026-12-25)."
+      "2026-12-19: Registered as BACKLOG from GATE-FLAKES-2720 (the one flake that was quarantined, ticket FLAKE-TICKETS-CAL-2730, expiry 2026-12-25).",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -44806,7 +44857,7 @@
     "test_ids": [
       "AT-TENANTS-EDITOR-PHONE-FIT-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -44819,10 +44870,11 @@
       "A branch of its own, the layout fix, evidence at three sizes, change note"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG from TENANTS-MOVE-START-DATE-2730 (question 6: the phone editor already scrolled by 50 px before that row)."
+      "2026-12-19: Registered as BACKLOG from TENANTS-MOVE-START-DATE-2730 (question 6: the phone editor already scrolled by 50 px before that row).",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -44844,7 +44896,7 @@
     "test_ids": [
       "AT-TENANTS-COMMITTEE-STEPUP-2740-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -44857,10 +44909,11 @@
       "A branch on top of TENANTS-COMMITTEE-SCREEN-2740, red tests, the change, change note"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG from review F5 of TENANTS-COMMITTEE-SCREEN-2740 (finding F6, option not done)."
+      "2026-12-19: Registered as BACKLOG from review F5 of TENANTS-COMMITTEE-SCREEN-2740 (finding F6, option not done).",
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at 7a84c45aa, branch head 8adcc4ebe (merge 513266949), then the second re-check b905f8d6d (merge 7a84c45aa); the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "7a84c45aa",
     "actual_cost_usd": null
   },
   {
@@ -44882,7 +44935,7 @@
     "test_ids": [
       "AT-TENANTS-FORMER-RESIDENT-UI-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -44895,10 +44948,11 @@
       "A branch on top of TENANTS-PRIVACY-DEPARTED-2730, the screen change, unit and evidence tests, change note"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG from TENANTS-PRIVACY-DEPARTED-2730 (question 3a)."
+      "2026-12-19: Registered as BACKLOG from TENANTS-PRIVACY-DEPARTED-2730 (question 3a).",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -44920,7 +44974,7 @@
     "test_ids": [
       "AT-TENANTS-UNIT-KIND-PARKING-2740-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -44933,10 +44987,11 @@
       "A branch of its own, the migration, tests, change note"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG from TENANTS-PAY-BY-SIZE-2730 (question 1, option a)."
+      "2026-12-19: Registered as BACKLOG from TENANTS-PAY-BY-SIZE-2730 (question 1, option a).",
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at 3c3457d3d, branch head 0d43653a2; migration 0257; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "3c3457d3d",
     "actual_cost_usd": null
   },
   {
@@ -44958,7 +45013,7 @@
     "test_ids": [
       "AT-TENANTS-IMPORT-AREA-COLUMN-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -44971,10 +45026,11 @@
       "A branch of its own, tests, change note"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG from TENANTS-PAY-BY-SIZE-2730 (question 3)."
+      "2026-12-19: Registered as BACKLOG from TENANTS-PAY-BY-SIZE-2730 (question 3).",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -44996,7 +45052,7 @@
     "test_ids": [
       "AT-ADDON-OPTION-TRANSLATIONS-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -45009,10 +45065,11 @@
       "A branch of its own, the two files, a test, change note"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG from GATE-PUBLIC-HARDEN-2730 (ADDON-OPTION-TEXT: the add-on has no translations folder)."
+      "2026-12-19: Registered as BACKLOG from GATE-PUBLIC-HARDEN-2730 (ADDON-OPTION-TEXT: the add-on has no translations folder).",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -45034,7 +45091,7 @@
     "test_ids": [
       "AT-VENDOR-PORTAL-ORIGIN-CHECK-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -45047,10 +45104,11 @@
       "A branch of its own, red tests, the check, change note"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG from PUBLIC-ORIGIN-SPLIT-2730 (follow-up 2, option a)."
+      "2026-12-19: Registered as BACKLOG from PUBLIC-ORIGIN-SPLIT-2730 (follow-up 2, option a).",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -45072,7 +45130,7 @@
     "test_ids": [
       "AT-COOKIE-HOST-PREFIX-2740-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -45085,10 +45143,11 @@
       "A design note and the decision for the owner"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG from PUBLIC-ORIGIN-SPLIT-2730 (cookie prefix follow-up)."
+      "2026-12-19: Registered as BACKLOG from PUBLIC-ORIGIN-SPLIT-2730 (cookie prefix follow-up).",
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at 19785c99f, branch head fcd7c5a48, the design note inside COOKIE-HOST-PREFIX-PUBLIC-2740; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "19785c99f",
     "actual_cost_usd": null
   },
   {
@@ -45124,6 +45183,1309 @@
     ],
     "evidence": [
       "2026-12-19: Registered as BACKLOG from DEVICES-ROLLBACK-4XX-2720 (eslint reported the spec as ignored)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "ORIGIN-HTTPS-ONLY-2730",
+    "title": "Origin check on the public cookie routes: only the secure origin of the public hostname counts as the site's own",
+    "epic": "SECURITY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The shared Origin check used by the resident gate and the vendor portal treats an Origin as the site's own only when its scheme, host and port are those of the public secure origin; any other scheme with the public hostname is refused with the same refusal as a foreign Origin on every gate and portal cookie route; requests with no Origin and the local add-on rules are unchanged; red tests first. Target 2.73."
+    ],
+    "requirement_ids": [
+      "R-ORIGIN-HTTPS-ONLY-2730-1"
+    ],
+    "test_ids": [
+      "AT-ORIGIN-HTTPS-ONLY-2730-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch on top of VENDOR-PORTAL-ORIGIN-CHECK-2730, red tests, the check, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from VENDOR-PORTAL-ORIGIN-CHECK-2730 (question 3, option a).",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
+    ],
+    "owner": null,
+    "commit": "935d17395",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "COOKIE-HOST-PREFIX-PUBLIC-2740",
+    "title": "The resident gate and vendor portal cookies move to the __Host- prefix, with both names read during a transition",
+    "epic": "SECURITY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "As option C of docs/security/COOKIE_PREFIX_DESIGN.md: the resident gate and vendor portal set their cookies under the __Host- prefix, the old names are still read for at least 30 days and cleared when replaced, existing sessions continue without a sign-out, every cookie name that is set is in the list the cross-site check reads (a test fails when one is missing), and the Arx session cookies are unchanged; red tests first. Target 2.74."
+    ],
+    "requirement_ids": [
+      "R-COOKIE-HOST-PREFIX-PUBLIC-2740-1"
+    ],
+    "test_ids": [
+      "AT-COOKIE-HOST-PREFIX-PUBLIC-2740-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch on top of COOKIE-HOST-PREFIX-2740, red tests, the change, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from COOKIE-HOST-PREFIX-2740 (recommendation C; the owner question takes the recommended option).",
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at 19785c99f, branch head 7fefabc96; the cookie emitters list completed in 71e591bf5; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate."
+    ],
+    "owner": null,
+    "commit": "19785c99f",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-IMPORT-TEMPLATE-2740",
+    "title": "Tenant Relations: a downloadable import template naming every column the resident and unit import accepts",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "The import screen offers a template file to download (xlsx, and csv if the import takes it) whose header row names every accepted column in the screen's language (Hebrew or English), with one example line that the import itself accepts without an error; a test imports the template and fails if a column the importer accepts is missing from it or a template column is not accepted; the hint line points to the template. Target 2.74."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-IMPORT-TEMPLATE-2740-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-IMPORT-TEMPLATE-2740-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch on top of TENANTS-IMPORT-AREA-COLUMN-2730, the template, tests, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from TENANTS-IMPORT-AREA-COLUMN-2730 (question 1: there is no import template or import guide).",
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at 2935738de, branch head 9ccd54d81; the module's cell guard added in ef00e4b94; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate."
+    ],
+    "owner": null,
+    "commit": "2935738de",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-JOIN-LIMITS-2730",
+    "title": "Resident gate joining: one network's share of a building keeps a ten-minute shape, its refusals show in health, and IPv6 joining is counted by a wider prefix",
+    "epic": "SECURITY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "With the default settings one client network can start as many pairings on one building in ten minutes as the join setting allows and at most two thirds of the building's hourly window in an hour; a refusal by that share is remembered and counted per building like the network and building windows, and the health line of the residents' gate says in one sentence that one network reached its share and where to raise the limit; IPv6 joining is counted by a wider prefix than today; the change note's sentence about a raised setting is corrected; red tests first, one per point. Target 2.73."
+    ],
+    "requirement_ids": [
+      "R-GATE-JOIN-LIMITS-2730-1"
+    ],
+    "test_ids": [
+      "AT-GATE-JOIN-LIMITS-2730-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch on top of GATE-EDGE-VISIBILITY-2730, red tests, the change, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from the 2.73 public surface review (private; findings M-1 and M-2).",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
+    ],
+    "owner": null,
+    "commit": "935d17395",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "HEALTH-PUBLIC-LINES-2730",
+    "title": "Health lines of the public surface: a 24-hour view for gate errors and requests without the client address, and a neutral state before the hostnames are compared",
+    "epic": "OPS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The residents' gate health line turns orange for server errors or requests without the client-address header only within the last 24 hours and above a share of the requests, not for one such request since the start; the public origin line shows a neutral state, not ok, before the hostnames have been compared after a restart, and keeps its last warning across a restart without storing a hostname; red tests first. Target 2.73."
+    ],
+    "requirement_ids": [
+      "R-HEALTH-PUBLIC-LINES-2730-1"
+    ],
+    "test_ids": [
+      "AT-HEALTH-PUBLIC-LINES-2730-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch on top of GATE-JOIN-LIMITS-2730, red tests, the change, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from the 2.73 public surface review (private; findings L-3 and L-4).",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
+    ],
+    "owner": null,
+    "commit": "935d17395",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-GATE-PAIR-RESUME-2730",
+    "title": "Tenant Relations: a resume pairing button in the resident card, and a live join code that passes a paused number",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "When a resident's number is paused for pairing, the card shows the pause and its end time and a resume pairing button that calls the existing resume route with the same permission; a join code handed out by the management lets the number's next attempt through the pause, with the code's own tries and expiry unchanged; the button is absent when nothing is paused; red tests first; evidence at three sizes. Target 2.73."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-GATE-PAIR-RESUME-2730-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-GATE-PAIR-RESUME-2730-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch on top of GATE-PUBLIC-HARDEN-2730, red tests, the change, evidence, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from the 2.73 public surface review (private; finding M-3) and GATE-PUBLIC-HARDEN-2730 open point 2 (option a).",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
+    ],
+    "owner": null,
+    "commit": "935d17395",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "AUTH-REPLACE-GAPS-2740",
+    "title": "A sign-in that replaces a live session ends that session whatever its kind, on every sign-in path",
+    "epic": "SECURITY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "One helper ends the session that the browser's cookie names, whatever its kind, and every sign-in path calls it (the platform sign-in, the Arx user's password, second step and passkey, and the phone app's redeem), with sockets, push registration and device token ended as a sign-out ends them; a pending second step is dropped and its cookie cleared when another sign-in replaces it; a refused sign-in ends nothing; red tests per path. Target 2.74."
+    ],
+    "requirement_ids": [
+      "R-AUTH-REPLACE-GAPS-2740-1"
+    ],
+    "test_ids": [
+      "AT-AUTH-REPLACE-GAPS-2740-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch on top of AUTH-REPLACE-ENDS-LIKE-LOGOUT-2730, red tests, the change, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from the 2.73 public surface review (private; findings L-1 and L-2).",
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at de4c37256, branch head 4ec74c9ab; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate."
+    ],
+    "owner": null,
+    "commit": "de4c37256",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730",
+    "title": "Tenant Relations privacy: the erase wait counts from a card's removal, the watch week survives an upgrade, and four hardening points",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "An erase filed by the management for a card removed less than the wait ago still waits until removal time plus the wait and still notifies, while a card removed long ago is unaffected; a number change recorded in the log during the last seven days opens the watch week after the upgrade and after a restore; settling a request fails loudly when its revision check does not hold; an erase left open for more than 30 days shows an orange health warning; one test sends the previous-number notice through the real HTTP route and queue; the operator guide says that a restore does not bring back a removed card; red tests first. Target 2.73."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch on top of TENANTS-NUMBER-CHANGE-HISTORY-2730, red tests, the changes, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from the privacy review of PHONE-SWAP and DEPARTED (private; findings 4, 7, 9 second half, 10, 11 and 12).",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
+    ],
+    "owner": null,
+    "commit": "935d17395",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "STUDIO-ISO-SMALL-SCREENS-2730",
+    "title": "Studio: level 2's overview cutaway keeps the room clear from the perspective preset on the tablet and the phone",
+    "epic": "MAP",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The studio evidence assertion added by STUDIO-ISO-WALL-SEGMENT-2730 (no full-height run in front of the room from the iso and the perspective presets) holds on desktop, tablet and phone, three repeats each; either the product's perspective cutaway or camera is fixed on small stages, or the assertion is narrowed to the presets it is specified for with the reason in the change note; the iso preset and the desktop are unchanged; red first. Blocks 2.73."
+    ],
+    "requirement_ids": [
+      "R-STUDIO-ISO-SMALL-SCREENS-2730-1"
+    ],
+    "test_ids": [
+      "AT-STUDIO-ISO-SMALL-SCREENS-2730-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A branch on top of STUDIO-ISO-WALL-SEGMENT-2730, the fix or the narrowed assertion, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from the 2.73 train report (the row 12 assertion fails steadily on the tablet and the phone from the perspective preset).",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
+    ],
+    "owner": null,
+    "commit": "935d17395",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2730-TRAIN",
+    "title": "RELEASE-2730-TRAIN - 2.73.0 (2.72.0 plus the 2.73 rows that pass their runner entry check)",
+    "epic": "RELEASE",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "The train cut from release/2720-all at 8449ef1a9 merges only branches with a green runner entry check, builds the UI (build:addon) and passes release_check before the first full gate run, then passes one full release gate (with targeted or full re-runs after fixes); the migrations are contiguous and downgrade-safe since v2.72.0; the train document lists every row, merge, conflict and NOT_RUN."
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2730-TRAIN-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2730-TRAIN-1"
+    ],
+    "status": "DONE",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "release/2730-all, docs/changes/RELEASE-2730-TRAIN.md, the 2.73.0 release commit, tag v2.73.0, main and the add-on branch"
+    ],
+    "evidence": [
+      "2026-12-19: Registered at the publish (the train ran from 18.12 without its own row).",
+      "2026-12-19: Released in 2.73.0 (tag v2.73.0). Its suites ran in the full gate tr2730r2 at 935d17395 (194 min, release_gate2 --full after the anchor check) PASS: 0 hard, 0 failed, 0 flaky; backend 52,114 passed, preview 32,208, dev 1,193, fixture 324, pixel 542, visual 72. The first full gate tr2730r1 at 6ceda1edb (192 min) failed 6 tests (the studio room-occlude and plan-3d determinism specs, one privacy list test), fixed by rows 27 to 30. docs/changes/RELEASE-2730-TRAIN.md."
+    ],
+    "owner": null,
+    "commit": "935d17395",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2740-TRAIN",
+    "title": "Release train 2.74.0: the Tenant Relations 1B committee rows, the WisKey grants contract, the import template, parking, the cookie prefix and the sign-in replace gaps",
+    "epic": "RELEASE",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "Every boarding branch has a green runner entry check; the branches merge onto the 2.73 head in dependency order (committee screen, step-up, committee mode, committee schedules); migrations are renumbered contiguous after 0255; the UI is rebuilt and release_check is ready; a full runner gate is green (or its failures fixed and a targeted re-run is green); the train document lists every row, merge, conflict and NOT_RUN."
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2740-TRAIN-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2740-TRAIN-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "release/2740-all, docs/changes/RELEASE-2740-TRAIN.md, the 2.74.0 release commit, tag and add-on branch"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG; the train is assembled on the PC while the 2.73 gate runs."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-GATE-PAIR-HOLD-ALERT-2750",
+    "title": "Tenant Relations: repeated pairing holds on one card raise a health warning for the manager",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "When a resident card enters the pairing hold a configurable number of times in a window (default: three in 24 hours), the management health shows an orange warning naming the building and the unit (never the phone number), cleared when the hold is resumed or the window passes; no permanent banner; no message to the resident; red first."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-GATE-PAIR-HOLD-ALERT-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-GATE-PAIR-HOLD-ALERT-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Backend counter and health line, tests, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from TENANTS-GATE-PAIR-RESUME-2730 (question 4, answered a)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-NUMBER-CHANGE-CLOCK-2750",
+    "title": "Tenant Relations: the number change hide rule compares sub-second times, so a previous holder's request made in the same second as the change is hidden too",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The time of a card's number change and of the privacy and payment rows the hide rule compares are kept with sub-second precision (or an ordering column), and a row of the previous holder created in the same second as the change is hidden from the new phone; existing rows keep working without a backfill that changes their meaning; red first."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-NUMBER-CHANGE-CLOCK-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-NUMBER-CHANGE-CLOCK-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Backend change, migration if needed, tests, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730 (the residual risk of the deterministic test fix)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "COOKIE-LEGACY-READ-REMOVE-2760",
+    "title": "Remove the read of the legacy __Secure- cookie names of the resident gate and the vendor portal",
+    "epic": "SECURITY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Not before 22.3.2027 (90 days after 2.74): the gate and the vendor portal read only the __Host- names; the legacy names are still deleted on sight for one more release; tests updated; change note."
+    ],
+    "requirement_ids": [
+      "R-COOKIE-LEGACY-READ-REMOVE-2760-1"
+    ],
+    "test_ids": [
+      "AT-COOKIE-LEGACY-READ-REMOVE-2760-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Backend change, tests, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from COOKIE-HOST-PREFIX-PUBLIC-2740 (question 2, answered a)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-COMMITTEE-PHOTOS-PHONE-2750",
+    "title": "Tenant Relations: the committee mode on the residents' page shows a committee inquiry's attached photo",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "In committee mode an inquiry with an attached photo shows it in the conversation (tap to enlarge, close returns to the same place), through the existing committee photo route only; no photo of a management inquiry or of another building is ever requested; the residents' page budget holds; Hebrew and English; evidence on three sizes; red first."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-PHOTOS-PHONE-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-PHOTOS-PHONE-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Frontend change on the residents' page, unit and evidence specs, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from the security review of TENANTS-COMMITTEE-MODE-2740 (the photo route kept, its screen is the next stage)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-COMMITTEE-BUILDING-PICKER-2750",
+    "title": "Tenant Relations: a card that is a committee member in more than one building picks the building in committee mode",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "A phone whose card holds committee memberships in two or more buildings sees a building picker in committee mode; every committee request carries the picked building and the server checks the membership in it on every request; one building only shows no picker; a membership that ends drops its building at the next request; red first."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-BUILDING-PICKER-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-BUILDING-PICKER-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Backend and residents' page change, tests, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from the security review of TENANTS-COMMITTEE-MODE-2740 (question 4: only the first membership is reachable)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-STEPUP-NO-MFA-WARNING-2750",
+    "title": "Step-up: when the committee step-up is on, an administrator with no second factor is named in the health as an orange warning",
+    "epic": "SECURITY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "With the committee step-up turned on, the management health lists how many administrators and management users have no registered second factor (names visible only to the system administrator), with a link to the security settings; no permanent banner; off when step-up is off; red first."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-STEPUP-NO-MFA-WARNING-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-STEPUP-NO-MFA-WARNING-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Backend health line, settings link, tests, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from the F6 recheck of TENANTS-COMMITTEE-STEPUP-2740 (residual risk R1, finding S4)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-COMMITTEE-SCHEDULES-UI-2750",
+    "title": "Tenant Relations: the management board to expose and approve committee schedule values, and the committee phone screen to change them",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "The management board exposes one value of one schedule with its bound and step, shows the warnings of the schedules review (an indirect lock, siren or gate behind a switch or helper; a schedule that is off), and approves or cancels a committee request with step-up; the committee phone screen changes a value within the bound with a preview; Hebrew and English; evidence on three sizes; its own security review before merge."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-SCHEDULES-UI-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-SCHEDULES-UI-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Frontend board and phone screen, tests, change note, a security review"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from TENANTS-COMMITTEE-SCHEDULES-2740 (question 8: the board and the phone screen are a follow-up row)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-RESIDENT-LANG-AR-RU-2750",
+    "title": "Tenant Relations: the residents' page in Arabic and Russian, as languages a resident picks, loaded on demand",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The residents' page offers Arabic (right to left) and Russian beside Hebrew and English; the picked language is kept on the device; every string of the page has the two translations (a ratchet test fails on a missing key); the two packs load only when picked, so the page's first-load budget (42 KB gzip) holds; dates and numbers use the language's format; the committee mode and the notices are covered; evidence on three sizes in both languages; the translations are marked for a native review in the change note."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-RESIDENT-LANG-AR-RU-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-RESIDENT-LANG-AR-RU-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Language packs, the language picker, ratchet and budget tests, evidence, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from the reserve list of the 18.12 plan (Arabic and Russian on the residents' page); the owner asked for more substantial progress."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-LOBBY-QR-2750",
+    "title": "Tenant Relations: a printable lobby poster with the building's join QR code",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "The management screen makes a printable A4 poster (PDF and print view) per building: the building name, a short Hebrew text (and English), the join QR of the residents' page and the join steps; the QR carries no secret beyond the existing public join link; regenerating the join code invalidates old posters and the screen says so; only managers of the building can make it; red first; evidence."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-LOBBY-QR-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-LOBBY-QR-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Backend PDF or print route, the screen button, tests, evidence, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from the reserve list of the 18.12 plan (QR in the lobby)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-EN-LAYOUT-PHONE-2750",
+    "title": "Tenant Relations: the English layout of the structure screen on a phone, the tablet quick-start labels and the payment form text fit without overflow or overlap",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "In English at 390 px the structure screen has no horizontal overflow (today 102 px); at tablet width the quick-start labels do not overlap; the payment form texts are not clipped; Hebrew is unchanged; evidence at three sizes; pixel baselines refreshed on the runner if they change"
+    ],
+    "requirement_ids": [
+      "R-TENANTS-EN-LAYOUT-PHONE-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-EN-LAYOUT-PHONE-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend screens of the structure page, quick start and payment form; docs/changes/TENANTS-EN-LAYOUT-PHONE-2750.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from the PARKING review (question 5a)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-ANCHOR-FILES-2740",
+    "title": "The targeted gate's coverage anchor is limited by changed files and age, not by the number of commits",
+    "epic": "RELEASE",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "devops",
+    "requires_hardware": false,
+    "acceptance": [
+      "The anchor check accepts a covered head when at most 40 files changed and the anchor is at most 36 hours old, whatever the number of commits (the commit limit is removed or raised to 80); a head beyond the file or time limit still falls back to the full tier; tests of the anchor check cover the three limits; change note"
+    ],
+    "requirement_ids": [
+      "R-GATE-ANCHOR-FILES-2740-1"
+    ],
+    "test_ids": [
+      "AT-GATE-ANCHOR-FILES-2740-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "the gate anchor check in scripts/ and its tests; docs/changes/GATE-ANCHOR-FILES-2740.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from GATE-SPEED-ANALYSIS-2720 proposal 1 (2.73's second run went full on 49 commits vs 20 with 28 files vs 40)",
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at f1f413bd0, branch head fc4b0f473; the engine is installed on the test server before the 2.74 gate; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate."
+    ],
+    "owner": null,
+    "commit": "f1f413bd0",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750",
+    "title": "Committee schedules: an unknown outcome on a schedule that was off and is now on stops the exposed value",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "When the reading that settles an unknown outcome finds the schedule was off before the change and is on now, the exposed value is stopped with a reason and the request is not recorded as done; test with the fake component; change note"
+    ],
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "the settle read in smplwise/services/committee_schedules.py and its test; docs/changes/TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from the SCHEDULES recheck finding R1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-WINDOWS-V6-48-2750",
+    "title": "Resident gate: the link read, unknown link and page windows count IPv6 by /48 like the join window",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The gate's per-network windows other than the join window group IPv6 by /48 (today /64), so a /48 holder cannot fill the gate's tracking table; IPv4 stays /24; tests; change note"
+    ],
+    "requirement_ids": [
+      "R-GATE-WINDOWS-V6-48-2750-1"
+    ],
+    "test_ids": [
+      "AT-GATE-WINDOWS-V6-48-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "the per-network windows in smplwise/services/tenants/gate_app.py and their tests; docs/changes/GATE-WINDOWS-V6-48-2750.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from GATE-JOIN-LINK-SHARE question 3a"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750",
+    "title": "Tenants structure: a large floor on the phone pages its apartments instead of scrolling",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "On the phone, the floor step of the structure screen shows at most 4 apartments per page with previous/next, so a floor of 5 to 8 apartments never scrolls in Hebrew or English at 360x640 and 412x915; tablet and desktop unchanged; evidence at three sizes in both languages; change note"
+    ],
+    "requirement_ids": [
+      "R-TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "the structure screen's floor step on the phone and its evidence spec; docs/changes/TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from TENANTS-EN-LAYOUT-PHONE-2750 question 3a (computed 22-69 px scroll from 5 apartments per floor)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750",
+    "title": "Committee schedules: a change that leaves an off schedule on fails with left_enabled on both paths, and the screens name it",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "When the answered path finds the schedule was off and is now on, the request fails with left_enabled like the unknown path (today it stays applied); the management board and the committee phone screen show the left_enabled failure in Hebrew and English (FAIL_WORDS, fail.left_enabled); tests; change note"
+    ],
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "the executor's answered path in smplwise/services/committee_schedules.py, the board and phone screen words, their tests; docs/changes/TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750 question 1a"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750",
+    "title": "Committee schedules: exposing a value on a relay schedule needs a server-side acknowledgement that is logged",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "The expose route refuses (422) a schedule that includes a relay unless the request carries the relay acknowledgement; the acknowledgement is written to the exposure log with who and when; the management board sends it from its existing checkbox; tests; change note"
+    ],
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "the expose route in smplwise/routers/tenants_committee_items.py and its service, the board's request, their tests; docs/changes/TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from the SCHEDULES-UI security review R6, question 1a"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-COMMITTEE-MODE-REDRAW-2750",
+    "title": "Committee mode: a gate answer updates only what changed, so a click during a refresh is never lost",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "In committee mode a gate answer (poll or push) no longer re-renders the whole page; only the parts whose data changed update, focus and an open confirm step survive, and a click that lands during a refresh is applied exactly once; unit test and evidence spec (phone and desktop); change note"
+    ],
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-MODE-REDRAW-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-MODE-REDRAW-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "the committee mode view in frontend/src/resident/ and its unit and evidence specs; docs/changes/TENANTS-COMMITTEE-MODE-REDRAW-2750.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from the TENANTS-COMMITTEE-MODE-2740 links fix report (the whole page redraws on every gate answer and clicks get lost)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-NOSCROLL-WIDTH-CHECK-2750",
+    "title": "No-scroll specs also check that the page is never wider than the screen",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The 2690 and 2740 no-scroll evidence specs also assert document width equals viewport width (no sideways scroll) at every size and language they already cover; a mutant that widens one element by 1 px is caught; change note"
+    ],
+    "requirement_ids": [
+      "R-TENANTS-NOSCROLL-WIDTH-CHECK-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-NOSCROLL-WIDTH-CHECK-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "the 2690 and 2740 no-scroll evidence specs; docs/changes/TENANTS-NOSCROLL-WIDTH-CHECK-2750.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from the TENANTS-EN-LAYOUT-PHONE-2750 report"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-ESLINT-TESTS-2750",
+    "title": "Release gate: eslint also checks the test files, in its own background step",
+    "epic": "QA",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The release gate runs `lint:tests` (frontend/tests, from ESLINT-TESTS-2730) as a second background step with its own time budget and memory cap beside the existing src lint; a finding fails the gate; selftest covers pass, finding and timeout; change note"
+    ],
+    "requirement_ids": [
+      "R-GATE-ESLINT-TESTS-2750-1"
+    ],
+    "test_ids": [
+      "AT-GATE-ESLINT-TESTS-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "scripts/gate/ release gate step and its selftest; docs/changes/GATE-ESLINT-TESTS-2750.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from ESLINT-TESTS-2730 question 1a"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750",
+    "title": "Tenants structure: on a low phone the floor step shows the apartment list and the apartment card one after the other",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "On a phone lower than about 700 px (360x640), choosing an apartment in the structure screen's floor step opens its card in place of the list, with a back button that returns to the same page and selection, so the step never scrolls in Hebrew or English; taller phones, tablet and desktop unchanged; evidence at three sizes in both languages; change note"
+    ],
+    "requirement_ids": [
+      "R-TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "the structure screen's floor step and its evidence spec; docs/changes/TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750 question 1a (207-226 px scroll at 360x640 even with 4 apartments)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750",
+    "title": "Tenants structure: on the tablet a large floor pages 6 apartments at a time",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "On the tablet (1024x768), the structure screen's floor step pages 6 apartments at a time so a floor of 8 never scrolls in Hebrew or English; phone and desktop unchanged; evidence in both languages; change note"
+    ],
+    "requirement_ids": [
+      "R-TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "the structure screen's floor step and its evidence spec; docs/changes/TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750 question 2a (8 px scroll on the tablet)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-FLAKY-CD4-2750",
+    "title": "Gate: make test_fix_cd4_2572 test_cd4_06 independent of timing",
+    "epic": "QA",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "tests/test_fix_cd4_2572.py::test_cd4_06 no longer depends on 0.2 s sleeps and a worker thread's timing: it waits on an explicit event or a fake clock, passes 50 of 50 runs in one process and under the recycled runner, and still fails on the behaviour it guards (mutant); change note"
+    ],
+    "requirement_ids": [
+      "R-GATE-FLAKY-CD4-2750-1"
+    ],
+    "test_ids": [
+      "AT-GATE-FLAKY-CD4-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/tests/test_fix_cd4_2572.py; docs/changes/GATE-FLAKY-CD4-2750.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from GATE-BACKEND-RECYCLE question 3a (failed in one process, passed recycled)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-COMMITTEE-SCHEDULES-RESET-2750",
+    "title": "Committee schedules: signing out clears the schedules part together with committee mode",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The committee schedules part of the phone app is reset by the same reset as committee mode, so after sign-out, device end or building change nothing of it stays in memory; unit test; change note"
+    ],
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-SCHEDULES-RESET-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-SCHEDULES-RESET-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/resident/ committee mode reset and the schedules part, unit spec; docs/changes/TENANTS-COMMITTEE-SCHEDULES-RESET-2750.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from the TENANTS-COMMITTEE-SCHEDULES-UI-2750 security review R10, question 1a (after MODE joined 2.74)"
     ],
     "owner": null,
     "commit": null,

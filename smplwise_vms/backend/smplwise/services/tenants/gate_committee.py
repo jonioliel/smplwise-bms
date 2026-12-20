@@ -16,8 +16,8 @@ security document docs/security/TENANTS_RESIDENT_GATE.md "Committee mode"). Moun
 | `GET /api/c/charges` | read | the building's open demands with the counts of their newest period |
 | `GET /api/c/charges/{charge_id}/page/{n}` | read | one page (5) of that period's rows, the reported ones first |
 | `POST /api/c/charges/rows/{row_id}` {client_request_id, action, revision, means?, reference?} | write | approve a report (`approve`: a means and a reference, as at the computer) or send it back (`reset`) |
-| `POST /api/c/message/preview` {title, body?} | write | who would get a message to the whole building, and a token for one message |
-| `POST /api/c/message` {client_request_id, title, body?, token, confirm} | write | send it: the whole building, never urgent, within the day's cap |
+| `POST /api/c/message/preview` {title, body?} | write | who would get a message to the whole building, and a token for one message (422 `links_not_allowed` while the building keeps links out) |
+| `POST /api/c/message` {client_request_id, title, body?, token, confirm} | write | send it: the whole building, never urgent, within the day's cap (the same links rule) |
 | `GET /api/c/messages` | read | the building's last messages from a committee phone and how many are left today |
 
 THE SEAT ON EVERY REQUEST. Each route reads the session (`gate_app.resident`) and then the committee place of the session
@@ -41,6 +41,17 @@ send refuses a token whose nonce this member's preview did not hand out (422 `to
 moment (409 `preview_changed`) and keeps the whole token as the message's one-time send key - so every message needs a preview of its
 own, and the same token twice is the same message.
 
+LINKS (owner answer to question 8, 19.12). Links stay in a phone message by default, as before; the building's `committee.app_links`
+off keeps them out. Then a web address in the title or the body - a scheme (`https://`, `ftp://`), `www.`, a bare domain name under
+any ending of 2 to 24 letters (`example.dev`, `forms.gle/x`), an e-mail address's domain too (a phone shows it as a link), or an
+IPv4 address with or without a port or a path - is refused with 422 `links_not_allowed`, the fields named, at the preview and at the
+send. It is checked on the text the message would keep (control and format characters already removed by the cleaning), with the
+direction marks the cleaning keeps and the invisible marks (variation selectors, the grapheme joiner) removed too, NFKC-folded
+(full-width letters and dots) and case-blind; and before the day's cap: a refused message is not counted and writes no
+`committee.limited` row. Any ending means a few false refusals (`node.js`, `report.pdf`), accepted (re-check LK1); what still goes is
+in the security document, section 15, residual risk 4. An answer to one resident's inquiry is not a message to the building: it keeps
+its links (re-check LK10).
+
 This module holds no SQL (the routers' SQL ratchet): every statement is in gate_committee_store."""
 from __future__ import annotations
 
@@ -49,6 +60,7 @@ import json
 import math
 import re
 import secrets
+import unicodedata
 from typing import Any
 
 from fastapi import APIRouter, Request
@@ -81,6 +93,19 @@ TOKEN_MAX = 64
 LIMIT_KIND = "messages_per_day"
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
 _PAGE = re.compile(r"^[0-9]{1,3}$")
+# a web address while the building keeps links out of a phone message (see LINKS above), one rule a line: a scheme; www.; a bare
+# domain name (also an e-mail address's) under any ending of 2 to 24 letters or a punycode ending `xn--...`, that no letter or digit
+# follows (a hyphen ends it, as on a phone); an IPv4 address, with or without a port or a path. Bounded repeats keep the search
+# linear in the text
+_OCTET = r"(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])"
+_LINK = re.compile(r"(?<![a-z0-9])[a-z][a-z0-9+.\-]{0,30}://"
+                   r"|(?<![a-z0-9])www[0-9]{0,3}\."
+                   r"|(?<![a-z0-9])(?:[a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?\.){1,10}(?:xn--[a-z0-9\-]{1,59}|[a-z]{2,24})(?![a-z0-9])"
+                   r"|(?<![0-9.])(?:" + _OCTET + r"\.){3}" + _OCTET + r"(?![0-9]|\.[0-9])", re.IGNORECASE)
+_DOTS = str.maketrans({"\u3002": ".", "\uff61": ".", "\ufe52": "."})  # the ideographic and small full stops a linkifier may read as dots
+# removed for the check only (the message keeps its text): format characters (the direction marks the cleaning keeps) and the
+# invisible marks a browser drops from an address - variation selectors, the grapheme joiner (categories Mn and Me)
+_HIDDEN = ("Cf", "Mn", "Me")
 
 
 # ---------------------------------------------------------------- helpers
@@ -474,6 +499,23 @@ def _content(obj: dict[str, Any]) -> dict[str, Any]:
             "board_days": messages.BOARD_DAYS[2]}
 
 
+def _has_link(text: str) -> bool:
+    """A web address in the cleaned text, also behind a direction mark (the cleaning keeps them), an invisible mark or in
+    full-width letters."""
+    folded = "".join(ch for ch in unicodedata.normalize("NFKC", text) if unicodedata.category(ch) not in _HIDDEN).translate(_DOTS)
+    return _LINK.search(folded) is not None
+
+
+def _links_ok(conn: Any, building_id: str, content: dict[str, Any]) -> None:
+    """422 `links_not_allowed`, the fields named, while the building keeps links out of a phone message and the text holds one
+    (owner answer to question 8). Called before the day's cap is checked, so a refused message is never counted."""
+    if sd.effective(conn, "committee.app_links", building_id) is not False:
+        return
+    fields = [f for f in ("title", "body") if _has_link(content[f])]
+    if fields:
+        raise GateAnswer(422, "links_not_allowed", fields=fields)
+
+
 def _plan(conn: Any, building_id: str, content: dict[str, Any]) -> tuple[dict[str, Any], delivery.Plan, str]:
     rule = audience.clean(conn, building_id, None)  # {"rule": "all"}: the whole building, nothing the phone could narrow
     cards = audience.resolve(conn, building_id, rule)
@@ -516,6 +558,7 @@ def r_preview(request: Request) -> Response:
         _messages_on(p)
         content = _content(_body(request, {"title", "body", "client_request_id"}, {"title"}, rid=False))  # the page sends an id with every POST
         b = p.member["building_id"]
+        _links_ok(conn, b, content)  # before the cap (owner answer to question 8)
         left, per_day = _left(conn, b)
         if left <= 0:
             raise GateAnswer(409, "message_limit", per_day=per_day)
@@ -565,6 +608,7 @@ def r_message(request: Request) -> Response:
                     if earlier["author_id"] != ref:
                         raise GateAnswer(409, "request_reused")
                     return 201, {"message": _sent_view(earlier, ref), "left": left, "per_day": per_day}  # the same press again
+                _links_ok(conn, b, content)  # before the cap: a refused message is not counted and writes no `committee.limited` row
                 if left <= 0:
                     raise GateAnswer(409, "message_limit", per_day=per_day)
                 if not _issued(key, token, p.member["id"]):

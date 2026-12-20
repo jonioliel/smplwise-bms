@@ -41,7 +41,8 @@ export interface TenantCardApp {
  * One card in full. `phone_shown` only on a READ of the card when the setting shows numbers unmasked and the caller may see them
  * (the read is logged as a reveal; a write's answer never carries it); `note` and the bookkeeping fields (`phone_confirmed`,
  * `wa_consent_via`, `marketing_consent`, `link_sent_count`, `created_at`, `updated_at`) only for a caller who may manage the card
- * (null otherwise).
+ * (null otherwise). TENANTS-GATE-PAIR-RESUME-2730: `pairing_blocked_until` (the management's only, absent otherwise): until when
+ * new pairings of the card's number are held - the gate's pause or a lasting per-number cap - or null.
  */
 export interface TenantCardDetail {
   id: string;
@@ -67,6 +68,8 @@ export interface TenantCardDetail {
   phone_shown?: string | null;
   created_at: string | null;
   updated_at: string | null;
+  number_watch?: TenantNumberWatch | null;
+  pairing_blocked_until?: string | null;
 }
 
 /**
@@ -99,6 +102,19 @@ export interface TenantFloor {
 }
 
 /**
+ * TENANTS-PRIVACY-PHONE-SWAP-2730: the week after the management wrote a new number on the card (the management's only). Until
+ * `until` a copy or erasure request recorded for the card waits, and whoever wrote the number does not carry it out
+ * (`changed_by_you`: the caller did); the new number's phone does not see the card's earlier inquiries until another manager
+ * confirmed it is the same person (`same_person_at`).
+ */
+export interface TenantNumberWatch {
+  changed_at: string;
+  until: string;
+  changed_by_you: boolean;
+  same_person_at: string | null;
+}
+
+/**
  * POST /tenants/cards/{id}/phone/reveal: the number (digits with the country code) and its display form; the log rows are written
  * before this answer leaves.
  */
@@ -115,12 +131,13 @@ export interface TenantUnit {
   id: string;
   floor_id: string;
   label: string;
-  kind: "apartment" | "office" | "shop" | "storage" | "vacant";
+  kind: "apartment" | "office" | "parking" | "shop" | "storage" | "vacant";
   entrance: string;
   sort_order: number;
   cards: number;
   state: "empty" | "occupied" | "vacant";
   revision: number;
+  area_centi?: number | null;
 }
 
 /**

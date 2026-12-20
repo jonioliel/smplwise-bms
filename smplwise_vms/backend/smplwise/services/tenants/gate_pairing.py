@@ -2,8 +2,10 @@
 6; T1-T5, T14).
 
 `start` - one write transaction with the SAME statements for a number on a card and for any other number: the number's keyed hash,
-its live cards in the link's building, its attempts (caps and pause), one new attempt row. A real attempt (a live card, under the caps,
-not paused) holds a keyed hash of a fresh code; any other attempt is a decoy with a random hash no code matches. The answer is always
+its live cards in the link's building, its attempts (caps and pause), its live join code, one new attempt row. A real attempt (a live
+card, under the caps, not paused) holds a keyed hash of a fresh code; any other attempt is a decoy with a random hash no code matches -
+except that a held number with the administrator's live join code gets an attempt only that code completes (TENANTS-GATE-PAIR-RESUME-2730,
+gate_join_codes.passes; nothing is sent for it). The answer is always
 `{attempt, expires_in, resend_in}` (200). The code leaves AFTER the answer, from the dispatcher (`DISPATCH`), through the WhatsApp
 interface of row WA (`wa.send_code`) - a decoy is queued too and does nothing. The outcome marks the attempt sent or undelivered and writes
 `pair.started` on the number's cards (a decoy writes nothing - there is no card).
@@ -205,13 +207,25 @@ def start(db: Any, key: bytes, building: dict[str, Any], digits: str, client_kin
         phone_key = store.phone_key(conn, digits)
         cards = gate_devices.cards_of_number(conn, phone_key, building["id"])
         state = gate_devices.number_state(conn, phone_key, now)
+        # TENANTS-GATE-PAIR-RESUME-2730: the administrator's live join code lets the number's next attempt through its hold - read for
+        # every number, a decoy's too (T1)
+        since = gate_join_codes.passes(conn, key, phone_key, now, WRONG_MAX)
         minutes = int(sd.effective(conn, "pairing.code_minutes", building["id"]))
-        real = bool(cards) and not state["capped"] and state["paused_until"] is None
+        held = state["capped"] or state["paused_until"] is not None
+        real = bool(cards) and not held
+        # through the hold: no WhatsApp code (a decoy hash, nothing is sent) - only the join code completes this attempt
+        by_join = bool(cards) and held and since is not None
         code_hash = gate_crypto.code_hash(key, attempt_id, code) if real else gate_crypto.decoy_code_hash()
-        # card_found is bound as text so the statement the database sees is the same for both paths (T1)
+        # one attempt through the hold at a time: it ends the number's older attempts through the hold since the code. Every value is
+        # bound as text and the statement runs for every start, so the statements the database sees are the same on every path (T1)
+        conn.execute("UPDATE tenant_pair_attempts SET state = 'expired', ended_at = ? WHERE phone_key = ? AND card_found = ? "
+                     "AND state IN ('open', 'undelivered') AND created_at >= ? AND ? = '1'",
+                     (iso(now), phone_key, str(gate_join_codes.THROUGH), since or "", "1" if by_join else "0"))
+        # card_found (0 a decoy, 1 real, 2 through the hold) is bound as text so the statement the database sees is the same on every path (T1)
+        found = "1" if real else (str(gate_join_codes.THROUGH) if by_join else "0")
         conn.execute("INSERT INTO tenant_pair_attempts(id, attempt_hash, building_id, phone_key, card_found, code_hash, client_kind, key_id, "
                      "created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                     (attempt_id, gate_crypto.sha(value), building["id"], phone_key, "1" if real else "0", code_hash, client_kind,
+                     (attempt_id, gate_crypto.sha(value), building["id"], phone_key, found, code_hash, client_kind,
                       gate_crypto.key_id(key), iso(now), iso(now + minutes * 60)))
     DISPATCH.submit(Job(attempt_id, db, phone_key, code if real else "", minutes, real, clock))
     return {"attempt": value, "expires_in": minutes * 60, "resend_in": RESEND_IN_S}
@@ -323,7 +337,7 @@ def _complete(conn: Any, key: bytes, row: dict[str, Any], spec: DeviceSpec, brow
     states = ("open", "undelivered") if join else ("open", "open")  # a join code (Q58) also opens an attempt whose code never left
     used = conn.execute("UPDATE tenant_pair_attempts SET state = 'used', ended_at = ? WHERE id = ? AND state IN (?, ?)",
                         (iso(now), row["id"], *states))
-    if used.rowcount != 1 or (join is not None and not gate_join_codes.use(conn, join, now)):
+    if used.rowcount != 1:
         return Refusal(409, "attempt_ended")
     phone_key = row["phone_key"]
     cards = gate_devices.cards_of_number(conn, phone_key)
@@ -358,6 +372,11 @@ def _complete(conn: Any, key: bytes, row: dict[str, Any], spec: DeviceSpec, brow
             activity.record(conn, action="pair.completed", actor=resident, card_id=card["id"], unit_id=card["unit_id"],
                             building_id=card["building_id"], detail={"result": "device_limit", "kind": rules, "limit": limit})
         return Refusal(409, "device_limit", limit=limit)
+    # GATE-PUBLIC-HARDEN-2730 (row GATE-JOIN-CODE-EDGES): the administrator's join code is spent only by the pairing that makes the
+    # device - a refusal after the match (browser pairing off, the device limit) keeps it for the resident's next attempt; nothing has
+    # been written yet but the attempt itself, so a code used in the meantime still ends this one cleanly
+    if join is not None and not gate_join_codes.use(conn, join, now):
+        return Refusal(409, "attempt_ended")
     if not hold and len(live) >= limit:
         for old in live[: len(live) - limit + 1]:
             gate_devices.end(conn, old["id"], reason="limit", actor=activity.Actor("system", "device_limit"), cards=cards)

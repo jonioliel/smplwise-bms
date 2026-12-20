@@ -15,11 +15,17 @@ let KIND: TenantsKind = 'residential';
 export function wordsKind(kind: TenantsKind): void {
   KIND = kind;
 }
-const SWAP: Readonly<Record<string, string>> = { ועד: 'נציגות', הוועד: 'הנציגות', בוועד: 'בנציגות', לוועד: 'לנציגות', מהוועד: 'מהנציגות', שהוועד: 'שהנציגות' };
+/** A commercial site's word for each form of ועד. RELEASE-2740-TRAIN: read through the tab's catalogue (`trBase`, each word with its English
+ * in i18n/lang/en/i18n/msg/tenants-committee.ts) when a text is swapped, not kept as Hebrew outside it (the English ratchet). A Hebrew page
+ * gets the same Hebrew words as before; an English page's texts are English (each has its English), so it has no Hebrew word to swap. */
+const SWAP: Readonly<Record<string, () => string>> = {
+  ועד: () => trBase('נציגות'), הוועד: () => trBase('הנציגות'), בוועד: () => trBase('בנציגות'), לוועד: () => trBase('לנציגות'),
+  מהוועד: () => trBase('מהנציגות'), שהוועד: () => trBase('שהנציגות'),
+};
 const COMMITTEE_WORD = /(^|[^\u0590-\u05FF])(ועד|הוועד|בוועד|לוועד|מהוועד|שהוועד)(?=$|[^\u0590-\u05FF])/g;
 /** The Hebrew text in the site kind's words (whole words only: מועד stays מועד). English and residential texts pass unchanged. */
 export function kindWords(text: string): string {
-  return KIND === 'commercial' ? text.replace(COMMITTEE_WORD, (_m, pre: string, w: string) => pre + (SWAP[w] ?? w)) : text;
+  return KIND === 'commercial' ? text.replace(COMMITTEE_WORD, (_m, pre: string, w: string) => pre + (SWAP[w]?.() ?? w)) : text;
 }
 /** `tr()` of the tab's catalogue in the shown building's words. */
 export const tr = (he: string, vars?: Parameters<typeof trBase>[1]): string => kindWords(trBase(he, vars));
@@ -50,6 +56,7 @@ export function rowText(row: PowerRow, unit: string): { title: string; sub: stri
     'committee.app_devices': { title: tr('טלפונים במצב ועד'), sub: tr('לכל הבניינים') },
     'committee.messages': { title: tr('שליחת הודעות לדיירי הבניין'), sub: tr('גם מהמחשב, למי שמחזיק את ההרשאה') },
     'committee.app_messages_per_day': { title: tr('הודעות מהטלפון ביום'), sub: tr('לבניין, מכל חברי הוועד יחד') },
+    'committee.app_links': { title: tr('קישורים בהודעה מהטלפון'), sub: tr('כבוי: הודעה עם כתובת אינטרנט מזוהה לא נשלחת') },
     'committee.phones': { title: tr('מספרי הטלפון של הדיירים'), sub: tr('כבוי: שם ו{unit} בלבד', { unit }) },
     'committee.file': { title: tr('תיק הדייר'), sub: tr('כמה מהתיק הוועד רואה') },
     'committee.payments': { title: tr('אישור "שילמתי"'), sub: tr('מי בוועד מסמן תשלום כשולם') },

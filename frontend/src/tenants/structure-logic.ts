@@ -33,6 +33,8 @@ export interface PicUnit {
   cards: number;
   mark: Mark;
   revision: number;
+  /** TENANTS-PAY-BY-SIZE-2730: the stored unit's area in hundredths of a square metre (null: none, or a planned unit) */
+  area?: number | null;
 }
 /** One row (floor) of the picture. */
 export interface PicFloor {
@@ -52,7 +54,7 @@ export function storedRows(floors: readonly TenantsEditorFloor[]): PicFloor[] {
     .sort((a, b) => b.level - a.level)
     .map((f) => ({
       key: f.id, id: f.id, level: f.level, name: f.name, fresh: false, removable: !!f.removable,
-      units: f.units.map((u) => ({ key: u.id, id: u.id, label: u.label, kind: u.kind, cards: u.cards, mark: '' as Mark, revision: u.revision })),
+      units: f.units.map((u) => ({ key: u.id, id: u.id, label: u.label, kind: u.kind, cards: u.cards, mark: '' as Mark, revision: u.revision, area: u.area_centi ?? null })),
     }));
 }
 
@@ -184,7 +186,8 @@ export function errorRowsCsv(rows: readonly TenantsImportRow[], head: readonly s
   return `﻿${lines.join('\r\n')}\r\n`;
 }
 
-/** The file name of that download: `<word>-<building>.csv`, without characters a file system refuses. */
-export function errorsFileName(word: string, building: string): string {
-  return `${word}-${building}`.replace(/[\\/:*?"<>|\s]+/g, '-').replace(/-+/g, '-').slice(0, 80) + '.csv';
+/** The file name of that download: `<word>-<building>.<ext>`, without characters a file system refuses (TENANTS-IMPORT-TEMPLATE-2740:
+ * the import's template is named the same way, `xlsx` or `csv`). */
+export function errorsFileName(word: string, building: string, ext: 'csv' | 'xlsx' = 'csv'): string {
+  return `${word}-${building}`.replace(/[\\/:*?"<>|\s]+/g, '-').replace(/-+/g, '-').slice(0, 80) + `.${ext}`;
 }

@@ -33,7 +33,8 @@ const stateText = (s: TenantPrivacyRequest['state']): string => s === 'open' ? t
 /** TENANTS-PRIVACY-ON-BEHALF (owner M1): how the resident was told of a request recorded on their behalf ('' for a request from the app).
  * Round 3 (re-review L1, L2, M2): the page notice is posted on the resident's page (not read); a WhatsApp notice is queued until its
  * sending is confirmed, or held by the one-a-day limit. */
-const noticeText = (n: TenantPrivacyRequest['notice'], resident: string): string => {
+const noticeText = (n: TenantPrivacyRequest['notice'], resident: string, former = false): string => {
+  if (n === 'none' && former) return tr('לא נשלחה הודעה: אין דף ל{former}', { former: resident }); // TENANTS-FORMER-RESIDENT-UI-2730
   if (n === 'none') return tr('לא נשלחה הודעה: אין ל{resident} ערוץ', { resident });
   if (n === 'off') return tr('ההודעה ל{resident} כבויה בהגדרות', { resident });
   const wa = n.replace(/^page_?/, '');
@@ -42,6 +43,12 @@ const noticeText = (n: TenantPrivacyRequest['notice'], resident: string): string
       : wa === 'whatsapp_failed' ? tr('הודעת הוואטסאפ לא נשלחה') : wa === 'whatsapp_limited' ? tr('וואטסאפ לא נשלח: כבר נשלחה הודעה ב־24 השעות האחרונות') : '',
   ].filter(Boolean).join(' · ');
 };
+
+/** TENANTS-PRIVACY-PHONE-SWAP-2730 (review fix 1, 19.12): whether the card's PREVIOUS number was told of the number change that opened
+ * the watch week - told by WhatsApp, a notice on its way, or nobody told it. */
+const numberNoticeText = (n: NonNullable<TenantPrivacyRequest['number_notice']>): string =>
+  n === 'sent' ? tr('המספר הקודם קיבל הודעה בוואטסאפ על השינוי') : n === 'pending' ? tr('ההודעה למספר הקודם בדרך, טרם אושרה')
+    : tr('המספר הקודם לא קיבל הודעה על השינוי');
 
 const day = (iso: string | null | undefined): string => {
   if (!iso) return '';
@@ -228,6 +235,7 @@ export class TenantsPrivacy extends LitElement {
     return html`<li class="row" data-request=${r.id} data-kind=${r.kind} data-state=${r.state}>
       <div class="line">
         <b>${this.who(r)}</b>
+        ${r.card.removed ? html`<span class="tag" data-former>${r.card.purged ? tr('הפרטים נמחקו') : tenantsWord('formerResident', tenantsKind())}</span>` : nothing}
         <span class="tag" data-kind=${r.kind}>${r.kind === 'copy' ? tr('עותק של המידע') : tr('מחיקה')}</span>
         <span class="tag" data-state=${r.state}>${stateText(r.state)}</span>
       </div>
@@ -238,12 +246,18 @@ export class TenantsPrivacy extends LitElement {
         ${r.state === 'ready' && r.ready_until ? html`<span>${tr('אפשר לצפות עד {date}', { date: day(r.ready_until) })}</span>` : nothing}
         ${r.state === 'declined' && r.reason ? html`<span>${reasonText(r.reason)}</span>` : nothing}
         ${r.withdrawn_why === 'not_requested' ? html`<span data-withdrawn="not_requested">${tr('ה{resident} ביטל: לא ביקש', { resident })}</span>` : nothing}
-        ${r.via === 'management' && r.notice ? html`<span data-notice=${r.notice}>${noticeText(r.notice, resident)}</span>` : nothing}
+        ${r.via === 'management' && r.notice ? html`<span data-notice=${r.notice}>${noticeText(r.notice, r.card.removed ? tenantsWord('formerResident', tenantsKind()).toLowerCase() : resident, r.card.removed)}</span>` : nothing}
+        ${r.number_changed_at ? html`<span data-number-watch>${tr('המספר בכרטיס שונה בידי ההנהלה ב־{date}', { date: day(r.number_changed_at) })}</span>` : nothing}
+        ${r.number_notice ? html`<span data-number-notice=${r.number_notice}>${numberNoticeText(r.number_notice)}</span>` : nothing}
+        ${r.kind === 'copy' && r.copy_from ? html`<span data-copy-from>${tr('העותק יכלול רק מה שנרשם מאז שינוי המספר ב־{date}, אלא אם מנהל אחר יאשר שזה אותו {resident}', { date: day(r.copy_from), resident })}</span>` : nothing}
       </div>
       ${r.state === 'open' || r.state === 'ready' ? html`<div class="actions">
-        ${r.on_hold ? html`<span class="hint" data-hold>${tr('ממתינה עד {date}, כדי שה{resident} יוכל לבטל', { date: day(r.hold_until), resident })}</span>` : nothing}
-        ${r.second_needed ? html`<span class="hint" data-second>${tr('ממתינה לאישור של מנהל נוסף או של מנהל המערכת: מי שרשם את הבקשה לא מבצע אותה')}</span>` : nothing}
-        ${r.kind === 'copy' && r.state === 'open' && !r.second_needed ? html`<sw-button size="sm" variant="primary" data-prepare ?disabled=${off} @click=${() => this.prepare(r)}>${tr('להכין עותק')}</sw-button>` : nothing}
+        ${r.on_hold ? html`<span class="hint" data-hold>${r.number_changed_at ? tr('ממתינה עד {date}: שבוע השגחה אחרי שינוי המספר', { date: day(r.hold_until) })
+          : tr('ממתינה עד {date}, כדי שה{resident} יוכל לבטל', { date: day(r.hold_until), resident })}</span>` : nothing}
+        ${r.second_needed ? html`<span class="hint" data-second=${r.second_why ?? 'recorded'}>${r.second_why === 'number_changed'
+          ? tr('מנהל אחר או מנהל המערכת יבצע אותה: את המספר בכרטיס שינית לאחרונה')
+          : tr('ממתינה לאישור של מנהל נוסף או של מנהל המערכת: מי שרשם את הבקשה לא מבצע אותה')}</span>` : nothing}
+        ${r.kind === 'copy' && r.state === 'open' && !r.second_needed && !r.on_hold ? html`<sw-button size="sm" variant="primary" data-prepare ?disabled=${off} @click=${() => this.prepare(r)}>${tr('להכין עותק')}</sw-button>` : nothing}
         ${r.kind === 'copy' && r.state === 'ready' ? html`<sw-button size="sm" data-download ?disabled=${off} @click=${() => this.download(r)}>${tr('להוריד את העותק')}</sw-button>` : nothing}
         ${r.kind === 'erase' && r.state === 'open' && !r.second_needed && !r.on_hold ? html`<sw-button size="sm" variant="danger" data-erase ?disabled=${off} @click=${() => { this.typed = ''; this.erasing = r; }}>${tr('למחוק')}</sw-button>` : nothing}
         ${r.state === 'open' ? html`<sw-button size="sm" variant="ghost" data-decline ?disabled=${off} @click=${() => { this.reason = 'not_verified'; this.declining = r; }}>${tr('לדחות')}</sw-button>` : nothing}

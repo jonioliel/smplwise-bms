@@ -17,10 +17,12 @@ import logging
 
 import pytest
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 from test_app_refresh_295 import (  # noqa: F401 - rx is the shared fixture
     API,
     ARX,
     INSTALL,
+    USERS,
     audit_rows,
     family_row,
     register,
@@ -730,3 +732,84 @@ def test_x4_i2_the_redeem_access_log_is_redacted_in_every_spelling_of_code():
     rec = logging.LogRecord("uvicorn.access", logging.INFO, __file__, 1, '%s', ("/arx/api/v1/auth/app/session/redeem?zipcode=1&x=2",), None)
     xs.RedactCode().filter(rec)
     assert rec.getMessage().endswith("zipcode=1&x=2")  # another parameter whose name ends in `code` is not touched
+
+
+# ---------------------------------------------------------------- AUTH-REPLACE-ENDS-LIKE-LOGOUT-2730 (security review of 2.72, F3)
+# A sign-in through the platform's own login (`POST auth/session` with an HA token) made in the WebView over a live web session replaces the
+# `a.` cookie. The web session it stood for ends on the server (a copy of the old value opens nothing) and its sockets close at once. Another
+# user: the phone is no longer signed in as the replaced user - the saved sign-in, the device token and push end as on the web sign-out
+# (decision 394), but the pinned key is kept (not the user's own end, Q296). The same user: only the web session ends.
+
+def _platform_sign_in(rx, wv: TestClient, user: str):
+    token = rx.arx.core.issue(USERS[user])["access_token"]
+    r = wv.post(f"{ARX}/auth/session", headers={"Authorization": f"Bearer {token}", **ORIGIN})
+    assert r.status_code == 200, r.text
+    assert not wv.cookies.get(COOKIE, "").startswith("a."), "the platform cookie replaced the web session's"
+    return r
+
+
+def _stale(rx, value: str):
+    c = webview(rx)
+    c.cookies.set(COOKIE, value, path="/arx/")
+    return me(c)
+
+
+def _device_token_status(rx, dev: dict) -> int:
+    return rx.c.get(f"{ARX}/presence/config", headers={"Authorization": f"Bearer {dev['device_token']}"}).status_code
+
+
+def test_2730_another_users_platform_sign_in_ends_the_web_session_as_the_web_sign_out_does(rx):
+    dev, out, key, wv = signed_in(rx)
+    old = wv.cookies.get(COOKIE)
+    assert old.startswith("a.") and _device_token_status(rx, dev) == 200
+    _platform_sign_in(rx, wv, "vera")
+    assert me(wv).json()["user"]["id"] == "u-vera"
+    assert _stale(rx, old).status_code == 401  # a copy of the old value opens nothing
+    assert web_rows(rx)[0]["revoked_reason"] == "sign_in_replaced"
+    assert family_row(rx, out["family_id"])["revoked_reason"] == "sign_in_replaced"  # the phone's saved sign-in of dana
+    assert _device_token_status(rx, dev) == 401  # the device token and push of that phone
+    assert not audit_rows(rx, "auth.app_refresh.key_released")  # the pin is kept: not dana's own end (Q296)
+    rows = [a for a in audit_rows(rx, "auth.app_session.signed_out") if a["reason"] == "replaced"]
+    assert len(rows) == 1, rows
+    d = json.loads(rows[0]["details_json"])
+    assert d["by"] == "u-vera" and d["saved_sign_in_ended"] is True and d["family"] == out["family_id"], d
+    # the app cannot silently sign the phone back in as dana
+    r = exchange(rx, out["access_token"], dev["device_id"], sproof(rx, key, dev["device_id"], out["access_token"]))
+    assert r.status_code == 401, r.text
+    assert_nothing_leaked(rx)
+
+
+def test_2730_the_same_users_platform_sign_in_ends_only_the_web_session(rx):
+    dev, out, key, wv = signed_in(rx)
+    old = wv.cookies.get(COOKIE)
+    _platform_sign_in(rx, wv, "dana")
+    assert me(wv).json()["user"]["id"] == "u-viewer"
+    assert _stale(rx, old).status_code == 401
+    assert web_rows(rx)[0]["revoked_reason"] == "sign_in_replaced"
+    assert family_row(rx, out["family_id"])["revoked_at"] is None  # the phone is still signed in as dana
+    assert _device_token_status(rx, dev) == 200
+    rows = [a for a in audit_rows(rx, "auth.app_session.signed_out") if a["reason"] == "replaced"]
+    assert len(rows) == 1 and json.loads(rows[0]["details_json"])["saved_sign_in_ended"] is False, rows
+    r = exchange(rx, out["access_token"], dev["device_id"], sproof(rx, key, dev["device_id"], out["access_token"]))
+    assert r.status_code == 200, r.text  # the app's next exchange still works
+
+
+def test_2730_the_replaced_web_sessions_sockets_close_at_once(rx):
+    dev, out, key, wv = signed_in(rx)
+    with wv.websocket_connect(f"{ARX}/me/ws", headers=ORIGIN) as ws:
+        assert json.loads(ws.receive_text())["type"] == "hello"
+        _platform_sign_in(rx, wv, "vera")
+        assert web_rows(rx)[0]["revoked_at"], "the web session ended"  # else the loop below would wait for the socket's own messages
+        assert xs.take_sockets_to_close() == [], "the socket was left for the background pass"
+        with pytest.raises(WebSocketDisconnect) as exc:
+            for _ in range(5):
+                ws.receive_text()
+        assert exc.value.code == 4401
+
+
+def test_2730_a_refused_platform_sign_in_ends_nothing(rx):
+    dev, out, key, wv = signed_in(rx)
+    old = wv.cookies.get(COOKIE)
+    r = wv.post(f"{ARX}/auth/session", headers={"Authorization": "Bearer not-a-token", **ORIGIN})
+    assert r.status_code == 401
+    assert _stale(rx, old).status_code == 200 and family_row(rx, out["family_id"])["revoked_at"] is None

@@ -9,8 +9,14 @@ import { FLOOR, VERSION, anchorRow, haEntity, installPerfMock, type CustomFloor 
 // 2.9 m over the floor - under the 3 m walls; the wall on the card's side then stood between the eye and the room. The floor is plan
 // studio 4's (a 16 x 12 m plan, four 3 m walls, its small room near the west wall, a lower level, its anchors and circuit) plus a closet
 // right against the west wall, served by the mocked backend of perf-3d-mocks.ts (demo mode: no backend, no Home Assistant).
-// A room the overview itself hides behind a wall (the iso preset keeps the south wall's run west of its passage at full height: the
-// cutaway judges each run by its own centre) is picked from the host, as the 2D or a list would pick it; the focus must show it.
+// A room the overview itself hides behind a wall is picked from the host, as the 2D or a list would pick it; the focus must show it.
+// STUDIO-ISO-WALL-SEGMENT-2730 (AT-STUDIO-ISO-WALL-SEGMENT-2730-1): at level 2 the overview cutaway judges each wall run by its point
+// nearest to the camera, so from the iso and the perspective overview no full-height run stands in front of either room - before any
+// focus, what each sample point's line meets first is the room, furniture or a part the cutaway lowered, and the room is in sight (the
+// iso preset used to keep the south wall's run west of its passage at full height: its own centre lies on the far half). From the iso
+// preset (parallel lines, 35 deg up) the room's centre is the room to the view's pick on every stage. STUDIO-ISO-SMALL-SCREENS-2730: not
+// from the perspective preset - its fit slides the eye down on a stage whose bar takes more of its height (the tablet's 878 x 473, the
+// phone), so the line from the room's centre passes under the lowered run's 0.7 m top and the closet's centre lies behind a chair.
 //   npx playwright test tests/evidence-studio-room-occlude.spec.ts --workers=2
 
 const HOST = 'explore-floor-map';
@@ -67,7 +73,7 @@ interface View3d {
   description: { parts: { id: string; kind: string; position: [number, number, number]; polygon?: [number, number][]; userData: { id: string } }[] };
   toScreen: (p: [number, number, number]) => { x: number; y: number } | null;
   minFps: number;
-  view: { pickAt: (x: number, y: number) => { id: string; kind: string } | null; invalidate: () => void; cutawayNow: () => string[]; sectionPlaneY: () => number | null };
+  view: { pickAt: (x: number, y: number) => { id: string; kind: string; partId: string } | null; invalidate: () => void; cutawayNow: () => string[]; sectionPlaneY: () => number | null };
 }
 
 /** What the view cuts now: the parts lowered (levels 1-2: the overview cutaway and the sight cut) and the section plane (level 3). */
@@ -117,9 +123,19 @@ async function rest(page: Page, el: Locator): Promise<void> {
   }
 }
 
+/** A sample point of a room on the stage: `what` is the view's pick there (an id) or what covers the canvas; `part` is the scene part
+ * the pick met first ('' = nothing). */
+interface RoomPoint {
+  at: { x: number; y: number };
+  what: string;
+  part: string;
+  ok: boolean;
+  centre: boolean;
+}
+
 /** What stands at each sample point of the room - its centre, then halfway to each corner: `ok` where the topmost element is the
  * 3D canvas and the view's own pick (the one a click makes) meets the room; else what covers it. Host pixels. */
-async function roomPoints(el: Locator, room: string): Promise<{ at: { x: number; y: number }; what: string; ok: boolean; centre: boolean }[]> {
+async function roomPoints(el: Locator, room: string): Promise<RoomPoint[]> {
   const box = (await el.boundingBox())!;
   const pts = await el.evaluate((node, id) => {
     const e = node as unknown as View3d;
@@ -130,12 +146,13 @@ async function roomPoints(el: Locator, room: string): Promise<{ at: { x: number;
     const cands: [number, number][] = [[cx, cz], ...poly.map((q) => [cx + (q[0] - cx) / 2, cz + (q[1] - cz) / 2] as [number, number])];
     return cands.map(([x, z]) => e.toScreen([room.position[0] + x, room.position[1] + 0.01, room.position[2] + z]));
   }, room);
-  const out: { at: { x: number; y: number }; what: string; ok: boolean; centre: boolean }[] = [];
+  const out: RoomPoint[] = [];
   for (const [i, s] of pts.entries()) {
     if (!s) continue;
     const at = { x: box.x + s.x, y: box.y + s.y };
-    const what = await el.evaluate((node, c) => {
-      const pick = (node as unknown as View3d).view.pickAt(c.x, c.y)?.id ?? 'nothing';
+    const { what, part } = await el.evaluate((node, c) => {
+      const hit = (node as unknown as View3d).view.pickAt(c.x, c.y);
+      const pick = hit?.id ?? 'nothing';
       let e: Element | null = document.elementFromPoint(c.x, c.y);
       while (e?.shadowRoot) {
         const inner = e.shadowRoot.elementFromPoint(c.x, c.y);
@@ -144,12 +161,17 @@ async function roomPoints(el: Locator, room: string): Promise<{ at: { x: number;
       }
       const root = e?.getRootNode();
       const onCanvas = e?.localName === 'canvas' && root instanceof ShadowRoot && root.host === node;
-      return onCanvas ? pick : `under ${e?.closest('[class]')?.getAttribute('class') ?? e?.localName ?? 'nothing'} (pick ${pick})`;
+      return { what: onCanvas ? pick : `under ${e?.closest('[class]')?.getAttribute('class') ?? e?.localName ?? 'nothing'} (pick ${pick})`, part: hit?.partId ?? '' };
     }, at);
-    out.push({ at, what, ok: what === room, centre: i === 0 });
+    out.push({ at, what, part, ok: what === room, centre: i === 0 });
   }
   return out;
 }
+
+/** The view's pick at a sample point, whatever covers the canvas there (the phone's pills and bars stand over part of the stage). */
+const pickOf = (p: RoomPoint): string => p.what.replace(/^under .*\(pick (.*)\)$/, '$1');
+/** The scene parts of the structure (a wall run, or a part of an opening in it): ids `<kind>:<wall or opening>...`. */
+const STRUCTURE = /^(wall|lintel|sill|head|window|door):/;
 
 /** The stage size and the orbit pose (the evidence the unit spec's tablet pose comes from). */
 const poseOf = (el: Locator) =>
@@ -176,7 +198,25 @@ for (const rung of ['full', 'schematic', 'lite'] as const) {
         const overview = await cutOf(el);
         // the overview: the room is clicked where the canvas shows it (live map 2's first click); a room the overview hides behind a
         // wall is picked another way (the 2D, a list): the host's own room selection
-        const before = (await roomPoints(el, room)).find((p) => p.ok);
+        const seen = await roomPoints(el, room);
+        const before = seen.find((p) => p.ok);
+        // STUDIO-ISO-WALL-SEGMENT-2730: level 2's overview cutaway leaves no full-height run in front of the room from the iso and the
+        // perspective presets, before any focus (levels 1 and 3 have no part-wise overview cutaway; the top preset cuts nothing): what
+        // the line of each sample point meets first is the room, furniture or a part the cutaway lowered to its 0.7 m - never a run or
+        // an opening part left at full height - and a point of the room is the room to the view's pick
+        if (rung === 'full' && preset !== 'top') {
+          const lowered = new Set(overview.parts.split(' '));
+          const centre0 = seen.find((p) => p.centre);
+          report.push(`${info.project.name} ${rung} ${preset} ${room} overview: ${seen.map((p) => `${pickOf(p)}/${p.part || '-'}`).join(', ')}; from ${posed}`);
+          for (const p of seen) if (STRUCTURE.test(p.part) && !lowered.has(p.part)) failures.push(`overview ${preset} ${room}: ${p.part} stands at full height in front of the room (cut [${overview.parts}])`);
+          if (!seen.some((p) => pickOf(p) === room)) failures.push(`overview ${preset} ${room}: no point of the room is the room to the pick (cut [${overview.parts}])`);
+          // the iso preset's parallel lines rise 35 deg: from the room's centre (0.86 m inside the south wall) the line passes the
+          // lowered run about 0.16 m over its top, on every stage. STUDIO-ISO-SMALL-SCREENS-2730: not the perspective preset's - its fit
+          // keeps the building above the bar by sliding the eye down, further when the bar takes more of the stage: the centre's line
+          // crosses the run's inner face about 0.73 m up on the desktop and 0.63 m up on the tablet, under the cut stub's 0.7 m (not a
+          // full-height run), and the closet's centre lies behind a chair there
+          if (preset === 'iso' && (!centre0 || pickOf(centre0) !== room)) failures.push(`overview ${preset} ${room}: the room's centre is ${centre0 ? pickOf(centre0) : 'off the stage'} to the pick (cut [${overview.parts}])`);
+        }
         if (before) await page.mouse.click(before.at.x, before.at.y);
         else await host.evaluate((n, id) => (n as unknown as { onZoneSelect: (id: string) => void }).onZoneSelect(id), room);
         await expect(el).toHaveAttribute('data-selected', room);

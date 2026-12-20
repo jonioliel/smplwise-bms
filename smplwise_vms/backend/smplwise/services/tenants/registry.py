@@ -16,6 +16,8 @@
   approval the phone lost there.
 * Device counter (row GATE): `register_device_counter(fn)`; `device_counts(conn, card ids)` answers {card id: active paired phones}
   (0 for every card until GATE registers its counter) - the card's `app.devices` and `app.state = paired`.
+* Pairing hold (row GATE, TENANTS-GATE-PAIR-RESUME-2730): `register_pairing_hold(fn)`; `pairing_hold(conn, phone_key)` answers until
+  when the number's new pairings are held, or None - the card's `pairing_blocked_until` (the management's).
 
 Nothing here reaches the operator identity: a gate router is a resident surface and gets no operator dependency from this module."""
 from __future__ import annotations
@@ -131,3 +133,20 @@ def device_counts(conn: sqlite3.Connection, card_ids: list[str]) -> dict[str, in
     if _DEVICE_COUNTER and card_ids:
         counts.update({k: int(v) for k, v in _DEVICE_COUNTER[0](conn, card_ids).items() if k in counts})
     return counts
+
+
+# ---------------------------------------------------------------- the pairing hold of a number (TENANTS-GATE-PAIR-RESUME-2730)
+
+_PAIRING_HOLD: list[Callable[[sqlite3.Connection, str], "str | None"]] = []
+
+
+def register_pairing_hold(fn: Callable[[sqlite3.Connection, str], "str | None"]) -> None:
+    _PAIRING_HOLD[:] = [fn]
+
+
+def pairing_hold(conn: sqlite3.Connection, phone_key: str) -> str | None:
+    """Until when (UTC ISO) new pairings of the number are held (row GATE: its pause or a lasting cap), else None - also for a card
+    without a number and before GATE registers. The card's `pairing_blocked_until` and its "resume pairing" key."""
+    if not _PAIRING_HOLD or not phone_key:
+        return None
+    return _PAIRING_HOLD[0](conn, phone_key)

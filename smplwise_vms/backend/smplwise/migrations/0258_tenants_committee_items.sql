@@ -1,8 +1,9 @@
 -- TENANTS-COMMITTEE-SCHEDULES-2740 (docs/changes/TENANTS-COMMITTEE-SCHEDULES-2740.md; design docs/changes/CR-TENANTS-1B-2740.md
 -- sections 5.3, 5.5, 5.6, 6 and 7): schedule values exposed to a building's committee, and the committee's change requests.
 --
--- NUMBER: 0258 is PROVISIONAL (the change request named 0256; three rows already hold 0254 and the lead assigned 0258 to this row). The
--- train sets the final number at the merge; nothing reads the number. Every statement is IF NOT EXISTS.
+-- NUMBER: 0258, final (RELEASE-2740-TRAIN kept the row's number: 0256 the committee, 0257 the parking kind, 0258 this file; the change
+-- request had named 0256). Nothing reads the number. Every statement is IF NOT EXISTS - so a lab or developer database that ran an
+-- earlier build of this branch keeps its old tables (no `sent_at`, three triggers fewer): drop them before this build runs (re-check R3).
 --
 -- tenant_committee_items: ONE value of ONE slot of ONE schedule that a system administrator exposed to the committee of ONE building.
 --   `field` start | stop (a clock time) or duration (stop minus start); `value_min` / `value_max` / `step` the bound, in minutes (a time:

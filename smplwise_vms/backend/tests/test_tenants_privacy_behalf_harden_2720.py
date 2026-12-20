@@ -166,7 +166,7 @@ def test_a_restore_does_not_bring_back_a_request_the_resident_said_they_did_not_
     r = _restore(g, e)
     row = g.rows("SELECT state, withdrawn_why, handled_at, handled_by FROM tenant_privacy_requests WHERE id = ?", req["id"])[0]
     assert row == {"state": "withdrawn", "withdrawn_why": "not_requested", "handled_at": answer[0]["at"], "handled_by": dana["device_id"]}
-    assert set(r.json()["tenants"]) == {"phones_ended", "erased", "purged", "failed"}, "the restore's answer keeps its counts"
+    assert set(r.json()["tenants"]) == {"phones_ended", "erased", "purged", "removed", "failed"}, "the answer keeps its counts (+ removed)"
     assert _restore_audit(g)["withdrawn"] == 1
     withdrawn = [(x["actor_ref"], json.loads(x["detail_json"])) for x in _logged(g, "privacy.withdrawn")]
     assert withdrawn[-1] == ("restore", {"kind": "erase", "why": "not_requested"}), withdrawn
@@ -295,7 +295,7 @@ def test_the_restores_audit_row_counts_the_requests_given_the_legacy_wait(g, mon
     e = g.c.post(f"{API}/backups", json={"note": "before 0253"}).json()
     _at(monkeypatch, T0 + dt.timedelta(days=2))
     r = _restore(g, e)
-    assert set(r.json()["tenants"]) == {"phones_ended", "erased", "purged", "failed"}
+    assert set(r.json()["tenants"]) == {"phones_ended", "erased", "purged", "removed", "failed"}  # TENANTS-RESTORE-REPLAYS-REMOVAL-2730: + removed
     counts = _restore_audit(g)
     assert (counts["held"], counts["withdrawn"]) == (1, 0), counts
     assert g.rows("SELECT hold_until FROM tenant_privacy_requests WHERE id = ?", req["id"]) == [{"hold_until": "2026-12-26T08:00:00Z"}]

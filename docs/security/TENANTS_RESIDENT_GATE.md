@@ -68,11 +68,11 @@ operator session, and there is no code path that turns it into one.
 | T7 | **Copy of the device credential** (malware, a backup of app data, a rooted phone) | the credential **rotates on every exchange** and each value works once; using an old value ends the device and is logged; on Android each exchange is also **signed by a key that cannot leave the phone's secure hardware**; app data is excluded from phone backups and transfers | a compromised phone is a compromised resident, bounded to that resident's own data |
 | T8 | **Replay** of a captured request | transport encryption end to end to the site's address; session values are random 256-bit and short-lived; every write carries a `client_request_id` and is stored once; a pairing code and a credential value are single-use; the signed exchange carries a timestamp accepted for two minutes | - |
 | T9 | **A resident reaches operator routes** | separate listener and route table: operator routes do not exist on the gate; the operator application has **no** code that accepts a device credential or a gate session; different cookie name and path; gate handlers cannot import operator routers; the Android app opens one origin and path only | a flaw in the shared listener edge would affect both public families - hence the shared review checklist |
-| T10 | **A resident reads another resident's data** | no gate route decides "whose data" from a client-supplied id: the session resolves the cards, and an id only selects among them; unknown and foreign ids give the same "not found"; payment rows show the apartment's state, never which co-resident reported; no route returns another person's name or number | co-residents of one apartment see that apartment's demands, by design |
+| T10 | **A resident reads another resident's data** | no gate route decides "whose data" from a client-supplied id: the session resolves the cards, and an id only selects among them; unknown and foreign ids give the same "not found"; payment rows show the apartment's state, never which co-resident reported, and only from the card's move-in month (section 11: a new or moved card never sees the previous occupant's months); no route returns another person's name or number | co-residents of one apartment see that apartment's demands from each one's move-in month, by design; a "lives from" date the management sets earlier by hand opens those months |
 | T11 | **Committee abuse** | committee users are ordinary users with a building scope; what they see beyond that is a setting the management turns off in one press; they never see another building; reveals, exports and sends are logged with the actor; the log cannot be edited | a committee member who may see phone numbers (owner decision, default on) can copy them |
 | T12 | **Insider at the management company** | masked numbers with logged "show"; file exports logged; the activity log is append-only and mirrored to the installation audit log; step-up confirmation is available for the sensitive actions when the administrator switched it on | a manager is trusted with the list they maintain |
 | T13 | **Flooding**: burning the WhatsApp budget or the site by pairing requests | rate limits per client network, per number, per building link and for the whole installation, all before any database read; pairing codes have their own small allowance on the number; a code that cannot leave in two minutes is dropped; the listener's connection and in-flight budgets | a determined flood can delay pairing for real residents; it cannot starve tickets and notifications of the number |
-| T14 | **Locking a resident out** by failing their pairing on purpose | the 24-hour pause affects new pairings only; existing paired phones keep working; the management sees the pause on the card and can lift it | a nuisance, visible and reversible |
+| T14 | **Locking a resident out** by failing their pairing on purpose | the 24-hour pause affects new pairings only; existing paired phones keep working; the management sees the pause (and a per-number cap that lasts) on the resident card, with its end time, and lifts it there with one confirmed, logged action (TENANTS-GATE-PAIR-RESUME-2730); a live one-time join code that the system administrator handed over lets the number's next attempt through the hold (section 6) | a nuisance, visible and reversible |
 | T15 | **A leaked building link** | the link grants nothing; it can be replaced at once (old value dead); it travels in the address fragment and then in a request header, never in a path or query, so it is not in a server or proxy log | the building's public name is visible to whoever has the link |
 | T16 | **A forged app package or a look-alike download page** | section 9 | a person who installs a package from another address was not protected by anything we control |
 | T17 | **Cross-site request forgery and script injection on the page** | no CORS headers; writes need a session value in a custom header that a foreign page cannot set; the browser cookie is `HttpOnly`, `Secure`, `SameSite=Strict` and limited to the gate's API path; strict content security policy without inline script; every text from a resident or a manager is rendered as text | - |
@@ -163,20 +163,34 @@ for the send.
 The one deliberate difference: after a **correct** code, the answer may be `pending_approval` or `device_limit`. Both are given only to
 a caller who has proven the number.
 
+**A join code through the hold** (TENANTS-GATE-PAIR-RESUME-2730). For a number that refused WhatsApp the only way in is the one-time
+join code that the system administrator hands over in person (TENANTS-ANSWERS-A-2690). While that number's pairing is held - its pause
+or a cap - a live join code lets the number's next attempt through: the attempt holds a random code hash and nothing is sent, so only
+the join code completes it. The join code keeps its 30 minutes and its single use. Its tries through the hold are bounded: an attempt
+goes through only while the attempts that went through since the code was made spent fewer than five tries, and each such attempt ends
+the previous one, so fewer than ten guesses reach one code. An attempt without a live join code stays held exactly as before. The start
+performs the same reads and writes for every number, with or without a code (T1). The attempt row marks such an attempt with its own
+value of `card_found` (2), counted only for this bound.
+
 Consent: a pairing code is sent at the person's own request to the number the management wrote on their card. Whether that needs a
 stored consent is a point for the legal review; the design does not depend on the answer (a setting can require the management to
 record consent on the card before the first code).
 
 ## 7. Rate limits
 
-All checked before any database read, by the listener's scoped limiter; all answer the same generic "slow down" body.
+All checked before any database read, by the listener's scoped limiter; all answer the same generic "slow down" body. The installation's and a
+building link's windows (and a network's share of a link's) are only read before the database; they are counted once the link was found, so
+an unknown link spends none of them (round-3 review G5; GATE-PUBLIC-HARDEN-2730 for the link reads). The settings and the gate check the join
+windows for consistency (a network at most two thirds of a building's window, a building at most a fifth of the installation's), and the health
+page tells when a building's or the installation's join window was full in the last day, and in how many buildings one network reached its share
+(GATE-JOIN-LIMITS-2730).
 
 | Limit | Start value |
 |---|---|
 | Unknown or dead building links, per client network | 20 a minute; installation-wide 300 a minute (the listener's existing values) |
-| `pair/start`, per client network | 5 in 10 minutes, 20 a day |
-| `pair/start`, per building link | 60 an hour |
-| `pair/start`, whole installation | 300 an hour |
+| `pair/start`, per client network | 5 in 10 minutes, 20 a day (since TENANTS-ANSWERS-A-2690: the settings `gate.join_per_10min` / `gate.join_per_day`, default 20 and 100); an IPv6 client counts by its /48, as the shared reading pool does (GATE-JOIN-LIMITS-2730; a /56 since GATE-PUBLIC-HARDEN-2730) |
+| `pair/start`, per building link | 60 an hour; one client network takes at most two thirds of it, 40 an hour at the default settings, besides its own ten-minute limit (GATE-JOIN-LIMITS-2730; a third since GATE-PUBLIC-HARDEN-2730). Follows the per-network setting: three times its ten-minute value, at least 60 |
+| `pair/start`, whole installation | 300 an hour; follows the building window: five times it, at least 300 (GATE-PUBLIC-HARDEN-2730) |
 | `pair/start`, per number | 1 a minute, 3 an hour, 6 a day (section 6) |
 | `pair/verify`, per client network | 10 a minute |
 | Session exchange, per device | 12 an hour |
@@ -237,14 +251,16 @@ closed vocabularies, counts - never a number, code, link, credential, session, m
 | Gate or module switched on or off; a gate setting changed | settings audit "from -> to" | A |
 | Phone number shown; hidden value shown; file or log exported | `reveal.*`, `file.exported` | A |
 | Consent given or withdrawn, and through which way | `consent.changed` | |
-| Privacy request asked, made ready, declined, withdrawn (number changed, card purged), copy handed over, erased | `privacy.*` | A |
+| Privacy request asked, made ready, declined, withdrawn (number changed, card purged), copy handed over, erased (also by the retention pass at the purge, the pass as the actor - section 11) | `privacy.*` | A |
+| A former resident's request recorded by the management (section 11) | `privacy.requested` as below, with `former: true` | A |
 | Privacy request recorded by the management on the resident's behalf (section 11): who (the acting user), for whom (the card), when, and the manager's word | `privacy.requested` with `via: management`, `on_behalf: true`, `attested: true`, `channel` (`in_person` / `phone` / `written`) | A |
 | How the resident was told of it (section 11) | `privacy.notice` with `kind` and `notice` (`page`, `whatsapp_queued`, `whatsapp_limited`, `page_` + either, `none`, `off`); the WhatsApp outcome as a second row with `outcome` (the system as the actor) | A |
 | An attempt to carry out an erasure before its wait ended (section 11) | `privacy.erase_held` with `kind` and `hold_until` (the refused principal as the actor); once a day per person and request | A |
 | A record on the resident's behalf refused by a limit, or a request refused to the manager who recorded it (section 11) | `privacy.refused` with `kind` and `why` (`behalf_limit`, `resident_cancelled`, `second_manager` - then also `request`, and `hold_until` while the wait runs); once a day per person, card and refusal | A |
 | The resident said they did not ask for it (section 11) | `privacy.withdrawn` with `kind` and `why: not_requested` (the resident's device as the actor) | A |
 | A copy handed over with the full number in it | `reveal.phone` (beside `privacy.export`) | A |
-| A restore: phones ended, residents erased or purged again; requests given the legacy wait (`held`) or withdrawn again (`withdrawn`) | audit `tenants.restore.after` with the counts | A |
+| A restore: phones ended, residents erased, purged or removed again; requests given the legacy wait (`held`) or withdrawn again (`withdrawn`) | audit `tenants.restore.after` with the counts; a card removed again also writes `card.removed` with `why: restore` (the restore as the actor) | A |
+| An open inquiry of a purged card closed (section 11) | `inquiry.closed` with `why: resident_left` (the system as the actor) | |
 | Rate limit closed a network or the surface | one row per window and kind | A |
 
 Decoy attempts (unknown numbers) write no activity row - there is no card to write about - and are counted only in the rate-limit row.
@@ -255,9 +271,17 @@ Decoy attempts (unknown numbers) write no activity row - there is no card to wri
   the activity retention.
 * A person's request for **a copy** (from the app or through the management): built from an allow-list of columns per table - their
   cards, their messages and read marks, their inquiries with photos, their apartment's payment rows **from their move-in month**
-  (the payments tab's own rule; a card without "lives from" starts at the month it was created) without the treasurer's means,
-  reference or decision, their own payment reports, their devices in words, their consent history, and the activity rows where they
-  are the subject (without the acting user's name). Never another person's data, never a hash, key or credential.
+  without the treasurer's means, reference or decision, their own payment reports, their devices in words, their consent history,
+  and the activity rows where they are the subject (without the acting user's name). Never another person's data, never a hash, key
+  or credential.
+* **The move-in month is one rule** (`gate_payments.first_period`) for the residents' payments tab, "I paid", the copy, the
+  management's resident file and the audience of a payment reminder: the month of the card's "lives from" date; a card without one
+  starts at the site's month it was created, an extra unit at the month it was added (2.73, TENANTS-PAY-NO-DATE-START-2730 - before
+  it the tab showed such a card every period of the apartment). A card **moved** to another unit - by hand, or with its unit by a
+  merge or a removal with a target - gets the day of the move as its "lives from" when that day is later; an extra unit that follows
+  its unit gets the same (2.73, TENANTS-MOVE-START-DATE-2730). So the rows of the people who lived in a unit before never reach the
+  next one there. The management may set an earlier date by hand, on purpose (the card editor says from which month the resident
+  sees payments).
 * **Who carries a request out (review 16.12, P1).** A request the resident made in the app needs one manager (`tenants.manage` on
   the card's building **now** - a card that moved goes with its request). A request the management **recorded** (at the office, by
   phone) is carried out - a copy made ready, an erasure done - by **another** manager than the one who recorded it: no single person
@@ -269,7 +293,8 @@ Decoy attempts (unknown numbers) write no activity row - there is no card to wri
 * **A request recorded on the resident's behalf (TENANTS-PRIVACY-ON-BEHALF, 2.71).** For a resident without the app, or who asked for
   help, a manager records the copy or erasure request in the privacy tab. Only a holder of `tenants.manage` on the card's building
   records one (a viewer or a committee member of the building: the audited 403; a manager of another building: the uniform 404, the
-  same answer as a card that does not exist; a removed card or one of a deleted apartment, floor or building: 404). The body is the
+  same answer as a card that does not exist; a former resident - a removed card, or one of a deleted apartment, floor or building -
+  only a manager of the card's building, anyone else the uniform 404: see "A former resident" below). The body is the
   card, the kind, the manager's word that the resident asked (`attested: true`, required) and how it reached the management
   (`channel`: `in_person`, `phone` or `written`); anything else - `via`, `on_behalf`, `asked_by` - is refused (422): the server takes
   who and when from the signed-in identity. The activity row and the audit row say who recorded it, for whom, when, `on_behalf`, the
@@ -339,6 +364,60 @@ Decoy attempts (unknown numbers) write no activity row - there is no card to wri
     values and times, no personal data; the resident's copy carries the four columns) and fills the requests from before it (above).
     The number is re-checked when the train merges this branch.
   What stays open is section 14 item 11.
+* **The watch week after a number change** (2.73, TENANTS-PRIVACY-PHONE-SWAP-2730; the review's recommendations, fixed in code -
+  `WATCH_DAYS` in `services/tenants/gate_number_watch.py`, not a setting). A person with `tenants.manage` decides which number a card
+  holds, and the app's session is the number; without this rule a request from the app needed one manager and no wait, so whoever wrote
+  a number on a card could ask in the app for that card's copy or erasure and carry it out at once. Now:
+  * When the management writes a **new** number on an existing card (a change, or a number added to a card without one), the card
+    records when and by whom (`phone_changed_at`, `phone_changed_by`; the same number again, a removed number, a new card do not). A
+    copy or erasure request recorded for the card in the **7 days** that follow - from the app or on the resident's behalf - waits until
+    the week ends (`hold_until`; 409 `tenants_privacy_on_hold` with `why: number_changed` before it, a copy included, logged as
+    `privacy.erase_held` / `privacy.copy_held`), and **the person who wrote the number does not carry it out** (409
+    `tenants_privacy_second_manager` with `why: number_changed`, logged as `privacy.refused`); another manager or the system
+    administrator does. Like the recorder rule it fails closed: a caller or a writer without a user id is never "another manager". The
+    management's list shows that the number was changed and when (`number_changed_at`, also after the week); the resident's page shows
+    the day before which the request is not handled, never who changed the number. The resident's copy carries the change's date
+    (`phone_changed_at`) and never who made it.
+  * **The previous number is told** when it agreed to WhatsApp on this card: one fixed message (no name, no building, no link: "the
+    number on your card was updated; if you did not ask for it, contact the management"), after the change committed, at most one per
+    card in 24 hours (`whatsapp_limited`), logged as `privacy.notice` with `kind: number` and the transport's outcome, never the number.
+    The digits are held in the process's memory for the send only. Just before the send the module checks that the card still holds
+    another number (an undone change sends nothing: `withdrawn`) and that no live card of the previous number opted out. Review fixes
+    of 19.12: a **removed** number is told the same way (a removal, then a new number in a second edit, no longer keeps the previous
+    number from being told); a change that tells nobody is logged too (`notice: none`); a notice that could not be queued is logged
+    (`outcome: not_queued`) and does not count against the day's limit; this is a security notice, so a consent that the management or
+    the import switched off in the 7 days before the change still counts for it (the resident's own "no" always holds); and the
+    management's list shows, for a request inside the week, whether the previous number was told (`number_notice`: sent, pending, not
+    sent - the notices of the week before the change count, so a removal's notice is seen).
+  * **The new number's phone does not see the card's earlier history** during the week: an inquiry opened before the change (to the
+    committee or to the management), a message sent to the card before it (review fix 2 of 19.12: title, body, read marks) and a privacy
+    request asked before it or withdrawn by it (kind, dates, a decline's reason) are not listed, not counted (the home screen, the limits of new
+    inquiries) and their ids answer like unknown ones (an inquiry's conversation, reply and photo; a message's paging cursor and
+    "read") - the rule is applied in the reading itself (`gate_number_watch.hidden_sql`), so a hidden row never takes a place in a list.
+    Until another manager than the one who wrote the number confirms on the card that it is the same person
+    (`POST /tenants/cards/{card_id}/same-person` {revision}, `tenants.manage` on the card's building; the writer gets 409
+    `tenants_same_person_changer`; no running week or a second confirmation 409 `tenants_same_person_none`; logged and audited as
+    `privacy.same_person`). The confirmation does not shorten the requests' wait. After the week the history is the card's again.
+  * **The copy after a number change** (TENANTS-NUMBER-CHANGE-HISTORY-2730): a copy asked inside the week (from the app or on the
+    resident's behalf) and not confirmed as the same person holds only what was recorded on the card since the change - in the app and
+    in the management's hand-over alike. The card itself stays (the app shows its name and apartment to the new number anyway) without
+    the earlier marketing answer and link sends; the apartment's payment rows, the extra units and the number's own phones stay; every
+    other section keeps only its rows dated since the change, and the rows the change itself wrote (the reset of the consent, the
+    withdrawal of the earlier requests) are left out. The copy names the time (`limited_from`), the resident's page says what is left
+    out, the management's list says it before the copy is prepared (`copy_from`), and the hand-over's log row says `limited`. The limit
+    is decided by when the request was asked: such a copy waits for the end of the week anyway, and a copy asked after the week is the
+    whole copy (like the inquiry list then).
+  * Storage: migration 0255 adds `phone_changed_at`, `phone_changed_by`, `same_person_at`, `same_person_by` to `tenant_cards` (times and
+    staff ids; an erasure clears them). The row's branch numbered it 0254; the 2.73 train gave it 0255. The card form says beside the
+    number that a change opens the week. **A change from before the columns** (2.73, TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730, review
+    19.12 finding 7): a number changed shortly before the upgrade, or a card an archive from before 0255 brings back, has empty
+    columns; every start and every restore fill them from the activity log - the newest `card.updated` row of the last 7 days that
+    wrote the number the card holds now (its last two digits, as the log keeps them) sets when and who. A watch already set is never
+    moved; a removed number or a number the change did not write (an archive from before the change) opens nothing. No migration;
+    the restore's audit row counts them (`watched`).
+* **A request's log rows follow the card** (2.73, TENANTS-PRIVACY-LOG-BUILDING-2730): every activity row about a privacy request (made
+  ready, declined, withdrawn, held, refused, the notice's outcome) is written under the card's building **now**, the building whose
+  managers see and handle the request - not the building where it was asked, for a card that moved since.
 * **The management's hand-over** of a ready copy needs `tenants.file.export`, the step-up hook, and carries a part only when the
   caller may see it on the card's building: the full number (`tenants.phones`, or the committee rule), the inquiries to the
   management (`tenants.inbox`) and to the committee (`tenants.inbox.committee`), the payments (`tenants.payments.view` / the
@@ -346,7 +425,41 @@ Decoy attempts (unknown numbers) write no activity row - there is no card to wri
   the export's log row; a full number in the file also writes a `reveal.phone` row. Only inside the request's window, never for a
   purged card. The app reads its ready copy at most 5 times an hour.
 * **Requests close with the card**: a new number on the card (it may now be the next tenant) withdraws its open and ready requests;
-  the purge withdraws them too.
+  the purge withdraws its copies (nothing is left to copy). **An open erasure survives the purge (2.73, review 18.12 M1, owner rule
+  1a):** the resident asked in time, so the purge of a resident who left does not drop it. The resident's own request from the app
+  that needs no second person (not asked inside the watch week of a number change) and has no wait running is carried out by the
+  retention pass right after the purge - the same steps as the management's erasure (the inquiries with their conversation and photos,
+  the delivery rows, the link sends), the request closed `done`, logged and audited with the pass as the actor. An erasure that needs a
+  second person - recorded on the resident's behalf, or asked inside the watch week - is never carried out by the system: it stays open
+  on the purged card, waits out its wait, and another manager carries out the erasure of what is left. While such a request is open the
+  purged card keeps the time and the writer of its last number change (a time and a staff id, never the resident's data), so the
+  writer is still refused; they go when the request is handled. Such an erasure open for more than 30 days (typically a site with a
+  single manager) is an orange warning on the health screen, a count only (TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730, finding 11).
+  Closing a request checks that its row changed: when another writer moved it meanwhile the erasure beside it is rolled back (the
+  pass counts it failed and tries again; a manager gets 409 `tenants_privacy_moved`), never counted done while the request stays
+  open (finding 10). **An open inquiry of a purged card** is closed as "resident left" at
+  the purge (`closed_by` system, `inquiry.closed` with `why: resident_left`; the pass also closes those of cards purged by an earlier
+  version) and then follows the inquiries' clock - an open inquiry has no clock, so before this it was kept for ever.
+* **A former resident (2.73, review 18.12 M2 and L3, owner rule 2a).** The app ends with the card (its phones end at the removal), so
+  the management records a copy or erasure request for a former resident on their behalf - a removed card, or one of a deleted
+  apartment, floor or building - on the same route, with the manager's word and the channel, and the same limits. Only a holder of
+  `tenants.manage` on the card's building records it (a viewer, a committee member or a manager of another building: the uniform 404 -
+  former residents are the management's). Another manager carries it out, as for any request recorded in the management. There is no
+  wait and no notice (`notice: none`): the wait protects a resident who can cancel on their page, and a former resident has none; the
+  watch week of a number change still applies. **A card that left within the wait** (TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730, review
+  19.12 finding 4): one manager could remove a live card and record at once, and both of the resident's protections were gone. A
+  card removed - or of an apartment, floor or building deleted - less than the wait ago (the setting, 7 days by default) and not
+  purged keeps them: an erasure waits until the wait counted from the removal (or the deletion, the earliest) ends, and the resident
+  is told as for a live card where there is a way - the page went with the card, so a WhatsApp notice to the number still on the
+  card when the card agreed to WhatsApp and no live card of that number said no (`wa.send_left`, checked again just before the
+  send; the text says to contact the management, there is no page to cancel on); a copy does not wait but is told the same way. A
+  card that left longer ago is as above; with the wait set to 0 no removal counts as recent. The opt-out word reaches live cards
+  only: a former resident who says it after leaving is still told through the removed card unless a live card of the number said
+  no (residual, accepted). Until the purge both kinds can be recorded (a ready copy is handed over by the management
+  - the former resident has no app); after the purge only an erasure of what is left (a copy answers 409
+  `tenants_privacy_card_purged`, nothing to copy). The activity row says `former: true`. A request recorded on the resident's behalf
+  whose card is removed during its wait keeps its wait and is held for another manager - the purge never carries it out; the
+  resident's "I did not ask for this" ends with the phone, which is why the second manager stays.
 * **Erasure**: the card is removed and purged ahead of the period; the tombstone keeps old rows readable as "former resident"; rows
   that must stay for the building's records stay without the person's details (the list below). The card's activity rows keep **what**
   changed but never a value: a rename writes "the name changed", and the purge rewrites the card's older rows that still hold a value
@@ -363,13 +476,21 @@ Decoy attempts (unknown numbers) write no activity row - there is no card to wri
 * **Retention pass**: hourly, one transaction, each step and each card in a savepoint of its own (one failure is counted and logged
   without a value; the rest runs). A card whose "lives until" passed is removed; every removed card is purged
   `retention.former_resident_days` after its removal (so a mistyped date leaves the same grace as a removal by hand). A card of a
-  deleted apartment, floor, building or site counts as removed at that deletion. A period is never shorter than the system
+  deleted apartment, floor, building or site counts as removed at that deletion. Right after the purges, the pass carries out the
+  open erasures still owed on purged cards (`erased_owed`, above) and closes the open inquiries of purged cards (`inquiries_left`).
+  A period is never shorter than the system
   administrator's floor, also when a broken stored set reads as the defaults.
 * Backups: section 5.9 of the change request; pairings are never in an archive. A restore ends every phone pairing and **erases again**
   whoever the log (merged, never replaced) says was erased or purged after the archive was made; the restore's answer (`tenants`) and
   one audit row carry the counts (phones ended, erased, purged, failed). A card whose re-erasure failed is not left behind: every
   hourly retention pass runs the same reconciliation - a card the log says was erased or purged that still holds data is erased again
-  (`erased_again`, `purged_again`; a failure counted in `failed`) - so it is tried again by itself.
+  (`erased_again`, `purged_again`; a failure counted in `failed`) - so it is tried again by itself. **A resident who only left after
+  the archive (2.73, review 18.12 M4)**: a `replace` restore brought their card back live (a `merge` restore keeps the removal). The
+  restore now also removes again every live card the log says was removed, at the time of its first `card.removed` row - so the phones
+  stay ended, the number gets no code, and the purge clock runs from the real removal - and counts it (`removed` in the answer and the
+  audit row; `removed_again` in the hourly pass, which runs the same reconciliation). Nothing in the module puts a removed card back,
+  so a live card with a removal row in the log is only ever a restore's. A card created after the archive (the next tenant's) is not
+  in a `replace` restore, like any other row written after it.
 
 ## 12. Notes for phase 1B (doors)
 
@@ -393,7 +514,7 @@ Planned tests; none exists yet. Names are the functions of `tests/test_tenants_g
 | T7 | `test_credential_rotates_each_exchange`; `test_old_credential_reuse_ends_device`; `test_retry_grace_only_for_unused_child`; `test_android_exchange_needs_valid_signature`; Android JVM test of the credential store |
 | T8 | `test_write_replayed_once`; `test_stale_signed_exchange_refused`; `test_session_expires` |
 | T9 | `test_gate_values_rejected_by_operator_routes`; `test_operator_inventory_not_found_on_gate`; `test_gate_modules_import_allow_list`; the bundle-separation repository test; Android JVM test of the single-origin rule |
-| T10 | `test_foreign_ids_not_found_everywhere` (messages, inquiries, charges, devices); `test_payment_row_hides_reporter`; `test_me_returns_only_own_cards` |
+| T10 | `test_foreign_ids_not_found_everywhere` (messages, inquiries, charges, devices); `test_payment_row_hides_reporter`; `test_me_returns_only_own_cards`; `test_tenants_move_pay_dates_2730.py` (a moved card, a card without a date) |
 | T11 | `tests/test_tenants_core_2690.py::test_committee_visibility_matrix`; `::test_building_scope_never_crosses` |
 | T12 | `tests/test_tenants_core_2690.py::test_reveal_logs_before_answer`; `::test_activity_cannot_be_updated`; `tests/test_tenants_file_2690.py::test_export_logged` |
 | T13 | `test_rate_gate_before_database`; `test_start_caps_network_link_installation`; `tests/test_tenants_wa_2690.py::test_codes_cannot_starve_other_uses`; `::test_undelivered_code_cancelled` |
@@ -422,14 +543,18 @@ new route family, and records what was **not** run.
 8. **A card given to the next tenant by editing it** (name and number instead of remove + add) hands the card's history to the new
    number in the app (its inquiries, deliveries). The new number withdraws the card's open and ready privacy requests, ends the old
    number's phones and clears consent; the history itself stays with the card. Recommended follow-up (row CORE): the card editor warns
-   when name and number change together on a card with history ("remove this resident and add a new one").
+   when name and number change together on a card with history ("remove this resident and add a new one"). Since 2.73 the new
+   number's phone does not see the card's earlier inquiries, messages and privacy requests for 7 days unless another manager confirms
+   it is the same person, and a copy it asks in that week holds only what came after the change (section 11, the watch week); after
+   the week it sees them, and a copy asked then holds them.
 9. **A restore outside the product** (an add-on snapshot, a copy of the database file, the local safety copy) brings pairings and
    erased residents back and never reaches the product's restore code; only the product's own restore ends the phones and erases
    again. Archives made before an erasure keep the person until they are rotated. **The product's own restore erases again only whom
    the log still names** - there is no separate list of erased people:
    * an archive **older than the activity log's period** (`retention.activity_months`, 24 months by default, 6 at the floor): the
      erasure's log row has expired, so an erased resident comes back in full (a purged former resident is caught by the next pass
-     anyway, its removal date being old; an erased **live** resident is not);
+     anyway, its removal date being old; an erased **live** resident is not); the same for a resident who only left (2.73): their
+     removal is replayed from the log's `card.removed` row, so past the log's period they come back as a live resident;
    * a restore on a **new installation** (an empty log): everybody the archive holds comes back.
    **What the management does then:** right after such a restore, go over the erasures carried out since the archive's date - its own
    record of the residents' requests and, on the same installation while still kept, the installation audit log's
@@ -448,6 +573,14 @@ new route family, and records what was **not** run.
     administrator may also set the wait to 0 or switch the notice off (both warned on the screen and audited). No new channel was
     built for this (the owner's decision). The page notice has no push: a resident who does not open the page during the wait does
     not see it - the management's row says "posted on the page", never "read" (re-review L1).
+12. **The watch week delays a number swap; it does not stop a patient one** (2.73, section 11). Whoever writes a number on a card
+    can wait the 7 days and then carry out a request asked after the week alone, and a second person with `tenants.manage` can carry
+    out one asked inside it. What the week adds is time and visibility: the previous number is told at once (when it agreed to
+    WhatsApp, also when its number was only removed), the management's list marks the request and says whether the previous number was
+    told, the resident's page shows the date, and every attempt is logged. A previous number that never agreed to WhatsApp is not told
+    (no new channel was built). A pairing with the system administrator's one-time join code (a number that refused WhatsApp) does not
+    change the number and opens no week: it is the administrator's tool, logged as `pair.join_code`. The week is measured from the management's last
+    change (the residents' import never changes the number of an existing card: it matches cards by their number).
 
 ## 15. Committee mode (row TENANTS-COMMITTEE-MODE-2740, phase 1B)
 
@@ -490,6 +623,31 @@ a page of another origin cannot set the header without a preflight, and the list
   the message's one-time send key - each message needs a preview of its own, and the same token twice is the same message. A changed
   audience or text answers 409 `preview_changed` with a fresh preview (counts and a new token), which the page shows before the member
   presses again.
+  What the token is not, so that nothing leans on it for more: it has **no age** (the re-check's question 1, answer (a): kept without
+  one, recorded here) - a token is good until its plan changes, the module key changes or the membership is replaced, and the seat,
+  the messages power, the day's cap and the plan are all read again at the send, so nothing stale reaches an audience that changed;
+  its signature is **32 bits**, sized for a one-message key behind a seated session and the gate's write limiter, not for a
+  credential (a wrong guess is one write of a seated phone and answers 422); and a **409 `preview_changed` hands out a valid token
+  too**, by design (it carries the fresh preview the page shows). A refused token (422, field `token`) sends the page back to the
+  text to preview again, as after `preview_changed`.
+* Links in a message (the owner's answer, 2026-12-19): kept by default, as before; a building's `committee.app_links` (the
+  management's, per building) off keeps them out. Then a web address in the title or the body - a scheme (`https://`, `ftp://`),
+  `www.`, a bare domain name under any ending of 2 to 24 letters or a punycode ending (`example.dev`, `forms.gle/x`; an e-mail
+  address's domain too, because a phone shows it as a link), ended by anything but a letter or a digit (a hyphen ends it, as on a
+  phone), or an IPv4 address with or without a port or a path - is refused with 422 `links_not_allowed` (the fields named) at the
+  preview, before the send, and at the send itself. The check reads the text the message would keep (control and format characters
+  already removed), with the direction marks the cleaning keeps and the invisible marks a browser drops from an address (variation
+  selectors, the grapheme joiner: categories Mn and Me) removed too - for the check only, the message keeps its text - NFKC-folded
+  (full-width letters and dots, the ideographic full stop) and case-blind, and it comes before the day's cap: a refused message is not
+  counted and writes no `committee.limited` row. A second press of a message already sent answers that message, also after the setting
+  was turned off. A change of the setting is audited like every settings change (`tenants.settings`, who and from -> to); only a holder
+  of `tenants.configure` on the building may make it.
+  The price of "any ending" (the re-check's LK1, accepted): text that only looks like an address is refused too - a file name
+  (`node.js`, `report.pdf`), a missing space after a full stop (`hello.World`, `8.am`), a four-part version number (`1.2.3.4`). The
+  phone's notice tells the member to remove the address and try again; numbers with a dot (`9.30`, `3.5`, `v2.74.0`), short
+  abbreviations (`e.g.`, `U.S`) and Hebrew around a dot go.
+  The setting covers the message to the whole building only: the committee's answer to one resident's inquiry from the phone
+  (`POST /api/c/inquiries/{id}/reply`) keeps its links, as an answer from the computer does - it reaches only the resident who wrote.
 
 **Writes.** Every write carries a client request id and is stored once (a replay answers the same and says so); the same id with
 another body is 409. A stale revision is 409 (`inquiry_moved`, `row_moved`). The gate's per-device write limiter (20 an hour) applies to
@@ -513,7 +671,15 @@ own (12 KiB gzip for one part, 16 KiB for all committee parts), checked by `fron
 resident's devices are ended; the approval step is the control. (2) A member reads the names and unit labels of the residents who wrote
 to the committee, as the committee does on the computer (never a stored phone number; free text as typed). (3) The day's message cap
 counts the building, not the member: two members share it. (4) A message from a committee phone is sent to the whole building signed by
-the committee, and a link in it is kept as written (control and format characters are removed): the cap, the activity row and the
-management's withdraw are the controls (owner question open; the recommendation keeps links). (5) The payments power is the
+the committee. By default a link in it is kept as written (control and format characters are removed), as the owner decided: the
+cap, the activity row and the management's withdraw are the controls. A building that does not want links from a phone has
+`committee.app_links` turned off by its management, and the server then refuses a web address at the preview and at the send.
+What still goes with the setting off, as text a phone may show as a link: a domain whose last label is in another script, Hebrew
+included (`אתר.com`, `пример.рф`; the re-check's LK5 - a label must be ASCII letters and digits, so Hebrew around a dot is never
+refused); `tel:` and `sms:` forms and plain phone numbers (a phone links them, and they are not web addresses); a host name without a
+dot (`localhost:8080`); an address spelled out in words or defanged (`example dot com`, `example[.]com`); an address cut by a line
+break or by a character that is neither format nor mark (a Hangul filler, a braille blank - a browser does not fold these away
+either). The pattern's repeats are bounded: the search stays linear in the text (the worst 850-character body measured: a few
+milliseconds). (5) The payments power is the
 membership's capacity at that moment: a capacity changed on the operator's screen is honoured by the next request of an already approved
 phone, so a change of capacity is guarded where the operator makes it (row TENANTS-COMMITTEE-STEPUP-2740).

@@ -110,6 +110,7 @@ New keys in the `tenants.settings` document:
 | `committee.app` committee mode in the app | off | management | yes |
 | `committee.app_devices` which devices | `approved` (each device approved once); alternative `any` | administrator | no |
 | `committee.app_messages_per_day` building messages from the phone per day | 2 (1 to 10) | management | yes |
+| `committee.app_links` web addresses in a building message from the phone (added with TENANTS-COMMITTEE-MODE-2740, the owner's answer to its question 8, 2026-12-19) | on (kept, as before); off refuses a message whose title or body holds a web address (422 `links_not_allowed`) | management | yes |
 | `committee.schedules` committee schedule changes | `off`; `immediate` (within the bound, sensitive waits); `approval` (everything waits) | administrator | yes |
 | `committee.schedules_by` who in the committee changes | `chair`; alternative `committee` | management | yes |
 | `committee.schedules_devices` from which device | `app`; alternative `app_and_browser` | administrator | no |
@@ -159,8 +160,8 @@ and only if it is still the current value; withdraw a waiting request. These rou
 | Route | What | Permission and protection |
 |---|---|---|
 | `GET /tenants/committee` | Members, devices, what is allowed (the effective settings), counts | `tenants.committee.manage` on the building, or `expose` / `approve` to read only; the module switch comes first (404) |
-| `POST /tenants/committee/members` | Enable a membership for a card | `manage`; the card is live and in the same building; one live membership per card |
-| `PATCH /tenants/committee/members/{member_id}` | Capacity, suspend, resume | `manage`; the row's revision |
+| `POST /tenants/committee/members` | Enable a membership for a card | `manage`; the card is live and in the same building; one live membership per card; the existing step-up hook (off by default; TENANTS-COMMITTEE-STEPUP-2740) |
+| `PATCH /tenants/committee/members/{member_id}` | Capacity, suspend, resume | `manage`; the row's revision; a resume or a rise in rank (member < treasurer < chair): the existing step-up hook (off by default; TENANTS-COMMITTEE-STEPUP-2740) |
 | `DELETE /tenants/committee/members/{member_id}` | End | `manage`; also revokes the device approvals |
 | `POST /tenants/committee/devices/{device_id}/approve` | Approve a device for committee mode | `manage`; the device is active and belongs to the card's number; the existing step-up hook (off by default) |
 | `POST /tenants/committee/devices/{device_id}/revoke` | Revoke | `manage` |
@@ -200,6 +201,11 @@ Numbers are provisional; the final numbers are set at merge time by the train's 
 | 0255 | MODE | Added columns only: the authoring membership of an inquiry reply, the channel of a building message, the channel of a payment decision. No table rebuild. |
 | 0256 | SCHEDULES | `tenant_committee_items` (an exposed value with its bound, step, names, sensitivity, state and revision) and `tenant_committee_changes` (requests and changes, forward-only states, a trigger refuses deletion outside retention). |
 | none | CONTRACT | No migration. |
+
+Final numbers (RELEASE-2740-TRAIN, `docs/changes/RELEASE-2740-TRAIN.md` section 3): 2.73 took 0254 and 0255, so SCREEN's
+migration is **0256** (`0256_tenants_committee.sql`); TENANTS-UNIT-KIND-PARKING-2740 (outside this request) merged next and took
+**0257**; SCHEDULES keeps its branch's **0258** (`0258_tenants_committee_items.sql`); MODE, if it adds its migration, takes the next free
+number when it joins the train.
 
 * **Retention**: changes and requests follow `retention.activity_months`. A membership is deleted with its card's purge; device approvals
   go with their membership.

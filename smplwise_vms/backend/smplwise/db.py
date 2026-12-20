@@ -59,7 +59,15 @@ MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 # never skips its tables - tests/test_self_heal_2660.py checks this list holds the file's real number
 # ALARM-PROCEDURE-2660 review H2: 0239 (the incident procedures; 0238 was its pilot number and SELF-HEAL-2660's final one)
 # RECORDING-CERT-2650: 0237 (the recording certificates; the lead's plan 2026-12-13, 0236 is SHIFT-HANDOVER-2640)
-GUARDED_MIGRATIONS = ("0036", "0037", "0232", "0233", "0234", "0235", "0237", "0238", "0239", "0241")
+# RELEASE-2730-TRAIN: TENANTS-PAY-BY-SIZE-2730 and TENANTS-PRIVACY-PHONE-SWAP-2730 both numbered their migration 0254 on their branches;
+# the train kept 0254 for the amount by size and gave the number watch 0255. A database that ran the number watch's pilot records 254
+# with its four columns: 0255 then skips them (no duplicate column) and the start-up guard adds 0254's six columns
+# (tests/test_migration_numbers_2730.py)
+# RELEASE-2740-TRAIN: TENANTS-COMMITTEE-SCREEN-2740 numbered its migration 0254 on its branch; the train gave it 0256. A database that
+# ran its pilot records 254 for the committee tables: the 0254 guard adds the amount-by-size columns, and 0256 runs over tables that are
+# there (IF NOT EXISTS). 0256 is guarded so a database that recorded 256 for another file still gets the committee tables, indexes and
+# triggers (tests/test_migration_numbers_2740.py)
+GUARDED_MIGRATIONS = ("0036", "0037", "0232", "0233", "0234", "0235", "0237", "0238", "0239", "0241", "0254", "0255", "0256")
 # one `ALTER TABLE <t> ADD COLUMN <c> ...;` statement of a migration file (its table and column)
 _ADD_COLUMN = re.compile(r"^ALTER TABLE (\w+) ADD COLUMN (\w+)[^;]*;", re.M)
 # one `CREATE [UNIQUE] INDEX ...;` statement of a migration file

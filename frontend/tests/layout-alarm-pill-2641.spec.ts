@@ -233,20 +233,28 @@ test('the room is there in the first frame that shows the pill, and gone with it
   await install(page);
   await page.route('**/api/v1/incidents/summary', (route) => route.fulfill({ status: 200, contentType: 'application/json',
     body: JSON.stringify({ enabled: true, open: ids.length, latest_id: ids[0] ?? null, latest_title: 'פריצה', open_ids: ids, red_dot: 'active' }) }));
-  await page.addInitScript(() => { // the 15 s poll twice a second; after every painted frame: is a pill drawn, and is its room kept
+  await page.addInitScript(() => { // the 15 s poll twice a second; in every frame, just before it is painted: is a pill drawn, is its room kept
     const st = window.setTimeout.bind(window);
     window.setTimeout = ((f: () => void, ms?: number) => st(f, ms === 15_000 ? 500 : ms)) as typeof window.setTimeout;
     const w = window as unknown as { __frames: { pill: boolean; room: boolean }[] };
     w.__frames = [];
+    // GATE-FLAKES-2720 (2.70 full run, tablet: 4 pill states, 3 expected): the state used to be read in a task posted from the frame's
+    // animation callback, i.e. after that frame. A task of the page that ran first (the poll's answer drawing the pill) showed a pill whose
+    // room the shell measures in the NEXT frame's ResizeObserver step, before that frame is painted - a state no frame ever painted, read
+    // as "a pill without its room" and as a second pill state. Now it is read where a frame is decided: a ResizeObserver made in the
+    // frame's animation callback reports in the same frame's observer step after the shell's own (older) observer, right before paint.
+    const look = () => {
+      const app = document.querySelector('sw-app');
+      const now = { pill: !!app?.shadowRoot?.querySelector('[data-incident-pill]'), room: !!app?.hasAttribute('data-evpill') && !!(app as HTMLElement).style.getPropertyValue('--sw-pill-end') };
+      const last = w.__frames.at(-1);
+      if (!last || last.pill !== now.pill || last.room !== now.room) w.__frames.push(now);
+    };
     const frame = () => requestAnimationFrame(() => {
-      const c = new MessageChannel();
-      c.port1.onmessage = () => {
-        const app = document.querySelector('sw-app');
-        const now = { pill: !!app?.shadowRoot?.querySelector('[data-incident-pill]'), room: !!app?.hasAttribute('data-evpill') && !!(app as HTMLElement).style.getPropertyValue('--sw-pill-end') };
-        const last = w.__frames.at(-1);
-        if (!last || last.pill !== now.pill || last.room !== now.room) w.__frames.push(now);
-      };
-      c.port2.postMessage(0);
+      const ro = new ResizeObserver(() => {
+        ro.disconnect();
+        look();
+      });
+      ro.observe(document.documentElement); // a new observation always reports once, in this frame's observer step
       frame();
     });
     frame();

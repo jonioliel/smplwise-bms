@@ -32,7 +32,15 @@ async function stage(page: Page, place: Place, hash: string) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/?design=a#${hash}`);
   await page.waitForSelector('sw-app[data-shell-ready]');
-  await page.waitForTimeout(2500);
+  await page.waitForTimeout(2500); // a placement that collides falls back after DD_COLLIDE_MS: the checks below see whether it held
+  // GATE-FLAKES-2720 (2.70 full run, tablet project, placement 3: the hit test found the page's header, not the chip): the 2.5 s alone
+  // did not wait for the header fit. Placements 2 and 3 keep their chips hidden (visibility) until the shell's first clear measurement
+  // (data-dd-fit), and placement 3 also waits for the screen's title - under a full run's load that took longer. Wait for it: the
+  // dropdown chips drawn (data-dd-head), the asked placement applied, the fit of that placement done.
+  const app = page.locator('sw-app');
+  await expect(app).toHaveAttribute('data-dd-head', /\d/, { timeout: 15_000 });
+  await expect(app).toHaveAttribute('data-dd-place', place, { timeout: 15_000 });
+  await expect(app).toHaveAttribute('data-dd-fit', '', { timeout: 15_000 });
 }
 
 /** What stands at the centre of the chip (deep hit test through the shadow roots) */

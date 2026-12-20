@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import {
-  addsNumber, appState, createBody, dayText, instantDay, filterBody, filterCount, filtersActive, floorOfUnit, floorsTopDown, formOf, kpisOf, liveDevices, NO_FILTERS, pageCountOf,
+  addsNumber, appState, createBody, dayText, instantDay, filterBody, filterCount, filtersActive, floorOfUnit, floorsTopDown, formOf, kpisOf, deviceKeys, instantTime, liveDevices, NO_FILTERS, NO_PAIRING, pageCountOf,
   patchBody, phoneCell, phoneChangeWarning, phoneLooksValid, phoneUsage, reachMap, refusalOf, statusOf, treePageOf, treePerPage, treeRows, validateForm,
   type CardForm, type TenantDevice, type TreeInput,
 } from '../src/tenants/residents-logic';
@@ -188,6 +188,9 @@ test('the paired phones plug point: the gate row (or a demo) swaps the source, n
   const fake: DeviceSource = {
     list: async (cardId) => [{ id: `${cardId}-d`, kind: 'android', label: 'Pixel', paired_at: '2026-12-01T00:00:00Z', last_seen_at: null, app_version: '1.0.0', update_available: false, state: 'active' }],
     revoke: async (id) => void revoked.push(id),
+    view: async () => ({ devices: [], pairing: NO_PAIRING }),
+    approve: async () => ({ devices: [], pairing: NO_PAIRING }),
+    resume: async () => ({ devices: [], pairing: NO_PAIRING }),
   };
   setDeviceSource(fake);
   expect(deviceSource()).toBe(fake);
@@ -196,4 +199,15 @@ test('the paired phones plug point: the gate row (or a demo) swaps the source, n
   expect(revoked).toEqual(['c1-d']);
   setDeviceSource(null);
   expect(deviceSource()).toBe(http);
+});
+
+test('TENANTS-CARD-DEVICE-BUTTONS-2730: the management keys - approve only for a waiting phone, lift the pause only for a paused number, nothing without the permission', () => {
+  const d = (id: string, state: TenantDevice['state']): TenantDevice => ({ id, kind: 'android', label: 'Pixel', paired_at: '2026-12-01T00:00:00Z', last_seen_at: null, app_version: '1.0.0', update_available: false, state });
+  const paused = { ...NO_PAIRING, paused: true, paused_until: '2026-12-18T20:30:00Z' };
+  expect(deviceKeys([d('a', 'active'), d('w', 'pending_approval'), d('w2', 'pending_approval')], paused, true)).toEqual({ approve: ['w', 'w2'], resume: true });
+  expect(deviceKeys([d('a', 'active')], NO_PAIRING, true)).toEqual({ approve: [], resume: false });
+  expect(deviceKeys(null, null, true)).toEqual({ approve: [], resume: false });
+  expect(deviceKeys([d('w', 'pending_approval')], paused, false)).toEqual({ approve: [], resume: false });
+  expect(instantTime('nope')).toBe('');
+  expect(instantTime('2026-12-18T20:30:00Z')).toMatch(/^\d\d:\d\d$/);
 });

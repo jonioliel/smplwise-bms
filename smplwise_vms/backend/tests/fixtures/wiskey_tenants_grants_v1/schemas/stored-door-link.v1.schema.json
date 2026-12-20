@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arx.invalid/contracts/wiskey/tenants-grants-v1/stored-door-link.v1.schema.json",
+  "title": "STORED by Arx - the link of one resident card to one WisKey person",
+  "x-arx-stored": true,
+  "type": "object",
+  "properties": {
+    "link_ref": {
+      "$ref": "common.v1.schema.json#/$defs/ref"
+    },
+    "card_ref": {
+      "$ref": "common.v1.schema.json#/$defs/ref"
+    },
+    "building_ref": {
+      "$ref": "common.v1.schema.json#/$defs/ref"
+    },
+    "wiskey_person_id": {
+      "$ref": "common.v1.schema.json#/$defs/wiskey_person_id"
+    },
+    "origin": {
+      "$ref": "common.v1.schema.json#/$defs/origin"
+    },
+    "employee_no": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[A-Za-z0-9_-]{1,32}$"
+    },
+    "linked_by": {
+      "$ref": "common.v1.schema.json#/$defs/actor"
+    },
+    "linked_at": {
+      "$ref": "common.v1.schema.json#/$defs/instant"
+    },
+    "state": {
+      "enum": [
+        "linked",
+        "unlinking",
+        "wiskey_missing",
+        "restore_review"
+      ]
+    },
+    "last_pushed_revision": {
+      "oneOf": [
+        {
+          "$ref": "common.v1.schema.json#/$defs/revision"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "revision": {
+      "$ref": "common.v1.schema.json#/$defs/revision"
+    }
+  },
+  "required": [
+    "link_ref",
+    "card_ref",
+    "building_ref",
+    "wiskey_person_id",
+    "origin",
+    "employee_no",
+    "linked_by",
+    "linked_at",
+    "state",
+    "last_pushed_revision",
+    "revision"
+  ],
+  "additionalProperties": false
+}

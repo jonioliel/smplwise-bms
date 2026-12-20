@@ -11,12 +11,13 @@ export interface TenantUnit {
   id: string;
   floor_id: string;
   label: string;
-  kind: "apartment" | "office" | "shop" | "storage" | "vacant";
+  kind: "apartment" | "office" | "parking" | "shop" | "storage" | "vacant";
   entrance: string;
   sort_order: number;
   cards: number;
   state: "empty" | "occupied" | "vacant";
   revision: number;
+  area_centi?: number | null;
 }
 
 /** One floor of the site's tree with its units in their place order. */
@@ -69,7 +70,13 @@ export interface TenantsImportApplied {
 export interface TenantsImportColumn {
   index: number;
   header: string;
-  field: "building" | "entrance" | "extra_units" | "floor" | "kind" | "lang" | "marketing_consent" | "name" | "note" | "phone" | "role" | "unit" | "wa_consent" | null;
+  field: "area" | "building" | "entrance" | "extra_units" | "floor" | "kind" | "lang" | "marketing_consent" | "name" | "note" | "phone" | "role" | "unit" | "wa_consent" | null;
+}
+
+/** TENANTS-IMPORT-SAME-FILE-UNITS-2730: an extra unit that this file creates - its label and the line of the row that creates it. */
+export interface TenantsImportDependency {
+  unit: string;
+  row: number;
 }
 
 export interface TenantsImportFile {
@@ -124,7 +131,8 @@ export interface TenantsImportRow {
   creates: ("card" | "floor" | "unit")[];
   errors: string[];
   warnings: string[];
-  sets?: ("extra_units" | "marketing_consent" | "note" | "wa_consent")[];
+  sets?: ("area" | "extra_units" | "marketing_consent" | "note" | "wa_consent")[];
+  depends_on?: TenantsImportDependency[];
 }
 
 export interface TenantsImportTotals {
@@ -139,12 +147,14 @@ export interface TenantsImportTotals {
   consents?: number;
   notes?: number;
   links?: number;
+  same_file_links?: number;
+  areas?: number;
 }
 
 export interface TenantsImportUnit {
   level: number;
   label: string;
-  kind: "apartment" | "office" | "shop" | "storage" | "vacant";
+  kind: "apartment" | "office" | "parking" | "shop" | "storage" | "vacant";
 }
 
 /** One floor of a plan: a tree floor (`floor_id`) or a floor to add to the tree (`new`, `floor_id` null). */
@@ -173,11 +183,11 @@ export interface TenantsPlanTotals {
 export interface TenantsPlanUnit {
   id: string | null;
   label: string;
-  kind: "apartment" | "office" | "shop" | "storage" | "vacant";
+  kind: "apartment" | "office" | "parking" | "shop" | "storage" | "vacant";
   cards: number;
   action: "blocked" | "change" | "create" | "keep" | "remove";
   from_label: string | null;
-  from_kind: "apartment" | "office" | "shop" | "storage" | "vacant" | null;
+  from_kind: "apartment" | "office" | "parking" | "shop" | "storage" | "vacant" | null;
 }
 
 /**

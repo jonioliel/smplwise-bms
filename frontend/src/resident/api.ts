@@ -25,6 +25,8 @@ export interface Failure {
   attemptsLeft: number | null;
   limit: number | null;
   offline: boolean;
+  /** The fields a 422 names (TENANTS-COMMITTEE-MODE-2740: committee mode goes back to the text when the token is refused). */
+  fields?: string[];
 }
 export type Result<T> = { ok: true; value: T } | { ok: false; failure: Failure };
 
@@ -35,7 +37,7 @@ export interface Logos { ours: boolean; developer: string | null }
 /** The first screen's public face. The fields of TENANTS-ANSWERS-A-2690 are optional: an older gate, or a face saved before it. */
 export interface BuildingFace {
   building: string; organization: string; kind: string; lang: string;
-  page_name?: string; show_site_name?: boolean; logos?: Logos; timeouts?: Timeouts;
+  page_name?: string; show_site_name?: boolean; logos?: Logos; timeouts?: Timeouts; privacy_notice_url?: string;
 }
 interface PairStart { attempt: string; expires_in: number; resend_in: number }
 interface PairVerify { device_id: string; state: string; kind: string }
@@ -62,6 +64,7 @@ export function failureOf(status: number, body: unknown): Failure {
     attemptsLeft: num(b.attempts_left),
     limit: num(b.limit),
     offline: false,
+    ...(Array.isArray(b.fields) ? { fields: b.fields.filter((x): x is string => typeof x === 'string') } : {}),
   };
 }
 

@@ -9,8 +9,9 @@ import './structure-picture';
 import type { SegmentedChange } from '../components/sw-segmented';
 import { ApiError, describeError } from '../api/client';
 import { saveBlob } from '../api/download';
-import { importApply, importPreview, type TenantsImportPreview, type TenantsImportRow, type TenantsStructureEditor } from '../api/tenants-structure';
+import { importApply, importPreview, importTemplate, type TenantsImportPreview, type TenantsImportRow, type TenantsStructureEditor } from '../api/tenants-structure';
 import { errorRowsCsv, errorsFileName, importRows } from './structure-logic';
+import { docLang } from '../i18n/core';
 import { sw, tw, twAny, type SiteKind, type TsKey } from '../i18n/tenants-structure';
 
 /** The file's rows page inside their panel (a control screen never scrolls). */
@@ -24,6 +25,9 @@ type Step = 'file' | 'building' | 'will';
  * import will leave it (new floors and units marked new), and what saving creates, with the one save button and the rows with errors
  * as a file to fix and import again. A preview the building no longer matches is refused by the server; the screen reads the same
  * file again and says so. Numbers are masked here as everywhere. Fires `imported` ({ structure }) after a save.
+ * TENANTS-IMPORT-TEMPLATE-2740: before a file is chosen, the guidance line points to the template and two buttons download it (Excel
+ * and CSV, in the screen's language): every column the import reads and one sample row, written by the server from the importer's own
+ * column names.
  */
 @customElement('tenants-import')
 export class TenantsImport extends LitElement {
@@ -33,6 +37,7 @@ export class TenantsImport extends LitElement {
   @state() private file: File | null = null;
   @state() private preview: TenantsImportPreview | null = null;
   @state() private busy = false;
+  @state() private fetching = false;
   @state() private error = '';
   @state() private note = '';
   @state() private page = 0;
@@ -72,6 +77,7 @@ export class TenantsImport extends LitElement {
     .grow { flex: 1; }
     .pager { display: flex; align-items: center; justify-content: space-between; font-size: var(--sw-fs-xs); color: var(--sw-text-3); }
     .pick { display: grid; gap: var(--sw-s-2); justify-items: start; }
+    .tpl { display: flex; flex-wrap: wrap; gap: var(--sw-s-2); }
     input[type='file'] { display: none; }
     input.in { font: inherit; min-block-size: var(--sw-ctl-h-sm); padding: 0 var(--sw-s-2); border-radius: var(--sw-r-md); border: thin solid var(--sw-border-strong);
       background: var(--sw-surface); color: var(--sw-text); inline-size: 100%; box-sizing: border-box; }
@@ -136,6 +142,20 @@ export class TenantsImport extends LitElement {
     }
   }
 
+  private async downloadTemplate(format: 'xlsx' | 'csv') {
+    if (!this.view) return;
+    this.fetching = true;
+    this.error = '';
+    try {
+      const blob = await importTemplate(this.view.building_id, format, docLang(['en']));
+      saveBlob(blob, errorsFileName(this.t('templateFile'), this.buildingName, format));
+    } catch (err) {
+      this.error = describeError(err);
+    } finally {
+      this.fetching = false;
+    }
+  }
+
   private downloadErrors() {
     const p = this.preview;
     if (!p) return;
@@ -151,7 +171,7 @@ export class TenantsImport extends LitElement {
       : r.action === 'create' ? { tone: 'acc', text: r.creates.map((c) => this.t(`cr.${c}`)).join(' + ') }
         : r.action === 'update' ? { tone: '', text: this.t('act.update') } : { tone: 'ok', text: this.t('act.unchanged') };
     return html`<div class="row" data-import-row=${r.row} data-action=${r.action}><span class="no">${r.row}</span>
-      <div class="tx"><b dir="auto">${this.t('rowPlace', { floor: r.floor || '—', unit: unitW, label: r.unit || '—' })}</b>${person ? html`<small>${person}</small>` : nothing}</div>
+      <div class="tx"><b dir="auto">${this.t('rowPlace', { floor: r.floor || '—', unit: unitW, label: r.unit || '—' })}</b>${person ? html`<small>${person}</small>` : nothing}${r.depends_on?.length ? html`<small data-import-depends>${r.depends_on.map((d) => this.t('rowDepends', { label: d.unit, row: d.row })).join(' · ')}</small>` : nothing}</div>
       <span class="tag" data-tone=${tag.tone} title=${r.warnings.map((w) => twAny(`w.${w}`, this.kind)).join(' · ')}>${tag.text}</span></div>`;
   }
 
@@ -169,6 +189,9 @@ export class TenantsImport extends LitElement {
         @change=${(e: Event) => { const f = (e.target as HTMLInputElement).files?.[0]; (e.target as HTMLInputElement).value = ''; if (f) void this.read(f); }} />
       ${!p ? html`<div class="pick">
           <p class="hint">${this.t('imp.empty')}</p>
+          <div class="tpl" data-import-templates><sw-button size="sm" icon="download" ?disabled=${this.busy || this.fetching} data-import-template="xlsx"
+            @click=${() => void this.downloadTemplate('xlsx')}>${this.t('imp.template')}</sw-button><sw-button size="sm" variant="ghost" ?disabled=${this.busy || this.fetching}
+            data-import-template="csv" @click=${() => void this.downloadTemplate('csv')}>${this.t('imp.templateCsv')}</sw-button></div>
           <p class="hint">${this.t('imp.formats', { kb: Math.floor(v.limits.import_bytes / 1024), rows: v.limits.import_rows })}</p>
           <sw-field label=${this.t('imp.floorWord')}><input class="in" dir="auto" maxlength="30" data-import-floor-word .value=${this.word}
             @input=${(e: Event) => (this.floorWord = (e.target as HTMLInputElement).value)} /></sw-field>
@@ -193,10 +216,11 @@ export class TenantsImport extends LitElement {
       { n: p.totals.cards_new, t: this.t('imp.cardsNew'), s: this.t('imp.cardsNewHint'), tone: 'ok', key: 'cards' },
       { n: p.totals.cards_updated, t: this.t('imp.cardsUpdated'), s: this.t('imp.cardsUpdatedHint'), tone: '', key: 'updated' },
       { n: p.totals.links ?? 0, t: this.t('imp.links'), s: this.t('imp.linksHint'), tone: '', key: 'links' },
+      { n: p.totals.areas ?? 0, t: this.t('imp.areas'), s: this.t('imp.areasHint'), tone: '', key: 'areas' },
       { n: p.totals.unchanged, t: this.t('imp.unchanged'), s: '', tone: '', key: 'unchanged' },
       { n: p.totals.errors, t: this.t('imp.errors'), s: this.t('imp.errorsHint'), tone: 'bad', key: 'errors' },
     ].filter((x) => x.n > 0 || x.key === 'errors' || x.key === 'cards') : [];
-    const nothingToSave = !!p && p.totals.floors_new + p.totals.units_new + p.totals.cards_new + p.totals.cards_updated + (p.totals.links ?? 0) === 0;
+    const nothingToSave = !!p && p.totals.floors_new + p.totals.units_new + p.totals.cards_new + p.totals.cards_updated + (p.totals.links ?? 0) + (p.totals.areas ?? 0) === 0;
     const allowed = !!p && p.can_apply;
     return html`<section class="panel" data-step="will" ?data-on=${this.step === 'will'} data-import-summary>
       <h3>${this.t('imp.will')}</h3>

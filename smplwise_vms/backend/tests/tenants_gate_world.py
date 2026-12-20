@@ -24,7 +24,7 @@ PHONE_A = "050-000-0101"
 PHONE_B = "050-000-0102"
 PHONE_C = "050-000-0103"
 UNKNOWN = "050-000-0999"
-COOKIE = "__Secure-arx_res"
+COOKIE = "__Host-arx_res"  # COOKIE-HOST-PREFIX-PUBLIC-2740 (was `__Secure-arx_res` at /<prefix>/api/session)
 
 
 def net(n: int) -> str:
@@ -162,7 +162,7 @@ class Gate:
                 paired["credential"] = r.json()["credential"]
             return r
         if credential is not None:
-            cl.cookies.set(COOKIE, credential, domain="arx.example.test", path=f"/{PREFIX}/api/session")
+            cl.cookies.set(COOKIE, credential, domain="arx.example.test", path="/")
         r = cl.post(f"/{PREFIX}/api/session", json={})
         if r.status_code == 200:
             paired["credential"] = cl.cookies.get(COOKIE)

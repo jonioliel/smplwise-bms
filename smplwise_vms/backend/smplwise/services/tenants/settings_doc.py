@@ -23,11 +23,12 @@ import copy
 import json
 import re
 import sqlite3
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable
 
 from ...db import get_setting
 from ..tickets import public_prefix as tickets_public_prefix
+from . import gate_limits
 from .model import SITE_KINDS
 
 SETTING_KEY = "tenants.settings"
@@ -80,11 +81,26 @@ class Spec:
         if self.kind == "text":
             if not isinstance(value, str):
                 raise SettingsInvalid(key, "type")
+            if self.check is not None:  # a text with its own shape (an address): judged as written, never silently cleaned
+                return self.check(key, value.strip(), self.max_len)
             text = re.sub(r"[\x00-\x1f\x7f‎‏‪-‮]", "", value).strip()
             if len(text) > self.max_len or "{" in text or "}" in text:
                 raise SettingsInvalid(key, "invalid")
             return text
         raise SettingsInvalid(key, "kind")
+
+
+# TENANTS-PRIVACY-NOTICE-LINK-2730: an address a person is sent to - https only, plain ASCII, a host (no user name, no spaces, no bidi marks),
+# at most `max_len` characters. '' is "none". The residents' page and the printed sheet show it as written.
+NOTICE_URL_RE = re.compile(r"^https://[A-Za-z0-9][A-Za-z0-9.-]*(?::[0-9]{1,5})?(?:[/?#][\x21-\x7e]*)?$")
+NOTICE_URL_BAD = re.compile(r"[<>\"'`{}\\^|]")
+NOTICE_URL_MAX = 200
+
+
+def _https_url(key: str, text: str, max_len: int) -> str:
+    if text and (len(text) > max_len or not NOTICE_URL_RE.match(text) or NOTICE_URL_BAD.search(text)):
+        raise SettingsInvalid(key, "invalid")
+    return text
 
 
 def _int(default: int, lo: int, hi: int, who: str = "mgmt", per_building: bool = False, zero_ok: bool = False) -> Spec:
@@ -141,6 +157,9 @@ SCHEMA: dict[str, Spec] = {
     "committee.app": _bool(False, "mgmt", True),  # committee mode in the residents' app for this building
     "committee.app_devices": _choice("approved", ("approved", "any"), "sys"),  # every phone approved once / any paired phone of a member
     "committee.app_messages_per_day": _int(2, 1, 10, "mgmt", True),  # messages to the building from the phone, a day
+    # TENANTS-COMMITTEE-MODE-2740 (owner answer to question 8, 19.12): links stay in a message from the phone, as before, and the
+    # management may keep them out per building - off, a web address in the title or the body is refused (422 `links_not_allowed`)
+    "committee.app_links": _bool(True, "mgmt", True),
     "committee.schedules": _choice("off", ("off", "immediate", "approval"), "sys", True),  # replaces phase1b.committee_schedules
     "committee.schedules_by": _choice("chair", ("chair", "committee"), "mgmt", True),  # who in the committee changes an exposed value
     "committee.schedules_devices": _choice("app", ("app", "app_and_browser"), "sys"),  # from which kind of phone
@@ -214,6 +233,8 @@ SCHEMA: dict[str, Spec] = {
     "page.show_our_logo": _bool(True),
     "page.show_developer_logo": _bool(True),
     "page.show_site_name": _bool(True),
+    # TENANTS-PRIVACY-NOTICE-LINK-2730: the management's privacy notice - a link on the first screen and on the printed join sheet ('' = none)
+    "page.privacy_notice_url": Spec("", "text", "mgmt", max_len=NOTICE_URL_MAX, check=_https_url),
 }
 # TENANTS-COMMITTEE-SCREEN-2740 (CR-TENANTS-1B-2740 section 4.4): a key this version replaced, read ONCE as its successor - the stored
 # value of the old key (installation or building) stands for the new key while the new key has no value of its own there; the first
@@ -329,6 +350,12 @@ def _cross_problem(values: dict[str, Any]) -> str | None:
         return "retention.former_resident_days:below_floor"
     if values["gate.join_per_day"] < values["gate.join_per_10min"]:  # TENANTS-ANSWERS-A-2690 Q5: a day holds at least ten minutes
         return "gate.join_per_day:below_10min"
+    # GATE-PUBLIC-HARDEN-2730 (row GATE-JOIN-LINK-SHARE): the join windows these settings give a building and the installation pass the
+    # gate's consistency check (one network at most two thirds of a building's window - GATE-JOIN-LIMITS-2730 - one building at most a
+    # fifth of the installation's)
+    joins = gate_limits.join_windows(values["gate.join_per_10min"], values["gate.join_per_day"])
+    if gate_limits.join_problem(replace(gate_limits.GateLimits(), **joins)):
+        return "gate.join_per_10min:join_windows"
     if values["gate.slow_request_ms"] > values["gate.request_ms"]:  # Q57: the slow network's wait is never longer than the normal one
         return "gate.slow_request_ms:above_normal"
     return None

@@ -29,6 +29,7 @@ export const POWER_ROWS: Readonly<Record<PowerGroup, readonly PowerRow[]>> = {
     { kind: 'setting', key: 'committee.app_devices', heading: 'mode' },
     { kind: 'setting', key: 'committee.messages', heading: 'messages' },
     { kind: 'setting', key: 'committee.app_messages_per_day', heading: 'messages' },
+    { kind: 'setting', key: 'committee.app_links', heading: 'messages' }, // TENANTS-COMMITTEE-MODE-2740: owner answer to question 8
   ],
   residents: [
     { kind: 'setting', key: 'committee.phones', heading: 'residents' },
@@ -60,7 +61,7 @@ export function lockOf(s: Pick<TenantCommitteeSetting, 'may_change' | 'locked' |
 }
 
 /** A setting counts as "on" for the header's "n of m on": a true switch, a number, a choice that is not off / nobody. */
-export function settingOn(s: Pick<TenantCommitteeSetting, 'type' | 'value'>): boolean {
+function settingOn(s: Pick<TenantCommitteeSetting, 'type' | 'value'>): boolean {
   if (s.type === 'bool') return s.value === true;
   if (s.type === 'choice') return s.value !== 'off' && s.value !== 'nobody';
   return true;

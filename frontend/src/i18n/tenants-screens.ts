@@ -157,6 +157,7 @@ const he = {
   'c.committee.app_devices.approved': 'רק טלפון שאושר',
   'c.committee.app_devices.any': 'כל טלפון מחובר של חבר',
   'k.committee.app_messages_per_day': 'הודעות מהטלפון ביום',
+  'k.committee.app_links': 'קישורים בהודעת ועד מהטלפון', // TENANTS-COMMITTEE-MODE-2740: owner answer to question 8
   'k.committee.schedules': 'שינוי תזמונים בידי הוועד',
   'c.committee.schedules.off': 'כבוי',
   'c.committee.schedules.immediate': 'מיד, עם ביטול',
@@ -239,6 +240,8 @@ const he = {
   'h.invite.resend': 'כבוי: מי שקיבל ולא התקין מופיע ברשימה ולא מקבל שוב. מהכרטיס שלו אפשר תמיד לשלוח',
   'k.page.name': 'שם דף הדייר',
   'h.page.name': 'ריק = הבניין שלי',
+  'k.page.privacy_notice_url': 'קישור להודעת פרטיות',
+  'h.page.privacy_notice_url': 'כתובת https בלבד, עד 200 תווים. ריק = לא מוצג דבר. מופיע במסך הכניסה של הדיירים ובדף ההצטרפות המודפס',
   'k.page.show_our_logo': 'הלוגו של SmplWise במסך הראשון',
   'k.page.show_developer_logo': 'הלוגו של היזם במסך הראשון',
   'h.page.show_developer_logo': 'לוגו החברה מהגדרות ‹ כללי ‹ מראה המערכת',

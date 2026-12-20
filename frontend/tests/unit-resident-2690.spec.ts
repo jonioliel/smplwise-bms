@@ -695,7 +695,9 @@ test('the page speaks only to the gate: no operator path, one fetch door, no coo
     expect(src, rel).not.toMatch(/['"`]he-IL['"`]/);
     if (rel !== 'api.ts') expect(src, rel).not.toMatch(/\bfetch\(/);
     if (rel !== 'store.ts' && rel !== 'main.ts') expect(src, rel).not.toMatch(/localStorage|sessionStorage/);
-    expect(src, rel).not.toMatch(/createElement\(['"]a['"]\)|h\(['"]a['"]|\.href\s*=/); // no link is built from anything a person wrote
+    // no link is built from anything a person wrote - except the management's privacy notice, in dom.ts `noticeLink` alone, from a checked
+    // https address (TENANTS-PRIVACY-NOTICE-LINK-2730; tests/unit-resident-notice-link-2730.spec.ts)
+    if (rel !== 'dom.ts') expect(src, rel).not.toMatch(/createElement\(['"]a['"]\)|h\(['"]a['"]|\.href\s*=/);
     // the device credential is the gate's HttpOnly cookie (browser) or stays in the app (Android) - never here; the only uses of the word
     // are fetch's own `credentials` option, in api.ts alone: 'same-origin' for the gate client, 'omit' for the public door of the
     // download page (RELEASE-2690-TRAIN, the lead's decision)

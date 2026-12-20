@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arx.invalid/contracts/wiskey/tenants-grants-v1/stored-door-grant.v1.schema.json",
+  "title": "STORED by Arx - the decided door access of one resident card",
+  "x-arx-stored": true,
+  "type": "object",
+  "properties": {
+    "grant_ref": {
+      "$ref": "common.v1.schema.json#/$defs/ref"
+    },
+    "card_ref": {
+      "$ref": "common.v1.schema.json#/$defs/ref"
+    },
+    "building_ref": {
+      "$ref": "common.v1.schema.json#/$defs/ref"
+    },
+    "link_ref": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+    },
+    "scope": {
+      "$ref": "common.v1.schema.json#/$defs/scope"
+    },
+    "state": {
+      "enum": [
+        "requested",
+        "approved",
+        "provisioning",
+        "active",
+        "revoking",
+        "ended",
+        "revoked",
+        "refused",
+        "failed",
+        "unknown"
+      ]
+    },
+    "pushed": {
+      "type": "boolean"
+    },
+    "needs_push": {
+      "type": "boolean"
+    },
+    "code_state": {
+      "enum": [
+        "not_needed",
+        "pending",
+        "issued",
+        "not_delivered",
+        "unknown"
+      ]
+    },
+    "code_issued_at": {
+      "oneOf": [
+        {
+          "$ref": "common.v1.schema.json#/$defs/instant"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "approved_by": {
+      "oneOf": [
+        {
+          "$ref": "common.v1.schema.json#/$defs/actor"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "approval_revision": {
+      "oneOf": [
+        {
+          "$ref": "common.v1.schema.json#/$defs/revision"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "end_reason": {
+      "oneOf": [
+        {
+          "$ref": "common.v1.schema.json#/$defs/revoke_reason"
+        },
+        {
+          "enum": [
+            "refused",
+            "failed"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "created_at": {
+      "$ref": "common.v1.schema.json#/$defs/instant"
+    },
+    "updated_at": {
+      "$ref": "common.v1.schema.json#/$defs/instant"
+    },
+    "revision": {
+      "$ref": "common.v1.schema.json#/$defs/revision"
+    }
+  },
+  "required": [
+    "grant_ref",
+    "card_ref",
+    "building_ref",
+    "link_ref",
+    "scope",
+    "state",
+    "pushed",
+    "needs_push",
+    "code_state",
+    "code_issued_at",
+    "approved_by",
+    "approval_revision",
+    "end_reason",
+    "created_at",
+    "updated_at",
+    "revision"
+  ],
+  "additionalProperties": false
+}

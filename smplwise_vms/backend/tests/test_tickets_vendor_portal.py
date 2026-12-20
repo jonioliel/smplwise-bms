@@ -537,7 +537,8 @@ def test_the_cookie_is_secure_httponly_samesite_strict_scoped_to_the_portal_api(
     r = verify(c, code_of(env))
     sc = r.headers["set-cookie"]
     assert sc.startswith(f"{PORTAL_COOKIE}=")
-    for part in ("Path=/t/api/portal", "Max-Age=1800", "Secure", "HttpOnly", "SameSite=Strict"):
+    # COOKIE-HOST-PREFIX-PUBLIC-2740: `__Host-` - the root path (the edge still passes it only to the portal's session routes)
+    for part in ("; Path=/;", "Max-Age=1800", "Secure", "HttpOnly", "SameSite=Strict"):
         assert part in sc, part
     assert "Domain" not in sc and r.json() == {"ok": True, "expires_in_s": 1800}
     value = session_of(r)
