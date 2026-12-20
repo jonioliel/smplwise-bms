@@ -286,6 +286,13 @@ async function marked(page: Page): Promise<void> {
   if (await part.count()) {
     for (const l of ['he', 'en'] as const) await expect(part.locator(`[data-action="lang-${l}"] small`), l).toHaveCount(0);
     for (const l of ['ar', 'ru'] as const) await expect(part.locator(`[data-action="lang-${l}"] small`), l).toHaveText(MARK[l]);
+    // a mark stays inside its button at every size (the Russian mark holds one long word, "предварительный")
+    const out = await part.locator('[data-action^="lang-"] small').evaluateAll((marks) => marks.filter((s) => {
+      const b = s.closest('button')!.getBoundingClientRect();
+      const r = s.getBoundingClientRect();
+      return s.scrollWidth > s.clientWidth + 1 || r.left < b.left - 1 || r.right > b.right + 1;
+    }).map((s) => `${s.textContent} ${s.scrollWidth}/${s.clientWidth}`));
+    expect(out, 'every mark inside its button').toEqual([]);
   }
 }
 
