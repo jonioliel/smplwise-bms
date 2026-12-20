@@ -221,3 +221,24 @@ A WisKey HA acceptance run was OOM-killed beside a gate on 10.12. Details and th
   busy too. `python3 ~/gate2/runner_queue.py status` says who holds the runner.
 
 Self-test: `python3 scripts/gate/selftest_gate_mem_2630.py` (installed as `~/gate2/selftest_gate_mem_2630.py`).
+
+### Recycled backend shards and a memory model calibrated from the recorded runs (GATE-BACKEND-RECYCLE, GATE-MEM-RECAL)
+
+Why: a backend shard was one pytest process over ~460 files; its resident memory is not given back between files (2.73 r2: ~100 MB
+-> 2.8-3.3 GB over 65 min; 2.70: up to 5.5 GB) while the model reserved 2983 MB, and the plan held the Playwright pool at 2 of 10
+slots for the first ~54 minutes. Details, the measurements and the expected saving: `docs/changes/GATE-BACKEND-RECYCLE.md`.
+
+- Recycling (`GATE_BACKEND_RECYCLE_FILES`, v2 100, v1 / 0 = off): a balanced shard of more files runs as a small driver
+  (`_gate_plugins/gate_shard_recycle.py` next to the logs) that starts its segments - consecutive slices of its files, balanced by
+  weight, at most that many files each - one after the other, each a fresh pytest process with the engine's own command (own
+  `--basetemp`, junit `backend_s<k>_r<i>.xml`). The shard log ends with ONE total line marked `gate-recycle:`; a segment that dies
+  ends the driver the same way and prints no total, so the shard is "died" and only its unfinished files (the never-started segments
+  included, via the progress record's `B` lines) re-run alone. Shards of at most that many files (targeted runs) are unchanged.
+- Memory model (`GATE_MEM_CAL`, 1; 0 = the GATE-MEM-2630 model below): a backend process of weight w (expected seconds) reserves the
+  least non-decreasing concave envelope over the measured (weight, peak) of the newest `GATE_MEM_CAL_REPORTS` (12) reports at most
+  `GATE_MEM_CAL_DAYS` (30) old, x `GATE_MEM_CAL_MARGIN` (1.0); a recycled shard by its largest segment (each segment's own wait4 peak is
+  recorded in `backend_shards[i].segments`), a heavy one-file shard by its file's highest record. No report with a record: the seed of
+  the 13 recorded 2.67-2.73 gates. The memory plan line, the report's environment section (`memory_calibration`) name the source.
+  `GATE_MEM_PER_SHARD_MB` still overrides everything with one flat value.
+
+Self-test: `python3 scripts/gate/selftest_gate_recycle.py` (installed as `~/gate2/selftest_gate_recycle.py`).

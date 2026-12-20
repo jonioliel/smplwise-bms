@@ -40,6 +40,9 @@ HERE = Path(__file__).resolve().parent
 TMP = Path(tempfile.mkdtemp(prefix="gate_mem_2630_"))
 for _k in [k for k in os.environ if k.startswith(("GATE_", "GATE2_", "RUNNER_QUEUE_"))]:
     del os.environ[_k]
+# GATE-MEM-RECAL / GATE-BACKEND-RECYCLE: this self-test checks the GATE-MEM-2630 model on the 2.62 numbers it was written with, so it
+# pins that model and unrecycled shards; the calibrated defaults are checked by selftest_gate_recycle.py
+os.environ.update(GATE_MEM_CAL="0", GATE_BACKEND_RECYCLE_FILES="0")
 os.environ["GATE_HOME"] = str(TMP / "home")
 os.environ["GATE_RESULTS_DIR"] = str(TMP / "results")
 os.environ["GATE_SCHEDULE"] = "v2"
