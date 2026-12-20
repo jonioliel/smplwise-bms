@@ -195,10 +195,16 @@ test.describe('TENANTS-EN-LAYOUT-PHONE-2750 the English layout of the structure 
       await expect(s.locator('[data-structure-picture]')).toBeVisible({ timeout: 30_000 });
       await expect(s.locator('[data-numbering]')).toHaveCount(1);
       await expect(s.locator('[data-ground]')).toHaveCount(1);
-      // a phone shows one panel at a time (the steps); a wider screen shows the three side by side
-      const steps = phone(info.project.name) ? (['wizard', 'building', 'floor'] as const) : (['all'] as const);
+      // a phone shows one panel at a time (the steps); a wider screen shows the three side by side. Last, "unit": apartment 3 picked in
+      // the picture - floor 1's three apartments take a second row of the list (the parking row measured its 102 px there)
+      const steps = phone(info.project.name) ? (['wizard', 'building', 'floor', 'unit'] as const) : (['all', 'unit'] as const);
       for (const step of steps) {
-        if (step !== 'all') await s.locator(`[data-structure-steps] [data-step-key="${step}"]`).click();
+        if (step === 'unit') {
+          if (phone(info.project.name)) await s.locator('[data-structure-steps] [data-step-key="building"]').click();
+          await s.locator('[data-structure-picture] [data-unit="u3"]').click();
+          if (phone(info.project.name)) await s.locator('[data-structure-steps] [data-step-key="floor"]').click();
+          await expect(s.locator('[data-cell-edit="3"]')).toBeVisible();
+        } else if (step !== 'all') await s.locator(`[data-structure-steps] [data-step-key="${step}"]`).click();
         if (step === 'floor' || step === 'all') await expect(s.locator('[data-cell-edit]')).toBeVisible();
         expect.soft(await overflow(page), `${step}: nothing scrolls`).toEqual({ pageX: 0, pageY: 0, shellX: 0, shellY: 0 });
         expect.soft(await textFaults(s), `${step}: every text is whole`).toEqual([]);
