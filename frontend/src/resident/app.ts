@@ -16,7 +16,7 @@ import { swLogo } from './logo';
 import { bootPlan, chooseLang, codeReady, digitsOf, exchangeOutcome, pairRefusal, phoneLooksValid, type Worded } from './flow';
 import { entryPage, tabsFor, type SectionCtx } from './registry';
 import type { SavedState } from './store';
-import { LANG_SELF, LANGS, RTL, dateText, pick, text, type Key, type Lang } from './text';
+import { LANG_SELF, LANGS, RTL, dateText, hasPack, isLang, loadPack, pick, spoken, text, type Key, type Lang } from './text';
 
 interface Env {
   root: HTMLElement;
@@ -61,6 +61,9 @@ export class ResidentApp {
   /** raised by every sign-out: an answer to a request of an older generation is dropped, never shown or kept (review P-L2) */
   private generation = 0;
   private readonly offer: UpdateOffer | null;
+  /** TENANTS-RESIDENT-LANG-AR-RU-2750: the first screen's pick could not load its pack (offline); a later pick wins over an earlier one */
+  private langFailed = false;
+  private langAsk = 0;
 
   constructor(env: Env) {
     this.env = env;
@@ -81,6 +84,7 @@ export class ResidentApp {
 
   async start(): Promise<void> {
     this.show('loading');
+    await this.ensurePack(); // a picked Arabic or Russian before the first screen; offline, the words of the same direction until it loads
     const entry = this.env.place.page === 'd' ? entryPage('d') : null;
     if (entry) {
       const node = entry.render({ lang: this.lang, link: this.link, face: this.face, continueToApp: () => void this.continueFromEntry() });
@@ -200,6 +204,10 @@ export class ResidentApp {
 
   /** The browser is back online: a sign-out made offline reaches the gate, then a screen that waits for the connection tries again. */
   async back(): Promise<void> {
+    if ((await this.ensurePack()) && this.view !== 'code') { // the code screen keeps what is being typed
+      this.keepTyped();
+      this.render();
+    }
     await this.flushSignout();
     if (this.hasBanner) await this.retry();
   }
@@ -227,7 +235,7 @@ export class ResidentApp {
 
   private applyLang(): void {
     const html = document.documentElement;
-    html.lang = this.lang;
+    html.lang = spoken(this.lang); // the language of the words on the screen (a pack not loaded yet reads in its direction's language)
     html.dir = RTL[this.lang] ? 'rtl' : 'ltr';
     document.title = this.pageName();
   }
@@ -256,10 +264,32 @@ export class ResidentApp {
     this.applyLang();
   }
 
-  private setLang(lang: Lang): void {
+  /** The resident's pick, kept on the device once the page speaks it. Arabic and Russian load their pack first (a part of its own); when it
+   * cannot load (offline) nothing changes and the caller says so (false). A later pick wins over an earlier one still loading. */
+  private async setLang(lang: Lang): Promise<boolean> {
+    const ask = ++this.langAsk;
+    const ok = await loadPack(lang);
+    if (ask !== this.langAsk || !ok) return ok;
+    this.langFailed = false;
     this.env.store.patch({ lang });
     this.setLangQuiet(lang);
+    this.keepTyped();
     this.render();
+    return true;
+  }
+
+  /** The first screen draws again in another language: the number typed so far stays in its field. */
+  private keepTyped(): void {
+    if (this.view !== 'first') return;
+    const field = this.env.root.querySelector<HTMLInputElement>('#res-phone');
+    if (field) this.phone = field.value;
+  }
+
+  /** The picked language's pack, when it is not here yet: true when it arrived now (the page draws again in it). */
+  private async ensurePack(): Promise<boolean> {
+    if (hasPack(this.lang) || !(await loadPack(this.lang))) return false;
+    this.applyLang();
+    return true;
   }
 
   private t(key: Key, vars?: Record<string, string | number>): string {
@@ -302,12 +332,24 @@ export class ResidentApp {
       action ? h('button', { class: 'btn', attrs: { type: 'button', 'data-action': 'retry' }, on: { click: action.run } }, this.t(action.key)) : null);
   }
 
+  /** TENANTS-RESIDENT-LANG-AR-RU-2750: four languages do not fit a phone's top row as buttons - the first screen offers the phone's own list
+   * (a select, each language named in its own script); settings shows them as buttons. */
   private langSwitch(): HTMLElement {
-    return h('div', { class: 'seg', attrs: { role: 'group', 'aria-label': this.t('languageTitle') } },
-      ...LANGS.map((l) => h('button', {
-        class: 'seg-btn', attrs: { type: 'button', lang: l, 'aria-pressed': l === this.lang ? 'true' : 'false', 'data-action': `lang-${l}` },
-        on: { click: () => this.setLang(l) },
-      }, LANG_SELF[l])));
+    const select = h('select', {
+      class: 'lang-select', attrs: { 'aria-label': this.t('languageTitle'), 'data-action': 'lang' },
+      on: { change: (e) => this.pickLang((e.target as HTMLSelectElement).value) },
+    }, ...LANGS.map((l) => h('option', { attrs: { value: l, lang: l, selected: l === this.lang } }, LANG_SELF[l])));
+    return h('label', { class: 'lang-pick' }, icon(ICONS.globe), select, icon(ICONS.down, 'ic end'));
+  }
+
+  private pickLang(value: string): void {
+    if (!isLang(value) || value === this.lang) return;
+    void this.setLang(value).then((ok) => {
+      if (ok) return;
+      this.langFailed = true; // the pack did not load: the screen stays in its language and says so
+      this.keepTyped();
+      this.render();
+    });
   }
 
   private refusalEl(w: Worded | null): HTMLElement | null {
@@ -332,6 +374,7 @@ export class ResidentApp {
     if (err) err.id = 'res-phone-error';
     return h('main', { class: 'screen first', attrs: { 'data-screen': 'first' } },
       h('div', { class: 'top-row' }, this.logos(), this.langSwitch()),
+      this.langFailed ? h('p', { class: 'refusal', attrs: { role: 'alert', 'data-role': 'lang-refusal' } }, icon(ICONS.alert), this.t('langFailed')) : null,
       this.face?.organization ? h('p', { class: 'org', attrs: { 'data-site-name': '' } }, this.face.organization) : null,
       h('h1', { attrs: { tabindex: -1 } }, this.face?.building ?? this.pageName()),
       h('p', { class: 'lead' }, this.t('firstLead')),

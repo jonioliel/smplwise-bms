@@ -3,14 +3,24 @@
  * its words: the gate answers `{"code": ...}` and the page words it. One entry per key holds both languages, so a key can never exist in
  * one language only (tests/unit-resident-2690.spec.ts checks the placeholders too). A value given to `text()` is inserted as text, never
  * parsed again. No refusal says whether a phone number is known (security design T1).
+ * TENANTS-RESIDENT-LANG-AR-RU-2750: Arabic (right to left) and Russian (left to right) are languages a resident picks. Their words are
+ * two packs of their own (lang-ar.ts, lang-ru.ts), each a part loaded only when picked (`loadPack`), so the page's first load keeps its
+ * ceiling: a pack line is keyed by the English of a { he, en } pair (every table of the page keeps its pair; `pick` looks the English up).
+ * Until a pack has loaded, or when it cannot load, a word reads in the language of the same direction (Arabic: Hebrew, Russian: English).
+ * tests/unit-resident-lang-2750.spec.ts fails on a word of the page without its Arabic or Russian line.
  */
-export type Lang = 'he' | 'en';
+export type Lang = 'he' | 'en' | 'ar' | 'ru';
+/** The two languages whose words are a pack loaded on demand. */
+export type PackLang = 'ar' | 'ru';
 export interface Words { he: string; en: string }
 
-export const LANGS: readonly Lang[] = ['he', 'en'];
-export const RTL: Record<Lang, boolean> = { he: true, en: false };
+export const LANGS: readonly Lang[] = ['he', 'en', 'ar', 'ru'];
+export const RTL: Record<Lang, boolean> = { he: true, en: false, ar: true, ru: false };
 /** Each language names itself (the language switch). */
-export const LANG_SELF: Record<Lang, string> = { he: 'עברית', en: 'English' };
+export const LANG_SELF: Record<Lang, string> = { he: 'עברית', en: 'English', ar: 'العربية', ru: 'Русский' };
+
+export const isLang = (v: unknown): v is Lang => typeof v === 'string' && (LANGS as readonly string[]).includes(v);
+export const isPackLang = (l: Lang): l is PackLang => l === 'ar' || l === 'ru';
 
 export const WORDS = {
   appName: { he: 'הבניין שלי', en: 'My Building' },
@@ -137,6 +147,7 @@ export const WORDS = {
   },
   consentNotSavedYes: { he: 'הבחירה לא נשמרה.', en: 'Your choice was not saved.' },
   languageTitle: { he: 'שפה', en: 'Language' },
+  langFailed: { he: 'השפה לא נטענה. בדקו את החיבור ונסו שוב.', en: 'The language did not load. Check the connection and try again.' },
   phonesTitle: { he: 'הטלפונים שלי', en: 'My phones' },
   phonesLead: { he: 'הטלפונים שמחוברים למספר שלך. אפשר לנתק כל אחד מהם.', en: 'The phones connected to your number. You can disconnect any of them.' },
   thisPhone: { he: 'הטלפון הזה', en: 'This phone' },
@@ -168,9 +179,76 @@ export function fill(words: string, vars: Record<string, string | number> = {}):
   return words.replace(/\{(\w+)\}/g, (whole, name: string) => (Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : whole));
 }
 
-/** A pair of words (a section's own label) in one language; Hebrew when the language is unknown. */
+/** The loaded packs (a pack is plain data; a key is looked up as an own key only, never through the prototype). */
+const packs: Partial<Record<PackLang, Readonly<Record<string, string>>>> = {};
+
+/** A pair of words (a section's own label) in one language; Hebrew when the language is unknown. Arabic and Russian read their pack's
+ * line for the English; a word without one (the pack not loaded yet, or a word newer than the pack) reads in the same direction's language. */
 export function pick(lang: Lang, words: Words): string {
-  return lang === 'en' ? words.en : words.he;
+  if (lang === 'en') return words.en;
+  if (lang !== 'ar' && lang !== 'ru') return words.he;
+  const pack = packs[lang];
+  if (pack && Object.prototype.hasOwnProperty.call(pack, words.en)) return pack[words.en];
+  return lang === 'ar' ? words.he : words.en;
+}
+
+/** Is the language's pack here (Hebrew and English need none)? */
+export function hasPack(lang: Lang): boolean {
+  return !isPackLang(lang) || packs[lang] !== undefined;
+}
+
+/** The language whose words are on the screen: a pack language before its pack is here reads in the language of its direction. */
+export function spoken(lang: Lang): Lang {
+  return hasPack(lang) ? lang : lang === 'ar' ? 'he' : 'en';
+}
+
+/** A pack's file whose request failed (offline). A browser may keep a module that failed to load for the page's whole life, so a later
+ * attempt asks for the same file under a fresh fragment (a new module to the browser; the fragment never reaches the gate, which refuses
+ * any query). Only a file of the page's own origin and of a pack's name is ever asked for. */
+const failedFile: Partial<Record<PackLang, string>> = {};
+const loading: Partial<Record<PackLang, Promise<boolean>>> = {};
+let attempt = 0;
+
+function fileOf(err: unknown, lang: PackLang): string | undefined {
+  const found = /\S+\/lang-(ar|ru)-[A-Za-z0-9_-]{8,}\.js/.exec(err instanceof Error ? err.message : '');
+  if (!found || found[1] !== lang || typeof location === 'undefined') return undefined;
+  try {
+    const u = new URL(found[0], location.href);
+    return u.origin === location.origin && /\/lang-(ar|ru)-[A-Za-z0-9_-]{8,}\.js$/.test(u.pathname) ? u.origin + u.pathname : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function importPack(lang: PackLang): Promise<unknown> {
+  const again = failedFile[lang];
+  if (again) return ((await import(/* @vite-ignore */ `${again}#again-${++attempt}`)) as { default?: unknown }).default;
+  return lang === 'ar' ? (await import('./lang-ar')).default : (await import('./lang-ru')).default;
+}
+
+/** Loads a pack language's words (a part of its own: a request the first time, then nothing); false when it could not load (offline). */
+export function loadPack(lang: Lang): Promise<boolean> {
+  if (!isPackLang(lang) || packs[lang]) return Promise.resolve(true);
+  return (loading[lang] ??= importPack(lang).then(
+    (words) => {
+      if (typeof words !== 'object' || words === null) return false;
+      packs[lang] = words as Readonly<Record<string, string>>;
+      return true;
+    },
+    (err: unknown) => {
+      failedFile[lang] = fileOf(err, lang) ?? failedFile[lang];
+      return false;
+    },
+  ).finally(() => {
+    delete loading[lang];
+  }));
+}
+
+/** Intl's locale of the dates and numbers of the words on the screen (`spoken`; no region tag, the page's rule; English as in Britain -
+ * day first). Arabic keeps the Western digits the page shows everywhere else (codes, amounts, apartment numbers). */
+export function localeOf(lang: Lang): string {
+  const l = spoken(lang);
+  return l === 'en' ? 'en-GB' : l === 'ar' ? 'ar-u-nu-latn' : l === 'ru' ? 'ru' : 'he';
 }
 
 /** A date for people, in the page's language (no fixed region tag). */
@@ -180,5 +258,5 @@ export function dateText(lang: Lang, iso: string | null | undefined, withTime = 
   const opts: Intl.DateTimeFormatOptions = withTime
     ? { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }
     : { day: 'numeric', month: 'short', year: 'numeric' };
-  return new Intl.DateTimeFormat(lang === 'en' ? 'en-GB' : 'he', opts).format(d);
+  return new Intl.DateTimeFormat(localeOf(lang), opts).format(d);
 }

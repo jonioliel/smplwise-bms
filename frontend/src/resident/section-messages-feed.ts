@@ -7,6 +7,7 @@
  *     POST messages/{id}/read          { client_request_id } -> { ok, id, read_at }
  */
 import type { ResidentLang } from './section-messages-text';
+import { localeOf } from './text';
 
 export interface ResidentMessage {
   id: string;
@@ -50,7 +51,7 @@ function requestId(): string {
 export function whenText(lang: ResidentLang, iso: string | null): string {
   if (!iso) return '';
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString(lang === 'en' ? 'en-GB' : 'he', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString(localeOf(lang), { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
 /** One feed: what it shows, which message is open, and the read mark (one request id per message, so a retry is the same request). */
