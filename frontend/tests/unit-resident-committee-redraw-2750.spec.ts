@@ -72,7 +72,7 @@ function page(doc: MiniDocument, gate: Gate) {
   const ctx = (): SectionCtx => ({
     lang: 'he', me: ME, online: true, api: { get: gate.get, send: gate.send }, saved: { read: () => null, write: () => {} },
     t: (w) => pick('he', w), go: () => {}, rerender: () => draw(), refreshMe: async () => draw(), generation,
-    setLang: () => {}, signout: async () => true, update: null, installUpdate: () => {}, appVersion: null,
+    setLang: async () => true, signout: async () => true, update: null, installUpdate: () => {}, appVersion: null,
   });
   function draw(): void {
     frames++;
