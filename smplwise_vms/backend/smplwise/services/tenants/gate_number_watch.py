@@ -26,7 +26,7 @@ the card - privacy.card_hook - so an open request is never older than the card's
 
 TENANTS-NUMBER-CHANGE-CLOCK-2750: that clock has whole seconds, so a row the previous holder made in the very second of the change was
 not "before" it. The change and the holder's own rows the rule compares (privacy requests, inquiries, payment reports) also carry an
-order stamp (`order_stamp`; migration 0271, provisional number): inside the change's own second the stamps decide, and a row or a
+order stamp (`order_stamp`; migration 0259): inside the change's own second the stamps decide, and a row or a
 change without one counts as before the change there (`before`) - the rows of the tables without stamps too (messages, link sends,
 the card's marketing answer). Every other second is decided by the whole seconds. The review of 20.12 (F1): a clock stepped back
 after the previous holder's rows would date the change before them, so a change is never dated before a row the card already has

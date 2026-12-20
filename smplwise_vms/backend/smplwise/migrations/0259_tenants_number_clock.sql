@@ -1,9 +1,9 @@
 -- TENANTS-NUMBER-CHANGE-CLOCK-2750 (docs/changes/TENANTS-NUMBER-CHANGE-CLOCK-2750.md; docs/security/TENANTS_RESIDENT_GATE.md section 11):
 -- the order of the rows in the second of a number change.
 --
--- NUMBER: 0271 is PROVISIONAL - the lead's plan for this row; the train that takes it gives the final number (and decides whether it
--- is guarded, db.GUARDED_MIGRATIONS). On this pilot branch the sequence has a gap, so the contiguity checks (release_check,
--- test_migrations_263_upgrade and the other contiguity tests) pass only on the integrated train.
+-- NUMBER: 0259, final (RELEASE-2750-TRAIN; the branch's provisional 0271). Guarded (db.GUARDED_MIGRATIONS): a database that ran the
+-- row's pilot recorded 271 for these columns, so here the runner leaves out the columns that are present; and a database that recorded
+-- 259 for another file gets them from the start-up guard (tests/test_migration_numbers_2750.py).
 --
 -- The rule that hides a card's history from the phone of its new number during the watch week (services/tenants/gate_number_watch)
 -- compared whole seconds, so a row the previous holder made in the very second of the change was not "before" it. Four order stamps

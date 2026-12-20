@@ -453,7 +453,7 @@ Decoy attempts (unknown numbers) write no activity row - there is no card to wri
     wrote the number the card holds now (its last two digits, as the log keeps them) sets when and who. A watch already set is never
     moved; a removed number or a number the change did not write (an archive from before the change) opens nothing. No migration;
     the restore's audit row counts them (`watched`). Such a change has no order stamp. The order stamps of the change's own second
-    (TENANTS-NUMBER-CHANGE-CLOCK-2750, migration 0271 - provisional, the train gives the final number): `tenant_cards.phone_changed_us`,
+    (TENANTS-NUMBER-CHANGE-CLOCK-2750, migration 0259, the 2.75 train's number for the branch's provisional 0271): `tenant_cards.phone_changed_us`,
     `tenant_privacy_requests.created_us`, `tenant_inquiries.created_us`, `tenant_payment_reports.reported_us` - numbers, never in a
     copy, empty for the rows written before them.
 * **A request's log rows follow the card** (2.73, TENANTS-PRIVACY-LOG-BUILDING-2730): every activity row about a privacy request (made
