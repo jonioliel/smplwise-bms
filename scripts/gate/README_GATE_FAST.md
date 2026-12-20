@@ -228,7 +228,7 @@ Why: a backend shard was one pytest process over ~460 files; its resident memory
 -> 2.8-3.3 GB over 65 min; 2.70: up to 5.5 GB) while the model reserved 2983 MB, and the plan held the Playwright pool at 2 of 10
 slots for the first ~54 minutes. Details, the measurements and the expected saving: `docs/changes/GATE-BACKEND-RECYCLE.md`.
 
-- Recycling (`GATE_BACKEND_RECYCLE_FILES`, v2 120, v1 / 0 = off): a balanced shard of more files runs as a small driver
+- Recycling (`GATE_BACKEND_RECYCLE_FILES`, v2 100, v1 / 0 = off): a balanced shard of more files runs as a small driver
   (`_gate_plugins/gate_shard_recycle.py` next to the logs) that starts its segments - consecutive slices of its files, balanced by
   weight, at most that many files each - one after the other, each a fresh pytest process with the engine's own command (own
   `--basetemp`, junit `backend_s<k>_r<i>.xml`). The shard log ends with ONE total line marked `gate-recycle:`; a segment that dies

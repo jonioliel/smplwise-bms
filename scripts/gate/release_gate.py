@@ -2779,7 +2779,7 @@ def backend_cmd(names, logd, k, basetemp, v2, progress=None, junit=None):
 # A backend shard used to be ONE pytest process over its ~460 files. Its resident memory is not given back between files: the 2.73 r2
 # shards grew from ~100 MB to 2.8-3.3 GB over their ~65 min (2.70: up to 5.5 GB), and the memory plan held the Playwright pool at 2 of
 # 10 slots for the first 54 minutes of a full gate (docs/changes/GATE-SPEED-ANALYSIS-2720.md, proposal 3 b). Now a shard of more than
-# GATE_BACKEND_RECYCLE_FILES (v2: 120; v1 and 0: off) files runs as a short DRIVER process (RECYCLE_DRIVER, written next to the logs
+# GATE_BACKEND_RECYCLE_FILES (v2: 100; v1 and 0: off) files runs as a short DRIVER process (RECYCLE_DRIVER, written next to the logs
 # like the progress plugin) that starts the shard's segments - consecutive slices of its files, balanced by weight, at most that many
 # files each - one after the other, each in a FRESH pytest process with exactly the engine's pytest command (its own --basetemp and
 # junit XML backend_s<k>_r<i>.xml, which still feed the next gate's per-file costs), so the memory a segment grew by is given back
@@ -2960,8 +2960,8 @@ if __name__ == "__main__":
 
 
 def recycle_files():
-    """GATE-BACKEND-RECYCLE: the most files one backend pytest process runs (GATE_BACKEND_RECYCLE_FILES; v2 120, v1 0 = off)."""
-    return max(0, knob("GATE_BACKEND_RECYCLE_FILES", 0, 120))
+    """GATE-BACKEND-RECYCLE: the most files one backend pytest process runs (GATE_BACKEND_RECYCLE_FILES; v2 100, v1 0 = off)."""
+    return max(0, knob("GATE_BACKEND_RECYCLE_FILES", 0, 100))
 
 
 def backend_segments(names, wmap=None, max_files=None):
