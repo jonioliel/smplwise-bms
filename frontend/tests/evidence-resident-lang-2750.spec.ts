@@ -218,7 +218,7 @@ async function open(page: Page, gate: Gate): Promise<void> {
 const packs = (gate: Gate) => gate.assets.filter((a) => /^lang-/.test(a));
 
 /** The screen speaks its language: html lang and dir, no Hebrew word of the page left, no Arabic-Indic digit, no sideways scroll, every
- * control at least 44 px tall, no CSP refusal; a committee screen fits the window without scrolling. Then the picture. */
+ * control at least 44 px tall, no CSP refusal, nothing wider than the screen; a committee screen fits the window without scrolling. Then the picture. */
 async function healthy(page: Page, info: TestInfo, lang: Lang | 'he', name: string, fits = false): Promise<void> {
   await page.waitForTimeout(150); // a section's answer and its redraw
   await expect(page.locator('html')).toHaveAttribute('lang', lang);
@@ -230,7 +230,7 @@ async function healthy(page: Page, info: TestInfo, lang: Lang | 'he', name: stri
       if (b.width > 0 && b.height > 0 && b.height < 44 && !el.closest('[data-small-ok]')) small.push(`${el.tagName} ${el.textContent?.trim().slice(0, 20)} ${Math.round(b.height)}`);
     }
     const d = document.documentElement;
-    return { side: d.scrollWidth - window.innerWidth, down: d.scrollHeight - window.innerHeight, small, csp: (window as unknown as { __csp: string[] }).__csp, text: document.body.innerText };
+    return { side: d.scrollWidth - window.innerWidth, wide: window.innerWidth, down: d.scrollHeight - window.innerHeight, small, csp: (window as unknown as { __csp: string[] }).__csp, text: document.body.innerText };
   });
   fs.mkdirSync(OUT, { recursive: true });
   await page.screenshot({ path: path.join(OUT, `${info.project.name}-${lang}-${name}.png`) });
@@ -240,6 +240,8 @@ async function healthy(page: Page, info: TestInfo, lang: Lang | 'he', name: stri
     expect(ARABIC_INDIC_DIGIT.test(words), `${name}: Western digits`).toBe(false);
   }
   expect(r.side, `${name}: no sideways scroll`).toBeLessThanOrEqual(0);
+  // a phone widens its page to fit an element wider than the screen (and draws it all smaller), so no sideways scroll alone proves nothing there
+  expect(r.wide, `${name}: nothing wider than the screen`).toBe(page.viewportSize()!.width);
   if (fits) expect(r.down, `${name}: fits the window without scrolling`).toBeLessThanOrEqual(0);
   expect(r.small, `${name}: touch targets`).toEqual([]);
   expect(r.csp, `${name}: no CSP refusal`).toEqual([]);
