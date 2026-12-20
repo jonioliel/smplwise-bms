@@ -272,6 +272,32 @@ test.describe('RESIDENT-FRAME-REDRAW-2760 the frame and the tabs draw only what 
     expect(p.$$('[data-role="conversation"] li').length).toBe(3);
   });
 
+  test('a form kept by a drawing in place sends with the drawing it is now: a reply after the connection went keeps to the outbox', async () => {
+    const p = await open(person());
+    p.gate.answer('GET messages', FEED);
+    await tab(p, 'inquiries');
+    p.gate.answer('GET inquiries', LIST);
+    await settle();
+    expect(await press(p, '[data-action="inquiry-open"]')).toBe(true);
+    p.gate.answer('GET inquiries/q1', CONVERSATION);
+    await settle();
+    const form = p.$('form')!;
+    const box = p.$('[data-field="reply"]')!;
+    delete p.gate.auto['POST session'];
+    void p.app.retry(); // the gate stops answering: the frame is drawn again in place, with the banner
+    await settle();
+    p.gate.refuse('POST session', 503);
+    await settle();
+    expect(!!p.$('[data-banner="updating"]')).toBe(true);
+    expect(p.$('form') === form && p.$('[data-field="reply"]') === box, 'the form and its box are the nodes drawn before').toBe(true);
+    box.value = 'עדיין מטפטף';
+    box.dispatch('input');
+    form.dispatch('submit');
+    await settle();
+    expect(p.gate.waiting('POST inquiries/q1/reply'), 'no connection: the reply waits in the outbox').toBe(false);
+    expect(!!p.$('[data-role="inquiries-note"]'), 'and the page says it will be sent').toBe(true);
+  });
+
   test('the messages feed: its answer changes only its card, a message opens in place, a drawing in place reads nothing again', async () => {
     const me = person({ new_devices: 1 });
     const p = await open(me);
