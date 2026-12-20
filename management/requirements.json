@@ -19499,7 +19499,7 @@
   {
     "id": "R-GATE-JOIN-LINK-SHARE-1",
     "title": "One network cannot fill a building's join window alone",
-    "statement": "The join window of a building is limited per network so that a single network cannot fill it: IPv6 addresses are counted by /56, a consistency check runs between the related settings, and a health line shows the state. Tests cover IPv4, IPv6 grouping, the settings check and the health line. Done before the gate is opened at a real site.",
+    "statement": "The join window of a building is limited per network so that a single network cannot fill it: IPv6 addresses are counted by /48, a consistency check runs between the related settings, and a health line shows the state. Tests cover IPv4, IPv6 grouping, the settings check and the health line. Done before the gate is opened at a real site.",
     "task_ids": [
       "GATE-JOIN-LINK-SHARE"
     ],
@@ -20438,6 +20438,38 @@
     "status": "PLANNED",
     "test_ids": [
       "AT-GATE-WINDOWS-V6-48-2750-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750-1",
+    "title": "Tenants structure: a large floor on the phone pages its apartments instead of scrolling",
+    "statement": "On the phone, the floor step of the structure screen shows at most 4 apartments per page with previous/next, so a floor of 5 to 8 apartments never scrolls in Hebrew or English at 360x640 and 412x915; tablet and desktop unchanged; evidence at three sizes in both languages; change note",
+    "task_ids": [
+      "TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750-1",
+    "title": "Committee schedules: a change that leaves an off schedule on fails with left_enabled on both paths, and the screens name it",
+    "statement": "When the answered path finds the schedule was off and is now on, the request fails with left_enabled like the unknown path (today it stays applied); the management board and the committee phone screen show the left_enabled failure in Hebrew and English (FAIL_WORDS, fail.left_enabled); tests; change note",
+    "task_ids": [
+      "TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750-1"
     ]
   }
 ]

@@ -2,7 +2,7 @@
 
 > Generated card. Edit management/tasks.json, then run this script with --write.
 
-**Phase:** V2 | **Priority:** P1 | **Status:** BACKLOG
+**Phase:** V2 | **Priority:** P1 | **Status:** REVIEW
 
 **Owner role:** backend | **Hardware:** False
 
@@ -23,7 +23,7 @@
 ```
 
 ## Acceptance
-- **R-GATE-JOIN-LINK-SHARE-1 / AT-GATE-JOIN-LINK-SHARE-1:** The join window of a building is limited per network so that a single network cannot fill it: IPv6 addresses are counted by /56, a consistency check runs between the related settings, and a health line shows the state. Tests cover IPv4, IPv6 grouping, the settings check and the health line. Done before the gate is opened at a real site.
+- **R-GATE-JOIN-LINK-SHARE-1 / AT-GATE-JOIN-LINK-SHARE-1:** The join window of a building is limited per network so that a single network cannot fill it: IPv6 addresses are counted by /48, a consistency check runs between the related settings, and a health line shows the state. Tests cover IPv4, IPv6 grouping, the settings check and the health line. Done before the gate is opened at a real site.
 
 ## Deliverables
 - A branch of its own, tests first, change note
