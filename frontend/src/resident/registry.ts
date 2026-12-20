@@ -60,6 +60,9 @@ export interface Section {
    * a screen that is not the app - or the person is gone (`ended`: a sign-out, a device the gate ended). A section that holds something
    * of its screen in memory lets it go (committee mode: its photos' object URLs; when ended, everything). */
   leave?(ended: boolean): void;
+  /** TENANTS-COMMITTEE-BUILDING-PICKER-2750 (security review P1): the building this section's screen acts in, named in the page's header
+   * while it is drawn (committee mode: the picked building); null - or absent - keeps the header's own. Asked after `render`. */
+  heading?(): string | null;
 }
 
 export interface HomePart {

@@ -8,7 +8,7 @@
 import { h, ICONS } from './dom';
 import { registerSection, type SectionCtx } from './registry';
 
-interface Part { renderCommittee(ctx: SectionCtx): Node; leaveCommittee(ended: boolean): void }
+interface Part { renderCommittee(ctx: SectionCtx): Node; leaveCommittee(ended: boolean): void; committeeHeading(): string | null }
 
 let part: Part | null = null;
 let loading = false;
@@ -28,6 +28,8 @@ registerSection({
   available: (me) => !!me.committee,
   // TENANTS-COMMITTEE-PHOTOS-PHONE-2750 (security review F1): the page left the tab or the person is gone - the part lets go
   leave: (ended) => part?.leaveCommittee(ended),
+  // TENANTS-COMMITTEE-BUILDING-PICKER-2750 (security review P1): the page's header names the building the committee screens act in
+  heading: () => part?.committeeHeading() ?? null,
   render(ctx) {
     if (part) return part.renderCommittee(ctx);
     if (!failed && !loading) load(ctx);

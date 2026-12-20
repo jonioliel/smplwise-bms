@@ -128,7 +128,8 @@ const CSS = `.cm-list{list-style:none;margin:0;padding:0;display:flex;flex-direc
 .cm-msg.us{background:var(--sw-accent-soft)}.cm-msg.full .cm-clamp{-webkit-line-clamp:10}
 .cm-bar{display:flex;align-items:center;justify-content:space-between;gap:.5rem;min-block-size:2.75rem}
 .cm-bar h2{font-size:1.1875rem;font-weight:800}.cm-bar h2:focus{outline:none}
-.cm-pick .seg-btn{flex:1 1 0;min-inline-size:0;padding:0 .625rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cm-pick{border-radius:var(--sw-r-lg)}.cm-pick .seg-btn{flex:1 1 0;min-inline-size:0;padding:.375rem .625rem;border-radius:var(--sw-r-md);white-space:normal;overflow-wrap:anywhere;line-height:1.25}
+.cm-where{font-size:.9375rem;overflow-wrap:anywhere}.cm-choose b,.cm-choose .cm-row{overflow-wrap:anywhere}.cm-choose .cm-row[aria-pressed="true"]{border-color:var(--sw-accent);color:var(--sw-accent-text)}
 textarea.field,select.field{font-family:inherit;color:inherit}textarea.field{resize:none}
 .cm-field{gap:.375rem}
 .cm-with{display:flex;align-items:flex-start;gap:.5rem}.cm-with .cm-msg{flex:1;min-inline-size:0}
@@ -136,7 +137,8 @@ textarea.field,select.field{font-family:inherit;color:inherit}textarea.field{res
 .cm-thumb:active{transform:scale(.97)}.cm-thumb img{position:absolute;inset:0;inline-size:100%;block-size:100%;object-fit:cover}
 .cm-big{display:block;inline-size:100%;max-block-size:calc(100vh - 17rem);max-block-size:calc(100dvh - 17rem);object-fit:contain;border-radius:var(--sw-r-lg);background:var(--sw-surface-3)}`;
 /* a label sits closer to its own control than to the one above; a photo's thumbnail is about as tall as a two-line message, and the
-   large photo leaves room for the page's header, the bar above it and the tabs below (the screen never scrolls) */
+   large photo leaves room for the page's header, the bar above it and the tabs below (the screen never scrolls); a building's name is
+   never cut - it wraps (security review P1) */
 let sheet: CSSStyleSheet | null = null;
 
 function adopt(): void {
@@ -194,6 +196,11 @@ let epoch = 0;
  * this page's memory only; another building starts a new epoch like another person */
 let buildings: readonly Building[] = [];
 let picked = '';
+/** four or more buildings: the list of their full names is open in place of the screen (security review P1), four names a page (the
+ * screen never scrolls) */
+let choosing = false;
+let choosePage = 0;
+const BPAGE = 4;
 
 type Photo = { state: 'loading' } | { state: 'failed' } | { state: 'ready'; url: string };
 /** the photos of one conversation by photo id (TENANTS-COMMITTEE-PHOTOS-PHONE-2750): object URLs in this page's memory only */
@@ -213,6 +220,8 @@ function reset(): void {
   notice = null;
   draft = { title: '', body: '', reply: '', means: '', ref: '' };
   preview = null;
+  choosing = false;
+  choosePage = 0;
 }
 
 /** The building every committee request names: the picked one, or none (an older gate lists no buildings). */
@@ -265,10 +274,11 @@ function load<T>(ctx: SectionCtx, path: string): T | null {
 
 /** The screen drawn anew when an answer arrives; the building picker keeps the focus if it had it (a building was just picked). */
 function redraw(ctx: SectionCtx): void {
-  const el = document.activeElement;
-  const pickerHad = el instanceof HTMLElement && !!el.closest('[data-building-picker]');
+  const el = document.activeElement as HTMLElement | null | undefined;
+  const pickerHad = !!el?.closest?.('[data-building-picker]');
+  const toggle = el?.getAttribute?.('data-action') === 'buildings';
   ctx.rerender();
-  if (pickerHad) focusLater(el instanceof HTMLSelectElement ? 'select[data-building-picker]' : '[data-building-picker] [aria-pressed="true"]');
+  if (pickerHad) focusLater(toggle ? '[data-action="buildings"]' : '[data-building-picker] [aria-pressed="true"]');
 }
 
 /** A 404 from a committee route: the seat closed meanwhile - ask for `me` again (the tab goes away when the phone is no longer a member's). */
@@ -443,19 +453,65 @@ function zoomView(ctx: SectionCtx, url: string): Parts {
     picture(url, say(ctx, 'photoAlt'), 'cm-big'))];
 }
 
-/** TENANTS-COMMITTEE-BUILDING-PICKER-2750: the building picker - two or three buildings side by side, more as a list to choose from;
- * none for one building. A name keeps its own direction (`dir="auto"`): a Hebrew name on an English page is cut at its end, not its start. Another building starts its screens again from its home: nothing of the previous building stays. */
+/** 24 x 24 chevrons of the list of buildings (static path data) */
+const DOWN = 'M6 9l6 6 6-6';
+const UP = 'M6 15l6-6 6 6';
+
+/** TENANTS-COMMITTEE-BUILDING-PICKER-2750: the building picker - two or three buildings side by side; four or more, the picked
+ * building's name as a button that opens the list of all their names in place of the screen; none for one building. A name is always
+ * whole (security review P1: it wraps, never cut - two names may differ only at their end) and keeps its own direction (`dir="auto"`).
+ * Another building starts its screens again from its home: nothing of the previous building stays. */
 function picker(ctx: SectionCtx): HTMLElement | null {
   if (buildings.length < 2) return null;
   const label = say(ctx, 'building');
   if (buildings.length > 3) {
-    return h('select', { class: 'field', attrs: { 'data-building-picker': '', 'aria-label': label, dir: 'auto' },
-      on: { change: (e) => pick(ctx, (e.target as HTMLSelectElement).value, 'select[data-building-picker]') } },
-    ...buildings.map((b) => h('option', { attrs: { value: b.id, selected: b.id === picked } }, b.name)));
+    const here = pickedOf(buildings, picked);
+    const pages = Math.ceil(buildings.length / BPAGE);
+    const open = (): void => {
+      choosing = !choosing;
+      choosePage = Math.floor(Math.max(0, buildings.findIndex((b) => b.id === picked)) / BPAGE); // the page of the picked building
+      ctx.rerender();
+      focusLater('[data-action="buildings"]');
+    };
+    const turn = (n: number, key: Key, action: string) => h('button', {
+      class: 'btn small soft', attrs: { type: 'button', 'data-action': action, disabled: n < 0 || n >= pages },
+      on: { click: () => { choosePage = n; ctx.rerender(); focusLater(`[data-action="${action}"]`); } },
+    }, say(ctx, key));
+    return h('div', { class: 'stack cm-choose', attrs: { role: 'group', 'aria-label': label, 'data-building-picker': '' } },
+      h('button', { class: 'cm-row', attrs: { type: 'button', 'data-action': 'buildings', 'aria-expanded': choosing ? 'true' : 'false' }, on: { click: open } },
+        icon(ICONS.building), h('span', { class: 'grow' }, h('small', null, label), h('b', { attrs: { dir: 'auto' } }, here?.name ?? '')), icon(choosing ? UP : DOWN)),
+      choosing ? h('ul', { class: 'cm-list' }, ...buildings.slice(choosePage * BPAGE, choosePage * BPAGE + BPAGE).map((b) => h('li', null, h('button', {
+        class: 'cm-row', attrs: { type: 'button', 'aria-pressed': b.id === picked ? 'true' : 'false', 'data-building': b.id, dir: 'auto' },
+        on: { click: () => {
+          if (b.id !== picked) return pick(ctx, b.id, '[data-action="buildings"]');
+          choosing = false; // the building already picked: the list closes
+          ctx.rerender();
+          focusLater('[data-action="buildings"]');
+        } },
+      }, b.name)))) : null,
+      choosing && pages > 1 ? h('div', { class: 'cm-bar' }, turn(choosePage - 1, 'prev', 'buildings-prev'),
+        h('small', null, say(ctx, 'page', { n: choosePage + 1, of: pages })), turn(choosePage + 1, 'next', 'buildings-next')) : null);
   }
   return h('div', { class: 'seg wide cm-pick', attrs: { role: 'group', 'aria-label': label, 'data-building-picker': '' } },
     ...buildings.map((b) => h('button', { class: 'seg-btn', attrs: { type: 'button', 'aria-pressed': b.id === picked ? 'true' : 'false', 'data-building': b.id, dir: 'auto' },
       on: { click: () => pick(ctx, b.id, '[data-building-picker] [aria-pressed="true"]') } }, b.name)));
+}
+
+/** The list of four or more buildings stands in for the screen while it is open. */
+function listing(): boolean {
+  return choosing && buildings.length > 3;
+}
+
+/** The picked building, named in full on a screen that acts in it (security review P1) - for a member of two or more buildings only. */
+function whereLine(ctx: SectionCtx): HTMLElement | null {
+  const b = buildings.length > 1 ? pickedOf(buildings, picked) : null;
+  return b ? h('p', { class: 'cm-where', attrs: { 'data-where': b.id } }, `${say(ctx, 'building')}: `, h('b', { attrs: { dir: 'auto' } }, b.name)) : null;
+}
+
+/** The building the committee screens act in, for the page's header (section-committee.ts `heading`; security review P1): the picked
+ * one while the gate lists it, else the first; null for an older gate that lists none. */
+export function committeeHeading(): string | null {
+  return pickedOf(buildings, picked)?.name ?? null;
 }
 
 function pick(ctx: SectionCtx, id: string, focus: string): void {
@@ -469,6 +525,7 @@ function pick(ctx: SectionCtx, id: string, focus: string): void {
 // ---------------------------------------------------------------- the screens
 
 function homeView(ctx: SectionCtx): Parts {
+  if (listing()) return [bar(ctx, say(ctx, 'title'), null), picker(ctx)];
   const home = load<Home>(ctx, 'c/home');
   if (!home) return [bar(ctx, say(ctx, 'title'), null), picker(ctx), waiting(ctx)];
   const list = h('ul', { class: 'cm-list' },
@@ -551,7 +608,7 @@ function replyView(ctx: SectionCtx, id: string): Parts {
       go(ctx, back);
     }, (f) => (f.code === 'own_item' ? 'ownInq' : f.code === 'inquiry_closed' ? 'isClosed' : null));
   };
-  return [bar(ctx, say(ctx, 'reply'), back), h('small', { class: 'cm-one' }, data.inquiry.subject), shown(ctx),
+  return [bar(ctx, say(ctx, 'reply'), back), h('small', { class: 'cm-one' }, data.inquiry.subject), whereLine(ctx), shown(ctx),
     field(say(ctx, 'answer'), text, say(ctx, 'answerHint')),
     h('button', { class: 'btn', attrs: { type: 'button', 'data-action': 'send', disabled: busy }, on: { click: sendIt } }, say(ctx, 'send'))];
 }
@@ -592,7 +649,7 @@ function decisionView(ctx: SectionCtx, chargeId: string, page: number, id: strin
   const back: View = { k: 'rows', id: chargeId, page };
   const r = data?.rows.find((x) => x.id === id);
   if (!data || !r) return [bar(ctx, say(ctx, 'reports'), back), data ? h('p', { class: 'note' }, say(ctx, 'handled')) : waiting(ctx)];
-  const top = [bar(ctx, say(ctx, 'unit', { unit: r.unit }), back), h('small', null, `${data.charge.title} · ${payState(ctx, r)}`)];
+  const top = [bar(ctx, say(ctx, 'unit', { unit: r.unit }), back), h('small', null, `${data.charge.title} · ${payState(ctx, r)}`), whereLine(ctx)];
   if (r.own) return [...top, h('p', { class: 'note' }, say(ctx, 'ownPay'))];
   if (r.state !== 'reported') return [...top, shown(ctx), h('p', { class: 'note' }, say(ctx, 'handled'))];
   const refused = (f: Failure): Key | null => (f.code === 'own_item' ? 'ownPay' : f.code === 'not_reported' ? 'handled'
@@ -663,7 +720,7 @@ function previewView(ctx: SectionCtx): Parts {
         return k;
       });
   };
-  const card = h('div', { class: 'card' }, h('div', { class: 'card-head' }, icon(ICONS.building), h('b', null, draft.title)),
+  const card = h('div', { class: 'card' }, h('div', { class: 'card-head' }, icon(ICONS.building), h('b', null, draft.title)), whereLine(ctx),
     h('p', null, say(ctx, 'reach', { people: p.people, units: p.units })), h('p', null, say(ctx, 'channels', { app: p.in_app, wa: p.by_whatsapp })),
     missing ? h('p', null, say(ctx, 'notReached', { n: missing })) : null);
   return [top, card, shown(ctx), h('div', { class: 'two-step' },
@@ -672,6 +729,7 @@ function previewView(ctx: SectionCtx): Parts {
 }
 
 function askView(ctx: SectionCtx, state: 'ask' | 'pending'): Parts {
+  if (listing()) return [bar(ctx, say(ctx, 'title'), null), picker(ctx)];
   const button = state === 'ask'
     ? h('button', { class: 'btn', attrs: { type: 'button', 'data-action': 'ask', disabled: busy }, on: { click: () => void write(ctx, 'c/device', { client_request_id: requestId() }, () => void ctx.refreshMe()) } }, say(ctx, 'askBtn'))
     : h('button', { class: 'btn soft', attrs: { type: 'button', 'data-action': 'check' }, on: { click: () => void ctx.refreshMe() } }, say(ctx, 'check'));

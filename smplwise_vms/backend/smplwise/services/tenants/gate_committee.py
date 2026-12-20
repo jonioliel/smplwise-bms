@@ -179,6 +179,13 @@ def _ref(p: cst.Place) -> str:
     return cst.member_ref(p.member["id"])
 
 
+def _once(p: cst.Place, name: str, item: str = "") -> str:
+    """The write-once route key of a committee write names the seat's building (security review P2): the same request id sent under
+    another building is the gate's `request_reused` - never a replay of the other building's stored answer (also after that membership
+    ended), never a request of the second building skipped as a replay of the first."""
+    return f"c.{name}:{p.member['building_id']}" + (f":{item}" if item else "")
+
+
 # ---------------------------------------------------------------- the phone's request for committee mode
 
 @router.post("/api/c/device")
@@ -194,7 +201,7 @@ def r_device(request: Request) -> Response:
         def do() -> tuple[int, dict[str, Any]]:
             return 200, {"state": cst.ask_device(conn, p, who.device_id, who.actor())}
 
-        return gate_app.write_once(request, "c.device", obj, conn, who, do)
+        return gate_app.write_once(request, _once(p, "device"), obj, conn, who, do)
 
 
 # ---------------------------------------------------------------- home
@@ -327,7 +334,7 @@ def _decided(request: Request, inquiry_id: str, verb: str) -> Response:
                             detail={"inquiry": row["id"], "by": "member", "member": p.member["id"]})
             return 200, _conversation(conn, cst.inquiry(conn, row["building_id"], row["id"]) or row, own, ref)
 
-        return gate_app.write_once(request, f"c.{verb}:{inquiry_id}", obj, conn, who, do)
+        return gate_app.write_once(request, _once(p, verb, inquiry_id), obj, conn, who, do)
 
 
 @router.post("/api/c/inquiries/{inquiry_id}/reply")
@@ -478,7 +485,7 @@ def r_decide(request: Request, row_id: str) -> Response:
                            "member": p.member["id"], "device": who.device_id, "actor_kind": "resident", **extra})
             return 200, {"row": _row_view(cst.row_now(conn, row["id"]) or row, gp.today(conn), units)}
 
-        return gate_app.write_once(request, f"c.charge:{row_id}", obj, conn, who, do)
+        return gate_app.write_once(request, _once(p, "charge", row_id), obj, conn, who, do)
 
 
 # ---------------------------------------------------------------- a message to the whole building
@@ -605,7 +612,7 @@ def r_message(request: Request) -> Response:
                 sent.update(id=m["id"], jobs=jobs)
                 return 201, {"message": _sent_view(m, ref), "left": left - 1, "per_day": per_day}
 
-            answer = gate_app.write_once(request, "c.message", obj, conn, who, do)
+            answer = gate_app.write_once(request, _once(p, "message"), obj, conn, who, do)
     except GateAnswer as e:
         if e.code == "message_limit" and where.get("building"):
             _note_limited(fam, request, where["building"])

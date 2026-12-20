@@ -536,7 +536,20 @@ id of another shape, more than one value - is the same uniform not-found as ever
 ends or is suspended, or committee mode turned off for that building, drops the building from the list and closes its seat at the next
 request, and the other building's seat stays (`test_a_membership_that_ends_drops_its_building_at_the_next_request`). Each building needs
 its own approval of the phone; asking for one is that building's request. A request that names no building (an older page) is served as
-before, by the first seat in the gate's order. The pick lives in the page's memory only.
+before, by the first seat in the gate's order. The pick lives in the page's memory only. The write-once key of every committee write
+(`gate_committee._once`: the phone's approval request, an answer or a decision of an inquiry, a payment decision, a message to the
+building) names the seat's building, so a request id is never shared across buildings: the same id sent under another building is the
+gate's `request_reused` - never the other building's stored answer, also after that membership ended, and never a request of the second
+building skipped as a replay of the first (`test_a_replay_names_its_building_another_building_is_request_reused`,
+`test_the_same_request_id_under_another_building_is_not_a_replay`). A write-once row stored before this rule (another key) answers
+`request_reused` to a retry of the same request within its 24 hours, never a second write. The page says which building every screen
+acts in: the page's header names the picked building, the picker shows every name whole (it wraps; four or more buildings are a list of
+the full names to open, not a list box that cuts them), and the confirmation of a message to the whole building, an answer to an inquiry
+and a payment decision name the building in full for a member of two or more buildings (two names may differ only at their end). A
+picked building that leaves the gate's list takes its screens with it: the next drawing is the first building's home. The building's
+internal id now reaches a member's phone, only for buildings where the phone has a place: it is not a capability (the gate compares it
+with the session's own cards only) and the page keeps it in memory only. `/api/me` reads the place once per building of the cards; the
+cost is bounded by the cards of one number.
 
 **The page part.** Committee mode is a separate script loaded by a dynamic import only when a member opens the committee tab; a
 resident's phone never downloads it. It is static, public code with no data, served from the same assets path under the same name rule

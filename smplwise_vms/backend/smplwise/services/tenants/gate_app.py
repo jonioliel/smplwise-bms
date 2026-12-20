@@ -335,7 +335,9 @@ def resident(request: Request, conn: Any) -> Resident:
 def write_once(request: Request, route: str, obj: dict[str, Any], conn: Any, who: Resident,
                do: Callable[[], tuple[int, dict[str, Any]]]) -> Response:
     """A resident write with its client request id: the first answer is kept (24 hours) and returned again for the same id and body
-    (header `x-idempotent-replay: 1`); the same id with another body or route is 409 `request_reused`. Only successful answers are kept."""
+    (header `x-idempotent-replay: 1`); the same id with another body or route is 409 `request_reused`. Only successful answers are kept.
+    A write that acts in one place of several names it in `route` (committee mode: the seat's building, gate_committee._once - security
+    review P2 of TENANTS-COMMITTEE-BUILDING-PICKER-2750)."""
     rid = _request_id(obj)
     digest = _body_hash(obj)
     row = conn.execute("SELECT route, body_hash, status, answer FROM tenant_gate_requests WHERE device_id = ? AND request_id = ?",
