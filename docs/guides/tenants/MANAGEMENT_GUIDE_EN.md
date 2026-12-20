@@ -165,7 +165,7 @@ App and phase B, The gate: limits and timeouts, Resident page and invitation.
 - **Remove:** an apartment with cards is removed only after its cards are moved to another apartment. No card is deleted silently.
 - **Copy the floor's layout** to other floors.
 
-**C. Import from a file.** See chapter 3.
+**C. Import a file.** See chapter 3.
 
 **To check:** a building with several entrances. The quick start has no entrance field. Set the entrance per apartment when editing, or in
 the "entrance" column of the import.
@@ -175,7 +175,7 @@ the "entrance" column of the import.
 ## 3. Importing residents and units from a file
 
 ### 3.1 Where
-Building structure › **"Import from a file"**. Each import belongs to one building. A row naming another building is refused.
+Building structure › **"Import a file"**. Each import belongs to one building. A row naming another building is refused.
 
 ### 3.2 The file
 - **Format:** Excel (xlsx) or CSV. A CSV saved from Hebrew Excel is read as it is. An old xls is refused: save it again as xlsx.
