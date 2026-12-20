@@ -14,8 +14,14 @@
  * read again from the gate when a screen opens; a 404 means the seat closed (the membership, the approval or the setting changed), and
  * the page asks for `me` again, which takes the tab away. The part brings its own few rules as a constructed sheet: an imported .css
  * would merge into the main bundle's stylesheet (cssCodeSplit false).
+ * TENANTS-COMMITTEE-MODE-REDRAW-2750: the tab draws into ONE section that it keeps. A gate answer, a notice or a pressed control draws
+ * the screen again and patches that section (committee-patch.ts): only what changed in the data changes on the screen, the page's
+ * frame is not drawn again, and a node that stays keeps the focus and the press under the finger. Another screen is drawn anew. A read
+ * again after a refused write keeps the screen's data on it until the gate answers; an open confirm step is the part's state, not the
+ * drawing's, so an answer that lands while it is open leaves it open.
  */
 import type { Failure, Result } from './api';
+import { patch } from './committee-patch';
 import { h, icon, ICONS } from './dom';
 import { requestId } from './inquiries-logic';
 import type { SectionCtx } from './registry';
@@ -158,7 +164,8 @@ type Parts = (Node | null)[];
 
 let view: View = { k: 'home' };
 let owner = '';
-let cache: { key: string; value: unknown } | null = null;
+/** the current screen's answer; `again`: it is being read again and stays on the screen until the gate answers */
+let cache: { key: string; value: unknown; again?: boolean } | null = null;
 let loadingKey = '';
 let failedKey = '';
 let gone = false;
@@ -167,18 +174,28 @@ let notice: { key: Key; ok: boolean } | null = null;
 let draft = { title: '', body: '', reply: '', means: '', ref: '' };
 let preview: Preview | null = null;
 let openMsg = '';
+/** the confirm step that is open (closing an inquiry, sending a report back): the part's state, so a drawing never closes it */
+let confirming: '' | 'close' | 'reset' = '';
 /** a new person or a new sign-in on this page load starts a new epoch: a late answer of the previous one is dropped */
 let epoch = 0;
+/** the section the tab draws into, kept from one drawing to the next; the screen it shows; the frame's latest context */
+let host: HTMLElement | null = null;
+let drawn = '';
+let frame: SectionCtx | null = null;
+/** the control to give the focus back to once the page's frame is drawn; the latest drawing decides which one */
+let refocus: Element | null = null;
 
 function reset(): void {
   epoch++;
   view = { k: 'home' };
   cache = null;
-  loadingKey = failedKey = openMsg = '';
+  loadingKey = failedKey = openMsg = confirming = drawn = '';
   gone = busy = false;
   notice = null;
   draft = { title: '', body: '', reply: '', means: '', ref: '' };
   preview = null;
+  refocus = null;
+  host = null; // the next person's tab is a new section: nothing drawn for the previous one is reused
 }
 
 function say(ctx: SectionCtx, key: Key, vars: Record<string, string | number> = {}): string {
@@ -189,20 +206,23 @@ function say(ctx: SectionCtx, key: Key, vars: Record<string, string | number> = 
 function go(ctx: SectionCtx, next: View, keep = false): void {
   if (keyOf(next) !== keyOf(view)) cache = null;
   view = next;
+  confirming = '';
   if (!keep) notice = null;
   ctx.rerender();
   // the pressed control is gone with the old screen: the new screen's title takes the focus (a screen reader hears where it is)
-  queueMicrotask(() => document.querySelector<HTMLElement>('[data-screen="committee"] .cm-bar h2')?.focus());
+  queueMicrotask(() => host?.querySelector<HTMLElement>('.cm-bar h2')?.focus());
 }
 
 function keyOf(v: View): string {
   return v.k === 'conv' ? `conv:${v.id}` : JSON.stringify(v);
 }
 
-/** The answer of the current screen, read from the gate when the screen opens (never from the phone's storage). */
+/** The answer of the current screen, read from the gate when the screen opens (never from the phone's storage). While it is read again
+ * the screen keeps the answer it shows; the new one patches only what changed. */
 function load<T>(ctx: SectionCtx, path: string): T | null {
   const key = keyOf(view);
-  if (cache?.key === key) return cache.value as T;
+  const have = cache?.key === key ? cache : null;
+  if (have && !have.again) return have.value as T;
   if (loadingKey !== key && failedKey !== key) {
     loadingKey = key;
     const e = epoch;
@@ -214,7 +234,7 @@ function load<T>(ctx: SectionCtx, path: string): T | null {
       ctx.rerender();
     });
   }
-  return null;
+  return have ? (have.value as T) : null;
 }
 
 /** A 404 from a committee route: the seat closed meanwhile - ask for `me` again (the tab goes away when the phone is no longer a member's). */
@@ -248,7 +268,8 @@ async function write<T>(ctx: SectionCtx, path: string, body: Record<string, unkn
   else if (!lost(ctx, r.failure)) {
     const key = refused(r.failure) ?? (r.failure.code === 'inquiry_moved' || r.failure.code === 'row_moved' ? 'moved' : 'error');
     notice = { key, ok: false };
-    if (key === 'moved') cache = null;
+    // read again in place: the screen keeps what it shows until the gate answers, then only what changed is drawn
+    if (key === 'moved') cache = cache && cache.key === keyOf(view) ? { ...cache, again: true } : null;
   }
   ctx.rerender();
 }
@@ -256,21 +277,21 @@ async function write<T>(ctx: SectionCtx, path: string, body: Record<string, unkn
 // ---------------------------------------------------------------- small parts
 
 function bar(ctx: SectionCtx, title: string, back: View | null): HTMLElement {
-  return h('div', { class: 'cm-bar' }, h('h2', { class: 'cm-one grow', attrs: { tabindex: -1 } }, title),
+  return h('div', { class: 'cm-bar', attrs: { 'data-key': 'bar' } }, h('h2', { class: 'cm-one grow', attrs: { tabindex: -1 } }, title),
     back ? h('button', { class: 'btn back soft', attrs: { type: 'button', 'data-action': 'back' }, on: { click: () => go(ctx, back) } },
       icon(ICONS.back, 'ic flip'), say(ctx, 'back')) : null);
 }
 
 function waiting(ctx: SectionCtx): HTMLElement {
   return failedKey === keyOf(view)
-    ? h('div', { class: 'stack' }, h('p', { class: 'refusal' }, say(ctx, 'failed')),
+    ? h('div', { class: 'stack', attrs: { 'data-key': 'wait' } }, h('p', { class: 'refusal' }, say(ctx, 'failed')),
       h('button', { class: 'btn soft', attrs: { type: 'button', 'data-action': 'retry' }, on: { click: () => { failedKey = ''; ctx.rerender(); } } }, say(ctx, 'retry')))
-    : h('p', { class: 'hint' }, say(ctx, 'loading'));
+    : h('p', { class: 'hint', attrs: { 'data-key': 'wait' } }, say(ctx, 'loading'));
 }
 
 function shown(ctx: SectionCtx): HTMLElement | null {
   if (!notice) return null;
-  return h('p', { class: notice.ok ? 'note' : 'refusal', attrs: { role: 'status' } }, say(ctx, notice.key));
+  return h('p', { class: notice.ok ? 'note' : 'refusal', attrs: { role: 'status', 'data-key': 'notice' } }, say(ctx, notice.key));
 }
 
 function pager(ctx: SectionCtx, page: number, pages: number, to: (n: number) => View): HTMLElement | null {
@@ -278,14 +299,18 @@ function pager(ctx: SectionCtx, page: number, pages: number, to: (n: number) => 
   const btn = (n: number, key: Key, action: string) => h('button', {
     class: 'btn small soft', attrs: { type: 'button', 'data-action': action, disabled: n < 0 || n >= pages }, on: { click: () => go(ctx, to(n)) },
   }, say(ctx, key));
-  return h('div', { class: 'cm-bar' }, btn(page - 1, 'prev', 'prev'), h('small', null, say(ctx, 'page', { n: page + 1, of: pages })), btn(page + 1, 'next', 'next'));
+  return h('div', { class: 'cm-bar', attrs: { 'data-key': 'pager' } }, btn(page - 1, 'prev', 'prev'), h('small', null, say(ctx, 'page', { n: page + 1, of: pages })), btn(page + 1, 'next', 'next'));
 }
 
-function row(action: string, main: string, sub: string, run: () => void, tag?: string): HTMLElement {
-  return h('li', null, h('button', { class: 'cm-row', attrs: { type: 'button', 'data-action': action }, on: { click: run } },
+/** A row of a list, known by `key` (an item's id) from one drawing to the next. */
+function row(action: string, main: string, sub: string, run: () => void, tag?: string, key = action): HTMLElement {
+  return h('li', { attrs: { 'data-key': key } }, h('button', { class: 'cm-row', attrs: { type: 'button', 'data-action': action }, on: { click: run } },
     h('span', { class: 'grow' }, h('b', { class: 'cm-one' }, main), h('small', { class: 'cm-one' }, sub)),
     tag ? h('span', { class: 'tag' }, tag) : null));
 }
+
+/** A screen's list (one per screen). */
+const list = (...items: (Node | null)[]): HTMLElement => h('ul', { class: 'cm-list', attrs: { 'data-key': 'list' } }, ...items);
 
 function field(label: string, input: HTMLElement, hint?: string): HTMLElement {
   return h('label', { class: 'stack cm-field' }, h('span', { class: 'label' }, label), input, hint ? h('span', { class: 'hint' }, hint) : null);
@@ -296,24 +321,24 @@ function field(label: string, input: HTMLElement, hint?: string): HTMLElement {
 function homeView(ctx: SectionCtx): Parts {
   const home = load<Home>(ctx, 'c/home');
   if (!home) return [bar(ctx, say(ctx, 'title'), null), waiting(ctx)];
-  const list = h('ul', { class: 'cm-list' },
+  const rows = list(
     row('inquiries', say(ctx, 'inquiries'), say(ctx, 'inqLine', home.inquiries), () => go(ctx, { k: 'inq', page: 0 }),
       home.inquiries.new ? String(home.inquiries.new) : undefined),
     home.payments ? row('charges', say(ctx, 'reports'), say(ctx, 'repLine', { n: home.payments.reported }), () => go(ctx, { k: 'charges', page: 0 }),
       home.payments.reported ? String(home.payments.reported) : undefined) : null,
     home.messages ? row('message', say(ctx, 'message'), say(ctx, 'msgLine', { left: home.messages.left, per: home.messages.per_day }),
       () => go(ctx, { k: 'compose' })) : null);
-  return [bar(ctx, say(ctx, 'title'), null), shown(ctx), list];
+  return [bar(ctx, say(ctx, 'title'), null), shown(ctx), rows];
 }
 
 function inquiriesView(ctx: SectionCtx, page: number): Parts {
   const data = load<InqPage>(ctx, page ? `c/inquiries/page/${page}` : 'c/inquiries');
   const top = bar(ctx, say(ctx, 'inquiries'), { k: 'home' });
   if (!data) return [top, waiting(ctx)];
-  if (!data.items.length) return [top, h('div', { class: 'empty' }, icon(ICONS.inbox, 'ic big'), h('h2', null, say(ctx, 'noInq')))];
-  return [top, h('ul', { class: 'cm-list' }, ...data.items.map((i) => row('open', i.subject,
+  if (!data.items.length) return [top, h('div', { class: 'empty', attrs: { 'data-key': 'empty' } }, icon(ICONS.inbox, 'ic big'), h('h2', null, say(ctx, 'noInq')))];
+  return [top, list(...data.items.map((i) => row('open', i.subject,
     [say(ctx, 'unit', { unit: i.unit }), i.name, say(ctx, `st.${i.state}` as Key)].filter(Boolean).join(' · '),
-    () => go(ctx, { k: 'conv', id: i.id, page: -1 }), i.own ? say(ctx, 'own') : undefined))),
+    () => go(ctx, { k: 'conv', id: i.id, page: -1 }), i.own ? say(ctx, 'own') : undefined, i.id))),
   pager(ctx, data.page, data.pages, (n) => ({ k: 'inq', page: n }))];
 }
 
@@ -327,35 +352,35 @@ function conversationView(ctx: SectionCtx, id: string, page: number): Parts {
   const end = data.messages.length - (pages - 1 - at) * MSGS;
   const opened = data.messages.find((m) => m.id === openMsg);
   const msgs = (opened ? [opened] : data.messages.slice(Math.max(0, end - MSGS), end)).map((m) => h('button', {
-    class: `cm-msg${m.author === 'committee' ? ' us' : ''}${openMsg === m.id ? ' full' : ''}`, attrs: { type: 'button', 'data-msg': m.author, 'aria-expanded': openMsg === m.id ? 'true' : 'false' },
+    class: `cm-msg${m.author === 'committee' ? ' us' : ''}${openMsg === m.id ? ' full' : ''}`,
+    attrs: { type: 'button', 'data-msg': m.author, 'aria-expanded': openMsg === m.id ? 'true' : 'false', 'data-key': m.id },
     on: { click: () => { openMsg = openMsg === m.id ? '' : m.id; ctx.rerender(); } },
   }, h('small', null, `${say(ctx, m.mine ? 'mine' : m.author)} · ${dateText(ctx.lang, m.at, true)}`), h('span', { class: 'cm-clamp' }, m.text),
   m.photo ? h('small', null, say(ctx, 'photo')) : null));
   let actions: Node;
-  if (i.own) actions = h('p', { class: 'note' }, say(ctx, 'ownInq'));
-  else if (i.state === 'closed') actions = h('p', { class: 'note' }, say(ctx, 'isClosed'));
+  if (i.own) actions = h('p', { class: 'note', attrs: { 'data-key': 'acts' } }, say(ctx, 'ownInq'));
+  else if (i.state === 'closed') actions = h('p', { class: 'note', attrs: { 'data-key': 'acts' } }, say(ctx, 'isClosed'));
   else {
-    actions = h('div', { class: 'two-step' },
+    actions = h('div', { class: 'two-step', attrs: { 'data-key': 'acts' } },
       h('button', { class: 'btn', attrs: { type: 'button', 'data-action': 'reply' }, on: { click: () => go(ctx, { k: 'reply', id }) } }, say(ctx, 'reply')),
       closer(ctx, i));
   }
   // the screen fits 360 x 640: two short messages a page; a pressed message opens alone (ten lines); a notice takes the meta line's place
   return [bar(ctx, i.subject, back),
-    shown(ctx) ?? h('small', { class: 'cm-one' }, [say(ctx, 'unit', { unit: i.unit }), i.name, say(ctx, `st.${i.state}` as Key)].filter(Boolean).join(' · ')),
-    h('div', { class: 'stack' }, ...msgs), opened ? null : pager(ctx, at, pages, (n) => ({ k: 'conv', id, page: n })), actions];
+    shown(ctx) ?? h('small', { class: 'cm-one', attrs: { 'data-key': 'meta' } }, [say(ctx, 'unit', { unit: i.unit }), i.name, say(ctx, `st.${i.state}` as Key)].filter(Boolean).join(' · ')),
+    h('div', { class: 'stack', attrs: { 'data-key': 'msgs' } }, ...msgs), opened ? null : pager(ctx, at, pages, (n) => ({ k: 'conv', id, page: n })), actions];
 }
 
+/** Closing an inquiry asks a second time; the open step is `confirming`, so an answer drawn meanwhile keeps it open. */
 function closer(ctx: SectionCtx, i: Item): HTMLElement {
-  const box = h('div', { class: 'two-step' });
-  const first = (): void => { box.replaceChildren(h('button', { class: 'btn soft', attrs: { type: 'button', 'data-action': 'close' }, on: { click: second } }, say(ctx, 'close'))); };
-  const second = (): void => {
-    box.replaceChildren(
-      h('button', { class: 'btn danger', attrs: { type: 'button', 'data-action': 'close-confirm', disabled: busy }, on: { click: () => void write<Conversation>(ctx,
-        `c/inquiries/${i.id}/close`, { client_request_id: requestId(), revision: i.revision }, (v) => { cache = { key: keyOf(view), value: v }; }) } }, say(ctx, 'closeYes')),
-      h('button', { class: 'btn soft', attrs: { type: 'button', 'data-action': 'close-cancel' }, on: { click: first } }, say(ctx, 'cancel')));
-  };
-  first();
-  return box;
+  const step = (to: typeof confirming) => (): void => { confirming = to; ctx.rerender(); };
+  return h('div', { class: 'two-step' }, ...(confirming === 'close' ? [
+    h('button', { class: 'btn danger', attrs: { type: 'button', 'data-action': 'close-confirm', disabled: busy }, on: { click: () => {
+      confirming = '';
+      void write<Conversation>(ctx, `c/inquiries/${i.id}/close`, { client_request_id: requestId(), revision: i.revision }, (v) => { cache = { key: keyOf(view), value: v }; });
+    } } }, say(ctx, 'closeYes')),
+    h('button', { class: 'btn soft', attrs: { type: 'button', 'data-action': 'close-cancel' }, on: { click: step('') } }, say(ctx, 'cancel')),
+  ] : [h('button', { class: 'btn soft', attrs: { type: 'button', 'data-action': 'close' }, on: { click: step('close') } }, say(ctx, 'close'))]));
 }
 
 function replyView(ctx: SectionCtx, id: string): Parts {
@@ -382,9 +407,9 @@ function chargesView(ctx: SectionCtx, page: number): Parts {
   if (!data) return [top, waiting(ctx)];
   if (!data.charges.length) return [top, h('div', { class: 'empty' }, h('h2', null, say(ctx, 'noCharges')))];
   const pages = Math.ceil(data.charges.length / PAGE);
-  return [top, h('ul', { class: 'cm-list' }, ...data.charges.slice(page * PAGE, page * PAGE + PAGE).map((c) => row('charge',
+  return [top, list(...data.charges.slice(page * PAGE, page * PAGE + PAGE).map((c) => row('charge',
     `${c.title} · ${moneyOf(c.amount_minor, c.currency, ctx.lang)}`, say(ctx, 'chargeLine', { reported: c.counts.reported, paid: c.counts.paid, total: c.counts.total }),
-    () => go(ctx, { k: 'rows', id: c.id, page: 0 }), c.counts.reported ? String(c.counts.reported) : undefined))),
+    () => go(ctx, { k: 'rows', id: c.id, page: 0 }), c.counts.reported ? String(c.counts.reported) : undefined, c.id))),
   pager(ctx, page, pages, (n) => ({ k: 'charges', page: n }))];
 }
 
@@ -401,9 +426,9 @@ function rowsView(ctx: SectionCtx, id: string, page: number): Parts {
   const data = load<RowPage>(ctx, `c/charges/${id}/page/${page}`);
   const top = bar(ctx, data ? `${data.charge.title} · ${data.charge.period}` : say(ctx, 'charges'), { k: 'charges', page: 0 });
   if (!data) return [top, waiting(ctx)];
-  return [top, shown(ctx), h('ul', { class: 'cm-list' }, ...data.rows.map((r) => row('row',
+  return [top, shown(ctx), list(...data.rows.map((r) => row('row',
     say(ctx, 'unit', { unit: r.unit }), payState(ctx, r), () => { draft.means = r.means ?? ''; draft.ref = ''; go(ctx, { k: 'row', charge: id, page, id: r.id }); },
-    r.own ? say(ctx, 'own') : undefined))),
+    r.own ? say(ctx, 'own') : undefined, r.id))),
   pager(ctx, data.page, data.pages, (n) => ({ k: 'rows', id, page: n }))];
 }
 
@@ -411,10 +436,10 @@ function decisionView(ctx: SectionCtx, chargeId: string, page: number, id: strin
   const data = load<RowPage>(ctx, `c/charges/${chargeId}/page/${page}`);
   const back: View = { k: 'rows', id: chargeId, page };
   const r = data?.rows.find((x) => x.id === id);
-  if (!data || !r) return [bar(ctx, say(ctx, 'reports'), back), data ? h('p', { class: 'note' }, say(ctx, 'handled')) : waiting(ctx)];
-  const top = [bar(ctx, say(ctx, 'unit', { unit: r.unit }), back), h('small', null, `${data.charge.title} · ${payState(ctx, r)}`)];
-  if (r.own) return [...top, h('p', { class: 'note' }, say(ctx, 'ownPay'))];
-  if (r.state !== 'reported') return [...top, shown(ctx), h('p', { class: 'note' }, say(ctx, 'handled'))];
+  if (!data || !r) return [bar(ctx, say(ctx, 'reports'), back), data ? h('p', { class: 'note', attrs: { 'data-key': 'handled' } }, say(ctx, 'handled')) : waiting(ctx)];
+  const top = [bar(ctx, say(ctx, 'unit', { unit: r.unit }), back), h('small', { attrs: { 'data-key': 'meta' } }, `${data.charge.title} · ${payState(ctx, r)}`)];
+  if (r.own) return [...top, h('p', { class: 'note', attrs: { 'data-key': 'handled' } }, say(ctx, 'ownPay'))];
+  if (r.state !== 'reported') return [...top, shown(ctx), h('p', { class: 'note', attrs: { 'data-key': 'handled' } }, say(ctx, 'handled'))];
   const refused = (f: Failure): Key | null => (f.code === 'own_item' ? 'ownPay' : f.code === 'not_reported' ? 'handled'
     : f.code === 'means_reference' ? 'refMissing' : f.code === 'invalid' ? 'refRefused' : null);
   const decide = (action: 'approve' | 'reset'): void => {
@@ -427,19 +452,20 @@ function decisionView(ctx: SectionCtx, chargeId: string, page: number, id: strin
     ...MEANS.map((m) => h('option', { attrs: { value: m, selected: draft.means === m } }, ctx.t(PAY_WORDS[m]))));
   const ref = h('input', { class: 'field', attrs: { type: 'text', maxlength: 40, autocomplete: 'off', value: draft.ref, placeholder: say(ctx, 'refHint'), 'data-field': 'reference' },
     on: { input: (e) => { draft.ref = (e.target as HTMLInputElement).value; } } });
-  const refusal = shown(ctx);
-  const approve = h('button', { class: 'btn small', attrs: { type: 'button', 'data-action': 'approve', disabled: busy }, on: { click: () => decide('approve') } }, say(ctx, 'approve'));
-  const acts = h('div', { class: 'two-step' });
-  const first = (): void => {
-    acts.replaceChildren(approve, h('button', { class: 'btn small soft', attrs: { type: 'button', 'data-action': 'reset' }, on: { click: second } }, say(ctx, 'sendBack')));
-  };
-  const second = (): void => {
-    refusal?.remove(); // the screen keeps its height: the refusal of the reference goes while sending back is confirmed
-    acts.replaceChildren(h('button', { class: 'btn small danger', attrs: { type: 'button', 'data-action': 'reset-confirm' }, on: { click: () => decide('reset') } }, say(ctx, 'sendBackYes')),
-      h('button', { class: 'btn small soft', attrs: { type: 'button', 'data-action': 'reset-cancel' }, on: { click: first } }, say(ctx, 'cancel')));
-    (acts.firstElementChild as HTMLElement | null)?.focus();
-  };
-  first();
+  // the screen keeps its height: the refusal of the reference goes while sending back is confirmed; the open step is `confirming`
+  const asking = confirming === 'reset';
+  const refusal = asking ? null : shown(ctx);
+  const acts = h('div', { class: 'two-step', attrs: { 'data-key': 'acts' } }, ...(asking ? [
+    h('button', { class: 'btn small danger', attrs: { type: 'button', 'data-action': 'reset-confirm' }, on: { click: () => { confirming = ''; decide('reset'); } } }, say(ctx, 'sendBackYes')),
+    h('button', { class: 'btn small soft', attrs: { type: 'button', 'data-action': 'reset-cancel' }, on: { click: () => { confirming = ''; ctx.rerender(); } } }, say(ctx, 'cancel')),
+  ] : [
+    h('button', { class: 'btn small', attrs: { type: 'button', 'data-action': 'approve', disabled: busy }, on: { click: () => decide('approve') } }, say(ctx, 'approve')),
+    h('button', { class: 'btn small soft', attrs: { type: 'button', 'data-action': 'reset' }, on: { click: () => {
+      confirming = 'reset';
+      ctx.rerender();
+      host?.querySelector<HTMLElement>('[data-action="reset-confirm"]')?.focus();
+    } } }, say(ctx, 'sendBack')),
+  ]));
   return [...top, field(say(ctx, 'how'), select), field(say(ctx, 'ref'), ref), refusal, acts];
 }
 
@@ -453,7 +479,7 @@ function composeView(ctx: SectionCtx): Parts {
     if (!draft.title.trim()) { notice = { key: 'writeTitle', ok: false }; ctx.rerender(); return; }
     void write<Preview>(ctx, 'c/message/preview', { title: draft.title, body: draft.body }, (p) => { preview = p; go(ctx, { k: 'preview' }); }, limitOf);
   };
-  return [top, shown(ctx) ?? h('p', { class: 'hint' }, say(ctx, 'msgLead')), field(say(ctx, 'msgTitle'), title), field(say(ctx, 'msgBody'), body),
+  return [top, shown(ctx) ?? h('p', { class: 'hint', attrs: { 'data-key': 'lead' } }, say(ctx, 'msgLead')), field(say(ctx, 'msgTitle'), title), field(say(ctx, 'msgBody'), body),
     h('button', { class: 'btn', attrs: { type: 'button', 'data-action': 'preview', disabled: busy }, on: { click: ask } }, say(ctx, 'preview')), recentLine(ctx)];
 }
 
@@ -472,7 +498,7 @@ function recentLine(ctx: SectionCtx): HTMLElement | null {
   const data = load<{ messages: Sent[]; left: number; per_day: number }>(ctx, 'c/messages');
   if (!data) return null;
   const last = data.messages[0];
-  return h('small', { class: 'cm-one' }, say(ctx, 'msgLine', { left: data.left, per: data.per_day }),
+  return h('small', { class: 'cm-one', attrs: { 'data-key': 'recent' } }, say(ctx, 'msgLine', { left: data.left, per: data.per_day }),
     last ? ` · ${say(ctx, 'recent')}: ${last.title} (${dateText(ctx.lang, last.at, true)})` : '');
 }
 
@@ -520,23 +546,52 @@ function screen(ctx: SectionCtx): Parts {
   }
 }
 
-/** The committee tab (section-committee.ts draws it once this part is loaded). */
+/** What the tab shows now: the name of the view (the section's `data-view`) and its parts. */
+function build(ctx: SectionCtx): { name: string; parts: Parts } {
+  const me = ctx.me.committee;
+  if (!ctx.online) return { name: 'offline', parts: [bar(ctx, say(ctx, 'title'), null), h('p', { class: 'note' }, icon(ICONS.offline), say(ctx, 'offline'))] };
+  if (gone || !me) return { name: 'gone', parts: [bar(ctx, say(ctx, 'title'), null), h('p', { class: 'note' }, say(ctx, 'gone'))] };
+  if (me.state !== 'on') return { name: me.state, parts: askView(ctx, me.state) };
+  return { name: view.k, parts: screen(ctx) };
+}
+
+/** Draws the tab into its one section. Inside committee mode `ctx.rerender` comes here, never to the page's frame: the same screen is
+ * patched (only what changed), another screen is drawn anew. A section that is not on the page (another tab is open) is not drawn: the
+ * next time the tab is drawn it shows the state as it is then. */
+function paint(): HTMLElement {
+  const ctx: SectionCtx = { ...frame!, rerender: () => { if (host?.isConnected) paint(); } };
+  const { name, parts } = build(ctx);
+  const fresh = h('section', { class: 'section', attrs: { 'data-screen': 'committee', 'data-view': name } }, ...parts);
+  const screenKey = name === view.k ? `${name}:${keyOf(view)}` : name;
+  const focused = document.activeElement;
+  if (!host) host = fresh;
+  else if (screenKey !== drawn) {
+    host.setAttribute('data-view', name);
+    host.replaceChildren(...Array.from(fresh.childNodes));
+  } else patch(host, fresh);
+  drawn = screenKey;
+  const box = host;
+  // the page drew its frame again (an answer of `me`) and moved this section into it: the focus goes back to the control that had it
+  if (focused && focused !== box && box.contains(focused)) {
+    if (!refocus) queueMicrotask(focusBack);
+    refocus = focused;
+  }
+  return box;
+}
+
+/** After the frame is drawn: the control the latest drawing saw focused takes the focus back, if the focus fell to the page's body. */
+function focusBack(): void {
+  const el = refocus;
+  refocus = null;
+  const now = document.activeElement;
+  if (el?.isConnected && host?.contains(el) && (!now || now === document.body)) (el as HTMLElement).focus({ preventScroll: true });
+}
+
+/** The committee tab (section-committee.ts draws it once this part is loaded; the page's frame draws it again whenever it redraws). */
 export function renderCommittee(ctx: SectionCtx): Node {
   adopt();
-  const me = ctx.me.committee;
   const id = `${ctx.generation}:${ctx.me.device.id}`;
   if (id !== owner) { owner = id; reset(); } // another person on this page, or a new sign-in: nothing of the previous one stays
-  let body: Parts;
-  let shownView: string = view.k;
-  if (!ctx.online) {
-    shownView = 'offline';
-    body = [bar(ctx, say(ctx, 'title'), null), h('p', { class: 'note' }, icon(ICONS.offline), say(ctx, 'offline'))];
-  } else if (gone || !me) {
-    shownView = 'gone';
-    body = [bar(ctx, say(ctx, 'title'), null), h('p', { class: 'note' }, say(ctx, 'gone'))];
-  } else if (me.state !== 'on') {
-    shownView = me.state;
-    body = askView(ctx, me.state);
-  } else body = screen(ctx);
-  return h('section', { class: 'section', attrs: { 'data-screen': 'committee', 'data-view': shownView } }, ...body);
+  frame = ctx;
+  return paint();
 }

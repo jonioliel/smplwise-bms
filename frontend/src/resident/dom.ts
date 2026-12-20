@@ -30,9 +30,31 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props | 
     if (!attrAllowed(k)) continue;
     el.setAttribute(k, v === true ? '' : String(v));
   }
-  for (const [ev, fn] of Object.entries(props?.on ?? {})) if (fn) el.addEventListener(ev, fn as EventListener);
+  if (props?.on) wire(el, props.on);
   append(el, children);
   return el;
+}
+
+type Listener = (e: Event) => void;
+/** TENANTS-COMMITTEE-MODE-REDRAW-2750: the listeners `h` gave an element, behind ONE relay per event type that stays with the element. A
+ * part that patches a drawn element in place (committee-patch.ts) hands it the listeners of the element it is drawn as now: the press
+ * runs the current one, once - never a second listener, never one of an older drawing. */
+const WIRES = new WeakMap<EventTarget, { fns: Partial<Record<string, Listener>>; types: Set<string> }>();
+
+function wire(el: EventTarget, fns: Partial<Record<string, Listener>>): void {
+  const w = WIRES.get(el) ?? { fns, types: new Set<string>() };
+  WIRES.set(el, w);
+  w.fns = fns;
+  for (const [type, fn] of Object.entries(fns)) {
+    if (!fn || w.types.has(type)) continue;
+    w.types.add(type);
+    el.addEventListener(type, (e) => w.fns[type]?.(e));
+  }
+}
+
+/** `old` takes the listeners of `next` (none: it keeps no listener of its own). */
+export function takeListeners(old: Element, next: Element): void {
+  wire(old, WIRES.get(next)?.fns ?? {});
 }
 
 function append(el: Node, children: Child[]): void {
