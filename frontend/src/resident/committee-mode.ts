@@ -184,6 +184,7 @@ function reset(): void {
   notice = null;
   draft = { title: '', body: '', reply: '', means: '', ref: '' };
   preview = null;
+  schedulesPart?.resetSchedules(); // the schedule-values part keeps its own memory: it goes with this one (TENANTS-COMMITTEE-SCHEDULES-RESET-2750)
 }
 
 function say(ctx: SectionCtx, key: Key, vars: Record<string, string | number> = {}): string {
@@ -506,7 +507,7 @@ function previewView(ctx: SectionCtx): Parts {
 
 // ---------------------------------------------------------------- schedule changes: a part of its own (committee-schedules.ts)
 
-interface SchedulesPart { renderSchedules(ctx: SectionCtx, home: () => void): Parts }
+interface SchedulesPart { renderSchedules(ctx: SectionCtx, home: () => void): Parts; resetSchedules(): void }
 let schedulesPart: SchedulesPart | null = null;
 let partLoading = false;
 let partFailed = false;
