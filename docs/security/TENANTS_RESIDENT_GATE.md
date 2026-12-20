@@ -192,14 +192,19 @@ page tells when a building's or the installation's join window was full in the l
 | `pair/start`, per building link | 60 an hour; one client network takes at most two thirds of it, 40 an hour at the default settings, besides its own ten-minute limit (GATE-JOIN-LIMITS-2730; a third since GATE-PUBLIC-HARDEN-2730). Follows the per-network setting: three times its ten-minute value, at least 60 |
 | `pair/start`, whole installation | 300 an hour; follows the building window: five times it, at least 300 (GATE-PUBLIC-HARDEN-2730) |
 | `pair/start`, per number | 1 a minute, 3 an hour, 6 a day (section 6) |
+| Page and every unmatched path, per client network | 120 a minute |
+| Building-link read, per client network | 60 a minute; installation-wide 300 a minute |
 | `pair/verify`, per client network | 10 a minute |
+| Session exchange, per client network | 30 a minute |
+| Requests with a session, per client network | 240 a minute |
+| Request bodies, per client network | 60 a minute; slow or timed-out bodies 6 in ten minutes (the network's read deadline shortens, nothing is refused) |
 | Session exchange, per device | 12 an hour |
 | Writes (inquiry, reply, "I paid", consent), per device | 20 an hour; photos 10 an hour |
 | Reads, per device | 120 a minute |
-| App package download, per client network | 6 an hour |
+| App package download, per client network | 30 an hour (the value in `GateLimits.download_net`; each file address serves 3 fetches) |
 | Decoy and real attempt rows kept | 24 hours; a hard cap on open rows, the oldest expired first |
 
-The client network is taken as the listener already takes it (the configured header from a trusted peer only).
+The client network is taken as the listener already takes it (the configured header from a trusted peer only). Every window counted per client network counts an IPv4 client by its /24 and an IPv6 client by a prefix, so one host with a /48 cannot make 65,536 series in a window and fill the limiter's table: **joining (`pair/start`, per network) by the /48** (one carrier = one network, owner answer Q5), **every other per-network window by the /56** (a household's usual assignment; neighbours of one provider share a /48, so a /48 would put them in one window - review M3-1 of GATE-WINDOWS-V6-48-2750). The other per-network windows are the page and unmatched paths, the building-link read, unknown links, `pair/verify`, the session exchange, session requests, bodies, slow bodies and the app package download. Known limit (L3-1): an IPv6 address that embeds an IPv4 one (6to4 `2002::/16`, Teredo `2001:0::/32`) is not folded to the embedded IPv4 /24, so such a client is counted by its own /48 or /56; both are rare, and the key only bounds the table.
 
 ## 8. Separation from the operator identity
 
