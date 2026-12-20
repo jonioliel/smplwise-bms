@@ -25,8 +25,9 @@ rights, validation, door guard, identity check, lowering confirmation, the signe
 anyone's session). A sensitive or lowering content never runs on standing authority. When the outcome is unknown (the answer was lost),
 the change is `unknown` and settled by a read - never sent again. A read that finds the new value in a schedule that was disabled when the
 change was handed over and runs now stops the item (`left_enabled`), and the change fails with the same word - it is never `applied`
-(row TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750, recheck finding R1). An answered edit whose update path says the disabled schedule stayed
-enabled (`not_disabled`) ends the same way (row TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750).
+(row TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750, recheck finding R1). An ANSWERED edit is decided the same way: the answer says the call
+went through, not what the schedule holds, so a fresh read after it ends the change with the same decision function - neither the answer,
+its `not_disabled` warning nor the cache decides (rows TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750 and -FRESH-READ-2750).
 
 APPROVING (a manager: `tenants.committee.approve` on the building AND the schedule rights, `schedule.sensitive` for a sensitive item):
 synchronous, on the approver's own rights and request (his step-up, his lowering confirmation). A manager's undo is the same."""
@@ -610,8 +611,9 @@ def _left_enabled(conn: sqlite3.Connection, ch: dict[str, Any], item: dict[str, 
     """The new value is in, but the schedule - disabled when the change was handed over - runs now. What the manager approved was a value
     of a disabled schedule, so the change is NOT `applied`: it fails with `left_enabled`. The item takes the value the schedule holds and
     stops (`left_enabled`, its log row) until a system administrator looks at it again; nothing is sent - not the change, not a disable.
-    Two ways in, one ending: row UNKNOWN-2750 (recheck R1) - no answer, a read found it (`from_state` `unknown`); row LEFT-ENABLED-2750
-    (question 1 = a of row UNKNOWN-2750) - the update path ANSWERED `not_disabled` (`from_state` `applying`, with its operation id)."""
+    Two ways in, one ending: row UNKNOWN-2750 (recheck R1) - no answer, a read found it (`from_state` `unknown`); rows LEFT-ENABLED-2750
+    and FRESH-READ-2750 - the update path ANSWERED and the fresh read after the answer found it (`from_state` `applying`, with the
+    operation id of the answer)."""
     once = {"op_id": op_id} if op_id else {}  # written once (migration 0258): the unknown path stored it already
     if not _fail(conn, ch, from_state, "left_enabled", actor, **once):
         return
@@ -619,35 +621,47 @@ def _left_enabled(conn: sqlite3.Connection, ch: dict[str, Any], item: dict[str, 
     I.break_item(conn, I.get_item(conn, item["id"]) or item, "left_enabled", actor)
 
 
-def _settle_read(conn: sqlite3.Connection, ch: dict[str, Any], item: dict[str, Any], actor: activity.Actor, *, disabled: bool = False) -> str:
-    """An `unknown` change decided by a read of the schedule - never by sending it again: the new value there = applied (unless the
-    schedule was disabled when the change was handed over and runs now - row UNKNOWN-2750: `left_enabled`); the old value = not applied,
-    once UNKNOWN_HOLD_S passed since it was handed over (review F7: the component may apply it late, so the janitor reads again before
-    deciding); anything else = the value moved (the item learns it or stops). No read possible = stays unknown. `disabled`: what the
-    executor's own read saw right before the hand-over (the inline read); a later read asks the operation row (`_sent_disabled`)."""
+def _settle_read(conn: sqlite3.Connection, ch: dict[str, Any], item: dict[str, Any], actor: activity.Actor, *, disabled: bool = False,
+                 from_state: str = "unknown", op_id: str | None = None) -> str:
+    """A change decided by a read of the schedule - never by sending it again: the new value there = applied (unless the schedule was
+    disabled when the change was handed over and runs now - row UNKNOWN-2750: `left_enabled`); the old value = not applied, once
+    UNKNOWN_HOLD_S passed since it was handed over (review F7: the component may apply it late, so the janitor reads again before
+    deciding); anything else = the value moved (the item learns it or stops). `disabled`: what the executor's own read saw right before
+    the hand-over (the inline read); a later read asks the operation row (`_sent_disabled`).
+    Two ways in, ONE decision function: `from_state` `unknown` - no answer (the lost-answer path, the janitor); `applying` - the update
+    path ANSWERED (row FRESH-READ-2750, the chain review's C2, C3 and I1): its answer says the call went through, not what the schedule
+    holds now, so the same read decides, and `op_id` is the operation id of the answer. What cannot be decided yet - no read possible, or
+    the old value inside the hold - stays `unknown` (an answered change moves there with its operation id), for the janitor's next read."""
+    once = {"op_id": op_id} if op_id else {}  # written once (migration 0258): the unknown path stored it already and passes none
+
+    def later() -> str:
+        if from_state != "unknown":
+            I.move(conn, ch["id"], from_state, "unknown", **once)
+        return "unknown"
+
     try:
         found = store.MIRROR.fetch_item(item["schedule_id"], conn)
     except ApiError:
-        return "unknown"
+        return later()
     if found is None:
-        _fail(conn, ch, "unknown", "item_gone", actor)
+        _fail(conn, ch, from_state, "item_gone", actor, **once)
         I.break_item(conn, item, "schedule_gone", actor)
         return "failed"
     core = model.normalize(found)
     cur = value_of(core, item["slot_index"], item["field"])
     if cur == ch["value_to"]:
         if core.get("enabled") and (disabled or _sent_disabled(conn, ch)):
-            _left_enabled(conn, ch, item, actor)
+            _left_enabled(conn, ch, item, actor, from_state=from_state, op_id=op_id)
             return "failed"
-        _applied(conn, ch, item, "unknown", ch.get("op_id"), actor, found)
+        _applied(conn, ch, item, from_state, op_id or ch.get("op_id"), actor, found)
         return "applied"
     if cur == ch["value_from"]:
         sent = I.parse(ch.get("sent_at"))
         if sent is not None and I.now() - sent < dt.timedelta(seconds=I.UNKNOWN_HOLD_S):
-            return "unknown"
-        _fail(conn, ch, "unknown", "not_applied", actor)
+            return later()
+        _fail(conn, ch, from_state, "not_applied", actor, **once)
         return "failed"
-    _fail(conn, ch, "unknown", "changed_outside", actor)
+    _fail(conn, ch, from_state, "changed_outside", actor, **once)
     _learn(conn, item, cur, found, actor)
     return "failed"
 
@@ -784,17 +798,15 @@ def carry_out(conn: sqlite3.Connection, ch: dict[str, Any], *, principal: Princi
         I.move(conn, ch["id"], "applying", "unknown")
         _settle_read(conn, I.get_change(conn, ch["id"]) or ch, item, actor, disabled=disabled)
         return I.get_change(conn, ch["id"]) or ch
-    after = store.cache_row(conn, item["schedule_id"])  # the update path read the schedule back into the cache
-    op_id = (out or {}).get("op_id")
-    warnings = ((out or {}).get("schedule") or {}).get("warnings") or []
-    if any(isinstance(x, dict) and x.get("code") == "not_disabled" for x in warnings):
-        # review F3 and row LEFT-ENABLED-2750: the schedule was disabled and the update path could not keep it so - the value is in, but
-        # the schedule now runs. The change ends as a lost answer that found the same (row UNKNOWN-2750): failed with left_enabled, never
-        # applied; the item stops with its log row; the schedule's own audit has the refused disable. The update path's answer decides,
-        # not the cache: after a disable that worked, a failed re-read leaves the cache saying "enabled"
-        _left_enabled(conn, ch, item, actor, from_state="applying", op_id=op_id)
-        return I.get_change(conn, ch["id"]) or ch
-    _applied(conn, ch, item, "applying", op_id, actor, store.item_of(after) if after is not None else None)
+    # row FRESH-READ-2750 (the chain review's C2, C3 and I1; question 2 = a): the answer says the call went through, not what the schedule
+    # holds now. The update path's own re-read may have failed and left the cache stale (C2: a schedule left running looks disabled, so no
+    # disable is tried and no warning raised); the component may answer `ok` and leave the slot as it was (C3); and the update path's
+    # disable may have worked while its answer was lost, so its `not_disabled` warning is no proof either (I1). So neither the answer, its
+    # warnings nor the cache decide: a fresh read does - a read, never a write - with the lost-answer path's own decision function. The
+    # new value in a schedule disabled at the hand-over that runs now = left_enabled (review F3, rows UNKNOWN / LEFT-ENABLED); the new value
+    # = applied; the old value = unknown, not_applied after the hold; anything else = changed_outside; no read = unknown with the
+    # operation id of the answer, for the janitor
+    _settle_read(conn, ch, item, actor, disabled=disabled, from_state="applying", op_id=(out or {}).get("op_id"))
     return I.get_change(conn, ch["id"]) or ch
 
 
