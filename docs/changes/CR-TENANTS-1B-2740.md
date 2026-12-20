@@ -249,6 +249,7 @@ New words in the module's closed activity vocabulary. **A** = also written to th
   bundle first.
 * Ceilings: the main bundle keeps its ceiling, measured on the files `index.html` references. The committee part gets a ceiling of its
   own (proposed 16 KiB gzip for all its files, MODE alone 12 KiB), confirmed by a first measurement.
+* Owner decision 2026-12-20: the committee part's ceiling is raised to 18 KiB gzip (measured 17,183 B in the 2.75 train); MODE alone stays 12 KiB.
 * To be measured, not assumed: whether a dynamic import with a stylesheet pulls the bundler's preload helper into the main bundle.
 * The part is served from the same assets path and naming rule; it is static, public code with no data.
 * Tabs: home, inquiries, payments, committee, settings (five, exactly the ceiling).

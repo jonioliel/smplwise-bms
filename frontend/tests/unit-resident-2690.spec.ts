@@ -823,7 +823,10 @@ test('a built resident bundle: index.html names only its own assets, every name 
     expect(f, 'a part outside the entry is a committee part or a language pack').toMatch(/^committee-[a-z-]+-[A-Za-z0-9_-]{8,}\.js$/);
     expect(gz[f], f).toBeLessThanOrEqual(12 * 1024);
   }
-  expect(parts.reduce((n, f) => n + gz[f], 0)).toBeLessThanOrEqual(16 * 1024);
+  // Owner decision 2026-12-20 (RELEASE-2750-TRAIN question 10, a): all committee parts together at most 18 KiB (18,432 B), one part still
+  // 12 KiB. Measured in the 2.75 train: committee-mode 10,708 + committee-schedules 6,475 = 17,183 B gzip (PICKER, PHOTOS and REDRAW grow
+  // committee-mode; SCHEDULES-UI adds a part of its own). Before: 16 KiB (CR-TENANTS-1B-2740 section 8, where the decision is recorded).
+  expect(parts.reduce((n, f) => n + gz[f], 0)).toBeLessThanOrEqual(18 * 1024);
   expect(readdirSync(dir!).sort()).toEqual(['assets', 'index.html']);
 });
 
