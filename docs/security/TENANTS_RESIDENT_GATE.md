@@ -418,6 +418,20 @@ Decoy attempts (unknown numbers) write no activity row - there is no card to wri
     request asked before it or withdrawn by it (kind, dates, a decline's reason) are not listed, not counted (the home screen, the limits of new
     inquiries) and their ids answer like unknown ones (an inquiry's conversation, reply and photo; a message's paging cursor and
     "read") - the rule is applied in the reading itself (`gate_number_watch.hidden_sql`), so a hidden row never takes a place in a list.
+    **The change's own second** (TENANTS-NUMBER-CHANGE-CLOCK-2750): the times are whole seconds, so the change and the holder's own
+    rows the rule compares - privacy requests, inquiries, payment reports - also carry an order stamp (microseconds, taken inside the
+    write lock; inside the process each one is above every stamp before it, also when the clock is stepped back). Inside the change's
+    second the stamps decide; a row or a change without one (written before the stamps, a change filled from the log, or a stamp that
+    is not an integer) counts as before the change there - hidden, and left out of a limited copy (a new number's phone cannot pair in
+    that second). So do the rows that carry no stamp at all - messages, link sends, the card's marketing answer and link send - in that
+    second (the activity rows and the consent answers keep "strictly after the change"). Every other second is decided by the whole
+    seconds, and no older row is given a stamp. **A clock stepped back** (the review of 20.12): the stamps order one second only, so a
+    change is never dated before a row the card already has - its time is the newest of now and those rows' times (requests,
+    inquiries, payment reports, messages, link sends, activity, the card's own dates), its stamp above theirs. Such a change can be
+    dated ahead of the clock (by the size of the step); its watch week runs from the change all the same, and a request written after
+    it by the stamps is inside the week (it waits, and the manager who wrote the number may not carry it out). Residual: while the
+    clock has not caught up, the new number's own rows are dated before the change and are hidden from its phone for the week (fails
+    closed); the watch's other times (`until`, the hold) follow the change's date.
     Until another manager than the one who wrote the number confirms on the card that it is the same person
     (`POST /tenants/cards/{card_id}/same-person` {revision}, `tenants.manage` on the card's building; the writer gets 409
     `tenants_same_person_changer`; no running week or a second confirmation 409 `tenants_same_person_none`; logged and audited as
@@ -438,7 +452,10 @@ Decoy attempts (unknown numbers) write no activity row - there is no card to wri
     columns; every start and every restore fill them from the activity log - the newest `card.updated` row of the last 7 days that
     wrote the number the card holds now (its last two digits, as the log keeps them) sets when and who. A watch already set is never
     moved; a removed number or a number the change did not write (an archive from before the change) opens nothing. No migration;
-    the restore's audit row counts them (`watched`).
+    the restore's audit row counts them (`watched`). Such a change has no order stamp. The order stamps of the change's own second
+    (TENANTS-NUMBER-CHANGE-CLOCK-2750, migration 0271 - provisional, the train gives the final number): `tenant_cards.phone_changed_us`,
+    `tenant_privacy_requests.created_us`, `tenant_inquiries.created_us`, `tenant_payment_reports.reported_us` - numbers, never in a
+    copy, empty for the rows written before them.
 * **A request's log rows follow the card** (2.73, TENANTS-PRIVACY-LOG-BUILDING-2730): every activity row about a privacy request (made
   ready, declined, withdrawn, held, refused, the notice's outcome) is written under the card's building **now**, the building whose
   managers see and handle the request - not the building where it was asked, for a card that moved since.

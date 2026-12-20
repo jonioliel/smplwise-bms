@@ -159,13 +159,14 @@ class GateCtx:
 @dataclass
 class Resident:
     """The resident behind a session, read from the database for this request: the device and the live cards of its number.
-    `hidden` (TENANTS-PRIVACY-PHONE-SWAP-2730, review fix 2): {card id: time} - the cards whose history before that time (the watch
-    week after the management wrote a new number on them) this phone does not see; every gate route that reads a card's history
-    filters by it (gate_number_watch.hidden / hidden_sql)."""
+    `hidden` (TENANTS-PRIVACY-PHONE-SWAP-2730, review fix 2): {card id: the change} - the cards whose history before the change (the
+    watch week after the management wrote a new number on them) this phone does not see; every gate route that reads a card's history
+    filters by it (gate_number_watch.hidden / hidden_sql). The change is a `gate_number_watch.Cut`: its time and its order stamp
+    (TENANTS-NUMBER-CHANGE-CLOCK-2750 - the rows of the change's own second)."""
 
     device: dict[str, Any]
     cards: list[dict[str, Any]]
-    hidden: dict[str, str] = field(default_factory=dict)
+    hidden: dict[str, gate_number_watch.Cut] = field(default_factory=dict)
 
     @property
     def device_id(self) -> str:
@@ -613,7 +614,7 @@ def r_me(request: Request) -> Response:
         # tells them (the module's own notice on the residents' page; who recorded it is never said)
         ids = who.card_ids
         # TENANTS-PRIVACY-PHONE-SWAP-2730 review fix 2: never a request of the card's previous holder (the watch week)
-        not_hidden, args = gate_number_watch.hidden_sql(who.hidden, "card_id", "created_at")
+        not_hidden, args = gate_number_watch.hidden_sql(who.hidden, "card_id", "created_at", "created_us")
         behalf = conn.execute(f"SELECT COUNT(*) FROM tenant_privacy_requests WHERE card_id IN ({','.join('?' * len(ids))}) "
                               f"AND via = 'management' AND state = 'open'{not_hidden}", (*ids, *args)).fetchone()[0] if ids else 0
         d = who.device
