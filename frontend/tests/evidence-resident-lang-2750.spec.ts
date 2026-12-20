@@ -327,9 +327,11 @@ for (const lang of ['ar', 'ru'] as const) {
       await healthy(page, info, lang, '8-committee-inquiries', true);
 
       await page.locator('[data-action="back"]').click();
-      // the committee home's answer first: an answer that lands after the next screen opened draws that screen again (under the fill)
+      // each screen's answer first: an answer draws the whole page again, and a press whose release lands on the new button is no click
+      // (finding 1 of the change note)
       await expect(c.locator('[data-action="message"]')).toContainText(says.cLeft);
       await page.locator('[data-screen="committee"] [data-action="message"]').click();
+      await expect(page.locator('[data-view="compose"]')).toContainText(says.cLeft); // the day's count: the screen's own answer
       await page.locator('[data-field="title"]').fill(data.msgTitle);
       await page.locator('[data-field="body"]').fill(data.msgBody);
       await page.locator('[data-action="preview"]').click();
