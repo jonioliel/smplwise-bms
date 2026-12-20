@@ -1,7 +1,9 @@
 """TENANTS-GATE-2690: the operator's routes for residents' paired phones and the building's residents' link (design
 docs/changes/CR-TENANTS-2690.md section 8.1; docs/security/TENANTS_RESIDENT_GATE.md T4, T6, T14, T15).
 
-* GET  /tenants/cards/{id}/devices           - the phones of the card's number and its pairing state (`tenants.view` on the building)
+* GET  /tenants/cards/{id}/devices           - the phones of the card's number and its pairing state (`tenants.view` on the building;
+                                               the join code's closed reason `join_code` for `system.configure` only,
+                                               GATE-JOIN-CODE-EXHAUSTED-HINT-2750)
 * DELETE /tenants/devices/{id}               - end a phone at once (`tenants.manage` on a building of one of its number's cards)
 * POST /tenants/cards/{id}/devices/approve   - approve or refuse a phone that waits for approval (`tenants.manage`)
 * POST /tenants/cards/{id}/pairing/resume    - lift the number's pause and caps (`tenants.manage`; the card's "resume pairing" key,
@@ -29,7 +31,7 @@ from ..auth import current_principal, current_principal_ro, get_conn, get_read_c
 from ..errors import ApiError
 from ..rbac import INSTALLATION, Principal, require
 from ..services import step_up
-from ..services.tenants import activity, gate_crypto, gate_devices, gate_join_codes
+from ..services.tenants import activity, gate_crypto, gate_devices, gate_join_codes, gate_pairing
 from ..services.tenants import router_store as rstore
 from ..services.tenants.access import Viewer
 from ..services.tenants.model import MANAGE, REVEAL, SYSTEM_CONFIGURE, VIEW
@@ -48,24 +50,37 @@ def _devices(conn: sqlite3.Connection, phone_key: str) -> list[dict[str, Any]]:
     return [dict(r) for r in rstore.live_phone_devices(conn, phone_key)]  # an unattested app key shows as a browser
 
 
-def _pairing(conn: sqlite3.Connection, phone_key: str) -> dict[str, Any]:
+def _join_reason(request: Request, v: Viewer, conn: sqlite3.Connection, phone_key: str, now: float) -> str | None:
+    """GATE-JOIN-CODE-EXHAUSTED-HINT-2750: the closed reason the number's live join code no longer lets an attempt in (`spent`), for
+    the holder of the join code's own permission only (`system.configure`); null for everyone else. The key is read, never made."""
+    if not phone_key or not v.holds_installation(SYSTEM_CONFIGURE):
+        return None
+    try:
+        key = gate_crypto.module_key(request.app.state.settings.data_dir, create=False)
+    except gate_crypto.GateKeyError:
+        return None  # no key yet: no join code was ever made
+    return gate_join_codes.reason(conn, key, phone_key, now, gate_pairing.WRONG_MAX)
+
+
+def _pairing(request: Request, v: Viewer, conn: sqlite3.Connection, phone_key: str) -> dict[str, Any]:
     if not phone_key:
-        return {"paused": False, "paused_until": None, "attempts_today": 0, "last_attempt_at": None}
-    st = gate_devices.number_state(conn, phone_key, gate_devices.now_s())
+        return {"paused": False, "paused_until": None, "attempts_today": 0, "last_attempt_at": None, "join_code": None}
+    now = gate_devices.now_s()
+    st = gate_devices.number_state(conn, phone_key, now)
     return {"paused": st["paused_until"] is not None, "paused_until": st["paused_until"], "attempts_today": st["day"],
-            "last_attempt_at": st["last_attempt_at"]}
+            "last_attempt_at": st["last_attempt_at"], "join_code": _join_reason(request, v, conn, phone_key, now)}
 
 
-def _view(conn: sqlite3.Connection, card: dict[str, Any]) -> dict[str, Any]:
-    return {"card_id": card["id"], "devices": _devices(conn, card["phone_key"]), "pairing": _pairing(conn, card["phone_key"])}
+def _view(request: Request, v: Viewer, conn: sqlite3.Connection, card: dict[str, Any]) -> dict[str, Any]:
+    return {"card_id": card["id"], "devices": _devices(conn, card["phone_key"]), "pairing": _pairing(request, v, conn, card["phone_key"])}
 
 
 @router.get("/tenants/cards/{card_id}/devices", **wire(W.TenantCardDevices))
-def card_devices(card_id: str, principal: Principal = Depends(current_principal_ro),
+def card_devices(request: Request, card_id: str, principal: Principal = Depends(current_principal_ro),
                  conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """The paired phones of the card's number (every card of that number lists the same phones) and the number's pairing state."""
     v = Viewer(conn, principal)
-    return _view(conn, _readable_card(v, card_id))
+    return _view(request, v, conn, _readable_card(v, card_id))
 
 
 @router.delete("/tenants/devices/{device_id}", **wire(W.TenantDeviceEnded))
@@ -106,7 +121,7 @@ def approve_device(request: Request, card_id: str, body: ApproveIn, principal: P
         gate_devices.approve(conn, device, actor)
     else:
         gate_devices.end(conn, device["id"], reason="refused", actor=actor)
-    return _view(conn, card)
+    return _view(request, v, conn, card)
 
 
 @router.post("/tenants/cards/{card_id}/pairing/resume", **wire(W.TenantCardDevices))
@@ -120,7 +135,7 @@ def resume_pairing(request: Request, card_id: str, principal: Principal = Depend
         raise _nf()
     cards = gate_devices.cards_of_number(conn, card["phone_key"])
     gate_devices.lift_pause(conn, card["phone_key"], cards, activity.user(principal, _rid(request)))
-    return _view(conn, card)
+    return _view(request, v, conn, card)
 
 
 @router.post("/tenants/cards/{card_id}/join-code", **wire(W.TenantJoinCode))

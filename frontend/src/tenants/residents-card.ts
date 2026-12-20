@@ -11,7 +11,7 @@ import type { TenantCardDetail } from '../api/generated/wire-tenants';
 import { confirmSamePerson, deviceSource, makeJoinCode, resumePairing, revealPhone } from './residents-api';
 import {
   appState, COMMITTEE_ROLES, dayText, deviceKeys, instantDay, instantDayTime, instantTime, isoToday, liveDevices, NO_PAIRING, numberWatchState,
-  joinCodeHeldUntil, pageCountOf, pairingHeldUntil, phoneCell, REVEAL_MS, statusOf, type DeviceView, type TenantDevice, type TenantPairing,
+  joinCodeHeldUntil, joinCodeSpent, pageCountOf, pairingHeldUntil, phoneCell, REVEAL_MS, statusOf, type DeviceView, type TenantDevice, type TenantPairing,
 } from './residents-logic';
 import { CONSENT_TEXT, CONSENT_VIA_TEXT, ROLE_TEXT, STATUS_TEXT } from './residents-words';
 import { residentsCss } from './residents-styles';
@@ -119,6 +119,8 @@ export class TenantsResidentCard extends LitElement {
       const r = await makeJoinCode(c.id);
       if (this.card?.id !== c.id) return;
       this.joinCode = { card: c.id, code: r.code, minutes: r.minutes };
+      // GATE-JOIN-CODE-EXHAUSTED-HINT-2750: the new code has its own tries - a "spent" read before it no longer holds
+      this.pairing = { ...this.pairing, join_code: null };
       window.clearTimeout(this.joinTimer);
       this.joinTimer = window.setTimeout(() => (this.joinCode = null), r.minutes * 60_000);
       // GATE-JOIN-CODE-EDGES: the answer names the hold as it is now; a card read before the hold began does not show it in its own row
@@ -133,10 +135,16 @@ export class TenantsResidentCard extends LitElement {
 
   private joinRow(c: TenantCardDetail) {
     if (c.wa_consent !== 'no' || !c.phone_masked || !can('system.configure')) return nothing;
-    const made = this.joinCode?.card === c.id ? this.joinCode : null;
-    const value = made
-      ? html`<span class="v ph" data-join-code>${made.code}</span>`
-      : html`<span class="v muted">${tr('לדייר שסירב לוואטסאפ')}</span>`;
+    // GATE-JOIN-CODE-EXHAUSTED-HINT-2750: the devices view (read after any code shown here, or cleared when one is made) says the live
+    // code's tries through the hold are spent - the row says so in place of its general text or the code, beside the same "make" key
+    const spent = joinCodeSpent(this.pairing);
+    const made = !spent && this.joinCode?.card === c.id ? this.joinCode : null;
+    const spentText = tr('הניסיונות נוצלו, צרו קוד חדש');
+    const value = spent
+      ? html`<span class="v"><span class="tag warn" data-join-spent title=${spentText}>${spentText}</span></span>`
+      : made
+        ? html`<span class="v ph" data-join-code>${made.code}</span>`
+        : html`<span class="v muted">${tr('לדייר שסירב לוואטסאפ')}</span>`;
     const action = made
       ? html`<span class="muted" data-join-valid>${tr('בתוקף {n} דקות', { n: made.minutes })}</span>`
       : html`<button type="button" class="pill mini" data-join-make ?disabled=${this.joinBusy} @click=${() => void this.makeJoin(c)}><sw-icon name="lock" size="14"></sw-icon>${tr('יצירה')}</button>`;

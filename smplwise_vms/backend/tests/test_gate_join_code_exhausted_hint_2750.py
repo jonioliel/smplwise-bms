@@ -97,6 +97,21 @@ def test_a_stranger_who_spends_the_codes_tries_through_the_hold_shows_on_the_car
     assert _pairing(g, card["id"])["join_code"] == "spent"
 
 
+def test_the_reason_agrees_with_the_start_in_the_same_second(g):
+    """A code made in the same second as the stranger's spent attempt: the start counts that attempt against the code, so the card's
+    reason does too - what the card says is what the resident meets."""
+    card, code = _held_with_code(g, 790)
+    _stranger_tries(g, code, 791, 5)
+    fresh = join_code(g, card["id"])  # no clock step: the same second as the stranger's attempt
+    assert fresh.status_code == 200, fresh.text
+    assert _pairing(g, card["id"])["join_code"] == "spent"
+    own = g.public(net(792))
+    g.clock.advance(61)
+    g.start(PHONE_A, own)
+    _drain()
+    assert _last_attempt(g)["card_found"] == 0, "the start, too, counts the attempt of that second: no attempt through the hold"
+
+
 def test_the_tries_of_two_attempts_through_the_hold_add_up(g):
     card, code = _held_with_code(g, 710)
     _stranger_tries(g, code, 711, 4)
@@ -109,6 +124,9 @@ def test_a_new_code_clears_it_and_the_resident_gets_through(g):
     card, code = _held_with_code(g, 720)
     _stranger_tries(g, code, 721, 5)
     assert _pairing(g, card["id"])["join_code"] == "spent"
+    # the administrator acts a minute later: an attempt in the same second as a code counts against it (gate_join_codes.passes reads
+    # `created_at >= ` the code's second), and the reason reads exactly what the start reads
+    g.clock.advance(61)
     fresh = join_code(g, card["id"])
     assert fresh.status_code == 200, fresh.text
     assert _pairing(g, card["id"])["join_code"] is None, "the new code has its own tries"

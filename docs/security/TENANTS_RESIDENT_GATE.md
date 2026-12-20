@@ -175,6 +175,16 @@ shows the hold, the dialog that makes the code says until when, that the code ge
 page - an attempt begun while the number was held and before the code was made is a decoy and stays one; the answer that shows the
 code says until when the number is held (`held_until`), and a card read before the hold began is read again so its hold row appears.
 A refusal after the code matched (browser pairing off, the device limit) never spends the code, through the hold as on the usual path.
+The administrator is also told when the code's tries are spent (GATE-JOIN-CODE-EXHAUSTED-HINT-2750; the review of GATE-JOIN-CODE-EDGES,
+L2-2): a stranger who knows the number and holds the building's link can spend the tries through the hold with wrong codes, and from
+then on the resident who types the right code is answered "wrong code". That public answer stays exactly as it is - the same as for a
+decoy and for any wrong code (T1), so nothing tells the stranger that a code exists or that its tries are spent. On the management side
+only, the card's devices view (`GET /tenants/cards/{id}/devices`, and the answers of approve and resume) carries a closed reason
+`pairing.join_code`: `spent` while the number is held and the attempts through the hold since the live code was made spent their five
+tries - the same statement the start reads (`gate_join_codes.passes`), so the card says what the resident meets - else null. It is
+null for every caller without `system.configure` (the join code's own permission); it is read with the module key never created, and
+the read writes nothing. The card's join-code row then says "the tries are used up, make a new code" beside its existing key; a new
+code has its own tries and clears the reason, and so does the end of the hold (the usual attempt takes the code again).
 
 Consent: a pairing code is sent at the person's own request to the number the management wrote on their card. Whether that needs a
 stored consent is a point for the legal review; the design does not depend on the answer (a setting can require the management to
