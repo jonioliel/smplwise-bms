@@ -25,7 +25,7 @@ import { docLang } from '../i18n/core';
 const SEGMENTED_MAX = 4;
 /** The floor editor's unit list pages (a control screen never scrolls). */
 const UNITS_PER_PAGE = 8;
-const KINDS: readonly UnitKind[] = ['apartment', 'shop', 'office', 'storage', 'vacant'];
+const KINDS: readonly UnitKind[] = ['apartment', 'shop', 'office', 'storage', 'parking', 'vacant'];
 type Step = 'wizard' | 'building' | 'floor';
 type Ask = { what: 'remove' | 'merge' | 'drop' | 'floor'; key: string } | null;
 

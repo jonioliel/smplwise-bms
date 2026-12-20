@@ -598,6 +598,7 @@ def test_operator_inventory_not_found_on_gate(g):
 def test_gate_modules_import_allow_list():
     allowed = {
         "smplwise.db", "smplwise.audit", "smplwise.test_reset",
+        "smplwise.cookie_names",  # COOKIE-HOST-PREFIX-PUBLIC-2740: the cookie names only (a constants module that imports nothing)
         "smplwise.services.secret_files", "smplwise.services.messaging_runtime",
         "smplwise.services.tickets.public_http", "smplwise.services.tickets.public_prefix", "smplwise.services.tickets.ratelimit",
     }
@@ -612,8 +613,16 @@ def test_gate_modules_import_allow_list():
     logo = {"smplwise.services.brand_assets"}
     # GATE-EDGE-VISIBILITY-2730: the gate's request line and its line budget are the tickets edge's (one reader of what may be written)
     request_line = {"smplwise.services.tickets.public_log"}
+    # TENANTS-COMMITTEE-SCHEDULES-2740: the committee's schedule values read the seat (committee) and the item rules (committee_items) -
+    # pure rules over the module's own tables, no schedule code; for that file alone
+    committee_items = {"smplwise.services.tenants.committee", "smplwise.services.tenants.committee_items"}
     per_file: dict[str, set[str]] = {"gate_inquiries.py": upload_pair, "gate_inquiry_store.py": upload_pair, "gate_app.py": logo | request_line,
-                                     "gate_links.py": logo}
+                                     "gate_links.py": logo, "gate_committee_items.py": committee_items}
+    # TENANTS-COMMITTEE-MODE-2740: committee mode reads the seat (committee) and sends a building message through the messages module's
+    # own interface (audience, delivery, messages) - none of them imports the operator identity, a router or rbac; for these two files alone
+    committee_mode = {"committee", "audience", "delivery", "messages"}
+    per_file_tenants: dict[str, set[str]] = {"gate_committee.py": committee_mode, "gate_committee_store.py": {"committee"}}
+    assert not allowed_tenants & set().union(*per_file_tenants.values()), "a per-file allowance is never in the common list"
     assert not allowed & set().union(*per_file.values()), "a per-file allowance is never in the common list"
     found: dict[str, set[str]] = {}
     for path in sorted((PKG / "services" / "tenants").glob("gate_*.py")):
@@ -637,7 +646,9 @@ def test_gate_modules_import_allow_list():
         for m in mods:
             if m.startswith(tenants):
                 short = m[len(tenants):]
-                assert short in allowed_tenants or short.startswith("gate_"), (name, m)
+                # RELEASE-2740-TRAIN: SCHEDULES names its allowance by module (`per_file`), MODE by short name (`per_file_tenants`) - both hold
+                assert (short in allowed_tenants or short.startswith("gate_") or m in per_file.get(name, set())
+                        or short in per_file_tenants.get(name, set())), (name, m)
                 continue
             assert m in allowed or m in per_file.get(name, set()), (name, m)
 
@@ -802,7 +813,7 @@ def test_cookie_attributes_and_path(g):
     assert parts[0].startswith(f"{COOKIE}=")
     low = {p.lower() for p in parts[1:]}
     assert "httponly" in low and "secure" in low and "samesite=strict" in low
-    assert f"path=/{PREFIX}/api/session" in low
+    assert "path=/" in low, "COOKIE-HOST-PREFIX-PUBLIC-2740: a `__Host-` cookie lives at the root"
     assert any(p.startswith("max-age=") for p in low)
     assert "domain" not in cookie.lower()
     other = cl.get(f"/{PREFIX}/api/building", headers={"x-gate-building": g.link(), "cookie": f"{COOKIE}=x; arx_session=y"})

@@ -66,12 +66,12 @@ test('module on: a notice-board-only user sees the board alone; nothing offered 
 });
 
 test('the tabs: change-request order, only sections with a screen, the board last; the permissions of each', () => {
-  expect(TENANTS_SECTIONS.map((s) => s.id)).toEqual(['messages', 'residents', 'structure', 'inquiries', 'payments', 'privacy', 'board']); // + STRUCT, + PRIVACY
+  expect(TENANTS_SECTIONS.map((s) => s.id)).toEqual(['messages', 'residents', 'structure', 'inquiries', 'payments', 'privacy', 'committee', 'board']); // + STRUCT, + PRIVACY, + COMMITTEE-SCREEN-2740
   // RELEASE-2690-TRAIN: the screens of every row on the train (STRUCT, RESIDENTS, MSG, INBOX, PAY); the tabs keep the change request's order
-  expect(Object.keys(TENANTS_SCREENS)).toEqual(['residents', 'structure', 'messages', 'inquiries', 'payments', 'privacy']); // TENANTS-PRIVACY-2690: + privacy
-  expect(TENANTS_TABS.map((t) => t.id)).toEqual(['messages', 'residents', 'structure', 'inquiries', 'payments', 'privacy', 'board']);
+  expect(Object.keys(TENANTS_SCREENS)).toEqual(['residents', 'structure', 'messages', 'inquiries', 'payments', 'privacy', 'committee']); // TENANTS-PRIVACY-2690: + privacy; TENANTS-COMMITTEE-SCREEN-2740: + committee
+  expect(TENANTS_TABS.map((t) => t.id)).toEqual(['messages', 'residents', 'structure', 'inquiries', 'payments', 'privacy', 'committee', 'board']);
   expect(TENANTS_TABS.map((t) => t.href)).toEqual(['#/tenants/messages', '#/tenants/residents', '#/tenants/structure', '#/tenants/inquiries',
-    '#/tenants/payments', '#/tenants/privacy', TENANTS_BOARD_HREF]);
+    '#/tenants/payments', '#/tenants/privacy', '#/tenants/committee', TENANTS_BOARD_HREF]);
   expect(TENANTS_BOARD_HREF).toBe('#/tenants/board'); // TENANTS-BOARD-2690: NOTICES_HREF redirects to it while the module is on
   expect(NOTICES_HREF).toBe('#/devices/notices');
   expect(TENANTS_TAB_PERMISSIONS).toEqual({
@@ -81,6 +81,7 @@ test('the tabs: change-request order, only sections with a screen, the board las
     '#/tenants/inquiries': ['tenants.inbox', 'tenants.inbox.committee'],
     '#/tenants/payments': ['tenants.payments.view', 'tenants.payments.manage', 'tenants.committee'],
     '#/tenants/privacy': ['tenants.manage'], // TENANTS-PRIVACY-2690: the management of the building
+    '#/tenants/committee': ['tenants.committee.manage', 'tenants.committee.expose', 'tenants.committee.approve'], // TENANTS-COMMITTEE-SCREEN-2740
   });
   for (const [href, need] of Object.entries(TENANTS_TAB_PERMISSIONS)) expect(TAB_PERMISSIONS[href]).toEqual(need);
   expect(TAB_PERMISSIONS[TENANTS_BOARD_HREF]).toBeUndefined(); // the board as today: every signed-in user

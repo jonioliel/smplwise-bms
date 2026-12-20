@@ -186,7 +186,8 @@ export function errorRowsCsv(rows: readonly TenantsImportRow[], head: readonly s
   return `﻿${lines.join('\r\n')}\r\n`;
 }
 
-/** The file name of that download: `<word>-<building>.csv`, without characters a file system refuses. */
-export function errorsFileName(word: string, building: string): string {
-  return `${word}-${building}`.replace(/[\\/:*?"<>|\s]+/g, '-').replace(/-+/g, '-').slice(0, 80) + '.csv';
+/** The file name of that download: `<word>-<building>.<ext>`, without characters a file system refuses (TENANTS-IMPORT-TEMPLATE-2740:
+ * the import's template is named the same way, `xlsx` or `csv`). */
+export function errorsFileName(word: string, building: string, ext: 'csv' | 'xlsx' = 'csv'): string {
+  return `${word}-${building}`.replace(/[\\/:*?"<>|\s]+/g, '-').replace(/-+/g, '-').slice(0, 80) + `.${ext}`;
 }

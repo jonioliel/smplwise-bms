@@ -29,6 +29,13 @@ off its paths answer the tickets edge's uniform 404, byte for byte). Inside the 
    sign-out) and no operator identity of any kind; an answer leaves with the listener's security headers (public_http.final_headers: no
    CORS, no cookies except the gate's own, `no-store`), and a 404 or 405 of the inner app is the uniform 404.
 
+The browser's cookie (COOKIE-HOST-PREFIX-PUBLIC-2740): `__Host-arx_res` - Secure, HttpOnly, SameSite=Strict, Path=/, no Domain, so a
+sibling hostname of the same site can neither plant nor shadow it. With Path=/ the browser sends it to every route of the hostname; only
+COOKIE_IN reads it (by name: exactly one pair), every other route never sees the header, and it is never a session (X-Gate-Session is).
+The former `__Secure-arx_res` (Path=/<prefix>/api/session) is still read when the new name is absent, until
+cookie_names.LEGACY_READ_UNTIL: a successful exchange that carried it sets the new cookie and expires the legacy one at exactly that
+path (a paired browser moves without a new pairing), and the sign-out expires both, each at its own path.
+
 Nothing here reaches the operator's identity, sessions or routes (an import allow-list test holds it): a resident is never a user."""
 from __future__ import annotations
 
@@ -42,11 +49,12 @@ import threading
 import traceback
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Sequence
 
 from fastapi import FastAPI, Request
 from fastapi.responses import Response
 
+from ... import cookie_names
 from ...db import get_setting, now_iso
 from ..tickets.public_http import UNIFORM_404, final_headers, foreign_origin, is_json_type, payload
 from ..tickets.public_log import LineBudget, PublicStats, log_gate_request
@@ -61,7 +69,8 @@ from .model import FieldInvalid, normalise_phone
 
 log = logging.getLogger("smplwise.tenants.gate")
 
-COOKIE = "__Secure-arx_res"
+COOKIE = cookie_names.GATE  # `__Host-arx_res` (COOKIE-HOST-PREFIX-PUBLIC-2740)
+LEGACY_COOKIE = cookie_names.GATE_LEGACY  # `__Secure-arx_res` at /<prefix>/api/session: read and moved until cookie_names.LEGACY_READ_UNTIL
 SESSION_HEADER = b"x-gate-session"
 LINK_HEADER = b"x-gate-building"
 REQUEST_LINES_PER_MINUTE = 60  # GATE-EDGE-VISIBILITY-2730: INFO / WARNING request lines at most per minute (as the tickets edge)
@@ -139,7 +148,8 @@ class GateCtx:
     device_id: str | None = None
     session: str | None = None
     cookie: str | None = None
-    set_cookie: str | None = None
+    cookie_legacy: bool = False  # the request carried the legacy cookie name (the answer expires it at its old path)
+    set_cookies: list[str] = field(default_factory=list)
     failure: str | None = None
 
 
@@ -295,8 +305,14 @@ def _refusal(e: Exception) -> Response:
     return _json(status, {"code": getattr(e, "code", "error"), **getattr(e, "extra", {})})
 
 
-def _cookie(prefix: str, value: str, max_age: int) -> str:
-    return f"{COOKIE}={value}; Max-Age={int(max_age)}; Path=/{prefix}/api/session; Secure; HttpOnly; SameSite=Strict"
+def _cookie(value: str, max_age: int) -> str:
+    """The browser's cookie: `__Host-` requires Secure, Path=/ and no Domain, or the browser drops it silently."""
+    return f"{COOKIE}={value}; Max-Age={int(max_age)}; Path=/; Secure; HttpOnly; SameSite=Strict"
+
+
+def _legacy_clear(prefix: str) -> str:
+    """The legacy cookie's end: Max-Age=0 at EXACTLY the path it was set with (at any other path the browser keeps it)."""
+    return f"{LEGACY_COOKIE}=; Max-Age=0; Path=/{prefix}/api/session; Secure; HttpOnly; SameSite=Strict"
 
 
 def _body_obj(ctx: GateCtx, allowed: set[str], required: set[str] = frozenset()) -> dict[str, Any]:
@@ -507,7 +523,7 @@ def r_pair_verify(request: Request) -> Response:
     if spec.kind == "android":
         answer["credential"] = out["credential"]
     else:
-        ctx.set_cookie = _cookie(fam.switch.prefix, out["credential"], browser_max)
+        ctx.set_cookies = [_cookie(out["credential"], browser_max)]
     return _json(200, answer)
 
 
@@ -542,7 +558,8 @@ def r_session(request: Request) -> Response:
     if kind == "android":
         answer["credential"] = out["credential"]
     else:
-        ctx.set_cookie = _cookie(fam.switch.prefix, out["credential"], out["max_age"])
+        # COOKIE-HOST-PREFIX-PUBLIC-2740: the (rotated) credential under the new name; a legacy cookie the request carried ends here
+        ctx.set_cookies = [_cookie(out["credential"], out["max_age"])] + ([_legacy_clear(fam.switch.prefix)] if ctx.cookie_legacy else [])
     return _json(200, answer)
 
 
@@ -555,7 +572,7 @@ def r_signout(request: Request) -> Response:
         gate_devices.end(conn, who.device_id, reason="signout", actor=who.actor(), cards=who.cards)
     fam.sessions.drop_device(who.device_id)
     if who.device["kind"] == "browser":
-        ctx.set_cookie = _cookie(fam.switch.prefix, "", 0)
+        ctx.set_cookies = [_cookie("", 0), _legacy_clear(fam.switch.prefix)]  # both names end, each at its own path
     return _json(200, {"ok": True})
 
 
@@ -592,7 +609,15 @@ def r_me(request: Request) -> Response:
         behalf = conn.execute(f"SELECT COUNT(*) FROM tenant_privacy_requests WHERE card_id IN ({','.join('?' * len(ids))}) "
                               f"AND via = 'management' AND state = 'open'{not_hidden}", (*ids, *args)).fetchone()[0] if ids else 0
         d = who.device
+        # TENANTS-COMMITTEE-MODE-2740: `committee` only for a phone whose card holds an active membership in a building with committee
+        # mode on (gate_committee.me_view; read now, like every committee route) - absent for everyone else
+        committee = None
+        if "committee" in fam.features:
+            from .gate_committee import me_view
+
+            committee = me_view(conn, who)
         return _json(200, {
+            **({"committee": committee} if committee else {}),
             "device": {"id": d["id"], "kind": gate_devices.rules_kind(d), "label": d["label"], "paired_at": d["paired_at"]},
             "cards": [{"id": c["id"], "name": c["name"], "role": c["role"], "building": c["building_name"], "unit": c["unit_label"],
                        "lang": c["lang"], "units": _units_of(conn, c)} for c in who.cards],
@@ -917,9 +942,9 @@ class GateFamily:
     # -- answers on the wire
 
     async def _send(self, send: Callable, status: int, body: bytes, *, close: bool = False, extra: list[tuple[bytes, bytes]] = (),
-                    content_type: bytes = b"application/json", cookie: str | None = None) -> None:
+                    content_type: bytes = b"application/json", cookies: Sequence[str] = ()) -> None:
         headers = final_headers([(b"content-type", content_type), (b"content-length", str(len(body)).encode("ascii")), *extra], close=close)
-        if cookie is not None:
+        for cookie in cookies:
             headers.insert(len(headers) - (1 if close else 0), (b"set-cookie", cookie.encode("latin-1")))
         await send({"type": "http.response.start", "status": status, "headers": headers})
         await send({"type": "http.response.body", "body": body})
@@ -1061,7 +1086,7 @@ class GateFamily:
         # included) and reads in the shared pool - so a flood without a session never drains a signed-in resident's budget
         ctx = GateCtx(net=net)
         link = want[LINK_HEADER][0].decode("latin-1") if len(want[LINK_HEADER]) == 1 else None
-        cookie = _cookie_value(want[b"cookie"]) if rule.template in COOKIE_IN else None
+        cookie, cookie_legacy = _cookie_value(want[b"cookie"]) if rule.template in COOKIE_IN else (None, False)
         device: str | None = None
         checks: list[tuple[str, str]] = []
         over: list[tuple[str, str]] = []
@@ -1163,7 +1188,7 @@ class GateFamily:
             if wait:
                 await self._refuse(send, wait, close=False)
                 return
-        ctx.link, ctx.cookie = link, cookie
+        ctx.link, ctx.cookie, ctx.cookie_legacy = link, cookie, cookie_legacy
         with self._lock:
             busy = self._in_flight >= MAX_IN_FLIGHT
             if not busy:
@@ -1258,8 +1283,8 @@ class GateFamily:
                 ctype = v
             elif lk in (b"cache-control", b"x-idempotent-replay", b"retry-after"):
                 extra.append((lk, v))
-        cookie = ctx.set_cookie if rule.template in COOKIE_OUT else None
-        await self._send(send, status, body, extra=extra, content_type=ctype, cookie=cookie)
+        cookies = ctx.set_cookies if rule.template in COOKIE_OUT else ()
+        await self._send(send, status, body, extra=extra, content_type=ctype, cookies=cookies)
 
 
 def _origin_checked(template: str) -> bool:
@@ -1275,16 +1300,19 @@ def _foreign_origin(want: dict[bytes, list[bytes]]) -> bool:
     return foreign_origin(want[b"sec-fetch-site"], want[b"origin"], want[b"host"])
 
 
-def _cookie_value(values: list[bytes]) -> str | None:
-    found = None
+def _cookie_value(values: list[bytes]) -> tuple[str | None, bool]:
+    """(the credential the browser's cookie carries, whether the legacy name was present). Chosen by NAME, never by the order of the
+    header: the new name when present, else the legacy one. Two pairs of the name in use: neither is believed (a planted second cookie);
+    with the new name present a legacy one is never used, whatever it holds."""
+    found: dict[str, list[str]] = {COOKIE: [], LEGACY_COOKIE: []}
     for header in values:
         for part in header.decode("latin-1").split(";"):
             name, _, value = part.strip().partition("=")
-            if name == COOKIE:
-                if found is not None:
-                    return None  # two of ours: neither is believed
-                found = value
-    return found
+            if name in found:
+                found[name].append(value)
+    legacy = bool(found[LEGACY_COOKIE])
+    chosen = found[COOKIE] or found[LEGACY_COOKIE]
+    return (chosen[0] if len(chosen) == 1 else None), legacy
 
 
 def _credential_device(key: bytes, body: bytes, cookie: str | None) -> str | None:

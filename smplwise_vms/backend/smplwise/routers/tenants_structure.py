@@ -6,8 +6,8 @@ or body). A building, floor or unit the caller may not read (`tenants.view` on i
 `tenants.structure` on the building (the management company and the system administrator only - owner answer Q23 of 16.12: the
 committee chairperson is no longer an editor); a reader without it gets the audited 403. Moving cards (a removal with `move_to`,
 a merge) also needs `tenants.manage`; an import needs `tenants.structure` when it creates floors or units and `tenants.manage` when it
-creates or updates cards. A write that removes a unit or adds a floor to the site tree calls the step-up gate (a no-op unless an
-administrator switched step-up on).
+creates or updates cards; the import's template (TENANTS-IMPORT-TEMPLATE-2740) has the right of the import screen. A write that
+removes a unit or adds a floor to the site tree calls the step-up gate (a no-op unless an administrator switched step-up on).
 
 Review 2026-12-15: a preview follows the caller's card right (`_card_mode`: a caller without `tenants.manage`, or who does not see
 numbers, never has a row matched by its number) and writes one audit row with counts only; an empty floor this module added is removed
@@ -19,7 +19,7 @@ from __future__ import annotations
 import sqlite3
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
@@ -27,7 +27,7 @@ from ..audit import audit
 from ..errors import ApiError, field_error, not_found
 from ..rbac import Principal, require
 from ..services import step_up
-from ..services.tenants import activity, importer, store, structure
+from ..services.tenants import activity, import_template, importer, store, structure
 from ..services.tenants import router_store as rstore
 from ..services.tenants import vocabulary  # TENANTS-BOARD-2690: the one reader of the site kind
 from ..services.tenants.access import Viewer, building_of_floor, live_buildings
@@ -479,6 +479,20 @@ def import_preview(gate: tuple[Viewer, sqlite3.Row] = Depends(_import_gate), dat
           details={"rows": tot["rows"], "errors": tot["errors"], "floors_new": tot["floors_new"], "units_new": tot["units_new"],
                    "cards_new": tot["cards_new"], "cards_updated": tot["cards_updated"], "cards": mode, "file": out["file"]["kind"]})
     return out
+
+
+@router.get("/tenants/import/template")
+def import_template_file(gate: tuple[Viewer, sqlite3.Row] = Depends(_import_gate),
+                         fmt: str = Query("xlsx", alias="format", pattern="^(xlsx|csv)$"),
+                         lang: str = Query("he", pattern="^(he|en)$")) -> Response:
+    """TENANTS-IMPORT-TEMPLATE-2740: the import's template - every column the import reads, named in `lang`, and one sample row it
+    accepts as it is (invented values; the card cells as the caller's card right allows). The right of the import screen; nothing is
+    stored or audited (the file holds no data)."""
+    v, b = gate
+    data = import_template.build(fmt, lang, vocabulary.site_kind(v.conn, b["id"], doc=v.doc), cards=_card_mode(v, b["id"]),
+                                 building_name=b["name"])
+    return Response(content=data, media_type=import_template.MEDIA[fmt],
+                    headers={"Content-Disposition": f'attachment; filename="{import_template.file_name(fmt)}"', "Cache-Control": "private, no-store"})
 
 
 class ImportApplyIn(BaseModel):

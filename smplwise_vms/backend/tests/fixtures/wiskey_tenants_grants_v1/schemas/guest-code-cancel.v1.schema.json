@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arx.invalid/contracts/wiskey/tenants-grants-v1/guest-code-cancel.v1.schema.json",
+  "title": "guest.cancel - end a guest code before its window ends",
+  "x-arx-stored": false,
+  "type": "object",
+  "properties": {
+    "contract": {
+      "$ref": "common.v1.schema.json#/$defs/contract"
+    },
+    "operation": {
+      "const": "guest.cancel"
+    },
+    "operation_id": {
+      "$ref": "common.v1.schema.json#/$defs/operation_id"
+    },
+    "building_ref": {
+      "$ref": "common.v1.schema.json#/$defs/ref"
+    },
+    "guest_ref": {
+      "$ref": "common.v1.schema.json#/$defs/ref"
+    },
+    "reason": {
+      "$ref": "common.v1.schema.json#/$defs/guest_end_reason"
+    },
+    "decided_by": {
+      "$ref": "common.v1.schema.json#/$defs/actor"
+    },
+    "requested_at": {
+      "$ref": "common.v1.schema.json#/$defs/instant"
+    }
+  },
+  "required": [
+    "contract",
+    "operation",
+    "operation_id",
+    "building_ref",
+    "guest_ref",
+    "reason",
+    "decided_by",
+    "requested_at"
+  ],
+  "additionalProperties": false
+}

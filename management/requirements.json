@@ -19499,7 +19499,7 @@
   {
     "id": "R-GATE-JOIN-LINK-SHARE-1",
     "title": "One network cannot fill a building's join window alone",
-    "statement": "The join window of a building is limited per network so that a single network cannot fill it: IPv6 addresses are counted by /56, a consistency check runs between the related settings, and a health line shows the state. Tests cover IPv4, IPv6 grouping, the settings check and the health line. Done before the gate is opened at a real site.",
+    "statement": "The join window of a building is limited per network so that a single network cannot fill it: IPv6 addresses are counted by /48, a consistency check runs between the related settings, and a health line shows the state. Tests cover IPv4, IPv6 grouping, the settings check and the health line. Done before the gate is opened at a real site.",
     "task_ids": [
       "GATE-JOIN-LINK-SHARE"
     ],
@@ -20214,6 +20214,278 @@
     "status": "PLANNED",
     "test_ids": [
       "AT-RELEASE-2730-TRAIN-1"
+    ]
+  },
+  {
+    "id": "R-RELEASE-2740-TRAIN-1",
+    "title": "Release train 2.74.0: the Tenant Relations 1B committee rows, the WisKey grants contract, the import template, parking, the cookie prefix and the sign-in replace gaps",
+    "statement": "Every boarding branch has a green runner entry check; the branches merge onto the 2.73 head in dependency order (committee screen, step-up, committee mode, committee schedules); migrations are renumbered contiguous after 0255; the UI is rebuilt and release_check is ready; a full runner gate is green (or its failures fixed and a targeted re-run is green); the train document lists every row, merge, conflict and NOT_RUN.",
+    "task_ids": [
+      "RELEASE-2740-TRAIN"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RELEASE-2740-TRAIN-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-GATE-PAIR-HOLD-ALERT-2750-1",
+    "title": "Tenant Relations: repeated pairing holds on one card raise a health warning for the manager",
+    "statement": "When a resident card enters the pairing hold a configurable number of times in a window (default: three in 24 hours), the management health shows an orange warning naming the building and the unit (never the phone number), cleared when the hold is resumed or the window passes; no permanent banner; no message to the resident; red first.",
+    "task_ids": [
+      "TENANTS-GATE-PAIR-HOLD-ALERT-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-GATE-PAIR-HOLD-ALERT-2750-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-NUMBER-CHANGE-CLOCK-2750-1",
+    "title": "Tenant Relations: the number change hide rule compares sub-second times, so a previous holder's request made in the same second as the change is hidden too",
+    "statement": "The time of a card's number change and of the privacy and payment rows the hide rule compares are kept with sub-second precision (or an ordering column), and a row of the previous holder created in the same second as the change is hidden from the new phone; existing rows keep working without a backfill that changes their meaning; red first.",
+    "task_ids": [
+      "TENANTS-NUMBER-CHANGE-CLOCK-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-NUMBER-CHANGE-CLOCK-2750-1"
+    ]
+  },
+  {
+    "id": "R-COOKIE-LEGACY-READ-REMOVE-2760-1",
+    "title": "Remove the read of the legacy __Secure- cookie names of the resident gate and the vendor portal",
+    "statement": "Not before 22.3.2027 (90 days after 2.74): the gate and the vendor portal read only the __Host- names; the legacy names are still deleted on sight for one more release; tests updated; change note.",
+    "task_ids": [
+      "COOKIE-LEGACY-READ-REMOVE-2760"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-COOKIE-LEGACY-READ-REMOVE-2760-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-COMMITTEE-PHOTOS-PHONE-2750-1",
+    "title": "Tenant Relations: the committee mode on the residents' page shows a committee inquiry's attached photo",
+    "statement": "In committee mode an inquiry with an attached photo shows it in the conversation (tap to enlarge, close returns to the same place), through the existing committee photo route only; no photo of a management inquiry or of another building is ever requested; the residents' page budget holds; Hebrew and English; evidence on three sizes; red first.",
+    "task_ids": [
+      "TENANTS-COMMITTEE-PHOTOS-PHONE-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-PHOTOS-PHONE-2750-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-COMMITTEE-BUILDING-PICKER-2750-1",
+    "title": "Tenant Relations: a card that is a committee member in more than one building picks the building in committee mode",
+    "statement": "A phone whose card holds committee memberships in two or more buildings sees a building picker in committee mode; every committee request carries the picked building and the server checks the membership in it on every request; one building only shows no picker; a membership that ends drops its building at the next request; red first.",
+    "task_ids": [
+      "TENANTS-COMMITTEE-BUILDING-PICKER-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-BUILDING-PICKER-2750-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-STEPUP-NO-MFA-WARNING-2750-1",
+    "title": "Step-up: when the committee step-up is on, an administrator with no second factor is named in the health as an orange warning",
+    "statement": "With the committee step-up turned on, the management health lists how many administrators and management users have no registered second factor (names visible only to the system administrator), with a link to the security settings; no permanent banner; off when step-up is off; red first.",
+    "task_ids": [
+      "TENANTS-STEPUP-NO-MFA-WARNING-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-STEPUP-NO-MFA-WARNING-2750-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-COMMITTEE-SCHEDULES-UI-2750-1",
+    "title": "Tenant Relations: the management board to expose and approve committee schedule values, and the committee phone screen to change them",
+    "statement": "The management board exposes one value of one schedule with its bound and step, shows the warnings of the schedules review (an indirect lock, siren or gate behind a switch or helper; a schedule that is off), and approves or cancels a committee request with step-up; the committee phone screen changes a value within the bound with a preview; Hebrew and English; evidence on three sizes; its own security review before merge.",
+    "task_ids": [
+      "TENANTS-COMMITTEE-SCHEDULES-UI-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-SCHEDULES-UI-2750-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-RESIDENT-LANG-AR-RU-2750-1",
+    "title": "Tenant Relations: the residents' page in Arabic and Russian, as languages a resident picks, loaded on demand",
+    "statement": "The residents' page offers Arabic (right to left) and Russian beside Hebrew and English; the picked language is kept on the device; every string of the page has the two translations (a ratchet test fails on a missing key); the two packs load only when picked, so the page's first-load budget (42 KB gzip) holds; dates and numbers use the language's format; the committee mode and the notices are covered; evidence on three sizes in both languages; the translations are marked for a native review in the change note.",
+    "task_ids": [
+      "TENANTS-RESIDENT-LANG-AR-RU-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-RESIDENT-LANG-AR-RU-2750-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-LOBBY-QR-2750-1",
+    "title": "Tenant Relations: a printable lobby poster with the building's join QR code",
+    "statement": "The management screen makes a printable A4 poster (PDF and print view) per building: the building name, a short Hebrew text (and English), the join QR of the residents' page and the join steps; the QR carries no secret beyond the existing public join link; regenerating the join code invalidates old posters and the screen says so; only managers of the building can make it; red first; evidence.",
+    "task_ids": [
+      "TENANTS-LOBBY-QR-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-LOBBY-QR-2750-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-EN-LAYOUT-PHONE-2750-1",
+    "title": "Tenant Relations: the English layout of the structure screen on a phone, the tablet quick-start labels and the payment form text fit without overflow or overlap",
+    "statement": "In English at 390 px the structure screen has no horizontal overflow (today 102 px); at tablet width the quick-start labels do not overlap; the payment form texts are not clipped; Hebrew is unchanged; evidence at three sizes; pixel baselines refreshed on the runner if they change",
+    "task_ids": [
+      "TENANTS-EN-LAYOUT-PHONE-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-EN-LAYOUT-PHONE-2750-1"
+    ]
+  },
+  {
+    "id": "R-GATE-ANCHOR-FILES-2740-1",
+    "title": "The targeted gate's coverage anchor is limited by changed files and age, not by the number of commits",
+    "statement": "The anchor check accepts a covered head when at most 40 files changed and the anchor is at most 36 hours old, whatever the number of commits (the commit limit is removed or raised to 80); a head beyond the file or time limit still falls back to the full tier; tests of the anchor check cover the three limits; change note",
+    "task_ids": [
+      "GATE-ANCHOR-FILES-2740"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-GATE-ANCHOR-FILES-2740-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750-1",
+    "title": "Committee schedules: an unknown outcome on a schedule that was off and is now on stops the exposed value",
+    "statement": "When the reading that settles an unknown outcome finds the schedule was off before the change and is on now, the exposed value is stopped with a reason and the request is not recorded as done; test with the fake component; change note",
+    "task_ids": [
+      "TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750-1"
+    ]
+  },
+  {
+    "id": "R-GATE-WINDOWS-V6-48-2750-1",
+    "title": "Resident gate: the link read, unknown link and page windows count IPv6 by /48 like the join window",
+    "statement": "The gate's per-network windows other than the join window group IPv6 by /48 (today /64), so a /48 holder cannot fill the gate's tracking table; IPv4 stays /24; tests; change note",
+    "task_ids": [
+      "GATE-WINDOWS-V6-48-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-GATE-WINDOWS-V6-48-2750-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750-1",
+    "title": "Tenants structure: a large floor on the phone pages its apartments instead of scrolling",
+    "statement": "On the phone, the floor step of the structure screen shows at most 4 apartments per page with previous/next, so a floor of 5 to 8 apartments never scrolls in Hebrew or English at 360x640 and 412x915; tablet and desktop unchanged; evidence at three sizes in both languages; change note",
+    "task_ids": [
+      "TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750-1",
+    "title": "Committee schedules: a change that leaves an off schedule on fails with left_enabled on both paths, and the screens name it",
+    "statement": "When the answered path finds the schedule was off and is now on, the request fails with left_enabled like the unknown path (today it stays applied); the management board and the committee phone screen show the left_enabled failure in Hebrew and English (FAIL_WORDS, fail.left_enabled); tests; change note",
+    "task_ids": [
+      "TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750-1",
+    "title": "Committee schedules: exposing a value on a relay schedule needs a server-side acknowledgement that is logged",
+    "statement": "The expose route refuses (422) a schedule that includes a relay unless the request carries the relay acknowledgement; the acknowledgement is written to the exposure log with who and when; the management board sends it from its existing checkbox; tests; change note",
+    "task_ids": [
+      "TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750-1"
     ]
   }
 ]

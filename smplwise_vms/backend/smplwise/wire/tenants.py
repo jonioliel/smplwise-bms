@@ -14,7 +14,7 @@ NO_JSON: frozenset[str] = frozenset()
 # JSON routes without a model yet (counted by scripts/wire_ratchet.py)
 UNMODELLED: frozenset[str] = frozenset()
 
-UnitKind = Literal["apartment", "shop", "office", "storage", "vacant"]
+UnitKind = Literal["apartment", "shop", "office", "storage", "parking", "vacant"]  # services/tenants/model.UNIT_KINDS
 CardRole = Literal["owner", "tenant", "committee", "committee_chair", "committee_treasurer", "business", "other"]
 Consent = Literal["unknown", "yes", "no"]
 
@@ -88,6 +88,9 @@ class TenantsCan(ExactModel):
     payments_manage: bool
     committee: bool
     configure: bool
+    committee_manage: bool  # TENANTS-COMMITTEE-SCREEN-2740: the three permissions of committee mode (the "committee and permissions" tab)
+    committee_expose: bool
+    committee_approve: bool
 
 
 class TenantsBuilding(ExactModel):

@@ -196,8 +196,11 @@ export class SavedState {
     this.write({ ...emptySaved(), link: s.link, face: s.face, lang: s.lang, signoutPending: s.signoutPending });
   }
 
-  private write(s: Saved): void {
+  private write(saved: Saved): void {
     if (!this.store) return;
+    // TENANTS-COMMITTEE-MODE-2740: nothing of committee mode is ever kept on the phone - no `committee` key at any depth, and a page
+    // that reopens offline opens at home, never on the committee tab
+    const s = JSON.parse(JSON.stringify({ ...saved, tab: saved.tab === 'committee' ? 'home' : saved.tab }, (k, v: unknown) => (k === 'committee' ? undefined : v))) as Saved;
     let value = JSON.stringify(s);
     if (value.length > MAX_CHARS) {
       const parts = { ...s.parts };

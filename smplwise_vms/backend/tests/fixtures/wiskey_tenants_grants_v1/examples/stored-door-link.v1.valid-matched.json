@@ -1,0 +1,17 @@
+{
+  "link_ref": "lnk-30a1",
+  "card_ref": "card-4b12",
+  "building_ref": "bld-north",
+  "wiskey_person_id": "wk-person-000184",
+  "origin": "matched",
+  "employee_no": null,
+  "linked_by": {
+    "kind": "operator",
+    "ref": "user-7c1e",
+    "permission_revision": 41
+  },
+  "linked_at": "2026-12-18T10:00:30Z",
+  "state": "linked",
+  "last_pushed_revision": null,
+  "revision": 2
+}

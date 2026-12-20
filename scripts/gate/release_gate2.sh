@@ -7,7 +7,7 @@
 #     --after       targeted re-run after a red gate: the failed tests' files of that report + what the fix touches + the core,
 #                   base = that report's sha (replaces a full re-gate; the rest of the coverage is that report's). GATE-TRUST-2540
 #                   (TR-09): only with a coverage anchor behind the head - a completed FULL run (green, or red on this branch) or a
-#                   green nightly at an ancestor at most GATE2_ANCHOR_MAX_COMMITS (20) commits / GATE2_ANCHOR_MAX_HOURS (36) h /
+#                   green nightly at an ancestor at most GATE2_ANCHOR_MAX_COMMITS (80) commits / GATE2_ANCHOR_MAX_HOURS (36) h /
 #                   GATE2_ANCHOR_MAX_PRODUCT_FILES (40) product files behind (gate_entry.py anchor); without one the FULL tier runs,
 #                   the reason is printed and kept in gate_<b>_<sha>.anchor.json and in the gate-2 summary.
 #                   FIX-GATE3-2571 (CD3-10): a report of the head's OWN sha (no fix since) -> the FULL tier, said up front

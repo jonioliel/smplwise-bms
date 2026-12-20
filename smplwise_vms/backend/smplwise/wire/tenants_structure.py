@@ -9,7 +9,7 @@ from . import ExactModel
 from .tenants import TenantUnit, UnitKind
 
 # routes without a JSON body
-NO_JSON: frozenset[str] = frozenset()
+NO_JSON: frozenset[str] = frozenset({"GET /tenants/import/template"})  # TENANTS-IMPORT-TEMPLATE-2740: an xlsx / csv file
 # JSON routes without a model yet (counted by scripts/wire_ratchet.py)
 UNMODELLED: frozenset[str] = frozenset()
 

@@ -22,7 +22,7 @@
 import type { TabItem } from '../components/sw-tabs';
 import { tenantsKindOf, tenantsWord, type TenantsKind, type TenantsWord } from '../i18n/tenants';
 
-export type TenantsSectionId = 'messages' | 'residents' | 'structure' | 'inquiries' | 'payments' | 'privacy' | 'board'; // TENANTS-STRUCT-2690: + structure; TENANTS-PRIVACY-2690: + privacy
+export type TenantsSectionId = 'messages' | 'residents' | 'structure' | 'inquiries' | 'payments' | 'privacy' | 'committee' | 'board'; // TENANTS-STRUCT-2690: + structure; TENANTS-PRIVACY-2690: + privacy; TENANTS-COMMITTEE-SCREEN-2740: + committee
 
 /** TENANTS-BOARD-2690: the notice board tab's address inside the category (the board's own address, shell/nav.ts NOTICES_HREF
  * `#/devices/notices`, redirects here while the module is on; this one redirects there while it is off - tenantsBoardRedirect). */
@@ -36,7 +36,7 @@ interface SectionDef {
   need: readonly string[];
 }
 
-/** The tabs in the change request's order (section 12; the committee tab is phase 1B and absent in 1A). */
+/** The tabs in the change request's order (section 12; TENANTS-COMMITTEE-SCREEN-2740 adds phase 1B's committee tab, CR-TENANTS-1B-2740 section 9). */
 export const TENANTS_SECTIONS: readonly SectionDef[] = [
   { id: 'messages', need: ['tenants.messages.send', 'tenants.receipts'] },
   { id: 'residents', need: ['tenants.view'] },
@@ -48,6 +48,9 @@ export const TENANTS_SECTIONS: readonly SectionDef[] = [
   // the committee may be granted the payments by the building's setting (`committee.payments` = committee), so it is offered the tab
   { id: 'payments', need: ['tenants.payments.view', 'tenants.payments.manage', 'tenants.committee'] },
   { id: 'privacy', need: ['tenants.manage'] }, // TENANTS-PRIVACY-2690: residents' privacy requests, erasure, the retention values
+  // TENANTS-COMMITTEE-SCREEN-2740: committee membership, phones for committee mode, what the committee may do - the management and the
+  // system administrator (a committee member signed in at a computer never sees it: no committee role holds one of these)
+  { id: 'committee', need: ['tenants.committee.manage', 'tenants.committee.expose', 'tenants.committee.approve'] },
   { id: 'board', need: [] },
 ];
 
@@ -65,6 +68,7 @@ export const TENANTS_SCREENS: Partial<Record<Exclude<TenantsSectionId, 'board'>,
   inquiries: { tag: 'tenants-inbox', load: () => import('./tenants-inbox') }, // INBOX: residents' inquiries to the committee and the management
   payments: { tag: 'tenants-payments', load: () => import('./tenants-payments') }, // TENANTS-PAY-2690: payment demands, the building picture by payment state, the treasurer's marks
   privacy: { tag: 'tenants-privacy', load: () => import('./tenants-privacy') }, // TENANTS-PRIVACY-2690: privacy requests, erasure, retention
+  committee: { tag: 'tenants-committee', load: () => import('./tenants-committee') }, // TENANTS-COMMITTEE-SCREEN-2740: ועד והרשאות
 };
 
 let ON = false;
@@ -87,7 +91,7 @@ export function onTenants(fn: () => void): () => void {
   return () => listeners.delete(fn);
 }
 
-const WORD: Record<TenantsSectionId, TenantsWord> = { messages: 'messages', residents: 'residents', structure: 'structure', inquiries: 'inquiries', payments: 'payments', privacy: 'privacy', board: 'board' };
+const WORD: Record<TenantsSectionId, TenantsWord> = { messages: 'messages', residents: 'residents', structure: 'structure', inquiries: 'inquiries', payments: 'payments', privacy: 'privacy', committee: 'committeeTab', board: 'board' };
 
 /** The category's label in the site kind's words ("קשרי דיירים" / "פרסום"). */
 export const tenantsAreaLabel = (kind: TenantsKind = KIND): string => tenantsWord('area', kind);

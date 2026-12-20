@@ -26595,12 +26595,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The 2.62.0 train on release/2620-all (cut from v2.61.0) passes ONE release gate with targeted re-runs, then is tagged, pushed and installed only after the owner's approval.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-10; NOT_RUN as a catalog record.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-10; NOT_RUN as a catalog record. | 2026-12-20: PASS recorded from the release record (gate run 2620r2 PASS (docs/changes/RELEASE-2620-ALL.md section 6.3); tag v2.62.0), REGISTRY-DELIVERED-AUDIT-2740, the lead's decision 20.12.",
+    "commit": "edd280db2",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "gate run 2620r2 PASS (docs/changes/RELEASE-2620-ALL.md section 6.3); tag v2.62.0 = edd280db2, an ancestor of main"
+    ],
+    "executed_at": "2026-12-11"
   },
   {
     "id": "AT-HEALTH-WARN-2620-1",
@@ -27095,12 +27097,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The 2.63.0 train (cut from the released 2.62.0) passes ONE release gate with targeted re-runs, then is tagged, pushed and installed only after the owner's approval.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-11; NOT_RUN as a catalog record.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-11; NOT_RUN as a catalog record. | 2026-12-20: PASS recorded from the release record (the final 2.63.0 gate run 2630r4 PASS (docs/changes/RELEASE-2630-ALL.md; RELEASE-2631-ALL.md, commit 754e9d59e); tag v2.63.0), REGISTRY-DELIVERED-AUDIT-2740, the lead's decision 20.12.",
+    "commit": "5b5a2ca9e",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "the final 2.63.0 gate run 2630r4 PASS (docs/changes/RELEASE-2630-ALL.md; RELEASE-2631-ALL.md, commit 754e9d59e); tag v2.63.0 = 5b5a2ca9e, an ancestor of main"
+    ],
+    "executed_at": "2026-12-12"
   },
   {
     "id": "AT-HA-TOKEN-ROTATION-2631-1",
@@ -27245,12 +27249,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The 2.63.1 train (cut from release/2630-all, the 2.63.0 train) passes ONE full release gate with targeted re-runs; it is tagged, pushed and installed only after the owner's approval (2.63.1 publishing is not approved).",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-12; NOT_RUN as a catalog record.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-12; NOT_RUN as a catalog record. | 2026-12-20: PASS recorded from the release record (gate run 2631r2 PASS (docs/changes/RELEASE-2631-ALL.md section 6.7; RELEASE-2632-ALL.md); tag v2.63.1), REGISTRY-DELIVERED-AUDIT-2740, the lead's decision 20.12.",
+    "commit": "f24f3183e",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "gate run 2631r2 PASS (docs/changes/RELEASE-2631-ALL.md section 6.7; RELEASE-2632-ALL.md); tag v2.63.1 = f24f3183e, an ancestor of main"
+    ],
+    "executed_at": "2026-12-12"
   },
   {
     "id": "AT-HEADER-ORDER-WARMUP-2631-1",
@@ -27470,12 +27476,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The 2.63.2 train (cut from release/2631-all, the 2.63.1 train) passes ONE full release gate with targeted re-runs; it is tagged, pushed and installed only after the owner's approval (2.63.2 publishing is not approved).",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-12; NOT_RUN as a catalog record.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-12; NOT_RUN as a catalog record. | 2026-12-20: PASS recorded from the release record (gate run 2632r2 PASS (docs/changes/RELEASE-2632-ALL.md); tag v2.63.2), REGISTRY-DELIVERED-AUDIT-2740, the lead's decision 20.12.",
+    "commit": "5a7727406",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "gate run 2632r2 PASS (docs/changes/RELEASE-2632-ALL.md); tag v2.63.2 = 5a7727406, an ancestor of main"
+    ],
+    "executed_at": "2026-12-13"
   },
   {
     "id": "AT-MONTHLY-REPORT-EMAIL-2650-1",
@@ -29917,12 +29925,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "Documents only: a management-company guide, a draft resident privacy notice (Hebrew and English, marked as a draft for counsel), and a step list for the first site. The public documents carry no site names, addresses or personal data; site-specific parts are private and kept outside the public repository.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN. | 2026-12-20: PASS recorded from the full gate tr2740r2 at c96831794 (195 min; its 7 failures fixed) and the targeted gate tr2740r3 at 25b565e5c (15 min): 0 failed, 0 flaky.",
+    "commit": "25b565e5c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2740-TRAIN.md section 10; tag v2.74.0"
+    ],
+    "executed_at": "2026-12-20"
   },
   {
     "id": "AT-TENANTS-1B-CR-2740-1",
@@ -29942,12 +29952,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "A change request and a security design for phase 1B, written before any code of the phase: scope, the permissions model, the data kept, what is exposed on the residents' gate, the open owner questions with a recommendation first, and the review points. The public copy is neutral and general; the detailed threat model stays private.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN. | 2026-12-20: PASS recorded from the full gate tr2740r2 at c96831794 (195 min; its 7 failures fixed) and the targeted gate tr2740r3 at 25b565e5c (15 min): 0 failed, 0 flaky.",
+    "commit": "25b565e5c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2740-TRAIN.md section 10; tag v2.74.0"
+    ],
+    "executed_at": "2026-12-20"
   },
   {
     "id": "AT-TENANTS-COMMITTEE-SCREEN-2740-1",
@@ -29967,12 +29979,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "New tables for committee membership and approved devices; after the upgrade no card is a member and no device is approved, and a role label grants nothing. A holder of a new committee-management permission on the building enables, suspends and ends a membership (one live membership per card, same building) and approves or revokes a device. A number change, move or removal of the card ends its membership and approvals in the same transaction. New settings with bounds and per-building override. Every action writes an activity row and an audit row. A backup carries memberships but never a device approval. The screen does not scroll on desktop, tablet or phone, also with worst-case data; a switch the user may not change is shown locked. Module off: uniform 404 before any permission check. Change note docs/changes/TENANTS-COMMITTEE-SCREEN-2740.md.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN. | 2026-12-20: PASS recorded from the full gate tr2740r2 at c96831794 (195 min; its 7 failures fixed) and the targeted gate tr2740r3 at 25b565e5c (15 min): 0 failed, 0 flaky.",
+    "commit": "25b565e5c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2740-TRAIN.md section 10; tag v2.74.0"
+    ],
+    "executed_at": "2026-12-20"
   },
   {
     "id": "AT-TENANTS-COMMITTEE-MODE-2740-1",
@@ -29992,12 +30006,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "A new route family on the residents' gate. The committee seat is read from the database on every request (module and gate on, setting on, live membership, approved device); when any is missing every committee route answers the same uniform not-found as an unknown route; without a session 401. A member handles only inquiries addressed to the committee of their own building and never an item of their own unit; writes are idempotent and a stale revision is a 409. A message from the phone goes to the whole building only, never urgent, inside the daily cap, after a preview. No answer carries a phone number and nothing of committee mode is kept offline. The committee part is a separately loaded chunk requested only for a member; the entry stays within its size cap and the chunk within its own cap, confirmed by the first measurement. Committee screens do not scroll at 360x640. A security section is added to the gate security document and an independent review precedes the merge. Change note docs/changes/TENANTS-COMMITTEE-MODE-2740.md.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN. | 2026-12-20: PASS recorded from the full gate tr2740r2 at c96831794 (195 min; its 7 failures fixed) and the targeted gate tr2740r3 at 25b565e5c (15 min): 0 failed, 0 flaky.",
+    "commit": "25b565e5c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2740-TRAIN.md section 10; tag v2.74.0"
+    ],
+    "executed_at": "2026-12-20"
   },
   {
     "id": "AT-TENANTS-COMMITTEE-SCHEDULES-2740-1",
@@ -30017,12 +30033,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "An administrator exposes one value of one schedule slot (a clock time or a duration) inside a bound; exposing needs both the committee-expose permission and the schedule permission on every entity involved, and is refused for classes the product does not fully understand and for alarm, siren and lock classes. The gate routes only record a change request: they import no schedule code and answer 202 with a state, never 'done' before the applier finished. A change is checked when recorded and again when applied (seat, device, capacity, live item, fingerprint, bound, step, current value, caps). A sensitive item or approval mode waits for a manager's approval. Fail closed on every mismatch; an unknown device outcome is never retried blindly. Undo inside a configured window. All tests run against fakes; any lab step is NOT_RUN and needs the owner's explicit approval. Independent review before the merge. Change note docs/changes/TENANTS-COMMITTEE-SCHEDULES-2740.md.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN. | 2026-12-20: PASS recorded from the full gate tr2740r2 at c96831794 (195 min; its 7 failures fixed) and the targeted gate tr2740r3 at 25b565e5c (15 min): 0 failed, 0 flaky.",
+    "commit": "25b565e5c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2740-TRAIN.md section 10; tag v2.74.0"
+    ],
+    "executed_at": "2026-12-20"
   },
   {
     "id": "AT-TENANTS-WISKEY-GRANTS-CONTRACT-2740-1",
@@ -30042,12 +30060,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "No migration, no runtime module, no route and no call to WisKey. The contract states that Arx decides and WisKey executes and holds any codes (Arx stores no door code); the operations (create or link a person, apply scope, personal code create and rotate, revoke with read-back proof, read state, a one-time guest code, entry history); for each operation an idempotency key, a revision check, the unknown-outcome rule, a closed refusal vocabulary and rate limits; the authority model; when Arx must revoke; capability discovery and versioning; acceptance tests on fakes. Tests: every valid fixture passes its schema, every refusal fixture fails on the field it shows, the refusal vocabulary is closed and has Hebrew and English sentences, no stored shape has a code field, and no module under services/tenants imports a WisKey module. Change note docs/changes/TENANTS-WISKEY-GRANTS-CONTRACT-2740.md.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN. | 2026-12-20: PASS recorded from the full gate tr2740r2 at c96831794 (195 min; its 7 failures fixed) and the targeted gate tr2740r3 at 25b565e5c (15 min): 0 failed, 0 flaky.",
+    "commit": "25b565e5c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2740-TRAIN.md section 10; tag v2.74.0"
+    ],
+    "executed_at": "2026-12-20"
   },
   {
     "id": "AT-BASE-IMAGE-ALPINE324-2750-1",
@@ -30926,12 +30946,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "When step-up is turned on, adding a committee member, resuming a suspended one and changing a member's capacity to chair each require a fresh step-up, the same way as the phone approval; with step-up off nothing changes; red tests first, one per action. Must land before TENANTS-COMMITTEE-MODE-2740 is released. Target 2.74.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN. | 2026-12-20: PASS recorded from the full gate tr2740r2 at c96831794 (195 min; its 7 failures fixed) and the targeted gate tr2740r3 at 25b565e5c (15 min): 0 failed, 0 flaky.",
+    "commit": "25b565e5c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2740-TRAIN.md section 10; tag v2.74.0"
+    ],
+    "executed_at": "2026-12-20"
   },
   {
     "id": "AT-TENANTS-FORMER-RESIDENT-UI-2730-1",
@@ -30978,12 +31000,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "Parking is a unit kind beside apartment, shop, office, storage and vacant: a migration for the kind, the import accepts it, the split-by-kind charge offers it, the screens show it in Hebrew and English; existing storage units are left as they are. Target 2.74.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN. | 2026-12-20: PASS recorded from the full gate tr2740r2 at c96831794 (195 min; its 7 failures fixed) and the targeted gate tr2740r3 at 25b565e5c (15 min): 0 failed, 0 flaky.",
+    "commit": "25b565e5c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2740-TRAIN.md section 10; tag v2.74.0"
+    ],
+    "executed_at": "2026-12-20"
   },
   {
     "id": "AT-TENANTS-IMPORT-AREA-COLUMN-2730-1",
@@ -31084,12 +31108,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "A design note in docs/security lists every cookie, its path, what Path=/ would change, the migration of existing sessions without a mass sign-out, and a recommendation; no code change in this row. Target 2.74.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN. | 2026-12-20: PASS recorded from the full gate tr2740r2 at c96831794 (195 min; its 7 failures fixed) and the targeted gate tr2740r3 at 25b565e5c (15 min): 0 failed, 0 flaky.",
+    "commit": "25b565e5c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2740-TRAIN.md section 10; tag v2.74.0"
+    ],
+    "executed_at": "2026-12-20"
   },
   {
     "id": "AT-ESLINT-TESTS-2730-1",
@@ -31161,12 +31187,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "As option C of docs/security/COOKIE_PREFIX_DESIGN.md: the resident gate and vendor portal set their cookies under the __Host- prefix, the old names are still read for at least 30 days and cleared when replaced, existing sessions continue without a sign-out, every cookie name that is set is in the list the cross-site check reads (a test fails when one is missing), and the Arx session cookies are unchanged; red tests first. Target 2.74.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN. | 2026-12-20: PASS recorded from the full gate tr2740r2 at c96831794 (195 min; its 7 failures fixed) and the targeted gate tr2740r3 at 25b565e5c (15 min): 0 failed, 0 flaky.",
+    "commit": "25b565e5c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2740-TRAIN.md section 10; tag v2.74.0"
+    ],
+    "executed_at": "2026-12-20"
   },
   {
     "id": "AT-TENANTS-IMPORT-TEMPLATE-2740-1",
@@ -31186,12 +31214,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The import screen offers a template file to download (xlsx, and csv if the import takes it) whose header row names every accepted column in the screen's language (Hebrew or English), with one example line that the import itself accepts without an error; a test imports the template and fails if a column the importer accepts is missing from it or a template column is not accepted; the hint line points to the template. Target 2.74.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN. | 2026-12-20: PASS recorded from the full gate tr2740r2 at c96831794 (195 min; its 7 failures fixed) and the targeted gate tr2740r3 at 25b565e5c (15 min): 0 failed, 0 flaky.",
+    "commit": "25b565e5c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2740-TRAIN.md section 10; tag v2.74.0"
+    ],
+    "executed_at": "2026-12-20"
   },
   {
     "id": "AT-GATE-JOIN-LIMITS-2730-1",
@@ -31292,12 +31322,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "One helper ends the session that the browser's cookie names, whatever its kind, and every sign-in path calls it (the platform sign-in, the Arx user's password, second step and passkey, and the phone app's redeem), with sockets, push registration and device token ended as a sign-out ends them; a pending second step is dropped and its cookie cleared when another sign-in replaces it; a refused sign-in ends nothing; red tests per path. Target 2.74.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN. | 2026-12-20: PASS recorded from the full gate tr2740r2 at c96831794 (195 min; its 7 failures fixed) and the targeted gate tr2740r3 at 25b565e5c (15 min): 0 failed, 0 flaky.",
+    "commit": "25b565e5c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2740-TRAIN.md section 10; tag v2.74.0"
+    ],
+    "executed_at": "2026-12-20"
   },
   {
     "id": "AT-TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730-1",
@@ -31379,5 +31411,434 @@
       "docs/changes/RELEASE-2730-TRAIN.md section 2; tag v2.73.0"
     ],
     "executed_at": "2026-12-19"
+  },
+  {
+    "id": "AT-RELEASE-2740-TRAIN-1",
+    "requirement_ids": [
+      "R-RELEASE-2740-TRAIN-1"
+    ],
+    "task_ids": [
+      "RELEASE-2740-TRAIN"
+    ],
+    "title": "Release train 2.74.0: the Tenant Relations 1B committee rows, the WisKey grants contract, the import template, parking, the cookie prefix and the sign-in replace gaps",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Every boarding branch has a green runner entry check; the branches merge onto the 2.73 head in dependency order (committee screen, step-up, committee mode, committee schedules); migrations are renumbered contiguous after 0255; the UI is rebuilt and release_check is ready; a full runner gate is green (or its failures fixed and a targeted re-run is green); the train document lists every row, merge, conflict and NOT_RUN.",
+    "status": "PASS",
+    "notes": "Registered 2026-12-19 (registry commit); NOT_RUN. | 2026-12-20: PASS recorded from the full gate tr2740r2 at c96831794 (195 min; its 7 failures fixed) and the targeted gate tr2740r3 at 25b565e5c (15 min): 0 failed, 0 flaky.",
+    "commit": "25b565e5c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2740-TRAIN.md section 10; tag v2.74.0"
+    ],
+    "executed_at": "2026-12-20"
+  },
+  {
+    "id": "AT-TENANTS-GATE-PAIR-HOLD-ALERT-2750-1",
+    "requirement_ids": [
+      "R-TENANTS-GATE-PAIR-HOLD-ALERT-2750-1"
+    ],
+    "task_ids": [
+      "TENANTS-GATE-PAIR-HOLD-ALERT-2750"
+    ],
+    "title": "Tenant Relations: repeated pairing holds on one card raise a health warning for the manager",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "When a resident card enters the pairing hold a configurable number of times in a window (default: three in 24 hours), the management health shows an orange warning naming the building and the unit (never the phone number), cleared when the hold is resumed or the window passes; no permanent banner; no message to the resident; red first.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-19 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-NUMBER-CHANGE-CLOCK-2750-1",
+    "requirement_ids": [
+      "R-TENANTS-NUMBER-CHANGE-CLOCK-2750-1"
+    ],
+    "task_ids": [
+      "TENANTS-NUMBER-CHANGE-CLOCK-2750"
+    ],
+    "title": "Tenant Relations: the number change hide rule compares sub-second times, so a previous holder's request made in the same second as the change is hidden too",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The time of a card's number change and of the privacy and payment rows the hide rule compares are kept with sub-second precision (or an ordering column), and a row of the previous holder created in the same second as the change is hidden from the new phone; existing rows keep working without a backfill that changes their meaning; red first.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-19 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-COOKIE-LEGACY-READ-REMOVE-2760-1",
+    "requirement_ids": [
+      "R-COOKIE-LEGACY-READ-REMOVE-2760-1"
+    ],
+    "task_ids": [
+      "COOKIE-LEGACY-READ-REMOVE-2760"
+    ],
+    "title": "Remove the read of the legacy __Secure- cookie names of the resident gate and the vendor portal",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Not before 22.3.2027 (90 days after 2.74): the gate and the vendor portal read only the __Host- names; the legacy names are still deleted on sight for one more release; tests updated; change note.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-19 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-COMMITTEE-PHOTOS-PHONE-2750-1",
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-PHOTOS-PHONE-2750-1"
+    ],
+    "task_ids": [
+      "TENANTS-COMMITTEE-PHOTOS-PHONE-2750"
+    ],
+    "title": "Tenant Relations: the committee mode on the residents' page shows a committee inquiry's attached photo",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "In committee mode an inquiry with an attached photo shows it in the conversation (tap to enlarge, close returns to the same place), through the existing committee photo route only; no photo of a management inquiry or of another building is ever requested; the residents' page budget holds; Hebrew and English; evidence on three sizes; red first.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-19 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-COMMITTEE-BUILDING-PICKER-2750-1",
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-BUILDING-PICKER-2750-1"
+    ],
+    "task_ids": [
+      "TENANTS-COMMITTEE-BUILDING-PICKER-2750"
+    ],
+    "title": "Tenant Relations: a card that is a committee member in more than one building picks the building in committee mode",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "A phone whose card holds committee memberships in two or more buildings sees a building picker in committee mode; every committee request carries the picked building and the server checks the membership in it on every request; one building only shows no picker; a membership that ends drops its building at the next request; red first.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-19 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-STEPUP-NO-MFA-WARNING-2750-1",
+    "requirement_ids": [
+      "R-TENANTS-STEPUP-NO-MFA-WARNING-2750-1"
+    ],
+    "task_ids": [
+      "TENANTS-STEPUP-NO-MFA-WARNING-2750"
+    ],
+    "title": "Step-up: when the committee step-up is on, an administrator with no second factor is named in the health as an orange warning",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "With the committee step-up turned on, the management health lists how many administrators and management users have no registered second factor (names visible only to the system administrator), with a link to the security settings; no permanent banner; off when step-up is off; red first.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-19 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-COMMITTEE-SCHEDULES-UI-2750-1",
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-SCHEDULES-UI-2750-1"
+    ],
+    "task_ids": [
+      "TENANTS-COMMITTEE-SCHEDULES-UI-2750"
+    ],
+    "title": "Tenant Relations: the management board to expose and approve committee schedule values, and the committee phone screen to change them",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The management board exposes one value of one schedule with its bound and step, shows the warnings of the schedules review (an indirect lock, siren or gate behind a switch or helper; a schedule that is off), and approves or cancels a committee request with step-up; the committee phone screen changes a value within the bound with a preview; Hebrew and English; evidence on three sizes; its own security review before merge.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-19 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-RESIDENT-LANG-AR-RU-2750-1",
+    "requirement_ids": [
+      "R-TENANTS-RESIDENT-LANG-AR-RU-2750-1"
+    ],
+    "task_ids": [
+      "TENANTS-RESIDENT-LANG-AR-RU-2750"
+    ],
+    "title": "Tenant Relations: the residents' page in Arabic and Russian, as languages a resident picks, loaded on demand",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The residents' page offers Arabic (right to left) and Russian beside Hebrew and English; the picked language is kept on the device; every string of the page has the two translations (a ratchet test fails on a missing key); the two packs load only when picked, so the page's first-load budget (42 KB gzip) holds; dates and numbers use the language's format; the committee mode and the notices are covered; evidence on three sizes in both languages; the translations are marked for a native review in the change note.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-19 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-LOBBY-QR-2750-1",
+    "requirement_ids": [
+      "R-TENANTS-LOBBY-QR-2750-1"
+    ],
+    "task_ids": [
+      "TENANTS-LOBBY-QR-2750"
+    ],
+    "title": "Tenant Relations: a printable lobby poster with the building's join QR code",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The management screen makes a printable A4 poster (PDF and print view) per building: the building name, a short Hebrew text (and English), the join QR of the residents' page and the join steps; the QR carries no secret beyond the existing public join link; regenerating the join code invalidates old posters and the screen says so; only managers of the building can make it; red first; evidence.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-19 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-EN-LAYOUT-PHONE-2750-1",
+    "requirement_ids": [
+      "R-TENANTS-EN-LAYOUT-PHONE-2750-1"
+    ],
+    "task_ids": [
+      "TENANTS-EN-LAYOUT-PHONE-2750"
+    ],
+    "title": "Tenant Relations: the English layout of the structure screen on a phone, the tablet quick-start labels and the payment form text fit without overflow or overlap",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "In English at 390 px the structure screen has no horizontal overflow (today 102 px); at tablet width the quick-start labels do not overlap; the payment form texts are not clipped; Hebrew is unchanged; evidence at three sizes; pixel baselines refreshed on the runner if they change",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-GATE-ANCHOR-FILES-2740-1",
+    "requirement_ids": [
+      "R-GATE-ANCHOR-FILES-2740-1"
+    ],
+    "task_ids": [
+      "GATE-ANCHOR-FILES-2740"
+    ],
+    "title": "The targeted gate's coverage anchor is limited by changed files and age, not by the number of commits",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The anchor check accepts a covered head when at most 40 files changed and the anchor is at most 36 hours old, whatever the number of commits (the commit limit is removed or raised to 80); a head beyond the file or time limit still falls back to the full tier; tests of the anchor check cover the three limits; change note",
+    "status": "PASS",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN. | 2026-12-20: PASS recorded from the full gate tr2740r2 at c96831794 (195 min; its 7 failures fixed) and the targeted gate tr2740r3 at 25b565e5c (15 min): 0 failed, 0 flaky.",
+    "commit": "25b565e5c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2740-TRAIN.md section 10; tag v2.74.0"
+    ],
+    "executed_at": "2026-12-20"
+  },
+  {
+    "id": "AT-TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750-1",
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750-1"
+    ],
+    "task_ids": [
+      "TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750"
+    ],
+    "title": "Committee schedules: an unknown outcome on a schedule that was off and is now on stops the exposed value",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "When the reading that settles an unknown outcome finds the schedule was off before the change and is on now, the exposed value is stopped with a reason and the request is not recorded as done; test with the fake component; change note",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-GATE-WINDOWS-V6-48-2750-1",
+    "requirement_ids": [
+      "R-GATE-WINDOWS-V6-48-2750-1"
+    ],
+    "task_ids": [
+      "GATE-WINDOWS-V6-48-2750"
+    ],
+    "title": "Resident gate: the link read, unknown link and page windows count IPv6 by /48 like the join window",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The gate's per-network windows other than the join window group IPv6 by /48 (today /64), so a /48 holder cannot fill the gate's tracking table; IPv4 stays /24; tests; change note",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750-1",
+    "requirement_ids": [
+      "R-TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750-1"
+    ],
+    "task_ids": [
+      "TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750"
+    ],
+    "title": "Tenants structure: a large floor on the phone pages its apartments instead of scrolling",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "On the phone, the floor step of the structure screen shows at most 4 apartments per page with previous/next, so a floor of 5 to 8 apartments never scrolls in Hebrew or English at 360x640 and 412x915; tablet and desktop unchanged; evidence at three sizes in both languages; change note",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750-1",
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750-1"
+    ],
+    "task_ids": [
+      "TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750"
+    ],
+    "title": "Committee schedules: a change that leaves an off schedule on fails with left_enabled on both paths, and the screens name it",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "When the answered path finds the schedule was off and is now on, the request fails with left_enabled like the unknown path (today it stays applied); the management board and the committee phone screen show the left_enabled failure in Hebrew and English (FAIL_WORDS, fail.left_enabled); tests; change note",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750-1",
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750-1"
+    ],
+    "task_ids": [
+      "TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750"
+    ],
+    "title": "Committee schedules: exposing a value on a relay schedule needs a server-side acknowledgement that is logged",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The expose route refuses (422) a schedule that includes a relay unless the request carries the relay acknowledgement; the acknowledgement is written to the exposure log with who and when; the management board sends it from its existing checkbox; tests; change note",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

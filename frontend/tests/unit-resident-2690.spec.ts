@@ -789,22 +789,33 @@ test('the build: its own entry and its own output folder; the operator build nev
 /** The gate's asset name rule (services/tenants/gate_app.py `_ASSET`). */
 const GATE_ASSET = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,110}[-.][A-Za-z0-9_-]{8,}\.[a-z0-9]{1,8}$/;
 
-test('a built resident bundle: index.html names only its own assets, every name passes the gate, no operator module, within 42 KB gzip', () => {
+test('a built resident bundle: index.html names only its own assets, every name passes the gate, no operator module, the entry within 42 KB gzip', () => {
   const dir = [process.env.SW_RESIDENT_BUNDLE, path.join(REPO, 'smplwise_vms', 'www-resident'), path.join(FRONTEND, 'dist-resident')]
     .find((d) => d && existsSync(path.join(d, 'index.html')));
   test.skip(!dir, 'not built here (npm run build:resident)');
   const html = readFileSync(path.join(dir!, 'index.html'), 'utf8');
   expect(html).not.toMatch(/<style|style=|<script>(?!<\/script>)|<script(?![^>]*src=)/i);
   for (const m of html.matchAll(/(?:src|href)="([^"]+)"/g)) expect(m[1], m[1]).toMatch(/^\.\/assets\/[^/]+$/);
-  let gz = 0;
+  const named = new Set([...html.matchAll(/(?:src|href)="\.\/assets\/([^"]+)"/g)].map((m) => m[1]));
+  const gz: Record<string, number> = {};
   for (const f of readdirSync(path.join(dir!, 'assets'))) {
     expect(f, f).toMatch(GATE_ASSET);
     const body = readFileSync(path.join(dir!, 'assets', f));
-    if (/\.(js|css)$/.test(f)) gz += gzipSync(body).length;
+    if (/\.(js|css)$/.test(f)) gz[f] = gzipSync(body).length;
     const s = body.toString('utf8');
     expect(s, f).not.toMatch(/customElements\.define\(\s*["']sw-|\/api\/v1\/|sourceMappingURL/);
   }
-  expect(gz).toBeLessThanOrEqual(42 * 1024); // RELEASE-2690-TRAIN: 2.69 added join codes, privacy and the paid note (41,280 at c1785102f)
+  // TENANTS-COMMITTEE-MODE-2740 (owner question 4, decision a): what index.html loads - the page's entry - keeps the page's cap; committee
+  // mode is a part of its own (src/resident/committee-mode.ts), loaded only on a member's phone: one part at most 12 KiB, all committee
+  // parts together at most 16 KiB (CR-TENANTS-1B-2740 section 8); no part of anything else
+  const entry = Object.entries(gz).filter(([f]) => named.has(f)).reduce((n, [, b]) => n + b, 0);
+  expect(entry).toBeLessThanOrEqual(42 * 1024); // RELEASE-2690-TRAIN: 2.69 added join codes, privacy and the paid note (41,280 at c1785102f)
+  const parts = Object.keys(gz).filter((f) => !named.has(f));
+  for (const f of parts) {
+    expect(f, 'a part outside the entry is a committee part').toMatch(/^committee-[a-z-]+-[A-Za-z0-9_-]{8,}\.js$/);
+    expect(gz[f], f).toBeLessThanOrEqual(12 * 1024);
+  }
+  expect(parts.reduce((n, f) => n + gz[f], 0)).toBeLessThanOrEqual(16 * 1024);
   expect(readdirSync(dir!).sort()).toEqual(['assets', 'index.html']);
 });
 

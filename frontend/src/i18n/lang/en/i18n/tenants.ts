@@ -21,6 +21,8 @@ export const en = {
   'board.c': 'Notice board',
   'privacy.r': 'Privacy',
   'privacy.c': 'Privacy',
+  'committeeTab.r': 'Committee and permissions',
+  'committeeTab.c': 'Representatives and permissions',
   'resident.r': 'Resident',
   'resident.c': 'Business',
   'unit.r': 'Apartment',

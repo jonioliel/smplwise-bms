@@ -96,6 +96,9 @@ EXPORT_COLUMNS: dict[str, tuple[str, ...]] = {
     "tenant_privacy_requests": ("kind", "state", "via", "reason", "created_at", "handled_at", "ready_until", "hold_until", "notice",
                                 "withdrawn_why", "whatsapp_at"),
     "tenant_card_units": ("lives_from", "created_at"),  # TENANTS-MULTI-UNIT: the person's extra units (the unit's label under "apartment")
+    # TENANTS-COMMITTEE-SCREEN-2740: the person's committee memberships and their phones' approvals (section "committee", committee.py)
+    "tenant_committee_members": ("capacity", "state", "started_at", "ended_at", "ended_reason"),
+    "tenant_committee_devices": ("state", "asked_at", "decided_at", "ended_reason"),
 }
 EXCLUDED_COLUMNS: dict[str, tuple[str, ...]] = {
     # ids and links between rows, the keyed number hash, the management's internal note, bookkeeping
@@ -128,12 +131,18 @@ EXCLUDED_COLUMNS: dict[str, tuple[str, ...]] = {
     "tenant_link_sends": ("id", "batch_id", "card_id", "building_id", "reason", "actor_ref", "link_ref"),
     "tenant_privacy_requests": ("id", "card_id", "building_id", "asked_by", "device_id", "client_request_id", "handled_by", "revision"),
     "tenant_card_units": ("id", "card_id", "unit_id"),
+    # who enabled or ended it (a user id), the building id, bookkeeping; the device row's id and who decided
+    "tenant_committee_members": ("id", "card_id", "building_id", "started_by", "ended_by", "updated_at", "revision"),
+    "tenant_committee_devices": ("id", "member_id", "device_id", "decided_by", "revision"),
 }
 # tables a copy never reads: keyed hashes and credentials of the gate, the installation's own texts, counts without a person
 NOT_ABOUT_A_PERSON: frozenset[str] = frozenset({
     "tenant_building_links", "tenant_pair_attempts", "tenant_device_tokens", "tenant_gate_requests", "tenant_app_seen",
     "tenant_activity_retention", "tenant_message_templates", "tenant_inquiry_canned", "tenant_inquiry_photo_refusals",
     "tenant_join_codes",  # RELEASE-2690-TRAIN: row ANSWERS-A's one-time join codes - a keyed hash, a credential of the gate
+    # TENANTS-COMMITTEE-SCHEDULES-2740: a schedule value exposed to a building's committee (no person), and the committee's requests -
+    # acts of the committee seat (a membership id, the values); the person's own part is the activity row of each request, on the card
+    "tenant_committee_items", "tenant_committee_changes",
 })
 NEVER_IN_A_COPY: frozenset[str] = frozenset({
     "phone_key", "public_key", "key_id", "attempt_hash", "code_hash", "current_hash", "previous_hash", "sibling_hash", "link_hash",

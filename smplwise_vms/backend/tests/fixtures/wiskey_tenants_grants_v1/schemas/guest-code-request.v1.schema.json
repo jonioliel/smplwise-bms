@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arx.invalid/contracts/wiskey/tenants-grants-v1/guest-code-request.v1.schema.json",
+  "title": "guest.issue - a one-time guest code for the visitor entrance",
+  "x-arx-stored": false,
+  "type": "object",
+  "properties": {
+    "contract": {
+      "$ref": "common.v1.schema.json#/$defs/contract"
+    },
+    "operation": {
+      "const": "guest.issue"
+    },
+    "operation_id": {
+      "$ref": "common.v1.schema.json#/$defs/operation_id"
+    },
+    "building_ref": {
+      "$ref": "common.v1.schema.json#/$defs/ref"
+    },
+    "host_card_ref": {
+      "$ref": "common.v1.schema.json#/$defs/ref"
+    },
+    "host_unit_ref": {
+      "$ref": "common.v1.schema.json#/$defs/ref"
+    },
+    "door_role": {
+      "const": "visitor_entrance"
+    },
+    "starts_at": {
+      "$ref": "common.v1.schema.json#/$defs/instant"
+    },
+    "duration_minutes": {
+      "type": "integer",
+      "minimum": 15,
+      "maximum": 120
+    },
+    "max_uses": {
+      "const": 1
+    },
+    "decided_by": {
+      "$ref": "common.v1.schema.json#/$defs/actor"
+    },
+    "requested_at": {
+      "$ref": "common.v1.schema.json#/$defs/instant"
+    }
+  },
+  "required": [
+    "contract",
+    "operation",
+    "operation_id",
+    "building_ref",
+    "host_card_ref",
+    "host_unit_ref",
+    "door_role",
+    "starts_at",
+    "duration_minutes",
+    "max_uses",
+    "decided_by",
+    "requested_at"
+  ],
+  "additionalProperties": false
+}

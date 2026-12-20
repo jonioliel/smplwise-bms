@@ -4081,7 +4081,8 @@
       "2026-09-22: the legacy parity comparison is no longer gated on T003/T004 - the owner excluded both (the new adapter proved itself in six test rounds on the installation). What remains for this card is the staged rollout with a real rollback on the owner's installation and the decommission approval; the dry run, the mapping and the runbook are in place.",
       "2026-11-06 (T070-T006-2406, branch docs/T070-T006-2406 from release/2405-train a8e1ef724, not merged; docs/changes/T070-T006-2406.md): static parity check scripts/legacy_parity.py (legacy surface extracted from the 1.5.27 source: 47 routes, 14 option keys, 0 HA entities/services; docs/legacy/PARITY_MAP.json 25 capabilities; checks C1-C8 PASS: every route claimed once, Arx routes in the API inventory, evidence present, gaps decided, options mapped to current Arx targets, HA exposure, go2rtc names disjoint, distinct slugs) - report docs/legacy/PARITY_REPORT.md; status counts better 8 / same 6 / replaced 5 / dropped 3 / partial 1 / missing 2 (camera reboot, recorded-days summary: owner questions). migrate_legacy.py fixed: the NVR connection maps to Settings > Connections > NVR (not the deprecated nvr_password option). Migration plan, cutover/rollback and LAB-T070-01..07 in the change doc. Tests (workstation): test_legacy_parity_t070.py 10 + test_migrate_legacy.py 3 passed. NOT_RUN: every LAB item; AT139/AT140 NOT_RUN; status stays BACKLOG.",
       "2026-11-07 (BOARD-DECISIONS-2407): dependencies T004 removed (owner decision 2026-11-07, relayed by the lead; no written answers file). Both are OBSOLETE (owner exclusion 2026-09-22, marked 2026-11-05 in BOARD-RULE-2404); the legacy comparison they stood for is done in the lab session now. Dependencies now: T036, T055, T068. Status BACKLOG unchanged; acceptance tests unchanged.",
-      "2026-12-11 (TASKS-SYNC-2630): decision pending (drift appendix of versions_plan_2026-12-11_HE.html: old generic row with no current scope; the lead / owner decides close or keep). Status unchanged."
+      "2026-12-11 (TASKS-SYNC-2630): decision pending (drift appendix of versions_plan_2026-12-11_HE.html: old generic row with no current scope; the lead / owner decides close or keep). Status unchanged.",
+      "2026-12-20: Closed by the lead's decision (REGISTRY-DELIVERED-AUDIT-2740 (docs/changes/REGISTRY-DELIVERED-AUDIT-2740.md, merged on the 2.74 train at 9cb8063b0): external - hardware and a real migration against the old system; only design notes exist, the decision pending since TASKS-SYNC-2630). Not delivered; T068 and T071 stay open. applied in the 2.74 train's registry commit (the lead's decision, 20.12). The registry has no closed state for a row that was not delivered (DONE needs its acceptance rows PASS and its dependencies DONE (T036, T055, T068), and a scope exception needs an approved requirement change), so the status stays BACKLOG with this decision recorded; the lead chooses the registry form (RELEASE-2740-TRAIN section 8)."
     ],
     "owner": null,
     "commit": null,
@@ -22051,7 +22052,8 @@
     ],
     "evidence": [
       "2026-11-19 (TASKS-SYNC-1911): the change note docs/changes/CR-BRIDGE-STRUCT-2440.md (note commit 83ee10144, in 2.43.8) records that NO code was changed: the row's premise does not hold (the suite pins the shape the finding wants to remove). Lead decision needed; card stays BACKLOG. The acceptance test is NOT_RUN.",
-      "2026-12-11 (TASKS-SYNC-2630): decision pending (drift appendix of versions_plan_2026-12-11_HE.html: old generic row with no current scope; the lead / owner decides close or keep). Status unchanged."
+      "2026-12-11 (TASKS-SYNC-2630): decision pending (drift appendix of versions_plan_2026-12-11_HE.html: old generic row with no current scope; the lead / owner decides close or keep). Status unchanged.",
+      "2026-12-20: Closed by the lead's decision (REGISTRY-DELIVERED-AUDIT-2740 (docs/changes/REGISTRY-DELIVERED-AUDIT-2740.md, merged on the 2.74 train at 9cb8063b0)): docs/changes/CR-BRIDGE-STRUCT-2440.md records that the row's premise does not hold; nothing to build. Not delivered. applied in the 2.74 train's registry commit (the lead's decision, 20.12). The registry has no closed state for a row that was not delivered (DONE needs its acceptance row PASS, and a scope exception needs an approved requirement change), so the status stays BACKLOG with this decision recorded; the lead chooses the registry form (RELEASE-2740-TRAIN section 8)."
     ],
     "owner": null,
     "commit": null,
@@ -38133,7 +38135,7 @@
     "test_ids": [
       "AT-RELEASE-2620-ALL-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "DONE",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -38149,10 +38151,11 @@
       "2026-12-10 (RELEASE-2620-ALL): Registered. release/2620-all assembled on the PC from v2.61.0 (25ba15b82): REVIEW-2610-LOWS, CR-ROUTER-SQL-2620 and AKUVOX-OPEN-2620 merged with no conflicts; version bumped to 2.62.0 with a DRAFT CHANGELOG section. HEALTH-WARN-2620 still to merge; UI rebuild, pixel baselines and the release gate on the runner NOT_RUN; nothing tagged or published. Train note docs/changes/RELEASE-2620-ALL.md.",
       "2026-12-10 (RELEASE-2620-ALL): AKUVOX-OPEN-2620 follow-up 165cdf0de (owner Q2 = b) merged at faab36517; HEALTH-WARN-2620 (89239a53a) at d2354c1e5, COLOR-FLAG-2620 (09b9a08a3) at 62ce5b579, NVR-PUSH-AUTOCONF-2620 (9a8f2bae9) at 4ff765c97 (conflicts: API inventory version line, en components pack - both sides kept). CAMWALL-FILL-2620 and XBROWSER-FIX still to come; runner build, pixels and gate NOT_RUN.",
       "2026-12-10 (RELEASE-2620-ALL): CAMWALL-FILL-2620 (f388139b1) merged at f589d1b99, no conflicts; merge fixes fd8cf0932 (HEALTH-WARN BannerTone file-private, unused-exports) and 3394be48b (unused en api-core entry, unit-i18n-api-2442). XBROWSER-FIX-2620 and HEADER-ORDER-2620 still to come.",
-      "2026-12-10 (RELEASE-2620-ALL): XBROWSER-FIX-2620 (ce7094038) merged at 60fed3a0e, no conflicts. The runner is off the network (21:35); runner steps wait for the lead."
+      "2026-12-10 (RELEASE-2620-ALL): XBROWSER-FIX-2620 (ce7094038) merged at 60fed3a0e, no conflicts. The runner is off the network (21:35); runner steps wait for the lead.",
+      "2026-12-20: Released - tag v2.62.0 is an ancestor of main (REGISTRY-DELIVERED-AUDIT-2740 (docs/changes/REGISTRY-DELIVERED-AUDIT-2740.md, merged on the 2.74 train at 9cb8063b0)). DONE by the lead's decision over the audit's proposed REVIEW (a release-train container, not work), applied in the 2.74 train's registry commit (the lead's decision, 20.12)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "edd280db2",
     "actual_cost_usd": null
   },
   {
@@ -38913,7 +38916,7 @@
     "test_ids": [
       "AT-RELEASE-2630-ALL-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "DONE",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -38926,10 +38929,11 @@
       "Train merges, version bump, bilingual changelog, UI rebuild, the release gate on the runner; the tag and the publish are the lead's after the owner's approval"
     ],
     "evidence": [
-      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Rows: AKUVOX-UNLOCK-2621, HEADER-ORDER-2620, COLOR-FOLLOWUP-2621, CAMWALL-REDESIGN-2630, PHONE-LAYOUT-SAVE-2630, SETTLE-SHADOW-2630, WISKEY-ONECLICK-2630, WALL-ROOMS-2630, DOOR-RESULT-2630, I18N-SYSNOTES-2630, RECORDER-ALERT-LINK-2630, ECC-READBACK-2630. Nothing assembled, tagged or published. Acceptance test NOT_RUN as a catalog record."
+      "2026-12-11 (TASKS-SYNC-2630): Registered as IN_PROGRESS, target 2.63.0. Rows: AKUVOX-UNLOCK-2621, HEADER-ORDER-2620, COLOR-FOLLOWUP-2621, CAMWALL-REDESIGN-2630, PHONE-LAYOUT-SAVE-2630, SETTLE-SHADOW-2630, WISKEY-ONECLICK-2630, WALL-ROOMS-2630, DOOR-RESULT-2630, I18N-SYSNOTES-2630, RECORDER-ALERT-LINK-2630, ECC-READBACK-2630. Nothing assembled, tagged or published. Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-20: Released - tag v2.63.0 is an ancestor of main (REGISTRY-DELIVERED-AUDIT-2740 (docs/changes/REGISTRY-DELIVERED-AUDIT-2740.md, merged on the 2.74 train at 9cb8063b0)). DONE by the lead's decision over the audit's proposed REVIEW (a release-train container, not work), applied in the 2.74 train's registry commit (the lead's decision, 20.12)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "5b5a2ca9e",
     "actual_cost_usd": null
   },
   {
@@ -39154,7 +39158,7 @@
     "test_ids": [
       "AT-RELEASE-2631-ALL-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "DONE",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -39167,10 +39171,11 @@
       "Branch release/2631-all (worktree C:\\cloude\\smplwise-2631all), train merges, version bump 2.63.1, bilingual CHANGELOG section, train note docs/changes/RELEASE-2631-ALL.md, UI rebuild, pixel lane and the release gate on the runner; the tag and the publish are the lead's after the owner's approval"
     ],
     "evidence": [
-      "2026-12-12: Registered as IN_PROGRESS, target 2.63.1. Rows merged: HA-TOKEN-ROTATION-2631, I18N-SYSNOTES-2631, I18N-FOLLOWUP-2632, SMALL-FIXES-2631, CAMWALL-FOLLOWUP-2631, REVIEW-FIXES-2631, WISKEY-BUNDLE-2631, BULK-REBOOT-2631, and with the lead's go CAMGEAR-2631 (fix/2631-camgear), GATE-FLAKES-2640 and AKUVOX-CONTRACT-2631 (train note section 1). Nothing tagged or published. Acceptance test NOT_RUN as a catalog record."
+      "2026-12-12: Registered as IN_PROGRESS, target 2.63.1. Rows merged: HA-TOKEN-ROTATION-2631, I18N-SYSNOTES-2631, I18N-FOLLOWUP-2632, SMALL-FIXES-2631, CAMWALL-FOLLOWUP-2631, REVIEW-FIXES-2631, WISKEY-BUNDLE-2631, BULK-REBOOT-2631, and with the lead's go CAMGEAR-2631 (fix/2631-camgear), GATE-FLAKES-2640 and AKUVOX-CONTRACT-2631 (train note section 1). Nothing tagged or published. Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-20: Released - tag v2.63.1 is an ancestor of main (REGISTRY-DELIVERED-AUDIT-2740 (docs/changes/REGISTRY-DELIVERED-AUDIT-2740.md, merged on the 2.74 train at 9cb8063b0)). DONE by the lead's decision over the audit's proposed REVIEW (a release-train container, not work), applied in the 2.74 train's registry commit (the lead's decision, 20.12)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f24f3183e",
     "actual_cost_usd": null
   },
   {
@@ -39192,7 +39197,7 @@
     "test_ids": [
       "AT-HEADER-ORDER-WARMUP-2631-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -39206,10 +39211,11 @@
     ],
     "evidence": [
       "2026-12-12 (RELEASE-2631-ALL): Registered as IN_PROGRESS. Evidence so far (RELEASE-2630-ALL 6.5-6.7): production build 10/10 alone, the whole spec 140/140 under the gate's load in 2630r3 (the M3 wall case included; the quarantine entry was not needed). The removal waits for the 2.63.0 final gate's result (phase B of the train). Acceptance test NOT_RUN as a catalog record.",
-      "2026-12-12 (RELEASE-2631-ALL): The final 2.63.0 gate 2630r4 PASSED at e17838031 with the M3 wall case not red (the spec on the preview lane; RELEASE-2630-ALL 6.9). The quarantine entry is removed in the train with gate_quarantine.py remove (kept in history; check: 1 active, 0 expired, 0 invalid). Stays IN_PROGRESS until the 2.63.1 gate passes without it (the runner's live list is refreshed from the train in phase B)."
+      "2026-12-12 (RELEASE-2631-ALL): The final 2.63.0 gate 2630r4 PASSED at e17838031 with the M3 wall case not red (the spec on the preview lane; RELEASE-2630-ALL 6.9). The quarantine entry is removed in the train with gate_quarantine.py remove (kept in history; check: 1 active, 0 expired, 0 invalid). Stays IN_PROGRESS until the 2.63.1 gate passes without it (the runner's live list is refreshed from the train in phase B).",
+      "2026-12-20: Delivered on main (REGISTRY-DELIVERED-AUDIT-2740 (docs/changes/REGISTRY-DELIVERED-AUDIT-2740.md, merged on the 2.74 train at 9cb8063b0)): the quarantine entry is removed (gate2_quarantine.json on main keeps it only with a removed_reason; green in 2630r3/2630r4), commit 754e9d59e; shipped in v2.63.1. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "754e9d59e",
     "actual_cost_usd": null
   },
   {
@@ -39231,7 +39237,7 @@
     "test_ids": [
       "AT-PIXEL-NOTICE-DARK-2631-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -39246,10 +39252,11 @@
     "evidence": [
       "2026-12-12 (RELEASE-2631-ALL): Registered as IN_PROGRESS. Gate 2630r3: 41 px of 40 in the pool and its retry; 20/20 alone on the idle runner; green in the nightly of 12.12 and in 2630r1 / 2630r2; the diff images were not kept. Quarantined on release/2630-all (e17838031, expires 2026-12-18). Acceptance test NOT_RUN as a catalog record.",
       "2026-12-12 (RELEASE-2631-ALL): Cause found by GATE-FLAKES-2640 (e9f339d8d, merged at 8dbe2a62a): the PERF-2490 frame probe layer (380 x 280, bottom inline-end corner) caught in the Linux baselines; the notice-board specs now open with ?look=performance:full so the probe never starts. Remaining in this train: refresh the 12 baselines on the runner (GATE-FLAKES-2640 section 6), review them by eye, then remove the quarantine entry from the repository and the runner's copy.",
-      "2026-12-12 (RELEASE-2631-ALL): Diff images captured on the runner at e4ef65644 (pinned spec, old baselines): the 41 px (and 56 px of pixel-mb-filter-2520:30, the same counts as 2630r3) are the first card's title - grayscale antialiasing in the baselines, taken while the PERF-2490 probe layer was up, against subpixel antialiasing at rest; the probe's bars in the corner stay under the threshold. The 12 baselines of GATE-FLAKES-2640 section 6 refreshed and reviewed by eye (748568b4d); verify without -u 99 passed, the board / rooms tests --repeat-each=5 60 passed. Quarantine entry removed (gate_quarantine.py remove, kept in history; the spec line is now :67, so the old entry no longer matched anyway); the runner's live list is refreshed from the committed file before the gate. Stays IN_PROGRESS until the shot is green in the 2.63.1 full gate."
+      "2026-12-12 (RELEASE-2631-ALL): Diff images captured on the runner at e4ef65644 (pinned spec, old baselines): the 41 px (and 56 px of pixel-mb-filter-2520:30, the same counts as 2630r3) are the first card's title - grayscale antialiasing in the baselines, taken while the PERF-2490 probe layer was up, against subpixel antialiasing at rest; the probe's bars in the corner stay under the threshold. The 12 baselines of GATE-FLAKES-2640 section 6 refreshed and reviewed by eye (748568b4d); verify without -u 99 passed, the board / rooms tests --repeat-each=5 60 passed. Quarantine entry removed (gate_quarantine.py remove, kept in history; the spec line is now :67, so the old entry no longer matched anyway); the runner's live list is refreshed from the committed file before the gate. Stays IN_PROGRESS until the shot is green in the 2.63.1 full gate.",
+      "2026-12-20: Delivered on main (REGISTRY-DELIVERED-AUDIT-2740 (docs/changes/REGISTRY-DELIVERED-AUDIT-2740.md, merged on the 2.74 train at 9cb8063b0)): the quarantine entry is removed; GATE-FLAKES-2640 pins the notice-board pixel specs to ?look=performance:full with refreshed baselines, commit e85e916c0; shipped in v2.63.1 / 2.64. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "e85e916c0",
     "actual_cost_usd": null
   },
   {
@@ -39510,7 +39517,7 @@
     "test_ids": [
       "AT-RELEASE-2632-ALL-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "DONE",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -39524,10 +39531,11 @@
     ],
     "evidence": [
       "2026-12-12: Registered as IN_PROGRESS, target 2.63.2. Cut from release/2631-all at 185d9b2f6; rows merged: NMC-VIDEO-2632 (merge 0b72d9cc9), then the 2.63.1 gate-PASS note (release/2631-all f24f3183e, merge 8f5fec2c6). Nothing tagged or published. Acceptance test NOT_RUN as a catalog record.",
-      "2026-12-13 (run 2): gate 2632r1 PASSED at 4c5caa777 (the lead's report) but the code review held the release. Merged FIX-2632-REVIEW (954ff4841) and COLORFIX-FRAME-2633 (401734d36), merge test e2a2b36ec, CHANGELOG 84d38a59b, registry 0c3c10c08; UI rebuilt on the PC with the runner recipe (the PC reproduced run 1's runner bundle byte for byte except the stamp's commit and time): 55758d660, patch sha256 7e3da7be277f; release_check ready (only the tag fails). PC checks in docs/changes/RELEASE-2632-ALL.md section 9. Gate 2632r2 is the lead's. Nothing tagged or published."
+      "2026-12-13 (run 2): gate 2632r1 PASSED at 4c5caa777 (the lead's report) but the code review held the release. Merged FIX-2632-REVIEW (954ff4841) and COLORFIX-FRAME-2633 (401734d36), merge test e2a2b36ec, CHANGELOG 84d38a59b, registry 0c3c10c08; UI rebuilt on the PC with the runner recipe (the PC reproduced run 1's runner bundle byte for byte except the stamp's commit and time): 55758d660, patch sha256 7e3da7be277f; release_check ready (only the tag fails). PC checks in docs/changes/RELEASE-2632-ALL.md section 9. Gate 2632r2 is the lead's. Nothing tagged or published.",
+      "2026-12-20: Released - tag v2.63.2 is an ancestor of main (REGISTRY-DELIVERED-AUDIT-2740 (docs/changes/REGISTRY-DELIVERED-AUDIT-2740.md, merged on the 2.74 train at 9cb8063b0)). DONE by the lead's decision over the audit's proposed REVIEW (a release-train container, not work), applied in the 2.74 train's registry commit (the lead's decision, 20.12)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "5a7727406",
     "actual_cost_usd": null
   },
   {
@@ -42926,7 +42934,7 @@
     "test_ids": [
       "AT-TENANTS-PRIVACY-FORMER-TENANT-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -42939,10 +42947,11 @@
       "A branch of its own after the owner's answer on the delivery of the copy; tests first; change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (RELEASE-2710-TRAIN release prep) from TENANTS-PRIVACY-ON-BEHALF open question 1 (recommended: a follow-up row; built behaviour: current residents only). Not started."
+      "2026-12-18: Registered as BACKLOG (RELEASE-2710-TRAIN release prep) from TENANTS-PRIVACY-ON-BEHALF open question 1 (recommended: a follow-up row; built behaviour: current residents only). Not started.",
+      "2026-12-20: Delivered on main (REGISTRY-DELIVERED-AUDIT-2740 (docs/changes/REGISTRY-DELIVERED-AUDIT-2740.md, merged on the 2.74 train at 9cb8063b0)): delivered under other names in 2.73: TENANTS-FORMER-RESIDENT-REQUESTS-2730 and TENANTS-FORMER-RESIDENT-UI-2730 (both REVIEW with commit 935d17395). REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "935d17395",
     "actual_cost_usd": null
   },
   {
@@ -43357,7 +43366,7 @@
     "test_ids": [
       "AT-TENANTS-LAUNCH-KIT-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -43370,10 +43379,12 @@
       "Documents in docs/ for the public parts and in private/ for the rest"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at a61e8f993, branch head dbe9237d1; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate.",
+      "2026-12-20: Released in 2.74.0 (tag v2.74.0). Its suites ran in the full gate tr2740r2 at c96831794 (195 min, release_gate2 --full): 0 hard, 7 failed (FE2-14 at three sizes, parking-2740:236 on the phone in English, router_sql_ratchet, error_envelope_family678, error_contract_inventory), 1 flaky, fixed by the eight train commits d5d27f68a to 25b565e5c (RELEASE-2740-TRAIN.md section 9); then in the targeted gate tr2740r3 at 25b565e5c (15 min, release_gate2 --after tr2740r2) PASS: 0 hard, 0 failed, 0 flaky; backend 6,372 passed, preview 2,709, visual 72, dev 18, pixel 5, fixture 1. The first full gate tr2740r1 at c96831794 was cut off in its playwright-pool stage when the test server froze (about 05:52 UTC; cause unknown, no OOM in the kernel log). docs/changes/RELEASE-2740-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "25b565e5c",
     "actual_cost_usd": null
   },
   {
@@ -43395,7 +43406,7 @@
     "test_ids": [
       "AT-TENANTS-1B-CR-2740-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -43408,10 +43419,12 @@
       "docs/changes/CR-TENANTS-1B-2740.md (public copy) and the private design"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at 52567aab1, branch head 5f65b409c (the change request arrived with TENANTS-COMMITTEE-SCREEN-2740); the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate.",
+      "2026-12-20: Released in 2.74.0 (tag v2.74.0). Its suites ran in the full gate tr2740r2 at c96831794 (195 min, release_gate2 --full): 0 hard, 7 failed (FE2-14 at three sizes, parking-2740:236 on the phone in English, router_sql_ratchet, error_envelope_family678, error_contract_inventory), 1 flaky, fixed by the eight train commits d5d27f68a to 25b565e5c (RELEASE-2740-TRAIN.md section 9); then in the targeted gate tr2740r3 at 25b565e5c (15 min, release_gate2 --after tr2740r2) PASS: 0 hard, 0 failed, 0 flaky; backend 6,372 passed, preview 2,709, visual 72, dev 18, pixel 5, fixture 1. The first full gate tr2740r1 at c96831794 was cut off in its playwright-pool stage when the test server froze (about 05:52 UTC; cause unknown, no OOM in the kernel log). docs/changes/RELEASE-2740-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "25b565e5c",
     "actual_cost_usd": null
   },
   {
@@ -43435,7 +43448,7 @@
     "test_ids": [
       "AT-TENANTS-COMMITTEE-SCREEN-2740-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -43448,10 +43461,12 @@
       "A branch of its own, migration, services, routes, screen, tests, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at 52567aab1, branch head 5f65b409c; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate.",
+      "2026-12-20: Released in 2.74.0 (tag v2.74.0). Its suites ran in the full gate tr2740r2 at c96831794 (195 min, release_gate2 --full): 0 hard, 7 failed (FE2-14 at three sizes, parking-2740:236 on the phone in English, router_sql_ratchet, error_envelope_family678, error_contract_inventory), 1 flaky, fixed by the eight train commits d5d27f68a to 25b565e5c (RELEASE-2740-TRAIN.md section 9); then in the targeted gate tr2740r3 at 25b565e5c (15 min, release_gate2 --after tr2740r2) PASS: 0 hard, 0 failed, 0 flaky; backend 6,372 passed, preview 2,709, visual 72, dev 18, pixel 5, fixture 1. The first full gate tr2740r1 at c96831794 was cut off in its playwright-pool stage when the test server froze (about 05:52 UTC; cause unknown, no OOM in the kernel log). docs/changes/RELEASE-2740-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "25b565e5c",
     "actual_cost_usd": null
   },
   {
@@ -43476,7 +43491,7 @@
     "test_ids": [
       "AT-TENANTS-COMMITTEE-MODE-2740-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -43489,10 +43504,12 @@
       "A branch of its own, migration (additive), gate services and routes, the committee chunk, tests, security section, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at e0f57cc13, branch head db08eeb55 (code d1489647a, entry check ok); the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate.",
+      "2026-12-20: Released in 2.74.0 (tag v2.74.0). Its suites ran in the full gate tr2740r2 at c96831794 (195 min, release_gate2 --full): 0 hard, 7 failed (FE2-14 at three sizes, parking-2740:236 on the phone in English, router_sql_ratchet, error_envelope_family678, error_contract_inventory), 1 flaky, fixed by the eight train commits d5d27f68a to 25b565e5c (RELEASE-2740-TRAIN.md section 9); then in the targeted gate tr2740r3 at 25b565e5c (15 min, release_gate2 --after tr2740r2) PASS: 0 hard, 0 failed, 0 flaky; backend 6,372 passed, preview 2,709, visual 72, dev 18, pixel 5, fixture 1. The first full gate tr2740r1 at c96831794 was cut off in its playwright-pool stage when the test server froze (about 05:52 UTC; cause unknown, no OOM in the kernel log). docs/changes/RELEASE-2740-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "25b565e5c",
     "actual_cost_usd": null
   },
   {
@@ -43517,7 +43534,7 @@
     "test_ids": [
       "AT-TENANTS-COMMITTEE-SCHEDULES-2740-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -43530,10 +43547,12 @@
       "A branch of its own, migration, services, applier, routes, panels, tests against fakes, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at f58d9ec92, branch head fe5418dc8; migration 0258; re-check RS3 and R2 in b5fd0eb95, the behaviour test in b996edb19; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate.",
+      "2026-12-20: Released in 2.74.0 (tag v2.74.0). Its suites ran in the full gate tr2740r2 at c96831794 (195 min, release_gate2 --full): 0 hard, 7 failed (FE2-14 at three sizes, parking-2740:236 on the phone in English, router_sql_ratchet, error_envelope_family678, error_contract_inventory), 1 flaky, fixed by the eight train commits d5d27f68a to 25b565e5c (RELEASE-2740-TRAIN.md section 9); then in the targeted gate tr2740r3 at 25b565e5c (15 min, release_gate2 --after tr2740r2) PASS: 0 hard, 0 failed, 0 flaky; backend 6,372 passed, preview 2,709, visual 72, dev 18, pixel 5, fixture 1. The first full gate tr2740r1 at c96831794 was cut off in its playwright-pool stage when the test server froze (about 05:52 UTC; cause unknown, no OOM in the kernel log). docs/changes/RELEASE-2740-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "25b565e5c",
     "actual_cost_usd": null
   },
   {
@@ -43557,7 +43576,7 @@
     "test_ids": [
       "AT-TENANTS-WISKEY-GRANTS-CONTRACT-2740-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -43570,10 +43589,12 @@
       "A branch of its own, the contract document, schemas and fixtures, tests, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at 76e4e401a, branch head fc422e40c; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate.",
+      "2026-12-20: Released in 2.74.0 (tag v2.74.0). Its suites ran in the full gate tr2740r2 at c96831794 (195 min, release_gate2 --full): 0 hard, 7 failed (FE2-14 at three sizes, parking-2740:236 on the phone in English, router_sql_ratchet, error_envelope_family678, error_contract_inventory), 1 flaky, fixed by the eight train commits d5d27f68a to 25b565e5c (RELEASE-2740-TRAIN.md section 9); then in the targeted gate tr2740r3 at 25b565e5c (15 min, release_gate2 --after tr2740r2) PASS: 0 hard, 0 failed, 0 flaky; backend 6,372 passed, preview 2,709, visual 72, dev 18, pixel 5, fixture 1. The first full gate tr2740r1 at c96831794 was cut off in its playwright-pool stage when the test server froze (about 05:52 UTC; cause unknown, no OOM in the kernel log). docs/changes/RELEASE-2740-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "25b565e5c",
     "actual_cost_usd": null
   },
   {
@@ -43816,7 +43837,7 @@
     "owner_role": "backend",
     "requires_hardware": false,
     "acceptance": [
-      "The join window of a building is limited per network so that a single network cannot fill it: IPv6 addresses are counted by /56, a consistency check runs between the related settings, and a health line shows the state. Tests cover IPv4, IPv6 grouping, the settings check and the health line. Done before the gate is opened at a real site."
+      "The join window of a building is limited per network so that a single network cannot fill it: IPv6 addresses are counted by /48, a consistency check runs between the related settings, and a health line shows the state. Tests cover IPv4, IPv6 grouping, the settings check and the health line. Done before the gate is opened at a real site."
     ],
     "requirement_ids": [
       "R-GATE-JOIN-LINK-SHARE-1"
@@ -43824,7 +43845,7 @@
     "test_ids": [
       "AT-GATE-JOIN-LINK-SHARE-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -43837,10 +43858,11 @@
       "A branch of its own, tests first, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-20: Delivered on main (REGISTRY-DELIVERED-AUDIT-2740 (docs/changes/REGISTRY-DELIVERED-AUDIT-2740.md, merged on the 2.74 train at 9cb8063b0)): built as section 1 of GATE-PUBLIC-HARDEN-2730 (fix 937165b4d) and refined by GATE-JOIN-LIMITS-2730 (two thirds of the building's hour per network; IPv6 by /48, wider than the /56 the row first named - the acceptance now says /48); tests test_gate_public_harden_2730.py and test_gate_join_limits_2730.py on main; shipped in v2.73.0. The unmerged branch pilot/GATE-JOIN-LINK-SHARE (through-the-listener tests, a Retry-After fix) is a follow-up for its own train. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "937165b4d",
     "actual_cost_usd": null
   },
   {
@@ -43862,7 +43884,7 @@
     "test_ids": [
       "AT-GATE-LINK-READ-COUNT-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -43875,10 +43897,11 @@
       "A branch of its own, tests first, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-20: Delivered on main (REGISTRY-DELIVERED-AUDIT-2740 (docs/changes/REGISTRY-DELIVERED-AUDIT-2740.md, merged on the 2.74 train at 9cb8063b0)): section 2 of GATE-PUBLIC-HARDEN-2730 (937165b4d): the installation's link-read window is counted only after the link is found; tests in test_gate_public_harden_2730.py on main; shipped in v2.73.0. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "937165b4d",
     "actual_cost_usd": null
   },
   {
@@ -43977,7 +44000,7 @@
     "test_ids": [
       "AT-ADDON-OPTION-TEXT-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -43990,7 +44013,8 @@
       "A small branch, the text change, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-20: Delivered on main (REGISTRY-DELIVERED-AUDIT-2740 (docs/changes/REGISTRY-DELIVERED-AUDIT-2740.md, merged on the 2.74 train at 9cb8063b0)): section 4 of GATE-PUBLIC-HARDEN-2730 (config.yaml, DOCS.md, DOCS_HE.md) and ADDON-OPTION-TRANSLATIONS-2730 (translations/en.yaml, he.yaml); tests test_addon_option_translations_2730.py and test_gate_public_harden_2730.py on main; shipped in v2.73.0. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12)."
     ],
     "owner": null,
     "commit": null,
@@ -44877,7 +44901,7 @@
     "test_ids": [
       "AT-TENANTS-COMMITTEE-STEPUP-2740-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -44890,10 +44914,12 @@
       "A branch on top of TENANTS-COMMITTEE-SCREEN-2740, red tests, the change, change note"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG from review F5 of TENANTS-COMMITTEE-SCREEN-2740 (finding F6, option not done)."
+      "2026-12-19: Registered as BACKLOG from review F5 of TENANTS-COMMITTEE-SCREEN-2740 (finding F6, option not done).",
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at 7a84c45aa, branch head 8adcc4ebe (merge 513266949), then the second re-check b905f8d6d (merge 7a84c45aa); the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate.",
+      "2026-12-20: Released in 2.74.0 (tag v2.74.0). Its suites ran in the full gate tr2740r2 at c96831794 (195 min, release_gate2 --full): 0 hard, 7 failed (FE2-14 at three sizes, parking-2740:236 on the phone in English, router_sql_ratchet, error_envelope_family678, error_contract_inventory), 1 flaky, fixed by the eight train commits d5d27f68a to 25b565e5c (RELEASE-2740-TRAIN.md section 9); then in the targeted gate tr2740r3 at 25b565e5c (15 min, release_gate2 --after tr2740r2) PASS: 0 hard, 0 failed, 0 flaky; backend 6,372 passed, preview 2,709, visual 72, dev 18, pixel 5, fixture 1. The first full gate tr2740r1 at c96831794 was cut off in its playwright-pool stage when the test server froze (about 05:52 UTC; cause unknown, no OOM in the kernel log). docs/changes/RELEASE-2740-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "25b565e5c",
     "actual_cost_usd": null
   },
   {
@@ -44954,7 +44980,7 @@
     "test_ids": [
       "AT-TENANTS-UNIT-KIND-PARKING-2740-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -44967,10 +44993,12 @@
       "A branch of its own, the migration, tests, change note"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG from TENANTS-PAY-BY-SIZE-2730 (question 1, option a)."
+      "2026-12-19: Registered as BACKLOG from TENANTS-PAY-BY-SIZE-2730 (question 1, option a).",
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at 3c3457d3d, branch head 0d43653a2; migration 0257; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate.",
+      "2026-12-20: Released in 2.74.0 (tag v2.74.0). Its suites ran in the full gate tr2740r2 at c96831794 (195 min, release_gate2 --full): 0 hard, 7 failed (FE2-14 at three sizes, parking-2740:236 on the phone in English, router_sql_ratchet, error_envelope_family678, error_contract_inventory), 1 flaky, fixed by the eight train commits d5d27f68a to 25b565e5c (RELEASE-2740-TRAIN.md section 9); then in the targeted gate tr2740r3 at 25b565e5c (15 min, release_gate2 --after tr2740r2) PASS: 0 hard, 0 failed, 0 flaky; backend 6,372 passed, preview 2,709, visual 72, dev 18, pixel 5, fixture 1. The first full gate tr2740r1 at c96831794 was cut off in its playwright-pool stage when the test server froze (about 05:52 UTC; cause unknown, no OOM in the kernel log). docs/changes/RELEASE-2740-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "25b565e5c",
     "actual_cost_usd": null
   },
   {
@@ -45109,7 +45137,7 @@
     "test_ids": [
       "AT-COOKIE-HOST-PREFIX-2740-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -45122,10 +45150,12 @@
       "A design note and the decision for the owner"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG from PUBLIC-ORIGIN-SPLIT-2730 (cookie prefix follow-up)."
+      "2026-12-19: Registered as BACKLOG from PUBLIC-ORIGIN-SPLIT-2730 (cookie prefix follow-up).",
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at 19785c99f, branch head fcd7c5a48, the design note inside COOKIE-HOST-PREFIX-PUBLIC-2740; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate.",
+      "2026-12-20: Released in 2.74.0 (tag v2.74.0). Its suites ran in the full gate tr2740r2 at c96831794 (195 min, release_gate2 --full): 0 hard, 7 failed (FE2-14 at three sizes, parking-2740:236 on the phone in English, router_sql_ratchet, error_envelope_family678, error_contract_inventory), 1 flaky, fixed by the eight train commits d5d27f68a to 25b565e5c (RELEASE-2740-TRAIN.md section 9); then in the targeted gate tr2740r3 at 25b565e5c (15 min, release_gate2 --after tr2740r2) PASS: 0 hard, 0 failed, 0 flaky; backend 6,372 passed, preview 2,709, visual 72, dev 18, pixel 5, fixture 1. The first full gate tr2740r1 at c96831794 was cut off in its playwright-pool stage when the test server froze (about 05:52 UTC; cause unknown, no OOM in the kernel log). docs/changes/RELEASE-2740-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "25b565e5c",
     "actual_cost_usd": null
   },
   {
@@ -45224,7 +45254,7 @@
     "test_ids": [
       "AT-COOKIE-HOST-PREFIX-PUBLIC-2740-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -45237,10 +45267,12 @@
       "A branch on top of COOKIE-HOST-PREFIX-2740, red tests, the change, change note"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG from COOKIE-HOST-PREFIX-2740 (recommendation C; the owner question takes the recommended option)."
+      "2026-12-19: Registered as BACKLOG from COOKIE-HOST-PREFIX-2740 (recommendation C; the owner question takes the recommended option).",
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at 19785c99f, branch head 7fefabc96; the cookie emitters list completed in 71e591bf5; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate.",
+      "2026-12-20: Released in 2.74.0 (tag v2.74.0). Its suites ran in the full gate tr2740r2 at c96831794 (195 min, release_gate2 --full): 0 hard, 7 failed (FE2-14 at three sizes, parking-2740:236 on the phone in English, router_sql_ratchet, error_envelope_family678, error_contract_inventory), 1 flaky, fixed by the eight train commits d5d27f68a to 25b565e5c (RELEASE-2740-TRAIN.md section 9); then in the targeted gate tr2740r3 at 25b565e5c (15 min, release_gate2 --after tr2740r2) PASS: 0 hard, 0 failed, 0 flaky; backend 6,372 passed, preview 2,709, visual 72, dev 18, pixel 5, fixture 1. The first full gate tr2740r1 at c96831794 was cut off in its playwright-pool stage when the test server froze (about 05:52 UTC; cause unknown, no OOM in the kernel log). docs/changes/RELEASE-2740-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "25b565e5c",
     "actual_cost_usd": null
   },
   {
@@ -45262,7 +45294,7 @@
     "test_ids": [
       "AT-TENANTS-IMPORT-TEMPLATE-2740-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -45275,10 +45307,12 @@
       "A branch on top of TENANTS-IMPORT-AREA-COLUMN-2730, the template, tests, change note"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG from TENANTS-IMPORT-AREA-COLUMN-2730 (question 1: there is no import template or import guide)."
+      "2026-12-19: Registered as BACKLOG from TENANTS-IMPORT-AREA-COLUMN-2730 (question 1: there is no import template or import guide).",
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at 2935738de, branch head 9ccd54d81; the module's cell guard added in ef00e4b94; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate.",
+      "2026-12-20: Released in 2.74.0 (tag v2.74.0). Its suites ran in the full gate tr2740r2 at c96831794 (195 min, release_gate2 --full): 0 hard, 7 failed (FE2-14 at three sizes, parking-2740:236 on the phone in English, router_sql_ratchet, error_envelope_family678, error_contract_inventory), 1 flaky, fixed by the eight train commits d5d27f68a to 25b565e5c (RELEASE-2740-TRAIN.md section 9); then in the targeted gate tr2740r3 at 25b565e5c (15 min, release_gate2 --after tr2740r2) PASS: 0 hard, 0 failed, 0 flaky; backend 6,372 passed, preview 2,709, visual 72, dev 18, pixel 5, fixture 1. The first full gate tr2740r1 at c96831794 was cut off in its playwright-pool stage when the test server froze (about 05:52 UTC; cause unknown, no OOM in the kernel log). docs/changes/RELEASE-2740-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "25b565e5c",
     "actual_cost_usd": null
   },
   {
@@ -45417,7 +45451,7 @@
     "test_ids": [
       "AT-AUTH-REPLACE-GAPS-2740-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -45430,10 +45464,12 @@
       "A branch on top of AUTH-REPLACE-ENDS-LIKE-LOGOUT-2730, red tests, the change, change note"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG from the 2.73 public surface review (private; findings L-1 and L-2)."
+      "2026-12-19: Registered as BACKLOG from the 2.73 public surface review (private; findings L-1 and L-2).",
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at de4c37256, branch head 4ec74c9ab; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate.",
+      "2026-12-20: Released in 2.74.0 (tag v2.74.0). Its suites ran in the full gate tr2740r2 at c96831794 (195 min, release_gate2 --full): 0 hard, 7 failed (FE2-14 at three sizes, parking-2740:236 on the phone in English, router_sql_ratchet, error_envelope_family678, error_contract_inventory), 1 flaky, fixed by the eight train commits d5d27f68a to 25b565e5c (RELEASE-2740-TRAIN.md section 9); then in the targeted gate tr2740r3 at 25b565e5c (15 min, release_gate2 --after tr2740r2) PASS: 0 hard, 0 failed, 0 flaky; backend 6,372 passed, preview 2,709, visual 72, dev 18, pixel 5, fixture 1. The first full gate tr2740r1 at c96831794 was cut off in its playwright-pool stage when the test server froze (about 05:52 UTC; cause unknown, no OOM in the kernel log). docs/changes/RELEASE-2740-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "25b565e5c",
     "actual_cost_usd": null
   },
   {
@@ -45551,6 +45587,655 @@
     ],
     "owner": null,
     "commit": "935d17395",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2740-TRAIN",
+    "title": "Release train 2.74.0: the Tenant Relations 1B committee rows, the WisKey grants contract, the import template, parking, the cookie prefix and the sign-in replace gaps",
+    "epic": "RELEASE",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "Every boarding branch has a green runner entry check; the branches merge onto the 2.73 head in dependency order (committee screen, step-up, committee mode, committee schedules); migrations are renumbered contiguous after 0255; the UI is rebuilt and release_check is ready; a full runner gate is green (or its failures fixed and a targeted re-run is green); the train document lists every row, merge, conflict and NOT_RUN."
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2740-TRAIN-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2740-TRAIN-1"
+    ],
+    "status": "DONE",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "release/2740-all, docs/changes/RELEASE-2740-TRAIN.md, the 2.74.0 release commit, tag and add-on branch"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG; the train is assembled on the PC while the 2.73 gate runs.",
+      "2026-12-20: Released in 2.74.0 (tag v2.74.0). Its suites ran in the full gate tr2740r2 at c96831794 (195 min, release_gate2 --full): 0 hard, 7 failed (FE2-14 at three sizes, parking-2740:236 on the phone in English, router_sql_ratchet, error_envelope_family678, error_contract_inventory), 1 flaky, fixed by the eight train commits d5d27f68a to 25b565e5c (RELEASE-2740-TRAIN.md section 9); then in the targeted gate tr2740r3 at 25b565e5c (15 min, release_gate2 --after tr2740r2) PASS: 0 hard, 0 failed, 0 flaky; backend 6,372 passed, preview 2,709, visual 72, dev 18, pixel 5, fixture 1. The first full gate tr2740r1 at c96831794 was cut off in its playwright-pool stage when the test server froze (about 05:52 UTC; cause unknown, no OOM in the kernel log). docs/changes/RELEASE-2740-TRAIN.md."
+    ],
+    "owner": null,
+    "commit": "25b565e5c",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-GATE-PAIR-HOLD-ALERT-2750",
+    "title": "Tenant Relations: repeated pairing holds on one card raise a health warning for the manager",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "When a resident card enters the pairing hold a configurable number of times in a window (default: three in 24 hours), the management health shows an orange warning naming the building and the unit (never the phone number), cleared when the hold is resumed or the window passes; no permanent banner; no message to the resident; red first."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-GATE-PAIR-HOLD-ALERT-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-GATE-PAIR-HOLD-ALERT-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Backend counter and health line, tests, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from TENANTS-GATE-PAIR-RESUME-2730 (question 4, answered a)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-NUMBER-CHANGE-CLOCK-2750",
+    "title": "Tenant Relations: the number change hide rule compares sub-second times, so a previous holder's request made in the same second as the change is hidden too",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The time of a card's number change and of the privacy and payment rows the hide rule compares are kept with sub-second precision (or an ordering column), and a row of the previous holder created in the same second as the change is hidden from the new phone; existing rows keep working without a backfill that changes their meaning; red first."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-NUMBER-CHANGE-CLOCK-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-NUMBER-CHANGE-CLOCK-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Backend change, migration if needed, tests, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730 (the residual risk of the deterministic test fix)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "COOKIE-LEGACY-READ-REMOVE-2760",
+    "title": "Remove the read of the legacy __Secure- cookie names of the resident gate and the vendor portal",
+    "epic": "SECURITY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Not before 22.3.2027 (90 days after 2.74): the gate and the vendor portal read only the __Host- names; the legacy names are still deleted on sight for one more release; tests updated; change note."
+    ],
+    "requirement_ids": [
+      "R-COOKIE-LEGACY-READ-REMOVE-2760-1"
+    ],
+    "test_ids": [
+      "AT-COOKIE-LEGACY-READ-REMOVE-2760-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Backend change, tests, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from COOKIE-HOST-PREFIX-PUBLIC-2740 (question 2, answered a)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-COMMITTEE-PHOTOS-PHONE-2750",
+    "title": "Tenant Relations: the committee mode on the residents' page shows a committee inquiry's attached photo",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "In committee mode an inquiry with an attached photo shows it in the conversation (tap to enlarge, close returns to the same place), through the existing committee photo route only; no photo of a management inquiry or of another building is ever requested; the residents' page budget holds; Hebrew and English; evidence on three sizes; red first."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-PHOTOS-PHONE-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-PHOTOS-PHONE-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Frontend change on the residents' page, unit and evidence specs, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from the security review of TENANTS-COMMITTEE-MODE-2740 (the photo route kept, its screen is the next stage)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-COMMITTEE-BUILDING-PICKER-2750",
+    "title": "Tenant Relations: a card that is a committee member in more than one building picks the building in committee mode",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "A phone whose card holds committee memberships in two or more buildings sees a building picker in committee mode; every committee request carries the picked building and the server checks the membership in it on every request; one building only shows no picker; a membership that ends drops its building at the next request; red first."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-BUILDING-PICKER-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-BUILDING-PICKER-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Backend and residents' page change, tests, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from the security review of TENANTS-COMMITTEE-MODE-2740 (question 4: only the first membership is reachable)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-STEPUP-NO-MFA-WARNING-2750",
+    "title": "Step-up: when the committee step-up is on, an administrator with no second factor is named in the health as an orange warning",
+    "epic": "SECURITY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "With the committee step-up turned on, the management health lists how many administrators and management users have no registered second factor (names visible only to the system administrator), with a link to the security settings; no permanent banner; off when step-up is off; red first."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-STEPUP-NO-MFA-WARNING-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-STEPUP-NO-MFA-WARNING-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Backend health line, settings link, tests, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from the F6 recheck of TENANTS-COMMITTEE-STEPUP-2740 (residual risk R1, finding S4)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-COMMITTEE-SCHEDULES-UI-2750",
+    "title": "Tenant Relations: the management board to expose and approve committee schedule values, and the committee phone screen to change them",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "The management board exposes one value of one schedule with its bound and step, shows the warnings of the schedules review (an indirect lock, siren or gate behind a switch or helper; a schedule that is off), and approves or cancels a committee request with step-up; the committee phone screen changes a value within the bound with a preview; Hebrew and English; evidence on three sizes; its own security review before merge."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-SCHEDULES-UI-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-SCHEDULES-UI-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Frontend board and phone screen, tests, change note, a security review"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from TENANTS-COMMITTEE-SCHEDULES-2740 (question 8: the board and the phone screen are a follow-up row)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-RESIDENT-LANG-AR-RU-2750",
+    "title": "Tenant Relations: the residents' page in Arabic and Russian, as languages a resident picks, loaded on demand",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The residents' page offers Arabic (right to left) and Russian beside Hebrew and English; the picked language is kept on the device; every string of the page has the two translations (a ratchet test fails on a missing key); the two packs load only when picked, so the page's first-load budget (42 KB gzip) holds; dates and numbers use the language's format; the committee mode and the notices are covered; evidence on three sizes in both languages; the translations are marked for a native review in the change note."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-RESIDENT-LANG-AR-RU-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-RESIDENT-LANG-AR-RU-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Language packs, the language picker, ratchet and budget tests, evidence, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from the reserve list of the 18.12 plan (Arabic and Russian on the residents' page); the owner asked for more substantial progress."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-LOBBY-QR-2750",
+    "title": "Tenant Relations: a printable lobby poster with the building's join QR code",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "The management screen makes a printable A4 poster (PDF and print view) per building: the building name, a short Hebrew text (and English), the join QR of the residents' page and the join steps; the QR carries no secret beyond the existing public join link; regenerating the join code invalidates old posters and the screen says so; only managers of the building can make it; red first; evidence."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-LOBBY-QR-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-LOBBY-QR-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Backend PDF or print route, the screen button, tests, evidence, change note"
+    ],
+    "evidence": [
+      "2026-12-19: Registered as BACKLOG from the reserve list of the 18.12 plan (QR in the lobby)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-EN-LAYOUT-PHONE-2750",
+    "title": "Tenant Relations: the English layout of the structure screen on a phone, the tablet quick-start labels and the payment form text fit without overflow or overlap",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "In English at 390 px the structure screen has no horizontal overflow (today 102 px); at tablet width the quick-start labels do not overlap; the payment form texts are not clipped; Hebrew is unchanged; evidence at three sizes; pixel baselines refreshed on the runner if they change"
+    ],
+    "requirement_ids": [
+      "R-TENANTS-EN-LAYOUT-PHONE-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-EN-LAYOUT-PHONE-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend screens of the structure page, quick start and payment form; docs/changes/TENANTS-EN-LAYOUT-PHONE-2750.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from the PARKING review (question 5a)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-ANCHOR-FILES-2740",
+    "title": "The targeted gate's coverage anchor is limited by changed files and age, not by the number of commits",
+    "epic": "RELEASE",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "devops",
+    "requires_hardware": false,
+    "acceptance": [
+      "The anchor check accepts a covered head when at most 40 files changed and the anchor is at most 36 hours old, whatever the number of commits (the commit limit is removed or raised to 80); a head beyond the file or time limit still falls back to the full tier; tests of the anchor check cover the three limits; change note"
+    ],
+    "requirement_ids": [
+      "R-GATE-ANCHOR-FILES-2740-1"
+    ],
+    "test_ids": [
+      "AT-GATE-ANCHOR-FILES-2740-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "the gate anchor check in scripts/ and its tests; docs/changes/GATE-ANCHOR-FILES-2740.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from GATE-SPEED-ANALYSIS-2720 proposal 1 (2.73's second run went full on 49 commits vs 20 with 28 files vs 40)",
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at f1f413bd0, branch head fc4b0f473; the engine is installed on the test server before the 2.74 gate; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate.",
+      "2026-12-20: Released in 2.74.0 (tag v2.74.0). Its suites ran in the full gate tr2740r2 at c96831794 (195 min, release_gate2 --full): 0 hard, 7 failed (FE2-14 at three sizes, parking-2740:236 on the phone in English, router_sql_ratchet, error_envelope_family678, error_contract_inventory), 1 flaky, fixed by the eight train commits d5d27f68a to 25b565e5c (RELEASE-2740-TRAIN.md section 9); then in the targeted gate tr2740r3 at 25b565e5c (15 min, release_gate2 --after tr2740r2) PASS: 0 hard, 0 failed, 0 flaky; backend 6,372 passed, preview 2,709, visual 72, dev 18, pixel 5, fixture 1. The first full gate tr2740r1 at c96831794 was cut off in its playwright-pool stage when the test server froze (about 05:52 UTC; cause unknown, no OOM in the kernel log). docs/changes/RELEASE-2740-TRAIN.md."
+    ],
+    "owner": null,
+    "commit": "25b565e5c",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750",
+    "title": "Committee schedules: an unknown outcome on a schedule that was off and is now on stops the exposed value",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "When the reading that settles an unknown outcome finds the schedule was off before the change and is on now, the exposed value is stopped with a reason and the request is not recorded as done; test with the fake component; change note"
+    ],
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "the settle read in smplwise/services/committee_schedules.py and its test; docs/changes/TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from the SCHEDULES recheck finding R1"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-WINDOWS-V6-48-2750",
+    "title": "Resident gate: the link read, unknown link and page windows count IPv6 by /48 like the join window",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The gate's per-network windows other than the join window group IPv6 by /48 (today /64), so a /48 holder cannot fill the gate's tracking table; IPv4 stays /24; tests; change note"
+    ],
+    "requirement_ids": [
+      "R-GATE-WINDOWS-V6-48-2750-1"
+    ],
+    "test_ids": [
+      "AT-GATE-WINDOWS-V6-48-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "the per-network windows in smplwise/services/tenants/gate_app.py and their tests; docs/changes/GATE-WINDOWS-V6-48-2750.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from GATE-JOIN-LINK-SHARE question 3a"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750",
+    "title": "Tenants structure: a large floor on the phone pages its apartments instead of scrolling",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "On the phone, the floor step of the structure screen shows at most 4 apartments per page with previous/next, so a floor of 5 to 8 apartments never scrolls in Hebrew or English at 360x640 and 412x915; tablet and desktop unchanged; evidence at three sizes in both languages; change note"
+    ],
+    "requirement_ids": [
+      "R-TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "the structure screen's floor step on the phone and its evidence spec; docs/changes/TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from TENANTS-EN-LAYOUT-PHONE-2750 question 3a (computed 22-69 px scroll from 5 apartments per floor)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750",
+    "title": "Committee schedules: a change that leaves an off schedule on fails with left_enabled on both paths, and the screens name it",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "When the answered path finds the schedule was off and is now on, the request fails with left_enabled like the unknown path (today it stays applied); the management board and the committee phone screen show the left_enabled failure in Hebrew and English (FAIL_WORDS, fail.left_enabled); tests; change note"
+    ],
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "the executor's answered path in smplwise/services/committee_schedules.py, the board and phone screen words, their tests; docs/changes/TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750 question 1a"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750",
+    "title": "Committee schedules: exposing a value on a relay schedule needs a server-side acknowledgement that is logged",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "The expose route refuses (422) a schedule that includes a relay unless the request carries the relay acknowledgement; the acknowledgement is written to the exposure log with who and when; the management board sends it from its existing checkbox; tests; change note"
+    ],
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "the expose route in smplwise/routers/tenants_committee_items.py and its service, the board's request, their tests; docs/changes/TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from the SCHEDULES-UI security review R6, question 1a"
+    ],
+    "owner": null,
+    "commit": null,
     "actual_cost_usd": null
   }
 ]

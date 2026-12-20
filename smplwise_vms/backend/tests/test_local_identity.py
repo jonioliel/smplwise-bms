@@ -811,7 +811,8 @@ def test_administrative_permissions_wait_for_the_second_factor(lx):
     c2 = lx.remote()
     r = lx.sign_in(c2, "sitey")
     assert r.status_code == 202 and r.json() == {"second_factor": "required"} and "arx_pending=" in _cookie(r) and "arx_session=" not in _cookie(r)
-    assert "Path=/arx/api/v1/auth/local/sign-in" in _cookie(r)
+    # AUTH-REPLACE-GAPS-2740: the sign-in routes' common prefix, so every sign-in that replaces the step can drop it (was .../auth/local/sign-in)
+    assert "Path=/arx/api/v1/auth/;" in _cookie(r)
     assert c2.get("/arx/api/v1/me").status_code == 401
     r = c2.post("/arx/api/v1/auth/local/sign-in/second-factor", json={"code": "000000"})
     assert r.status_code == 401 and r.json()["code"] == "second_factor_invalid"

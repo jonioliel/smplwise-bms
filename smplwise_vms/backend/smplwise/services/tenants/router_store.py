@@ -1,11 +1,13 @@
 """The SQL the Tenant Relations operator routers ran inline (routers/tenants_devices.py, tenants_file.py, tenants_link.py,
-tenants_structure.py; CR-ROUTER-SQL-2450 pattern, the router SQL ratchet tests/test_router_sql_ratchet_2620.py), moved here unchanged:
-same text, same arguments, same order of calls. It sits next to services/tenants/store.py (units and cards, which the routers already
-import as `store`) and covers the reads beside it: a number's live phones, a floor's place, a unit's resident counts and a building's
-name. Each function runs on the connection the route hands it; nothing here opens, commits or releases a connection."""
+tenants_structure.py, tenants_committee_items.py; CR-ROUTER-SQL-2450 pattern, the router SQL ratchet tests/test_router_sql_ratchet_2620.py),
+moved here unchanged: same text, same arguments, same order of calls. It sits next to services/tenants/store.py (units and cards, which the
+routers already import as `store`) and covers the reads beside it: a number's live phones, a floor's place, a unit's resident counts, a
+building's name and a building's page of committee requests. Each function runs on the connection the route hands it; nothing here opens,
+commits or releases a connection."""
 from __future__ import annotations
 
 import sqlite3
+from typing import Any
 
 from . import gate_devices
 
@@ -40,3 +42,18 @@ def removed_card_count(conn: sqlite3.Connection, unit_id: str) -> int:
 def live_building_name(conn: sqlite3.Connection, building_id: str) -> sqlite3.Row | None:
     """The live building's name row, None for a removed or unknown building (routers/tenants_link.py)."""
     return conn.execute("SELECT name FROM buildings WHERE id = ? AND deleted_at IS NULL", (building_id,)).fetchone()
+
+
+def committee_changes_page(conn: sqlite3.Connection, building_id: str, state: str | None, before: str | None, limit: int) -> Rows:
+    """A building's committee requests, newest first, at most `limit` rows: only one state when `state` is given, only those requested
+    before `before` when it is given (routers/tenants_committee_items.py, `GET /tenants/committee/changes`, which asks for one row more
+    than a page to know there is a next one; RELEASE-2740-TRAIN gate run tr2740r2 moved the statement and its builder here verbatim)."""
+    sql = "SELECT * FROM tenant_committee_changes WHERE building_id = ?"
+    args: list[Any] = [building_id]
+    if state:
+        sql += " AND state = ?"
+        args.append(state)
+    if before:
+        sql += " AND requested_at < ?"
+        args.append(before)
+    return conn.execute(sql + " ORDER BY requested_at DESC, rowid DESC LIMIT ?", (*args, limit)).fetchall()

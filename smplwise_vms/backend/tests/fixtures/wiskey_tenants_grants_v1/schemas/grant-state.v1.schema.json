@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arx.invalid/contracts/wiskey/tenants-grants-v1/grant-state.v1.schema.json",
+  "title": "grant.read - a fresh read of the person behind a resident card (also the revoke proof)",
+  "x-arx-stored": false,
+  "type": "object",
+  "properties": {
+    "contract": {
+      "$ref": "common.v1.schema.json#/$defs/contract"
+    },
+    "card_ref": {
+      "$ref": "common.v1.schema.json#/$defs/ref"
+    },
+    "wiskey_person_id": {
+      "$ref": "common.v1.schema.json#/$defs/wiskey_person_id"
+    },
+    "origin": {
+      "$ref": "common.v1.schema.json#/$defs/origin"
+    },
+    "person_revision": {
+      "$ref": "common.v1.schema.json#/$defs/revision"
+    },
+    "active": {
+      "type": "boolean"
+    },
+    "scope_known": {
+      "type": "boolean"
+    },
+    "scope": {
+      "oneOf": [
+        {
+          "$ref": "common.v1.schema.json#/$defs/scope"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "pin_configured": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "description": "null = unreadable, never proof of a cleared code."
+    },
+    "central_sync": {
+      "enum": [
+        "synced",
+        "pending",
+        "unknown"
+      ]
+    },
+    "physical_proof": {
+      "const": "unknown",
+      "description": "No device-side evidence contract exists; never promoted from the central state."
+    },
+    "revocation": {
+      "enum": [
+        "none",
+        "pending",
+        "verified_clean",
+        "revoked_unverified",
+        "unknown"
+      ]
+    },
+    "read_at": {
+      "$ref": "common.v1.schema.json#/$defs/instant"
+    }
+  },
+  "required": [
+    "contract",
+    "card_ref",
+    "wiskey_person_id",
+    "origin",
+    "person_revision",
+    "active",
+    "scope_known",
+    "scope",
+    "pin_configured",
+    "central_sync",
+    "physical_proof",
+    "revocation",
+    "read_at"
+  ],
+  "additionalProperties": false
+}
