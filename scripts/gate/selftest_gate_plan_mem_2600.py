@@ -229,6 +229,10 @@ def part_f():
     rg = sys.modules.get("release_gate") or __import__("release_gate")
     root = TMP / "tree"
     costs = tiny_tree(g2, root)
+    # GATE-POOL-CHUNKS: the pinned makespans below derive from the plan without chunks (8 one-worker chunks of 3-4 files); the chunk
+    # mode (the v2 default) takes the 600 s files out as heavy jobs first, so this part pins GATE_PW_CHUNK_WORKERS=0 (its own
+    # self-test: selftest_gate_pool_chunks.py)
+    os.environ["GATE_PW_CHUNK_WORKERS"] = "0"
     e0 = g2.estimate(root, None, costs, 8, 4)
     e0b = g2.estimate(root, None, costs, 8, 4, mem_budget=None)
     check("F estimate without a budget: the old estimate, no memory fields", e0 == e0b and e0["mem"] is None

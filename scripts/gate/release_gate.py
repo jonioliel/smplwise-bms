@@ -3694,16 +3694,22 @@ def visual_block(wt, fe, logd, dead):
 
 
 # ---------------------------------------------------------------- v2 schedule: one Playwright pool under a worker budget
-def plan_pw_jobs(cat, table, costs, target, max_chunks, max_workers, base_workers):
+def plan_pw_jobs(cat, table, costs, target, max_chunks, max_workers, base_workers, chunk_workers=None):
     """The Playwright jobs of one server kind. Same groups as v1 (group_by_run: projects + the --workers=1 header); a
     --workers=1 group is split into ceil(total/target) chunks (at most max_chunks, balanced by recorded time), a parallel group
-    gets ceil(total/target) workers (at least base_workers, at most max_workers). est = expected wall seconds."""
+    gets ceil(total/target) workers (at least base_workers, at most max_workers). est = expected wall seconds.
+    GATE-POOL-CHUNKS: chunk_workers (None = the GATE_PW_CHUNK_WORKERS knob: 2 on v2, 0 on v1) > 0 plans every group in chunks
+    (chunk_group): a parallel group becomes chunks of at most chunk_workers workers instead of one wide job; 0 = the plan above."""
     known = sorted(costs[x] for x in table if x in costs)
     dflt = known[len(known) // 2] if known else 60.0
+    cw = knob("GATE_PW_CHUNK_WORKERS", 0, 2) if chunk_workers is None else int(chunk_workers)
     jobs = []
     for (projs, w1), names in group_by_run(table).items():
         tag = f"{cat}_{'-'.join(projs)}{'_w1' if w1 else ''}"
         total = sum(costs.get(x, dflt) for x in names)
+        if cw > 0:
+            jobs += chunk_group(cat, tag, names, projs, w1, costs, dflt, target, max_chunks, max_workers, base_workers, cw)
+            continue
         if w1:
             n = max(1, min(max_chunks, len(names), math.ceil(total / max(target, 1))))
             chunks = balance(names, n) if n > 1 else [sorted(names)]
@@ -3726,6 +3732,82 @@ def plan_pw_jobs(cat, table, costs, target, max_chunks, max_workers, base_worker
             unit = max((costs.get(x, dflt) / max(1, len(projs)) for x in names), default=0.0)
             jobs.append({"kind": "pw", "cat": cat, "label": tag, "names": sorted(names), "projects": list(projs), "workers": w,
                          "est": max(total / w, unit)})
+    return jobs
+
+
+def lpt_bins(names, n, cost):
+    """[(seconds, [names sorted])] of n bins: the files longest first, each onto the lightest bin so far (a tie: the lower index).
+    The same rule as balance(), with the cost function of the plan (GATE-POOL-CHUNKS)."""
+    bins = [[0.0, i, []] for i in range(max(1, int(n)))]
+    for name in sorted(names, key=lambda x: (-cost(x), x)):
+        b = min(bins, key=lambda b: (b[0], b[1]))
+        b[0] += cost(name)
+        b[2].append(name)
+    return [(b[0], sorted(b[2])) for b in bins]
+
+
+def heavy_files(names, costs, thr, cap):
+    """GATE-POOL-CHUNKS: the files of a --workers=1 group that run as jobs of their own: a recorded cost of at least thr seconds
+    (an untimed file never moves), heaviest first, at most cap of them, none when the group has one file. A --workers=1 file is
+    never split by project (its header keeps one worker for the whole file)."""
+    if thr <= 0 or cap <= 0 or len(names) < 2:
+        return []
+    cands = sorted((x for x in names if x in costs and float(costs[x]) >= thr), key=lambda x: (-float(costs[x]), x))
+    return cands[:cap]
+
+
+def chunk_group(cat, tag, names, projs, w1, costs, dflt, target, max_chunks, max_workers, base_workers, cw):
+    """GATE-POOL-CHUNKS: the jobs of ONE group (same projects, same --workers=1 header) in chunk mode.
+
+    1. Heavy work first. A unit is heavy at max(GATE_HEAVY_SPLIT_SECS, GATE_HEAVY_SPLIT_FRAC x target) recorded seconds (375 s on v2):
+       in a parallel group a (file, project) unit (heavy_units, measured against one chunk's wall, not the whole group's), in a
+       --workers=1 group a whole file (heavy_files). Each runs as a one-worker job `<tag>_h<k>` with "heavy" and "first": every start
+       order of the pool puts these jobs before the others (_order, pool_order), so a long indivisible file never ends the run.
+    2. The rest in chunks balanced by recorded seconds (lpt_bins):
+       --workers=1: ceil(rest / target) chunks (at most max_chunks), one worker each, labels `<tag>_c<i>` (the old rule);
+       parallel: n = max(ceil(width / cw), ceil(rest / (target x cw))) chunks, at most GATE_PW_MAX_CHUNKS and the file count, where
+       width is the old width rule on the rest (at least base_workers, at most max_workers) - a small selection never runs narrower
+       than before. Each chunk has min(cw, its (file, project) units) workers, labels `<tag>_p<i>` (the bare tag for one chunk).
+    Every (file, project) of the group is in exactly one job, with the group's projects (a heavy unit: a subset of its file's)."""
+    projs = list(projs)
+    names = list(names)
+    jobs = []
+
+    def cost(x):
+        return float(costs.get(x, dflt))
+
+    floor = knob("GATE_HEAVY_SPLIT_SECS", 0, 300, float)
+    thr = max(floor, knob("GATE_HEAVY_SPLIT_FRAC", 0.25, 0.25, float) * float(target)) if floor > 0 else 0.0
+    cap = knob("GATE_HEAVY_MAX_JOBS", 6, 6)
+    if w1:
+        heavy = [(f, projs, cost(f)) for f in heavy_files(names, costs, thr, cap)]
+    else:
+        heavy = heavy_units(names, projs, costs, project_costs(), float(target)) if thr > 0 else []
+    for k, (f, hp, sec) in enumerate(heavy):
+        jobs.append({"kind": "pw", "cat": cat, "label": f"{tag}_h{k}", "names": [f], "projects": list(hp), "workers": 1, "est": sec,
+                     "heavy": True, "first": True})
+    gone = {f for f, _, _ in heavy}
+    rest = [x for x in names if x not in gone]
+    if not rest:
+        return jobs
+    total = sum(cost(x) for x in rest)
+    if w1:
+        n = max(1, min(max_chunks, len(rest), math.ceil(total / max(target, 1))))
+        for i, (sec, part) in enumerate(lpt_bins(rest, n, cost)):
+            if part:
+                jobs.append({"kind": "pw", "cat": cat, "label": tag + (f"_c{i}" if n > 1 else ""), "names": part, "projects": projs,
+                             "workers": 1, "est": sec})
+        return jobs
+    width = max(int(base_workers), min(max_workers, math.ceil(total / max(target, 1))))
+    n = max(math.ceil(width / cw), math.ceil(total / (max(target, 1) * cw)))
+    n = max(1, min(n, knob("GATE_PW_MAX_CHUNKS", 16, 16), len(rest)))
+    for i, (sec, part) in enumerate(lpt_bins(rest, n, cost)):
+        if not part:
+            continue
+        w = max(1, min(cw, len(part) * len(projs)))
+        unit = max(cost(x) / max(1, len(projs)) for x in part)
+        jobs.append({"kind": "pw", "cat": cat, "label": tag + (f"_p{i}" if n > 1 else ""), "names": part, "projects": projs,
+                     "workers": w, "est": max(sec / w, unit)})
     return jobs
 
 
@@ -3775,8 +3857,9 @@ def _fits(cost, free, slots):
 
 def _order(jobs):
     """Largest area (expected seconds x workers) first: on the 2.9.2 costs it packs 12 slots in ~75 min against ~84 min for
-    plain longest-first (the lower bound, work / slots, is ~72 min)."""
-    return sorted(jobs, key=lambda j: (-j["est"] * j["workers"], -j["est"], j["label"]))
+    plain longest-first (the lower bound, work / slots, is ~72 min). GATE-POOL-CHUNKS: a job marked "first" (a heavy unit of the
+    chunk mode) goes before every other job; without such jobs the order is the old one."""
+    return sorted(jobs, key=lambda j: (not j.get("first"), -j["est"] * j["workers"], -j["est"], j["label"]))
 
 
 def mem_available_mb():
@@ -4012,14 +4095,14 @@ def pool_order(jobs, slots, prof=None):
       longest         longest expected time first - the long chains start at once, the short and the wide ones fill in as the cap
                       rises (a wide job that does not fit waits; the pool admits a job wider than the budget only when it is empty);
       longest-narrow  the jobs that fit the starting cap longest first, then the wider ones longest first.
-    A tie keeps "area" (the old behaviour)."""
+    A tie keeps "area" (the old behaviour). GATE-POOL-CHUNKS: in every candidate the jobs marked "first" come before the rest."""
     base = _order(jobs)
     if not cap_binds(prof, slots):
         return base, "area"
     c0 = max(1, min(slots, prof[0][1]))
     cands = {"area": base,
-             "longest": sorted(jobs, key=lambda j: (-j["est"], -j["workers"], j["label"])),
-             "longest-narrow": sorted(jobs, key=lambda j: (j["workers"] > c0, -j["est"], -j["workers"], j["label"]))}
+             "longest": sorted(jobs, key=lambda j: (not j.get("first"), -j["est"], -j["workers"], j["label"])),
+             "longest-narrow": sorted(jobs, key=lambda j: (not j.get("first"), j["workers"] > c0, -j["est"], -j["workers"], j["label"]))}
     scored = [(simulate_pool(jobs, slots, prof, o)[0], ORDER_NAMES.index(n), n) for n, o in cands.items()]
     _, _, name = min(scored)
     return cands[name], name
@@ -4465,11 +4548,13 @@ def pick_early(cls, costs):
 
 def plan_early_jobs(cls, early, costs):
     """Playwright jobs of the early stage (labels early_*): the same grouping as the main pool, but a short chunk target so
-    the stage runs wide and ends in minutes."""
+    the stage runs wide and ends in minutes. GATE-POOL-CHUNKS: never in chunk mode (chunk_workers=0) - the stage is a few minutes
+    on the live guard, not the pool's tail."""
     if not early:
         return []
     target = knob("GATE_EARLY_TARGET_SECS", 240, 240)
-    jobs = plan_pw_jobs("preview", early, costs, target, knob("GATE_W1_MAX_CHUNKS", 3, 8), knob("GATE_PW_MAX_WORKERS", int(PW_WORKERS), 6), int(PW_WORKERS))
+    jobs = plan_pw_jobs("preview", early, costs, target, knob("GATE_W1_MAX_CHUNKS", 3, 8), knob("GATE_PW_MAX_WORKERS", int(PW_WORKERS), 6), int(PW_WORKERS),
+                        chunk_workers=0)
     for j in jobs:
         j["label"] = "early_" + j["label"]
     return jobs
