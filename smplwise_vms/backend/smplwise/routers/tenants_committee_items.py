@@ -5,7 +5,8 @@ section 5.5; change note docs/changes/TENANTS-COMMITTEE-SCHEDULES-2740.md). Logi
 * GET    /tenants/committee/items/candidates?building_id=  the schedules this administrator may expose, with the values each offers
 * POST   /tenants/committee/items/preview                  what an exposure would be (the current value, needs a manager or not)
 * POST   /tenants/committee/items                          expose one value {building_id, schedule_id, slot_index, field, min, max, step,
-                                                            name_he, name_en?, base_revision} (201)
+                                                            name_he, name_en?, base_revision, relay_ack?} (201); `relay_ack: true` is
+                                                            required for a schedule with a relay (else 422 tenants_committee_relay_ack)
 * PATCH  /tenants/committee/items/{item_id}                the bound, the names, pause / resume {revision, ...}
 * DELETE /tenants/committee/items/{item_id}?revision=      withdraw the item (its open requests are closed with it)
 * GET    /tenants/committee/changes?building_id=&state=    the building's requests, newest first, paged (`expose` or `approve`)
@@ -62,6 +63,8 @@ _TEXTS = {
     "tenants_committee_no_undo": ("אי אפשר לבטל את השינוי הזה: הוא אינו השינוי האחרון שבוצע, או שהערך השתנה מאז.",
                                   "This change cannot be undone: it is not the last applied one, or the value moved since."),
     "tenants_committee_not_possible": ("אי אפשר לבצע את הפעולה כרגע: התזמון או הערך השתנו.", "Not possible now: the schedule or the value changed."),
+    "tenants_committee_relay_ack": ("התזמון מפעיל ממסר. כדי לחשוף אותו צריך לאשר שבדקתם מה מחובר לממסר, ושאין בו מנעול, צופר או שער.",
+                                    "The schedule drives a relay: confirm that you checked what is wired to it (no lock, siren or gate)."),
 }
 
 
@@ -140,6 +143,9 @@ class PreviewIn(BaseModel):
 
 
 class ExposeIn(PreviewIn):
+    # row RELAY-ACK-2750 (review R6): the administrator confirms that nothing dangerous is wired to the schedule's relay; required (true)
+    # for a schedule with a relay, recorded in the exposure's log row; ignored for any other schedule
+    relay_ack: StrictBool = False
     name_he: StrictStr = Field(min_length=1, max_length=I.NAME_MAX)
     name_en: StrictStr = Field("", max_length=I.NAME_MAX)
     base_revision: StrictStr = Field(max_length=64)
@@ -177,7 +183,7 @@ def expose(request: Request, body: ExposeIn, principal: Principal = Depends(curr
     _bind(request)
     try:
         it = S.expose(conn, principal, _actor(request, principal), building_id=building, name_he=body.name_he.strip(), name_en=body.name_en.strip(),
-                      base_revision=body.base_revision, **_kw(body))
+                      base_revision=body.base_revision, relay_ack=body.relay_ack, **_kw(body))
     except S.Refused as e:
         raise _refused(e) from e
     return {"item": S.item_view(conn, it, S.schedule_names(conn))}

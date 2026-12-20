@@ -9,7 +9,9 @@ EXPOSING (a system administrator, `tenants.committee.expose` on the building AND
 start or the stop of a fixed slot) or a duration (stop minus start) - of one slot of one schedule, inside a bound [min, max] on a step.
 Refused: alarm, siren and lock actions (by class or by domain), scripts, scenes and anything the product does not fully understand, a
 sun time, a point action's stop or duration, a bound that does not hold the current value on its step or that could cross a neighbouring
-slot, a second live item of the same schedule, a schedule changed since the administrator read it.
+slot, a second live item of the same schedule, a schedule changed since the administrator read it. A schedule with an action on a plain
+relay (`has_relay`) is exposed only with the administrator's explicit confirmation (`relay_ack`), recorded in the exposure's log row (row
+TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750, review R6 of row UI-2750).
 
 CARRYING A CHANGE OUT (`run_due`, after every recorded request and from the janitor). Every rule is checked AGAIN on a fresh read:
 the seat (membership, approved phone, the building's settings, the capacity, the phone kind), the item (active), the building's mode
@@ -182,6 +184,14 @@ def protected(conn: sqlite3.Connection, core: dict[str, Any]) -> bool:
 def content_sensitive(conn: sqlite3.Connection, core: dict[str, Any], cls: dict[str, Any]) -> bool:
     """Sensitive for the committee: the schedules' own sensitive or lowering content, or a protected device (review F2)."""
     return bool(cls["sensitive"] or cls["lowering"] or protected(conn, core))
+
+
+def has_relay(cls: dict[str, Any]) -> bool:
+    """TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750 (review R6 of row UI-2750): an action on a plain switch - the class `switch`, a relay.
+    The system cannot see what is wired to it (a lock, a siren or a gate would move with the committee's change), so an exposure of
+    such a schedule needs the administrator's explicit confirmation (`relay_ack`). The same rule as the preview's `relay` warning
+    (row UI-2750): any action of any slot classed `switch`, plain or protected."""
+    return any(res.get("class") == "switch" for slot in cls.get("slots") or () for res in slot.get("actions") or ())
 
 
 def bound_problem(core: dict[str, Any], slot_index: int, field: str, lo: int, hi: int, step: int) -> str | None:
@@ -361,8 +371,11 @@ def preview(conn: sqlite3.Connection, principal: Principal, **kw: Any) -> dict[s
 
 
 def expose(conn: sqlite3.Connection, principal: Principal, actor: activity.Actor, *, building_id: str, schedule_id: str, slot_index: int,
-           field: str, lo: int, hi: int, step: int, name_he: str, name_en: str, base_revision: str) -> dict[str, Any]:
+           field: str, lo: int, hi: int, step: int, name_he: str, name_en: str, base_revision: str, relay_ack: bool = False) -> dict[str, Any]:
     item, core, cls = check_exposure(conn, principal, schedule_id=schedule_id, slot_index=slot_index, field=field, lo=lo, hi=hi, step=step)
+    relay = has_relay(cls)
+    if relay and relay_ack is not True:  # row RELAY-ACK-2750 (review R6): the administrator confirms what is wired to the relay
+        raise Refused(422, "tenants_committee_relay_ack")
     row = store.cache_row(conn, schedule_id)
     revision = row["revision"] if row is not None else model.revision(item)
     if base_revision != revision:
@@ -382,8 +395,10 @@ def expose(conn: sqlite3.Connection, principal: Principal, actor: activity.Actor
     out = I.get_item(conn, iid)
     if out is None:  # the insert was skipped (an id that exists - migration 0258): never answered as written
         raise Refused(409, "tenants_committee_item_exists")
-    activity.record(conn, action="committee.item_exposed", actor=actor, building_id=building_id,
-                    detail={"item": iid, "field": field, "min": lo, "max": hi, "step": step, "sensitive": sensitive})
+    detail: dict[str, Any] = {"item": iid, "field": field, "min": lo, "max": hi, "step": step, "sensitive": sensitive}
+    if relay:  # the confirmation on the exposure's own log row (and its audit row): who = the row's user, when = the row's time
+        detail["relay_ack"] = True
+    activity.record(conn, action="committee.item_exposed", actor=actor, building_id=building_id, detail=detail)
     return out
 
 
