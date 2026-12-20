@@ -150,7 +150,7 @@ function mainView(ctx: SectionCtx): HTMLElement {
   const details = part('details', ICONS.user, say(ctx, 'detailsTitle'),
     h('ul', { class: 'facts' }, ...ctx.me.cards.map((c) => h('li', null, h('b', null, c.name),
       h('span', null, `${c.building} · ${(c.units?.length ? c.units.map((u) => u.label) : [c.unit]).map((unit) => say(ctx, 'unitLine', { unit })).join(' · ')}`)))));
-  // TENANTS-RESIDENT-LANG-AR-RU-2750: four languages, two to a row on a phone, one row where it fits; a pick whose pack cannot load
+  // TENANTS-RESIDENT-LANG-AR-RU-2750: four languages, two to a row; a pick whose pack cannot load
   // (offline) keeps the language and says so. Owner decision 2026-12-20: a preliminary translation's mark under its name, in its own
   // words, and the note while the page speaks it
   const note = preliminaryNote(ctx.lang);
