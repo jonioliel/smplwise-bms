@@ -18,11 +18,12 @@ while step-up applies to the caller (`security.step_up` on - off by default, own
 with): approving a phone, adding a member (with `committee.app_devices` = `any` an added member alone holds a seat), resuming a suspended
 member and raising a member's rank (`RANK`: member < treasurer < chair - the treasurer approves payments too, review of F6 S1). Each calls
 `step_up.guard` (action `tenants.committee.manage`) after its authorisation and its cheap refusals (a card that is not this building's or
-already has a membership, a stale revision, an ended membership: answered first, so a 0-minute window's one-request proof is never spent
-on a request refused anyway - review of F6 S2) and before it writes; a refusal writes nothing and is audited (`auth.step_up.required`).
-What lowers or keeps authority asks nothing: suspending, a step down, the same rank, a change that changes nothing, ending, revoking a
-phone. Step-up off: nothing is asked, as before. The list of the routes that ask and of those that never do is pinned by
-tests/test_tenants_committee_stepup_2740.py (review of F6 S3).
+already has a membership, a stale revision, an ended membership, a phone that is not an active phone of the member card's number:
+answered first, so a 0-minute window's one-request proof is never spent on a request refused anyway - review of F6 S2, the phone
+approval since the re-check, RS1) and before it writes; a refusal writes nothing and is audited (`auth.step_up.required`). What lowers or
+keeps authority asks nothing: suspending, a step down, the same rank, a change that changes nothing (also approving a phone approved
+already), ending, revoking a phone. Step-up off: nothing is asked, as before. The list of the routes that ask and of those that never
+do is pinned by tests/test_tenants_committee_stepup_2740.py (review of F6 S3).
 
 The committee settings change through PUT /tenants/settings (each key's owner decides; "stop committee mode in the building" writes
 `committee.app` = off there). No route here reaches a door, a schedule or a device of the installation. The module's uniform 404 while
@@ -230,7 +231,12 @@ def approve_device(request: Request, device_id: str, body: DeviceIn, principal: 
     v = Viewer(conn, principal)
     _m, building = _member_building(v, body.member_id)
     require(conn, principal, COMMITTEE_MANAGE, ("building", building))
-    step_up.guard(conn, request, principal, COMMITTEE_MANAGE)
+    try:
+        approved = C.check_approve(conn, body.member_id, device_id)  # re-check of F6, RS1: the cheap refusals before the gate
+    except C.CommitteeError as e:
+        raise _refusal(e) from e
+    if not approved:  # a phone approved already: approving it again writes nothing (as a change that changes nothing) and asks nothing
+        step_up.guard(conn, request, principal, COMMITTEE_MANAGE)
     try:
         return {"member": C.approve_device(conn, body.member_id, device_id, actor=_actor(request, principal))}
     except C.CommitteeError as e:
