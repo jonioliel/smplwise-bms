@@ -176,8 +176,10 @@ Hebrew's settings) are from green 4.
 * `smplwise_vms/www-resident` is not rebuilt here (the train rebuilds the UI at release, as before); until then the tracked add-on build
   has neither the committee part nor the packs, and the bundle tests read it first unless `SW_RESIDENT_BUNDLE` points at a fresh build.
 * The links-settings commits of `pilot/TENANTS-COMMITTEE-MODE-2740` (up to `9f64f0a3a`) are merged in (`1c3dd54d6`, no conflict); its
-  two new words (`again`, `links` in `committee-mode.ts`) have their lines in both packs (`e1bdfc385`). The row therefore merges after
-  COMMITTEE-MODE, or together with it.
+  two new words (`again`, `links` in `committee-mode.ts`) have their lines in both packs (`e1bdfc385`). Its next three commits (up to
+  `db08eeb55`: the gate's links check after its re-check, one operator word, documents) are merged in `71f61aa1b` (no conflict,
+  nothing under `frontend/src/resident`); no run of this row after that merge (the test server is closed for the 2.74 gate). The row
+  therefore merges after COMMITTEE-MODE, or together with it.
 * **The entry's headroom is now small** (section "Bundle measurements"): the next row that adds to the entry (not to a part) should
   measure it.
 
