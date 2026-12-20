@@ -8,8 +8,9 @@
  *  - TENANTS-COMMITTEE-PHOTOS-PHONE-2750: a message's photo beside it in the conversation - a press shows it large, closing returns to
  *    the same page of the same conversation with the focus on the same photo. A photo is read only from the committee photo route of
  *    the conversation on the screen (`photoPath`; the gate selects the inquiry inside the seat's building and addressed to the
- *    committee), only when its message is on the screen, once per conversation; the bytes become an object URL in this page's memory
- *    only, revoked when another conversation, another person or a closed seat comes;
+ *    committee), only when its message is on the screen, once per visit of the conversation; the bytes become an object URL in this
+ *    page's memory only, which lives only while its conversation is on the screen (security review F1): any other screen of the tab,
+ *    another conversation, the seat's not-found, the approval screens, offline, leaving the tab and a sign-out revoke it;
  *  - payments: the open demands, a period's rows five to a screen (reported first), approving a report (how it was paid and a reference,
  *    as at the computer) or sending it back;
  *  - a message to the whole building: a title and a text, a preview of who gets it (counts only), then a second press. Never urgent,
@@ -197,7 +198,7 @@ let picked = '';
 type Photo = { state: 'loading' } | { state: 'failed' } | { state: 'ready'; url: string };
 /** the photos of one conversation by photo id (TENANTS-COMMITTEE-PHOTOS-PHONE-2750): object URLs in this page's memory only */
 const photos = new Map<string, Photo>();
-/** the conversation those photos belong to */
+/** the conversation those photos belong to: the one on the screen, else '' (`renderCommittee` keeps it so) */
 let photosOf = '';
 /** the photo shown large over its conversation ('' = none): the conversation, its page and its opened message stay as they were */
 let zoom = '';
@@ -273,8 +274,7 @@ function redraw(ctx: SectionCtx): void {
 /** A 404 from a committee route: the seat closed meanwhile - ask for `me` again (the tab goes away when the phone is no longer a member's). */
 function lost(ctx: SectionCtx, f: Failure): boolean {
   if (f.status !== 404) return false;
-  gone = true;
-  dropPhotos(); // the seat may have closed: no photo of it stays, even in memory
+  gone = true; // the redraw that follows shows no conversation, so its photos go at once (renderCommittee)
   const e = epoch;
   // the same answer for an item that is gone (another building's, deleted) and for a seat that closed: `me` tells which - a phone that is
   // still a member's starts again at the committee home, otherwise the tab is gone
@@ -387,7 +387,9 @@ function focusLater(selector: string): void {
 
 /** Reads one photo of the conversation on the screen (once; the session header through the gate client) and draws it into its thumbnail
  * in place, so the screen keeps its focus. A refusal is a tile to try again; the uniform not-found is also what a closed seat answers,
- * so `me` is asked again (the tab goes when the seat closed; otherwise the conversation stays). */
+ * so `me` is asked again (the tab goes when the seat closed, and the page tells it it was left; a withdrawn approval draws the approval
+ * screen; either way the other photos go - otherwise the conversation stays). An answer for a conversation no longer on the screen is
+ * dropped before any object URL is made. */
 function loadPhoto(ctx: SectionCtx, inquiry: string, id: string): void {
   const path = photoPath(inquiry, id);
   photos.set(id, { state: path ? 'loading' : 'failed' });
@@ -497,10 +499,6 @@ function conversationView(ctx: SectionCtx, id: string, page: number): Parts {
   const back: View = { k: 'inq', page: 0 };
   if (!data) return [bar(ctx, say(ctx, 'inquiries'), back), waiting(ctx)];
   const i = data.inquiry;
-  if (photosOf !== i.id) { // another conversation: the previous one's photos go
-    dropPhotos();
-    photosOf = i.id;
-  }
   const pages = Math.max(1, Math.ceil(data.messages.length / MSGS));
   const at = page < 0 || page >= pages ? pages - 1 : page; // it opens on the newest messages; the last page is always full
   const end = data.messages.length - (pages - 1 - at) * MSGS;
@@ -511,7 +509,7 @@ function conversationView(ctx: SectionCtx, id: string, page: number): Parts {
       on: { click: () => { openMsg = openMsg === m.id ? '' : m.id; ctx.rerender(); } },
     }, h('small', null, `${say(ctx, m.mine ? 'mine' : m.author)} · ${dateText(ctx.lang, m.at, true)}`), h('span', { class: 'cm-clamp' }, m.text));
     // a photo sits beside its message (a button of its own: never inside the message's button)
-    return m.photo ? h('div', { class: 'cm-with' }, msg, thumb(ctx, i.id, m.photo.id)) : msg;
+    return m.photo ? h('div', { class: 'cm-with' }, msg, thumb(ctx, id, m.photo.id)) : msg;
   });
   let actions: Node;
   if (i.own) actions = h('p', { class: 'note' }, say(ctx, 'ownInq'));
@@ -695,6 +693,17 @@ function screen(ctx: SectionCtx): Parts {
   }
 }
 
+/** The page no longer draws the committee tab (section-committee.ts `leave`, security review F1): another tab, the tab taken away, a
+ * screen that is not the app - the photos go at once, and the screen is kept for the way back; or the person is gone (`ended`: a
+ * sign-out, a device the gate ended) - nothing of committee mode stays. */
+export function leaveCommittee(ended: boolean): void {
+  if (ended) {
+    owner = picked = '';
+    buildings = [];
+    reset();
+  } else dropPhotos();
+}
+
 /** The committee tab (section-committee.ts draws it once this part is loaded). */
 export function renderCommittee(ctx: SectionCtx): Node {
   adopt();
@@ -710,6 +719,13 @@ export function renderCommittee(ctx: SectionCtx): Node {
     picked = here?.id ?? '';
   }
   const state = here?.state ?? me?.state ?? 'ask';
+  // the photos belong to the conversation on the screen: any other screen of the tab (the list, another conversation, the seat's
+  // not-found, the approval screens, offline) lets them go at once (security review F1)
+  const conv = ctx.online && !gone && me && state === 'on' && view.k === 'conv' ? view.id : '';
+  if (photosOf !== conv) {
+    dropPhotos();
+    photosOf = conv;
+  }
   let body: Parts;
   let shownView: string = view.k;
   if (!ctx.online) {

@@ -8,7 +8,7 @@
 import { h, ICONS } from './dom';
 import { registerSection, type SectionCtx } from './registry';
 
-interface Part { renderCommittee(ctx: SectionCtx): Node }
+interface Part { renderCommittee(ctx: SectionCtx): Node; leaveCommittee(ended: boolean): void }
 
 let part: Part | null = null;
 let loading = false;
@@ -26,6 +26,8 @@ registerSection({
   label: { he: 'ועד', en: 'Committee' },
   icon: ICONS.shield,
   available: (me) => !!me.committee,
+  // TENANTS-COMMITTEE-PHOTOS-PHONE-2750 (security review F1): the page left the tab or the person is gone - the part lets go
+  leave: (ended) => part?.leaveCommittee(ended),
   render(ctx) {
     if (part) return part.renderCommittee(ctx);
     if (!failed && !loading) load(ctx);
