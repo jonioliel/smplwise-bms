@@ -219,6 +219,7 @@ again"; "not available" in quiet type; no Refresh beside the withdraw confirmati
 | 2 | `npm run build:resident`; bundle test | build passed (the part 18.18 kB, **6.48 kB gzip**, within its 12 kB; the entry 37.53 kB); **36 passed** |
 | 2 | phone evidence (360 x 640, 412 x 915, 1024 x 768) - the pictures in the change | **27 passed** |
 | 2 | MODE's phone evidence | **15 passed** |
+| 3 | pytest at `4b8b9d90f`: `test_mfa_stepup_gates_2490`, `test_tenants_gate_attacks_2690`, `test_tenants_committee_mode_2740`, `test_tenants_core_2690`, `test_wire_consumption_2450` | **175 passed** (712 s) |
 
 **The reviewer's mutants, run again** (on the PC, in this row's worktree, each restored with `git checkout` after its run; the server
 ones on the guards file, stopping at the first failure; the screen ones on the two phone unit specs, and three of them on the phone
@@ -278,8 +279,6 @@ pill buttons, tags); the board keeps the committee tab's (the column's list rows
 * **ruff** on the router and the new test file (the PC's environment has no ruff);
 * **the operator evidence** (`evidence-tenants-committee-items-2750.spec.ts`): the board changed only by one word (`left_enabled`),
   pinned by its unit test; its evidence did not run in this round;
-* the neighbours `test_mfa_stepup_gates_2490`, `test_tenants_gate_attacks_2690`, `test_tenants_committee_mode_2740` on the PC (the
-  server run above holds them).
 
 **The first round:**
 
@@ -334,7 +333,8 @@ Answered 2026-12-20 through the lead: 1a, 2a, 3a, 4a, 5a - as built.
   evidence 18 passed at 360x640, 412x915, 1024x768; MODE evidence 15 passed; operator evidence 31 passed, 2 skipped. No migration;
   no new route; the preview's warnings are information only. Security review 2026-12-20 approved with fixes; review round: red
   eb3d1d577 on the server (guards file 1 failed / 7 passed by design, units do not load, phone evidence 12 failed / 15 passed);
-  green 71c87f175..3495be6b9 on the PC (the 2.74 gate held the server): guards + row + SCHEDULES pytest 72 passed, tsc and eslint
+  green 71c87f175..3495be6b9 on the PC (the 2.74 gate held the server): guards + row + SCHEDULES pytest 72 passed, the review's
+  other neighbours (mfa step-up, gate attacks, MODE, core, wire) 175 passed, tsc and eslint
   clean, unit 45 passed / 1 inherited, bundle 36 passed (part 6.48 kB gzip), phone evidence 27 passed, MODE evidence 15 passed; the
   reviewer's mutants M03 M04 M05 M07 M08 M15 M16 M17 M18 M24 F01 F02 F04 and F02b F05 L01 L02 all killed. Server green re-run and
   ruff pending the gate.`
