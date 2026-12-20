@@ -4,7 +4,8 @@ caps) - the shape of services/recording_certificate_pdf.py: fpdf2 only (one fixe
 
 `render(model)` returns the PDF bytes of a poster model (services/tenants/lobby_poster.model) or raises PdfError(code): `pdf_unavailable`,
 `pdf_timeout`, `pdf_page_limit`, `pdf_too_large`, and `pdf_busy` - one poster is rendered at a time, the next waits RENDER_WAIT_S at
-most (a manager pressing the key again never starts a second child). Tests may replace the renderer with `set_renderer`; the real-render
+most (a manager pressing the key again never starts a second child, and a request never holds a worker thread for long: review L1-2;
+the route's per-manager window is services/tenants/lobby_poster.take_pdf). Tests may replace the renderer with `set_renderer`; the real-render
 test calls the engine itself."""
 from __future__ import annotations
 
@@ -17,7 +18,7 @@ from ..test_reset import register_reset
 
 log = logging.getLogger("smplwise.lobby_poster.pdf")
 RENDER_TIMEOUT_S = 45.0  # one page, but Hebrew shaping in a cold child on a loaded box takes a while
-RENDER_WAIT_S = 20.0
+RENDER_WAIT_S = 1.0  # review L1-2: a busy renderer answers `pdf_busy` at once rather than holding a worker thread
 _LOCK = threading.Lock()
 
 

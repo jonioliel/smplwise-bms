@@ -54,6 +54,8 @@ register("tenants_link", {
     # TENANTS-LOBBY-QR-2750
     "poster_no_address": ("לאתר אין עדיין כתובת ציבורית (https), ולכן אי אפשר להכין כרזה. אפשר להגדיר אותה בהגדרות הדפים הציבוריים.",
                           "The site has no public (https) address yet, so no poster can be made. Set it in the public pages settings."),
+    "poster_rate": ("יותר מדי קובצי כרזה בזמן קצר. אפשר לנסות שוב בעוד {wait} שניות.",
+                    "Too many poster files in a short time. Try again in {wait} seconds."),
     "poster_pdf_unavailable": ("אי אפשר להכין את קובץ ה־PDF של הכרזה כרגע. נסו שוב בעוד רגע, או הדפיסו את הכרזה מהדפדפן.",
                                "The poster PDF cannot be made right now. Try again in a moment, or print the poster from the browser."),
 })
@@ -257,10 +259,14 @@ def lobby_poster_view(request: Request, building_id: str, principal: Principal =
 @router.get("/tenants/buildings/{building_id}/link/poster.pdf")
 def lobby_poster_pdf_file(request: Request, building_id: str, principal: Principal = Depends(current_principal_ro)) -> Response:
     """The same poster as one A4 PDF page, rendered in the isolated render child with no database connection held. Recorded (`link.poster`,
-    `pdf`) once the file is made; a render that fails answers 503 and records nothing."""
+    `pdf`) once the file is made; a render that fails answers 503 and records nothing. Each manager has a window of PDFs (429
+    `rate_limited` past it, nothing rendered or recorded)."""
     from ..services import lobby_poster_pdf
 
     model = _poster(request, principal, building_id)
+    wait = lobby_poster.take_pdf(request.app, principal.user_id)  # review L1-2: the per-manager window, before anything is rendered
+    if wait:
+        raise ApiError(429, "rate_limited", t("tenants_link.poster_rate", wait=wait), retryable=True, details={"retry_after_s": wait})
     try:
         content = lobby_poster_pdf.render(model)
     except lobby_poster_pdf.PdfError as e:

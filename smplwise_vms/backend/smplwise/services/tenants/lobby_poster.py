@@ -20,11 +20,13 @@ import datetime as dt
 import hashlib
 import json
 import sqlite3
+import threading
 from typing import Any
 
 from ..timeutil import site_zone
 from . import activity, link_send, vocabulary
 from . import settings_doc as sd
+from .residents import NumberSearches
 
 ACTION = "link.poster"
 KINDS_MADE: tuple[str, ...] = ("pdf", "print")
@@ -62,6 +64,11 @@ TEXTS: dict[str, dict[str, Any]] = {
         "privacy": "Privacy notice:",
     },
 }
+# review L1-2: the PDFs one manager may make in a minute - the same per-user window as the reveals and exports
+# (services/tenants/residents.NumberSearches, a minute), on its own store in the app's state
+PDF_PER_MINUTE = 6
+_PDF_WINDOW = "tenants_poster_pdfs"
+_PDF_WINDOW_LOCK = threading.Lock()
 MODEL_KEYS: frozenset[str] = frozenset({"building", "url", "site", "code", "since", "made_at", "day", "privacy_notice_url", "he", "en"})
 
 
@@ -143,6 +150,18 @@ def made(conn: sqlite3.Connection, *, building_id: str, poster_code: str, kind: 
     if kind not in KINDS_MADE:
         raise ValueError(kind)
     activity.record(conn, action=ACTION, actor=actor, building_id=building_id, detail={"poster": poster_code, "kind": kind})
+
+
+def take_pdf(app: Any, user_id: str) -> int:
+    """0 when this manager may make one more poster PDF now (and it is counted), else the seconds to wait (review L1-2)."""
+    w = getattr(app.state, _PDF_WINDOW, None)
+    if w is None:
+        with _PDF_WINDOW_LOCK:
+            w = getattr(app.state, _PDF_WINDOW, None)
+            if w is None:
+                w = NumberSearches()
+                setattr(app.state, _PDF_WINDOW, w)
+    return w.take(user_id, PDF_PER_MINUTE)
 
 
 def filename(poster_code: str) -> str:
