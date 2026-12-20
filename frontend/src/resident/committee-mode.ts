@@ -28,7 +28,8 @@
  * would merge into the main bundle's stylesheet (cssCodeSplit false).
  * TENANTS-COMMITTEE-MODE-REDRAW-2750: the tab draws into ONE section that it keeps. A gate answer, a notice or a pressed control draws
  * the screen again and patches that section (committee-patch.ts): only what changed in the data changes on the screen, the page's
- * frame is not drawn again, and a node that stays keeps the focus and the press under the finger. Another screen is drawn anew. A read
+ * frame is not drawn again (except for a building picked anew: the page's header names it), and a node that stays keeps the focus and
+ * the press under the finger. Another screen is drawn anew. A read
  * again after a refused write keeps the screen's data on it until the gate answers; an open confirm step is the part's state, not the
  * drawing's, so an answer that lands while it is open leaves it open.
  */
@@ -553,7 +554,9 @@ function pick(ctx: SectionCtx, id: string, focus: string): void {
   reset();
   host = keep; // RELEASE-2750-TRAIN (REDRAW): the same person's tab keeps its section; reset() emptied `drawn`, so it is drawn anew in it
   picked = id;
-  ctx.rerender();
+  // RELEASE-2750-TRAIN (PICKER's review P1 with REDRAW): the page's header names the picked building, so a pick draws the page's frame
+  // again (which draws this tab into the kept section) - committee mode's own drawing patches the section only
+  (frame ?? ctx).rerender();
   focusLater(focus); // the picker is drawn again: the focus stays on the building just picked
 }
 
