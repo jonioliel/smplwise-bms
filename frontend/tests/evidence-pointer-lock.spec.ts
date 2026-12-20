@@ -90,9 +90,11 @@ test.describe('pointer lock where an embedding frame refuses it', () => {
       c.style.cssText = 'position:fixed;left:20px;top:20px;width:300px;height:200px;z-index:99999;background:#abc';
       document.body.appendChild(c);
       (window as unknown as { __verdict: Promise<unknown> }).__verdict = new Promise((res) => {
-        c.addEventListener('pointerdown', async () => {
-          const m = await import('/src/map/pointer-lock-gate.ts' as string);
-          res(await new m.PointerLockGate(m.browserLockEnv()).request(c));
+        c.addEventListener('pointerdown', () => {
+          void (async () => {
+            const m = await import('/src/map/pointer-lock-gate.ts' as string);
+            res(await new m.PointerLockGate(m.browserLockEnv()).request(c));
+          })();
         }, { once: true });
       });
     });

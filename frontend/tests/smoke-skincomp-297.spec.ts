@@ -23,7 +23,7 @@ async function probe(page: Page) {
     box.style.cssText = 'position:fixed;inset-block-start:0;inset-inline-start:0;z-index:9999;inline-size:320px;';
     box.innerHTML = '<sw-kpi label="מצלמות" value="12" tone="live"></sw-kpi><sw-kpi layout="compact" label="מצלמות" value="12"></sw-kpi><sw-toggle checked label="x"></sw-toggle><sw-button>שמור</sw-button><sw-button size="sm">שמור</sw-button>';
     document.body.appendChild(box);
-    await Promise.all([...box.querySelectorAll('*')].map((e) => (e as unknown as { updateComplete?: Promise<unknown> }).updateComplete));
+    await Promise.all([...box.querySelectorAll('*')].map((e) => (e as unknown as { updateComplete?: Promise<unknown> }).updateComplete ?? Promise.resolve()));
     await new Promise((r) => setTimeout(r, 300));
     const kpis = [...box.querySelectorAll('sw-kpi')].map((k) => {
       const icon = k.shadowRoot!.querySelector('.icon') as HTMLElement;
