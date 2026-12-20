@@ -791,7 +791,7 @@ test('the build: its own entry and its own output folder; the operator build nev
 /** The gate's asset name rule (services/tenants/gate_app.py `_ASSET`). */
 const GATE_ASSET = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,110}[-.][A-Za-z0-9_-]{8,}\.[a-z0-9]{1,8}$/;
 
-test('a built resident bundle: index.html names only its own assets, every name passes the gate, no operator module, the entry within 42 KB gzip', () => {
+test('a built resident bundle: index.html names only its own assets, every name passes the gate, no operator module, the entry within 44 KiB gzip', () => {
   const dir = [process.env.SW_RESIDENT_BUNDLE, path.join(REPO, 'smplwise_vms', 'www-resident'), path.join(FRONTEND, 'dist-resident')]
     .find((d) => d && existsSync(path.join(d, 'index.html')));
   test.skip(!dir, 'not built here (npm run build:resident)');
@@ -812,7 +812,11 @@ test('a built resident bundle: index.html names only its own assets, every name 
   // parts together at most 16 KiB (CR-TENANTS-1B-2740 section 8). TENANTS-RESIDENT-LANG-AR-RU-2750: the Arabic and the Russian pack are
   // parts of their own too, loaded only when the resident picks the language (their ceiling: unit-resident-lang-2750); nothing else
   const entry = Object.entries(gz).filter(([f]) => named.has(f)).reduce((n, [, b]) => n + b, 0);
-  expect(entry).toBeLessThanOrEqual(42 * 1024); // RELEASE-2690-TRAIN: 2.69 added join codes, privacy and the paid note (41,280 at c1785102f)
+  // RELEASE-2750-TRAIN (its question 6, a): 44 KiB (45,056 B). The 2.75 committee rows' page side (the picked building and the photo's
+  // bytes in the gate client, the frame's header and the tab's leave) and REDRAW's listener relay in dom.ts (every part's `h` uses it, so
+  // it is in the entry): 43,024 at the dry run's a65a084e5, 16 over 42 KiB - small and needed; the margin is for 2.76. Before: 42 KiB
+  // (RELEASE-2690-TRAIN: join codes, privacy and the paid note, 41,280 at c1785102f).
+  expect(entry).toBeLessThanOrEqual(44 * 1024);
   const packs = Object.keys(gz).filter((f) => !named.has(f) && /^lang-(ar|ru)-[A-Za-z0-9_-]{8,}\.js$/.test(f));
   const parts = Object.keys(gz).filter((f) => !named.has(f) && !packs.includes(f));
   for (const f of parts) {

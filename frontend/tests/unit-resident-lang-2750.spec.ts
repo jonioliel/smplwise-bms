@@ -14,7 +14,7 @@ import type { BuildingFace, Me } from '../src/resident/api';
 
 // TENANTS-RESIDENT-LANG-AR-RU-2750: the residents' page in Arabic (right to left) and Russian (left to right), beside Hebrew and English,
 // as languages a resident picks. The two packs (src/resident/lang-ar.ts, lang-ru.ts) are parts of their own, loaded only when picked, so
-// the page's first load keeps its ceiling (42 KiB gzip, tests/unit-resident-2690.spec.ts). Node only: the four languages, the ratchet
+// the page's first load keeps its ceiling (44 KiB gzip since RELEASE-2750-TRAIN, tests/unit-resident-2690.spec.ts). Node only: the four languages, the ratchet
 // (every { he, en } pair of the page has its Arabic and its Russian; a missing or a stale key fails), the fallback of the same direction,
 // the choice kept on the device, the dates and numbers of each language, and the packs' place in a built bundle.
 //   npm run build:resident && SW_RESIDENT_BUNDLE=$PWD/dist-resident npx playwright test -c playwright.unit.config.ts tests/unit-resident-lang-2750.spec.ts
