@@ -73,7 +73,7 @@ operator session, and there is no code path that turns it into one.
 | T12 | **Insider at the management company** | masked numbers with logged "show"; file exports logged; the activity log is append-only and mirrored to the installation audit log; step-up confirmation is available for the sensitive actions when the administrator switched it on | a manager is trusted with the list they maintain |
 | T13 | **Flooding**: burning the WhatsApp budget or the site by pairing requests | rate limits per client network, per number, per building link and for the whole installation, all before any database read; pairing codes have their own small allowance on the number; a code that cannot leave in two minutes is dropped; the listener's connection and in-flight budgets | a determined flood can delay pairing for real residents; it cannot starve tickets and notifications of the number |
 | T14 | **Locking a resident out** by failing their pairing on purpose | the 24-hour pause affects new pairings only; existing paired phones keep working; the management sees the pause (and a per-number cap that lasts) on the resident card, with its end time, and lifts it there with one confirmed, logged action (TENANTS-GATE-PAIR-RESUME-2730); a live one-time join code that the system administrator handed over lets the number's next attempt through the hold (section 6); a card held again and again - by default three times in 24 hours without a resume, a new number or a removed number after the latest - is an orange line of the system health (the system administrator's) naming the building and the unit, never the number, and nothing is sent to the resident (TENANTS-GATE-PAIR-HOLD-ALERT-2750) | a nuisance, visible and reversible |
-| T15 | **A leaked building link** | the link grants nothing; it can be replaced at once (old value dead); it travels in the address fragment and then in a request header, never in a path or query, so it is not in a server or proxy log | the building's public name is visible to whoever has the link |
+| T15 | **A leaked building link** - since TENANTS-LOBBY-QR-2750 also a link made public **on purpose**, as the QR code of a lobby poster (5.5) | the link grants nothing; it can be replaced at once (old value dead); it travels in the address fragment and then in a request header, never in a path or query, so it is not in a server or proxy log | the building's public name is visible to whoever has the link; with a poster in the lobby that is everybody who walks in, and a replacement means new paper at every entrance |
 | T16 | **A forged app package or a look-alike download page** | section 9 | a person who installs a package from another address was not protected by anything we control |
 | T17 | **Cross-site request forgery and script injection on the page** | no CORS headers; writes need a session value in a custom header that a foreign page cannot set; the browser cookie is `HttpOnly`, `Secure`, `SameSite=Strict` and limited to the gate's API path; strict content security policy without inline script; every text from a resident or a manager is rendered as text | - |
 | T18 | **Secrets or personal data in logs** | the gate writes no access log; no log line, audit row or activity row ever carries a number, a code, a link, a credential, a session or a message text; numbers appear as their last two digits at most | - |
@@ -137,6 +137,38 @@ buildings gets both in one app; and a device whose number no longer matches any 
 
 Both are settings of the management company with a per-building override; two parallel pairings can never both pass (the count and the
 insert share one write transaction).
+
+### 5.5 The lobby poster (TENANTS-LOBBY-QR-2750)
+
+A printable A4 poster per building - a PDF, and a print view of the management screen - with the building's join QR code, so residents
+join without a message. It changes nothing in the gate; what it adds is that the building link is meant to hang in the lobby.
+
+* **What the QR carries.** The building's page address, `https://<site>/<gate prefix>/d#<link>` - the same public link the management
+  already shows, copies, sends and printed before (`link_send.page_url`), byte for byte the same code as the link dialog's. No card, unit,
+  number, one-time join code (section 6) or key. The link is never printed in words and never in the PDF's properties (title, subject,
+  keywords, author, creator, producer): the document title is the poster code. The site's host is printed in words under the code
+  (row LINK's review L7: a resident can compare it with the address the code opens; a sticker over the code would lead elsewhere).
+* **The poster code.** Six capital letters printed in the poster's foot and shown on the link screen, derived from a hash of the stored
+  link hash and key id (`link_send.link_ref`) - it cannot be turned back into the link. A new link (a replacement or a new module key)
+  gives a new code.
+* **Who makes it.** `GET /tenants/buildings/{id}/link/poster` (the print view's model) and `GET .../link/poster.pdf`: `tenants.manage` on
+  that building, the link view's own check - a committee member gets the audited 403, a building the caller cannot see the uniform 404,
+  the module off 404; 409 without a public https address.
+* **The PDF.** Rendered in the isolated render child of the report PDFs (`bill_pdf.run_report_child`: scrubbed environment, no network,
+  own process group, timeout, memory / page / size caps), fpdf2 only, the bundled fonts; no database connection is held while it renders.
+  One render at a time; a request that finds the renderer busy answers `pdf_busy` after at most one second (it does not hold a worker
+  thread waiting). Each manager has a window of PDFs (section 7); past it, 429 `rate_limited` before anything is rendered or recorded.
+  The answer is `attachment`, `private, no-store`, an ASCII file name with the poster code only (never the building's name).
+* **What is logged.** One activity row `link.poster` per poster made: the poster code and `pdf` / `print`, the acting user - never the
+  link (section 10). Not audited: the link screen itself shows the same link to the same managers without a row. A refused or failed
+  render writes nothing.
+* **After a replacement.** The old link answers the uniform 404 on the gate at once (5.3, T15), so every poster made before opens
+  nothing. The link view carries `poster.stale` - the last poster made carries another code than the live link's - and the link screen
+  warns that the posters printed before no longer open anything; the replace confirmation names posters. Known limits: the warning
+  clears as soon as a new poster is made (opening the print view counts), not when someone confirms that the paper was replaced at
+  every entrance (review L1-3; a follow-up row); it reads the activity log, so after the log's retention removes the last `link.poster`
+  row there is no warning; and sheets printed before 2.75 (the old "printable sheet") wrote no row, so a replacement after the upgrade
+  and before the first poster shows none.
 
 ## 6. The one-time code by WhatsApp
 
@@ -221,6 +253,7 @@ page tells when a building's or the installation's join window was full in the l
 | Reads, per device | 120 a minute |
 | App package download, per client network | 30 an hour (the value in `GateLimits.download_net`; each file address serves 3 fetches) |
 | Decoy and real attempt rows kept | 24 hours; a hard cap on open rows, the oldest expired first |
+| Lobby poster PDF (operator side, 5.5), per manager | 6 a minute, the same per-user window as the reveals and exports (`NumberSearches`); one render at a time installation-wide, a busy renderer answers `pdf_busy` at once (TENANTS-LOBBY-QR-2750) |
 
 The client network is taken as the listener already takes it (the configured header from a trusted peer only). Every window counted per client network counts an IPv4 client by its /24 and an IPv6 client by a prefix, so one host with a /48 cannot make 65,536 series in a window and fill the limiter's table: **joining (`pair/start`, per network) by the /48** (one carrier = one network, owner answer Q5), **every other per-network window by the /56** (a household's usual assignment; neighbours of one provider share a /48, so a /48 would put them in one window - review M3-1 of GATE-WINDOWS-V6-48-2750). The other per-network windows are the page and unmatched paths, the building-link read, unknown links, `pair/verify`, the session exchange, session requests, bodies, slow bodies and the app package download. Known limit (L3-1): an IPv6 address that embeds an IPv4 one (6to4 `2002::/16`, Teredo `2001:0::/32`) is not folded to the embedded IPv4 /24, so such a client is counted by its own /48 or /56; both are rare, and the key only bounds the table.
 
@@ -272,6 +305,7 @@ closed vocabularies, counts - never a number, code, link, credential, session, m
 | Device released by the limit; ended by reuse; idle; number changed; card removed | `device.revoked` with the reason | A |
 | Device ended by the management or by the resident; sign-out | `device.revoked` / `device.signed_out` with the actor | A |
 | Building link replaced | `link.replaced` | A |
+| A lobby poster made (PDF, or the print view opened) - 5.5 | `link.poster` with the poster code and `pdf` / `print` (never the link) | |
 | Gate or module switched on or off; a gate setting changed | settings audit "from -> to" | A |
 | Phone number shown; hidden value shown; file or log exported | `reveal.*`, `file.exported` | A |
 | Consent given or withdrawn, and through which way | `consent.changed` | |
@@ -560,7 +594,7 @@ Planned tests; none exists yet. Names are the functions of `tests/test_tenants_g
 | T12 | `tests/test_tenants_core_2690.py::test_reveal_logs_before_answer`; `::test_activity_cannot_be_updated`; `tests/test_tenants_file_2690.py::test_export_logged` |
 | T13 | `test_rate_gate_before_database`; `test_start_caps_network_link_installation`; `tests/test_tenants_wa_2690.py::test_codes_cannot_starve_other_uses`; `::test_undelivered_code_cancelled` |
 | T14 | `test_pause_keeps_existing_devices`; `test_management_lifts_pause`; `tests/test_tenants_gate_pair_hold_alert_2750.py` (the repeated-hold warning) |
-| T15 | `test_link_replaced_dead_at_once`; `test_link_never_in_path_or_query`; `test_unknown_link_uniform_not_found` |
+| T15 | `test_link_replaced_dead_at_once`; `test_link_never_in_path_or_query`; `test_unknown_link_uniform_not_found`; the lobby poster (5.5): `tests/test_tenants_lobby_poster_2750.py` - `::test_the_poster_carries_the_public_join_link_and_nothing_else`, `::test_the_drawn_poster_never_carries_the_link_in_words_or_metadata`, `::test_replacing_the_link_stops_the_old_posters_and_the_screen_says_so`, `::test_a_poster_in_another_building_does_not_touch_the_warning`, `::test_only_the_building_managers_make_a_poster`, `::test_the_pdf_route_has_a_per_manager_window`, `::test_the_real_poster_is_one_a4_page_with_both_languages` (fpdf2: the runner) |
 | T16 | `tests/test_tenants_link_2690.py::test_offer_refuses_wrong_id_or_debug_package`; `::test_sidecar_validated_each_read`; Android JVM tests: hash mismatch, lower version, other signer, other origin |
 | T17 | `test_no_cors_headers`; `test_write_needs_session_header`; `test_cookie_attributes_and_path`; the page's content-security-policy test |
 | T18 | `test_no_secret_in_logs_audit_activity` (a run of the whole pairing flow, then a search of every log sink and table for the number, code, link and credential) |
@@ -622,6 +656,10 @@ new route family, and records what was **not** run.
     (no new channel was built). A pairing with the system administrator's one-time join code (a number that refused WhatsApp) does not
     change the number and opens no week: it is the administrator's tool, logged as `pair.join_code`. The week is measured from the management's last
     change (the residents' import never changes the number of an existing card: it matches cards by their number).
+13. **A lobby poster makes the building link public on purpose** (TENANTS-LOBBY-QR-2750, 5.5). The link still grants nothing (a pairing
+    needs a number on a card and the one-time code sent to it), but everyone who walks into the lobby has it, and a replacement only
+    helps once the paper is replaced at every entrance. The link screen warns after a replacement until a new poster is made - not until
+    someone confirms the paper was replaced (review L1-3; a follow-up row asks the manager to mark it).
 
 ## 15. Committee mode (row TENANTS-COMMITTEE-MODE-2740, phase 1B)
 
