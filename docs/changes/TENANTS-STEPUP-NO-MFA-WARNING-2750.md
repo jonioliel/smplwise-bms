@@ -24,7 +24,7 @@
     `tenants.file.export`, `tenants.committee.manage` (the **management users**: Tenant Relations' management company role and the
     committee actions of TENANTS-COMMITTEE-STEPUP-2740) and `cases.share` (a case package to a device outside; held by site and system
     administrators only among the built-in roles).
-  
+
   Not counted: the physical actions (`step_up.guard_action`: opening a door, disarming, a bypass - an operator's actions; question 1),
   the service identity (`identity.service_user_id`, exempt as in `factor_policy`), an inactive, disabled (on either side) or deleted
   account, an expired or revoked binding, and - for an Arx-only (local) identity - the administrative permissions of
