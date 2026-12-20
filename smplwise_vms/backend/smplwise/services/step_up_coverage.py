@@ -29,6 +29,8 @@ DIRECT_ASKED = frozenset({
     "tenants.reveal",            # routers/tenants.py, routers/tenants_devices.py (the phone approval), routers/tenants_file.py
     "tenants.file.export",       # routers/tenants_file.py, routers/tenants_privacy.py
     "tenants.committee.manage",  # routers/tenants_committee.py (TENANTS-COMMITTEE-STEPUP-2740)
+    "tenants.committee.expose",  # routers/tenants_committee_items.py: a schedule value exposed to the committee (SCHEDULES-2740; RELEASE-2750-TRAIN)
+    "tenants.committee.approve",  # routers/tenants_committee_items.py: a manager's approval of the committee's change (SCHEDULES-2740; RELEASE-2750-TRAIN)
     "cases.share",               # routers/evidence_links.py (a case package to a device outside)
 })
 ASKED = step_up.GATED_PERMISSIONS | DIRECT_ASKED
