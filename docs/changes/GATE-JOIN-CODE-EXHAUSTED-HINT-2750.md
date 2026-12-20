@@ -24,7 +24,8 @@ general join-code text, as if the code were still usable.
 ## 2. Change
 
 - `services/tenants/gate_join_codes.py`: `reason(conn, key, phone_key, now, tries)` - a closed reason, `SPENT`, while the number is held
-  (`held_until`, the card's own hold row) and the attempts through the hold since the live code was made spent `tries`; else None (no
+  (the start's own test - a cap or the pause, to its very end; security review J-1, section 9) and the attempts through the hold since
+  the live code was made spent `tries`; else None (no
   live code, tries left, a code under another module key, no hold - the usual attempt takes the code again). It reads `_PASS_SQL`, the
   statement `passes()` reads, so the card says what the resident meets (an attempt in the same second as the code counts against it in
   both; pinned by a test).
@@ -36,9 +37,9 @@ general join-code text, as if the code were still usable.
   regenerated (`scripts/gen_wire_types.py`). No route added, so `contracts/API_INVENTORY.md` is unchanged (regenerated, no diff).
 - `frontend/src/tenants/residents-logic.ts`: `TenantPairing.join_code`, `NO_PAIRING.join_code = null`, `joinCodeSpent(pairing)`.
 - `frontend/src/tenants/residents-card.ts`: the join-code row (one existing row) says "הניסיונות נוצלו, צרו קוד חדש" / "Tries used up,
-  make a new code" - a warning tag in place of the row's general text, beside the row's existing "make" key; no new row, no scroll. A
-  new code clears it at once (the card sets `join_code` to null after the make answer; the server's next read agrees - a new code has
-  its own tries). English in `frontend/src/i18n/lang/en/i18n/msg/tenants-residents.ts`. No Arabic or Russian: a management screen
+  make a new code" - a warning tag in place of the row's general text, beside the row's existing "make" key; no new row, no scroll.
+  After a new code the card reads the devices view again (review J-3): a new code has its own tries, so the reason goes - unless an
+  attempt of the code's own second already counts against it, and then the server, and the card, still say spent. English in `frontend/src/i18n/lang/en/i18n/msg/tenants-residents.ts`. No Arabic or Russian: a management screen
   (`unit-resident-lang-2750.spec.ts` covers the residents' page only).
 - `docs/security/TENANTS_RESIDENT_GATE.md` section 6: the paragraph on the spent reason, who sees it and why the public answers stay.
 
@@ -56,15 +57,18 @@ value) and carries no count, no time and no attempt detail.
 
 ## 4. Tests
 
-- `smplwise_vms/backend/tests/test_gate_join_code_exhausted_hint_2750.py` (11): a stranger who spends the tries through the hold shows
+- `smplwise_vms/backend/tests/test_gate_join_code_exhausted_hint_2750.py` (13): a stranger who spends the tries through the hold shows
   on the card; the tries of two attempts add up (4 + 1); a new code clears it and the resident gets through; the reason ends with the
   hold (and the old code then completes a usual attempt); a code under another module key is not called spent; an expired code names no
   reason; only the system administrator is told (a tenants manager sees null); the public answers do not change; reading the reason
-  writes nothing; the wire model names one closed reason; the reason agrees with the start in the same second.
+  writes nothing; the wire model names one closed reason; the reason agrees with the start in the same second; (review round) the
+  reason lasts into the hold's last two minutes, while the start still refuses (J-1); with no module key file the read answers null
+  and makes no key (J-2).
 - `frontend/tests/unit-gate-join-code-exhausted-hint-2750.spec.ts` (3): `joinCodeSpent` truth table and `NO_PAIRING`; the English text;
   the device source passes the reason through.
-- `frontend/tests/evidence-gate-join-code-exhausted-hint-2750.spec.ts` (4 x 3 sizes): the spent row (picture `spent-*`); a new code
-  takes the row back (`new-code-*`); no reason, no tag; English (`spent-en-*`); each checks that nothing scrolls and the row's value is
+- `frontend/tests/evidence-gate-join-code-exhausted-hint-2750.spec.ts` (5 x 3 sizes): the spent row (picture `spent-*`); a new code
+  takes the row back after the card reads the server again (`new-code-*`); a code made in the same second as the spent attempt stays
+  spent on the card (J-3); no reason, no tag; English (`spent-en-*`); each checks that nothing scrolls and the row's value is
   not cut. Pictures: `docs/design/evidence/GATE-JOIN-CODE-EXHAUSTED-HINT-2750/`.
 
 ## 5. What ran, and what did not
@@ -112,6 +116,7 @@ All on this PC (the test server was unavailable and was not touched), through th
 
 1. **Where the reason is shown.** Built: (a) the card's join-code row only, for the system administrator. Not built: (b) also a line in
    the system health or a message to the administrator - TENANTS-GATE-PAIR-HOLD-ALERT-2750 already raises repeated holds there.
+   **Answered 4a** with the security review (2026-12-20): the card's row only.
 2. **The resident.** Built: (a) the public answers stay the same (T1); the administrator tells the resident to wait for a new code. Not
    built: (b) any public hint - it would tell a stranger that a code exists and that its tries are spent.
 
@@ -133,3 +138,34 @@ For the lead to apply with `scripts/project_status.py --write`:
 
 No migration, no stored data, no setting. Rollback: revert the branch's commits; an older card ignores `join_code`, and an older server
 leaves it out (the card then shows its general text, as before).
+
+## 9. Security review round (2026-12-20): approved with fixes, no high finding
+
+The review approved the row with fixes. Done here, each with a test:
+
+- **J-1** (owner answer 4a; `services/tenants/gate_join_codes.py`): `reason` read the hold through `gate_devices.held_until`, which
+  returns "no hold" when less than `HOLD_GRACE_S` (120 s) is left, while `gate_pairing.start` holds the number to the very end
+  (`capped or paused_until`). In the hold's last two minutes the card dropped the reason although the resident was still refused. The
+  reason now tests "held" as the start does. Test: `test_the_reason_lasts_to_the_end_of_the_hold_even_in_its_last_two_minutes` (an
+  hour cap with 90 s left - the day-long pause outlives the 30-minute code, so a cap is the realistic case; the start still makes the
+  resident's attempt a decoy there).
+- **J-2**: `test_without_a_module_key_the_reason_is_null_and_no_key_is_made` - no key file, the system administrator's devices read
+  answers 200 with no reason, and the file is still not there. It passes on the code as it was (it pins behaviour); it fails when the
+  `GateKeyError` branch is changed or the key is read with `create=True` (the review's surviving mutation).
+- **J-3** (`frontend/src/tenants/residents-card.ts`): after a new code the card no longer clears the reason itself; it reads the
+  devices view again (`refreshPairing`, which keeps what the card shows until the answer comes), so a code made in the same second as
+  the spent attempt still shows as spent. Evidence: the "new code" test checks the read, and a new test covers the same second.
+- The four neighbours that did not run after the test-clock fix (round 1) ran now (below).
+
+Runs (this PC, the heavy-run queue, Playwright `--workers=1`):
+- red, at `a99217095` (the tests alone): backend (the two new tests): 1 failed (J-1, at "90 seconds left"), 1 passed (J-2, pinning);
+  evidence, desktop: 2 failed (the card did not read the server again after the code; the same-second case), 3 passed;
+- green, at `5e15ad942`: ruff clean; pytest, the new file with `test_gate_join_code_edges.py`, `test_tenants_gate_pair_resume_2730.py`,
+  `test_tenants_gate_2690.py`, `test_wire_consumption_2450.py`: 88 passed; unit (the new spec, `unit-tenants-residents-2690`,
+  `unit-gate-join-code-edges`): 19 passed; eslint 0 errors; `tsc -p tsconfig.tests.json` exit 0; build exit 0, first page gzip 680,989 B
+  of 699,000 (-18,011); evidence (the new spec, `evidence-gate-join-code-edges`, `evidence-tenants-pair-resume-2730`, three sizes): 42
+  passed;
+- mutations: the reason back on `held_until` -> 1 failed (J-1); `except GateKeyError` -> `except ValueError` -> 1 failed (J-2);
+  `create=False` -> `create=True` -> 1 failed (J-2); the card back on the local null
+  after a new code (`refreshPairing` kept but not called) -> evidence (desktop) 2 failed, 3 passed (J-3: "new code" and "same
+  second"). A first try of that last mutation failed to build (the unused method trips `noUnusedLocals`) and is not counted.
