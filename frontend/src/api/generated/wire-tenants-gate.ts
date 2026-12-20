@@ -28,11 +28,15 @@ export interface TenantDeviceEnded {
 /**
  * TENANTS-ANSWERS-A-2690 (owner Q58): the system administrator's one-time join code for a number that refused WhatsApp - shown
  * ONCE, in this answer only (stored as a keyed hash); `minutes` it stays valid; `expires_at` UTC. Never sent by WhatsApp.
+ * GATE-JOIN-CODE-EDGES: `held_until` - until when (UTC) the number's new pairings are held as the code is made (the pause, or a
+ * per-number cap that lasts; the same time as the card's `pairing_blocked_until`), else null. The code lets the resident's next attempt
+ * through the hold; a card read before the hold began is read again, so its hold row tells the administrator.
  */
 export interface TenantJoinCode {
   code: string;
   minutes: number;
   expires_at: string;
+  held_until?: string | null;
 }
 
 /**

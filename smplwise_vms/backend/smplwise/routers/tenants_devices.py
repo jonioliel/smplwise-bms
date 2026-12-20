@@ -129,8 +129,8 @@ def join_code(request: Request, card_id: str, principal: Principal = Depends(cur
     """TENANTS-ANSWERS-A-2690 (owner Q58): a one-time join code for the card's number when it refused WhatsApp - the system administrator
     only (audited 403 otherwise), through the step-up hook and the per-user reveal window (429 past it), for a number that refused
     WhatsApp only (409 `tenants_join_code_not_needed`); also while the number's pairing is held - the code lets its next attempt through
-    (TENANTS-GATE-PAIR-RESUME-2730). The code is in this answer once; the row keeps its keyed hash; one activity row and its audit
-    mirror. It is never sent - the administrator hands it to the resident, who types it on the page instead of a WhatsApp code.
+    (TENANTS-GATE-PAIR-RESUME-2730), and the answer says until when the number is held (`held_until`, GATE-JOIN-CODE-EDGES), so the
+    administrator is told. The code is in this answer once; the row keeps its keyed hash; one activity row and its audit mirror. It is never sent - the administrator hands it to the resident, who types it on the page instead of a WhatsApp code.
     The consent stays as it is."""
     v = Viewer(conn, principal)
     card = _readable_card(v, card_id)

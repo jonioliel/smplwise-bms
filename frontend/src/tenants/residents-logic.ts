@@ -16,6 +16,7 @@
 import type { PlaceRow } from '../screens/wiskey-stations-logic';
 import type { TenantCardApp, TenantResidentRow, TenantsResidentsCounts, TenantsResidentsUnit } from '../api/generated/wire-tenants-residents';
 import type { TenantCardDetail, TenantFloor, TenantsStructure, TenantUnit } from '../api/generated/wire-tenants';
+import type { TenantJoinCode } from '../api/generated/wire-tenants-gate';
 
 export type Reach = TenantsResidentsUnit['reach'];
 export type Role = TenantResidentRow['role'];
@@ -498,6 +499,19 @@ export function instantDayTime(iso: string | null | undefined): string {
 export function pairingHeldUntil(card: Pick<TenantCardDetail, 'pairing_blocked_until'>, canManage: boolean, nowMs: number = Date.now()): string | null {
   const until = card.pairing_blocked_until;
   if (!canManage || !until) return null;
+  const t = Date.parse(until);
+  return Number.isFinite(t) && t > nowMs ? until : null;
+}
+
+/**
+ * GATE-JOIN-CODE-EDGES: until when the number of a join code just made is held (the join-code answer's `held_until`, the same time as
+ * the card's `pairing_blocked_until`) - when the card does not show that hold yet (it was read before the hold began), the screen reads
+ * it again so its "paused until" row appears beside the code - or null: nothing held, already over, not a time, or a server that
+ * leaves the field out.
+ */
+export function joinCodeHeldUntil(answer: Pick<TenantJoinCode, 'held_until'>, nowMs: number = Date.now()): string | null {
+  const until = answer.held_until;
+  if (!until) return null;
   const t = Date.parse(until);
   return Number.isFinite(t) && t > nowMs ? until : null;
 }

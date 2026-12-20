@@ -11,7 +11,7 @@ import type { TenantCardDetail } from '../api/generated/wire-tenants';
 import { confirmSamePerson, deviceSource, makeJoinCode, resumePairing, revealPhone } from './residents-api';
 import {
   appState, COMMITTEE_ROLES, dayText, deviceKeys, instantDay, instantDayTime, instantTime, isoToday, liveDevices, NO_PAIRING, numberWatchState,
-  pageCountOf, pairingHeldUntil, phoneCell, REVEAL_MS, statusOf, type DeviceView, type TenantDevice, type TenantPairing,
+  joinCodeHeldUntil, pageCountOf, pairingHeldUntil, phoneCell, REVEAL_MS, statusOf, type DeviceView, type TenantDevice, type TenantPairing,
 } from './residents-logic';
 import { CONSENT_TEXT, CONSENT_VIA_TEXT, ROLE_TEXT, STATUS_TEXT } from './residents-words';
 import { residentsCss } from './residents-styles';
@@ -100,9 +100,16 @@ export class TenantsResidentCard extends LitElement {
 
   /** TENANTS-ANSWERS-A-2690 (owner Q58): the system administrator's one-time join code for a number that refused WhatsApp. */
   private async makeJoin(c: TenantCardDetail) {
+    const body = tr('המספר הזה סירב לקבל וואטסאפ, ולכן קוד החיבור לא נשלח אליו. אפשר ליצור קוד חד־פעמי ולמסור אותו לדייר באופן אישי. הקוד יוצג פעם אחת בלבד ויירשם ביומן. הסירוב לוואטסאפ נשאר בתוקף.');
+    // GATE-JOIN-CODE-EDGES: while the card shows the number's hold, the administrator is told before the code is made - until when, that
+    // the code gets past it, and that the resident starts over (an attempt begun while the number was held and before the code was made
+    // does not take the code). The dialog carries it: the card itself has no room for another line on every screen size.
+    const until = this.heldUntil(c);
     const ok = await confirmDialog({
       heading: tr('קוד חיבור ידני'),
-      body: tr('המספר הזה סירב לקבל וואטסאפ, ולכן קוד החיבור לא נשלח אליו. אפשר ליצור קוד חד־פעמי ולמסור אותו לדייר באופן אישי. הקוד יוצג פעם אחת בלבד ויירשם ביומן. הסירוב לוואטסאפ נשאר בתוקף.'),
+      body: until
+        ? `${body}\n\n${tr('הצימוד של המספר מושהה עד {time}. הקוד עוקף את ההשהיה: הדייר מתחיל מחדש בדף ומקליד אותו.', { time: instantDayTime(until) })}`
+        : body,
       confirmLabel: tr('יצירת קוד'),
     });
     if (!ok) return;
@@ -114,6 +121,9 @@ export class TenantsResidentCard extends LitElement {
       this.joinCode = { card: c.id, code: r.code, minutes: r.minutes };
       window.clearTimeout(this.joinTimer);
       this.joinTimer = window.setTimeout(() => (this.joinCode = null), r.minutes * 60_000);
+      // GATE-JOIN-CODE-EDGES: the answer names the hold as it is now; a card read before the hold began does not show it in its own row
+      // ("paused until", with "resume pairing"), so the screen reads the card again and the row appears beside the code
+      if (joinCodeHeldUntil(r) && !this.heldUntil(this.card ?? c)) this.fire('card-changed');
     } catch (e) {
       this.joinError = describeError(e);
     } finally {
