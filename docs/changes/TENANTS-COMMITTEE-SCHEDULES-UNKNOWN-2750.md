@@ -11,7 +11,7 @@
 | Source | the security recheck of row SCHEDULES (private review file, chapter "Recheck", finding **R1**, Low) |
 | Physical effect | **Fewer claims, no new write.** The fix decides an unknown outcome differently; it sends nothing (no change, no disable). Every test runs against the fake scheduler component (`tests/fake_scheduler.py`); nothing ran against a real system |
 | Migration | **None.** The branch's migration stays `0258`; no `0272` was needed (see "Where the earlier state comes from") |
-| Next step | 1. the 2.74 train merges the branch after row SCHEDULES; 2. the registry lines at the end go into `management/*.json` (this row does not edit them); 3. the UI row adds the words for the new fail reason (see "For the UI row"); 4. the owner's questions at the end |
+| Next step | 1. the 2.74 train merges the branch after row SCHEDULES; 2. the registry lines at the end go into `management/*.json` (this row does not edit them); 3. the UI row adds the words for the new fail reason (see "For the UI row"); 4. the follow-up row `TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750` aligns the answered path (question 1 = a) |
 
 ## The finding (R1)
 
@@ -60,7 +60,9 @@ approved". The resident's page and the operator panel never show it as saved.
 This differs from the **answered** path of review F3 (`test_a_disabled_schedule_the_update_path_left_enabled_stops_the_item`, unchanged):
 there the update path's `not_disabled` warning stops the item but the change stays `applied` (the reviewer's reading: "the change stays
 `applied`, truthfully"). The same physical outcome now ends in two different change states depending on whether the answer arrived. This
-row does not change the answered path (outside its scope and already reviewed) - **owner question 1**.
+row does not change the answered path (outside its scope and already reviewed). **Decided (question 1 = a):** the follow-up row
+`TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750` makes the answered path fail with `left_enabled` too; its screen part (the word for the
+new fail reason) is added by the branch `TENANTS-COMMITTEE-SCHEDULES-UI-2750`.
 
 ### Known limits (recorded, not fixed)
 
@@ -68,8 +70,8 @@ row does not change the answered path (outside its scope and already reviewed) -
    request left (for example `ha_unavailable` from a dropped link), the update path writes the error code over the operation row's
    record. The inline read still knows (source 1). But if that first read still shows the old value (inside the 180-second hold) and the
    component applies the change only afterwards, the later read cannot tell that the schedule was disabled, and the change is `applied`
-   as before. This needs three rare things on top of R1's three; closing it would need a column on the change row (a migration) -
-   **owner question 2**.
+   as before. This needs three rare things on top of R1's three; closing it would need a column on the change row (a migration).
+   **Decided (question 2 = a): accepted as a known limit**; no migration.
 2. **An undo that ends `left_enabled`.** The undo fails; the change it reversed stays `applied` although the old value is back. The item
    is stopped either way, so nothing can be undone or asked on it until it is exposed again.
 3. **The old value with the schedule enabled now** ("not applied" after the hold): the change fails `not_applied` and the item is **not**
@@ -127,7 +129,7 @@ F3 tests), then restored (the copy was clean after).
 | M2 - the inline read's "disabled" not used | KILLED | the dropped-link case `[ha_unavailable]` (its operation row lost the record) |
 | M3 - the operation row's "disabled" not used | KILLED | the later read |
 | M4 - the schedule's state now not read (stops whenever it was disabled) | KILLED | the control (a schedule that stayed disabled must be `applied`) |
-| M5 - the item not stopped | **NOT_RUN at the time of this note** - the first run did not apply it (its text was not unique); the corrected one is queued on the server: `~/work/csunk-m5.sh`, output `~/work/csunk-m5.out` ("exit 1" = killed) | - |
+| M5 - the item not stopped | KILLED (the first run did not apply it - its text was not unique; the corrected mutant, run on its own on the server) | both lost-answer cases and the later read (3 failed) |
 | M6 - the reviewer's minimal fix: the item stops but the change stays `applied` | KILLED | both lost-answer cases and the later read (3 failed) - the acceptance "not recorded as done" |
 
 ### Not run
@@ -141,9 +143,11 @@ F3 tests), then restored (the copy was clean after).
 No migration. Rollback: revert `16106b995` (and the tests, `9c2245fd1`). Rows already written stay readable by the older code: a change
 `failed` with `left_enabled` is a plain string in `reason`, and an item `needs_exposure` with `left_enabled` was already possible.
 
-## Questions for the owner (recommendation first)
+## Questions (recommendation first) - answered 2026-12-20
 
-Built on the first option of each; an unanswered question keeps it.
+Built on the first option of each. **The lead answered 1 = a and 2 = a.** Question 1 is carried by the follow-up row
+`TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750` (its screen part is in the branch `TENANTS-COMMITTEE-SCHEDULES-UI-2750`); question 2 is
+known limit 1 above.
 
 1. **The answered path and the unknown path end differently.** When the answer arrives with "the schedule stayed enabled", the request is
    `applied` and the value stops; when the answer is lost, the request now **fails** (`left_enabled`) and the value stops.
@@ -158,7 +162,7 @@ Built on the first option of each; an unanswered question keeps it.
 `management/tasks.json`, row `TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750`:
 
 * `status`: `REVIEW` (built and tested on the branch; the merge is the 2.74 train's)
-* `evidence` (one line): `2026-12-20: branch pilot/TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750 from pilot/TENANTS-COMMITTEE-SCHEDULES-2740 fe5418dc8; recheck finding R1 - an unknown outcome whose settling read finds the new value in a schedule that was disabled when handed over and is enabled now: the change fails left_enabled (never applied), the item stops left_enabled with its log row, nothing is sent again; no migration. Test server through slotb, fake scheduler only: red 3 failed / 57 passed at 9c2245fd1 (exactly the R1 tests), green 60 passed at 16106b995, neighbours 238 tests 237 passed 1 failed (expected: migration contiguity, provisional 0258), ruff clean, 5 of 5 applied mutants killed (M1-M4, M6), M5 queued (NOT_RUN at the note). Not run: full gate, any lab step. Change note docs/changes/TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750.md.`
+* `evidence` (one line): `2026-12-20: branch pilot/TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750 from pilot/TENANTS-COMMITTEE-SCHEDULES-2740 fe5418dc8; recheck finding R1 - an unknown outcome whose settling read finds the new value in a schedule that was disabled when handed over and is enabled now: the change fails left_enabled (never applied), the item stops left_enabled with its log row, nothing is sent again; no migration. Test server through slotb, fake scheduler only: red 3 failed / 57 passed at 9c2245fd1 (exactly the R1 tests), green 60 passed at 16106b995, neighbours 238 tests 237 passed 1 failed (expected: migration contiguity, provisional 0258), ruff clean, 6 of 6 mutants killed (M1-M6). Decisions: question 1 = a (follow-up row TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750), question 2 = a (known limit). Not run: full gate, any lab step. Change note docs/changes/TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750.md.`
 
 `management/test_catalog.json`, a new row `AT-TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750-1`:
 
