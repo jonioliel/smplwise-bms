@@ -5,17 +5,27 @@
  *  - home: the building's new and open inquiries to the committee, "I paid" reports waiting, messages left today;
  *  - inquiries: five to a screen (the member's own unit's are marked and have no actions), one conversation two messages at a time,
  *    an answer (the resident reads "the committee", never the member's name), closing it;
+ *  - TENANTS-COMMITTEE-PHOTOS-PHONE-2750: a message's photo beside it in the conversation - a press shows it large, closing returns to
+ *    the same page of the same conversation with the focus on the same photo. A photo is read only from the committee photo route of
+ *    the conversation on the screen (`photoPath`; the gate selects the inquiry inside the seat's building and addressed to the
+ *    committee), only when its message is on the screen, once per visit of the conversation; the bytes become an object URL in this
+ *    page's memory only, which lives only while its conversation is on the screen (security review F1): any other screen of the tab,
+ *    another conversation, the seat's not-found, the approval screens, offline, leaving the tab and a sign-out revoke it;
  *  - payments: the open demands, a period's rows five to a screen (reported first), approving a report (how it was paid and a reference,
  *    as at the computer) or sending it back;
  *  - a message to the whole building: a title and a text, a preview of who gets it (counts only), then a second press. Never urgent,
- *    never to part of the building, within the building's daily cap.
+ *    never to part of the building, within the building's daily cap;
+ *  - TENANTS-COMMITTEE-BUILDING-PICKER-2750: a member of two or more buildings picks the building on the committee home (and on the
+ *    approval screens); every committee request names the picked one (`X-Gate-Committee`) and the gate checks the membership there on
+ *    every request. The pick lives in this page's memory only; a building the gate no longer lists (a membership that ended) is dropped
+ *    at the next answer and the first building is used. One building: no picker. An older gate that lists none: no building named.
  * Every screen fits 360 x 640 without scrolling: short lists with pages, clamped texts. Nothing here is saved on the phone (no
  * `ctx.saved`, no queued write): committee mode needs a connection, and a decision sent late would act on stale state. Every answer is
  * read again from the gate when a screen opens; a 404 means the seat closed (the membership, the approval or the setting changed), and
  * the page asks for `me` again, which takes the tab away. The part brings its own few rules as a constructed sheet: an imported .css
  * would merge into the main bundle's stylesheet (cssCodeSplit false).
  */
-import type { Failure, Result } from './api';
+import type { CommitteeBuilding as Building, Failure, Result } from './api';
 import { h, icon, ICONS } from './dom';
 import { requestId } from './inquiries-logic';
 import type { SectionCtx } from './registry';
@@ -25,6 +35,7 @@ import { dateText, fill, type Words } from './text';
 /** The words of committee mode, Hebrew and English side by side (exported for the unit spec). */
 export const COMMITTEE_WORDS = {
   title: { he: 'מצב ועד', en: 'Committee mode' },
+  building: { he: 'הבניין', en: 'Building' },
   offline: { he: 'מצב ועד צריך חיבור. שום דבר ממנו לא נשמר בטלפון.', en: 'Committee mode needs a connection. Nothing of it is kept on this phone.' },
   ask: { he: 'הטלפון הזה עוד לא אושר למצב ועד', en: 'This phone is not approved for committee mode yet' },
   askBody: { he: 'ההנהלה מאשרת כל טלפון פעם אחת. אחרי האישור יופיעו כאן הפניות, הדיווחים וההודעות.', en: 'The management approves each phone once. After that, the inquiries, reports and messages appear here.' },
@@ -99,7 +110,12 @@ export const COMMITTEE_WORDS = {
   again: { he: 'צריך לבדוק שוב למי תגיע ההודעה. לחצו "לראות למי זה יגיע" ושלחו.', en: 'Check again who gets it: press "See who gets it", then send.' },
   links: { he: 'בבניין הזה אין קישורים בהודעה מהטלפון. הסירו את כתובת האינטרנט ונסו שוב.', en: 'This building keeps links out of a message from the phone. Remove the web address and try again.' },
   recent: { he: 'נשלחו לאחרונה', en: 'Sent recently' },
-  photo: { he: 'צורפה תמונה', en: 'A photo is attached' },
+  photoOpen: { he: 'להגדיל את התמונה', en: 'Enlarge the photo' },
+  photoLoading: { he: 'התמונה נטענת', en: 'The photo is loading' },
+  photoFailed: { he: 'התמונה לא נטענה. לנסות שוב', en: 'The photo did not load. Try again' },
+  photoTitle: { he: 'תמונה מהפנייה', en: 'Photo from the inquiry' },
+  photoAlt: { he: 'התמונה שצורפה לפנייה', en: 'The photo attached to the inquiry' },
+  photoClose: { he: 'סגירה', en: 'Close' },
   error: { he: 'הפעולה לא הצליחה. נסו שוב.', en: 'That did not work. Try again.' },
 } satisfies Record<string, Words>;
 const W = COMMITTEE_WORDS;
@@ -114,8 +130,17 @@ const CSS = `.cm-list{list-style:none;margin:0;padding:0;display:flex;flex-direc
 .cm-msg.us{background:var(--sw-accent-soft)}.cm-msg.full .cm-clamp{-webkit-line-clamp:10}
 .cm-bar{display:flex;align-items:center;justify-content:space-between;gap:.5rem;min-block-size:2.75rem}
 .cm-bar h2{font-size:1.1875rem;font-weight:800}.cm-bar h2:focus{outline:none}
+.cm-pick{border-radius:var(--sw-r-lg)}.cm-pick .seg-btn{flex:1 1 0;min-inline-size:0;padding:.375rem .625rem;border-radius:var(--sw-r-md);white-space:normal;overflow-wrap:anywhere;line-height:1.25}
+.cm-where{font-size:.9375rem;overflow-wrap:anywhere}.cm-choose b,.cm-choose .cm-row{overflow-wrap:anywhere}.cm-choose .cm-row[aria-pressed="true"]{border-color:var(--sw-accent);color:var(--sw-accent-text)}
 textarea.field,select.field{font-family:inherit;color:inherit}textarea.field{resize:none}
-.cm-field{gap:.375rem}`; /* a label sits closer to its own control than to the one above */
+.cm-field{gap:.375rem}
+.cm-with{display:flex;align-items:flex-start;gap:.5rem}.cm-with .cm-msg{flex:1;min-inline-size:0}
+.cm-thumb{position:relative;flex:none;display:grid;place-items:center;inline-size:4.5rem;block-size:4.5rem;padding:0;overflow:hidden;border-radius:var(--sw-r-md);border:var(--sw-hair) solid var(--sw-border);background:var(--sw-surface-3);color:var(--sw-text-3);transition:transform 120ms var(--sw-ease)}
+.cm-thumb:active{transform:scale(.97)}.cm-thumb img{position:absolute;inset:0;inline-size:100%;block-size:100%;object-fit:cover}
+.cm-big{display:block;inline-size:100%;max-block-size:calc(100vh - 17rem);max-block-size:calc(100dvh - 17rem);object-fit:contain;border-radius:var(--sw-r-lg);background:var(--sw-surface-3)}`;
+/* a label sits closer to its own control than to the one above; a photo's thumbnail is about as tall as a two-line message, and the
+   large photo leaves room for the page's header, the bar above it and the tabs below (the screen never scrolls); a building's name is
+   never cut - it wraps (security review P1) */
 let sheet: CSSStyleSheet | null = null;
 
 function adopt(): void {
@@ -169,8 +194,26 @@ let preview: Preview | null = null;
 let openMsg = '';
 /** a new person or a new sign-in on this page load starts a new epoch: a late answer of the previous one is dropped */
 let epoch = 0;
+/** TENANTS-COMMITTEE-BUILDING-PICKER-2750: the buildings the gate lists for this phone now, and the one picked ('' = none named) - in
+ * this page's memory only; another building starts a new epoch like another person */
+let buildings: readonly Building[] = [];
+let picked = '';
+/** four or more buildings: the list of their full names is open in place of the screen (security review P1), four names a page (the
+ * screen never scrolls) */
+let choosing = false;
+let choosePage = 0;
+const BPAGE = 4;
+
+type Photo = { state: 'loading' } | { state: 'failed' } | { state: 'ready'; url: string };
+/** the photos of one conversation by photo id (TENANTS-COMMITTEE-PHOTOS-PHONE-2750): object URLs in this page's memory only */
+const photos = new Map<string, Photo>();
+/** the conversation those photos belong to: the one on the screen, else '' (`renderCommittee` keeps it so) */
+let photosOf = '';
+/** the photo shown large over its conversation ('' = none): the conversation, its page and its opened message stay as they were */
+let zoom = '';
 
 function reset(): void {
+  dropPhotos();
   epoch++;
   view = { k: 'home' };
   cache = null;
@@ -179,6 +222,19 @@ function reset(): void {
   notice = null;
   draft = { title: '', body: '', reply: '', means: '', ref: '' };
   preview = null;
+  choosing = false;
+  choosePage = 0;
+}
+
+/** The building every committee request names: the picked one, or none (an older gate lists no buildings). */
+function named(): string | undefined {
+  return picked || undefined;
+}
+
+/** The building the part uses: the picked one while the gate lists it, else the first; null when the gate lists none. */
+export function pickedOf(list: readonly Building[] | undefined, id: string): Building | null {
+  if (!list?.length) return null;
+  return list.find((b) => b.id === id) ?? list[0];
 }
 
 function say(ctx: SectionCtx, key: Key, vars: Record<string, string | number> = {}): string {
@@ -189,6 +245,7 @@ function say(ctx: SectionCtx, key: Key, vars: Record<string, string | number> = 
 function go(ctx: SectionCtx, next: View, keep = false): void {
   if (keyOf(next) !== keyOf(view)) cache = null;
   view = next;
+  zoom = '';
   if (!keep) notice = null;
   ctx.rerender();
   // the pressed control is gone with the old screen: the new screen's title takes the focus (a screen reader hears where it is)
@@ -206,21 +263,30 @@ function load<T>(ctx: SectionCtx, path: string): T | null {
   if (loadingKey !== key && failedKey !== key) {
     loadingKey = key;
     const e = epoch;
-    void ctx.api.get<T>(path).then((r) => {
+    void ctx.api.get<T>(path, named()).then((r) => {
       if (e !== epoch || loadingKey !== key) return;
       loadingKey = '';
       if (r.ok) cache = { key, value: r.value };
       else if (!lost(ctx, r.failure)) failedKey = key;
-      ctx.rerender();
+      redraw(ctx);
     });
   }
   return null;
 }
 
+/** The screen drawn anew when an answer arrives; the building picker keeps the focus if it had it (a building was just picked). */
+function redraw(ctx: SectionCtx): void {
+  const el = document.activeElement as HTMLElement | null | undefined;
+  const pickerHad = !!el?.closest?.('[data-building-picker]');
+  const toggle = el?.getAttribute?.('data-action') === 'buildings';
+  ctx.rerender();
+  if (pickerHad) focusLater(toggle ? '[data-action="buildings"]' : '[data-building-picker] [aria-pressed="true"]');
+}
+
 /** A 404 from a committee route: the seat closed meanwhile - ask for `me` again (the tab goes away when the phone is no longer a member's). */
 function lost(ctx: SectionCtx, f: Failure): boolean {
   if (f.status !== 404) return false;
-  gone = true;
+  gone = true; // the redraw that follows shows no conversation, so its photos go at once (renderCommittee)
   const e = epoch;
   // the same answer for an item that is gone (another building's, deleted) and for a seat that closed: `me` tells which - a phone that is
   // still a member's starts again at the committee home, otherwise the tab is gone
@@ -241,7 +307,7 @@ async function write<T>(ctx: SectionCtx, path: string, body: Record<string, unkn
   notice = null;
   ctx.rerender();
   const e = epoch;
-  const r: Result<T> = await ctx.api.send<T>('POST', path, body);
+  const r: Result<T> = await ctx.api.send<T>('POST', path, body, named());
   if (e !== epoch) return;
   busy = false;
   if (r.ok) done(r.value);
@@ -291,11 +357,179 @@ function field(label: string, input: HTMLElement, hint?: string): HTMLElement {
   return h('label', { class: 'stack cm-field' }, h('span', { class: 'label' }, label), input, hint ? h('span', { class: 'hint' }, hint) : null);
 }
 
+// ---------------------------------------------------------------- a committee inquiry's photo (TENANTS-COMMITTEE-PHOTOS-PHONE-2750)
+
+const PHOTO_ID = /^[A-Za-z0-9_-]{1,64}$/;
+/** 24 x 24 outline icons of this part (static path data): a picture, and close */
+const PICTURE = 'M4 5h16v14H4zM4 16l4.5-4.5 3.5 3.5 2.5-2.5L20 17M15.5 9.5h.01';
+const CLOSE = 'M6 6l12 12M18 6 6 18';
+
+/** The committee photo route of a photo of the conversation on the screen; null for an id the gate would not give, so no other route,
+ * no other inquiry and no query string is ever asked (exported for the unit spec). */
+export function photoPath(inquiry: string, photo: string): string | null {
+  return PHOTO_ID.test(inquiry) && PHOTO_ID.test(photo) ? `c/inquiries/${inquiry}/photos/${photo}` : null;
+}
+
+function dropPhotos(): void {
+  for (const p of photos.values()) if (p.state === 'ready') URL.revokeObjectURL(p.url);
+  photos.clear();
+  photosOf = zoom = '';
+}
+
+/** The photo shown large, when it is ready. */
+function zoomed(): string | null {
+  const p = zoom ? photos.get(zoom) : undefined;
+  return p?.state === 'ready' ? p.url : null;
+}
+
+/** A committee photo: drawn only from an object URL this part made of the gate's bytes (a `blob:` address), never an address of an answer. */
+function picture(url: string, alt: string, cls = ''): HTMLImageElement | null {
+  if (!url.startsWith('blob:')) return null;
+  const img = document.createElement('img');
+  img.className = cls;
+  img.alt = alt;
+  img.decoding = 'async';
+  img.src = url;
+  return img;
+}
+
+function focusLater(selector: string): void {
+  queueMicrotask(() => document.querySelector<HTMLElement>(`[data-screen="committee"] ${selector}`)?.focus());
+}
+
+/** Reads one photo of the conversation on the screen (once; the session header through the gate client) and draws it into its thumbnail
+ * in place, so the screen keeps its focus. A refusal is a tile to try again; the uniform not-found is also what a closed seat answers,
+ * so `me` is asked again (the tab goes when the seat closed, and the page tells it it was left; a withdrawn approval draws the approval
+ * screen; either way the other photos go - otherwise the conversation stays). An answer for a conversation no longer on the screen is
+ * dropped before any object URL is made. */
+function loadPhoto(ctx: SectionCtx, inquiry: string, id: string): void {
+  const path = photoPath(inquiry, id);
+  photos.set(id, { state: path ? 'loading' : 'failed' });
+  if (!path) return;
+  const e = epoch;
+  void ctx.api.image(path, named()).then((r) => {
+    if (e !== epoch || photosOf !== inquiry || photos.get(id)?.state !== 'loading') return; // another person, conversation or try
+    const next: Photo = r.ok && r.value.type.startsWith('image/') ? { state: 'ready', url: URL.createObjectURL(r.value) } : { state: 'failed' };
+    photos.set(id, next);
+    const el = document.querySelector<HTMLElement>(`[data-screen="committee"] [data-photo="${id}"]`);
+    if (el) fillThumb(ctx, el, next);
+    if (!r.ok && r.failure.status === 404) void ctx.refreshMe();
+  });
+}
+
+function fillThumb(ctx: SectionCtx, el: HTMLElement, p: Photo): void {
+  el.setAttribute('data-state', p.state);
+  el.setAttribute('aria-label', say(ctx, p.state === 'ready' ? 'photoOpen' : p.state === 'failed' ? 'photoFailed' : 'photoLoading'));
+  el.replaceChildren((p.state === 'ready' ? picture(p.url, '') : null) ?? icon(p.state === 'failed' ? ICONS.refresh : PICTURE));
+}
+
+/** A message's photo beside it: a press shows it large (once it is there) or tries again (when it did not load). */
+function thumb(ctx: SectionCtx, inquiry: string, id: string): HTMLElement {
+  if (!photos.has(id)) loadPhoto(ctx, inquiry, id);
+  const el = h('button', { class: 'cm-thumb', attrs: { type: 'button', 'data-photo': id }, on: { click: () => {
+    const p = photos.get(id);
+    if (p?.state === 'ready') {
+      zoom = id;
+      ctx.rerender();
+      focusLater('[data-action="photo-close"]');
+    } else if (p?.state === 'failed') {
+      loadPhoto(ctx, inquiry, id);
+      fillThumb(ctx, el, photos.get(id)!);
+    }
+  } } });
+  fillThumb(ctx, el, photos.get(id)!);
+  return el;
+}
+
+/** The photo alone, as wide as the column; closing (the button or Escape) returns to the conversation as it was. */
+function zoomView(ctx: SectionCtx, url: string): Parts {
+  const close = (): void => {
+    const id = zoom;
+    zoom = '';
+    ctx.rerender();
+    focusLater(`[data-photo="${id}"]`);
+  };
+  return [h('div', { class: 'stack', on: { keydown: (e) => { if ((e as KeyboardEvent).key === 'Escape') close(); } } },
+    h('div', { class: 'cm-bar' }, h('h2', { class: 'cm-one grow', attrs: { tabindex: -1 } }, say(ctx, 'photoTitle')),
+      h('button', { class: 'btn back soft', attrs: { type: 'button', 'data-action': 'photo-close' }, on: { click: close } }, icon(CLOSE), say(ctx, 'photoClose'))),
+    picture(url, say(ctx, 'photoAlt'), 'cm-big'))];
+}
+
+/** 24 x 24 chevrons of the list of buildings (static path data) */
+const DOWN = 'M6 9l6 6 6-6';
+const UP = 'M6 15l6-6 6 6';
+
+/** TENANTS-COMMITTEE-BUILDING-PICKER-2750: the building picker - two or three buildings side by side; four or more, the picked
+ * building's name as a button that opens the list of all their names in place of the screen; none for one building. A name is always
+ * whole (security review P1: it wraps, never cut - two names may differ only at their end) and keeps its own direction (`dir="auto"`).
+ * Another building starts its screens again from its home: nothing of the previous building stays. */
+function picker(ctx: SectionCtx): HTMLElement | null {
+  if (buildings.length < 2) return null;
+  const label = say(ctx, 'building');
+  if (buildings.length > 3) {
+    const here = pickedOf(buildings, picked);
+    const pages = Math.ceil(buildings.length / BPAGE);
+    const open = (): void => {
+      choosing = !choosing;
+      choosePage = Math.floor(Math.max(0, buildings.findIndex((b) => b.id === picked)) / BPAGE); // the page of the picked building
+      ctx.rerender();
+      focusLater('[data-action="buildings"]');
+    };
+    const turn = (n: number, key: Key, action: string) => h('button', {
+      class: 'btn small soft', attrs: { type: 'button', 'data-action': action, disabled: n < 0 || n >= pages },
+      on: { click: () => { choosePage = n; ctx.rerender(); focusLater(`[data-action="${action}"]`); } },
+    }, say(ctx, key));
+    return h('div', { class: 'stack cm-choose', attrs: { role: 'group', 'aria-label': label, 'data-building-picker': '' } },
+      h('button', { class: 'cm-row', attrs: { type: 'button', 'data-action': 'buildings', 'aria-expanded': choosing ? 'true' : 'false' }, on: { click: open } },
+        icon(ICONS.building), h('span', { class: 'grow' }, h('small', null, label), h('b', { attrs: { dir: 'auto' } }, here?.name ?? '')), icon(choosing ? UP : DOWN)),
+      choosing ? h('ul', { class: 'cm-list' }, ...buildings.slice(choosePage * BPAGE, choosePage * BPAGE + BPAGE).map((b) => h('li', null, h('button', {
+        class: 'cm-row', attrs: { type: 'button', 'aria-pressed': b.id === picked ? 'true' : 'false', 'data-building': b.id, dir: 'auto' },
+        on: { click: () => {
+          if (b.id !== picked) return pick(ctx, b.id, '[data-action="buildings"]');
+          choosing = false; // the building already picked: the list closes
+          ctx.rerender();
+          focusLater('[data-action="buildings"]');
+        } },
+      }, b.name)))) : null,
+      choosing && pages > 1 ? h('div', { class: 'cm-bar' }, turn(choosePage - 1, 'prev', 'buildings-prev'),
+        h('small', null, say(ctx, 'page', { n: choosePage + 1, of: pages })), turn(choosePage + 1, 'next', 'buildings-next')) : null);
+  }
+  return h('div', { class: 'seg wide cm-pick', attrs: { role: 'group', 'aria-label': label, 'data-building-picker': '' } },
+    ...buildings.map((b) => h('button', { class: 'seg-btn', attrs: { type: 'button', 'aria-pressed': b.id === picked ? 'true' : 'false', 'data-building': b.id, dir: 'auto' },
+      on: { click: () => pick(ctx, b.id, '[data-building-picker] [aria-pressed="true"]') } }, b.name)));
+}
+
+/** The list of four or more buildings stands in for the screen while it is open. */
+function listing(): boolean {
+  return choosing && buildings.length > 3;
+}
+
+/** The picked building, named in full on a screen that acts in it (security review P1) - for a member of two or more buildings only. */
+function whereLine(ctx: SectionCtx): HTMLElement | null {
+  const b = buildings.length > 1 ? pickedOf(buildings, picked) : null;
+  return b ? h('p', { class: 'cm-where', attrs: { 'data-where': b.id } }, `${say(ctx, 'building')}: `, h('b', { attrs: { dir: 'auto' } }, b.name)) : null;
+}
+
+/** The building the committee screens act in, for the page's header (section-committee.ts `heading`; security review P1): the picked
+ * one while the gate lists it, else the first; null for an older gate that lists none. */
+export function committeeHeading(): string | null {
+  return pickedOf(buildings, picked)?.name ?? null;
+}
+
+function pick(ctx: SectionCtx, id: string, focus: string): void {
+  if (id === picked || !buildings.some((b) => b.id === id)) return;
+  reset();
+  picked = id;
+  ctx.rerender();
+  focusLater(focus); // the picker is drawn again: the focus stays on the building just picked
+}
+
 // ---------------------------------------------------------------- the screens
 
 function homeView(ctx: SectionCtx): Parts {
+  if (listing()) return [bar(ctx, say(ctx, 'title'), null), picker(ctx)];
   const home = load<Home>(ctx, 'c/home');
-  if (!home) return [bar(ctx, say(ctx, 'title'), null), waiting(ctx)];
+  if (!home) return [bar(ctx, say(ctx, 'title'), null), picker(ctx), waiting(ctx)];
   const list = h('ul', { class: 'cm-list' },
     row('inquiries', say(ctx, 'inquiries'), say(ctx, 'inqLine', home.inquiries), () => go(ctx, { k: 'inq', page: 0 }),
       home.inquiries.new ? String(home.inquiries.new) : undefined),
@@ -303,7 +537,7 @@ function homeView(ctx: SectionCtx): Parts {
       home.payments.reported ? String(home.payments.reported) : undefined) : null,
     home.messages ? row('message', say(ctx, 'message'), say(ctx, 'msgLine', { left: home.messages.left, per: home.messages.per_day }),
       () => go(ctx, { k: 'compose' })) : null);
-  return [bar(ctx, say(ctx, 'title'), null), shown(ctx), list];
+  return [bar(ctx, say(ctx, 'title'), null), picker(ctx), shown(ctx), list];
 }
 
 function inquiriesView(ctx: SectionCtx, page: number): Parts {
@@ -318,6 +552,8 @@ function inquiriesView(ctx: SectionCtx, page: number): Parts {
 }
 
 function conversationView(ctx: SectionCtx, id: string, page: number): Parts {
+  const big = zoomed();
+  if (big) return zoomView(ctx, big);
   const data = load<Conversation>(ctx, `c/inquiries/${id}`);
   const back: View = { k: 'inq', page: 0 };
   if (!data) return [bar(ctx, say(ctx, 'inquiries'), back), waiting(ctx)];
@@ -326,11 +562,14 @@ function conversationView(ctx: SectionCtx, id: string, page: number): Parts {
   const at = page < 0 || page >= pages ? pages - 1 : page; // it opens on the newest messages; the last page is always full
   const end = data.messages.length - (pages - 1 - at) * MSGS;
   const opened = data.messages.find((m) => m.id === openMsg);
-  const msgs = (opened ? [opened] : data.messages.slice(Math.max(0, end - MSGS), end)).map((m) => h('button', {
-    class: `cm-msg${m.author === 'committee' ? ' us' : ''}${openMsg === m.id ? ' full' : ''}`, attrs: { type: 'button', 'data-msg': m.author, 'aria-expanded': openMsg === m.id ? 'true' : 'false' },
-    on: { click: () => { openMsg = openMsg === m.id ? '' : m.id; ctx.rerender(); } },
-  }, h('small', null, `${say(ctx, m.mine ? 'mine' : m.author)} · ${dateText(ctx.lang, m.at, true)}`), h('span', { class: 'cm-clamp' }, m.text),
-  m.photo ? h('small', null, say(ctx, 'photo')) : null));
+  const msgs = (opened ? [opened] : data.messages.slice(Math.max(0, end - MSGS), end)).map((m) => {
+    const msg = h('button', {
+      class: `cm-msg${m.author === 'committee' ? ' us' : ''}${openMsg === m.id ? ' full' : ''}`, attrs: { type: 'button', 'data-msg': m.author, 'aria-expanded': openMsg === m.id ? 'true' : 'false' },
+      on: { click: () => { openMsg = openMsg === m.id ? '' : m.id; ctx.rerender(); } },
+    }, h('small', null, `${say(ctx, m.mine ? 'mine' : m.author)} · ${dateText(ctx.lang, m.at, true)}`), h('span', { class: 'cm-clamp' }, m.text));
+    // a photo sits beside its message (a button of its own: never inside the message's button)
+    return m.photo ? h('div', { class: 'cm-with' }, msg, thumb(ctx, id, m.photo.id)) : msg;
+  });
   let actions: Node;
   if (i.own) actions = h('p', { class: 'note' }, say(ctx, 'ownInq'));
   else if (i.state === 'closed') actions = h('p', { class: 'note' }, say(ctx, 'isClosed'));
@@ -371,7 +610,7 @@ function replyView(ctx: SectionCtx, id: string): Parts {
       go(ctx, back);
     }, (f) => (f.code === 'own_item' ? 'ownInq' : f.code === 'inquiry_closed' ? 'isClosed' : null));
   };
-  return [bar(ctx, say(ctx, 'reply'), back), h('small', { class: 'cm-one' }, data.inquiry.subject), shown(ctx),
+  return [bar(ctx, say(ctx, 'reply'), back), h('small', { class: 'cm-one' }, data.inquiry.subject), whereLine(ctx), shown(ctx),
     field(say(ctx, 'answer'), text, say(ctx, 'answerHint')),
     h('button', { class: 'btn', attrs: { type: 'button', 'data-action': 'send', disabled: busy }, on: { click: sendIt } }, say(ctx, 'send'))];
 }
@@ -412,7 +651,7 @@ function decisionView(ctx: SectionCtx, chargeId: string, page: number, id: strin
   const back: View = { k: 'rows', id: chargeId, page };
   const r = data?.rows.find((x) => x.id === id);
   if (!data || !r) return [bar(ctx, say(ctx, 'reports'), back), data ? h('p', { class: 'note' }, say(ctx, 'handled')) : waiting(ctx)];
-  const top = [bar(ctx, say(ctx, 'unit', { unit: r.unit }), back), h('small', null, `${data.charge.title} · ${payState(ctx, r)}`)];
+  const top = [bar(ctx, say(ctx, 'unit', { unit: r.unit }), back), h('small', null, `${data.charge.title} · ${payState(ctx, r)}`), whereLine(ctx)];
   if (r.own) return [...top, h('p', { class: 'note' }, say(ctx, 'ownPay'))];
   if (r.state !== 'reported') return [...top, shown(ctx), h('p', { class: 'note' }, say(ctx, 'handled'))];
   const refused = (f: Failure): Key | null => (f.code === 'own_item' ? 'ownPay' : f.code === 'not_reported' ? 'handled'
@@ -490,7 +729,7 @@ function previewView(ctx: SectionCtx): Parts {
         return k;
       });
   };
-  const card = h('div', { class: 'card' }, h('div', { class: 'card-head' }, icon(ICONS.building), h('b', null, draft.title)),
+  const card = h('div', { class: 'card' }, h('div', { class: 'card-head' }, icon(ICONS.building), h('b', null, draft.title)), whereLine(ctx),
     h('p', null, say(ctx, 'reach', { people: p.people, units: p.units })), h('p', null, say(ctx, 'channels', { app: p.in_app, wa: p.by_whatsapp })),
     missing ? h('p', null, say(ctx, 'notReached', { n: missing })) : null);
   return [top, card, shown(ctx), h('div', { class: 'two-step' },
@@ -499,10 +738,11 @@ function previewView(ctx: SectionCtx): Parts {
 }
 
 function askView(ctx: SectionCtx, state: 'ask' | 'pending'): Parts {
+  if (listing()) return [bar(ctx, say(ctx, 'title'), null), picker(ctx)];
   const button = state === 'ask'
     ? h('button', { class: 'btn', attrs: { type: 'button', 'data-action': 'ask', disabled: busy }, on: { click: () => void write(ctx, 'c/device', { client_request_id: requestId() }, () => void ctx.refreshMe()) } }, say(ctx, 'askBtn'))
     : h('button', { class: 'btn soft', attrs: { type: 'button', 'data-action': 'check' }, on: { click: () => void ctx.refreshMe() } }, say(ctx, 'check'));
-  return [bar(ctx, say(ctx, 'title'), null), h('div', { class: 'card' }, h('div', { class: 'card-head' }, icon(state === 'ask' ? ICONS.shield : ICONS.clock),
+  return [bar(ctx, say(ctx, 'title'), null), picker(ctx), h('div', { class: 'card' }, h('div', { class: 'card-head' }, icon(state === 'ask' ? ICONS.shield : ICONS.clock),
     h('h2', null, say(ctx, state))), h('p', null, say(ctx, 'askBody')), shown(ctx), button)];
 }
 
@@ -520,12 +760,39 @@ function screen(ctx: SectionCtx): Parts {
   }
 }
 
+/** The page no longer draws the committee tab (section-committee.ts `leave`, security review F1): another tab, the tab taken away, a
+ * screen that is not the app - the photos go at once, and the screen is kept for the way back; or the person is gone (`ended`: a
+ * sign-out, a device the gate ended) - nothing of committee mode stays. */
+export function leaveCommittee(ended: boolean): void {
+  if (ended) {
+    owner = picked = '';
+    buildings = [];
+    reset();
+  } else dropPhotos();
+}
+
 /** The committee tab (section-committee.ts draws it once this part is loaded). */
 export function renderCommittee(ctx: SectionCtx): Node {
   adopt();
   const me = ctx.me.committee;
   const id = `${ctx.generation}:${ctx.me.device.id}`;
-  if (id !== owner) { owner = id; reset(); } // another person on this page, or a new sign-in: nothing of the previous one stays
+  if (id !== owner) { owner = id; reset(); picked = ''; } // another person on this page, or a new sign-in: nothing of the previous one stays
+  // TENANTS-COMMITTEE-BUILDING-PICKER-2750: the picked building while the gate lists it; one that is gone (a membership that ended) is
+  // dropped with everything of it, and the first building is used
+  buildings = me?.buildings ?? [];
+  const here = pickedOf(buildings, picked);
+  if ((here?.id ?? '') !== picked) {
+    if (picked) reset();
+    picked = here?.id ?? '';
+  }
+  const state = here?.state ?? me?.state ?? 'ask';
+  // the photos belong to the conversation on the screen: any other screen of the tab (the list, another conversation, the seat's
+  // not-found, the approval screens, offline) lets them go at once (security review F1)
+  const conv = ctx.online && !gone && me && state === 'on' && view.k === 'conv' ? view.id : '';
+  if (photosOf !== conv) {
+    dropPhotos();
+    photosOf = conv;
+  }
   let body: Parts;
   let shownView: string = view.k;
   if (!ctx.online) {
@@ -534,9 +801,12 @@ export function renderCommittee(ctx: SectionCtx): Node {
   } else if (gone || !me) {
     shownView = 'gone';
     body = [bar(ctx, say(ctx, 'title'), null), h('p', { class: 'note' }, say(ctx, 'gone'))];
-  } else if (me.state !== 'on') {
-    shownView = me.state;
-    body = askView(ctx, me.state);
-  } else body = screen(ctx);
+  } else if (state !== 'on') {
+    shownView = state;
+    body = askView(ctx, state);
+  } else {
+    body = screen(ctx);
+    if (view.k === 'conv' && zoomed()) shownView = 'photo';
+  }
   return h('section', { class: 'section', attrs: { 'data-screen': 'committee', 'data-view': shownView } }, ...body);
 }

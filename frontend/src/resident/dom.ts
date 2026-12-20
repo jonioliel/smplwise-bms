@@ -77,8 +77,10 @@ export function icon(d: string, cls = 'ic'): SVGSVGElement {
   return svg;
 }
 
-/** TENANTS-ANSWERS-A-2690 (owner Q35): the one image the page loads - the developer's logo from the gate's own `logo/` route (base.ts
- * `logoAddress`; the CSP's `img-src 'self'`). Any other address draws nothing. A logo that fails to load is removed. */
+/** TENANTS-ANSWERS-A-2690 (owner Q35): the one image the page loads by address - the developer's logo from the gate's own `logo/` route
+ * (base.ts `logoAddress`; the CSP's `img-src 'self'`). Any other address draws nothing. A logo that fails to load is removed. (Committee
+ * mode's photos - row TENANTS-COMMITTEE-PHOTOS-PHONE-2750 - are bytes read through the gate client and drawn from an object URL that
+ * part makes itself, `blob:` in the CSP; no address of an answer is ever an image's source.) */
 const LOGO_ADDRESS_RE = /^\/[A-Za-z0-9][A-Za-z0-9_-]{0,31}\/logo\/[0-9a-f]{16}\.(png|svg)$/;
 
 export function logoImage(address: string, alt: string, cls = 'dev-logo'): HTMLImageElement | null {

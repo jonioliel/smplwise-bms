@@ -45,9 +45,24 @@ export interface ResidentCardUnit {
 /**
  * TENANTS-COMMITTEE-MODE-2740: committee mode of this phone - `on` (the seat is open), `ask` (the phone is not approved yet: the
  * page offers to ask the management), `pending` (the request waits). Sent only for a card with an active membership in a building whose
- * committee mode is on; never kept on the phone (the page drops it before it saves anything).
+ * committee mode is on; never kept on the phone (the page drops it before it saves anything). TENANTS-COMMITTEE-BUILDING-PICKER-2750:
+ * `buildings`, every building with a place, in the gate's order (two or more: the page shows a picker); the top-level keys are the
+ * place a request that names no building gets.
  */
 export interface ResidentCommittee {
+  state: "ask" | "on" | "pending";
+  capacity: "chair" | "member" | "treasurer";
+  can: ResidentCommitteeCan;
+  buildings?: ResidentCommitteeBuilding[];
+}
+
+/**
+ * TENANTS-COMMITTEE-BUILDING-PICKER-2750: one building where this phone has a committee place - its id (what the page sends in
+ * `X-Gate-Committee` with every committee request), its name, and the place there (state, capacity, powers).
+ */
+export interface ResidentCommitteeBuilding {
+  id: string;
+  name: string;
   state: "ask" | "on" | "pending";
   capacity: "chair" | "member" | "treasurer";
   can: ResidentCommitteeCan;

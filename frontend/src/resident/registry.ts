@@ -18,8 +18,11 @@ export const MAX_TABS = 5;
 const PINNED_LAST = 'settings';
 
 export interface SectionApi {
-  get<T>(path: string): Promise<Result<T>>;
-  send<T>(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: Record<string, unknown>): Promise<Result<T>>;
+  /** `building`: committee mode's picked building, named on a committee route only (TENANTS-COMMITTEE-BUILDING-PICKER-2750) */
+  get<T>(path: string, building?: string): Promise<Result<T>>;
+  send<T>(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: Record<string, unknown>, building?: string): Promise<Result<T>>;
+  /** TENANTS-COMMITTEE-PHOTOS-PHONE-2750: a picture of the section's own gate route as bytes (api.ts `image`) */
+  image(path: string, building?: string): Promise<Result<Blob>>;
 }
 
 export interface SectionCtx {
@@ -54,6 +57,13 @@ export interface Section {
   icon: string;
   available?(me: Me): boolean;
   render(ctx: SectionCtx): Node;
+  /** TENANTS-COMMITTEE-PHOTOS-PHONE-2750 (security review F1): the frame no longer draws this section - another tab, the tab went away,
+   * a screen that is not the app - or the person is gone (`ended`: a sign-out, a device the gate ended). A section that holds something
+   * of its screen in memory lets it go (committee mode: its photos' object URLs; when ended, everything). */
+  leave?(ended: boolean): void;
+  /** TENANTS-COMMITTEE-BUILDING-PICKER-2750 (security review P1): the building this section's screen acts in, named in the page's header
+   * while it is drawn (committee mode: the picked building); null - or absent - keeps the header's own. Asked after `render`. */
+  heading?(): string | null;
 }
 
 export interface HomePart {

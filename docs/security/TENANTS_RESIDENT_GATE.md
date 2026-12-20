@@ -612,7 +612,9 @@ Committee mode lets a committee member act from the residents' page: inquiries a
 message to the whole building. Design: `docs/changes/CR-TENANTS-1B-2740.md` sections 4, 5.2 and 8. Code: the gate router
 `services/tenants/gate_committee.py` (14 routes under `/r/api/c/`, no SQL) and its store `gate_committee_store.py`; the page part
 `frontend/src/resident/committee-mode.ts`, loaded by `section-committee.ts`. Tests: `tests/test_tenants_committee_mode_2740.py`,
-`frontend/tests/unit-resident-committee-2740.spec.ts`, `frontend/tests/evidence-resident-committee-2740.spec.ts`.
+`frontend/tests/unit-resident-committee-2740.spec.ts`, `frontend/tests/evidence-resident-committee-2740.spec.ts` (and, for a photo,
+`frontend/tests/unit-resident-committee-photos-2750.spec.ts`; for the picked building, `tests/test_tenants_committee_building_picker_2750.py`
+and `frontend/tests/unit-resident-committee-picker-2750.spec.ts`).
 
 **The seat is read again on every request.** A route of committee mode answers only when all of these hold at that moment: the module
 is on, the gate is on, the building's `committee.app` is on, the session's card (a live card of the session's number) has a membership
@@ -685,6 +687,51 @@ exception: an inquiry's subject and messages, a resident's name and a message th
 may hold a number that resident chose to write.
 The page part keeps nothing on the phone: no saved copy, no queued write (a decision sent late would act on stale state); the page's
 store drops `committee` from what it saves and saves the committee tab as home, so a page opened offline has no committee tab.
+
+**A photo of an inquiry (row TENANTS-COMMITTEE-PHOTOS-PHONE-2750).** A photo a resident attached to an inquiry to the committee is shown
+in the member's conversation: a thumbnail beside its message, larger on a press. It is read only through the committee photo route of
+that conversation (`GET /r/api/c/inquiries/{id}/photos/{photo_id}`; the gate selects the inquiry inside the seat's building and addressed
+to the committee, then the photo through that inquiry - `test_a_photo_only_of_a_committee_inquiry_of_the_members_building`), only while
+its message is on the screen, and never through the resident's own photo route. The page builds the address from the conversation's own
+ids and only from ids of the gate's shape (`photoPath`). An `<img>` cannot carry the session header, so the gate client reads the bytes
+(`image`: the same door as a read - a plain relative gate path, the session header, no cookie, `cache: no-store`, no redirect) and the
+part draws them from an object URL it made itself (`blob:`, already in the listener's `img-src`); no address of an answer is ever an
+image's source. The object URLs live in the page's memory only, and only while their conversation is on the screen (the photo shown
+large is part of it): the committee tab revokes them as soon as it draws anything else - the list, another conversation, the seat's
+not-found, the approval screens, the offline note; the page tells the tab when it stops drawing it - another tab, the tab taken away
+after `me`, a screen that is not the app - and the photos go; a sign-out or a device the gate ended forgets everything of committee
+mode, the photos first. A photo's answer that arrives for a conversation no longer on the screen is dropped before an object URL is
+made. Nothing of a photo is saved on the phone. A photo's not-found asks for `me` again, as any committee not-found does: a closed
+seat takes the tab away (and the photos with it), a withdrawn approval draws the approval screen (the photos go); while the seat is
+open the conversation stays and the thumbnail offers to try again. Pinned by `frontend/tests/unit-resident-committee-photos-revoke-2750.spec.ts`
+(the object URLs counted on each of these paths) and the committee evidence (the page's live object URLs after "back", another tab and a
+seat closed through a photo's not-found).
+
+**The picked building (row TENANTS-COMMITTEE-BUILDING-PICKER-2750).** A number may hold memberships in several buildings. `/api/me`
+lists, in `committee.buildings`, every building where the phone has a place now (its id and name, and the state, capacity and powers
+there); the page shows a picker for two or more and names the picked building on every committee request in the `X-Gate-Committee`
+header. The edge reads the header into the request's own context, like the link header (it is never passed on as a header), and every
+committee route reads the seat in that building only, on every request, under all the conditions above: only the session's cards of
+that building count. A building without a live membership of the session's cards - another building of the same number, a made-up id, an
+id of another shape, more than one value - is the same uniform not-found as every other "no" of committee mode
+(`test_a_building_without_a_membership_is_the_uniform_not_found`); it never falls back to another building's seat. A membership that
+ends or is suspended, or committee mode turned off for that building, drops the building from the list and closes its seat at the next
+request, and the other building's seat stays (`test_a_membership_that_ends_drops_its_building_at_the_next_request`). Each building needs
+its own approval of the phone; asking for one is that building's request. A request that names no building (an older page) is served as
+before, by the first seat in the gate's order. The pick lives in the page's memory only. The write-once key of every committee write
+(`gate_committee._once`: the phone's approval request, an answer or a decision of an inquiry, a payment decision, a message to the
+building) names the seat's building, so a request id is never shared across buildings: the same id sent under another building is the
+gate's `request_reused` - never the other building's stored answer, also after that membership ended, and never a request of the second
+building skipped as a replay of the first (`test_a_replay_names_its_building_another_building_is_request_reused`,
+`test_the_same_request_id_under_another_building_is_not_a_replay`). A write-once row stored before this rule (another key) answers
+`request_reused` to a retry of the same request within its 24 hours, never a second write. The page says which building every screen
+acts in: the page's header names the picked building, the picker shows every name whole (it wraps; four or more buildings are a list of
+the full names to open, not a list box that cuts them), and the confirmation of a message to the whole building, an answer to an inquiry
+and a payment decision name the building in full for a member of two or more buildings (two names may differ only at their end). A
+picked building that leaves the gate's list takes its screens with it: the next drawing is the first building's home. The building's
+internal id now reaches a member's phone, only for buildings where the phone has a place: it is not a capability (the gate compares it
+with the session's own cards only) and the page keeps it in memory only. `/api/me` reads the place once per building of the cards; the
+cost is bounded by the cards of one number.
 
 **The page part.** Committee mode is a separate script loaded by a dynamic import only when a member opens the committee tab; a
 resident's phone never downloads it. It is static, public code with no data, served from the same assets path under the same name rule

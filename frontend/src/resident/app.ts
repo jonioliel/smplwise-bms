@@ -14,7 +14,7 @@ import { appVersionOf, updateOfferOf, type AppBridge, type UpdateOffer } from '.
 import { h, icon, ICONS, logoImage, noticeLink } from './dom';
 import { swLogo } from './logo';
 import { bootPlan, chooseLang, codeReady, digitsOf, exchangeOutcome, pairRefusal, phoneLooksValid, type Worded } from './flow';
-import { entryPage, tabsFor, type SectionCtx } from './registry';
+import { entryPage, sections, tabsFor, type SectionCtx } from './registry';
 import type { SavedState } from './store';
 import { LANG_SELF, LANGS, RTL, dateText, hasPack, isLang, loadPack, pick, spoken, text, type Key, type Lang } from './text';
 
@@ -60,6 +60,9 @@ export class ResidentApp {
   private signoutOwed = false;
   /** raised by every sign-out: an answer to a request of an older generation is dropped, never shown or kept (review P-L2) */
   private generation = 0;
+  /** the tab drawn last: it hears `leave` when the frame draws another, a screen that is not the app, or the person is gone (committee
+   * review F1, TENANTS-COMMITTEE-PHOTOS-PHONE-2750) */
+  private drawn = '';
   private readonly offer: UpdateOffer | null;
   /** TENANTS-RESIDENT-LANG-AR-RU-2750: the first screen's pick could not load its pack (offline); a later pick wins over an earlier one */
   private langFailed = false;
@@ -158,7 +161,7 @@ export class ResidentApp {
     const saved = this.env.store.read();
     const outcome = exchangeOutcome(r.failure);
     if (outcome === 'signedOut') {
-      this.generation += 1; // the device was ended: the person is gone, like after a sign-out
+      this.newGeneration(); // the device was ended: the person is gone, like after a sign-out
       this.env.store.forgetPersonal();
       return this.link ? this.toFirst() : this.show('needLink');
     }
@@ -311,6 +314,7 @@ export class ResidentApp {
 
   private render(): void {
     const v = this.view;
+    if (v !== 'app') this.leave(false);
     const screen = v === 'first' ? this.firstScreen()
       : v === 'code' ? this.codeScreen()
         : v === 'app' ? this.appFrame()
@@ -539,7 +543,7 @@ export class ResidentApp {
       lang: this.lang,
       me: this.me!,
       online: this.banner === null,
-      api: { get: (p) => api.get(p), send: (m, p, b) => api.send(m, p, b) },
+      api: { get: (p, b) => api.get(p, b), send: (m, p, body, b) => api.send(m, p, body, b), image: (p, b) => api.image(p, b) },
       saved: { read: (k) => store.readPart(k), write: (k, v) => { if (live()) store.writePart(k, v); } },
       t: (w) => pick(this.lang, w),
       go: (tab) => { if (live()) this.go(tab); },
@@ -552,6 +556,26 @@ export class ResidentApp {
       installUpdate: () => this.installUpdate(),
       appVersion: appVersionOf(bridge),
     };
+  }
+
+  /** A new generation: the person is gone (a sign-out, a device the gate ended) - every section forgets what it holds of them. */
+  private newGeneration(): void {
+    this.generation += 1;
+    this.leave(true);
+  }
+
+  /** The frame no longer draws the tab drawn last (or, `ended`, the person is gone: every section hears it). A section's clean-up never
+   * breaks the frame. */
+  private leave(ended: boolean): void {
+    for (const s of sections()) {
+      if (!ended && s.id !== this.drawn) continue;
+      try {
+        s.leave?.(ended);
+      } catch {
+        // a broken clean-up is the section's own matter
+      }
+    }
+    this.drawn = '';
   }
 
   private go(tab: string): void {
@@ -570,7 +594,7 @@ export class ResidentApp {
       this.env.api.useTimeouts(r.value.timeouts);
       this.env.store.patch({ me: r.value });
     } else if (exchangeOutcome(r.failure) === 'signedOut') {
-      this.generation += 1; // the device was ended: the person is gone, like after a sign-out
+      this.newGeneration(); // the device was ended: the person is gone, like after a sign-out
       this.env.store.forgetPersonal();
       await this.toFirst();
       return;
@@ -582,7 +606,7 @@ export class ResidentApp {
    * start, return of the connection or pairing (security review L2). Until it has heard it, home never opens again. The request to the
    * gate leaves first and does not depend on the storage (P-L1); a new generation drops every answer still on its way (P-L2). */
   private async signout(): Promise<boolean> {
-    this.generation += 1;
+    this.newGeneration();
     this.signoutOwed = true;
     const told = this.flushSignout();
     this.env.store.forgetPersonal();
@@ -596,11 +620,14 @@ export class ResidentApp {
     return true;
   }
 
-  private unitLines(me: Me): string {
+  private unitLines(me: Me, building: string | null = null): string {
     const business = this.face?.kind === 'commercial';
-    const buildings = new Set(me.cards.map((c) => c.building));
+    // a building named by the drawn section: its own cards' units only (when the number has a card there)
+    const there = building ? me.cards.filter((c) => c.building === building) : [];
+    const cards = there.length ? there : me.cards;
+    const buildings = new Set(cards.map((c) => c.building));
     // TENANTS-MULTI-UNIT: every unit of every card (the home unit first), each once
-    return me.cards.flatMap((c) => (c.units?.length ? c.units.map((u) => u.label) : [c.unit]).map((label) => {
+    return cards.flatMap((c) => (c.units?.length ? c.units.map((u) => u.label) : [c.unit]).map((label) => {
       const unit = this.t(business ? 'unitLineBusiness' : 'unitLine', { unit: label });
       return buildings.size > 1 ? `${c.building} · ${unit}` : unit;
     })).filter((x, i, all) => all.indexOf(x) === i).join(' · ');
@@ -610,24 +637,34 @@ export class ResidentApp {
     const me = this.me!;
     const tabs = tabsFor(me);
     const current = tabs.find((s) => s.id === this.tab) ?? tabs[0];
-    const building = me.cards[0]?.building ?? this.face?.building ?? this.pageName();
-    const header = h('header', { class: 'top' },
-      h('div', { class: 'who' },
-        this.face?.organization ? h('p', { class: 'org' }, this.face.organization) : null,
-        h('h1', { attrs: { tabindex: -1 } }, building),
-        h('p', { class: 'units' }, this.unitLines(me))));
-    const savedAt = this.banner ? this.env.store.read().savedAt : null;
-    const banner = this.banner ? h('div', { class: `banner ${this.banner}`, attrs: { role: 'status', 'data-banner': this.banner } },
-      icon(this.banner === 'offline' ? ICONS.offline : ICONS.refresh),
-      h('span', { class: 'grow' }, this.t(this.banner === 'offline' ? 'bannerOffline' : 'bannerUpdating'),
-        savedAt ? h('small', null, this.t('savedAt', { when: dateText(this.lang, savedAt, true) })) : null),
-      h('button', { class: 'btn small soft', attrs: { type: 'button', 'data-action': 'retry' }, on: { click: () => void this.retry() } }, this.t('retry'))) : null;
+    if (this.drawn && this.drawn !== current?.id) this.leave(false);
+    this.drawn = current?.id ?? '';
     let body: Node;
     try {
       body = current ? current.render(this.sectionCtx()) : h('div', null);
     } catch {
       body = h('p', { class: 'refusal' }, this.t('failedAction'));
     }
+    // TENANTS-COMMITTEE-BUILDING-PICKER-2750 (security review P1): a section that acts in one building of several names it in the
+    // header (committee mode: the picked building), with that building's units; asked after the section drew its screen
+    let named: string | null = null;
+    try {
+      named = current?.heading?.() ?? null;
+    } catch {
+      named = null;
+    }
+    const building = named ?? me.cards[0]?.building ?? this.face?.building ?? this.pageName();
+    const header = h('header', { class: 'top' },
+      h('div', { class: 'who' },
+        this.face?.organization ? h('p', { class: 'org' }, this.face.organization) : null,
+        h('h1', { attrs: { tabindex: -1 } }, building),
+        h('p', { class: 'units' }, this.unitLines(me, named))));
+    const savedAt = this.banner ? this.env.store.read().savedAt : null;
+    const banner = this.banner ? h('div', { class: `banner ${this.banner}`, attrs: { role: 'status', 'data-banner': this.banner } },
+      icon(this.banner === 'offline' ? ICONS.offline : ICONS.refresh),
+      h('span', { class: 'grow' }, this.t(this.banner === 'offline' ? 'bannerOffline' : 'bannerUpdating'),
+        savedAt ? h('small', null, this.t('savedAt', { when: dateText(this.lang, savedAt, true) })) : null),
+      h('button', { class: 'btn small soft', attrs: { type: 'button', 'data-action': 'retry' }, on: { click: () => void this.retry() } }, this.t('retry'))) : null;
     const nav = tabs.length > 1 ? h('nav', { class: 'tabs', attrs: { 'aria-label': this.t('tabs') } },
       ...tabs.map((s) => h('button', {
         class: 'tab', attrs: { type: 'button', 'data-tab': s.id, 'aria-current': s.id === current?.id ? 'page' : null },
