@@ -27,7 +27,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
-from ..errors import ApiError
+from ..errors import ApiError, field_error
 from ..rbac import Principal, require
 from ..services import committee_schedules as S
 from ..services import schedules as store
@@ -233,7 +233,7 @@ def list_changes(building_id: str = Query(..., max_length=64), state: str | None
     building = _building(v, building_id)
     _any_of(v, conn, principal, building)
     if state is not None and state not in I.CHANGE_STATES:
-        raise ApiError(422, "invalid", "מצב לא מוכר.", details={"field": "state"})
+        raise field_error("מצב לא מוכר.", ["state"], code="invalid")
     rows = [dict(r) for r in rstore.committee_changes_page(conn, building, state, before, CHANGES_PAGE + 1)]
     more = len(rows) > CHANGES_PAGE
     rows = rows[:CHANGES_PAGE]
