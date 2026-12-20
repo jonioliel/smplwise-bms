@@ -1,6 +1,6 @@
 # Project status — generated view
 
-Generated: 2026-12-20T01:05:03.972135+00:00
+Generated: 2026-12-20T19:17:30.315411+00:00
 
 Tasks: 1100 | Requirements: 1216 | Tests: 1233 | Screens: 32
 
@@ -9,9 +9,9 @@ No VMS implementation or hardware test is implied by this planning registry.
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 38
+- BACKLOG: 37
 - BLOCKED: 27
-- DONE: 555
+- DONE: 556
 - IN_PROGRESS: 2
 - REVIEW: 478
 
@@ -1138,7 +1138,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730](tasks/TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730.md) | V2 | REVIEW | Tenant Relations privacy: the erase wait counts from a card's removal, the watch week survives an upgrade, and four hardening points | — |
 | [STUDIO-ISO-SMALL-SCREENS-2730](tasks/STUDIO-ISO-SMALL-SCREENS-2730.md) | V2 | REVIEW | Studio: level 2's overview cutaway keeps the room clear from the perspective preset on the tablet and the phone | — |
 | [RELEASE-2730-TRAIN](tasks/RELEASE-2730-TRAIN.md) | V2 | DONE | RELEASE-2730-TRAIN - 2.73.0 (2.72.0 plus the 2.73 rows that pass their runner entry check) | — |
-| [RELEASE-2740-TRAIN](tasks/RELEASE-2740-TRAIN.md) | V2 | BACKLOG | Release train 2.74.0: the Tenant Relations 1B committee rows, the WisKey grants contract, the import template, parking, the cookie prefix and the sign-in replace gaps | — |
+| [RELEASE-2740-TRAIN](tasks/RELEASE-2740-TRAIN.md) | V2 | DONE | Release train 2.74.0: the Tenant Relations 1B committee rows, the WisKey grants contract, the import template, parking, the cookie prefix and the sign-in replace gaps | — |
 | [TENANTS-GATE-PAIR-HOLD-ALERT-2750](tasks/TENANTS-GATE-PAIR-HOLD-ALERT-2750.md) | V2 | BACKLOG | Tenant Relations: repeated pairing holds on one card raise a health warning for the manager | — |
 | [TENANTS-NUMBER-CHANGE-CLOCK-2750](tasks/TENANTS-NUMBER-CHANGE-CLOCK-2750.md) | V2 | BACKLOG | Tenant Relations: the number change hide rule compares sub-second times, so a previous holder's request made in the same second as the change is hidden too | — |
 | [COOKIE-LEGACY-READ-REMOVE-2760](tasks/COOKIE-LEGACY-READ-REMOVE-2760.md) | V2 | BACKLOG | Remove the read of the legacy __Secure- cookie names of the resident gate and the vendor portal | — |

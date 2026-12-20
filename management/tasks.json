@@ -43380,10 +43380,11 @@
     ],
     "evidence": [
       "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
-      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at a61e8f993, branch head dbe9237d1; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate."
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at a61e8f993, branch head dbe9237d1; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate.",
+      "2026-12-20: Released in 2.74.0 (tag v2.74.0). Its suites ran in the full gate tr2740r2 at c96831794 (195 min, release_gate2 --full): 0 hard, 7 failed (FE2-14 at three sizes, parking-2740:236 on the phone in English, router_sql_ratchet, error_envelope_family678, error_contract_inventory), 1 flaky, fixed by the eight train commits d5d27f68a to 25b565e5c (RELEASE-2740-TRAIN.md section 9); then in the targeted gate tr2740r3 at 25b565e5c (15 min, release_gate2 --after tr2740r2) PASS: 0 hard, 0 failed, 0 flaky; backend 6,372 passed, preview 2,709, visual 72, dev 18, pixel 5, fixture 1. The first full gate tr2740r1 at c96831794 was cut off in its playwright-pool stage when the test server froze (about 05:52 UTC; cause unknown, no OOM in the kernel log). docs/changes/RELEASE-2740-TRAIN.md."
     ],
     "owner": null,
-    "commit": "a61e8f993",
+    "commit": "25b565e5c",
     "actual_cost_usd": null
   },
   {
@@ -43419,10 +43420,11 @@
     ],
     "evidence": [
       "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
-      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at 52567aab1, branch head 5f65b409c (the change request arrived with TENANTS-COMMITTEE-SCREEN-2740); the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate."
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at 52567aab1, branch head 5f65b409c (the change request arrived with TENANTS-COMMITTEE-SCREEN-2740); the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate.",
+      "2026-12-20: Released in 2.74.0 (tag v2.74.0). Its suites ran in the full gate tr2740r2 at c96831794 (195 min, release_gate2 --full): 0 hard, 7 failed (FE2-14 at three sizes, parking-2740:236 on the phone in English, router_sql_ratchet, error_envelope_family678, error_contract_inventory), 1 flaky, fixed by the eight train commits d5d27f68a to 25b565e5c (RELEASE-2740-TRAIN.md section 9); then in the targeted gate tr2740r3 at 25b565e5c (15 min, release_gate2 --after tr2740r2) PASS: 0 hard, 0 failed, 0 flaky; backend 6,372 passed, preview 2,709, visual 72, dev 18, pixel 5, fixture 1. The first full gate tr2740r1 at c96831794 was cut off in its playwright-pool stage when the test server froze (about 05:52 UTC; cause unknown, no OOM in the kernel log). docs/changes/RELEASE-2740-TRAIN.md."
     ],
     "owner": null,
-    "commit": "52567aab1",
+    "commit": "25b565e5c",
     "actual_cost_usd": null
   },
   {
@@ -43460,10 +43462,11 @@
     ],
     "evidence": [
       "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
-      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at 52567aab1, branch head 5f65b409c; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate."
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at 52567aab1, branch head 5f65b409c; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate.",
+      "2026-12-20: Released in 2.74.0 (tag v2.74.0). Its suites ran in the full gate tr2740r2 at c96831794 (195 min, release_gate2 --full): 0 hard, 7 failed (FE2-14 at three sizes, parking-2740:236 on the phone in English, router_sql_ratchet, error_envelope_family678, error_contract_inventory), 1 flaky, fixed by the eight train commits d5d27f68a to 25b565e5c (RELEASE-2740-TRAIN.md section 9); then in the targeted gate tr2740r3 at 25b565e5c (15 min, release_gate2 --after tr2740r2) PASS: 0 hard, 0 failed, 0 flaky; backend 6,372 passed, preview 2,709, visual 72, dev 18, pixel 5, fixture 1. The first full gate tr2740r1 at c96831794 was cut off in its playwright-pool stage when the test server froze (about 05:52 UTC; cause unknown, no OOM in the kernel log). docs/changes/RELEASE-2740-TRAIN.md."
     ],
     "owner": null,
-    "commit": "52567aab1",
+    "commit": "25b565e5c",
     "actual_cost_usd": null
   },
   {
@@ -43502,10 +43505,11 @@
     ],
     "evidence": [
       "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
-      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at e0f57cc13, branch head db08eeb55 (code d1489647a, entry check ok); the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate."
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at e0f57cc13, branch head db08eeb55 (code d1489647a, entry check ok); the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate.",
+      "2026-12-20: Released in 2.74.0 (tag v2.74.0). Its suites ran in the full gate tr2740r2 at c96831794 (195 min, release_gate2 --full): 0 hard, 7 failed (FE2-14 at three sizes, parking-2740:236 on the phone in English, router_sql_ratchet, error_envelope_family678, error_contract_inventory), 1 flaky, fixed by the eight train commits d5d27f68a to 25b565e5c (RELEASE-2740-TRAIN.md section 9); then in the targeted gate tr2740r3 at 25b565e5c (15 min, release_gate2 --after tr2740r2) PASS: 0 hard, 0 failed, 0 flaky; backend 6,372 passed, preview 2,709, visual 72, dev 18, pixel 5, fixture 1. The first full gate tr2740r1 at c96831794 was cut off in its playwright-pool stage when the test server froze (about 05:52 UTC; cause unknown, no OOM in the kernel log). docs/changes/RELEASE-2740-TRAIN.md."
     ],
     "owner": null,
-    "commit": "e0f57cc13",
+    "commit": "25b565e5c",
     "actual_cost_usd": null
   },
   {
@@ -43544,10 +43548,11 @@
     ],
     "evidence": [
       "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
-      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at f58d9ec92, branch head fe5418dc8; migration 0258; re-check RS3 and R2 in b5fd0eb95, the behaviour test in b996edb19; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate."
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at f58d9ec92, branch head fe5418dc8; migration 0258; re-check RS3 and R2 in b5fd0eb95, the behaviour test in b996edb19; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate.",
+      "2026-12-20: Released in 2.74.0 (tag v2.74.0). Its suites ran in the full gate tr2740r2 at c96831794 (195 min, release_gate2 --full): 0 hard, 7 failed (FE2-14 at three sizes, parking-2740:236 on the phone in English, router_sql_ratchet, error_envelope_family678, error_contract_inventory), 1 flaky, fixed by the eight train commits d5d27f68a to 25b565e5c (RELEASE-2740-TRAIN.md section 9); then in the targeted gate tr2740r3 at 25b565e5c (15 min, release_gate2 --after tr2740r2) PASS: 0 hard, 0 failed, 0 flaky; backend 6,372 passed, preview 2,709, visual 72, dev 18, pixel 5, fixture 1. The first full gate tr2740r1 at c96831794 was cut off in its playwright-pool stage when the test server froze (about 05:52 UTC; cause unknown, no OOM in the kernel log). docs/changes/RELEASE-2740-TRAIN.md."
     ],
     "owner": null,
-    "commit": "f58d9ec92",
+    "commit": "25b565e5c",
     "actual_cost_usd": null
   },
   {
@@ -43585,10 +43590,11 @@
     ],
     "evidence": [
       "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
-      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at 76e4e401a, branch head fc422e40c; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate."
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at 76e4e401a, branch head fc422e40c; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate.",
+      "2026-12-20: Released in 2.74.0 (tag v2.74.0). Its suites ran in the full gate tr2740r2 at c96831794 (195 min, release_gate2 --full): 0 hard, 7 failed (FE2-14 at three sizes, parking-2740:236 on the phone in English, router_sql_ratchet, error_envelope_family678, error_contract_inventory), 1 flaky, fixed by the eight train commits d5d27f68a to 25b565e5c (RELEASE-2740-TRAIN.md section 9); then in the targeted gate tr2740r3 at 25b565e5c (15 min, release_gate2 --after tr2740r2) PASS: 0 hard, 0 failed, 0 flaky; backend 6,372 passed, preview 2,709, visual 72, dev 18, pixel 5, fixture 1. The first full gate tr2740r1 at c96831794 was cut off in its playwright-pool stage when the test server froze (about 05:52 UTC; cause unknown, no OOM in the kernel log). docs/changes/RELEASE-2740-TRAIN.md."
     ],
     "owner": null,
-    "commit": "76e4e401a",
+    "commit": "25b565e5c",
     "actual_cost_usd": null
   },
   {
@@ -44909,10 +44915,11 @@
     ],
     "evidence": [
       "2026-12-19: Registered as BACKLOG from review F5 of TENANTS-COMMITTEE-SCREEN-2740 (finding F6, option not done).",
-      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at 7a84c45aa, branch head 8adcc4ebe (merge 513266949), then the second re-check b905f8d6d (merge 7a84c45aa); the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate."
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at 7a84c45aa, branch head 8adcc4ebe (merge 513266949), then the second re-check b905f8d6d (merge 7a84c45aa); the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate.",
+      "2026-12-20: Released in 2.74.0 (tag v2.74.0). Its suites ran in the full gate tr2740r2 at c96831794 (195 min, release_gate2 --full): 0 hard, 7 failed (FE2-14 at three sizes, parking-2740:236 on the phone in English, router_sql_ratchet, error_envelope_family678, error_contract_inventory), 1 flaky, fixed by the eight train commits d5d27f68a to 25b565e5c (RELEASE-2740-TRAIN.md section 9); then in the targeted gate tr2740r3 at 25b565e5c (15 min, release_gate2 --after tr2740r2) PASS: 0 hard, 0 failed, 0 flaky; backend 6,372 passed, preview 2,709, visual 72, dev 18, pixel 5, fixture 1. The first full gate tr2740r1 at c96831794 was cut off in its playwright-pool stage when the test server froze (about 05:52 UTC; cause unknown, no OOM in the kernel log). docs/changes/RELEASE-2740-TRAIN.md."
     ],
     "owner": null,
-    "commit": "7a84c45aa",
+    "commit": "25b565e5c",
     "actual_cost_usd": null
   },
   {
@@ -44987,10 +44994,11 @@
     ],
     "evidence": [
       "2026-12-19: Registered as BACKLOG from TENANTS-PAY-BY-SIZE-2730 (question 1, option a).",
-      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at 3c3457d3d, branch head 0d43653a2; migration 0257; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate."
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at 3c3457d3d, branch head 0d43653a2; migration 0257; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate.",
+      "2026-12-20: Released in 2.74.0 (tag v2.74.0). Its suites ran in the full gate tr2740r2 at c96831794 (195 min, release_gate2 --full): 0 hard, 7 failed (FE2-14 at three sizes, parking-2740:236 on the phone in English, router_sql_ratchet, error_envelope_family678, error_contract_inventory), 1 flaky, fixed by the eight train commits d5d27f68a to 25b565e5c (RELEASE-2740-TRAIN.md section 9); then in the targeted gate tr2740r3 at 25b565e5c (15 min, release_gate2 --after tr2740r2) PASS: 0 hard, 0 failed, 0 flaky; backend 6,372 passed, preview 2,709, visual 72, dev 18, pixel 5, fixture 1. The first full gate tr2740r1 at c96831794 was cut off in its playwright-pool stage when the test server froze (about 05:52 UTC; cause unknown, no OOM in the kernel log). docs/changes/RELEASE-2740-TRAIN.md."
     ],
     "owner": null,
-    "commit": "3c3457d3d",
+    "commit": "25b565e5c",
     "actual_cost_usd": null
   },
   {
@@ -45143,10 +45151,11 @@
     ],
     "evidence": [
       "2026-12-19: Registered as BACKLOG from PUBLIC-ORIGIN-SPLIT-2730 (cookie prefix follow-up).",
-      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at 19785c99f, branch head fcd7c5a48, the design note inside COOKIE-HOST-PREFIX-PUBLIC-2740; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate."
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at 19785c99f, branch head fcd7c5a48, the design note inside COOKIE-HOST-PREFIX-PUBLIC-2740; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate.",
+      "2026-12-20: Released in 2.74.0 (tag v2.74.0). Its suites ran in the full gate tr2740r2 at c96831794 (195 min, release_gate2 --full): 0 hard, 7 failed (FE2-14 at three sizes, parking-2740:236 on the phone in English, router_sql_ratchet, error_envelope_family678, error_contract_inventory), 1 flaky, fixed by the eight train commits d5d27f68a to 25b565e5c (RELEASE-2740-TRAIN.md section 9); then in the targeted gate tr2740r3 at 25b565e5c (15 min, release_gate2 --after tr2740r2) PASS: 0 hard, 0 failed, 0 flaky; backend 6,372 passed, preview 2,709, visual 72, dev 18, pixel 5, fixture 1. The first full gate tr2740r1 at c96831794 was cut off in its playwright-pool stage when the test server froze (about 05:52 UTC; cause unknown, no OOM in the kernel log). docs/changes/RELEASE-2740-TRAIN.md."
     ],
     "owner": null,
-    "commit": "19785c99f",
+    "commit": "25b565e5c",
     "actual_cost_usd": null
   },
   {
@@ -45259,10 +45268,11 @@
     ],
     "evidence": [
       "2026-12-19: Registered as BACKLOG from COOKIE-HOST-PREFIX-2740 (recommendation C; the owner question takes the recommended option).",
-      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at 19785c99f, branch head 7fefabc96; the cookie emitters list completed in 71e591bf5; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate."
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at 19785c99f, branch head 7fefabc96; the cookie emitters list completed in 71e591bf5; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate.",
+      "2026-12-20: Released in 2.74.0 (tag v2.74.0). Its suites ran in the full gate tr2740r2 at c96831794 (195 min, release_gate2 --full): 0 hard, 7 failed (FE2-14 at three sizes, parking-2740:236 on the phone in English, router_sql_ratchet, error_envelope_family678, error_contract_inventory), 1 flaky, fixed by the eight train commits d5d27f68a to 25b565e5c (RELEASE-2740-TRAIN.md section 9); then in the targeted gate tr2740r3 at 25b565e5c (15 min, release_gate2 --after tr2740r2) PASS: 0 hard, 0 failed, 0 flaky; backend 6,372 passed, preview 2,709, visual 72, dev 18, pixel 5, fixture 1. The first full gate tr2740r1 at c96831794 was cut off in its playwright-pool stage when the test server froze (about 05:52 UTC; cause unknown, no OOM in the kernel log). docs/changes/RELEASE-2740-TRAIN.md."
     ],
     "owner": null,
-    "commit": "19785c99f",
+    "commit": "25b565e5c",
     "actual_cost_usd": null
   },
   {
@@ -45298,10 +45308,11 @@
     ],
     "evidence": [
       "2026-12-19: Registered as BACKLOG from TENANTS-IMPORT-AREA-COLUMN-2730 (question 1: there is no import template or import guide).",
-      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at 2935738de, branch head 9ccd54d81; the module's cell guard added in ef00e4b94; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate."
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at 2935738de, branch head 9ccd54d81; the module's cell guard added in ef00e4b94; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate.",
+      "2026-12-20: Released in 2.74.0 (tag v2.74.0). Its suites ran in the full gate tr2740r2 at c96831794 (195 min, release_gate2 --full): 0 hard, 7 failed (FE2-14 at three sizes, parking-2740:236 on the phone in English, router_sql_ratchet, error_envelope_family678, error_contract_inventory), 1 flaky, fixed by the eight train commits d5d27f68a to 25b565e5c (RELEASE-2740-TRAIN.md section 9); then in the targeted gate tr2740r3 at 25b565e5c (15 min, release_gate2 --after tr2740r2) PASS: 0 hard, 0 failed, 0 flaky; backend 6,372 passed, preview 2,709, visual 72, dev 18, pixel 5, fixture 1. The first full gate tr2740r1 at c96831794 was cut off in its playwright-pool stage when the test server froze (about 05:52 UTC; cause unknown, no OOM in the kernel log). docs/changes/RELEASE-2740-TRAIN.md."
     ],
     "owner": null,
-    "commit": "2935738de",
+    "commit": "25b565e5c",
     "actual_cost_usd": null
   },
   {
@@ -45454,10 +45465,11 @@
     ],
     "evidence": [
       "2026-12-19: Registered as BACKLOG from the 2.73 public surface review (private; findings L-1 and L-2).",
-      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at de4c37256, branch head 4ec74c9ab; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate."
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at de4c37256, branch head 4ec74c9ab; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate.",
+      "2026-12-20: Released in 2.74.0 (tag v2.74.0). Its suites ran in the full gate tr2740r2 at c96831794 (195 min, release_gate2 --full): 0 hard, 7 failed (FE2-14 at three sizes, parking-2740:236 on the phone in English, router_sql_ratchet, error_envelope_family678, error_contract_inventory), 1 flaky, fixed by the eight train commits d5d27f68a to 25b565e5c (RELEASE-2740-TRAIN.md section 9); then in the targeted gate tr2740r3 at 25b565e5c (15 min, release_gate2 --after tr2740r2) PASS: 0 hard, 0 failed, 0 flaky; backend 6,372 passed, preview 2,709, visual 72, dev 18, pixel 5, fixture 1. The first full gate tr2740r1 at c96831794 was cut off in its playwright-pool stage when the test server froze (about 05:52 UTC; cause unknown, no OOM in the kernel log). docs/changes/RELEASE-2740-TRAIN.md."
     ],
     "owner": null,
-    "commit": "de4c37256",
+    "commit": "25b565e5c",
     "actual_cost_usd": null
   },
   {
@@ -45596,7 +45608,7 @@
     "test_ids": [
       "AT-RELEASE-2740-TRAIN-1"
     ],
-    "status": "BACKLOG",
+    "status": "DONE",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -45609,10 +45621,11 @@
       "release/2740-all, docs/changes/RELEASE-2740-TRAIN.md, the 2.74.0 release commit, tag and add-on branch"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG; the train is assembled on the PC while the 2.73 gate runs."
+      "2026-12-19: Registered as BACKLOG; the train is assembled on the PC while the 2.73 gate runs.",
+      "2026-12-20: Released in 2.74.0 (tag v2.74.0). Its suites ran in the full gate tr2740r2 at c96831794 (195 min, release_gate2 --full): 0 hard, 7 failed (FE2-14 at three sizes, parking-2740:236 on the phone in English, router_sql_ratchet, error_envelope_family678, error_contract_inventory), 1 flaky, fixed by the eight train commits d5d27f68a to 25b565e5c (RELEASE-2740-TRAIN.md section 9); then in the targeted gate tr2740r3 at 25b565e5c (15 min, release_gate2 --after tr2740r2) PASS: 0 hard, 0 failed, 0 flaky; backend 6,372 passed, preview 2,709, visual 72, dev 18, pixel 5, fixture 1. The first full gate tr2740r1 at c96831794 was cut off in its playwright-pool stage when the test server froze (about 05:52 UTC; cause unknown, no OOM in the kernel log). docs/changes/RELEASE-2740-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "25b565e5c",
     "actual_cost_usd": null
   },
   {
@@ -46028,10 +46041,11 @@
     ],
     "evidence": [
       "2026-12-20: Registered from GATE-SPEED-ANALYSIS-2720 proposal 1 (2.73's second run went full on 49 commits vs 20 with 28 files vs 40)",
-      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at f1f413bd0, branch head fc4b0f473; the engine is installed on the test server before the 2.74 gate; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate."
+      "2026-12-20: Merged on the 2.74 train (pilot/TRAIN-2740, docs/changes/RELEASE-2740-TRAIN.md) at f1f413bd0, branch head fc4b0f473; the engine is installed on the test server before the 2.74 gate; the row's own runs are in its change note. REVIEW, applied in the 2.74 train's registry commit (the lead's decision, 20.12); its acceptance row stays NOT_RUN until the 2.74 full gate.",
+      "2026-12-20: Released in 2.74.0 (tag v2.74.0). Its suites ran in the full gate tr2740r2 at c96831794 (195 min, release_gate2 --full): 0 hard, 7 failed (FE2-14 at three sizes, parking-2740:236 on the phone in English, router_sql_ratchet, error_envelope_family678, error_contract_inventory), 1 flaky, fixed by the eight train commits d5d27f68a to 25b565e5c (RELEASE-2740-TRAIN.md section 9); then in the targeted gate tr2740r3 at 25b565e5c (15 min, release_gate2 --after tr2740r2) PASS: 0 hard, 0 failed, 0 flaky; backend 6,372 passed, preview 2,709, visual 72, dev 18, pixel 5, fixture 1. The first full gate tr2740r1 at c96831794 was cut off in its playwright-pool stage when the test server froze (about 05:52 UTC; cause unknown, no OOM in the kernel log). docs/changes/RELEASE-2740-TRAIN.md."
     ],
     "owner": null,
-    "commit": "f1f413bd0",
+    "commit": "25b565e5c",
     "actual_cost_usd": null
   },
   {

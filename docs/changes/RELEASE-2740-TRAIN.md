@@ -395,3 +395,43 @@ repeats.
   store too.
 * The unknown-state 422 now answers `details.fields`; nothing in 2.75 reads `details.field` there.
 * The rebuilt `www` trees and `build-stamp.json` conflict with any 2.75 build commit as usual: the 2.75 train rebuilds after its merges.
+
+## 10. The full gates, the fixes and the publish (2026-12-20)
+
+- **tr2740r1** (the full gate, tier L, PW_SLOTS=10) started at 05:30 UTC on `c96831794` (the last line of section 4, "this commit"),
+  with the gate engine installed from it (`.bak_2012` backups; section 7, item 2). Its last good reading was at 05:41 UTC in the
+  playwright-pool stage. The test server then froze: the previous boot's journal stops at once at 05:52:43 UTC, and the server
+  stayed off the network until the owner powered it on (up at 10:57 UTC). The kernel log shows no OOM, no hung task and no disk
+  error, so the cause is not known (a hard freeze or a power cut). No result of tr2740r1 is used.
+- **tr2740r2** (`release_gate2.sh pilot/TRAIN-2740 --full`, SHARDS=3 PW_SLOTS=8: two Playwright slots fewer, because the freeze's
+  cause is unknown) on the same commit `c96831794`, after `~/gate_clean.sh` and with the engine matching `engine_sync`: from 11:02
+  UTC, 195 min, **FAIL**: 0 hard, 7 failed, 1 flaky (`evidence-resident-committee-2740.spec.ts:332 [desktop]`). The seven: FE2-14 at
+  the three sizes (the generated family `wire-tenants-committee-items` that nothing imports), `parking-2740:236` on the phone in
+  English (one more line in the legend), `router_sql_ratchet` (`routers/tenants_committee_items.py` runs SQL directly in the route),
+  and `error_envelope_family678` and `error_contract_inventory` (one 422 of the `details.field` kind in tenants). Report:
+  `gate_pilot-TRAIN-2740_c96831794.gate2.md` on the runner.
+- **The fixes:** section 9, the eight train commits `d5d27f68a` to `25b565e5c` on `pilot/TRAIN-2740` (no registry row of their own;
+  red first, then green on the PC). FE2-14 lists `wire-tenants-committee-items` in `NOT_IMPORTED_BASELINE` until 2.75 imports it
+  (test only); the committee changes listing's SQL moves to `services/tenants/router_store.py` and its unknown state answers the
+  ADR-019 field-error envelope (`details.fields`), with the new test `tests/test_tenants_committee_changes_list_2740.py`; the
+  English structure screen fits the phone (the copy and the full no-scroll spec of TENANTS-EN-LAYOUT-PHONE-2750), the UI rebuilt
+  (`59fc6b929`) and a bilingual "Fixed" line in the CHANGELOG.
+- **tr2740r3** (targeted; `release_gate2.sh pilot/TRAIN-2740 --after gate_pilot-TRAIN-2740_c96831794.json`, SHARDS=3 PW_SLOTS=6; the
+  anchor check (TR-09) against the full run at `c96831794` ok: 8 commits, 3 product files changed) on `25b565e5c`: 18:55:28 to
+  19:10:26 UTC (15 min), **PASS**: 0 hard, 0 failed, 0 flaky; the selection: backend 237 of 1,405 files, frontend 123 of 1,630
+  specs, pixel 2 of the 78 mapped; backend 6,372 passed, preview 2,709, visual 72, dev 18, pixel 5, fixture 1; requirements, tsc,
+  build, build_resident, release_check and addon_build each passed once, fe_static three times; ruff 0 findings; 0 quarantined.
+  Report: `gate_pilot-TRAIN-2740_25b565e5c.gate2.md` on the runner.
+- In tr2740r3 the files of the seven failures of tr2740r2 (`unit-fix-fe2-2570`, `evidence-tenants-unit-kind-parking-2740` and the
+  three backend tests) were selected, and none failed. The flaky test of tr2740r2 (`evidence-resident-committee-2740.spec.ts:332`,
+  desktop) was not selected; section 9 records its probable cause (the title's fill and the preview's opening race under load), a
+  candidate for a small 2.75 test row.
+- GATE-ANCHOR-FILES-2740 had no entry check of its own, and the train's entry check after SCHEDULES had not run when section 5 was
+  written; as the lead allowed (section 1), tr2740r2 at `c96831794` and tr2740r3 at `25b565e5c` are their proof.
+- Release commit, on `25b565e5c`: the registry, the CHANGELOG and this section. **The registry:** the 13 rows merged on the train
+  (rows 1 to 12 of section 1, with the design note COOKIE-HOST-PREFIX-2740 in row 4 and the change request TENANTS-1B-CR-2740 in row
+  1): 13 are REVIEW since the registry commit `c2b56de36` and keep it; all get commit `25b565e5c` and a release evidence line, and
+  their 13 acceptance rows go to PASS at `25b565e5c`. `RELEASE-2740-TRAIN` goes to DONE, with its acceptance row PASS. **The
+  CHANGELOG:** the date of 2.74.0 is already the real publish day, 2026-12-20 (question 5), so this commit does not change it.
+  `release/2740-all` starts at the release commit (pushed without force); tag `v2.74.0`, `main` and the add-on branch follow by the
+  publish script.
