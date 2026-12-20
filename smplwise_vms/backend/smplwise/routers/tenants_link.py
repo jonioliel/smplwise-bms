@@ -14,6 +14,9 @@ docs/security/TENANTS_RESIDENT_GATE.md T15, T16, T18).
                                                building's managers only; 409 without a public address; one activity row `link.poster`)
 * GET  /tenants/buildings/{id}/link/poster.pdf - the same poster as an A4 PDF (the isolated render child; 503 `pdf_*` when it cannot be
                                                made, nothing recorded then)
+* POST /tenants/buildings/{id}/link/posters-replaced - TENANTS-LOBBY-POSTER-WARNING-2750: a manager marks the posters at every entrance
+                                               replaced, for the poster code the screen shows (`tenants.manage`; 409 when that is not the
+                                               live code; audited `link.posters_replaced`, written only while the warning is up)
 
 All answer the module's uniform 404 while Tenant Relations is off (CORE's router dependency); a building, floor, unit or card the caller
 cannot see answers 404 before any permission check. The write routes open their own write transaction (the identity is read on the
@@ -58,6 +61,10 @@ register("tenants_link", {
                     "Too many poster files in a short time. Try again in {wait} seconds."),
     "poster_pdf_unavailable": ("אי אפשר להכין את קובץ ה־PDF של הכרזה כרגע. נסו שוב בעוד רגע, או הדפיסו את הכרזה מהדפדפן.",
                                "The poster PDF cannot be made right now. Try again in a moment, or print the poster from the browser."),
+    # TENANTS-LOBBY-POSTER-WARNING-2750
+    "poster_code_changed": ("קוד הכרזה השתנה בינתיים, והחלון מציג עכשיו את הקוד החדש. בדקו שהכרזות נושאות אותו לפני הסימון.",
+                            "The poster code changed meanwhile, and the window now shows the new code. Check that the posters carry it "
+                            "before you mark them."),
 })
 
 
@@ -275,3 +282,24 @@ def lobby_poster_pdf_file(request: Request, building_id: str, principal: Princip
     return Response(content=content, media_type="application/pdf",
                     headers={"Content-Disposition": f'attachment; filename="{lobby_poster.filename(model["code"])}"',
                              "Cache-Control": "private, no-store"})
+
+
+class PostersReplacedIn(BaseModel):
+    """TENANTS-LOBBY-POSTER-WARNING-2750: the poster code the manager's screen shows (the posters now hanging carry it)."""
+    model_config = ConfigDict(extra="forbid")
+    code: StrictStr = Field(min_length=1, max_length=32)
+
+
+@router.post("/tenants/buildings/{building_id}/link/posters-replaced", **wire(W.TenantLinkPoster))
+def posters_replaced(request: Request, building_id: str, body: PostersReplacedIn,
+                     principal: Principal = Depends(current_principal_ro)) -> dict[str, Any]:
+    """A manager marks that the posters at every entrance were replaced (the review of TENANTS-LOBBY-QR-2750, L1-3, owner answer 2a): the
+    warning that old posters open nothing ends for every manager of the building. The building's managers only (`tenants.manage`, as
+    the poster itself); the code must be the live poster code - when the link was replaced again since the screen was read, 409 and
+    nothing is written. Without a warning nothing is written. Audited (`link.posters_replaced`; the code only). Answers the poster line."""
+    with request.app.state.db.connection(label="tenants.poster.replaced") as conn:
+        _manageable_building(conn, principal, building_id)
+        if body.code != lobby_poster.current_code(conn, building_id):
+            raise ApiError(409, "tenants_poster_code_changed", t("tenants_link.poster_code_changed"))
+        lobby_poster.mark_replaced(conn, building_id=building_id, poster_code=body.code, actor=activity.user(principal, _rid(request)))
+        return lobby_poster.state(conn, building_id)

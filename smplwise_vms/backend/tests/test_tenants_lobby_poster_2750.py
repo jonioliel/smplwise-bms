@@ -153,7 +153,9 @@ def test_replacing_the_link_stops_the_old_posters_and_the_screen_says_so(g):
     new = poster(g)
     assert new["code"] == after["code"] and new["url"] != old["url"]
     assert cl.get(f"/{PREFIX}/api/building", headers={"x-gate-building": new["url"].split("#", 1)[1]}).status_code == 200
-    assert link_view(g)["poster"]["stale"] is False, "a new poster was made: the warning is gone"
+    # TENANTS-LOBBY-POSTER-WARNING-2750 (review L1-3, owner 2a): a new poster alone does not clear the warning - the old posters may
+    # still hang; it goes when a manager marks the posters replaced (tests/test_tenants_lobby_poster_warning_2750.py)
+    assert link_view(g)["poster"]["stale"] is True, "a new poster was made, but the warning stays until the posters are marked replaced"
 
 
 def test_a_poster_in_another_building_does_not_touch_the_warning(g):
@@ -169,7 +171,10 @@ def test_a_poster_in_another_building_does_not_touch_the_warning(g):
     poster_pdf(g, "building_b")
     assert link_view(g)["poster"]["stale"] is True, "B's new poster does not clear A's warning"
     poster_pdf(g)
-    assert link_view(g)["poster"]["stale"] is False
+    assert link_view(g)["poster"]["stale"] is True, "A's new poster does not clear it either (TENANTS-LOBBY-POSTER-WARNING-2750)"
+    r = g.c.post(f"{API}/tenants/buildings/{bid(g)}/link/posters-replaced", json={"code": link_view(g)["poster"]["code"]})
+    assert r.status_code == 200, r.text
+    assert link_view(g)["poster"]["stale"] is False, "a manager marked A's posters replaced"
     poster(g, "building_b")
     assert link_view(g)["poster"]["stale"] is False, "nor does B's poster raise it again"
     assert link_view(g, "building_b")["poster"]["stale"] is False

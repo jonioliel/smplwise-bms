@@ -12,8 +12,13 @@ of the management screen, frontend tenants/lobby-poster.ts) with the building's 
 * `model(...)`: the poster's content - the one source of the PDF and of the print view, so the two say the same: the building's name,
   the Hebrew and the English texts (title, a short line, the steps, a note, the foot), the QR text, the site under it, the code and the day.
 * `made(...)` writes one activity row `link.poster` (the poster code and how it was made - `pdf` / `print`; never the link) and `state(...)`
-  reads it back for the screen: when the last poster made carries another code than the live link's, the link was replaced after it and
-  the posters made before no longer open anything - the screen says so (`stale`)."""
+  reads it back for the screen: when a poster made carries another code than the live link's, the link was replaced after it and the
+  posters made before no longer open anything - the screen says so (`stale`).
+* `mark_replaced(...)` (TENANTS-LOBBY-POSTER-WARNING-2750; the review of TENANTS-LOBBY-QR-2750, L1-3, owner answer 2a): the warning stays
+  until a manager marks that the posters at every entrance were replaced - one activity row `link.posters_replaced` with the live poster
+  code, audited. Making a new poster no longer clears it (opening the print view records a poster even when nothing is printed): `stale`
+  is true while a poster made since the last mark carries another code than the live one, or the last mark itself was for another code
+  (the link was replaced, or the module key changed, after it). No migration: the mark lives in the activity log beside `link.poster`."""
 from __future__ import annotations
 
 import datetime as dt
@@ -29,6 +34,7 @@ from . import settings_doc as sd
 from .residents import NumberSearches
 
 ACTION = "link.poster"
+MARK = "link.posters_replaced"  # TENANTS-LOBBY-POSTER-WARNING-2750: a manager marked the posters replaced at every entrance
 KINDS_MADE: tuple[str, ...] = ("pdf", "print")
 # capital letters without the ones easily misread on paper (I, L, O, B, G, S, Z, Q): 18 ** 6 codes
 ALPHABET = "ACDEFHJKMNPRTUVWXY"
@@ -95,26 +101,52 @@ def since(conn: sqlite3.Connection, building_id: str) -> str | None:
     return str(row[0]) if row and row[0] else None
 
 
-def _last_made(conn: sqlite3.Connection, building_id: str) -> tuple[str, str] | None:
-    """(when, poster code) of the last poster made for the building, or None."""
-    row = conn.execute("SELECT at, detail_json FROM tenant_activity WHERE building_id = ? AND action = ? ORDER BY id DESC LIMIT 1",
-                       (building_id, ACTION)).fetchone()
-    if row is None:
-        return None
+def _poster_of(detail_json: str | None) -> str:
     try:
-        made = json.loads(row[1] or "{}").get("poster")
+        made = json.loads(detail_json or "{}").get("poster")
     except (ValueError, AttributeError):
         made = None
-    return str(row[0]), str(made or "")
+    return str(made or "")
+
+
+def _last_row(conn: sqlite3.Connection, building_id: str, action: str) -> tuple[int, str, str] | None:
+    """(row id, when, poster code) of the building's last activity row of `action` (`link.poster` or the mark), or None."""
+    row = conn.execute("SELECT id, at, detail_json FROM tenant_activity WHERE building_id = ? AND action = ? ORDER BY id DESC LIMIT 1",
+                       (building_id, action)).fetchone()
+    return None if row is None else (int(row[0]), str(row[1]), _poster_of(row[2]))
+
+
+def _stale(conn: sqlite3.Connection, building_id: str, live: str) -> bool:
+    """TENANTS-LOBBY-POSTER-WARNING-2750: posters with another code than the live one may still hang - the last mark was for another
+    code, or a poster made since the last mark (since ever, without one) carries another code. Building-scoped (review L1-4)."""
+    if not live:
+        return False
+    mark = _last_row(conn, building_id, MARK)
+    if mark is not None and mark[2] != live:
+        return True
+    rows = conn.execute("SELECT detail_json FROM tenant_activity WHERE building_id = ? AND action = ? AND id > ?",
+                        (building_id, ACTION, mark[0] if mark is not None else 0)).fetchall()
+    return any(_poster_of(r[0]) != live for r in rows)
 
 
 def state(conn: sqlite3.Connection, building_id: str) -> dict[str, Any]:
-    """The poster line of the link screen: the live code, since when the link is live, when the last poster was made and whether it is
-    stale (it carries another code: the link was replaced after it, so it - and every poster made before - opens nothing now)."""
+    """The poster line of the link screen: the live code, since when the link is live, when the last poster was made and whether old
+    posters may still hang (`stale`: a poster made since the last "posters replaced" mark - or the mark itself - carries another code,
+    so it opens nothing now). A new poster alone does not clear it; a manager's mark does (`mark_replaced`)."""
     live = current_code(conn, building_id)
-    last = _last_made(conn, building_id)
-    return {"code": live, "since": since(conn, building_id), "last_made_at": last[0] if last else None,
-            "stale": bool(last is not None and live and last[1] != live)}
+    last = _last_row(conn, building_id, ACTION)
+    return {"code": live, "since": since(conn, building_id), "last_made_at": last[1] if last else None,
+            "stale": _stale(conn, building_id, live)}
+
+
+def mark_replaced(conn: sqlite3.Connection, *, building_id: str, poster_code: str, actor: activity.Actor) -> bool:
+    """A manager marks that the posters at every entrance now carry `poster_code` (the caller checked it is the live code): one activity
+    row `link.posters_replaced` (the code only; audited), and the warning is gone for every manager. Without a warning nothing is
+    written (False) - a second press, or a screen read before another manager marked."""
+    if not _stale(conn, building_id, poster_code):
+        return False
+    activity.record(conn, action=MARK, actor=actor, building_id=building_id, detail={"poster": poster_code})
+    return True
 
 
 def _site(url: str) -> str:

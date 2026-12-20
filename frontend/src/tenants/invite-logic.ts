@@ -138,11 +138,18 @@ export function linkInUrl(url: string | null): string | null {
 interface PosterStateLike { code: string; since: string | null; last_made_at: string | null; stale: boolean }
 type PosterNoticeKind = 'none' | 'current' | 'stale';
 
-/** What the poster line says: the live poster code (`current`), or that the last poster carries another code - the link was replaced
- * after it, so it and every poster made before open nothing now (`stale`); `none` before the building has a link. */
+/** What the poster line says: the live poster code (`current`), or that posters with another code may still hang - the link was
+ * replaced after them, so they open nothing now, until a manager marks the posters replaced (`stale`); `none` before the building has a
+ * link. */
 export function posterNotice(p: PosterStateLike | null | undefined): { kind: PosterNoticeKind; code: string; lastMade: string | null } {
   if (!p || !p.code) return { kind: 'none', code: '', lastMade: null };
   return { kind: p.stale ? 'stale' : 'current', code: p.code, lastMade: p.last_made_at };
+}
+
+/** TENANTS-LOBBY-POSTER-WARNING-2750 (review L1-3, owner answer 2a): a poster made on the screen (the print view or the PDF) moves the
+ * line's date only - the warning stays until a manager marks the posters replaced (the server's rule; a cancelled print view counts too). */
+export function posterAfterMade<T extends PosterStateLike>(p: T, at: string): T {
+  return { ...p, last_made_at: at };
 }
 
 /** The PDF's file name: ASCII, the poster code only - never the building's name. */

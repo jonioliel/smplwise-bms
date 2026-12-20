@@ -161,14 +161,28 @@ join without a message. It changes nothing in the gate; what it adds is that the
   The answer is `attachment`, `private, no-store`, an ASCII file name with the poster code only (never the building's name).
 * **What is logged.** One activity row `link.poster` per poster made: the poster code and `pdf` / `print`, the acting user - never the
   link (section 10). Not audited: the link screen itself shows the same link to the same managers without a row. A refused or failed
-  render writes nothing.
+  render writes nothing. The "posters replaced" mark (below) is audited.
 * **After a replacement.** The old link answers the uniform 404 on the gate at once (5.3, T15), so every poster made before opens
-  nothing. The link view carries `poster.stale` - the last poster made carries another code than the live link's - and the link screen
-  warns that the posters printed before no longer open anything; the replace confirmation names posters. Known limits: the warning
-  clears as soon as a new poster is made (opening the print view counts), not when someone confirms that the paper was replaced at
-  every entrance (review L1-3; a follow-up row); it reads the activity log, so after the log's retention removes the last `link.poster`
-  row there is no warning; and sheets printed before 2.75 (the old "printable sheet") wrote no row, so a replacement after the upgrade
-  and before the first poster shows none.
+  nothing. The link view carries `poster.stale` and the link screen warns that the posters with an earlier code open nothing; the
+  replace confirmation names posters.
+* **The warning stays until the posters are marked replaced** (TENANTS-LOBBY-POSTER-WARNING-2750; review L1-3, owner answer 2a). A new
+  poster does not clear it - opening the print view records a poster even when nothing is printed, and the old sheets may still hang.
+  `stale` is true while a poster made since the building's last mark (since ever, without one) carries another code than the live one,
+  or the last mark itself was for another code (the link was replaced, or the module key changed, after it). The mark is
+  `POST /tenants/buildings/{id}/link/posters-replaced` with the poster code the screen shows: the building's managers only (`tenants.manage`
+  on that building, as the poster; a committee member gets the audited 403, a building the caller cannot see the uniform 404, the
+  module off 404); a code that is not the live one - the link was replaced again since the screen was read - is 409
+  `tenants_poster_code_changed` and nothing is written; without a warning nothing is written. One activity row `link.posters_replaced`
+  with the poster code only (never the link), audited (`tenants.link.posters_replaced`): it ends a warning for every manager of the
+  building, so who ended it is on record. The screen asks first ("mark only once a poster with this code hangs at every entrance"). A
+  mark needs no poster made here with the live code (security review P-3, owner answer 1a): the paper may have been printed from a copy
+  of the PDF or elsewhere, so the mark is the manager's statement that every entrance carries the live code, and the audit row is what
+  holds it to account. After a successful mark the focus moves to the print key (the mark key is gone with the warning); a 409 makes
+  the dialog read the link again, so it shows the new live code beside the reason. No migration: the mark lives in the activity log
+  beside `link.poster`. Known limits: the server cannot know the paper was really
+  replaced - the mark is the manager's statement; the state reads the activity log, so after the log's retention removes the rows there
+  is no warning (a missing mark with no `link.poster` row left reads as "nothing printed"); and sheets printed before 2.75 (the old
+  "printable sheet") wrote no row, so a replacement after the upgrade and before the first poster shows none.
 
 ## 6. The one-time code by WhatsApp
 
@@ -306,6 +320,7 @@ closed vocabularies, counts - never a number, code, link, credential, session, m
 | Device ended by the management or by the resident; sign-out | `device.revoked` / `device.signed_out` with the actor | A |
 | Building link replaced | `link.replaced` | A |
 | A lobby poster made (PDF, or the print view opened) - 5.5 | `link.poster` with the poster code and `pdf` / `print` (never the link) | |
+| The lobby posters marked replaced by a manager (only while the warning is up) - 5.5 | `link.posters_replaced` with the live poster code (never the link) | A |
 | Gate or module switched on or off; a gate setting changed | settings audit "from -> to" | A |
 | Phone number shown; hidden value shown; file or log exported | `reveal.*`, `file.exported` | A |
 | Consent given or withdrawn, and through which way | `consent.changed` | |
@@ -658,8 +673,10 @@ new route family, and records what was **not** run.
     change (the residents' import never changes the number of an existing card: it matches cards by their number).
 13. **A lobby poster makes the building link public on purpose** (TENANTS-LOBBY-QR-2750, 5.5). The link still grants nothing (a pairing
     needs a number on a card and the one-time code sent to it), but everyone who walks into the lobby has it, and a replacement only
-    helps once the paper is replaced at every entrance. The link screen warns after a replacement until a new poster is made - not until
-    someone confirms the paper was replaced (review L1-3; a follow-up row asks the manager to mark it).
+    helps once the paper is replaced at every entrance. The link screen warns after a replacement until a manager of the building marks
+    the posters replaced (TENANTS-LOBBY-POSTER-WARNING-2750, 5.5); a new poster alone does not end the warning. The mark is the
+    manager's statement - the server cannot see the paper - and it is audited (`link.posters_replaced`), so who ended the warning, and
+    when, is on record.
 
 ## 15. Committee mode (row TENANTS-COMMITTEE-MODE-2740, phase 1B)
 

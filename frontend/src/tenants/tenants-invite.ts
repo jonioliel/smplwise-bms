@@ -23,11 +23,11 @@ import { confirmDialog } from '../components/confirm-dialog';
 import { copyText } from '../components/architect-request';
 import { ApiError, apiBlob, describeError, get, path, post } from '../api/client';
 import { dispositionName, saveBlob } from '../api/download';
-import type { TenantLinkPreview, TenantLinkSent, TenantLinkView, TenantLobbyPoster } from '../api/generated/wire-tenants-link';
+import type { TenantLinkPoster, TenantLinkPreview, TenantLinkSent, TenantLinkView, TenantLobbyPoster } from '../api/generated/wire-tenants-link';
 import type { TenantCardDetail, TenantsStructure } from '../api/generated/wire-tenants';
 import { floorsTopDown } from './residents-logic';
 import { residentsCss } from './residents-styles';
-import { audienceBody, cardBody, formatBytes, pageOf, posterNotice, posterPdfName, qrPath, readPreview, shaGroups, type AudienceScope, type PreviewPerson } from './invite-logic';
+import { audienceBody, cardBody, formatBytes, pageOf, posterAfterMade, posterNotice, posterPdfName, qrPath, readPreview, shaGroups, type AudienceScope, type PreviewPerson } from './invite-logic';
 import { printPoster } from './lobby-poster';
 import { uiLocale } from '../i18n/locale';
 import { tr } from '../i18n/msg/tenants-link';
@@ -41,6 +41,9 @@ export const sendLink = (body: Record<string, unknown>) => post<TenantLinkSent>(
 // TENANTS-LOBBY-QR-2750: the lobby poster (the print view's model; the same poster as an A4 PDF)
 const lobbyPoster = (buildingId: string) => get<TenantLobbyPoster>(path`tenants/buildings/${buildingId}/link/poster`);
 const lobbyPosterPdf = (buildingId: string) => apiBlob(path`tenants/buildings/${buildingId}/link/poster.pdf`);
+// TENANTS-LOBBY-POSTER-WARNING-2750: a manager marks the posters at every entrance replaced (the code the line shows)
+const postersReplaced = (buildingId: string, code: string) =>
+  post<TenantLinkPoster>(path`tenants/buildings/${buildingId}/link/posters-replaced`, { code });
 
 // read through tr() when drawn (RELEASE-2690-TRAIN: the texts are source-text keys of msg/tenants-link, not hard-coded Hebrew)
 const REASON_TEXT = (): Record<string, string> => ({
@@ -95,6 +98,8 @@ const inviteCss = css`
   .poster .pc { font-family: var(--sw-font-mono, ui-monospace, monospace); font-size: var(--sw-fs-xs); direction: ltr; unicode-bidi: isolate; letter-spacing: 0.04em; }
   .poster .pt { display: flex; flex-direction: column; min-inline-size: 0; flex: 1 1 14rem; }
   .poster .pt b { font-weight: 600; }
+  /* TENANTS-LOBBY-POSTER-WARNING-2750: the "mark replaced" key sits beside the code it confirms, in the title line - no key row of its own */
+  .poster .pth { display: flex; align-items: center; gap: var(--sw-s-2); flex-wrap: wrap; min-inline-size: 0; }
   .groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sw-s-2); }
   .grp { border: thin solid var(--sw-border); border-radius: var(--sw-r-md); padding: var(--sw-s-2); display: flex; flex-direction: column; gap: var(--sw-s-1); min-inline-size: 0; }
   .grp h4 { margin: 0; font-size: var(--sw-fs-sm); display: flex; justify-content: space-between; gap: var(--sw-s-2); }
@@ -270,9 +275,48 @@ export class TenantsInviteKey extends InviteBase {
     }
   }
 
-  /** A poster was made (the print view or the PDF): the line shows the live code again, no warning. */
+  /** A poster was made (the print view or the PDF): the line's date moves; the warning stays until the posters are marked replaced. */
   private posterMade(at: string) {
-    if (this.view) this.view = { ...this.view, poster: { ...this.view.poster, last_made_at: at, stale: false } };
+    if (this.view) this.view = { ...this.view, poster: posterAfterMade(this.view.poster, at) };
+  }
+
+  /** TENANTS-LOBBY-POSTER-WARNING-2750: the manager confirms that a poster with the live code hangs at every entrance; the server records
+   * it (audited) and the warning goes for every manager. A refusal (the code changed meanwhile) keeps the warning and says why. */
+  private async markPostersReplaced() {
+    const code = this.view?.poster.code ?? '';
+    if (!code) return;
+    const ok = await confirmDialog({
+      heading: tr('סימון שהכרזות הוחלפו'),
+      body: tr('סמנו רק אחרי שכרזה עם הקוד {code} תלויה בכל כניסה של הבניין. האזהרה תיעלם לכל המנהלים, והסימון יירשם ביומן.', { code }),
+      confirmLabel: tr('סימון'),
+    });
+    if (!ok) return;
+    this.posterBusy = true;
+    this.posterError = '';
+    let marked = false;
+    try {
+      const poster = await postersReplaced(this.buildingId, code);
+      if (this.view) this.view = { ...this.view, poster };
+      marked = true;
+    } catch (e) {
+      this.posterError = describeError(e);
+      // security review P-5: a 409 means the live code moved on (the link was replaced meanwhile) - read the link again so the line
+      // shows the code to check the posters against; the reason stays beside it
+      if (e instanceof ApiError && e.status === 409) {
+        try {
+          this.view = await buildingLink(this.buildingId);
+        } catch {
+          /* the reason already shows; the dialog opened again reads the link */
+        }
+      }
+    } finally {
+      this.posterBusy = false;
+    }
+    if (marked) {
+      // the mark key is gone with the warning: the focus moves to "print the poster" rather than falling to the page
+      await this.updateComplete;
+      this.renderRoot.querySelector<HTMLElement>('[data-poster-print]')?.focus();
+    }
   }
 
   private async printLobbyPoster() {
@@ -304,17 +348,21 @@ export class TenantsInviteKey extends InviteBase {
     }
   }
 
-  /** The lobby poster line: the live poster code, the print and PDF keys, and - once the link was replaced after the last poster - that
-   * the posters made before no longer open anything. */
+  /** The lobby poster line: the live poster code, the print and PDF keys, and - once the link was replaced after posters were made - that
+   * the posters with an earlier code open nothing, with the key that marks them replaced (TENANTS-LOBBY-POSTER-WARNING-2750). */
   private posterLine(v: TenantLinkView) {
     const n = posterNotice(v.poster);
     if (n.kind === 'none') return nothing;
     const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(uiLocale(), { day: 'numeric', month: 'numeric', year: 'numeric' }) : '');
     return html`<div class="poster" data-poster data-poster-state=${n.kind}>
       <sw-icon name=${n.kind === 'stale' ? 'warning' : 'qr'} size="16" class=${n.kind === 'stale' ? 'warn' : ''}></sw-icon>
-      <span class="pt"><span><b>${tr('כרזה ללובי')}</b> · ${tr('קוד')} <span class="pc" data-poster-code>${n.code}</span></span>
+      <span class="pt"><span class="pth"><span><b>${tr('כרזה ללובי')}</b> · ${tr('קוד')} <span class="pc" data-poster-code>${n.code}</span></span>
         ${n.kind === 'stale'
-          ? html`<span class="warn" role="status" data-poster-stale>${tr('הקישור הוחלף אחרי הכרזה האחרונה ({d}). כרזות שהודפסו לפני כן כבר לא פותחות דבר.', { d: day(n.lastMade) })}</span>`
+          ? html`<button type="button" class="pill mini" data-poster-replaced ?disabled=${this.posterBusy} @click=${() => void this.markPostersReplaced()}>
+              <sw-icon name="check" size="14"></sw-icon>${tr('סימון שהוחלפו')}</button>`
+          : nothing}</span>
+        ${n.kind === 'stale'
+          ? html`<span class="warn" role="status" data-poster-stale>${tr('הקישור הוחלף. כרזות עם קוד קודם כבר לא פותחות דבר.')}</span>`
           : html`<span class="muted">${n.lastMade ? tr('כרזה אחרונה הוכנה ב־{d}, עם הקוד הזה.', { d: day(n.lastMade) }) : tr('כרזה בגודל A4 להדפסה, עם קוד ה־QR של הבניין.')}</span>`}</span>
       <button type="button" class="pill" data-poster-print data-invite-print ?disabled=${this.posterBusy} @click=${() => void this.printLobbyPoster()}>
         <sw-icon name="qr" size="15"></sw-icon>${tr('כרזה להדפסה')}</button>
