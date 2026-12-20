@@ -22,7 +22,7 @@ const HE_STALE = 'הקישור הוחלף. כרזות עם קוד קודם כב�
 const EN_STALE = 'The link was replaced. Posters with an earlier code open nothing.';
 
 interface Opts { stale?: boolean; markRefused?: boolean; en?: boolean }
-interface Calls { posters: number; pdfs: number; replaces: number; marks: unknown[] }
+interface Calls { posters: number; pdfs: number; replaces: number; marks: unknown[]; linkReads: number }
 
 const unit = (id: string, floor: string, label: string, cards: number) =>
   ({ id, floor_id: floor, label, kind: 'apartment', entrance: '', sort_order: 0, cards, state: cards ? 'occupied' : 'empty', revision: 1 });
@@ -51,7 +51,7 @@ async function install(page: Page, o: Opts = {}): Promise<Calls> {
     await page.addInitScript(() => localStorage.setItem('sw.ui.lang', 'en'));
     await page.route('**/api/v1/me/prefs', (route) => json(route, { prefs: { 'ui.lang': 'en' }, stored: [], updated_at: null }));
   }
-  const calls: Calls = { posters: 0, pdfs: 0, replaces: 0, marks: [] };
+  const calls: Calls = { posters: 0, pdfs: 0, replaces: 0, marks: [], linkReads: 0 };
   let value = o.stale ? LINK2 : LINK;
   let code = o.stale ? 'PRD-NEW' : 'KMR-TWX';
   let lastMade: string | null = '2026-12-18T09:00:00Z';
@@ -73,7 +73,10 @@ async function install(page: Page, o: Opts = {}): Promise<Calls> {
         units: FLOORS.flatMap((f) => f.units).map((u) => ({ id: u.id, reach: 'wa', cards: u.cards, phones: u.cards, former: 0 })) });
     }
     if (/^tenants\/units\/[^/]+\/cards$/.test(p)) return json(route, { unit: FLOORS[0].units[0], cards: [] });
-    if (p === 'tenants/buildings/b1/link' && m === 'GET') return json(route, view());
+    if (p === 'tenants/buildings/b1/link' && m === 'GET') {
+      calls.linkReads += 1;
+      return json(route, view());
+    }
     if (p === 'tenants/buildings/b1/link/replace' && m === 'POST') {
       calls.replaces += 1;
       value = LINK2;
@@ -97,6 +100,7 @@ async function install(page: Page, o: Opts = {}): Promise<Calls> {
       const body = req.postDataJSON() as { code?: string };
       calls.marks.push(body);
       if (o.markRefused || body.code !== code) {
+        if (o.markRefused) { value = LINK; code = 'KMR-TWO'; } // another manager replaced the link meanwhile: the live code moved on
         return json(route, { code: 'tenants_poster_code_changed', user_message: 'קוד הכרזה השתנה בינתיים. פתחו את החלון מחדש ובדקו את הכרזות.' }, 409);
       }
       stale = false;
@@ -184,17 +188,25 @@ test.describe('TENANTS-LOBBY-POSTER-WARNING-2750 the old-poster warning stays un
     expect(calls.marks).toEqual([{ code: 'PRD-NEW' }]);
     await expect(d.locator('[data-poster-stale]')).toHaveCount(0);
     await expect(d.locator('[data-poster-replaced]')).toHaveCount(0);
+    // review P-5: the key is gone with the warning - the focus moves to "print the poster", not to the page
+    await expect.poll(() => key(page).evaluate((h) => h.shadowRoot!.activeElement?.hasAttribute('data-poster-print') ?? false),
+      { message: 'the focus is on the print key' }).toBe(true);
     await dialogFits(page);
     await shot(page, info, 'marked');
   });
 
-  test('a refused mark says why and keeps the warning', async ({ page }) => {
-    await open(page, { stale: true, markRefused: true });
+  test('a refused mark says why, reads the live code again and keeps the warning', async ({ page }) => {
+    const calls = await open(page, { stale: true, markRefused: true });
     const d = dialog(page);
+    const reads = calls.linkReads;
     await d.locator('[data-poster-replaced]').click();
     await confirmBox(page).locator('[data-confirm-ok]').click();
     await expect(d.locator('[data-invite-error]')).toContainText('קוד הכרזה השתנה');
+    // review P-5: the 409 means the live code moved on - the dialog reads the link again and shows the new code to check against
+    await expect.poll(() => calls.linkReads, { message: 'the link is read again after the 409' }).toBeGreaterThan(reads);
+    await expect(d.locator('[data-poster-code]')).toHaveText('KMR-TWO');
     await expect(d.locator('[data-poster]')).toHaveAttribute('data-poster-state', 'stale');
+    await expect(d.locator('[data-invite-error]')).toContainText('קוד הכרזה השתנה'); // the reason stays beside the new code
   });
 
   test('right after a replacement (the fullest dialog): the warning, the key and the note fit', async ({ page }, info) => {
