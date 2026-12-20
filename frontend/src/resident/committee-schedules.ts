@@ -293,9 +293,17 @@ function poll(ctx: SectionCtx): void {
   }, wait);
 }
 
-/** The page shown again (the phone unlocked, the app brought back): the schedules screen, if it is the one shown, reads the gate again. */
 let live: SectionCtx | null = null;
 let watching = false;
+/** TENANTS-COMMITTEE-SCHEDULES-RESET-2750 (review R10): committee mode's own reset calls this one function, so after a sign-out, an ended
+ * device or another building nothing of the previous person stays here - no list, no draft, no polling timer, no page context. */
+export function resetSchedules(): void {
+  owner = '';
+  live = null;
+  goHome = null;
+  reset();
+}
+/** The page shown again (the phone unlocked, the app brought back): the schedules screen, if it is the one shown, reads the gate again. */
 function watch(ctx: SectionCtx): void {
   live = ctx;
   if (watching) return;
