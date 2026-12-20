@@ -125,10 +125,10 @@ def test_a_device_placed_in_another_building_is_said(w):
 
 
 def test_the_warnings_change_no_rule(w):
-    """A relay with its warning is exposed as before (plain), and a helper is still refused before any preview answer."""
+    """A relay with its warning is exposed with its confirmation (plain), and a helper is still refused before any preview answer."""
     _schedule(w, "relay", "Lobby relay", "switch.turn_on", "switch.hall_lights")
     _unmark(w, "switch.hall_lights")
-    item = w.expose("relay", lo=420, hi=540, step=15)["item"]
+    item = w.expose("relay", lo=420, hi=540, step=15, relay_ack=True)["item"]  # TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750
     assert item["sensitive"] is False
     _state(w, "input_boolean.lobby_mode", "off", {}, name="Lobby mode")
     _schedule(w, "helper", "Lobby mode at night", "input_boolean.turn_on", "input_boolean.lobby_mode", start="22:00:00", stop="23:00:00")
