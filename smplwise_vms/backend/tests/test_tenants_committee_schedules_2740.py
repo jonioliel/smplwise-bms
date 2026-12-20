@@ -830,7 +830,9 @@ def test_a_disabled_schedule_is_never_changed_on_standing_authority(w):
 
 
 def test_a_disabled_schedule_the_update_path_left_enabled_stops_the_item(w):
-    """F3: when the update path answers `not_disabled` (the schedule stayed enabled after the edit), the item stops with its log row."""
+    """F3: when the update path answers `not_disabled` (the schedule stayed enabled after the edit), the item stops with its log row.
+    Row TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750 (question 1 = a of row UNKNOWN-2750): the request fails with `left_enabled`, like a
+    lost answer that found the same - it is no longer `applied`."""
     from smplwise.services import schedules
 
     w.settings(**{"committee.schedules": "approval"})
@@ -841,7 +843,7 @@ def test_a_disabled_schedule_the_update_path_left_enabled_stops_the_item(w):
     w.fake.edit_resets_enabled = True  # the worst case the update path's own comment names
     w.fake.fail_next["disable"] = "unauthorized"
     done = w.decide(r["change"]["id"], "approve", {})
-    assert done["change"]["state"] == "applied"
+    assert (done["change"]["state"], done["change"].get("reason")) == ("failed", "left_enabled")
     it = w.item_row(item["id"])
     assert (it["state"], it["broken_reason"]) == ("needs_exposure", "left_enabled")
     assert [x for x in _activity(w, "committee.item_broken") if "left_enabled" in x["detail_json"]]
@@ -1028,3 +1030,46 @@ def test_an_unknown_outcome_on_a_disabled_schedule_that_stayed_disabled_is_appli
     assert w.fake.items[w.sids[OFFICE]]["enabled"] is False
     it = w.item_row(item["id"])
     assert (it["state"], it["broken_reason"], it["value"]) == ("active", None, 450)
+
+
+# ================================================================ TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750: the same, answer received
+
+def test_an_answered_edit_that_left_a_disabled_schedule_enabled_ends_like_a_lost_answer(w):
+    """Row LEFT-ENABLED-2750 (question 1 = a of row UNKNOWN-2750): the answer ARRIVES and says the schedule, disabled before the edit,
+    stayed enabled (`not_disabled`: the component enabled it and the disable was refused). The request ends exactly as when the answer is
+    lost: failed with `left_enabled`, never `applied` (no `change_applied` row, no applied time), the item stops with the value the
+    schedule holds, the request keeps the schedule operation's id, and nothing is sent again - no edit, no second disable."""
+    item, ch = _disabled_and_waiting(w)
+    w.fake.edit_resets_enabled = True  # the worst case the update path's own comment names
+    w.fake.fail_next["disable"] = "unauthorized"
+    done = w.decide(ch["id"], "approve", {})
+    assert w.slot(OFFICE, 0)["start"] == "07:30:00" and w.fake.items[w.sids[OFFICE]]["enabled"] is True, "what the answer said"
+    assert (done["change"]["state"], done["change"].get("reason")) == ("failed", "left_enabled")
+    assert "applied_at" not in done["change"]
+    _stopped_left_enabled(w, item, ch["id"])
+    row = w.change_row(ch["id"])
+    ops = w.g.rows("SELECT id FROM schedule_ops WHERE client_request_id = ?", f"tc-{ch['id']}")
+    assert row["op_id"] and [o["id"] for o in ops] == [row["op_id"]], "the request names the operation that wrote the value"
+    assert row["applied_at"] is None and row["revision_after"] is None
+    calls = len(w.fake.bridge_calls)
+    w.run()
+    assert len(w.edits()) == 1 and len(w.fake.bridge_calls) == calls, "nothing is sent again"
+
+
+def test_an_answered_undo_that_left_a_disabled_schedule_enabled_fails_and_stops_the_item(w):
+    """Row LEFT-ENABLED-2750, a manager's undo: the same answer on an undo fails it with `left_enabled` and stops the item (its value =
+    the one the schedule holds). The change it reversed stays `applied` - known limit 2 of row UNKNOWN-2750, now the same on both paths;
+    nothing can be asked or undone on the item until it is exposed again."""
+    item, ch = _disabled_and_waiting(w)
+    assert w.decide(ch["id"], "approve", {})["change"]["state"] == "applied"  # the edit kept the schedule disabled: done
+    assert w.fake.items[w.sids[OFFICE]]["enabled"] is False
+    w.fake.edit_resets_enabled = True
+    w.fake.fail_next["disable"] = "unauthorized"
+    u = w.decide(ch["id"], "undo", {})["change"]
+    assert (u["kind"], u["state"], u.get("reason")) == ("undo", "failed", "left_enabled")
+    assert w.slot(OFFICE, 0)["start"] == "08:00:00" and w.fake.items[w.sids[OFFICE]]["enabled"] is True
+    it = w.item_row(item["id"])
+    assert (it["state"], it["broken_reason"], it["value"]) == ("needs_exposure", "left_enabled", 480)
+    assert w.change_row(ch["id"])["state"] == "applied"
+    assert not [x for x in _activity(w, "committee.change_undone") if ch["id"] in x["detail_json"]]
+    assert not [x for x in _activity(w, "committee.change_applied") if u["id"] in x["detail_json"]]
