@@ -566,6 +566,18 @@ def part_m(rg):
     rg.MEM_PER_SHARD_MB = 2000
     check("M GATE_MEM_PER_SHARD_MB set: still the flat value for every shard", rg.shard_reservations([4000, 30], [False, True], chunks=[900, None]) == [2000, 2000])
     rg._FLAT_SHARD, rg.MEM_PER_SHARD_MB = "", kf
+    # the planner (gate2_select.estimate) weighs the files by the cost seed (gate2_costs.json: 18,297 s for the backend), the engine by
+    # the runner's junit (~10.8k s): the envelope is in the engine's seconds, so the planner converts with cost_scale(its full weight)
+    # (on the runner without it the planner put 3 recycled shards at 3.3-3.7 GB and one-process shards at 9.7 GB)
+    sc = rg.cost_scale(18297.0)
+    check("M cost_scale: the calibration's full-suite weight over the caller's (the planner's seed seconds -> the engine's)",
+          sc is not None and abs(sc - cal["full_weight"] / 18297.0) < 1e-9, (sc, cal.get("full_weight")))
+    check("M ... shard_reservations(scale=) on the seed's seconds = the reservations of the same shards in the engine's seconds",
+          rg.shard_reservations([6000.0, 30.0], [False, "test_doorwin2_calendar.py"], 18297.0, chunks=[1500.0, None], scale=sc)
+          == rg.shard_reservations([6000.0 * sc, 30.0 * sc], [False, "test_doorwin2_calendar.py"], None, chunks=[1500.0 * sc, None])
+          and rg.shard_reservations([6000.0], [False], 18297.0, chunks=[1500.0], scale=sc)[0] < rg.shard_reservations([6000.0], [False], 18297.0, chunks=[1500.0])[0])
+    check("M ... no scale (the engine, --plan) and no total: unchanged; GATE_MEM_CAL=0 has no scale (its share is scale-free)",
+          rg.cost_scale(None) is None and rg.cost_scale(0) is None)
     plan = rg.mem_plan(14706, 3, 10, shard_mb=rg.equal_shard_mb(3))
     check("M the memory plan line names the calibrated model", "recorded" in plan.get("model", "") or "seed" in plan.get("model", ""), plan.get("model"))
 
@@ -589,6 +601,12 @@ def part_m(rg):
           "segment without wait4 -> the shard's peak); the selection/engine JSONs and reports older than 30 days are not read",
           pts == [(600.0, 1400), (850.0, 1700), (870.0, 2300), (880.0, 2100), (900.0, 1800), (3000.0, 4000)], pts)
     check("M records: a heavy one-file shard -> its file's record", recs["heavy"] == {"test_heavy_x.py": 1500}, recs["heavy"])
+    res2 = TMP / "results_full"
+    res2.mkdir(exist_ok=True)
+    write_report(res2, "gate_f_1.json", [{"shard": 1, "files": 100, "weight": 1000.0}, {"shard": 2, "files": 1, "weight": 30.0, "alone": "test_heavy_x.py"}],
+                 {1: 2000, 2: 900}, age_s=100)
+    check("M records: the full-suite weight / files = the largest run's shards together, the heavy one-file shards included",
+          recs["full"] == (3500.0, 460) and rg.mem_records([res2])["full"] == (1030.0, 101), (recs["full"], rg.mem_records([res2])["full"]))
     os.environ["GATE_MEM_CAL_REPORTS"] = "1"
     rg.MEM_CAL_REPORTS = 1
     r1 = rg.mem_records([res])
@@ -616,6 +634,7 @@ def part_w():
     g2 = (HERE / "gate2_select.py").read_text(encoding="utf-8")
     check("W gate2_select's planner and --plan reserve by the largest segment too", "chunks=" in g2 and "rg.backend_segments(" in g2
           and src.count("backend_segments(") >= 3)
+    check("W gate2_select's planner converts its seed seconds to the engine's (scale=rg.cost_scale(...))", "scale=rg.cost_scale(" in g2)
     import engine_sync as es
     check("W install map: the self-test goes to ~/gate2 next to the others", es.INSTALL_MAP.get("selftest_gate_recycle.py") == ["gate2/selftest_gate_recycle.py"])
     rd = HERE / "README_GATE_FAST.md"
