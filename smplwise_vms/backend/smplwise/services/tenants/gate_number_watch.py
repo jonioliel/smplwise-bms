@@ -27,7 +27,11 @@ the card - privacy.card_hook - so an open request is never older than the card's
 TENANTS-NUMBER-CHANGE-CLOCK-2750: that clock has whole seconds, so a row the previous holder made in the very second of the change was
 not "before" it. The change and the holder's own rows the rule compares (privacy requests, inquiries, payment reports) also carry an
 order stamp (`order_stamp`; migration 0271, provisional number): inside the change's own second the stamps decide, and a row or a
-change without one counts as before the change there (`before`). Every other second is decided by the whole seconds as before."""
+change without one counts as before the change there (`before`) - the rows of the tables without stamps too (messages, link sends,
+the card's marketing answer). Every other second is decided by the whole seconds. The review of 20.12 (F1): a clock stepped back
+after the previous holder's rows would date the change before them, so a change is never dated before a row the card already has
+(`change_cut`: its time is the newest of now and those rows' times, its stamp above theirs). Such a change may be dated ahead of the
+clock; its week runs from the change (`open_now`), and a request after it in the order of the writes is inside it (`in_watch`)."""
 from __future__ import annotations
 
 import datetime as dt
@@ -76,13 +80,16 @@ _ORDER_LOCK = threading.Lock()
 _last_order = 0
 
 
-def order_stamp() -> int:
-    """The order stamp of a number change and of a holder's row the hide rule compares with it: microseconds since the epoch, strictly
-    increasing within the process (a clock stepped back never orders a later write before an earlier one). Taken on the write
-    connection - inside the write lock (db.connection: BEGIN IMMEDIATE) - so the stamps follow the order of the writes."""
+def order_stamp(after: int | None = None) -> int:
+    """The order stamp of a number change and of a holder's row the hide rule compares with it: microseconds since the epoch, and above
+    every stamp this process gave before and above `after` (a number change passes the highest stamp its card's rows carry). Taken on
+    the write connection - inside the write lock (db.connection: BEGIN IMMEDIATE) - so inside the process the stamps follow the order of
+    the writes, even when the clock is stepped back. They decide only inside one second: a row dated in an earlier second is before the
+    change whatever its stamp, so a clock stepped back by a second or more is answered by the change's date (`change_cut`), not here.
+    A restart starts again from the clock (the next number change starts above its card's rows)."""
     global _last_order
     with _ORDER_LOCK:
-        _last_order = max(time.time_ns() // 1000, _last_order + 1)
+        _last_order = max(time.time_ns() // 1000, _last_order + 1, (after + 1) if isinstance(after, int) else 0)
         return _last_order
 
 
@@ -126,17 +133,24 @@ def until(changed_at: Any) -> str | None:
     return _iso(t + dt.timedelta(days=WATCH_DAYS)) if t else None
 
 
-def in_watch(changed_at: Any, at: Any) -> bool:
-    """`at` (an ISO time) falls inside the watch week of a change at `changed_at`."""
+def in_watch(changed_at: Any, at: Any, changed_us: Any = None, at_us: Any = None) -> bool:
+    """`at` (an ISO time) falls inside the watch week of a change at `changed_at`. TENANTS-NUMBER-CHANGE-CLOCK-2750 (review F1): a row
+    dated before the change is inside it when both order stamps are known and the row's is the later one - it was written after the
+    change, whose date `change_cut` may have put ahead of the clock (the week holds more, never less)."""
     start, moment = _parse(changed_at), _parse(at)
     if start is None or moment is None:
         return False
-    return start <= moment < start + dt.timedelta(days=WATCH_DAYS)
+    if moment < start:
+        row, change = _stamp(at_us), _stamp(changed_us)
+        return row is not None and change is not None and row > change
+    return moment < start + dt.timedelta(days=WATCH_DAYS)
 
 
 def open_now(card: Mapping[str, Any]) -> bool:
-    """The card's watch week is running now."""
-    return in_watch(card.get("phone_changed_at"), now_iso())
+    """The card's watch week is running now: from the change until `until`. A change dated ahead of the clock (`change_cut`, review F1:
+    the clock was stepped back) has happened all the same - its week runs already."""
+    start, now = _parse(card.get("phone_changed_at")), _parse(now_iso())
+    return start is not None and now is not None and now < start + dt.timedelta(days=WATCH_DAYS)
 
 
 def history_hidden(card: Mapping[str, Any]) -> bool:
@@ -168,6 +182,44 @@ def hidden_since(conn: sqlite3.Connection, card_ids: list[str]) -> dict[str, Cut
     return out
 
 
+# TENANTS-NUMBER-CHANGE-CLOCK-2750 review F1: what a new number's change is dated after - the card's rows the hide rule and the copy's
+# limits compare with the change (with their order stamps, then the times of the tables without stamps)
+_STAMPED_ROWS: tuple[tuple[str, str, str], ...] = (("tenant_privacy_requests", "created_at", "created_us"),
+                                                   ("tenant_inquiries", "created_at", "created_us"),
+                                                   ("tenant_payment_reports", "reported_at", "reported_us"))
+_UNSTAMPED_TIMES: tuple[str, ...] = (
+    "SELECT MAX(COALESCE(m.sent_at, m.created_at)) FROM tenant_message_recipients r JOIN tenant_messages m ON m.id = r.message_id "
+    "WHERE r.card_id = ?",
+    "SELECT MAX(created_at) FROM tenant_link_sends WHERE card_id = ?",
+    "SELECT MAX(at) FROM tenant_activity WHERE card_id = ?",
+)
+
+
+def change_cut(conn: sqlite3.Connection, card_id: str, now: str) -> Cut:
+    """The time and order stamp of a new number written on this card now (store.update_card, inside its write lock). Review F1 (20.12):
+    never before a row the card already has - the time is the newest of `now`, the card's last change, its marketing answer and link
+    send, and the times of its privacy requests, inquiries, payment reports, messages, link sends and activity rows; the stamp is above
+    every stamp those rows and the last change carry. So after a clock stepped back every earlier row is at most in the change's second,
+    where the stamps (or, without one, the rule "unknown order is before") put it before the change. With the clock running forward
+    the time is `now` itself."""
+    times: list[Any] = [now]
+    stamps: list[Any] = []
+    card = conn.execute("SELECT phone_changed_at, phone_changed_us, marketing_consent_at, link_sent_at FROM tenant_cards WHERE id = ?",
+                        (card_id,)).fetchone()
+    if card is not None:
+        times += [card[0], card[2], card[3]]
+        stamps.append(card[1])
+    for table, at_col, order_col in _STAMPED_ROWS:
+        r = conn.execute(f"SELECT MAX({at_col}), MAX(CASE WHEN typeof({order_col}) = 'integer' THEN {order_col} END) FROM {table} "
+                         "WHERE card_id = ?", (card_id,)).fetchone()
+        times.append(r[0])
+        stamps.append(r[1])
+    times += [conn.execute(sql, (card_id,)).fetchone()[0] for sql in _UNSTAMPED_TIMES]
+    moments = [t for t in (_parse(x) for x in times) if t is not None]
+    highest = max((x for x in (_stamp(v) for v in stamps) if x is not None), default=None)
+    return Cut(_iso(max(moments)) if moments else now, order_stamp(highest))
+
+
 def _field(row: Any, key: str) -> Any:
     try:
         return row[key]
@@ -177,14 +229,12 @@ def _field(row: Any, key: str) -> Any:
 
 def hidden(row: Any, since: Mapping[str, Any], order_key: str | None = "created_us") -> bool:
     """An inquiry row (a mapping or a database row) the new number's phone does not see now (`since` from `hidden_since`; a bare time
-    works too): opened before the change - by `before`, with the row's order stamp `order_key` (None: a table without stamps - the
-    change's own second then counts as after it, the whole-second rule)."""
+    works too): opened before the change - by `before`, with the row's order stamp `order_key` (None: a table without stamps - a row
+    of the change's own second counts as before it)."""
     cut = cut_of(since.get(str(row["card_id"] or "")))
     if cut is None:
         return False
-    if order_key is None:
-        return str(row["created_at"] or "") < cut.at
-    return before(cut, row["created_at"], _field(row, order_key))
+    return before(cut, row["created_at"], _field(row, order_key) if order_key else None)
 
 
 def hidden_sql(since: Mapping[str, Any], card_col: str, at_col: str, order_col: str | None = None) -> tuple[str, list[Any]]:
@@ -192,8 +242,8 @@ def hidden_sql(since: Mapping[str, Any], card_col: str, at_col: str, order_col: 
     leaving out the rows of the cards in `since` (a `Cut` or a bare time per card) dated before the card's change; "" when no card's
     history is hidden. A row without a date is left out too (fails closed). Used where a list is cut or counted, so a hidden row never
     takes a place or a count. TENANTS-NUMBER-CHANGE-CLOCK-2750: `order_col` - the table's order stamp - decides the change's own second
-    as `before` does (a row or a change without a stamp is left out there); without it (messages: no stamp) a row of that second is
-    kept, the whole-second rule as before."""
+    as `before` does (a row or a change without a stamp is left out there; review F2: a stamp that is not an integer counts as none,
+    as in Python); without it (messages: no stamp) every row of that second is left out (its order is not known - review F4)."""
     if not since:
         return "", []
     parts: list[str] = []
@@ -203,26 +253,25 @@ def hidden_sql(since: Mapping[str, Any], card_col: str, at_col: str, order_col: 
         if cut is None:
             continue
         at = f"COALESCE({at_col}, '')"
-        if order_col is None:
-            parts.append(f"({card_col} = ? AND {at} < ?)")
-            args += [card_id, cut.at]
-        elif cut.us is None:
+        if order_col is None or cut.us is None:
             parts.append(f"({card_col} = ? AND {at} <= ?)")
             args += [card_id, cut.at]
         else:
-            parts.append(f"({card_col} = ? AND ({at} < ? OR ({at} = ? AND COALESCE({order_col}, -1) <= ?)))")
+            stamp = f"CASE WHEN typeof({order_col}) = 'integer' THEN {order_col} ELSE -1 END"
+            parts.append(f"({card_col} = ? AND ({at} < ? OR ({at} = ? AND {stamp} <= ?)))")
             args += [card_id, cut.at, cut.at, cut.us]
     if not parts:
         return "", []
     return f" AND NOT ({' OR '.join(parts)})", args
 
 
-def copy_from(changed_at: Any, same_person_at: Any, asked_at: Any) -> str | None:
+def copy_from(changed_at: Any, same_person_at: Any, asked_at: Any, changed_us: Any = None, asked_us: Any = None) -> str | None:
     """TENANTS-NUMBER-CHANGE-HISTORY-2730: the time from which the copy of a request asked at `asked_at` holds the card's data - the
     change's time when the request came inside the watch week of the card's last number change and nobody confirmed that the new
     number is the same person (whoever held the number in that week asked; what came before belongs to the previous holder); None -
     the whole copy - otherwise. Decided by the time of the request, not of the download: such a copy waits for the end of the week
-    anyway, and a change withdraws every open request, so the card's last change is the one the request came after."""
-    if same_person_at or not in_watch(changed_at, asked_at):
+    anyway, and a change withdraws every open request, so the card's last change is the one the request came after.
+    TENANTS-NUMBER-CHANGE-CLOCK-2750: with the order stamps of the change and of the request (`in_watch`)."""
+    if same_person_at or not in_watch(changed_at, asked_at, changed_us, asked_us):
         return None
     return str(changed_at)

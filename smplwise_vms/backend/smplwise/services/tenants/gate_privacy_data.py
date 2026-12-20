@@ -28,7 +28,8 @@ the earlier marketing answer and link sends, and the apartment's payment rows, t
 section registered without a rule is left out whole (fails closed). The copy names the times in `limited_from` (the page says so).
 TENANTS-NUMBER-CHANGE-CLOCK-2750: a limit receives the change as a `gate_number_watch.Cut` (its time `at` and the card's order stamp);
 the inquiries, payment reports and privacy requests decide the change's own second by their rows' order stamps (read under the private
-key `ORDER_KEY`, removed before the allow-list check - a stamp never leaves), the other sections keep their whole-second rule.
+key `ORDER_KEY`, removed before the allow-list check - a stamp never leaves); in the sections without stamps (messages, link sends, the
+card's marketing answer and link send) a row of the change's own second counts as before it (review F4: its order is not known).
 
 WHAT THE MANAGEMENT MAY SEE. The resident's own copy (the app) holds every section. The management's hand-over is built with
 `withheld`: the parts the caller may not see on the card's building (`WITHHOLD`: the full number, each inbox, the payments, the read
@@ -393,11 +394,12 @@ def _dated(key: str, *, after: bool = False, ordered: bool = False) -> Callable[
 
 def _card_since(row: dict[str, Any], since: Cut) -> dict[str, Any]:
     """The card stays (the app shows its name and apartment to the new number anyway); the answers and sends dated before the change
-    were the previous holder's - their marketing answer and the app-link sends to their number go."""
+    were the previous holder's - their marketing answer and the app-link sends to their number go (TENANTS-NUMBER-CHANGE-CLOCK-2750: in
+    the change's own second too - they carry no order stamp)."""
     out = dict(row)
-    if out.get("marketing_consent_at") and str(out["marketing_consent_at"]) < since.at:
+    if out.get("marketing_consent_at") and str(out["marketing_consent_at"]) <= since.at:
         out["marketing_consent"] = out["marketing_consent_at"] = None
-    if out.get("link_sent_at") and str(out["link_sent_at"]) < since.at:
+    if out.get("link_sent_at") and str(out["link_sent_at"]) <= since.at:
         out["link_sent_at"] = out["link_sent_count"] = None
     return out
 
@@ -416,8 +418,10 @@ def _request_since(row: dict[str, Any], since: Cut) -> dict[str, Any] | None:
 
 
 def _message_since(row: dict[str, Any], since: Cut) -> dict[str, Any] | None:
+    """TENANTS-NUMBER-CHANGE-CLOCK-2750 (review F4): a message carries no order stamp - one sent in the change's own second counts as
+    before it (its order is not known), like the link sends and the card's marketing answer and link send of that second."""
     sent = str((row.get("message") or {}).get("sent_at") or "")
-    return row if sent >= since.at else None
+    return row if sent > since.at else None
 
 
 for _part in (
@@ -437,7 +441,7 @@ for _part in (
     CopyPart("activity", "tenant_activity", EXPORT_COLUMNS["tenant_activity"],
              _simple("tenant_activity", "t.card_id IN ({marks})", "t.id"), limit=_dated("at", after=True)),
     CopyPart("link_sends", "tenant_link_sends", EXPORT_COLUMNS["tenant_link_sends"],
-             _simple("tenant_link_sends", "t.card_id IN ({marks})", "t.created_at, t.id"), limit=_dated("created_at")),
+             _simple("tenant_link_sends", "t.card_id IN ({marks})", "t.created_at, t.id"), limit=_dated("created_at", after=True)),
     CopyPart("privacy_requests", "tenant_privacy_requests", EXPORT_COLUMNS["tenant_privacy_requests"],
              _simple("tenant_privacy_requests", "t.card_id IN ({marks})", "t.created_at, t.id", stamp="created_us"), limit=_request_since),
 ):
@@ -645,10 +649,11 @@ def ready_cuts(conn: sqlite3.Connection, cards: list[dict[str, Any]]) -> dict[st
     if not ids:
         return {}
     out: dict[str, str] = {}
-    for r in conn.execute(f"SELECT r.card_id, r.created_at, c.phone_changed_at, c.same_person_at FROM tenant_privacy_requests r "
+    for r in conn.execute(f"SELECT r.card_id, r.created_at, c.phone_changed_at, c.same_person_at, c.phone_changed_us, r.created_us "
+                          "FROM tenant_privacy_requests r "
                           f"JOIN tenant_cards c ON c.id = r.card_id WHERE r.card_id IN ({_marks(ids)}) AND r.kind = 'copy' AND r.state = 'ready' "
                           "AND r.ready_until > ?", (*ids, now_iso())):
-        since = gate_number_watch.copy_from(r[2], r[3], r[1])
+        since = gate_number_watch.copy_from(r[2], r[3], r[1], r[4], r[5])  # TENANTS-NUMBER-CHANGE-CLOCK-2750: with the order stamps
         if since:
             out[r[0]] = since
     return out

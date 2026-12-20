@@ -154,6 +154,8 @@ _CARD_BUILDING = "COALESCE(f.building_id, r.building_id)"
 _LIST_SQL = ("SELECT r.*, c.name AS card_name, c.removed_at AS card_removed_at, c.purged_at AS card_purged_at, u.label AS unit_label, "
              # TENANTS-PRIVACY-PHONE-SWAP-2730: the card's last number change by the management (its watch week) and who made it
              "c.phone_changed_at AS card_phone_changed_at, c.phone_changed_by AS card_phone_changed_by, "
+             # TENANTS-NUMBER-CHANGE-CLOCK-2750 review F1: the change's order stamp (a request after it is inside its week)
+             "c.phone_changed_us AS card_phone_changed_us, "
              # TENANTS-NUMBER-CHANGE-HISTORY-2730: another manager confirmed the new number is the same person (the whole copy)
              "c.same_person_at AS card_same_person_at, "
              f"{_CARD_BUILDING} AS card_building_id, b.name AS building_name, "
@@ -187,8 +189,9 @@ def _on_hold(r: Mapping[str, Any]) -> bool:
 
 def _watched(r: Mapping[str, Any]) -> bool:
     """TENANTS-PRIVACY-PHONE-SWAP-2730: the request was recorded inside the watch week of the card's last number change by the
-    management (a change withdraws every open request of the card, so an open one is never older than the card's last change)."""
-    return gate_number_watch.in_watch(r.get("card_phone_changed_at"), r.get("created_at"))
+    management (a change withdraws every open request of the card, so an open one is never older than the card's last change).
+    TENANTS-NUMBER-CHANGE-CLOCK-2750 review F1: by the order stamps too - a change dated ahead of the clock still has its week."""
+    return gate_number_watch.in_watch(r.get("card_phone_changed_at"), r.get("created_at"), r.get("card_phone_changed_us"), r.get("created_us"))
 
 
 def _copy_from(r: Mapping[str, Any]) -> str | None:
@@ -196,7 +199,8 @@ def _copy_from(r: Mapping[str, Any]) -> str | None:
     only what was recorded on the card since the change - from this time (gate_number_watch.copy_from); None: the whole copy."""
     if r.get("kind") != "copy" or r.get("state") not in pd.OPEN_STATES:
         return None
-    return gate_number_watch.copy_from(r.get("card_phone_changed_at"), r.get("card_same_person_at"), r.get("created_at"))
+    return gate_number_watch.copy_from(r.get("card_phone_changed_at"), r.get("card_same_person_at"), r.get("created_at"),
+                                       r.get("card_phone_changed_us"), r.get("created_us"))
 
 
 def _number_notice_state(conn: sqlite3.Connection, r: dict[str, Any]) -> dict[str, Any]:
