@@ -1,4 +1,4 @@
-"""TENANTS-GATE-PAIR-HOLD-ALERT-2750: repeated pairing holds of one resident card raise an orange health warning for the management
+"""TENANTS-GATE-PAIR-HOLD-ALERT-2750: repeated pairing holds of one resident card raise an orange warning in the system health
 (docs/changes/TENANTS-GATE-PAIR-HOLD-ALERT-2750.md; what was left of M-3 of the internal review of 2.73's public surface:
 TENANTS-GATE-PAIR-RESUME-2730 open point 4, option a).
 
@@ -7,24 +7,30 @@ TENANTS-GATE-PAIR-RESUME-2730 open point 4, option a).
   number, after the answer. A hold that grows (the hour's cap becomes the day's cap, the pause comes on top of a cap) is one hold.
 * The health report shows an orange line (`tenants_pair_holds`, never the banner) naming the building and the unit of every card
   whose number entered the hold at least `pairing.hold_alert_times` times (3) in the last `pairing.hold_alert_hours` hours (24), unless
-  the management resumed the pairing after the latest of them. Never the phone number; nothing is sent to the resident.
-* The start keeps doing the same database work for every number (T1).
+  the management resumed the pairing after the latest of them, or wrote another number on the card (or removed it) since - review
+  F3. Only the system administrator sees it (`system.configure`, review F4). Never the phone number; nothing is sent to the resident.
+* The start keeps doing the same database work for every number (T1), and so does the dispatcher after the answer (review F1).
 
 Every number, name and address is invented."""
 from __future__ import annotations
 
+import contextlib
 import json
+import re
 import time
 from typing import Any
 
 import pytest
-from tenants_gate_world import API, PHONE_A, PHONE_B, UNKNOWN, build_gate, net, set_switch
+from smplwise.db import Database
+from tenants_gate_world import API, PHONE_A, PHONE_B, PHONE_C, UNKNOWN, build_gate, net, set_switch
 from test_tenants_answers_a_2690 import _drain
 from test_tenants_gate_attacks_2690 import _trace
 
 DANA = "דנה לוי"
+BINA = "בינה כץ"  # building B (Bina's number started through building A's link: every start is a decoy)
 BUILDING_A = "מבנה א"
 BUILDING_B = "מגדל הדקל"
+NEW_NUMBER = "050-000-0104"
 DAY_S = 86400
 
 
@@ -41,6 +47,22 @@ def _cap(g, phone: str, base: int) -> None:
         g.clock.advance(61)
         assert g.start(phone, cl).status_code == 200
         _drain()
+
+
+def _burst(g, phone: str, base: int) -> None:
+    """Three starts of the number a second apart, from a network of their own: the first is real when nothing holds the number, the
+    two inside the minute are decoys of the one-a-minute cap - and they count in the hour's cap, so the third enters the hold."""
+    cl = g.public(net(base))
+    for _ in range(3):
+        g.clock.advance(1)
+        assert g.start(phone, cl).status_code == 200
+        _drain()
+
+
+def _set_phone(g, name: str, phone: str) -> None:
+    card = g.card_now(name)
+    r = g.c.patch(f"{API}/tenants/cards/{card['id']}", json={"revision": card["revision"], "phone": phone})
+    assert r.status_code == 200, r.text
 
 
 def _pause(g, phone: str, base: int) -> None:
@@ -209,6 +231,30 @@ def test_a_hold_after_the_previous_one_ended_by_itself_is_a_new_hold(g):
     assert [h["detail"]["kind"] for h in _held(g)] == ["cap", "cap"]
 
 
+def test_a_decoy_inside_the_minute_cap_enters_the_hours_hold(g):
+    """Review F2 (probe P2): the second and third start inside the minute are decoys, and they count in the hour's cap - the third,
+    a decoy, puts the number on hold."""
+    _burst(g, PHONE_A, 675)
+    assert g.card_now(DANA)["pairing_blocked_until"], "the hour's cap"
+    assert [h["detail"]["kind"] for h in _held(g)] == ["cap"]
+    assert len(g.wa.codes) == 1, "the first start sent a code; the two inside the minute were decoys"
+
+
+def test_a_hold_seconds_after_a_resume_is_a_new_hold(g):
+    """Review F2 (probe P3): nobody waits after a resume - three starts within seconds hold the number again, seconds after the
+    previous hold began. Each is a hold of its own, and the third brings the warning."""
+    for i in range(3):
+        _burst(g, PHONE_A, 685 + i)
+        assert g.card_now(DANA)["pairing_blocked_until"], f"hold {i + 1}"
+        if i < 2:
+            assert _check(g) is None
+            _resume(g)
+    assert [h["detail"]["kind"] for h in _held(g)] == ["cap", "cap", "cap"]
+    check = _check(g)
+    assert check is not None and check["meta"]["items"][0]["holds"] == 3, check
+    assert len(g.wa.codes) == 3, "one real start a burst"
+
+
 def test_the_same_event_read_twice_is_written_once(g):
     """The dispatcher may read two events of one hold out of order (or one event twice): the card keeps one row for one hold."""
     from smplwise.services.tenants import gate_pairing
@@ -233,6 +279,15 @@ def test_a_number_on_two_cards_warns_on_both_and_one_resume_clears_both(g):
     assert _check(g) is None, "the resume lifts the number: both cards"
 
 
+def test_a_decoy_start_of_a_number_on_a_card_in_another_building_enters_the_hold(g):
+    """Review F2 (probe P1): Bina's card is in building B; her number started three times through building A's link - decoys, nothing
+    sent - still caps the number, and her card gets the row (the caps are per number)."""
+    _cap(g, PHONE_C, 705)
+    assert g.card_now(BINA)["pairing_blocked_until"], "the number is held for Bina's card too"
+    assert [h["detail"]["kind"] for h in _held(g, BINA)] == ["cap"]
+    assert g.wa.codes == [], "every start was a decoy"
+
+
 def test_a_number_on_no_card_writes_nothing_and_another_card_is_not_named(g):
     for i in range(3):
         _cap(g, UNKNOWN, 710 + i)
@@ -252,6 +307,34 @@ def test_a_removed_card_is_not_named_and_the_module_off_says_nothing(g):
     r = g.c.delete(f"{API}/tenants/cards/{g.cards[DANA]['id']}?revision={g.card_now(DANA)['revision']}")
     assert r.status_code == 200, r.text
     assert _check(g) is None, "a removed card is not named"
+
+
+# ================================================================ the number of the card (review F3, answer 3a)
+
+def test_removing_the_number_from_the_card_clears_the_warning(g):
+    """The management removes the abused number from the card: there is nothing left to resume, and nothing to warn about."""
+    _three_holds(g, 735)
+    assert _check(g) is not None
+    _set_phone(g, DANA, "")
+    assert _check(g) is None, "no number on the card: like a resume"
+
+
+def test_a_new_number_on_the_card_starts_the_count_again(g):
+    """Two holds of the old number, then a new number on the card: the old number's holds do not count for the new one, and a hold of
+    the new number seconds after the old number's last hold is a hold of its own."""
+    _burst(g, PHONE_A, 736)
+    _resume(g)
+    _burst(g, PHONE_A, 737)
+    _set_phone(g, DANA, NEW_NUMBER)
+    _burst(g, NEW_NUMBER, 738)
+    assert g.card_now(DANA)["pairing_blocked_until"], "the new number is held"
+    assert len(_held(g)) == 3, "the new number's hold is written"
+    assert _check(g) is None, "one hold since the number changed"
+    for i in range(2):
+        _resume(g)
+        _burst(g, NEW_NUMBER, 739 + i)
+    check = _check(g)
+    assert check is not None and check["meta"]["items"][0]["holds"] == 3, "the new number's three holds"
 
 
 def test_the_row_is_audited_and_content_free(g):
@@ -283,3 +366,53 @@ def test_the_start_that_enters_the_hold_does_the_same_database_work_as_any_other
     assert known and known == unknown, "the same statements"
     _drain()
     assert len(_held(g, "אלי מזרחי")) == 1, "found after the answer"
+
+
+def _work(monkeypatch) -> tuple[list[tuple[str, str, list[str]]], dict[str, bool]]:
+    """Every connection opened while `armed["on"]`: (mode, label, its statements with the values blanked)."""
+    seen: list[tuple[str, str, list[str]]] = []
+    armed = {"on": False}
+    orig = Database.connection
+
+    @contextlib.contextmanager
+    def traced(self, mode="write", label=None, durable=True):
+        with orig(self, mode, label, durable) as conn:
+            if not armed["on"]:
+                yield conn
+                return
+            statements: list[str] = []
+            seen.append((mode, label or "", statements))
+            conn.set_trace_callback(lambda s: statements.append(re.sub(r"'[^']*'", "?", s)))
+            try:
+                yield conn
+            finally:
+                conn.set_trace_callback(None)
+
+    monkeypatch.setattr(Database, "connection", traced)
+    return seen, armed
+
+
+def test_the_work_after_the_answer_is_the_same_for_a_number_on_a_card_anywhere_and_a_number_on_no_card(g, monkeypatch):
+    """Review F1 (answer 1a): Bina's number is on a card in building B; through building A's link its starts are decoys, like the
+    starts of a number on no card. After the answer the dispatcher opens the same write connection and runs the same statements for
+    both - before the hold and while it holds - so the link of one building tells nothing about the numbers of another. Only the
+    start that enters the hold writes the card's row: once a hold, which the caller caused."""
+    seen, armed = _work(monkeypatch)
+    runs: dict[str, list[list[tuple[str, str, list[str]]]]] = {}
+    for phone, base in ((PHONE_C, 760), (UNKNOWN, 761)):
+        cl = g.public(net(base))
+        runs[phone] = []
+        for _ in range(4):
+            g.clock.advance(61)
+            assert g.start(phone, cl).status_code == 200
+            del seen[:]
+            armed["on"] = True
+            _drain()
+            armed["on"] = False
+            runs[phone].append(list(seen))
+    assert len(_held(g, BINA)) == 1, "the third start put Bina's number on hold"
+    assert g.wa.codes == [], "decoys only"
+    for i in (0, 1, 3):
+        known, unknown = runs[PHONE_C][i], runs[UNKNOWN][i]
+        assert [(mode, label) for mode, label, _ in known] == [("write", "tenants.gate.pair.hold")], known
+        assert known == unknown, f"start {i + 1}: the same connections and statements"
