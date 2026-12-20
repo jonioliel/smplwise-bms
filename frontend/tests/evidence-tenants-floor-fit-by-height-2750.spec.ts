@@ -189,7 +189,7 @@ async function panels(page: Page) {
       step: (root.querySelector('[data-structure-steps]') as unknown as { value?: string } | null)?.value ?? '',
       shown: [...root.querySelectorAll('.cols > [data-step]')].filter((e) => e.getClientRects().length > 0).map((e) => (e as HTMLElement).dataset.step ?? ''),
       focus: a ? [a.closest('.cols > [data-step]')?.getAttribute('data-step') ?? '-', a.closest('[data-stepper]')?.getAttribute('data-stepper') ?? '-',
-        a.getAttributeNames().filter((n) => n.startsWith('data-')).join(',')].join(' / ') : 'none',
+        a.getAttributeNames().filter((n) => n.startsWith('data-') && !n.startsWith('data-sw-')).join(',')].join(' / ') : 'none',
       value: field?.value ?? null,
       caret: field ? field.selectionStart : null,
     };
@@ -341,8 +341,10 @@ test.describe('TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750 the floor step fits th
       expect.soft((await measure(page)).overflow, '390x844 again: nothing scrolls').toEqual(FITS);
     });
 
-    // review F-1: a wide window that turns the panels one at a time (measured) shows the panel being worked on - the one holding the
-    // focus, else the one last touched - not the step chosen before (the building, at first); the focus stays where it was
+    // review F-1: a wide window that turns the panels one at a time (measured) shows the panel being worked on - the last action's (a
+    // pointer, the focus, a step chosen after), else the one holding the focus - not the step chosen before (the building, at first);
+    // the focus stays where it was. 1280x620: the panels turn in both languages (he below 630, en below 670) and the quick start alone
+    // fits (from 610 px; at 600 it is 8 px taller than the screen in any layout - the change note's question 6)
     test(`${lang}: the panels turn one at a time - the panel being worked on stays on screen, with its focus (review F-1)`, async ({ page }, info) => {
       test.skip(info.project.name !== 'desktop', 'the computer project');
       const data: Data = { n: 12, state: 'ready' };
@@ -354,10 +356,10 @@ test.describe('TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750 the floor step fits th
       expect((await panels(page)).steps, '1280x800: the panels side by side').toBe(false);
       // the focus on the quick start's "apartments per floor" plus key, then the window lower
       await s.locator('[data-structure-wizard] [data-stepper="per"] [data-more]').click();
-      await page.setViewportSize({ width: 1280, height: 600 });
-      expect.soft(await panels(page), '1280x600 with the focus in the quick start: the quick start is the panel shown, its key focused')
+      await page.setViewportSize({ width: 1280, height: 620 });
+      expect.soft(await panels(page), '1280x620 with the focus in the quick start: the quick start is the panel shown, its key focused')
         .toMatchObject({ steps: true, step: 'wizard', shown: ['wizard'], focus: 'wizard / per / data-more' });
-      expect.soft((await measure(page)).overflow, '1280x600, the quick start: nothing scrolls').toEqual(FITS);
+      expect.soft((await measure(page)).overflow, '1280x620, the quick start: nothing scrolls').toEqual(FITS);
       // side by side again; a click on the floor panel's title (it takes no focus), then lower: the floor panel
       await page.setViewportSize({ width: 1280, height: 800 });
       await expect.poll(async () => (await panels(page)).steps, '1280x800 again: side by side').toBe(false);

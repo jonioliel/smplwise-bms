@@ -241,9 +241,34 @@ export const FIT_MIN_TOGETHER = 2;
 /** The loosest layout of a key: the panels side by side, the width's rows, the list and the card together. */
 export const looseFit = (key: string, cap: number): FloorFit => ({ key, steps: false, rows: cap, one: false });
 
-/** The next, tighter layout for what was measured; null = it fits (not a pixel over: one pixel scrolls too) or nothing is left to take. */
-export function floorFitStep(fit: FloorFit, m: FloorFitRead): FloorFit | null {
+/** A restart of the fit: the key it restarted for, and when (ms). */
+export interface FitRestart { key: string; at: number }
+
+/** The window a key that keeps coming back is counted in, ms. */
+export const FIT_FLAP_MS = 1000;
+
+/**
+ * Review F-3: a key that flaps - a size that comes and goes with the layout itself (a bar that shows only while the page is short) -
+ * would restart the fit over and over, the loosest layout and the tight one in turn. A key the fit restarted for twice in the last
+ * FIT_FLAP_MS holds the tight layout the third time (`floorFitStep`'s `hold`): it stays as drawn and only tightens. A window dragged
+ * through new sizes never repeats a key so fast, and is never held.
+ */
+export function fitRestarts(log: readonly FitRestart[], key: string, now: number): { log: FitRestart[]; hold: boolean } {
+  const recent = log.filter((r) => now - r.at < FIT_FLAP_MS);
+  return { log: [...recent, { key, at: now }], hold: recent.filter((r) => r.key === key).length >= 2 };
+}
+
+/**
+ * The next, tighter layout for what was measured; null = it fits (not a pixel over: one pixel scrolls too) or nothing is left to take.
+ * `hold` (a key that keeps coming back, `fitRestarts`): a new key keeps the layout drawn - its rows within the width's - and only
+ * tightens from it.
+ */
+export function floorFitStep(fit: FloorFit, m: FloorFitRead, hold = false): FloorFit | null {
   if (fit.key !== m.key) {
+    if (hold) {
+      const kept = { ...fit, key: m.key, rows: Math.min(fit.rows, m.cap) };
+      return tighter(kept, m) ?? kept;
+    }
     const loose = looseFit(m.key, m.cap);
     // the loosest layout of the new key is what was measured: it goes on from there at once; else it is drawn first, then measured
     if (fit.steps || fit.one || fit.rows !== m.cap) return loose;

@@ -14,8 +14,8 @@ import {
   type TenantsStructureEditor, type TenantsStructurePlan, type TenantsSummary, type UnitKind,
 } from '../api/tenants-structure';
 import {
-  STEPPER_MAX, defaultNumbering, floorFitStep, looseFit, moveTargets, nextLevel, numberingExample, planEmpty, planRows, planTags, storedRows, wizardInput,
-  type FloorFit, type FloorFitRead, type Ground, type PicFloor, type PicUnit, type WizardForm,
+  STEPPER_MAX, defaultNumbering, fitRestarts, floorFitStep, looseFit, moveTargets, nextLevel, numberingExample, planEmpty, planRows, planTags, storedRows,
+  wizardInput, type FitRestart, type FloorFit, type FloorFitRead, type Ground, type PicFloor, type PicUnit, type WizardForm,
 } from './structure-logic';
 import { kindWord, siteKindOf, sw, tw, type SiteKind, type TsKey } from '../i18n/tenants-structure';
 import { areaOf, areaText } from './payments-logic';
@@ -42,6 +42,8 @@ const STEPS_MQ = '(max-width: 63.9375em)';
 const KINDS: readonly UnitKind[] = ['apartment', 'shop', 'office', 'storage', 'parking', 'vacant'];
 type Step = 'wizard' | 'building' | 'floor';
 type Ask = { what: 'remove' | 'merge' | 'drop' | 'floor'; key: string } | null;
+/** What held the focus before a new layout: the element, a selector to find it drawn anew, and a field's caret. */
+type FocusMark = { el: HTMLElement; sel: string | null; range: [number, number] | null };
 
 /**
  * TENANTS-STRUCT-2690: the "מבנה הבניין" view of Tenant Relations (#/tenants/structure; docs/changes/TENANTS-STRUCT-2690.md) - where
@@ -61,7 +63,15 @@ export class TenantsStructure extends LitElement {
   @state() private bid = '';
   @state() private view: TenantsStructureEditor | null = null;
   @state() private mode: 'edit' | 'import' = 'edit';
-  @state() private step: Step = 'building';
+  @state() private stepShown: Step = 'building';
+  /** The panel shown when they stand one at a time. Setting it is an action on that panel (review F-1: `lastPanel`), even to the same. */
+  private get step(): Step {
+    return this.stepShown;
+  }
+  private set step(v: Step) {
+    this.stepShown = v;
+    this.lastPanel = v;
+  }
   @state() private floorKey = '';
   @state() private unitKey = '';
   @state() private unitPage = 0;
@@ -108,6 +118,18 @@ export class TenantsStructure extends LitElement {
   private drawnPer = 0;
   /** A font that finished loading (its text may now be taller or shorter) measures again: tighter if it no longer fits. */
   private onFonts = () => this.fitSoon();
+  /** The fit's recent restarts (review F-3: a key that keeps coming back holds the tight layout, `fitRestarts`). */
+  private fitLog: FitRestart[] = [];
+  /**
+   * The panel last worked on (review F-1) - a pointer or the focus in it, or the step chosen after (a unit picked in the building's
+   * picture is the floor's, though the focus stays in the picture): when the measure turns the panels one at a time, it is the one shown,
+   * not the step chosen before (the building, at first) while all three stood side by side.
+   */
+  private lastPanel: Step | null = null;
+  private onWork = (e: Event) => {
+    const panel = e.composedPath().find((n): n is HTMLElement => n instanceof HTMLElement && n.matches('.cols > [data-step]'));
+    if (panel) this.lastPanel = panel.dataset.step as Step;
+  };
   /** Where the focus goes once the list-or-card view is drawn: the card's back key, or the chosen unit of the list. */
   private focusAfter: 'back' | 'cell' | null = null;
   private seq = 0;
@@ -235,6 +257,8 @@ export class TenantsStructure extends LitElement {
     }
     if (typeof ResizeObserver === 'function') this.fitRo = new ResizeObserver(() => this.fitSoon());
     document.fonts?.addEventListener?.('loadingdone', this.onFonts);
+    this.addEventListener('pointerdown', this.onWork);
+    this.addEventListener('focusin', this.onWork);
     void this.load();
   }
 
@@ -249,6 +273,8 @@ export class TenantsStructure extends LitElement {
     this.fitWatched = [];
     cancelAnimationFrame(this.fitFrame);
     document.fonts?.removeEventListener?.('loadingdone', this.onFonts);
+    this.removeEventListener('pointerdown', this.onWork);
+    this.removeEventListener('focusin', this.onWork);
   }
 
   protected willUpdate() {
@@ -307,8 +333,10 @@ export class TenantsStructure extends LitElement {
   /**
    * TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750: measure and tighten until the screen fits (structure-logic.ts `floorFitStep`). Every
    * step is drawn and measured again in the same frame, before it is painted (the step's update runs in the microtasks of this frame),
-   * so the user sees only the layout that fits. The layout only tightens for a key, so this ends within a few steps; the focus that was
-   * in the floor step stays there (a key the new layout keeps), and a pending list-or-card focus moves once the layout holds.
+   * so the user sees only the layout that fits. The layout only tightens for a key, so this ends within a few steps; a key that keeps
+   * coming back holds the tight layout (review F-3). The panels turned one at a time show the one worked on (review F-1); the list or the
+   * card turned one at a time shows the card when the focus is in it. The focus stays where it was - the element, or the one drawn anew
+   * in its place, with a field's caret (review F-5) - and a pending list-or-card focus moves once the layout holds.
    */
   private async fitNow() {
     if (this.fitting) return;
@@ -318,16 +346,34 @@ export class TenantsStructure extends LitElement {
       for (let i = 0; i < 12; i++) {
         if (this.isUpdatePending) await this.updateComplete;
         const read = this.fitRead();
-        const next = read && floorFitStep(this.fit, read);
+        if (!read) break;
+        let hold = false;
+        if (read.key !== this.fit.key) {
+          const r = fitRestarts(this.fitLog, read.key, performance.now());
+          this.fitLog = r.log;
+          hold = r.hold;
+        }
+        const next = floorFitStep(this.fit, read, hold);
         if (!next) break;
+        if (next.steps && !this.fit.steps) {
+          const panel = this.workingPanel();
+          if (panel && (panel !== 'wizard' || this.canEdit)) this.step = panel;
+        }
+        if (next.one && !this.fit.one && had?.el.closest('[data-cell-edit], [data-blocked], [data-ask]')) this.detail = true;
         this.fit = next;
         await this.updateComplete;
       }
     } finally {
       this.fitting = false;
     }
-    if (had && !this.shadowRoot?.activeElement) this.renderRoot.querySelector<HTMLElement>(had)?.focus();
+    if (had) this.restoreFocus(had);
     this.moveFocus();
+  }
+
+  /** The panel being worked on (review F-1): the last action's - touched, focused or chosen - else the one that holds the focus. */
+  private workingPanel(): Step | null {
+    const own = this.shadowRoot?.activeElement?.closest('.cols > [data-step]')?.getAttribute('data-step') as Step | null | undefined;
+    return this.lastPanel ?? own ?? null;
   }
 
   /** What the screen measures for a step of the fit; null while there is nothing to fit (loading, the file import, no floor drawn). */
@@ -347,13 +393,42 @@ export class TenantsStructure extends LitElement {
     };
   }
 
-  /** The floor step's key that holds the focus, as a selector to find it again after a new layout (null: the focus is elsewhere). */
-  private focusMark(): string | null {
+  /**
+   * What holds the focus in the screen, to keep it there after a new layout (null: the focus is elsewhere): the element; a selector by
+   * its data attributes, to find the one drawn anew in its place (an apartment, the back or a page key, the card's name or area field);
+   * and a field's caret (review F-5).
+   */
+  private focusMark(): FocusMark | null {
     const a = this.shadowRoot?.activeElement;
-    if (!a) return null;
-    const cell = a.getAttribute('data-cell');
-    if (cell !== null) return `[data-unit-list] .ucell[data-cell="${CSS.escape(cell)}"]`;
-    return ['data-unit-back', 'data-unit-prev', 'data-unit-next'].map((n) => (a.hasAttribute(n) ? `[${n}]` : '')).find(Boolean) ?? null;
+    if (!(a instanceof HTMLElement)) return null;
+    let range: [number, number] | null = null;
+    if (a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement) {
+      try {
+        if (a.selectionStart !== null) range = [a.selectionStart, a.selectionEnd ?? a.selectionStart];
+      } catch {
+        // a field without a caret (a number)
+      }
+    }
+    // its own data attributes: not those a design-system component puts on it (sw-field's data-sw-field-*, set after it is drawn)
+    const data = a.getAttributeNames().filter((n) => n.startsWith('data-') && !n.startsWith('data-sw-'));
+    return { el: a, sel: data.length ? a.localName + data.map((n) => `[${n}="${CSS.escape(a.getAttribute(n) ?? '')}"]`).join('') : null, range };
+  }
+
+  /** The focus lost to a new layout goes back: to the element, or to the one drawn anew in its place, with a field's caret. */
+  private restoreFocus(m: FocusMark) {
+    if (this.shadowRoot?.activeElement) return;
+    // drawn anew: the one element its selector finds (several - a plus key of three steppers - is no answer)
+    const found = !m.el.isConnected && m.sel ? this.renderRoot.querySelectorAll<HTMLElement>(m.sel) : null;
+    const el = m.el.isConnected ? m.el : found?.length === 1 ? found[0] : null;
+    if (!el || !el.getClientRects().length) return;
+    el.focus({ preventScroll: true });
+    if (m.range && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) {
+      try {
+        el.setSelectionRange(m.range[0], m.range[1]);
+      } catch {
+        // a field without a caret
+      }
+    }
   }
 
   /** An editor on a floor with units, no dry run: the floor step can show the list or the chosen unit's card one at a time. */
