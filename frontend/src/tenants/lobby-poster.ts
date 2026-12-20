@@ -10,8 +10,10 @@
  * link "printable sheet" of TENANTS-LINK-2690 (the same attributes stay: `data-invite-sheet`, `-site`, `-notice`). No resident detail;
  * the link value is never printed in words.
  */
+import { PRINT_INK } from '../design/print-ink';
 import { posterBlocks, qrPath, type PosterLike } from './invite-logic';
 
+// the paper's inks: fixed, whatever the screen's skin (design/print-ink.ts, RELEASE-2750-TRAIN)
 const posterCss = `
 @page { size: A4 portrait; margin: 0; }
 @media print {
@@ -20,31 +22,31 @@ const posterCss = `
   html.tl-printing .tl-poster { display: flex !important; }
 }
 .tl-poster { display: none; box-sizing: border-box; inline-size: 210mm; block-size: 296mm; padding: 12mm 16mm 13mm; flex-direction: column;
-  overflow: hidden; background: white; color: #102040; font-family: var(--sw-font, system-ui, Arial, sans-serif); text-align: center;
+  overflow: hidden; background: white; color: ${PRINT_INK.ink}; font-family: var(--sw-font, system-ui, Arial, sans-serif); text-align: center;
   line-height: 1.35; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 .tl-poster * { box-sizing: border-box; }
-.tl-poster .tlp-bar { block-size: 1.4mm; background: #2563eb; margin: 0 0 6mm; }
+.tl-poster .tlp-bar { block-size: 1.4mm; background: ${PRINT_INK.accent}; margin: 0 0 6mm; }
 .tl-poster h1 { font-size: 30pt; line-height: 1.15; font-weight: 700; margin: 0 0 3mm; overflow-wrap: anywhere; text-wrap: balance; }
-.tl-poster h2 { font-size: 21pt; line-height: 1.2; font-weight: 700; color: #2563eb; margin: 0 0 1mm; text-wrap: balance; }
+.tl-poster h2 { font-size: 21pt; line-height: 1.2; font-weight: 700; color: ${PRINT_INK.accent}; margin: 0 0 1mm; text-wrap: balance; }
 .tl-poster .tlp-en-title { font-size: 15pt; margin: 0 0 3mm; }
-.tl-poster .tlp-lead { font-size: 11pt; color: #546078; margin: 0; }
+.tl-poster .tlp-lead { font-size: 11pt; color: ${PRINT_INK.muted}; margin: 0; }
 .tl-poster .tlp-lead[lang="en"] { font-size: 10pt; }
-.tl-poster .tlp-qr { align-self: center; margin: 5mm 0 0; padding: 2mm; border: 0.3mm solid #d0d6e1; background: white; }
+.tl-poster .tlp-qr { align-self: center; margin: 5mm 0 0; padding: 2mm; border: 0.3mm solid ${PRINT_INK.rule}; background: white; }
 .tl-poster .tlp-qr svg { display: block; inline-size: 80mm; block-size: 80mm; }
 .tl-poster .tl-site { font-size: 13pt; font-weight: 700; margin: 3mm 0 0; direction: ltr; unicode-bidi: isolate; overflow-wrap: anywhere; }
-.tl-poster hr { border: 0; border-block-start: 0.3mm solid #d0d6e1; margin: 3.5mm 0; inline-size: 100%; }
+.tl-poster hr { border: 0; border-block-start: 0.3mm solid ${PRINT_INK.rule}; margin: 3.5mm 0; inline-size: 100%; }
 .tl-poster section { text-align: start; margin: 0 0 3.5mm; }
 .tl-poster section h3 { font-size: 14pt; font-weight: 700; margin: 0 0 1.5mm; }
 .tl-poster section[lang="en"] h3 { font-size: 13pt; }
 .tl-poster ol { list-style: none; counter-reset: tlp; margin: 0; padding: 0; }
 .tl-poster li { counter-increment: tlp; display: grid; grid-template-columns: 8mm 1fr; align-items: baseline; font-size: 11.5pt; margin: 0 0 1.4mm; }
 .tl-poster section[lang="en"] li { font-size: 10.5pt; }
-.tl-poster li::before { content: counter(tlp); color: #2563eb; font-weight: 700; font-size: 1.1em; }
-.tl-poster .tlp-note { font-size: 10pt; color: #546078; margin: 0 0 1mm; }
+.tl-poster li::before { content: counter(tlp); color: ${PRINT_INK.accent}; font-weight: 700; font-size: 1.1em; }
+.tl-poster .tlp-note { font-size: 10pt; color: ${PRINT_INK.muted}; margin: 0 0 1mm; }
 .tl-poster .tlp-note[lang="en"] { font-size: 9.5pt; }
-.tl-poster .tlp-notice { font-size: 9pt; color: #546078; margin: 2mm 0 0; }
-.tl-poster .tlp-notice .tl-site { font-size: 9pt; font-weight: 400; color: #102040; display: block; margin: 0.5mm 0 0; }
-.tl-poster .tlp-foot { margin-block-start: auto; display: flex; justify-content: space-between; gap: 6mm; font-size: 9pt; color: #546078; }
+.tl-poster .tlp-notice { font-size: 9pt; color: ${PRINT_INK.muted}; margin: 2mm 0 0; }
+.tl-poster .tlp-notice .tl-site { font-size: 9pt; font-weight: 400; color: ${PRINT_INK.ink}; display: block; margin: 0.5mm 0 0; }
+.tl-poster .tlp-foot { margin-block-start: auto; display: flex; justify-content: space-between; gap: 6mm; font-size: 9pt; color: ${PRINT_INK.muted}; }
 `;
 let posterStyles: CSSStyleSheet | null = null;
 
