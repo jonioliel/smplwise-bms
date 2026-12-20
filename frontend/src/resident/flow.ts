@@ -3,7 +3,7 @@
  * whether a typed number is worth sending, how a refusal is worded, which screen opens first, which language speaks.
  */
 import type { BuildingFace, Failure, Me } from './api';
-import type { Key, Lang } from './text';
+import { isLang, type Key, type Lang } from './text';
 
 /** Digits only, Arabic-Indic and Persian digits read as 0-9, at most `max` (a pasted WhatsApp message gives its code). */
 export function digitsOf(raw: string, max = 6): string {
@@ -121,8 +121,10 @@ export function bootPlan(input: { exchange: Exchange; link: string | null; saved
 
 const asLang = (v: unknown): Lang | null => (v === 'he' || v === 'en' ? v : null);
 
-/** The resident's own choice, else the language of their card, else the building's, else the phone's first he / en, else Hebrew. */
+/** The resident's own choice, else the language of their card, else the building's, else the phone's first he / en, else Hebrew.
+ * TENANTS-RESIDENT-LANG-AR-RU-2750: Arabic and Russian come only from the resident's own choice on this device - a card, a building or a
+ * phone set to them keeps the he / en rule (their packs wait for a native speaker's review; the owner's question 3 of the change note). */
 export function chooseLang(saved: Lang | null, me: Me | null, face: BuildingFace | null, nav: readonly string[]): Lang {
   const fromNav = nav.map((l) => asLang(l.slice(0, 2).toLowerCase())).find((l) => l !== null) ?? null;
-  return asLang(saved) ?? asLang(me?.cards[0]?.lang) ?? asLang(face?.lang) ?? fromNav ?? 'he';
+  return (isLang(saved) ? saved : null) ?? asLang(me?.cards[0]?.lang) ?? asLang(face?.lang) ?? fromNav ?? 'he';
 }

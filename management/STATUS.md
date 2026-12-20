@@ -1,15 +1,15 @@
 # Project status — generated view
 
-Generated: 2026-12-20T03:28:22.317708+00:00
+Generated: 2026-12-20T10:18:34.647325+00:00
 
-Tasks: 1107 | Requirements: 1223 | Tests: 1240 | Screens: 32
+Tasks: 1119 | Requirements: 1235 | Tests: 1252 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 45
+- BACKLOG: 57
 - BLOCKED: 27
 - DONE: 555
 - IN_PROGRESS: 2
@@ -20,7 +20,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 138
+- V2: 150
 - V3: 3
 
 ## Blockers
@@ -1162,3 +1162,15 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750](tasks/TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750.md) | V2 | BACKLOG | Tenants structure: on the tablet a large floor pages 6 apartments at a time | — |
 | [GATE-FLAKY-CD4-2750](tasks/GATE-FLAKY-CD4-2750.md) | V2 | BACKLOG | Gate: make test_fix_cd4_2572 test_cd4_06 independent of timing | — |
 | [TENANTS-COMMITTEE-SCHEDULES-RESET-2750](tasks/TENANTS-COMMITTEE-SCHEDULES-RESET-2750.md) | V2 | BACKLOG | Committee schedules: signing out clears the schedules part together with committee mode | — |
+| [TENANTS-COMMITTEE-SCHEDULES-FRESH-READ-2750](tasks/TENANTS-COMMITTEE-SCHEDULES-FRESH-READ-2750.md) | V2 | BACKLOG | Committee schedules: after every answered edit, a fresh read of the schedule decides how the change ends | TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750 |
+| [TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750](tasks/TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750.md) | V2 | BACKLOG | Committee schedules: widening the bound of an item that has a relay needs the relay acknowledgement | TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750 |
+| [TENANTS-COMMITTEE-SCHEDULES-RESET-ON-SIGNOUT-2750](tasks/TENANTS-COMMITTEE-SCHEDULES-RESET-ON-SIGNOUT-2750.md) | V2 | BACKLOG | Committee schedules: the part is reset at the moment of sign-out, not only at the next draw | TENANTS-COMMITTEE-SCHEDULES-RESET-2750 |
+| [TENANTS-LOBBY-POSTER-WARNING-2750](tasks/TENANTS-LOBBY-POSTER-WARNING-2750.md) | V2 | BACKLOG | Lobby poster: the old-posters warning stays until a manager marks the posters as replaced | TENANTS-LOBBY-QR-2750 |
+| [GATE-JOIN-CODE-EXHAUSTED-HINT-2750](tasks/GATE-JOIN-CODE-EXHAUSTED-HINT-2750.md) | V2 | BACKLOG | Join code: when the attempts of a code are used up, the card tells the manager to make a new code | GATE-JOIN-CODE-EDGES |
+| [TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750](tasks/TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750.md) | V2 | BACKLOG | Structure screen: the floor step pages its apartments by the height it has, not by fixed numbers per width | TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750 |
+| [TENANTS-NOSCROLL-WIDTH-STRICT-OLDER-2750](tasks/TENANTS-NOSCROLL-WIDTH-STRICT-OLDER-2750.md) | V2 | BACKLOG | Older no-scroll evidence specs also use the strict no-sideways-scroll check | TENANTS-NOSCROLL-WIDTH-CHECK-2750 |
+| [RESIDENT-FRAME-REDRAW-2760](tasks/RESIDENT-FRAME-REDRAW-2760.md) | V2 | BACKLOG | Residents' page: the frame and the other tabs update only what changed, like committee mode (target 2.76) | TENANTS-COMMITTEE-MODE-REDRAW-2750 |
+| [BACKEND-TEST-MEM-LINUX](tasks/BACKEND-TEST-MEM-LINUX.md) | V2 | BACKLOG | Backend tests: measure the memory settings on the test server (MALLOC_ARENA_MAX, trim, collection every test) | — |
+| [GATE-BACKEND-MALLOC](tasks/GATE-BACKEND-MALLOC.md) | V2 | BACKLOG | Release gate: the backend shards run with the allocator setting chosen by the measurement | BACKEND-TEST-MEM-LINUX |
+| [BACKEND-TEST-APP-CYCLE](tasks/BACKEND-TEST-APP-CYCLE.md) | V2 | BACKLOG | Backend tests: free a test application when its test ends, instead of at the next full collection | — |
+| [BACKEND-TEST-REGISTRY-PRUNE](tasks/BACKEND-TEST-REGISTRY-PRUNE.md) | V2 | BACKLOG | Backend tests: remove the per-database registry entries of a test database at teardown | — |

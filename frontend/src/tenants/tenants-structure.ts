@@ -72,7 +72,15 @@ export class TenantsStructure extends LitElement {
   static styles = css`
     :host { display: flex; flex-direction: column; gap: var(--sw-s-2); min-inline-size: 0; min-block-size: 0; }
     .top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sw-s-2) var(--sw-s-3); }
-    .top .t { flex: 1; min-inline-size: 0; }
+    /* TENANTS-EN-LAYOUT-PHONE-2750: the title and its lead keep a readable column beside the mode switch (and the building chooser);
+       where they would get less than three --sw-s-10, the switch moves to its own line under them instead of squeezing the lead (the
+       English phone's old "Edit the structure / Import from a file" left it some 90 px and eight lines; the English keys are short
+       now). Where the column is wider - every screen of the evidence, Hebrew and English - nothing moves. */
+    .top .t { flex: 1 1 calc(var(--sw-s-10) * 3); min-inline-size: 0; }
+    /* TENANTS-EN-LAYOUT-PHONE-2750: a segmented key is never narrower than its label (the English quick start drew "Running 1, 2, 3"
+       over "By floor 51, 52" in the tablet's narrow column): the keys still share the track equally while every label fits, and a key
+       that does not fit moves to the track's next line (the control's own wrapped look) instead of drawing over its neighbour. */
+    sw-segmented::part(key) { min-inline-size: max-content; }
     h2 { margin: 0; font-size: var(--sw-fs-lg); color: var(--sw-heading); font-weight: var(--sw-fw-semibold); }
     .sub { margin: 0; color: var(--sw-text-2); font-size: var(--sw-fs-sm); }
     .cols { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.25fr) minmax(0, 1fr); gap: var(--sw-gap-lg); align-items: stretch; min-block-size: 0; }
@@ -102,6 +110,10 @@ export class TenantsStructure extends LitElement {
     .box.stop p { margin: 0; font-size: var(--sw-fs-sm); color: var(--sw-danger-text); line-height: var(--sw-lh-tight); }
     .box h4 { margin: 0; font-size: var(--sw-fs-sm); color: var(--sw-text-2); font-weight: var(--sw-fw-semibold); }
     .foot { display: flex; align-items: center; gap: var(--sw-s-2); flex-wrap: wrap; }
+    /* TENANTS-EN-LAYOUT-PHONE-2750: the quick start's two buttons sit at the two ends without a spacer between them - the spacer cost
+       one more gap, so "Preview" and "Apply to all floors" took two lines in the tablet's narrow column with room for one (36 px of a
+       control screen that may not scroll). Wrapped, each line starts at the start, as before. */
+    .foot.ends { justify-content: space-between; }
     .ulist { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sw-s-1); }
     .ucell { font: inherit; display: flex; align-items: center; gap: var(--sw-s-2); min-block-size: var(--sw-ctl-h-md); padding: 0 var(--sw-s-2); border-radius: var(--sw-r-md);
       border: thin solid var(--sw-border); background: var(--sw-surface); color: var(--sw-text); cursor: pointer; min-inline-size: 0; text-align: start; }
@@ -464,9 +476,8 @@ export class TenantsStructure extends LitElement {
           .options=${(['same', 'shops', 'none'] as const).map((g) => ({ value: g, label: this.t(`ground.${g}`) }))}
           @change=${(e: CustomEvent<SegmentedChange>) => this.setForm({ ground: e.detail.value as Ground })}></sw-segmented></div>` : nothing}
       <div class="grow"></div>
-      <div class="foot">
+      <div class="foot ends">
         <sw-button size="sm" ?disabled=${this.busy || !tree} data-wizard-preview @click=${() => void this.previewWizard()}>${this.t('preview')}</sw-button>
-        <span class="sp"></span>
         <sw-button size="sm" variant="primary" ?disabled=${this.busy || this.planOf !== 'wizard' || !this.plan || planEmpty(this.plan.totals)} data-wizard-apply
           @click=${() => void this.applyPlan()}>${this.t('applyAll')}</sw-button></div>`}
       <p class="who">${this.t('wizWho')}</p>

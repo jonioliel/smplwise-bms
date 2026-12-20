@@ -56,7 +56,7 @@ test('MSE video renders beside the listen WebAudio player; mute and the terminal
       timer = setInterval(() => ws.send(tone), 20);
     }, 50);
     ws.onClose(() => { if (timer) clearInterval(timer); });
-    ws.onMessage(() => { if (timer) clearInterval(timer); ws.close(); });
+    ws.onMessage(() => { if (timer) clearInterval(timer); void ws.close(); });
   });
   await page.goto('/tests/owner28/owner28-harness.html');
   const videoElement = page.locator('sw-live-player video');

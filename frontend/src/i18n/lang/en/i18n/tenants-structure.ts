@@ -12,11 +12,16 @@ export const en = {
   'v.residents.r': 'residents',
   'v.residents.c': 'businesses',
   title: 'Building structure',
-  sub: 'Floors come from the site tree · {units} are defined here, each floor with its own count',
+  // TENANTS-EN-LAYOUT-PHONE-2750: 'sub' and 'who' are short enough for the phone's floor step, which may not scroll: there English
+  // needs a second row for its six kinds (Hebrew's fit one), and the old lead (three lines) and note (two) left a floor of three
+  // apartments 22 px too tall. The stepper and the per-floor list show "each floor with its own count" by themselves.
+  sub: 'Floors come from the site tree · {units} are set per floor',
   building: 'Building',
   mode: 'Mode',
-  'mode.edit': 'Edit the structure',
-  'mode.import': 'Import from a file',
+  // TENANTS-EN-LAYOUT-PHONE-2750: short keys - the page's title already says "Building structure", and the long pair left the phone's
+  // lead a column of some 90 px (the switch beside it); 'mode.import' is also the import panel's heading before a file is chosen
+  'mode.edit': 'Edit',
+  'mode.import': 'Import a file',
   steps: 'View',
   'step.wizard': 'Quick start',
   'step.building': 'The building',
@@ -30,7 +35,7 @@ export const en = {
   noFloors: 'This building has no floors yet',
   noFloorsHint: 'Add a floor in the quick start; it is added to the site tree as well',
   readOnly: 'View only: the structure is edited by the management company and the system administrator.',
-  who: 'Editing the structure: the management company and the system administrator only. Every save is logged.',
+  who: 'Management and administrator only · every save is logged',
   moved: 'The structure changed meanwhile. The view was refreshed; check it and try again.',
   floors: 'Floors',
   floorsHint: '{n} from the site tree',

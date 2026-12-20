@@ -31987,5 +31987,305 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-COMMITTEE-SCHEDULES-FRESH-READ-2750-1",
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-SCHEDULES-FRESH-READ-2750-1"
+    ],
+    "task_ids": [
+      "TENANTS-COMMITTEE-SCHEDULES-FRESH-READ-2750"
+    ],
+    "title": "Committee schedules: after every answered edit, a fresh read of the schedule decides how the change ends",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "After an answered edit the executor reads the schedule fresh (a read, never a write) and ends the change with the same decision function as the lost-answer path: the new value in a schedule that was disabled at the hand-over and is enabled now ends failed left_enabled; the new value in a schedule that is as it should be ends applied; the old value ends not_applied after the hold; any other value ends changed_outside; no read possible moves the change to unknown with its operation id for the janitor. Covers a failed re-read after a good answer, an ok answer without the value in the schedule, and a disable that worked but whose answer was lost; tests with the fake bridge and scheduler; change note. Must land before the feature is switched on in a building",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750-1",
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750-1"
+    ],
+    "task_ids": [
+      "TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750"
+    ],
+    "title": "Committee schedules: widening the bound of an item that has a relay needs the relay acknowledgement",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "A patch that widens the bound of a committee item whose schedule has a relay is refused 422 tenants_committee_relay_ack unless the request carries relay_ack; the acknowledgement is written into the committee.item_changed log row with who and when; the management board's bound dialog shows the same check box as the exposure (Hebrew and English words through the catalog) and sends it; backend tests, board unit and evidence specs, change note. Must land before the feature is switched on in a building",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-COMMITTEE-SCHEDULES-RESET-ON-SIGNOUT-2750-1",
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-SCHEDULES-RESET-ON-SIGNOUT-2750-1"
+    ],
+    "task_ids": [
+      "TENANTS-COMMITTEE-SCHEDULES-RESET-ON-SIGNOUT-2750"
+    ],
+    "title": "Committee schedules: the part is reset at the moment of sign-out, not only at the next draw",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Signing out of the residents' page resets the committee schedules part (and committee mode) at that moment through a hook in the page's sign-out path, so nothing of it stays in memory until a later draw; unit test; change note",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-LOBBY-POSTER-WARNING-2750-1",
+    "requirement_ids": [
+      "R-TENANTS-LOBBY-POSTER-WARNING-2750-1"
+    ],
+    "task_ids": [
+      "TENANTS-LOBBY-POSTER-WARNING-2750"
+    ],
+    "title": "Lobby poster: the old-posters warning stays until a manager marks the posters as replaced",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "After the building's link is replaced, the warning that the posters printed before open nothing stays in the link dialog until a manager with the right marks the posters as replaced at every entrance (a separate POST, audited, content-free); opening or loading the print view or the PDF no longer clears it; tests for the mark, for another building not touching it, and for the warning surviving a print view; Hebrew and English words through the catalog; evidence at three sizes; change note",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-GATE-JOIN-CODE-EXHAUSTED-HINT-2750-1",
+    "requirement_ids": [
+      "R-GATE-JOIN-CODE-EXHAUSTED-HINT-2750-1"
+    ],
+    "task_ids": [
+      "GATE-JOIN-CODE-EXHAUSTED-HINT-2750"
+    ],
+    "title": "Join code: when the attempts of a code are used up, the card tells the manager to make a new code",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "When the attempts of a join code are used up (for example by someone who is not the resident), the resident's card shows a plain sentence in Hebrew and English that the attempts were used and a new code is needed, next to the key that makes one; the sentence goes away once a new code is made; backend state in the card model, unit and evidence specs at three sizes without scrolling at 1024x768; change note",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750-1",
+    "requirement_ids": [
+      "R-TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750-1"
+    ],
+    "task_ids": [
+      "TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750"
+    ],
+    "title": "Structure screen: the floor step pages its apartments by the height it has, not by fixed numbers per width",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The floor step of the structure screen measures its free height and shows as many apartment rows per page as fit, with previous/next keys only when needed, on every screen; today fixed counts per width leave a scroll on phones 700 to 885 px high and on short computer windows (1280x720 and 1024x700); no scroll in Hebrew or English at 360x640, 412x915, 390x844, 1024x700, 1024x768, 1280x720 and 1440x900 with floors of 1 to 8 apartments; unit test of the fit and evidence at three sizes; change note",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-NOSCROLL-WIDTH-STRICT-OLDER-2750-1",
+    "requirement_ids": [
+      "R-TENANTS-NOSCROLL-WIDTH-STRICT-OLDER-2750-1"
+    ],
+    "task_ids": [
+      "TENANTS-NOSCROLL-WIDTH-STRICT-OLDER-2750"
+    ],
+    "title": "Older no-scroll evidence specs also use the strict no-sideways-scroll check",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The no-scroll evidence specs older than 2690 that still allow a pixel of sideways overflow, or have no width check, call the shared strict helper (document width never above the window width) at the sizes and languages they already cover; a mutant that widens one element by 1 px is caught; change note",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-RESIDENT-FRAME-REDRAW-2760-1",
+    "requirement_ids": [
+      "R-RESIDENT-FRAME-REDRAW-2760-1"
+    ],
+    "task_ids": [
+      "RESIDENT-FRAME-REDRAW-2760"
+    ],
+    "title": "Residents' page: the frame and the other tabs update only what changed, like committee mode (target 2.76)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The residents' page frame (header, banner, bottom bar) and every tab other than committee mode update only the parts whose data changed on an answer of me, a language change, a tab change or a poll, instead of drawing the whole page; focus, typed text and open confirm steps survive, and a press in flight on the header or the bottom bar during a drawing is applied exactly once; the entry stays within its size cap; unit test and evidence specs (phone and desktop); change note. Target version 2.76",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-BACKEND-TEST-MEM-LINUX-1",
+    "requirement_ids": [
+      "R-BACKEND-TEST-MEM-LINUX-1"
+    ],
+    "task_ids": [
+      "BACKEND-TEST-MEM-LINUX"
+    ],
+    "title": "Backend tests: measure the memory settings on the test server (MALLOC_ARENA_MAX, trim, collection every test)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "On the test server, outside a gate window, the 11 files of the BACKEND-TEST-MEM note run five times (natural, MALLOC_ARENA_MAX=2, SW_MEM_PROBE_TRIM=1, both, SW_MEM_PROBE_GC_EVERY=1) and one balanced shard's file list runs natural against the best setting; the change note holds a table of peak and end RSS and wall time; the decision rule is recorded: a setting that saves at least 20 percent of a shard's growth without wall cost is adopted by GATE-BACKEND-MALLOC",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-GATE-BACKEND-MALLOC-1",
+    "requirement_ids": [
+      "R-GATE-BACKEND-MALLOC-1"
+    ],
+    "task_ids": [
+      "GATE-BACKEND-MALLOC"
+    ],
+    "title": "Release gate: the backend shards run with the allocator setting chosen by the measurement",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The chosen allocator setting is put into the environment of the gate's backend command in scripts/gate/release_gate.py (gate only, no product change); GATE_MEM_BACKEND_GROWTH_MB (7,500) and GATE_MEM_SHARD_BASE_MB (500) are recalibrated from the next gate's shard peaks; the selftest covers the environment; change note",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-BACKEND-TEST-APP-CYCLE-1",
+    "requirement_ids": [
+      "R-BACKEND-TEST-APP-CYCLE-1"
+    ],
+    "task_ids": [
+      "BACKEND-TEST-APP-CYCLE"
+    ],
+    "title": "Backend tests: free a test application when its test ends, instead of at the next full collection",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Only if BACKEND-TEST-MEM-LINUX shows that the pile of dead applications weighs more on the test server than on the workstation: the teardown of the app-building fixtures and helpers (make_client, the test worlds) breaks the application's cycle (routes, middleware stack, app state, dependency overrides); the memory probe shows no pile of dead applications; the mixed run's slope falls; test_route_cache.py and the suite still pass; product code unchanged; change note",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-BACKEND-TEST-REGISTRY-PRUNE-1",
+    "requirement_ids": [
+      "R-BACKEND-TEST-REGISTRY-PRUNE-1"
+    ],
+    "task_ids": [
+      "BACKEND-TEST-REGISTRY-PRUNE"
+    ],
+    "title": "Backend tests: remove the per-database registry entries of a test database at teardown",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The per-database entries of a test database (db._gates, rbac._CUSTOM_CACHE, energy_store._STORES, bridge_keys._BOOT_HW) are removed at teardown through smplwise.test_reset; the memory probe shows these registries no longer grow with the number of tests; the suite still passes; product code unchanged; change note",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]
