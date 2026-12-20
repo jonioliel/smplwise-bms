@@ -7,10 +7,11 @@
 | Branch | `pilot/TENANTS-COMMITTEE-PHOTOS-PHONE-2750`, from `origin/pilot/TENANTS-COMMITTEE-MODE-2740` at `8dfdf414e` |
 | Card | `management/tasks/TENANTS-COMMITTEE-PHOTOS-PHONE-2750.md` (registered BACKLOG in `18d6f8662`, branch `pilot/TRAIN-2740-REGISTRY`) |
 | Follows | the MODE row's security review, finding T2 (`private/review/REVIEW_TENANTS_COMMITTEE_MODE_2740_2026-12-19.md`): the committee photo route was kept, with a server test, for the screen that shows it - this row is that screen |
-| Commits | tests first `1f233dfbf`, `f7bee72d3`, `e32d1fd0a`; code `24bce9bb8`; this note and the evidence images in the next commit |
+| Commits | tests first `1f233dfbf`, `f7bee72d3`, `e32d1fd0a`; code `24bce9bb8`; this note and the evidence images `4ccbedff2` |
+| Security review | `private/review/REVIEW_COMMITTEE_PHOTOS_PICKER_2750_2026-12-20.md`: `4ccbedff2` APPROVED, with F1 (Low: an object URL could outlive its screen, its tab and the sign-out) and F2 (the security document's sentence) fixed in this branch (owner's answer 2a): tests first `d4684af1a`, code `23f21e230`, this note in the commit after it |
 | Status | REVIEW (branch runs below; the release gate is the proof) |
 | Migration | None. No server change: the existing committee photo route only |
-| Next step | independent review, then the 2.75 train (with or after the MODE row, which this branch stands on) |
+| Next step | the 2.75 train (with or after the MODE row, which this branch stands on) |
 
 ## What changed
 
@@ -21,8 +22,15 @@
   (`data-view="photo"`), drawn in the flow, not an overlay: the page draws its whole root again on every change, and the screen never
   scrolls (the photo's height leaves room for the header, the bar and the tabs).
 * **Loading.** A photo is read only while its message is on the screen, once per conversation (kept in a map by photo id). The
-  thumbnail says "loading", then shows the picture; a photo that does not load is a tile that offers to try again. Another
-  conversation, another person, a new sign-in or a closed seat revokes every object URL and empties the map.
+  thumbnail says "loading", then shows the picture; a photo that does not load is a tile that offers to try again.
+* **The photos live only while their conversation is on the screen** (security review F1, `23f21e230`). One rule at every drawing of
+  the tab (`renderCommittee`): the photos belong to the conversation on the screen; any other screen - back to the list, another
+  conversation, the committee not-found that closes the seat, an approval withdrawn (the approval screens), offline - revokes every
+  object URL at once and empties the map (the large photo and the conversation's pages keep them). `reset()` (another person, a new
+  sign-in) revokes too. Leaving the tab: the page's frame tells the drawn section it was left (`registry.ts` `Section.leave(ended)`,
+  `app.ts` - another tab, a screen that is not the app; `ended` for a sign-out or a device the gate ended, through one
+  `newGeneration()`), and committee mode revokes its photos (`leaveCommittee(false)`) or forgets everything (`leaveCommittee(true)`).
+  Coming back reads the photo again.
 * **The address** (`photoPath`, exported for the unit spec): the committee photo route of the conversation on the screen,
   `c/inquiries/{inquiry}/photos/{photo}`, built from the conversation's own ids and only from ids of the gate's shape; any other id gives
   no address at all. The resident's own photo route never appears in the part.
@@ -37,7 +45,8 @@
 * `frontend/src/resident/dom.ts`: the logo comment says the logo is the one image loaded by address and the committee photo is an object
   URL (no code change).
 * `docs/security/TENANTS_RESIDENT_GATE.md` section 15: a paragraph on the photo (the route, the address, the door, the object URLs,
-  nothing kept, the 404).
+  nothing kept, the 404). After the review (F2) its sentence on the object URLs says exactly when they are revoked, as above, and names
+  the unit spec and the evidence that check it.
 
 ## Security
 
@@ -48,19 +57,21 @@
   built.
 * No address of an answer is ever an image's source: the only `src` the part sets is an object URL it made, and only a `blob:` one.
 * Nothing of a photo is kept on the phone: no saved data, no local or session storage, no IndexedDB, no Cache API, no data URL; the
-  browser cache is bypassed (`no-store`); the object URLs are revoked as above.
+  browser cache is bypassed (`no-store`); the object URLs are revoked as above - after the review, on every screen that is not the
+  conversation, when the tab is left and at a sign-out (F1).
 * The session header, never a cookie, as every committee request; the request has no body.
 
 ## Bundle measurements
 
 Measured with zlib gzip per file, as `frontend/tests/unit-resident-2690.spec.ts` does (`npm run build:resident`):
 
-| | base (`8dfdf414e`, measured in the red run) | this row (`24bce9bb8`) | ceiling |
-|---|---|---|---|
-| entry (script and style, gzip) | 40,817 B | 40,878 B (+61) | 43,008 B (42 KiB); headroom 2,130 B |
-| committee part (gzip) | 7,264 B | 8,443 B (+1,179) | 12,288 B a part, 16,384 B all parts |
+| | base (`8dfdf414e`, measured in the red run) | this row (`24bce9bb8`) | after the review (`23f21e230`) | ceiling |
+|---|---|---|---|---|
+| entry (script and style, gzip) | 40,817 B | 40,878 B (+61) | 41,009 B (+131) | 43,008 B (42 KiB); headroom 1,999 B |
+| committee part (gzip) | 7,264 B | 8,443 B (+1,179) | 8,487 B (+44) | 12,288 B a part, 16,384 B all parts |
 
-The entry gains only the picture door; the thumbnail, the large photo, the words and the style rules are in the committee part.
+The entry gains only the picture door and, after the review, the frame's `leave` (the section registry's call when a tab is left);
+the thumbnail, the large photo, the words and the style rules are in the committee part.
 
 ## Tests
 
@@ -85,6 +96,22 @@ All runs on the PC through `run_heavy` (Playwright with `--workers=2`), Node 24,
 Evidence images (new, 12): `docs/design/evidence/TENANTS-COMMITTEE-PHOTOS-PHONE-2750/` - `p1-conversation-photo`,
 `p2-photo-enlarged`, `p3-photo-retry-en` (a photo that did not load, English), `p4-photo-enlarged-en`, each `-phone-360`,
 `-phone-412` and `-tablet`. The MODE row's images were not rewritten. The pictures are drawn by the browser for the test.
+
+**After the security review (F1/F2)** - on the test server through `slotb` (Playwright `--workers=4`, Node 24, detached checkouts of
+the pushed branch; 20.12, 01:47-01:50 UTC):
+* Red at the tests-only commit `d4684af1a` (the code of `4ccbedff2`): `npm run build:resident` passed (entry 40,878 B, part 8,443 B).
+  New unit file `tests/unit-resident-committee-photos-revoke-2750.spec.ts`: 4 failed, 1 passed - back to the list still held 1 object
+  URL; an approval withdrawn still held 1; `leaveCommittee` not exported; the frame's `leave` not in `registry.ts`. Evidence
+  `-g "PHOTOS-PHONE"`: 6 failed of 6 - back to the list held 2 object URLs (expected 0); in English, the photo's not-found that took
+  the tab away held 1.
+* Green at `23f21e230`: eslint on the four changed sources exit 0; `tsc --noEmit -p tsconfig.tests.json` exit 0; build passed (entry
+  41,009 B gzip, headroom 1,999 B; committee part 8,487 B). Unit: 62 passed (the new file's 5 with the 57 above). Evidence, the whole
+  committee config: 21 passed.
+* The review's page mutations, each on green against the new unit file - all killed: FM2 (`reset` does not revoke) 1 failed; FM7 (the
+  seat's not-found does not revoke) 1 failed; FM8 (another conversation or the list does not revoke) 3 failed; and mine: an approval
+  withdrawn keeps them 1 failed; leaving the tab keeps them 2 failed; a sign-out keeps committee mode's state 1 failed; the frame does
+  not tell the tab it was left 1 failed in unit and 6 failed in the photo evidence on a rebuilt bundle.
+* The screens did not change (the fix revokes, it draws nothing new): no evidence image was rewritten.
 
 ## Not run
 
@@ -116,15 +143,18 @@ Evidence images (new, 12): `docs/design/evidence/TENANTS-COMMITTEE-PHOTOS-PHONE-
 * `evidence` (one line): `2026-12-20: branch pilot/TENANTS-COMMITTEE-PHOTOS-PHONE-2750 (from TENANTS-COMMITTEE-MODE-2740 8dfdf414e), tests
   first 1f233dfbf/f7bee72d3/e32d1fd0a, code 24bce9bb8; PC through run_heavy: red at e32d1fd0a - unit file does not load (no photoPath),
   evidence 6 failed of 6; green at 24bce9bb8 - eslint and tsc clean, build passed, unit 57 passed, evidence 21 passed at 360x640,
-  412x915 and 1024x768 (--workers=2). Bundle: entry 40,878 B gzip of 43,008 (headroom 2,130, was 2,191), committee part 8,443 B gzip.
-  No server change, no migration. Change note docs/changes/TENANTS-COMMITTEE-PHOTOS-PHONE-2750.md.`
+  412x915 and 1024x768 (--workers=2). Security review APPROVED; F1/F2 fixed: tests first d4684af1a, code 23f21e230; test server through
+  slotb: red unit 4 failed of 5, evidence 6 failed of 6; green eslint and tsc clean, unit 62 passed, evidence 21 passed (--workers=4);
+  the review's mutations FM2/FM7/FM8 and 4 more killed. Bundle: entry 41,009 B gzip of 43,008 (headroom 1,999), committee part 8,487 B
+  gzip. No server change, no migration. Change note docs/changes/TENANTS-COMMITTEE-PHOTOS-PHONE-2750.md.`
 
 `management/test_catalog.json`, row `AT-TENANTS-COMMITTEE-PHOTOS-PHONE-2750-1`:
 
 * `status`: `NOT_RUN` as a catalog record (the branch runs are in this note; the release gate is the proof)
-* `commit`: `24bce9bb8`
+* `commit`: `23f21e230`
 * `evidence`: `["docs/changes/TENANTS-COMMITTEE-PHOTOS-PHONE-2750.md", "docs/design/evidence/TENANTS-COMMITTEE-PHOTOS-PHONE-2750/"]`
-* test files: `frontend/tests/unit-resident-committee-photos-2750.spec.ts`, `frontend/tests/evidence-resident-committee-2740.spec.ts`
+* test files: `frontend/tests/unit-resident-committee-photos-2750.spec.ts`, `frontend/tests/unit-resident-committee-photos-revoke-2750.spec.ts`,
+  `frontend/tests/evidence-resident-committee-2740.spec.ts`
   (the describe `TENANTS-COMMITTEE-PHOTOS-PHONE-2750`; config `frontend/playwright.resident-committee.config.ts`), and the bundle test
   in `frontend/tests/unit-resident-2690.spec.ts`; the server's photo route: `test_a_photo_only_of_a_committee_inquiry_of_the_members_building`
   in `smplwise_vms/backend/tests/test_tenants_committee_mode_2740.py`
