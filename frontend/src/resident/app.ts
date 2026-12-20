@@ -16,7 +16,7 @@ import { swLogo } from './logo';
 import { bootPlan, chooseLang, codeReady, digitsOf, exchangeOutcome, pairRefusal, phoneLooksValid, type Worded } from './flow';
 import { entryPage, tabsFor, type SectionCtx } from './registry';
 import type { SavedState } from './store';
-import { LANG_SELF, LANGS, RTL, dateText, hasPack, isLang, loadPack, pick, spoken, text, type Key, type Lang } from './text';
+import { LANG_SELF, LANGS, RTL, dateText, hasPack, isLang, langLabel, loadPack, pick, preliminaryNote, spoken, text, type Key, type Lang } from './text';
 
 interface Env {
   root: HTMLElement;
@@ -333,13 +333,16 @@ export class ResidentApp {
   }
 
   /** TENANTS-RESIDENT-LANG-AR-RU-2750: four languages do not fit a phone's top row as buttons - the first screen offers the phone's own list
-   * (a select, each language named in its own script); settings shows them as buttons. */
+   * (a select, each language named in its own script); settings shows them as buttons. Owner decision 2026-12-20: the list marks a
+   * preliminary translation beside its name (`langLabel`); the closed picker shows the name alone (the select lies over it, unseen), so a
+   * long mark never widens the top row. */
   private langSwitch(): HTMLElement {
     const select = h('select', {
       class: 'lang-select', attrs: { 'aria-label': this.t('languageTitle'), 'data-action': 'lang' },
       on: { change: (e) => this.pickLang((e.target as HTMLSelectElement).value) },
-    }, ...LANGS.map((l) => h('option', { attrs: { value: l, lang: l, selected: l === this.lang } }, LANG_SELF[l])));
-    return h('label', { class: 'lang-pick' }, icon(ICONS.globe), select, icon(ICONS.down, 'ic end'));
+    }, ...LANGS.map((l) => h('option', { attrs: { value: l, lang: l, selected: l === this.lang } }, langLabel(l))));
+    return h('label', { class: 'lang-pick' }, icon(ICONS.globe),
+      h('span', { attrs: { lang: this.lang, 'aria-hidden': 'true', 'data-role': 'lang-now' } }, LANG_SELF[this.lang]), select, icon(ICONS.down, 'ic end'));
   }
 
   private pickLang(value: string): void {
@@ -372,6 +375,7 @@ export class ResidentApp {
     };
     const err = this.refusalEl(this.firstError);
     if (err) err.id = 'res-phone-error';
+    const note = preliminaryNote(this.lang); // owner decision 2026-12-20: one quiet line at the foot of the screen, never a banner
     return h('main', { class: 'screen first', attrs: { 'data-screen': 'first' } },
       h('div', { class: 'top-row' }, this.logos(), this.langSwitch()),
       this.langFailed ? h('p', { class: 'refusal', attrs: { role: 'alert', 'data-role': 'lang-refusal' } }, icon(ICONS.alert), this.t('langFailed')) : null,
@@ -382,7 +386,8 @@ export class ResidentApp {
         h('label', { class: 'label', attrs: { for: 'res-phone' } }, this.t('phoneLabel')),
         input,
         err,
-        h('button', { class: 'btn', attrs: { type: 'submit', 'data-action': 'send-code', disabled: this.busy } }, this.t(this.busy ? 'sending' : 'sendCode'))));
+        h('button', { class: 'btn', attrs: { type: 'submit', 'data-action': 'send-code', disabled: this.busy } }, this.t(this.busy ? 'sending' : 'sendCode'))),
+      note ? h('p', { class: 'prelim', attrs: { 'data-role': 'preliminary' } }, note) : null);
   }
 
   private async sendCode(raw: string): Promise<void> {

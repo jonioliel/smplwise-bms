@@ -7,7 +7,8 @@
  * two packs of their own (lang-ar.ts, lang-ru.ts), each a part loaded only when picked (`loadPack`), so the page's first load keeps its
  * ceiling: a pack line is keyed by the English of a { he, en } pair (every table of the page keeps its pair; `pick` looks the English up).
  * Until a pack has loaded, or when it cannot load, a word reads in the language of the same direction (Arabic: Hebrew, Russian: English).
- * tests/unit-resident-lang-2750.spec.ts fails on a word of the page without its Arabic or Russian line.
+ * tests/unit-resident-lang-2750.spec.ts fails on a word of the page without its Arabic or Russian line. Owner decision 2026-12-20: both
+ * are marked "preliminary translation" until a native reader approves them (`PRELIMINARY`, one flag per language).
  */
 export type Lang = 'he' | 'en' | 'ar' | 'ru';
 /** The two languages whose words are a pack loaded on demand. */
@@ -21,6 +22,24 @@ export const LANG_SELF: Record<Lang, string> = { he: 'עברית', en: 'English'
 
 export const isLang = (v: unknown): v is Lang => typeof v === 'string' && (LANGS as readonly string[]).includes(v);
 export const isPackLang = (l: Lang): l is PackLang => l === 'ar' || l === 'ru';
+
+/** Owner decision 2026-12-20 (option b): Arabic and Russian are offered before a native speaker has read them, marked "preliminary
+ * translation" in their own words - beside the name in both pickers (`langLabel`, the settings' buttons) and as one quiet line while the
+ * page speaks them (`preliminaryNote`). ONE FLAG PER LANGUAGE: once a native reader approves a pack, set its `preliminary` to false and
+ * the mark and the note are gone. Only the marks are in the first load; the note is a line of the pack. */
+export const PRELIMINARY: Readonly<Record<PackLang, { preliminary: boolean; mark: string }>> = {
+  ar: { preliminary: true, mark: 'ترجمة أولية' },
+  ru: { preliminary: true, mark: 'предварительный перевод' },
+};
+
+/** The mark of a language still flagged preliminary; null for Hebrew, English and an approved language. */
+export const markOf = (l: Lang, flags = PRELIMINARY): string | null => (isPackLang(l) && flags[l].preliminary ? flags[l].mark : null);
+
+/** A language in the pickers' list: its own name, and its mark beside it. */
+export function langLabel(l: Lang, flags = PRELIMINARY): string {
+  const mark = markOf(l, flags);
+  return mark ? `${LANG_SELF[l]} · ${mark}` : LANG_SELF[l];
+}
 
 export const WORDS = {
   appName: { he: 'הבניין שלי', en: 'My Building' },
@@ -199,6 +218,17 @@ export function hasPack(lang: Lang): boolean {
 /** The language whose words are on the screen: a pack language before its pack is here reads in the language of its direction. */
 export function spoken(lang: Lang): Lang {
   return hasPack(lang) ? lang : lang === 'ar' ? 'he' : 'en';
+}
+
+/** The key of the one pack-only line: the note of a preliminary translation (its English, the source of both translations: "This is a
+ * preliminary translation. If something is unclear, tell the building management."). Not a { he, en } pair: Hebrew and English never show
+ * it, and its words stay out of the first load. */
+export const NOTE = '#preliminary';
+
+/** The note of a preliminary translation while the words on the screen are a flagged language's (its pack is here); else null. */
+export function preliminaryNote(lang: Lang, flags = PRELIMINARY): string | null {
+  const l = spoken(lang);
+  return markOf(l, flags) ? packs[l as PackLang]?.[NOTE] ?? null : null;
 }
 
 /** A pack's file whose request failed (offline). A browser may keep a module that failed to load for the page's whole life, so a later

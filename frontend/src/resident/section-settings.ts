@@ -14,7 +14,7 @@ import { h, icon, ICONS, twoStep } from './dom';
 import { consentMode, managedByRefusal, writeRefusal } from './flow';
 import { registerSection, settingsPartsFor, type SectionCtx } from './registry';
 import { takePhonesNext } from './section-home';
-import { LANG_SELF, LANGS, WORDS, dateText, text, type Key, type Lang } from './text';
+import { LANG_SELF, LANGS, WORDS, dateText, markOf, preliminaryNote, text, type Key, type Lang } from './text';
 
 type View = 'main' | 'phones';
 let view: View = 'main';
@@ -151,14 +151,20 @@ function mainView(ctx: SectionCtx): HTMLElement {
     h('ul', { class: 'facts' }, ...ctx.me.cards.map((c) => h('li', null, h('b', null, c.name),
       h('span', null, `${c.building} · ${(c.units?.length ? c.units.map((u) => u.label) : [c.unit]).map((unit) => say(ctx, 'unitLine', { unit })).join(' · ')}`)))));
   // TENANTS-RESIDENT-LANG-AR-RU-2750: four languages, two to a row on a phone, one row where it fits; a pick whose pack cannot load
-  // (offline) keeps the language and says so
+  // (offline) keeps the language and says so. Owner decision 2026-12-20: a preliminary translation's mark under its name, in its own
+  // words, and the note while the page speaks it
+  const note = preliminaryNote(ctx.lang);
   const language = part('language', ICONS.globe, say(ctx, 'languageTitle'),
     h('div', { class: 'seg wide langs', attrs: { role: 'group', 'aria-label': say(ctx, 'languageTitle') } },
-      ...LANGS.map((l) => h('button', {
-        class: 'seg-btn', attrs: { type: 'button', lang: l, 'aria-pressed': l === ctx.lang ? 'true' : 'false', 'data-action': `lang-${l}` },
-        on: { click: () => pickLang(ctx, l) },
-      }, LANG_SELF[l]))),
-    langFailed ? h('p', { class: 'refusal', attrs: { role: 'alert', 'data-role': 'lang-refusal' } }, icon(ICONS.alert), say(ctx, 'langFailed')) : null);
+      ...LANGS.map((l) => {
+        const mark = markOf(l);
+        return h('button', {
+          class: 'seg-btn', attrs: { type: 'button', lang: l, 'aria-pressed': l === ctx.lang ? 'true' : 'false', 'data-action': `lang-${l}` },
+          on: { click: () => pickLang(ctx, l) },
+        }, LANG_SELF[l], mark ? h('small', null, mark) : null);
+      })),
+    langFailed ? h('p', { class: 'refusal', attrs: { role: 'alert', 'data-role': 'lang-refusal' } }, icon(ICONS.alert), say(ctx, 'langFailed')) : null,
+    note ? h('p', { class: 'prelim', attrs: { 'data-role': 'preliminary' } }, note) : null);
   const phones = part('phones', ICONS.phone, say(ctx, 'phonesTitle'),
     h('p', null, say(ctx, 'phonesLead')),
     h('button', {

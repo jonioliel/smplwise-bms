@@ -179,27 +179,27 @@ button {
 .seg-btn[aria-pressed='true'] { background: var(--sw-surface); color: var(--sw-accent-text); box-shadow: var(--sw-shadow); }
 /* TENANTS-RESIDENT-LANG-AR-RU-2750: settings' four languages - two to a row on a phone, one row where they fit */
 .seg.langs { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); border-radius: var(--sw-r-lg); }
-.seg.langs .seg-btn { min-inline-size: 0; border-radius: var(--sw-r-md); }
+.seg.langs .seg-btn { min-inline-size: 0; border-radius: var(--sw-r-md); padding-block: 0.375rem; }
+.seg.langs small { font-size: 0.75rem; font-weight: 500; line-height: 1.3; } /* owner decision 2026-12-20: the preliminary mark */
 
-/* the first screen's language picker: the phone's own list, a pill with the globe and the language named in its own script */
-.lang-pick { position: relative; display: inline-flex; align-items: center; flex: none; color: var(--sw-text-2); }
-.lang-pick .ic { position: absolute; inset-inline-start: 0.75rem; inline-size: 1.125rem; block-size: 1.125rem; pointer-events: none; }
-.lang-pick .ic.end { inset-inline-start: auto; inset-inline-end: 0.625rem; inline-size: 1rem; block-size: 1rem; }
-.lang-select {
-  appearance: none;
-  -webkit-appearance: none;
+/* the first screen's language picker: the phone's own list, a pill with the globe and the language named in its own script. Owner
+   decision 2026-12-20: the list carries the preliminary marks, so the select lies over the pill, unseen, and the pill shows the name */
+.lang-pick {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
   min-block-size: 2.75rem;
-  padding-block: 0;
   padding-inline: 2.375rem 2rem;
-  border: 0;
   border-radius: var(--sw-r-pill);
   background: var(--sw-surface-3);
-  color: var(--sw-text);
-  font: inherit;
   font-size: 0.9375rem;
   font-weight: 600;
-  cursor: pointer;
 }
+.lang-pick .ic { position: absolute; inset-inline-start: 0.75rem; inline-size: 1.125rem; block-size: 1.125rem; pointer-events: none; color: var(--sw-text-2); }
+.lang-pick .ic.end { inset-inline-start: auto; inset-inline-end: 0.625rem; inline-size: 1rem; block-size: 1rem; }
+.lang-select { position: absolute; inset: 0; inline-size: 100%; opacity: 0; font: inherit; font-size: 1rem; cursor: pointer; } /* 16 px: no zoom on focus */
+.lang-pick:has(:focus-visible) { outline: var(--sw-ring) solid var(--sw-focus); outline-offset: 0.125rem; }
 
 .two-step { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .two-step .btn { flex: 1 1 auto; white-space: nowrap; } /* side by side when they fit, else one under the other */
@@ -315,6 +315,9 @@ button {
 .card.new-device { border-color: var(--sw-warning); }
 .card.new-device .card-head .ic { color: var(--sw-warning); }
 .card .state { font-weight: 650; color: var(--sw-text); }
+/* owner decision 2026-12-20: the note of a preliminary translation - one quiet line, at the foot of the first screen and in settings */
+p.prelim { color: var(--sw-text-3); font-size: 0.8125rem; }
+.first .prelim { margin-block-start: auto; text-align: center; }
 
 .empty {
   display: flex;

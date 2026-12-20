@@ -5,7 +5,8 @@
  * Hebrew, the language of the same direction.
  * NOT YET REVIEWED BY A NATIVE SPEAKER (docs/changes/TENANTS-RESIDENT-LANG-AR-RU-2750.md): Modern Standard Arabic; requests with
  * "يُرجى" and buttons as verbal nouns, so no line assumes the reader's gender; a count after a colon (no number agreement); Western digits.
- * tests/unit-resident-lang-2750.spec.ts fails on a missing or a stale line.
+ * tests/unit-resident-lang-2750.spec.ts fails on a missing or a stale line. One line has no { he, en } pair: '#preliminary', the note of a
+ * preliminary translation (owner decision 2026-12-20), at the end.
  */
 const AR: Readonly<Record<string, string>> = {
   // text.ts: the frame, the way in, home and settings
@@ -315,5 +316,8 @@ const AR: Readonly<Record<string, string>> = {
   'Open this link on your phone: on Android you install the app, on an iPhone the page opens in the browser.': 'يُرجى فتح هذا الرابط على الهاتف: على Android يتم تثبيت التطبيق، وعلى iPhone تُفتح الصفحة في المتصفح.',
   'MB': 'ميغابايت',
   'To sign in you type your phone number and get a one-time code on WhatsApp. Nobody will ever ask you for it.': 'لتسجيل الدخول يُكتب رقم الهاتف ويصل رمز لمرة واحدة عبر واتساب. لن يطلب منكم أحد هذا الرمز.',
+  // the one pack-only line (owner decision 2026-12-20; text.ts NOTE): the note of a preliminary translation, shown while Arabic is flagged
+  // preliminary. Its English: "This is a preliminary translation. If something is unclear, tell the building management."
+  '#preliminary': 'هذه ترجمة أولية. إذا كان هناك شيء غير واضح، يُرجى إبلاغ إدارة المبنى.',
 };
 export default AR;
