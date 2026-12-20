@@ -184,8 +184,8 @@ TEXTS: dict[str, tuple[str, str]] = {
     # TENANTS-GATE-PAIR-HOLD-ALERT-2750: resident cards whose pairing was put on hold again and again - the building and the unit, never
     # the number
     "tenants_pair_holds.label": ("השהיות צימוד חוזרות", "Repeated pairing holds"),
-    "tenants_pair_holds.detail": ("הצימוד של טלפונים חדשים הושהה {times} פעמים או יותר ב־{hours} השעות האחרונות אצל: {cards}. ייתכן שמישהו אחר מבקש קודים למספר של הדייר. בכרטיס הדייר אפשר לבדוק ולחדש את הצימוד; האזהרה יורדת כשמחדשים אותו או כשחלון הזמן עובר. הדייר לא מקבל הודעה.",
-                                  "New phone pairing was put on hold {times} times or more in the last {hours} hours for: {cards}. Someone else may be asking codes for the resident's number. Check and resume pairing on the resident card; the warning clears when it is resumed or when the time window passes. The resident is not told."),
+    "tenants_pair_holds.detail": ("הצימוד של טלפונים חדשים הושהה {times} פעמים או יותר ב־{hours} השעות האחרונות אצל: {cards}. ייתכן שמישהו אחר מבקש קודים למספר של הדייר. בכרטיס הדייר אפשר לבדוק ולחדש את הצימוד; האזהרה יורדת כשמחדשים אותו, כשמשנים או מוחקים את המספר בכרטיס, או כשחלון הזמן עובר. הדייר לא מקבל הודעה.",
+                                  "New phone pairing was put on hold {times} times or more in the last {hours} hours for: {cards}. Someone else may be requesting codes for the resident's number. Check and resume pairing on the resident card; the warning clears when it is resumed, when the number on the card is changed or removed, or when the time window passes. The resident is not told."),
     "tenants_pair_holds.card": ("{building} · יחידה {unit} ({n} פעמים)", "{building} · unit {unit} ({n} times)"),
     "tenants_pair_holds.more": (" ועוד {n}", " and {n} more"),
     # SELF-HEAL-2660: the automatic camera restart (services/self_heal.py)

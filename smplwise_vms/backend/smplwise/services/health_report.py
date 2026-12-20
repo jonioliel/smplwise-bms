@@ -626,8 +626,10 @@ def tenants_pair_holds_check(conn: sqlite3.Connection, now: float | None = None)
     resident's number can put the number's new pairings on hold, again after every resume. A resident card whose number entered the
     hold `pairing.hold_alert_times` times (3) in the last `pairing.hold_alert_hours` hours (24), and was not resumed since the latest,
     is an orange warning that names the building and the unit - never the number - and never a banner (owner rule 10.12: a report
-    check, not a `summary` item); nothing is sent to the resident. It clears when the pairing is resumed on the card or when the window
-    passes. Only while Tenant Relations is on, and only when there is such a card. `now`: a test seam (the activity log's time)."""
+    check, not a `summary` item); nothing is sent to the resident. It clears when the pairing is resumed on the card, when another
+    number is written on the card or the number is removed (review F3), or when the window passes. The report is the system
+    administrator's (`system.configure`, review F4). Only while Tenant Relations is on, and only when there is such a card. `now`: a
+    test seam (the activity log's time)."""
     try:
         from .tenants import gate_devices
         from .tenants import settings_doc as tenants_settings
