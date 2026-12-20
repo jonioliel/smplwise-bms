@@ -1,4 +1,4 @@
-# GATE-WINDOWS-V6-48-2750 - every per-network window of the residents' gate counts IPv6 by the /48
+# GATE-WINDOWS-V6-48-2750 - the per-network windows of the residents' gate count IPv6 by a prefix: joining /48, the others /56
 
 Branch `pilot/GATE-WINDOWS-V6-48-2750` (worktree `C:\cloude\wt-gatev6`), cut from `origin/main` (`3d189c7b5`, v2.73.0). Row for 2.74,
 priority P3, backend. Source: the review of `pilot/GATE-JOIN-LINK-SHARE` (`ed591992f`), which found that after GATE-JOIN-LIMITS-2730 only
@@ -17,36 +17,66 @@ series every newcomer is moved to). The same /48 rule was also written twice mor
 
 ## 2. Change
 
-* `gate_limits.net_key` is the one function: IPv6 by its /48 (`JOIN_V6_PREFIX`), any other key (an IPv4 /24, `unknown`) as it is.
-  `join_key` is the same function under its old name; `_reading_key` and `_share_key` now call it.
-* `gate_limits.NET_WINDOWS` names the windows whose key is a bare client network. `GateLimiter.admit` (checks and `also_over`), `over` and
-  `fail` map the key of those windows through `net_key`, so no caller can forget it and the routes need no change. The windows of a
-  building link, the installation and a device are untouched; a network's share of a building's window (`start_link_net`) keeps
-  `share_key`, which already uses `net_key`.
-* `docs/security/TENANTS_RESIDENT_GATE.md` section 7 says every per-network window counts IPv6 by the /48 and IPv4 by the /24.
-* `tests/test_tenants_link_2690.py`: one existing test read the page window's series under the /64; it now reads it under `net_key`.
+First version (`3b2d705a8`): every per-network window by the /48. The independent review (M3-1, 2026-12-20) found that too wide: the
+values of the other windows are set for one household, neighbours of one provider share a /48, so a /48 put them in one window (10
+code verifications a minute, 30 downloads an hour for all of them), and one client could fill the request-body window of the whole /48
+and get an Android resident thrown out when the 15-minute session was renewed. Decision (owner, review option 1a): the other windows
+count by the /56, joining keeps the /48, IPv4 stays the /24.
 
-IPv4 is unchanged (the /24 key is used as it is). The trade-off is the one GATE-JOIN-LIMITS-2730 already accepted for joining: phones of
-one carrier that share a /48 now also share the page, read and verify windows, as behind IPv4 carrier NAT.
+* `gate_limits.net_key` (IPv6 by its /48; `join_key` is the same function) is the key of joining, the reading pool and the download slots.
+  `gate_limits.window_key` (IPv6 by its /56, `WINDOW_V6_PREFIX`) is the key of every other per-network window. A /48 now holds at most 256
+  series per window, not 65,536.
+* `gate_limits.NET_WINDOWS` names the windows whose key is a bare client network, `JOIN_NET_WINDOWS` (`start_net`) those by the /48.
+  `GateLimiter.admit` (checks and `also_over`), `over` and `fail` map the key through `_k`, so no caller can forget it and the routes
+  need no change. The windows of a building link, the installation and a device are untouched; a network's share of a building's window
+  (`start_link_net`) keeps `share_key` (the /48).
+* `docs/security/TENANTS_RESIDENT_GATE.md` section 7: the /56 and the /48, the window table completed, the download value corrected from
+  6 to the code's 30 an hour (an older mismatch, review I-2), and the known limit for 6to4 / Teredo (L3-1).
+* `tests/test_tenants_link_2690.py`: one existing test read the page window's series under the /64; it now reads it under `window_key`.
+
+IPv4 is unchanged. Known limit (L3-1): 6to4 (`2002::/16`) and Teredo (`2001:0::/32`) addresses are not folded to the IPv4 /24; rare, and
+the key only bounds the table.
 
 ## 3. Tests (`smplwise_vms/backend/tests/test_gate_windows_v6_48_2750.py`)
 
-* `net_key` is one function for every window, the reading pool and the download slots.
-* For each of the ten windows: different /64s of one /48 are one network, another /48 is another network; admitted requests share a
-  window; IPv4 is still counted by its /24 under its own key.
-* Many /64s of one /48 make one series, not one each.
-* Through the gate: the page window, the unknown-link window and the link-read window count the /48.
+* The key functions: `net_key` /48, `window_key` /56, IPv4 and `unknown` as they are, the reading pool and the download slots equal `net_key`.
+* For each of the nine windows other than joining: /64s of one /56 are one network, a neighbour household (another /56 of the same /48)
+  and another /48 are other networks; admitted requests share a window by the /56.
+* Joining: /56s of one /48 still share the window; another /48 does not.
+* IPv4 /24 for all ten windows; 2,000 /64s make a handful of series; through the gate: the page, the unknown-link and the link-read
+  windows with a neighbour household that is not held.
 
 Every address is a documentation address (2001:db8::/32, 192.0.2.0/24, 198.51.100.0/24).
 
 ## 4. What ran
 
-Section 7.
+Machine: the workstation (the test server was not available for this round), the main checkout's `.venv` python, pytest directly on the
+two files, no queue.
+
+* **First version** (server): red `8d2faa1e6` 23 failed; green `3b2d705a8` all dots with the wide gate neighbours, ruff clean; 9 of 10
+  window mutations caught (see the first note's evidence in git history, commit `f73b442bb`).
+* **Review round (M3-1), red** `dbdd1c260` (tests only): `test_gate_windows_v6_48_2750.py` 20 failed, 13 passed (the 13 are the IPv4 cases,
+  the join case and the table case that held before).
+* **Review round, green** `3f76edaf0`: `test_gate_windows_v6_48_2750.py` and `test_gate_join_limits_2730.py`: 39 passed. ruff (workstation)
+  clean on `gate_limits.py`, the line file and `test_tenants_link_2690.py`.
+* **Mutations** (line file, section 5).
+* **NOT_RUN** (server unavailable): ruff on the whole `smplwise/services/tenants`; the wide neighbours (`test_gate_public_harden_2730.py`,
+  `test_tenants_link_2690.py`, `test_tenants_answers_a_2690.py`, `test_tenants_gate_attacks_2690.py` and every `tests/test_*gate*.py`):
+  `cd smplwise_vms/backend && ~/work/slotb.sh ~/smplwisebms/.venv/bin/python -m pytest -o addopts= -q tests/test_gate_public_harden_2730.py tests/test_tenants_link_2690.py tests/test_tenants_answers_a_2690.py tests/test_tenants_gate_attacks_2690.py $(ls tests/test_*gate*.py)`;
+  the runner and the full gate.
 
 ## 5. Mutations
 
-For each of the ten windows: the window dropped from `NET_WINDOWS` - the line file fails (caught). Also: the reading pool and download
-delegates made to return the network as it is (the /64) - caught; `net_key` back to the /64 - caught; `net_key` made a no-op - caught.
+Review round, on `3f76edaf0`, the line file, each restored with `git checkout` (tree clean after):
+
+| Mutation | Result |
+|---|---|
+| the other windows by the /48 (`WINDOW_V6_PREFIX = 48`) | caught: 20 failed, 13 passed |
+| everything by the /64 (both prefixes 64) | caught: 23 failed, 10 passed |
+| joining by the /56 too (`JOIN_V6_PREFIX = 56`) | caught: 3 failed, 30 passed |
+| `JOIN_NET_WINDOWS` empty (joining by the /56 through the window key) | caught: 2 failed, 31 passed |
+
+First version: 9 of the 10 windows dropped from `NET_WINDOWS` (all but `exchange_net`, whose sed did not apply) were each caught.
 
 ## 6. Registry lines (management/*.json not edited)
 
@@ -56,7 +86,7 @@ For the lead to apply with `scripts/project_status.py --write`:
 - `management/test_catalog.json`, `AT-GATE-WINDOWS-V6-48-2750-1`: the line file `smplwise_vms/backend/tests/test_gate_windows_v6_48_2750.py`;
   stays NOT_RUN for the runner and the full gate.
 
-## 7. Evidence
+## 7. Evidence of the first version (the review round is in sections 4 and 5)
 
 Machine for every line: the test server (slot B queue, `.venv` python, worktree per sha, removed after). The workstation ran only ruff.
 
