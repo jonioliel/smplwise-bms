@@ -47,7 +47,7 @@ export const en = {
   'כרזה ללובי': 'Lobby poster',
   'קוד': 'code',
   'כרזה להדפסה': 'Print the poster',
-  'A4 להדפסה, עם קוד ה־QR של הבניין.': "A4 to print, with the building's QR code.",
+  'כרזה בגודל A4 להדפסה, עם קוד ה־QR של הבניין.': "An A4 poster to print, with the building's QR code.",
   'כרזה אחרונה הוכנה ב־{d}, עם הקוד הזה.': 'The last poster was made on {d}, with this code.',
   'הקישור הוחלף אחרי הכרזה האחרונה ({d}). כרזות שהודפסו לפני כן כבר לא פותחות דבר.': 'The link was replaced after the last poster ({d}). Posters printed before it open nothing any more.',
   'שליחה שוב': 'Send again',

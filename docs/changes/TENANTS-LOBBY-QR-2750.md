@@ -82,7 +82,8 @@ for the dialog, a printed Read surface for the poster). What it set: one clear o
 (the blue bar is a rule, not an eyebrow); grey text #546078 on white (about 6.4:1); more space above a section than below its heading;
 everything on one page with a fixed A4 box and a fit check in the evidence (`scrollHeight` within the page). The dialog keeps its look:
 the poster line is one bordered row in the dialog's own tokens (the code in the mono face, the warning in the warning text colour and
-border), two small pills like the row above it, no new scrolling. The detector (`impeccable detect --json`) over the two changed UI
+border), two small pills like the row above it, no new scrolling. Checked at the three sizes from the evidence pictures: that look found
+the older phone clipping of the link tab (section 4, follow-up), fixed here. The detector (`impeccable detect --json`) over the two changed UI
 files: no findings.
 
 ## 3. Security
@@ -124,7 +125,16 @@ access is not granted to this agent).
   1024x768, phone 390x844): `evidence-tenants-lobby-poster-2750.spec.ts` + `evidence-tenants-invite-2690.spec.ts` - **69 passed**
   (3.9 min). `dist` and `test-results` deleted after the run.
 
-FOLLOWUP_RESULTS
+**Follow-up** (commit after the green afe1efbd8) - the phone pictures of the green run showed the link tab cut at its sides on the
+phone (an older fault of the link dialog, not of this row: the phone layout's bare `1fr` column grew to the address's one-line width,
+so the copy key, the address and the note were clipped). Fixed (`minmax(0, 1fr)`, the text column stretched), and the evidence spec's
+fit check now also asserts that no key or the address is cut at the dialog's sides. The poster line's sub-text now starts in Hebrew
+("כרזה בגודל A4 להדפסה...") for a clean right-to-left line. Run 20.12 01:57-02:14, PC queue:
+
+* `eslint` (the changed files): exit 0; `tsc --noEmit -p tsconfig.tests.json`: exit 0.
+* Unit `unit-i18n-en-ratchet-2490` + `unit-tenants-lobby-poster-2750`: **13 passed**.
+* `vite build`: exit 0; evidence `evidence-tenants-lobby-poster-2750` + `evidence-tenants-invite-2690`, three projects: **69 passed**
+  (2.8 min). The pictures in `docs/design/evidence/TENANTS-LOBBY-QR-2750/` are from this run. `dist` and `test-results` deleted.
 
 ## 5. Not run
 
@@ -159,7 +169,8 @@ The old printable sheet returns with the revert.
 
 ## 9. Registry lines (for the lead; `management/*.json` is not edited here)
 
-* `management/tasks.json` row `TENANTS-LOBBY-QR-2750`: status `REVIEW`, branch `pilot/TENANTS-LOBBY-QR-2750`, head GREEN_HEAD,
+* `management/tasks.json` row `TENANTS-LOBBY-QR-2750`: status `REVIEW`, branch `pilot/TENANTS-LOBBY-QR-2750` (red d712f393a, green
+  afe1efbd8, then the phone follow-up commit - the branch head),
   evidence `docs/design/evidence/TENANTS-LOBBY-QR-2750/`, change note `docs/changes/TENANTS-LOBBY-QR-2750.md`.
 * `management/test_catalog.json`: add `smplwise_vms/backend/tests/test_tenants_lobby_poster_2750.py` (backend, tier M; the real-render
   case needs fpdf2 - runner), `frontend/tests/unit-tenants-lobby-poster-2750.spec.ts` (unit, S),

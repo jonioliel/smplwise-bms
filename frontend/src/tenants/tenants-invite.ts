@@ -108,7 +108,9 @@ const inviteCss = css`
   }
   @media (max-width: 45em) {
     .groups, .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .link { grid-template-columns: 1fr; justify-items: center; }
+    /* TENANTS-LOBBY-QR-2750: minmax(0, 1fr) - a bare 1fr grew to the address's one-line width and clipped the keys and the note */
+    .link { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+    .link > .ivx { justify-self: stretch; }
   }
 `;
 
@@ -313,7 +315,7 @@ export class TenantsInviteKey extends InviteBase {
       <span class="pt"><span><b>${tr('כרזה ללובי')}</b> · ${tr('קוד')} <span class="pc" data-poster-code>${n.code}</span></span>
         ${n.kind === 'stale'
           ? html`<span class="warn" role="status" data-poster-stale>${tr('הקישור הוחלף אחרי הכרזה האחרונה ({d}). כרזות שהודפסו לפני כן כבר לא פותחות דבר.', { d: day(n.lastMade) })}</span>`
-          : html`<span class="muted">${n.lastMade ? tr('כרזה אחרונה הוכנה ב־{d}, עם הקוד הזה.', { d: day(n.lastMade) }) : tr('A4 להדפסה, עם קוד ה־QR של הבניין.')}</span>`}</span>
+          : html`<span class="muted">${n.lastMade ? tr('כרזה אחרונה הוכנה ב־{d}, עם הקוד הזה.', { d: day(n.lastMade) }) : tr('כרזה בגודל A4 להדפסה, עם קוד ה־QR של הבניין.')}</span>`}</span>
       <button type="button" class="pill" data-poster-print data-invite-print ?disabled=${this.posterBusy} @click=${() => void this.printLobbyPoster()}>
         <sw-icon name="qr" size="15"></sw-icon>${tr('כרזה להדפסה')}</button>
       <button type="button" class="pill" data-poster-pdf ?disabled=${this.posterBusy} @click=${() => void this.downloadPoster()}>

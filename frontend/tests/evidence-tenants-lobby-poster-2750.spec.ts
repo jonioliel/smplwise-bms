@@ -128,15 +128,20 @@ async function open(page: Page, o: Opts = {}) {
   return calls;
 }
 
-/** The dialog fits the screen: nothing in it, nor the page, scrolls. */
+/** The dialog fits the screen: nothing in it, nor the page, scrolls, and no key of the link tab is cut at its sides (on the phone a long
+ * address once widened the link column past the dialog). */
 async function dialogFits(page: Page) {
   const r = await key(page).evaluate((host) => {
     const dlg = host.shadowRoot!.querySelector('sw-dialog')!;
     const panel = dlg.shadowRoot!.querySelector('.body') as HTMLElement | null;
-    return { body: panel ? panel.scrollHeight - panel.clientHeight : 0, docW: document.documentElement.scrollWidth - innerWidth };
+    const box = (panel ?? dlg).getBoundingClientRect();
+    const cut = ['[data-invite-copy]', '[data-invite-replace]', '[data-poster-print]', '[data-poster-pdf]', '[data-invite-url]']
+      .filter((sel) => { const e = host.shadowRoot!.querySelector(sel); if (!e) return false; const b = e.getBoundingClientRect(); return b.left < box.left - 1 || b.right > box.right + 1; });
+    return { body: panel ? panel.scrollHeight - panel.clientHeight : 0, docW: document.documentElement.scrollWidth - innerWidth, cut };
   });
   expect(r.body, 'the dialog does not scroll').toBeLessThanOrEqual(1);
   expect(r.docW, 'no sideways scroll').toBeLessThanOrEqual(1);
+  expect(r.cut, 'no key or address cut at the sides').toEqual([]);
 }
 
 async function shot(page: Page, info: TestInfo, name: string) {
