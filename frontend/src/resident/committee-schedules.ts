@@ -71,8 +71,8 @@ export const SCHEDULE_WORDS = {
   'fail.item_gone': { he: 'הערך כבר לא פתוח לשינוי', en: 'The value is no longer open to change' },
   'fail.needs_exposure': { he: 'הערך נעצר. ההנהלה תבדוק אותו.', en: 'The value stopped. The management will check it.' },
   // review R7: what changed on the management's side is the management's to read; the phone says only that it will be checked
-  'fail.authority_lost': { he: 'לא בוצעה. ההנהלה תבדוק את זה.', en: 'Not made. The management will check it.' },
-  'fail.changed_outside': { he: 'לא בוצעה. ההנהלה תבדוק את זה.', en: 'Not made. The management will check it.' },
+  'fail.authority_lost': { he: 'ההנהלה תבדוק את זה.', en: 'The management will check it.' },
+  'fail.changed_outside': { he: 'ההנהלה תבדוק את זה.', en: 'The management will check it.' },
   'fail.value_moved': { he: 'הערך השתנה בינתיים', en: 'The value changed meanwhile' },
   'fail.out_of_bound': { he: 'מחוץ לגבולות', en: 'Outside the bounds' },
   'fail.off_step': { he: 'לא בקפיצות שנקבעו', en: 'Not on the set steps' },

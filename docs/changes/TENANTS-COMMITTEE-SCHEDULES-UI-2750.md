@@ -79,7 +79,13 @@
     yet (a second press); **undo to …** while the gate offers it (with nothing moved the undo stands alone: asking needs a moved value,
     and moving the stepper brings "check before sending" back);
   * while a request is being carried out (queued, applying, unknown) the gate is read again every four seconds, at most 45 times (the
-    gate's own three-minute hold for an unclear outcome), only while the screen is shown;
+    gate's own three-minute hold for an unclear outcome), only while the screen is shown (review R3: one pure decision, `nextPoll`;
+    the screen and the page's visibility are checked when the timer fires). A read that fails is tried again later, twice as late each
+    time and at most 30 s, and it counts against the same 45. Coming back to the screen - from another tab of the page, or the page
+    shown again (`visibilitychange`) - reads the gate again and starts the count again. Once the 45 are used while the request still
+    moves, a **Refresh** control takes the place of "review before sending" (beside "withdraw" for a queued one);
+  * a value of a field or kind the part does not know (a newer server) shows its name and **Not available**, with no stepper and no
+    control; a request state it has no words for shows its group's word only, never the server's own word (review R4);
   * a 404 asks for `me` again: a seat that may no longer change schedules goes back to the committee home (committee mode then draws what
     `me` says); a seat that still may, answered 404 again, is a phone the building does not let change schedules (`committee.
     schedules_devices = app` and a browser): the screen says it works only from the residents' app;
