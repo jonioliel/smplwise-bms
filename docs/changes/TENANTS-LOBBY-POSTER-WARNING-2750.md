@@ -10,7 +10,19 @@ setting, no device or site contact. `management/*.json` is not edited (section 7
 **State: done and pushed; not merged.** Section 5 lists what ran, where, and what did not.
 
 Next step: the lead merges the branch into the 2.75 train after `pilot/TENANTS-LOBBY-QR-2750` (its base). Beside that row it touches
-`docs/security/TENANTS_RESIDENT_GATE.md` section 5.5 only, and `contracts/API_INVENTORY.md` (one route).
+`docs/security/TENANTS_RESIDENT_GATE.md` (5.5, item 13 of section 14 and one row of the section 10 table) and
+`contracts/API_INVENTORY.md` (one route).
+
+**Merging into the train (security review P-2).** The train was not merged into this branch (as asked). The merge is expected to
+conflict in `smplwise_vms/backend/smplwise/services/tenants/activity.py` (`ACTIONS` and the `AUDITED_ACTIONS` expression), in
+`docs/security/TENANTS_RESIDENT_GATE.md` and in `contracts/API_INVENTORY.md`. In the resolution keep both sides:
+- `AUDITED_ACTIONS` keeps this branch's `"link.posters_replaced"` in the explicit set **and** the train's
+  `- {"committee.change_requested"}` subtraction; `ACTIONS` keeps both new actions;
+- the security document keeps both paragraphs and both table rows; `contracts/API_INVENTORY.md` is regenerated after the merge
+  (`python scripts/api_inventory.py`), not hand-merged.
+After the merge run at least `python -m pytest
+"tests/test_tenants_lobby_poster_warning_2750.py::test_the_mark_is_logged_content_free_and_audited"` (the mark is still audited), and
+the whole `tests/test_tenants_lobby_poster_warning_2750.py`.
 
 ## 1. The gap (review L1-3)
 
@@ -66,7 +78,8 @@ on a phone that third key took a row of its own, and right after a replacement (
 - `frontend/tests/evidence-tenants-lobby-poster-warning-2750.spec.ts` (6 x 3 sizes, new): the warning and its key (picture `stale-*`);
   print and PDF keep the warning; the key asks first, a cancel sends nothing, the mark sends the line's code and the warning goes
   (`marked-*`); a refused mark says why and keeps it; right after a replacement - the fullest dialog - the warning, the key and the note
-  fit (`replaced-*`); English (`stale-en-*`). Each checks that nothing scrolls and no key is cut. Pictures:
+  fit (`replaced-*`); English (`stale-en-*`). Review round (P-5): after a mark the focus is on the print key; a refused mark (409)
+  reads the link again and shows the new live code beside the reason. Each checks that nothing scrolls and no key is cut. Pictures:
   `docs/design/evidence/TENANTS-LOBBY-POSTER-WARNING-2750/`.
 - `frontend/tests/evidence-tenants-lobby-poster-2750.spec.ts` (updated): after a replacement, a new poster keeps the warning.
 
@@ -118,7 +131,8 @@ All on this PC (the test server was unavailable and was not touched), through th
 
 1. **May a manager mark before any poster with the live code was made?** Built: (a) yes - the mark is the manager's statement that the
    paper at every entrance carries the live code (it may have been printed elsewhere, or from an older copy of the PDF). Not built: (b)
-   require a `link.poster` row with the live code first.
+   require a `link.poster` row with the live code first. **Answered 1a** with the security review (P-3, 2026-12-20); written into
+   `docs/security/TENANTS_RESIDENT_GATE.md` 5.5: the mark is the manager's statement, and the audit row holds it to account.
 2. **The note after a replacement.** Built: (a) unchanged ("print a new poster for every entrance"); the warning and its key stand right
    above it. Not built: (b) add "and then mark the posters replaced" - the dialog is nearly full on a phone.
 3. **Who may mark.** Built: (a) the building's managers (`tenants.manage`, as the poster itself). Not built: (b) `tenants.configure`
@@ -149,3 +163,27 @@ For the lead to apply with `scripts/project_status.py --write`:
 No migration and no setting; one new activity action. Rollback: revert the branch's commits. Rows `link.posters_replaced` already
 written stay in the activity log and the audit log; an older server's `activity.ACTIONS` does not list the action, so the residents'
 file shows its raw name for those rows, and the warning goes back to clearing on a new poster.
+
+## 9. Security review round (2026-12-20): approved with fixes, no high finding
+
+The review approved the row with fixes. Done here, each with a test that failed before it where a test applies:
+
+- **P-1** (documents): `docs/security/TENANTS_RESIDENT_GATE.md` section 14, item 13 said the warning ends when a new poster is made and
+  called the mark a follow-up row; it now says the warning ends with the manager's mark, a statement on record. Section 10 lists
+  `link.posters_replaced` (audited, the live poster code only).
+- **P-3** (owner answer 1a, documents): the behaviour stays; 5.5 says a mark needs no poster made here - it is the manager's statement,
+  and the audit row holds it to account.
+- **P-5** (`frontend/src/tenants/tenants-invite.ts`): after a successful mark the focus moves to the print key (the mark key disappears
+  with the warning, and the focus no longer falls to the page); after a 409 the dialog reads the link again, so the line shows the new
+  live code with the reason beside it. The 409 message no longer says to open the window again (`routers/tenants_link.py`, he/en).
+- **P-2** (for the train merge): the "Merging into the train" paragraph at the top of this note. The train was not merged here.
+
+Runs (this PC, the heavy-run queue, Playwright `--workers=1`):
+- red, at `0cdd85cb2` (the evidence spec alone, on the code before the fix), desktop: 2 failed, 4 passed - "the focus is on the print
+  key" and "the link is read again after the 409";
+- green, at `7b560a666`: ruff clean; pytest (the new file, `test_tenants_lobby_poster_2750.py`, `test_tenants_link_2690.py`): 132
+  passed, 2 skipped; unit (the new spec, `unit-tenants-lobby-poster-2750`, `unit-no-native-dialogs`): 12 passed; eslint 0 errors;
+  `tsc -p tsconfig.tests.json` exit 0; build exit 0, first page gzip 680,921 B of 699,000 (-18,079); evidence (the new spec,
+  `evidence-tenants-lobby-poster-2750`, `evidence-tenants-invite-2690`, three sizes): 87 passed;
+- mutation: both P-5 changes removed in one build (the reload after the 409, and the focus move) -> evidence (desktop) 2 failed, 4
+  passed: each of the two new checks fails on its own change. P-1 and P-3 are documents: no test.
