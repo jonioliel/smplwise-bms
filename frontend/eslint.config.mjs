@@ -12,8 +12,7 @@
 //     bindings, legacy syntax).
 // Type-aware linting uses tsconfig.json through the project service (no second program to keep in step).
 //
-// ESLINT-TESTS-2730: tests/ is linted too (`npm run lint` = `eslint src tests`), with the rules that catch Playwright mistakes
-// (docs/changes/ESLINT-TESTS-2730.md):
+// ESLINT-TESTS-2730: tests/ is linted too, with the rules that catch Playwright mistakes (docs/changes/ESLINT-TESTS-2730.md):
 //   - @typescript-eslint/no-floating-promises: an `expect(locator)...` or a page action without `await` is a check that never
 //     fails the test (Playwright's own advice for TypeScript specs);
 //   - @typescript-eslint/no-misused-promises: an async callback where a void one is expected (page.on('...', async ...)) whose
@@ -24,6 +23,9 @@
 //     all is still reported;
 //   - no `test.only` / `test.describe.only`: a focused test silently drops every other test of the file.
 // tests/ is not in tsconfig.json, so the type information comes from tsconfig.tests.json (the program `tsc` already checks).
+// `npm run lint` = `lint:src` then `lint:tests`, two processes: each type-aware program (src through tsconfig.json, tests through
+// tsconfig.tests.json, which holds src as well) needs about 3.5-4 GB, and one process holding both ran out of Node's default heap
+// (~4 GB); `lint:tests` gets a 6 GB ceiling so a growing suite does not reach it.
 // tests/archive/ is ignored: tsconfig.tests.json excludes it, Playwright never runs it, and its imports point one level too high.
 import tseslint from 'typescript-eslint';
 import lit from 'eslint-plugin-lit';
