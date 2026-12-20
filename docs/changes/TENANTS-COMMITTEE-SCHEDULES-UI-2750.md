@@ -6,9 +6,9 @@
 |---|---|
 | Branch | `pilot/TENANTS-COMMITTEE-SCHEDULES-UI-2750`, from `origin/pilot/TENANTS-COMMITTEE-SCHEDULES-2740` fe5418dc8, with `origin/pilot/TENANTS-COMMITTEE-MODE-2740` 8dfdf414e merged in (`4c01542b8`) |
 | Design | `docs/changes/CR-TENANTS-1B-2740.md` sections 5.5, 8 and 9; row SCHEDULES' change note `docs/changes/TENANTS-COMMITTEE-SCHEDULES-2740.md` and its security review (`private/review/REVIEW_TENANTS_COMMITTEE_SCHEDULES_2740_2026-12-19.md`: F2 (c), F3 and the opinion on question 3); the card `management/tasks/TENANTS-COMMITTEE-SCHEDULES-UI-2750.md` |
-| Status | **Built, red first, green on the test server** (`502018f39` tests, `fec777258` code, `9fc67ee3e` the 360 x 640 fix). **Needs its own security review before merge** (the card says so; section "Security" below is written for it) |
-| Migration | **None.** Nothing new is stored; one answer field is added (the preview's `warnings`) |
-| Next step | 1. the security review of this row; 2. the train merges it after SCHEDULES and MODE (merge notes below); 3. the registry lines at the end go into `management/*.json` |
+| Status | **Built, red first, green on the test server** (`502018f39` tests, `fec777258` code, `9fc67ee3e` the 360 x 640 fix). **Security review 2026-12-20: approved with fixes** - the fixes are in (red `eb3d1d577` on the server; green `71c87f175`, `77bf5ce5b`, `05339d735`, `3495be6b9` on the PC; every reviewer mutant killed); section "Security review of 2026-12-20" |
+| Migration | **None.** Nothing new is stored; one answer field is added (the preview's `warnings`); the review round adds a name rule (422) and no route |
+| Next step | 1. the server's green run of the review round once the 2.74 gate frees the server (section "Not run": the command); 2. the train merges it after SCHEDULES and MODE (merge notes below), UNKNOWN's `left_enabled` with or before it; 3. the follow-up row for R6 (the lead registers it); 4. the registry lines at the end go into `management/*.json` |
 
 ## What changed
 
@@ -110,6 +110,30 @@ For the row's own review. Nothing here changes who may do what; the server decid
 * `other_building` reads the home mapping (area -> floor -> building) already used by the building scope; it names no device in the answer.
 * The phone's 404 path asks for `me` once and then reads once more; it never loops (a second 404 shows the app-only note).
 
+## Security review of 2026-12-20 (approved with fixes)
+
+The row's review (`private/review/REVIEW_TENANTS_COMMITTEE_SCHEDULES_UI_2750_2026-12-20.md`, at `795741df7`): **approved with fixes**.
+The fixes sit on top of it: red `eb3d1d577` (the tests alone), green `71c87f175` and `77bf5ce5b` (the R7 words shortened).
+
+| Finding | What was done |
+|---|---|
+| **R1** (mandatory) - the guards the new screens call were not pinned | `smplwise_vms/backend/tests/test_tenants_committee_schedules_ui_guards_2750.py`, 8 tests: (a) with step-up on, PATCH (bound, name, pause), DELETE and a manager's undo answer `step_up_required` and nothing moves; (b) the role matrix of 403s - a viewer of the building on every route, schedule rights without `tenants.committee.expose` on every exposer route (the preview and the candidates included), `expose` without `approve` on approve / decline / undo, the management company on the exposer routes; (c) a chair of building B gets the uniform 404 (the same body as an unknown item) on value / undo / withdraw of building A's item, nothing is recorded, and A's item is absent from her list; (d) the phone's answer has exactly the agreed keys (top level, item, request, undo: closed sets compared with `==`) - with no request, a waiting one, one a manager approved and one made at once with its undo - and never `decided_by` after the approval. The code was right, so these pass at `eb3d1d577` by design; they are proven by the reviewer's mutations (table below) |
+| **R2** (answer 2a) - the note said the preview passes step-up | the preview stays a read without step-up; the Security table above now says so |
+| **R3** - the phone's polling | one pure decision `nextPoll` (exported with `POLL_CAP = 45`, `POLL_MS = 4000`): every 4 s while a request is carried out and the screen is shown, at most 45 reads; a failed read keeps the polling going, twice as late each time (at most 30 s), and counts against the same 45; the screen and the page's visibility are checked when the timer fires; coming back to the screen (another tab of the page) and `visibilitychange` to visible read again; a **Refresh** control once the cap is reached while the request still moves. Unit: the cap, the hidden stop, the backoff; phone evidence on a driven clock: 1 + 45 reads with one failed read among them, then Refresh; no read while another tab is shown, one read on coming back, then the polling again |
+| **R4** - an unknown `field` blanked the screen | `fieldKnown`; such a value shows its name and **Not available** ("לא זמין"), no stepper and no control, and the pager still works (phone evidence). Info part: a request state the part has no words for shows its group's word only, never the server's word (phone evidence) |
+| **R5** - names | `routers/tenants_committee_items.py`: a `field_validator` on `name_he` / `name_en` of the expose body and the PATCH body - trimmed, the Hebrew one never empty, no C0 / DEL / C1 control character and no direction embedding, override or isolate (U+202A-202E, U+2066-2069): the 422 `validation`. Tested on POST and PATCH, both names, nothing stored; a trimmed name is kept trimmed; an English name of spaces is an empty one |
+| **R6** (answer 1a) - the relay confirmation leaves no record | a follow-up row the lead registers (the server asks for `relay_ack` and writes it into the exposure's log row - a rule change). **Not in this branch** |
+| **R7** (answer 3a) - what the phone is told | `fail.authority_lost` and `fail.changed_outside` read "ההנהלה תבדוק את זה." / "The management will check it." under the "not done" tag (unit test: the two are equal and name neither rights nor "elsewhere") |
+| **R8** (info) - the limits of the warnings | recorded: `other_building` is silent for a device placed in no building; `relay` is the class `switch` only (a relay shown as a light is a light here); the warnings are of the preview's moment (the rules judge again on expose, the words are not shown again) |
+| **R9** (info) - the client's own checks | `mayAsk`'s bound and step check now has unit lines (mutant F04 is killed). Recorded: a browser in an app-only building sees the row and then reads "only from the residents' app" (as designed); a member of two buildings' committees gets one flat list with no building name |
+| **R10** (info) - memory after a sign-out | recorded: the part's answer stays in a module variable until the part is drawn again; it is never drawn for another person (the owner check resets first) and never stored. A `reset()` called from committee mode's own reset is left to a later row (it touches MODE's file) |
+
+**`left_enabled`** - the screens' part of row **TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750**: the new failure reason of row
+TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750 (`86bc24487`, `FAIL_REASONS` ends with `left_enabled`) has its words on the board
+(`FAIL_WORDS.left_enabled`, "השינוי נעצר: התזמון נשאר פעיל" / "Stopped: the schedule was left on") and on the phone
+(`fail.left_enabled`, the same words). The board's unit test compares `FAIL_WORDS` with the server's `FAIL_REASONS` plus
+`left_enabled`, so it holds before and after UNKNOWN merges (after it, the union is the tuple itself).
+
 ## Bundle measurements
 
 `npm run build:resident` on the test server at `9fc67ee3e` (Vite's gzip figures):
@@ -166,15 +190,71 @@ Home Assistant. Machines: **PC** = the workstation; **server** = the test server
   through the catalogue. This row's new files add no hard-coded Hebrew (the missing-keys report lists only `committee-words.ts` under
   `tenants`; the residents' page is a public page with its own Hebrew and English).
 
+### The review round (2026-12-20)
+
+**Red** - the tests alone, commit `eb3d1d577`, on the **server** (slot B), before the fixes:
+
+| What | Result |
+|---|---|
+| `pytest tests/test_tenants_committee_schedules_ui_guards_2750.py` | **1 failed, 7 passed** (32.6 s): the names test fails (an empty name is stored, nothing refuses a control or direction character). The seven R1 guard tests pass, as they must: the guards were right; the mutations below prove them |
+| unit: `unit-tenants-committee-items-2750.spec.ts`, `unit-resident-committee-schedules-review-2750.spec.ts` | **red: the run does not load** - `committee-schedules` provides no export `POLL_CAP` (the polling decision did not exist) |
+| `npm run build:resident`; phone evidence (360 x 640, 412 x 915, 1024 x 768) | build passed; **12 failed, 15 passed** - per window the same four: R7 (the failed request still read "changed elsewhere"), the 45-read cap (2 reads, not 46: a failed quiet read ended the polling), the other tab (no read on coming back: 1, not 2), the unknown field (the screen drew nothing) |
+
+**Green** - on the **PC** (through `run_heavy`, one slot; the lead's update of 03:35 closed the server's queue to new work for the
+2.74 gate). Run 1 at `77bf5ce5b`, run 2 at `3495be6b9` (after the cap an unknown outcome says "you can refresh", not "checking
+again"; "not available" in quiet type; no Refresh beside the withdraw confirmation):
+
+| Run | What | Result |
+|---|---|---|
+| PC | `pytest tests/test_tenants_committee_schedules_ui_guards_2750.py` at `71c87f175` | **8 passed** (130.6 s) |
+| 1 | `tsc --noEmit -p tsconfig.json` and `-p tsconfig.tests.json` | clean |
+| 1 | eslint, the 3 changed source files (the test files are outside eslint's set) | clean |
+| 1 | unit: `unit-tenants-committee-items-2750`, `unit-resident-committee-schedules-review-2750`, `unit-resident-committee-schedules-2750`, `unit-tenants-committee-2740`, `unit-resident-committee-2740`, `unit-i18n-en-ratchet-2490` | **45 passed, 1 failed** - the inherited ratchet `tenants: 0 -> 6` (below; unchanged) |
+| 1 | `npm run build:resident`; bundle test `unit-resident-2690.spec.ts` | build passed (the part 18.02 kB, **6.43 kB gzip**; committee-mode 7.55 kB; the entry 37.53 kB, unchanged); **36 passed** |
+| 1 | phone evidence (360 x 640, 412 x 915, 1024 x 768) | **27 passed** (9 tests a window: the 6 of the row and the 3 of the review) |
+| 1 | MODE's phone evidence `playwright.resident-committee.config.ts` | **15 passed** |
+| 1 | pytest: the guards file, `test_tenants_committee_schedules_ui_2750.py`, `test_tenants_committee_schedules_2740.py` (after the mutants, the tree restored) | **72 passed** (375 s) |
+| 2 | eslint, the 3 changed source files; `tsc --noEmit -p tsconfig.tests.json` | clean |
+| 2 | unit: the board's spec and the two phone specs | **26 passed** |
+| 2 | `npm run build:resident`; bundle test | build passed (the part 18.18 kB, **6.48 kB gzip**, within its 12 kB; the entry 37.53 kB); **36 passed** |
+| 2 | phone evidence (360 x 640, 412 x 915, 1024 x 768) - the pictures in the change | **27 passed** |
+| 2 | MODE's phone evidence | **15 passed** |
+
+**The reviewer's mutants, run again** (on the PC, in this row's worktree, each restored with `git checkout` after its run; the server
+ones on the guards file, stopping at the first failure; the screen ones on the two phone unit specs, and three of them on the phone
+evidence too, against a bundle built from the mutant):
+
+| Mutant | What | Result | Killed by |
+|---|---|---|---|
+| M03 | PATCH item without `_exposer` | **killed** | the step-up test |
+| M04 | DELETE item without `_exposer` | **killed** | the step-up test |
+| M05 | a manager's undo without `_approver` | **killed** | the step-up test |
+| M18 | `_approver` without `require(approve)` | **killed** | the viewer test (decline) |
+| M07 | the preview without `require(expose)` | **killed** | the schedule-rights-without-expose test |
+| M08 | the candidates without `require(expose)` | **killed** | the schedule-rights-without-expose test |
+| M17 | the list without `_any_of` | **killed** | the viewer test |
+| M24 | gate: an item of any building for any seat | **killed** | the other building's seat test |
+| M15 | gate: the request answer gains `decided_by` | **killed** | the closed keys test |
+| M16 | gate: the item answer gains `schedule_id` | **killed** | the closed keys test |
+| F01 | the polling cap 45 -> 45000 | **killed** | unit (2 tests); phone evidence, the 45-read test |
+| F02 | the timer's "screen is shown" check made `true` | **killed** | unit (the source line); phone evidence, the other-tab test |
+| F02b | `nextPoll` without its hidden stop | **killed** | unit |
+| F04 | `mayAsk` without the bound and step | **killed** | unit (R9) |
+| F05 | an unknown state shows the server's word again | **killed** | phone evidence, the unknown-field test |
+| L01 | the board's words without `left_enabled` | **killed** | the board's unit test (closed words) |
+| L02 | the phone's words without `fail.left_enabled` | **killed** | the review's phone unit test |
+
 ### Evidence
 
-`docs/design/evidence/TENANTS-COMMITTEE-SCHEDULES-UI-2750/` (49 screenshots, from the server run at `9fc67ee3e`):
+`docs/design/evidence/TENANTS-COMMITTEE-SCHEDULES-UI-2750/` (55 screenshots: the board's 22 from the server run at `9fc67ee3e`; the
+phone's 33 from the PC's run 2 of the review round, at `3495be6b9`):
 
 * the board: `operator-1-list`, `-2-request` (a waiting request, the lowering confirmation), `-3-step-up`, `-4-expose-what`,
   `-5-expose-bound`, `-6-expose-check` (the warnings and the relay confirmation), `-7-stopped`, each `-desktop`, `-tablet`, `-mobile`;
   `operator-8-english-desktop`;
 * the phone: `resident-1-item`, `-2-review`, `-3-pending`, `-4-done`, `-5-failed`, `-6-unknown`, `-7-app-only`, `-8-english`,
-  `-9-english-review`, each `-phone-360`, `-phone-412`, `-tablet`.
+  `-9-english-review`, and from the review round `-10-refresh` (the 45 reads used: "you can refresh" and the Refresh control) and
+  `-11-unknown-field` ("not available"), each `-phone-360`, `-phone-412`, `-tablet`.
 
 ### Design pass
 
@@ -184,6 +264,24 @@ plus and minus are drawn SVG icons of the page's own style, not text glyphs. The
 pill buttons, tags); the board keeps the committee tab's (the column's list rows and `sw-dialog`).
 
 ## Not run
+
+**The review round** (2026-12-20):
+
+* **The server's green run** at the head: the lead's update of 03:35 closed the server's queue to new work while the 2.74 gate runs,
+  so the green ran on the PC. Still to run on the server once the lead opens it (the script `~/work/cschedui2750_job3.sh` is in
+  place; it makes the 181-test set of the review and more): `git -C ~/smplwisebms fetch -q origin && git -C ~/smplwisebms worktree
+  add --detach ~/work/TENANTS-COMMITTEE-SCHEDULES-UI-2750-<sha> <sha> && ln -s ~/smplwisebms/frontend/node_modules
+  ~/work/TENANTS-COMMITTEE-SCHEDULES-UI-2750-<sha>/frontend/node_modules && ~/work/slotb.sh bash ~/work/cschedui2750_job3.sh green
+  <sha>` - pytest (the guards file, the row's file, `_schedules_2740`, `test_mfa_stepup_gates_2490`, `test_tenants_gate_attacks_2690`,
+  `test_tenants_committee_mode_2740`, `test_tenants_committee_2740`, `test_tenants_core_2690`, `test_wire_consumption_2450`), ruff,
+  eslint, tsc, unit, both builds, the bundle test, the phone and MODE evidence, the operator evidence;
+* **ruff** on the router and the new test file (the PC's environment has no ruff);
+* **the operator evidence** (`evidence-tenants-committee-items-2750.spec.ts`): the board changed only by one word (`left_enabled`),
+  pinned by its unit test; its evidence did not run in this round;
+* the neighbours `test_mfa_stepup_gates_2490`, `test_tenants_gate_attacks_2690`, `test_tenants_committee_mode_2740` on the PC (the
+  server run above holds them).
+
+**The first round:**
 
 * The server pytest set at `9fc67ee3e` - nothing of the server changed after `fec777258` (the fix touched two frontend files).
 * The detector after the 360 x 640 fix (it ran before it, clean).
@@ -234,14 +332,28 @@ Answered 2026-12-20 through the lead: 1a, 2a, 3a, 4a, 5a - as built.
   contiguity of SCHEDULES' provisional 0258); wire check, eslint, tsc, ruff clean; unit 37 passed, 1 failed (the inherited ratchet
   tenants 0 -> 6 of committee-words.ts, fixed in the 2.74 train); bundle 36 passed (committee-schedules part 6.05 kB gzip); phone
   evidence 18 passed at 360x640, 412x915, 1024x768; MODE evidence 15 passed; operator evidence 31 passed, 2 skipped. No migration;
-  no new route; the preview's warnings are information only. Needs its own security review before merge.`
+  no new route; the preview's warnings are information only. Security review 2026-12-20 approved with fixes; review round: red
+  eb3d1d577 on the server (guards file 1 failed / 7 passed by design, units do not load, phone evidence 12 failed / 15 passed);
+  green 71c87f175..3495be6b9 on the PC (the 2.74 gate held the server): guards + row + SCHEDULES pytest 72 passed, tsc and eslint
+  clean, unit 45 passed / 1 inherited, bundle 36 passed (part 6.48 kB gzip), phone evidence 27 passed, MODE evidence 15 passed; the
+  reviewer's mutants M03 M04 M05 M07 M08 M15 M16 M17 M18 M24 F01 F02 F04 and F02b F05 L01 L02 all killed. Server green re-run and
+  ruff pending the gate.`
 
 `management/test_catalog.json`, row `AT-TENANTS-COMMITTEE-SCHEDULES-UI-2750-1`:
 
 * `status`: `NOT_RUN` as a catalog record (the branch runs are in this note; the release gate is the proof)
-* `commit`: `9fc67ee3e`
+* `commit`: `3495be6b9` (the review round's head)
 * `evidence`: `["docs/changes/TENANTS-COMMITTEE-SCHEDULES-UI-2750.md", "docs/design/evidence/TENANTS-COMMITTEE-SCHEDULES-UI-2750/"]`
 * test files: `smplwise_vms/backend/tests/test_tenants_committee_schedules_ui_2750.py`,
+  `smplwise_vms/backend/tests/test_tenants_committee_schedules_ui_guards_2750.py`,
+  `frontend/tests/unit-resident-committee-schedules-review-2750.spec.ts`,
   `frontend/tests/unit-tenants-committee-items-2750.spec.ts`, `frontend/tests/unit-resident-committee-schedules-2750.spec.ts`,
   `frontend/tests/evidence-tenants-committee-items-2750.spec.ts`, `frontend/tests/evidence-resident-committee-schedules-2750.spec.ts`
   (config `frontend/playwright.resident-committee-schedules.config.ts`)
+
+`management/tasks.json`, new rows for the lead (not this branch's work):
+
+* the follow-up of review R6 (answer 1a; a suggested name: `TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750`): the expose body carries `relay_ack`; the server refuses a
+  schedule whose preview warnings hold `relay` without it (422) and writes it into the `committee.item_exposed` log row.
+* `TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750`: its screens' part is in this branch (`FAIL_WORDS.left_enabled`,
+  `fail.left_enabled`, Hebrew and English); evidence: this note, section "Security review of 2026-12-20".
