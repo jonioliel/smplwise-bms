@@ -95,6 +95,8 @@ export const en = {
   unitsPrev: 'Previous {units}',
   unitsNext: 'Next {units}',
   unitsPage: 'Showing {from}–{to} of {n} {units}',
+  unitBack: 'Back to {floor}',
+  unitTitle: '{kind} {label}',
   addUnit: 'Add an {unit}',
   noUnitsOnFloor: 'The floor has no {units}. Add one with +.',
   pickUnit: 'Choose an {unit} in the picture or the list',

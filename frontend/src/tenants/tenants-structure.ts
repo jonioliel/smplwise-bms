@@ -28,6 +28,11 @@ const SEGMENTED_MAX = 4;
 const UNITS_PER_PAGE = 8;
 /** ...and 4 (two rows) on a phone (TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750: a third row scrolled the phone's floor step). */
 const UNITS_PER_PAGE_PHONE = 4;
+/**
+ * TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750: a phone lower than about 700 px (360x640): the floor step shows the unit list and the
+ * chosen unit's card one at a time - together they are taller than the short phone's shell (it scrolled 207-226 px with any floor).
+ */
+const LOW_PHONE_MQ = `${PHONE_MQ} and (max-height: 43.6875em)`; // 699 px
 const KINDS: readonly UnitKind[] = ['apartment', 'shop', 'office', 'storage', 'parking', 'vacant'];
 type Step = 'wizard' | 'building' | 'floor';
 type Ask = { what: 'remove' | 'merge' | 'drop' | 'floor'; key: string } | null;
@@ -77,6 +82,18 @@ export class TenantsStructure extends LitElement {
     const i = this.floor?.units.findIndex((u) => u.key === this.unitKey) ?? -1;
     this.unitPage = i >= 0 ? Math.floor(i / this.perPage) : 0;
   };
+  /**
+   * TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750: a low phone (LOW_PHONE_MQ) shows the floor step's list and card one at a time; `detail`
+   * says which one (choosing a unit opens its card, the back key returns to the list). Elsewhere `detail` has no effect.
+   */
+  @state() private low = typeof matchMedia === 'function' && matchMedia(LOW_PHONE_MQ).matches;
+  @state() private detail = false;
+  private lowMq: MediaQueryList | null = null;
+  private onLow = (e: MediaQueryListEvent) => {
+    this.low = e.matches;
+  };
+  /** Where the focus goes after the next render on a low phone: the card's back key, or the chosen unit of the list. */
+  private focusAfter: 'back' | 'cell' | null = null;
   private seq = 0;
   /** The building the quick start's form was set up for (a later save keeps the user's choices). */
   private formFor = '';
@@ -153,6 +170,16 @@ export class TenantsStructure extends LitElement {
     .pgkey:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); outline-offset: var(--sw-focus-offset); }
     .pgkey[disabled] { opacity: var(--sw-disabled-opacity, 0.4); cursor: default; }
     .uslot { min-block-size: var(--sw-ctl-h-md); }
+    /* TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750: the card alone on a low phone. Its head: the back key in the page keys' look (never
+       under 44 px), with the floor's name it returns to, and the unit the card is about. The panel is the card there, so the card's
+       fields stand on the panel itself instead of a second box inside it (a card in a card, and 16 px the short phone has not got);
+       a question (remove, merge, a move of cards) keeps its box. */
+    .dhead { display: flex; align-items: center; gap: var(--sw-s-2); min-inline-size: 0; }
+    .dhead h3 { flex: 1; min-inline-size: 0; }
+    .dhead h3 span { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .backkey { gap: var(--sw-s-1); padding-inline: var(--sw-s-1) var(--sw-s-2); max-inline-size: 50%; font-size: var(--sw-fs-sm); }
+    .backkey span { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .panel[data-view='card'] .box[data-cell-edit] { background: none; padding: 0; }
     /* the page's place, for a screen reader (the cells say it on screen): read out when the page changes */
     .sr { position: absolute; inset-block-start: 0; inset-inline-start: 0; max-inline-size: 100%; clip-path: inset(50%); white-space: nowrap; pointer-events: none; }
     .cols[data-ro] { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
@@ -174,6 +201,9 @@ export class TenantsStructure extends LitElement {
       this.phoneMq = matchMedia(PHONE_MQ);
       this.phone = this.phoneMq.matches;
       this.phoneMq.addEventListener('change', this.onPhone);
+      this.lowMq = matchMedia(LOW_PHONE_MQ);
+      this.low = this.lowMq.matches;
+      this.lowMq.addEventListener('change', this.onLow);
     }
     void this.load();
   }
@@ -182,6 +212,37 @@ export class TenantsStructure extends LitElement {
     super.disconnectedCallback();
     this.phoneMq?.removeEventListener('change', this.onPhone);
     this.phoneMq = null;
+    this.lowMq?.removeEventListener('change', this.onLow);
+    this.lowMq = null;
+  }
+
+  protected updated() {
+    const to = this.focusAfter;
+    if (!to) return;
+    this.focusAfter = null;
+    if (!this.low) return;
+    const el = to === 'back' ? this.renderRoot.querySelector<HTMLElement>('[data-unit-back]')
+      : this.renderRoot.querySelector<HTMLElement>('[data-unit-list] .ucell[aria-current="true"]') ?? this.renderRoot.querySelector<HTMLElement>('[data-unit-list] .ucell');
+    el?.focus();
+  }
+
+  /**
+   * A low phone, editing a floor that has units: the floor step shows the list or the chosen unit's card (its question, its move of
+   * cards), never both. A reader, a dry run and an empty floor keep the one view (nothing to open there).
+   */
+  private get oneAtATime(): boolean {
+    return this.low && this.canEdit && !this.plan && !!this.floor?.units.length;
+  }
+
+  /** The card's back key: the list again, on the chosen unit's page with the unit still chosen (and focused); an open question is dropped. */
+  private backToList() {
+    this.detail = false;
+    this.ask = null;
+    this.blocked = null;
+    this.moveTo = '';
+    const i = this.floor?.units.findIndex((u) => u.key === this.unitKey) ?? -1;
+    if (i >= 0) this.unitPage = Math.floor(i / this.perPage);
+    this.focusAfter = 'cell';
   }
 
   /** How many units a page of the floor editor's list shows. */
@@ -365,6 +426,9 @@ export class TenantsStructure extends LitElement {
     this.ask = null;
     this.blocked = null;
     this.step = 'floor';
+    // TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750: a chosen unit opens its card (a low phone shows it in the list's place)
+    this.detail = true;
+    this.focusAfter = 'back';
   }
 
   /** TENANTS-PAY-BY-SIZE-2730: a unit's stored area as the field shows it ('' for none). */
@@ -400,6 +464,8 @@ export class TenantsStructure extends LitElement {
     this.ask = null;
     this.blocked = null;
     this.step = 'floor';
+    // a chosen floor opens on its list (a low phone): the unit is chosen there
+    this.detail = false;
   }
 
   private unit(key = this.unitKey): PicUnit | undefined {
@@ -449,6 +515,9 @@ export class TenantsStructure extends LitElement {
       this.moveTo = '';
       this.show(r.structure);
       this.note = moveTo ? this.t('movedDone', { n: r.moved, to, label: u.label }) : this.t('removeDone', { label: u.label });
+      // the unit is gone: a low phone returns to the list (on the unit chosen in its place)
+      this.detail = false;
+      this.focusAfter = 'cell';
     });
   }
 
@@ -465,6 +534,8 @@ export class TenantsStructure extends LitElement {
       this.unitKey = keep.key;
       this.show(r.structure);
       this.note = this.t('mergeDone', { a: gone.label, b: keep.label, n: r.moved ?? 0 });
+      // the question is gone: a low phone puts the focus back on the card (its back key)
+      this.focusAfter = 'back';
     });
   }
 
@@ -576,15 +647,10 @@ export class TenantsStructure extends LitElement {
     const edit = this.canEdit && !this.plan;
     const targets = this.blocked ? moveTargets(this.stored, u?.id ?? '') : [];
     const others = this.stored.filter((x) => x.key !== f.key && x.id);
-    return html`<section class="panel" data-step="floor" ?data-on=${this.step === 'floor'} data-structure-floor=${f.key}>
-      <h3><span>${f.name}</span><small>${this.t('floorCards', { n: cards })}</small><span class="sp"></span>
-        ${edit ? this.stepper(f.units.length, 0, this.view!.limits.per_floor, (n) => (n > f.units.length ? void this.grow() : this.shrink(f)),
-          this.t('unitsOnFloor'), 'floor') : nothing}</h3>
-      ${f.units.length ? this.unitList(shown, page, pages, f.units.length)
-        : html`<p class="hint" data-structure-state="no-units">${this.t('noUnitsOnFloor')}</p>
-          ${edit && f.removable && this.ask?.what !== 'floor' ? html`<div class="foot"><span class="sp"></span><sw-button size="sm" variant="ghost" icon="trash" ?disabled=${this.busy}
-            data-floor-remove @click=${() => { this.blocked = null; this.ask = { what: 'floor', key: f.key }; }}>${this.t('floorRemove')}</sw-button></div>` : nothing}`}
-      ${!edit ? html`<p class="hint" data-structure-readonly>${this.canEdit ? this.t('planNote') : this.t('readOnly')}</p>`
+    // TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750: a low phone shows the list (with the copy box and the note) or the card alone
+    const one = this.oneAtATime;
+    const alone = one && this.detail;
+    const cardArea = one && !alone ? nothing : !edit ? html`<p class="hint" data-structure-readonly>${this.canEdit ? this.t('planNote') : this.t('readOnly')}</p>`
         : this.blocked && u ? html`<div class="box stop" role="alert" data-blocked=${u.label}>
             <p>${this.t('blocked', { label: u.label, n: this.blocked.n })}</p>
             <sw-field label=${this.t('moveTo')}><select data-move-to .value=${this.moveTo} @change=${(e: Event) => (this.moveTo = (e.target as HTMLSelectElement).value)}>
@@ -613,7 +679,21 @@ export class TenantsStructure extends LitElement {
             <div class="foot"><sw-button size="sm" ?disabled=${this.busy || !next} data-merge @click=${() => (this.ask = { what: 'merge', key: u.key })}>${next ? this.t('mergeWith', { label: next.label }) : this.t('merge')}</sw-button>
               <span class="sp"></span><sw-button size="sm" variant="danger" icon="trash" ?disabled=${this.busy} data-remove
                 @click=${() => (u.cards ? (this.blocked = { key: u.key, n: u.cards }) : (this.ask = { what: 'remove', key: u.key }))}>${this.t('remove')}</sw-button></div></div>`
-        : html`<p class="hint">${this.t('pickUnit')}</p>`}
+        : html`<p class="hint">${this.t('pickUnit')}</p>`;
+    const view = one ? (alone ? 'card' : 'list') : nothing;
+    if (alone) {
+      return html`<section class="panel" data-step="floor" ?data-on=${this.step === 'floor'} data-structure-floor=${f.key} data-view=${view}>
+        ${this.cardHead(f, u)}${cardArea}</section>`;
+    }
+    return html`<section class="panel" data-step="floor" ?data-on=${this.step === 'floor'} data-structure-floor=${f.key} data-view=${view}>
+      <h3><span>${f.name}</span><small>${this.t('floorCards', { n: cards })}</small><span class="sp"></span>
+        ${edit ? this.stepper(f.units.length, 0, this.view!.limits.per_floor, (n) => (n > f.units.length ? void this.grow() : this.shrink(f)),
+          this.t('unitsOnFloor'), 'floor') : nothing}</h3>
+      ${f.units.length ? this.unitList(shown, page, pages, f.units.length)
+        : html`<p class="hint" data-structure-state="no-units">${this.t('noUnitsOnFloor')}</p>
+          ${edit && f.removable && this.ask?.what !== 'floor' ? html`<div class="foot"><span class="sp"></span><sw-button size="sm" variant="ghost" icon="trash" ?disabled=${this.busy}
+            data-floor-remove @click=${() => { this.blocked = null; this.ask = { what: 'floor', key: f.key }; }}>${this.t('floorRemove')}</sw-button></div>` : nothing}`}
+      ${cardArea}
       ${edit && others.length ? html`<div class="box" data-copy-box><h4>${this.t('copyTitle')}</h4>
         <div class="tags">${others.slice(0, 12).map((x) => html`<button type="button" class="pill" aria-pressed=${this.copyTo.has(x.key) ? 'true' : 'false'} data-copy-to=${x.level}
           aria-label=${x.name} @click=${() => { const s = new Set(this.copyTo); if (s.has(x.key)) s.delete(x.key); else s.add(x.key); this.copyTo = s; }}>${x.level}</button>`)}
@@ -621,6 +701,17 @@ export class TenantsStructure extends LitElement {
       <div class="grow"></div>
       <p class="who">${this.t('who')}</p>
     </section>`;
+  }
+
+  /**
+   * TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750: the head of the card shown alone on a low phone - the back key (the floor's name beside
+   * a back chevron that turns with the reading direction; its name says where it goes) and the unit the card is about.
+   */
+  private cardHead(f: PicFloor, u: PicUnit | undefined) {
+    return html`<div class="dhead"><button type="button" class="pgkey backkey" data-unit-back aria-label=${this.t('unitBack', { floor: f.name })}
+        @click=${() => this.backToList()}><sw-icon name="chevronBack" size="18"></sw-icon><span>${f.name}</span></button>
+      ${u ? html`<h3 data-unit-title><span>${this.t('unitTitle', { kind: kindWord('apartment', this.kind), label: u.label })}</span>${
+        u.cards ? html`<small>${this.t('cardsN', { n: u.cards })}</small>` : nothing}</h3>` : nothing}</div>`;
   }
 
   /**
@@ -655,6 +746,9 @@ export class TenantsStructure extends LitElement {
     this.nameDraft = last.label;
     this.unitPage = Math.floor((f.units.length - 1) / this.perPage);
     this.moveTo = '';
+    // the question about the last unit stands in the card's place (a low phone shows it instead of the list)
+    this.detail = true;
+    this.focusAfter = 'back';
     if (last.cards) {
       this.ask = null;
       this.blocked = { key: last.key, n: last.cards };

@@ -105,6 +105,10 @@ const he = {
   unitsPrev: 'ה{units} הקודמות',
   unitsNext: 'ה{units} הבאות',
   unitsPage: '{units} {from}–{to} מתוך {n}',
+  // TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750: on a low phone the card stands alone - its back key's name (the key shows the floor's
+  // name) and its head (the site's word for a unit, then the unit's name)
+  unitBack: 'חזרה אל {floor}',
+  unitTitle: '{kind} {label}',
   addUnit: 'הוספת {unit}',
   noUnitsOnFloor: 'בקומה אין {units}. מוסיפים בעזרת +.',
   pickUnit: 'בחירת {unit} בתמונה או ברשימה',
