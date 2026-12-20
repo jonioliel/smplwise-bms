@@ -23,6 +23,8 @@ const json = (route: Route, body: unknown, status = 200) => route.fulfill({ stat
 interface Opts {
   /** the devices view names the reason (default true) */
   spent?: boolean;
+  /** the server still says spent after a new code - the code was made in the same second as the stranger's attempt (review J-3) */
+  spentAfterMake?: boolean;
   lang?: 'en';
 }
 
@@ -96,7 +98,7 @@ async function install(page: Page, o: Opts = {}) {
     const join = /^tenants\/cards\/([^/]+)\/join-code$/.exec(p);
     if (join && m === 'POST') {
       calls.joins.push(join[1]);
-      spent = false; // a new code has its own tries
+      if (!o.spentAfterMake) spent = false; // a new code has its own tries
       return json(route, { code: CODE, minutes: 30, expires_at: '2026-12-19T10:30:00Z', held_until: HELD_UNTIL });
     }
     return json(route, { code: 'not_found', user_message: 'לא נמצא' }, 404);
@@ -160,14 +162,31 @@ test.describe('GATE-JOIN-CODE-EXHAUSTED-HINT-2750 the card says the join code\'s
   test('a new code takes the row back: the code shows, the hint is gone', async ({ page }) => {
     const calls = await install(page);
     await open(page, calls);
+    const before = calls.deviceReads;
     await card(page).locator('[data-join-make]').click();
     await page.locator('sw-confirm-dialog [data-confirm-ok]').click();
+    await expect.poll(() => calls.deviceReads, { message: 'the card reads the server again after the code (review J-3)' }).toBeGreaterThan(before);
     await expect(card(page).locator('[data-join-code]')).toHaveText(CODE);
     await expect(card(page).locator('[data-join-spent]')).toHaveCount(0);
     await expect(card(page).locator('[data-join-valid]')).toBeVisible();
     expect(calls.joins).toEqual(['c-held']);
     await noScroll(page);
     await page.screenshot({ path: path.join(OUT, `new-code-${test.info().project.name}.png`) });
+  });
+
+  test('a code made in the same second as the spent attempt: the server still says spent, and so does the card', async ({ page }) => {
+    // review J-3: the card does not clear the reason on its own after a new code - it reads the server, which counts an attempt of the
+    // code's own second against it (gate_join_codes.passes), so the row keeps saying "make a new code" rather than show a spent code
+    const calls = await install(page, { spentAfterMake: true });
+    await open(page, calls);
+    const before = calls.deviceReads;
+    await card(page).locator('[data-join-make]').click();
+    await page.locator('sw-confirm-dialog [data-confirm-ok]').click();
+    await expect.poll(() => calls.joins).toEqual(['c-held']);
+    await expect.poll(() => calls.deviceReads).toBeGreaterThan(before);
+    await expect(card(page).locator('[data-join-spent]')).toHaveText(HE_SPENT);
+    await expect(card(page).locator('[data-join-code]')).toHaveCount(0);
+    await noScroll(page);
   });
 
   test('no reason: the usual row', async ({ page }) => {

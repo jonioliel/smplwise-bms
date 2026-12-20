@@ -206,6 +206,51 @@ def test_the_public_answers_do_not_change(g):
     assert "spent" not in a.text and "join" not in a.text
 
 
+def test_the_reason_lasts_to_the_end_of_the_hold_even_in_its_last_two_minutes(g):
+    """Security review J-1: the card's hold row hides a hold that ends within two minutes (gate_devices.HOLD_GRACE_S), but the start
+    holds the number to its very end (`capped or paused_until`, no grace) - so the reason must too: 90 seconds before the end the
+    resident who types the right code is still answered "wrong code", and the card still says why."""
+    from smplwise.services.tenants import gate_devices
+
+    card = _refuse_whatsapp(g)
+    _no_whatsapp(g)
+    own = g.public(net(810))
+    for _ in range(3):  # three attempts of the resident in the hour: the hour cap holds the number (no pause)
+        g.clock.advance(61)
+        g.start(PHONE_A, own)
+        _drain()
+    g.clock.advance(2800)  # the cap still has about ten minutes; the code lives 30
+    made = join_code(g, card["id"])
+    assert made.status_code == 200 and made.json()["held_until"], made.text
+    _stranger_tries(g, made.json()["code"], 811, 5)
+    pk = g.phone_key(PHONE_A)
+    with g.db.connection(mode="read") as conn:
+        st = gate_devices.number_state(conn, pk, g.clock.t)
+    assert st["capped"] and st["paused_until"] is None, "a cap, not the day-long pause: it ends while the code lives"
+    g.clock.advance(gate_devices.parse_iso(st["capped_until"]) - g.clock.t - 90)
+    with g.db.connection(mode="read") as conn:
+        assert gate_devices.held_until(conn, pk, g.clock.t) is None, "the card's hold row: within the grace, no hold shown"
+        assert gate_devices.number_state(conn, pk, g.clock.t)["capped"], "the start: still held"
+    assert _pairing(g, card["id"])["join_code"] == "spent", "90 seconds left: the reason stays to the end of the hold"
+    g.start(PHONE_A, g.public(net(812)))
+    _drain()
+    assert _last_attempt(g)["card_found"] == 0, "and it is true: the resident's attempt is still a decoy"
+
+
+def test_without_a_module_key_the_reason_is_null_and_no_key_is_made(g, monkeypatch):
+    """Security review J-2: the devices view reads the module key and never makes it - with no key file, the system administrator's read
+    answers 200 with no reason, and the file is still not there."""
+    from smplwise.services.tenants import gate_crypto
+
+    card = _refuse_whatsapp(g)
+    path = gate_crypto.key_path(g.settings.data_dir)
+    if path.exists():
+        path.unlink()
+    monkeypatch.setattr(gate_crypto, "_CACHE", {})
+    assert _pairing(g, card["id"])["join_code"] is None
+    assert not path.exists(), "the read made no key"
+
+
 def test_reading_the_reason_writes_nothing(g):
     card, code = _held_with_code(g, 780)
     _stranger_tries(g, code, 781, 5)
