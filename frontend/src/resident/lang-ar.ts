@@ -329,7 +329,7 @@ const AR: Readonly<Record<string, string>> = {
   'Pending': 'قيد الانتظار',
   'Done': 'تم التنفيذ',
   'Not done': 'لم يُنفَّذ',
-  'Unknown': 'غير معروف',
+  'Unknown': 'غير واضح',
   'Queued': 'في قائمة الانتظار',
   'Being made now': 'قيد التنفيذ الآن',
   'Made': 'نُفِّذ',
