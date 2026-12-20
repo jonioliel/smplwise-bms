@@ -5,11 +5,11 @@
 | | |
 |---|---|
 | Branch | `pilot/RESIDENT-FRAME-REDRAW-2760`, from `origin/pilot/TENANTS-COMMITTEE-MODE-REDRAW-2750` `b18311f36`, with `origin/pilot/TRAIN-2750` `d91ffac59` merged in (`41087d26b`, see "Base") |
-| Commits | merge `41087d26b`; tests first `50c82e096` (red on the base); test fixes `738557864` (the mini DOM, case 1); merge fix `04abb2fd9` (tsc of REDRAW's spec); code `57010bdfa`; tests `41ad1351f`, `4c3362132` (after jobs 2 and the mutations); pictures `765ad5318`; this note (the commit that adds it) |
+| Commits | merge `41087d26b`; tests first `50c82e096` (red on the base); test fixes `738557864` (the mini DOM, case 1); merge fix `04abb2fd9` (tsc of REDRAW's spec); code `57010bdfa`; tests `41ad1351f`, `4c3362132`, `9ba9427d4`, `fbb58dfbb` (after job 2 and its mutations); pictures `765ad5318`; this note `d705aac3d` and the commit that completes it |
 | Status | **Built and green on the PC except one check: the page's entry is 323 B over its ceiling** (`unit-resident-2690.spec.ts`; question 1 - the ceiling is the owner's). REVIEW proposed (section "Registry lines") |
 | Card | `management/tasks/RESIDENT-FRAME-REDRAW-2760.md` (acceptance `R/AT-RESIDENT-FRAME-REDRAW-2760-1`), dependency `TENANTS-COMMITTEE-MODE-REDRAW-2750` |
 | Design | no new screen, no new word, no style change: every screen looks as before (pictures: `docs/design/evidence/RESIDENT-FRAME-REDRAW-2760/`) |
-| Next step | job 3 (the final specs and the mutations again) is in the PC's heavy-job queue: its column is filled when it ends; the owner's answer to question 1; then the 2.76 train merges it after the 2.75 train (section "Merge points") |
+| Next step | the owner's answer to question 1; then the 2.76 train merges it after the 2.75 train (section "Merge points") |
 
 ## Base
 
@@ -130,14 +130,14 @@ drawn before, which the base does not keep. The stop of run 1 ended only that ru
 **Green:**
 
 Job 1 ran on the code of `57010bdfa` before it was committed (the tests at `50c82e096`); job 2 at `57010bdfa`; job 3 at
-`fbb58dfbb` (the final specs). The bundle of jobs 1 and 2 is byte for byte the same (the same asset names).
+`d705aac3d` (the final specs, those of `fbb58dfbb`). The bundle of jobs 1 and 2 is byte for byte the same (the same asset names).
 
 | Run | Job 1 | Job 2 | Job 3 |
 |---|---|---|---|
-| tsc - the residents' page with the specs (the options of `tsconfig.json`, `src/resident`, `tests/helpers` and 8 specs) | failed: TS2322 in `unit-resident-committee-redraw-2750.spec.ts` (`setLang`'s type after the 2.75 train; fixed in `04abb2fd9`) | **passed** | queued |
-| eslint - the 12 changed source files, the two specs, the mini DOM, the config | **0 errors** (1 warning: the Playwright config is on eslint's ignore list) | - | queued |
+| tsc - the residents' page with the specs (the options of `tsconfig.json`, `src/resident`, `tests/helpers` and 8 specs) | failed: TS2322 in `unit-resident-committee-redraw-2750.spec.ts` (`setLang`'s type after the 2.75 train; fixed in `04abb2fd9`) | **passed** | **passed** |
+| eslint - the 12 changed source files, the two specs, the mini DOM, the config | **0 errors** (1 warning: the Playwright config is on eslint's ignore list) | - | **passed** (the row's spec, the mini DOM, REDRAW's spec) |
 | build (`vite build -c vite.resident.config.ts`) | passed; entry 43,331 B (see the size table) | passed, the same | - |
-| unit - every unit spec that imports `src/resident` (12 files, 119 cases; the built bundle measured) | 117 passed, 2 failed: the bundle's size (`unit-resident-2690.spec.ts`, question 1) and case 7 (the mini DOM's missing `childElementCount`, fixed in `738557864`) | 117 passed, 2 failed: the bundle's size, and case 6 (case 1 left its second consent write running and `section-settings.ts` keeps `busy` for the page; fixed in `41ad1351f`) | the row's spec and REDRAW's: queued |
+| unit - every unit spec that imports `src/resident` (12 files, 119 cases; the built bundle measured) | 117 passed, 2 failed: the bundle's size (`unit-resident-2690.spec.ts`, question 1) and case 7 (the mini DOM's missing `childElementCount`, fixed in `738557864`) | 117 passed, 2 failed: the bundle's size, and case 6 (case 1 left its second consent write running and `section-settings.ts` keeps `busy` for the page; fixed in `41ad1351f`) | the row's spec and REDRAW's: **16 passed** (the row's 11, REDRAW's 5) |
 | evidence - the row's spec, 360 x 640, 1024 x 768, 1440 x 900, Hebrew and English | **12 passed** | **12 passed** (the pictures are from this run) | - |
 | evidence - the residents' page (`playwright.resident.config.ts`: 2690, answers-a, the notice's link) | 57 passed, 3 failed: `evidence-resident-notice-link-2730.spec.ts` presses `lang-en` on the first screen (question 3) | that spec on the BASE build: the same 3 failed, 3 passed | - |
 | evidence - committee mode 2740 / committee mode's redraw 2750 | 18 passed / 6 passed | - | - |
@@ -147,23 +147,22 @@ Job 1 ran on the code of `57010bdfa` before it was committed (the tests at `50c8
 The neighbours' evidence rewrote tracked pictures (`answers-a-2690`, `notice-link-2730`, `resident-2690`, `resident-lang-2750`) and
 added untracked ones; they were put back and removed: this branch changes no picture but its own.
 
-**Mutations** (the row's unit spec; each one made in the source, run, put back with `git checkout` of that file):
-
-Job 2 (the specs of `57010bdfa`; `job_mut.sh`: each mutation alone, the row's unit spec, the file put back):
+**Mutations** (each one alone, made in the source, the row's unit spec run, the file put back with `git checkout`; job 2 with the specs
+of `57010bdfa`, job 3 with the final specs). **All 11 are caught by the final specs.**
 
 | Mutation | Where | Job 2 | Job 3 (the final specs) |
 |---|---|---|---|
-| M1 the frame drawn anew (`render()` never patches) | `app.ts` | caught - 8 failed | queued |
-| M2 `main` without the tab's `data-key` | `app.ts` | **survived** -> case 4 checks the new tab is a new node (`4c3362132`) | queued |
-| M3 `show()` always focuses the title | `app.ts` | **survived** -> case 3 checks the pressed "Try again" keeps the focus (`4c3362132`) | queued |
-| M4 `twoStep` forgets the open step | `dom.ts` | caught - 1 failed | queued |
-| M5 a text box keeps a stale value (no value sync) | `patch.ts` | caught - 1 failed | queued |
-| M6 a kept node keeps its old listeners (`takeListeners` removed) | `patch.ts` | caught - 1 failed (case 1's last check) | queued |
-| M7 the messages card reads the feed on every drawing | `section-messages.ts` | caught - 1 failed | queued |
-| M8 the open conversation emptied while read again | `section-inquiries.ts` | caught - 1 failed | queued |
-| M9 committee's waiting placeholder without its key | `section-committee.ts` | caught - 1 failed | queued |
-| M10 a node without a key matched anywhere, not in order | `patch.ts` | **survived** -> case 11 (`fbb58dfbb`) | queued |
-| M11 the reply form's raw `submit` listener (as on the base) | `section-inquiries.ts` | **survived** -> case 10 (`9ba9427d4`) | queued |
+| M1 the frame drawn anew (`render()` never patches) | `app.ts` | caught - 8 failed | caught - 9 failed |
+| M2 `main` without the tab's `data-key` | `app.ts` | **survived** -> case 4 checks the new tab is a new node (`4c3362132`) | caught - 1 failed |
+| M3 `show()` always focuses the title | `app.ts` | **survived** -> case 3 checks the pressed "Try again" keeps the focus (`4c3362132`) | caught - 1 failed |
+| M4 `twoStep` forgets the open step | `dom.ts` | caught - 1 failed | caught - 1 failed |
+| M5 a text box keeps a stale value (no value sync) | `patch.ts` | caught - 1 failed | caught - 1 failed |
+| M6 a kept node keeps its old listeners (`takeListeners` removed) | `patch.ts` | caught - 1 failed (case 1's last check) | caught - 2 failed |
+| M7 the messages card reads the feed on every drawing | `section-messages.ts` | caught - 1 failed | caught - 1 failed |
+| M8 the open conversation emptied while read again | `section-inquiries.ts` | caught - 1 failed | caught - 1 failed |
+| M9 committee's waiting placeholder without its key | `section-committee.ts` | caught - 1 failed | caught - 1 failed |
+| M10 a node without a key matched anywhere, not in order | `patch.ts` | **survived** -> case 11 (`fbb58dfbb`) | caught - 1 failed |
+| M11 the reply form's raw `submit` listener (as on the base) | `section-inquiries.ts` | **survived** -> case 10 (`9ba9427d4`) | caught - 1 failed |
 
 **The size of the page** (`unit-resident-2690.spec.ts` measures the built bundle: the entry is what `index.html` loads, gzip):
 
@@ -258,9 +257,9 @@ was left out; the patch, `twoStep` and the messages part were written smaller). 
   tests 50c82e096 first (red on the base: unit 8 of 9 and evidence 12 of 12 failed by assertion), code 57010bdfa, change note
   docs/changes/RESIDENT-FRAME-REDRAW-2760.md. PC through run_heavy: tsc (the residents' page with the specs) and eslint clean;
   build:addon passed; unit - every spec of the residents' page 117 passed, 2 failed (the entry's size 43,331 of 43,008 B gzip,
-  question 1; a spec fix since), the row's spec and REDRAW's (job 3 queued); evidence - the row's 12 passed at 360x640, 1024x768 and
+  question 1; a spec fix since), the row's spec and REDRAW's 16 passed at the final specs; evidence - the row's 12 passed at 360x640, 1024x768 and
   1440x900 in Hebrew and English, the residents' page 57 passed (3 failed as on the base: notice-link presses lang-en), committee
-  mode 18, its redraw 6, the inquiries tab 12, the languages 18 passed; mutations M1-M11: 7 caught, 4 survived in job 2, each answered by a new check (job 3 queued). Not run: the test server's entry check
+  mode 18, its redraw 6, the inquiries tab 12, the languages 18 passed; mutations M1-M11 all caught at the final specs (4 survived the first specs, each answered by a new check). Not run: the test server's entry check
   and the full gate (server off), the full typecheck and lint, the pixel suites.`
 
 `management/test_catalog.json`, row `AT-RESIDENT-FRAME-REDRAW-2760-1` (new):
