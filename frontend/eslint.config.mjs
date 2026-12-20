@@ -15,12 +15,11 @@
 // ESLINT-TESTS-2730: tests/ is linted too, with the rules that catch Playwright mistakes (docs/changes/ESLINT-TESTS-2730.md):
 //   - @typescript-eslint/no-floating-promises: an `expect(locator)...` or a page action without `await` is a check that never
 //     fails the test (Playwright's own advice for TypeScript specs);
-//   - @typescript-eslint/no-misused-promises: an async callback where a void one is expected (page.on('...', async ...)) whose
+//   - @typescript-eslint/no-misused-promises: an async callback where a void one is expected (a DOM listener, forEach) whose
 //     rejection nobody sees;
 //   - @typescript-eslint/await-thenable: `await` on a value that is not a promise (a synchronous `expect(value)` written as if
-//     it were a web-first assertion). allowMixedPromiseArrays: `Promise.all(els.map((e) => e.updateComplete))` over elements of
-//     which only some are Lit elements is correct (an undefined entry is already settled); an array with no promise in it at
-//     all is still reported;
+//     it were a web-first assertion), and a Promise.all over entries that can be other than a promise. Its option allowMixedPromiseArrays is
+//     NOT used: in typescript-eslint 8.72.1 it crashes on `Promise.all(x)` when x is `any` (a `.json()` result), see the note;
 //   - no `test.only` / `test.describe.only`: a focused test silently drops every other test of the file.
 // tests/ is not in tsconfig.json, so the type information comes from tsconfig.tests.json (the program `tsc` already checks).
 // `npm run lint` = `lint:src` then `lint:tests`, two processes: each type-aware program (src through tsconfig.json, tests through
@@ -61,7 +60,7 @@ export default [
     rules: {
       '@typescript-eslint/no-floating-promises': 'error',
       '@typescript-eslint/no-misused-promises': 'error',
-      '@typescript-eslint/await-thenable': ['error', { allowMixedPromiseArrays: true }],
+      '@typescript-eslint/await-thenable': 'error',
       'no-restricted-syntax': ['error',
         { selector: "CallExpression[callee.property.name='only'][callee.object.name='test']", message: 'test.only drops every other test of the file' },
         { selector: "CallExpression[callee.property.name='only'][callee.object.property.name='describe']", message: 'test.describe.only drops every other test of the file' },
