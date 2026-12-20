@@ -206,6 +206,6 @@ test.describe('TENANTS-COMMITTEE-BUILDING-PICKER-2750 security review: say which
     expect(app).toMatch(/named = current\?\.heading\?\.\(\) \?\? null;/);
     expect(app).toMatch(/const building = named \?\? me\.cards\[0\]\?\.building/);
     expect(app).toMatch(/this\.unitLines\(me, named\)/);
-    expect(code('committee-mode.ts')).not.toMatch(/h\('select'/);
+    expect(code('committee-mode.ts')).not.toMatch(/h\('select'[^;]*data-building-picker/); // a payment's means stays a list box
   });
 });
