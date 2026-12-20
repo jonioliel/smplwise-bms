@@ -31,7 +31,11 @@ interface Item {
   id: string; name_he: string; name_en: string; field: 'start' | 'stop' | 'duration'; kind: 'time' | 'duration'; value: number; min: number; max: number; step: number;
   state: string; needs_approval: boolean; left_today: number; change: Change | null; undo: { change_id: string; to: number; until: string | null } | null;
 }
-interface Gate { kind: 'android' | 'browser'; lang: 'he' | 'en'; appOnly: boolean; items: Item[]; bodies: Array<{ route: string; body: Record<string, unknown> }>; assets: string[]; gets: number }
+interface Gate {
+  kind: 'android' | 'browser'; lang: 'he' | 'en'; appOnly: boolean; items: Item[]; bodies: Array<{ route: string; body: Record<string, unknown> }>; assets: string[]; gets: number;
+  /** the next reads of the items that fail (the connection drops), and how many did */
+  failGets: number; failed: number;
+}
 
 const SEAT = { state: 'on', capacity: 'chair', can: { inquiries: true, messages: false, payments: false, schedules: true } };
 const it = (id: string, he: string, en: string, o: Partial<Item> = {}): Item => ({
@@ -44,7 +48,7 @@ const ch = (id: string, itemId: string, state: State, from: number, to: number, 
 
 function newGate(over: Partial<Gate> = {}): Gate {
   return {
-    kind: 'android', lang: 'he', appOnly: true, assets: [], bodies: [], gets: 0,
+    kind: 'android', lang: 'he', appOnly: true, assets: [], bodies: [], gets: 0, failGets: 0, failed: 0,
     items: [
       it('i1', 'תאורת הלובי בערב', 'Lobby lights in the evening', { needs_approval: true }),
       it('i2', 'השקיית הגינה', 'Garden watering', { field: 'duration', kind: 'duration', value: 30, min: 10, max: 60, step: 5 }),
@@ -99,6 +103,11 @@ async function serve(page: Page, gate: Gate): Promise<void> {
     if (gate.appOnly && gate.kind !== 'android') return json(route, 404, { code: 'not_found' });
     if (name === 'GET /c/items') {
       gate.gets += 1;
+      if (gate.failGets > 0) { // the phone lost its signal for a moment: the read never reaches the gate
+        gate.failGets -= 1;
+        gate.failed += 1;
+        return route.abort('internetdisconnected');
+      }
       // the executor: a queued change is made by the next read, an applying one too (the screen asks again while one is moving)
       for (const x of gate.items) {
         if (x.change && (x.change.state === 'queued' || x.change.state === 'applying') && x.change.requested_at !== 'now') {
@@ -256,7 +265,7 @@ test.describe('TENANTS-COMMITTEE-SCHEDULES-UI-2750 the committee\'s schedule val
     await s.locator('[data-action="next"]').click();
     await s.locator('[data-action="next"]').click();
     await expect(s.locator('[data-request="failed"] .tag')).toHaveText('לא בוצעה');
-    await expect(s.locator('[data-request]')).toContainText('התזמון שונה בינתיים במקום אחר');
+    await expect(s.locator('[data-request]')).toContainText('ההנהלה תבדוק'); // review R7: the phone is not told what the management's side changed
     await fits(page, info, '5-failed');
     await s.locator('[data-action="next"]').click();
     await expect(s.locator('[data-request="unknown"] .tag')).toHaveText('לא ידוע');
@@ -291,5 +300,82 @@ test.describe('TENANTS-COMMITTEE-SCHEDULES-UI-2750 in English', () => {
     await expect(s.locator('[data-from-to]')).toHaveText('From 07:30 to 07:45');
     await expect(s.locator('[data-approval="waits"]')).toContainText('waits for the management');
     await fits(page, info, '9-english-review');
+  });
+});
+
+// ---------------------------------------------------------------- the row's security review of 2026-12-20 (R3, R4)
+
+/** The polling cap of the part (committee-schedules.ts POLL_CAP): the reads after the one that drew the screen. */
+const POLL = 45;
+
+/** Move the page's clock on, four seconds at a time, until the screen stops asking the gate (nine quiet steps: past the longest wait). */
+async function tick(page: Page, gate: Gate, max = 200): Promise<void> {
+  let idle = 0;
+  for (let i = 0; i < max && idle < 9; i += 1) {
+    const n = gate.gets;
+    await page.clock.runFor(4_100);
+    for (let k = 0; k < 10 && gate.gets === n; k += 1) await page.waitForTimeout(30);
+    idle = gate.gets === n ? idle + 1 : 0;
+  }
+}
+
+test.describe('TENANTS-COMMITTEE-SCHEDULES-UI-2750 review: a request still moving, and a value the part does not know', () => {
+  test('the screen asks the gate again at most 45 times, a failed read included, then offers a refresh', async ({ page }, info) => {
+    await page.clock.install({ time: new Date('2027-03-01T08:00:00Z') });
+    const gate = newGate();
+    await open(page, gate);
+    const start = gate.gets;
+    await schedules(page);
+    const s = screen(page);
+    for (let i = 0; i < 3; i += 1) await s.locator('[data-action="next"]').click();
+    await expect(s.locator('[data-request="unknown"]')).toBeVisible();
+    gate.failGets = 1; // the next read fails: the screen keeps asking, a little later
+    await tick(page, gate);
+    expect(gate.failed).toBe(1);
+    expect(gate.gets - start).toBe(1 + POLL);
+    await expect(s.locator('[data-action="refresh"]')).toBeVisible();
+    await fits(page, info, '10-refresh');
+    const n = gate.gets;
+    await s.locator('[data-action="refresh"]').click();
+    await expect.poll(() => gate.gets).toBe(n + 1);
+    await expect(s.locator('[data-action="refresh"]')).toHaveCount(0);
+  });
+
+  test('the screen stops asking while another tab is shown, and reads the gate again on coming back', async ({ page }) => {
+    await page.clock.install({ time: new Date('2027-03-01T08:00:00Z') });
+    const gate = newGate();
+    await open(page, gate);
+    await schedules(page);
+    await expect(screen(page).locator('[data-item="i1"]')).toBeVisible();
+    await page.locator('nav [data-tab="home"]').click();
+    await expect(page.locator('[data-screen="home"]')).toBeVisible();
+    await page.clock.runFor(4_100); // a read due now finds the screen gone and stops
+    await page.waitForTimeout(300);
+    const left = gate.gets;
+    for (let i = 0; i < 10; i += 1) {
+      await page.clock.runFor(4_100);
+      await page.waitForTimeout(60);
+    }
+    expect(gate.gets, 'no read while another tab is shown').toBe(left);
+    await page.locator('nav [data-tab="committee"]').click();
+    await expect(screen(page)).toBeVisible();
+    await expect.poll(() => gate.gets, { message: 'coming back reads the gate again' }).toBe(left + 1);
+    await page.clock.runFor(4_100);
+    await expect.poll(() => gate.gets, { message: 'and asks again while a request is still moving' }).toBeGreaterThanOrEqual(left + 2);
+  });
+
+  test('a value of a field the part does not know reads "not available", without a stepper; the others stay reachable', async ({ page }, info) => {
+    const gate = newGate();
+    gate.items.push(it('i5', 'ערך מסוג חדש', 'A new kind of value', { field: 'weird' as Item['field'] }));
+    await open(page, gate);
+    await schedules(page);
+    const s = screen(page);
+    for (let i = 0; i < 4; i += 1) await s.locator('[data-action="next"]').click();
+    await expect(s.locator('[data-item="i5"]')).toContainText('ערך מסוג חדש');
+    await expect(s.locator('[data-item="i5"] [data-value]')).toHaveText('לא זמין');
+    await expect(s.locator('[data-action="more"], [data-action="less"], [data-action="check"]')).toHaveCount(0);
+    await fits(page, info, '11-unknown-field');
+    await s.locator('[data-action="prev"]').click();
+    await expect(s.locator('[data-item="i4"]')).toBeVisible();
   });
 });

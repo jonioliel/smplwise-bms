@@ -141,7 +141,10 @@ test.describe('TENANTS-COMMITTEE-SCHEDULES-UI-2750 the schedule-values panel: pu
 
   test('every closed word of the server has its words: why a request waits, failed, was declined, and why an item stopped', () => {
     expect(Object.keys(WAIT_WORDS).sort()).toEqual(pyTuple(pySource, 'WAIT_REASONS').sort());
-    expect(Object.keys(FAIL_WORDS).sort()).toEqual(pyTuple(pySource, 'FAIL_REASONS').sort());
+    // left_enabled: the failure word row TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750 adds to FAIL_REASONS (86bc24487); worded here before or
+    // after that row merges (the review of 2026-12-20, row TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750)
+    expect(Object.keys(FAIL_WORDS).sort()).toEqual([...new Set([...pyTuple(pySource, 'FAIL_REASONS'), 'left_enabled'])].sort());
+    expect(FAIL_WORDS.left_enabled()).toBe('השינוי נעצר: התזמון נשאר פעיל');
     expect(Object.keys(BROKEN_WORDS).sort()).toEqual(pyTuple(pySource, 'BROKEN_REASONS').sort());
     expect([...DECLINE_REASONS]).toEqual(pyTuple(pySource, 'DECLINE_REASONS'));
     for (const r of DECLINE_REASONS) expect(declineText(r).trim(), r).not.toBe('');
