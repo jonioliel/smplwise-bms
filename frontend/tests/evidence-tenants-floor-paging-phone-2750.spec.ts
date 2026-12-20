@@ -12,7 +12,8 @@ import { settle } from './helpers/settle';
 // scrolled the phone's shell. Measured here on the REAL build against a mocked API: nothing scrolls on either page of the list; the
 // keys are at least 44 px and say what they do in the page's language; paging keeps the chosen apartment (the unit card stays on it);
 // when the key that was pressed turns off (the first or the last page), the focus moves to the first apartment of the page shown,
-// never to the document. A tablet and a desktop keep the 8-a-page list (no change there). Invented data only.
+// never to the document. A tablet and a desktop keep the 8-a-page list (no change there; the tablet pages by 6 since
+// TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750, whose spec holds it). Invented data only.
 // 360x640: measured before this row (the change note, section 1), the floor step there scrolled some 210-230 px with ANY floor - a
 // floor of 4 apartments as well - so paging alone could not make it fit. TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750 shows the list and
 // the card one at a time on a phone lower than about 700 px; its spec (evidence-tenants-floor-step-low-phone-2750.spec.ts) holds that
@@ -217,6 +218,8 @@ test.describe('TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750 a large floor on the ph
     for (const n of [5, 8]) {
       test(`${lang}: the tablet and the desktop keep a floor of ${n} apartments on one page`, async ({ page }, info) => {
         test.skip(phone(info.project.name), 'the tablet and the desktop only');
+        // TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750: the tablet pages by 6 now (a floor of 8 scrolled it 8 px); its spec holds that
+        test.skip(n > 6 && info.project.name === 'tablet', 'the tablet pages a floor of 7 or more: evidence-tenants-floor-paging-tablet-2750.spec.ts');
         await install(page, lang, { n });
         const s = await openFloor(page);
         await expect(s.locator('[data-unit-list] .ucell'), `${n} apartments on one page`).toHaveCount(n);
