@@ -20,7 +20,7 @@ import re
 from tenants_gate_world import API, PHONE_A, crid
 from test_tenants_privacy_on_behalf_2710 import DANA, _decline, _fulfil, _manager, _record, _signed_in
 import test_tenants_privacy_on_behalf_2710 as behalf
-from test_tenants_privacy_phone_swap_2730 import MINE, _ask, _card_row, _later, _row, _swap
+from test_tenants_privacy_phone_swap_2730 import MINE, OTHER, _ask, _card_row, _later, _row, _swap
 
 from smplwise import db as dbmod
 from smplwise.db import new_id
@@ -161,20 +161,23 @@ def _paid(g, p: dict, row_id: str, note: str) -> None:
 
 
 def test_the_new_phones_copy_leaves_out_the_previous_holders_report_and_request_of_that_second(g, monkeypatch):
-    """Dana reports "I paid" and asks for a copy, which Ron declines; Noa changes the number; the new phone reports its own payment and
-    asks for its copy - all of it dated in the change's second. The copy (ready after the week) holds the new phone's report and
-    request only."""
+    """Dana reports "I paid", opens an inquiry and asks for a copy, which Ron declines; Noa changes the number; the new phone reports its
+    own payment, opens its own inquiry and asks for its copy - all of it dated in the change's second. The copy (ready after the week)
+    holds the new phone's report, inquiry and request only (the review of 20.12, F3: the inquiries section too)."""
     first, second = _unpaid_rows(g, 2)
     dana = _signed_in(g, PHONE_A)
     _paid(g, dana, first, "paid by the previous holder")
+    _inquire(g, dana, "private complaint")
     _ask(g, dana, "copy")
     noa, ron = _manager(g), _manager(g, "ron")
     assert _decline(g, _row(g, "copy", ron), ron).status_code == 200
     _swap(g, noa)
     mine = _signed_in(g, MINE)
     _paid(g, mine, second, "my own payment")
+    _inquire(g, mine, "my own question")
     _ask(g, mine, "copy")
     _into_the_second(g, "tenant_payment_reports", "reported_at")
+    _into_the_second(g, "tenant_inquiries", "created_at")
     _into_the_second(g, "tenant_privacy_requests", "created_at")
     _later(monkeypatch, 8)
     assert _fulfil(g, _row(g, "copy", ron), ron).status_code == 200
@@ -184,8 +187,9 @@ def test_the_new_phones_copy_leaves_out_the_previous_holders_report_and_request_
     assert copy["limited_from"] == [_changed(g)], copy["limited_from"]
     s = copy["sections"]
     assert [x["note"] for x in s["payment_reports"]] == ["my own payment"], s["payment_reports"]
+    assert [q["subject"] for q in s["inquiries"]] == ["my own question"], s["inquiries"]
     assert [x["state"] for x in s["privacy_requests"]] == ["ready"], s["privacy_requests"]
-    assert "previous holder" not in r.text and "not_verified" not in r.text
+    assert "previous holder" not in r.text and "private complaint" not in r.text and "not_verified" not in r.text
 
 
 # ================================================================ rows and changes without an order (before the stamps)
@@ -206,17 +210,160 @@ def test_a_row_written_before_the_stamps_counts_as_before_a_change_in_its_second
 
 def test_a_change_from_before_the_stamps_counts_every_row_of_its_second_as_before_it(g):
     """A change the start fills from the activity log (it was made before the stamps) has no order: every row of its second counts as
-    before it, whoever made it (a new number's phone cannot pair in the second of the change)."""
+    before it, whoever made it (a new number's phone cannot pair in the second of the change) - in the list and in the home screen's
+    count of the requests recorded on its behalf (the review of 20.12, F3)."""
     from smplwise.services.tenants import privacy
 
-    noa = _manager(g)
+    noa, ron = _manager(g), _manager(g, "ron")
     _swap(g, noa)
     mine = _signed_in(g, MINE)
     _ask(g, mine, "copy")
+    assert _record(g, DANA, "erase", ron).status_code == 200
     with g.db.connection() as conn:
         conn.execute("UPDATE tenant_cards SET phone_changed_at = NULL WHERE id = ?", (_card_id(g),))
         assert privacy.fill_watch_from_log(conn) == 1
     _into_the_second(g, "tenant_privacy_requests", "created_at")
+    assert g.get(mine, "/api/privacy").json()["requests"] == []
+    assert g.get(mine, "/api/me").json()["privacy_behalf"] == 0
+
+
+# ================================================================ the review of 20.12: a clock stepped back, rows without stamps, odd stamps
+
+def _now() -> str:
+    return dt.datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def test_a_change_after_a_clock_stepped_back_is_dated_after_the_previous_holders_rows(g, monkeypatch):
+    """Review F1: Dana writes while the host's clock is 5 seconds ahead - her inquiry, her "I paid" and her copy request (declined) are
+    dated then; the clock is corrected and Noa changes the number. The new phone does not list her inquiry or request, her inquiry
+    answers 404 and the new phone's copy holds none of it: the change is dated after her rows (their newest time, a stamp above theirs).
+    The week of that change runs although it is dated ahead of the clock: the new phone's own copy request waits for it and the
+    manager who wrote the number may not carry it out."""
+    from smplwise.services.tenants import gate_number_watch as nw
+
+    (row,) = _unpaid_rows(g, 1)
+    dana = _signed_in(g, PHONE_A)
+    old = _inquire(g, dana, "private complaint")
+    _paid(g, dana, row, "paid by the previous holder")
+    _ask(g, dana, "copy")
+    noa, ron = _manager(g), _manager(g, "ron")
+    assert _decline(g, _row(g, "copy", ron), ron).status_code == 200
+    ahead = _shifted(_now(), 5)
+    with g.db.connection() as conn:  # what the clock said when she wrote
+        for table, column in (("tenant_inquiries", "created_at"), ("tenant_payment_reports", "reported_at"),
+                              ("tenant_privacy_requests", "created_at")):
+            conn.execute(f"UPDATE {table} SET {column} = ? WHERE card_id = ?", (ahead, _card_id(g)))
+    _swap(g, noa)
+    mine = _signed_in(g, MINE)
+    listed = g.get(mine, "/api/inquiries")
+    assert listed.status_code == 200 and listed.json()["inquiries"] == [] and "private complaint" not in listed.text, listed.text
+    assert g.get(mine, f"/api/inquiries/{old}").status_code == 404
+    assert g.get(mine, "/api/privacy").json()["requests"] == []
+    card = _card_row(g)
+    assert card["phone_changed_at"] == ahead, card
+    highest = max(r["us"] for r in g.rows("SELECT created_us AS us FROM tenant_inquiries WHERE card_id = ? UNION ALL "
+                                          "SELECT reported_us FROM tenant_payment_reports WHERE card_id = ? UNION ALL "
+                                          "SELECT created_us FROM tenant_privacy_requests WHERE card_id = ?",
+                                          _card_id(g), _card_id(g), _card_id(g)))
+    assert card["phone_changed_us"] > highest
+    _ask(g, mine, "copy")
+    held = _row(g, "copy", ron)
+    assert held["hold_until"] == nw.until(ahead) and held["number_changed_at"] == ahead, held
+    assert _row(g, "copy", noa)["second_why"] == "number_changed"
+    _later(monkeypatch, 8)
+    assert _fulfil(g, _row(g, "copy", ron), ron).status_code == 200
+    r = g.get(mine, "/api/privacy/copy")
+    assert r.status_code == 200, r.text
+    copy = r.json()
+    assert copy["limited_from"] == [ahead], copy["limited_from"]
+    assert copy["sections"]["inquiries"] == [] and copy["sections"]["payment_reports"] == [], copy["sections"]
+    assert "previous holder" not in r.text and "private complaint" not in r.text
+
+
+def test_the_previous_holders_message_link_send_and_marketing_answer_of_the_changes_second_stay_hidden(g, monkeypatch):
+    """Review F4 (the note's question 2, answer a: no new columns): the rows without an order stamp - a message the management sent to
+    Dana's card, an app-link send to her number and her marketing answer - dated in the very second the number changes (the change's
+    clock is pinned to it) count as before the change: the new phone's feed does not show the message and its copy holds none of
+    them."""
+    from smplwise.services.tenants import store
+
+    pinned = _now()
+    monkeypatch.setattr(store, "now_iso", lambda: pinned)
+    card = g.cards[DANA]
+    mid = new_id()
+    with g.db.connection() as conn:
+        conn.execute("INSERT INTO tenant_messages(id, building_id, title, body, created_at, sent_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                     (mid, g.ids["building"], "your debt reminder", "the previous holder owes", pinned, pinned, pinned))
+        conn.execute("INSERT INTO tenant_message_recipients(id, message_id, card_id, unit_id, building_id, reach) VALUES (?, ?, ?, ?, ?, 'app')",
+                     (new_id(), mid, card["id"], card["unit_id"], g.ids["building"]))
+        conn.execute("INSERT INTO tenant_link_sends(id, batch_id, card_id, building_id, channel, state, actor_ref, created_at) "
+                     "VALUES (?, 'b1', ?, ?, 'whatsapp', 'sent', 'u-1', ?)", (new_id(), card["id"], g.ids["building"], pinned))
+        conn.execute("UPDATE tenant_cards SET marketing_consent = 'yes', marketing_consent_at = ?, link_sent_at = ?, link_sent_count = 1 "
+                     "WHERE id = ?", (pinned, pinned, card["id"]))
+    noa, ron = _manager(g), _manager(g, "ron")
+    _swap(g, noa)
+    assert _changed(g) == pinned
+    mine = _signed_in(g, MINE)
+    feed = g.get(mine, "/api/messages")
+    assert feed.status_code == 200 and feed.json()["messages"] == [] and "debt" not in feed.text, feed.text
+    assert g.get(mine, f"/api/messages/before/{mid}").status_code == 404
+    _ask(g, mine, "copy")
+    _later(monkeypatch, 8)
+    assert _fulfil(g, _row(g, "copy", ron), ron).status_code == 200
+    r = g.get(mine, "/api/privacy/copy")
+    assert r.status_code == 200, r.text
+    s = r.json()["sections"]
+    assert s["messages"] == [] and "debt" not in r.text, s["messages"]
+    assert all(x["created_at"] > pinned for x in s["link_sends"]), s["link_sends"]
+    kept = s["cards"][0]
+    assert kept["marketing_consent"] is None and (kept["link_sent_at"] or "~") > pinned, kept
+
+
+def test_a_stamp_that_is_not_an_integer_counts_as_none_in_the_lists_too(g):
+    """Review F2: only a damaged or hand-edited archive brings a stamp of another type (the column is INTEGER; the product writes
+    integers). The lists (SQL) treat it as the check by id (Python) does - no order, so a row of the change's second is hidden: a REAL
+    and a text stamp of the previous holder's inquiries and a REAL one of her request."""
+    dana = _signed_in(g, PHONE_A)
+    real = _inquire(g, dana, "real stamp")
+    text = _inquire(g, dana, "text stamp")
+    _ask(g, dana, "copy")
+    noa, ron = _manager(g), _manager(g, "ron")
+    assert _decline(g, _row(g, "copy", ron), ron).status_code == 200
+    _swap(g, noa)
+    _into_the_second(g, "tenant_inquiries", "created_at")
+    _into_the_second(g, "tenant_privacy_requests", "created_at")
+    with g.db.connection() as conn:
+        conn.execute("UPDATE tenant_inquiries SET created_us = 1e30 WHERE id = ?", (real,))
+        conn.execute("UPDATE tenant_inquiries SET created_us = 'later' WHERE id = ?", (text,))
+        conn.execute("UPDATE tenant_privacy_requests SET created_us = 1e30 WHERE card_id = ?", (_card_id(g),))
+    kinds = g.rows("SELECT typeof(created_us) AS t FROM tenant_inquiries WHERE card_id = ? ORDER BY created_us", _card_id(g))
+    assert sorted(k["t"] for k in kinds) == ["real", "text"], kinds
+    mine = _signed_in(g, MINE)
+    listed = g.get(mine, "/api/inquiries")
+    assert listed.status_code == 200 and listed.json()["inquiries"] == [] and "stamp" not in listed.text, listed.text
+    assert g.get(mine, f"/api/inquiries/{real}").status_code == 404 and g.get(mine, f"/api/inquiries/{text}").status_code == 404
+    assert g.get(mine, "/api/privacy").json()["requests"] == []
+
+
+def test_a_row_with_the_changes_own_stamp_counts_as_before_it_in_the_lists(g):
+    """Review F3: equal stamps - a row given the change's own stamp in its second is before the change in the lists (SQL) as in the check
+    by id (Python): the inquiry is not listed and answers 404, the request is not listed."""
+    dana = _signed_in(g, PHONE_A)
+    old = _inquire(g, dana, "same stamp")
+    _ask(g, dana, "copy")
+    noa, ron = _manager(g), _manager(g, "ron")
+    assert _decline(g, _row(g, "copy", ron), ron).status_code == 200
+    _swap(g, noa)
+    _into_the_second(g, "tenant_inquiries", "created_at")
+    _into_the_second(g, "tenant_privacy_requests", "created_at")
+    with g.db.connection() as conn:
+        for table in ("tenant_inquiries", "tenant_privacy_requests"):
+            conn.execute(f"UPDATE {table} SET created_us = (SELECT phone_changed_us FROM tenant_cards WHERE id = ?) WHERE card_id = ?",
+                         (_card_id(g), _card_id(g)))
+    mine = _signed_in(g, MINE)
+    listed = g.get(mine, "/api/inquiries")
+    assert listed.status_code == 200 and listed.json()["inquiries"] == [], listed.text
+    assert g.get(mine, f"/api/inquiries/{old}").status_code == 404
     assert g.get(mine, "/api/privacy").json()["requests"] == []
 
 
@@ -259,28 +406,41 @@ def test_the_change_and_the_holders_rows_carry_increasing_stamps_that_never_leav
     with g.db.connection() as conn:
         conn.execute("UPDATE tenant_cards SET phone_changed_at = NULL WHERE id = ?", (_card_id(g),))
         assert privacy.fill_watch_from_log(conn) == 1
-    assert _card_row(g)["phone_changed_us"] is None, "a change filled from the log has no order"
+    assert _card_row(g)["phone_changed_us"] is None, "a change filled from the log has no order (not the stamp left beside it)"
+    _swap(g, noa, DANA, OTHER)
+    assert isinstance(_card_row(g)["phone_changed_us"], int)
     with g.db.connection() as conn:
         privacy._forget_watch(conn, _card_id(g), unless_open=False)
     after = _card_row(g)
-    assert after["phone_changed_at"] is None and after["phone_changed_us"] is None
+    assert after["phone_changed_at"] is None and after["phone_changed_us"] is None, "the stamp goes with the time it orders"
 
 
 def test_the_order_rule_and_the_stamp_clock():
-    """gate_number_watch: the stamps increase strictly; `before` decides by whole seconds, and inside the change's second by the stamps
-    when both are known - a row or a change without one counts as before; `hidden_sql` keeps its old text for a table without stamps."""
+    """gate_number_watch: the stamps increase strictly and start above the stamp they are given; `before` decides by whole seconds, and
+    inside the change's second by the stamps when both are known - a row or a change without one counts as before; `hidden_sql` says
+    the same (a row of that second of a table without stamps is hidden, a stamp that is not an integer counts as none); the week of a
+    change dated ahead of the clock runs, and a row written after the change by the stamps is inside it."""
     from smplwise.services.tenants import gate_number_watch as nw
 
     stamps = [nw.order_stamp() for _ in range(1000)]
     assert stamps == sorted(set(stamps)) and len(stamps) == 1000
+    far = stamps[-1] + 10**12
+    assert nw.order_stamp(far) == far + 1 and nw.order_stamp() == far + 2, "the clock never orders a write below the stamp it was given"
     at = "2026-12-19T10:00:00Z"
     cut = nw.Cut(at, 5_000_000)
     assert nw.before(cut, "2026-12-19T09:59:59Z", 9_000_000) and not nw.before(cut, "2026-12-19T10:00:01Z", 1)
     assert nw.before(cut, at, 4_999_999) and nw.before(cut, at, 5_000_000) and not nw.before(cut, at, 5_000_001)
     assert nw.before(cut, at, None) and nw.before(nw.Cut(at), at, 5_000_001) and nw.before(at, at, 5_000_001), "no order: before"
     assert nw.before(cut, "", None) and nw.before(cut, None, None), "a row without a date fails closed"
-    assert nw.hidden_sql({"c1": at}, "card_id", "sent_at") == (" AND NOT ((card_id = ? AND COALESCE(sent_at, '') < ?))", ["c1", at])
+    assert nw.hidden_sql({"c1": at}, "card_id", "sent_at") == (" AND NOT ((card_id = ? AND COALESCE(sent_at, '') <= ?))", ["c1", at])
+    assert nw.hidden_sql({"c1": cut}, "card_id", "created_at", "created_us") == (
+        " AND NOT ((card_id = ? AND (COALESCE(created_at, '') < ? OR (COALESCE(created_at, '') = ? AND "
+        "CASE WHEN typeof(created_us) = 'integer' THEN created_us ELSE -1 END <= ?))))", ["c1", at, at, 5_000_000])
     assert nw.hidden_sql({}, "card_id", "created_at", "created_us") == ("", [])
+    ahead = (dt.datetime.now(UTC) + dt.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    assert nw.open_now({"phone_changed_at": ahead}) and not nw.open_now({"phone_changed_at": "2026-01-01T00:00:00Z"})
+    assert nw.in_watch(at, "2026-12-19T09:59:00Z", 5_000_000, 5_000_001), "written after the change: inside its week"
+    assert not nw.in_watch(at, "2026-12-19T09:59:00Z", 5_000_000, 4_999_999) and not nw.in_watch(at, "2026-12-19T09:59:00Z")
 
 
 # ================================================================ the migration
