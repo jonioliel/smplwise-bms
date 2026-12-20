@@ -11,7 +11,7 @@ import type { TenantCardDetail } from '../api/generated/wire-tenants';
 import { confirmSamePerson, deviceSource, makeJoinCode, resumePairing, revealPhone } from './residents-api';
 import {
   appState, COMMITTEE_ROLES, dayText, deviceKeys, instantDay, instantDayTime, instantTime, isoToday, liveDevices, NO_PAIRING, numberWatchState,
-  joinCodeHeldUntil, pageCountOf, pairingHeldUntil, phoneCell, REVEAL_MS, statusOf, type DeviceView, type TenantDevice, type TenantPairing,
+  joinCodeHeldUntil, joinCodeSpent, pageCountOf, pairingHeldUntil, phoneCell, REVEAL_MS, statusOf, type DeviceView, type TenantDevice, type TenantPairing,
 } from './residents-logic';
 import { CONSENT_TEXT, CONSENT_VIA_TEXT, ROLE_TEXT, STATUS_TEXT } from './residents-words';
 import { residentsCss } from './residents-styles';
@@ -76,6 +76,10 @@ export class TenantsResidentCard extends LitElement {
     .kv .v.muted { font-weight: var(--sw-fw-regular); color: var(--sw-text-2); }
     .kv .v.ph { font-variant-numeric: tabular-nums; unicode-bidi: isolate; direction: ltr; text-align: end; justify-self: start; letter-spacing: 0.04em; }
     .kv .v.note { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-weight: var(--sw-fw-regular); }
+    /* GATE-JOIN-CODE-EXHAUSTED-HINT-2750: the spent warning wraps (two short lines at most, inside the row's height) in a narrow column
+       rather than being cut - the phone's card column is narrower than the sentence */
+    .kv .v.wrap { white-space: normal; }
+    .kv .v.wrap .tag { flex: 0 1 auto; min-inline-size: 0; white-space: normal; text-wrap: balance; line-height: 1.25; padding-block: calc(var(--sw-s-1) / 2); border-radius: var(--sw-r-md); }
     .devs { display: flex; flex-direction: column; min-block-size: 0; flex: 0 1 auto; }
     .dev { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: var(--sw-s-2); padding-block: var(--sw-s-1); border-block-start: thin solid color-mix(in srgb, var(--sw-border) 60%, transparent); }
     .dev sw-icon { color: var(--sw-text-2); }
@@ -119,6 +123,9 @@ export class TenantsResidentCard extends LitElement {
       const r = await makeJoinCode(c.id);
       if (this.card?.id !== c.id) return;
       this.joinCode = { card: c.id, code: r.code, minutes: r.minutes };
+      // GATE-JOIN-CODE-EXHAUSTED-HINT-2750 (security review J-3): the reason is the server's - the card reads the devices view again
+      // rather than clearing it: a code made in the same second as the spent attempt is already spent (gate_join_codes.passes)
+      void this.refreshPairing(c);
       window.clearTimeout(this.joinTimer);
       this.joinTimer = window.setTimeout(() => (this.joinCode = null), r.minutes * 60_000);
       // GATE-JOIN-CODE-EDGES: the answer names the hold as it is now; a card read before the hold began does not show it in its own row
@@ -133,10 +140,16 @@ export class TenantsResidentCard extends LitElement {
 
   private joinRow(c: TenantCardDetail) {
     if (c.wa_consent !== 'no' || !c.phone_masked || !can('system.configure')) return nothing;
-    const made = this.joinCode?.card === c.id ? this.joinCode : null;
-    const value = made
-      ? html`<span class="v ph" data-join-code>${made.code}</span>`
-      : html`<span class="v muted">${tr('לדייר שסירב לוואטסאפ')}</span>`;
+    // GATE-JOIN-CODE-EXHAUSTED-HINT-2750: the devices view (read after any code shown here, or cleared when one is made) says the live
+    // code's tries through the hold are spent - the row says so in place of its general text or the code, beside the same "make" key
+    const spent = joinCodeSpent(this.pairing);
+    const made = !spent && this.joinCode?.card === c.id ? this.joinCode : null;
+    const spentText = tr('הניסיונות נוצלו, צרו קוד חדש');
+    const value = spent
+      ? html`<span class="v wrap"><span class="tag warn" data-join-spent>${spentText}</span></span>`
+      : made
+        ? html`<span class="v ph" data-join-code>${made.code}</span>`
+        : html`<span class="v muted">${tr('לדייר שסירב לוואטסאפ')}</span>`;
     const action = made
       ? html`<span class="muted" data-join-valid>${tr('בתוקף {n} דקות', { n: made.minutes })}</span>`
       : html`<button type="button" class="pill mini" data-join-make ?disabled=${this.joinBusy} @click=${() => void this.makeJoin(c)}><sw-icon name="lock" size="14"></sw-icon>${tr('יצירה')}</button>`;
@@ -259,6 +272,17 @@ export class TenantsResidentCard extends LitElement {
         this.devices = [];
         this.devicesError = describeError(e);
       }
+    }
+  }
+
+  /** The number's pairing state read again without clearing what the card shows meanwhile (a failed read keeps it: the next read of the
+   * card shows the server's state). */
+  private async refreshPairing(c: TenantCardDetail) {
+    try {
+      const view = await deviceSource().view(c.id);
+      if (this.card?.id === c.id) this.take(view);
+    } catch {
+      /* the card keeps what it shows until it is read again */
     }
   }
 

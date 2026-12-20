@@ -26,6 +26,10 @@ over in person; the answer is the only place the code ever appears.
   began is read again, so its hold row shows it. While the card shows the hold, its dialog tells the administrator before the code is
   made that the resident starts over on the page: an attempt the resident began while the number was held and before the code was
   made is a decoy, and stays one. Read on the administrator's route only; nothing of it is kept or logged.
+* `reason` tells the administrator when the code's tries are spent (GATE-JOIN-CODE-EXHAUSTED-HINT-2750; the review of
+  GATE-JOIN-CODE-EDGES, L2-2): a stranger who knows the number can spend the tries through the hold with wrong codes, and from then on
+  the resident who types the right code is answered "wrong code" - the public answer stays so (T1). The devices view of the card
+  carries a closed reason, `spent`, for the system administrator only, and the card says "the tries are used up, make a new code".
 The consent stays `no`: pairing with a join code opens the app; it never turns WhatsApp on."""
 from __future__ import annotations
 
@@ -34,10 +38,12 @@ from typing import Any
 
 from ...db import new_id
 from . import activity, gate_crypto
-from .gate_devices import held_until, iso
+from .gate_devices import held_until, iso, number_state
 
 JOIN_MINUTES = 30
 THROUGH = 2  # tenant_pair_attempts.card_found of an attempt through the hold (0 a decoy, 1 a real attempt)
+# GATE-JOIN-CODE-EXHAUSTED-HINT-2750: the closed list of reasons `reason` names (the wire's TenantPairingState.join_code)
+SPENT = "spent"
 # the one statement of `passes`, the same for every number (T1): the number's live code and the tries its attempts through the hold spent
 _PASS_SQL = ("SELECT j.created_at, j.key_id, (SELECT COALESCE(SUM(a.tries), 0) FROM tenant_pair_attempts a WHERE a.phone_key = j.phone_key "
              f"AND a.card_found = {THROUGH} AND a.created_at >= j.created_at) AS spent FROM tenant_join_codes j WHERE j.phone_key = ? "
@@ -62,6 +68,23 @@ def passes(conn: sqlite3.Connection, key: bytes, phone_key: str, now: float, tri
     if row is None or row["key_id"] != gate_crypto.key_id(key) or int(row["spent"]) >= tries:
         return None
     return str(row["created_at"])
+
+
+def reason(conn: sqlite3.Connection, key: bytes, phone_key: str, now: float, tries: int) -> str | None:
+    """GATE-JOIN-CODE-EXHAUSTED-HINT-2750: why the number's live join code no longer lets an attempt in, from a closed list - `SPENT`
+    while the number is held and the attempts that went through the hold since the code was made spent `tries`: gate_pairing.start
+    makes the number's next attempt a decoy, so the resident who types the code is answered "wrong code" and a new code is needed.
+    "Held" is the start's own test - a cap or the pause, to its very end - not the card's hold row (`held_until`, which hides a hold
+    in its last HOLD_GRACE_S): the reason lasts as long as the resident is refused (security review J-1). Else None: no live code, a
+    code that still lets an attempt through, a code under another module key (its tries are not why), or no hold (the usual attempt
+    takes the code). The administrator's route only."""
+    if not phone_key:
+        return None
+    row = conn.execute(_PASS_SQL, (phone_key, iso(now))).fetchone()
+    if row is None or row["key_id"] != gate_crypto.key_id(key) or int(row["spent"]) < tries:
+        return None
+    st = number_state(conn, phone_key, now)
+    return SPENT if st["capped"] or st["paused_until"] is not None else None
 
 
 def _hash(key: bytes, join_id: str, code: str) -> str:

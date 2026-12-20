@@ -42,12 +42,16 @@ export interface TenantJoinCode {
 /**
  * The number's pairing state: `paused` after three failed attempts within a day (new pairings only, until `paused_until`);
  * `attempts_today` counts code requests of the last 24 hours (the caps: 1 a minute, 3 an hour, 6 a day).
+ * GATE-JOIN-CODE-EXHAUSTED-HINT-2750: `join_code` - why the number's live join code no longer lets an attempt in, from a closed list:
+ * `spent` while the number is held and the attempts through the hold since the code was made spent their five tries (a new code is
+ * needed); null otherwise, and always null for a caller without `system.configure` (the join code's permission).
  */
 export interface TenantPairingState {
   paused: boolean;
   paused_until: string | null;
   attempts_today: number;
   last_attempt_at: string | null;
+  join_code?: "spent" | null;
 }
 
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */
