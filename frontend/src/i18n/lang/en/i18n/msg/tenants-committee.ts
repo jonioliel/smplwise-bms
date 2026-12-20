@@ -158,6 +158,7 @@ export const en = {
   'בביצוע': 'In progress',
   'בדיקה': 'Check',
   'בדקתי מה מחובר לממסר, ואין בו מנעול, צופר או שער': 'I checked what the relay drives: no lock, siren or gate',
+  'הגבול החדש רחב יותר, והתזמון מפעיל ממסר. סמנו את האישור כדי לשמור.': 'The new bound is wider and the schedule drives a relay. Tick the confirmation to save.',
   'בהשהיה': 'Paused',
   'בוטל': 'Withdrawn',
   'בוטל והוחזר': 'Undone',

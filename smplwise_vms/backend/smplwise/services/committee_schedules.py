@@ -11,7 +11,9 @@ Refused: alarm, siren and lock actions (by class or by domain), scripts, scenes 
 sun time, a point action's stop or duration, a bound that does not hold the current value on its step or that could cross a neighbouring
 slot, a second live item of the same schedule, a schedule changed since the administrator read it. A schedule with an action on a plain
 relay (`has_relay`) is exposed only with the administrator's explicit confirmation (`relay_ack`), recorded in the exposure's log row (row
-TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750, review R6 of row UI-2750).
+TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750, review R6 of row UI-2750). Widening the bound of such an item asks for it again (`patch`: the
+one who widens answers for the item from then on, review F6), recorded in the change's log row (row
+TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750, the chain review's C4).
 
 CARRYING A CHANGE OUT (`run_due`, after every recorded request and from the janitor). Every rule is checked AGAIN on a fresh read:
 the seat (membership, approved phone, the building's settings, the capacity, the phone kind), the item (active), the building's mode
@@ -446,19 +448,30 @@ def expose(conn: sqlite3.Connection, principal: Principal, actor: activity.Actor
 
 
 def patch(conn: sqlite3.Connection, principal: Principal, actor: activity.Actor, it: dict[str, Any], *, revision: int, lo: int | None,
-          hi: int | None, step: int | None, name_he: str | None, name_en: str | None, paused: bool | None) -> dict[str, Any]:
+          hi: int | None, step: int | None, name_he: str | None, name_en: str | None, paused: bool | None,
+          relay_ack: bool = False) -> dict[str, Any]:
     """Change the bound, the names or pause / resume (the row's revision). A new bound is judged on a fresh read like an exposure; a pause
-    fails the item's open requests that nothing carried out yet."""
+    fails the item's open requests that nothing carried out yet. A WIDER bound (`offers_more`) of a schedule with a relay (`has_relay`, on
+    that fresh read) needs `relay_ack: true` like the exposure - the one who widens answers for the item from then on (review F6) - else
+    422 `tenants_committee_relay_ack` before anything is written; the confirmation is recorded in the `committee.item_changed` row (who =
+    the row's user, when = the row's time) and its audit row (row TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750, the chain review's
+    C4). A narrower bound, a name or a pause asks for nothing and records nothing."""
     if it["revision"] != revision:
         raise Refused(409, "tenants_committee_item_moved")
     if it["state"] in ("withdrawn", "needs_exposure"):
         raise Refused(409, "tenants_committee_item_stopped")
     cols: dict[str, Any] = {}
+    relay = False
     if lo is not None or hi is not None or step is not None:
         nlo, nhi, nstep = (it["value_min"] if lo is None else lo), (it["value_max"] if hi is None else hi), (it["step"] if step is None else step)
-        check_exposure(conn, principal, schedule_id=it["schedule_id"], slot_index=it["slot_index"], field=it["field"], lo=nlo, hi=nhi, step=nstep)
+        _item, _core, cls = check_exposure(conn, principal, schedule_id=it["schedule_id"], slot_index=it["slot_index"], field=it["field"],
+                                           lo=nlo, hi=nhi, step=nstep)
+        wider = offers_more(it, nlo, nhi, nstep)
+        relay = wider and has_relay(cls)
+        if relay and relay_ack is not True:  # row WIDEN-RELAY-ACK-2750 (C4): a wider bound of a relay asks again, like the exposure
+            raise Refused(422, "tenants_committee_relay_ack")
         cols.update(value_min=nlo, value_max=nhi, step=nstep)
-        if offers_more(it, nlo, nhi, nstep) and it["exposed_by"] != principal.user_id:
+        if wider and it["exposed_by"] != principal.user_id:
             cols["exposed_by"] = principal.user_id  # review F6: the one who widened the bound answers for it (narrowing does not move it)
     if name_he is not None:
         cols["name_he"] = name_he
@@ -475,8 +488,10 @@ def patch(conn: sqlite3.Connection, principal: Principal, actor: activity.Actor,
             if I.move(conn, ch["id"], ch["state"], "failed", reason="item_paused"):
                 activity.record(conn, action="committee.change_failed", actor=actor, building_id=it["building_id"],
                                 detail={"item": it["id"], "change": ch["id"], "reason": "item_paused"})
-    activity.record(conn, action="committee.item_changed", actor=actor, building_id=it["building_id"],
-                    detail={"item": it["id"], "what": sorted(k for k in cols if k != "updated_by")})
+    detail: dict[str, Any] = {"item": it["id"], "what": sorted(k for k in cols if k != "updated_by")}
+    if relay:  # the confirmation on the change's own log row (and its audit row): who = the row's user, when = the row's time
+        detail["relay_ack"] = True
+    activity.record(conn, action="committee.item_changed", actor=actor, building_id=it["building_id"], detail=detail)
     return I.get_item(conn, it["id"])  # type: ignore[return-value]
 
 

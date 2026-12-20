@@ -18,7 +18,11 @@ export type {
 
 interface BoundBody { building_id: string; schedule_id: string; slot_index: number; field: ValueField; min: number; max: number; step: number }
 interface ExposeBody extends BoundBody { name_he: string; name_en: string; base_revision: string; relay_ack?: boolean }
-interface ItemChange { revision: number; min?: number; max?: number; step?: number; name_he?: string; name_en?: string; paused?: boolean }
+interface ItemChange {
+  revision: number; min?: number; max?: number; step?: number; name_he?: string; name_en?: string; paused?: boolean;
+  /** Row TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750: the relay confirmation of a wider bound, sent only once the server asked. */
+  relay_ack?: boolean;
+}
 
 export const listItems = (buildingId: string) => get<TenantCommitteeItems>('tenants/committee/items' + query({ building_id: buildingId }));
 export const listCandidates = (buildingId: string) =>
