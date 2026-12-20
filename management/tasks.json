@@ -46490,5 +46490,479 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-COMMITTEE-SCHEDULES-FRESH-READ-2750",
+    "title": "Committee schedules: after every answered edit, a fresh read of the schedule decides how the change ends",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "After an answered edit the executor reads the schedule fresh (a read, never a write) and ends the change with the same decision function as the lost-answer path: the new value in a schedule that was disabled at the hand-over and is enabled now ends failed left_enabled; the new value in a schedule that is as it should be ends applied; the old value ends not_applied after the hold; any other value ends changed_outside; no read possible moves the change to unknown with its operation id for the janitor. Covers a failed re-read after a good answer, an ok answer without the value in the schedule, and a disable that worked but whose answer was lost; tests with the fake bridge and scheduler; change note. Must land before the feature is switched on in a building"
+    ],
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-SCHEDULES-FRESH-READ-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-SCHEDULES-FRESH-READ-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "the committee schedules executor (services/committee_schedules.py) and its tests; docs/changes/TENANTS-COMMITTEE-SCHEDULES-FRESH-READ-2750.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from the independent review of the committee schedules chain (private review file of 2026-12-20): findings C2 (an answered edit that left a disabled schedule running is applied when the re-read fails), C3 (an ok answer is recorded applied without looking at the value) and I1, question 2a. Covers rows UNKNOWN, LEFT-ENABLED and RELAY-ACK. Required before the feature is switched on in a building"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750",
+    "title": "Committee schedules: widening the bound of an item that has a relay needs the relay acknowledgement",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "A patch that widens the bound of a committee item whose schedule has a relay is refused 422 tenants_committee_relay_ack unless the request carries relay_ack; the acknowledgement is written into the committee.item_changed log row with who and when; the management board's bound dialog shows the same check box as the exposure (Hebrew and English words through the catalog) and sends it; backend tests, board unit and evidence specs, change note. Must land before the feature is switched on in a building"
+    ],
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "the item patch route and service (routers/tenants_committee_items.py, services/committee_schedules.py), the management board's bound dialog, their tests; docs/changes/TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from the independent review of the committee schedules chain (private review file of 2026-12-20): finding C4 (widening the bound of a relay item moves the responsibility to an administrator who never confirmed the relay), question 1a. Required before the feature is switched on in a building"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-COMMITTEE-SCHEDULES-RESET-ON-SIGNOUT-2750",
+    "title": "Committee schedules: the part is reset at the moment of sign-out, not only at the next draw",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-COMMITTEE-SCHEDULES-RESET-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Signing out of the residents' page resets the committee schedules part (and committee mode) at that moment through a hook in the page's sign-out path, so nothing of it stays in memory until a later draw; unit test; change note"
+    ],
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-SCHEDULES-RESET-ON-SIGNOUT-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-SCHEDULES-RESET-ON-SIGNOUT-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P4",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "the residents' page sign-out path and the committee schedules part in frontend/src/resident/ and their unit spec; docs/changes/TENANTS-COMMITTEE-SCHEDULES-RESET-ON-SIGNOUT-2750.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from the TENANTS-COMMITTEE-SCHEDULES-RESET-2750 change note, question 1a and its known limit (the reset runs when committee mode is drawn for a new owner, not at the sign-out itself)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-LOBBY-POSTER-WARNING-2750",
+    "title": "Lobby poster: the old-posters warning stays until a manager marks the posters as replaced",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-LOBBY-QR-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "After the building's link is replaced, the warning that the posters printed before open nothing stays in the link dialog until a manager with the right marks the posters as replaced at every entrance (a separate POST, audited, content-free); opening or loading the print view or the PDF no longer clears it; tests for the mark, for another building not touching it, and for the warning surviving a print view; Hebrew and English words through the catalog; evidence at three sizes; change note"
+    ],
+    "requirement_ids": [
+      "R-TENANTS-LOBBY-POSTER-WARNING-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-LOBBY-POSTER-WARNING-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "services/tenants/lobby_poster.py, routers/tenants_link.py, the link dialog (frontend/src/tenants/), their tests; docs/changes/TENANTS-LOBBY-POSTER-WARNING-2750.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from the independent review of TENANTS-LOBBY-QR-2750 (private review file of 2026-12-20): finding L1-3 (GET routes that write; the warning disappears without a print), answer 2a"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-JOIN-CODE-EXHAUSTED-HINT-2750",
+    "title": "Join code: when the attempts of a code are used up, the card tells the manager to make a new code",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "GATE-JOIN-CODE-EDGES"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "When the attempts of a join code are used up (for example by someone who is not the resident), the resident's card shows a plain sentence in Hebrew and English that the attempts were used and a new code is needed, next to the key that makes one; the sentence goes away once a new code is made; backend state in the card model, unit and evidence specs at three sizes without scrolling at 1024x768; change note"
+    ],
+    "requirement_ids": [
+      "R-GATE-JOIN-CODE-EXHAUSTED-HINT-2750-1"
+    ],
+    "test_ids": [
+      "AT-GATE-JOIN-CODE-EXHAUSTED-HINT-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "the join code card model and dialog (services/tenants/, frontend/src/tenants/) and their tests; docs/changes/GATE-JOIN-CODE-EXHAUSTED-HINT-2750.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from the independent review of GATE-JOIN-CODE-EDGES and TENANTS-LOBBY-QR-2750 (private review file of 2026-12-20): question 3a, a join code whose attempts were used up by a stranger"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750",
+    "title": "Structure screen: the floor step pages its apartments by the height it has, not by fixed numbers per width",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The floor step of the structure screen measures its free height and shows as many apartment rows per page as fit, with previous/next keys only when needed, on every screen; today fixed counts per width leave a scroll on phones 700 to 885 px high and on short computer windows (1280x720 and 1024x700); no scroll in Hebrew or English at 360x640, 412x915, 390x844, 1024x700, 1024x768, 1280x720 and 1440x900 with floors of 1 to 8 apartments; unit test of the fit and evidence at three sizes; change note"
+    ],
+    "requirement_ids": [
+      "R-TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "the structure screen's floor step in frontend/src/tenants/ and its unit and evidence specs; docs/changes/TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from the TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750 change note, question 1a (short windows still scroll a little), together with TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750 question 1a"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-NOSCROLL-WIDTH-STRICT-OLDER-2750",
+    "title": "Older no-scroll evidence specs also use the strict no-sideways-scroll check",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-NOSCROLL-WIDTH-CHECK-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The no-scroll evidence specs older than 2690 that still allow a pixel of sideways overflow, or have no width check, call the shared strict helper (document width never above the window width) at the sizes and languages they already cover; a mutant that widens one element by 1 px is caught; change note"
+    ],
+    "requirement_ids": [
+      "R-TENANTS-NOSCROLL-WIDTH-STRICT-OLDER-2750-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-NOSCROLL-WIDTH-STRICT-OLDER-2750-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P4",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "the older no-scroll evidence specs in frontend/tests/ and the shared helper; docs/changes/TENANTS-NOSCROLL-WIDTH-STRICT-OLDER-2750.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from the TENANTS-NOSCROLL-WIDTH-CHECK-2750 report, question 2a (the change note itself has no question section; the row is written from the task description)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RESIDENT-FRAME-REDRAW-2760",
+    "title": "Residents' page: the frame and the other tabs update only what changed, like committee mode (target 2.76)",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-COMMITTEE-MODE-REDRAW-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The residents' page frame (header, banner, bottom bar) and every tab other than committee mode update only the parts whose data changed on an answer of me, a language change, a tab change or a poll, instead of drawing the whole page; focus, typed text and open confirm steps survive, and a press in flight on the header or the bottom bar during a drawing is applied exactly once; the entry stays within its size cap; unit test and evidence specs (phone and desktop); change note. Target version 2.76"
+    ],
+    "requirement_ids": [
+      "R-RESIDENT-FRAME-REDRAW-2760-1"
+    ],
+    "test_ids": [
+      "AT-RESIDENT-FRAME-REDRAW-2760-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/resident/app.ts and the tabs' views, their unit and evidence specs; docs/changes/RESIDENT-FRAME-REDRAW-2760.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from the TENANTS-COMMITTEE-MODE-REDRAW-2750 change note, question 2a and its known limit (the frame and the other tabs still draw the whole page). Target 2.76, not 2.75"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "BACKEND-TEST-MEM-LINUX",
+    "title": "Backend tests: measure the memory settings on the test server (MALLOC_ARENA_MAX, trim, collection every test)",
+    "epic": "QA",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "On the test server, outside a gate window, the 11 files of the BACKEND-TEST-MEM note run five times (natural, MALLOC_ARENA_MAX=2, SW_MEM_PROBE_TRIM=1, both, SW_MEM_PROBE_GC_EVERY=1) and one balanced shard's file list runs natural against the best setting; the change note holds a table of peak and end RSS and wall time; the decision rule is recorded: a setting that saves at least 20 percent of a shard's growth without wall cost is adopted by GATE-BACKEND-MALLOC"
+    ],
+    "requirement_ids": [
+      "R-BACKEND-TEST-MEM-LINUX-1"
+    ],
+    "test_ids": [
+      "AT-BACKEND-TEST-MEM-LINUX-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "the measurement table and the decision in docs/changes/BACKEND-TEST-MEM-LINUX.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from the BACKEND-TEST-MEM change note, section 6 row 1 and the commands of section 7 (everything on the test server was NOT_RUN there)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-BACKEND-MALLOC",
+    "title": "Release gate: the backend shards run with the allocator setting chosen by the measurement",
+    "epic": "QA",
+    "phase": "V2",
+    "dependencies": [
+      "BACKEND-TEST-MEM-LINUX"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The chosen allocator setting is put into the environment of the gate's backend command in scripts/gate/release_gate.py (gate only, no product change); GATE_MEM_BACKEND_GROWTH_MB (7,500) and GATE_MEM_SHARD_BASE_MB (500) are recalibrated from the next gate's shard peaks; the selftest covers the environment; change note"
+    ],
+    "requirement_ids": [
+      "R-GATE-BACKEND-MALLOC-1"
+    ],
+    "test_ids": [
+      "AT-GATE-BACKEND-MALLOC-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "scripts/gate/release_gate.py and its selftest; docs/changes/GATE-BACKEND-MALLOC.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from the BACKEND-TEST-MEM change note, section 6 row 2. Depends on BACKEND-TEST-MEM-LINUX"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "BACKEND-TEST-APP-CYCLE",
+    "title": "Backend tests: free a test application when its test ends, instead of at the next full collection",
+    "epic": "QA",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Only if BACKEND-TEST-MEM-LINUX shows that the pile of dead applications weighs more on the test server than on the workstation: the teardown of the app-building fixtures and helpers (make_client, the test worlds) breaks the application's cycle (routes, middleware stack, app state, dependency overrides); the memory probe shows no pile of dead applications; the mixed run's slope falls; test_route_cache.py and the suite still pass; product code unchanged; change note"
+    ],
+    "requirement_ids": [
+      "R-BACKEND-TEST-APP-CYCLE-1"
+    ],
+    "test_ids": [
+      "AT-BACKEND-TEST-APP-CYCLE-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "the app-building test fixtures and helpers in smplwise_vms/backend/tests/; docs/changes/BACKEND-TEST-APP-CYCLE.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from the BACKEND-TEST-MEM change note, section 6 row 3 (conditional on the gc1 run of BACKEND-TEST-MEM-LINUX)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "BACKEND-TEST-REGISTRY-PRUNE",
+    "title": "Backend tests: remove the per-database registry entries of a test database at teardown",
+    "epic": "QA",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The per-database entries of a test database (db._gates, rbac._CUSTOM_CACHE, energy_store._STORES, bridge_keys._BOOT_HW) are removed at teardown through smplwise.test_reset; the memory probe shows these registries no longer grow with the number of tests; the suite still passes; product code unchanged; change note"
+    ],
+    "requirement_ids": [
+      "R-BACKEND-TEST-REGISTRY-PRUNE-1"
+    ],
+    "test_ids": [
+      "AT-BACKEND-TEST-REGISTRY-PRUNE-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P4",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise.test_reset and the test teardown in smplwise_vms/backend/tests/; docs/changes/BACKEND-TEST-REGISTRY-PRUNE.md"
+    ],
+    "evidence": [
+      "2026-12-20: Registered from the BACKEND-TEST-MEM change note, section 6 row 4"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]
