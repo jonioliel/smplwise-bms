@@ -37,8 +37,8 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props | 
 
 type Listener = (e: Event) => void;
 /** TENANTS-COMMITTEE-MODE-REDRAW-2750: the listeners `h` gave an element, behind ONE relay per event type that stays with the element. A
- * part that patches a drawn element in place (committee-patch.ts) hands it the listeners of the element it is drawn as now: the press
- * runs the current one, once - never a second listener, never one of an older drawing. */
+ * patch of a drawn element in place (patch.ts) hands it the listeners of the element it is drawn as now: the press runs the current
+ * one, once - never a second listener, never one of an older drawing. */
 const WIRES = new WeakMap<EventTarget, { fns: Partial<Record<string, Listener>>; types: Set<string> }>();
 
 function wire(el: EventTarget, fns: Partial<Record<string, Listener>>): void {
@@ -129,19 +129,25 @@ export function noticeLink(address: unknown, label: string): HTMLAnchorElement |
   return a;
 }
 
-/** A button that asks a second time before it acts (sign out, disconnect a phone). */
-export function twoStep(opts: { label: string; confirm: string; cancel: string; action: string; danger?: boolean; run: () => void }): HTMLElement {
-  const box = h('div', { class: 'two-step' });
-  const first = (): void => {
-    box.replaceChildren(h('button', { class: `btn ${opts.danger ? 'danger-soft' : 'soft'}`, attrs: { type: 'button', 'data-action': opts.action }, on: { click: second } }, opts.label));
+/** RESIDENT-FRAME-REDRAW-2760: the two-step controls open now, by name, and the box each is open in. The page draws a control open while its
+ * box is on the page, so a drawing in place keeps the open step, its node and the focus on it; another screen closes it. A press acts
+ * on the box on the page (the pressed button's). */
+const OPEN = new Map<string, Node>();
+
+/** A button that asks a second time before it acts (sign out, disconnect a phone). `key` names one of several with the same action. */
+export function twoStep(opts: { label: string; confirm: string; cancel: string; action: string; key?: string; danger?: boolean; run: () => void }): HTMLElement {
+  const id = opts.key ?? opts.action;
+  const btn = (cls: string, action: string, label: string, run: (box: HTMLElement) => void): HTMLElement =>
+    h('button', { class: cls, attrs: { type: 'button', 'data-action': action }, on: { click: (e) => run((e.currentTarget as Node).parentNode as HTMLElement) } }, label);
+  const fill = (box: HTMLElement, open: boolean): HTMLElement => {
+    box.replaceChildren(...open ? [
+      btn(`btn ${opts.danger ? 'danger' : ''}`, `${opts.action}-confirm`, opts.confirm, () => { OPEN.delete(id); opts.run(); }),
+      btn('btn soft', `${opts.action}-cancel`, opts.cancel, (live) => { OPEN.delete(id); fill(live, false); }),
+    ] : [btn(`btn ${opts.danger ? 'danger-soft' : 'soft'}`, opts.action, opts.label, (live) => {
+      OPEN.set(id, live);
+      (fill(live, true).firstElementChild as HTMLElement).focus();
+    })]);
+    return box;
   };
-  const second = (): void => {
-    box.replaceChildren(
-      h('button', { class: `btn ${opts.danger ? 'danger' : ''}`, attrs: { type: 'button', 'data-action': `${opts.action}-confirm` }, on: { click: opts.run } }, opts.confirm),
-      h('button', { class: 'btn soft', attrs: { type: 'button', 'data-action': `${opts.action}-cancel` }, on: { click: first } }, opts.cancel),
-    );
-    (box.firstElementChild as HTMLElement | null)?.focus();
-  };
-  first();
-  return box;
+  return fill(h('div', { class: 'two-step' }), !!OPEN.get(id)?.isConnected);
 }

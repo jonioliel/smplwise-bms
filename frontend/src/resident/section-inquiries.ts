@@ -81,8 +81,9 @@ function loadList(ctx: SectionCtx): void {
 }
 
 function loadConversation(ctx: SectionCtx, id: string): void {
+  // RESIDENT-FRAME-REDRAW-2760: the conversation on the screen stays while it is read again (the reply box keeps its focus and text)
+  if (conversationFor !== id) conversation = null;
   conversationFor = id;
-  conversation = null;
   void ctx.api.get<Conversation>(`inquiries/${id}`).then((r) => {
     if (conversationFor !== id) return;
     if (r.ok) {
@@ -176,12 +177,12 @@ function listView(ctx: SectionCtx): HTMLElement {
   if (listState === 'failed' && !list) root.append(h('p', { class: 'refusal', attrs: { role: 'alert' } }, say(ctx.lang, 'loadFailed')));
   const items = h('ul', { class: 'devices' });
   for (const p of box) {
-    items.append(h('li', { class: 'device', attrs: { 'data-outbox': p.id } },
+    items.append(h('li', { class: 'device', attrs: { 'data-outbox': p.id, 'data-key': p.id } },
       h('div', { class: 'device-head' }, h('b', { class: 'grow' }, p.subject ?? say(ctx.lang, 'reply')), h('span', { class: 'tag warn' }, say(ctx.lang, 'waiting')))));
   }
   for (const q of list?.inquiries ?? []) {
     const open = (): void => { view = { kind: 'open', id: q.id }; replyText = ''; problem = null; notice = null; loadConversation(ctx, q.id); ctx.rerender(); };
-    items.append(h('li', { class: 'device', attrs: { 'data-inquiry': q.id, 'data-state': q.state, 'data-unread': q.unread ? 'true' : null } },
+    items.append(h('li', { class: 'device', attrs: { 'data-inquiry': q.id, 'data-state': q.state, 'data-unread': q.unread ? 'true' : null, 'data-key': q.id } },
       h('div', { class: 'device-head' },
         h('div', { class: 'grow' }, h('b', null, q.subject),
           h('span', null, say(ctx.lang, `to.${q.to}` as WordKey), ' · ', dateText(ctx.lang, q.updated_at, true), q.unread ? ` · ${say(ctx.lang, 'unread')}` : '')),
@@ -197,7 +198,16 @@ function newView(ctx: SectionCtx): HTMLElement {
   const d = draft ?? (draft = freshDraft(list));
   const shown: ReturnType<typeof draftProblems> = problem && problem !== 'outboxFull' ? draftProblems(d, list) : {};
   const root = h('div', { class: 'section', attrs: { 'data-section': 'inquiries', 'data-view': 'new' } }, header(ctx, say(ctx.lang, 'newInquiry'), true));
-  const form = h('form', { class: 'stack', attrs: { novalidate: true } });
+  const form = h('form', { class: 'stack', attrs: { novalidate: true }, on: { submit: (e) => {
+    e.preventDefault();
+    if (Object.keys(draftProblems(d, list)).length) {
+      problem = 'subjectMissing';
+      ctx.rerender();
+      return;
+    }
+    const item: OutboxItem = { id: requestId(), kind: 'create', path: 'inquiries', body: createBody(d, list), at: new Date().toISOString(), subject: d.subject.trim() };
+    submit(ctx, item, () => { draft = null; view = { kind: 'list' }; });
+  } } });
   if ((list?.options.length ?? 0) > 1) {
     // TENANTS-MULTI-UNIT: one choice per unit of the person (the card and the unit)
     const sel = h('select', { class: 'field', attrs: { 'data-field': 'card' }, on: { change: (e) => {
@@ -219,16 +229,6 @@ function newView(ctx: SectionCtx): HTMLElement {
   form.append(field(say(ctx.lang, 'text'), body, shown.text, ctx));
   if (problem === 'outboxFull') form.append(h('p', { class: 'refusal', attrs: { role: 'alert' } }, say(ctx.lang, 'outboxFull')));
   form.append(h('button', { class: 'btn', attrs: { type: 'submit', 'data-action': 'inquiry-send' } }, say(ctx.lang, 'send')));
-  form.addEventListener('submit', (e) => {
-    e.preventDefault();
-    if (Object.keys(draftProblems(d, list)).length) {
-      problem = 'subjectMissing';
-      ctx.rerender();
-      return;
-    }
-    const item: OutboxItem = { id: requestId(), kind: 'create', path: 'inquiries', body: createBody(d, list), at: new Date().toISOString(), subject: d.subject.trim() };
-    submit(ctx, item, () => { draft = null; view = { kind: 'list' }; });
-  });
   root.append(form);
   return root;
 }
@@ -257,12 +257,7 @@ function openView(ctx: SectionCtx, id: string): HTMLElement {
     root.append(h('p', { class: 'hint', attrs: { 'data-role': 'inquiry-closed' } }, say(ctx.lang, 'closedNote')));
     return root;
   }
-  const form = h('form', { class: 'stack', attrs: { novalidate: true } });
-  const body = h('textarea', { class: 'field', attrs: { rows: 3, maxlength: TEXT_MAX, 'data-field': 'reply' }, on: { input: (e) => { replyText = (e.target as HTMLTextAreaElement).value; } } });
-  body.value = replyText;
-  form.append(field(say(ctx.lang, 'reply'), body, problem === 'textMissing' || problem === 'outboxFull' ? problem : undefined, ctx));
-  form.append(h('button', { class: 'btn', attrs: { type: 'submit', 'data-action': 'inquiry-reply' } }, say(ctx.lang, 'send')));
-  form.addEventListener('submit', (e) => {
+  const form = h('form', { class: 'stack', attrs: { novalidate: true }, on: { submit: (e) => {
     e.preventDefault();
     const text = replyText.trim();
     if (!text) {
@@ -272,7 +267,11 @@ function openView(ctx: SectionCtx, id: string): HTMLElement {
     }
     const item: OutboxItem = { id: requestId(), kind: 'reply', path: `inquiries/${id}/reply`, body: { text }, at: new Date().toISOString(), inquiry: id };
     submit(ctx, item, () => { replyText = ''; });
-  });
+  } } });
+  const body = h('textarea', { class: 'field', attrs: { rows: 3, maxlength: TEXT_MAX, 'data-field': 'reply' }, on: { input: (e) => { replyText = (e.target as HTMLTextAreaElement).value; } } });
+  body.value = replyText;
+  form.append(field(say(ctx.lang, 'reply'), body, problem === 'textMissing' || problem === 'outboxFull' ? problem : undefined, ctx));
+  form.append(h('button', { class: 'btn', attrs: { type: 'submit', 'data-action': 'inquiry-reply' } }, say(ctx.lang, 'send')));
   root.append(form);
   return root;
 }

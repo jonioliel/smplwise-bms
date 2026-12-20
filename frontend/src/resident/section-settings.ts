@@ -184,7 +184,7 @@ function mainView(ctx: SectionCtx): HTMLElement {
 
 function deviceRow(ctx: SectionCtx, d: Device): HTMLElement {
   const end = d.this ? null : twoStep({
-    label: say(ctx, 'endPhone'), confirm: say(ctx, 'endPhoneConfirm'), cancel: say(ctx, 'cancel'), action: 'end', danger: true,
+    label: say(ctx, 'endPhone'), confirm: say(ctx, 'endPhoneConfirm'), cancel: say(ctx, 'cancel'), action: 'end', key: d.id, danger: true,
     run: () => {
       const failed = (key: Key): void => {
         if (!live(ctx)) return;
@@ -199,7 +199,7 @@ function deviceRow(ctx: SectionCtx, d: Device): HTMLElement {
       }, () => failed('failedAction'));
     },
   });
-  return h('li', { class: 'device', attrs: { 'data-device': d.id } },
+  return h('li', { class: 'device', attrs: { 'data-device': d.id, 'data-key': d.id } },
     h('div', { class: 'device-head' }, icon(ICONS.phone),
       h('div', { class: 'grow' },
         h('b', null, d.label || '—'),
