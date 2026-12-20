@@ -7,15 +7,16 @@ import { settle } from './helpers/settle';
 
 // TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750 (docs/changes/TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750.md): on a phone the structure
 // screen's floor step lists at most 4 apartments a page (two rows of two), with "previous" and "next" keys, so a floor of 5 to 8
-// apartments never scrolls the screen - Hebrew and English, at 390x844 (the phone project), 360x640 and 412x915. Found by
+// apartments never scrolls the screen - Hebrew and English, at 390x844 (the phone project) and 412x915 (360x640: below). Found by
 // TENANTS-EN-LAYOUT-PHONE-2750 (its change note, question 3): the list showed up to 8 apartments (four rows), and a floor of 5 or more
 // scrolled the phone's shell. Measured here on the REAL build against a mocked API: nothing scrolls on either page of the list; the
 // keys are at least 44 px and say what they do in the page's language; paging keeps the chosen apartment (the unit card stays on it);
 // when the key that was pressed turns off (the first or the last page), the focus moves to the first apartment of the page shown,
 // never to the document. A tablet and a desktop keep the 8-a-page list (no change there). Invented data only.
-// 360x640: measured before this row (the change note, section 1), the floor step there scrolls some 210-230 px with ANY floor - a floor
-// of 4 apartments as well - so paging cannot make it fit; on that size the spec holds what paging does: a floor of 5 to 8 scrolls
-// exactly as much as a floor of 4 (the floor's size adds nothing). The rest is the owner's question (the change note, section 7).
+// 360x640: measured before this row (the change note, section 1), the floor step there scrolled some 210-230 px with ANY floor - a
+// floor of 4 apartments as well - so paging alone could not make it fit. TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750 shows the list and
+// the card one at a time on a phone lower than about 700 px; its spec (evidence-tenants-floor-step-low-phone-2750.spec.ts) holds that
+// size now, the paging there included, so this spec keeps the taller phones.
 //   SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/evidence-tenants-floor-paging-phone-2750.spec.ts --workers=4
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../test-results/tenants-floor-paging-2750');
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
@@ -26,10 +27,8 @@ type Lang = 'he' | 'en';
 type U = { id: string; label: string; kind: string; cards: number };
 type F = { id: string; name: string; level: number; units: U[] };
 
-/** The phone sizes of the acceptance: the phone project's own 390x844, a small 360x640 and a large 412x915. */
-const PHONE_SIZES = [{ width: 390, height: 844 }, { width: 360, height: 640 }, { width: 412, height: 915 }] as const;
-/** The short phone, where the floor step does not fit with any floor (see above). */
-const short = (s: { height: number }) => s.height < 700;
+/** The phone sizes of the acceptance: the phone project's own 390x844 and a large 412x915 (360x640: see above). */
+const PHONE_SIZES = [{ width: 390, height: 844 }, { width: 412, height: 915 }] as const;
 const FITS = { pageX: 0, pageY: 0, shellX: 0, shellY: 0 };
 const sizeName = (s: { width: number; height: number }) => `${s.width}x${s.height}`;
 const LABELS: Record<Lang, { prev: string; next: string }> = {
@@ -136,10 +135,9 @@ function keep(key: string, value: unknown) {
 async function shot(page: Page, name: string) {
   await page.screenshot({ path: path.join(OUT, `${name}.png`) });
 }
-/** The structure screen with apartment 1 of floor 1 picked in the building's picture (a phone moves to the floor step); `again` reloads it. */
-async function openFloor(page: Page, again = false) {
-  if (again) await page.reload();
-  else await page.goto(url('/tenants/structure'));
+/** The structure screen with apartment 1 of floor 1 picked in the building's picture (a phone moves to the floor step). */
+async function openFloor(page: Page) {
+  await page.goto(url('/tenants/structure'));
   const s = structure(page);
   await expect(s.locator('[data-structure-picture]')).toBeVisible({ timeout: 30_000 });
   await s.locator('[data-structure-picture] [data-unit="a1"]').click();
@@ -153,18 +151,14 @@ test.describe('TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750 a large floor on the ph
 
   for (const lang of ['he', 'en'] as const) {
     for (const size of PHONE_SIZES) {
-      // a floor of 4: one page, no pager; it fits at 390x844 and 412x915 before this row, and it is the reference on 360x640
+      // a floor of 4: one page, no pager; it fits at 390x844 and 412x915 before this row
       for (const n of [4, 5, 7, 8]) {
         test(`${lang} ${sizeName(size)}: a floor of ${n} apartments on the phone`, async ({ page }, info) => {
           test.skip(!phone(info.project.name), 'the phone only; the tablet and the desktop are checked below');
           const key = `${lang}-${n}-${sizeName(size)}`;
           const data = { n };
-          // what scrolls, by state: nothing on 390x844 and 412x915; on 360x640 compared with a floor of 4 at the end
-          const seen: [string, Awaited<ReturnType<typeof measure>>['overflow']][] = [];
-          const fits = (what: string, m: Awaited<ReturnType<typeof measure>>) => {
-            if (short(size)) seen.push([what, m.overflow]);
-            else expect.soft(m.overflow, `${key} ${what}: nothing scrolls`).toEqual(FITS);
-          };
+          // what scrolls, by state: nothing on 390x844 and 412x915
+          const fits = (what: string, m: Awaited<ReturnType<typeof measure>>) => expect.soft(m.overflow, `${key} ${what}: nothing scrolls`).toEqual(FITS);
           await page.setViewportSize(size);
           await install(page, lang, data);
           const s = await openFloor(page);
@@ -172,8 +166,7 @@ test.describe('TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750 a large floor on the ph
           const first = await measure(page);
           keep(`${key}-p1`, first);
           fits('page 1', first);
-          if (n <= 4 && short(size)) test.info().annotations.push({ type: 'short phone', description: `a floor of 4 scrolls ${first.overflow.shellY} px here (the reference)` });
-          if (n === 7 || sizeName(size) === '360x640') await shot(page, `floor-${lang}-${n}-p1-${sizeName(size)}`);
+          if (n === 7) await shot(page, `floor-${lang}-${n}-p1-${sizeName(size)}`);
           await expect(cells, `${key}: at most 4 apartments a page`).toHaveCount(Math.min(4, n));
           await expect(cells.first()).toHaveAttribute('data-cell', '1');
           const pager = s.locator('[data-unit-pager]');
@@ -217,14 +210,6 @@ test.describe('TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750 a large floor on the ph
           await next.click();
           await expect(s.locator('[data-unit-list] .ucell[aria-current="true"]')).toHaveAttribute('data-cell', last);
           fits(`page 2 with apartment ${last} chosen`, await measure(page));
-          if (short(size)) {
-            // the short phone: the same screen with a floor of 4 is the reference - a larger floor adds nothing to what scrolls
-            data.n = 4;
-            await openFloor(page, true);
-            const ref = await measure(page);
-            keep(`${key}-ref4`, ref);
-            for (const [what, o] of seen) expect.soft(o, `${key} ${what}: scrolls as a floor of 4 (${ref.overflow.shellY} px), no more`).toEqual(ref.overflow);
-          }
         });
       }
     }
