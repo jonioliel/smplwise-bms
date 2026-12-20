@@ -929,6 +929,25 @@ def test_exposing_asks_for_step_up_when_it_is_on_and_nothing_is_written(w, monke
     assert [a for a in _audit(w, "auth.step_up.required") if "tenants.committee.expose" in (a["details_json"] or "")]
 
 
+def test_changing_withdrawing_and_undoing_ask_for_step_up_when_it_is_on(w, monkeypatch):
+    """RELEASE-2740-TRAIN (STEPUP's route lists, RS3): a route in STEPUP's ASKS needs its own behaviour test - exposing, approving and
+    declining have theirs above; changing and withdrawing an item and a manager's undo are refused here with step-up on, and nothing
+    moves (the item stays active, the applied value stays, one edit of the schedule)."""
+    item = w.expose()["item"]
+    r = w.ask(item["id"], 480, 450)
+    assert w.change_row(r["change"]["id"])["state"] == "applied" and w.slot(OFFICE, 0)["start"] == "07:30:00"
+    _step_up_on(w, monkeypatch)
+    rev = w.item(item["id"])["revision"]
+    p = w.c.patch(f"{API}/tenants/committee/items/{item['id']}", json={"revision": rev, "paused": True})
+    assert p.status_code == 403 and p.json()["code"] == "step_up_required", p.text
+    d = w.c.delete(f"{API}/tenants/committee/items/{item['id']}", params={"revision": rev})
+    assert d.status_code == 403 and d.json()["code"] == "step_up_required", d.text
+    assert w.decide(r["change"]["id"], "undo", {}, expect=403)["code"] == "step_up_required"
+    assert w.item_row(item["id"])["state"] == "active" and w.slot(OFFICE, 0)["start"] == "07:30:00" and len(w.edits()) == 1
+    asked = [a["details_json"] or "" for a in _audit(w, "auth.step_up.required")]
+    assert sum("tenants.committee.expose" in a for a in asked) == 2 and sum("tenants.committee.approve" in a for a in asked) == 1
+
+
 def test_a_plain_item_whose_device_became_a_door_waits_and_turns_sensitive(w):
     """F8 (mutation M4): the content is judged again on every change - a shutter that is now a gate waits for a manager."""
     item = w.expose(SHUTTER, lo=360, hi=480, step=30)["item"]
