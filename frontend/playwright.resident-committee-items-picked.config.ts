@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { runOutputDir } from './tests/helpers/run-output';
 
 // TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760: the committee's schedule values of the picked building on the residents' page WITHOUT any
 // server - evidence-resident-committee-items-picked-2760.spec.ts serves the BUILT residents' bundle (npm run build:resident ->
@@ -10,6 +11,7 @@ export default defineConfig({
   testMatch: /evidence-resident-committee-items-picked-2760\.spec\.ts$/,
   timeout: 90_000,
   retries: 0,
+  outputDir: runOutputDir(), // GATE-FLAKY-2760: this run's own folder
   reporter: [['list']],
   use: { locale: 'he-IL', timezoneId: 'Asia/Jerusalem', colorScheme: 'light', serviceWorkers: 'block' },
   projects: [
