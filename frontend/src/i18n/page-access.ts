@@ -105,6 +105,11 @@ const he = {
   pvDesk: 'מחשב',
   pvPhone: 'טלפון',
   pvHomeTag: 'דף הבית',
+  pvShort: 'תצוגה',
+  f_menu: 'תפריט',
+  f_menuV: '{a} אזורים, {n} דפים',
+  f_cams: 'מצלמות',
+  f_none: 'אין',
   // the closed page
   shutPage: 'דף בלי גישה',
   shutTitle: 'הדף הזה לא פתוח לך',

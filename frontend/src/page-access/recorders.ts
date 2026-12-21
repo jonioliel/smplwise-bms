@@ -121,26 +121,20 @@ export class PageAccessRecorders extends LitElement {
     .sees.zero {
       color: var(--sw-text-3);
     }
+    /* the line of every source: the one the recorder lines follow while "all recorders" is chosen */
     .allrow .td {
-      background: var(--sw-accent-soft);
+      border-block-end: 1px solid var(--sw-border-strong);
     }
-    .allrow .td:first-child {
-      border-start-start-radius: var(--sw-r-sm);
-      border-end-start-radius: var(--sw-r-sm);
-      padding-inline-start: var(--sw-s-3);
-    }
-    .allrow .td:last-child {
-      border-start-end-radius: var(--sw-r-sm);
-      border-end-end-radius: var(--sw-r-sm);
-    }
-    .allrow .td,
-    .allrow .td + .td {
-      margin-inline: 0;
+    .allrow .name b {
+      color: var(--sw-accent-text);
     }
     /* the line of the sources without a recorder stands apart from the recorders */
     .sep {
       grid-column: 1 / -1;
       block-size: var(--sw-s-3);
+    }
+    .name .ph {
+      display: none;
     }
     @media (max-width: 599px) {
       .table {
@@ -153,9 +147,6 @@ export class PageAccessRecorders extends LitElement {
       .name .ph {
         display: inline;
       }
-    }
-    .name .ph {
-      display: none;
     }
   `;
 

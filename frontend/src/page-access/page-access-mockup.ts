@@ -70,6 +70,8 @@ export class PageAccessMockup extends LitElement {
   private readonly areas: readonly PageArea[] = pageAreas();
   private readonly toaster = new ToastController(this, { ms: 3000 });
   private ro?: ResizeObserver;
+  /** The address named the area (else a phone starts at the grid of areas). */
+  private areaAsked = false;
   private readonly onHash = () => this.readRoute();
 
   static styles = css`
@@ -121,6 +123,16 @@ export class PageAccessMockup extends LitElement {
     }
     sw-card {
       min-block-size: 0;
+    }
+    .main > * {
+      flex: none;
+    }
+    .main > page-access-tree,
+    .main > .main {
+      flex: 1 1 0;
+    }
+    .foot .push {
+      margin-inline-start: auto;
     }
     .main {
       flex: 1;
@@ -284,23 +296,59 @@ export class PageAccessMockup extends LitElement {
     /* the preview */
     .pv {
       flex: 1;
+      block-size: 100%;
       min-block-size: 0;
       display: flex;
       flex-direction: column;
       gap: var(--sw-s-3);
     }
     .pv page-access-frame {
-      flex: 1;
+      flex: none;
+      aspect-ratio: 10 / 9;
+    }
+    :host([data-layout='phone']) .pv page-access-frame {
+      flex: 1 1 0;
       min-block-size: 0;
+      aspect-ratio: auto;
+    }
+    dl.facts {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      margin: 0;
+      font-size: var(--sw-fs-sm);
+      flex: none;
+    }
+    dl.facts dt,
+    dl.facts dd {
+      margin: 0;
+      padding-block: 9px;
+      border-block-end: 1px solid var(--sw-border);
+    }
+    dl.facts dt {
+      color: var(--sw-text-3);
+      padding-inline-end: var(--sw-s-4);
+      white-space: nowrap;
+    }
+    dl.facts dd {
+      color: var(--sw-text);
+      font-weight: var(--sw-fw-semibold);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    dl.facts dd.none {
+      color: var(--sw-text-3);
+      font-weight: var(--sw-fw-regular);
     }
     .pvhead {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: var(--sw-s-2);
       flex: none;
     }
     .pvhead b {
-      flex: 1;
+      flex: 1 0 auto;
       font-size: var(--sw-fs-md);
       font-weight: var(--sw-fw-semibold);
       color: var(--sw-heading, var(--sw-text));
@@ -308,18 +356,6 @@ export class PageAccessMockup extends LitElement {
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-    }
-    .pvfacts {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--sw-s-1) var(--sw-s-3);
-      font-size: var(--sw-fs-xs);
-      color: var(--sw-text-3);
-      flex: none;
-    }
-    .pvfacts b {
-      color: var(--sw-text-2);
-      font-weight: var(--sw-fw-semibold);
     }
     /* the views dialog */
     .vlist {
@@ -366,6 +402,13 @@ export class PageAccessMockup extends LitElement {
     :host([data-layout='phone']) {
       --pa-gap: var(--sw-s-3);
     }
+    :host([data-layout='phone']) .main {
+      gap: var(--sw-s-2);
+    }
+    :host([data-layout='phone']) .note {
+      font-size: var(--sw-fs-xs);
+      line-height: 1.35;
+    }
     :host([data-layout='phone']) .who {
       min-inline-size: 0;
       flex: 1;
@@ -391,6 +434,7 @@ export class PageAccessMockup extends LitElement {
       if (next !== this.layout) {
         this.layout = next;
         if (next === 'wide' && this.tab === 'preview') this.tab = 'pages';
+        if (next === 'phone' && !this.areaAsked) this.area = ''; // the phone starts at its grid of areas
       }
     });
     this.ro.observe(this);
@@ -415,7 +459,8 @@ export class PageAccessMockup extends LitElement {
     const tab = p.get('tab');
     this.tab = tab === 'recorders' || tab === 'preview' ? tab : 'pages';
     const area = p.get('area');
-    this.area = area !== null && (area === '' || this.areas.some((a) => a.id === area)) ? area : 'security';
+    this.areaAsked = area !== null;
+    this.area = area !== null && (area === '' || this.areas.some((a) => a.id === area)) ? area : this.layout === 'phone' ? '' : 'security';
     this.query = p.get('q') ?? '';
     this.pvShut = p.get('pv') === 'shut';
     const dlg = p.get('dlg');
@@ -482,6 +527,9 @@ export class PageAccessMockup extends LitElement {
   }
 
   private cameras(): number {
+    const a = this.draft().access;
+    // limited to saved views: the cameras of those views (the views themselves stay inside the recorder and place limits)
+    if (!this.subject.admin && templateOf(a) === 'view') return SAVED_VIEWS.filter((v) => a.views.includes(v.id)).reduce((n, v) => n + v.scenes.length, 0);
     const r = this.draft().recorders;
     return SOURCES.reduce((n, s) => {
       const x = this.subject.admin ? { live: true, rec: true } : rightsOf(r, s.id);
@@ -562,7 +610,7 @@ export class PageAccessMockup extends LitElement {
   private renderWho(): TemplateResult {
     const users = SUBJECTS.filter((s) => s.kind === 'user');
     const roles = SUBJECTS.filter((s) => s.kind === 'role');
-    return html`<sw-field class="who" label=${pt('who')} inline><select data-who @change=${(e: Event) => this.pickWho((e.target as HTMLSelectElement).value)}>
+    return html`<sw-field class="who"><select aria-label=${pt('who')} title=${pt('who')} data-who @change=${(e: Event) => this.pickWho((e.target as HTMLSelectElement).value)}>
       <optgroup label=${pt('users')}>${users.map((s) => html`<option value=${s.id} ?selected=${s.id === this.who}>${pt(s.name)}</option>`)}</optgroup>
       <optgroup label=${pt('roles')}>${roles.map((s) => html`<option value=${s.id} ?selected=${s.id === this.who}>${pt(s.name)}</option>`)}</optgroup>
     </select></sw-field>`;
@@ -573,13 +621,13 @@ export class PageAccessMockup extends LitElement {
     const tabs: { value: Tab; label: string }[] = [
       { value: 'pages', label: pt('tabPages') },
       { value: 'recorders', label: pt('tabRecorders') },
-      ...(this.layout === 'wide' ? [] : [{ value: 'preview' as Tab, label: this.layout === 'phone' ? pt('pvHomeTag') : pt('tabPreview') }]),
+      ...(this.layout === 'wide' ? [] : [{ value: 'preview' as Tab, label: this.layout === 'phone' ? pt('pvShort') : pt('tabPreview') }]),
     ];
     const tabsEl = html`<sw-segmented label=${pt('title')} data-tabs .options=${tabs} value=${this.tab} ?block=${this.layout === 'phone'}
       @change=${(e: CustomEvent<SegmentedChange>) => (this.tab = e.detail.value as Tab)}></sw-segmented>`;
     const who = html`${s.kind === 'role' ? html`<span class="rolechip"><sw-icon name="users" size=${16}></sw-icon></span>` : html`<sw-avatar name=${pt(s.name)} size=${36}></sw-avatar>`}
       <div class="id"><b>${pt(s.name)}</b><span>${s.kind === 'role' ? pt('r_role') : pt(s.role)} · ${pt(s.place)}</span></div>`;
-    if (this.layout === 'phone') return html`<div class="strip">${who}</div>${tabsEl}`;
+    if (this.layout === 'phone') return tabsEl; // the person's name is the picker above
     return html`<div class="strip">${who}${tabsEl}</div>`;
   }
 
@@ -596,7 +644,7 @@ export class PageAccessMockup extends LitElement {
     const t = templateOf(a);
     const mode = html`<sw-segmented label=${pt('mode')} data-mode .options=${modes} value=${lock ? 'perm' : a.mode} ?disabled=${lock} ?block=${phone} size=${phone ? 'sm' : 'md'}
       @change=${(e: CustomEvent<SegmentedChange>) => this.setAccess({ ...a, mode: e.detail.value as AccessMode })}></sw-segmented>`;
-    const home = html`<sw-field label=${pt('home')} ?inline=${!phone}><select data-home ?disabled=${!openPages.length} @change=${(e: Event) => this.setAccess({ ...a, home: (e.target as HTMLSelectElement).value })}>
+    const home = html`${phone ? nothing : html`<span class="lbl">${pt('home')}</span>`}<sw-field label=${phone ? pt('home') : ''}><select aria-label=${pt('home')} data-home ?disabled=${!openPages.length} @change=${(e: Event) => this.setAccess({ ...a, home: (e.target as HTMLSelectElement).value })}>
       ${openPages.length ? html`<option value="" ?selected=${!openPages.some((p) => p.href === a.home)}>${pt('homeAuto')}</option>` : html`<option value="">${pt('homeNone')}</option>`}
       ${open.map((x) => html`<optgroup label=${x.label}>${pagesOf(x).map((p) => html`<option value=${p.href} ?selected=${p.href === a.home}>${p.label}</option>`)}</optgroup>`)}
     </select></sw-field>`;
@@ -605,20 +653,22 @@ export class PageAccessMockup extends LitElement {
           <option value="" ?selected=${!t}>${pt('t_none')}</option>
           ${(['live', 'view', 'norec'] as const).map((k) => html`<option value=${k} ?selected=${t === k}>${pt(`t_${k}`)}</option>`)}
         </select></sw-field>`
-      : html`<sw-chip-choice label=${pt('templates')} data-templates value=${t} ?disabled=${lock} .options=${(['live', 'view', 'norec'] as const).map((k) => ({ value: k, label: pt(`t_${k}`) }))}
+      : html`<span class="lbl">${pt('templates')}</span><sw-chip-choice label=${pt('templates')} data-templates value=${t} ?disabled=${lock} .options=${(['live', 'view', 'norec'] as const).map((k) => ({ value: k, label: pt(`t_${k}`) }))}
           @change=${(e: CustomEvent<ChipChoiceChange>) => this.pickTemplate(e.detail.value as Template)}></sw-chip-choice>`;
     const views = t === 'view' ? html`<sw-button size="sm" variant="ghost" icon="edit" data-views-edit @click=${() => (this.viewsDlg = [...a.views])}>${pt('viewsOf', { names: a.views.map(viewName).join(', ') })}</sw-button>` : nothing;
-    const search = html`<sw-field class="search" type="search" label=${pt('search')} placeholder=${pt('search')} .value=${this.query} @input=${(e: Event) => (this.query = (e.target as HTMLInputElement).value)}></sw-field>`;
-    const legend = html`<span class="legend"><i><sw-icon name="check" size=${11}></sw-icon></i>${pt('ticked')}</span>`;
     const notes = this.notes();
+    const inside = phone && (!!this.area || !!this.query.trim());
     return html`<div class="main" data-pages>
-      ${phone
-        ? html`${mode}<div class="two">${templates}${home}</div>${search}`
+      ${inside
+        ? nothing
+        : phone
+        ? html`${mode}<div class="two">${templates}${home}</div>`
         : html`<div class="row">${mode}<div class="home push">${home}</div></div>
-            <div class="row">${templates}${views}<span class="push"></span>${legend}${search}</div>`}
-      ${notes.length ? html`<div class="notes">${notes.map((n) => html`<div class="note ${n.tone}" role="status" data-note=${n.id}><sw-icon name=${n.icon} size=${16}></sw-icon><span class="t">${n.text}</span>${n.actions ? html`<span class="acts">${n.actions}</span>` : nothing}</div>`)}</div>` : nothing}
+            <div class="row">${templates}${views}</div>`}
+      ${notes.length && !inside ? html`<div class="notes">${notes.map((n) => html`<div class="note ${n.tone}" role="status" data-note=${n.id}><sw-icon name=${n.icon} size=${16}></sw-icon><span class="t">${n.text}</span>${n.actions ? html`<span class="acts">${n.actions}</span>` : nothing}</div>`)}</div>` : nothing}
       <page-access-tree .areas=${this.areas} .rowOf=${this.rowOf} area=${this.area} query=${this.query} data-tree
-        @pages-toggle=${(e: CustomEvent<PagesToggle>) => this.toggle(e)} @area-change=${(e: CustomEvent<{ id: string }>) => (this.area = e.detail.id)}></page-access-tree>
+        @pages-toggle=${(e: CustomEvent<PagesToggle>) => this.toggle(e)} @area-change=${(e: CustomEvent<{ id: string }>) => (this.area = e.detail.id)}
+        @query-change=${(e: CustomEvent<{ q: string }>) => (this.query = e.detail.q)}></page-access-tree>
     </div>`;
   }
 
@@ -640,13 +690,26 @@ export class PageAccessMockup extends LitElement {
       @change=${(e: CustomEvent<SegmentedChange>) => (this.pvShut = e.detail.value === 'shut')}></sw-segmented>`;
     return html`<div class="pv" data-preview>
       <div class="pvhead">${inCard ? html`<b>${pt('pvOf', { name: pt(this.subject.name) })}</b>` : html`<span style="flex: 1"></span>`}${switcher}</div>
-      <div class="pvfacts">
-        <span>${pt('count', { n: pages, m: allPages(this.areas).length })}</span>
-        <span>${pt('home')}: <b>${home ? this.label(home) : pt('homeNone')}</b></span>
-        ${pages === 1 ? html`<span>${pt('onePage')}</span>` : nothing}
-      </div>
       <page-access-frame .areas=${open} home=${home} .views=${this.draft().access.views} ?shut=${this.pvShut} .cameras=${this.cameras()} shape=${phone ? 'phone' : 'desk'}></page-access-frame>
+      ${this.renderFacts(open, pages, home)}
     </div>`;
+  }
+
+  /** What the user gets, in words: the menu, the home page, the cameras, where the recordings and the exports come from. */
+  private renderFacts(open: readonly PageArea[], pages: number, home: string): TemplateResult {
+    const admin = !!this.subject.admin;
+    const r = this.draft().recorders;
+    const recOpen = admin || ['#/investigate/playback'].some((h) => this.isOpen(h));
+    const from = (k: 'rec' | 'exp') => (admin ? SOURCES : SOURCES.filter((x) => rightsOf(r, x.id)[k])).map((x) => pt(x.name));
+    const total = SOURCES.reduce((n, x) => n + x.cameras, 0);
+    const list = (names: string[]) => (recOpen && names.length ? html`<dd title=${names.join(', ')}>${names.length === SOURCES.length ? pt('recAll') : names.join(', ')}</dd>` : html`<dd class="none">${pt('f_none')}</dd>`);
+    return html`<dl class="facts" data-facts>
+      <dt>${pt('f_menu')}</dt><dd>${pages === 1 ? pt('onePage') : pages ? pt('f_menuV', { a: open.length, n: pages }) : pt('pvNone')}</dd>
+      <dt>${pt('home')}</dt><dd>${home ? this.label(home) : pt('homeNone')}</dd>
+      <dt>${pt('f_cams')}</dt><dd>${pt('seesOf', { n: this.cameras(), m: total })}</dd>
+      <dt>${pt('rec')}</dt>${list(from('rec'))}
+      <dt>${pt('exp')}</dt>${list(from('exp'))}
+    </dl>`;
   }
 
   private renderViewsDialog(): TemplateResult {
@@ -697,12 +760,13 @@ export class PageAccessMockup extends LitElement {
         <sw-card fill clip data-card>
           <div class="main">
             ${this.renderStrip()}
-            <div class="hr"></div>
+            ${this.layout === 'phone' ? nothing : html`<div class="hr"></div>`}
             ${body}
             <div class="foot">
               <sw-button variant="primary" icon="check" ?disabled=${!!this.subject.admin} data-save @click=${() => this.save()}>${pt('save')}</sw-button>
               <sw-button variant="ghost" ?disabled=${!this.drafts[this.who]} @click=${() => this.cancel()}>${pt('cancel')}</sw-button>
               ${this.toaster.visible ? html`<span class="saved" role="status"><sw-icon name="check" size=${14}></sw-icon>${this.toaster.text}</span>` : nothing}
+              ${tab === 'pages' && this.layout !== 'phone' ? html`<span class="legend push"><i><sw-icon name="check" size=${11}></sw-icon></i>${pt('ticked')}</span>` : nothing}
             </div>
           </div>
         </sw-card>

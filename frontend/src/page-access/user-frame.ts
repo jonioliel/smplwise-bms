@@ -108,6 +108,15 @@ export class PageAccessFrame extends LitElement {
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    .item.more b {
+      display: grid;
+      place-items: center;
+      inline-size: 24px;
+      block-size: 20px;
+      border-radius: var(--sw-r-pill);
+      background: var(--sw-surface-3);
+      font-size: 10px;
+    }
     .item.on {
       background: var(--sw-rail-active-bg, var(--sw-accent-soft));
       color: var(--sw-rail-active, var(--sw-accent-text));
@@ -289,11 +298,13 @@ export class PageAccessFrame extends LitElement {
 
   private rail(open: { area: PageArea } | null, bare: boolean): TemplateResult | typeof nothing {
     if (bare) return nothing;
-    const max = this.shape === 'phone' ? 5 : 8;
-    const shown = this.areas.slice(0, max);
+    const max = this.shape === 'phone' ? 5 : 6;
+    const over = this.areas.length > max;
+    const shown = this.areas.slice(0, over ? max - 1 : max);
     return html`<nav aria-label=${pt('pvMenu')}>
       <i class="mark" aria-hidden="true"></i>
       ${shown.map((a) => html`<div class=${a.id === open?.area.id ? 'item on' : 'item'}><sw-icon .name=${a.icon as IconName} size=${15}></sw-icon><span>${a.label}</span></div>`)}
+      ${over ? html`<div class="item more"><b>+${this.areas.length - shown.length}</b></div>` : nothing}
       <div class="grow"></div>
       <i class="me" aria-hidden="true"></i>
     </nav>`;
