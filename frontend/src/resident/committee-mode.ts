@@ -548,12 +548,18 @@ export function committeeHeading(): string | null {
   return pickedOf(buildings, picked)?.name ?? null;
 }
 
-function pick(ctx: SectionCtx, id: string, focus: string): void {
-  if (id === picked || !buildings.some((b) => b.id === id)) return;
+/** Another building of the same person: nothing of the one before stays, and the tab keeps its section (REDRAW) - the frame draws in place,
+ * so a new one would never be on the page and no answer would reach the screen (RELEASE-2760-TRAIN). reset() emptied `drawn`: it is drawn anew. */
+function another(id: string): void {
   const keep = host;
   reset();
-  host = keep; // RELEASE-2750-TRAIN (REDRAW): the same person's tab keeps its section; reset() emptied `drawn`, so it is drawn anew in it
+  host = keep;
   picked = id;
+}
+
+function pick(ctx: SectionCtx, id: string, focus: string): void {
+  if (id === picked || !buildings.some((b) => b.id === id)) return;
+  another(id);
   // RELEASE-2750-TRAIN (PICKER's review P1 with REDRAW): the page's header names the picked building, so a pick draws the page's frame
   // again (which draws this tab into the kept section) - committee mode's own drawing patches the section only
   (frame ?? ctx).rerender();
@@ -839,8 +845,8 @@ function build(ctx: SectionCtx): { name: string; parts: Parts } {
   buildings = me?.buildings ?? [];
   const here = pickedOf(buildings, picked);
   if ((here?.id ?? '') !== picked) {
-    if (picked) reset();
-    picked = here?.id ?? '';
+    if (picked) another(here?.id ?? '');
+    else picked = here?.id ?? '';
   }
   const state = here?.state ?? me?.state ?? 'ask';
   // the photos belong to the conversation on the screen: any other screen of the tab (the list, another conversation, the seat's
