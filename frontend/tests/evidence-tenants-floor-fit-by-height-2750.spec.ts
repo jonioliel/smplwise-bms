@@ -210,6 +210,7 @@ async function openFloor(page: Page) {
   await expect(s.locator('[data-structure-picture]')).toBeVisible({ timeout: 30_000 });
   await s.locator('[data-structure-picture] [data-unit="a1"]').click();
   await expect(s.locator('[data-cell-edit="1"]')).toBeVisible();
+  await settle(page);
   return s;
 }
 /** The keys of a paged list: at least 44 px, named in the page's language, beside the list (not under it). */

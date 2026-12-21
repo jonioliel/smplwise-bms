@@ -2,6 +2,7 @@ import { test, expect, type Page, type Route, type TestInfo } from '@playwright/
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { settle } from './helpers/settle';
 
 // TENANTS-COMMITTEE-MODE-REDRAW-2750 evidence: committee mode of the residents' page from its BUILT bundle (npm run build:resident ->
 // frontend/dist-resident, or SW_RESIDENT_BUNDLE), served by route interception on an invented https origin with the public listener's
@@ -227,6 +228,7 @@ test.describe('TENANTS-COMMITTEE-MODE-REDRAW-2750 a gate answer draws only what 
     await page.locator('[data-action="message"]').click();
     await line.arrived;
     await expect(title).toHaveValue('המים יופסקו ביום שלישי'); // the draft is kept between the screens, as before
+    await settle(page);
     const box = await compose.locator('[data-action="preview"]').boundingBox();
     await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
     await page.mouse.down();

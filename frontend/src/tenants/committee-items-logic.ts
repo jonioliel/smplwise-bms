@@ -36,7 +36,7 @@ export function clock(minutes: number): string {
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 }
 
-/** A clock typed in an `<input type="time">` as minutes; a stop of 00:00 is the end of the day (a stop is never at the start). */
+/** A clock typed in a time input as minutes; a stop of 00:00 is the end of the day (a stop is never at the start). */
 export function parseClock(text: string, field: ValueField): number | null {
   const m = /^(\d{1,2}):(\d{2})$/.exec(text.trim());
   if (!m) return null;
@@ -47,7 +47,7 @@ export function parseClock(text: string, field: ValueField): number | null {
   return field === 'stop' && v === 0 ? 1440 : v;
 }
 
-/** A clock for an `<input type="time">` (the end of the day reads 00:00 there). */
+/** A clock for a time input (the end of the day reads 00:00 there). */
 export const inputClock = (minutes: number): string => clock(minutes === 1440 ? 0 : minutes);
 
 /** A duration as hours and minutes. */

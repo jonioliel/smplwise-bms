@@ -15,6 +15,7 @@ import { toggled } from '../components/sw-toggle';
 import type { SegmentedChange } from '../components/sw-segmented';
 import type { DropdownChange } from '../components/sw-dropdown';
 import { ApiError, describeError } from '../api/client';
+import { dateInputLang } from '../api/day-format';
 import { uiLang } from '../i18n/he';
 import { uiLocale } from '../i18n/locale';
 import { tr } from './committee-words';
@@ -311,7 +312,7 @@ export class TenantsCommitteeItems extends LitElement {
     set: (next: Partial<{ min: number; max: number; step: number; nameHe: string; nameEn: string }>) => void) {
     const kind = kindOf(field);
     const edge = (which: 'min' | 'max') => kind === 'time'
-      ? html`<input type="time" step="60" class="num" data-bound=${which} aria-label=${which === 'min' ? tr('מ־') : tr('עד')} .value=${live(inputClock(b[which]))}
+      ? html`<input type="time" lang=${dateInputLang()} step="60" class="num" data-bound=${which} aria-label=${which === 'min' ? tr('מ־') : tr('עד')} .value=${live(inputClock(b[which]))}
           @change=${(e: Event) => { const v = parseClock((e.target as HTMLInputElement).value, field); if (v !== null) set(which === 'min' ? { min: v } : { max: v }); }}>`
       : html`<input type="number" inputmode="numeric" class="num" data-bound=${which} min="1" max="1440" aria-label=${which === 'min' ? tr('מ־') : tr('עד')}
           .value=${live(String(b[which]))} @change=${(e: Event) => { const v = Number((e.target as HTMLInputElement).value); if (Number.isInteger(v)) set(which === 'min' ? { min: v } : { max: v }); }}>`;

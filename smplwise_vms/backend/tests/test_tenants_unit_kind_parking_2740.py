@@ -55,11 +55,21 @@ def _before(tmp_path: Path) -> Path:
     return folder
 
 
-def _snapshot(conn) -> dict[str, list[tuple]]:
-    """Every row of the units table and of the tables that point at it (in a stable order)."""
+CHILD_TABLES = ("tenant_cards", "tenant_card_units", "tenant_charge_units", "tenant_charges", "tenant_activity")
+
+
+def _columns(conn) -> dict[str, list[str]]:
+    """The columns each table that points at the units table has now (a later migration may add one, e.g. 0259's phone_changed_us)."""
+    return {t: [r[1] for r in conn.execute(f"PRAGMA table_info({t})")] for t in CHILD_TABLES}
+
+
+def _snapshot(conn, cols: dict[str, list[str]] | None = None) -> dict[str, list[tuple]]:
+    """Every row of the units table and of the tables that point at it (in a stable order); with `cols`, only those columns of the
+    child tables (RELEASE-2750-TRAIN: the real migrations folder now runs past this row's number)."""
     out = {"tenant_units": [tuple(r) for r in conn.execute(f"SELECT {', '.join(UNIT_COLUMNS)} FROM tenant_units ORDER BY id")]}
-    for table in ("tenant_cards", "tenant_card_units", "tenant_charge_units", "tenant_charges", "tenant_activity"):
-        out[table] = [tuple(r) for r in conn.execute(f"SELECT * FROM {table} ORDER BY rowid")]
+    for table in CHILD_TABLES:
+        what = ", ".join(cols[table]) if cols else "*"
+        out[table] = [tuple(r) for r in conn.execute(f"SELECT {what} FROM {table} ORDER BY rowid")]
     return out
 
 
@@ -134,7 +144,8 @@ def test_before_the_migration_the_database_refuses_parking(old):
 
 def test_the_migration_widens_the_check_and_keeps_every_unit_column_and_child_row(old, monkeypatch):
     with old.db.connection(mode="read") as conn:
-        before = _snapshot(conn)
+        cols = _columns(conn)
+        before = _snapshot(conn, cols)
         index_before = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'idx_tenant_units_floor'").fetchone()[0]
     assert before["tenant_card_units"] and before["tenant_charge_units"] and len(before["tenant_cards"]) == 3, "rows in every child table"
     monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", REAL)
@@ -142,7 +153,7 @@ def test_the_migration_widens_the_check_and_keeps_every_unit_column_and_child_ro
     assert applied[0] == NUMBER, applied
     assert old.db.ensure_migration_objects() == []
     with old.db.connection(mode="read") as conn:
-        assert _snapshot(conn) == before, "every unit (the area, the revision, the storage kind) and every row that points at one is kept"
+        assert _snapshot(conn, cols) == before, "every unit (the area, the revision, the storage kind) and every row that points at one is kept"
         assert [r[1] for r in conn.execute("PRAGMA table_info(tenant_units)")] == UNIT_COLUMNS, "the same columns in the same order"
         assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
         assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"

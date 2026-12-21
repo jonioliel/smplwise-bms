@@ -379,6 +379,8 @@ ALLOWED_REFERENCES: dict[str, str] = {
     "routers.device_layouts._record": "view: who saved a layout is shown to configurers",
     "routers.tenants._may_read_settings": "view: who may open the Tenant Relations settings (TENANTS-CORE-2690); every change is decided by the route's require() calls",
     "routers.tenants._settings_building_seen": "view: a building the caller may name in the Tenant Relations settings, else 404 (TENANTS-CORE-2690); the change is decided by require()",
+    "routers.tenants_devices._join_reason": "view: the join code's closed reason in a card's pairing answer, for a system.configure "
+                                            "holder only (GATE-JOIN-CODE-EXHAUSTED-HINT-2750); approve / resume are decided by require(tenants.manage)",
     "routers.camera_image_health._answer": "view: the can_manage flag of the answer",
     "routers.recording_proof._rights": "view: the can_manage / can_certificate flags of the answer (RECORDING-PROOF-2640)",
     "routers.insights._settings_out": "view: the can_switch flag of the answer",

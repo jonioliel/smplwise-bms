@@ -652,3 +652,40 @@ the notice link first and the preliminary line at the very foot (resolved once o
 **NOT_RUN:** the full suite and the 2.75 gate (the lead starts it); the poster's real PDF (`test_tenants_lobby_poster_2750.py -k
 real_poster`, the test server, before 2.75 is published); the committee, EXHAUSTED-HINT and POSTER-WARNING evidence specs on the PC
 (the gate runs them).
+
+## 12. Gate run 1 (tr2750r2, full, 46908340f) and its fixes (21.12, lead)
+
+The first start (tr2750r1, 22:19 UTC) was refused at once: **engine drift**. The train carries the new gate engine (GATE-BACKEND-RECYCLE,
+GATE-MEM-RECAL, GATE-POOL-CHUNKS, GATE-ESLINT-TESTS-2750). The eight engine self-tests ran on the runner from a `git archive` of
+46908340f, and all passed: engine_sync, gate, recycle, pool_chunks, eslint_tests_2750, mem_2630, plan_mem_2600, speed_2550. Then
+`engine_sync.py install --apply --suffix .bak_2112` installed the engine (`~/release_gate.py` a71168f1), and the full gate ran with
+it from 22:23:40 to 01:22 UTC (178 min, 3 backend shards, 10 Playwright slots). The lowest MemAvailable was 1,531 MB, at 194 s.
+
+**Verdict: FAIL, with 8 real failures and 4 flaky tests.**
+- backend 52,664 passed / 2 failed
+- preview 32,852 / 3 failed / 4 flaky
+- dev 1,193
+- fixture 324
+- pixel 542
+- visual 72
+- lint 3 failed
+- tsc, build, build_resident, release_check, eslint and eslint_tests all passed
+
+| failure | cause | fix |
+|---|---|---|
+| spec lint x3: `evidence-resident-committee-redraw-2750.spec.ts:230`, `evidence-resident-lang-2750.spec.ts:379`, `evidence-tenants-floor-fit-by-height-2750.spec.ts:217` | each spec reads geometry within 8 lines of a click, with no animation wait in between | `await settle(page)` before the read; in floor-fit it goes at the end of `openFloor`. `lint_spec_waits.py --new-since origin/main`: 0 findings in 30 files |
+| `unit-date-format-module.spec.ts:55` x3 sizes | the committee items' time bound `<input type="time">` (committee-items-panel.ts) had no `lang=${dateInputLang()}`; two doc comments in committee-items-logic.ts quoted the tag literally | the panel adds `lang=${dateInputLang()}`; the comments now say "a time input". A scan of src/ with the spec's own regex finds 0 inputs without the lang |
+| `test_mfa_stepup_gates_2490::test_every_write_route_that_uses_a_gated_permission_is_gated_or_listed` | GATE-JOIN-CODE-EXHAUSTED-HINT-2750's `_join_reason` reads `system.configure`, and the answer of `POST .../devices/approve` and `POST .../pairing/resume` calls it | listed in `ALLOWED_REFERENCES` as a view: the join code's closed reason is shown to a system.configure holder only, and the change itself is decided by `require(tenants.manage)` |
+| `test_tenants_unit_kind_parking_2740::test_the_migration_widens_the_check_...` | the real migrations folder now runs past 0257, and 0259 (`tenants_number_clock`) adds `tenant_cards.phone_changed_us`. `SELECT *` therefore gained a column | the snapshot compares the child tables on the columns they had before the migration (`_columns`) |
+
+Flaky (each passed alone; not fixed in this train):
+- `evidence-tenants-floor-paging-phone-2750.spec.ts:157` (mobile en, 2 sizes)
+- `evidence-tenants-floor-paging-phone-2750.spec.ts:219` (desktop)
+- `unit-arx-local-login.spec.ts:284` (desktop)
+
+PC checks:
+- the two backend files: 33 passed
+- `build:addon` passed; this is the www rebuilt
+- tsc of tests and eslint of the seven changed files: see the commit
+
+Next: a targeted re-run, `--after gate_pilot-TRAIN-2750_46908340f.json`.

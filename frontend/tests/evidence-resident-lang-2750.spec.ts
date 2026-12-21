@@ -2,6 +2,7 @@ import { test, expect, type Page, type Route, type TestInfo } from '@playwright/
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { settle } from './helpers/settle';
 
 // TENANTS-RESIDENT-LANG-AR-RU-2750 evidence: the residents' page in Arabic (right to left) and in Russian (left to right), from its BUILT
 // bundle (npm run build:resident -> frontend/dist-resident, or SW_RESIDENT_BUNDLE), served by route interception on an invented https
@@ -376,6 +377,7 @@ for (const lang of ['ar', 'ru'] as const) {
       await page.locator(`[data-action="lang-${lang}"]`).click();
       await expect(page.locator('html')).toHaveAttribute('lang', lang);
       // five tabs on a 360 px phone: the bar fits the window in every language (the Russian labels are the longest)
+      await settle(page);
       const bar = await page.locator('nav.tabs').evaluate((n) => ({ nav: n.scrollWidth - n.clientWidth, page: document.documentElement.scrollWidth - window.innerWidth }));
       expect(bar, 'the tab bar fits').toEqual({ nav: 0, page: 0 });
       await page.locator('nav [data-tab="committee"]').click();
