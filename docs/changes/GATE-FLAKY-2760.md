@@ -20,7 +20,7 @@ they still exist (2.75 only; the older log folders are pruned), and every older 
 | 2.73 `6ceda1edb`, `935d17395` | 0, 0 |
 | 2.74 `c96831794`, `25b565e5c` | 1, 0 |
 | 2.75 `46908340f`, `f28528167` | 4, 3 |
-| 2.75 `b23a74c6c` (running while this was written, without this branch) | the same ENOENT again: `evidence-tenants-floor-fit-by-height-2750:414` [tablet], passed alone; and a backend failure, `test_util3_replace_2571::test_an_outlier_needs_a_confirmation...` (cause D) |
+| 2.75 `b23a74c6c` (two runs on 2026-12-21, without this branch) | the same ENOENT again: `evidence-tenants-floor-fit-by-height-2750:414` [tablet] in the full run, `:236` (3) and `:414` (1) [mobile] in the second; and a backend failure, `test_util3_replace_2571::test_an_outlier_needs_a_confirmation...` (cause D) |
 
 No single test was flaky twice in the gates of 2.72 to 2.74. The **cause** behind six of the eight rows did come back: the same ENOENT
 hit `evidence-tickets-device` (5 gates, 2.30 to 2.36), `pixel-notice-tv-portrait-chips` (6 runs), `evidence-access-events` and now the two
@@ -151,8 +151,8 @@ tsconfig.tests.json` clean; eslint on the changed files clean.
 
 ## Not run
 
-* The test server: a full gate of 2.75.0 ran there for the whole session, so the entry check of this branch and the same proofs on
-  Linux are NOT_RUN. The entry check starts by itself when the gate ends.
+* The test server: its entry check passed on `b32f672a8` (tsc ok, backend skipped: no backend file had changed yet) and runs again by
+  itself on the head. The proofs above were not repeated on Linux (NOT_RUN): gates of 2.75.0 held the server for the whole session.
 * The full front-end suite, the full `npm run lint` and `npm run typecheck`, and the full backend suite: NOT_RUN (the row's files only).
 * `unit-arx-local-login` in the tablet and mobile projects: NOT_RUN.
 * `a11y-report.test.mjs` `tagFiles` (unchanged): NOT_RUN to its end.
@@ -173,8 +173,8 @@ tsconfig.tests.json` clean; eslint on the changed files clean.
 * `evidence` (one line): `2026-12-21: branch pilot/GATE-FLAKY-2760 from 50b538b90; tests 3f7d2b21c and cb78415a2 first (red: 4 of 4 and
   2 of 2), fixes 04966c38d and b32f672a8, backend test fix ddfe2bb2c, change note docs/changes/GATE-FLAKY-2760.md. PC through run_heavy: the six ENOENT
   rows 14 of 24 failed before and 180 of 180 passed after with other runs starting beside them; the Arx users tests 120 of 120 with
-  page CPU / 2; the 2.74 press 5 of 5 lost on the old build and 30 of 30 kept now. Not run: the test server's entry check and the full
-  gate.`
+  page CPU / 2; the 2.74 press 5 of 5 lost on the old build and 30 of 30 kept now. The server's entry check passed on b32f672a8.
+  Not run: the full gate and the proofs on Linux.`
 
 `management/test_catalog.json`, new row `AT-GATE-FLAKY-2760-1`:
 
