@@ -46978,5 +46978,204 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760",
+    "title": "Residents' page, committee mode: the schedule value routes act in the building picked, like the other committee routes",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-COMMITTEE-BUILDING-PICKER-2750",
+      "TENANTS-COMMITTEE-SCHEDULES-UI-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "The gate's committee schedule-value routes (services/tenants/gate_committee_items.py: the list, a value's history, a change request and its answers) read the picked building of the header X-Gate-Committee like the other committee routes: a member of two buildings sees and changes only the values of the building picked; a header that names a building the member has no committee seat in is refused with the same answer as on the other committee routes; without the header the rule is the other routes' rule for no pick; the phone sends the header on these routes too; every item's building is still checked against the member's seats; tests for one seat, two seats, a foreign building and an ended seat; no migration; change note"
+    ],
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "services/tenants/gate_committee_items.py, the residents' page's schedules part and their tests; docs/changes/TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760.md"
+    ],
+    "evidence": [
+      "2026-12-21: Registered from docs/changes/RELEASE-2750-TRAIN.md question 1a (a consistency gap, not a security gap: each item's building is checked against the member's seats)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "HEALTH-SUPPORT-DOC-RULE-2760",
+    "title": "Health: one rule for every check the support document leaves out - it does not count in the document's overall status either",
+    "epic": "ADMIN",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-STEPUP-NO-MFA-WARNING-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "One rule instead of the hand-kept LOCAL_ONLY_CHECKS list: a health check that the support document's allow-list drops (step_up_methods, tenants_pair_holds, public_origin, tenants_privacy, tenants_gate* and any later one) does not count in that document's overall status, so the document never says 'warning' without a check that explains it; the health screen and every other reader of the report keep counting all checks; a new check needs no second list; tests cover each dropped check today and an invented new one; change note"
+    ],
+    "requirement_ids": [
+      "R-HEALTH-SUPPORT-DOC-RULE-2760-1"
+    ],
+    "test_ids": [
+      "AT-HEALTH-SUPPORT-DOC-RULE-2760-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "services/health_report.py, services/support_technical.py and their tests; docs/changes/HEALTH-SUPPORT-DOC-RULE-2760.md"
+    ],
+    "evidence": [
+      "2026-12-21: Registered from docs/changes/RELEASE-2750-TRAIN.md question 2a (LOCAL_ONLY_CHECKS holds step_up_methods only)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760",
+    "title": "Structure screen: the building picture pages its floors by the height it has, not by a fixed count of 10",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The building picture's step of the structure screen shows as many floors per page as its free height holds, with the previous/next keys only when needed, instead of a fixed page of 10 floors; the chosen floor stays on the page shown after a resize; no scroll in Hebrew or English at 360x640, 412x915, 390x844, 1024x700, 1024x768, 1280x600, 1280x720 and 1440x900 with buildings of 1, 10 and 30 floors; unit test of the fit and evidence at three sizes; change note"
+    ],
+    "requirement_ids": [
+      "R-TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "the structure screen's building picture in frontend/src/tenants/ and its unit and evidence specs; docs/changes/TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760.md"
+    ],
+    "evidence": [
+      "2026-12-21: Registered from docs/changes/TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750.md question 4 (the building picture pages by count, not by height)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-STRUCTURE-QUICKSTART-SHORTER-2760",
+    "title": "Structure screen: the quick start panel fits a 1280x600 computer window without scrolling",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The quick start panel of the structure screen fits a computer window of 1280x600 without scrolling in Hebrew and English (today it is 8 px taller than the screen there, and it fits from 610 px); every choice, field and key stays, with touch targets of the design; the larger sizes look as before; unit or evidence check of the panel's height at 1280x600, 1280x720 and 1440x900 in both languages; change note"
+    ],
+    "requirement_ids": [
+      "R-TENANTS-STRUCTURE-QUICKSTART-SHORTER-2760-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-STRUCTURE-QUICKSTART-SHORTER-2760-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "the structure screen's quick start in frontend/src/tenants/ and its evidence spec; docs/changes/TENANTS-STRUCTURE-QUICKSTART-SHORTER-2760.md"
+    ],
+    "evidence": [
+      "2026-12-21: Registered from docs/changes/TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750.md question 6a (measured: 8 px over at 1280x600, fits from 610 px)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-FLAKY-2760",
+    "title": "Gate: the tests that were flaky in the two gate runs of 2.75 pass on the first try",
+    "epic": "QA",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Every test the two 2.75 gate runs (tr2750r2 at 46908340f, tr2750r3 at f28528167) reported flaky - evidence-tenants-floor-paging-phone-2750.spec.ts (mobile English at 2 sizes, desktop), unit-arx-local-login.spec.ts (desktop) and the three of the second run - has its cause found and fixed in the test or in the gate, not hidden by a retry, a longer wait or a quarantine; no assertion is weakened; each fixed test passes 20 of 20 runs without retries under the gate's worker count; a self-test covers a fix in the gate engine; change note with the cause of each"
+    ],
+    "requirement_ids": [
+      "R-GATE-FLAKY-2760-1"
+    ],
+    "test_ids": [
+      "AT-GATE-FLAKY-2760-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "the flaky specs in frontend/tests/ and, where the cause is there, the Playwright configs or scripts/gate/ with its self-test; docs/changes/GATE-FLAKY-2760.md"
+    ],
+    "evidence": [
+      "2026-12-21: Registered from docs/changes/RELEASE-2750-TRAIN.md section 12 (4 flaky in the full run) and the targeted run after it (3 flaky, 0 failures)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

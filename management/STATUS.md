@@ -1,15 +1,15 @@
 # Project status — generated view
 
-Generated: 2026-12-20T20:54:49.985595+00:00
+Generated: 2026-12-21T13:25:23.401356+00:00
 
-Tasks: 1119 | Requirements: 1235 | Tests: 1252 | Screens: 32
+Tasks: 1124 | Requirements: 1240 | Tests: 1257 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 56
+- BACKLOG: 61
 - BLOCKED: 27
 - DONE: 556
 - IN_PROGRESS: 2
@@ -20,7 +20,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 150
+- V2: 155
 - V3: 3
 
 ## Blockers
@@ -1174,3 +1174,8 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [GATE-BACKEND-MALLOC](tasks/GATE-BACKEND-MALLOC.md) | V2 | BACKLOG | Release gate: the backend shards run with the allocator setting chosen by the measurement | BACKEND-TEST-MEM-LINUX |
 | [BACKEND-TEST-APP-CYCLE](tasks/BACKEND-TEST-APP-CYCLE.md) | V2 | BACKLOG | Backend tests: free a test application when its test ends, instead of at the next full collection | — |
 | [BACKEND-TEST-REGISTRY-PRUNE](tasks/BACKEND-TEST-REGISTRY-PRUNE.md) | V2 | BACKLOG | Backend tests: remove the per-database registry entries of a test database at teardown | — |
+| [TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760](tasks/TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760.md) | V2 | BACKLOG | Residents' page, committee mode: the schedule value routes act in the building picked, like the other committee routes | TENANTS-COMMITTEE-BUILDING-PICKER-2750, TENANTS-COMMITTEE-SCHEDULES-UI-2750 |
+| [HEALTH-SUPPORT-DOC-RULE-2760](tasks/HEALTH-SUPPORT-DOC-RULE-2760.md) | V2 | BACKLOG | Health: one rule for every check the support document leaves out - it does not count in the document's overall status either | TENANTS-STEPUP-NO-MFA-WARNING-2750 |
+| [TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760](tasks/TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760.md) | V2 | BACKLOG | Structure screen: the building picture pages its floors by the height it has, not by a fixed count of 10 | TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750 |
+| [TENANTS-STRUCTURE-QUICKSTART-SHORTER-2760](tasks/TENANTS-STRUCTURE-QUICKSTART-SHORTER-2760.md) | V2 | BACKLOG | Structure screen: the quick start panel fits a 1280x600 computer window without scrolling | TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750 |
+| [GATE-FLAKY-2760](tasks/GATE-FLAKY-2760.md) | V2 | BACKLOG | Gate: the tests that were flaky in the two gate runs of 2.75 pass on the first try | — |

@@ -32315,5 +32315,130 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760-1",
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760-1"
+    ],
+    "task_ids": [
+      "TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760"
+    ],
+    "title": "Residents' page, committee mode: the schedule value routes act in the building picked, like the other committee routes",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The gate's committee schedule-value routes (services/tenants/gate_committee_items.py: the list, a value's history, a change request and its answers) read the picked building of the header X-Gate-Committee like the other committee routes: a member of two buildings sees and changes only the values of the building picked; a header that names a building the member has no committee seat in is refused with the same answer as on the other committee routes; without the header the rule is the other routes' rule for no pick; the phone sends the header on these routes too; every item's building is still checked against the member's seats; tests for one seat, two seats, a foreign building and an ended seat; no migration; change note",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-21 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-HEALTH-SUPPORT-DOC-RULE-2760-1",
+    "requirement_ids": [
+      "R-HEALTH-SUPPORT-DOC-RULE-2760-1"
+    ],
+    "task_ids": [
+      "HEALTH-SUPPORT-DOC-RULE-2760"
+    ],
+    "title": "Health: one rule for every check the support document leaves out - it does not count in the document's overall status either",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "One rule instead of the hand-kept LOCAL_ONLY_CHECKS list: a health check that the support document's allow-list drops (step_up_methods, tenants_pair_holds, public_origin, tenants_privacy, tenants_gate* and any later one) does not count in that document's overall status, so the document never says 'warning' without a check that explains it; the health screen and every other reader of the report keep counting all checks; a new check needs no second list; tests cover each dropped check today and an invented new one; change note",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-21 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760-1",
+    "requirement_ids": [
+      "R-TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760-1"
+    ],
+    "task_ids": [
+      "TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760"
+    ],
+    "title": "Structure screen: the building picture pages its floors by the height it has, not by a fixed count of 10",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The building picture's step of the structure screen shows as many floors per page as its free height holds, with the previous/next keys only when needed, instead of a fixed page of 10 floors; the chosen floor stays on the page shown after a resize; no scroll in Hebrew or English at 360x640, 412x915, 390x844, 1024x700, 1024x768, 1280x600, 1280x720 and 1440x900 with buildings of 1, 10 and 30 floors; unit test of the fit and evidence at three sizes; change note",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-21 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-STRUCTURE-QUICKSTART-SHORTER-2760-1",
+    "requirement_ids": [
+      "R-TENANTS-STRUCTURE-QUICKSTART-SHORTER-2760-1"
+    ],
+    "task_ids": [
+      "TENANTS-STRUCTURE-QUICKSTART-SHORTER-2760"
+    ],
+    "title": "Structure screen: the quick start panel fits a 1280x600 computer window without scrolling",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The quick start panel of the structure screen fits a computer window of 1280x600 without scrolling in Hebrew and English (today it is 8 px taller than the screen there, and it fits from 610 px); every choice, field and key stays, with touch targets of the design; the larger sizes look as before; unit or evidence check of the panel's height at 1280x600, 1280x720 and 1440x900 in both languages; change note",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-21 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-GATE-FLAKY-2760-1",
+    "requirement_ids": [
+      "R-GATE-FLAKY-2760-1"
+    ],
+    "task_ids": [
+      "GATE-FLAKY-2760"
+    ],
+    "title": "Gate: the tests that were flaky in the two gate runs of 2.75 pass on the first try",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Every test the two 2.75 gate runs (tr2750r2 at 46908340f, tr2750r3 at f28528167) reported flaky - evidence-tenants-floor-paging-phone-2750.spec.ts (mobile English at 2 sizes, desktop), unit-arx-local-login.spec.ts (desktop) and the three of the second run - has its cause found and fixed in the test or in the gate, not hidden by a retry, a longer wait or a quarantine; no assertion is weakened; each fixed test passes 20 of 20 runs without retries under the gate's worker count; a self-test covers a fix in the gate engine; change note with the cause of each",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-21 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]
