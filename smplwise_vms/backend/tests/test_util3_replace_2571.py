@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import datetime as dt
 import time
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -32,13 +33,14 @@ LAST = Q - 12 * 3600           # ... up to twelve hours ago (the gap the final r
 
 
 @pytest.fixture(autouse=True)
-def _clock_at_test_start() -> None:
+def _clock_at_test_start(request: pytest.FixtureRequest) -> None:
     """The anchors above are taken again when each test starts, not once at import. Gate 2620r1: the module was collected 1 h 37 min
     before these tests ran in a long shard, so the gap the final reading closes was ~13.6 h instead of 12 h (expected 57.5 kWh, not
     <= 51) and "25 hours later" was only 23.4 h after the reading (the undo went through instead of `undo_window_passed`). The
-    server reads the real clock, so the test's clock must be read at the same time."""
+    server reads the real clock, so the test's clock must be read at the same time. A parameter is how many seconds ago the test
+    began, as on a machine that needed that long to get from here to the request."""
     global NOW, Q, START, LAST
-    NOW = int(time.time())
+    NOW = int(time.time()) - getattr(request, "param", 0)
     Q = NOW - NOW % 900
     START = Q - 6 * 86400
     LAST = Q - 12 * 3600
@@ -76,6 +78,20 @@ def _body(c, mid, final_kwh, **kw):
     return {"revision": c.get(f"{API}/meters/{mid}").json()["revision"], "old_final_reading_kwh": final_kwh, "new_start_reading_kwh": 0, **kw}
 
 
+def _server_clock(monkeypatch, at: int) -> None:
+    """The energy router's clock stands still at `at` (GATE-FLAKY-2760). A replacement without `at` is dated by it, so on the real clock
+    the gap since LAST was 12 h plus the position in the quarter hour plus the time the test had run: 12 h 14 min 57 s in gate
+    b23a74c6c, 51.006 kWh expected instead of about 50."""
+    from smplwise.routers import energy_meters as em
+
+    class Fixed(dt.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls.fromtimestamp(at, tz)
+
+    monkeypatch.setattr(em, "dt", SimpleNamespace(**{**vars(dt), "datetime": Fixed}))
+
+
 def _gap_wh(store, mid) -> int:
     return int(store.consumption(mid, LAST, int(time.time()) + 3600, tz=TZ, interval_floor=None)["wh"] or 0)
 
@@ -90,8 +106,10 @@ def test_a_final_reading_above_the_power_cap_is_refused_and_nothing_changes(el):
     assert _gap_wh(store, mid) == 0
 
 
-def test_an_outlier_needs_a_confirmation_and_the_preview_says_what_it_adds(el):
+@pytest.mark.parametrize("_clock_at_test_start", [0, 1200], indirect=True, ids=["began-now", "began-20-minutes-ago"])
+def test_an_outlier_needs_a_confirmation_and_the_preview_says_what_it_adds(el, monkeypatch):
     c, db, store, mid, last = el
+    _server_clock(monkeypatch, Q)  # twelve hours after the last reading, whatever the time is: `expected_kwh` below follows this gap
     final = (last + 400_000) / 1000  # 400 kWh in 12 h where a day is ~100 kWh
     p = c.post(f"{API}/meters/{mid}/replace/preview", json=_body(c, mid, final))
     assert p.status_code == 200, p.text
