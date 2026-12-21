@@ -14,6 +14,9 @@
 #                   GATE-ENGINE-2580 (CD5-01): an --after report that did not complete its own run (stopped at once, budget
 #                   exhausted, terminated, ...) anchors nothing -> the FULL tier; when the anchor is ANOTHER report the base is
 #                   the anchor's sha (its "select_base"), so nothing between the anchor and the --after report goes untested
+#                   GATE-ANCHOR-CHAIN-2760: a red FULL run also anchors a later targeted run when a chain of completed targeted
+#                   runs (each --after the one before, same branch) re-ran and passed every failure of it; the base is its sha.
+#                   A targeted run that becomes a FULL one says so in gate_status.json (`tier_fallback`: why, expected minutes)
 #     --accept-no-anchor "<reason>"  keep the targeted --after run without an anchor; the reason goes on record. Env: GATE2_ACCEPT_NO_ANCHOR
 #     --full        no selection: the full tier L on the v2 schedule (what release_gate.sh --schedule v2 does) - in-place rollback
 #     --keep-heavy  do not defer the heavy unchanged sweeps to the nightly (GATE2_DEFER_HEAVY=0)
@@ -55,13 +58,15 @@
 # queue stayed busy for --queue-wait, RUNNER-QUEUE-2630).
 set -uo pipefail
 export PATH="$HOME/smplwisebms/.venv/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
-case "${1:-}" in -h|--help|"") sed -n 2,55p "$0"; exit 0;; esac
+case "${1:-}" in -h|--help|"") sed -n 2,58p "$0"; exit 0;; esac
 G2="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 V1="${GATE2_V1_DIR:-$HOME}"
 REPO="${GATE2_REPO:-$HOME/smplwisebms}"
 RES="${GATE_RESULTS_DIR:-$HOME/smplwise-results}"
 PY3="${GATE2_PYTHON:-python3}"
 BR="" BASE="" AFTER="" FULL=0 DRY=0 ROOT="" STALE_OK=0 DEPTH="" PASS=() DRIFT_OK="${GATE2_ENGINE_DRIFT_OK:-}" NOANCHOR_OK="${GATE2_ACCEPT_NO_ANCHOR:-}"
+FB_KIND="" FB_WHY="" FB_AFTER="" FPLAN=""   # GATE-ANCHOR-CHAIN-2760: why a requested targeted run became a FULL one
+unset GATE2_TIER_FALLBACK
 QWAIT="${GATE_QUEUE_WAIT_SECS:-21600}" ALLOW_BUSY=""; [ "${GATE_ALLOW_BUSY:-0}" = 1 ] && ALLOW_BUSY=1   # RUNNER-QUEUE-2630
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -224,6 +229,7 @@ fi
 # .pre-gate2.json below, before the engine reads it): say so up front and run the FULL tier (--resume reuses its finished units)
 if [ -n "$AFTER" ] && [ "$FULL" = 0 ] && same_sha_after "$REPO" "origin/$BR"; then
   echo "gate2: --after $(basename "$AFTER") is a report of the head itself ($HSHA): no fix to re-check -> FULL tier instead of the targeted selection"
+  FB_KIND=same_sha; FB_AFTER="$AFTER"; FB_WHY="the --after report is a report of the head itself ($HSHA): there is no fix to re-check"
   FULL=1; AFTER=""; BASE=""
 fi
 if [ -z "$BASE" ]; then
@@ -236,6 +242,7 @@ if [ -n "$AFTER" ] && [ "$FULL" = 0 ]; then
   echo "gate2: targeted re-run after $(basename "$AFTER") - checking the coverage anchor (TR-09)"
   if ! anchor_check "$REPO" "$(git -C "$REPO" rev-parse "origin/$BR")" "$RES/gate_${TAG}_${HSHA}.anchor.json"; then
     echo "gate2: no coverage anchor behind the head -> FULL tier instead of the targeted selection (--accept-no-anchor \"<reason>\" keeps it)"
+    FB_KIND=no_anchor; FB_AFTER="$AFTER"
     FULL=1; AFTER=""
   else
     # GATE-ENGINE-2580 (CD5-01): the anchor is another report -> select by the diff from the ANCHOR's sha (+ the --after failures)
@@ -252,6 +259,7 @@ if [ "$FULL" = 0 ] && [ -z "$AFTER" ] && [ "$STALE_OK" = 0 ]; then
   if ! printf %s "$NH" | grep -q '"ok": true'; then
     echo "gate2: the nightly safety net is not healthy -> FULL tier (use --accept-stale-nightly to select anyway):"
     printf '%s\n' "$NH" | sed -n 's/^ *"why": /  /p'
+    FB_KIND=nightly_unhealthy; FB_WHY="the nightly safety net is not healthy: $(printf '%s\n' "$NH" | sed -n 's/^ *"why": *"\(.*\)",\{0,1\}$/\1/p' | head -n 1)"
     FULL=1
   fi
 fi
@@ -302,6 +310,14 @@ else
     GATE_TOTAL_SECS="$(printf '%s\n' "$FPLAN" | effective_limit full 12000)"
   fi
 fi
+# GATE-ANCHOR-CHAIN-2760: a targeted run was asked for and a FULL one starts: the engine puts this note into gate_status.json from its
+# first write on (why, expected minutes, expected end), not only into this log
+if [ -n "$FB_KIND" ]; then
+  GATE2_TIER_FALLBACK="$("$PY3" "$G2/gate_entry.py" fallback --results "$RES" --kind "$FB_KIND" --after "$FB_AFTER" --why "$FB_WHY" \
+    --anchor-json "$RES/gate_${TAG}_${HSHA}.anchor.json" --plan-text "$FPLAN" 2>/dev/null)" || GATE2_TIER_FALLBACK=""
+  export GATE2_TIER_FALLBACK
+  echo "gate2: FULL run instead of the targeted one; expected minutes: $(printf %s "$GATE2_TIER_FALLBACK" | sed -n 's/.*"expected_minutes": \([0-9]*\).*"expected_from": "\([^"]*\)".*/\1 (\2)/p')"
+fi
 [ -z "$AFTER" ] || export GATE2_AFTER_REPORT="$(readlink -f "$AFTER")"
 export GATE_SCHEDULE=v2 GATE_TOTAL_SECS GATE2_COSTS="${GATE2_COSTS:-$G2/gate2_costs.json}"
 
@@ -337,7 +353,7 @@ if [ "$vrc" = 10 ]; then
   else
     echo "gate2: targeted re-run ($(printf %s "$RMODE" | sed -n 's/.*"why": "\(.*\)"}$/\1/p')), limit ${RLIM}s"
   fi
-  GATE_TOTAL_SECS="$RLIM" GATE2_AFTER_REPORT="$R.gate2-first.json" GATE2_RERUN_ONLY=1 GATE_SELECT_ENABLE=1 \
+  GATE2_TIER_FALLBACK="" GATE_TOTAL_SECS="$RLIM" GATE2_AFTER_REPORT="$R.gate2-first.json" GATE2_RERUN_ONLY=1 GATE_SELECT_ENABLE=1 \
     timeout -k 30 "$RLIM" "$PY3" "$G2/release_gate.py" "$BR" --tier L --schedule v2 --no-visual --select-base "$SHA" 7>&-
   "$PY3" "$G2/gate2_verdict.py" "$R.json" --branch "$BR" --second
   vrc=$?
