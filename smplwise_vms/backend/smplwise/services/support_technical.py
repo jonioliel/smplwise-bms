@@ -17,13 +17,21 @@ CHECKS = frozenset({"db", "storage", "nvr", "go2rtc", "ha_sync", "bridge", "even
 CHECK_PREFIXES = ("recorder_api_", "recorder_time_")
 
 
+def is_shown(check_id: Any) -> bool:
+    """HEALTH-SUPPORT-DOC-RULE-2760: the one rule. A check is in this document when the allow-list names it; a check the document does not show
+    is not counted in its overall status either (a warning with no cause on the page would be a riddle). The system's own health screen
+    shows and counts every check."""
+    cid = str(check_id)
+    return cid in CHECKS or cid.startswith(CHECK_PREFIXES)
+
+
 def _text(value: Any, lang: str) -> str:
     return log_export.redact(str(localize(value, lang))) if value not in (None, "") else ""
 
 
 def _checks(report: dict[str, Any], lang: str) -> list[dict[str, Any]]:
     return [{"id": str(c["id"]), "label": _text(c["label"], lang), "status": c["status"], "level": c["level"], "detail": _text(c["detail"], lang)}
-            for c in report["checks"] if c["id"] in CHECKS or str(c["id"]).startswith(CHECK_PREFIXES)]
+            for c in report["checks"] if is_shown(c["id"])]
 
 
 def _state(section: Any) -> str | None:
@@ -56,10 +64,10 @@ def _cameras(conn: sqlite3.Connection, lang: str) -> list[dict[str, Any]]:
 def build(settings: Any, conn: sqlite3.Connection, report: dict[str, Any], lang: str) -> dict[str, Any]:
     """`report`: services/health_report.build's answer (the caller runs it - it may ask the devices - outside its write lock)."""
     from . import health_levels, recorder_health
-    from .health_report import status_outside
+    from .health_report import status_among
 
-    # TENANTS-STEPUP-NO-MFA-WARNING-2750 (review N2): the overall status without the checks this document drops (LOCAL_ONLY_CHECKS)
-    status = status_outside(report)
+    # HEALTH-SUPPORT-DOC-RULE-2760: the overall status counts the checks this document shows, no others
+    status = status_among(report, is_shown)
     return {
         "status": status, "level": report["level"] if status == report["status"] else health_levels.level_of(status), "version": report["version"], "mode": report["mode"], "uptime_s": report["uptime_s"],
         "checked_at": report["checked_at"], "checks": _checks(report, lang),
