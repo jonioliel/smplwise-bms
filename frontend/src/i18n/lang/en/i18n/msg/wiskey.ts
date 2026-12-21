@@ -635,5 +635,8 @@ export const en = {
 
   // ---- stations (wiskey-stations-logic.ts): "in <place>", for "Open the door {inPlace}?"
   'ב{name}': 'at {name}',
+  // ---- STATION-LIVE-TOGGLE-2770: the entry center card's still (loading, failed) and its lock line
+  'טוען תמונה…': 'Loading picture…',
+  'ללא דלת מנוהלת': 'No managed door',
   'ב־{name}': 'at {name}',
 };

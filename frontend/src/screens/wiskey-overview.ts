@@ -14,9 +14,12 @@ import '../components/sw-button';
 import '../components/sw-state-panel';
 import '../components/sw-dialog';
 import '../components/sw-field';
+import '../components/sw-segmented';
+import '../components/wk-station-picture';
+import type { SegmentedChange } from '../components/sw-segmented';
 import type { PanelState } from '../components/sw-state-panel';
 import type { StateKind } from '../components/sw-badge';
-import { can, canAnywhere, cap, isApi } from '../api/session';
+import { can, canAnywhere, cap, isApi, session } from '../api/session';
 import { holdsDoorPermission } from '../access-control/access';
 import { ApiError, describeError } from '../api/client';
 import {
@@ -40,7 +43,13 @@ import {
   type IntercomTtsStatus,
 } from '../api/intercom';
 import { formatLocalTime, t, UTC_ZONE } from './wiskey-format';
-import { productSettings } from '../api/prefs';
+import { effectiveTransport, productSettings } from '../api/prefs';
+import { wallProfileOf } from '../api/camera-card';
+import type { ProductSettings } from '../api/media';
+import { parseMediaMode, type StationMediaMode } from '../api/station-media';
+import { smt } from '../i18n/wiskey-station-media';
+// STATION-LIVE-TOGGLE-2770: the door card's camera as a picture or live video (the choice shared with the stations screen), its still's phases
+import { cardLive, chooseAll, chooseOne, currentPicture, generalToggle, LIVE_RETRY_MS, lockFact, pictureOf, PICTURE_EVENT, savePicture, stationMediaFor, StillWatch, videoOf, type PictureChoice, type PictureMode } from '../wiskey/station-picture';
 import { TTS_FIXED_NONE, languageFor, languageName, parseTtsFixed, resolveTtsPick, type TtsFixed } from '../api/tts-default';
 import { fill as tfill, ttt } from '../i18n/tts-default';
 import { timeText } from '../api/day-format';
@@ -48,7 +57,7 @@ import { tr } from '../i18n/msg/wiskey';
 import { doorFailure, doorSuccess, type DoorOutcome } from '../api/door-result';
 // STATION-CAPS-2600: a door is offered only when the station reports its relay (today's behaviour while not reported)
 import { loadStationCaps } from '../api/station-capabilities';
-import { canCall, canDoor, capsNote, capsView, LEGACY_VIEW, type CapsView } from '../access-control/station-caps-logic';
+import { can as capCan, canCall, canDoor, capsNote, capsView, LEGACY_VIEW, type CapsView } from '../access-control/station-caps-logic';
 import { counted } from '../i18n/core';
 
 /** WisKey's door filter (wiskey-v4-overview.ts `WiskeyDoorFilter`). */
@@ -229,9 +238,20 @@ export class WiskeyOverview extends LitElement {
   private armTimer = 0;
   /** Cache-buster of the camera stills (media.ts snapshotUrl convention); bumped every POSTER_MS. */
   @state() private posterBust = Date.now();
-  /** station id -> the posterBust whose still failed to load: that card says so until the next refresh. */
-  @state() private stillFailed: Record<string, number> = {};
+  /** STATION-LIVE-TOGGLE-2770 (owner 21.12: a grey square labelled "צילום" and no picture): which still of each station loaded or failed,
+   * and its own retries - loading shows a shimmer and a word, a failure says so with "נסה שוב" and is asked again by itself. */
+  private stills = new StillWatch(
+    () => this.requestUpdate(),
+    (id, bust) => intercomSnapshotUrl(id, bust),
+  );
   private posterTimer = 0;
+  /** STATION-LIVE-TOGGLE-2770: the administrator setting `access.station_media`, the user's picture / live choice (shared with the stations
+   * screen) and when a card's stream last failed. */
+  @state() private mediaMode: StationMediaMode = 'off';
+  @state() private picture: PictureChoice = currentPicture(session.me?.user?.id);
+  @state() private liveFailed: Record<string, number> = {};
+  private liveTimer = 0;
+  private settings: ProductSettings | null = null;
   /** The rendered feed's `camera_access` (set by renderPage for its children). */
   private cameraAccess: Record<string, IntercomCameraAccess> = {};
   private stop: (() => void) | null = null;
@@ -247,6 +267,8 @@ export class WiskeyOverview extends LitElement {
       return;
     }
     void this.load();
+    void this.readMedia();
+    window.addEventListener(PICTURE_EVENT, this.onPicture);
     // as live-wall.ts: a new cache-buster on a fixed cadence (skipped while the tab is hidden - nobody sees it)
     this.posterTimer = window.setInterval(() => {
       if (!document.hidden) this.posterBust = Date.now();
@@ -271,6 +293,100 @@ export class WiskeyOverview extends LitElement {
     window.clearInterval(this.posterTimer);
     window.clearTimeout(this.armTimer);
     window.clearTimeout(this.holdTimer);
+    window.removeEventListener(PICTURE_EVENT, this.onPicture);
+    window.clearTimeout(this.liveTimer);
+    this.stills.dispose();
+  }
+
+  // ------------------------------------------------------------------ STATION-LIVE-TOGGLE-2770: picture or live video on the door cards
+
+  private async readMedia() {
+    try {
+      this.settings = await productSettings();
+      this.mediaMode = parseMediaMode(this.settings as unknown as Record<string, unknown>);
+    } catch {
+      /* the setting stays off: the stills, as before */
+    }
+  }
+
+  private onPicture = () => {
+    this.picture = currentPicture(session.me?.user?.id);
+    this.requestUpdate();
+  };
+
+  private setPicture(next: PictureChoice) {
+    this.picture = next;
+    this.liveFailed = {};
+    savePicture(session.me?.user?.id, next);
+  }
+
+  private canLive(): boolean {
+    return isApi() && canAnywhere('video.live') && cap('go2rtc');
+  }
+
+  /** The door card's camera: its own key and what it shows; null without a camera (the card as before). */
+  private cardPicture(s: IntercomStation) {
+    if (!s.camera_entity || !isApi()) return null;
+    const mode: PictureMode = pictureOf(this.picture, s.id);
+    const read = this.mediaMode === 'off' || mode !== 'live' ? undefined : stationMediaFor(s.id);
+    const r = cardLive(mode, {
+      mediaMode: this.mediaMode,
+      canLive: this.canLive(),
+      hasCamera: true,
+      online: s.online,
+      capsVideo: capCan(this.caps, s.id, 'video').allowed,
+      video: read === undefined ? undefined : videoOf(read, wallProfileOf(this.settings), effectiveTransport(this.settings)),
+      drawer: false, // the entry center has no drawer of its own
+      failedAt: this.liveFailed[s.id] ?? 0,
+      now: Date.now(),
+    });
+    return { ...r, mode };
+  }
+
+  private onPictureToggle = (e: Event) => {
+    const d = (e as CustomEvent<{ stationId: string; mode: PictureMode }>).detail;
+    if (d?.stationId) this.setPicture(chooseOne(this.picture, d.stationId, d.mode));
+  };
+
+  private onPictureFailed = (e: Event) => {
+    const id = (e as CustomEvent<{ stationId: string }>).detail?.stationId;
+    if (!id || this.liveFailed[id]) return;
+    this.liveFailed = { ...this.liveFailed, [id]: Date.now() };
+    this.armLiveRetry();
+  };
+
+  /** A failed stream is tried again after LIVE_RETRY_MS (one re-render when the earliest wait ends, then the next). */
+  private armLiveRetry() {
+    window.clearTimeout(this.liveTimer);
+    const at = Object.values(this.liveFailed);
+    if (!at.length) return;
+    this.liveTimer = window.setTimeout(() => {
+      const now = Date.now();
+      this.liveFailed = Object.fromEntries(Object.entries(this.liveFailed).filter(([, t]) => now - t < LIVE_RETRY_MS));
+      this.armLiveRetry();
+    }, Math.max(0, Math.min(...at) + LIVE_RETRY_MS - Date.now()) + 50);
+  }
+
+  /** The toolbar's common choice: a picture or live video for every door. */
+  private renderPictureChoice(all: readonly IntercomStation[]) {
+    const g = generalToggle({ mediaMode: this.mediaMode, canLive: this.canLive(), cameras: all.filter((s) => s.camera_entity).length });
+    if (g.kind === 'hidden') return nothing;
+    const t = smt().picture;
+    const off = g.kind === 'off';
+    return html`<span class="picture" data-wiskey-picture-choice=${off ? 'off' : 'on'}>
+      <sw-segmented
+        data-wiskey-picture-all
+        label=${t.group}
+        ?disabled=${off}
+        value=${off ? 'still' : this.picture.all}
+        .options=${[
+          { value: 'still', label: t.still, icon: html`<sw-icon name="image" size=${15}></sw-icon>`, attrs: { 'data-picture': 'still' }, ...(off ? { title: t.offHint } : {}) },
+          { value: 'live', label: t.live, icon: html`<sw-icon name="live" size=${15}></sw-icon>`, attrs: { 'data-picture': 'live' }, ...(off ? { title: t.offHint } : {}) },
+        ]}
+        @change=${(e: CustomEvent<SegmentedChange>) => this.setPicture(chooseAll(this.picture, e.detail.value as PictureMode))}
+      ></sw-segmented>
+      ${off ? html`<span class="why" data-wiskey-picture-off title=${t.offHint}>${t.off}</span>` : nothing}
+    </span>`;
   }
 
   private setPolling(on: boolean) {
@@ -623,9 +739,10 @@ export class WiskeyOverview extends LitElement {
               ${(['all', 'online', 'attention'] as const).map((f) => html`<sw-chip data-wiskey-filter=${f} ?selected=${this.filter === f} aria-pressed=${this.filter === f} @click=${() => { this.filter = f; this.page = 0; }}>${t('wk4_filter_' + f)}</sw-chip>`)}
             </div>
             <span class="count" data-wiskey-count>${counted(matches.length, t('devices'))}</span>
+            ${this.renderPictureChoice(all)}
           </div>
           ${matches.length
-            ? html`<div class="grid">${repeat(visible, (s) => s.id, (s) => this.renderDoor(s, zone))}</div>`
+            ? html`<div class="grid" @picture-toggle=${this.onPictureToggle} @picture-failed=${this.onPictureFailed}>${repeat(visible, (s) => s.id, (s) => this.renderDoor(s, zone))}</div>`
             : html`<sw-state-panel icon="door" compact state="empty" data-wiskey-empty heading=${all.length ? tr('לא נמצאו דלתות תואמות') : t('no_stations')}></sw-state-panel>`}
           ${pages > 1
             ? html`<div class="pager">
@@ -667,7 +784,7 @@ export class WiskeyOverview extends LitElement {
       ${status === 'ringing' ? html`<div class="ring" role="status"><sw-icon name="bell" size=${14}></sw-icon>${t('ringing')}</div>` : nothing}
       ${this.renderStill(s)}
       <div class="facts">
-        <span>${s.lock_enabled ? (s.lock_count > 1 ? `${t('lock_enabled')} · ${s.lock_count}` : t('lock_enabled')) : t('camera_only')}</span>
+        ${this.renderLockFact(s)}
         <span>${tr('סנכרון: {state}', { state: t(s.sync_state) })}</span>
         ${s.online && s.call_state !== 'ringing' ? html`<span>${tr('שיחה: {state}', { state: t(s.call_state) })}</span>` : nothing}
       </div>
@@ -675,26 +792,46 @@ export class WiskeyOverview extends LitElement {
     </article>`;
   }
 
+  /** STATION-LIVE-TOGGLE-2770: the lock line - "מצלמה בלבד" only for a station that has a camera (it showed for any station without a lock). */
+  private renderLockFact(s: IntercomStation) {
+    const f = lockFact(s);
+    const text = f.key === 'lock_enabled' ? (f.count > 1 ? `${t('lock_enabled')} · ${f.count}` : t('lock_enabled')) : f.key === 'camera_only' ? t('camera_only') : tr('ללא דלת מנוהלת');
+    return html`<span data-wiskey-lock-fact=${f.key}>${text}</span>`;
+  }
+
   /** The station camera's still (WisKey's overview `camera(station)`, non-live). No camera entity: nothing - the card
    * keeps its door icon, as before. An offline station, a missing setting, or a still that did not load says so in
-   * words - never a broken image. The next refresh tries again. */
+   * words - never a broken image. STATION-LIVE-TOGGLE-2770 (owner 21.12: a grey square labelled "צילום" and no picture): until the
+   * first picture is here the box shimmers with a word (the tag "צילום" only over a picture); a failed picture says so with "נסה שוב"
+   * and is asked again by itself (wiskey/station-picture.ts StillWatch); the refresh round every POSTER_MS starts over. Over it the
+   * live layer (wk-station-picture): live video when chosen, and the card's own picture / live key. */
   private renderStill(s: IntercomStation) {
     if (!s.camera_entity) return nothing;
-    const bust = this.posterBust;
+    const bust = this.stills.bust(s.id, this.posterBust);
     const access = !cap('go2rtc') ? 'no_media' : (this.cameraAccess[s.id] ?? 'ready'); // NN1: station video needs the media server
-    const state = !s.online ? 'offline' : access !== 'ready' ? access : this.stillFailed[s.id] === bust ? 'unavailable' : 'image';
-    return html`<div class="still" data-wiskey-camera=${s.id} data-camera-state=${state}>
+    const phase = this.stills.phase(s.id, this.posterBust);
+    const state = !s.online ? 'offline' : access !== 'ready' ? access : phase === 'failed' ? 'unavailable' : 'image';
+    const pic = state === 'image' || state === 'unavailable' ? this.cardPicture(s) : null;
+    const layer = !!pic && pic.show !== 'none';
+    const ownTag = !layer || (pic.show === 'still' && !pic.mark);
+    const loading = state === 'image' && phase === 'loading';
+    return html`<div class="still ${loading ? 'loading' : ''}" data-wiskey-camera=${s.id} data-camera-state=${state} data-still-phase=${state === 'image' ? phase : nothing} data-picture-mode=${pic ? pic.mode : nothing}>
       ${state === 'image'
         ? html`<img
               src=${intercomSnapshotUrl(s.id, bust)}
               alt=${`${tr('מצלמה')} · ${s.name}`}
               decoding="async"
-              @error=${() => (this.stillFailed = { ...this.stillFailed, [s.id]: bust })}
-            /><span class="tag">${tr('צילום')}</span>`
+              @load=${() => this.stills.loaded(s.id, bust)}
+              @error=${() => this.stills.failed(s.id, bust)}
+            />${loading ? html`<span class="loadword" role="status">${tr('טוען תמונה…')}</span>` : ownTag ? html`<span class="tag">${tr('צילום')}</span>` : nothing}`
         : html`<div class="none" role="status">
             <sw-icon name=${state === 'offline' ? 'offline' : 'camera'} size=${20}></sw-icon>
             <span>${STILL_TEXT[state]}</span>
+            ${state === 'unavailable' ? html`<sw-button size="sm" variant="ghost" icon="refresh" data-wiskey-still-retry @click=${() => this.stills.retryNow(s.id)}>${tr('נסה שוב')}</sw-button>` : nothing}
           </div>`}
+      ${layer && state === 'image'
+        ? html`<wk-station-picture corner="end" .stationId=${s.id} .stationName=${s.name} .poster=${intercomSnapshotUrl(s.id, bust)} ?on=${pic.show === 'live'} ?button=${pic.button} .mode=${pic.mode} .mark=${pic.mark}></wk-station-picture>`
+        : nothing}
     </div>`;
   }
 
@@ -898,10 +1035,14 @@ export class WiskeyOverview extends LitElement {
       min-inline-size: 0;
     }
     .title b {
-      /* R5-SECURITY: the station's name is the card's display line - 17/800 in the heading ink */
+      /* R5-SECURITY: the station's name is the card's display line - 17/800 in the heading ink. STATION-LIVE-TOGGLE-2770 (owner 21.12:
+         the name was cut although there was room): it wraps to a second line before it is cut, and the whole name is its tooltip */
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
       overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      overflow-wrap: anywhere;
       font-size: var(--sw-fs-2xl);
       font-weight: 800;
       letter-spacing: -0.02em;
@@ -967,6 +1108,45 @@ export class WiskeyOverview extends LitElement {
       inline-size: 100%;
       block-size: 100%;
       object-fit: cover;
+    }
+    /* STATION-LIVE-TOGGLE-2770: the first picture on its way - a calm shimmer and a word, never an empty box with a "צילום" tag */
+    .still.loading {
+      background: linear-gradient(100deg, var(--sw-surface-3) 30%, var(--sw-surface-2) 50%, var(--sw-surface-3) 70%) 0 0 / 200% 100%;
+      animation: ov-shimmer 1.6s linear infinite;
+    }
+    .still.loading img {
+      opacity: 0;
+    }
+    .still .loadword {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      color: var(--sw-text-3);
+      font-size: var(--sw-fs-xs);
+      pointer-events: none;
+    }
+    @keyframes ov-shimmer {
+      to {
+        background-position: -200% 0;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .still.loading {
+        animation: none;
+      }
+    }
+    /* STATION-LIVE-TOGGLE-2770: the common picture / live choice at the end of the toolbar, and why it is off */
+    .picture {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-inline-size: 0;
+    }
+    .picture .why {
+      color: var(--sw-text-3);
+      font-size: var(--sw-fs-xs);
+      white-space: nowrap;
     }
     .still .tag {
       /* sw-camera-tile's own "צילום" (still) tag */

@@ -186,6 +186,50 @@ export const stationsCss = css`
   .media.off img {
     filter: grayscale(1) brightness(0.7);
   }
+  /* STATION-LIVE-TOGGLE-2770: the first picture on its way - a calm shimmer and a word, never an empty box with a "still" tag */
+  .media.loading {
+    background: linear-gradient(100deg, var(--sw-surface-3) 30%, var(--sw-surface-2) 50%, var(--sw-surface-3) 70%) 0 0 / 200% 100%;
+    animation: wk-shimmer 1.6s linear infinite;
+  }
+  .media.loading img {
+    opacity: 0;
+  }
+  .loadword {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding-block-end: 36px;
+    color: var(--sw-text-3);
+    font-size: var(--sw-fs-xs);
+    pointer-events: none;
+  }
+  @keyframes wk-shimmer {
+    to {
+      background-position: -200% 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .media.loading {
+      animation: none;
+    }
+  }
+  /* the card's own picture / live key sits in the bottom end corner: the name keeps clear of it */
+  .media.has-key .scrim {
+    padding-inline-end: 52px;
+  }
+  /* STATION-LIVE-TOGGLE-2770: the common picture / live choice of the toolbar, and why it is off */
+  .picture {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sw-s-2);
+    min-inline-size: 0;
+  }
+  .picture .why {
+    color: var(--sw-text-3);
+    font-size: var(--sw-fs-xs);
+    white-space: nowrap;
+  }
   .none {
     position: absolute;
     inset: 0;
