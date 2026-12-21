@@ -181,6 +181,25 @@ TEXTS: dict[str, tuple[str, str]] = {
     "tenants_privacy.label": ("בקשות פרטיות של דיירים", "Residents' privacy requests"),
     "tenants_privacy.overdue": ("בקשות מחיקה של דיירים שפתוחות יותר מ־{days} יום: {n}. בקשה שנרשמה בשם דייר, או שהתקבלה בשבוע שאחרי החלפת מספר, מבצע מנהל אחר או מנהל המערכת: קשרי דיירים › פרטיות.",
                                 "Residents' erasure requests open for more than {days} days: {n}. One recorded on a resident's behalf, or asked in the week after a number change, is carried out by another manager or an administrator: Tenant Relations › Privacy."),
+    # TENANTS-GATE-PAIR-HOLD-ALERT-2750: resident cards whose pairing was put on hold again and again - the building and the unit, never
+    # the number
+    "tenants_pair_holds.label": ("השהיות צימוד חוזרות", "Repeated pairing holds"),
+    "tenants_pair_holds.detail": ("הצימוד של טלפונים חדשים הושהה {times} פעמים או יותר ב־{hours} השעות האחרונות אצל: {cards}. ייתכן שמישהו אחר מבקש קודים למספר של הדייר. בכרטיס הדייר אפשר לבדוק ולחדש את הצימוד; האזהרה יורדת כשמחדשים אותו, כשמשנים או מוחקים את המספר בכרטיס, או כשחלון הזמן עובר. הדייר לא מקבל הודעה.",
+                                  "New phone pairing was put on hold {times} times or more in the last {hours} hours for: {cards}. Someone else may be requesting codes for the resident's number. Check and resume pairing on the resident card; the warning clears when it is resumed, when the number on the card is changed or removed, or when the time window passes. The resident is not told."),
+    "tenants_pair_holds.card": ("{building} · יחידה {unit} ({n} פעמים)", "{building} · unit {unit} ({n} times)"),
+    "tenants_pair_holds.more": (" ועוד {n}", " and {n} more"),
+    # TENANTS-STEPUP-NO-MFA-WARNING-2750 (residual risk R1 of TENANTS-COMMITTEE-STEPUP-2740): step-up on, and administrators or management
+    # users without a step-up method are never asked - the count; the names for a system administrator only
+    "step_up_methods.label": ("אישור לפני שינויים רגישים", "Confirm before sensitive changes"),
+    "step_up_methods.one": ("אחד המנהלים או משתמשי ההנהלה עדיין לא רשם דרך אימות נוספת, ולכן הוא לא נשאל לאישור לפני שינויים רגישים. מפעילים אימות דו־שלבי ב״החשבון שלי״.",
+                            "One administrator or management user has not registered a second factor yet, so they are never asked to confirm a sensitive change. Turn on two-step verification in My account."),
+    "step_up_methods.many": ("{n} מנהלים ומשתמשי הנהלה עדיין לא רשמו דרך אימות נוספת, ולכן הם לא נשאלים לאישור לפני שינויים רגישים. מפעילים אימות דו־שלבי ב״החשבון שלי״.",
+                             "{n} administrators and management users have not registered a second factor yet, so they are never asked to confirm a sensitive change. Turn on two-step verification in My account."),
+    # review N6: one separator - the sentence's full stop - before the names
+    "step_up_methods.names": (" בלי דרך אימות: {names}", " Without a method: {names}"),
+    "step_up_methods.more": (" ועוד {n}", " and {n} more"),
+    # review N5: a person with neither a display name nor a username (never the internal id)
+    "step_up_methods.unnamed": ("משתמש ללא שם", "Unnamed user"),
     # SELF-HEAL-2660: the automatic camera restart (services/self_heal.py)
     "self_heal.label": ("אתחול אוטומטי של מצלמות", "Automatic camera restart"),
     "self_heal.detail": ("פועל · {attempts} הפעלות מחדש ב־24 השעות האחרונות · {recovered} מצלמות חזרו · {waiting} בהמתנה",

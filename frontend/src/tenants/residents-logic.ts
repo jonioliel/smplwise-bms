@@ -16,6 +16,7 @@
 import type { PlaceRow } from '../screens/wiskey-stations-logic';
 import type { TenantCardApp, TenantResidentRow, TenantsResidentsCounts, TenantsResidentsUnit } from '../api/generated/wire-tenants-residents';
 import type { TenantCardDetail, TenantFloor, TenantsStructure, TenantUnit } from '../api/generated/wire-tenants';
+import type { TenantJoinCode } from '../api/generated/wire-tenants-gate';
 
 export type Reach = TenantsResidentsUnit['reach'];
 export type Role = TenantResidentRow['role'];
@@ -59,9 +60,11 @@ export interface TenantPairing {
   paused_until: string | null;
   attempts_today: number;
   last_attempt_at: string | null;
+  /** GATE-JOIN-CODE-EXHAUSTED-HINT-2750: why the number's live join code no longer lets an attempt in (the system administrator's) */
+  join_code?: 'spent' | null;
 }
 
-export const NO_PAIRING: TenantPairing = { paused: false, paused_until: null, attempts_today: 0, last_attempt_at: null };
+export const NO_PAIRING: TenantPairing = { paused: false, paused_until: null, attempts_today: 0, last_attempt_at: null, join_code: null };
 
 /** The phones of a card and its number's pairing state (the one read behind the card's device rows). */
 export interface DeviceView {
@@ -500,4 +503,26 @@ export function pairingHeldUntil(card: Pick<TenantCardDetail, 'pairing_blocked_u
   if (!canManage || !until) return null;
   const t = Date.parse(until);
   return Number.isFinite(t) && t > nowMs ? until : null;
+}
+
+/**
+ * GATE-JOIN-CODE-EDGES: until when the number of a join code just made is held (the join-code answer's `held_until`, the same time as
+ * the card's `pairing_blocked_until`) - when the card does not show that hold yet (it was read before the hold began), the screen reads
+ * it again so its "paused until" row appears beside the code - or null: nothing held, already over, not a time, or a server that
+ * leaves the field out.
+ */
+export function joinCodeHeldUntil(answer: Pick<TenantJoinCode, 'held_until'>, nowMs: number = Date.now()): string | null {
+  const until = answer.held_until;
+  if (!until) return null;
+  const t = Date.parse(until);
+  return Number.isFinite(t) && t > nowMs ? until : null;
+}
+
+/**
+ * GATE-JOIN-CODE-EXHAUSTED-HINT-2750: whether the number's live join code has spent its tries through the hold (the devices view's
+ * closed reason `join_code = "spent"`, the system administrator's only) - the card's join row then says "the tries are used up, make a
+ * new code". Any other value, none, or an older server that leaves the field out: false.
+ */
+export function joinCodeSpent(pairing: Pick<TenantPairing, 'join_code'> | null | undefined): boolean {
+  return pairing?.join_code === 'spent';
 }

@@ -152,6 +152,19 @@ SCHEMA: dict[str, Spec] = {
     "committee.payments": _choice("chair_treasurer", ("chair_treasurer", "committee", "nobody"), "mgmt", True),
     "committee.file": _choice("basic", ("basic", "with_payments", "full"), "mgmt", True),
     "committee.messages": _bool(True, "mgmt", True),
+    # TENANTS-COMMITTEE-SCREEN-2740 (CR-TENANTS-1B-2740 section 4.4): committee mode of phase 1B - every key closed by default. The
+    # screen "committee and permissions" shows them per building; "stop committee mode in the building" writes committee.app = off
+    "committee.app": _bool(False, "mgmt", True),  # committee mode in the residents' app for this building
+    "committee.app_devices": _choice("approved", ("approved", "any"), "sys"),  # every phone approved once / any paired phone of a member
+    "committee.app_messages_per_day": _int(2, 1, 10, "mgmt", True),  # messages to the building from the phone, a day
+    # TENANTS-COMMITTEE-MODE-2740 (owner answer to question 8, 19.12): links stay in a message from the phone, as before, and the
+    # management may keep them out per building - off, a web address in the title or the body is refused (422 `links_not_allowed`)
+    "committee.app_links": _bool(True, "mgmt", True),
+    "committee.schedules": _choice("off", ("off", "immediate", "approval"), "sys", True),  # replaces phase1b.committee_schedules
+    "committee.schedules_by": _choice("chair", ("chair", "committee"), "mgmt", True),  # who in the committee changes an exposed value
+    "committee.schedules_devices": _choice("app", ("app", "app_and_browser"), "sys"),  # from which kind of phone
+    "committee.schedules_per_day": _int(4, 1, 20, "sys"),  # changes per exposed item a day
+    "committee.undo_hours": _int(24, 1, 168, "mgmt"),  # the undo window of a committee change
     # TENANTS-ANSWERS-B-2690 Q23 (owner 16.12, answer b): only the management and the system administrator edit the structure - the
     # setting `structure.editors` that could add the committee chairperson is gone (a stored old value is an unknown key: it grants
     # nothing). Q25 (answer b): merging two units where both hold a card with the same number merges the duplicate card (on by
@@ -189,7 +202,7 @@ SCHEMA: dict[str, Spec] = {
     # phase 1B switches, stored now so a building's choice survives the upgrade
     "phase1b.door": _choice("off", ("off", "chosen", "committee"), "sys", True),
     "phase1b.guests": _bool(False, "mgmt", True),
-    "phase1b.committee_schedules": _bool(False, "mgmt", True),
+    # TENANTS-COMMITTEE-SCREEN-2740: `phase1b.committee_schedules` (a management boolean) is replaced by `committee.schedules` - see LEGACY
     # TENANTS-ANSWERS-A-2690 (owner answers 16.12) - every key below is pushed to the gate by its switch refresh (never read on a
     # request) or read by its route; docs/changes/TENANTS-ANSWERS-A-2690.md has the table.
     # Q5: join requests (`pair/start`) per client network - many residents of one cellular carrier look like one network
@@ -207,6 +220,11 @@ SCHEMA: dict[str, Spec] = {
     "gate.upload_s": _int(30, 10, 120, "sys"),
     # Q56: phones that may wait for the management's approval: at least the device limit (default 3); 0 = no limit
     "pairing.pending_max": _int(3, 1, 20, zero_ok=True),
+    # TENANTS-GATE-PAIR-HOLD-ALERT-2750: a resident card whose number's new pairings entered the hold this many times within this many
+    # hours, and were not resumed since the latest, is an orange line of the system health (never a banner, never a message to the
+    # resident). System keys: the line is the system administrator's, and a management that could raise them would quiet its own warning
+    "pairing.hold_alert_times": _int(3, 2, 20, "sys"),
+    "pairing.hold_alert_hours": _int(24, 1, 168, "sys"),
     # Q17: a resident's WhatsApp to the management is handled only when the management turned it on (the opt-out word always works)
     "messages.whatsapp_inbound": _bool(False),
     # Q48: reminders by WhatsApp to residents without the app (then at most two WhatsApp messages per message, messages.WA_PER_RECIPIENT)
@@ -223,6 +241,13 @@ SCHEMA: dict[str, Spec] = {
     # TENANTS-PRIVACY-NOTICE-LINK-2730: the management's privacy notice - a link on the first screen and on the printed join sheet ('' = none)
     "page.privacy_notice_url": Spec("", "text", "mgmt", max_len=NOTICE_URL_MAX, check=_https_url),
 }
+# TENANTS-COMMITTEE-SCREEN-2740 (CR-TENANTS-1B-2740 section 4.4): a key this version replaced, read ONCE as its successor - the stored
+# value of the old key (installation or building) stands for the new key while the new key has no value of its own there; the first
+# write of the document stores the successor and drops the old key. An old "on" reads as `immediate`: safe only because no schedule
+# value is exposed to a committee until the system administrator exposes one (a point for the security review).
+# security review F5 F2: the old switch was a management key (a building manager could set it, and it did nothing); its successor is the
+# system administrator's key, so "on" is read as `approval` (every committee change waits for a manager), never as `immediate`
+LEGACY: dict[str, tuple[str, dict[Any, Any]]] = {"phase1b.committee_schedules": ("committee.schedules", {True: "approval", False: "off"})}
 MONTH_KEYS = tuple(k for k in SCHEMA if k.startswith("retention.") and k.endswith("_months") and k != "retention.floor_months")
 CROSS_GATE_KEYS = ("gate.join_per_10min", "gate.join_per_day", "gate.request_ms", "gate.slow_request_ms")
 
@@ -251,7 +276,8 @@ def read(conn: sqlite3.Connection) -> dict[str, Any]:
     stored = _stored(conn)
     rev = stored.get("revision")
     values = {k: copy.deepcopy(s.default) for k, s in SCHEMA.items()}
-    for k, v in (stored.get("values") or {}).items() if isinstance(stored.get("values"), dict) else ():
+    stored_values = _successors(stored.get("values") if isinstance(stored.get("values"), dict) else {})
+    for k, v in stored_values.items():
         ok, clean = _valid(k, v)
         if ok:
             values[k] = clean
@@ -263,13 +289,24 @@ def read(conn: sqlite3.Connection) -> dict[str, Any]:
         if not isinstance(over, dict):
             continue
         clean_over = {}
-        for k, v in over.items():
+        for k, v in _successors(over).items():
             ok, clean = _valid(k, v)
             if ok and SCHEMA[k].per_building:
                 clean_over[k] = clean
         if clean_over:
             buildings[str(bid)] = clean_over
     return {"revision": rev if isinstance(rev, int) and not isinstance(rev, bool) and rev >= 0 else 0, "values": values, "buildings": buildings}
+
+
+def _successors(stored: dict[str, Any]) -> dict[str, Any]:
+    """`stored` with every LEGACY key read as its successor (when the successor has no stored value of its own) and dropped."""
+    if not any(k in stored for k in LEGACY):
+        return dict(stored)
+    out = {k: v for k, v in stored.items() if k not in LEGACY}
+    for old, (new, mapping) in LEGACY.items():
+        if old in stored and new not in out and isinstance(stored[old], bool) and stored[old] in mapping:
+            out[new] = mapping[stored[old]]
+    return out
 
 
 def switches(conn: sqlite3.Connection) -> dict[str, Any]:
@@ -350,7 +387,7 @@ def plan(conn: sqlite3.Connection, *, values: dict[str, Any] | None = None, buil
     current = read(conn)
     stored = _stored(conn)
     new_values = dict(current["values"])
-    stored_values = dict(stored.get("values") or {}) if isinstance(stored.get("values"), dict) else {}
+    stored_values = _successors(dict(stored.get("values") or {}) if isinstance(stored.get("values"), dict) else {})
     changes: dict[str, dict[str, Any]] = {}
     for key, value in (values or {}).items():
         if key not in SCHEMA:
@@ -364,7 +401,7 @@ def plan(conn: sqlite3.Connection, *, values: dict[str, Any] | None = None, buil
     if problem:
         k, code = problem.split(":", 1)
         raise SettingsInvalid(k, code)
-    stored_buildings = {k: dict(v) for k, v in (stored.get("buildings") or {}).items() if isinstance(v, dict)} if isinstance(stored.get("buildings"), dict) else {}
+    stored_buildings = {k: _successors(dict(v)) for k, v in (stored.get("buildings") or {}).items() if isinstance(v, dict)} if isinstance(stored.get("buildings"), dict) else {}
     for bid, over in (buildings or {}).items():
         if not isinstance(over, dict):
             raise SettingsInvalid(f"buildings.{bid}", "type")

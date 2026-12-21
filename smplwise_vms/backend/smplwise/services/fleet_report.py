@@ -266,11 +266,14 @@ def collect(settings: Settings, conn: sqlite3.Connection, health: dict[str, Any]
     from . import setup_wizard
 
     ha_meta, bridge_meta = meta("ha_sync"), meta("bridge")
+    from .health_report import status_outside  # TENANTS-STEPUP-NO-MFA-WARNING-2750 (review N2): not the checks this report drops
+
+    overall = status_outside(health)
     return {
         "schema": SCHEMA,
         "mode": installation_mode(settings) if installation_mode(settings) in MODES else "full",
         "demo_mode": (get_setting(conn, DEMO_MARK, "false") or "false") == "true",
-        "overall": health.get("status") if health.get("status") in OVERALL else "error",
+        "overall": overall if overall in OVERALL else "error",
         "uptime_h": _bounded((health.get("uptime_s") or 0) // 3600),
         "versions": {"addon": _version(__version__) or "0", "bridge": _version(bridge_meta.get("integration_version")),
                      "bridge_required": _version(bridge_meta.get("bridge_required")), "ha": _version(ha_meta.get("ha_version")),

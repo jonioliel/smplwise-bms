@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installGeneratorMock, url } from './generator-mocks';
 import type { TenantInquiry, TenantInquiryDetail, TenantInquiryMessage, TenantInquiryPage, TenantInquiryPhotoStorage, TenantInquiryReplies } from '../src/api/tenants-inquiries';
+import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 
 // TENANTS-INBOX-2690: the operator's inquiries tab of Tenant Relations on the REAL build against mocked routes (fake buildings and
 // names only) - the tab under the category, the filters with the new count, the list and the conversation (two columns on a wide
@@ -130,8 +131,7 @@ async function install(page: Page, o: { perms?: string[]; ticketAction?: boolean
 }
 
 async function noSidewaysScroll(page: Page) {
-  const over = await page.evaluate(() => document.scrollingElement!.scrollWidth - document.scrollingElement!.clientWidth);
-  expect(over).toBeLessThanOrEqual(1);
+  await expectNoSidewaysScroll(page);
 }
 
 const wide = () => test.info().project.name !== 'mobile';

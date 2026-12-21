@@ -30,8 +30,9 @@ The file:
 * Every row is also held to the building's floor cap (`structure.FLOORS_MAX`, `floor_limit`), the units-per-floor cap
   (`structure.PER_FLOOR_MAX`, `floor_full`) and the vacant rule (a vacant unit holds no card, `vacant_with_card`). The entrance column
   sets a new unit's entrance; for an existing unit it is not changed and the row says so (`entrance_ignored`).
-* Columns are recognised by their header in Hebrew or English (`ALIASES`); floor and unit are required, each column at most once;
-  other columns are ignored and shown as such. There is no column for a door code.
+* Columns are recognised by their header in Hebrew or English (`COLUMN_NAMES`, read through `ALIASES`); floor and unit are required,
+  each column at most once; other columns are ignored and shown as such. There is no column for a door code. The downloadable
+  template (TENANTS-IMPORT-TEMPLATE-2740, import_template.py) is written from the same table.
 * TENANTS-ANSWERS-B-2690 Q24 (owner answer b, 16.12): the import also brings the WhatsApp consent, the marketing consent and the card's
   note. A consent cell is a closed word (`CONSENT_WORDS`: yes / no / unknown; an empty cell changes nothing) and the values pass the
   same check as a hand edit (`store.create_card` / `update_card`); an imported consent is recorded with the source `import` and the
@@ -84,10 +85,10 @@ ANSWER_ROWS_BAD = 1000
 ANSWER_UNITS = 300
 FLOOR_WORD_MAX = 30
 
-FIELDS: tuple[str, ...] = ("building", "floor", "unit", "kind", "entrance", "name", "phone", "role", "lang", "wa_consent", "marketing_consent", "note",
-                          "extra_units", "area")
-ALIASES: dict[str, str] = {}
-for _field, _names in {
+# The columns the import reads and the header names of each (Hebrew and English, compared case-folded). TENANTS-IMPORT-TEMPLATE-2740:
+# the ONE table of names - `map_columns` reads it through `ALIASES`, the downloadable template (import_template.py) writes each column's
+# first name in the screen's language from it, so a column or name added here reaches both. Put the clearest name of a language first.
+COLUMN_NAMES: dict[str, tuple[str, ...]] = {
     "building": ("בניין", "מבנה", "שם הבניין", "building", "bldg", "tower"),
     "floor": ("קומה", "מספר קומה", "floor", "level", "storey", "story"),
     "unit": ("דירה", "מספר דירה", "יחידה", "מספר יחידה", "חנות", "משרד", "unit", "apartment", "apt", "flat", "unit number", "apartment number"),
@@ -103,9 +104,12 @@ for _field, _names in {
     # TENANTS-MULTI-UNIT: the person's other units in this building, labels separated by commas
     "extra_units": ("יחידות נוספות", "דירות נוספות", "יחידה נוספת", "extra units", "additional units", "other units"),
     # TENANTS-IMPORT-AREA-COLUMN-2730: the unit's area in square metres (what a demand by area prices the unit by)
-    "area": ("שטח", "שטח במ\"ר", "שטח במ״ר", "שטח (מ\"ר)", "שטח (מ״ר)", "שטח מ\"ר", "שטח מ״ר", "מ\"ר", "מ״ר", "שטח בנוי", "area", "area m2", "area (m2)",
+    "area": ("שטח במ״ר", "שטח", "שטח במ\"ר", "שטח (מ\"ר)", "שטח (מ״ר)", "שטח מ\"ר", "שטח מ״ר", "מ\"ר", "מ״ר", "שטח בנוי", "area (m2)", "area", "area m2",
              "area (sqm)", "area sqm", "size", "size m2", "size (m2)", "sqm", "sq m", "m2", "square meters", "square metres"),
-}.items():
+}
+FIELDS: tuple[str, ...] = tuple(COLUMN_NAMES)
+ALIASES: dict[str, str] = {}
+for _field, _names in COLUMN_NAMES.items():
     for _n in _names:
         ALIASES[_n] = _field
 
@@ -127,6 +131,8 @@ for _kind, _names in {
     "shop": ("חנות", "shop", "store", "retail"),
     "office": ("משרד", "office"),
     "storage": ("מחסן", "storage", "storeroom", "store room"),
+    # TENANTS-UNIT-KIND-PARKING-2740: one parking space (a car park, "חניון", is not a kind word)
+    "parking": ("חניה", "חנייה", "מקום חניה", "מקום חנייה", "parking", "parking space", "parking spot"),
     "vacant": ("ריקה", "ריק", "פנויה", "פנוי", "vacant", "empty"),
 }.items():
     for _n in (*_names, _kind):
@@ -446,11 +452,16 @@ def _norm_header(h: str) -> str:
     return re.sub(r"\s+", " ", h.strip().strip("\"'*:").strip()).casefold()
 
 
+def field_of(header: str) -> str | None:
+    """The field a header cell names (None = a column the import does not read)."""
+    return ALIASES.get(_norm_header(header))
+
+
 def map_columns(header: list[str]) -> list[str | None]:
     """The field of each header cell (None = not imported). Refuses a header without floor and unit, or with a field twice."""
     fields: list[str | None] = []
     for h in header:
-        f = ALIASES.get(_norm_header(h))
+        f = field_of(h)
         if f is not None and f in fields:
             raise ImportRefused("tenants_import_header", 422, {"duplicate": f})
         fields.append(f)

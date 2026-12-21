@@ -131,7 +131,7 @@ export interface TenantUnit {
   id: string;
   floor_id: string;
   label: string;
-  kind: "apartment" | "office" | "shop" | "storage" | "vacant";
+  kind: "apartment" | "office" | "parking" | "shop" | "storage" | "vacant";
   entrance: string;
   sort_order: number;
   cards: number;
@@ -176,6 +176,9 @@ export interface TenantsCan {
   payments_manage: boolean;
   committee: boolean;
   configure: boolean;
+  committee_manage: boolean;
+  committee_expose: boolean;
+  committee_approve: boolean;
 }
 
 /** A building whose overrides this caller may change (every live building for the system administrator). */

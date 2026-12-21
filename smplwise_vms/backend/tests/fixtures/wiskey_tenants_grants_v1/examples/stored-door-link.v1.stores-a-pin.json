@@ -1,0 +1,18 @@
+{
+  "link_ref": "lnk-30a1",
+  "card_ref": "card-4b12",
+  "building_ref": "bld-north",
+  "wiskey_person_id": "wk-person-000184",
+  "origin": "created_from_arx",
+  "employee_no": "100007919",
+  "linked_by": {
+    "kind": "system",
+    "ref": "tenants-door-worker",
+    "permission_revision": null
+  },
+  "linked_at": "2026-12-18T10:00:30Z",
+  "state": "linked",
+  "last_pushed_revision": 8,
+  "revision": 2,
+  "pin": "482915"
+}

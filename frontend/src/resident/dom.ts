@@ -30,9 +30,31 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props | 
     if (!attrAllowed(k)) continue;
     el.setAttribute(k, v === true ? '' : String(v));
   }
-  for (const [ev, fn] of Object.entries(props?.on ?? {})) if (fn) el.addEventListener(ev, fn as EventListener);
+  if (props?.on) wire(el, props.on);
   append(el, children);
   return el;
+}
+
+type Listener = (e: Event) => void;
+/** TENANTS-COMMITTEE-MODE-REDRAW-2750: the listeners `h` gave an element, behind ONE relay per event type that stays with the element. A
+ * part that patches a drawn element in place (committee-patch.ts) hands it the listeners of the element it is drawn as now: the press
+ * runs the current one, once - never a second listener, never one of an older drawing. */
+const WIRES = new WeakMap<EventTarget, { fns: Partial<Record<string, Listener>>; types: Set<string> }>();
+
+function wire(el: EventTarget, fns: Partial<Record<string, Listener>>): void {
+  const w = WIRES.get(el) ?? { fns, types: new Set<string>() };
+  WIRES.set(el, w);
+  w.fns = fns;
+  for (const [type, fn] of Object.entries(fns)) {
+    if (!fn || w.types.has(type)) continue;
+    w.types.add(type);
+    el.addEventListener(type, (e) => w.fns[type]?.(e));
+  }
+}
+
+/** `old` takes the listeners of `next` (none: it keeps no listener of its own). */
+export function takeListeners(old: Element, next: Element): void {
+  wire(old, WIRES.get(next)?.fns ?? {});
 }
 
 function append(el: Node, children: Child[]): void {
@@ -51,6 +73,7 @@ export const ICONS = {
   chat: 'M4 19.5 5.3 16A8 8 0 1 1 8 18.7z',
   out: 'M14 5h5v14h-5M10 8l-4 4 4 4M6 12h10',
   back: 'M15 6l-6 6 6 6',
+  down: 'M6.5 9.5 12 15l5.5-5.5',
   offline: 'M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5-2.6M12 20h.01M2 9a15 15 0 0 1 6-3.3M14 6a15 15 0 0 1 8 3',
   refresh: 'M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6',
   download: 'M12 4v11M7 10.5l5 5 5-5M5 20h14',
@@ -76,8 +99,10 @@ export function icon(d: string, cls = 'ic'): SVGSVGElement {
   return svg;
 }
 
-/** TENANTS-ANSWERS-A-2690 (owner Q35): the one image the page loads - the developer's logo from the gate's own `logo/` route (base.ts
- * `logoAddress`; the CSP's `img-src 'self'`). Any other address draws nothing. A logo that fails to load is removed. */
+/** TENANTS-ANSWERS-A-2690 (owner Q35): the one image the page loads by address - the developer's logo from the gate's own `logo/` route
+ * (base.ts `logoAddress`; the CSP's `img-src 'self'`). Any other address draws nothing. A logo that fails to load is removed. (Committee
+ * mode's photos - row TENANTS-COMMITTEE-PHOTOS-PHONE-2750 - are bytes read through the gate client and drawn from an object URL that
+ * part makes itself, `blob:` in the CSP; no address of an answer is ever an image's source.) */
 const LOGO_ADDRESS_RE = /^\/[A-Za-z0-9][A-Za-z0-9_-]{0,31}\/logo\/[0-9a-f]{16}\.(png|svg)$/;
 
 export function logoImage(address: string, alt: string, cls = 'dev-logo'): HTMLImageElement | null {

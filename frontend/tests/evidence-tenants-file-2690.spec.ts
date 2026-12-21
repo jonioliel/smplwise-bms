@@ -2,6 +2,7 @@ import { test, expect, type Page, type Route } from '@playwright/test';
 import { installGeneratorMock } from './generator-mocks';
 import { gotoApp } from './helpers/app-ready';
 import { settle } from './helpers/settle';
+import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 
 // TENANTS-FILE-2690: the resident file and the apartment file of Tenant Relations (#/tenants/residents/file/<card|unit>/<id>: the
 // residents tab draws `<tenants-file>` in place of its lists), every project (desktop 1440x900, tablet 1024x768, phone 390x844),
@@ -182,6 +183,7 @@ async function noScroll(page: Page) {
   });
   expect(r.doc, 'the document does not scroll').toBeLessThanOrEqual(1);
   expect(r.docW, 'no sideways scroll').toBeLessThanOrEqual(1);
+  await expectNoSidewaysScroll(page, 'the screen');
   expect(r.host, 'the screen does not scroll').toBeLessThanOrEqual(1);
   expect(r.boxes, 'no panel or list overflows').toEqual([]);
 }

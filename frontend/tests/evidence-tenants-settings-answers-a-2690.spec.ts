@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installGeneratorMock, url } from './generator-mocks';
 import type { TenantsSettings } from '../src/api/tenants';
+import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 
 // TENANTS-ANSWERS-A-2690 evidence: the owner's answers of 16.12 in the EXISTING Tenant Relations settings screen (Settings > Tenant
 // Relations) on the REAL build against a mocked settings route - the new groups "the gate: limits and timeouts" and "resident page and
@@ -71,8 +72,7 @@ async function install(page: Page): Promise<Array<Record<string, unknown>>> {
 }
 
 async function noSidewaysScroll(page: Page) {
-  const over = await page.evaluate(() => document.scrollingElement!.scrollWidth - document.scrollingElement!.clientWidth);
-  expect(over).toBeLessThanOrEqual(1);
+  await expectNoSidewaysScroll(page);
 }
 
 async function group(page: Page, g: string) {

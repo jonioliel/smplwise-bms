@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installGeneratorMock, url } from './generator-mocks';
 import type { TenantCardList, TenantsSettings, TenantsStructure, TenantsSummary } from '../src/api/tenants';
+import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 
 // TENANTS-CORE-2690: the category shell of Tenant Relations on the REAL build against mocked routes (fake buildings and names only) -
 // module off: the rail is as before (the notice board entry, no category); module on: the category stands in the board's place, opens
@@ -31,7 +32,8 @@ const summary = (kind: Kind): TenantsSummary => ({
   kind,
   buildings: [{ id: 'b1', name: 'בניין הדקל', site_id: 's1', site_name: 'אתר לדוגמה', kind, floors: 3, units: 7, cards: 5, committee: false, can_manage: true, sees_phones: false }],
   can: { view: true, manage: true, structure: false, phones: false, file: false, file_export: false, reveal: false, messages_send: false, messages_urgent: false, receipts: false,
-    inbox: false, inbox_committee: false, payments_view: false, payments_manage: false, committee: false, configure: true },
+    inbox: false, inbox_committee: false, payments_view: false, payments_manage: false, committee: false, configure: true,
+    committee_manage: false, committee_expose: false, committee_approve: false }, // TENANTS-COMMITTEE-SCREEN-2740
 });
 const CARDS: TenantCardList = {
   unit: unit('u1', 'f0', '1', 2),
@@ -109,8 +111,7 @@ async function install(page: Page, o: { on: boolean; kind?: Kind; perms?: string
 }
 
 async function noSidewaysScroll(page: Page) {
-  const over = await page.evaluate(() => document.scrollingElement!.scrollWidth - document.scrollingElement!.clientWidth);
-  expect(over).toBeLessThanOrEqual(1);
+  await expectNoSidewaysScroll(page);
 }
 
 /** The rail on desktop and tablet; the phone's bar (or its area picker) carries the same entries. */

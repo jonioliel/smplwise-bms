@@ -154,7 +154,9 @@ def part_a():
     table["untimed-huge.spec.ts"] = {"projects": ["desktop", "mobile"], "workers1": False, "one": False}
     costs = {f"small-{i:02d}.spec.ts": 120.0 for i in range(40)} | {"layout-electricity.spec.ts": 1008.0, "layout-skin.spec.ts": 1388.0}
     pcosts = {"layout-skin.spec.ts": {"desktop": 1059.0, "mobile": 329.0}}
-    gh = engine(TMP / "resEmpty", seed={})
+    # GATE-POOL-CHUNKS: these cases pin the heavy split of the plan WITHOUT chunks (GATE_PW_CHUNK_WORKERS=0, still a v2 knob); the chunk
+    # mode has its own self-test (selftest_gate_pool_chunks.py)
+    gh = engine(TMP / "resEmpty", seed={}, GATE_PW_CHUNK_WORKERS="0")
     gh.SCHEDULE = "v2"
     gh._COSTS, gh._PCOSTS, gh._PXWALL = dict(costs), dict(pcosts), {}
     jobs = gh.plan_pw_jobs("dev", table, costs, 1500, 8, 4, 3)
@@ -173,17 +175,17 @@ def part_a():
           and grp[0]["workers"] >= 3, [(j["label"], len(j["names"]), j["workers"]) for j in jobs])
     labels = [j["label"] for j in jobs]
     check("heavy split: labels unique (one report per job)", len(labels) == len(set(labels)), labels)
-    goff = engine(TMP / "resEmpty", seed={}, GATE_HEAVY_SPLIT_SECS="0")
+    goff = engine(TMP / "resEmpty", seed={}, GATE_HEAVY_SPLIT_SECS="0", GATE_PW_CHUNK_WORKERS="0")
     goff.SCHEDULE = "v2"
     goff._COSTS, goff._PCOSTS, goff._PXWALL = dict(costs), dict(pcosts), {}
     off = goff.plan_pw_jobs("dev", table, costs, 1500, 8, 4, 3)
     check("heavy split: GATE_HEAVY_SPLIT_SECS=0 -> the old plan (no heavy job)", not any(j.get("heavy") for j in off) and units(off) == want)
-    gv1h = engine(TMP / "resEmpty", seed={})
+    gv1h = engine(TMP / "resEmpty", seed={}, GATE_PW_CHUNK_WORKERS="0")   # (engine() resets the env: keep gh in the old mode)
     gv1h._COSTS, gv1h._PCOSTS, gv1h._PXWALL = dict(costs), dict(pcosts), {}
     check("heavy split: off on the v1 schedule (default)", not any(j.get("heavy") for j in gv1h.plan_pw_jobs("dev", table, costs, 1500, 3, 3, 3)))
     w1 = {n: dict(v, workers1=True) for n, v in table.items()}
     check("heavy split: --workers=1 groups are never split by project", not any(j.get("heavy") for j in gh.plan_pw_jobs("dev", w1, costs, 1500, 8, 4, 3)))
-    gcapj = engine(TMP / "resEmpty", seed={}, GATE_HEAVY_MAX_JOBS="1")
+    gcapj = engine(TMP / "resEmpty", seed={}, GATE_HEAVY_MAX_JOBS="1", GATE_PW_CHUNK_WORKERS="0")
     gcapj.SCHEDULE = "v2"
     gcapj._COSTS, gcapj._PCOSTS, gcapj._PXWALL = dict(costs), dict(pcosts), {}
     capped = [j for j in gcapj.plan_pw_jobs("dev", table, costs, 1500, 8, 4, 3) if j.get("heavy")]

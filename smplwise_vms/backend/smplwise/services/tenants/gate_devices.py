@@ -10,11 +10,15 @@ of a number (docs/security/TENANTS_RESIDENT_GATE.md sections 5, 6, 9, 10, 11; T5
 * The per-number caps (1 a minute, 3 an hour, 6 a day) and the pause (three dead attempts within 24 hours pause new pairings for 24
   hours) are counted over the attempts in the database (`number_state`); the management lifts them (`lift_pause`). The resident card
   shows until when they hold (`held_until`, TENANTS-GATE-PAIR-RESUME-2730) beside its "resume pairing" key.
+* Every entry of a number into that hold writes one `pair.held` row on its live cards, after the answer (`record_hold`, from the
+  dispatcher); a card held again and again without a resume (or a number written on it or removed since) is an orange line of the
+  health report (`repeated_holds`, TENANTS-GATE-PAIR-HOLD-ALERT-2750).
 
 Times are the gate's clock (`now_s`; a test seam), stored as UTC ISO seconds."""
 from __future__ import annotations
 
 import datetime as dt
+import json
 import re
 import sqlite3
 import time
@@ -104,6 +108,7 @@ def _write_end(conn: sqlite3.Connection, device: dict[str, Any], *, state: str, 
     for card in targets:
         activity.record(conn, action=action, actor=actor, card_id=card["id"], unit_id=card.get("unit_id"), building_id=card.get("building_id"),
                         detail=detail)
+    registry.device_ended(conn, device, actor)  # TENANTS-COMMITTEE-SCREEN-2740 (review F5 F5): the committee's log row of a lost approval
     return True
 
 
@@ -234,29 +239,38 @@ _ATTEMPTS_SQL = ("SELECT created_at, state, ended_at FROM tenant_pair_attempts W
                  "AND (created_at > ? OR ended_at > ?) ORDER BY created_at")
 
 
-def number_state(conn: sqlite3.Connection, phone_key: str, now: float) -> dict[str, Any]:
-    """{"minute", "hour", "day" (attempts in each window), "capped", "capped_until" (UTC ISO or None: when every cap has room again),
-    "paused_until" (UTC ISO or None), "last_attempt_at"}. One read, the same for a number on a card and for any other number."""
-    since = iso(now - 2 * PAUSE_S)
-    rows = conn.execute(_ATTEMPTS_SQL, (phone_key, since, since)).fetchall()
-    out: dict[str, Any] = {}
-    created = [parse_iso(r["created_at"]) or 0.0 for r in rows]
+def _hold_times(created: list[float], dead: list[float], now: float) -> tuple[dict[str, int], float | None, float | None]:
+    """The caps and the pause at `now` from the attempts' start times and the dead attempts' end times: ({"minute", "hour", "day":
+    attempts in each window}, when every cap has room again or None, when the pause ends or None)."""
+    counts: dict[str, int] = {}
     free: float | None = None
     for name, window, most in CAP_WINDOWS:
         inside = sorted(t for t in created if t > now - window)
-        out[name] = len(inside)
+        counts[name] = len(inside)
         if len(inside) >= most:  # GATE-PUBLIC-HARDEN-2730: room again once the oldest of the last `most` leaves the window
             at = inside[len(inside) - most] + window
             free = at if free is None else max(free, at)
-    out["capped"] = any(out[name] >= most for name, _w, most in CAP_WINDOWS)
-    out["capped_until"] = iso(free) if free is not None else None
-    dead = sorted(t for t in (parse_iso(r["ended_at"]) for r in rows if r["state"] == "dead") if t is not None)
+    dead = sorted(dead)
     until = None
     for i in range(len(dead) - PAUSE_DEAD + 1):
         if dead[i + PAUSE_DEAD - 1] - dead[i] <= PAUSE_S:
             end_at = dead[i + PAUSE_DEAD - 1] + PAUSE_S
             if end_at > now and (until is None or end_at > until):
                 until = end_at
+    return counts, free, until
+
+
+def number_state(conn: sqlite3.Connection, phone_key: str, now: float) -> dict[str, Any]:
+    """{"minute", "hour", "day" (attempts in each window), "capped", "capped_until" (UTC ISO or None: when every cap has room again),
+    "paused_until" (UTC ISO or None), "last_attempt_at"}. One read, the same for a number on a card and for any other number."""
+    since = iso(now - 2 * PAUSE_S)
+    rows = conn.execute(_ATTEMPTS_SQL, (phone_key, since, since)).fetchall()
+    created = [parse_iso(r["created_at"]) or 0.0 for r in rows]
+    dead = [t for t in (parse_iso(r["ended_at"]) for r in rows if r["state"] == "dead") if t is not None]
+    counts, free, until = _hold_times(created, dead, now)
+    out: dict[str, Any] = dict(counts)
+    out["capped"] = any(out[name] >= most for name, _w, most in CAP_WINDOWS)
+    out["capped_until"] = iso(free) if free is not None else None
     out["paused_until"] = iso(until) if until else None
     out["last_attempt_at"] = rows[-1]["created_at"] if rows else None
     return out
@@ -284,6 +298,143 @@ def lift_pause(conn: sqlite3.Connection, phone_key: str, cards: list[dict[str, A
         activity.record(conn, action="pair.resumed", actor=actor, card_id=card["id"], unit_id=card.get("unit_id"),
                         building_id=card.get("building_id"), detail={"attempts": n})
     return n
+
+
+# ---------------------------------------------------------------- entering the hold (TENANTS-GATE-PAIR-HOLD-ALERT-2750)
+
+HELD = "pair.held"
+_EVENTS_SQL = ("SELECT rowid AS seq, created_at, state, ended_at FROM tenant_pair_attempts WHERE phone_key = ? AND lifted_at IS NULL "
+               "AND (created_at > ? OR ended_at > ?)")
+_CARD_NAMES_SQL = ("SELECT c.id, c.unit_id, u.label AS unit_label, f.building_id, b.name AS building_name FROM tenant_cards c "
+                   "JOIN tenant_units u ON u.id = c.unit_id JOIN floors f ON f.id = u.floor_id JOIN buildings b ON b.id = f.building_id "
+                   "WHERE c.id IN ({marks}) AND c.phone_key != '' AND c.removed_at IS NULL AND u.deleted_at IS NULL AND f.deleted_at IS NULL "
+                   "AND b.deleted_at IS NULL")
+# review F3 (answer 3a): the management wrote another number on the card, or removed it (store.update_card's `card.updated` row with a
+# `phone` change) - for the line, like a resume: the holds before it were the old number's
+_NUMBER_WRITTEN = ("(action = 'card.updated' AND CASE WHEN json_valid(detail_json) THEN json_extract(detail_json, '$.phone') END "
+                   "IS NOT NULL)")
+
+
+def hold_entered(conn: sqlite3.Connection, attempt_id: str, event: str) -> dict[str, str] | None:
+    """{"kind" ("pause" | "cap"), "since", "until" (UTC ISO)} when this event - the start of the attempt (`start`) or its death (`dead`)
+    - put the number's new pairings on hold: held right after it as the resident card shows a hold (`held_until`: past the grace), and
+    not held right before it; else None. Read after the answer (the dispatcher), never by the request.
+
+    The events of the number (every start and every death of its attempts that the management did not lift) are put in one order -
+    their time, a death after a start of the same second, then the attempt's row number - and the hold is computed at the event's time
+    from the events up to it and from those before it. Holds only grow by events (the time only ends them), so every entry into the hold
+    is the entry of exactly one event; a hold that grows - the hour's cap becoming the day's, a pause on top of a cap - is one hold."""
+    me = conn.execute("SELECT rowid AS seq, phone_key, created_at, state, ended_at, lifted_at FROM tenant_pair_attempts WHERE id = ?",
+                      (attempt_id,)).fetchone()
+    if me is None or me["lifted_at"] is not None:
+        return None
+    if event == "start":
+        at, kind = parse_iso(me["created_at"]), 0
+    elif event == "dead" and me["state"] == "dead":
+        at, kind = parse_iso(me["ended_at"]), 1
+    else:
+        return None
+    if at is None:
+        return None
+    mark = (at, kind, int(me["seq"]))
+    since = iso(at - 2 * PAUSE_S)
+    marks: list[tuple[float, int, int]] = []
+    for r in conn.execute(_EVENTS_SQL, (me["phone_key"], since, since)).fetchall():
+        started = parse_iso(r["created_at"])
+        if started is not None:
+            marks.append((started, 0, int(r["seq"])))
+        died = parse_iso(r["ended_at"]) if r["state"] == "dead" else None
+        if died is not None:
+            marks.append((died, 1, int(r["seq"])))
+
+    def shown(upto: bool) -> tuple[float | None, float | None]:
+        sel = [m for m in marks if m < mark or (upto and m == mark)]
+        _counts, free, paused = _hold_times([m[0] for m in sel if m[1] == 0], [m[0] for m in sel if m[1] == 1], at)
+        ends = [x for x in (free, paused) if x is not None]
+        top = max(ends) if ends else None
+        return (top, paused) if top is not None and top > at + HOLD_GRACE_S else (None, None)
+
+    after, paused = shown(True)
+    if after is None or shown(False)[0] is not None:
+        return None
+    return {"kind": "pause" if paused == after else "cap", "since": iso(at), "until": iso(after)}
+
+
+def _held_near(conn: sqlite3.Connection, card_id: str, at: float) -> bool:
+    """Whether the card already has a `pair.held` row, newer than its last `pair.resumed` and than the last number written on it
+    (review F3), for a hold that began within HOLD_GRACE_S of `at`: two events of one hold that the dispatcher read out of order (or
+    one event read twice). Two real entries into the hold without a resume or a new number between them are further apart - the first
+    hold lasted past the grace."""
+    rows = conn.execute(f"SELECT action, detail_json FROM tenant_activity WHERE card_id = ? AND (action IN (?, 'pair.resumed') OR "
+                        f"{_NUMBER_WRITTEN}) ORDER BY id DESC LIMIT 20", (card_id, HELD)).fetchall()
+    for r in rows:
+        if r["action"] != HELD:
+            return False
+        try:
+            began = parse_iso(json.loads(r["detail_json"]).get("since"))
+        except (ValueError, TypeError, AttributeError):
+            began = None
+        if began is not None and abs(began - at) < HOLD_GRACE_S:
+            return True
+    return False
+
+
+def record_hold(conn: sqlite3.Connection, attempt_id: str, event: str) -> int:
+    """When the event put the number's new pairings on hold (`hold_entered`): one `pair.held` row on every live card of the number -
+    the system as the actor, audited like every `pair.` row, content-free (the kind, since and until when). Nothing is sent to anybody.
+    The repeated holds of a card are the health report's orange line (`repeated_holds`). Returns the rows written.
+
+    The same statements for every number up to the write (review F1): the entry and the number's cards are read whether or not the
+    number is on a card anywhere."""
+    held = hold_entered(conn, attempt_id, event)
+    row = conn.execute("SELECT phone_key FROM tenant_pair_attempts WHERE id = ?", (attempt_id,)).fetchone()
+    cards = cards_of_number(conn, row["phone_key"]) if row is not None else []
+    if held is None or not cards:
+        return 0
+    at = parse_iso(held["since"]) or 0.0
+    system = activity.Actor("system", "pairing")
+    n = 0
+    for card in cards:
+        if _held_near(conn, card["id"], at):
+            continue
+        activity.record(conn, action=HELD, actor=system, card_id=card["id"], unit_id=card["unit_id"], building_id=card["building_id"],
+                        detail=held)
+        n += 1
+    return n
+
+
+def repeated_holds(conn: sqlite3.Connection, now: float, times: int, hours: int, most: int = 20) -> tuple[int, list[dict[str, Any]]]:
+    """The live cards with a number whose number's new pairings entered the hold at least `times` times in the last `hours` hours
+    (their `pair.held` rows, by the activity log's time) and were not resumed since the latest of them (a `pair.resumed` row after
+    it): (how many cards, the first `most` by building name and unit label - {"card_id", "building_id", "building", "unit_id", "unit",
+    "holds"}). A number written on the card or removed from it (review F3) is like a resume, and the holds before it do not count: they
+    were the old number's. Never a number: a card's place only."""
+    held: dict[str, list[int]] = {}
+    resumed: dict[str, int] = {}
+    renumbered: dict[str, int] = {}
+    rows = conn.execute(f"SELECT id, card_id, action FROM tenant_activity WHERE class = 'normal' AND at > ? AND (action IN (?, 'pair.resumed') "
+                        f"OR {_NUMBER_WRITTEN}) AND card_id IS NOT NULL", (iso(now - hours * 3600), HELD)).fetchall()
+    for r in rows:
+        if r["action"] == HELD:
+            held.setdefault(r["card_id"], []).append(int(r["id"]))
+        else:
+            last = resumed if r["action"] == "pair.resumed" else renumbered
+            last[r["card_id"]] = max(last.get(r["card_id"], 0), int(r["id"]))
+    holds: dict[str, int] = {}
+    for cid, ids in held.items():
+        since = renumbered.get(cid, 0)
+        mine = [i for i in ids if i > since]
+        if len(mine) >= times and max(mine) > max(resumed.get(cid, 0), since):
+            holds[cid] = len(mine)
+    due = sorted(holds)
+    found: list[dict[str, Any]] = []
+    for i in range(0, len(due), 500):
+        part = due[i:i + 500]
+        for c in conn.execute(_CARD_NAMES_SQL.format(marks=",".join("?" * len(part))), part).fetchall():
+            found.append({"card_id": c["id"], "building_id": c["building_id"], "building": c["building_name"], "unit_id": c["unit_id"],
+                          "unit": c["unit_label"], "holds": holds[c["id"]]})
+    found.sort(key=lambda c: (c["building"] or "", c["unit"] or "", c["card_id"]))
+    return len(found), found[:most]
 
 
 # ---------------------------------------------------------------- the CORE hooks

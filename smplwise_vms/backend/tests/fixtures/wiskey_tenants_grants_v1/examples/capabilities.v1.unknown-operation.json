@@ -1,0 +1,53 @@
+{
+  "contract": "arx-tenants-door-grants.v1",
+  "contract_versions": [
+    "1"
+  ],
+  "operations": [
+    "capabilities.read",
+    "person.ensure",
+    "grant.apply",
+    "code.issue",
+    "code.rotate",
+    "grant.revoke",
+    "grant.read",
+    "guest.issue",
+    "guest.cancel",
+    "door.open"
+  ],
+  "service_grant": {
+    "state": "active",
+    "commands": [
+      "users/create",
+      "users/pin_generate",
+      "users/temporary_cancel",
+      "users/update"
+    ],
+    "fields": [
+      "access_category",
+      "access_purpose",
+      "access_timing_policy",
+      "active",
+      "assignments",
+      "display_name",
+      "employee_no",
+      "pin",
+      "responsible_person",
+      "valid_from",
+      "valid_until"
+    ]
+  },
+  "code_readback": false,
+  "guest": {
+    "max_uses_enforced": false,
+    "max_window_minutes": 120
+  },
+  "limits": {
+    "person_writes_per_minute": 30,
+    "code_rotations_per_card_per_day": 3,
+    "guest_codes_live_per_unit": 3,
+    "guest_codes_per_unit_per_day": 10,
+    "entries_reads_per_card_per_minute": 1
+  },
+  "read_at": "2026-12-18T10:00:00Z"
+}

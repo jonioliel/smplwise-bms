@@ -64,13 +64,20 @@ def test_a_database_that_ran_the_phone_swap_pilot_as_0254_starts_and_gets_both_r
 
 
 def test_the_guard_alone_names_the_six_columns_it_adds(settings, tmp_path, monkeypatch):
-    """The same history, step by step: the runner first (0255 and later, nothing fails), then the guard adds exactly 0254's columns."""
+    """The same history, step by step: the runner first (0255 and later, nothing fails), then the guard adds exactly 0254's columns that
+    are still missing. TENANTS-UNIT-KIND-PARKING-2740: a later migration that rebuilds tenant_units (the wider kind check) writes the
+    table with all its columns, area_centi included, so the guard may find that one there already; the other five are always its own."""
     monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", _pilot(tmp_path, WATCH))
     database = dbmod.Database(settings.db_path)
     database.migrate()
     monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", REAL_MIGRATIONS)
     assert database.migrate() == [255, *LATER]
-    assert sorted(database.ensure_migration_objects()) == sorted(f"{t}.{c}" for t, c in PAY_COLUMNS)
+    with database.connection(mode="read") as conn:
+        missing = [f"{t}.{c}" for (t, c), there in zip(PAY_COLUMNS, _has(conn, PAY_COLUMNS), strict=True) if not there]
+    assert set(missing) >= {f"{t}.{c}" for t, c in PAY_COLUMNS if t != "tenant_units"}, missing
+    assert sorted(database.ensure_migration_objects()) == sorted(missing)
+    with database.connection(mode="read") as conn:
+        assert all(_has(conn, PAY_COLUMNS))
     assert database.ensure_migration_objects() == []
 
 

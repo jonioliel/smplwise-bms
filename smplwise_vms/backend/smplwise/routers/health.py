@@ -18,7 +18,7 @@ from ..db import database_of, lock_stats, permission_revision, pool_stats, unloc
 from ..errors import ApiError
 from ..i18n import lang_of, localize
 from ..mode import describe as describe_mode
-from ..rbac import INSTALLATION, Principal, authorize, permissions_anywhere, require, require_system_admin
+from ..rbac import INSTALLATION, Principal, authorize, is_system_admin, permissions_anywhere, require, require_system_admin
 from ..services import autosync, connection_store, events_cache, events_derive, events_ingest, ha_client, ha_sync, stream_codecs
 from ..services import health_report as health_report_svc
 from ..services import health_store as store
@@ -177,11 +177,13 @@ def health_report(request: Request, fresh: bool = False, principal: Principal = 
     """One status per subsystem (T033). Device probes are network calls, so they run outside the request's
     write transaction; `fresh=1` drops the probe cache first."""
     require(conn, principal, "system.configure", INSTALLATION)
+    # TENANTS-STEPUP-NO-MFA-WARNING-2750: who has no step-up method is named to a system administrator only (the others: the count)
+    names = is_system_admin(conn, principal.user_id)
     if fresh:
         health_report_svc.invalidate()
     settings = settings_of(request)
     with unlocked(conn):
-        report = health_report_svc.build(settings, conn, probe=True)
+        report = health_report_svc.build(settings, conn, probe=True, names=names)
     return localize(report, lang_of(conn, principal))  # I18N-BACKEND-2490: labels and details in the user's interface language
 
 

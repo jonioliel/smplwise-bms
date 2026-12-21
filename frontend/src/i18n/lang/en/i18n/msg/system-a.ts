@@ -1367,6 +1367,7 @@ export const en = {
   'הצג אזהרות לא משביתות בראש המסך': 'Show non-blocking warnings at the top of the screen',
   'כבוי (ברירת מחדל): רק תקלה משביתה (וידאו, הקלטות, מאגר או אחסון) מוצגת בפס האדום בראש המסך. אזהרה (כתום) - למשל מקליט שלא עונה לשאילתות בזמן שהווידאו עובד - מוצגת בבריאות המערכת, בפעמון ובנקודת המצב. פעיל: גם האזהרות מוצגות בפס, בכתום': 'Off (default): only a blocking failure (video, recordings, database or storage) shows in the red bar at the top of the screen. A warning (orange) - for example a recorder that does not answer queries while its video works - shows in system health, in the bell and on the status dot. On: the warnings show in the bar too, in orange',
   'איך מגדירים?': 'How do I set it up?',
+  'להגדרות האבטחה': 'Security settings',
   'שירות וידאו': 'Video service',
   'שירותי הווידאו שנמצאו בהתקנה, מצבם, ובאיזה מהם המערכת משתמשת': 'The video services found in the installation, their state, and which one the system uses',
   'נדרשת הרשאת מנהל מערכת.': 'System admin permission is required.',

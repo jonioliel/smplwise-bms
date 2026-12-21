@@ -44,6 +44,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
+from .. import cookie_names
 from ..config import Settings
 from ..errors import ApiError
 from ..rbac import LOCAL_ADMIN_PERMISSIONS, Principal
@@ -55,8 +56,12 @@ log = logging.getLogger("smplwise.local_identity")
 FEATURE_KEY = "security.local_identity"
 ID_PREFIX = "l_"
 COOKIE_PREFIX = "l."
-PENDING_COOKIE_SECURE = "__Secure-arx_pending"
-PENDING_COOKIE_PLAIN = "arx_pending"
+PENDING_COOKIE_SECURE = cookie_names.ARX_PENDING  # COOKIE-HOST-PREFIX-PUBLIC-2740: the names live in smplwise/cookie_names.py
+PENDING_COOKIE_PLAIN = cookie_names.ARX_PENDING_PLAIN
+# AUTH-REPLACE-GAPS-2740 (security review 2.73, L-1): the pending cookie's path under the remote path - the common prefix of every sign-in
+# route (the platform's login, the Arx user's password / second step / passkeys, the phone app's redeem), so whichever sign-in replaces
+# an open second step receives its id and drops it on the server. Was `/api/v1/auth/local/sign-in` (the password routes only).
+PENDING_PATH = "/api/v1/auth/"
 
 SIGN_IN_FAILED_HE = "שם המשתמש או הסיסמה אינם נכונים."
 LINK_INVALID_HE = "הקישור אינו בתוקף. בקש מהמנהל קישור חדש."
@@ -785,17 +790,21 @@ def revoke_user_sessions(conn, user_id: str, reason: str, *, keep_chain: str | N
     return len(chains)
 
 
-def revoke_chain(conn, chain_id: str, reason: str) -> int:
+def revoke_chain(conn, chain_id: str, reason: str, *, keep_saved_sign_in: bool = False) -> int:
+    """End one sign-in chain. `keep_saved_sign_in` (AUTH-REPLACE-GAPS-2740: the same user signed in again over it in this browser): only
+    the chain itself ends - the phone app's families minted from it and its browser push stay, the identity on the device did not change."""
     owner = conn.execute("SELECT user_id FROM auth_local_sessions WHERE chain_id = ? LIMIT 1", (chain_id,)).fetchone()
     if owner is not None:
         lease_hook("session_ended", user_ids=[owner["user_id"]])  # T4: logout / one sign-in revoked by its owner or an administrator
-    from . import app_refresh
+    if not keep_saved_sign_in:
+        from . import app_refresh
 
-    app_refresh.hook("revoke_anchor", conn, app_refresh.local_anchor(chain_id), reason)  # APPREFRESH-295: the families minted from this sign-in
+        app_refresh.hook("revoke_anchor", conn, app_refresh.local_anchor(chain_id), reason)  # APPREFRESH-295: the families minted from this sign-in
     n = conn.execute("UPDATE auth_local_sessions SET revoked_at = ?, revoked_reason = ? WHERE chain_id = ? AND revoked_at IS NULL",
                      (iso(time.time()), reason, chain_id)).rowcount
     CACHE.drop_chains({chain_id})
-    _end_browser_push(conn, {chain_id}, reason, user_id=owner["user_id"] if owner is not None else None)
+    if not keep_saved_sign_in:
+        _end_browser_push(conn, {chain_id}, reason, user_id=owner["user_id"] if owner is not None else None)
     return 1 if n else 0
 
 
@@ -1125,6 +1134,20 @@ def drop_pending_of(user_id: str) -> None:
     with _pending_lock:
         for k in [k for k, v in _pending.items() if v.user_id == user_id]:
             _pending.pop(k, None)
+
+
+def pending_id_of(settings: Settings, conn_like: Any) -> str | None:
+    """The open second step the request's pending cookie names (the plain name only outside the add-on, as for the session cookie)."""
+    cookies = conn_like.cookies
+    return cookies.get(PENDING_COOKIE_SECURE) or (None if settings.in_addon else cookies.get(PENDING_COOKIE_PLAIN)) or None
+
+
+def pending_cookie(settings: Settings, conn_like: Any, value: str, max_age: int) -> str:
+    """The Set-Cookie header of the pending cookie (`value` "" and `max_age` 0 clear it), named like the session cookie of this transport."""
+    from .ha_user_auth import COOKIE_SECURE, cookie_name
+
+    name = PENDING_COOKIE_SECURE if cookie_name(settings, conn_like) == COOKIE_SECURE else PENDING_COOKIE_PLAIN
+    return cookie_header(name, value, settings.remote_path + PENDING_PATH, secure=name == PENDING_COOKIE_SECURE, max_age=max_age)
 
 
 # ---------------------------------------------------------------- the sign-in decision (blocking part; the route sleeps afterwards)
@@ -1527,7 +1550,11 @@ def end_replaced(db: Any, cookie_value: str | None, conn_like: Any = None, by_us
     so a copy of the old value opens nothing. AUTH-REPLACE-ENDS-LIKE-LOGOUT-2730 (security review 2.72, F3): it ends what `logout` ends - a
     replacement made inside the phone app ends the replaced user's device token and push registration too (presence.end_on_sign_out, the
     same rule: the request's or the session's user agent carries the app mark); the caller closes the chain's sockets at once
-    (ha_user_auth.exchange). False = no live local session. Never raises (the platform sign-in has already succeeded)."""
+    (ha_user_auth.end_replaced_session). AUTH-REPLACE-GAPS-2740: every sign-in route calls it now (ha_user_auth.end_replaced_session_sync),
+    so `by_user` may be the SAME user (an Arx user signing in again, the phone app's redeem): then only the chain ends - a copy of the old
+    value opens nothing, but the phone app's saved sign-in minted from it, the device token and the browser push stay (the identity on the
+    device did not change; as for the same user's web session, app_session.end_replaced). False = no live local session. Never raises (the
+    new sign-in has already succeeded)."""
     if not cookie_value or not cookie_value.startswith(COOKIE_PREFIX):
         return False
     try:
@@ -1543,15 +1570,19 @@ def end_replaced(db: Any, cookie_value: str | None, conn_like: Any = None, by_us
             # then too (security review 2.72, F1); any other revoked row is already over
             if row["revoked_at"] and not (row["revoked_reason"] == "rotated" and time.time() - epoch(row["revoked_at"]) <= ROTATE_GRACE_S):
                 return False
-            revoke_chain(conn, row["chain_id"], "logout")  # an existing reason: the browser's session is signed out (the CHECK list has no new one; no migration)
-            drop_pending_of(row["user_id"])
+            other = (by_user or "") != row["user_id"]
+            # an existing reason: the browser's session is signed out (the CHECK list has no new one; no migration)
+            revoke_chain(conn, row["chain_id"], "logout", keep_saved_sign_in=not other)
+            if other:
+                drop_pending_of(row["user_id"])
             principal = _principal_of_row(row, bool(row["factor_at"]))
             _audit(conn, actor=principal, action="auth.local.session.revoked", decision="allowed",
-                   reason="replaced", details={"id": public_id(row["chain_id"]), "ip": ip, "by": by_user or ""})
-            from . import presence
+                   reason="replaced", details={"id": public_id(row["chain_id"]), "ip": ip, "by": by_user or "", "saved_sign_in_ended": other})
+            if other:
+                from . import presence
 
-            presence.end_on_sign_out(conn, row["user_id"], "replaced", user_agents=(meta.get("user_agent", ""), row["user_agent"] or ""),
-                                     actor=principal)
+                presence.end_on_sign_out(conn, row["user_id"], "replaced", user_agents=(meta.get("user_agent", ""), row["user_agent"] or ""),
+                                         actor=principal)
     except Exception:  # noqa: BLE001 - the platform sign-in stands; the old session then ends by its own expiry
         log.exception("could not end the replaced local session")
         return False

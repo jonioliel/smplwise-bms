@@ -1,26 +1,26 @@
 # Project status — generated view
 
-Generated: 2026-12-19T17:33:35.866214+00:00
+Generated: 2026-12-20T20:54:49.985595+00:00
 
-Tasks: 1082 | Requirements: 1198 | Tests: 1215 | Screens: 32
+Tasks: 1119 | Requirements: 1235 | Tests: 1252 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 69
+- BACKLOG: 56
 - BLOCKED: 27
-- DONE: 550
-- IN_PROGRESS: 8
-- REVIEW: 428
+- DONE: 556
+- IN_PROGRESS: 2
+- REVIEW: 478
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 113
+- V2: 150
 - V3: 3
 
 ## Blockers
@@ -952,7 +952,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [REVIEW-2610-LOWS](tasks/REVIEW-2610-LOWS.md) | V1 | REVIEW | The low findings of the 2.61 general review (L1-L6) and the branch review fixes (M1, M2) | — |
 | [CR-ROUTER-SQL-2620](tasks/CR-ROUTER-SQL-2620.md) | V1 | REVIEW | Router SQL ratchet over the whole router layer | — |
 | [AKUVOX-OPEN-2620](tasks/AKUVOX-OPEN-2620.md) | V1 | REVIEW | The remaining open questions of the Akuvox read-only work | — |
-| [RELEASE-2620-ALL](tasks/RELEASE-2620-ALL.md) | V1 | IN_PROGRESS | RELEASE-2620-ALL - the 2.62.0 combined release (2.61.0 plus the 2.62 rows) | — |
+| [RELEASE-2620-ALL](tasks/RELEASE-2620-ALL.md) | V1 | DONE | RELEASE-2620-ALL - the 2.62.0 combined release (2.61.0 plus the 2.62 rows) | — |
 | [HEALTH-WARN-2620](tasks/HEALTH-WARN-2620.md) | V1 | REVIEW | Non-blocking recorder problems: an orange warning level, no permanent top banner | — |
 | [COLOR-FLAG-2620](tasks/COLOR-FLAG-2620.md) | V1 | REVIEW | Provision-ISR sources rewrite the bad VUI colour flag (green / magenta) losslessly | — |
 | [NVR-PUSH-AUTOCONF-2620](tasks/NVR-PUSH-AUTOCONF-2620.md) | V1 | REVIEW | Arx sets a Provision-ISR recorder's alarm push itself ("Configure the recorder automatically") | — |
@@ -972,22 +972,22 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [I18N-FOLLOWUP-2632](tasks/I18N-FOLLOWUP-2632.md) | V1 | REVIEW | System notes follow-up: bell words, work-mobile notices, correlation texts | I18N-SYSNOTES-2631 |
 | [RECORDER-ALERT-LINK-2630](tasks/RECORDER-ALERT-LINK-2630.md) | V1 | REVIEW | Recorder alert link (2.63.0 row) | — |
 | [ECC-READBACK-2630](tasks/ECC-READBACK-2630.md) | V1 | IN_PROGRESS | ECC readback (2.63.0 row) | — |
-| [RELEASE-2630-ALL](tasks/RELEASE-2630-ALL.md) | V1 | IN_PROGRESS | RELEASE-2630-ALL - the 2.63.0 combined release (2.62.0 plus the 2.63 rows) | — |
+| [RELEASE-2630-ALL](tasks/RELEASE-2630-ALL.md) | V1 | DONE | RELEASE-2630-ALL - the 2.63.0 combined release (2.62.0 plus the 2.63 rows) | — |
 | [HA-TOKEN-ROTATION-2631](tasks/HA-TOKEN-ROTATION-2631.md) | V1 | REVIEW | Store the refresh token HA returns on a refresh (HA 2027.1, core#195110) - 2.63.x row | — |
 | [SMALL-FIXES-2631](tasks/SMALL-FIXES-2631.md) | V1 | REVIEW | Small fixes after 2.63.0: the automation device test marks a door by its shared level, demo mode seeds the cameras' rooms, the GATE-MEM runner self-test step | DOOR-RESULT-2630, WALL-ROOMS-2630 |
 | [CAMWALL-FOLLOWUP-2631](tasks/CAMWALL-FOLLOWUP-2631.md) | V1 | REVIEW | The camera wall's follow-ups: the room control in the camera's settings drawer, the kiosk's room address, demo rooms, dead CSS | CAMWALL-REDESIGN-2630, WALL-ROOMS-2630 |
 | [REVIEW-FIXES-2631](tasks/REVIEW-FIXES-2631.md) | V1 | REVIEW | Fixes for the 2.63.0 senior review (M1, M2, M4, L1-L6) | — |
 | [WISKEY-BUNDLE-2631](tasks/WISKEY-BUNDLE-2631.md) | V1 | REVIEW | WisKey signed package included in the add-on (2.63.0 row) | WISKEY-ONECLICK-2630 |
-| [RELEASE-2631-ALL](tasks/RELEASE-2631-ALL.md) | V1 | IN_PROGRESS | RELEASE-2631-ALL - the 2.63.1 combined release (2.63.0 plus the 2.63.1 rows) | — |
-| [HEADER-ORDER-WARMUP-2631](tasks/HEADER-ORDER-WARMUP-2631.md) | V1 | IN_PROGRESS | HEADER-ORDER-WARMUP-2631 - the header-order wall M3 frame check on the production build; its gate quarantine entry removed once green there | — |
-| [PIXEL-NOTICE-DARK-2631](tasks/PIXEL-NOTICE-DARK-2631.md) | V1 | IN_PROGRESS | PIXEL-NOTICE-DARK-2631 - the 'wall notice board, all dark' pixel shot (41 px over a 40 px limit under pool load): find the unstable pixels, fix the cause or the mask | — |
+| [RELEASE-2631-ALL](tasks/RELEASE-2631-ALL.md) | V1 | DONE | RELEASE-2631-ALL - the 2.63.1 combined release (2.63.0 plus the 2.63.1 rows) | — |
+| [HEADER-ORDER-WARMUP-2631](tasks/HEADER-ORDER-WARMUP-2631.md) | V1 | REVIEW | HEADER-ORDER-WARMUP-2631 - the header-order wall M3 frame check on the production build; its gate quarantine entry removed once green there | — |
+| [PIXEL-NOTICE-DARK-2631](tasks/PIXEL-NOTICE-DARK-2631.md) | V1 | REVIEW | PIXEL-NOTICE-DARK-2631 - the 'wall notice board, all dark' pixel shot (41 px over a 40 px limit under pool load): find the unstable pixels, fix the cause or the mask | — |
 | [BULK-REBOOT-2631](tasks/BULK-REBOOT-2631.md) | V1 | REVIEW | Reboot all cameras of a recorder and reboot the recorder (Hikvision; Provision-ISR recorder only) | — |
 | [GATE-FLAKES-2640](tasks/GATE-FLAKES-2640.md) | V1 | REVIEW | Gate flakes: the repeat offenders of the 2.59-2.63 gates fixed at the cause (2.63.x row) | — |
 | [AKUVOX-CONTRACT-2631](tasks/AKUVOX-CONTRACT-2631.md) | V1 | REVIEW | Arx's reading of WisKey's Akuvox door-release answer aligned with WisKey's contract of 12.12: a missing relay sample neutral, the twelve pre-send codes worded | AKUVOX-UNLOCK-2621, REVIEW-FIXES-2631 |
 | [CAMGEAR-2631](tasks/CAMGEAR-2631.md) | V1 | REVIEW | CAMGEAR-2631 - the single-camera screen froze on Provision-ISR recorder cameras (gear, quality, day timeline): a recorder clock label is never used as a time zone | — |
 | [NMC-VIDEO-2632](tasks/NMC-VIDEO-2632.md) | V1 | REVIEW | NMC live video: WebRTC answer bound, per-recorder stream sync, no needless go2rtc rewrites | — |
 | [H265-FIRST-2640](tasks/H265-FIRST-2640.md) | V1 | REVIEW | H.265 first: device-level H.265 detection, decode watchdog with step-down, H.265+ tolerance, neutral encoding layouts, transcode cap 4 | — |
-| [RELEASE-2632-ALL](tasks/RELEASE-2632-ALL.md) | V1 | IN_PROGRESS | RELEASE-2632-ALL - the 2.63.2 release (2.63.1 plus NMC-VIDEO-2632, FIX-2632-REVIEW, COLORFIX-FRAME-2633) | — |
+| [RELEASE-2632-ALL](tasks/RELEASE-2632-ALL.md) | V1 | DONE | RELEASE-2632-ALL - the 2.63.2 release (2.63.1 plus NMC-VIDEO-2632, FIX-2632-REVIEW, COLORFIX-FRAME-2633) | — |
 | [MONTHLY-REPORT-EMAIL-2650](tasks/MONTHLY-REPORT-EMAIL-2650.md) | V1 | REVIEW | Full monthly building-manager report by e-mail (2.64.0 row) | — |
 | [ALARM-PROCEDURE-2660](tasks/ALARM-PROCEDURE-2660.md) | V1 | REVIEW | Operator alarm procedure, stage 1: steps per incident type, assignment, classified closing, per-station jump to the incident | — |
 | [SELF-HEAL-2660](tasks/SELF-HEAL-2660.md) | V1 | REVIEW | Self-healing cameras: a dropped camera is restarted by the system within the installer's limits, a ticket only if that did not help | — |
@@ -1070,70 +1070,107 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [GATE-BUILD-RESIDENT](tasks/GATE-BUILD-RESIDENT.md) | V1 | REVIEW | The release gate builds the residents' page it tests (npm run build:resident, category build_resident) and hands it to every Playwright run as SW_RESIDENT_BUNDLE (the 2.71 train) | — |
 | [DOOR-AUTOMATION-SHARD-DB-FLAKE](tasks/DOOR-AUTOMATION-SHARD-DB-FLAKE.md) | V1 | REVIEW | 26 setup errors in one backend shard of the 2.70 gate: test apps' pooled database connections reached the open-file limit; they are closed after every test (the 2.71 train) | — |
 | [RELEASE-2710-TRAIN](tasks/RELEASE-2710-TRAIN.md) | V1 | DONE | RELEASE-2710-TRAIN - 2.71.0 (2.70.0 plus GATE-BUILD-RESIDENT, DOOR-AUTOMATION-SHARD-DB-FLAKE, ACCESS-CENTER-UNAVAILABLE-TYPE and TENANTS-PRIVACY-ON-BEHALF) | — |
-| [TENANTS-PRIVACY-FORMER-TENANT](tasks/TENANTS-PRIVACY-FORMER-TENANT.md) | V2 | BACKLOG | Tenant Relations: the management records a copy request for a former resident (card removed, not yet purged) | TENANTS-PRIVACY-ON-BEHALF |
+| [TENANTS-PRIVACY-FORMER-TENANT](tasks/TENANTS-PRIVACY-FORMER-TENANT.md) | V2 | REVIEW | Tenant Relations: the management records a copy request for a former resident (card removed, not yet purged) | TENANTS-PRIVACY-ON-BEHALF |
 | [TEST-APP-TIMER-LEAK](tasks/TEST-APP-TIMER-LEAK.md) | V1 | REVIEW | A finished test's app leaves an automation timer running: it fires later and opens a database whose test folder is gone (backend shard 2 of the 2.70 gate run 1) | — |
 | [RESIDENT-BUNDLE-HEADROOM](tasks/RESIDENT-BUNDLE-HEADROOM.md) | V2 | REVIEW | The residents' page has 513 bytes left of its 43,008-byte budget: a small weight saving before the next feature on the page, the cap not raised | — |
-| [GATE-FLAKES-2720](tasks/GATE-FLAKES-2720.md) | V2 | BACKLOG | Full-gate flakes seen in the 2.70 and 2.71 full runs: stabilise each one or quarantine it with a ticket | — |
+| [GATE-FLAKES-2720](tasks/GATE-FLAKES-2720.md) | V2 | REVIEW | Full-gate flakes seen in the 2.70 and 2.71 full runs: stabilise each one or quarantine it with a ticket | — |
 | [HA-2701-PREP-2720](tasks/HA-2701-PREP-2720.md) | V2 | REVIEW | Compatibility tests for Home Assistant 2027.1: an action on an entity of another domain, run history by finish type, the new press names - against simulated data | — |
 | [TENANTS-PRIVACY-BEHALF-HARDEN-2720](tasks/TENANTS-PRIVACY-BEHALF-HARDEN-2720.md) | V2 | REVIEW | Tenant Relations: remaining findings of review R3 on the erase-on-behalf path | TENANTS-PRIVACY-ON-BEHALF |
-| [TENANTS-PRIVACY-PHONE-SWAP-2730](tasks/TENANTS-PRIVACY-PHONE-SWAP-2730.md) | V2 | BACKLOG | Tenant Relations: check and close the path where a manager swaps a card's number for their own, pairs the phone and requests erasure from the app without waiting or a second manager | TENANTS-PRIVACY-BEHALF-HARDEN-2720 |
+| [TENANTS-PRIVACY-PHONE-SWAP-2730](tasks/TENANTS-PRIVACY-PHONE-SWAP-2730.md) | V2 | REVIEW | Tenant Relations: check and close the path where a manager swaps a card's number for their own, pairs the phone and requests erasure from the app without waiting or a second manager | TENANTS-PRIVACY-BEHALF-HARDEN-2720 |
 | [REMOTE-SIGNIN-TESTS-2720](tasks/REMOTE-SIGNIN-TESTS-2720.md) | V2 | REVIEW | Remote sign-in test coverage from review F2 of 2.70 | — |
-| [TENANTS-PAY-BY-SIZE-2730](tasks/TENANTS-PAY-BY-SIZE-2730.md) | V2 | BACKLOG | Tenant Relations: the amount of a payment request by unit type or by area, with a preview | — |
+| [TENANTS-PAY-BY-SIZE-2730](tasks/TENANTS-PAY-BY-SIZE-2730.md) | V2 | REVIEW | Tenant Relations: the amount of a payment request by unit type or by area, with a preview | — |
 | [TENANTS-RESIDENT-KEY-2730](tasks/TENANTS-RESIDENT-KEY-2730.md) | V2 | BACKLOG | Tenant Relations: a separate signing key for the residents' app, and the first package on the download page | — |
-| [TENANTS-DEMO-2730](tasks/TENANTS-DEMO-2730.md) | V2 | BACKLOG | Tenant Relations in demo mode | — |
-| [TENANTS-LAUNCH-KIT-2730](tasks/TENANTS-LAUNCH-KIT-2730.md) | V2 | BACKLOG | Tenant Relations launch kit: a guide for a management company, a draft privacy notice for residents, and a checklist for the first site | — |
-| [TENANTS-1B-CR-2740](tasks/TENANTS-1B-CR-2740.md) | V2 | BACKLOG | Tenant Relations phase 1B: change request and security design | — |
-| [TENANTS-COMMITTEE-SCREEN-2740](tasks/TENANTS-COMMITTEE-SCREEN-2740.md) | V2 | BACKLOG | Tenant Relations 1B: the committee and permissions screen - explicit committee membership per card, device approval for committee mode, the building's committee settings, recent actions | TENANTS-1B-CR-2740 |
-| [TENANTS-COMMITTEE-MODE-2740](tasks/TENANTS-COMMITTEE-MODE-2740.md) | V2 | BACKLOG | Tenant Relations 1B: committee mode on the residents' page - inquiries addressed to the committee, approval of payment reports, a message to the building; a separate part loaded only for a committee member, with its own size cap | TENANTS-COMMITTEE-SCREEN-2740, RESIDENT-BUNDLE-HEADROOM |
-| [TENANTS-COMMITTEE-SCHEDULES-2740](tasks/TENANTS-COMMITTEE-SCHEDULES-2740.md) | V2 | BACKLOG | Tenant Relations 1B: schedule values exposed to the committee - one value of one schedule slot inside a bound, with undo; a sensitive item waits for a manager's approval; simulated devices only | TENANTS-COMMITTEE-SCREEN-2740, TENANTS-COMMITTEE-MODE-2740 |
-| [TENANTS-WISKEY-GRANTS-CONTRACT-2740](tasks/TENANTS-WISKEY-GRANTS-CONTRACT-2740.md) | V2 | BACKLOG | Tenant Relations 1B: the interface contract with WisKey for granting and revoking a resident's door access and a guest code - documents, schemas and fixtures only | TENANTS-1B-CR-2740 |
+| [TENANTS-DEMO-2730](tasks/TENANTS-DEMO-2730.md) | V2 | REVIEW | Tenant Relations in demo mode | — |
+| [TENANTS-LAUNCH-KIT-2730](tasks/TENANTS-LAUNCH-KIT-2730.md) | V2 | REVIEW | Tenant Relations launch kit: a guide for a management company, a draft privacy notice for residents, and a checklist for the first site | — |
+| [TENANTS-1B-CR-2740](tasks/TENANTS-1B-CR-2740.md) | V2 | REVIEW | Tenant Relations phase 1B: change request and security design | — |
+| [TENANTS-COMMITTEE-SCREEN-2740](tasks/TENANTS-COMMITTEE-SCREEN-2740.md) | V2 | REVIEW | Tenant Relations 1B: the committee and permissions screen - explicit committee membership per card, device approval for committee mode, the building's committee settings, recent actions | TENANTS-1B-CR-2740 |
+| [TENANTS-COMMITTEE-MODE-2740](tasks/TENANTS-COMMITTEE-MODE-2740.md) | V2 | REVIEW | Tenant Relations 1B: committee mode on the residents' page - inquiries addressed to the committee, approval of payment reports, a message to the building; a separate part loaded only for a committee member, with its own size cap | TENANTS-COMMITTEE-SCREEN-2740, RESIDENT-BUNDLE-HEADROOM |
+| [TENANTS-COMMITTEE-SCHEDULES-2740](tasks/TENANTS-COMMITTEE-SCHEDULES-2740.md) | V2 | REVIEW | Tenant Relations 1B: schedule values exposed to the committee - one value of one schedule slot inside a bound, with undo; a sensitive item waits for a manager's approval; simulated devices only | TENANTS-COMMITTEE-SCREEN-2740, TENANTS-COMMITTEE-MODE-2740 |
+| [TENANTS-WISKEY-GRANTS-CONTRACT-2740](tasks/TENANTS-WISKEY-GRANTS-CONTRACT-2740.md) | V2 | REVIEW | Tenant Relations 1B: the interface contract with WisKey for granting and revoking a resident's door access and a guest code - documents, schemas and fixtures only | TENANTS-1B-CR-2740 |
 | [BASE-IMAGE-ALPINE324-2750](tasks/BASE-IMAGE-ALPINE324-2750.md) | V2 | BACKLOG | A supported base image for the add-on (Alpine 3.24) with updated ffmpeg, poppler and openssl | — |
 | [NMC-FIELD-FIXES-2750](tasks/NMC-FIELD-FIXES-2750.md) | V2 | BACKLOG | Fixes for what turns up in the first installation at the first field site | — |
 | [WISKEY-RC28-BUNDLE-2750](tasks/WISKEY-RC28-BUNDLE-2750.md) | V2 | BACKLOG | Accept the corrected WisKey package and place it in the add-on | — |
 | [GATE-SPEED-ANALYSIS-2720](tasks/GATE-SPEED-ANALYSIS-2720.md) | V2 | BACKLOG | Analysis of the full-gate run times | — |
 | [OPS-GUIDE-UPDATE-2720](tasks/OPS-GUIDE-UPDATE-2720.md) | V2 | BACKLOG | Update the field installation guide to the latest version | — |
-| [PUBLIC-ORIGIN-SPLIT](tasks/PUBLIC-ORIGIN-SPLIT.md) | V2 | BACKLOG | A dedicated host name for the public pages, separate from the remote operator interface | — |
-| [GATE-JOIN-LINK-SHARE](tasks/GATE-JOIN-LINK-SHARE.md) | V2 | BACKLOG | One network cannot fill a building's join window alone | — |
-| [GATE-LINK-READ-COUNT](tasks/GATE-LINK-READ-COUNT.md) | V2 | BACKLOG | The building link read window counts only after the link is found | — |
+| [PUBLIC-ORIGIN-SPLIT](tasks/PUBLIC-ORIGIN-SPLIT.md) | V2 | REVIEW | A dedicated host name for the public pages, separate from the remote operator interface | — |
+| [GATE-JOIN-LINK-SHARE](tasks/GATE-JOIN-LINK-SHARE.md) | V2 | REVIEW | One network cannot fill a building's join window alone | — |
+| [GATE-LINK-READ-COUNT](tasks/GATE-LINK-READ-COUNT.md) | V2 | REVIEW | The building link read window counts only after the link is found | — |
 | [GATE-JOIN-CODE-EDGES](tasks/GATE-JOIN-CODE-EDGES.md) | V2 | BACKLOG | Administrator join code: not burned when a request is refused after matching, and the administrator is told when the number is on hold | — |
-| [GATE-EDGE-VISIBILITY](tasks/GATE-EDGE-VISIBILITY.md) | V2 | BACKLOG | Request line and counters for the public gate, and a cap on the failure line | — |
-| [ADDON-OPTION-TEXT](tasks/ADDON-OPTION-TEXT.md) | V2 | BACKLOG | The description of the tickets_public option also mentions the residents' gate | — |
-| [GATE-ANCHOR-RELCHECK](tasks/GATE-ANCHOR-RELCHECK.md) | V2 | BACKLOG | A known failure in the release readiness check, such as the UI build stamp, must not disqualify a full run from serving as the base of a targeted run | — |
+| [GATE-EDGE-VISIBILITY](tasks/GATE-EDGE-VISIBILITY.md) | V2 | REVIEW | Request line and counters for the public gate, and a cap on the failure line | — |
+| [ADDON-OPTION-TEXT](tasks/ADDON-OPTION-TEXT.md) | V2 | REVIEW | The description of the tickets_public option also mentions the residents' gate | — |
+| [GATE-ANCHOR-RELCHECK](tasks/GATE-ANCHOR-RELCHECK.md) | V2 | REVIEW | A known failure in the release readiness check, such as the UI build stamp, must not disqualify a full run from serving as the base of a targeted run | — |
 | [GATE-POOL-CHUNKS](tasks/GATE-POOL-CHUNKS.md) | V2 | BACKLOG | Split the broad Playwright jobs into chunks of one or two workers | — |
 | [GATE-BACKEND-RECYCLE](tasks/GATE-BACKEND-RECYCLE.md) | V2 | BACKLOG | Run the backend tests in several short processes in sequence so memory does not grow over the run | — |
 | [GATE-MEM-RECAL](tasks/GATE-MEM-RECAL.md) | V2 | BACKLOG | Recalibrate the engine's memory estimate for each backend test chunk | — |
 | [BACKEND-TEST-MEM](tasks/BACKEND-TEST-MEM.md) | V2 | BACKLOG | Find why backend test memory grows with the number of tests | — |
-| [TENANTS-CARD-DEVICE-BUTTONS-2730](tasks/TENANTS-CARD-DEVICE-BUTTONS-2730.md) | V2 | BACKLOG | Tenant Relations: two buttons on the resident card of the management screen - approve a device that waits for approval, and cancel the hold of a number that was put on hold | TENANTS-PRIVACY-ON-BEHALF |
-| [TENANTS-PRIVACY-NOTICE-LINK-2730](tasks/TENANTS-PRIVACY-NOTICE-LINK-2730.md) | V2 | BACKLOG | Tenant Relations: a privacy notice link set by the manager, on the residents' sign-in screen and on the printed join page | RESIDENT-BUNDLE-HEADROOM |
-| [TENANTS-IMPORT-SAME-FILE-UNITS-2730](tasks/TENANTS-IMPORT-SAME-FILE-UNITS-2730.md) | V2 | BACKLOG | Tenant Relations: in a resident import, an additional unit may refer to an apartment that is created in the same file, so the file need not be imported twice | — |
+| [TENANTS-CARD-DEVICE-BUTTONS-2730](tasks/TENANTS-CARD-DEVICE-BUTTONS-2730.md) | V2 | REVIEW | Tenant Relations: two buttons on the resident card of the management screen - approve a device that waits for approval, and cancel the hold of a number that was put on hold | TENANTS-PRIVACY-ON-BEHALF |
+| [TENANTS-PRIVACY-NOTICE-LINK-2730](tasks/TENANTS-PRIVACY-NOTICE-LINK-2730.md) | V2 | REVIEW | Tenant Relations: a privacy notice link set by the manager, on the residents' sign-in screen and on the printed join page | RESIDENT-BUNDLE-HEADROOM |
+| [TENANTS-IMPORT-SAME-FILE-UNITS-2730](tasks/TENANTS-IMPORT-SAME-FILE-UNITS-2730.md) | V2 | REVIEW | Tenant Relations: in a resident import, an additional unit may refer to an apartment that is created in the same file, so the file need not be imported twice | — |
 | [DEVICES-ROLLBACK-4XX-2720](tasks/DEVICES-ROLLBACK-4XX-2720.md) | V2 | REVIEW | Regression in the devices evidence spec: the test 'REAL action route ... a 4xx answer rolls the control back' fails on all three viewports | — |
-| [TENANTS-NUMBER-CHANGE-HISTORY-2730](tasks/TENANTS-NUMBER-CHANGE-HISTORY-2730.md) | V2 | BACKLOG | Tenant Relations: after a card's number is changed, whoever pairs the new number must not see the previous holder's inquiries or receive the full copy | TENANTS-PRIVACY-PHONE-SWAP-2730 |
+| [TENANTS-NUMBER-CHANGE-HISTORY-2730](tasks/TENANTS-NUMBER-CHANGE-HISTORY-2730.md) | V2 | REVIEW | Tenant Relations: after a card's number is changed, whoever pairs the new number must not see the previous holder's inquiries or receive the full copy | TENANTS-PRIVACY-PHONE-SWAP-2730 |
 | [MIRROR-BIND-ON-START-2720](tasks/MIRROR-BIND-ON-START-2720.md) | V2 | REVIEW | The automations and schedules mirrors bind to the database only on the first request to their routes: after an add-on restart, until someone opens those screens, an armed door automation may ignore automation_triggered | — |
 | [RELEASE-2720-TRAIN](tasks/RELEASE-2720-TRAIN.md) | V1 | DONE | RELEASE-2720-TRAIN - 2.72.0 (2.71.0 plus the 2.72 rows that pass their runner entry check) | — |
-| [TENANTS-ERASE-SURVIVES-DEPARTURE-2730](tasks/TENANTS-ERASE-SURVIVES-DEPARTURE-2730.md) | V2 | BACKLOG | An open erase request of a resident whose card was removed is dropped by the hourly purge, and the content stays | — |
-| [TENANTS-FORMER-RESIDENT-REQUESTS-2730](tasks/TENANTS-FORMER-RESIDENT-REQUESTS-2730.md) | V2 | BACKLOG | A former resident (card removed, not yet purged) has no way to ask for a copy or an erase while their data is still kept | — |
-| [TENANTS-MOVE-START-DATE-2730](tasks/TENANTS-MOVE-START-DATE-2730.md) | V2 | BACKLOG | A card moved to another unit shows the previous resident's payment rows of that unit, in the app and in the copy | — |
-| [TENANTS-RESTORE-REPLAYS-REMOVAL-2730](tasks/TENANTS-RESTORE-REPLAYS-REMOVAL-2730.md) | V2 | BACKLOG | Restoring a backup taken before a resident left brings the departed resident back as active (replace mode) | — |
-| [TENANTS-PAY-NO-DATE-START-2730](tasks/TENANTS-PAY-NO-DATE-START-2730.md) | V2 | BACKLOG | A new resident with no move-in date sees every period of the unit in the payments tab (the security document says otherwise) | — |
-| [TENANTS-PRIVACY-LOG-BUILDING-2730](tasks/TENANTS-PRIVACY-LOG-BUILDING-2730.md) | V2 | BACKLOG | After a card moves between buildings, the log rows of its privacy request are written under the first building | — |
-| [AUTH-REPLACE-ENDS-LIKE-LOGOUT-2730](tasks/AUTH-REPLACE-ENDS-LIKE-LOGOUT-2730.md) | V2 | BACKLOG | A home-system sign-in that replaces an Arx session ends less than a logout does | — |
-| [STUDIO-ISO-WALL-SEGMENT-2730](tasks/STUDIO-ISO-WALL-SEGMENT-2730.md) | V2 | BACKLOG | In the overall iso view the existing cutaway keeps the south-west wall run at full height, so a room behind it cannot be clicked | — |
-| [FLAKE-TICKETS-CAL-2730](tasks/FLAKE-TICKETS-CAL-2730.md) | V2 | BACKLOG | evidence-tickets-calendar.spec.ts:47 [mobile] is quarantined as flaky: find the root cause, fix it and lift the quarantine before 2026-12-25 | — |
-| [TENANTS-EDITOR-PHONE-FIT-2730](tasks/TENANTS-EDITOR-PHONE-FIT-2730.md) | V2 | BACKLOG | Tenant Relations: on a phone the resident card editor holds about 50 px more than it shows, so its dialog scrolls | — |
-| [TENANTS-COMMITTEE-STEPUP-2740](tasks/TENANTS-COMMITTEE-STEPUP-2740.md) | V2 | BACKLOG | Tenant Relations 1B: step-up on adding a committee member, resuming one, and naming the chair | — |
-| [TENANTS-FORMER-RESIDENT-UI-2730](tasks/TENANTS-FORMER-RESIDENT-UI-2730.md) | V2 | BACKLOG | Tenant Relations: the management screen can file a copy or erase request for a former resident | — |
-| [TENANTS-UNIT-KIND-PARKING-2740](tasks/TENANTS-UNIT-KIND-PARKING-2740.md) | V2 | BACKLOG | Tenant Relations: parking as a unit kind | — |
-| [TENANTS-IMPORT-AREA-COLUMN-2730](tasks/TENANTS-IMPORT-AREA-COLUMN-2730.md) | V2 | BACKLOG | Tenant Relations: an area column in the resident and unit import | — |
-| [ADDON-OPTION-TRANSLATIONS-2730](tasks/ADDON-OPTION-TRANSLATIONS-2730.md) | V2 | BACKLOG | The add-on has no translations folder: its options show raw keys in the configuration screen | — |
-| [VENDOR-PORTAL-ORIGIN-CHECK-2730](tasks/VENDOR-PORTAL-ORIGIN-CHECK-2730.md) | V2 | BACKLOG | The vendor portal's cookie routes get the same Origin check as the gate's cookie routes | — |
-| [COOKIE-HOST-PREFIX-2740](tasks/COOKIE-HOST-PREFIX-2740.md) | V2 | BACKLOG | Design note: moving the Arx and gate cookies from the __Secure- prefix to __Host- with Path=/ | — |
+| [TENANTS-ERASE-SURVIVES-DEPARTURE-2730](tasks/TENANTS-ERASE-SURVIVES-DEPARTURE-2730.md) | V2 | REVIEW | An open erase request of a resident whose card was removed is dropped by the hourly purge, and the content stays | — |
+| [TENANTS-FORMER-RESIDENT-REQUESTS-2730](tasks/TENANTS-FORMER-RESIDENT-REQUESTS-2730.md) | V2 | REVIEW | A former resident (card removed, not yet purged) has no way to ask for a copy or an erase while their data is still kept | — |
+| [TENANTS-MOVE-START-DATE-2730](tasks/TENANTS-MOVE-START-DATE-2730.md) | V2 | REVIEW | A card moved to another unit shows the previous resident's payment rows of that unit, in the app and in the copy | — |
+| [TENANTS-RESTORE-REPLAYS-REMOVAL-2730](tasks/TENANTS-RESTORE-REPLAYS-REMOVAL-2730.md) | V2 | REVIEW | Restoring a backup taken before a resident left brings the departed resident back as active (replace mode) | — |
+| [TENANTS-PAY-NO-DATE-START-2730](tasks/TENANTS-PAY-NO-DATE-START-2730.md) | V2 | REVIEW | A new resident with no move-in date sees every period of the unit in the payments tab (the security document says otherwise) | — |
+| [TENANTS-PRIVACY-LOG-BUILDING-2730](tasks/TENANTS-PRIVACY-LOG-BUILDING-2730.md) | V2 | REVIEW | After a card moves between buildings, the log rows of its privacy request are written under the first building | — |
+| [AUTH-REPLACE-ENDS-LIKE-LOGOUT-2730](tasks/AUTH-REPLACE-ENDS-LIKE-LOGOUT-2730.md) | V2 | REVIEW | A home-system sign-in that replaces an Arx session ends less than a logout does | — |
+| [STUDIO-ISO-WALL-SEGMENT-2730](tasks/STUDIO-ISO-WALL-SEGMENT-2730.md) | V2 | REVIEW | In the overall iso view the existing cutaway keeps the south-west wall run at full height, so a room behind it cannot be clicked | — |
+| [FLAKE-TICKETS-CAL-2730](tasks/FLAKE-TICKETS-CAL-2730.md) | V2 | REVIEW | evidence-tickets-calendar.spec.ts:47 [mobile] is quarantined as flaky: find the root cause, fix it and lift the quarantine before 2026-12-25 | — |
+| [TENANTS-EDITOR-PHONE-FIT-2730](tasks/TENANTS-EDITOR-PHONE-FIT-2730.md) | V2 | REVIEW | Tenant Relations: on a phone the resident card editor holds about 50 px more than it shows, so its dialog scrolls | — |
+| [TENANTS-COMMITTEE-STEPUP-2740](tasks/TENANTS-COMMITTEE-STEPUP-2740.md) | V2 | REVIEW | Tenant Relations 1B: step-up on adding a committee member, resuming one, and naming the chair | — |
+| [TENANTS-FORMER-RESIDENT-UI-2730](tasks/TENANTS-FORMER-RESIDENT-UI-2730.md) | V2 | REVIEW | Tenant Relations: the management screen can file a copy or erase request for a former resident | — |
+| [TENANTS-UNIT-KIND-PARKING-2740](tasks/TENANTS-UNIT-KIND-PARKING-2740.md) | V2 | REVIEW | Tenant Relations: parking as a unit kind | — |
+| [TENANTS-IMPORT-AREA-COLUMN-2730](tasks/TENANTS-IMPORT-AREA-COLUMN-2730.md) | V2 | REVIEW | Tenant Relations: an area column in the resident and unit import | — |
+| [ADDON-OPTION-TRANSLATIONS-2730](tasks/ADDON-OPTION-TRANSLATIONS-2730.md) | V2 | REVIEW | The add-on has no translations folder: its options show raw keys in the configuration screen | — |
+| [VENDOR-PORTAL-ORIGIN-CHECK-2730](tasks/VENDOR-PORTAL-ORIGIN-CHECK-2730.md) | V2 | REVIEW | The vendor portal's cookie routes get the same Origin check as the gate's cookie routes | — |
+| [COOKIE-HOST-PREFIX-2740](tasks/COOKIE-HOST-PREFIX-2740.md) | V2 | REVIEW | Design note: moving the Arx and gate cookies from the __Secure- prefix to __Host- with Path=/ | — |
 | [ESLINT-TESTS-2730](tasks/ESLINT-TESTS-2730.md) | V2 | BACKLOG | eslint ignores frontend/tests: lint the test files too | — |
-| [ORIGIN-HTTPS-ONLY-2730](tasks/ORIGIN-HTTPS-ONLY-2730.md) | V2 | BACKLOG | Origin check on the public cookie routes: only the secure origin of the public hostname counts as the site's own | — |
-| [COOKIE-HOST-PREFIX-PUBLIC-2740](tasks/COOKIE-HOST-PREFIX-PUBLIC-2740.md) | V2 | BACKLOG | The resident gate and vendor portal cookies move to the __Host- prefix, with both names read during a transition | — |
-| [TENANTS-IMPORT-TEMPLATE-2740](tasks/TENANTS-IMPORT-TEMPLATE-2740.md) | V2 | BACKLOG | Tenant Relations: a downloadable import template naming every column the resident and unit import accepts | — |
-| [GATE-JOIN-LIMITS-2730](tasks/GATE-JOIN-LIMITS-2730.md) | V2 | BACKLOG | Resident gate joining: one network's share of a building keeps a ten-minute shape, its refusals show in health, and IPv6 joining is counted by a wider prefix | — |
-| [HEALTH-PUBLIC-LINES-2730](tasks/HEALTH-PUBLIC-LINES-2730.md) | V2 | BACKLOG | Health lines of the public surface: a 24-hour view for gate errors and requests without the client address, and a neutral state before the hostnames are compared | — |
-| [TENANTS-GATE-PAIR-RESUME-2730](tasks/TENANTS-GATE-PAIR-RESUME-2730.md) | V2 | BACKLOG | Tenant Relations: a resume pairing button in the resident card, and a live join code that passes a paused number | — |
-| [AUTH-REPLACE-GAPS-2740](tasks/AUTH-REPLACE-GAPS-2740.md) | V2 | BACKLOG | A sign-in that replaces a live session ends that session whatever its kind, on every sign-in path | — |
-| [TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730](tasks/TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730.md) | V2 | BACKLOG | Tenant Relations privacy: the erase wait counts from a card's removal, the watch week survives an upgrade, and four hardening points | — |
-| [STUDIO-ISO-SMALL-SCREENS-2730](tasks/STUDIO-ISO-SMALL-SCREENS-2730.md) | V2 | BACKLOG | Studio: level 2's overview cutaway keeps the room clear from the perspective preset on the tablet and the phone | — |
+| [ORIGIN-HTTPS-ONLY-2730](tasks/ORIGIN-HTTPS-ONLY-2730.md) | V2 | REVIEW | Origin check on the public cookie routes: only the secure origin of the public hostname counts as the site's own | — |
+| [COOKIE-HOST-PREFIX-PUBLIC-2740](tasks/COOKIE-HOST-PREFIX-PUBLIC-2740.md) | V2 | REVIEW | The resident gate and vendor portal cookies move to the __Host- prefix, with both names read during a transition | — |
+| [TENANTS-IMPORT-TEMPLATE-2740](tasks/TENANTS-IMPORT-TEMPLATE-2740.md) | V2 | REVIEW | Tenant Relations: a downloadable import template naming every column the resident and unit import accepts | — |
+| [GATE-JOIN-LIMITS-2730](tasks/GATE-JOIN-LIMITS-2730.md) | V2 | REVIEW | Resident gate joining: one network's share of a building keeps a ten-minute shape, its refusals show in health, and IPv6 joining is counted by a wider prefix | — |
+| [HEALTH-PUBLIC-LINES-2730](tasks/HEALTH-PUBLIC-LINES-2730.md) | V2 | REVIEW | Health lines of the public surface: a 24-hour view for gate errors and requests without the client address, and a neutral state before the hostnames are compared | — |
+| [TENANTS-GATE-PAIR-RESUME-2730](tasks/TENANTS-GATE-PAIR-RESUME-2730.md) | V2 | REVIEW | Tenant Relations: a resume pairing button in the resident card, and a live join code that passes a paused number | — |
+| [AUTH-REPLACE-GAPS-2740](tasks/AUTH-REPLACE-GAPS-2740.md) | V2 | REVIEW | A sign-in that replaces a live session ends that session whatever its kind, on every sign-in path | — |
+| [TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730](tasks/TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730.md) | V2 | REVIEW | Tenant Relations privacy: the erase wait counts from a card's removal, the watch week survives an upgrade, and four hardening points | — |
+| [STUDIO-ISO-SMALL-SCREENS-2730](tasks/STUDIO-ISO-SMALL-SCREENS-2730.md) | V2 | REVIEW | Studio: level 2's overview cutaway keeps the room clear from the perspective preset on the tablet and the phone | — |
+| [RELEASE-2730-TRAIN](tasks/RELEASE-2730-TRAIN.md) | V2 | DONE | RELEASE-2730-TRAIN - 2.73.0 (2.72.0 plus the 2.73 rows that pass their runner entry check) | — |
+| [RELEASE-2740-TRAIN](tasks/RELEASE-2740-TRAIN.md) | V2 | DONE | Release train 2.74.0: the Tenant Relations 1B committee rows, the WisKey grants contract, the import template, parking, the cookie prefix and the sign-in replace gaps | — |
+| [TENANTS-GATE-PAIR-HOLD-ALERT-2750](tasks/TENANTS-GATE-PAIR-HOLD-ALERT-2750.md) | V2 | BACKLOG | Tenant Relations: repeated pairing holds on one card raise a health warning for the manager | — |
+| [TENANTS-NUMBER-CHANGE-CLOCK-2750](tasks/TENANTS-NUMBER-CHANGE-CLOCK-2750.md) | V2 | BACKLOG | Tenant Relations: the number change hide rule compares sub-second times, so a previous holder's request made in the same second as the change is hidden too | — |
+| [COOKIE-LEGACY-READ-REMOVE-2760](tasks/COOKIE-LEGACY-READ-REMOVE-2760.md) | V2 | BACKLOG | Remove the read of the legacy __Secure- cookie names of the resident gate and the vendor portal | — |
+| [TENANTS-COMMITTEE-PHOTOS-PHONE-2750](tasks/TENANTS-COMMITTEE-PHOTOS-PHONE-2750.md) | V2 | BACKLOG | Tenant Relations: the committee mode on the residents' page shows a committee inquiry's attached photo | — |
+| [TENANTS-COMMITTEE-BUILDING-PICKER-2750](tasks/TENANTS-COMMITTEE-BUILDING-PICKER-2750.md) | V2 | BACKLOG | Tenant Relations: a card that is a committee member in more than one building picks the building in committee mode | — |
+| [TENANTS-STEPUP-NO-MFA-WARNING-2750](tasks/TENANTS-STEPUP-NO-MFA-WARNING-2750.md) | V2 | BACKLOG | Step-up: when the committee step-up is on, an administrator with no second factor is named in the health as an orange warning | — |
+| [TENANTS-COMMITTEE-SCHEDULES-UI-2750](tasks/TENANTS-COMMITTEE-SCHEDULES-UI-2750.md) | V2 | BACKLOG | Tenant Relations: the management board to expose and approve committee schedule values, and the committee phone screen to change them | — |
+| [TENANTS-RESIDENT-LANG-AR-RU-2750](tasks/TENANTS-RESIDENT-LANG-AR-RU-2750.md) | V2 | BACKLOG | Tenant Relations: the residents' page in Arabic and Russian, as languages a resident picks, loaded on demand | — |
+| [TENANTS-LOBBY-QR-2750](tasks/TENANTS-LOBBY-QR-2750.md) | V2 | BACKLOG | Tenant Relations: a printable lobby poster with the building's join QR code | — |
+| [TENANTS-EN-LAYOUT-PHONE-2750](tasks/TENANTS-EN-LAYOUT-PHONE-2750.md) | V2 | BACKLOG | Tenant Relations: the English layout of the structure screen on a phone, the tablet quick-start labels and the payment form text fit without overflow or overlap | — |
+| [GATE-ANCHOR-FILES-2740](tasks/GATE-ANCHOR-FILES-2740.md) | V2 | REVIEW | The targeted gate's coverage anchor is limited by changed files and age, not by the number of commits | — |
+| [TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750](tasks/TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750.md) | V2 | BACKLOG | Committee schedules: an unknown outcome on a schedule that was off and is now on stops the exposed value | — |
+| [GATE-WINDOWS-V6-48-2750](tasks/GATE-WINDOWS-V6-48-2750.md) | V2 | BACKLOG | Resident gate: the link read, unknown link and page windows count IPv6 by /48 like the join window | — |
+| [TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750](tasks/TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750.md) | V2 | BACKLOG | Tenants structure: a large floor on the phone pages its apartments instead of scrolling | — |
+| [TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750](tasks/TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750.md) | V2 | BACKLOG | Committee schedules: a change that leaves an off schedule on fails with left_enabled on both paths, and the screens name it | — |
+| [TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750](tasks/TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750.md) | V2 | BACKLOG | Committee schedules: exposing a value on a relay schedule needs a server-side acknowledgement that is logged | — |
+| [TENANTS-COMMITTEE-MODE-REDRAW-2750](tasks/TENANTS-COMMITTEE-MODE-REDRAW-2750.md) | V2 | BACKLOG | Committee mode: a gate answer updates only what changed, so a click during a refresh is never lost | — |
+| [TENANTS-NOSCROLL-WIDTH-CHECK-2750](tasks/TENANTS-NOSCROLL-WIDTH-CHECK-2750.md) | V2 | BACKLOG | No-scroll specs also check that the page is never wider than the screen | — |
+| [GATE-ESLINT-TESTS-2750](tasks/GATE-ESLINT-TESTS-2750.md) | V2 | BACKLOG | Release gate: eslint also checks the test files, in its own background step | — |
+| [TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750](tasks/TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750.md) | V2 | BACKLOG | Tenants structure: on a low phone the floor step shows the apartment list and the apartment card one after the other | — |
+| [TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750](tasks/TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750.md) | V2 | BACKLOG | Tenants structure: on the tablet a large floor pages 6 apartments at a time | — |
+| [GATE-FLAKY-CD4-2750](tasks/GATE-FLAKY-CD4-2750.md) | V2 | BACKLOG | Gate: make test_fix_cd4_2572 test_cd4_06 independent of timing | — |
+| [TENANTS-COMMITTEE-SCHEDULES-RESET-2750](tasks/TENANTS-COMMITTEE-SCHEDULES-RESET-2750.md) | V2 | BACKLOG | Committee schedules: signing out clears the schedules part together with committee mode | — |
+| [TENANTS-COMMITTEE-SCHEDULES-FRESH-READ-2750](tasks/TENANTS-COMMITTEE-SCHEDULES-FRESH-READ-2750.md) | V2 | BACKLOG | Committee schedules: after every answered edit, a fresh read of the schedule decides how the change ends | TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750 |
+| [TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750](tasks/TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750.md) | V2 | BACKLOG | Committee schedules: widening the bound of an item that has a relay needs the relay acknowledgement | TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750 |
+| [TENANTS-COMMITTEE-SCHEDULES-RESET-ON-SIGNOUT-2750](tasks/TENANTS-COMMITTEE-SCHEDULES-RESET-ON-SIGNOUT-2750.md) | V2 | BACKLOG | Committee schedules: the part is reset at the moment of sign-out, not only at the next draw | TENANTS-COMMITTEE-SCHEDULES-RESET-2750 |
+| [TENANTS-LOBBY-POSTER-WARNING-2750](tasks/TENANTS-LOBBY-POSTER-WARNING-2750.md) | V2 | BACKLOG | Lobby poster: the old-posters warning stays until a manager marks the posters as replaced | TENANTS-LOBBY-QR-2750 |
+| [GATE-JOIN-CODE-EXHAUSTED-HINT-2750](tasks/GATE-JOIN-CODE-EXHAUSTED-HINT-2750.md) | V2 | BACKLOG | Join code: when the attempts of a code are used up, the card tells the manager to make a new code | GATE-JOIN-CODE-EDGES |
+| [TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750](tasks/TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750.md) | V2 | BACKLOG | Structure screen: the floor step pages its apartments by the height it has, not by fixed numbers per width | TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750 |
+| [TENANTS-NOSCROLL-WIDTH-STRICT-OLDER-2750](tasks/TENANTS-NOSCROLL-WIDTH-STRICT-OLDER-2750.md) | V2 | BACKLOG | Older no-scroll evidence specs also use the strict no-sideways-scroll check | TENANTS-NOSCROLL-WIDTH-CHECK-2750 |
+| [RESIDENT-FRAME-REDRAW-2760](tasks/RESIDENT-FRAME-REDRAW-2760.md) | V2 | BACKLOG | Residents' page: the frame and the other tabs update only what changed, like committee mode (target 2.76) | TENANTS-COMMITTEE-MODE-REDRAW-2750 |
+| [BACKEND-TEST-MEM-LINUX](tasks/BACKEND-TEST-MEM-LINUX.md) | V2 | BACKLOG | Backend tests: measure the memory settings on the test server (MALLOC_ARENA_MAX, trim, collection every test) | — |
+| [GATE-BACKEND-MALLOC](tasks/GATE-BACKEND-MALLOC.md) | V2 | BACKLOG | Release gate: the backend shards run with the allocator setting chosen by the measurement | BACKEND-TEST-MEM-LINUX |
+| [BACKEND-TEST-APP-CYCLE](tasks/BACKEND-TEST-APP-CYCLE.md) | V2 | BACKLOG | Backend tests: free a test application when its test ends, instead of at the next full collection | — |
+| [BACKEND-TEST-REGISTRY-PRUNE](tasks/BACKEND-TEST-REGISTRY-PRUNE.md) | V2 | BACKLOG | Backend tests: remove the per-database registry entries of a test database at teardown | — |

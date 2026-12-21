@@ -185,5 +185,10 @@ def apply(conn: sqlite3.Connection, floor_id: str, target_id: str, at: str) -> d
             out[t] = cur.rowcount
         except sqlite3.OperationalError:
             out[t] = 0
+    # TENANTS-COMMITTEE-SCREEN-2740 (security review F5 F4): the floor's residents' cards move with it; a committee membership belongs to
+    # the building it was enabled for, so it ends here, in the move's transaction (not in `out`: the answer's record list is closed)
+    from .tenants import committee
+
+    committee.floor_moved(conn, floor_id, target_id)
     return out
 

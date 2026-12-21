@@ -21,6 +21,9 @@ The lawyer-bound analysis stays in the internal legal pack and is not copied her
 
 Technician notice, final wording in he / en / ar / ru (pending legal review): [technician-notice-final.md](technician-notice-final.md).
 
+Residents of a building (Tenant Relations): a privacy notice template, a draft for counsel review, in Hebrew and English, with the
+management company's guide - [../guides/tenants/README.md](../guides/tenants/README.md) (TENANTS-LAUNCH-KIT-2730).
+
 01-03 are factual. 04-06 are templates the organisation fills in and sends to its counsel. The English files are the exact source; the Hebrew files follow them section by section.
 Related security material: `docs/security/` (identity and RBAC, dependency and secrets audit, tickets public-surface checklist).
 

@@ -1,6 +1,6 @@
 """Response models of routers/tenants_link.py (TENANTS-LINK-2690; design docs/changes/CR-TENANTS-2690.md 8.1, 13 "App link").
 The building's app link, the release the residents' gate offers, and the preview / result of sending the link. No number anywhere; the
-only link value is inside `TenantLinkView.url` (in its fragment)."""
+only link value is inside `TenantLinkView.url` (in its fragment) and the same address in `TenantLobbyPoster.url` (TENANTS-LOBBY-QR-2750)."""
 from __future__ import annotations
 
 from typing import Literal
@@ -8,7 +8,7 @@ from typing import Literal
 from . import ExactModel
 
 # routes without a JSON body
-NO_JSON: frozenset[str] = frozenset()
+NO_JSON: frozenset[str] = frozenset({"GET /tenants/buildings/{building_id}/link/poster.pdf"})  # TENANTS-LOBBY-QR-2750: the poster PDF
 # JSON routes without a model yet (counted by scripts/wire_ratchet.py)
 UNMODELLED: frozenset[str] = frozenset()
 
@@ -43,6 +43,18 @@ class TenantAppRelease(ExactModel):
     problem: LinkProblem | None = None
 
 
+class TenantLinkPoster(ExactModel):
+    """TENANTS-LOBBY-QR-2750: the lobby poster line of the link screen. `code`: the poster code of the live link (printed in the poster's
+    foot; a poster with another code opens nothing); `since`: when the live link was made or last replaced (UTC); `last_made_at`: when
+    the last poster was made (PDF or print view), None before any; `stale`: posters with another code may still hang - a poster made
+    since the last "posters replaced" mark (or the mark itself) carries another code, so it opens nothing; a new poster alone does not
+    clear it, a manager's mark does (TENANTS-LOBBY-POSTER-WARNING-2750). Also the answer of that mark."""
+    code: str
+    since: str | None
+    last_made_at: str | None
+    stale: bool
+
+
 class TenantLinkView(ExactModel):
     """The building's app link: `url` is the download page with the link in its fragment (null while the site has no public https
     address: `address_ready` false); `gate_on` false while the residents' gate is off (the link opens nothing then); `page_ready` false
@@ -59,6 +71,7 @@ class TenantLinkView(ExactModel):
     privacy_notice_url: str
     counts: TenantLinkCounts
     release: TenantAppRelease
+    poster: TenantLinkPoster  # TENANTS-LOBBY-QR-2750
 
 
 class TenantLinkPerson(ExactModel):
@@ -99,3 +112,31 @@ class TenantLinkPreview(ExactModel):
 class TenantLinkSent(ExactModel):
     batch_id: str
     queued: int
+
+
+class TenantPosterTexts(ExactModel):
+    """TENANTS-LOBBY-QR-2750: the texts of one language of the lobby poster (Hebrew and English are both printed)."""
+    title: str
+    lead: str
+    how: str
+    steps: list[str]
+    note: str
+    foot: str
+    privacy: str
+
+
+class TenantLobbyPoster(ExactModel):
+    """TENANTS-LOBBY-QR-2750: the lobby poster of a building - the print view draws it, the PDF route renders the same model. `url` is the
+    QR code's text: the building's page address, the same public join link as `TenantLinkView.url`, and nothing else; `site` its host,
+    printed under the code; `code` the poster code; `day` the local day it was made (dd.mm.yyyy); `privacy_notice_url` printed in words
+    when set ('' = none)."""
+    building: TenantLinkBuilding
+    url: str
+    site: str
+    code: str
+    since: str | None
+    made_at: str
+    day: str
+    privacy_notice_url: str
+    he: TenantPosterTexts
+    en: TenantPosterTexts
