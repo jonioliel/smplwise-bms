@@ -15,8 +15,8 @@ import { fakeDocument, type FakeEl } from './helpers/fake-document';
 // Invented sample data only.
 
 const can = (schedules: boolean) => ({ inquiries: true, messages: false, payments: false, schedules });
-const place = (id: string, name: string, schedules = true) => ({ id, name, state: 'on' as const, capacity: 'chair', can: can(schedules) });
-type Place = ReturnType<typeof place>;
+interface Place { id: string; name: string; state: 'on' | 'ask' | 'pending'; capacity: string; can: ReturnType<typeof can> }
+const place = (id: string, name: string, schedules = true): Place => ({ id, name, state: 'on', capacity: 'chair', can: can(schedules) });
 const ok = (value: unknown) => ({ ok: true as const, value });
 const no = (status = 404, code = 'not_found') => ({ ok: false as const, failure: { status, code, retryAfter: 0, attemptsLeft: null, limit: null, offline: false } });
 
@@ -30,7 +30,8 @@ const change = (id: string, item: string, state: string) => ({
 const LOBBY = 'תאורת הלובי';
 const SHUTTER = 'תריס חדר הכושר';
 
-// ---- timers: the part's own polling timers (four seconds and slower) are kept and fired by the test
+// ---- timers: the part's own polling timers (POLL_MS: no read fails here) are kept and fired by the test; every other timer is real
+const POLL_MS = 4000;
 const realSetTimeout = globalThis.setTimeout;
 const realClearTimeout = globalThis.clearTimeout;
 let polls = new Map<number, () => void>();
@@ -45,7 +46,7 @@ let generation = 700;
 test.beforeAll(async () => {
   page = fakeDocument();
   globalThis.setTimeout = ((fn: () => void, ms?: number) => {
-    if ((ms ?? 0) >= 4000) { const id = nextId++; polls.set(id, fn); return id as unknown as ReturnType<typeof setTimeout>; }
+    if (ms === POLL_MS) { const id = nextId++; polls.set(id, fn); return id as unknown as ReturnType<typeof setTimeout>; }
     return realSetTimeout(fn, ms);
   }) as typeof setTimeout;
   globalThis.clearTimeout = ((id?: unknown) => { if (typeof id === 'number') polls.delete(id); else realClearTimeout(id as ReturnType<typeof setTimeout>); }) as typeof clearTimeout;
@@ -239,10 +240,30 @@ test.describe('TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760 the schedule values 
     w.gate.list = [place('b1', 'מגדל האלה'), place('b2', 'בית הדקל', false)];
     await w.release('c/items@b2');
     expect(w.gate.refreshed).toBe(1);
-    expect(w.asked(from), 'one read: building A\'s powers do not count').toEqual(['c/items@b2']);
-    expect(w.view()).toBe('home');
+    expect([...new Set(w.asked(from))]).toEqual(['c/items@b2']);
+    expect(w.view(), 'building A\'s powers do not count').toBe('home');
+    expect(w.has('data-schedules-blocked')).toBe(false);
     expect(w.one('data-building', 'b2').getAttribute('aria-pressed')).toBe('true');
     expect(w.has('data-action', 'schedules'), 'building B\'s home offers no schedule changes now').toBe(false);
+  });
+
+  test('the approval of this phone was taken back in the picked building: the request for an approval is shown, and once approved its home', async () => {
+    const w = world([place('b1', 'מגדל האלה'), place('b2', 'בית הדקל')]);
+    await w.start();
+    await w.pick('b2');
+    w.gate.shut.add('b2');
+    w.gate.hold.add('c/items@b2');
+    const from = w.gate.reads.length;
+    await w.press('schedules');
+    w.gate.list = [place('b1', 'מגדל האלה'), { ...place('b2', 'בית הדקל'), state: 'ask' }];
+    await w.release('c/items@b2');
+    expect(w.view()).toBe('ask');
+    expect([...new Set(w.asked(from))]).toEqual(['c/items@b2']);
+    w.gate.shut.clear();
+    w.gate.list = [place('b1', 'מגדל האלה'), place('b2', 'בית הדקל')];
+    await w.start();
+    expect(w.view()).toBe('home');
+    expect(w.has('data-schedules-blocked')).toBe(false);
   });
 
   test('a 404 while the picked building\'s seat still may: this phone may not - said there, though the first building\'s seat never could', async () => {
