@@ -70,6 +70,10 @@ const he = {
   'ground.none': 'לובי בלבד',
   preview: 'תצוגה מקדימה',
   applyAll: 'החלה על כל הקומות',
+  // TENANTS-STRUCTURE-QUICKSTART-SHORTER-2760: a low phone shows the quick start's two parts one at a time - the key to the second part,
+  // and that part's title
+  wizNext: 'המשך למספור ולהחלה',
+  wizMore: 'מספור והחלה',
   wizWho: 'קומות ובניינים נלקחים מעץ המבנה של האתר. {unit} שיש בה {cards} לא נמחקת.',
   planNote: 'זו תצוגה מקדימה: שום דבר לא נשמר עד האישור.',
   'plan.floors': '{n} קומות חדשות',
@@ -85,7 +89,10 @@ const he = {
   floorWord: 'קומה {name}',
   noUnits: 'בלי {units}',
   newFloor: 'קומה חדשה',
+  // a floor with more cells than its page has the height for: the "+N" cell that opens it
+  foldedUnits: '{floor}: עוד {n}',
   floorsPage: 'קומות {from}–{to} מתוך {n}',
+  floorPage: 'קומה {from} מתוך {n}',
   floorsUp: 'הקומות שמעל',
   floorsDown: 'הקומות שמתחת',
   lobby: 'כניסה',

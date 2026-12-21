@@ -5,6 +5,7 @@ import '../components/sw-segmented';
 import '../components/sw-field';
 import '../components/sw-button';
 import '../components/sw-icon';
+import type { TenantsStructurePicture } from './structure-picture';
 import './structure-picture';
 import './tenants-import';
 import type { SegmentedChange } from '../components/sw-segmented';
@@ -15,7 +16,7 @@ import {
 } from '../api/tenants-structure';
 import {
   STEPPER_MAX, defaultNumbering, fitRestarts, floorFitStep, looseFit, moveTargets, nextLevel, numberingExample, planEmpty, planRows, planTags, storedRows,
-  wizardInput, type FitRestart, type FloorFit, type FloorFitRead, type Ground, type PicFloor, type PicUnit, type WizardForm,
+  wizardInput, type FitRestart, type FloorFit, type FloorFitRead, type FloorPages, type Ground, type PicFloor, type PicUnit, type WizardForm,
 } from './structure-logic';
 import { kindWord, siteKindOf, sw, tw, type SiteKind, type TsKey } from '../i18n/tenants-structure';
 import { areaOf, areaText } from './payments-logic';
@@ -42,8 +43,11 @@ const STEPS_MQ = '(max-width: 63.9375em)';
 const KINDS: readonly UnitKind[] = ['apartment', 'shop', 'office', 'storage', 'parking', 'vacant'];
 type Step = 'wizard' | 'building' | 'floor';
 type Ask = { what: 'remove' | 'merge' | 'drop' | 'floor'; key: string } | null;
-/** What held the focus before a new layout: the element, a selector to find it drawn anew, and a field's caret. */
-type FocusMark = { el: HTMLElement; sel: string | null; range: [number, number] | null };
+/** What held the focus before a new layout: the element, the shadow root it is in (this screen's or the picture's), a selector to find it
+ * drawn anew, and a field's caret. */
+type FocusMark = { el: HTMLElement; root: ShadowRoot; sel: string | null; range: [number, number] | null };
+/** Every floor of the building on one page: how the picture is drawn to be measured (and shown, when they fit). */
+const ONE_PAGE: FloorPages = { starts: [0], tall: 0 };
 
 /**
  * TENANTS-STRUCT-2690: the "מבנה הבניין" view of Tenant Relations (#/tenants/structure; docs/changes/TENANTS-STRUCT-2690.md) - where
@@ -132,6 +136,13 @@ export class TenantsStructure extends LitElement {
   };
   /** Where the focus goes once the list-or-card view is drawn: the card's back key, or the chosen unit of the list. */
   private focusAfter: 'back' | 'cell' | null = null;
+  /**
+   * TENANTS-STRUCTURE-QUICKSTART-SHORTER-2760: the part of the quick start shown where both do not fit (measured, `fit.parts`): the counts
+   * of the floors, or the numbering, the ground floor and the keys that show and apply it.
+   */
+  @state() private wizPart: 'counts' | 'naming' = 'counts';
+  /** The floors of the picture with their names and counts of units: another building shape is measured anew (`fitKey`). */
+  private shape = '';
   private seq = 0;
   /** The building the quick start's form was set up for (a later save keeps the user's choices). */
   private formFor = '';
@@ -160,10 +171,17 @@ export class TenantsStructure extends LitElement {
     .line > .k { flex: 1; min-inline-size: 0; font-size: var(--sw-fs-sm); font-weight: var(--sw-fw-semibold); color: var(--sw-text-2); }
     .line > .k small, .stack > .k small { display: block; font-weight: var(--sw-fw-regular); font-size: var(--sw-fs-xs); color: var(--sw-text-3); }
     .stack { display: grid; gap: var(--sw-s-1); }
-    .stack > .k { font-size: var(--sw-fs-sm); font-weight: var(--sw-fw-semibold); color: var(--sw-text-2); }
+    /* the numbering's example stands beside its label: choosing a numbering does not make the quick start a line taller */
+    .stack > .k { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sw-s-2); font-size: var(--sw-fs-sm); font-weight: var(--sw-fw-semibold); color: var(--sw-text-2); }
     .num { display: inline-flex; align-items: center; gap: var(--sw-s-1); flex: none; }
     .num b { min-inline-size: var(--sw-s-6); text-align: center; font-size: var(--sw-fs-lg); font-variant-numeric: tabular-nums; color: var(--sw-heading); }
     .grow { flex: 1; }
+    /* TENANTS-STRUCTURE-QUICKSTART-SHORTER-2760: with the panels one at a time on a wide screen (the fit's steps; the quick start was 8 px
+       taller than a 1280x600 window) its two parts stand beside each other, so a label is no longer a screen's width from its key;
+       elsewhere they are one column, as if the parts' boxes were not there. */
+    .wz, .wzp { display: contents; }
+    :host([data-fit-steps]) .wz { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--sw-s-10); align-items: start; }
+    :host([data-fit-steps]) .wzp { display: flex; flex-direction: column; gap: var(--sw-s-2); min-inline-size: 0; }
     .who, .hint { margin: 0; font-size: var(--sw-fs-xs); color: var(--sw-text-2); line-height: var(--sw-lh-tight); }
     .note { margin: 0; font-size: var(--sw-fs-sm); color: var(--sw-text); }
     .tags { display: flex; flex-wrap: wrap; gap: var(--sw-s-1); }
@@ -181,6 +199,8 @@ export class TenantsStructure extends LitElement {
        one more gap, so "Preview" and "Apply to all floors" took two lines in the tablet's narrow column with room for one (36 px of a
        control screen that may not scroll). Wrapped, each line starts at the start, as before. */
     .foot.ends { justify-content: space-between; }
+    /* a plan's words stand beside its keys, on two lines where they must, instead of on a line of their own above them */
+    .foot > .hint { flex: 1 1 0; min-inline-size: calc(var(--sw-s-10) * 2); }
     .ulist { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sw-s-1); }
     .ucell { font: inherit; display: flex; align-items: center; gap: var(--sw-s-2); min-block-size: var(--sw-ctl-h-md); padding: 0 var(--sw-s-2); border-radius: var(--sw-r-md);
       border: thin solid var(--sw-border); background: var(--sw-surface); color: var(--sw-text); cursor: pointer; min-inline-size: 0; text-align: start; }
@@ -230,7 +250,7 @@ export class TenantsStructure extends LitElement {
     .steps { display: none; }
     @media (max-width: 63.9375em) {
       .steps { display: block; }
-      .cols { grid-template-columns: minmax(0, 1fr); }
+      .cols, .cols[data-ro] { grid-template-columns: minmax(0, 1fr); }
       .cols > [data-step]:not([data-on]) { display: none; }
       /* TENANTS-PAY-BY-SIZE-2730: with the area row the phone's unit card still does not scroll - the name's hint stays the field's
          title there (the input's tooltip and description) instead of a line of its own */
@@ -242,6 +262,9 @@ export class TenantsStructure extends LitElement {
     :host([data-fit-steps]) .steps { display: block; }
     :host([data-fit-steps]) .cols { grid-template-columns: minmax(0, 1fr); }
     :host([data-fit-steps]) .cols > [data-step]:not([data-on]) { display: none; }
+    /* a low phone, where the building chooser (a site of several buildings) or a dry run's box takes the height: the title goes without its
+       line of explanation */
+    @media (max-width: 30em) and (max-height: 44em) { .top[data-brief] .sub { display: none; } }
     @media (pointer: coarse) { .pill, .ucell, .uslot { min-block-size: var(--sw-touch); } }
   `;
 
@@ -277,7 +300,8 @@ export class TenantsStructure extends LitElement {
     this.removeEventListener('focusin', this.onWork);
   }
 
-  protected willUpdate() {
+  protected willUpdate(changed: Map<PropertyKey, unknown>) {
+    if (changed.has('view') || changed.has('plan')) this.shape = this.rows.map((f) => `${f.name}:${f.units.length}`).join(',');
     // a new page size (the measure, a turned phone, a resized window): show the page that holds the chosen unit
     const per = this.perPage;
     if (per !== this.drawnPer) {
@@ -306,13 +330,13 @@ export class TenantsStructure extends LitElement {
   }
 
   /** What a measured layout holds for: the scroller's size (its border box: a scroll bar that comes and goes changes nothing), the
-   * building, the floor and the count of its units, who edits, a dry run, the language. Not the fonts: a face loads when its first
-   * glyph is drawn (the Hebrew floor name on the English card's back key), and a new key would draw the loosest layout again, the
-   * focused key replaced - a font that finished loading measures again instead, tightening only (onFonts). */
+   * building, its floors (their names and counts of units), the chosen floor, who edits, a dry run, the language. Not the fonts: a face
+   * loads when its first glyph is drawn (the Hebrew floor name on the English card's back key), and a new key would draw the loosest
+   * layout again, the focused key replaced - a font that finished loading measures again instead, tightening only (onFonts). */
   private fitKey(sc = scrollParentOf(this)): string {
     const r = sc?.getBoundingClientRect();
     return [Math.round(r?.width ?? 0), Math.round(r?.height ?? 0), this.bid, this.floorKey, this.floor?.units.length ?? 0, this.canEdit,
-      !!this.plan, docLangRaw()].join('|');
+      !!this.plan, docLangRaw(), this.shape].join('|');
   }
 
   /** Watch the scroller and the panels' grid: a new size of either (the window, the shell's bars, a late layout) measures again. */
@@ -335,16 +359,18 @@ export class TenantsStructure extends LitElement {
    * step is drawn and measured again in the same frame, before it is painted (the step's update runs in the microtasks of this frame),
    * so the user sees only the layout that fits. The layout only tightens for a key, so this ends within a few steps; a key that keeps
    * coming back holds the tight layout (review F-3). The panels turned one at a time show the one worked on (review F-1); the list or the
-   * card turned one at a time shows the card when the focus is in it. The focus stays where it was - the element, or the one drawn anew
-   * in its place, with a field's caret (review F-5) - and a pending list-or-card focus moves once the layout holds.
+   * card turned one at a time shows the card when the focus is in it, and the quick start's parts the part that holds the focus. The focus
+   * stays where it was - the element, or the one drawn anew in its place, with a field's caret (review F-5) - and a pending list-or-card
+   * focus moves once the layout holds.
    */
   private async fitNow() {
     if (this.fitting) return;
     this.fitting = true;
     const had = this.focusMark();
     try {
-      for (let i = 0; i < 12; i++) {
+      for (let i = 0; i < 16; i++) {
         if (this.isUpdatePending) await this.updateComplete;
+        await this.picture?.updateComplete;
         const read = this.fitRead();
         if (!read) break;
         let hold = false;
@@ -360,6 +386,7 @@ export class TenantsStructure extends LitElement {
           if (panel && (panel !== 'wizard' || this.canEdit)) this.step = panel;
         }
         if (next.one && !this.fit.one && had?.el.closest('[data-cell-edit], [data-blocked], [data-ask]')) this.detail = true;
+        if (next.parts && !this.fit.parts) this.wizPart = (had?.el.closest<HTMLElement>('[data-wiz-part]')?.dataset.wizPart as 'counts' | 'naming' | undefined) ?? this.wizPart;
         this.fit = next;
         await this.updateComplete;
       }
@@ -376,6 +403,20 @@ export class TenantsStructure extends LitElement {
     return this.lastPanel ?? own ?? null;
   }
 
+  private get picture(): TenantsStructurePicture | null {
+    return this.renderRoot.querySelector('tenants-structure-picture');
+  }
+
+  /** The building's panel sets the height: it is on screen, and nothing is left under its last line (side by side the panels are as tall as
+   * the tallest of them). */
+  private buildingFills(): boolean {
+    const panel = this.renderRoot.querySelector<HTMLElement>('[data-structure-building]');
+    const end = panel?.lastElementChild;
+    if (!panel || !end || !panel.getClientRects().length) return false;
+    const cs = getComputedStyle(panel);
+    return panel.getBoundingClientRect().bottom - end.getBoundingClientRect().bottom - parseFloat(cs.paddingBlockEnd) - parseFloat(cs.borderBlockEndWidth) < 1;
+  }
+
   /** What the screen measures for a step of the fit; null while there is nothing to fit (loading, the file import, no floor drawn). */
   private fitRead(): FloorFitRead | null {
     const sc = scrollParentOf(this);
@@ -386,21 +427,28 @@ export class TenantsStructure extends LitElement {
     const spare = panel.querySelector<HTMLElement>(':scope > .grow')?.getBoundingClientRect().height ?? 0;
     const list = this.renderRoot.querySelector<HTMLElement>('[data-unit-list]');
     const cell = list?.querySelector<HTMLElement>('.ucell');
+    const wide = !matchMedia(STEPS_MQ).matches;
+    const over = sc.scrollHeight - sc.clientHeight;
     return {
-      key: this.fitKey(sc), cap: this.cap, wide: !matchMedia(STEPS_MQ).matches, over: sc.scrollHeight - sc.clientHeight,
+      key: this.fitKey(sc), cap: this.cap, wide, over,
       floor: shown && spare < 1, list: shown && !!cell, canOne: this.canOne,
       step: (cell?.getBoundingClientRect().height ?? 0) + (list ? parseFloat(getComputedStyle(list).rowGap) || 0 : 0),
+      picture: over > 0 && this.buildingFills() ? this.picture?.measure() : undefined,
+      wizard: (!wide || this.fit.steps) && this.canEdit && this.step === 'wizard',
     };
   }
 
   /**
    * What holds the focus in the screen, to keep it there after a new layout (null: the focus is elsewhere): the element; a selector by
    * its data attributes, to find the one drawn anew in its place (an apartment, the back or a page key, the card's name or area field);
-   * and a field's caret (review F-5).
+   * and a field's caret (review F-5). In the building picture it is the key inside it: every floor is drawn to be measured, then the
+   * floors of one page (TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760).
    */
   private focusMark(): FocusMark | null {
-    const a = this.shadowRoot?.activeElement;
-    if (!(a instanceof HTMLElement)) return null;
+    const pic = this.picture?.shadowRoot;
+    const root = pic?.activeElement ? pic : this.shadowRoot;
+    const a = root?.activeElement;
+    if (!root || !(a instanceof HTMLElement)) return null;
     let range: [number, number] | null = null;
     if (a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement) {
       try {
@@ -411,15 +459,17 @@ export class TenantsStructure extends LitElement {
     }
     // its own data attributes: not those a design-system component puts on it (sw-field's data-sw-field-*, set after it is drawn)
     const data = a.getAttributeNames().filter((n) => n.startsWith('data-') && !n.startsWith('data-sw-'));
-    return { el: a, sel: data.length ? a.localName + data.map((n) => `[${n}="${CSS.escape(a.getAttribute(n) ?? '')}"]`).join('') : null, range };
+    return { el: a, root, sel: data.length ? a.localName + data.map((n) => `[${n}="${CSS.escape(a.getAttribute(n) ?? '')}"]`).join('') : null, range };
   }
 
-  /** The focus lost to a new layout goes back: to the element, or to the one drawn anew in its place, with a field's caret. */
+  /** The focus lost to a new layout goes back: to the element, or to the one drawn anew in its place, with a field's caret. A key of the
+   * picture that is not on the page shown (or a page key that turned off): to a floor of that page. */
   private restoreFocus(m: FocusMark) {
-    if (this.shadowRoot?.activeElement) return;
+    if (m.root.activeElement) return;
     // drawn anew: the one element its selector finds (several - a plus key of three steppers - is no answer)
-    const found = !m.el.isConnected && m.sel ? this.renderRoot.querySelectorAll<HTMLElement>(m.sel) : null;
+    const found = !m.el.isConnected && m.sel ? m.root.querySelectorAll<HTMLElement>(m.sel) : null;
     const el = m.el.isConnected ? m.el : found?.length === 1 ? found[0] : null;
+    if (m.root !== this.shadowRoot && (!el || el.matches('[disabled]'))) return this.picture?.focusFloor();
     if (!el || !el.getClientRects().length) return;
     el.focus({ preventScroll: true });
     if (m.range && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) {
@@ -517,6 +567,7 @@ export class TenantsStructure extends LitElement {
     const mine = ++this.seq;
     this.bid = id;
     this.view = null;
+    this.wizPart = 'counts';
     this.clearPlan();
     this.note = '';
     try {
@@ -588,8 +639,10 @@ export class TenantsStructure extends LitElement {
     return this.write(async () => {
       this.plan = await structureWizard(this.bid, this.wizardBody());
       this.planOf = 'wizard';
-      this.note = this.t('planNote');
+      this.note = '';
       this.step = 'building';
+      // back in the quick start the key that applies the plan is the next one, also where its parts show one at a time
+      this.wizPart = 'naming';
     });
   }
 
@@ -765,7 +818,7 @@ export class TenantsStructure extends LitElement {
     return this.write(async () => {
       this.plan = await copyFloor(this.floorKey, [...this.copyTo]);
       this.planOf = 'copy';
-      this.note = this.t('planNote');
+      this.note = '';
       this.step = 'building';
     });
   }
@@ -796,12 +849,17 @@ export class TenantsStructure extends LitElement {
     const ground = v.floors.some((f) => f.level === 0);
     const top = this.form.topCount ?? this.form.perFloor;
     const d = this.floorDraft;
-    return html`<section class="panel" data-step="wizard" ?data-on=${this.step === 'wizard'} data-structure-wizard>
-      <h3>${this.t('step.wizard')}</h3>
-      <div class="line"><span class="k">${this.t('floors')}<small>${this.t('floorsHint', { n: tree })}</small></span>
+    // TENANTS-STRUCTURE-QUICKSTART-SHORTER-2760: too low for all of it (measured), one part at a time - the counts, then the naming
+    const parts = !!this.fit.parts;
+    const naming = parts && this.wizPart === 'naming' && !d;
+    const line = html`<div class="line"><span class="k">${this.t('floors')}<small>${this.t('floorsHint', { n: tree })}</small></span>
         <sw-button size="sm" icon="plus" ?disabled=${this.busy || !!d} data-add-floor title=${this.t('addFloorTitle')}
-          @click=${() => (this.floorDraft = { level: nextLevel(v.floors.map((f) => f.level)), name: this.t('floorNameDefault', { n: nextLevel(v.floors.map((f) => f.level)) }) })}>${this.t('addFloor')}</sw-button></div>
-      ${d ? html`<div class="box" data-floor-draft>
+          @click=${() => (this.floorDraft = { level: nextLevel(v.floors.map((f) => f.level)), name: this.t('floorNameDefault', { n: nextLevel(v.floors.map((f) => f.level)) }) })}>${this.t('addFloor')}</sw-button></div>`;
+    return html`<section class="panel" data-step="wizard" ?data-on=${this.step === 'wizard'} data-structure-wizard>
+      ${naming ? html`<div class="dhead"><button type="button" class="pgkey backkey" data-wiz-back aria-label=${this.t('unitBack', { floor: this.t('step.wizard') })}
+          @click=${() => void this.toPart('counts')}><sw-icon name="chevronBack" size="18"></sw-icon><span>${this.t('step.wizard')}</span></button>
+        <h3><span>${this.t('wizMore')}</span></h3></div>` : html`<h3>${this.t('step.wizard')}</h3>`}
+      ${d ? html`${parts ? nothing : line}<div class="box" data-floor-draft>
         <h4>${this.t('addFloorTitle')}</h4>
         <div class="row2"><sw-field label=${this.t('floorName')}><input class="in" dir="auto" data-floor-name .value=${d.name} maxlength="120"
             @input=${(e: Event) => (this.floorDraft = { ...d, name: (e.target as HTMLInputElement).value })} /></sw-field>
@@ -810,23 +868,35 @@ export class TenantsStructure extends LitElement {
         <p class="hint">${this.t('addFloorHint')}</p>
         <div class="foot"><sw-button size="sm" variant="primary" ?disabled=${this.busy || !d.name.trim()} data-add-floor-save @click=${() => void this.addFloor()}>${this.t('add')}</sw-button>
           <sw-button size="sm" variant="ghost" @click=${() => (this.floorDraft = null)}>${this.t('cancel')}</sw-button></div></div>` : html`
-      <div class="line"><span class="k">${this.t('perFloor')}<small>${this.t('perFloorHint')}</small></span>${this.stepper(this.form.perFloor, 0, Math.min(STEPPER_MAX, v.limits.per_floor), (n) => this.setForm({ perFloor: n }), this.t('perFloor'), 'per')}</div>
-      <div class="line"><span class="k">${this.t('topFloor')}</span>${this.stepper(top, 0, Math.min(STEPPER_MAX, v.limits.per_floor), (n) => this.setForm({ topCount: n }), this.t('topFloor'), 'top')}</div>
-      <div class="stack"><span class="k">${this.t('numbering')}${ex ? html`<small dir="auto">${this.t('numExample', { ex })}</small>` : nothing}</span>
-        <sw-segmented size="sm" block label=${this.t('numbering')} data-numbering .value=${this.form.numbering}
-          .options=${(['run', 'floor', 'keep'] as const).map((n) => ({ value: n, label: this.t(`num.${n}`) }))}
-          @change=${(e: CustomEvent<SegmentedChange>) => this.setForm({ numbering: e.detail.value as WizardForm['numbering'] })}></sw-segmented></div>
-      ${ground ? html`<div class="stack"><span class="k">${this.t('ground')}</span>
-        <sw-segmented size="sm" block label=${this.t('ground')} data-ground .value=${this.form.ground}
-          .options=${(['same', 'shops', 'none'] as const).map((g) => ({ value: g, label: this.t(`ground.${g}`) }))}
-          @change=${(e: CustomEvent<SegmentedChange>) => this.setForm({ ground: e.detail.value as Ground })}></sw-segmented></div>` : nothing}
+      <div class="wz">${naming ? nothing : html`<div class="wzp" data-wiz-part="counts">
+        ${line}
+        <div class="line"><span class="k">${this.t('perFloor')}<small>${this.t('perFloorHint')}</small></span>${this.stepper(this.form.perFloor, 0, Math.min(STEPPER_MAX, v.limits.per_floor), (n) => this.setForm({ perFloor: n }), this.t('perFloor'), 'per')}</div>
+        <div class="line"><span class="k">${this.t('topFloor')}</span>${this.stepper(top, 0, Math.min(STEPPER_MAX, v.limits.per_floor), (n) => this.setForm({ topCount: n }), this.t('topFloor'), 'top')}</div></div>`}
+        ${parts && !naming ? nothing : html`<div class="wzp" data-wiz-part="naming">
+        <div class="stack"><span class="k">${this.t('numbering')}${ex ? html`<small dir="auto">${this.t('numExample', { ex })}</small>` : nothing}</span>
+          <sw-segmented size="sm" block label=${this.t('numbering')} data-numbering .value=${this.form.numbering}
+            .options=${(['run', 'floor', 'keep'] as const).map((n) => ({ value: n, label: this.t(`num.${n}`) }))}
+            @change=${(e: CustomEvent<SegmentedChange>) => this.setForm({ numbering: e.detail.value as WizardForm['numbering'] })}></sw-segmented></div>
+        ${ground ? html`<div class="stack"><span class="k">${this.t('ground')}</span>
+          <sw-segmented size="sm" block label=${this.t('ground')} data-ground .value=${this.form.ground}
+            .options=${(['same', 'shops', 'none'] as const).map((g) => ({ value: g, label: this.t(`ground.${g}`) }))}
+            @change=${(e: CustomEvent<SegmentedChange>) => this.setForm({ ground: e.detail.value as Ground })}></sw-segmented></div>` : nothing}</div>`}</div>
       <div class="grow"></div>
-      <div class="foot ends">
+      ${parts && !naming ? html`<div class="foot"><span class="sp"></span><sw-button size="sm" variant="primary" data-wiz-next @click=${() => void this.toPart('naming')}>${this.t('wizNext')}</sw-button></div>`
+        : html`<div class="foot ends" data-wiz-part="naming">
         <sw-button size="sm" ?disabled=${this.busy || !tree} data-wizard-preview @click=${() => void this.previewWizard()}>${this.t('preview')}</sw-button>
         <sw-button size="sm" variant="primary" ?disabled=${this.busy || this.planOf !== 'wizard' || !this.plan || planEmpty(this.plan.totals)} data-wizard-apply
-          @click=${() => void this.applyPlan()}>${this.t('applyAll')}</sw-button></div>`}
-      <p class="who">${this.t('wizWho')}</p>
+          @click=${() => void this.applyPlan()}>${this.t('applyAll')}</sw-button></div>`}`}
+      ${parts && !naming ? nothing : html`<p class="who">${this.t('wizWho')}</p>`}
     </section>`;
+  }
+
+  /** The quick start's other part (one at a time), with the focus on the key that leads back or on. */
+  private async toPart(part: 'counts' | 'naming') {
+    this.wizPart = part;
+    await this.updateComplete;
+    const key = this.renderRoot.querySelector<HTMLElement>(part === 'naming' ? '[data-wiz-back]' : '[data-wiz-next]');
+    (key?.shadowRoot?.querySelector<HTMLElement>('button') ?? key)?.focus({ preventScroll: true });
   }
 
   private buildingPanel() {
@@ -839,11 +909,11 @@ export class TenantsStructure extends LitElement {
       ${this.plan ? html`<div class="box" data-plan=${this.planOf ?? ''}>
         <div class="tags" data-plan-tags>${planEmpty(this.plan.totals) ? html`<span class="tag">${this.t('plan.none')}</span>`
           : planTags(this.plan.totals).map((g) => html`<span class="tag" data-tone=${g.tone} data-tag=${g.key}>${this.t(g.key, { n: g.n })}</span>`)}</div>
-        <div class="foot"><span class="hint">${this.t('planNote')}</span><span class="sp"></span>
+        <div class="foot"><span class="hint" role="status">${this.t('planNote')}</span>
           <sw-button size="sm" variant="ghost" data-plan-cancel @click=${() => { this.clearPlan(); this.note = ''; }}>${this.t('cancel')}</sw-button>
           ${this.planOf === 'copy' ? html`<sw-button size="sm" variant="primary" ?disabled=${this.busy || planEmpty(this.plan.totals)} data-copy-apply @click=${() => void this.applyPlan()}>${this.t('confirm')}</sw-button>` : nothing}
         </div></div>` : nothing}
-      ${v.floors.length ? html`<tenants-structure-picture .rows=${rows} kind=${this.kind} current=${this.plan ? '' : this.floorKey} active=${this.plan ? '' : this.unitKey}
+      ${v.floors.length ? html`<tenants-structure-picture .rows=${rows} .pages=${this.fit.pages ?? ONE_PAGE} kind=${this.kind} current=${this.plan ? '' : this.floorKey} active=${this.plan ? '' : this.unitKey}
           ?interactive=${!this.plan} label=${b?.name ?? ''} @floor-pick=${(e: CustomEvent<{ key: string }>) => this.pickFloor(e.detail.key)}
           @unit-pick=${(e: CustomEvent<{ key: string; floor: string }>) => this.pickUnit(e.detail.key, e.detail.floor)}></tenants-structure-picture>`
         : html`<sw-state-panel icon="floor" state="empty" compact heading=${this.t('noFloors')} hint=${this.t('noFloorsHint')} data-structure-state="no-floors"></sw-state-panel>`}
@@ -1000,7 +1070,7 @@ export class TenantsStructure extends LitElement {
     if (this.error && !this.summary) return html`<sw-state-panel state="error" heading=${this.t('loadError')} hint=${this.error} actionLabel=${this.t('retry')} @action=${() => void this.load()}></sw-state-panel>`;
     if (!this.summary) return html`<sw-state-panel state="loading"></sw-state-panel>`;
     if (!this.summary.buildings.length) return html`<sw-state-panel icon="building" state="empty" heading=${this.t('noBuildings')} hint=${this.t('noBuildingsHint')} data-structure-state="no-buildings"></sw-state-panel>`;
-    const head = html`<div class="top"><div class="t"><h2>${this.t('title')}</h2><p class="sub">${this.t('sub')}</p></div>${this.chooser()}
+    const head = html`<div class="top" ?data-brief=${this.summary.buildings.length > 1 || !!this.plan}><div class="t"><h2>${this.t('title')}</h2><p class="sub">${this.t('sub')}</p></div>${this.chooser()}
       ${this.view && (this.view.can_edit || this.view.can_manage) ? html`<sw-segmented size="sm" label=${this.t('mode')} data-structure-mode .value=${this.mode}
         .options=${(['edit', 'import'] as const).map((m) => ({ value: m, label: this.t(`mode.${m}`), attrs: { 'data-mode': m } }))}
         @change=${(e: CustomEvent<SegmentedChange>) => { this.mode = e.detail.value as 'edit' | 'import'; this.clearPlan(); this.note = ''; }}></sw-segmented>` : nothing}</div>`;
