@@ -27,6 +27,8 @@ CLI (all print JSON, except rule):
   gate_entry.py anchor --results DIR --repo DIR --head REF --branch B --after REPORT [--max-commits 80] [--max-hours 36]
                        [--max-product-files 40] [--accept REASON] [--json OUT] [--now ISO]
                                                        rc 0 when a targeted --after run has a coverage anchor (TR-09), 1 when not
+  gate_entry.py fallback --results DIR --kind no_anchor|same_sha|nightly_unhealthy --after REPORT [--why TEXT | --anchor-json FILE]
+                                                       one line of JSON: the note of a targeted run that became a FULL one
 
 Backend lint lane (CR-BE-GATES-2436; BLOCKING since CR-PYFLAKES-ENFORCE-2442): the backend static check (ruff, the pyflakes rule set F
 over the package smplwise/). A finding in a tree that carries the `# ruff-lane: blocking` marker (smplwise_vms/backend/pyproject.toml)
@@ -81,6 +83,15 @@ another green full run within the limits (review F2). Anything else - another fa
 check, an unreadable checklist, a timeout or crash, a report of an older engine, tsc / build / count drops / engine-level failures -
 keeps the rule above. The anchor record lists every tolerated case with its reason (`tolerated`, and in its `why`). The nightly rule
 (`decide`, `judge_nightly`) is unchanged: there a release_check failure is still a hard failure.
+
+A chain of targeted runs (GATE-ANCHOR-CHAIN-2760): full red -> targeted --after it, green -> targeted --after the GREEN one found no anchor
+(21.12: three hours of a FULL run), because a red full run anchored only the run --after itself. It now also anchors a later targeted run
+when the --after report leads back to it one targeted run at a time (chain_walk: the anchor record of each run names the report it
+followed; the same branch, each run completed, each an ancestor of the head) and every failure of the full run was re-run and PASSED in
+one of them (chain_covers). The evidence is the engine's record `after_recheck`; for a report of an older engine it is the selection
+record (the failed file selected whole, nothing of it failed). The selection base is the FULL run's sha, so no change goes untested. A
+missing or ambiguous record, a failure that was not re-run or did not pass, a run that was cut off, another branch: no anchor, the FULL
+tier, and the reason is in `rejected` and `why`. The limits are unchanged and count from the full run.
 """
 from __future__ import annotations
 
@@ -467,6 +478,220 @@ def _same_report(doc: dict, adoc: dict) -> bool:
     return bool(adoc) and all(doc.get(k) == adoc.get(k) for k in ("branch", "sha", "finished")) and bool(doc.get("sha"))
 
 
+# ---------------------------------------------------------------- GATE-ANCHOR-CHAIN-2760: a red full run covered by a chain of targeted runs
+CHAIN_MAX = 10                       # targeted runs between the full run and the --after report; a longer chain is no chain
+WHOLE_TREE_CATS = ("tsc", "build", "build_resident", "fe_static", "release_check", "addon_build")   # checks of the whole tree, in every run
+VISUAL_RUN_CAT = "visual-run"
+_PW_ID = re.compile(r"^([\w.-]+\.spec\.ts):\d+ (\[[\w-]+\] .*)$", re.S)
+_LINT_ID = re.compile(r"^([\w.-]+\.spec\.ts):\d+$")
+
+
+def failure_key(i: dict) -> tuple[str, str]:
+    """(category, identity) of a report item, without the line number: a fix above a test moves its line, not the test."""
+    cat, ident = str(i.get("category") or ""), str(i.get("id") or "")
+    m = _PW_ID.match(ident)
+    if m:
+        return cat, f"{m.group(1)} {m.group(2)}"
+    m = _LINT_ID.match(ident) if cat == "lint" else None
+    return cat, m.group(1) if m else ident
+
+
+def _fails(doc: dict) -> list[dict]:
+    return [i for i in doc.get("items", []) if isinstance(i, dict) and i.get("status") == "FAIL"]
+
+
+def _reran_files(files: list, cat: str, doc: dict, sel: dict) -> str:
+    """'' when the targeted run `doc` ran these test files whole and none of them failed, else why not. The proof is the selection
+    record: a --after run selects the failed files of its report whole."""
+    side = "backend" if cat == "backend" else "frontend"
+    named = {Path(str(f)).name for f in files}
+    for part in ((sel.get("after") or {}).get(side), (sel.get(side) or {}).get("selected")):
+        gone = sorted(named - set(part or []))
+        if gone:
+            return f"was not re-run ({gone[0]} was not selected)"
+    for x in _fails(doc):
+        m = _TEST_ID.match(str(x.get("id", "")))
+        hit = named & ({Path(m.group(1)).name} if m else {Path(str(f)).name for f in x.get("files") or []})
+        if hit and x.get("category") != "lint":
+            return f"was not proved ({sorted(hit)[0]} failed again)"
+    return ""
+
+
+def rerun_state(i: dict, doc: dict, sel: dict) -> tuple[str, str]:
+    """What the targeted run `doc` (selection record `sel`) says about the failure `i` of an earlier run: ("passed" | "failed" | "unknown", why).
+    Passed needs positive evidence. For a test it is the engine's own record (`after_recheck`, written since this change); a report of
+    an older engine has none, and there it is the evidence a direct --after run was always trusted on: the file was selected whole, the
+    run completed, and nothing of it failed."""
+    cat, key = failure_key(i)
+    if cat == "baseline" and key == "release_check":        # the count row of a known release_check failure (GATE-ANCHOR-RELCHECK)
+        cat = "release_check"
+    counts = doc.get("counts") or {}
+    ran = int((counts.get(cat) or {}).get("pass", 0) or 0) > 0
+    here = {failure_key(x): str(x.get("status")) for x in doc.get("items", []) if isinstance(x, dict) and x.get("status") != "FLAKY"}
+    st = here.get((cat, key))
+    if st == "FAIL":
+        return "failed", "failed again"
+    if st:
+        return "unknown", f"was not run ({st})"
+    if cat == VISUAL_RUN_CAT:
+        ok = int((counts.get("visual") or {}).get("pass", 0) or 0) > 0 and not any(x.get("category") == VISUAL_RUN_CAT for x in _fails(doc))
+        return ("passed", "") if ok else ("unknown", "was not re-run (the visual step compared nothing)")
+    if not ran:
+        return "unknown", f"was not re-run (the category {cat} did not run)"
+    if cat in WHOLE_TREE_CATS or cat == "lint":             # the engine counts a `lint` pass only after it linted the --after run again
+        return "passed", ""
+    if cat not in TEST_CATS:
+        return "unknown", f"is of a category no re-run is known to check ({cat})"
+    m = _TEST_ID.match(key)
+    if cat != "visual" and not m:                           # a process-level failure: its files, whole
+        files = i.get("files")
+        why = _reran_files(files, cat, doc, sel) if isinstance(files, list) and files else "names no files"
+        return ("unknown", why) if why else ("passed", "")
+    rec = doc.get("after_recheck")
+    if isinstance(rec, dict):
+        got = {(str(x.get("category")), str(x.get("key"))): str(x.get("status")) for x in rec.get("results") or [] if isinstance(x, dict)}
+        s = got.get((cat, key), "not listed")
+        return ("passed", "") if s == "passed" else ("unknown", f"did not pass in the re-run ({s})")
+    if cat == "visual":
+        return "unknown", "is a visual case, and the report does not say which cases passed"
+    why = _reran_files([Path(m.group(1)).name], cat, doc, sel)
+    return ("unknown", why) if why else ("passed", "")
+
+
+def _side_record(results: Path, name: str, suffix: str) -> dict | None:
+    try:
+        d = json.loads((Path(results) / (name[:-len(".json")] + suffix)).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return d if isinstance(d, dict) else None
+
+
+def _selection_record(results: Path, name: str, doc: dict) -> tuple[dict | None, str]:
+    """The selection record next to a targeted run's report, when it really is that run's."""
+    sel = _side_record(results, name, ".selection.json")
+    if sel is None:
+        return None, f"no selection record of {name}: what it re-ran is not on record"
+    if sel.get("error") or sel.get("policy") != "gate2" or not isinstance(sel.get("after"), dict):
+        return None, f"the selection record of {name} is not a targeted --after selection (policy {sel.get('policy')}, error {sel.get('error')})"
+    if str(sel.get("base") or "") != str((doc.get("selection") or {}).get("base") or "?"):
+        return None, f"the selection record of {name} has another base ({sel.get('base')}) than the report ({(doc.get('selection') or {}).get('base')})"
+    return sel, ""
+
+
+def _iso(s) -> dt.datetime | None:
+    try:
+        d = dt.datetime.fromisoformat(str(s))
+    except ValueError:
+        return parse_ts(str(s))
+    return d if d.tzinfo else d.replace(tzinfo=dt.timezone.utc)
+
+
+def _followed_report(results: Path, reports: list, name: str, doc: dict, branch: str) -> tuple[tuple[str, dict] | None, str]:
+    """The report a targeted run was started --after, by its anchor record: ((name, doc), "") or (None, why it is in doubt)."""
+    a = _side_record(results, name, ".anchor.json")
+    if a is None:
+        return None, f"no anchor record of {name}: the report it followed is not named"
+    if a.get("accepted") or a.get("ok") is not True:
+        return None, f"{name} itself had no coverage anchor" + (" (accepted by hand)" if a.get("accepted") else "")
+    if a.get("branch") != branch or not str(a.get("head") or "").startswith(str(doc.get("sha") or "?")):
+        return None, f"the anchor record next to {name} is of another branch or head"
+    at, started = _iso(a.get("checked_at")), parse_ts(doc.get("started"))
+    if at is None or started is None or at > started:
+        return None, f"the anchor record next to {name} was not written before that run started (another attempt)"
+    sha, exact = str(a.get("after_sha") or ""), a.get("after_report")
+    cand = [(n, d) for _, d, n, kind in reports if kind == "gate" and d.get("branch") == branch and str(d.get("sha")) == sha
+            and (not isinstance(exact, dict) or d.get("finished") == exact.get("finished"))]
+    if len(cand) != 1:
+        return None, (f"the report {name} followed (@ {sha or '?'}) is not on record on this branch" if not cand
+                      else f"{len(cand)} reports @ {sha} on this branch: which one {name} followed is not on record")
+    done = parse_ts(cand[0][1].get("finished"))
+    if done is None or done > at:
+        return None, f"{cand[0][0]} finished after {name} was planned"
+    return cand[0], ""
+
+
+def chain_walk(results: Path, reports: list, repo: Path, head: str, branch: str, adoc: dict) -> dict:
+    """From the --after report back to the FULL run, one targeted run at a time: {"full": (name, doc) | None, "links": [oldest first], "why"}."""
+    out: dict = {"full": None, "links": [], "why": ""}
+    own = [(n, d) for _, d, n, kind in reports if kind == "gate" and _same_report(d, adoc)]
+    if len(own) != 1:
+        return {**out, "why": f"the --after report is in the results directory {len(own)} times"}
+    cur = own[0]
+    for _ in range(CHAIN_MAX + 1):
+        name, doc = cur
+        if not branch or doc.get("branch") != branch:
+            return {**out, "why": f"{name} is of another branch ({doc.get('branch')})"}
+        if gb.mode_of(doc) == "full":
+            return {**out, "full": cur}
+        ok, why = after_run_completed(doc)
+        if not ok:
+            return {**out, "why": f"{name} did not complete its own run ({why})"}
+        if not git_relation(Path(repo), str(doc.get("sha")), head)["ancestor"]:
+            return {**out, "why": f"{name} is not an ancestor of the head"}
+        sel, why = _selection_record(results, name, doc)
+        prev, why2 = _followed_report(results, reports, name, doc, branch) if sel else (None, why)
+        if not prev:
+            return {**out, "why": why2}
+        out["links"].insert(0, {"name": name, "doc": doc, "sel": sel})
+        cur = prev
+    return {**out, "why": f"more than {CHAIN_MAX} targeted runs back to a full run"}
+
+
+def chain_covers(full: dict, links: list[dict]) -> tuple[bool, str, int]:
+    """(ok, why, failures of the full run covered). ok when every failure of the full run was re-run and PASSED in one of the targeted runs,
+    and every failure of the targeted runs themselves passed later or is a failure of the last one, the --after report, whose failures
+    the run under test selects again."""
+    first = _fails(full)
+    open_ = [(failure_key(i), i, full.get("sha"), "was not re-run") for i in first]
+    never = {k for k, *_ in open_}                          # failures of the full run that passed nowhere yet
+    for ln in links:
+        still = []
+        for k, i, origin, _ in open_:
+            st, why = rerun_state(i, ln["doc"], ln["sel"])
+            if st == "passed":
+                never.discard(k)
+            elif st != "failed":
+                still.append((k, i, origin, f"{why} in {ln['doc'].get('sha')}"))   # "failed": it is in the new failures below
+        open_ = still + [(failure_key(i), i, ln["doc"].get("sha"), "was not re-run") for i in _fails(ln["doc"])]
+    last = {failure_key(i) for i in _fails(links[-1]["doc"])} if links else set()
+    left = [(k, i, o, why) for k, i, o, why in open_ if k not in last]
+    if left:
+        k, i, origin, why = left[0]
+        return False, f"{len(left)} failure(s) not covered, e.g. [{k[0]}] {str(i.get('id'))[:140]} of {origin} {why}", 0
+    if never:
+        k = sorted(never)[0]
+        return False, f"{len(never)} failure(s) of the full run passed in no targeted run, e.g. [{k[0]}] {k[1][:140]}", 0
+    return True, "", len(first)
+
+
+FALLBACK_REASONS = ("no_anchor", "same_sha", "nightly_unhealthy")
+
+
+def tier_fallback(results: Path, reason: str, why: str, after: str, now: dt.datetime | None = None, plan_text: str = "") -> dict:
+    """GATE-ANCHOR-CHAIN-2760: the note of a targeted run that became a FULL one; the engine writes it into every gate_status.json of the run
+    (`tier_fallback`) and into its report. The expected minutes are the median wall time of the last (up to 3) full gate runs that completed
+    within 14 days, else the high end of the plan's estimate for the full tier, else null."""
+    now = now or dt.datetime.now(dt.timezone.utc)
+    walls = []
+    for fin, doc, _name, kind in run_reports(results):
+        if kind == "gate" and dt.timedelta(0) <= now - fin <= dt.timedelta(days=14) and full_run_completed(doc, is_after=True)[0]:
+            w = doc.get("wall_seconds")
+            if isinstance(w, (int, float)) and w > 0:
+                walls.append(int(w) // 60)
+        if len(walls) == 3:
+            break
+    minutes, src = None, "unknown: no full run on record and no estimate"
+    if walls:
+        minutes, src = sorted(walls)[len(walls) // 2], f"median of the last {len(walls)} full run(s): {', '.join(map(str, walls))} min"
+    else:
+        m = re.search(r"full tier on the same tree: ~(\d+)-(\d+) min", plan_text or "")
+        if m:
+            minutes, src = int(m.group(2)), f"the plan's estimate for the full tier: {m.group(1)}-{m.group(2)} min"
+    return {"requested": "targeted", "running": "full", "reason": reason, "why": why, "after": Path(str(after)).name if after else "",
+            "expected_minutes": minutes, "expected_from": src,
+            "expected_end": (now + dt.timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%S%z") if minutes is not None else None}
+
+
 def anchor_check(results: Path, repo: Path, head: str, branch: str, after, now=None, max_commits: int = ANCHOR_MAX_COMMITS,
                  max_hours: float = ANCHOR_MAX_HOURS, max_product_files: int = ANCHOR_MAX_PRODUCT_FILES, quarantine=None,
                  accept: str = "") -> dict:
@@ -485,6 +710,8 @@ def anchor_check(results: Path, repo: Path, head: str, branch: str, after, now=N
             out["after_error"] = exc.__class__.__name__
         asha = str((adoc if isinstance(adoc, dict) else {}).get("sha") or "")
         out["after_sha"] = asha
+        # GATE-ANCHOR-CHAIN-2760: exactly which report this run follows (a sha can have several); the next run's chain reads it
+        out["after_report"] = {"name": Path(after).name, **{k: (adoc if isinstance(adoc, dict) else {}).get(k) for k in ("branch", "sha", "finished")}}
         if not git_relation(Path(repo), asha, head)["ancestor"]:
             out["why"] = f"the --after report's sha {asha or '(none)'} is not an ancestor of {head}: its failures were measured on another line"
             return _accepted(out, accept)
@@ -501,11 +728,13 @@ def anchor_check(results: Path, repo: Path, head: str, branch: str, after, now=N
         if a_known:
             out["tolerated"] = [{"report": Path(after).name, "sha": asha, "role": "the --after report", "item": "baseline: release_check",
                                  "why": "a known release_check failure is not an incomplete run (GATE-ANCHOR-RELCHECK)", "checks": a_known}]
-    nearest = ""
-    for fin, doc, name, kind in run_reports(results):
+    nearest, walk = "", None
+    reports = run_reports(results)
+    for fin, doc, name, kind in reports:
         age_h = (now - fin).total_seconds() / 3600
         if age_h > max_hours:
             break                                   # newest first: everything after this one is older still
+        chain = None
         if kind == "nightly":
             j = judge_nightly(doc, fin, now, entries, max_hours)
             qual, what = j["state"] in ("green", "explained"), f"nightly {j['state']}"
@@ -516,12 +745,26 @@ def anchor_check(results: Path, repo: Path, head: str, branch: str, after, now=N
                 # FIX-GATE-2570 (lead 28.11, Q1 a): a RED full run is the anchor only when it IS the --after report - only then are its
                 # failures exactly what the targeted run re-selects; another red run's failures would be re-run by nobody
                 qual, what = False, "a red full run that is not the --after report (its failures are re-run by nobody)"
+            if not qual and not is_after and after is not None and doc.get("verdict") != "pass" and full_run_completed(doc, is_after=True)[0]:
+                # GATE-ANCHOR-CHAIN-2760: unless a chain of targeted runs re-ran them: full red -> targeted --after it -> ... -> --after
+                walk = walk or chain_walk(Path(results), reports, Path(repo), head, branch, adoc if isinstance(adoc, dict) else {})
+                if walk["full"] is None or not _same_report(doc, walk["full"][1]):
+                    what += f"; no chain of targeted runs leads to it: {walk['why'] or 'the --after report follows another full run'}"
+                else:
+                    c_ok, c_why, c_n = chain_covers(doc, walk["links"])
+                    if c_ok:
+                        qual, chain = True, {"n": c_n, "links": walk["links"]}
+                    else:
+                        what += f"; the chain of targeted runs does not cover it: {c_why}"
             if not qual and ("process-level failure" in what or "not the --after report" in what):   # say why it is not the anchor
                 if len(out["rejected"]) < 5:
                     out["rejected"].append({"report": name, "kind": kind, "sha": doc.get("sha"), "branch": doc.get("branch"),
                                             "verdict": doc.get("verdict"), "problems": [what]})
                 nearest = nearest or f"{name} @ {doc.get('sha')}: {what}"
             what = f"full run, verdict {doc.get('verdict')}"
+            if chain:
+                what += (f"; its {chain['n']} failure(s) were re-run and passed by the chain of targeted run(s) "
+                         + " -> ".join(str(ln["doc"].get("sha")) for ln in chain["links"]) + " - GATE-ANCHOR-CHAIN-2760")
         if not qual:
             continue
         rel = git_relation(Path(repo), str(doc.get("sha")), head)
@@ -541,6 +784,15 @@ def anchor_check(results: Path, repo: Path, head: str, branch: str, after, now=N
             # covered it. From the --after report itself it is that report's sha, as before.
             is_self = kind == "gate" and _same_report(doc, adoc if isinstance(adoc, dict) else {})
             out["select_base"] = str(out.get("after_sha") or "") if is_self or after is None else str(doc.get("sha"))
+            if chain:
+                out["chain"] = [{"report": ln["name"], "sha": ln["doc"].get("sha"), "verdict": ln["doc"].get("verdict"),
+                                 "finished": ln["doc"].get("finished"), "evidence": "after_recheck" if isinstance(ln["doc"].get("after_recheck"), dict)
+                                 else "selection (whole files, no failure)"} for ln in chain["links"]]
+                out["chain_covers"] = chain["n"]
+                f_known = incomplete_items(doc)[1]
+                if f_known:
+                    out.setdefault("tolerated", []).append({"report": name, "sha": doc.get("sha"), "role": "the chain's full run", "item": "baseline: release_check",
+                                                            "why": "a known release_check failure is not an incomplete run (GATE-ANCHOR-RELCHECK)", "checks": f_known})
             tol = [k for t in out.get("tolerated") or [] for k in t["checks"]]
             out.update({"ok": True, "anchor": cand,
                         "why": f"coverage anchor {name} ({what}) @ {doc.get('sha')}: {rel['commits']} commit(s) and {age_h:.0f} h behind "
@@ -565,7 +817,7 @@ def _accepted(out: dict, accept: str) -> dict:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("cmd", choices=["enabled", "decide", "tagcheck", "rule", "lint", "anchor"])
+    ap.add_argument("cmd", choices=["enabled", "decide", "tagcheck", "rule", "lint", "anchor", "fallback"])
     ap.add_argument("--results", default=os.environ.get("GATE_RESULTS_DIR") or str(Path.home() / "smplwise-results"))
     ap.add_argument("--quarantine")
     ap.add_argument("--flag")
@@ -584,6 +836,10 @@ def main(argv=None) -> int:
     ap.add_argument("--max-hours", type=float, default=ANCHOR_MAX_HOURS)
     ap.add_argument("--max-product-files", type=int, default=ANCHOR_MAX_PRODUCT_FILES)
     ap.add_argument("--accept", default="", help="anchor: keep the targeted run without an anchor, with this reason on record")
+    ap.add_argument("--kind", default="no_anchor", choices=FALLBACK_REASONS, help="fallback: why a requested targeted run became a FULL one")
+    ap.add_argument("--why", default="", help="fallback: the reason in words (default: the anchor record's)")
+    ap.add_argument("--anchor-json", help="fallback: the anchor record to take the reason from")
+    ap.add_argument("--plan-text", default="", help="fallback: the plan's estimate lines (used when no full run is on record)")
     ns = ap.parse_args(argv)
     now = parse_ts(ns.now) if ns.now else None
     if ns.cmd == "rule":
@@ -601,6 +857,15 @@ def main(argv=None) -> int:
         write_json(ns.json, r)
         print(json.dumps(r, indent=1, ensure_ascii=False))
         return 0 if r["ok"] else 1
+    if ns.cmd == "fallback":
+        why = ns.why
+        if not why and ns.anchor_json:
+            try:
+                why = str(json.loads(Path(ns.anchor_json).read_text(encoding="utf-8")).get("why") or "")
+            except (OSError, ValueError, AttributeError):
+                why = "the anchor check could not run"
+        print(json.dumps(tier_fallback(Path(ns.results), ns.kind, why, ns.after or "", now, ns.plan_text), ensure_ascii=False))
+        return 0
     if ns.cmd == "tagcheck":
         r = tag_ok(Path(ns.results), ns.days, now)
         print(json.dumps(r, indent=1))

@@ -317,12 +317,26 @@ def write_json(p, d):
     os.replace(tmp, p)
 
 
+def read_tier_fallback(text):
+    """GATE-ANCHOR-CHAIN-2760: GATE2_TIER_FALLBACK (release_gate2.sh; gate_entry.py fallback), the note of a requested targeted run that
+    became a FULL one: why, and the expected minutes. {} for an ordinary run or an unreadable note (it never stops the gate)."""
+    try:
+        d = json.loads(text) if text else {}
+    except ValueError:
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+TIER_FALLBACK = read_tier_fallback(os.environ.get("GATE2_TIER_FALLBACK") or "")
+
+
 def status(state, summary=None, finished=None):
     if summary is not None:
         STATE["summary"] = summary
     write_json(STATUS, {"branch": BR, "sha": STATE["sha"], "tier": TIER, "state": state, "phase": STATE["phase"],
                         "started": STARTED, "finished": finished, "updated": now(), "pid": os.getpid(),
-                        "elapsed_s": int(time.time() - T0), "summary": STATE["summary"], "late": STATE.get("late", [])})
+                        "elapsed_s": int(time.time() - T0), "summary": STATE["summary"], "late": STATE.get("late", []),
+                        **({"tier_fallback": TIER_FALLBACK} if TIER_FALLBACK else {})})
 
 
 def left():
@@ -4473,6 +4487,68 @@ def pool_cap_fn(slots):
     return cap
 
 
+def list_tests(fe, names, logd, cat):
+    """GATE-ANCHOR-CHAIN-2760: ({spec file: {project: tests}}, "") by `playwright test <files> --list` with the filters the gate runs them with,
+    over every project of the config; (None, why) when the list could not be read - then the planner drops nothing."""
+    jp = Path(logd) / f"unit_list_{cat}.json"      # not pw_*.json: the cost history reads those
+    if jp.exists():
+        jp.unlink()
+    grep, inv = lane_grep(None, "pixel-stable" if cat == "preview" else None)
+    cmd = ["npx", "playwright", "test"] + [file_arg(n) for n in sorted(names)] + ["--list", "--reporter=json"]
+    cmd += (["-g", grep] if grep else []) + (["--grep-invert", inv] if inv else [])
+    rc, to = run(cmd, fe, Path(logd) / f"unit_list_{cat}.log", env={"PLAYWRIGHT_JSON_OUTPUT_NAME": str(jp)}, timeout=min(300, max(30, left())))
+    rows = collect_pw(jp)
+    errs = pw_load_errors(jp)
+    if to or rc != 0 or rows is None or errs:
+        return None, (errs[0] if errs else f"rc={rc}{', timeout' if to else ''}, {'no report' if rows is None else 'report'}")
+    out = {}
+    for r in rows:
+        by = out.setdefault(r["file"], {})
+        by[r["project"]] = by.get(r["project"], 0) + 1
+    return out, ""
+
+
+def drop_empty_units(jobs, lister):
+    """GATE-ANCHOR-CHAIN-2760: take out the Playwright jobs that hold no test. (21.12, `b23a74c6c`: the heavy split made a job of one spec file
+    with --project=tablet --project=mobile; the config ignores that file there, so Playwright said "No tests found" and the gate was red.)
+    A job is dropped only when `playwright --list` shows 0 tests for every (file, project) pair of it AND shows each of its files with tests
+    that another job of the plan runs. So a file whose list was not read is never dropped (`not_read` names it), and a file that would
+    run nowhere keeps its job: a process that ran nothing stays a failure. Only files split between jobs are listed.
+    Returns (jobs in the same order, {"omitted": [...], "not_read": [...], "listed": n})."""
+    rec = {"omitted": [], "not_read": [], "listed": 0}
+    drop = set()
+    for cat in sorted({j["cat"] for j in jobs if j["kind"] == "pw"}):
+        mine = [j for j in jobs if j["kind"] == "pw" and j["cat"] == cat]
+        times = {}
+        for j in mine:
+            for n in set(j["names"]):
+                times[n] = times.get(n, 0) + 1
+        cands = [j for j in mine if j["names"] and all(times[n] > 1 for n in j["names"])]
+        names = sorted({n for j in cands for n in j["names"]})
+        if not names:
+            continue
+        try:
+            listed, why = lister(cat, names)
+        except Exception as e:   # noqa: BLE001 - no list = the plan as it is, said in the report
+            listed, why = None, f"{type(e).__name__}: {str(e)[:120]}"
+        if listed is None:
+            rec["not_read"].append(f"{cat}: the list of {len(names)} file(s) was not read ({why})")
+            continue
+        rec["listed"] += len(names)
+        rec["not_read"] += [f"{cat}: {n} is not in the list" for n in names if not sum((listed.get(n) or {}).values())]
+
+        def tests(n, projs, listed=listed):
+            return sum((listed.get(n) or {}).get(p, 0) for p in projs)
+
+        for j in cands:
+            if all(tests(n, j["projects"]) == 0 and any(k is not j and n in k["names"] and tests(n, k["projects"]) > 0 for k in mine) for n in j["names"]):
+                drop.add(id(j))
+                rec["omitted"].append({"label": j["label"], "category": cat, "files": sorted(j["names"]), "projects": list(j["projects"]),
+                                       "reason": "0 tests in these projects by playwright --list; "
+                                       + "; ".join(f"{n}: {', '.join(f'{p} {c}' for p, c in sorted(listed[n].items()))}" for n in sorted(j["names"]))})
+    return [j for j in jobs if id(j) not in drop], rec
+
+
 def run_frontend_v2(wt, fe, logd, cls, dead):
     """v2: preview and dev servers up together, every job in one pool, then every failure settled (retried alone) in order."""
     slots = knob("GATE_PW_SLOTS", 12, 12)
@@ -4482,6 +4558,13 @@ def run_frontend_v2(wt, fe, logd, cls, dead):
     cls_main = dict(cls, rest={k: v for k, v in cls["rest"].items() if k not in early}) if early else cls
     jobs = v2_jobs(cls_main, costs, TIER, SKIP_DEV)
     early_jobs = plan_early_jobs(cls, early, costs)
+    jobs, unit_list = drop_empty_units(jobs, lambda cat, names: list_tests(fe, names, logd, cat))
+    early_jobs, early_list = drop_empty_units(early_jobs, lambda cat, names: list_tests(fe, names, logd, cat))
+    unit_list = {k: unit_list[k] + early_list[k] for k in unit_list}
+    for o in unit_list["omitted"]:
+        print(f"plan: no job for {o['label']} ({', '.join(o['files'])}): {o['reason']}", flush=True)
+    for x in unit_list["not_read"]:
+        print(f"plan: nothing dropped - {x}", flush=True)
     urls, servers = {}, []
     if early_jobs or any(j["cat"] in ("preview", "pixel") for j in jobs):
         port = free_port()
@@ -4600,7 +4683,7 @@ def run_frontend_v2(wt, fe, logd, cls, dead):
     finally:
         for vp in servers:
             reap(vp)
-    return {"slots": slots, "early": len(early_jobs), "memory": dict(MEM_PLAN) if MEM_PLAN else None,
+    return {"slots": slots, "early": len(early_jobs), "memory": dict(MEM_PLAN) if MEM_PLAN else None, "unit_list": unit_list,
             "deadline_reserve_s": {"settle": settle_reserve_secs(), "shard_rerun": rerun_reserve_secs()},
             "jobs": [{"label": j["label"], "cat": j["cat"], "workers": j["workers"], "files": len(j["names"]),
                       "est_s": round(j["est"]), "start_s": res.get(j["label"], (0, None, None))[1],
@@ -5030,6 +5113,8 @@ def write_reports(sha, verdict, extra):
     title = "מסלול התזמון (לא חוסם, GATELANES-297)" if LANE else "מסלול הפיקסצ'רים (GATE-FIXTURE-LANE-2530)" if FIXTURE_LANE else "שער שחרור"
     md = [f"# {title}: {BR} @ {sha}", "", f"## פסק דין: **{heb}**", "",
           f"- דרגה: {TIER} | התחלה: {STARTED} | סיום: {fin} | משך: {dur // 60} דקות {dur % 60} שניות", ""]
+    if TIER_FALLBACK:   # GATE-ANCHOR-CHAIN-2760
+        md += [f"> ביקשו ריצה ממוקדת (--after {TIER_FALLBACK.get('after') or '?'}) ורצה ריצה מלאה: {TIER_FALLBACK.get('why')}", ""]
     if GS:   # item 9: real defects versus run problems, with the likely cause
         try:
             md += GS.to_markdown(GS.summarize(doc))
@@ -5106,6 +5191,9 @@ def write_reports(sha, verdict, extra):
         p = extra["pool"]
         md += [f"- Playwright pool: {p['slots']} worker slots, {len(p['jobs'])} jobs (label / workers / files / est s / start s / wall s):"]
         md += [f"  - {j['label']} / {j['workers']} / {j['files']} / {j['est_s']} / {j['start_s']} / {j['wall_s']}" for j in p["jobs"]]
+        ul = p.get("unit_list") or {}   # GATE-ANCHOR-CHAIN-2760: the jobs that were not made, and the lists that could not be read
+        md += [f"- not run, no test there: {o['label']} ({', '.join(o['files'])}) - {o['reason']}" for o in ul.get("omitted") or []]
+        md += [f"- nothing dropped from the plan: {x}" for x in ul.get("not_read") or []]
     for st, title in (("FAIL", "נכשלו"), ("WAIVED", "ויתור מפורש"),("FLAKY", "FLAKY (נכשל ועבר בהרצה חוזרת בודדת)"),
                       ("RECOVERED", "RECOVERED (shard נהרג - כנראה OOM - והורץ שוב לבד; לא כישלון)"), ("KNOWN", "KNOWN (ברשימת הבעיות המוכרות)"), ("SKIPPED", "דולגו")):
         lst = [i for i in ITEMS if i["status"].startswith(st)]
@@ -5223,6 +5311,69 @@ def release_check_record(rc, timed_out, path):
     except (OSError, ValueError, RecursionError) as exc:      # RecursionError: a checklist nested too deep (review F5)
         rec["checklist_error"] = f"{exc.__class__.__name__}: {str(exc)[:160]}"
     return rec
+
+
+def after_recheck(logd):
+    """GATE-ANCHOR-CHAIN-2760: what this targeted run did with every test failure of its --after report (GATE2_AFTER_REPORT), read from the
+    finished logs: "passed" (an expected / flaky Playwright result, a clean junit case, a visual case that matched; also a failure that
+    passed on its retry alone), "failed", "skipped" or "not seen". The coverage anchor of a LATER run needs it: a file that was selected
+    is not yet a test that passed. Keys carry no line number (gate_entry.failure_key). None without an --after report."""
+    rep = os.environ.get("GATE2_AFTER_REPORT") or ""
+    if not rep:
+        return None
+    if str(HERE) not in sys.path:
+        sys.path.insert(0, str(HERE))
+    import gate_entry as GE
+    d = json.loads(Path(rep).read_text(encoding="utf-8"))
+    want = {GE.failure_key(i) for i in d.get("items", []) if i.get("status") == "FAIL" and i.get("category") in GE.TEST_CATS}
+    names = {k for _, k in want}
+    seen = {}
+    rank = {"passed": 2, "skipped": 1, "failed": 1}
+
+    def see(key, st):
+        if key in names and rank.get(st, 0) > rank.get(seen.get(key), 0):
+            seen[key] = st
+
+    logd = Path(logd)
+    for jp in logd.glob("pw_*.json"):
+        for r in collect_pw(jp) or []:
+            see(GE.failure_key({"category": "preview", "id": ident_of(r)})[1],
+                "passed" if r["status"] in ("expected", "flaky") else "skipped" if r["status"] == "skipped" else "failed")
+    ids = {}   # (junit classname, name) -> node id
+    for k in names:
+        if k.startswith("tests/") and "::" in k:
+            head, br, param = k.partition("[")
+            parts = head.split("::")
+            ids[(".".join([parts[0][:-3].replace("/", "."), *parts[1:-1]]), parts[-1] + br + param)] = k
+    for xp in logd.glob("backend_s*.xml") if ids else []:
+        try:
+            for _, el in ET.iterparse(str(xp)):
+                if el.tag == "testcase":
+                    k = ids.get((el.get("classname", ""), el.get("name", "")))
+                    if k:
+                        kinds = {c.tag for c in el}
+                        see(k, "failed" if kinds & {"failure", "error"} else "skipped" if "skipped" in kinds else "passed")
+                    el.clear()
+        except (OSError, ET.ParseError):
+            continue
+    for name in ("visual", "visual-retry"):
+        try:
+            for r in json.loads((logd / name / "results.json").read_text(encoding="utf-8")):
+                if r.get("status") == "pass":
+                    see(visual_case_id(r), "passed")
+        except (OSError, ValueError, AttributeError):
+            continue
+    here = {GE.failure_key(i): i.get("status") for i in ITEMS}
+    out = []
+    for cat, key in sorted(want):
+        st = seen.get(key, "not seen")
+        own = here.get((cat, key))
+        if own == "FLAKY":
+            st = "passed"
+        elif own:                      # FAIL, KNOWN, SKIPPED...: the engine's verdict of this run wins over a raw result
+            st = "failed" if own == "FAIL" else str(own).lower()
+        out.append({"category": cat, "key": key, "status": st})
+    return {"report": Path(rep).name, "sha": d.get("sha"), "results": out}
 
 
 def compute_verdict(hard_fail):
@@ -5528,6 +5679,14 @@ def main():
                 extra["baseline_warnings"] = ["no gate_baselines.json found: the count-drop check was NOT applied"]
     if VISUAL_INFO:   # T074: the visual section in the JSON too (the nightly summary and gate2 read it)
         extra["visual"] = dict(VISUAL_INFO)
+    if TIER_FALLBACK:   # GATE-ANCHOR-CHAIN-2760: a targeted run was asked for and a full one ran
+        extra["tier_fallback"] = TIER_FALLBACK
+    try:   # GATE-ANCHOR-CHAIN-2760: what became of every failure of the --after report (the next run's coverage anchor reads it)
+        rec = after_recheck(logd)
+        if rec is not None:
+            extra["after_recheck"] = rec
+    except Exception as e:  # noqa: BLE001 - a record that could not be made proves nothing: an empty one (no later anchor through this run)
+        extra["after_recheck"] = {"error": f"{type(e).__name__}: {str(e)[:200]}", "results": []}
     verdict = compute_verdict(hard_fail)
     for h in hard_fail:
         item("gate", h, "FAIL", "")

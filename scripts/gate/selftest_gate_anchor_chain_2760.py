@@ -231,7 +231,7 @@ def main_part_a():
     r = ask(proc_world([lux], [lux]))
     check("A4 a process-level failure whose files the targeted run re-ran whole is covered", r["ok"] and r["anchor"]["sha"] == F, r)
     refused("A4 ... not when one of its files was not re-run", proc_world([lux, "x-other.spec.ts"], [lux]), "x-other.spec.ts")
-    refused("A4 ... and not when it names no files", proc_world([], [lux]), "names no files")
+    refused("A4 ... and not when it names no files", proc_world([], [lux]), "process-level failure")
 
     # ---- a run that was cut off
     refused("A5 the full run was cut off -> no anchor", but(lambda w: w[f"{fn}.json"]["items"].append(fail("gate", "terminated (time budget): signal 15"))), "no full run")
