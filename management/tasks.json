@@ -43730,7 +43730,7 @@
     "test_ids": [
       "AT-GATE-SPEED-ANALYSIS-2720-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -43743,10 +43743,11 @@
       "A document in docs/ with the measurements"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-21: Built on pilot/GATE-ANCHOR-CHAIN-2760 (20c295b9f); docs/changes/GATE-SPEED-ANALYSIS-2720.md. Merged into pilot/TRAIN-2760 at 4d752b85d; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "20c295b9f",
     "actual_cost_usd": null
   },
   {
@@ -43768,7 +43769,7 @@
     "test_ids": [
       "AT-OPS-GUIDE-UPDATE-2720-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -43781,10 +43782,11 @@
       "A private document"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-21: Built on pilot/OPS-GUIDE-UPDATE-2720 (2fc3f77df); docs/changes/OPS-GUIDE-UPDATE-2720.md. Merged into pilot/TRAIN-2760 at 3553755e2; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "2fc3f77df",
     "actual_cost_usd": null
   },
   {
@@ -46551,7 +46553,7 @@
     "test_ids": [
       "AT-TENANTS-COMMITTEE-SCHEDULES-FRESH-READ-2750-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -46564,10 +46566,11 @@
       "the committee schedules executor (services/committee_schedules.py) and its tests; docs/changes/TENANTS-COMMITTEE-SCHEDULES-FRESH-READ-2750.md"
     ],
     "evidence": [
-      "2026-12-20: Registered from the independent review of the committee schedules chain (private review file of 2026-12-20): findings C2 (an answered edit that left a disabled schedule running is applied when the re-read fails), C3 (an ok answer is recorded applied without looking at the value) and I1, question 2a. Covers rows UNKNOWN, LEFT-ENABLED and RELAY-ACK. Required before the feature is switched on in a building"
+      "2026-12-20: Registered from the independent review of the committee schedules chain (private review file of 2026-12-20): findings C2 (an answered edit that left a disabled schedule running is applied when the re-read fails), C3 (an ok answer is recorded applied without looking at the value) and I1, question 2a. Covers rows UNKNOWN, LEFT-ENABLED and RELAY-ACK. Required before the feature is switched on in a building",
+      "2026-12-21: Built on pilot/TENANTS-COMMITTEE-SCHEDULES-FRESH-READ-2750 (9c11450f5); docs/changes/TENANTS-COMMITTEE-SCHEDULES-FRESH-READ-2750.md. Cherry-picked into pilot/TRAIN-2760 as 7c89fee6b, 49d6a5262, ad4458e8d; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "9c11450f5",
     "actual_cost_usd": null
   },
   {
@@ -46591,7 +46594,7 @@
     "test_ids": [
       "AT-TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -46604,10 +46607,11 @@
       "the item patch route and service (routers/tenants_committee_items.py, services/committee_schedules.py), the management board's bound dialog, their tests; docs/changes/TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750.md"
     ],
     "evidence": [
-      "2026-12-20: Registered from the independent review of the committee schedules chain (private review file of 2026-12-20): finding C4 (widening the bound of a relay item moves the responsibility to an administrator who never confirmed the relay), question 1a. Required before the feature is switched on in a building"
+      "2026-12-20: Registered from the independent review of the committee schedules chain (private review file of 2026-12-20): finding C4 (widening the bound of a relay item moves the responsibility to an administrator who never confirmed the relay), question 1a. Required before the feature is switched on in a building",
+      "2026-12-21: Built on pilot/TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750 (b2e6a4910); docs/changes/TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750.md. Cherry-picked into pilot/TRAIN-2760 as dc4df734b, d0acf35d1, bc0f68d3a, d0a95082e; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "b2e6a4910",
     "actual_cost_usd": null
   },
   {
@@ -46834,7 +46838,7 @@
     "test_ids": [
       "AT-RESIDENT-FRAME-REDRAW-2760-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -46847,10 +46851,11 @@
       "frontend/src/resident/app.ts and the tabs' views, their unit and evidence specs; docs/changes/RESIDENT-FRAME-REDRAW-2760.md"
     ],
     "evidence": [
-      "2026-12-20: Registered from the TENANTS-COMMITTEE-MODE-REDRAW-2750 change note, question 2a and its known limit (the frame and the other tabs still draw the whole page). Target 2.76, not 2.75"
+      "2026-12-20: Registered from the TENANTS-COMMITTEE-MODE-REDRAW-2750 change note, question 2a and its known limit (the frame and the other tabs still draw the whole page). Target 2.76, not 2.75",
+      "2026-12-21: Built on pilot/RESIDENT-FRAME-REDRAW-2760 (937477d24); docs/changes/RESIDENT-FRAME-REDRAW-2760.md. Merged into pilot/TRAIN-2760 at 7f7337b37; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "937477d24",
     "actual_cost_usd": null
   },
   {
@@ -47029,7 +47034,7 @@
     "test_ids": [
       "AT-TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -47042,10 +47047,11 @@
       "services/tenants/gate_committee_items.py, the residents' page's schedules part and their tests; docs/changes/TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760.md"
     ],
     "evidence": [
-      "2026-12-21: Registered from docs/changes/RELEASE-2750-TRAIN.md question 1a (a consistency gap, not a security gap: each item's building is checked against the member's seats)"
+      "2026-12-21: Registered from docs/changes/RELEASE-2750-TRAIN.md question 1a (a consistency gap, not a security gap: each item's building is checked against the member's seats)",
+      "2026-12-21: Built on pilot/TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760 (7d12d2dab); docs/changes/TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760.md. Merged into pilot/TRAIN-2760 at 7996fceaf; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "7d12d2dab",
     "actual_cost_usd": null
   },
   {
@@ -47069,7 +47075,7 @@
     "test_ids": [
       "AT-HEALTH-SUPPORT-DOC-RULE-2760-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -47082,10 +47088,11 @@
       "services/health_report.py, services/support_technical.py and their tests; docs/changes/HEALTH-SUPPORT-DOC-RULE-2760.md"
     ],
     "evidence": [
-      "2026-12-21: Registered from docs/changes/RELEASE-2750-TRAIN.md question 2a (LOCAL_ONLY_CHECKS holds step_up_methods only)"
+      "2026-12-21: Registered from docs/changes/RELEASE-2750-TRAIN.md question 2a (LOCAL_ONLY_CHECKS holds step_up_methods only)",
+      "2026-12-21: Built on pilot/HEALTH-SUPPORT-DOC-RULE-2760 (61f33d504); docs/changes/HEALTH-SUPPORT-DOC-RULE-2760.md. Merged into pilot/TRAIN-2760 at b2c592739; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "61f33d504",
     "actual_cost_usd": null
   },
   {
@@ -47109,7 +47116,7 @@
     "test_ids": [
       "AT-TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -47122,10 +47129,11 @@
       "the structure screen's building picture in frontend/src/tenants/ and its unit and evidence specs; docs/changes/TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760.md"
     ],
     "evidence": [
-      "2026-12-21: Registered from docs/changes/TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750.md question 4 (the building picture pages by count, not by height)"
+      "2026-12-21: Registered from docs/changes/TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750.md question 4 (the building picture pages by count, not by height)",
+      "2026-12-21: Built on pilot/TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760 (c1939646c); docs/changes/TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760.md. Merged into pilot/TRAIN-2760 at 3a272448c; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "c1939646c",
     "actual_cost_usd": null
   },
   {
@@ -47149,7 +47157,7 @@
     "test_ids": [
       "AT-TENANTS-STRUCTURE-QUICKSTART-SHORTER-2760-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -47162,10 +47170,11 @@
       "the structure screen's quick start in frontend/src/tenants/ and its evidence spec; docs/changes/TENANTS-STRUCTURE-QUICKSTART-SHORTER-2760.md"
     ],
     "evidence": [
-      "2026-12-21: Registered from docs/changes/TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750.md question 6a (measured: 8 px over at 1280x600, fits from 610 px)"
+      "2026-12-21: Registered from docs/changes/TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750.md question 6a (measured: 8 px over at 1280x600, fits from 610 px)",
+      "2026-12-21: Built on pilot/TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760 (c1939646c); docs/changes/TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760.md. Merged into pilot/TRAIN-2760 at 3a272448c; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "c1939646c",
     "actual_cost_usd": null
   },
   {
@@ -47187,7 +47196,7 @@
     "test_ids": [
       "AT-GATE-FLAKY-2760-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -47200,10 +47209,11 @@
       "the flaky specs in frontend/tests/ and, where the cause is there, the Playwright configs or scripts/gate/ with its self-test; docs/changes/GATE-FLAKY-2760.md"
     ],
     "evidence": [
-      "2026-12-21: Registered from docs/changes/RELEASE-2750-TRAIN.md section 12 (4 flaky in the full run) and the targeted run after it (3 flaky, 0 failures)"
+      "2026-12-21: Registered from docs/changes/RELEASE-2750-TRAIN.md section 12 (4 flaky in the full run) and the targeted run after it (3 flaky, 0 failures)",
+      "2026-12-21: Built on pilot/GATE-FLAKY-2760 (f72211ed5); docs/changes/GATE-FLAKY-2760.md. Merged into pilot/TRAIN-2760 at 515ea8d0b; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "f72211ed5",
     "actual_cost_usd": null
   },
   {
@@ -47243,6 +47253,122 @@
     ],
     "owner": null,
     "commit": "b23a74c6c",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-ANCHOR-CHAIN-2760",
+    "title": "Gate engine: a chain of targeted runs anchors on the full run it began from, a full run instead of a targeted one is announced, and no job without tests",
+    "epic": "QA",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "A targeted run after a green targeted run finds the red full run at the start of its chain as its anchor, when every failure of that run was run again and passed in one of the links; any doubt keeps the full tier, with the reason in the anchor record; a requested targeted run that becomes a full one says so in gate_status.json (tier_fallback: the reason and the expected minutes) from the first write; a planned Playwright job whose files hold no test for its projects is left out only when another job runs them; the engine's self-tests are green."
+    ],
+    "requirement_ids": [
+      "R-GATE-ANCHOR-CHAIN-2760-1"
+    ],
+    "test_ids": [
+      "AT-GATE-ANCHOR-CHAIN-2760-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "scripts/gate/gate_entry.py, release_gate.py, release_gate2.sh, engine_sync.py, selftest_gate_anchor_chain_2760.py; docs/changes/GATE-ANCHOR-CHAIN-2760.md"
+    ],
+    "evidence": [
+      "2026-12-21: Registered from the 2.75 gates of 2026-12-21: a targeted run after a green targeted run became a full one of 181 minutes, and that run was red for a planned job without tests",
+      "2026-12-21: Built on pilot/GATE-ANCHOR-CHAIN-2760 (20c295b9f); docs/changes/GATE-ANCHOR-CHAIN-2760.md. Merged into pilot/TRAIN-2760 at 4d752b85d; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run."
+    ],
+    "owner": null,
+    "commit": "20c295b9f",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "REVIEW-FIX-2760",
+    "title": "Committee schedules: the findings of the review of what 2.76 adds on 2.75 (a waiting request that could not be closed, a bound written over a moved item, the diagnostics file's status, the new value alone as proof, the value on the phone's screen)",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "A request that waits for a manager ends expired with its reason when its item is paused or stops or when the approval finds something changed; a bound is never written over an item another administrator changed or withdrew during the fresh read (409 tenants_committee_item_moved), and the relay confirmation is judged on the item as it is now; the support window's diagnostics file counts in its overall status only the checks it lists; the read that settles a change takes the new value as done only in the schedule that was handed over, anything else changed beside it is changed_outside and the item stops; the phone's screen knows its value by its id; red tests first."
+    ],
+    "requirement_ids": [
+      "R-REVIEW-FIX-2760-1"
+    ],
+    "test_ids": [
+      "AT-REVIEW-FIX-2760-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "services/committee_schedules.py, services/tenants/committee_items.py, services/support_technical.py, the committee schedules part of the residents' page and the operator's panel, with their tests; docs/changes/REVIEW-FIX-2760.md"
+    ],
+    "evidence": [
+      "2026-12-21: Registered from the review of 2.76 (findings 1, 2, 5, 6 and 7; findings 3, 4, 8 and 9 go to 2.77)",
+      "2026-12-21: Built on pilot/REVIEW-FIX-2760 (069f6c7c3); docs/changes/REVIEW-FIX-2760.md. Merged into pilot/TRAIN-2760 at cde93b188; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run."
+    ],
+    "owner": null,
+    "commit": "069f6c7c3",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2760-TRAIN",
+    "title": "Release train 2.76.0: the residents' page drawn in place, the committee schedules' fresh read, relay confirmation and picked building, the review's fixes, one rule for the support document and the gate engine's anchor chain",
+    "epic": "RELEASE",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "Every boarding branch has a green runner entry check; the branches merge onto 2.75.0 as published (release/2750-all 435f27f16) in the lead's order, with the generated files regenerated, never hand-merged; no migration; the residents' page entry stays within 44 KiB gzip; the UI is rebuilt with the bundle budget enforced; a full runner gate is green (or its failures fixed and a targeted re-run is green); the train document lists every row, merge, conflict and NOT_RUN."
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2760-TRAIN-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2760-TRAIN-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "release/2760-all, docs/changes/RELEASE-2760-TRAIN.md, the 2.76.0 release commit, tag and add-on branch"
+    ],
+    "evidence": [
+      "2026-12-21: Registered with the train's registry commit; assembled under docs/changes/RELEASE-2760-TRAIN.md"
+    ],
+    "owner": null,
+    "commit": null,
     "actual_cost_usd": null
   }
 ]

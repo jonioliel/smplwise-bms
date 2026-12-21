@@ -1,26 +1,26 @@
 # Project status — generated view
 
-Generated: 2026-12-21T17:16:50.229706+00:00
+Generated: 2026-12-21T18:41:40.185873+00:00
 
-Tasks: 1125 | Requirements: 1241 | Tests: 1258 | Screens: 32
+Tasks: 1128 | Requirements: 1244 | Tests: 1261 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 33
+- BACKLOG: 23
 - BLOCKED: 27
 - DONE: 557
-- IN_PROGRESS: 2
-- REVIEW: 506
+- IN_PROGRESS: 3
+- REVIEW: 518
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 156
+- V2: 159
 - V3: 3
 
 ## Blockers
@@ -1090,8 +1090,8 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [BASE-IMAGE-ALPINE324-2750](tasks/BASE-IMAGE-ALPINE324-2750.md) | V2 | BACKLOG | A supported base image for the add-on (Alpine 3.24) with updated ffmpeg, poppler and openssl | — |
 | [NMC-FIELD-FIXES-2750](tasks/NMC-FIELD-FIXES-2750.md) | V2 | BACKLOG | Fixes for what turns up in the first installation at the first field site | — |
 | [WISKEY-RC28-BUNDLE-2750](tasks/WISKEY-RC28-BUNDLE-2750.md) | V2 | BACKLOG | Accept the corrected WisKey package and place it in the add-on | — |
-| [GATE-SPEED-ANALYSIS-2720](tasks/GATE-SPEED-ANALYSIS-2720.md) | V2 | BACKLOG | Analysis of the full-gate run times | — |
-| [OPS-GUIDE-UPDATE-2720](tasks/OPS-GUIDE-UPDATE-2720.md) | V2 | BACKLOG | Update the field installation guide to the latest version | — |
+| [GATE-SPEED-ANALYSIS-2720](tasks/GATE-SPEED-ANALYSIS-2720.md) | V2 | REVIEW | Analysis of the full-gate run times | — |
+| [OPS-GUIDE-UPDATE-2720](tasks/OPS-GUIDE-UPDATE-2720.md) | V2 | REVIEW | Update the field installation guide to the latest version | — |
 | [PUBLIC-ORIGIN-SPLIT](tasks/PUBLIC-ORIGIN-SPLIT.md) | V2 | REVIEW | A dedicated host name for the public pages, separate from the remote operator interface | — |
 | [GATE-JOIN-LINK-SHARE](tasks/GATE-JOIN-LINK-SHARE.md) | V2 | REVIEW | One network cannot fill a building's join window alone | — |
 | [GATE-LINK-READ-COUNT](tasks/GATE-LINK-READ-COUNT.md) | V2 | REVIEW | The building link read window counts only after the link is found | — |
@@ -1162,21 +1162,24 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750](tasks/TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750.md) | V2 | REVIEW | Tenants structure: on the tablet a large floor pages 6 apartments at a time | — |
 | [GATE-FLAKY-CD4-2750](tasks/GATE-FLAKY-CD4-2750.md) | V2 | BACKLOG | Gate: make test_fix_cd4_2572 test_cd4_06 independent of timing | — |
 | [TENANTS-COMMITTEE-SCHEDULES-RESET-2750](tasks/TENANTS-COMMITTEE-SCHEDULES-RESET-2750.md) | V2 | REVIEW | Committee schedules: signing out clears the schedules part together with committee mode | — |
-| [TENANTS-COMMITTEE-SCHEDULES-FRESH-READ-2750](tasks/TENANTS-COMMITTEE-SCHEDULES-FRESH-READ-2750.md) | V2 | BACKLOG | Committee schedules: after every answered edit, a fresh read of the schedule decides how the change ends | TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750 |
-| [TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750](tasks/TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750.md) | V2 | BACKLOG | Committee schedules: widening the bound of an item that has a relay needs the relay acknowledgement | TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750 |
+| [TENANTS-COMMITTEE-SCHEDULES-FRESH-READ-2750](tasks/TENANTS-COMMITTEE-SCHEDULES-FRESH-READ-2750.md) | V2 | REVIEW | Committee schedules: after every answered edit, a fresh read of the schedule decides how the change ends | TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750 |
+| [TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750](tasks/TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750.md) | V2 | REVIEW | Committee schedules: widening the bound of an item that has a relay needs the relay acknowledgement | TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750 |
 | [TENANTS-COMMITTEE-SCHEDULES-RESET-ON-SIGNOUT-2750](tasks/TENANTS-COMMITTEE-SCHEDULES-RESET-ON-SIGNOUT-2750.md) | V2 | BACKLOG | Committee schedules: the part is reset at the moment of sign-out, not only at the next draw | TENANTS-COMMITTEE-SCHEDULES-RESET-2750 |
 | [TENANTS-LOBBY-POSTER-WARNING-2750](tasks/TENANTS-LOBBY-POSTER-WARNING-2750.md) | V2 | REVIEW | Lobby poster: the old-posters warning stays until a manager marks the posters as replaced | TENANTS-LOBBY-QR-2750 |
 | [GATE-JOIN-CODE-EXHAUSTED-HINT-2750](tasks/GATE-JOIN-CODE-EXHAUSTED-HINT-2750.md) | V2 | REVIEW | Join code: when the attempts of a code are used up, the card tells the manager to make a new code | GATE-JOIN-CODE-EDGES |
 | [TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750](tasks/TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750.md) | V2 | REVIEW | Structure screen: the floor step pages its apartments by the height it has, not by fixed numbers per width | TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750 |
 | [TENANTS-NOSCROLL-WIDTH-STRICT-OLDER-2750](tasks/TENANTS-NOSCROLL-WIDTH-STRICT-OLDER-2750.md) | V2 | BACKLOG | Older no-scroll evidence specs also use the strict no-sideways-scroll check | TENANTS-NOSCROLL-WIDTH-CHECK-2750 |
-| [RESIDENT-FRAME-REDRAW-2760](tasks/RESIDENT-FRAME-REDRAW-2760.md) | V2 | BACKLOG | Residents' page: the frame and the other tabs update only what changed, like committee mode (target 2.76) | TENANTS-COMMITTEE-MODE-REDRAW-2750 |
+| [RESIDENT-FRAME-REDRAW-2760](tasks/RESIDENT-FRAME-REDRAW-2760.md) | V2 | REVIEW | Residents' page: the frame and the other tabs update only what changed, like committee mode (target 2.76) | TENANTS-COMMITTEE-MODE-REDRAW-2750 |
 | [BACKEND-TEST-MEM-LINUX](tasks/BACKEND-TEST-MEM-LINUX.md) | V2 | BACKLOG | Backend tests: measure the memory settings on the test server (MALLOC_ARENA_MAX, trim, collection every test) | — |
 | [GATE-BACKEND-MALLOC](tasks/GATE-BACKEND-MALLOC.md) | V2 | BACKLOG | Release gate: the backend shards run with the allocator setting chosen by the measurement | BACKEND-TEST-MEM-LINUX |
 | [BACKEND-TEST-APP-CYCLE](tasks/BACKEND-TEST-APP-CYCLE.md) | V2 | BACKLOG | Backend tests: free a test application when its test ends, instead of at the next full collection | — |
 | [BACKEND-TEST-REGISTRY-PRUNE](tasks/BACKEND-TEST-REGISTRY-PRUNE.md) | V2 | BACKLOG | Backend tests: remove the per-database registry entries of a test database at teardown | — |
-| [TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760](tasks/TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760.md) | V2 | BACKLOG | Residents' page, committee mode: the schedule value routes act in the building picked, like the other committee routes | TENANTS-COMMITTEE-BUILDING-PICKER-2750, TENANTS-COMMITTEE-SCHEDULES-UI-2750 |
-| [HEALTH-SUPPORT-DOC-RULE-2760](tasks/HEALTH-SUPPORT-DOC-RULE-2760.md) | V2 | BACKLOG | Health: one rule for every check the support document leaves out - it does not count in the document's overall status either | TENANTS-STEPUP-NO-MFA-WARNING-2750 |
-| [TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760](tasks/TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760.md) | V2 | BACKLOG | Structure screen: the building picture pages its floors by the height it has, not by a fixed count of 10 | TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750 |
-| [TENANTS-STRUCTURE-QUICKSTART-SHORTER-2760](tasks/TENANTS-STRUCTURE-QUICKSTART-SHORTER-2760.md) | V2 | BACKLOG | Structure screen: the quick start panel fits a 1280x600 computer window without scrolling | TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750 |
-| [GATE-FLAKY-2760](tasks/GATE-FLAKY-2760.md) | V2 | BACKLOG | Gate: the tests that were flaky in the two gate runs of 2.75 pass on the first try | — |
+| [TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760](tasks/TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760.md) | V2 | REVIEW | Residents' page, committee mode: the schedule value routes act in the building picked, like the other committee routes | TENANTS-COMMITTEE-BUILDING-PICKER-2750, TENANTS-COMMITTEE-SCHEDULES-UI-2750 |
+| [HEALTH-SUPPORT-DOC-RULE-2760](tasks/HEALTH-SUPPORT-DOC-RULE-2760.md) | V2 | REVIEW | Health: one rule for every check the support document leaves out - it does not count in the document's overall status either | TENANTS-STEPUP-NO-MFA-WARNING-2750 |
+| [TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760](tasks/TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760.md) | V2 | REVIEW | Structure screen: the building picture pages its floors by the height it has, not by a fixed count of 10 | TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750 |
+| [TENANTS-STRUCTURE-QUICKSTART-SHORTER-2760](tasks/TENANTS-STRUCTURE-QUICKSTART-SHORTER-2760.md) | V2 | REVIEW | Structure screen: the quick start panel fits a 1280x600 computer window without scrolling | TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750 |
+| [GATE-FLAKY-2760](tasks/GATE-FLAKY-2760.md) | V2 | REVIEW | Gate: the tests that were flaky in the two gate runs of 2.75 pass on the first try | — |
 | [RELEASE-2750-TRAIN](tasks/RELEASE-2750-TRAIN.md) | V2 | DONE | Release train 2.75.0: the structure screen on phones and tablets, the lobby poster with the join QR code, the residents' page in Arabic and Russian, the committee's building picker, photos and schedules on the phone, the number-change clock, eslint over the tests and the gate engine's recycle, memory and pool changes | — |
+| [GATE-ANCHOR-CHAIN-2760](tasks/GATE-ANCHOR-CHAIN-2760.md) | V2 | REVIEW | Gate engine: a chain of targeted runs anchors on the full run it began from, a full run instead of a targeted one is announced, and no job without tests | — |
+| [REVIEW-FIX-2760](tasks/REVIEW-FIX-2760.md) | V2 | REVIEW | Committee schedules: the findings of the review of what 2.76 adds on 2.75 (a waiting request that could not be closed, a bound written over a moved item, the diagnostics file's status, the new value alone as proof, the value on the phone's screen) | — |
+| [RELEASE-2760-TRAIN](tasks/RELEASE-2760-TRAIN.md) | V2 | IN_PROGRESS | Release train 2.76.0: the residents' page drawn in place, the committee schedules' fresh read, relay confirmation and picked building, the review's fixes, one rule for the support document and the gate engine's anchor chain | — |
