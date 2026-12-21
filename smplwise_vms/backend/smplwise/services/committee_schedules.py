@@ -479,8 +479,9 @@ def patch(conn: sqlite3.Connection, principal: Principal, actor: activity.Actor,
           relay_ack: bool = False) -> dict[str, Any]:
     """Change the bound, the names or pause / resume (the row's revision). A new bound is judged on a fresh read like an exposure; the read
     releases the write lock, so the row is read again after it: an item somebody changed meanwhile is 409 `tenants_committee_item_moved`,
-    never written over (REVIEW-FIX-2760, finding 2). A pause closes the item's open requests that nothing carried out yet. A WIDER bound (`offers_more`) of a schedule with a relay (`has_relay`, on
-    that fresh read) needs `relay_ack: true` like the exposure - the one who widens answers for the item from then on (review F6) - else
+    never written over (REVIEW-FIX-2760, finding 2). A pause closes the item's open requests that nothing carried out yet. A WIDER bound
+    (`offers_more`) of a schedule with a relay (`has_relay`, on that fresh read) needs `relay_ack: true` like the exposure - the one who
+    widens answers for the item from then on (review F6) - else
     422 `tenants_committee_relay_ack` before anything is written; the confirmation is recorded in the `committee.item_changed` row (who =
     the row's user, when = the row's time) and its audit row (row TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750, the chain review's
     C4). A narrower bound, a name or a pause asks for nothing and records nothing."""

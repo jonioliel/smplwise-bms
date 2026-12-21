@@ -181,7 +181,8 @@ def _scrub(value: Any, rules: tuple[tuple[str, Any, str], ...], counts: dict[str
 
 def diagnostics(conn: sqlite3.Connection, report: dict[str, Any], request_id: str | None) -> dict[str, Any]:
     """The diagnostics file of a support window: the log export of the last 24 hours (services/log_export.build, with its own redaction),
-    with the health checks of `is_shown` only (their overall status too), and the rules above on top. The caller runs it outside its write lock (it reads names only)."""
+    with the health checks of `is_shown` only (their overall status too), and the rules above on top. The caller runs it outside its write
+    lock (it reads names only)."""
     from .health_report import status_among
 
     # REVIEW-FIX-2760 (finding 5): the file follows the document's one rule - what it does not list is not in its overall status either
