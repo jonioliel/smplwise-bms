@@ -75,7 +75,7 @@ for (const c of CASES) {
     fs.writeFileSync(path.join(OUT, `${c.name}-mock.png`), a);
     fs.writeFileSync(path.join(OUT, `${c.name}-product.png`), b);
     fs.writeFileSync(path.join(OUT, `${c.name}-diff.png`), Buffer.from(r.png.split(',')[1], 'base64'));
-    fs.appendFileSync(path.join(OUT, 'report.txt'), `${c.name}: ${(r.share * 100).toFixed(3)} % different (${r.w}x${r.h})\n`);
+    fs.writeFileSync(path.join(OUT, `${c.name}-report.txt`), `${c.name}: ${(r.share * 100).toFixed(3)} % different (${r.w}x${r.h})\n`);
     expect(r.w).toBe(c.w);
     expect(r.share, `${c.name}: ${(r.share * 100).toFixed(3)} % of the pixels differ from the approved mock-up`).toBeLessThan(MAX_SHARE);
     await ctx.close();

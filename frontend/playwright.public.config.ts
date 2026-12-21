@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { runOutputDir } from './tests/helpers/run-output';
 
 // CR-038 slice 4: the slice's evidence WITHOUT any server (one browser, nothing else running):
 // - evidence-public-ticket.spec.ts serves the BUILT handler page (smplwise_vms/www-public) by route interception with the public
@@ -16,6 +17,7 @@ export default defineConfig({
   timeout: 240_000,
   retries: 0,
   workers: 1,
+  outputDir: runOutputDir(), // GATE-FLAKY-2760: this run's own folder
   reporter: [['list']],
   use: { baseURL: 'http://127.0.0.1:4199/', locale: 'he-IL', timezoneId: 'Asia/Jerusalem', serviceWorkers: 'block' },
   projects: [
