@@ -176,10 +176,9 @@ export class TenantsStructure extends LitElement {
     .num { display: inline-flex; align-items: center; gap: var(--sw-s-1); flex: none; }
     .num b { min-inline-size: var(--sw-s-6); text-align: center; font-size: var(--sw-fs-lg); font-variant-numeric: tabular-nums; color: var(--sw-heading); }
     .grow { flex: 1; }
-    /* TENANTS-STRUCTURE-QUICKSTART-SHORTER-2760: the spacer above the quick start's keys costs no gap of its own (the 8 px it was taller
-       than a 1280x600 window). With the panels one at a time on a wide screen (the fit's steps) its two parts stand beside each other, so
-       a label is no longer a screen's width from its key; elsewhere they are one column, as if the parts' boxes were not there. */
-    .panel[data-step='wizard'] > .grow { margin-block-end: calc(-1 * var(--sw-s-2)); }
+    /* TENANTS-STRUCTURE-QUICKSTART-SHORTER-2760: with the panels one at a time on a wide screen (the fit's steps; the quick start was 8 px
+       taller than a 1280x600 window) its two parts stand beside each other, so a label is no longer a screen's width from its key;
+       elsewhere they are one column, as if the parts' boxes were not there. */
     .wz, .wzp { display: contents; }
     :host([data-fit-steps]) .wz { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--sw-s-10); align-items: start; }
     :host([data-fit-steps]) .wzp { display: flex; flex-direction: column; gap: var(--sw-s-2); min-inline-size: 0; }
