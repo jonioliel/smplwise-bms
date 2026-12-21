@@ -689,3 +689,39 @@ PC checks:
 - tsc of tests and eslint of the seven changed files: see the commit
 
 Next: a targeted re-run, `--after gate_pilot-TRAIN-2750_46908340f.json`.
+
+## 13. The green gate and the publish (2026-12-21)
+
+- **tr2750r5** (targeted; `release_gate2.sh pilot/TRAIN-2750 --after gate_pilot-TRAIN-2750_46908340f.json`, GATE_BACKEND_SHARDS=3
+  GATE_PW_SLOTS=10) on `b23a74c6c` (the train after the fixes of section 12, `caea356d4` and `f28528167`, and the version bump):
+  16:45:33 to 17:02:37 UTC (17 min), **PASS**: 0 hard, 0 failed, 4 flaky; backend 5,711 passed, preview 3,480, dev 18, fixture 1,
+  visual 72, pixel 7. Flaky: evidence-tenants-floor-fit-by-height-2750.spec.ts:236 (mobile, three times) and :414 (mobile): ENOENT,
+  another Playwright process removed the shared test-results folder; each passed alone; fixed in GATE-FLAKY-2760, not on this train.
+  Report: `gate_pilot-TRAIN-2750_b23a74c6c.gate2.md` on the runner.
+- **Before it** (section 12): tr2750r1 was refused at once (engine drift), and tr2750r2 (full, 178 min) at `46908340f` failed with 8
+  failed and 4 flaky. The eight: the spec lint three times (`evidence-resident-committee-redraw-2750.spec.ts:230`,
+  `evidence-resident-lang-2750.spec.ts:379`, `evidence-tenants-floor-fit-by-height-2750.spec.ts:217`: geometry read after a click
+  with no animation wait), `unit-date-format-module.spec.ts:55` at the three sizes (the committee time bound without `lang`),
+  `test_mfa_stepup_gates_2490` (the join code's closed reason reads `system.configure`) and `test_tenants_unit_kind_parking_2740`'s
+  migration test (0259 adds a column). The flaky: `evidence-tenants-floor-paging-phone-2750.spec.ts:157` (mobile en, 2 sizes) and
+  `:219` (desktop), `unit-arx-local-login.spec.ts:284` (desktop). The fixes: `caea356d4` and the UI rebuilt in `f28528167`
+  (RELEASE-2750-TRAIN.md section 12).
+- tr2750r3 (targeted, f28528167, 01:49:26 to 02:07:15 UTC): PASS. It ran before the version bump (50b538b90) and the rebuilt UI
+  (b23a74c6c), so it is not the release gate.
+- tr2750r4 (full, b23a74c6c, 13:39:26 to 16:41:16 UTC, 181 min): **FAIL**, with 0 test failures and 2 run faults in one pool job. It
+  ran as a full gate by mistake: --after named the targeted report of f28528167, which is not a coverage anchor. Passed: backend
+  52,665, preview 32,856, dev 1,193, fixture 324, visual 72, pixel 542; 4 flaky, each passed alone. The two faults are one cause:
+  the planner put layout-noticeboard-luxury-2300.spec.ts, which has tests for the desktop project only (60 there, 0 on tablet and
+  mobile, checked with --list), alone in the job preview_desktop-tablet-mobile_h5, and Playwright answered "No tests found". The
+  spec passed on desktop in the same run. The planner fix is GATE-ANCHOR-CHAIN-2760. The report is kept as
+  gate_pilot-TRAIN-2750_b23a74c6c.pre-gate2.md.
+- The green run overlapped with a docker build of another row (BASE-IMAGE-ALPINE324-2750) in its first five minutes; no failure came
+  from it.
+- Release commit, on `b23a74c6c`: the registry and this section. **The registry:** the 28 rows merged on the train (sections 1 and
+  11; FLOOR-PAGING-PHONE, FLOOR-STEP-LOW-PHONE, PHOTOS-PHONE, SCHEDULES-UNKNOWN, SCHEDULES-LEFT-ENABLED and GATE-MEM-RECAL inside
+  their carriers' branches): 28 go from BACKLOG to REVIEW; all get commit `b23a74c6c` and a release evidence line, and their 28
+  acceptance rows go to PASS at `b23a74c6c`. `RELEASE-2750-TRAIN` was not in the registry: it is added here (with
+  `R-RELEASE-2750-TRAIN-1` and `AT-RELEASE-2750-TRAIN-1`, the shape of `RELEASE-2740-TRAIN`) and goes to DONE, with its acceptance
+  row PASS. FRESH-READ-2750, WIDEN-RELAY-ACK-2750 and RESIDENT-FRAME-REDRAW-2760 are not in this train and stay BACKLOG (2.76).
+  **The CHANGELOG:** not changed; the version bump wrote 2.75.0's date, 2026-12-21. `release/2750-all` starts at the release commit
+  (pushed without force); tag `v2.75.0`, `main` and the add-on branch follow by the publish script.
