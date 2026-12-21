@@ -113,16 +113,22 @@ def _writes(item_id: str) -> list[tuple[str, dict]]:
             (f"/api/c/items/{item_id}/withdraw", {"client_request_id": crid()})]
 
 
-def _closed(w, building: str | None, why: str, *item_ids: str) -> None:
-    """Every route naming `building` is the uniform not-found, whatever item it names and whatever its body holds; nothing is recorded."""
-    # many writes from one phone: an hour on (the gate's write window is per device and hour), so the answers are the seat's
+def _hour_on(w) -> None:
+    """The gate's write window is per device and hour, a refused write included: an hour on, with a fresh session, so the answers that
+    follow are the seat's and never the limiter's."""
     w.g.clock.advance(3601)
     w.g.session(w.dana)
+
+
+def _closed(w, building: str | None, why: str, *item_ids: str) -> None:
+    """Every route naming `building` is the uniform not-found, whatever item it names and whatever its body holds; nothing is recorded."""
+    _hour_on(w)
     uniform = _uniform(w)
     before = _recorded(w)
     r = _c(w, "GET", "/api/c/items", building)
     assert _shape(r) == uniform, (why, "the list", r.status_code, r.text[:200])
     for item_id in (*item_ids, FAKE):
+        _hour_on(w)
         for path, body in _writes(item_id):
             for sent in (body, {}, {"client_request_id": "x", "more": 1}):
                 r = _c(w, "POST", path, building, sent)
@@ -161,12 +167,14 @@ def test_an_item_of_another_building_is_the_same_not_found_as_no_item(w):
     uniform = _uniform(w)
     before, edits = _recorded(w), len(w.edits())
     for named, foreign in ((b, ia["id"]), (a, ib["id"]), (None, ib["id"])):
+        _hour_on(w)
         for item_id in (foreign, FAKE, "not-an-id"):
             for path, body in _writes(item_id):
                 r = _c(w, "POST", path, named, body)
                 assert _shape(r) == uniform, (named, path, r.status_code, r.text[:200])
     assert _recorded(w) == before and len(w.edits()) == edits, "nothing recorded, nothing sent to a schedule"
     assert w.change_row(waiting.json()["change"]["id"])["state"] == "waiting_approval"
+    _hour_on(w)
     # the item's own building still acts on it
     assert _c(w, "POST", f"/api/c/items/{ia['id']}/withdraw", a, {"client_request_id": crid()}).status_code == 200
     assert _c(w, "POST", f"/api/c/items/{ib['id']}/undo", b, {"client_request_id": crid()}).status_code == 202
@@ -196,6 +204,7 @@ def test_a_member_of_two_buildings_changes_schedules_only_where_the_seat_may(w):
     assert me == {a: True, b: False}, "the phone is told the same per building"
     _closed(w, b, "building B's seat may not change schedules", ib["id"], ia["id"])
     assert w.slot(SHUTTER, 0)["start"] == "07:00:00" and w.edits() == []
+    _hour_on(w)
     # naming the building where she may never opens the other one's value
     assert _shape(_ask(w, ib["id"], a, 420, 450)) == _uniform(w)
     assert _listed(w, a) == [ia["id"]]
@@ -215,6 +224,7 @@ def test_the_right_only_in_the_second_building(w):
     _patch(w, w.member["id"], capacity="member")
     _closed(w, a, "building A's seat may not change schedules", ia["id"], ib["id"])
     _closed(w, None, "no header: the first seat, which may not", ia["id"], ib["id"])
+    _hour_on(w)
     assert _listed(w, b) == [ib["id"]]
     assert _shape(_ask(w, ia["id"], b, 480, 450)) == _uniform(w)
     r = _ask(w, ib["id"], b, 420, 450)
@@ -228,6 +238,7 @@ def test_a_building_without_a_seat_is_the_uniform_not_found_whatever_is_sent(w):
     a, b = w.building, w.g.ids["building_b"]
     _closed(w, b, "a building of a card without a membership", ib["id"], ia["id"])
     _closed(w, FAKE, "a made-up building", ia["id"])
+    _hour_on(w)
     uniform = _uniform(w)
     for bad in ("", "../x", "a b", "a.b", "a/b", "x" * 65, f"{a},{a}"):
         for r in (_c(w, "GET", "/api/c/items", bad), _ask(w, ia["id"], bad, 480, 450)):
