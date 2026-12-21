@@ -347,7 +347,7 @@ function tighter(f: FloorFit, m: FloorFitRead): FloorFit | null {
   const side = m.wide && !f.steps;
   const pages = shorterPages(m);
   const alone = pages?.starts.some((s, i) => (pages.starts[i + 1] ?? m.picture?.heights.length ?? 0) - s < FIT_MIN_TOGETHER);
-  if (pages && !(side && (alone || pages.lines))) return { ...f, pages };
+  if (pages && !(side && alone)) return { ...f, pages };
   if (side) {
     if (m.floor && m.list && f.rows > FIT_MIN_TOGETHER) return { ...f, rows: fewer(FIT_MIN_TOGETHER) };
     return { ...looseFit(f.key, m.cap), steps: true };

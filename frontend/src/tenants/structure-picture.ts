@@ -107,7 +107,7 @@ export class TenantsStructurePicture extends LitElement {
       this.followed = this.current;
       this.at = this.current;
     }
-    if (this.at && (changed.has('current') || changed.has('rows') || changed.has('pages'))) this.page = pageOfFloor(this.rows, this.at, this.pages?.starts);
+    if (this.at) this.page = pageOfFloor(this.rows, this.at, this.pages?.starts);
   }
 
   /**

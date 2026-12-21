@@ -145,6 +145,9 @@ test('a new key measures the whole building again; a key that flaps keeps the pa
   const paged = fit({ pages: { starts: [0, 10], tall: 336 } });
   expect(floorFitStep(paged, read({ key: 'b', over: 0, picture: { heights: same(20), gap: 4, drawn: 336 } }))).toEqual(looseFit('b', 4));
   expect(floorFitStep(paged, read({ key: 'b', over: 0, picture: { heights: same(20), gap: 4, drawn: 336 } }), true)).toEqual({ ...paged, key: 'b' });
+  // over the height too: what was measured is the old key's layout, so the loosest one is drawn before anything is taken from it
+  expect(floorFitStep(paged, read({ key: 'b', over: 60, picture: { heights: same(20), gap: 4, drawn: 336 } }))).toEqual(looseFit('b', 4));
+  expect(floorFitStep(fit({ parts: true }), read({ key: 'b', over: 60, wizard: true }))).toEqual(looseFit('b', 4));
 });
 
 test('the quick start over the height, alone on screen: its two parts one at a time; side by side the panels turn first', () => {
