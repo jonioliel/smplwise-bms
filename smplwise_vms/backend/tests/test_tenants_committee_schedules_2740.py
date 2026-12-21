@@ -826,7 +826,7 @@ def test_a_protected_switch_is_sensitive_for_the_committee(w):
     _schedule(w, "relay", "Lobby relay", "switch.turn_on", "switch.hall_lights")
     with w.g.db.connection() as conn:
         conn.execute("DELETE FROM device_bulk_protected WHERE entity_id = 'switch.hall_lights'")
-    item = w.expose("relay", lo=420, hi=540, step=15)["item"]
+    item = w.expose("relay", lo=420, hi=540, step=15, relay_ack=True)["item"]  # row RELAY-ACK-2750: a relay is exposed with its confirmation
     assert item["sensitive"] is False
     first = w.ask(item["id"], 480, 465)
     assert w.change_row(first["change"]["id"])["state"] == "applied", "an unmarked relay is plain"
@@ -856,7 +856,9 @@ def test_a_disabled_schedule_is_never_changed_on_standing_authority(w):
 
 
 def test_a_disabled_schedule_the_update_path_left_enabled_stops_the_item(w):
-    """F3: when the update path answers `not_disabled` (the schedule stayed enabled after the edit), the item stops with its log row."""
+    """F3: when the update path answers `not_disabled` (the schedule stayed enabled after the edit), the item stops with its log row.
+    Row TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750 (question 1 = a of row UNKNOWN-2750): the request fails with `left_enabled`, like a
+    lost answer that found the same - it is no longer `applied`."""
     from smplwise.services import schedules
 
     w.settings(**{"committee.schedules": "approval"})
@@ -867,7 +869,7 @@ def test_a_disabled_schedule_the_update_path_left_enabled_stops_the_item(w):
     w.fake.edit_resets_enabled = True  # the worst case the update path's own comment names
     w.fake.fail_next["disable"] = "unauthorized"
     done = w.decide(r["change"]["id"], "approve", {})
-    assert done["change"]["state"] == "applied"
+    assert (done["change"]["state"], done["change"].get("reason")) == ("failed", "left_enabled")
     it = w.item_row(item["id"])
     assert (it["state"], it["broken_reason"]) == ("needs_exposure", "left_enabled")
     assert [x for x in _activity(w, "committee.item_broken") if "left_enabled" in x["detail_json"]]
@@ -988,3 +990,196 @@ def test_importing_the_gate_module_alone_loads_no_schedule_identity_or_router_co
     got = json.loads(out.stdout.strip().splitlines()[-1])
     bad = [m for m in got["mods"] if any(x in m for x in ("schedule", "rbac", "routers", "service_identity", "auth", "step_up", "bridge", "ha_"))]
     assert got["mods"] and not bad and got["wake"] == 0, (bad, got["wake"])
+
+
+# ================================================================ TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750: a disabled schedule left enabled, answer lost
+
+def _disabled_and_waiting(w) -> tuple[dict, dict]:
+    """A building in approval mode, the office schedule DISABLED, its start exposed and a committee request waiting for a manager."""
+    from smplwise.services import schedules
+
+    w.settings(**{"committee.schedules": "approval"})
+    w.fake.items[w.sids[OFFICE]]["enabled"] = False
+    schedules.MIRROR.pull(None, "test")
+    item = w.expose()["item"]
+    r = w.ask(item["id"], 480, 450)
+    assert w.change_row(r["change"]["id"])["state"] == "waiting_approval"
+    return item, r["change"]
+
+
+def _answer_lost(w, monkeypatch, code: str) -> None:
+    """The component makes the edit and the answer is lost: a timeout (504), or the link dropped after the request left (503)."""
+    from smplwise.errors import ApiError
+
+    real = w.tr.bridge
+
+    def lost(payload):
+        out = real(payload)
+        if payload.get("op") != "edit":
+            return out
+        raise ApiError(504 if code == "scheduler_timeout" else 503, code, "lost")
+
+    monkeypatch.setattr(w.tr, "bridge", lost)
+
+
+def _stopped_left_enabled(w, item: dict, change_id: str) -> None:
+    row = w.change_row(change_id)
+    assert row["state"] != "applied", "a change that left a disabled schedule running is never recorded as done"
+    assert (row["state"], row["reason"]) == ("failed", "left_enabled")
+    it = w.item_row(item["id"])
+    assert (it["state"], it["broken_reason"]) == ("needs_exposure", "left_enabled")
+    assert it["value"] == 450, "the item keeps the value the schedule holds"
+    assert [x for x in _activity(w, "committee.item_broken") if "left_enabled" in x["detail_json"] and item["id"] in x["detail_json"]]
+    assert [x for x in _activity(w, "committee.change_failed") if "left_enabled" in x["detail_json"] and change_id in x["detail_json"]]
+    assert not [x for x in _activity(w, "committee.change_applied") if change_id in x["detail_json"]]
+
+
+@pytest.mark.parametrize("code", ["scheduler_timeout", "ha_unavailable"])
+def test_an_unknown_outcome_that_left_a_disabled_schedule_enabled_stops_the_item_and_is_not_done(w, monkeypatch, code):
+    """Recheck R1: a manager approves a change of a DISABLED schedule, the component enables the schedule while editing, and the answer
+    is lost. The read that settles the unknown outcome finds the new value AND the schedule enabled: the item stops with `left_enabled`
+    (its log row), the request is not `applied`, and nothing is sent again (no edit, no disable)."""
+    item, ch = _disabled_and_waiting(w)
+    w.fake.edit_resets_enabled = True  # the worst case the update path's own comment names
+    _answer_lost(w, monkeypatch, code)
+    done = w.decide(ch["id"], "approve", {})
+    assert w.slot(OFFICE, 0)["start"] == "07:30:00" and w.fake.items[w.sids[OFFICE]]["enabled"] is True, "what the settling read found"
+    assert done["change"]["state"] == "failed" and done["change"].get("reason") == "left_enabled"
+    _stopped_left_enabled(w, item, ch["id"])
+    calls = len(w.fake.bridge_calls)
+    w.run()
+    assert len(w.edits()) == 1 and len(w.fake.bridge_calls) == calls, "settled by a read, never sent again"
+
+
+def test_a_later_read_that_finds_a_disabled_schedule_left_enabled_stops_the_item(w):
+    """Recheck R1, the later read: the edit timed out before any answer and the change waits `unknown` (inside the hold); the component
+    made it late AND enabled the schedule. The janitor's read settles it from what the update path recorded before the call (the
+    schedule was disabled): the item stops with `left_enabled`, the request is not `applied`, nothing is sent again."""
+    item, ch = _disabled_and_waiting(w)
+    w.fake.timeout_next.add("edit")
+    assert w.decide(ch["id"], "approve", {})["change"]["state"] == "unknown"
+    sched = w.fake.items[w.sids[OFFICE]]
+    sched["timeslots"][0]["start"], sched["enabled"] = "07:30:00", True  # applied late, with the schedule enabled
+    w.run()
+    _stopped_left_enabled(w, item, ch["id"])
+    w.run()
+    assert len(w.edits()) == 1
+
+
+def test_an_unknown_outcome_on_a_disabled_schedule_that_stayed_disabled_is_applied(w, monkeypatch):
+    """The control of R1: the answer is lost but the schedule is still disabled when read - the change is `applied` and the item stays
+    active (a disabled schedule alone never stops it)."""
+    item, ch = _disabled_and_waiting(w)
+    _answer_lost(w, monkeypatch, "scheduler_timeout")
+    assert w.decide(ch["id"], "approve", {})["change"]["state"] == "applied"
+    assert w.fake.items[w.sids[OFFICE]]["enabled"] is False
+    it = w.item_row(item["id"])
+    assert (it["state"], it["broken_reason"], it["value"]) == ("active", None, 450)
+
+
+# ================================================================ TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750: the same, answer received
+
+def test_an_answered_edit_that_left_a_disabled_schedule_enabled_ends_like_a_lost_answer(w):
+    """Row LEFT-ENABLED-2750 (question 1 = a of row UNKNOWN-2750): the answer ARRIVES and says the schedule, disabled before the edit,
+    stayed enabled (`not_disabled`: the component enabled it and the disable was refused). The request ends exactly as when the answer is
+    lost: failed with `left_enabled`, never `applied` (no `change_applied` row, no applied time), the item stops with the value the
+    schedule holds, the request keeps the schedule operation's id, and nothing is sent again - no edit, no second disable."""
+    item, ch = _disabled_and_waiting(w)
+    w.fake.edit_resets_enabled = True  # the worst case the update path's own comment names
+    w.fake.fail_next["disable"] = "unauthorized"
+    done = w.decide(ch["id"], "approve", {})
+    assert w.slot(OFFICE, 0)["start"] == "07:30:00" and w.fake.items[w.sids[OFFICE]]["enabled"] is True, "what the answer said"
+    assert (done["change"]["state"], done["change"].get("reason")) == ("failed", "left_enabled")
+    assert "applied_at" not in done["change"]
+    _stopped_left_enabled(w, item, ch["id"])
+    row = w.change_row(ch["id"])
+    ops = w.g.rows("SELECT id FROM schedule_ops WHERE client_request_id = ?", f"tc-{ch['id']}")
+    assert row["op_id"] and [o["id"] for o in ops] == [row["op_id"]], "the request names the operation that wrote the value"
+    assert row["applied_at"] is None and row["revision_after"] is None
+    calls = len(w.fake.bridge_calls)
+    w.run()
+    assert len(w.edits()) == 1 and len(w.fake.bridge_calls) == calls, "nothing is sent again"
+
+
+def test_an_answered_undo_that_left_a_disabled_schedule_enabled_fails_and_stops_the_item(w):
+    """Row LEFT-ENABLED-2750, a manager's undo: the same answer on an undo fails it with `left_enabled` and stops the item (its value =
+    the one the schedule holds). The change it reversed stays `applied` - known limit 2 of row UNKNOWN-2750, now the same on both paths;
+    nothing can be asked or undone on the item until it is exposed again."""
+    item, ch = _disabled_and_waiting(w)
+    assert w.decide(ch["id"], "approve", {})["change"]["state"] == "applied"  # the edit kept the schedule disabled: done
+    assert w.fake.items[w.sids[OFFICE]]["enabled"] is False
+    w.fake.edit_resets_enabled = True
+    w.fake.fail_next["disable"] = "unauthorized"
+    u = w.decide(ch["id"], "undo", {})["change"]
+    assert (u["kind"], u["state"], u.get("reason")) == ("undo", "failed", "left_enabled")
+    assert w.slot(OFFICE, 0)["start"] == "08:00:00" and w.fake.items[w.sids[OFFICE]]["enabled"] is True
+    it = w.item_row(item["id"])
+    assert (it["state"], it["broken_reason"], it["value"]) == ("needs_exposure", "left_enabled", 480)
+    assert w.change_row(ch["id"])["state"] == "applied"
+    assert not [x for x in _activity(w, "committee.change_undone") if ch["id"] in x["detail_json"]]
+    assert not [x for x in _activity(w, "committee.change_applied") if u["id"] in x["detail_json"]]
+
+
+# ================================================================ the chain review (2026-12-20), finding C5: the two paths no test walked
+
+class _Stopped(BaseException):
+    """The process stops right after the component took the edit (a restart, a kill): nothing after the bridge call runs, and what the
+    request wrote before the call (committed when the write lock was released for it) stays."""
+
+
+def _edit_then(w, monkeypatch, exc: BaseException) -> None:
+    """The component makes the edit (enabling the disabled schedule), then `exc` is raised instead of the answer."""
+    real = w.tr.bridge
+
+    def edit_then(payload):
+        out = real(payload)
+        if payload.get("op") == "edit":
+            raise exc
+        return out
+
+    monkeypatch.setattr(w.tr, "bridge", edit_then)
+
+
+def test_a_process_stopped_after_the_edit_of_a_disabled_schedule_is_settled_left_enabled(w, monkeypatch):
+    """Chain review C5 (b), mutant N3: the process stops after the component made the approved edit of a DISABLED schedule and enabled it.
+    The request stays `applying` with NO operation id, and only the schedule update path's own operation row says the schedule was
+    disabled. After the stale window one read settles it through the lookup by the acting user and the request id (`_sent_disabled`):
+    `failed / left_enabled`, the item stops with the value the schedule holds, nothing is sent again."""
+    from smplwise.services import committee_schedules as S
+    from smplwise.services.tenants import committee_items as I
+
+    item, ch = _disabled_and_waiting(w)
+    w.fake.edit_resets_enabled = True  # the worst case the update path's own comment names
+    _edit_then(w, monkeypatch, _Stopped())
+    uid = w.item_row(item["id"])["exposed_by"]  # the system administrator of the world, who also holds the approval
+    with pytest.raises(_Stopped):
+        with w.g.db.connection() as conn:
+            approver = S.principal_of(conn, uid)
+            assert approver is not None
+            S.carry_out(conn, I.get_change(conn, ch["id"]), principal=approver, decided_by=uid)  # what the approve route runs
+    row = w.change_row(ch["id"])
+    assert (row["state"], row["op_id"]) == ("applying", None), "what a stopped process leaves"
+    assert w.slot(OFFICE, 0)["start"] == "07:30:00" and w.fake.items[w.sids[OFFICE]]["enabled"] is True
+    with w.g.db.connection() as conn:  # the process stopped long ago: past the stale window (APPLYING_STALE_S)
+        conn.execute("UPDATE tenant_committee_changes SET updated_at = ? WHERE id = ?", ("2026-12-19T08:00:00Z", ch["id"]))
+    calls = len(w.fake.bridge_calls)
+    w.run()
+    _stopped_left_enabled(w, item, ch["id"])
+    w.run()
+    assert len(w.edits()) == 1 and len(w.fake.bridge_calls) == calls, "settled by a read, never sent again"
+
+
+def test_an_unexpected_failure_after_the_edit_of_a_disabled_schedule_left_enabled_stops_the_item(w, monkeypatch):
+    """Chain review C5 (c), mutant N4: the bridge breaks with an unexpected error (neither an answer nor a timeout) after the component made
+    the approved edit of a DISABLED schedule and enabled it. The executor never sends again; it reads, and the unexpected-failure path
+    hands the settling read what it saw right before the hand-over (`disabled`): `failed / left_enabled`, the item stops."""
+    item, ch = _disabled_and_waiting(w)
+    w.fake.edit_resets_enabled = True
+    _edit_then(w, monkeypatch, RuntimeError("the link broke in a way nobody expected"))
+    done = w.decide(ch["id"], "approve", {})
+    assert w.slot(OFFICE, 0)["start"] == "07:30:00" and w.fake.items[w.sids[OFFICE]]["enabled"] is True
+    assert (done["change"]["state"], done["change"].get("reason")) == ("failed", "left_enabled")
+    _stopped_left_enabled(w, item, ch["id"])
+    calls = len(w.fake.bridge_calls)
+    w.run()
+    assert len(w.edits()) == 1 and len(w.fake.bridge_calls) == calls, "settled by a read, never sent again"

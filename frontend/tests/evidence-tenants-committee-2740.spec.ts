@@ -10,6 +10,7 @@ import type {
   TenantCommitteeActivityRow, TenantCommitteeMember, TenantCommitteeSetting, TenantCommitteeView,
 } from '../src/api/generated/wire-tenants-committee';
 import type { TenantResidentRow } from '../src/api/generated/wire-tenants-residents';
+import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 
 // TENANTS-COMMITTEE-SCREEN-2740 evidence (docs/changes/TENANTS-COMMITTEE-SCREEN-2740.md; design docs/changes/CR-TENANTS-1B-2740.md
 // section 9): the "committee and permissions" tab on the REAL build against mocked routes - invented buildings and names only. Three
@@ -152,6 +153,7 @@ async function noScroll(page: Page, where: string): Promise<void> {
   await settle(page);
   const over = await pageScroll(page);
   expect(over.sideways, `${where}: no sideways scroll`).toBeLessThanOrEqual(1);
+  await expectNoSidewaysScroll(page, where);
   expect(over.vertical, `${where}: the committee screen does not scroll`).toBeLessThanOrEqual(1);
   const bottom = await screen(page).evaluate((el) => {
     const cols = el.shadowRoot!.querySelector('.cols');

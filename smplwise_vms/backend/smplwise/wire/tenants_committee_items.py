@@ -99,8 +99,14 @@ class TenantCommitteeCandidates(ExactModel):
     candidates: list[TenantCommitteeCandidate]
 
 
+PreviewWarning = Literal["relay", "protected", "door", "lowering", "disabled", "other_building"]
+
+
 class TenantCommitteePreview(ExactModel):
-    """What an exposure would be: the current value and whether every change would wait for a manager."""
+    """What an exposure would be: the current value and whether every change would wait for a manager. `warnings`
+    (TENANTS-COMMITTEE-SCHEDULES-UI-2750): what the panel says in words before exposing, in order - a plain relay (the system cannot see
+    what it drives), a protected device, a door / gate / garage, a change that may lower security, a schedule that is off, a device placed
+    in another building (services/committee_schedules.preview_warnings). Information only."""
     schedule_id: str
     name: str
     kind: ValueKind
@@ -109,6 +115,7 @@ class TenantCommitteePreview(ExactModel):
     lowering: bool
     enabled: bool
     revision: str
+    warnings: list[PreviewWarning]
 
 
 class TenantCommitteeChanges(ExactModel):

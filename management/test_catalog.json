@@ -30289,12 +30289,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The administrator's join code is not consumed when the request is refused after the code matched, and the administrator receives a message when the number is placed on hold; Hebrew and English texts; tests for both edges; target version 2.73.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN. | 2026-12-21: PASS recorded from the full gate tr2750r2 at 46908340f (178 min; its 8 failures fixed) and the targeted gate tr2750r5 at b23a74c6c (17 min): 0 failed, 4 flaky.",
+    "commit": "b23a74c6c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2750-TRAIN.md section 13; tag v2.75.0"
+    ],
+    "executed_at": "2026-12-21"
   },
   {
     "id": "AT-GATE-EDGE-VISIBILITY-1",
@@ -30393,12 +30395,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "Wide Playwright jobs are split into chunks of 1-2 workers so they neither wait behind small jobs nor get cut by the time limit; a before and after timing from recorded runs goes in the change note. Low priority, after the weekend.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN. | 2026-12-21: PASS recorded from the full gate tr2750r2 at 46908340f (178 min; its 8 failures fixed) and the targeted gate tr2750r5 at b23a74c6c (17 min): 0 failed, 4 flaky.",
+    "commit": "b23a74c6c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2750-TRAIN.md section 13; tag v2.75.0"
+    ],
+    "executed_at": "2026-12-21"
   },
   {
     "id": "AT-GATE-BACKEND-RECYCLE-1",
@@ -30418,12 +30422,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "Backend tests run in several short processes in sequence; peak memory over a run is measured before and after and shown not to grow along the run. Low priority, after the weekend.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN. | 2026-12-21: PASS recorded from the full gate tr2750r2 at 46908340f (178 min; its 8 failures fixed) and the targeted gate tr2750r5 at b23a74c6c (17 min): 0 failed, 4 flaky.",
+    "commit": "b23a74c6c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2750-TRAIN.md section 13; tag v2.75.0"
+    ],
+    "executed_at": "2026-12-21"
   },
   {
     "id": "AT-GATE-MEM-RECAL-1",
@@ -30443,12 +30449,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The engine's memory estimate for each backend chunk is recalibrated from measurement: today it estimates under 3 GB while 3.5-5.5 GB were measured; the new values come from recorded runs, and the scheduler no longer overcommits. Low priority, after the weekend.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit for the 2.72-2.75 plan); NOT_RUN. | 2026-12-21: PASS recorded from the full gate tr2750r2 at 46908340f (178 min; its 8 failures fixed) and the targeted gate tr2750r5 at b23a74c6c (17 min): 0 failed, 4 flaky.",
+    "commit": "b23a74c6c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2750-TRAIN.md section 13; tag v2.75.0"
+    ],
+    "executed_at": "2026-12-21"
   },
   {
     "id": "AT-BACKEND-TEST-MEM-1",
@@ -31135,12 +31143,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "eslint.config.mjs lints tests/** with rules suited to Playwright specs; every existing finding is fixed or carries a written reason; npm run lint covers the tests and passes. Target 2.73.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-18 (registry commit); NOT_RUN. | 2026-12-21: PASS recorded from the full gate tr2750r2 at 46908340f (178 min; its 8 failures fixed) and the targeted gate tr2750r5 at b23a74c6c (17 min): 0 failed, 4 flaky.",
+    "commit": "b23a74c6c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2750-TRAIN.md section 13; tag v2.75.0"
+    ],
+    "executed_at": "2026-12-21"
   },
   {
     "id": "AT-ORIGIN-HTTPS-ONLY-2730-1",
@@ -31457,12 +31467,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "When a resident card enters the pairing hold a configurable number of times in a window (default: three in 24 hours), the management health shows an orange warning naming the building and the unit (never the phone number), cleared when the hold is resumed or the window passes; no permanent banner; no message to the resident; red first.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-19 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-19 (registry commit); NOT_RUN. | 2026-12-21: PASS recorded from the full gate tr2750r2 at 46908340f (178 min; its 8 failures fixed) and the targeted gate tr2750r5 at b23a74c6c (17 min): 0 failed, 4 flaky.",
+    "commit": "b23a74c6c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2750-TRAIN.md section 13; tag v2.75.0"
+    ],
+    "executed_at": "2026-12-21"
   },
   {
     "id": "AT-TENANTS-NUMBER-CHANGE-CLOCK-2750-1",
@@ -31482,12 +31494,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The time of a card's number change and of the privacy and payment rows the hide rule compares are kept with sub-second precision (or an ordering column), and a row of the previous holder created in the same second as the change is hidden from the new phone; existing rows keep working without a backfill that changes their meaning; red first.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-19 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-19 (registry commit); NOT_RUN. | 2026-12-21: PASS recorded from the full gate tr2750r2 at 46908340f (178 min; its 8 failures fixed) and the targeted gate tr2750r5 at b23a74c6c (17 min): 0 failed, 4 flaky.",
+    "commit": "b23a74c6c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2750-TRAIN.md section 13; tag v2.75.0"
+    ],
+    "executed_at": "2026-12-21"
   },
   {
     "id": "AT-COOKIE-LEGACY-READ-REMOVE-2760-1",
@@ -31532,12 +31546,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "In committee mode an inquiry with an attached photo shows it in the conversation (tap to enlarge, close returns to the same place), through the existing committee photo route only; no photo of a management inquiry or of another building is ever requested; the residents' page budget holds; Hebrew and English; evidence on three sizes; red first.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-19 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-19 (registry commit); NOT_RUN. | 2026-12-21: PASS recorded from the full gate tr2750r2 at 46908340f (178 min; its 8 failures fixed) and the targeted gate tr2750r5 at b23a74c6c (17 min): 0 failed, 4 flaky.",
+    "commit": "b23a74c6c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2750-TRAIN.md section 13; tag v2.75.0"
+    ],
+    "executed_at": "2026-12-21"
   },
   {
     "id": "AT-TENANTS-COMMITTEE-BUILDING-PICKER-2750-1",
@@ -31557,12 +31573,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "A phone whose card holds committee memberships in two or more buildings sees a building picker in committee mode; every committee request carries the picked building and the server checks the membership in it on every request; one building only shows no picker; a membership that ends drops its building at the next request; red first.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-19 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-19 (registry commit); NOT_RUN. | 2026-12-21: PASS recorded from the full gate tr2750r2 at 46908340f (178 min; its 8 failures fixed) and the targeted gate tr2750r5 at b23a74c6c (17 min): 0 failed, 4 flaky.",
+    "commit": "b23a74c6c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2750-TRAIN.md section 13; tag v2.75.0"
+    ],
+    "executed_at": "2026-12-21"
   },
   {
     "id": "AT-TENANTS-STEPUP-NO-MFA-WARNING-2750-1",
@@ -31582,12 +31600,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "With the committee step-up turned on, the management health lists how many administrators and management users have no registered second factor (names visible only to the system administrator), with a link to the security settings; no permanent banner; off when step-up is off; red first.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-19 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-19 (registry commit); NOT_RUN. | 2026-12-21: PASS recorded from the full gate tr2750r2 at 46908340f (178 min; its 8 failures fixed) and the targeted gate tr2750r5 at b23a74c6c (17 min): 0 failed, 4 flaky.",
+    "commit": "b23a74c6c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2750-TRAIN.md section 13; tag v2.75.0"
+    ],
+    "executed_at": "2026-12-21"
   },
   {
     "id": "AT-TENANTS-COMMITTEE-SCHEDULES-UI-2750-1",
@@ -31607,12 +31627,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The management board exposes one value of one schedule with its bound and step, shows the warnings of the schedules review (an indirect lock, siren or gate behind a switch or helper; a schedule that is off), and approves or cancels a committee request with step-up; the committee phone screen changes a value within the bound with a preview; Hebrew and English; evidence on three sizes; its own security review before merge.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-19 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-19 (registry commit); NOT_RUN. | 2026-12-21: PASS recorded from the full gate tr2750r2 at 46908340f (178 min; its 8 failures fixed) and the targeted gate tr2750r5 at b23a74c6c (17 min): 0 failed, 4 flaky.",
+    "commit": "b23a74c6c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2750-TRAIN.md section 13; tag v2.75.0"
+    ],
+    "executed_at": "2026-12-21"
   },
   {
     "id": "AT-TENANTS-RESIDENT-LANG-AR-RU-2750-1",
@@ -31632,12 +31654,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The residents' page offers Arabic (right to left) and Russian beside Hebrew and English; the picked language is kept on the device; every string of the page has the two translations (a ratchet test fails on a missing key); the two packs load only when picked, so the page's first-load budget (42 KB gzip) holds; dates and numbers use the language's format; the committee mode and the notices are covered; evidence on three sizes in both languages; the translations are marked for a native review in the change note.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-19 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-19 (registry commit); NOT_RUN. | 2026-12-21: PASS recorded from the full gate tr2750r2 at 46908340f (178 min; its 8 failures fixed) and the targeted gate tr2750r5 at b23a74c6c (17 min): 0 failed, 4 flaky.",
+    "commit": "b23a74c6c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2750-TRAIN.md section 13; tag v2.75.0"
+    ],
+    "executed_at": "2026-12-21"
   },
   {
     "id": "AT-TENANTS-LOBBY-QR-2750-1",
@@ -31657,12 +31681,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The management screen makes a printable A4 poster (PDF and print view) per building: the building name, a short Hebrew text (and English), the join QR of the residents' page and the join steps; the QR carries no secret beyond the existing public join link; regenerating the join code invalidates old posters and the screen says so; only managers of the building can make it; red first; evidence.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-19 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-19 (registry commit); NOT_RUN. | 2026-12-21: PASS recorded from the full gate tr2750r2 at 46908340f (178 min; its 8 failures fixed) and the targeted gate tr2750r5 at b23a74c6c (17 min): 0 failed, 4 flaky.",
+    "commit": "b23a74c6c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2750-TRAIN.md section 13; tag v2.75.0"
+    ],
+    "executed_at": "2026-12-21"
   },
   {
     "id": "AT-TENANTS-EN-LAYOUT-PHONE-2750-1",
@@ -31682,12 +31708,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "In English at 390 px the structure screen has no horizontal overflow (today 102 px); at tablet width the quick-start labels do not overlap; the payment form texts are not clipped; Hebrew is unchanged; evidence at three sizes; pixel baselines refreshed on the runner if they change",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN. | 2026-12-21: PASS recorded from the full gate tr2750r2 at 46908340f (178 min; its 8 failures fixed) and the targeted gate tr2750r5 at b23a74c6c (17 min): 0 failed, 4 flaky.",
+    "commit": "b23a74c6c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2750-TRAIN.md section 13; tag v2.75.0"
+    ],
+    "executed_at": "2026-12-21"
   },
   {
     "id": "AT-GATE-ANCHOR-FILES-2740-1",
@@ -31734,12 +31762,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "When the reading that settles an unknown outcome finds the schedule was off before the change and is on now, the exposed value is stopped with a reason and the request is not recorded as done; test with the fake component; change note",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN. | 2026-12-21: PASS recorded from the full gate tr2750r2 at 46908340f (178 min; its 8 failures fixed) and the targeted gate tr2750r5 at b23a74c6c (17 min): 0 failed, 4 flaky.",
+    "commit": "b23a74c6c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2750-TRAIN.md section 13; tag v2.75.0"
+    ],
+    "executed_at": "2026-12-21"
   },
   {
     "id": "AT-GATE-WINDOWS-V6-48-2750-1",
@@ -31759,12 +31789,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The gate's per-network windows other than the join window group IPv6 by /48 (today /64), so a /48 holder cannot fill the gate's tracking table; IPv4 stays /24; tests; change note",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN. | 2026-12-21: PASS recorded from the full gate tr2750r2 at 46908340f (178 min; its 8 failures fixed) and the targeted gate tr2750r5 at b23a74c6c (17 min): 0 failed, 4 flaky.",
+    "commit": "b23a74c6c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2750-TRAIN.md section 13; tag v2.75.0"
+    ],
+    "executed_at": "2026-12-21"
   },
   {
     "id": "AT-TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750-1",
@@ -31784,12 +31816,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "On the phone, the floor step of the structure screen shows at most 4 apartments per page with previous/next, so a floor of 5 to 8 apartments never scrolls in Hebrew or English at 360x640 and 412x915; tablet and desktop unchanged; evidence at three sizes in both languages; change note",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN. | 2026-12-21: PASS recorded from the full gate tr2750r2 at 46908340f (178 min; its 8 failures fixed) and the targeted gate tr2750r5 at b23a74c6c (17 min): 0 failed, 4 flaky.",
+    "commit": "b23a74c6c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2750-TRAIN.md section 13; tag v2.75.0"
+    ],
+    "executed_at": "2026-12-21"
   },
   {
     "id": "AT-TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750-1",
@@ -31809,12 +31843,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "When the answered path finds the schedule was off and is now on, the request fails with left_enabled like the unknown path (today it stays applied); the management board and the committee phone screen show the left_enabled failure in Hebrew and English (FAIL_WORDS, fail.left_enabled); tests; change note",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN. | 2026-12-21: PASS recorded from the full gate tr2750r2 at 46908340f (178 min; its 8 failures fixed) and the targeted gate tr2750r5 at b23a74c6c (17 min): 0 failed, 4 flaky.",
+    "commit": "b23a74c6c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2750-TRAIN.md section 13; tag v2.75.0"
+    ],
+    "executed_at": "2026-12-21"
   },
   {
     "id": "AT-TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750-1",
@@ -31834,11 +31870,533 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The expose route refuses (422) a schedule that includes a relay unless the request carries the relay acknowledgement; the acknowledgement is written to the exposure log with who and when; the management board sends it from its existing checkbox; tests; change note",
+    "status": "PASS",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN. | 2026-12-21: PASS recorded from the full gate tr2750r2 at 46908340f (178 min; its 8 failures fixed) and the targeted gate tr2750r5 at b23a74c6c (17 min): 0 failed, 4 flaky.",
+    "commit": "b23a74c6c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2750-TRAIN.md section 13; tag v2.75.0"
+    ],
+    "executed_at": "2026-12-21"
+  },
+  {
+    "id": "AT-TENANTS-COMMITTEE-MODE-REDRAW-2750-1",
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-MODE-REDRAW-2750-1"
+    ],
+    "task_ids": [
+      "TENANTS-COMMITTEE-MODE-REDRAW-2750"
+    ],
+    "title": "Committee mode: a gate answer updates only what changed, so a click during a refresh is never lost",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "In committee mode a gate answer (poll or push) no longer re-renders the whole page; only the parts whose data changed update, focus and an open confirm step survive, and a click that lands during a refresh is applied exactly once; unit test and evidence spec (phone and desktop); change note",
+    "status": "PASS",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN. | 2026-12-21: PASS recorded from the full gate tr2750r2 at 46908340f (178 min; its 8 failures fixed) and the targeted gate tr2750r5 at b23a74c6c (17 min): 0 failed, 4 flaky.",
+    "commit": "b23a74c6c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2750-TRAIN.md section 13; tag v2.75.0"
+    ],
+    "executed_at": "2026-12-21"
+  },
+  {
+    "id": "AT-TENANTS-NOSCROLL-WIDTH-CHECK-2750-1",
+    "requirement_ids": [
+      "R-TENANTS-NOSCROLL-WIDTH-CHECK-2750-1"
+    ],
+    "task_ids": [
+      "TENANTS-NOSCROLL-WIDTH-CHECK-2750"
+    ],
+    "title": "No-scroll specs also check that the page is never wider than the screen",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The 2690 and 2740 no-scroll evidence specs also assert document width equals viewport width (no sideways scroll) at every size and language they already cover; a mutant that widens one element by 1 px is caught; change note",
+    "status": "PASS",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN. | 2026-12-21: PASS recorded from the full gate tr2750r2 at 46908340f (178 min; its 8 failures fixed) and the targeted gate tr2750r5 at b23a74c6c (17 min): 0 failed, 4 flaky.",
+    "commit": "b23a74c6c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2750-TRAIN.md section 13; tag v2.75.0"
+    ],
+    "executed_at": "2026-12-21"
+  },
+  {
+    "id": "AT-GATE-ESLINT-TESTS-2750-1",
+    "requirement_ids": [
+      "R-GATE-ESLINT-TESTS-2750-1"
+    ],
+    "task_ids": [
+      "GATE-ESLINT-TESTS-2750"
+    ],
+    "title": "Release gate: eslint also checks the test files, in its own background step",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The release gate runs `lint:tests` (frontend/tests, from ESLINT-TESTS-2730) as a second background step with its own time budget and memory cap beside the existing src lint; a finding fails the gate; selftest covers pass, finding and timeout; change note",
+    "status": "PASS",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN. | 2026-12-21: PASS recorded from the full gate tr2750r2 at 46908340f (178 min; its 8 failures fixed) and the targeted gate tr2750r5 at b23a74c6c (17 min): 0 failed, 4 flaky.",
+    "commit": "b23a74c6c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2750-TRAIN.md section 13; tag v2.75.0"
+    ],
+    "executed_at": "2026-12-21"
+  },
+  {
+    "id": "AT-TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750-1",
+    "requirement_ids": [
+      "R-TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750-1"
+    ],
+    "task_ids": [
+      "TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750"
+    ],
+    "title": "Tenants structure: on a low phone the floor step shows the apartment list and the apartment card one after the other",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "On a phone lower than about 700 px (360x640), choosing an apartment in the structure screen's floor step opens its card in place of the list, with a back button that returns to the same page and selection, so the step never scrolls in Hebrew or English; taller phones, tablet and desktop unchanged; evidence at three sizes in both languages; change note",
+    "status": "PASS",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN. | 2026-12-21: PASS recorded from the full gate tr2750r2 at 46908340f (178 min; its 8 failures fixed) and the targeted gate tr2750r5 at b23a74c6c (17 min): 0 failed, 4 flaky.",
+    "commit": "b23a74c6c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2750-TRAIN.md section 13; tag v2.75.0"
+    ],
+    "executed_at": "2026-12-21"
+  },
+  {
+    "id": "AT-TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750-1",
+    "requirement_ids": [
+      "R-TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750-1"
+    ],
+    "task_ids": [
+      "TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750"
+    ],
+    "title": "Tenants structure: on the tablet a large floor pages 6 apartments at a time",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "On the tablet (1024x768), the structure screen's floor step pages 6 apartments at a time so a floor of 8 never scrolls in Hebrew or English; phone and desktop unchanged; evidence in both languages; change note",
+    "status": "PASS",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN. | 2026-12-21: PASS recorded from the full gate tr2750r2 at 46908340f (178 min; its 8 failures fixed) and the targeted gate tr2750r5 at b23a74c6c (17 min): 0 failed, 4 flaky.",
+    "commit": "b23a74c6c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2750-TRAIN.md section 13; tag v2.75.0"
+    ],
+    "executed_at": "2026-12-21"
+  },
+  {
+    "id": "AT-GATE-FLAKY-CD4-2750-1",
+    "requirement_ids": [
+      "R-GATE-FLAKY-CD4-2750-1"
+    ],
+    "task_ids": [
+      "GATE-FLAKY-CD4-2750"
+    ],
+    "title": "Gate: make test_fix_cd4_2572 test_cd4_06 independent of timing",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "tests/test_fix_cd4_2572.py::test_cd4_06 no longer depends on 0.2 s sleeps and a worker thread's timing: it waits on an explicit event or a fake clock, passes 50 of 50 runs in one process and under the recycled runner, and still fails on the behaviour it guards (mutant); change note",
     "status": "NOT_RUN",
     "notes": "Registered 2026-12-20 (registry commit); NOT_RUN.",
     "commit": null,
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-COMMITTEE-SCHEDULES-RESET-2750-1",
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-SCHEDULES-RESET-2750-1"
+    ],
+    "task_ids": [
+      "TENANTS-COMMITTEE-SCHEDULES-RESET-2750"
+    ],
+    "title": "Committee schedules: signing out clears the schedules part together with committee mode",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The committee schedules part of the phone app is reset by the same reset as committee mode, so after sign-out, device end or building change nothing of it stays in memory; unit test; change note",
+    "status": "PASS",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN. | 2026-12-21: PASS recorded from the full gate tr2750r2 at 46908340f (178 min; its 8 failures fixed) and the targeted gate tr2750r5 at b23a74c6c (17 min): 0 failed, 4 flaky.",
+    "commit": "b23a74c6c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2750-TRAIN.md section 13; tag v2.75.0"
+    ],
+    "executed_at": "2026-12-21"
+  },
+  {
+    "id": "AT-TENANTS-COMMITTEE-SCHEDULES-FRESH-READ-2750-1",
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-SCHEDULES-FRESH-READ-2750-1"
+    ],
+    "task_ids": [
+      "TENANTS-COMMITTEE-SCHEDULES-FRESH-READ-2750"
+    ],
+    "title": "Committee schedules: after every answered edit, a fresh read of the schedule decides how the change ends",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "After an answered edit the executor reads the schedule fresh (a read, never a write) and ends the change with the same decision function as the lost-answer path: the new value in a schedule that was disabled at the hand-over and is enabled now ends failed left_enabled; the new value in a schedule that is as it should be ends applied; the old value ends not_applied after the hold; any other value ends changed_outside; no read possible moves the change to unknown with its operation id for the janitor. Covers a failed re-read after a good answer, an ok answer without the value in the schedule, and a disable that worked but whose answer was lost; tests with the fake bridge and scheduler; change note. Must land before the feature is switched on in a building",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750-1",
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750-1"
+    ],
+    "task_ids": [
+      "TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750"
+    ],
+    "title": "Committee schedules: widening the bound of an item that has a relay needs the relay acknowledgement",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "A patch that widens the bound of a committee item whose schedule has a relay is refused 422 tenants_committee_relay_ack unless the request carries relay_ack; the acknowledgement is written into the committee.item_changed log row with who and when; the management board's bound dialog shows the same check box as the exposure (Hebrew and English words through the catalog) and sends it; backend tests, board unit and evidence specs, change note. Must land before the feature is switched on in a building",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-COMMITTEE-SCHEDULES-RESET-ON-SIGNOUT-2750-1",
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-SCHEDULES-RESET-ON-SIGNOUT-2750-1"
+    ],
+    "task_ids": [
+      "TENANTS-COMMITTEE-SCHEDULES-RESET-ON-SIGNOUT-2750"
+    ],
+    "title": "Committee schedules: the part is reset at the moment of sign-out, not only at the next draw",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Signing out of the residents' page resets the committee schedules part (and committee mode) at that moment through a hook in the page's sign-out path, so nothing of it stays in memory until a later draw; unit test; change note",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANTS-LOBBY-POSTER-WARNING-2750-1",
+    "requirement_ids": [
+      "R-TENANTS-LOBBY-POSTER-WARNING-2750-1"
+    ],
+    "task_ids": [
+      "TENANTS-LOBBY-POSTER-WARNING-2750"
+    ],
+    "title": "Lobby poster: the old-posters warning stays until a manager marks the posters as replaced",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "After the building's link is replaced, the warning that the posters printed before open nothing stays in the link dialog until a manager with the right marks the posters as replaced at every entrance (a separate POST, audited, content-free); opening or loading the print view or the PDF no longer clears it; tests for the mark, for another building not touching it, and for the warning surviving a print view; Hebrew and English words through the catalog; evidence at three sizes; change note",
+    "status": "PASS",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN. | 2026-12-21: PASS recorded from the full gate tr2750r2 at 46908340f (178 min; its 8 failures fixed) and the targeted gate tr2750r5 at b23a74c6c (17 min): 0 failed, 4 flaky.",
+    "commit": "b23a74c6c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2750-TRAIN.md section 13; tag v2.75.0"
+    ],
+    "executed_at": "2026-12-21"
+  },
+  {
+    "id": "AT-GATE-JOIN-CODE-EXHAUSTED-HINT-2750-1",
+    "requirement_ids": [
+      "R-GATE-JOIN-CODE-EXHAUSTED-HINT-2750-1"
+    ],
+    "task_ids": [
+      "GATE-JOIN-CODE-EXHAUSTED-HINT-2750"
+    ],
+    "title": "Join code: when the attempts of a code are used up, the card tells the manager to make a new code",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "When the attempts of a join code are used up (for example by someone who is not the resident), the resident's card shows a plain sentence in Hebrew and English that the attempts were used and a new code is needed, next to the key that makes one; the sentence goes away once a new code is made; backend state in the card model, unit and evidence specs at three sizes without scrolling at 1024x768; change note",
+    "status": "PASS",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN. | 2026-12-21: PASS recorded from the full gate tr2750r2 at 46908340f (178 min; its 8 failures fixed) and the targeted gate tr2750r5 at b23a74c6c (17 min): 0 failed, 4 flaky.",
+    "commit": "b23a74c6c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2750-TRAIN.md section 13; tag v2.75.0"
+    ],
+    "executed_at": "2026-12-21"
+  },
+  {
+    "id": "AT-TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750-1",
+    "requirement_ids": [
+      "R-TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750-1"
+    ],
+    "task_ids": [
+      "TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750"
+    ],
+    "title": "Structure screen: the floor step pages its apartments by the height it has, not by fixed numbers per width",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The floor step of the structure screen measures its free height and shows as many apartment rows per page as fit, with previous/next keys only when needed, on every screen; today fixed counts per width leave a scroll on phones 700 to 885 px high and on short computer windows (1280x720 and 1024x700); no scroll in Hebrew or English at 360x640, 412x915, 390x844, 1024x700, 1024x768, 1280x720 and 1440x900 with floors of 1 to 8 apartments; unit test of the fit and evidence at three sizes; change note",
+    "status": "PASS",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN. | 2026-12-21: PASS recorded from the full gate tr2750r2 at 46908340f (178 min; its 8 failures fixed) and the targeted gate tr2750r5 at b23a74c6c (17 min): 0 failed, 4 flaky.",
+    "commit": "b23a74c6c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2750-TRAIN.md section 13; tag v2.75.0"
+    ],
+    "executed_at": "2026-12-21"
+  },
+  {
+    "id": "AT-TENANTS-NOSCROLL-WIDTH-STRICT-OLDER-2750-1",
+    "requirement_ids": [
+      "R-TENANTS-NOSCROLL-WIDTH-STRICT-OLDER-2750-1"
+    ],
+    "task_ids": [
+      "TENANTS-NOSCROLL-WIDTH-STRICT-OLDER-2750"
+    ],
+    "title": "Older no-scroll evidence specs also use the strict no-sideways-scroll check",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The no-scroll evidence specs older than 2690 that still allow a pixel of sideways overflow, or have no width check, call the shared strict helper (document width never above the window width) at the sizes and languages they already cover; a mutant that widens one element by 1 px is caught; change note",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-RESIDENT-FRAME-REDRAW-2760-1",
+    "requirement_ids": [
+      "R-RESIDENT-FRAME-REDRAW-2760-1"
+    ],
+    "task_ids": [
+      "RESIDENT-FRAME-REDRAW-2760"
+    ],
+    "title": "Residents' page: the frame and the other tabs update only what changed, like committee mode (target 2.76)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The residents' page frame (header, banner, bottom bar) and every tab other than committee mode update only the parts whose data changed on an answer of me, a language change, a tab change or a poll, instead of drawing the whole page; focus, typed text and open confirm steps survive, and a press in flight on the header or the bottom bar during a drawing is applied exactly once; the entry stays within its size cap; unit test and evidence specs (phone and desktop); change note. Target version 2.76",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-BACKEND-TEST-MEM-LINUX-1",
+    "requirement_ids": [
+      "R-BACKEND-TEST-MEM-LINUX-1"
+    ],
+    "task_ids": [
+      "BACKEND-TEST-MEM-LINUX"
+    ],
+    "title": "Backend tests: measure the memory settings on the test server (MALLOC_ARENA_MAX, trim, collection every test)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "On the test server, outside a gate window, the 11 files of the BACKEND-TEST-MEM note run five times (natural, MALLOC_ARENA_MAX=2, SW_MEM_PROBE_TRIM=1, both, SW_MEM_PROBE_GC_EVERY=1) and one balanced shard's file list runs natural against the best setting; the change note holds a table of peak and end RSS and wall time; the decision rule is recorded: a setting that saves at least 20 percent of a shard's growth without wall cost is adopted by GATE-BACKEND-MALLOC",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-GATE-BACKEND-MALLOC-1",
+    "requirement_ids": [
+      "R-GATE-BACKEND-MALLOC-1"
+    ],
+    "task_ids": [
+      "GATE-BACKEND-MALLOC"
+    ],
+    "title": "Release gate: the backend shards run with the allocator setting chosen by the measurement",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The chosen allocator setting is put into the environment of the gate's backend command in scripts/gate/release_gate.py (gate only, no product change); GATE_MEM_BACKEND_GROWTH_MB (7,500) and GATE_MEM_SHARD_BASE_MB (500) are recalibrated from the next gate's shard peaks; the selftest covers the environment; change note",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-BACKEND-TEST-APP-CYCLE-1",
+    "requirement_ids": [
+      "R-BACKEND-TEST-APP-CYCLE-1"
+    ],
+    "task_ids": [
+      "BACKEND-TEST-APP-CYCLE"
+    ],
+    "title": "Backend tests: free a test application when its test ends, instead of at the next full collection",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Only if BACKEND-TEST-MEM-LINUX shows that the pile of dead applications weighs more on the test server than on the workstation: the teardown of the app-building fixtures and helpers (make_client, the test worlds) breaks the application's cycle (routes, middleware stack, app state, dependency overrides); the memory probe shows no pile of dead applications; the mixed run's slope falls; test_route_cache.py and the suite still pass; product code unchanged; change note",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-BACKEND-TEST-REGISTRY-PRUNE-1",
+    "requirement_ids": [
+      "R-BACKEND-TEST-REGISTRY-PRUNE-1"
+    ],
+    "task_ids": [
+      "BACKEND-TEST-REGISTRY-PRUNE"
+    ],
+    "title": "Backend tests: remove the per-database registry entries of a test database at teardown",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The per-database entries of a test database (db._gates, rbac._CUSTOM_CACHE, energy_store._STORES, bridge_keys._BOOT_HW) are removed at teardown through smplwise.test_reset; the memory probe shows these registries no longer grow with the number of tests; the suite still passes; product code unchanged; change note",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-20 (registry commit); NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-RELEASE-2750-TRAIN-1",
+    "requirement_ids": [
+      "R-RELEASE-2750-TRAIN-1"
+    ],
+    "task_ids": [
+      "RELEASE-2750-TRAIN"
+    ],
+    "title": "Release train 2.75.0: the structure screen on phones and tablets, the lobby poster with the join QR code, the residents' page in Arabic and Russian, the committee's building picker, photos and schedules on the phone, the number-change clock, eslint over the tests and the gate engine's recycle, memory and pool changes",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Every boarding branch has a green runner entry check; the branches merge onto 2.74.0 as published (origin/main 101fc2330) in the lead's order, with the generated files regenerated, never hand-merged; migrations stay contiguous (0259 after 2.74's 0258); the UI is rebuilt with the bundle budget enforced; a full runner gate is green (or its failures fixed and a targeted re-run is green); the train document lists every row, merge, conflict and NOT_RUN.",
+    "status": "PASS",
+    "notes": "Registered 2026-12-21 (the 2.75.0 release commit); NOT_RUN. | 2026-12-21: PASS recorded from the full gate tr2750r2 at 46908340f (178 min; its 8 failures fixed) and the targeted gate tr2750r5 at b23a74c6c (17 min): 0 failed, 4 flaky.",
+    "commit": "b23a74c6c",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2750-TRAIN.md section 13; tag v2.75.0"
+    ],
+    "executed_at": "2026-12-21"
   }
 ]

@@ -7,8 +7,11 @@ card, under the caps, not paused) holds a keyed hash of a fresh code; any other 
 except that a held number with the administrator's live join code gets an attempt only that code completes (TENANTS-GATE-PAIR-RESUME-2730,
 gate_join_codes.passes; nothing is sent for it). The answer is always
 `{attempt, expires_in, resend_in}` (200). The code leaves AFTER the answer, from the dispatcher (`DISPATCH`), through the WhatsApp
-interface of row WA (`wa.send_code`) - a decoy is queued too and does nothing. The outcome marks the attempt sent or undelivered and writes
-`pair.started` on the number's cards (a decoy writes nothing - there is no card).
+interface of row WA (`wa.send_code`) - a decoy is queued too and sends nothing. The outcome marks the attempt sent or undelivered and writes
+`pair.started` on the number's cards (a decoy writes nothing - there is no card). After every start and every dead attempt the dispatcher
+also asks whether it put the number's new pairings on hold, and then writes `pair.held` on the number's live cards
+(TENANTS-GATE-PAIR-HOLD-ALERT-2750, gate_devices.record_hold) - a decoy of a number on a card too, since it counts in the caps. That
+work is one write connection with the same statements for every number (review F1).
 
 `verify` - one write transaction: the attempt by the hash of its value; ended / expired / unknown -> `attempt_ended`; a wrong code ->
 the try is counted in the same transaction and the fifth ends the attempt (`pair.failed`, audited; a third dead attempt within a day
@@ -129,9 +132,15 @@ class Dispatcher:
     def _do(self, job: Job | Ended) -> None:
         if isinstance(job, Ended):
             _record_dead(job)
+            _record_hold(job.db, job.attempt_id, "dead")
             return
-        if not job.real:
-            return  # a decoy: queued like a real code, sends nothing, writes nothing
+        if job.real:
+            self._send(job)
+        # TENANTS-GATE-PAIR-HOLD-ALERT-2750: whether this start put the number on hold - a decoy's too (a decoy start of a number that
+        # is on a card in another building, or inside a cap, counts in the caps); a decoy sends nothing and writes only `pair.held`
+        _record_hold(job.db, job.attempt_id, "start")
+
+    def _send(self, job: Job) -> None:
         try:
             if time.monotonic() - job.queued > DELIVERY_DEADLINE_S:
                 _outcome(job, "undelivered", "deadline")
@@ -193,6 +202,18 @@ def _record_dead(job: Ended) -> None:
                                     building_id=card["building_id"], detail={"reason": "paused", "until": paused})
     except Exception:  # noqa: BLE001 - best effort, like the send outcome; nothing about the number is logged
         log.warning("tenants gate: a failed pairing was not recorded")
+
+
+def _record_hold(db: Any, attempt_id: str, event: str) -> None:
+    """TENANTS-GATE-PAIR-HOLD-ALERT-2750: after the answer, when the start or the death of the attempt put the number's new pairings on
+    hold, `pair.held` on the number's live cards (gate_devices.record_hold). The same write connection and the same statements for every
+    number, like `_record_dead` (review F1): a number on a card in any building and a number on no card cost the same after the answer,
+    so one building's link tells nothing about the numbers of another; only an entry into the hold of a number on a card writes."""
+    try:
+        with db.connection(label="tenants.gate.pair.hold") as conn:
+            gate_devices.record_hold(conn, attempt_id, event)
+    except Exception:  # noqa: BLE001 - best effort, like the send outcome; nothing about the number is logged
+        log.warning("tenants gate: a pairing hold was not recorded")
 
 
 # ---------------------------------------------------------------- start

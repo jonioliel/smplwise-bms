@@ -72,7 +72,8 @@ test('a set link shows on the first screen, in Hebrew and in English, opens safe
   await expect(a).toHaveAttribute('rel', 'noopener noreferrer');
   await noScroll(page);
   await shot(page, info, 'first-notice-he');
-  await page.locator('[data-action="lang-en"]').click();
+  // RELEASE-2750-TRAIN: since TENANTS-RESIDENT-LANG-AR-RU-2750 the first screen picks its language from a list; the lang-* buttons are in settings
+  await first.locator('select[data-action="lang"]').selectOption('en');
   await expect(first.locator('[data-notice-link]')).toHaveText('Privacy notice');
   await noScroll(page);
   await shot(page, info, 'first-notice-en');

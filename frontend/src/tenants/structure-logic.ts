@@ -191,3 +191,103 @@ export function errorRowsCsv(rows: readonly TenantsImportRow[], head: readonly s
 export function errorsFileName(word: string, building: string, ext: 'csv' | 'xlsx' = 'csv'): string {
   return `${word}-${building}`.replace(/[\\/:*?"<>|\s]+/g, '-').replace(/-+/g, '-').slice(0, 80) + `.${ext}`;
 }
+
+/**
+ * TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750: how the editor's floor step fits the height it is given (a control screen never scrolls,
+ * at any size). The layout is MEASURED, not chosen by fixed thresholds of width and height: the screen draws its loosest layout for the
+ * key, measures how far the shell's scroller overflows, and `floorFitStep` answers the next, tighter layout - until it fits or nothing of
+ * the floor step's is left to take:
+ *   1. the panels side by side (a wide screen): the floor's unit list takes fewer rows, never under FIT_MIN_TOGETHER - when the floor
+ *      panel is the one that sets the height; otherwise, or still over,
+ *   2. the panels one at a time (`steps`, as below 1024 px), from the width's rows again: fewer rows, to FIT_MIN_TOGETHER; then
+ *   3. the floor step's list or chosen unit's card one at a time (`one`; when there is a card to open), from the width's rows again;
+ *   4. fewer rows, to one.
+ * Per key the layout only ever tightens, so the measure cannot move it back and forth (no jitter) and ends within a few steps; a new key
+ * (another size of the scroller, another floor or count of its units, the language, the fonts) starts over from the loosest layout.
+ */
+export interface FloorFit {
+  /** what the layout was measured for */
+  key: string;
+  /** the panels one at a time with the steps, on a screen wide enough for them side by side */
+  steps: boolean;
+  /** rows of two units a page of the floor's list shows */
+  rows: number;
+  /** the floor step shows the list or the chosen unit's card, never both */
+  one: boolean;
+}
+
+/** What the screen measured for a step of the fit. */
+export interface FloorFitRead {
+  key: string;
+  /** the rows a page shows at most at this width (the phone 2, a tablet 3, a computer 4) */
+  cap: number;
+  /** the screen is wide enough for the panels side by side */
+  wide: boolean;
+  /** how far the shell's scroller overflows, px (0 = it fits) */
+  over: number;
+  /** the floor panel sets the height: the panel shown, or the tallest of the panels side by side */
+  floor: boolean;
+  /** the unit list is on screen (not the card alone, not an empty floor) */
+  list: boolean;
+  /** one row of the list with its gap, px */
+  step: number;
+  /** the list-or-card view can be used: an editor, no dry run, a floor with units */
+  canOne: boolean;
+}
+
+/** The fewest rows the list keeps beside the card: below that the step shows the list or the card one at a time instead. */
+export const FIT_MIN_TOGETHER = 2;
+
+/** The loosest layout of a key: the panels side by side, the width's rows, the list and the card together. */
+export const looseFit = (key: string, cap: number): FloorFit => ({ key, steps: false, rows: cap, one: false });
+
+/** A restart of the fit: the key it restarted for, and when (ms). */
+export interface FitRestart { key: string; at: number }
+
+/** The window a key that keeps coming back is counted in, ms. */
+export const FIT_FLAP_MS = 1000;
+
+/**
+ * Review F-3: a key that flaps - a size that comes and goes with the layout itself (a bar that shows only while the page is short) -
+ * would restart the fit over and over, the loosest layout and the tight one in turn. A key the fit restarted for twice in the last
+ * FIT_FLAP_MS holds the tight layout the third time (`floorFitStep`'s `hold`): it stays as drawn and only tightens. A window dragged
+ * through new sizes never repeats a key so fast, and is never held.
+ */
+export function fitRestarts(log: readonly FitRestart[], key: string, now: number): { log: FitRestart[]; hold: boolean } {
+  const recent = log.filter((r) => now - r.at < FIT_FLAP_MS);
+  return { log: [...recent, { key, at: now }], hold: recent.filter((r) => r.key === key).length >= 2 };
+}
+
+/**
+ * The next, tighter layout for what was measured; null = it fits (not a pixel over: one pixel scrolls too) or nothing is left to take.
+ * `hold` (a key that keeps coming back, `fitRestarts`): a new key keeps the layout drawn - its rows within the width's - and only
+ * tightens from it.
+ */
+export function floorFitStep(fit: FloorFit, m: FloorFitRead, hold = false): FloorFit | null {
+  if (fit.key !== m.key) {
+    if (hold) {
+      const kept = { ...fit, key: m.key, rows: Math.min(fit.rows, m.cap) };
+      return tighter(kept, m) ?? kept;
+    }
+    const loose = looseFit(m.key, m.cap);
+    // the loosest layout of the new key is what was measured: it goes on from there at once; else it is drawn first, then measured
+    if (fit.steps || fit.one || fit.rows !== m.cap) return loose;
+    return tighter(loose, m) ?? loose;
+  }
+  return tighter(fit, m);
+}
+
+function tighter(f: FloorFit, m: FloorFitRead): FloorFit | null {
+  if (m.over <= 0) return null;
+  const fewer = (min: number) => Math.max(min, f.rows - Math.ceil(m.over / Math.max(1, m.step)));
+  if (m.wide && !f.steps) {
+    if (m.floor && m.list && f.rows > FIT_MIN_TOGETHER) return { ...f, rows: fewer(FIT_MIN_TOGETHER) };
+    return { ...f, steps: true, rows: m.cap, one: false };
+  }
+  if (!m.floor) return null;
+  if (!f.one) {
+    if (m.list && f.rows > FIT_MIN_TOGETHER) return { ...f, rows: fewer(FIT_MIN_TOGETHER) };
+    if (m.canOne) return { ...f, one: true, rows: m.cap };
+  }
+  return m.list && f.rows > 1 ? { ...f, rows: fewer(1) } : null;
+}

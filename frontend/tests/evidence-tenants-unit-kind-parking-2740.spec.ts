@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { installGeneratorMock, url } from './generator-mocks';
 import { gotoApp } from './helpers/app-ready';
 import { settle } from './helpers/settle';
+import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 
 // TENANTS-UNIT-KIND-PARKING-2740 (docs/changes/TENANTS-UNIT-KIND-PARKING-2740.md): parking ("חניה") as a unit kind on the REAL build,
 // every project (desktop 1440x900, tablet 1024x768, phone 390x844), against a mocked API: the structure picture tells a parking space
@@ -140,6 +141,7 @@ async function noScroll(page: Page) {
     return { docY: doc.scrollHeight - doc.clientHeight, docX: doc.scrollWidth - doc.clientWidth, mainY: main ? main.scrollHeight - main.clientHeight : 0 };
   });
   expect(o.docX, 'no sideways scroll').toBeLessThanOrEqual(1);
+  await expectNoSidewaysScroll(page, 'the screen');
   expect(o.docY, 'the page does not scroll').toBeLessThanOrEqual(1);
   expect(o.mainY, 'the shell does not scroll').toBeLessThanOrEqual(1);
 }

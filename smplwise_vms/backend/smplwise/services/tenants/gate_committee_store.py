@@ -7,6 +7,12 @@ phone active and of the card's number, its approval unless `committee.app_device
 the first card that would have one but for the phone's approval answers `ask` (no request yet) or `pending` (a request waits for the
 management). Anything else: None, and every committee route answers the uniform not-found. One phone acts for one card at a time.
 
+THE PICKED BUILDING (TENANTS-COMMITTEE-BUILDING-PICKER-2750). A number may hold memberships in several buildings. `place(..., building=b)`
+walks only the cards of building `b` - the building the phone picked, which every committee request names - so the seat is that
+building's or none (a building without a live membership of the session's cards is no place at all, never another building's seat);
+`places` lists one place per building, the picker's choices. Without a building (an older page) the first seat in the gate's order
+answers, as before.
+
 NO MIGRATION. Committee mode writes the existing columns only: an answer in a conversation is a `user` message whose `author_ref` is
 `member:<membership id>` (never a name: a resident sees "the committee"), the inquiry's `opened_by` / `closed_by` and a demand row's
 `decided_by` name the membership the same way, and a building message is a `committee` message whose `author_id` is the membership.
@@ -51,13 +57,16 @@ def _request_row(conn: sqlite3.Connection, member_id: str, device_id: str) -> di
     return dict(row) if row else None
 
 
-def place(conn: sqlite3.Connection, device: dict[str, Any], cards: list[dict[str, Any]]) -> Place | None:
-    """The session's place in committee mode now (module text), or None. Read from the database on every call - nothing is cached."""
+def place(conn: sqlite3.Connection, device: dict[str, Any], cards: list[dict[str, Any]], building: str | None = None) -> Place | None:
+    """The session's place in committee mode now (module text), or None. Read from the database on every call - nothing is cached.
+    `building`: only that building's cards count (the building the phone picked); None: every card, the first seat in the gate's order."""
     if not sd.module_on(conn) or not sd.switches(conn).get("gate_enabled") or device.get("state") != "active":
         return None
     waiting: Place | None = None
     doc = sd.read(conn)
     for card in cards:
+        if building is not None and card["building_id"] != building:
+            continue
         m = committee.live_member_of_card(conn, card["id"])
         if m is None or m["state"] != "active" or m["building_id"] != card["building_id"]:
             continue
@@ -71,6 +80,21 @@ def place(conn: sqlite3.Connection, device: dict[str, Any], cards: list[dict[str
         row = _request_row(conn, m["id"], device["id"])
         waiting = Place(card, m, "pending" if row is not None and row["state"] == "pending" else "ask", None)
     return waiting
+
+
+def places(conn: sqlite3.Connection, device: dict[str, Any], cards: list[dict[str, Any]]) -> list[Place]:
+    """Every building where this session has a committee place now (`on`, `ask` or `pending`), one place each, in the gate's order of
+    the cards (building name, unit label): the choices of the phone's building picker."""
+    out: list[Place] = []
+    seen: set[str] = set()
+    for card in cards:
+        if card["building_id"] in seen:
+            continue
+        seen.add(card["building_id"])
+        p = place(conn, device, cards, card["building_id"])
+        if p is not None:
+            out.append(p)
+    return out
 
 
 def ask_device(conn: sqlite3.Connection, p: Place, device_id: str, actor: activity.Actor) -> str:

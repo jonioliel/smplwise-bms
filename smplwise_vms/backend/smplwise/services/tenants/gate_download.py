@@ -51,7 +51,6 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import ipaddress
 import json
 import os
 import re
@@ -68,6 +67,7 @@ from . import app_release, gate_crypto, gate_links, gate_session
 from . import gate_download_store as dstore
 from . import settings_doc as sd
 from .gate_app import GateAnswer, resident, write_once
+from .gate_limits import net_key
 from ...test_reset import register_reset
 
 TICKET_TTL_S = 30 * 60
@@ -220,12 +220,8 @@ class TicketBook:
 
 def _share_key(net: str) -> str:
     """The network a download slot is counted by: the client network as the listener keys it (an IPv4 /24), an IPv6 one by its /48 -
-    one host with a /48 has 65,536 /64s (L2; the gate's reading pool keys it the same way)."""
-    try:
-        n = ipaddress.ip_network(net, strict=False)
-    except ValueError:
-        return net
-    return str(n.supernet(new_prefix=48)) if n.version == 6 and n.prefixlen > 48 else net
+    one host with a /48 has 65,536 /64s (L2; the gate's reading pool keys it the same way: `gate_limits.net_key`)."""
+    return net_key(net)
 
 
 class _Lease:

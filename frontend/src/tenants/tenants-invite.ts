@@ -21,12 +21,15 @@ import '../components/sw-dropdown';
 import type { DropdownItem } from '../components/sw-dropdown';
 import { confirmDialog } from '../components/confirm-dialog';
 import { copyText } from '../components/architect-request';
-import { ApiError, describeError, get, path, post } from '../api/client';
-import type { TenantLinkPreview, TenantLinkSent, TenantLinkView } from '../api/generated/wire-tenants-link';
+import { ApiError, apiBlob, describeError, get, path, post } from '../api/client';
+import { dispositionName, saveBlob } from '../api/download';
+import type { TenantLinkPoster, TenantLinkPreview, TenantLinkSent, TenantLinkView, TenantLobbyPoster } from '../api/generated/wire-tenants-link';
 import type { TenantCardDetail, TenantsStructure } from '../api/generated/wire-tenants';
 import { floorsTopDown } from './residents-logic';
 import { residentsCss } from './residents-styles';
-import { audienceBody, cardBody, formatBytes, pageOf, qrPath, readPreview, shaGroups, siteOf, type AudienceScope, type PreviewPerson } from './invite-logic';
+import { audienceBody, cardBody, formatBytes, pageOf, posterAfterMade, posterNotice, posterPdfName, qrPath, readPreview, shaGroups, type AudienceScope, type PreviewPerson } from './invite-logic';
+import { printPoster } from './lobby-poster';
+import { uiLocale } from '../i18n/locale';
 import { tr } from '../i18n/msg/tenants-link';
 
 // ------------------------------------------------------------------------------------------------ calls
@@ -35,6 +38,12 @@ const buildingLink = (buildingId: string) => get<TenantLinkView>(path`tenants/bu
 const replaceLink = (buildingId: string) => post<TenantLinkView>(path`tenants/buildings/${buildingId}/link/replace`);
 const previewSend = (body: Record<string, unknown>) => post<TenantLinkPreview>('tenants/link/send/preview', body);
 export const sendLink = (body: Record<string, unknown>) => post<TenantLinkSent>('tenants/link/send', body);
+// TENANTS-LOBBY-QR-2750: the lobby poster (the print view's model; the same poster as an A4 PDF)
+const lobbyPoster = (buildingId: string) => get<TenantLobbyPoster>(path`tenants/buildings/${buildingId}/link/poster`);
+const lobbyPosterPdf = (buildingId: string) => apiBlob(path`tenants/buildings/${buildingId}/link/poster.pdf`);
+// TENANTS-LOBBY-POSTER-WARNING-2750: a manager marks the posters at every entrance replaced (the code the line shows)
+const postersReplaced = (buildingId: string, code: string) =>
+  post<TenantLinkPoster>(path`tenants/buildings/${buildingId}/link/posters-replaced`, { code });
 
 // read through tr() when drawn (RELEASE-2690-TRAIN: the texts are source-text keys of msg/tenants-link, not hard-coded Hebrew)
 const REASON_TEXT = (): Record<string, string> => ({
@@ -68,98 +77,6 @@ const PROBLEM_TEXT = (): Record<string, string> => ({
   unreadable: tr('אי אפשר לקרוא את קובץ החבילה.'),
 });
 
-const sheetCss = `
-@media print {
-  html.tl-printing body > *:not(.tl-print-sheet) { display: none !important; }
-  html.tl-printing .tl-print-sheet { display: flex !important; }
-}
-.tl-print-sheet { display: none; flex-direction: column; align-items: center; gap: 8mm; padding: 18mm 14mm; font-family: system-ui, Arial, sans-serif; color: black; text-align: center; }
-.tl-print-sheet h1 { font-size: 26pt; margin: 0; }
-.tl-print-sheet .tl-sub { font-size: 15pt; margin: 0; }
-.tl-print-sheet svg { inline-size: 80mm; block-size: 80mm; }
-.tl-print-sheet ol { text-align: start; font-size: 13pt; line-height: 1.5; margin: 0; padding-inline-start: 7mm; max-inline-size: 150mm; }
-.tl-print-sheet .tl-note { font-size: 11pt; max-inline-size: 150mm; margin: 0; }
-.tl-print-sheet .tl-site { font-size: 14pt; margin: 0; overflow-wrap: anywhere; direction: ltr; unicode-bidi: isolate; font-family: ui-monospace, Menlo, Consolas, monospace; }
-`;
-let printStyles: CSSStyleSheet | null = null;
-
-/** The printable sheet: the building's name, the same link as a QR code and short steps - no resident detail (light DOM, CSP-safe).
- * TENANTS-PRIVACY-NOTICE-LINK-2730: `notice` (the management's https privacy notice address, '' = none) is printed in words as the last line. */
-export function printSheet(name: string, url: string, doc: Document = document, notice = ''): void {
-  try {
-    if (!printStyles) {
-      printStyles = new CSSStyleSheet();
-      printStyles.replaceSync(sheetCss);
-    }
-    if (!doc.adoptedStyleSheets.includes(printStyles)) doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, printStyles];
-  } catch {
-    /* an older engine prints the sheet with the page */
-  }
-  doc.querySelectorAll('.tl-print-sheet').forEach((n) => n.remove());
-  const NS = 'http://www.w3.org/2000/svg';
-  const q = qrPath(url);
-  const sheet = doc.createElement('section');
-  sheet.className = 'tl-print-sheet';
-  sheet.setAttribute('data-invite-sheet', '');
-  sheet.setAttribute('dir', doc.documentElement.getAttribute('dir') || 'rtl');
-  const h = doc.createElement('h1');
-  h.textContent = name;
-  const sub = doc.createElement('p');
-  sub.className = 'tl-sub';
-  sub.textContent = tr('אפליקציית הדיירים של הבניין');
-  const code = doc.createElementNS(NS, 'svg');
-  code.setAttribute('viewBox', `0 0 ${q.size} ${q.size}`);
-  code.setAttribute('shape-rendering', 'crispEdges');
-  code.setAttribute('role', 'img');
-  code.setAttribute('aria-label', tr('קוד QR של הקישור'));
-  const bg = doc.createElementNS(NS, 'rect');
-  bg.setAttribute('width', String(q.size));
-  bg.setAttribute('height', String(q.size));
-  bg.setAttribute('fill', 'white');
-  const p = doc.createElementNS(NS, 'path');
-  p.setAttribute('d', q.d);
-  p.setAttribute('fill', 'black');
-  code.append(bg, p);
-  const site = doc.createElement('p');  // the site's address in words under the code (security review L7)
-  site.className = 'tl-site';
-  site.setAttribute('data-invite-sheet-site', '');
-  site.textContent = siteOf(url);
-  const steps = doc.createElement('ol');
-  for (const s of [
-    tr('סורקים את הקוד במצלמת הטלפון. הקוד מוביל לאתר שכתובתו מודפסת מתחתיו.'),
-    tr('באנדרואיד מורידים ומתקינים את האפליקציה לפי ההוראות בדף. באייפון הדף נפתח בדפדפן.'),
-    tr('בכניסה מקלידים את מספר הטלפון שרשום אצל ההנהלה ומקבלים קוד חד־פעמי בוואטסאפ.'),
-  ]) {
-    const li = doc.createElement('li');
-    li.textContent = s;
-    steps.append(li);
-  }
-  const note = doc.createElement('p');
-  note.className = 'tl-note';
-  note.textContent = tr('אף אחד מההנהלה לא יבקש מכם את הקוד. אם הקוד הזה הוחלף, הקוד הישן כבר לא פותח דבר.');
-  sheet.append(h, sub, code, site, steps, note);
-  if (notice) {
-    const pn = doc.createElement('p');
-    pn.className = 'tl-note';
-    pn.setAttribute('data-invite-sheet-notice', '');
-    const addr = doc.createElement('span');  // the address in words, left to right inside the line
-    addr.className = 'tl-site';
-    addr.textContent = notice;
-    pn.append(`${tr('הודעת פרטיות:')} `, addr);
-    sheet.append(pn);
-  }
-  doc.body.append(sheet);
-  const html = doc.documentElement;
-  const done = () => {
-    html.classList.remove('tl-printing');
-    sheet.remove();
-    window.removeEventListener('afterprint', done);
-  };
-  window.addEventListener('afterprint', done);
-  html.classList.add('tl-printing');
-  requestAnimationFrame(() => window.print());
-}
-
 const inviteCss = css`
   :host { display: contents; }
   .ivx { display: flex; flex-direction: column; gap: var(--sw-s-3); min-inline-size: 0; }
@@ -175,6 +92,14 @@ const inviteCss = css`
   .rel .sha { font-family: var(--sw-font-mono, ui-monospace, monospace); font-size: var(--sw-fs-xs); direction: ltr; unicode-bidi: isolate; color: var(--sw-text-2); user-select: all; }
   .warn { color: var(--sw-warning-text); }
   .err { color: var(--sw-danger-text); }
+  .poster { display: flex; align-items: center; gap: var(--sw-s-2); flex-wrap: wrap; font-size: var(--sw-fs-sm); min-inline-size: 0;
+    border: thin solid var(--sw-border); border-radius: var(--sw-r-md); padding: var(--sw-s-1) var(--sw-s-2); }
+  .poster[data-poster-state='stale'] { border-color: var(--sw-warning-text); }
+  .poster .pc { font-family: var(--sw-font-mono, ui-monospace, monospace); font-size: var(--sw-fs-xs); direction: ltr; unicode-bidi: isolate; letter-spacing: 0.04em; }
+  .poster .pt { display: flex; flex-direction: column; min-inline-size: 0; flex: 1 1 14rem; }
+  .poster .pt b { font-weight: 600; }
+  /* TENANTS-LOBBY-POSTER-WARNING-2750: the "mark replaced" key sits beside the code it confirms, in the title line - no key row of its own */
+  .poster .pth { display: flex; align-items: center; gap: var(--sw-s-2); flex-wrap: wrap; min-inline-size: 0; }
   .groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sw-s-2); }
   .grp { border: thin solid var(--sw-border); border-radius: var(--sw-r-md); padding: var(--sw-s-2); display: flex; flex-direction: column; gap: var(--sw-s-1); min-inline-size: 0; }
   .grp h4 { margin: 0; font-size: var(--sw-fs-sm); display: flex; justify-content: space-between; gap: var(--sw-s-2); }
@@ -188,7 +113,9 @@ const inviteCss = css`
   }
   @media (max-width: 45em) {
     .groups, .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .link { grid-template-columns: 1fr; justify-items: center; }
+    /* TENANTS-LOBBY-QR-2750: minmax(0, 1fr) - a bare 1fr grew to the address's one-line width and clipped the keys and the note */
+    .link { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+    .link > .ivx { justify-self: stretch; }
   }
 `;
 
@@ -295,6 +222,8 @@ export class TenantsInviteKey extends InviteBase {
   @state() private floorId = '';
   @state() private pickedUnit = '';
   @state() private tab: 'link' | 'send' = 'link';
+  @state() private posterBusy = false;
+  @state() private posterError = '';
 
   static styles = [residentsCss, inviteCss];
 
@@ -308,6 +237,7 @@ export class TenantsInviteKey extends InviteBase {
     this.error = '';
     this.preview = null;
     this.done = '';
+    this.posterError = '';
     const floors = floorsTopDown(this.structure);
     this.pickedUnit = this.unitId || '';
     this.floorId = floors.find((f) => f.units.some((u) => u.id === this.unitId))?.id ?? floors[0]?.id ?? '';
@@ -329,7 +259,7 @@ export class TenantsInviteKey extends InviteBase {
   private async replace() {
     const ok = await confirmDialog({
       heading: tr('החלפת הקישור של הבניין'),
-      body: tr('הקישור הנוכחי יפסיק לעבוד מיד: גם הודעות שכבר נשלחו וגם דפים מודפסים עם הקוד הישן. הודעות שעוד ממתינות לשליחה מבוטלות. טלפונים שכבר מחוברים ימשיכו לעבוד. אחרי ההחלפה צריך לשלוח ולהדפיס מחדש.'),
+      body: tr('הקישור הנוכחי יפסיק לעבוד מיד: גם הודעות שכבר נשלחו וגם כרזות ודפים מודפסים עם הקוד הישן. הודעות שעוד ממתינות לשליחה מבוטלות. טלפונים שכבר מחוברים ימשיכו לעבוד. אחרי ההחלפה צריך לשלוח מחדש ולהדפיס כרזה חדשה.'),
       confirmLabel: tr('החלפה'),
       danger: true,
     });
@@ -337,12 +267,109 @@ export class TenantsInviteKey extends InviteBase {
     this.busy = true;
     try {
       this.view = await replaceLink(this.buildingId);
-      this.done = tr('הקישור הוחלף. הקישור הישן כבר לא פותח דבר.');
+      this.done = tr('הקישור הוחלף. הקישור הישן כבר לא פותח דבר. יש להדפיס כרזה חדשה לכל כניסה.');
     } catch (e) {
       this.error = describeError(e);
     } finally {
       this.busy = false;
     }
+  }
+
+  /** A poster was made (the print view or the PDF): the line's date moves; the warning stays until the posters are marked replaced. */
+  private posterMade(at: string) {
+    if (this.view) this.view = { ...this.view, poster: posterAfterMade(this.view.poster, at) };
+  }
+
+  /** TENANTS-LOBBY-POSTER-WARNING-2750: the manager confirms that a poster with the live code hangs at every entrance; the server records
+   * it (audited) and the warning goes for every manager. A refusal (the code changed meanwhile) keeps the warning and says why. */
+  private async markPostersReplaced() {
+    const code = this.view?.poster.code ?? '';
+    if (!code) return;
+    const ok = await confirmDialog({
+      heading: tr('סימון שהכרזות הוחלפו'),
+      body: tr('סמנו רק אחרי שכרזה עם הקוד {code} תלויה בכל כניסה של הבניין. האזהרה תיעלם לכל המנהלים, והסימון יירשם ביומן.', { code }),
+      confirmLabel: tr('סימון'),
+    });
+    if (!ok) return;
+    this.posterBusy = true;
+    this.posterError = '';
+    let marked = false;
+    try {
+      const poster = await postersReplaced(this.buildingId, code);
+      if (this.view) this.view = { ...this.view, poster };
+      marked = true;
+    } catch (e) {
+      this.posterError = describeError(e);
+      // security review P-5: a 409 means the live code moved on (the link was replaced meanwhile) - read the link again so the line
+      // shows the code to check the posters against; the reason stays beside it
+      if (e instanceof ApiError && e.status === 409) {
+        try {
+          this.view = await buildingLink(this.buildingId);
+        } catch {
+          /* the reason already shows; the dialog opened again reads the link */
+        }
+      }
+    } finally {
+      this.posterBusy = false;
+    }
+    if (marked) {
+      // the mark key is gone with the warning: the focus moves to "print the poster" rather than falling to the page
+      await this.updateComplete;
+      this.renderRoot.querySelector<HTMLElement>('[data-poster-print]')?.focus();
+    }
+  }
+
+  private async printLobbyPoster() {
+    this.posterBusy = true;
+    this.posterError = '';
+    try {
+      const p = await lobbyPoster(this.buildingId);
+      printPoster(p);
+      this.posterMade(p.made_at);
+    } catch (e) {
+      this.posterError = describeError(e);
+    } finally {
+      this.posterBusy = false;
+    }
+  }
+
+  private async downloadPoster() {
+    const code = this.view?.poster.code ?? '';
+    this.posterBusy = true;
+    this.posterError = '';
+    try {
+      const { blob, headers } = await lobbyPosterPdf(this.buildingId);
+      saveBlob(blob, dispositionName(headers.get('Content-Disposition'), posterPdfName(code)));
+      this.posterMade(new Date().toISOString());
+    } catch (e) {
+      this.posterError = describeError(e);
+    } finally {
+      this.posterBusy = false;
+    }
+  }
+
+  /** The lobby poster line: the live poster code, the print and PDF keys, and - once the link was replaced after posters were made - that
+   * the posters with an earlier code open nothing, with the key that marks them replaced (TENANTS-LOBBY-POSTER-WARNING-2750). */
+  private posterLine(v: TenantLinkView) {
+    const n = posterNotice(v.poster);
+    if (n.kind === 'none') return nothing;
+    const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(uiLocale(), { day: 'numeric', month: 'numeric', year: 'numeric' }) : '');
+    return html`<div class="poster" data-poster data-poster-state=${n.kind}>
+      <sw-icon name=${n.kind === 'stale' ? 'warning' : 'qr'} size="16" class=${n.kind === 'stale' ? 'warn' : ''}></sw-icon>
+      <span class="pt"><span class="pth"><span><b>${tr('כרזה ללובי')}</b> · ${tr('קוד')} <span class="pc" data-poster-code>${n.code}</span></span>
+        ${n.kind === 'stale'
+          ? html`<button type="button" class="pill mini" data-poster-replaced ?disabled=${this.posterBusy} @click=${() => void this.markPostersReplaced()}>
+              <sw-icon name="check" size="14"></sw-icon>${tr('סימון שהוחלפו')}</button>`
+          : nothing}</span>
+        ${n.kind === 'stale'
+          ? html`<span class="warn" role="status" data-poster-stale>${tr('הקישור הוחלף. כרזות עם קוד קודם כבר לא פותחות דבר.')}</span>`
+          : html`<span class="muted">${n.lastMade ? tr('כרזה אחרונה הוכנה ב־{d}, עם הקוד הזה.', { d: day(n.lastMade) }) : tr('כרזה בגודל A4 להדפסה, עם קוד ה־QR של הבניין.')}</span>`}</span>
+      <button type="button" class="pill" data-poster-print data-invite-print ?disabled=${this.posterBusy} @click=${() => void this.printLobbyPoster()}>
+        <sw-icon name="qr" size="15"></sw-icon>${tr('כרזה להדפסה')}</button>
+      <button type="button" class="pill" data-poster-pdf ?disabled=${this.posterBusy} @click=${() => void this.downloadPoster()}>
+        <sw-icon name="download" size="15"></sw-icon>PDF</button>
+    </div>
+    ${this.posterError ? html`<p class="err" role="alert" data-invite-error>${this.posterError}</p>` : nothing}`;
   }
 
   private qr(url: string) {
@@ -368,11 +395,11 @@ export class TenantsInviteKey extends InviteBase {
             <span class="url" data-invite-url title=${v.url}>${v.url}</span>
             <div class="row">
               <button type="button" class="pill" data-invite-copy @click=${() => void this.copy()}><sw-icon name="copy" size="15"></sw-icon>${this.copied ? tr('הועתק') : tr('העתקה')}</button>
-              <button type="button" class="pill" data-invite-print @click=${() => printSheet(v.building.name, v.url!, document, v.privacy_notice_url)}><sw-icon name="qr" size="15"></sw-icon>${tr('דף להדפסה')}</button>
               ${v.can_replace ? html`<button type="button" class="pill danger" data-invite-replace ?disabled=${this.busy} @click=${() => void this.replace()}><sw-icon name="refresh" size="15"></sw-icon>${tr('החלפת הקישור')}</button>` : nothing}
             </div>
             <span class="muted">${tr('קישור אחד לבניין. הוא מציג רק את שם הבניין; כדי להיכנס צריך גם את מספר הטלפון הרשום וקוד חד־פעמי.')}</span></div></div>`
         : html`<p class="warn" role="alert" data-invite-no-address>${BLOCKER_TEXT().no_address}</p>`}
+      ${v.url ? this.posterLine(v) : nothing}
       ${v.gate_on ? nothing : html`<p class="warn" role="alert" data-invite-gate-off>${BLOCKER_TEXT().gate_off}</p>`}
       ${v.page_ready ? nothing : html`<p class="warn" role="alert" data-invite-no-page>${BLOCKER_TEXT().no_page}</p>`}
       <div class="facts" data-invite-counts>

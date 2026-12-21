@@ -194,11 +194,12 @@ test('FE2-16: A then B, B saved and A refused afterwards - the screen keeps B (t
  * 2.74 (RELEASE-2740-TRAIN, gate run tr2740r2): wire-tenants-committee-items is on the list for ONE version - 2.74 ships only the server
  * side of the committee's schedule values (TENANTS-COMMITTEE-SCHEDULES-2740); its client and panel (src/tenants/committee-items-api.ts,
  * TENANTS-COMMITTEE-SCHEDULES-UI-2750) import it in 2.75, and the 2.75 train takes it off here in the same merge (this test's second
- * check fails until it does). */
+ * check fails until it does). 2.75 (RELEASE-2750-TRAIN): taken off in the merge of TENANTS-COMMITTEE-SCHEDULES-UI-2750, whose
+ * src/tenants/committee-items-api.ts imports it. */
 const NOT_IMPORTED_BASELINE = [
   'wire-access-station-permissions', 'wire-announcements', 'wire-app-refresh', 'wire-app-secrets', 'wire-automation-blueprints',
   'wire-backup', 'wire-brand', 'wire-calendar-attendees', 'wire-camera-image-health', 'wire-camera-sources',
-  'wire-capture-lease', 'wire-cast', 'wire-device-layouts', 'wire-quiet', 'wire-settings', 'wire-tenants-committee-items', 'wire-transit',
+  'wire-capture-lease', 'wire-cast', 'wire-device-layouts', 'wire-quiet', 'wire-settings', 'wire-transit',
   'wire-wiskey-lineage',
 ];
 

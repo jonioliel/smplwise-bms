@@ -3,9 +3,10 @@
  * bundle and imports nothing outside src/resident (row PAGE's guard), so the words sit here, Hebrew and English side by side, one entry
  * per key (the page's own text.ts style).
  */
-import { fill, pick, type Words } from './text';
+import { fill, pick, type Lang, type Words } from './text';
 
-export type ResidentLang = 'he' | 'en';
+/** The page's languages (TENANTS-RESIDENT-LANG-AR-RU-2750: Arabic and Russian read the page's packs through `pick`). */
+export type ResidentLang = Lang;
 
 const WORDS = {
   title: { he: 'הודעות מהבניין', en: 'Messages from the building' },

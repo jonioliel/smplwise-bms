@@ -14,9 +14,9 @@ import { appVersionOf, updateOfferOf, type AppBridge, type UpdateOffer } from '.
 import { h, icon, ICONS, logoImage, noticeLink } from './dom';
 import { swLogo } from './logo';
 import { bootPlan, chooseLang, codeReady, digitsOf, exchangeOutcome, pairRefusal, phoneLooksValid, type Worded } from './flow';
-import { entryPage, tabsFor, type SectionCtx } from './registry';
+import { entryPage, sections, tabsFor, type SectionCtx } from './registry';
 import type { SavedState } from './store';
-import { LANG_SELF, LANGS, RTL, dateText, pick, text, type Key, type Lang } from './text';
+import { LANG_SELF, LANGS, RTL, dateText, hasPack, isLang, langLabel, loadPack, pick, preliminaryNote, spoken, text, type Key, type Lang } from './text';
 
 interface Env {
   root: HTMLElement;
@@ -60,7 +60,13 @@ export class ResidentApp {
   private signoutOwed = false;
   /** raised by every sign-out: an answer to a request of an older generation is dropped, never shown or kept (review P-L2) */
   private generation = 0;
+  /** the tab drawn last: it hears `leave` when the frame draws another, a screen that is not the app, or the person is gone (committee
+   * review F1, TENANTS-COMMITTEE-PHOTOS-PHONE-2750) */
+  private drawn = '';
   private readonly offer: UpdateOffer | null;
+  /** TENANTS-RESIDENT-LANG-AR-RU-2750: the first screen's pick could not load its pack (offline); a later pick wins over an earlier one */
+  private langFailed = false;
+  private langAsk = 0;
 
   constructor(env: Env) {
     this.env = env;
@@ -81,6 +87,7 @@ export class ResidentApp {
 
   async start(): Promise<void> {
     this.show('loading');
+    await this.ensurePack(); // a picked Arabic or Russian before the first screen; offline, the words of the same direction until it loads
     const entry = this.env.place.page === 'd' ? entryPage('d') : null;
     if (entry) {
       const node = entry.render({ lang: this.lang, link: this.link, face: this.face, continueToApp: () => void this.continueFromEntry() });
@@ -154,7 +161,7 @@ export class ResidentApp {
     const saved = this.env.store.read();
     const outcome = exchangeOutcome(r.failure);
     if (outcome === 'signedOut') {
-      this.generation += 1; // the device was ended: the person is gone, like after a sign-out
+      this.newGeneration(); // the device was ended: the person is gone, like after a sign-out
       this.env.store.forgetPersonal();
       return this.link ? this.toFirst() : this.show('needLink');
     }
@@ -200,6 +207,10 @@ export class ResidentApp {
 
   /** The browser is back online: a sign-out made offline reaches the gate, then a screen that waits for the connection tries again. */
   async back(): Promise<void> {
+    if ((await this.ensurePack()) && this.view !== 'code') { // the code screen keeps what is being typed
+      this.keepTyped();
+      this.render();
+    }
     await this.flushSignout();
     if (this.hasBanner) await this.retry();
   }
@@ -227,7 +238,7 @@ export class ResidentApp {
 
   private applyLang(): void {
     const html = document.documentElement;
-    html.lang = this.lang;
+    html.lang = spoken(this.lang); // the language of the words on the screen (a pack not loaded yet reads in its direction's language)
     html.dir = RTL[this.lang] ? 'rtl' : 'ltr';
     document.title = this.pageName();
   }
@@ -256,10 +267,32 @@ export class ResidentApp {
     this.applyLang();
   }
 
-  private setLang(lang: Lang): void {
+  /** The resident's pick, kept on the device once the page speaks it. Arabic and Russian load their pack first (a part of its own); when it
+   * cannot load (offline) nothing changes and the caller says so (false). A later pick wins over an earlier one still loading. */
+  private async setLang(lang: Lang): Promise<boolean> {
+    const ask = ++this.langAsk;
+    const ok = await loadPack(lang);
+    if (ask !== this.langAsk || !ok) return ok;
+    this.langFailed = false;
     this.env.store.patch({ lang });
     this.setLangQuiet(lang);
+    this.keepTyped();
     this.render();
+    return true;
+  }
+
+  /** The first screen draws again in another language: the number typed so far stays in its field. */
+  private keepTyped(): void {
+    if (this.view !== 'first') return;
+    const field = this.env.root.querySelector<HTMLInputElement>('#res-phone');
+    if (field) this.phone = field.value;
+  }
+
+  /** The picked language's pack, when it is not here yet: true when it arrived now (the page draws again in it). */
+  private async ensurePack(): Promise<boolean> {
+    if (hasPack(this.lang) || !(await loadPack(this.lang))) return false;
+    this.applyLang();
+    return true;
   }
 
   private t(key: Key, vars?: Record<string, string | number>): string {
@@ -281,6 +314,7 @@ export class ResidentApp {
 
   private render(): void {
     const v = this.view;
+    if (v !== 'app') this.leave(false);
     const screen = v === 'first' ? this.firstScreen()
       : v === 'code' ? this.codeScreen()
         : v === 'app' ? this.appFrame()
@@ -302,12 +336,27 @@ export class ResidentApp {
       action ? h('button', { class: 'btn', attrs: { type: 'button', 'data-action': 'retry' }, on: { click: action.run } }, this.t(action.key)) : null);
   }
 
+  /** TENANTS-RESIDENT-LANG-AR-RU-2750: four languages do not fit a phone's top row as buttons - the first screen offers the phone's own list
+   * (a select, each language named in its own script); settings shows them as buttons. Owner decision 2026-12-20: the list marks a
+   * preliminary translation beside its name (`langLabel`); the closed picker shows the name alone (the select lies over it, unseen), so a
+   * long mark never widens the top row. */
   private langSwitch(): HTMLElement {
-    return h('div', { class: 'seg', attrs: { role: 'group', 'aria-label': this.t('languageTitle') } },
-      ...LANGS.map((l) => h('button', {
-        class: 'seg-btn', attrs: { type: 'button', lang: l, 'aria-pressed': l === this.lang ? 'true' : 'false', 'data-action': `lang-${l}` },
-        on: { click: () => this.setLang(l) },
-      }, LANG_SELF[l])));
+    const select = h('select', {
+      class: 'lang-select', attrs: { 'aria-label': this.t('languageTitle'), 'data-action': 'lang' },
+      on: { change: (e) => this.pickLang((e.target as HTMLSelectElement).value) },
+    }, ...LANGS.map((l) => h('option', { attrs: { value: l, lang: l, selected: l === this.lang } }, langLabel(l))));
+    return h('label', { class: 'lang-pick' }, icon(ICONS.globe),
+      h('span', { attrs: { lang: this.lang, 'aria-hidden': 'true', 'data-role': 'lang-now' } }, LANG_SELF[this.lang]), select, icon(ICONS.down, 'ic end'));
+  }
+
+  private pickLang(value: string): void {
+    if (!isLang(value) || value === this.lang) return;
+    void this.setLang(value).then((ok) => {
+      if (ok) return;
+      this.langFailed = true; // the pack did not load: the screen stays in its language and says so
+      this.keepTyped();
+      this.render();
+    });
   }
 
   private refusalEl(w: Worded | null): HTMLElement | null {
@@ -330,8 +379,10 @@ export class ResidentApp {
     };
     const err = this.refusalEl(this.firstError);
     if (err) err.id = 'res-phone-error';
+    const note = preliminaryNote(this.lang); // owner decision 2026-12-20: one quiet line at the foot of the screen, never a banner
     return h('main', { class: 'screen first', attrs: { 'data-screen': 'first' } },
       h('div', { class: 'top-row' }, this.logos(), this.langSwitch()),
+      this.langFailed ? h('p', { class: 'refusal', attrs: { role: 'alert', 'data-role': 'lang-refusal' } }, icon(ICONS.alert), this.t('langFailed')) : null,
       this.face?.organization ? h('p', { class: 'org', attrs: { 'data-site-name': '' } }, this.face.organization) : null,
       h('h1', { attrs: { tabindex: -1 } }, this.face?.building ?? this.pageName()),
       h('p', { class: 'lead' }, this.t('firstLead')),
@@ -340,7 +391,8 @@ export class ResidentApp {
         input,
         err,
         h('button', { class: 'btn', attrs: { type: 'submit', 'data-action': 'send-code', disabled: this.busy } }, this.t(this.busy ? 'sending' : 'sendCode'))),
-      noticeLink(this.face?.privacy_notice_url, this.t('privacyNotice')));
+      noticeLink(this.face?.privacy_notice_url, this.t('privacyNotice')),
+      note ? h('p', { class: 'prelim', attrs: { 'data-role': 'preliminary' } }, note) : null);
   }
 
   private async sendCode(raw: string): Promise<void> {
@@ -496,7 +548,7 @@ export class ResidentApp {
       lang: this.lang,
       me: this.me!,
       online: this.banner === null,
-      api: { get: (p) => api.get(p), send: (m, p, b) => api.send(m, p, b) },
+      api: { get: (p, b) => api.get(p, b), send: (m, p, body, b) => api.send(m, p, body, b), image: (p, b) => api.image(p, b) },
       saved: { read: (k) => store.readPart(k), write: (k, v) => { if (live()) store.writePart(k, v); } },
       t: (w) => pick(this.lang, w),
       go: (tab) => { if (live()) this.go(tab); },
@@ -509,6 +561,26 @@ export class ResidentApp {
       installUpdate: () => this.installUpdate(),
       appVersion: appVersionOf(bridge),
     };
+  }
+
+  /** A new generation: the person is gone (a sign-out, a device the gate ended) - every section forgets what it holds of them. */
+  private newGeneration(): void {
+    this.generation += 1;
+    this.leave(true);
+  }
+
+  /** The frame no longer draws the tab drawn last (or, `ended`, the person is gone: every section hears it). A section's clean-up never
+   * breaks the frame. */
+  private leave(ended: boolean): void {
+    for (const s of sections()) {
+      if (!ended && s.id !== this.drawn) continue;
+      try {
+        s.leave?.(ended);
+      } catch {
+        // a broken clean-up is the section's own matter
+      }
+    }
+    this.drawn = '';
   }
 
   private go(tab: string): void {
@@ -527,7 +599,7 @@ export class ResidentApp {
       this.env.api.useTimeouts(r.value.timeouts);
       this.env.store.patch({ me: r.value });
     } else if (exchangeOutcome(r.failure) === 'signedOut') {
-      this.generation += 1; // the device was ended: the person is gone, like after a sign-out
+      this.newGeneration(); // the device was ended: the person is gone, like after a sign-out
       this.env.store.forgetPersonal();
       await this.toFirst();
       return;
@@ -539,7 +611,7 @@ export class ResidentApp {
    * start, return of the connection or pairing (security review L2). Until it has heard it, home never opens again. The request to the
    * gate leaves first and does not depend on the storage (P-L1); a new generation drops every answer still on its way (P-L2). */
   private async signout(): Promise<boolean> {
-    this.generation += 1;
+    this.newGeneration();
     this.signoutOwed = true;
     const told = this.flushSignout();
     this.env.store.forgetPersonal();
@@ -553,11 +625,14 @@ export class ResidentApp {
     return true;
   }
 
-  private unitLines(me: Me): string {
+  private unitLines(me: Me, building: string | null = null): string {
     const business = this.face?.kind === 'commercial';
-    const buildings = new Set(me.cards.map((c) => c.building));
+    // a building named by the drawn section: its own cards' units only (when the number has a card there)
+    const there = building ? me.cards.filter((c) => c.building === building) : [];
+    const cards = there.length ? there : me.cards;
+    const buildings = new Set(cards.map((c) => c.building));
     // TENANTS-MULTI-UNIT: every unit of every card (the home unit first), each once
-    return me.cards.flatMap((c) => (c.units?.length ? c.units.map((u) => u.label) : [c.unit]).map((label) => {
+    return cards.flatMap((c) => (c.units?.length ? c.units.map((u) => u.label) : [c.unit]).map((label) => {
       const unit = this.t(business ? 'unitLineBusiness' : 'unitLine', { unit: label });
       return buildings.size > 1 ? `${c.building} · ${unit}` : unit;
     })).filter((x, i, all) => all.indexOf(x) === i).join(' · ');
@@ -567,24 +642,34 @@ export class ResidentApp {
     const me = this.me!;
     const tabs = tabsFor(me);
     const current = tabs.find((s) => s.id === this.tab) ?? tabs[0];
-    const building = me.cards[0]?.building ?? this.face?.building ?? this.pageName();
-    const header = h('header', { class: 'top' },
-      h('div', { class: 'who' },
-        this.face?.organization ? h('p', { class: 'org' }, this.face.organization) : null,
-        h('h1', { attrs: { tabindex: -1 } }, building),
-        h('p', { class: 'units' }, this.unitLines(me))));
-    const savedAt = this.banner ? this.env.store.read().savedAt : null;
-    const banner = this.banner ? h('div', { class: `banner ${this.banner}`, attrs: { role: 'status', 'data-banner': this.banner } },
-      icon(this.banner === 'offline' ? ICONS.offline : ICONS.refresh),
-      h('span', { class: 'grow' }, this.t(this.banner === 'offline' ? 'bannerOffline' : 'bannerUpdating'),
-        savedAt ? h('small', null, this.t('savedAt', { when: dateText(this.lang, savedAt, true) })) : null),
-      h('button', { class: 'btn small soft', attrs: { type: 'button', 'data-action': 'retry' }, on: { click: () => void this.retry() } }, this.t('retry'))) : null;
+    if (this.drawn && this.drawn !== current?.id) this.leave(false);
+    this.drawn = current?.id ?? '';
     let body: Node;
     try {
       body = current ? current.render(this.sectionCtx()) : h('div', null);
     } catch {
       body = h('p', { class: 'refusal' }, this.t('failedAction'));
     }
+    // TENANTS-COMMITTEE-BUILDING-PICKER-2750 (security review P1): a section that acts in one building of several names it in the
+    // header (committee mode: the picked building), with that building's units; asked after the section drew its screen
+    let named: string | null = null;
+    try {
+      named = current?.heading?.() ?? null;
+    } catch {
+      named = null;
+    }
+    const building = named ?? me.cards[0]?.building ?? this.face?.building ?? this.pageName();
+    const header = h('header', { class: 'top' },
+      h('div', { class: 'who' },
+        this.face?.organization ? h('p', { class: 'org' }, this.face.organization) : null,
+        h('h1', { attrs: { tabindex: -1 } }, building),
+        h('p', { class: 'units' }, this.unitLines(me, named))));
+    const savedAt = this.banner ? this.env.store.read().savedAt : null;
+    const banner = this.banner ? h('div', { class: `banner ${this.banner}`, attrs: { role: 'status', 'data-banner': this.banner } },
+      icon(this.banner === 'offline' ? ICONS.offline : ICONS.refresh),
+      h('span', { class: 'grow' }, this.t(this.banner === 'offline' ? 'bannerOffline' : 'bannerUpdating'),
+        savedAt ? h('small', null, this.t('savedAt', { when: dateText(this.lang, savedAt, true) })) : null),
+      h('button', { class: 'btn small soft', attrs: { type: 'button', 'data-action': 'retry' }, on: { click: () => void this.retry() } }, this.t('retry'))) : null;
     const nav = tabs.length > 1 ? h('nav', { class: 'tabs', attrs: { 'aria-label': this.t('tabs') } },
       ...tabs.map((s) => h('button', {
         class: 'tab', attrs: { type: 'button', 'data-tab': s.id, 'aria-current': s.id === current?.id ? 'page' : null },

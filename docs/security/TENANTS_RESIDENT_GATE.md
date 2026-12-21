@@ -59,7 +59,7 @@ operator session, and there is no code path that turns it into one.
 
 | # | Threat | Control | Residual |
 |---|---|---|---|
-| T1 | **Enumeration of residents or phone numbers**: an outsider tries numbers to learn who lives in a building | `pair/start` answers the **same body, status and timing** for a number on a card and for any other number; the WhatsApp send happens after the answer, off the request; an unknown number gets a decoy attempt that behaves like a real one in `pair/verify`; rate limits count known and unknown numbers alike; no route lists or searches cards; the download page and the first screen show the building's public name only | someone who controls a number can test **that** number (they receive a code or not) - this is inherent |
+| T1 | **Enumeration of residents or phone numbers**: an outsider tries numbers to learn who lives in a building | `pair/start` answers the **same body, status and timing** for a number on a card and for any other number; the WhatsApp send happens after the answer, off the request; the dispatcher's own work after the answer (the repeated-hold rows, TENANTS-GATE-PAIR-HOLD-ALERT-2750) is one write connection with the same statements for every number - a number on a card in any building and a number on no card - and writes only when a number on a card enters the hold; an unknown number gets a decoy attempt that behaves like a real one in `pair/verify`; rate limits count known and unknown numbers alike; no route lists or searches cards; the download page and the first screen show the building's public name only | someone who controls a number can test **that** number (they receive a code or not) - this is inherent |
 | T2 | **Guessing the code** | 6 digits from a cryptographic source; 5 minutes; single use; **5 wrong tries end the attempt for good**; at most 1 code a minute, 3 an hour, 6 a day per number; three dead attempts in a day pause pairing for that number for 24 hours; constant-time compare; the count is written in the same transaction as the compare | at the caps: about 30 guesses a day per number, a chance of 3 in 100,000 a day, visible to the management as failed pairings |
 | T3 | **Using a code that was seen elsewhere** (a glance at a notification, a forwarded message) | the code works only together with the **attempt value** that `pair/start` handed to the device that asked; another device with only the code cannot use it | a person who is talked into reading the code to a caller who started the attempt (T4) |
 | T4 | **Social engineering of the code**: an attacker types a resident's number and asks the resident for the code | the message text says the code is for signing in to the building's app on the reader's own phone and that nobody will ever ask for it; a completed pairing is shown at once to the card's other paired phones and on the card in the management's screen; optional setting "a new phone needs the management's approval when the card already has one"; the management ends the pairing in one press | cannot be removed in a code-by-message design; kept visible and reversible |
@@ -72,8 +72,8 @@ operator session, and there is no code path that turns it into one.
 | T11 | **Committee abuse** | committee users are ordinary users with a building scope; what they see beyond that is a setting the management turns off in one press; they never see another building; reveals, exports and sends are logged with the actor; the log cannot be edited | a committee member who may see phone numbers (owner decision, default on) can copy them |
 | T12 | **Insider at the management company** | masked numbers with logged "show"; file exports logged; the activity log is append-only and mirrored to the installation audit log; step-up confirmation is available for the sensitive actions when the administrator switched it on | a manager is trusted with the list they maintain |
 | T13 | **Flooding**: burning the WhatsApp budget or the site by pairing requests | rate limits per client network, per number, per building link and for the whole installation, all before any database read; pairing codes have their own small allowance on the number; a code that cannot leave in two minutes is dropped; the listener's connection and in-flight budgets | a determined flood can delay pairing for real residents; it cannot starve tickets and notifications of the number |
-| T14 | **Locking a resident out** by failing their pairing on purpose | the 24-hour pause affects new pairings only; existing paired phones keep working; the management sees the pause (and a per-number cap that lasts) on the resident card, with its end time, and lifts it there with one confirmed, logged action (TENANTS-GATE-PAIR-RESUME-2730); a live one-time join code that the system administrator handed over lets the number's next attempt through the hold (section 6) | a nuisance, visible and reversible |
-| T15 | **A leaked building link** | the link grants nothing; it can be replaced at once (old value dead); it travels in the address fragment and then in a request header, never in a path or query, so it is not in a server or proxy log | the building's public name is visible to whoever has the link |
+| T14 | **Locking a resident out** by failing their pairing on purpose | the 24-hour pause affects new pairings only; existing paired phones keep working; the management sees the pause (and a per-number cap that lasts) on the resident card, with its end time, and lifts it there with one confirmed, logged action (TENANTS-GATE-PAIR-RESUME-2730); a live one-time join code that the system administrator handed over lets the number's next attempt through the hold (section 6); a card held again and again - by default three times in 24 hours without a resume, a new number or a removed number after the latest - is an orange line of the system health (the system administrator's) naming the building and the unit, never the number, and nothing is sent to the resident (TENANTS-GATE-PAIR-HOLD-ALERT-2750) | a nuisance, visible and reversible |
+| T15 | **A leaked building link** - since TENANTS-LOBBY-QR-2750 also a link made public **on purpose**, as the QR code of a lobby poster (5.5) | the link grants nothing; it can be replaced at once (old value dead); it travels in the address fragment and then in a request header, never in a path or query, so it is not in a server or proxy log | the building's public name is visible to whoever has the link; with a poster in the lobby that is everybody who walks in, and a replacement means new paper at every entrance |
 | T16 | **A forged app package or a look-alike download page** | section 9 | a person who installs a package from another address was not protected by anything we control |
 | T17 | **Cross-site request forgery and script injection on the page** | no CORS headers; writes need a session value in a custom header that a foreign page cannot set; the browser cookie is `HttpOnly`, `Secure`, `SameSite=Strict` and limited to the gate's API path; strict content security policy without inline script; every text from a resident or a manager is rendered as text | - |
 | T18 | **Secrets or personal data in logs** | the gate writes no access log; no log line, audit row or activity row ever carries a number, a code, a link, a credential, a session or a message text; numbers appear as their last two digits at most | - |
@@ -138,6 +138,52 @@ buildings gets both in one app; and a device whose number no longer matches any 
 Both are settings of the management company with a per-building override; two parallel pairings can never both pass (the count and the
 insert share one write transaction).
 
+### 5.5 The lobby poster (TENANTS-LOBBY-QR-2750)
+
+A printable A4 poster per building - a PDF, and a print view of the management screen - with the building's join QR code, so residents
+join without a message. It changes nothing in the gate; what it adds is that the building link is meant to hang in the lobby.
+
+* **What the QR carries.** The building's page address, `https://<site>/<gate prefix>/d#<link>` - the same public link the management
+  already shows, copies, sends and printed before (`link_send.page_url`), byte for byte the same code as the link dialog's. No card, unit,
+  number, one-time join code (section 6) or key. The link is never printed in words and never in the PDF's properties (title, subject,
+  keywords, author, creator, producer): the document title is the poster code. The site's host is printed in words under the code
+  (row LINK's review L7: a resident can compare it with the address the code opens; a sticker over the code would lead elsewhere).
+* **The poster code.** Six capital letters printed in the poster's foot and shown on the link screen, derived from a hash of the stored
+  link hash and key id (`link_send.link_ref`) - it cannot be turned back into the link. A new link (a replacement or a new module key)
+  gives a new code.
+* **Who makes it.** `GET /tenants/buildings/{id}/link/poster` (the print view's model) and `GET .../link/poster.pdf`: `tenants.manage` on
+  that building, the link view's own check - a committee member gets the audited 403, a building the caller cannot see the uniform 404,
+  the module off 404; 409 without a public https address.
+* **The PDF.** Rendered in the isolated render child of the report PDFs (`bill_pdf.run_report_child`: scrubbed environment, no network,
+  own process group, timeout, memory / page / size caps), fpdf2 only, the bundled fonts; no database connection is held while it renders.
+  One render at a time; a request that finds the renderer busy answers `pdf_busy` after at most one second (it does not hold a worker
+  thread waiting). Each manager has a window of PDFs (section 7); past it, 429 `rate_limited` before anything is rendered or recorded.
+  The answer is `attachment`, `private, no-store`, an ASCII file name with the poster code only (never the building's name).
+* **What is logged.** One activity row `link.poster` per poster made: the poster code and `pdf` / `print`, the acting user - never the
+  link (section 10). Not audited: the link screen itself shows the same link to the same managers without a row. A refused or failed
+  render writes nothing. The "posters replaced" mark (below) is audited.
+* **After a replacement.** The old link answers the uniform 404 on the gate at once (5.3, T15), so every poster made before opens
+  nothing. The link view carries `poster.stale` and the link screen warns that the posters with an earlier code open nothing; the
+  replace confirmation names posters.
+* **The warning stays until the posters are marked replaced** (TENANTS-LOBBY-POSTER-WARNING-2750; review L1-3, owner answer 2a). A new
+  poster does not clear it - opening the print view records a poster even when nothing is printed, and the old sheets may still hang.
+  `stale` is true while a poster made since the building's last mark (since ever, without one) carries another code than the live one,
+  or the last mark itself was for another code (the link was replaced, or the module key changed, after it). The mark is
+  `POST /tenants/buildings/{id}/link/posters-replaced` with the poster code the screen shows: the building's managers only (`tenants.manage`
+  on that building, as the poster; a committee member gets the audited 403, a building the caller cannot see the uniform 404, the
+  module off 404); a code that is not the live one - the link was replaced again since the screen was read - is 409
+  `tenants_poster_code_changed` and nothing is written; without a warning nothing is written. One activity row `link.posters_replaced`
+  with the poster code only (never the link), audited (`tenants.link.posters_replaced`): it ends a warning for every manager of the
+  building, so who ended it is on record. The screen asks first ("mark only once a poster with this code hangs at every entrance"). A
+  mark needs no poster made here with the live code (security review P-3, owner answer 1a): the paper may have been printed from a copy
+  of the PDF or elsewhere, so the mark is the manager's statement that every entrance carries the live code, and the audit row is what
+  holds it to account. After a successful mark the focus moves to the print key (the mark key is gone with the warning); a 409 makes
+  the dialog read the link again, so it shows the new live code beside the reason. No migration: the mark lives in the activity log
+  beside `link.poster`. Known limits: the server cannot know the paper was really
+  replaced - the mark is the manager's statement; the state reads the activity log, so after the log's retention removes the rows there
+  is no warning (a missing mark with no `link.poster` row left reads as "nothing printed"); and sheets printed before 2.75 (the old
+  "printable sheet") wrote no row, so a replacement after the upgrade and before the first poster shows none.
+
 ## 6. The one-time code by WhatsApp
 
 | Property | Value |
@@ -170,7 +216,25 @@ the join code completes it. The join code keeps its 30 minutes and its single us
 goes through only while the attempts that went through since the code was made spent fewer than five tries, and each such attempt ends
 the previous one, so fewer than ten guesses reach one code. An attempt without a live join code stays held exactly as before. The start
 performs the same reads and writes for every number, with or without a code (T1). The attempt row marks such an attempt with its own
-value of `card_found` (2), counted only for this bound.
+value of `card_found` (2), counted only for this bound. The administrator is told (GATE-JOIN-CODE-EDGES): while the resident card
+shows the hold, the dialog that makes the code says until when, that the code gets past it, and that the resident starts over on the
+page - an attempt begun while the number was held and before the code was made is a decoy and stays one; the answer that shows the
+code says until when the number is held (`held_until`), and a card read before the hold began is read again so its hold row appears.
+A refusal after the code matched (browser pairing off, the device limit) never spends the code, through the hold as on the usual path.
+The administrator is also told when the code's tries are spent (GATE-JOIN-CODE-EXHAUSTED-HINT-2750; the review of GATE-JOIN-CODE-EDGES,
+L2-2): a stranger who knows the number and holds the building's link can spend the tries through the hold with wrong codes, and from
+then on the resident who types the right code is answered "wrong code". That public answer stays exactly as it is - the same as for a
+decoy and for any wrong code (T1), so nothing tells the stranger that a code exists or that its tries are spent. On the management side
+only, the card's devices view (`GET /tenants/cards/{id}/devices`, and the answers of approve and resume) carries a closed reason
+`pairing.join_code`: `spent` while the number is held and the attempts through the hold since the live code was made spent their five
+tries - the same statement the start reads (`gate_join_codes.passes`), and "held" is the start's own test (a cap or the pause, to its
+very end; not the card's hold row, which hides a hold in its last two minutes - security review J-1), so the card says what the
+resident meets - else null. It is null for every caller without `system.configure` (the join code's own permission); it is read with
+the module key never created (no key file: null, and still no file - review J-2), and the read writes nothing. The card's join-code
+row then says "the tries are used up, make a new code" beside its existing key. After a new code the card reads the devices view
+again rather than clearing the reason itself (review J-3): a new code has its own tries, except that an attempt in the code's own
+second counts against it, and then the server still says `spent`. The end of the hold clears it too (the usual attempt takes the code
+again).
 
 Consent: a pairing code is sent at the person's own request to the number the management wrote on their card. Whether that needs a
 stored consent is a point for the legal review; the design does not depend on the answer (a setting can require the management to
@@ -192,14 +256,20 @@ page tells when a building's or the installation's join window was full in the l
 | `pair/start`, per building link | 60 an hour; one client network takes at most two thirds of it, 40 an hour at the default settings, besides its own ten-minute limit (GATE-JOIN-LIMITS-2730; a third since GATE-PUBLIC-HARDEN-2730). Follows the per-network setting: three times its ten-minute value, at least 60 |
 | `pair/start`, whole installation | 300 an hour; follows the building window: five times it, at least 300 (GATE-PUBLIC-HARDEN-2730) |
 | `pair/start`, per number | 1 a minute, 3 an hour, 6 a day (section 6) |
+| Page and every unmatched path, per client network | 120 a minute |
+| Building-link read, per client network | 60 a minute; installation-wide 300 a minute |
 | `pair/verify`, per client network | 10 a minute |
+| Session exchange, per client network | 30 a minute |
+| Requests with a session, per client network | 240 a minute |
+| Request bodies, per client network | 60 a minute; slow or timed-out bodies 6 in ten minutes (the network's read deadline shortens, nothing is refused) |
 | Session exchange, per device | 12 an hour |
 | Writes (inquiry, reply, "I paid", consent), per device | 20 an hour; photos 10 an hour |
 | Reads, per device | 120 a minute |
-| App package download, per client network | 6 an hour |
+| App package download, per client network | 30 an hour (the value in `GateLimits.download_net`; each file address serves 3 fetches) |
 | Decoy and real attempt rows kept | 24 hours; a hard cap on open rows, the oldest expired first |
+| Lobby poster PDF (operator side, 5.5), per manager | 6 a minute, the same per-user window as the reveals and exports (`NumberSearches`); one render at a time installation-wide, a busy renderer answers `pdf_busy` at once (TENANTS-LOBBY-QR-2750) |
 
-The client network is taken as the listener already takes it (the configured header from a trusted peer only).
+The client network is taken as the listener already takes it (the configured header from a trusted peer only). Every window counted per client network counts an IPv4 client by its /24 and an IPv6 client by a prefix, so one host with a /48 cannot make 65,536 series in a window and fill the limiter's table: **joining (`pair/start`, per network) by the /48** (one carrier = one network, owner answer Q5), **every other per-network window by the /56** (a household's usual assignment; neighbours of one provider share a /48, so a /48 would put them in one window - review M3-1 of GATE-WINDOWS-V6-48-2750). The other per-network windows are the page and unmatched paths, the building-link read, unknown links, `pair/verify`, the session exchange, session requests, bodies, slow bodies and the app package download. Known limit (L3-1): an IPv6 address that embeds an IPv4 one (6to4 `2002::/16`, Teredo `2001:0::/32`) is not folded to the embedded IPv4 /24, so such a client is counted by its own /48 or /56; both are rare, and the key only bounds the table.
 
 ## 8. Separation from the operator identity
 
@@ -244,10 +314,13 @@ closed vocabularies, counts - never a number, code, link, credential, session, m
 |---|---|---|
 | Pairing asked (known number only), code left / not left | `pair.started` with the outcome | |
 | Wrong code; attempt dead; number paused | `pair.failed` with the reason | A (dead and paused) |
+| The number's new pairings entered the hold - the pause or a cap that lasts (after the answer, once per hold however it grows) | `pair.held` with `kind` (`pause` / `cap`), `since` and `until` (the system as the actor) | A |
 | Pairing completed; pending approval; approved; refused | `pair.completed` ... | A |
 | Device released by the limit; ended by reuse; idle; number changed; card removed | `device.revoked` with the reason | A |
 | Device ended by the management or by the resident; sign-out | `device.revoked` / `device.signed_out` with the actor | A |
 | Building link replaced | `link.replaced` | A |
+| A lobby poster made (PDF, or the print view opened) - 5.5 | `link.poster` with the poster code and `pdf` / `print` (never the link) | |
+| The lobby posters marked replaced by a manager (only while the warning is up) - 5.5 | `link.posters_replaced` with the live poster code (never the link) | A |
 | Gate or module switched on or off; a gate setting changed | settings audit "from -> to" | A |
 | Phone number shown; hidden value shown; file or log exported | `reveal.*`, `file.exported` | A |
 | Consent given or withdrawn, and through which way | `consent.changed` | |
@@ -394,6 +467,20 @@ Decoy attempts (unknown numbers) write no activity row - there is no card to wri
     request asked before it or withdrawn by it (kind, dates, a decline's reason) are not listed, not counted (the home screen, the limits of new
     inquiries) and their ids answer like unknown ones (an inquiry's conversation, reply and photo; a message's paging cursor and
     "read") - the rule is applied in the reading itself (`gate_number_watch.hidden_sql`), so a hidden row never takes a place in a list.
+    **The change's own second** (TENANTS-NUMBER-CHANGE-CLOCK-2750): the times are whole seconds, so the change and the holder's own
+    rows the rule compares - privacy requests, inquiries, payment reports - also carry an order stamp (microseconds, taken inside the
+    write lock; inside the process each one is above every stamp before it, also when the clock is stepped back). Inside the change's
+    second the stamps decide; a row or a change without one (written before the stamps, a change filled from the log, or a stamp that
+    is not an integer) counts as before the change there - hidden, and left out of a limited copy (a new number's phone cannot pair in
+    that second). So do the rows that carry no stamp at all - messages, link sends, the card's marketing answer and link send - in that
+    second (the activity rows and the consent answers keep "strictly after the change"). Every other second is decided by the whole
+    seconds, and no older row is given a stamp. **A clock stepped back** (the review of 20.12): the stamps order one second only, so a
+    change is never dated before a row the card already has - its time is the newest of now and those rows' times (requests,
+    inquiries, payment reports, messages, link sends, activity, the card's own dates), its stamp above theirs. Such a change can be
+    dated ahead of the clock (by the size of the step); its watch week runs from the change all the same, and a request written after
+    it by the stamps is inside the week (it waits, and the manager who wrote the number may not carry it out). Residual: while the
+    clock has not caught up, the new number's own rows are dated before the change and are hidden from its phone for the week (fails
+    closed); the watch's other times (`until`, the hold) follow the change's date.
     Until another manager than the one who wrote the number confirms on the card that it is the same person
     (`POST /tenants/cards/{card_id}/same-person` {revision}, `tenants.manage` on the card's building; the writer gets 409
     `tenants_same_person_changer`; no running week or a second confirmation 409 `tenants_same_person_none`; logged and audited as
@@ -414,7 +501,10 @@ Decoy attempts (unknown numbers) write no activity row - there is no card to wri
     columns; every start and every restore fill them from the activity log - the newest `card.updated` row of the last 7 days that
     wrote the number the card holds now (its last two digits, as the log keeps them) sets when and who. A watch already set is never
     moved; a removed number or a number the change did not write (an archive from before the change) opens nothing. No migration;
-    the restore's audit row counts them (`watched`).
+    the restore's audit row counts them (`watched`). Such a change has no order stamp. The order stamps of the change's own second
+    (TENANTS-NUMBER-CHANGE-CLOCK-2750, migration 0259, the 2.75 train's number for the branch's provisional 0271): `tenant_cards.phone_changed_us`,
+    `tenant_privacy_requests.created_us`, `tenant_inquiries.created_us`, `tenant_payment_reports.reported_us` - numbers, never in a
+    copy, empty for the rows written before them.
 * **A request's log rows follow the card** (2.73, TENANTS-PRIVACY-LOG-BUILDING-2730): every activity row about a privacy request (made
   ready, declined, withdrawn, held, refused, the notice's outcome) is written under the card's building **now**, the building whose
   managers see and handle the request - not the building where it was asked, for a card that moved since.
@@ -505,7 +595,7 @@ Planned tests; none exists yet. Names are the functions of `tests/test_tenants_g
 
 | Threat | Test |
 |---|---|
-| T1 | `test_start_same_answer_known_and_unknown` (bytes, status, headers); `test_start_same_database_work` (statement count for both paths); `test_start_never_waits_for_send`; `test_verify_decoy_behaves_as_wrong_code`; `test_no_route_lists_cards`; `test_first_screen_shows_only_public_names` |
+| T1 | `test_start_same_answer_known_and_unknown` (bytes, status, headers); `test_start_same_database_work` (statement count for both paths); `test_the_work_after_the_answer_is_the_same_for_a_number_on_a_card_anywhere_and_a_number_on_no_card` (the dispatcher); `test_start_never_waits_for_send`; `test_verify_decoy_behaves_as_wrong_code`; `test_no_route_lists_cards`; `test_first_screen_shows_only_public_names` |
 | T2 | `test_code_five_wrong_ends_attempt`; `test_parallel_guesses_get_no_extra_try`; `test_code_single_use`; `test_code_expires`; `test_send_caps_per_number_survive_restart`; `test_three_dead_attempts_pause_number`; `test_compare_is_constant_time_call` |
 | T3 | `test_code_without_attempt_value_refused`; `test_code_of_one_attempt_refused_on_another` |
 | T4 | `test_new_pairing_visible_to_other_devices_and_card`; `test_approval_mode_holds_new_device`; `test_code_text_has_no_link` |
@@ -518,8 +608,8 @@ Planned tests; none exists yet. Names are the functions of `tests/test_tenants_g
 | T11 | `tests/test_tenants_core_2690.py::test_committee_visibility_matrix`; `::test_building_scope_never_crosses` |
 | T12 | `tests/test_tenants_core_2690.py::test_reveal_logs_before_answer`; `::test_activity_cannot_be_updated`; `tests/test_tenants_file_2690.py::test_export_logged` |
 | T13 | `test_rate_gate_before_database`; `test_start_caps_network_link_installation`; `tests/test_tenants_wa_2690.py::test_codes_cannot_starve_other_uses`; `::test_undelivered_code_cancelled` |
-| T14 | `test_pause_keeps_existing_devices`; `test_management_lifts_pause` |
-| T15 | `test_link_replaced_dead_at_once`; `test_link_never_in_path_or_query`; `test_unknown_link_uniform_not_found` |
+| T14 | `test_pause_keeps_existing_devices`; `test_management_lifts_pause`; `tests/test_tenants_gate_pair_hold_alert_2750.py` (the repeated-hold warning) |
+| T15 | `test_link_replaced_dead_at_once`; `test_link_never_in_path_or_query`; `test_unknown_link_uniform_not_found`; the lobby poster (5.5): `tests/test_tenants_lobby_poster_2750.py` - `::test_the_poster_carries_the_public_join_link_and_nothing_else`, `::test_the_drawn_poster_never_carries_the_link_in_words_or_metadata`, `::test_replacing_the_link_stops_the_old_posters_and_the_screen_says_so`, `::test_a_poster_in_another_building_does_not_touch_the_warning`, `::test_only_the_building_managers_make_a_poster`, `::test_the_pdf_route_has_a_per_manager_window`, `::test_the_real_poster_is_one_a4_page_with_both_languages` (fpdf2: the runner) |
 | T16 | `tests/test_tenants_link_2690.py::test_offer_refuses_wrong_id_or_debug_package`; `::test_sidecar_validated_each_read`; Android JVM tests: hash mismatch, lower version, other signer, other origin |
 | T17 | `test_no_cors_headers`; `test_write_needs_session_header`; `test_cookie_attributes_and_path`; the page's content-security-policy test |
 | T18 | `test_no_secret_in_logs_audit_activity` (a run of the whole pairing flow, then a search of every log sink and table for the number, code, link and credential) |
@@ -581,6 +671,12 @@ new route family, and records what was **not** run.
     (no new channel was built). A pairing with the system administrator's one-time join code (a number that refused WhatsApp) does not
     change the number and opens no week: it is the administrator's tool, logged as `pair.join_code`. The week is measured from the management's last
     change (the residents' import never changes the number of an existing card: it matches cards by their number).
+13. **A lobby poster makes the building link public on purpose** (TENANTS-LOBBY-QR-2750, 5.5). The link still grants nothing (a pairing
+    needs a number on a card and the one-time code sent to it), but everyone who walks into the lobby has it, and a replacement only
+    helps once the paper is replaced at every entrance. The link screen warns after a replacement until a manager of the building marks
+    the posters replaced (TENANTS-LOBBY-POSTER-WARNING-2750, 5.5); a new poster alone does not end the warning. The mark is the
+    manager's statement - the server cannot see the paper - and it is audited (`link.posters_replaced`), so who ended the warning, and
+    when, is on record.
 
 ## 15. Committee mode (row TENANTS-COMMITTEE-MODE-2740, phase 1B)
 
@@ -588,7 +684,9 @@ Committee mode lets a committee member act from the residents' page: inquiries a
 message to the whole building. Design: `docs/changes/CR-TENANTS-1B-2740.md` sections 4, 5.2 and 8. Code: the gate router
 `services/tenants/gate_committee.py` (14 routes under `/r/api/c/`, no SQL) and its store `gate_committee_store.py`; the page part
 `frontend/src/resident/committee-mode.ts`, loaded by `section-committee.ts`. Tests: `tests/test_tenants_committee_mode_2740.py`,
-`frontend/tests/unit-resident-committee-2740.spec.ts`, `frontend/tests/evidence-resident-committee-2740.spec.ts`.
+`frontend/tests/unit-resident-committee-2740.spec.ts`, `frontend/tests/evidence-resident-committee-2740.spec.ts` (and, for a photo,
+`frontend/tests/unit-resident-committee-photos-2750.spec.ts`; for the picked building, `tests/test_tenants_committee_building_picker_2750.py`
+and `frontend/tests/unit-resident-committee-picker-2750.spec.ts`).
 
 **The seat is read again on every request.** A route of committee mode answers only when all of these hold at that moment: the module
 is on, the gate is on, the building's `committee.app` is on, the session's card (a live card of the session's number) has a membership
@@ -661,6 +759,51 @@ exception: an inquiry's subject and messages, a resident's name and a message th
 may hold a number that resident chose to write.
 The page part keeps nothing on the phone: no saved copy, no queued write (a decision sent late would act on stale state); the page's
 store drops `committee` from what it saves and saves the committee tab as home, so a page opened offline has no committee tab.
+
+**A photo of an inquiry (row TENANTS-COMMITTEE-PHOTOS-PHONE-2750).** A photo a resident attached to an inquiry to the committee is shown
+in the member's conversation: a thumbnail beside its message, larger on a press. It is read only through the committee photo route of
+that conversation (`GET /r/api/c/inquiries/{id}/photos/{photo_id}`; the gate selects the inquiry inside the seat's building and addressed
+to the committee, then the photo through that inquiry - `test_a_photo_only_of_a_committee_inquiry_of_the_members_building`), only while
+its message is on the screen, and never through the resident's own photo route. The page builds the address from the conversation's own
+ids and only from ids of the gate's shape (`photoPath`). An `<img>` cannot carry the session header, so the gate client reads the bytes
+(`image`: the same door as a read - a plain relative gate path, the session header, no cookie, `cache: no-store`, no redirect) and the
+part draws them from an object URL it made itself (`blob:`, already in the listener's `img-src`); no address of an answer is ever an
+image's source. The object URLs live in the page's memory only, and only while their conversation is on the screen (the photo shown
+large is part of it): the committee tab revokes them as soon as it draws anything else - the list, another conversation, the seat's
+not-found, the approval screens, the offline note; the page tells the tab when it stops drawing it - another tab, the tab taken away
+after `me`, a screen that is not the app - and the photos go; a sign-out or a device the gate ended forgets everything of committee
+mode, the photos first. A photo's answer that arrives for a conversation no longer on the screen is dropped before an object URL is
+made. Nothing of a photo is saved on the phone. A photo's not-found asks for `me` again, as any committee not-found does: a closed
+seat takes the tab away (and the photos with it), a withdrawn approval draws the approval screen (the photos go); while the seat is
+open the conversation stays and the thumbnail offers to try again. Pinned by `frontend/tests/unit-resident-committee-photos-revoke-2750.spec.ts`
+(the object URLs counted on each of these paths) and the committee evidence (the page's live object URLs after "back", another tab and a
+seat closed through a photo's not-found).
+
+**The picked building (row TENANTS-COMMITTEE-BUILDING-PICKER-2750).** A number may hold memberships in several buildings. `/api/me`
+lists, in `committee.buildings`, every building where the phone has a place now (its id and name, and the state, capacity and powers
+there); the page shows a picker for two or more and names the picked building on every committee request in the `X-Gate-Committee`
+header. The edge reads the header into the request's own context, like the link header (it is never passed on as a header), and every
+committee route reads the seat in that building only, on every request, under all the conditions above: only the session's cards of
+that building count. A building without a live membership of the session's cards - another building of the same number, a made-up id, an
+id of another shape, more than one value - is the same uniform not-found as every other "no" of committee mode
+(`test_a_building_without_a_membership_is_the_uniform_not_found`); it never falls back to another building's seat. A membership that
+ends or is suspended, or committee mode turned off for that building, drops the building from the list and closes its seat at the next
+request, and the other building's seat stays (`test_a_membership_that_ends_drops_its_building_at_the_next_request`). Each building needs
+its own approval of the phone; asking for one is that building's request. A request that names no building (an older page) is served as
+before, by the first seat in the gate's order. The pick lives in the page's memory only. The write-once key of every committee write
+(`gate_committee._once`: the phone's approval request, an answer or a decision of an inquiry, a payment decision, a message to the
+building) names the seat's building, so a request id is never shared across buildings: the same id sent under another building is the
+gate's `request_reused` - never the other building's stored answer, also after that membership ended, and never a request of the second
+building skipped as a replay of the first (`test_a_replay_names_its_building_another_building_is_request_reused`,
+`test_the_same_request_id_under_another_building_is_not_a_replay`). A write-once row stored before this rule (another key) answers
+`request_reused` to a retry of the same request within its 24 hours, never a second write. The page says which building every screen
+acts in: the page's header names the picked building, the picker shows every name whole (it wraps; four or more buildings are a list of
+the full names to open, not a list box that cuts them), and the confirmation of a message to the whole building, an answer to an inquiry
+and a payment decision name the building in full for a member of two or more buildings (two names may differ only at their end). A
+picked building that leaves the gate's list takes its screens with it: the next drawing is the first building's home. The building's
+internal id now reaches a member's phone, only for buildings where the phone has a place: it is not a capability (the gate compares it
+with the session's own cards only) and the page keeps it in memory only. `/api/me` reads the place once per building of the cards; the
+cost is bounded by the cards of one number.
 
 **The page part.** Committee mode is a separate script loaded by a dynamic import only when a member opens the committee tab; a
 resident's phone never downloads it. It is static, public code with no data, served from the same assets path under the same name rule

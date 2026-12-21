@@ -25,7 +25,9 @@ FEED_PAGE = 50
 _SENT_AT = "COALESCE(m.sent_at, m.created_at)"
 
 
-def _not_hidden(hidden: Mapping[str, str] | None) -> tuple[str, list[str]]:
+def _not_hidden(hidden: Mapping[str, Any] | None) -> tuple[str, list[Any]]:
+    # TENANTS-NUMBER-CHANGE-CLOCK-2750 (review F4): a message carries no order stamp - one sent in the change's own second is hidden
+    # with the earlier ones (its order is not known; the change is never dated before a message the card has - change_cut)
     return gate_number_watch.hidden_sql(hidden or {}, "r.card_id", _SENT_AT)
 
 

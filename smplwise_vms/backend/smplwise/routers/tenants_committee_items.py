@@ -5,7 +5,8 @@ section 5.5; change note docs/changes/TENANTS-COMMITTEE-SCHEDULES-2740.md). Logi
 * GET    /tenants/committee/items/candidates?building_id=  the schedules this administrator may expose, with the values each offers
 * POST   /tenants/committee/items/preview                  what an exposure would be (the current value, needs a manager or not)
 * POST   /tenants/committee/items                          expose one value {building_id, schedule_id, slot_index, field, min, max, step,
-                                                            name_he, name_en?, base_revision} (201)
+                                                            name_he, name_en?, base_revision, relay_ack?} (201); `relay_ack: true` is
+                                                            required for a schedule with a relay (else 422 tenants_committee_relay_ack)
 * PATCH  /tenants/committee/items/{item_id}                the bound, the names, pause / resume {revision, ...}
 * DELETE /tenants/committee/items/{item_id}?revision=      withdraw the item (its open requests are closed with it)
 * GET    /tenants/committee/changes?building_id=&state=    the building's requests, newest first, paged (`expose` or `approve`)
@@ -20,11 +21,12 @@ to carry a change out, the same schedule rights. The module's uniform 404 while 
 caller may not read answers 404."""
 from __future__ import annotations
 
+import re
 import sqlite3
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, field_validator
 
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..errors import ApiError, field_error
@@ -63,6 +65,8 @@ _TEXTS = {
     "tenants_committee_no_undo": ("אי אפשר לבטל את השינוי הזה: הוא אינו השינוי האחרון שבוצע, או שהערך השתנה מאז.",
                                   "This change cannot be undone: it is not the last applied one, or the value moved since."),
     "tenants_committee_not_possible": ("אי אפשר לבצע את הפעולה כרגע: התזמון או הערך השתנו.", "Not possible now: the schedule or the value changed."),
+    "tenants_committee_relay_ack": ("התזמון מפעיל ממסר. כדי לחשוף אותו צריך לאשר שבדקתם מה מחובר לממסר, ושאין בו מנעול, צופר או שער.",
+                                    "The schedule drives a relay: confirm that you checked what is wired to it (no lock, siren or gate)."),
 }
 
 
@@ -140,10 +144,38 @@ class PreviewIn(BaseModel):
     step: StrictInt = Field(ge=1, le=60)  # the closed steps (committee_items.STEPS) are judged with the bound: one answer for both
 
 
+# TENANTS-COMMITTEE-SCHEDULES-UI-2750 (security review R5): a name reaches the committee's phones as it is written, so it is trimmed, the
+# Hebrew one is never empty, and neither holds a control character (C0, DEL, C1) or a direction embedding, override or isolate
+# (U+202A-202E, U+2066-2069) - one could make a name read as something else. A refusal is the 422 `validation` of every body.
+_NAME_REFUSED = re.compile(r"[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")
+
+
+def _name(v: str, *, required: bool) -> str:
+    out = v.strip()
+    if _NAME_REFUSED.search(out):
+        raise ValueError("a name holds no control character and no direction mark")
+    if required and not out:
+        raise ValueError("the name is empty")
+    return out
+
+
 class ExposeIn(PreviewIn):
+    # row RELAY-ACK-2750 (review R6): the administrator confirms that nothing dangerous is wired to the schedule's relay; required (true)
+    # for a schedule with a relay, recorded in the exposure's log row; ignored for any other schedule
+    relay_ack: StrictBool = False
     name_he: StrictStr = Field(min_length=1, max_length=I.NAME_MAX)
     name_en: StrictStr = Field("", max_length=I.NAME_MAX)
     base_revision: StrictStr = Field(max_length=64)
+
+    @field_validator("name_he")
+    @classmethod
+    def _name_he(cls, v: str) -> str:
+        return _name(v, required=True)
+
+    @field_validator("name_en")
+    @classmethod
+    def _name_en(cls, v: str) -> str:
+        return _name(v, required=False)
 
 
 def _exposer(request: Request, v: Viewer, conn: sqlite3.Connection, principal: Principal, building_id: str) -> str:
@@ -165,7 +197,7 @@ def preview(request: Request, body: PreviewIn, principal: Principal = Depends(cu
     require(conn, principal, COMMITTEE_EXPOSE, ("building", building))
     _bind(request)
     try:
-        return S.preview(conn, principal, **_kw(body))
+        return S.preview(conn, principal, building_id=building, **_kw(body))
     except S.Refused as e:
         raise _refused(e) from e
 
@@ -178,7 +210,7 @@ def expose(request: Request, body: ExposeIn, principal: Principal = Depends(curr
     _bind(request)
     try:
         it = S.expose(conn, principal, _actor(request, principal), building_id=building, name_he=body.name_he.strip(), name_en=body.name_en.strip(),
-                      base_revision=body.base_revision, **_kw(body))
+                      base_revision=body.base_revision, relay_ack=body.relay_ack, **_kw(body))
     except S.Refused as e:
         raise _refused(e) from e
     return {"item": S.item_view(conn, it, S.schedule_names(conn))}
@@ -193,6 +225,16 @@ class ItemPatch(BaseModel):
     name_he: StrictStr | None = Field(None, min_length=1, max_length=I.NAME_MAX)
     name_en: StrictStr | None = Field(None, max_length=I.NAME_MAX)
     paused: StrictBool | None = None
+
+    @field_validator("name_he")
+    @classmethod
+    def _name_he(cls, v: str | None) -> str | None:
+        return None if v is None else _name(v, required=True)
+
+    @field_validator("name_en")
+    @classmethod
+    def _name_en(cls, v: str | None) -> str | None:
+        return None if v is None else _name(v, required=False)
 
 
 @router.patch("/tenants/committee/items/{item_id}", **wire(W.TenantCommitteeItemAnswer))
