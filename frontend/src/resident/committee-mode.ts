@@ -782,7 +782,7 @@ function previewView(ctx: SectionCtx): Parts {
 
 // ---------------------------------------------------------------- schedule changes: a part of its own (committee-schedules.ts)
 
-interface SchedulesPart { renderSchedules(ctx: SectionCtx, home: () => void): Parts; resetSchedules(): void }
+interface SchedulesPart { renderSchedules(ctx: SectionCtx, home: () => void, building?: string): Parts; resetSchedules(): void }
 let schedulesPart: SchedulesPart | null = null;
 let partLoading = false;
 let partFailed = false;
@@ -795,7 +795,7 @@ function loadPart(ctx: SectionCtx): void {
 }
 
 function schedulesView(ctx: SectionCtx): Parts {
-  if (schedulesPart) return schedulesPart.renderSchedules(ctx, () => go(ctx, { k: 'home' }));
+  if (schedulesPart) return schedulesPart.renderSchedules(ctx, () => go(ctx, { k: 'home' }), named());
   if (!partLoading && !partFailed) loadPart(ctx);
   return [bar(ctx, say(ctx, 'schedules'), { k: 'home' }), partFailed
     ? h('button', { class: 'btn soft', attrs: { type: 'button', 'data-action': 'retry' }, on: { click: () => loadPart(ctx) } }, say(ctx, 'partFailed'))
@@ -867,7 +867,8 @@ function build(ctx: SectionCtx): { name: string; parts: Parts } {
  * patched (only what changed), another screen is drawn anew. A section that is not on the page (another tab is open) is not drawn: the
  * next time the tab is drawn it shows the state as it is then. */
 function paint(): HTMLElement {
-  const ctx: SectionCtx = { ...frame!, rerender: () => { if (host?.isConnected) paint(); } };
+  // `me` is the frame's latest: a part that asked for `me` again reads the answer, not what this drawing began with (ITEMS-PICKED-BUILDING-2760)
+  const ctx: SectionCtx = { ...frame!, get me() { return frame!.me; }, rerender: () => { if (host?.isConnected) paint(); } };
   const { name, parts } = build(ctx);
   const fresh = h('section', { class: 'section', attrs: { 'data-screen': 'committee', 'data-view': name } }, ...parts);
   const screenKey = name === view.k ? `${name}:${keyOf(view)}` : name;
