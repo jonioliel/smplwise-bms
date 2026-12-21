@@ -71,6 +71,8 @@ export class MiniElement extends MiniNode {
   // ---------------------------------------------------------------- children
   get firstChild(): MiniNode | null { return this.childNodes[0] ?? null; }
   get firstElementChild(): MiniElement | null { return (this.childNodes.find((c) => c instanceof MiniElement) as MiniElement | undefined) ?? null; }
+  /** RESIDENT-FRAME-REDRAW-2760: the inquiries tab draws its list only when it has items (`childElementCount`) */
+  get childElementCount(): number { return this.childNodes.filter((c) => c instanceof MiniElement).length; }
   override get textContent(): string { return this.childNodes.map((c) => c.textContent).join(''); }
   appendChild<T extends MiniNode>(c: T): T { return this.insertBefore(c, null); }
   append(...cs: Array<MiniNode | string>): void {
@@ -136,6 +138,11 @@ export class MiniElement extends MiniNode {
     return out;
   }
   querySelector(selector: string): MiniElement | null { return this.querySelectorAll(selector)[0] ?? null; }
+  /** RESIDENT-FRAME-REDRAW-2760: the nearest of this element and its ancestors that a simple selector (one step) matches */
+  closest(selector: string): MiniElement | null {
+    for (let n: MiniElement | null = this; n; n = n.parentNode) if (matchesOne(n, selector.trim())) return n;
+    return null;
+  }
 }
 
 function matchesOne(el: MiniElement, step: string): boolean {

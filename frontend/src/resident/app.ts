@@ -12,6 +12,7 @@ import type { BuildingFace, GateClient, Me } from './api';
 import { logoAddress, type Place } from './base';
 import { appVersionOf, updateOfferOf, type AppBridge, type UpdateOffer } from './bridge';
 import { h, icon, ICONS, logoImage, noticeLink } from './dom';
+import { patch } from './patch';
 import { swLogo } from './logo';
 import { bootPlan, chooseLang, codeReady, digitsOf, exchangeOutcome, pairRefusal, phoneLooksValid, type Worded } from './flow';
 import { entryPage, sections, tabsFor, type SectionCtx } from './registry';
@@ -309,7 +310,8 @@ export class ResidentApp {
     this.view = view;
     this.render();
     const head = this.env.root.querySelector<HTMLElement>('h1');
-    if (head && view !== 'code' && view !== 'first') head.focus({ preventScroll: true });
+    // RESIDENT-FRAME-REDRAW-2760: the frame drawn again in place keeps the focus where it is (a press, a typed word)
+    if (head && view !== 'code' && view !== 'first' && !this.env.root.contains(document.activeElement)) head.focus({ preventScroll: true });
   }
 
   private render(): void {
@@ -325,7 +327,11 @@ export class ResidentApp {
                   : v === 'offline' ? this.message('offline', 'offlineTitle', 'offlineBody', { key: 'retry', run: () => void this.retry() }, ICONS.offline)
                     : v === 'updateRequired' ? this.updateRequired()
                       : this.message('unavailable', 'unavailableTitle', 'unavailableBody', { key: 'retry', run: () => void this.retry() }, ICONS.alert);
-    this.env.root.replaceChildren(screen);
+    // RESIDENT-FRAME-REDRAW-2760: the app's frame on the page is drawn again in place (patch.ts): only what changed changes, a press
+    // under the finger, the focus and typed text stay; every other screen is drawn anew
+    const now = this.env.root.firstElementChild;
+    if (v === 'app' && now?.className === 'frame') patch(now, screen);
+    else this.env.root.replaceChildren(screen);
   }
 
   private message(name: string, title: Key | null, body: Key, action: { key: Key; run: () => void } | null, ic: string = ICONS.building): HTMLElement {
@@ -675,7 +681,8 @@ export class ResidentApp {
         class: 'tab', attrs: { type: 'button', 'data-tab': s.id, 'aria-current': s.id === current?.id ? 'page' : null },
         on: { click: () => this.go(s.id) },
       }, h('span', { class: 'tab-ic' }, icon(s.icon)), h('span', { class: 'tab-label' }, pick(this.lang, s.label))))) : null;
-    return h('div', { class: 'frame' }, header, banner, h('main', { class: 'content' }, body), nav);
+    // a tab of its own: another tab is drawn anew in its place, the same tab in place
+    return h('div', { class: 'frame' }, header, banner, h('main', { class: 'content', attrs: { 'data-key': current?.id } }, body), nav);
   }
 
   private updateRequired(): HTMLElement {
