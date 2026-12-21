@@ -29,7 +29,7 @@ import {
   type DeclineReason, type ValueField, type ValueKind,
 } from './committee-items-logic';
 import {
-  PROBLEM_WORDS, brokenText, declineText, fieldText, reasonText, stateText, toneText, warningText,
+  PROBLEM_WORDS, approvedText, brokenText, declineText, fieldText, reasonText, stateText, toneText, warningText,
 } from './committee-items-words';
 
 const NARROW = '(max-width: 63.9375em)';
@@ -208,16 +208,17 @@ export class TenantsCommitteeItems extends LitElement {
   }
 
   /** `refused`: a refusal the dialog answers itself (true = handled, no note); `saved`: what a success resets. */
-  private async run(work: () => Promise<unknown>, done: string,
+  private async run<T>(work: () => Promise<T>, done: string | ((answer: T) => string),
     opts: { close?: boolean; refused?: (err: ApiError) => boolean; saved?: () => void } = {}) {
     this.busy = true;
     this.dialogNote = '';
     try {
-      await work();
+      const answer = await work();
+      const said = typeof done === 'string' ? done : done(answer);
       opts.saved?.();
-      this.note = done;
+      this.note = said;
       if (opts.close) { this.openId = ''; this.exposing = false; }
-      else this.dialogNote = done;
+      else this.dialogNote = said;
     } catch (err) {
       if (!(err instanceof ApiError && opts.refused?.(err))) {
         this.dialogNote = describeError(err);
@@ -387,7 +388,7 @@ export class TenantsCommitteeItems extends LitElement {
       ${!setting && decide && ch ? html`<sw-button slot="footer" variant="danger" data-decline ?disabled=${this.busy}
           @click=${() => void this.run(() => declineChange(ch.id, this.reason), tr('הבקשה נדחתה.'))}>${tr('לדחות')}</sw-button>
         <sw-button slot="footer" variant="primary" data-approve-change ?disabled=${this.busy || !lowOk}
-          @click=${() => void this.run(() => approveChange(ch.id, this.confirmLowering), tr('הבקשה אושרה ונשלחה לביצוע.'))}>${tr('לאשר')}</sw-button>` : nothing}
+          @click=${() => void this.run(() => approveChange(ch.id, this.confirmLowering), (a) => approvedText(a.change))}>${tr('לאשר')}</sw-button>` : nothing}
       ${!setting && undo && ch ? html`<sw-button slot="footer" data-undo-change ?disabled=${this.busy || !lowOk}
           @click=${() => void this.run(() => undoChange(ch.id, this.confirmLowering), tr('השינוי מוחזר.'))}>${tr('להחזיר ל־{value}', { value: valueText(it.kind, ch.from) })}</sw-button>` : nothing}
       ${setting ? html`${this.withdrawing
