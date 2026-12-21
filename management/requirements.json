@@ -20871,5 +20871,21 @@
     "test_ids": [
       "AT-GATE-FLAKY-2760-1"
     ]
+  },
+  {
+    "id": "R-RELEASE-2750-TRAIN-1",
+    "title": "Release train 2.75.0: the structure screen on phones and tablets, the lobby poster with the join QR code, the residents' page in Arabic and Russian, the committee's building picker, photos and schedules on the phone, the number-change clock, eslint over the tests and the gate engine's recycle, memory and pool changes",
+    "statement": "Every boarding branch has a green runner entry check; the branches merge onto 2.74.0 as published (origin/main 101fc2330) in the lead's order, with the generated files regenerated, never hand-merged; migrations stay contiguous (0259 after 2.74's 0258); the UI is rebuilt with the bundle budget enforced; a full runner gate is green (or its failures fixed and a targeted re-run is green); the train document lists every row, merge, conflict and NOT_RUN.",
+    "task_ids": [
+      "RELEASE-2750-TRAIN"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RELEASE-2750-TRAIN-1"
+    ]
   }
 ]
