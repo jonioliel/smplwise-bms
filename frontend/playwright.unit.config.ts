@@ -2,6 +2,7 @@ import { defineConfig } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runOutputDir } from './tests/helpers/run-output';
 
 // Node-only unit specs (tests/unit-*.spec.ts): no browser page of the app, so no preview server is started. Used for the quick local loop and the
 // pre-gate unit run:
@@ -38,6 +39,7 @@ export default defineConfig({
   testDir: 'tests',
   timeout: pages ? 90_000 : 30_000,
   retries: 0,
+  outputDir: runOutputDir(), // GATE-FLAKY-2760: this run's own folder
   reporter: [['list']],
   // GATELANES-297: retired specs (tests/archive/README.md) are never run, in either mode
   ...(pages ? { testMatch: pageSpecs, testIgnore: ['**/archive/**'] } : { testMatch: 'unit-*.spec.ts', testIgnore: ['**/archive/**', ...pageSpecs] }),

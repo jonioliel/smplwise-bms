@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { runOutputDir } from './tests/helpers/run-output';
 
 // TENANTS-PAGE-2690: the residents' page evidence WITHOUT any server - evidence-resident-2690.spec.ts serves the BUILT bundle
 // (npm run build:resident -> dist-resident/) by route interception on an invented https origin and answers the gate's routes itself.
@@ -9,6 +10,7 @@ export default defineConfig({
   testMatch: /evidence-resident-(2690|answers-a-2690|notice-link-2730)\.spec\.ts$/, // TENANTS-ANSWERS-A-2690: the first screen's logos and names
   timeout: 60_000,
   retries: 0,
+  outputDir: runOutputDir(), // GATE-FLAKY-2760: this run's own folder
   reporter: [['list']],
   use: { locale: 'he-IL', timezoneId: 'Asia/Jerusalem', colorScheme: 'light', serviceWorkers: 'block' },
   projects: [

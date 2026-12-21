@@ -168,7 +168,8 @@ const landed = (page: Page) =>
 
 function record(info: TestInfo, row: Record<string, unknown>) {
   fs.mkdirSync(OUT, { recursive: true });
-  fs.appendFileSync(path.join(OUT, `${info.project.name}.jsonl`), JSON.stringify(row) + '\n');
+  // GATE-FLAKY-2760: no run empties test-results/ any more, so a row names its sweep and the report reads the last one only
+  fs.appendFileSync(path.join(OUT, `${info.project.name}.jsonl`), JSON.stringify({ sweep: path.basename(process.env.SW_PW_RUN_OUTPUT ?? ''), ...row }) + '\n');
 }
 
 test.describe('a11y sweep (report only)', () => {
