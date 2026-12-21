@@ -287,3 +287,78 @@ test.describe('TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760 the schedule values 
     expect(w.asked()).toEqual(['c/items@-']);
   });
 });
+
+// REVIEW-FIX-2760, finding 7 (docs/changes/REVIEW-FIX-2760.md): the value on the screen is known by its id. The list is read again under the
+// member's hand - by the polling, while another value's request is carried out - and a value opened or removed meanwhile moves the places.
+test.describe('the value on the screen stays the same value when the list changes', () => {
+  const POOL = 'משאבת הבריכה';
+  const three = (first: Record<string, unknown> = {}) => [value('i1', LOBBY, first), value('i2', SHUTTER), value('i3', POOL)];
+  const second = async (w: ReturnType<typeof world>): Promise<void> => {
+    await w.start();
+    await w.press('schedules');
+    await w.press('next');
+    expect(w.shown()).toEqual(['i2']);
+  };
+
+  test('a value before it is removed while a new value is being checked: the same value is asked for, never its neighbour', async () => {
+    const w = world(null, { items: { '-': three({ change: change('c1', 'i1', 'applying') }) } });
+    await second(w);
+    await w.press('more');
+    await w.press('check');
+    expect(w.has('data-review', 'i2')).toBe(true);
+    w.gate.items['-'] = three().slice(1); // the first value was withdrawn: the second one is in the first place now
+    await w.poll();
+    expect(w.has('data-review', 'i2'), 'the check still shows the value the member set').toBe(true);
+    const from = w.gate.reads.length;
+    await w.press('send');
+    expect(w.gate.reads.slice(from)[0]).toBe('POST c/items/i2/value@-');
+  });
+
+  test('a value opened before it: the screen and the place in the list follow the value', async () => {
+    const w = world(null, { items: { '-': three({ change: change('c1', 'i1', 'applying') }) } });
+    await second(w);
+    await w.press('more');
+    w.gate.items['-'] = [value('i0', 'דלת החניון'), ...three()];
+    await w.poll();
+    expect(w.shown()).toEqual(['i2']);
+    expect(w.one('data-value').getAttribute('data-value'), 'the new value the member set is still there').toBe('465');
+    expect(w.text()).toContain('3 מתוך 4');
+  });
+
+  test('the value itself is removed: nothing of it - a new value, a check, a withdrawal to confirm - passes to the value shown instead', async () => {
+    const w = world(null, { items: { '-': three({ change: change('c1', 'i1', 'applying') }) } });
+    await second(w);
+    await w.press('more');
+    await w.press('check');
+    w.gate.items['-'] = [value('i1', LOBBY), value('i3', POOL)];
+    await w.poll();
+    expect(w.has('data-review')).toBe(false);
+    expect(w.shown()).toEqual(['i3']);
+    expect(w.one('data-value').getAttribute('data-value')).toBe('450');
+
+    const v = world(null, { items: { '-': [value('i1', LOBBY, { change: change('c1', 'i1', 'queued') }), value('i2', SHUTTER, { change: change('c2', 'i2', 'queued') })] } });
+    await v.start();
+    await v.press('schedules');
+    await v.press('withdraw');
+    expect(v.has('data-action', 'withdraw-confirm')).toBe(true);
+    v.gate.items['-'] = [value('i2', SHUTTER, { change: change('c2', 'i2', 'queued') })];
+    await v.poll();
+    expect(v.shown()).toEqual(['i2']);
+    expect(v.has('data-action', 'withdraw-confirm'), 'the other value\'s request is not one press from being withdrawn').toBe(false);
+  });
+
+  // finding 1: a request that waited for a manager ends `expired` with any reason of a request that was not carried out
+  test('a waiting request that was closed says why, in the words of a request that was not carried out', async () => {
+    const why = async (reason: string): Promise<string> => {
+      const w = world(null, { items: { '-': [value('i1', LOBBY, { change: { ...change('c1', 'i1', 'expired'), reason } })] } });
+      await w.start();
+      await w.press('schedules');
+      return w.one('data-request', 'expired').textContent;
+    };
+    expect(await why('item_paused')).toContain('ההנהלה השהתה את השינויים');
+    expect(await why('out_of_bound')).toContain('מחוץ לגבולות');
+    expect(await why('seat_lost')).toContain('כבר לא מאושרים');
+    expect(await why('needs_exposure')).toContain('הערך נעצר לפני הביצוע');
+    expect(await why('not_approved')).toContain('לא אושרה בתוך 24 שעות');
+  });
+});
