@@ -593,8 +593,10 @@ def test_a_real_build_with_a_throwaway_key(tmp_path, rk, rp, ar, monkeypatch, ca
         monkeypatch.setattr(rp, "gradle_pin", lambda: info.fingerprint)
         monkeypatch.setattr(rp, "DEST", tmp_path / "downloads")
         assert rp.main(["build", "--stage", "--dir", str(keys)]) == 0, "".join(capsys.readouterr())
-        shown = "".join(capsys.readouterr())
-        assert _password(keys) not in shown
+        shown, password = "".join(capsys.readouterr()), _password(keys)
+        assert password not in shown
+        left = [p for p in (rp.SHELL / "app" / "build").rglob("*") if p.is_file() and password.encode() in p.read_bytes()]
+        assert left == [], "the build left the password in one of its own files"
         release = ar.status(tmp_path / "downloads").release
         assert release is not None and release.cert_sha256 == info.fingerprint
         ar.reset_cache_for_tests()
