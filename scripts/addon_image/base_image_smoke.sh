@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # BASE-IMAGE-ALPINE324-2750: build the add-on image under a row tag and smoke-test the base image's tools inside it, in a runner
-# window the lead approved. It names only its own things: the tags smplwise-row/base-image-2750:{amd64,tests} (label
+# window the lead approved. It names only its own things: the tags wt-base-image:{amd64,tests} (label
 # smplwise.row=BASE-IMAGE-ALPINE324-2750), the base image only when it was not on the host before, and the build-cache records this
 # run created (their ids are listed before and after). go2rtc, Home Assistant, the gate's images and caches and other people's
-# files are never named. It refuses to start beside a release gate, a Playwright run or a WisKey run.
+# files are never named. It refuses to start beside a release gate (running, or announced by ~/.gate-pending), a Playwright run or a
+# WisKey run, and with less than MIN_FREE_GB (40) free on the docker disk; the disk is read again before the test image.
 #
 # Steps (each PASS / FAIL, a log per step in the output folder):
 #   build         docker build of smplwise_vms the way a Supervisor builds it while build.yaml exists: BUILD_FROM = build.yaml
@@ -15,9 +16,9 @@
 #   openssl       the library version (>= 3.5) and a TLS 1.3 handshake on loopback with a throw-away certificate
 #   constraints   the installed Python set = constraints.txt (as the gate's constraints_match)
 #   server_import  import smplwise (= config.yaml version), create_app()
-#   server_healthz python3 -m smplwise on 127.0.0.1 in a container of its own, GET /healthz within 90 s
+#   server_healthz python3 -m smplwise on 127.0.0.1 in a container of its own, GET /healthz within 90 s; its memory (VmRSS / VmHWM)
 #   media_tests   pytest inside a throw-away test image (the image + pytest + the backend tests): the real ffmpeg / poppler /
-#                 bill-PDF test files with SW_REQUIRE_MEDIA_TOOLS=1 and SW_REQUIRE_BILL_PDF=1 (a missing tool fails, never skips)
+#                 bill-PDF test files and the old-recorder logins (TLS 1.2 with a 1024-bit DH group, Digest MD5) with SW_REQUIRE_MEDIA_TOOLS=1 and SW_REQUIRE_BILL_PDF=1 (a missing tool fails, never skips)
 #   size          the image size
 # then the cleanup (always, unless --keep).
 #
@@ -41,12 +42,14 @@ while [ $# -gt 0 ]; do
   esac
 done
 ROW="BASE-IMAGE-ALPINE324-2750"
-IMG="smplwise-row/base-image-2750:amd64"
-TIMG="smplwise-row/base-image-2750:tests"
+IMG="wt-base-image:amd64"
+TIMG="wt-base-image:tests"
+MIN_FREE_GB="${MIN_FREE_GB:-40}"
 PYTEST_PIN="pytest==9.1.1"   # the workstation venv's pytest
 MEDIA_TESTS="tests/test_base_image_media_2750.py tests/test_exports.py tests/test_provision_playback.py tests/test_provision_p3_wiring.py
  tests/test_color_followup_2621.py tests/test_colorfix_frame_2633.py tests/test_docread_297.py tests/test_docread_f4_297.py
- tests/test_energy_bill_opening_reading.py tests/test_bill_pdf.py tests/test_energy_bill_pdf_pipeline.py"
+ tests/test_energy_bill_opening_reading.py tests/test_bill_pdf.py tests/test_energy_bill_pdf_pipeline.py
+ tests/test_base_image_recorder_auth_2750.py tests/test_provision_tls_pin.py tests/test_provision_test_clarity_2590.py"
 mkdir -p "$OUT/snippets" || exit 2
 REPORT="$OUT/report.txt"
 log() { echo "$*" | tee -a "$REPORT"; }
@@ -56,6 +59,12 @@ step() {
   log "== $name"
   if "$@" > "$OUT/$name.log" 2>&1; then log "   PASS"; else log "   FAIL (exit $?, see $name.log)"; FAILS=$((FAILS + 1)); fi
   tail -n 15 "$OUT/$name.log" | sed 's/^/   | /' >> "$REPORT"
+}
+free_gb() { df -BG --output=avail "$(docker info -f '{{.DockerRootDir}}' 2>/dev/null || echo /)" 2>/dev/null | tail -n 1 | tr -dc 0-9; }
+disk_ok() { local g; g="$(free_gb)"; [ -n "$g" ] && [ "$g" -ge "$MIN_FREE_GB" ]; }
+gate_active() {
+  [ -e "$HOME/.gate-pending" ] || pgrep -f "release_gate.py" > /dev/null 2>&1 \
+    || grep -qE '"state": *"running"' "$HOME/smplwise-results/gate_status.json" 2>/dev/null
 }
 cache_ids() { docker buildx du --verbose 2>/dev/null | awk '$1 == "ID:" {print $2}' | sort -u; }
 BASE="$(awk '/^build_from:/ {f = 1; next} f && /^[^ #]/ {f = 0} f && $1 == "amd64:" {print $2}' "$ADDON/build.yaml")"
@@ -96,12 +105,13 @@ cleanup() {
 if [ "$CLEAN_ONLY" = 1 ]; then KEEP=0; cleanup; exit 0; fi
 : > "$REPORT"
 log "base image smoke ($ROW) - repo $(git -C "$REPO" rev-parse --short HEAD 2>/dev/null) - $(date -u +%Y-%m-%dT%H:%M:%SZ) - host $(uname -m)"
-if pgrep -f "release_gate.py" > /dev/null 2>&1 || pgrep -f "playwright" > /dev/null 2>&1 || pgrep -f "wkha" > /dev/null 2>&1; then
-  log "BASE_IMAGE_SMOKE: REFUSED - a release gate, a Playwright run or a WisKey run is active on this host"; exit 2
+if gate_active || pgrep -f "playwright" > /dev/null 2>&1 || pgrep -f "wkha" > /dev/null 2>&1; then
+  log "BASE_IMAGE_SMOKE: REFUSED - a release gate (running or pending), a Playwright run or a WisKey run is active on this host"; exit 2
 fi
 docker version > "$OUT/docker_version.log" 2>&1 || { log "BASE_IMAGE_SMOKE: REFUSED - docker does not answer"; exit 2; }
+disk_ok || { log "BASE_IMAGE_SMOKE: REFUSED - $(free_gb) GB free on the docker disk, $MIN_FREE_GB needed"; exit 2; }
 [ -n "$BASE" ] && [ -n "$VER" ] || { log "BASE_IMAGE_SMOKE: REFUSED - no build.yaml amd64 base or config.yaml version"; exit 2; }
-log "   base (build.yaml amd64): $BASE; version $VER; free on the docker disk: $(df -h --output=avail /var/lib/docker 2>/dev/null | tail -n 1)"
+log "   base (build.yaml amd64): $BASE; version $VER; free on the docker disk: $(free_gb) GB"
 rm -f "$OUT/base_was_absent" "$OUT/cache_listed"
 docker image inspect "$BASE" > /dev/null 2>&1 || : > "$OUT/base_was_absent"
 if docker buildx version > /dev/null 2>&1; then cache_ids > "$OUT/cache_before.txt" && : > "$OUT/cache_listed"; fi
@@ -275,6 +285,8 @@ for _ in range(90):
         with urllib.request.urlopen("http://127.0.0.1:8099/healthz", timeout=3) as r:
             ok = r.status == 200
             print("healthz", r.status, r.read(200))
+            with open(f"/proc/{p.pid}/status") as f:
+                print("server memory:", ", ".join(" ".join(x.split()) for x in f if x.startswith(("VmRSS", "VmHWM", "Threads"))))
             break
     except Exception:
         time.sleep(1)
@@ -288,6 +300,7 @@ EOF
 step server_healthz "${IN[@]}" --entrypoint python3 "$IMG" /snippets/server.py
 
 # ---------------------------------------------------------------- the media test files inside a throw-away test image
+disk_ok || { log "BASE_IMAGE_SMOKE: FAIL - stopped: $(free_gb) GB free on the docker disk, $MIN_FREE_GB needed"; exit 1; }
 cat > "$OUT/snippets/Dockerfile.tests" <<EOF
 FROM $IMG
 RUN pip install --no-cache-dir --root-user-action=ignore $PYTEST_PIN

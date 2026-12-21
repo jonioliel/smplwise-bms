@@ -515,9 +515,9 @@
       ],
       "current": {
         "version": null,
-        "source": "tag ghcr.io/home-assistant/{amd64,aarch64}-base-python:3.12-alpine3.22 pinned by digest in Dockerfile and build.yaml (amd64 3c68563fbe55, aarch64 3c4c840c9a9c, resolved 2026-10-31); refresh the digests when a base update is adopted",
+        "source": "tag ghcr.io/home-assistant/{amd64,aarch64}-base-python:3.14-alpine3.24 in build.yaml and the multi-arch base-python of the same tag in the Dockerfile; a tag only, no digest (the Supervisor refuses a digest in build.yaml: SUPERVISOR-BUILD-GATE-2341); digests read 2026-12-21 are in docs/changes/BASE-IMAGE-ALPINE324-2750.md",
         "verify": true,
-        "constraint": "3.12-alpine3.22"
+        "constraint": "3.14-alpine3.24"
       },
       "dependents": [
         "smplwise_vms/Dockerfile",
@@ -529,17 +529,17 @@
         "s6-overlay",
         "bashio",
         "tempio",
-        "3.13",
-        "3.14"
+        "3.15",
+        "3.25"
       ],
-      "note": "Our image builds FROM this base: Python 3.12 on Alpine 3.22, plus apk packages poppler-utils, jpeg, zlib, libpng, ffmpeg. A new Python or Alpine series (wheels for numpy, Pillow, cryptography, ezdxf are installed with pip on musl) is the risk.",
-      "last_checked": "2026-10-21",
+      "note": "Our image builds FROM this base: Python 3.14 on Alpine 3.24, plus apk packages poppler-utils, jpeg, zlib, libpng, ffmpeg, pango. A new Python or Alpine series (wheels for numpy, Pillow, cryptography, uvloop are installed with pip on musl) is the risk; scripts/lock_python.py must move with it (release_check.py holds the two together). Next: the 3.25 base once docker-base publishes it.",
+      "last_checked": "2026-12-21",
       "last_seen_version": null,
       "latest_seen": {
-        "version": "2026.10.0",
-        "read_on": "2026-10-11"
+        "version": "2026.11.1",
+        "read_on": "2026-12-21"
       },
-      "impact_he": "\u05d1\u05e1\u05d9\u05e1 \u05d4\u05ea\u05d5\u05e1\u05e3 (Python \u05e2\u05dc Alpine) \u05e2\u05d5\u05d3\u05db\u05df: Python, bashio 0.19.0, s6-overlay v3.2.3.2. \u05d0\u05e0\u05d7\u05e0\u05d5 \u05de\u05e6\u05de\u05d9\u05d3\u05d9\u05dd \u05e8\u05e7 \u05ea\u05d2 3.12-alpine3.22; \u05de\u05d5\u05de\u05dc\u05e5 \u05dc\u05d1\u05e0\u05d5\u05ea \u05de\u05d7\u05d3\u05e9 \u05db\u05d3\u05d9 \u05dc\u05e7\u05d1\u05dc \u05d0\u05ea \u05ea\u05d9\u05e7\u05d5\u05e0\u05d9 \u05d4\u05d0\u05d1\u05d8\u05d7\u05d4."
+      "impact_he": "\u05d4\u05ea\u05d5\u05e1\u05e3 \u05e0\u05d1\u05e0\u05d4 \u05de-3.14-alpine3.24. docker-base 2026.11.0 \u05d4\u05e4\u05e1\u05d9\u05e7 \u05dc\u05d1\u05e0\u05d5\u05ea 3.12. \u05ea\u05de\u05d5\u05e0\u05ea 3.25 \u05e2\u05d3\u05d9\u05d9\u05df \u05dc\u05d0 \u05e4\u05d5\u05e8\u05e1\u05de\u05d4."
     },
     {
       "id": "hacs",
@@ -2618,7 +2618,7 @@
     },
     {
       "id": "python-runtime",
-      "name": "Python (3.12 in the add-on image and on workstations)",
+      "name": "Python (3.14 in the add-on image, 3.12 on workstations and in the gate)",
       "kind": "tool",
       "status": "in-use",
       "priority": "P2",
@@ -2632,14 +2632,14 @@
         {
           "type": "github_tags",
           "repo": "python/cpython",
-          "tag_filter": "^v3\\.12\\.\\d+$"
+          "tag_filter": "^v3\\.14\\.\\d+$"
         }
       ],
       "current": {
         "version": null,
-        "source": "image base python:3.12 (patch version floats with the base image); workstation 3.12 per CLAUDE.md",
+        "source": "image base base-python:3.14 (patch version floats with the base image; 3.14.10 on 2026-12-19); workstation and gate 3.12 per CLAUDE.md",
         "verify": true,
-        "constraint": "3.12.x"
+        "constraint": "3.14.x"
       },
       "dependents": [
         "smplwise_vms/Dockerfile",
@@ -2653,17 +2653,16 @@
         "removed",
         "deprecat",
         "end-of-life",
-        "3.13",
-        "3.14"
+        "3.15"
       ],
-      "note": "Only 3.12.x patch releases are fed here (security fixes come with the base image). Python 3.12 reaches end of life in October 2028; the feed does not show that, the python devguide link does.",
-      "last_checked": "2026-10-21",
-      "last_seen_version": "v3.12.15",
+      "note": "Only 3.14.x patch releases are fed here (security fixes come with the base image). The backend suite of the gate runs on 3.12, the product on 3.14: the in-image run of docs/changes/BASE-IMAGE-ALPINE324-2750.md covers the difference. End of life dates: the python devguide link.",
+      "last_checked": "2026-12-21",
+      "last_seen_version": "v3.14.11",
       "latest_seen": {
-        "version": "3.12.15",
-        "read_on": "2026-10-11"
+        "version": "3.14.11",
+        "read_on": "2026-12-21"
       },
-      "impact_he": "3.12.15 \u05d4\u05d5\u05d0 \u05d4\u05e2\u05d3\u05db\u05e0\u05d9; \u05e1\u05d5\u05e3 \u05ea\u05de\u05d9\u05db\u05d4 2028-10-31. \u05d0\u05d9\u05df \u05e4\u05e2\u05d5\u05dc\u05d4."
+      "impact_he": "\u05d4\u05ea\u05d5\u05e1\u05e3 \u05e8\u05e5 \u05e2\u05dc 3.14. \u05d4\u05e9\u05e2\u05e8 \u05d5\u05ea\u05d7\u05e0\u05d5\u05ea \u05d4\u05e2\u05d1\u05d5\u05d3\u05d4 \u05e0\u05e9\u05d0\u05e8\u05d9\u05dd \u05e2\u05dc 3.12."
     },
     {
       "id": "node-lts",
@@ -2723,7 +2722,7 @@
       ],
       "current": {
         "version": null,
-        "source": "the library compiled into the python:3.12 / Alpine base image (Alpine package); not pinned by us",
+        "source": "the library of the base-python 3.14 / Alpine 3.24 image (Alpine package; 3.54.1 on 2026-12-19); not pinned by us",
         "verify": true
       },
       "dependents": [
@@ -2741,7 +2740,7 @@
     },
     {
       "id": "alpine-linux",
-      "name": "Alpine Linux 3.22 (base image) and apk packages",
+      "name": "Alpine Linux 3.24 (base image) and apk packages",
       "kind": "tool",
       "status": "in-use",
       "priority": "P2",
@@ -2753,7 +2752,7 @@
       },
       "feeds": [],
       "current": {
-        "version": "3.22",
+        "version": "3.24",
         "source": "smplwise_vms/Dockerfile / build.yaml (base tag)",
         "verify": false
       },
@@ -2772,17 +2771,17 @@
         "poppler"
       ],
       "manual": {
-        "how": "Open the Alpine releases page: confirm 3.22 is still supported and see which series the HA base image has moved to.",
+        "how": "Open the Alpine releases page: confirm 3.24 is still supported and see which series the HA base image has moved to.",
         "cadence_days": 90
       },
-      "note": "musl wheels and apk packages (poppler-utils, ffmpeg, jpeg, zlib, libpng). Moves with the HA base image; the release list shows end-of-life dates.",
-      "last_checked": null,
+      "note": "musl wheels and apk packages (poppler-utils, ffmpeg, jpeg, zlib, libpng, pango). Moves with the HA base image; the release list shows end-of-life dates. ffmpeg comes from community, which is fixed only until the next Alpine release.",
+      "last_checked": "2026-12-21",
       "last_seen_version": null,
       "latest_seen": {
-        "version": "3.22.6",
-        "read_on": "2026-10-11"
+        "version": "3.25.1",
+        "read_on": "2026-12-21"
       },
-      "impact_he": "Alpine 3.22 \u05e0\u05ea\u05de\u05da \u05e2\u05d3 2027-05-01; \u05dc-3.21 \u05e1\u05d5\u05e3 \u05ea\u05de\u05d9\u05db\u05d4 2026-11-01; 3.23 \u05d5-3.24 \u05e7\u05d9\u05d9\u05de\u05d9\u05dd. \u05dc\u05ea\u05db\u05e0\u05df \u05de\u05e2\u05d1\u05e8 \u05dc\u05d1\u05e1\u05d9\u05e1 3.23 \u05d1\u05e9\u05d7\u05e8\u05d5\u05e8 2027."
+      "impact_he": "Alpine 3.24 \u05e0\u05ea\u05de\u05da \u05e2\u05d3 2028-06-01 (main); community, \u05d5\u05d1\u05d5 ffmpeg, \u05d4\u05e1\u05ea\u05d9\u05d9\u05dd \u05d1-2026-11-01. 3.25 \u05d9\u05e6\u05d0 \u05d1-2026-12-03: \u05dc\u05e2\u05d1\u05d5\u05e8 \u05d0\u05dc\u05d9\u05d5 \u05db\u05e9-Home Assistant \u05d9\u05e4\u05e8\u05e1\u05dd \u05d1\u05e1\u05d9\u05e1."
     },
     {
       "id": "ffmpeg",
@@ -2805,7 +2804,7 @@
       ],
       "current": {
         "version": null,
-        "source": "Alpine apk in the image (floats); workstation 9.0.1 per lab notes",
+        "source": "Alpine apk in the image (floats; 8.1.4 on Alpine 3.24, 2026-12-19); workstation 9.0.1 per lab notes",
         "verify": true,
         "constraint": "9.0.x workstation"
       },
@@ -2857,7 +2856,7 @@
       ],
       "current": {
         "version": null,
-        "source": "Alpine apk in the image (floats)",
+        "source": "Alpine apk in the image (floats; 25.12.0 on Alpine 3.24, 2026-12-19)",
         "verify": true
       },
       "dependents": [
