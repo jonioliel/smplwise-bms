@@ -94,23 +94,40 @@ const he = {
   'lg.shop': 'חנות',
   'lg.office': 'משרד',
   'lg.storage': 'מחסן',
+  'lg.parking': 'חניה', // TENANTS-UNIT-KIND-PARKING-2740: one parking space
   'lg.vacant': 'ריקה',
   cardsN: '{n} כרטיסים',
   // the floor editor
   floorCards: '{n} {cards}',
   unitsOnFloor: '{units} בקומה',
+  // TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750: the unit list's page keys (also the wide screens' up / down keys, which said "the floors
+  // above / below") and, on a phone, the page's place read out to a screen reader
+  unitsPrev: 'ה{units} הקודמות',
+  unitsNext: 'ה{units} הבאות',
+  unitsPage: '{units} {from}–{to} מתוך {n}',
+  // TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750: on a low phone the card stands alone - its back key's name (the key shows the floor's
+  // name) and its head (the site's word for a unit, then the unit's name)
+  unitBack: 'חזרה אל {floor}',
+  unitTitle: '{kind} {label}',
   addUnit: 'הוספת {unit}',
   noUnitsOnFloor: 'בקומה אין {units}. מוסיפים בעזרת +.',
   pickUnit: 'בחירת {unit} בתמונה או ברשימה',
   unitName: 'שם ה{unit}',
   unitNameHint: 'שינוי שם שומר על הכרטיסים והחיבורים',
   saveName: 'שמירה',
+  // TENANTS-PAY-BY-SIZE-2730: the unit's area, for a payment demand by area (one row: the label beside the field, so a phone keeps
+  // the whole unit card without scrolling)
+  unitArea: 'שטח',
+  sqm: 'מ"ר',
+  unitAreaHint: 'השטח משמש לדרישת תשלום לפי שטח',
+  saveArea: 'שמירת השטח',
   kind: 'סוג',
   'k.apartment.r': 'דירה',
   'k.apartment.c': 'יחידה',
   'k.shop': 'חנות',
   'k.office': 'משרד',
   'k.storage': 'מחסן',
+  'k.parking': 'חניה',
   'k.vacant': 'ריקה',
   merge: 'איחוד',
   mergeWith: 'איחוד עם {label}',
@@ -138,7 +155,11 @@ const he = {
   'imp.ignored': 'לא מיובאת',
   'imp.fileRows': '{n} שורות',
   'imp.rowsShown': 'מוצגות {shown} מתוך {n} שורות. מספרי הטלפון מוסתרים גם כאן.',
-  'imp.empty': 'בוחרים קובץ עם עמודות קומה ו{unit}; אפשר גם שם, טלפון ותפקיד.',
+  'imp.empty': 'בוחרים קובץ עם עמודות קומה ו{unit}; אפשר גם שם, טלפון, תפקיד ושטח במ״ר (מספר חיובי, ספרה אחת אחרי הנקודה לכל היותר). כל העמודות ושורת דוגמה נמצאות בתבנית להורדה.',
+  // TENANTS-IMPORT-TEMPLATE-2740: the template downloads (the file is the server's: every column the import reads, one sample row)
+  'imp.template': 'הורדת תבנית (Excel)',
+  'imp.templateCsv': 'תבנית CSV',
+  templateFile: 'תבנית-ייבוא',
   'imp.reading': 'קורא את הקובץ…',
   'imp.will': 'מה ייווצר בשמירה',
   'imp.floorsNew': 'קומות חדשות',
@@ -151,6 +172,9 @@ const he = {
   // TENANTS-MULTI-UNIT: the "extra units" column
   'imp.links': 'יחידות נוספות שיצורפו לכרטיסים',
   'imp.linksHint': 'אותו אדם, אותו כרטיס, בכמה יחידות',
+  // TENANTS-IMPORT-AREA-COLUMN-2730: the area column
+  'imp.areas': 'שטחי {units} שיעודכנו',
+  'imp.areasHint': 'משמש לחיוב לפי תעריף למ״ר',
   'imp.unchanged': 'שורות בלי שינוי',
   'imp.errors': 'שורות עם שגיאה',
   'imp.errorsHint': 'לא יישמרו · אפשר להוריד, לתקן ולייבא שוב',
@@ -171,6 +195,7 @@ const he = {
   'col.phone': 'טלפון',
   'col.role': 'תפקיד',
   'col.lang': 'שפה',
+  'col.area': 'שטח במ״ר',
   'act.create': 'ייווצר',
   'act.update': 'עדכון',
   'act.unchanged': 'ללא שינוי',
@@ -216,6 +241,10 @@ const he = {
   'e.extra_unit_vacant': 'יחידה נוספת ריקה אינה מקבלת כרטיס',
   'e.extra_unit_phone_taken': 'המספר כבר רשום ביחידה הנוספת',
   'e.extra_units_full': 'יותר מדי יחידות נוספות לכרטיס',
+  'e.extra_unit_cycle': 'שורות שמחכות זו לזו: כל אחת מצרפת יחידה שנוצרת בשורה השנייה',
+  'e.area_invalid': 'שטח לא תקין: מספר חיובי, ספרה אחת אחרי הנקודה לכל היותר',
+  'e.area_conflict': 'שטח שונה לאותה {unit} בשורה אחרת',
+  'rowDepends': 'מצורפת ליחידה {label} שנוצרת בשורה {row}',
   'w.no_phone': 'בלי טלפון',
   'w.kind_ignored': 'הסוג לא שונה: ה{unit} כבר קיימת',
   'w.entrance_ignored': 'הכניסה לא שונתה: ה{unit} כבר קיימת',

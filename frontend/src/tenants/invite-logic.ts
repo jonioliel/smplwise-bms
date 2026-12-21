@@ -131,3 +131,52 @@ export function linkInUrl(url: string | null): string | null {
   const i = url.indexOf('#');
   return i >= 0 ? url.slice(i + 1) : null;
 }
+
+// ------------------------------------------------------------------------------------------------ TENANTS-LOBBY-QR-2750: the lobby poster
+
+/** The poster line of the link screen (the backend's `TenantLinkView.poster`). */
+interface PosterStateLike { code: string; since: string | null; last_made_at: string | null; stale: boolean }
+type PosterNoticeKind = 'none' | 'current' | 'stale';
+
+/** What the poster line says: the live poster code (`current`), or that posters with another code may still hang - the link was
+ * replaced after them, so they open nothing now, until a manager marks the posters replaced (`stale`); `none` before the building has a
+ * link. */
+export function posterNotice(p: PosterStateLike | null | undefined): { kind: PosterNoticeKind; code: string; lastMade: string | null } {
+  if (!p || !p.code) return { kind: 'none', code: '', lastMade: null };
+  return { kind: p.stale ? 'stale' : 'current', code: p.code, lastMade: p.last_made_at };
+}
+
+/** TENANTS-LOBBY-POSTER-WARNING-2750 (review L1-3, owner answer 2a): a poster made on the screen (the print view or the PDF) moves the
+ * line's date only - the warning stays until a manager marks the posters replaced (the server's rule; a cancelled print view counts too). */
+export function posterAfterMade<T extends PosterStateLike>(p: T, at: string): T {
+  return { ...p, last_made_at: at };
+}
+
+/** The PDF's file name: ASCII, the poster code only - never the building's name. */
+export function posterPdfName(code: string): string {
+  return /^[A-Z]{3}-[A-Z]{3}$/.test(code) ? `lobby-poster-${code}.pdf` : 'lobby-poster.pdf';
+}
+
+/** One language of the poster (the backend's `TenantPosterTexts`). */
+interface PosterTextsLike { title: string; lead: string; how: string; steps: string[]; note: string; foot: string; privacy: string }
+/** The lobby poster (the backend's `TenantLobbyPoster`): the print view draws it, the PDF route renders the same model. */
+export interface PosterLike {
+  building: { id: string; name: string };
+  url: string;
+  site: string;
+  code: string;
+  since: string | null;
+  made_at: string;
+  day: string;
+  privacy_notice_url: string;
+  he: PosterTextsLike;
+  en: PosterTextsLike;
+}
+interface PosterBlock extends PosterTextsLike { lang: 'he' | 'en'; dir: 'rtl' | 'ltr' }
+
+/** The poster's two language blocks in print order: Hebrew (right to left) first, then English. `privacy` is the label only while a
+ * privacy notice address is set ('' otherwise). The link is never in a block: it travels in the QR code only. */
+export function posterBlocks(p: PosterLike): PosterBlock[] {
+  const notice = Boolean(p.privacy_notice_url);
+  return (['he', 'en'] as const).map((lang) => ({ ...p[lang], steps: [...p[lang].steps], privacy: notice ? p[lang].privacy : '', lang, dir: lang === 'he' ? 'rtl' : 'ltr' }));
+}

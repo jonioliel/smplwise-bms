@@ -187,6 +187,12 @@ function deadline(ms: number, outer: AbortSignal | null | undefined): Deadline |
   };
 }
 
+/** GATE-FLAKES-2720: the writes SENT so far (every request that is not a plain read, each attempt: a write re-sent after the step-up
+ * dialog counts again). A shared GET remembers the count it went out at, and a GET asked after a later write never joins it: that read
+ * may predate the write. The phone keys after a revoke joined the overview's read, sent by the step-up confirmation just before the
+ * revoke was re-sent, and showed the revoked key (evidence-mfa-screens-2510, 2.70 full run). */
+let writesSent = 0;
+
 /** CR-API-BLOB-2436: the one place a request leaves - same-origin credentials, the JSON content type for a non-form body, and the
  * remote channel's 401 refresh-and-retry (once). `path` is API-relative (`tickets/x`) or an absolute address built by `apiUrl`.
  * CLIENT-RESILIENCE-2540 (FC-05): `ms` > 0 gives every attempt its own deadline (the wait for a confirmation or a token refresh
@@ -200,10 +206,12 @@ async function fetchApi(path: string, init: RequestInit, ms = 0, hold?: (d: Dead
   let last: Deadline | null = null;
   let sending = init; // FE-01: a physical action's replay carries a fresh command envelope (freshEnvelope)
   const stampedAt = serverNow(); // the server-clock instant the body's `expires_at` was computed from (just before this call)
+  const method = (init.method ?? 'GET').toUpperCase();
   const attempt = async (): Promise<Response> => {
     const d = deadline(ms, init.signal);
     last = d;
     hold?.(d);
+    if (method !== 'GET' && method !== 'HEAD') writesSent += 1; // GATE-FLAKES-2720: later reads never join a read sent before this
     const sentAt = Date.now();
     let r: Response;
     try {
@@ -355,8 +363,9 @@ export async function apiBlob(path: string, init: RequestInit = {}): Promise<Blo
 /** PERF-HOME-DEVICES-2342: plain GETs of the same address that are in flight at the same time share ONE request (the home screen's
  * first render asked for /settings, /me and the devices tree from several components at once). Only while the request is open -
  * nothing is cached past its answer, so a later call always asks the server again - and every caller parses its own copy of the
- * body (no caller sees another's mutations). A GET with headers, a signal or any other option is never shared. */
-const inflightGets = new Map<string, Promise<RawReply>>();
+ * body (no caller sees another's mutations). A GET with headers, a signal or any other option is never shared, and (GATE-FLAKES-2720,
+ * `writesSent`) a GET asked after a write went out never joins a read sent before that write. */
+const inflightGets = new Map<string, { writes: number; reply: Promise<RawReply> }>();
 
 function shareable(init: RequestInit): boolean {
   return Object.keys(init).length === 0;
@@ -384,11 +393,15 @@ export async function api<T>(path: string, init: RequestInit = {}, timeoutMs?: n
   if (shareable(init) && timeoutMs === undefined) {
     const key = apiUrl(path);
     let pending = inflightGets.get(key);
-    if (!pending) {
-      pending = send(path, init, ms).finally(() => inflightGets.delete(key));
+    if (!pending || pending.writes !== writesSent) {
+      const writes = writesSent;
+      const reply: Promise<RawReply> = send(path, init, ms).finally(() => {
+        if (inflightGets.get(key)?.reply === reply) inflightGets.delete(key); // a newer read of the address may have taken the slot
+      });
+      pending = { writes, reply };
       inflightGets.set(key, pending);
     }
-    res = await pending;
+    res = await pending.reply;
   } else {
     res = await send(path, init, ms);
   }

@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arx.invalid/contracts/wiskey/tenants-grants-v1/stored-guest-code.v1.schema.json",
+  "title": "STORED by Arx - one guest code's record (never the code)",
+  "x-arx-stored": true,
+  "type": "object",
+  "properties": {
+    "guest_ref": {
+      "$ref": "common.v1.schema.json#/$defs/ref"
+    },
+    "building_ref": {
+      "$ref": "common.v1.schema.json#/$defs/ref"
+    },
+    "host_card_ref": {
+      "$ref": "common.v1.schema.json#/$defs/ref"
+    },
+    "host_unit_ref": {
+      "$ref": "common.v1.schema.json#/$defs/ref"
+    },
+    "grant_ref": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+    },
+    "state": {
+      "enum": [
+        "requested",
+        "issued",
+        "used",
+        "ended",
+        "cancelled",
+        "revoking",
+        "unknown"
+      ]
+    },
+    "valid_from": {
+      "$ref": "common.v1.schema.json#/$defs/instant"
+    },
+    "valid_until": {
+      "$ref": "common.v1.schema.json#/$defs/instant"
+    },
+    "max_uses": {
+      "const": 1
+    },
+    "first_entry_at": {
+      "oneOf": [
+        {
+          "$ref": "common.v1.schema.json#/$defs/instant"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "issued_at": {
+      "oneOf": [
+        {
+          "$ref": "common.v1.schema.json#/$defs/instant"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "end_reason": {
+      "oneOf": [
+        {
+          "$ref": "common.v1.schema.json#/$defs/guest_end_reason"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "revision": {
+      "$ref": "common.v1.schema.json#/$defs/revision"
+    }
+  },
+  "required": [
+    "guest_ref",
+    "building_ref",
+    "host_card_ref",
+    "host_unit_ref",
+    "grant_ref",
+    "state",
+    "valid_from",
+    "valid_until",
+    "max_uses",
+    "first_entry_at",
+    "issued_at",
+    "end_reason",
+    "revision"
+  ],
+  "additionalProperties": false
+}

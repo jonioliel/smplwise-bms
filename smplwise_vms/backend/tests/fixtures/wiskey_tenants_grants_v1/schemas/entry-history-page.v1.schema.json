@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arx.invalid/contracts/wiskey/tenants-grants-v1/entry-history-page.v1.schema.json",
+  "title": "entries.read - one page of a resident card's entries (ids and states only)",
+  "x-arx-stored": false,
+  "type": "object",
+  "properties": {
+    "contract": {
+      "$ref": "common.v1.schema.json#/$defs/contract"
+    },
+    "card_ref": {
+      "$ref": "common.v1.schema.json#/$defs/ref"
+    },
+    "entries": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "properties": {
+          "event_ref": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "at": {
+            "$ref": "common.v1.schema.json#/$defs/instant"
+          },
+          "time_source": {
+            "enum": [
+              "device",
+              "received"
+            ]
+          },
+          "station_id": {
+            "$ref": "common.v1.schema.json#/$defs/station_id"
+          },
+          "relay": {
+            "enum": [
+              1,
+              2,
+              null
+            ]
+          },
+          "result": {
+            "enum": [
+              "granted",
+              "denied",
+              "unknown"
+            ]
+          },
+          "authentication": {
+            "enum": [
+              "pin",
+              "card",
+              "unknown"
+            ]
+          }
+        },
+        "required": [
+          "event_ref",
+          "at",
+          "time_source",
+          "station_id",
+          "relay",
+          "result",
+          "authentication"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "next_cursor": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+    },
+    "read_at": {
+      "$ref": "common.v1.schema.json#/$defs/instant"
+    }
+  },
+  "required": [
+    "contract",
+    "card_ref",
+    "entries",
+    "next_cursor",
+    "read_at"
+  ],
+  "additionalProperties": false
+}

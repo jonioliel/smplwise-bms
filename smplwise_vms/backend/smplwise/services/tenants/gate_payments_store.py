@@ -4,15 +4,19 @@ calls; where gate_payments built a statement (an `IN (?,..)` list, the audience 
 with it. Each function runs on the connection the caller hands it; nothing here opens, commits or releases a connection.
 
 Named `gate_*` because the gate imports it: it imports nothing of the application (the gate's import allow-list,
-tests/test_tenants_gate_attacks_2690.py)."""
+tests/test_tenants_gate_attacks_2690.py) - only the gate module of the number watch, for the order stamp of a report."""
 from __future__ import annotations
 
 import sqlite3
 from typing import Any, Sequence
 
+from . import gate_number_watch
+
 Rows = list[sqlite3.Row]
 
-ROW_SQL = ("SELECT cu.*, c.title, c.amount_minor, c.currency, c.payee, c.pay_link, c.building_id, c.state AS charge_state, "
+# TENANTS-PAY-BY-SIZE-2730: `amount_minor` is the row's own amount (a row made before migration 0254 reads its demand's amount)
+ROW_SQL = ("SELECT cu.*, c.title, COALESCE(cu.amount_due_minor, c.amount_minor) AS amount_minor, c.currency, c.payee, c.pay_link, c.building_id, "
+           "c.state AS charge_state, "
            "u.label AS unit_label, b.name AS building_name FROM tenant_charge_units cu JOIN tenant_charges c ON c.id = cu.charge_id "
            "JOIN tenant_units u ON u.id = cu.unit_id JOIN buildings b ON b.id = c.building_id")
 
@@ -36,8 +40,16 @@ def live_unit_count(conn: Any, building_id: str, unit_ids: Sequence[str]) -> int
 def audience_unit_ids(conn: Any, building_id: str, rule: dict[str, Any], default_kinds: Sequence[str]) -> list[str]:
     """The live units of an audience rule now, from the roof down: `units` exactly, else `floors` x `kinds` (`default_kinds` when the
     rule names none)."""
-    sql = ("SELECT u.id FROM tenant_units u JOIN floors f ON f.id = u.floor_id WHERE f.building_id = ? AND u.deleted_at IS NULL "
-           "AND f.deleted_at IS NULL")
+    return [r["id"] for r in audience_unit_rows(conn, building_id, rule, default_kinds)]
+
+
+def audience_unit_rows(conn: Any, building_id: str, rule: dict[str, Any], default_kinds: Sequence[str]) -> Rows:
+    """audience_unit_ids with what prices each unit and what the preview shows (TENANTS-PAY-BY-SIZE-2730): id, label, kind, area_centi,
+    floor_id, floor_name. No kind at all (a demand by kind with no amount) is no unit."""
+    if not rule.get("units") and not (rule.get("kinds") or default_kinds):
+        return []
+    sql = ("SELECT u.id, u.label, u.kind, u.area_centi, u.floor_id, f.name AS floor_name FROM tenant_units u JOIN floors f ON f.id = u.floor_id "
+           "WHERE f.building_id = ? AND u.deleted_at IS NULL AND f.deleted_at IS NULL")
     args: list[Any] = [building_id]
     if rule.get("units"):
         sql += f" AND u.id IN ({','.join('?' * len(rule['units']))})"
@@ -50,15 +62,18 @@ def audience_unit_ids(conn: Any, building_id: str, rule: dict[str, Any], default
         sql += f" AND u.kind IN ({','.join('?' * len(kinds))})"
         args += list(kinds)
     sql += " ORDER BY f.level DESC, f.sort_order, u.sort_order, u.label"
-    return [r[0] for r in conn.execute(sql, args).fetchall()]
+    return conn.execute(sql, args).fetchall()
 
 
 # ---------------------------------------------------------------- periods
 
-def insert_period_row(conn: Any, row_id: str, charge_id: str, unit_id: str, period: str, due: str, opened_late: int, stamp: str) -> int:
-    """One unit's row of a demand's period, unless it exists (idempotent); 1 when written, else 0."""
-    cur = conn.execute("INSERT OR IGNORE INTO tenant_charge_units(id, charge_id, unit_id, period, due_date, opened_late, created_at, updated_at) "
-                       "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (row_id, charge_id, unit_id, period, due, opened_late, stamp, stamp))
+def insert_period_row(conn: Any, row_id: str, charge_id: str, unit_id: str, period: str, due: str, opened_late: int, stamp: str, *,
+                      amount_due_minor: int, area_centi: int | None = None) -> int:
+    """One unit's row of a demand's period with what it owes (and the area it was priced by), unless it exists (idempotent); 1 when
+    written, else 0."""
+    cur = conn.execute("INSERT OR IGNORE INTO tenant_charge_units(id, charge_id, unit_id, period, due_date, opened_late, amount_due_minor, area_centi, "
+                       "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                       (row_id, charge_id, unit_id, period, due, opened_late, amount_due_minor, area_centi, stamp, stamp))
     return cur.rowcount
 
 
@@ -75,10 +90,10 @@ def advance_opened_periods(conn: Any, charge_id: str, k: int) -> None:
 
 # ---------------------------------------------------------------- the resident's rows and "I paid"
 
-def cards_lives_from(conn: Any, card_ids: Sequence[str]) -> Rows:
-    """(id, lives_from) of these cards (at least one id)."""
+def cards_start(conn: Any, card_ids: Sequence[str]) -> Rows:
+    """(id, lives_from, created_at) of these cards (at least one id): what their first period in their home unit is decided by."""
     marks = ",".join("?" * len(card_ids))
-    return conn.execute(f"SELECT id, lives_from FROM tenant_cards WHERE id IN ({marks})", card_ids).fetchall()
+    return conn.execute(f"SELECT id, lives_from, created_at FROM tenant_cards WHERE id IN ({marks})", card_ids).fetchall()
 
 
 def resident_rows(conn: Any, since: dict[str, str], open_max: int, rows_max: int) -> tuple[Rows, Rows]:
@@ -105,5 +120,7 @@ def mark_reported(conn: Any, row_id: str, new: str, paid_via: str | None, means:
 
 
 def insert_report(conn: Any, report_id: str, row_id: str, card_id: str, means: str | None, stamp: str, note: str) -> None:
-    conn.execute("INSERT INTO tenant_payment_reports(id, charge_unit_id, card_id, means, reported_at, note) VALUES (?, ?, ?, ?, ?, ?)",
-                 (report_id, row_id, card_id, means, stamp, note))
+    """The resident's "I paid" (write connection). TENANTS-NUMBER-CHANGE-CLOCK-2750: with its order stamp beside the time - the copy
+    asked after a number change leaves out the previous holder's reports, in the change's own second too (gate_number_watch)."""
+    conn.execute("INSERT INTO tenant_payment_reports(id, charge_unit_id, card_id, means, reported_at, reported_us, note) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                 (report_id, row_id, card_id, means, stamp, gate_number_watch.order_stamp(), note))

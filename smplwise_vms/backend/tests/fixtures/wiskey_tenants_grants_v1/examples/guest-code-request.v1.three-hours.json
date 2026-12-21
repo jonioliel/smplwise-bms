@@ -1,0 +1,18 @@
+{
+  "contract": "arx-tenants-door-grants.v1",
+  "operation": "guest.issue",
+  "operation_id": "op-2b6e0f9c4a7d1e85",
+  "building_ref": "bld-north",
+  "host_card_ref": "card-4b12",
+  "host_unit_ref": "unit-4b",
+  "door_role": "visitor_entrance",
+  "starts_at": "2026-12-18T16:00:00Z",
+  "duration_minutes": 180,
+  "max_uses": 1,
+  "decided_by": {
+    "kind": "resident",
+    "ref": "card-4b12",
+    "permission_revision": null
+  },
+  "requested_at": "2026-12-18T15:40:00Z"
+}

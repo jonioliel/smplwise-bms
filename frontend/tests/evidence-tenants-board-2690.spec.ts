@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installGeneratorMock, url } from './generator-mocks';
 import { settle } from './helpers/settle';
+import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 
 // TENANTS-BOARD-2690: the notice board as the last tab of Tenant Relations, on the REAL build against mocked routes (fake notices only).
 // Module off: the rail and the board are today's - the board's own entry and address (#/devices/notices), nothing of the module asked
@@ -75,8 +76,7 @@ const areaTabs = (page: Page) => page.locator('sw-app sw-tabs[data-area-tabs]').
 const phone = () => test.info().project.name === 'mobile';
 
 async function noSidewaysScroll(page: Page) {
-  const over = await page.evaluate(() => document.scrollingElement!.scrollWidth - document.scrollingElement!.clientWidth);
-  expect(over).toBeLessThanOrEqual(1);
+  await expectNoSidewaysScroll(page);
 }
 
 async function shot(page: Page, name: string) {

@@ -140,17 +140,8 @@ def _session_cookie(response: Response, request: Request, value: str, s: li.Loca
     response.headers.append("set-cookie", li.cookie_header(name, value, settings.remote_path + "/", secure=name == hua.COOKIE_SECURE, max_age=max_age))
 
 
-def _pending_path(request: Request) -> str:
-    return settings_of(request).remote_path + "/api/v1/auth/local/sign-in"
-
-
-def _pending_cookie_name(request: Request) -> str:
-    return li.PENDING_COOKIE_SECURE if hua.cookie_name(settings_of(request), request) == hua.COOKIE_SECURE else li.PENDING_COOKIE_PLAIN
-
-
 def _clear_pending(response: Response, request: Request) -> None:
-    name = _pending_cookie_name(request)
-    response.headers.append("set-cookie", li.cookie_header(name, "", _pending_path(request), secure=name == li.PENDING_COOKIE_SECURE, max_age=0))
+    response.headers.append("set-cookie", li.pending_cookie(settings_of(request), request, "", 0))
 
 
 # ---------------------------------------------------------------- the sign-in (public)
@@ -189,6 +180,15 @@ def _success(request: Request, r: li.SignInResult) -> JSONResponse:
     return response
 
 
+async def _signed_in(request: Request, r: li.SignInResult) -> JSONResponse:
+    """AUTH-REPLACE-GAPS-2740 (security review 2.73, L-2): a finished Arx-user sign-in - password, code step, passkey second step, passkey
+    first - ends whatever session and open second step this browser held before (ha_user_auth.end_replaced_session: as a sign-out of it;
+    its sockets now), then answers with the new cookie. Only here, once the new session exists: a refused sign-in never gets this far."""
+    assert r.session is not None
+    await hua.end_replaced_session(request.app.state, settings_of(request), request, r.session.user_id)
+    return _success(request, r)
+
+
 @public_post("/auth/local/sign-in", **wire(W.LocalSignInSession | W.LocalSignInPending))
 async def local_sign_in(body: SignInBody, request: Request) -> Response:
     admitted, r = await lp.run_admitted(li.sign_in, request.app.state.db, settings_of(request), request, body.username, body.password, _rid(request))
@@ -203,11 +203,14 @@ async def local_sign_in(body: SignInBody, request: Request) -> Response:
     if r.status == "pending":
         # USR2 phase 4: `methods` appears only when a passkey can answer the step (a TOTP-only user's answer is unchanged)
         response = JSONResponse({"second_factor": "required", **({"methods": list(r.methods)} if "passkey" in r.methods else {})}, status_code=202)
-        name = _pending_cookie_name(request)
-        response.headers.append("set-cookie", li.cookie_header(name, r.pending_id or "", _pending_path(request), secure=name == li.PENDING_COOKIE_SECURE,
-                                                               max_age=int(li.PENDING_TTL_S)))
+        # AUTH-REPLACE-GAPS-2740 (review 2.73, L-1): this step replaces the browser's open one - another user's too (new_pending drops only
+        # the same user's). The live session the browser holds is left alone until the code is shown (`_signed_in`).
+        before = li.pending_id_of(settings_of(request), request)
+        if before and before != r.pending_id:
+            li.drop_pending(before)
+        response.headers.append("set-cookie", li.pending_cookie(settings_of(request), request, r.pending_id or "", int(li.PENDING_TTL_S)))
         return response
-    return _success(request, r)
+    return await _signed_in(request, r)
 
 
 class CodeBody(BaseModel):
@@ -218,11 +221,11 @@ class CodeBody(BaseModel):
 
 @public_post("/auth/local/sign-in/second-factor", **wire(W.LocalSignInSession))
 async def local_sign_in_second_factor(body: CodeBody, request: Request) -> Response:
-    pid = request.cookies.get(li.PENDING_COOKIE_SECURE) or (None if settings_of(request).in_addon else request.cookies.get(li.PENDING_COOKIE_PLAIN))
+    pid = li.pending_id_of(settings_of(request), request)
     if not hua.LIMITER.hit(f"lsf:{hua.limit_ip(hua.client_ip(request))}", [(60.0, 20)]):
         return _error(request, 429, "rate_limited", li.RATE_LIMITED_HE, {"Retry-After": "60"}, retryable=True)
     r = await run_in_threadpool(li.second_factor_step, request.app.state.db, settings_of(request), request, pid, body.code, _rid(request))
-    return _success(request, r)
+    return await _signed_in(request, r)
 
 
 class SetPasswordBody(BaseModel):

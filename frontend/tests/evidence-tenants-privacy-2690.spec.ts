@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installGeneratorMock, url } from './generator-mocks';
 import type { TenantPrivacyRequest, TenantRetention } from '../src/api/generated/wire-tenants-privacy';
+import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 
 // TENANTS-PRIVACY-2690: the operator's privacy tab of Tenant Relations on the REAL build against mocked routes (invented buildings and
 // names only) - the residents' requests (open, then all), "prepare the copy" with the request's revision, the ready copy downloaded as a
@@ -20,7 +21,7 @@ const PERMS = ['tenants.view', 'tenants.manage', 'tenants.file.export', 'notices
 
 const request = (id: string, kind: 'copy' | 'erase', state: TenantPrivacyRequest['state'], name: string, o: Partial<TenantPrivacyRequest> = {}): TenantPrivacyRequest => ({
   id, kind, state, via: 'app', asked_by_name: '', reason: null, created_at: '2026-12-15T09:00:00Z', handled_at: null, ready_until: null, revision: 1,
-  hold_until: null, on_hold: false, notice: '', withdrawn_why: null, building_id: 'b1', building: 'בניין הדקל', second_needed: false, card: { id: `c-${id}`, name, unit: '4', removed: false, purged: false }, ...o,
+  hold_until: null, on_hold: false, notice: '', withdrawn_why: null, building_id: 'b1', building: 'בניין הדקל', second_needed: false, second_why: null, number_changed_at: null, number_notice: null, copy_from: null, card: { id: `c-${id}`, name, unit: '4', removed: false, purged: false }, ...o,
 });
 
 const RETENTION: TenantRetention = {
@@ -77,8 +78,7 @@ async function install(page: Page, perms = PERMS): Promise<Call[]> {
 }
 
 async function noSidewaysScroll(page: Page) {
-  const over = await page.evaluate(() => document.scrollingElement!.scrollWidth - document.scrollingElement!.clientWidth);
-  expect(over).toBeLessThanOrEqual(1);
+  await expectNoSidewaysScroll(page);
 }
 
 const wide = () => test.info().project.name !== 'mobile';

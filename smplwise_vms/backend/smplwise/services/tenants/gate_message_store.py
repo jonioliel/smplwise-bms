@@ -4,28 +4,44 @@ boundary 2: gate handlers call only the gate service modules of the tenants pack
 
 Only rows of the resident's own cards (the caller passes the live cards of the session), only `sent` messages: a withdrawn message
 leaves the feed at once and answers like an id the resident never received. The first fetch marks the rows delivered
-(`message.delivered`), "read" marks them read (`message.read`); activity rows carry ids only, never the text (security document T18)."""
+(`message.delivered`), "read" marks them read (`message.read`); activity rows carry ids only, never the text (security document T18).
+
+TENANTS-PRIVACY-PHONE-SWAP-2730, review fix 2 (19.12): `hidden` (the session's `Resident.hidden`, gate_number_watch.hidden_since) - in
+the watch week after the management wrote a new number on a card, a message sent to that card before the change was the previous
+holder's: the feed, its paging cursor, "delivered" and "read" leave it out exactly like a message the resident never received."""
 
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Mapping
 from typing import Any
 
 from ...db import now_iso
-from . import activity
+from . import activity, gate_number_watch
 
 FEED_PAGE = 50
 
 
-def feed(conn: sqlite3.Connection, card_ids: list[str], *, before_seq: int | None = None, limit: int = FEED_PAGE) -> list[dict[str, Any]]:
+_SENT_AT = "COALESCE(m.sent_at, m.created_at)"
+
+
+def _not_hidden(hidden: Mapping[str, Any] | None) -> tuple[str, list[Any]]:
+    # TENANTS-NUMBER-CHANGE-CLOCK-2750 (review F4): a message carries no order stamp - one sent in the change's own second is hidden
+    # with the earlier ones (its order is not known; the change is never dated before a message the card has - change_cut)
+    return gate_number_watch.hidden_sql(hidden or {}, "r.card_id", _SENT_AT)
+
+
+def feed(conn: sqlite3.Connection, card_ids: list[str], *, before_seq: int | None = None, limit: int = FEED_PAGE,
+         hidden: Mapping[str, str] | None = None) -> list[dict[str, Any]]:
     """The resident's messages, newest first: one item per message (a number with two cards in the audience sees it once)."""
     if not card_ids:
         return []
     marks = ",".join("?" * len(card_ids))
-    args: list[Any] = list(card_ids)
-    where = ""
+    not_hidden, hidden_args = _not_hidden(hidden)
+    args: list[Any] = [*card_ids, *hidden_args]
+    where = not_hidden
     if before_seq is not None:
-        where = " AND m.rowid < ?"
+        where += " AND m.rowid < ?"
         args.append(before_seq)
     args.append(limit)
     rows = conn.execute(
@@ -43,24 +59,28 @@ def feed_item(r: dict[str, Any]) -> dict[str, Any]:
             "reminded_at": None if read else r["reminded_at"]}
 
 
-def seq_of(conn: sqlite3.Connection, message_id: str, card_ids: list[str]) -> int | None:
+def seq_of(conn: sqlite3.Connection, message_id: str, card_ids: list[str], *, hidden: Mapping[str, str] | None = None) -> int | None:
     """The paging position of a message the resident received (None for any other id: the cursor is judged like any id - T10)."""
     if not card_ids:
         return None
     marks = ",".join("?" * len(card_ids))
+    not_hidden, hidden_args = _not_hidden(hidden)
     row = conn.execute(f"SELECT m.rowid FROM tenant_messages m JOIN tenant_message_recipients r ON r.message_id = m.id WHERE m.id = ? "
-                       f"AND m.state = 'sent' AND r.card_id IN ({marks}) LIMIT 1", (message_id, *card_ids)).fetchone()
+                       f"AND m.state = 'sent' AND r.card_id IN ({marks}){not_hidden} LIMIT 1", (message_id, *card_ids, *hidden_args)).fetchone()
     return int(row[0]) if row else None
 
 
-def mark_seen(conn: sqlite3.Connection, message_ids: list[str], card_ids: list[str], actor: activity.Actor) -> int:
+def mark_seen(conn: sqlite3.Connection, message_ids: list[str], card_ids: list[str], actor: activity.Actor, *,
+              hidden: Mapping[str, str] | None = None) -> int:
     """First fetch: the rows of these messages and cards become delivered (one `message.delivered` activity row per row)."""
     if not message_ids or not card_ids:
         return 0
     now = now_iso()
     mm, cm = ",".join("?" * len(message_ids)), ",".join("?" * len(card_ids))
-    rows = conn.execute(f"SELECT id, message_id, card_id, unit_id, building_id FROM tenant_message_recipients WHERE message_id IN ({mm}) "
-                        f"AND card_id IN ({cm}) AND app_seen_at IS NULL", (*message_ids, *card_ids)).fetchall()
+    not_hidden, hidden_args = _not_hidden(hidden)
+    rows = conn.execute(f"SELECT r.id, r.message_id, r.card_id, r.unit_id, r.building_id FROM tenant_message_recipients r "
+                        f"JOIN tenant_messages m ON m.id = r.message_id WHERE r.message_id IN ({mm}) "
+                        f"AND r.card_id IN ({cm}) AND r.app_seen_at IS NULL{not_hidden}", (*message_ids, *card_ids, *hidden_args)).fetchall()
     for r in rows:
         conn.execute("UPDATE tenant_message_recipients SET app_seen_at = ? WHERE id = ? AND app_seen_at IS NULL", (now, r["id"]))
         activity.record(conn, action="message.delivered", actor=actor, card_id=r["card_id"], unit_id=r["unit_id"], building_id=r["building_id"],
@@ -68,14 +88,16 @@ def mark_seen(conn: sqlite3.Connection, message_ids: list[str], card_ids: list[s
     return len(rows)
 
 
-def mark_read(conn: sqlite3.Connection, message_id: str, card_ids: list[str], actor: activity.Actor) -> str | None:
+def mark_read(conn: sqlite3.Connection, message_id: str, card_ids: list[str], actor: activity.Actor, *,
+              hidden: Mapping[str, str] | None = None) -> str | None:
     """"Read": every row of the resident's cards for this (sent) message. None when there is none (the route's uniform 404)."""
     if not card_ids:
         return None
     marks = ",".join("?" * len(card_ids))
+    not_hidden, hidden_args = _not_hidden(hidden)
     rows = conn.execute(f"SELECT r.id, r.card_id, r.unit_id, r.building_id, r.read_at, r.app_seen_at FROM tenant_message_recipients r "
-                        f"JOIN tenant_messages m ON m.id = r.message_id WHERE r.message_id = ? AND m.state = 'sent' AND r.card_id IN ({marks})",
-                        (message_id, *card_ids)).fetchall()
+                        f"JOIN tenant_messages m ON m.id = r.message_id WHERE r.message_id = ? AND m.state = 'sent' AND r.card_id IN ({marks})"
+                        f"{not_hidden}", (message_id, *card_ids, *hidden_args)).fetchall()
     if not rows:
         return None
     now = now_iso()

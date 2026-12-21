@@ -30,8 +30,9 @@ The file:
 * Every row is also held to the building's floor cap (`structure.FLOORS_MAX`, `floor_limit`), the units-per-floor cap
   (`structure.PER_FLOOR_MAX`, `floor_full`) and the vacant rule (a vacant unit holds no card, `vacant_with_card`). The entrance column
   sets a new unit's entrance; for an existing unit it is not changed and the row says so (`entrance_ignored`).
-* Columns are recognised by their header in Hebrew or English (`ALIASES`); floor and unit are required, each column at most once;
-  other columns are ignored and shown as such. There is no column for a door code.
+* Columns are recognised by their header in Hebrew or English (`COLUMN_NAMES`, read through `ALIASES`); floor and unit are required,
+  each column at most once; other columns are ignored and shown as such. There is no column for a door code. The downloadable
+  template (TENANTS-IMPORT-TEMPLATE-2740, import_template.py) is written from the same table.
 * TENANTS-ANSWERS-B-2690 Q24 (owner answer b, 16.12): the import also brings the WhatsApp consent, the marketing consent and the card's
   note. A consent cell is a closed word (`CONSENT_WORDS`: yes / no / unknown; an empty cell changes nothing) and the values pass the
   same check as a hand edit (`store.create_card` / `update_card`); an imported consent is recorded with the source `import` and the
@@ -42,6 +43,7 @@ The file:
 from __future__ import annotations
 
 import csv
+import heapq
 import io
 import re
 import secrets
@@ -83,10 +85,10 @@ ANSWER_ROWS_BAD = 1000
 ANSWER_UNITS = 300
 FLOOR_WORD_MAX = 30
 
-FIELDS: tuple[str, ...] = ("building", "floor", "unit", "kind", "entrance", "name", "phone", "role", "lang", "wa_consent", "marketing_consent", "note",
-                          "extra_units")
-ALIASES: dict[str, str] = {}
-for _field, _names in {
+# The columns the import reads and the header names of each (Hebrew and English, compared case-folded). TENANTS-IMPORT-TEMPLATE-2740:
+# the ONE table of names - `map_columns` reads it through `ALIASES`, the downloadable template (import_template.py) writes each column's
+# first name in the screen's language from it, so a column or name added here reaches both. Put the clearest name of a language first.
+COLUMN_NAMES: dict[str, tuple[str, ...]] = {
     "building": ("בניין", "מבנה", "שם הבניין", "building", "bldg", "tower"),
     "floor": ("קומה", "מספר קומה", "floor", "level", "storey", "story"),
     "unit": ("דירה", "מספר דירה", "יחידה", "מספר יחידה", "חנות", "משרד", "unit", "apartment", "apt", "flat", "unit number", "apartment number"),
@@ -101,7 +103,13 @@ for _field, _names in {
     "note": ("הערה", "הערות", "note", "notes", "remarks"),
     # TENANTS-MULTI-UNIT: the person's other units in this building, labels separated by commas
     "extra_units": ("יחידות נוספות", "דירות נוספות", "יחידה נוספת", "extra units", "additional units", "other units"),
-}.items():
+    # TENANTS-IMPORT-AREA-COLUMN-2730: the unit's area in square metres (what a demand by area prices the unit by)
+    "area": ("שטח במ״ר", "שטח", "שטח במ\"ר", "שטח (מ\"ר)", "שטח (מ״ר)", "שטח מ\"ר", "שטח מ״ר", "מ\"ר", "מ״ר", "שטח בנוי", "area (m2)", "area", "area m2",
+             "area (sqm)", "area sqm", "size", "size m2", "size (m2)", "sqm", "sq m", "m2", "square meters", "square metres"),
+}
+FIELDS: tuple[str, ...] = tuple(COLUMN_NAMES)
+ALIASES: dict[str, str] = {}
+for _field, _names in COLUMN_NAMES.items():
     for _n in _names:
         ALIASES[_n] = _field
 
@@ -123,6 +131,8 @@ for _kind, _names in {
     "shop": ("חנות", "shop", "store", "retail"),
     "office": ("משרד", "office"),
     "storage": ("מחסן", "storage", "storeroom", "store room"),
+    # TENANTS-UNIT-KIND-PARKING-2740: one parking space (a car park, "חניון", is not a kind word)
+    "parking": ("חניה", "חנייה", "מקום חניה", "מקום חנייה", "parking", "parking space", "parking spot"),
     "vacant": ("ריקה", "ריק", "פנויה", "פנוי", "vacant", "empty"),
 }.items():
     for _n in (*_names, _kind):
@@ -142,6 +152,7 @@ _FLOOR_PREFIX = re.compile(r"^(קומה|floor|level|קו')\s*", re.IGNORECASE)
 _LEVEL = re.compile(r"^-?\d{1,4}$")
 _XL_INT = re.compile(r"^-?\d+\.0+$")
 _LOCAL_NO_ZERO = re.compile(r"^[1-9]\d{7,8}$")
+_AREA = re.compile(r"^([0-9]{1,6})(?:[.,]([0-9]))?$")  # TENANTS-IMPORT-AREA-COLUMN-2730: square metres, one decimal at most (a comma may be the point)
 
 
 class ImportRefused(Exception):
@@ -441,11 +452,16 @@ def _norm_header(h: str) -> str:
     return re.sub(r"\s+", " ", h.strip().strip("\"'*:").strip()).casefold()
 
 
+def field_of(header: str) -> str | None:
+    """The field a header cell names (None = a column the import does not read)."""
+    return ALIASES.get(_norm_header(header))
+
+
 def map_columns(header: list[str]) -> list[str | None]:
     """The field of each header cell (None = not imported). Refuses a header without floor and unit, or with a field twice."""
     fields: list[str | None] = []
     for h in header:
-        f = ALIASES.get(_norm_header(h))
+        f = field_of(h)
         if f is not None and f in fields:
             raise ImportRefused("tenants_import_header", 422, {"duplicate": f})
         fields.append(f)
@@ -455,8 +471,52 @@ def map_columns(header: list[str]) -> list[str | None]:
     return fields
 
 
+def parse_area(cell: str) -> int | None:
+    """TENANTS-IMPORT-AREA-COLUMN-2730: an area cell in hundredths of a square metre (85.5 -> 8550), or None when it is not a positive
+    number with at most one decimal within the unit cap (`store.AREA_MAX`). Ascii digits only; no sign, exponent, unit or thousands mark."""
+    m = _AREA.match(cell.strip())
+    if m is None:
+        return None
+    centi = int(m.group(1)) * 100 + int(m.group(2) or 0) * 10
+    return centi if 1 <= centi <= store.AREA_MAX else None
+
+
 def _word(value: str) -> str:
     return re.sub(r"\s+", " ", value.strip()).casefold()
+
+
+def _extra_labels(cell: str, own: str) -> list[str]:
+    """The labels an extra-units cell names (case-folded, in order, never the row's own unit, never twice)."""
+    out: list[str] = []
+    for part in re.split(r"[,;،]", cell) if cell else []:
+        lab = _clean(part).casefold()
+        if lab and lab != own and lab not in out:
+            out.append(lab)
+    return out
+
+
+def _order_rows(deps: list[set[int]]) -> tuple[list[int], set[int]]:
+    """TENANTS-IMPORT-SAME-FILE-UNITS-2730: the order the rows are read in. `deps[i]` holds the rows whose apartment row `i` names as an
+    extra unit; a row is read after them and otherwise in file order (a file without such a reference keeps its order exactly).
+    Returns (the order, the rows that wait for each other in a circle - read last, in file order)."""
+    waiting = [set(d) for d in deps]
+    users: dict[int, list[int]] = {}
+    for i, d in enumerate(deps):
+        for j in d:
+            users.setdefault(j, []).append(i)
+    heap = [i for i, d in enumerate(waiting) if not d]
+    heapq.heapify(heap)
+    order: list[int] = []
+    while heap:
+        i = heapq.heappop(heap)
+        order.append(i)
+        for u in users.get(i, ()):
+            waiting[u].discard(i)
+            if not waiting[u]:
+                heapq.heappush(heap, u)
+    done = set(order)
+    cyclic = {i for i in range(len(deps)) if i not in done}
+    return order + sorted(cyclic), cyclic
 
 
 @dataclass
@@ -468,6 +528,9 @@ class _Unit:
     label: str
     kind: str
     entrance: str = ""
+    revision: int = 0  # an existing unit's revision (the area update checks it)
+    area: int | None = None  # the area the unit holds now, in hundredths of a square metre
+    area_file: int | None = None  # the area a good row of this file gives it
     keys: set[str] = field(default_factory=set)  # phone keys of its live (and planned) cards
     names: set[str] = field(default_factory=set)  # case-folded names of its cards without a number
     cards: list[dict[str, Any]] = field(default_factory=list)  # its existing live cards
@@ -487,7 +550,11 @@ class Plan:
     cards_update: list[dict[str, Any]]
     totals: dict[str, int]
     needs: dict[str, bool]
-    links: list[dict[str, Any]] = field(default_factory=list)  # TENANTS-MULTI-UNIT: {"card": a card id or "new:<n>", "unit_id"}
+    # TENANTS-MULTI-UNIT: {"card": a card id or "new:<n>", "unit_id": the unit's id, None for a unit this file creates,
+    # "unit_key": the plan's key of the unit} - TENANTS-IMPORT-SAME-FILE-UNITS-2730: the key finds the unit the plan creates first
+    links: list[dict[str, Any]] = field(default_factory=list)
+    # TENANTS-IMPORT-AREA-COLUMN-2730: [{"unit_id", "revision", "area_centi"}] - areas the file sets on units that already exist
+    areas: list[dict[str, Any]] = field(default_factory=list)
 
 
 _PLANS: dict[str, Plan] = {}
@@ -586,7 +653,8 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
     units: dict[str, _Unit] = {}  # by case-folded label
     per_level: dict[int, int] = {}  # live and planned units per floor level (the units-per-floor cap)
     for u in structure._units(conn, building_id):
-        unit = _Unit(u["id"], u["id"], level_of_floor.get(u["floor_id"], -10**6), u["floor_id"], u["label"], u["kind"], entrance=u["entrance"])
+        unit = _Unit(u["id"], u["id"], level_of_floor.get(u["floor_id"], -10**6), u["floor_id"], u["label"], u["kind"], entrance=u["entrance"],
+                     revision=u["revision"], area=u.get("area_centi"))
         units[u["label"].casefold()] = unit
         if u["floor_id"] in level_of_floor:
             per_level[level_of_floor[u["floor_id"]]] = per_level.get(level_of_floor[u["floor_id"]], 0) + 1
@@ -618,10 +686,32 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
             target.keys.add(r["phone_key"])
     bname = _word(building_name)
 
-    for line, cells in zip(lines, body):
+    # TENANTS-IMPORT-SAME-FILE-UNITS-2730: an extra unit may be an apartment another row of this file creates. A row is read after the
+    # rows that name that apartment in their unit cell; rows that wait for each other in a circle are refused (per row)
+    unit_col = fields.index("unit") if "unit" in fields else -1
+    extra_col = fields.index("extra_units") if "extra_units" in fields else -1
+    cell_of = lambda cells, col: cells[col] if 0 <= col < len(cells) else ""  # noqa: E731
+    defined: dict[str, list[int]] = {}  # label of a unit that is not in the building yet -> the rows of the file naming it
+    for n, cells in enumerate(body):
+        lab = _clean(cell_of(cells, unit_col)).casefold()
+        if lab and lab not in units:
+            defined.setdefault(lab, []).append(n)
+    deps: list[set[int]] = []
+    for n, cells in enumerate(body):
+        need: set[int] = set()
+        for lab in _extra_labels(cell_of(cells, extra_col).strip(), _clean(cell_of(cells, unit_col)).casefold()):
+            need.update(m for m in defined.get(lab, ()) if m != n)
+        deps.append(need)
+    order, cyclic = _order_rows(deps)
+    cyclic_labels = {lab for lab, rs in defined.items() if any(m in cyclic for m in rs)}
+    creator: dict[str, int] = {}  # key of a unit this file creates -> the line of the row that creates it
+
+    for n in order:
+        line, cells = lines[n], body[n]
         get = {f: (cells[i] if i < len(cells) else "") for i, f in enumerate(fields) if f is not None}
         res: dict[str, Any] = {"row": line, "floor": get.get("floor", "").strip()[:MAX_CELL], "unit": get.get("unit", "").strip()[:MAX_CELL],
-                               "name": "", "phone_masked": None, "role": None, "action": "error", "creates": [], "errors": [], "warnings": [], "sets": []}
+                               "name": "", "phone_masked": None, "role": None, "action": "error", "creates": [], "errors": [], "warnings": [], "sets": [],
+                               "depends_on": []}
         results.append(res)
 
         def bad(code: str) -> None:
@@ -648,6 +738,12 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
             floor = matches[0] if matches else None
         raw_label = get.get("unit", "")
         label = _clean(raw_label)
+        area_raw = get.get("area", "").strip()
+        area = parse_area(area_raw) if area_raw else None
+        if area_raw and area is None:  # TENANTS-IMPORT-AREA-COLUMN-2730: reported for this row; the rest of the file goes on
+            res["unit"] = label
+            bad("area_invalid")
+            continue
         if not label:
             bad("unit_missing")
             continue
@@ -699,6 +795,7 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
         if phone_raw:
             try:
                 digits = normalise_phone("0" + phone_raw if _LOCAL_NO_ZERO.match(phone_raw) else phone_raw)
+                store.demo_phone_guard(conn, digits)  # TENANTS-DEMO-2730: a demo reads the fictional test block only
             except FieldInvalid:
                 bad("phone_invalid")
                 continue
@@ -717,19 +814,19 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
         if unit is not None and (unit.level != level or (floor is not None and unit.floor_id is not None and unit.floor_id != floor["id"])):
             bad("unit_other_floor")
             continue
+        if area is not None and unit is not None and unit.area_file is not None and unit.area_file != area:
+            bad("area_conflict")  # another good row of this file gave the same apartment another area
+            continue
         if name and ((unit is None and kind == "vacant") or (unit is not None and unit.kind == "vacant")):
             bad("vacant_with_card")  # review F-08: a vacant unit holds no card
             continue
         # TENANTS-MULTI-UNIT: the extra units - existing units of this building, not vacant, never the row's own unit
         extra_targets: list[_Unit] = []
         extra_problem = ""
-        for part in re.split(r"[,;،]", extra_units_raw) if extra_units_raw else []:
-            lab = _clean(part)
-            if not lab or lab.casefold() == label.casefold():
-                continue
-            target = units.get(lab.casefold())
-            if target is None or target.id is None:
-                extra_problem = "extra_unit_unknown"
+        for lab in _extra_labels(extra_units_raw, label.casefold()):
+            target = units.get(lab)
+            if target is None:  # TENANTS-IMPORT-SAME-FILE-UNITS-2730: a unit a refused row would have created, or one in a circle
+                extra_problem = "extra_unit_cycle" if lab in cyclic_labels else "extra_unit_unknown"
             elif target.kind == "vacant":
                 extra_problem = extra_problem or "extra_unit_vacant"
             elif target not in extra_targets:
@@ -785,26 +882,31 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
         # TENANTS-MULTI-UNIT: the links this row adds (an existing link stays; the import never removes one) and the extra units'
         # number rules - once per apartment, at most `limit` numbers
         card_id = card_op["update"]["id"] if card_op and "update" in card_op else None
-        new_links = [t for t in extra_targets if t.id not in linked.get(card_id or "", set())]
+        new_links = [t for t in extra_targets if t.key not in linked.get(card_id or "", set())]
         if key and any(key in t.keys for t in new_links):
             bad("extra_unit_phone_taken")
             continue
         if key and any(len(t.keys) + 1 > limit for t in new_links):
             bad("phone_limit")
             continue
-        if card_id and len(linked.get(card_id, set()) | {t.id for t in new_links if t.id}) > card_units.EXTRA_UNITS_MAX:
+        if card_id and len(linked.get(card_id, set()) | {t.key for t in new_links}) > card_units.EXTRA_UNITS_MAX:
             bad("extra_units_full")
             continue
         # the row is good: commit its effects to the plan
+        area_set = False
         if floor is None and level not in new_floors:
             new_floors[level] = {"level": level, "name": f"{floor_word} {level}"}
             creates.append("floor")
         if unit is None:
             unit = _Unit(f"new:{label.casefold()}", None, level, floor["id"] if floor else None, label, kind or "apartment", entrance=entrance)
             units[label.casefold()] = unit
+            creator[unit.key] = line
             new_units.append(unit)
             per_level[level] = per_level.get(level, 0) + 1
             creates.append("unit")
+        if area is not None and unit.area_file is None:  # TENANTS-IMPORT-AREA-COLUMN-2730: the first good row with an area sets it
+            unit.area_file = area
+            area_set = unit.id is None or unit.area != area
         if card_op and "new" in card_op:
             cards_new.append({"unit": unit.key, **card_op["new"]})
             card_id = f"new:{len(cards_new) - 1}"
@@ -818,11 +920,13 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
             if card_op["patch"]:
                 cards_update.append({"card_id": card_op["update"]["id"], "revision": card_op["update"]["revision"], "patch": card_op["patch"]})
         for t in new_links:
-            links.append({"card": card_id, "unit_id": t.id})
+            links.append({"card": card_id, "unit_id": t.id, "unit_key": t.key})
             if key:
                 t.keys.add(key)
             if card_id and not card_id.startswith("new:"):
-                linked.setdefault(card_id, set()).add(t.id)
+                linked.setdefault(card_id, set()).add(t.key)
+            if t.id is None:  # TENANTS-IMPORT-SAME-FILE-UNITS-2730: an apartment this file creates - the preview names the row that does
+                res["depends_on"].append({"unit": t.label, "row": creator[t.key]})
         res["role"] = (card_op["new"]["role"] if card_op and "new" in card_op else (role or (card_op["update"]["role"] if card_op else None)))
         res["creates"] = creates
         res["warnings"] = warnings
@@ -832,9 +936,13 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
             res["sets"] = [k for k in CARD_EXTRA if k in card_op["patch"]]
         if new_links:
             res["sets"] = [*res["sets"], "extra_units"]
+        if area is not None:
+            res["sets"] = [*res["sets"], "area"]
         if creates:
             res["action"] = "create"
-        elif card_op and "update" in card_op and (card_op["patch"] or new_links):
+        elif card_op and "update" in card_op and (card_op["patch"] or new_links or area_set):
+            res["action"] = "update"
+        elif area_set:
             res["action"] = "update"
         else:
             res["action"] = "unchanged"
@@ -846,11 +954,17 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
               "notes": sum(1 for r in results if "note" in r["sets"])}
     if links:  # TENANTS-MULTI-UNIT: only when the file adds an extra unit (an older reader's totals stay as they were)
         totals["links"] = len(links)
-    needs = {"structure": bool(new_floors or new_units), "manage": bool(cards_new or cards_update or links)}
+        if any(link["unit_id"] is None for link in links):  # TENANTS-IMPORT-SAME-FILE-UNITS-2730
+            totals["same_file_links"] = sum(1 for link in links if link["unit_id"] is None)
+    area_updates = [{"unit_id": u.id, "revision": u.revision, "area_centi": u.area_file} for u in units.values()
+                    if u.id is not None and u.area_file is not None and u.area_file != u.area]
+    if area_updates or any(u.area_file is not None for u in new_units):  # TENANTS-IMPORT-AREA-COLUMN-2730: only when the file sets an area
+        totals["areas"] = len(area_updates) + sum(1 for u in new_units if u.area_file is not None)
+    needs = {"structure": bool(new_floors or new_units or area_updates), "manage": bool(cards_new or cards_update or links)}
     plan = Plan(secrets.token_hex(8), user_id, building_id, _clock(), structure.revision_token(conn, building_id),
                 structure.cards_token(conn, building_id), sorted(new_floors.values(), key=lambda f: f["level"]),
-                [{"key": u.key, "level": u.level, "floor_id": u.floor_id, "label": u.label, "kind": u.kind, "entrance": u.entrance} for u in new_units],
-                cards_new, cards_update, totals, needs, links)
+                [{"key": u.key, "level": u.level, "floor_id": u.floor_id, "label": u.label, "kind": u.kind, "entrance": u.entrance, "area_centi": u.area_file} for u in new_units],
+                cards_new, cards_update, totals, needs, links, area_updates)
     if totals["rows"] > totals["errors"]:
         _keep(plan)
     bad_rows = [r for r in results if r["errors"]][:ANSWER_ROWS_BAD]
@@ -907,10 +1021,13 @@ def apply(conn: sqlite3.Connection, plan: Plan, *, actor: Actor) -> dict[str, in
             fid = u["floor_id"] or floor_of_level[u["level"]]
             order[fid] = order.get(fid, 0) + structure.SORT_STEP
             uid = new_id()
-            conn.execute("INSERT INTO tenant_units(id, floor_id, label, kind, entrance, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                         (uid, fid, u["label"], u["kind"], u.get("entrance", ""), order[fid], now, now))
+            conn.execute("INSERT INTO tenant_units(id, floor_id, label, kind, entrance, sort_order, area_centi, created_at, updated_at) "
+                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                         (uid, fid, u["label"], u["kind"], u.get("entrance", ""), order[fid], u.get("area_centi"), now, now))
             activity.record(conn, action="unit.created", actor=actor, unit_id=uid, building_id=bid, detail={"kind": u["kind"], "via": "import"})
             unit_ids[u["key"]] = uid
+        for a in plan.areas:  # TENANTS-IMPORT-AREA-COLUMN-2730: the same write as a hand edit (one `unit.updated` line each)
+            store.update_unit(conn, a["unit_id"], a["revision"], {"area_centi": a["area_centi"]}, actor=actor)
         new_cards: list[str] = []
         for c in plan.cards_new:
             fields = {k: c[k] for k in ("name", "role", "lang", *CARD_EXTRA) if k in c}
@@ -922,7 +1039,7 @@ def apply(conn: sqlite3.Connection, plan: Plan, *, actor: Actor) -> dict[str, in
             store.update_card(conn, c["card_id"], c["revision"], c["patch"], actor=actor, consent_via="import")
         for link in plan.links:  # TENANTS-MULTI-UNIT: the same rules as a hand add (a refusal rolls the whole import back)
             card_id = new_cards[int(link["card"][4:])] if link["card"].startswith("new:") else link["card"]
-            card_units.add_current(conn, card_id, link["unit_id"], actor=actor, via="import")
+            card_units.add_current(conn, card_id, link["unit_id"] or unit_ids[link["unit_key"]], actor=actor, via="import")
         audit(conn, actor=actor.principal, action="tenants.import", decision="allowed", resource_type="tenant_building", resource_id=bid,
               request_id=actor.request_id, details=dict(plan.totals))
     return dict(plan.totals)

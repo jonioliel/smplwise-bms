@@ -396,7 +396,10 @@
         "tenants.payments.view",
         "tenants.payments.manage",
         "tenants.committee",
-        "tenants.configure"
+        "tenants.configure",
+        "tenants.committee.manage",
+        "tenants.committee.expose",
+        "tenants.committee.approve"
       ]
     },
     {
@@ -636,7 +639,9 @@
         "tenants.inbox.committee",
         "tenants.payments.view",
         "tenants.payments.manage",
-        "tenants.configure"
+        "tenants.configure",
+        "tenants.committee.manage",
+        "tenants.committee.approve"
       ]
     },
     {
@@ -761,7 +766,10 @@
     "tenants.messages.urgent",
     "tenants.receipts",
     "tenants.payments.manage",
-    "tenants.configure"
+    "tenants.configure",
+    "tenants.committee.manage",
+    "tenants.committee.expose",
+    "tenants.committee.approve"
   ],
   "evaluation": "Evaluate each action+scope binding together. Default deny. Apply explicit denies, actor status, scope membership, revision and HA permission intersection. No HA account mutations."
 }

@@ -213,6 +213,10 @@ PERMISSIONS: dict[str, tuple[str, str]] = {
     "tenants.payments.manage": ("קשרי דיירים: ניהול דרישות תשלום ואישור תשלומים", "Tenant Relations: manage payment demands and approve payments"),
     "tenants.committee": ("קשרי דיירים: מסמן חבר ועד (הגדרות הוועד קובעות מה הוא רואה)", "Tenant Relations: marks a committee member (the committee settings decide what they see)"),
     "tenants.configure": ("קשרי דיירים: הגדרות המודול של חברת הניהול וקישור הבניין", "Tenant Relations: the management's module settings and the building link"),
+    # TENANTS-COMMITTEE-SCREEN-2740 (CR-TENANTS-1B-2740 section 4.1)
+    "tenants.committee.manage": ("קשרי דיירים: ניהול חברי ועד ואישור טלפונים למצב ועד", "Tenant Relations: manage committee members and approve phones for committee mode"),
+    "tenants.committee.expose": ("קשרי דיירים: חשיפת ערכי תזמון לוועד", "Tenant Relations: expose schedule values to the committee"),
+    "tenants.committee.approve": ("קשרי דיירים: אישור או דחייה של שינויים שהוועד ביקש", "Tenant Relations: approve or decline changes the committee asked for"),
 }
 
 TEXTS: dict[str, tuple[str, str]] = {

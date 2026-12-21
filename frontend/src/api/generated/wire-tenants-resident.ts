@@ -6,7 +6,8 @@
 /**
  * `GET /<prefix>/api/building` (the link's public face, first screen): the building's public name, the organisation shown above it
  * ('' when `show_site_name` is off), the site kind and language; TENANTS-ANSWERS-A-2690: the page's name ('' = the page's own "My
- * building"), the logos and the timeouts.
+ * building"), the logos and the timeouts; TENANTS-PRIVACY-NOTICE-LINK-2730: `privacy_notice_url`, the management's https link to its
+ * privacy notice ('' = none: the page shows nothing).
  */
 export interface ResidentBuilding {
   building: string;
@@ -15,6 +16,7 @@ export interface ResidentBuilding {
   lang: string;
   page_name: string;
   show_site_name: boolean;
+  privacy_notice_url: string;
   logos: ResidentLogos;
   timeouts: ResidentTimeouts;
 }
@@ -38,6 +40,40 @@ export interface ResidentCardUnit {
   id: string;
   label: string;
   extra: boolean;
+}
+
+/**
+ * TENANTS-COMMITTEE-MODE-2740: committee mode of this phone - `on` (the seat is open), `ask` (the phone is not approved yet: the
+ * page offers to ask the management), `pending` (the request waits). Sent only for a card with an active membership in a building whose
+ * committee mode is on; never kept on the phone (the page drops it before it saves anything). TENANTS-COMMITTEE-BUILDING-PICKER-2750:
+ * `buildings`, every building with a place, in the gate's order (two or more: the page shows a picker); the top-level keys are the
+ * place a request that names no building gets.
+ */
+export interface ResidentCommittee {
+  state: "ask" | "on" | "pending";
+  capacity: "chair" | "member" | "treasurer";
+  can: ResidentCommitteeCan;
+  buildings?: ResidentCommitteeBuilding[];
+}
+
+/**
+ * TENANTS-COMMITTEE-BUILDING-PICKER-2750: one building where this phone has a committee place - its id (what the page sends in
+ * `X-Gate-Committee` with every committee request), its name, and the place there (state, capacity, powers).
+ */
+export interface ResidentCommitteeBuilding {
+  id: string;
+  name: string;
+  state: "ask" | "on" | "pending";
+  capacity: "chair" | "member" | "treasurer";
+  can: ResidentCommitteeCan;
+}
+
+/** TENANTS-COMMITTEE-MODE-2740: what this member may do in committee mode under the building's settings (committee.capacity_can). */
+export interface ResidentCommitteeCan {
+  inquiries: boolean;
+  messages: boolean;
+  payments: boolean;
+  schedules: boolean;
 }
 
 /** The WhatsApp consent of the cards: `asked` = the page should ask now; `answer` = the one answer of all cards, or null. */
@@ -69,6 +105,7 @@ export interface ResidentLogos {
  * gate without the key keeps its earlier behaviour. `features`: the gate routers merged on this installation. `privacy_behalf`
  * (TENANTS-PRIVACY-ON-BEHALF, the owner's M1 decision): the open privacy requests the management recorded on this person's behalf -
  * the home screen tells them and points to "I did not ask for it" (a page reading an older gate without the key shows nothing).
+ * `committee` (TENANTS-COMMITTEE-MODE-2740): committee mode, only for a committee member's phone.
  */
 export interface ResidentMe {
   device: ResidentDevice;
@@ -79,6 +116,7 @@ export interface ResidentMe {
   privacy_behalf: number;
   features: string[];
   timeouts: ResidentTimeouts;
+  committee?: ResidentCommittee | null;
 }
 
 /**

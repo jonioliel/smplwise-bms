@@ -11,8 +11,13 @@
 * Card hooks (row GATE): `register_card_hook(fn)`; `store.py` calls every hook inside the write transaction with
   (conn, event, card row before, card row after or None) for the events `phone_changed`, `moved` and `removed` - GATE ends the card's
   pairings there (CR section 13 "Cards": a change of the number revokes the card's pairings).
+* Device-end hooks (TENANTS-COMMITTEE-SCREEN-2740, security review F5 F5): `register_device_end_hook(fn)`; gate_devices calls every
+  hook inside the transaction that ended a paired phone, with (conn, device row, actor) - the committee writes the log row of the
+  approval the phone lost there.
 * Device counter (row GATE): `register_device_counter(fn)`; `device_counts(conn, card ids)` answers {card id: active paired phones}
   (0 for every card until GATE registers its counter) - the card's `app.devices` and `app.state = paired`.
+* Pairing hold (row GATE, TENANTS-GATE-PAIR-RESUME-2730): `register_pairing_hold(fn)`; `pairing_hold(conn, phone_key)` answers until
+  when the number's new pairings are held, or None - the card's `pairing_blocked_until` (the management's).
 
 Nothing here reaches the operator identity: a gate router is a resident surface and gets no operator dependency from this module."""
 from __future__ import annotations
@@ -30,6 +35,9 @@ GATE_ROUTER_MODULES: tuple[str, ...] = (
     "gate_payments",   # row PAY: my apartment's demands, "I paid"
     "gate_download",   # row LINK: the download page, the release offer, the package file
     "gate_privacy",    # row PRIVACY: a copy of my data, erasure
+    # TENANTS-COMMITTEE-SCREEN-2740 (CR-TENANTS-1B-2740 section 10.6): named now so rows MODE and SCHEDULES add only their own files
+    "gate_committee",        # row TENANTS-COMMITTEE-MODE-2740: committee mode (inquiries to the committee, "I paid" approvals, a message)
+    "gate_committee_items",  # row TENANTS-COMMITTEE-SCHEDULES-2740: the schedule values exposed to the committee (rows written only)
 )
 _PACKAGE = __name__.rsplit(".", 1)[0]
 
@@ -101,6 +109,21 @@ def card_event(conn: sqlite3.Connection, event: str, before: dict[str, Any], aft
         fn(conn, event, before, after)
 
 
+DeviceEndHook = Callable[[sqlite3.Connection, dict[str, Any], Any], None]
+_DEVICE_END_HOOKS: list[DeviceEndHook] = []
+
+
+def register_device_end_hook(fn: DeviceEndHook) -> None:
+    if fn not in _DEVICE_END_HOOKS:
+        _DEVICE_END_HOOKS.append(fn)
+
+
+def device_ended(conn: sqlite3.Connection, device: dict[str, Any], actor: Any) -> None:
+    """Called by gate_devices inside the transaction that ended `device`; a hook that raises rolls the end back."""
+    for fn in list(_DEVICE_END_HOOKS):
+        fn(conn, device, actor)
+
+
 def register_device_counter(fn: Callable[[sqlite3.Connection, list[str]], dict[str, int]]) -> None:
     _DEVICE_COUNTER[:] = [fn]
 
@@ -110,3 +133,20 @@ def device_counts(conn: sqlite3.Connection, card_ids: list[str]) -> dict[str, in
     if _DEVICE_COUNTER and card_ids:
         counts.update({k: int(v) for k, v in _DEVICE_COUNTER[0](conn, card_ids).items() if k in counts})
     return counts
+
+
+# ---------------------------------------------------------------- the pairing hold of a number (TENANTS-GATE-PAIR-RESUME-2730)
+
+_PAIRING_HOLD: list[Callable[[sqlite3.Connection, str], "str | None"]] = []
+
+
+def register_pairing_hold(fn: Callable[[sqlite3.Connection, str], "str | None"]) -> None:
+    _PAIRING_HOLD[:] = [fn]
+
+
+def pairing_hold(conn: sqlite3.Connection, phone_key: str) -> str | None:
+    """Until when (UTC ISO) new pairings of the number are held (row GATE: its pause or a lasting cap), else None - also for a card
+    without a number and before GATE registers. The card's `pairing_blocked_until` and its "resume pairing" key."""
+    if not _PAIRING_HOLD or not phone_key:
+        return None
+    return _PAIRING_HOLD[0](conn, phone_key)

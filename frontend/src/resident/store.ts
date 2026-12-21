@@ -11,9 +11,8 @@
  * This module is the only place the page touches localStorage (tests/unit-resident-2690.spec.ts).
  */
 import { timeoutsOf, type BuildingFace, type Me } from './api';
-import { LOGO_NAME_RE } from './base';
-import { LINK_RE } from './base';
-import type { Lang } from './text';
+import { LINK_RE, LOGO_NAME_RE, noticeAddress } from './base';
+import { isLang, type Lang } from './text';
 
 /** Every key of the residents' page starts so; nothing else on the origin uses it. */
 export const STORE_PREFIX = 'arx-resident:';
@@ -60,6 +59,8 @@ function faceOf(v: unknown): BuildingFace | null {
     const dev = v.logos.developer;
     face.logos = { ours: v.logos.ours, developer: typeof dev === 'string' && LOGO_NAME_RE.test(dev) ? dev : null };
   }
+  const notice = noticeAddress(v.privacy_notice_url);
+  if (notice) face.privacy_notice_url = notice;
   const waits = timeoutsOf(v.timeouts);
   if (waits) face.timeouts = waits;
   return face;
@@ -121,7 +122,7 @@ function clean(raw: unknown, now: Date): { saved: Saved; expired: boolean } {
   const link = str(raw.link, 64);
   s.link = link && LINK_RE.test(link) ? link : null;
   s.face = faceOf(raw.face);
-  s.lang = raw.lang === 'he' || raw.lang === 'en' ? raw.lang : null;
+  s.lang = isLang(raw.lang) ? raw.lang : null; // TENANTS-RESIDENT-LANG-AR-RU-2750: any of the page's four languages, the device's choice
   s.paired = raw.paired === true;
   s.me = meOf(raw.me);
   s.savedAt = str(raw.savedAt, 40);
@@ -195,8 +196,11 @@ export class SavedState {
     this.write({ ...emptySaved(), link: s.link, face: s.face, lang: s.lang, signoutPending: s.signoutPending });
   }
 
-  private write(s: Saved): void {
+  private write(saved: Saved): void {
     if (!this.store) return;
+    // TENANTS-COMMITTEE-MODE-2740: nothing of committee mode is ever kept on the phone - no `committee` key at any depth, and a page
+    // that reopens offline opens at home, never on the committee tab
+    const s = JSON.parse(JSON.stringify({ ...saved, tab: saved.tab === 'committee' ? 'home' : saved.tab }, (k, v: unknown) => (k === 'committee' ? undefined : v))) as Saved;
     let value = JSON.stringify(s);
     if (value.length > MAX_CHARS) {
       const parts = { ...s.parts };

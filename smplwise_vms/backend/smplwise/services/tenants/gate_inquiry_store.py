@@ -31,6 +31,7 @@ import logging
 import shutil
 import sqlite3
 import threading
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -38,6 +39,7 @@ from typing import Any
 from ...db import new_id, now_iso
 from ...test_reset import register_reset
 import smplwise.services.tickets.image_intake as image_intake  # the module itself (the gate's import allow-list names it)
+from . import gate_number_watch
 from . import settings_doc as sd
 from .model import FieldInvalid, clean_text
 
@@ -170,18 +172,24 @@ def inquiry_by_request(conn: sqlite3.Connection, device_id: str, client_request_
 # Moved from the gate routes unchanged (CR-ROUTER-SQL-2450 pattern, tests/test_router_sql_ratchet_2620.py): same text, same arguments,
 # same order; each runs on the connection the route hands it.
 
-def inquiries_of_cards(conn: sqlite3.Connection, card_ids: list[str], limit: int) -> list[sqlite3.Row]:
-    """The inquiries of the session's cards, the newest change first (at least one card id)."""
-    return conn.execute(f"SELECT * FROM tenant_inquiries WHERE card_id IN ({','.join('?' * len(card_ids))}) "
-                        "ORDER BY updated_at DESC, id DESC LIMIT ?", (*card_ids, limit)).fetchall()
+def inquiries_of_cards(conn: sqlite3.Connection, card_ids: list[str], limit: int,
+                       hidden: Mapping[str, Any] | None = None) -> list[sqlite3.Row]:
+    """The inquiries of the session's cards, the newest change first (at least one card id). `hidden` (gate_number_watch.hidden_since,
+    TENANTS-NUMBER-CHANGE-HISTORY-2730): the inquiries a card's previous holder opened are left out before the limit is applied (in the
+    change's own second by the order stamps - TENANTS-NUMBER-CHANGE-CLOCK-2750)."""
+    not_hidden, args = gate_number_watch.hidden_sql(hidden or {}, "card_id", "created_at", "created_us")
+    return conn.execute(f"SELECT * FROM tenant_inquiries WHERE card_id IN ({','.join('?' * len(card_ids))}){not_hidden} "
+                        "ORDER BY updated_at DESC, id DESC LIMIT ?", (*card_ids, *args, limit)).fetchall()
 
 
 def insert_inquiry(conn: sqlite3.Connection, inquiry_id: str, card_id: str, unit_id: str, building_id: str, addressed_to: str, subject: str,
                    device_id: str, client_request_id: str, at: str) -> None:
-    """A resident's new inquiry, state `new` (write connection); its first message is added by the caller."""
+    """A resident's new inquiry, state `new` (write connection); its first message is added by the caller. TENANTS-NUMBER-CHANGE-CLOCK-2750:
+    with its order stamp beside the time (the hide rule after a number change, gate_number_watch)."""
     conn.execute("INSERT INTO tenant_inquiries(id, card_id, unit_id, building_id, addressed_to, subject, state, device_id, client_request_id, "
-                 "created_at, updated_at, last_resident_at) VALUES (?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?, ?)",
-                 (inquiry_id, card_id, unit_id, building_id, addressed_to, subject, device_id, client_request_id, at, at, at))
+                 "created_at, created_us, updated_at, last_resident_at) VALUES (?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?, ?, ?)",
+                 (inquiry_id, card_id, unit_id, building_id, addressed_to, subject, device_id, client_request_id, at,
+                  gate_number_watch.order_stamp(), at, at))
 
 
 def photo_row_exists(conn: sqlite3.Connection, photo_id: str) -> bool:
@@ -204,10 +212,17 @@ def _ago(*, days: float = 0, hours: float = 0, now: dt.datetime | None = None) -
     return t.replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
-def check_new_inquiry(conn: sqlite3.Connection, card_id: str) -> None:
-    """409 `inquiry_limit` when the card already has NEW_UNOPENED_MAX inquiries nobody opened, or wrote NEW_PER_DAY today."""
-    waiting = conn.execute("SELECT COUNT(*) FROM tenant_inquiries WHERE card_id = ? AND state = 'new'", (card_id,)).fetchone()[0]
-    today = conn.execute("SELECT COUNT(*) FROM tenant_inquiries WHERE card_id = ? AND created_at >= ?", (card_id, _ago(days=1))).fetchone()[0]
+def check_new_inquiry(conn: sqlite3.Connection, card_id: str, *, since: Any = None) -> None:
+    """409 `inquiry_limit` when the card already has NEW_UNOPENED_MAX inquiries nobody opened, or wrote NEW_PER_DAY today.
+    `since` (TENANTS-NUMBER-CHANGE-HISTORY-2730): the card's history before that change is hidden from the asking phone (the watch week
+    of a number change) - those inquiries are not counted, so the refusal never tells the phone that the card has earlier ones.
+    TENANTS-NUMBER-CHANGE-CLOCK-2750: the change as the session has it (a `gate_number_watch.Cut`; a bare time works too) - what is
+    counted is exactly what the phone sees (`hidden_sql`, the change's own second by the order stamps)."""
+    not_hidden, args = gate_number_watch.hidden_sql({card_id: since} if since else {}, "card_id", "created_at", "created_us")
+    waiting = conn.execute(f"SELECT COUNT(*) FROM tenant_inquiries WHERE card_id = ? AND state = 'new'{not_hidden}",
+                           (card_id, *args)).fetchone()[0]
+    today = conn.execute(f"SELECT COUNT(*) FROM tenant_inquiries WHERE card_id = ? AND created_at >= ?{not_hidden}",
+                         (card_id, _ago(days=1), *args)).fetchone()[0]
     if waiting >= NEW_UNOPENED_MAX or today >= NEW_PER_DAY:
         raise InquiryError("inquiry_limit", 409)
 

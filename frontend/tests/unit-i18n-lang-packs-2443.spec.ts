@@ -155,6 +155,10 @@ test('no non-Hebrew table is written inline any more: a catalogue reads its Engl
     const r = rel(f);
     if (r.startsWith('i18n/lang/') || r.startsWith('public-ticket/') || r.startsWith('notice-tv/') || r.startsWith('pwa/')) continue;
     if (r === 'format/bytes.ts') continue; // shared with the public pages (four unit names; see the next test)
+    // RELEASE-2750-TRAIN: the residents' page (its own bundle, vite.resident.config.ts) has its own two packs, the same idea for its
+    // words - a part of their own each, reached by text.ts's dynamic import only (TENANTS-RESIDENT-LANG-AR-RU-2750; its spec
+    // tests/unit-resident-lang-2750.spec.ts holds them to that and to words only). Only these two files; the rest of the page is scanned.
+    if (r === 'resident/lang-ar.ts' || r === 'resident/lang-ru.ts') continue;
     const src = readFileSync(f, 'utf8');
     if (INLINE.test(src) || /msgCatalogue\(\s*'[^']+',\s*\{/.test(src)) offenders.push(r);
   }

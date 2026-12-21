@@ -506,10 +506,11 @@ ACTION_WORDS: dict[str, dict[str, str]] = {
         "inquiry.to_ticket": "נפתחה קריאת שירות", "payment.reported": "דיווח תשלום", "payment.approved": "תשלום אושר",
         "payment.exempt": "פטור מתשלום", "payment.reset": "תשלום הוחזר ללא שולם", "charge.created": "דרישת תשלום נפתחה",
         "charge.closed": "דרישת תשלום נסגרה", "charge.deleted": "דרישת תשלום נמחקה", "link.sent": "קישור לאפליקציה נשלח",
-        "link.replaced": "קישור הבניין הוחלף", "reveal.phone": "הצגת מספר הטלפון", "reveal.code": "הצגת הקוד", "file.exported": "ייצוא התיק",
+        "link.replaced": "קישור הבניין הוחלף", "link.poster": "הוכנה כרזה ללובי", "link.posters_replaced": "סומן שהכרזות בלובי הוחלפו", "reveal.phone": "הצגת מספר הטלפון", "reveal.code": "הצגת הקוד", "file.exported": "ייצוא התיק",
         "privacy.requested": "בקשת פרטיות", "privacy.export": "ייצוא המידע של הדייר", "privacy.erase": "מחיקת המידע של הדייר",
         "privacy.ready": "עותק המידע מוכן", "privacy.declined": "בקשת פרטיות נדחתה", "search.phone": "חיפוש לפי מספר טלפון",
         "privacy.withdrawn": "בקשה בוטלה",  # RELEASE-2690-TRAIN (FILE merge note M2): the action exists with row PRIVACY
+        "pair.held": "הצימוד הושהה",  # TENANTS-GATE-PAIR-HOLD-ALERT-2750
     },
     "en": {
         "card.created": "Resident card opened", "card.updated": "Details changed", "card.moved": "Moved to another apartment",
@@ -521,10 +522,11 @@ ACTION_WORDS: dict[str, dict[str, str]] = {
         "inquiry.closed": "Inquiry closed", "inquiry.to_ticket": "Service ticket opened", "payment.reported": "Payment reported",
         "payment.approved": "Payment approved", "payment.exempt": "Exempt from payment", "payment.reset": "Payment back to unpaid",
         "charge.created": "Payment demand opened", "charge.closed": "Payment demand closed", "charge.deleted": "Payment demand deleted",
-        "link.sent": "App link sent", "link.replaced": "Building link replaced", "reveal.phone": "Phone number shown", "reveal.code": "Code shown",
+        "link.sent": "App link sent", "link.replaced": "Building link replaced", "link.poster": "Lobby poster made", "link.posters_replaced": "Lobby posters marked replaced", "reveal.phone": "Phone number shown", "reveal.code": "Code shown",
         "file.exported": "File exported", "privacy.requested": "Privacy request", "privacy.export": "Resident's data exported",
         "privacy.erase": "Resident's data erased", "privacy.ready": "Data copy ready", "privacy.declined": "Privacy request declined",
         "search.phone": "Search by phone number", "privacy.withdrawn": "Request withdrawn",
+        "pair.held": "Pairing paused",  # TENANTS-GATE-PAIR-HOLD-ALERT-2750
     },
 }
 STATE_WORDS: dict[str, dict[str, str]] = {

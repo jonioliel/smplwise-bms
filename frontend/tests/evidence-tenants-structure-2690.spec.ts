@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installGeneratorMock, url } from './generator-mocks';
+import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 
 // TENANTS-STRUCT-2690 (docs/changes/TENANTS-STRUCT-2690.md): the "מבנה הבניין" view of Tenant Relations on the REAL build against a
 // small stateful mock of its routes (fake buildings and names only) - the view is a tab for the structure right only; floors come from
@@ -20,7 +21,7 @@ const MANAGER = ['tenants.view', 'tenants.manage', 'tenants.structure', 'tenants
 const COMMITTEE = ['tenants.view', 'tenants.committee', 'notices.view'];
 const CHAIR = ['tenants.view', 'tenants.committee', 'tenants.payments.manage', 'notices.view'];
 type Kind = 'residential' | 'commercial';
-type U = { id: string; label: string; kind: string; cards: number; revision: number };
+type U = { id: string; label: string; kind: string; cards: number; revision: number; area?: number | null };
 type F = { id: string; name: string; level: number; units: U[]; removable?: boolean };
 type Call = { method: string; path: string; body: unknown; query: string };
 const NF = { code: 'not_found', user_message: 'x', retryable: false, correlation_id: 'm', details: {} };
@@ -39,7 +40,8 @@ class Mock {
   constructor(public perms: string[], public kind: Kind) {}
 
   unitView(u: U, f: F) {
-    return { ...u, floor_id: f.id, entrance: '', sort_order: 0, state: u.cards ? 'occupied' : u.kind === 'vacant' ? 'vacant' : 'empty' };
+    const { area, ...rest } = u;
+    return { ...rest, floor_id: f.id, entrance: '', sort_order: 0, state: u.cards ? 'occupied' : u.kind === 'vacant' ? 'vacant' : 'empty', area_centi: area ?? null };
   }
   editor() {
     const floors = [...this.floors].sort((a, b) => a.level - b.level);
@@ -150,7 +152,7 @@ class Mock {
       const hit = this.unit(m[1]);
       if (!hit) return json(route, NF, 404);
       if (method === 'PATCH') {
-        Object.assign(hit.u, { label: b.label ?? hit.u.label, kind: b.kind ?? hit.u.kind, revision: hit.u.revision + 1 });
+        Object.assign(hit.u, { label: b.label ?? hit.u.label, kind: b.kind ?? hit.u.kind, revision: hit.u.revision + 1, ...('area_centi' in b ? { area: b.area_centi as number | null } : {}) });
         this.rev++;
         return json(route, { unit: this.unitView(hit.u, hit.f), structure: this.editor() });
       }
@@ -181,13 +183,18 @@ class Mock {
         needs: { structure: true, manage: true }, can_apply: true,
         floors_new: [{ level: 3, name: 'קומה 3' }], units_new: [{ level: 3, label: '31', kind: 'apartment' }, { level: 3, label: '32', kind: 'apartment' }],
         rows: [
-          { row: 2, floor: '3', unit: '31', name: 'נועה לדוגמה', phone_masked: '••••••41', role: 'owner', action: 'create', creates: ['floor', 'unit', 'card'], errors: [], warnings: [] },
+          { row: 2, floor: '3', unit: '31', name: 'נועה לדוגמה', phone_masked: '••••••41', role: 'owner', action: 'create', creates: ['floor', 'unit', 'card'], errors: [], warnings: [], depends_on: [{ unit: '32', row: 3 }] },
           { row: 3, floor: '3', unit: '32', name: 'איתי לדוגמה', phone_masked: '••••••18', role: 'tenant', action: 'create', creates: ['unit', 'card'], errors: [], warnings: [] },
           { row: 4, floor: 'abc', unit: '7', name: 'שירה לדוגמה', phone_masked: null, role: null, action: 'error', creates: [], errors: ['floor_invalid'], warnings: [] },
           { row: 5, floor: '2', unit: '3', name: 'עומר לדוגמה', phone_masked: null, role: null, action: 'error', creates: [], errors: ['unit_other_floor'], warnings: [] },
         ],
         rows_shown: 4,
       });
+    }
+    if (p === 'tenants/import/template') { // TENANTS-IMPORT-TEMPLATE-2740: the file itself is the server's (tests/test_tenants_import_template_2740.py)
+      const csv = u.searchParams.get('format') === 'csv';
+      return route.fulfill({ status: 200, contentType: csv ? 'text/csv; charset=utf-8' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        headers: { 'Content-Disposition': `attachment; filename="tenants-import-template.${csv ? 'csv' : 'xlsx'}"` }, body: Buffer.from(csv ? 'קומה,דירה\r\n' : 'PK') });
     }
     if (p === 'tenants/import/apply') {
       const f: F = { id: `f${++this.seq}`, name: 'קומה 3', level: 3, units: [{ id: `u${++this.seq}`, label: '31', kind: 'apartment', cards: 1, revision: 1 }, { id: `u${++this.seq}`, label: '32', kind: 'apartment', cards: 1, revision: 1 }] };
@@ -221,6 +228,7 @@ async function noScroll(page: Page) {
     return { docY: doc.scrollHeight - doc.clientHeight, docX: doc.scrollWidth - doc.clientWidth, mainY: main ? main.scrollHeight - main.clientHeight : 0 };
   });
   expect(o.docX).toBeLessThanOrEqual(1);
+  await expectNoSidewaysScroll(page, 'the structure screen');
   expect(o.docY).toBeLessThanOrEqual(1);
   expect(o.mainY).toBeLessThanOrEqual(1);
 }
@@ -229,6 +237,15 @@ const screen = (page: Page) => page.locator('sw-app tenants-index tenants-struct
 const phone = (name: string) => name === 'mobile';
 async function stepTo(page: Page, project: string, step: 'wizard' | 'building' | 'floor') {
   if (phone(project)) await screen(page).locator(`[data-structure-steps] [data-step-key="${step}"]`).click();
+}
+/** GATE-FLAKES-2720: the editor's address, then its first load (the buildings, then the first one's editor: two reads on a cold page).
+ * A test used to look for its first control at once with the default 5 s, and on the desktop nothing else waited (on the phone the first
+ * step press does); under a full run's load the editor was not drawn yet (2.70: "the quick start", the stepper not found). */
+async function openEditor(page: Page) {
+  await page.goto(url('/tenants/structure'));
+  const s = screen(page);
+  await expect(s.locator('[data-structure-picture]')).toBeVisible({ timeout: 30_000 });
+  return s;
 }
 async function shot(page: Page, name: string) {
   await page.screenshot({ path: path.join(OUT, `${name}.png`) });
@@ -239,9 +256,7 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
 
   test('a tab for the structure right; floors from the tree; a missing floor is added to the tree and removed here', async ({ page }, info) => {
     const mock = await install(page);
-    await page.goto(url('/tenants/structure'));
-    const s = screen(page);
-    await expect(s.locator('[data-structure-picture]')).toBeVisible();
+    const s = await openEditor(page);
     // the category's tabs: residents, the structure, the notice board (the phone shows the area tabs differently: skipped there, as CORE's shell evidence does)
     if (!phone(info.project.name)) await expect(page.locator('sw-app sw-tabs[data-area-tabs]').first().locator('[role="tab"]')).toHaveText(['דיירים', 'מבנה הבניין', 'פרטיות', 'לוח הודעות']); // + PRIVACY (tenants.manage)
     await expect(s.locator('[data-structure-counts]')).toContainText('7 דירות ב-3 קומות');
@@ -275,8 +290,7 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
 
   test('the quick start shows its dry run on the picture and applies exactly it', async ({ page }, info) => {
     const mock = await install(page);
-    await page.goto(url('/tenants/structure'));
-    const s = screen(page);
+    const s = await openEditor(page);
     await stepTo(page, info.project.name, 'wizard');
     const per = s.locator('[data-stepper="per"]');
     await expect(per.locator('b')).toHaveText('2');
@@ -306,8 +320,7 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
 
   test('a unit with cards is not removed without moving them; a hand-added unit takes a letter; rename and merge', async ({ page }, info) => {
     const mock = await install(page);
-    await page.goto(url('/tenants/structure'));
-    const s = screen(page);
+    const s = await openEditor(page);
     await stepTo(page, info.project.name, 'building');
     await s.locator('[data-structure-picture] [data-unit="u3"]').click();
     await stepTo(page, info.project.name, 'floor');
@@ -342,10 +355,32 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
     await noScroll(page);
   });
 
-  test('the file import shows what will be created and the rows with errors, and saves only on the press', async ({ page }, info) => {
+  test('the unit keeps its area in square metres for payments by size (TENANTS-PAY-BY-SIZE-2730)', async ({ page }, info) => {
     const mock = await install(page);
     await page.goto(url('/tenants/structure'));
     const s = screen(page);
+    await stepTo(page, info.project.name, 'building');
+    await s.locator('[data-structure-picture] [data-unit="u4"]').click();
+    await stepTo(page, info.project.name, 'floor');
+    const area = s.locator('input[data-unit-area]');
+    await expect(area).toHaveValue('');
+    const patches = () => mock.calls.filter((c) => c.method === 'PATCH').map((c) => c.body);
+    await area.fill('12.345');
+    await expect(s.locator('[data-area-save]')).toHaveAttribute('disabled', ''); // an sw-button: the attribute, as [data-move-remove] above
+    await area.fill('85.5');
+    await s.locator('[data-area-save]').click();
+    await expect.poll(patches).toEqual([{ revision: 1, area_centi: 8550 }]);
+    await expect(area).toHaveValue('85.5');
+    await noScroll(page);
+    await area.fill('');
+    await s.locator('[data-area-save]').click();
+    await expect.poll(patches).toEqual([{ revision: 1, area_centi: 8550 }, { revision: 2, area_centi: null }]);
+    await noScroll(page);
+  });
+
+  test('the file import shows what will be created and the rows with errors, and saves only on the press', async ({ page }, info) => {
+    const mock = await install(page);
+    const s = await openEditor(page);
     await s.locator('[data-structure-mode] [data-mode="import"]').click();
     await expect(s.locator('tenants-import [data-import-floor-word]')).toHaveValue('קומה');
     await s.locator('tenants-import input[data-import-input]').setInputFiles({ name: 'דיירים.csv', mimeType: 'text/csv', buffer: Buffer.from('קומה,דירה,שם,טלפון\n3,31,נועה,0501111141\n', 'utf8') });
@@ -355,6 +390,8 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
     await expect(imp.locator('[data-import-row]')).toHaveCount(4);
     await expect(imp.locator('[data-import-row="4"]')).toContainText('קומה לא מזוהה');
     await expect(imp.locator('[data-import-row="2"]')).toContainText('••••••41');
+    await expect(imp.locator('[data-import-row="2"] [data-import-depends]')).toHaveText('מצורפת ליחידה 32 שנוצרת בשורה 3'); // TENANTS-IMPORT-SAME-FILE-UNITS-2730
+    await expect(imp.locator('[data-import-row="3"] [data-import-depends]')).toHaveCount(0);
     await expect(imp.locator('[data-column=""]')).toContainText('הערה');
     expect(mock.calls.filter((c) => c.path === 'tenants/import/apply')).toEqual([]);
     await noScroll(page);
@@ -374,10 +411,32 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
     await expect(imp.locator('[data-import-note]')).toHaveText('הייבוא נשמר.');
   });
 
-  test('commercial wording: units and contact cards', async ({ page }, info) => {
-    await install(page, MANAGER, 'commercial');
+  test('the file import offers its template in Excel and CSV, in the screen language', async ({ page }, info) => {
+    // TENANTS-IMPORT-TEMPLATE-2740: the guidance line points to the template; each button downloads the server's file for this building
+    const mock = await install(page);
     await page.goto(url('/tenants/structure'));
     const s = screen(page);
+    await s.locator('[data-structure-mode] [data-mode="import"]').click();
+    const imp = s.locator('tenants-import');
+    await expect(imp.locator('[data-import-file] .hint').first()).toContainText('בתבנית להורדה');
+    await expect(imp.locator('[data-import-template="xlsx"]')).toBeVisible();
+    await expect(imp.locator('[data-import-template="csv"]')).toBeVisible();
+    await noScroll(page);
+    await shot(page, `import-template-${info.project.name}`);
+    let download = page.waitForEvent('download');
+    await imp.locator('[data-import-template="xlsx"]').click();
+    expect((await download).suggestedFilename()).toBe('תבנית-ייבוא-בניין-הדקל.xlsx');
+    download = page.waitForEvent('download');
+    await imp.locator('[data-import-template="csv"]').click();
+    expect((await download).suggestedFilename()).toBe('תבנית-ייבוא-בניין-הדקל.csv');
+    expect(mock.calls.filter((c) => c.path === 'tenants/import/template').map((c) => [c.method, c.query])).toEqual([
+      ['GET', '?building_id=b1&format=xlsx&lang=he'], ['GET', '?building_id=b1&format=csv&lang=he']]);
+    expect(mock.calls.filter((c) => c.path.startsWith('tenants/import/') && c.path !== 'tenants/import/template')).toEqual([]);
+  });
+
+  test('commercial wording: units and contact cards', async ({ page }, info) => {
+    await install(page, MANAGER, 'commercial');
+    const s = await openEditor(page);
     await expect(s.locator('.sub')).toContainText('יחידות מוגדרות כאן');
     await stepTo(page, info.project.name, 'building');
     await expect(s.locator('[data-structure-counts]')).toContainText('7 יחידות');
@@ -391,9 +450,7 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
 
   test('the chairperson has the tab and sees the structure read-only (owner answer Q23)', async ({ page }, info) => {
     const mock = await install(page, CHAIR, 'residential');
-    await page.goto(url('/tenants/structure'));
-    const s = screen(page);
-    await expect(s.locator('[data-structure-picture]')).toBeVisible();
+    const s = await openEditor(page);
     // RELEASE-2690-TRAIN: row PAY's tab joins the row for the chairperson (tenants.committee is one of the payments tab's permissions)
     if (!phone(info.project.name)) await expect(page.locator('sw-app sw-tabs[data-area-tabs]').first().locator('[role="tab"]')).toHaveText(['דיירים', 'מבנה הבניין', 'תשלומים', 'לוח הודעות']);
     await expect(s.locator('[data-wizard-preview]')).toHaveCount(0);

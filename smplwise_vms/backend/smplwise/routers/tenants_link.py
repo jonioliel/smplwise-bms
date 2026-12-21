@@ -10,6 +10,13 @@ docs/security/TENANTS_RESIDENT_GATE.md T15, T16, T18).
 * POST /tenants/link/send/preview            - who gets it, who got it and did not install, who cannot and why (`tenants.manage`)
 * POST /tenants/link/send                    - send to the preview's list; refused when the list changed (`tenants.manage`; a send to
                                                more than one person asks the step-up hook - nothing while step-up is off; one audit row)
+* GET  /tenants/buildings/{id}/link/poster   - TENANTS-LOBBY-QR-2750: the lobby poster for the print view (`tenants.manage`: the
+                                               building's managers only; 409 without a public address; one activity row `link.poster`)
+* GET  /tenants/buildings/{id}/link/poster.pdf - the same poster as an A4 PDF (the isolated render child; 503 `pdf_*` when it cannot be
+                                               made, nothing recorded then)
+* POST /tenants/buildings/{id}/link/posters-replaced - TENANTS-LOBBY-POSTER-WARNING-2750: a manager marks the posters at every entrance
+                                               replaced, for the poster code the screen shows (`tenants.manage`; 409 when that is not the
+                                               live code; audited `link.posters_replaced`, written only while the warning is up)
 
 All answer the module's uniform 404 while Tenant Relations is off (CORE's router dependency); a building, floor, unit or card the caller
 cannot see answers 404 before any permission check. The write routes open their own write transaction (the identity is read on the
@@ -18,9 +25,11 @@ package before it opens a connection and reads on a read connection once the bui
 from __future__ import annotations
 
 import sqlite3
+import time
 from typing import Any
 
 from fastapi import APIRouter, Depends, Request
+from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 
 from ..auth import current_principal_ro
@@ -28,7 +37,7 @@ from ..errors import ApiError
 from ..i18n import register, t
 from ..rbac import Principal, require
 from ..services import step_up
-from ..services.tenants import activity, app_release, gate_app, link_send
+from ..services.tenants import activity, app_release, gate_app, link_send, lobby_poster
 from ..services.tenants import router_store as rstore
 from ..services.tenants import settings_doc as sd
 from ..services.tenants.access import Viewer
@@ -45,6 +54,17 @@ register("tenants_link", {
                      "The list of recipients changed since the preview. Check it again and send."),
     "blocked": ("אי אפשר לשלוח את הקישור כרגע.", "The link cannot be sent right now."),
     "audience": ("יש לבחור בניין או כרטיס דייר.", "Choose a building or a resident card."),
+    # TENANTS-LOBBY-QR-2750
+    "poster_no_address": ("לאתר אין עדיין כתובת ציבורית (https), ולכן אי אפשר להכין כרזה. אפשר להגדיר אותה בהגדרות הדפים הציבוריים.",
+                          "The site has no public (https) address yet, so no poster can be made. Set it in the public pages settings."),
+    "poster_rate": ("יותר מדי קובצי כרזה בזמן קצר. אפשר לנסות שוב בעוד {wait} שניות.",
+                    "Too many poster files in a short time. Try again in {wait} seconds."),
+    "poster_pdf_unavailable": ("אי אפשר להכין את קובץ ה־PDF של הכרזה כרגע. נסו שוב בעוד רגע, או הדפיסו את הכרזה מהדפדפן.",
+                               "The poster PDF cannot be made right now. Try again in a moment, or print the poster from the browser."),
+    # TENANTS-LOBBY-POSTER-WARNING-2750
+    "poster_code_changed": ("קוד הכרזה השתנה בינתיים, והחלון מציג עכשיו את הקוד החדש. בדקו שהכרזות נושאות אותו לפני הסימון.",
+                            "The poster code changed meanwhile, and the window now shows the new code. Check that the posters carry it "
+                            "before you mark them."),
 })
 
 
@@ -75,7 +95,9 @@ def _view(request: Request, conn: sqlite3.Connection, building_id: str, can_repl
     return {"building_id": building_id, "building": {"id": building_id, "name": _building_name(conn, building_id)}, "url": url,
             "address_ready": url is not None, "gate_on": bool(sw["enabled"] and sw["gate_enabled"]),
             "page_ready": link_send.page_dir(_settings(request)) is not None, "can_replace": can_replace,
-            "counts": link_send.link_counts(conn, building_id), "release": release if release is not None else _release(request)}
+            "privacy_notice_url": str(sd.effective(conn, "page.privacy_notice_url", None) or ""),
+            "counts": link_send.link_counts(conn, building_id), "release": release if release is not None else _release(request),
+            "poster": lobby_poster.state(conn, building_id)}
 
 
 def _manageable_building(conn: sqlite3.Connection, principal: Principal, building_id: str, permission: str = MANAGE) -> Viewer:
@@ -194,3 +216,90 @@ def send_link(request: Request, body: SendIn, principal: Principal = Depends(cur
         except link_send.Refused as e:
             raise ApiError(e.status, e.code, t(f"tenants_link.{e.code}"), details=e.extra) from e
     return link_send.dispatch(db, out)
+
+
+# ---------------------------------------------------------------- TENANTS-LOBBY-QR-2750: the lobby poster
+
+def now_ts() -> float:
+    """The clock of the poster routes (tests may replace it)."""
+    return time.time()
+
+
+def _poster(request: Request, principal: Principal, building_id: str) -> dict[str, Any]:
+    """The poster of a building the caller manages: the building's live page address (the public join link) and the texts. A building
+    the caller cannot see is the uniform 404, a viewer without `tenants.manage` the audited 403, a site without a public address 409.
+    Read on a read connection; only a building without its link yet takes a write to make it (as the link view)."""
+    db = request.app.state.db
+
+    def build(conn: sqlite3.Connection, write: bool) -> dict[str, Any]:
+        _manageable_building(conn, principal, building_id)  # the building's managers only (`tenants.manage`)
+        url = link_send.page_url(conn, _settings(request).data_dir, building_id, write=write)
+        if url is None:
+            raise ApiError(409, "tenants_poster_no_address", t("tenants_link.poster_no_address"))
+        return lobby_poster.model(conn, building_id=building_id, building_name=_building_name(conn, building_id), url=url, now=now_ts())
+
+    try:
+        with db.connection(mode="read", label="tenants.poster.view") as conn:
+            return build(conn, False)
+    except link_send.NeedsWrite:
+        pass
+    with db.connection(label="tenants.poster.view.make") as conn:
+        return build(conn, True)
+
+
+def _poster_made(request: Request, principal: Principal, model: dict[str, Any], kind: str) -> None:
+    with request.app.state.db.connection(label="tenants.poster.made") as conn:
+        lobby_poster.made(conn, building_id=model["building"]["id"], poster_code=model["code"], kind=kind,
+                          actor=activity.user(principal, _rid(request)))
+
+
+@router.get("/tenants/buildings/{building_id}/link/poster", **wire(W.TenantLobbyPoster))
+def lobby_poster_view(request: Request, building_id: str, principal: Principal = Depends(current_principal_ro)) -> dict[str, Any]:
+    """The lobby poster for the print view: the building's name, the Hebrew and English texts, the QR text (the building's page address -
+    the same public join link as the link view, nothing else), the site's host, the steps and the poster code. Recorded (`link.poster`,
+    `print`), so the link screen can say when the link was replaced after the last poster."""
+    model = _poster(request, principal, building_id)
+    _poster_made(request, principal, model, "print")
+    return model
+
+
+@router.get("/tenants/buildings/{building_id}/link/poster.pdf")
+def lobby_poster_pdf_file(request: Request, building_id: str, principal: Principal = Depends(current_principal_ro)) -> Response:
+    """The same poster as one A4 PDF page, rendered in the isolated render child with no database connection held. Recorded (`link.poster`,
+    `pdf`) once the file is made; a render that fails answers 503 and records nothing. Each manager has a window of PDFs (429
+    `rate_limited` past it, nothing rendered or recorded)."""
+    from ..services import lobby_poster_pdf
+
+    model = _poster(request, principal, building_id)
+    wait = lobby_poster.take_pdf(request.app, principal.user_id)  # review L1-2: the per-manager window, before anything is rendered
+    if wait:
+        raise ApiError(429, "rate_limited", t("tenants_link.poster_rate", wait=wait), retryable=True, details={"retry_after_s": wait})
+    try:
+        content = lobby_poster_pdf.render(model)
+    except lobby_poster_pdf.PdfError as e:
+        raise ApiError(503, e.code, t("tenants_link.poster_pdf_unavailable"), retryable=True) from None
+    _poster_made(request, principal, model, "pdf")
+    return Response(content=content, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{lobby_poster.filename(model["code"])}"',
+                             "Cache-Control": "private, no-store"})
+
+
+class PostersReplacedIn(BaseModel):
+    """TENANTS-LOBBY-POSTER-WARNING-2750: the poster code the manager's screen shows (the posters now hanging carry it)."""
+    model_config = ConfigDict(extra="forbid")
+    code: StrictStr = Field(min_length=1, max_length=32)
+
+
+@router.post("/tenants/buildings/{building_id}/link/posters-replaced", **wire(W.TenantLinkPoster))
+def posters_replaced(request: Request, building_id: str, body: PostersReplacedIn,
+                     principal: Principal = Depends(current_principal_ro)) -> dict[str, Any]:
+    """A manager marks that the posters at every entrance were replaced (the review of TENANTS-LOBBY-QR-2750, L1-3, owner answer 2a): the
+    warning that old posters open nothing ends for every manager of the building. The building's managers only (`tenants.manage`, as
+    the poster itself); the code must be the live poster code - when the link was replaced again since the screen was read, 409 and
+    nothing is written. Without a warning nothing is written. Audited (`link.posters_replaced`; the code only). Answers the poster line."""
+    with request.app.state.db.connection(label="tenants.poster.replaced") as conn:
+        _manageable_building(conn, principal, building_id)
+        if body.code != lobby_poster.current_code(conn, building_id):
+            raise ApiError(409, "tenants_poster_code_changed", t("tenants_link.poster_code_changed"))
+        lobby_poster.mark_replaced(conn, building_id=building_id, poster_code=body.code, actor=activity.user(principal, _rid(request)))
+        return lobby_poster.state(conn, building_id)

@@ -16,6 +16,7 @@
 import type { PlaceRow } from '../screens/wiskey-stations-logic';
 import type { TenantCardApp, TenantResidentRow, TenantsResidentsCounts, TenantsResidentsUnit } from '../api/generated/wire-tenants-residents';
 import type { TenantCardDetail, TenantFloor, TenantsStructure, TenantUnit } from '../api/generated/wire-tenants';
+import type { TenantJoinCode } from '../api/generated/wire-tenants-gate';
 
 export type Reach = TenantsResidentsUnit['reach'];
 export type Role = TenantResidentRow['role'];
@@ -48,6 +49,27 @@ export interface TenantDevice {
   app_version: string | null;
   update_available: boolean;
   state: 'active' | 'pending_approval' | 'revoked' | 'signed_out' | 'expired';
+}
+
+/**
+ * TENANTS-CARD-DEVICE-BUTTONS-2730: the number's pairing state as GET /tenants/cards/{id}/devices answers it (`TenantPairingState`):
+ * paused after three dead attempts within a day (`paused_until`, UTC ISO), with the attempts counted today.
+ */
+export interface TenantPairing {
+  paused: boolean;
+  paused_until: string | null;
+  attempts_today: number;
+  last_attempt_at: string | null;
+  /** GATE-JOIN-CODE-EXHAUSTED-HINT-2750: why the number's live join code no longer lets an attempt in (the system administrator's) */
+  join_code?: 'spent' | null;
+}
+
+export const NO_PAIRING: TenantPairing = { paused: false, paused_until: null, attempts_today: 0, last_attempt_at: null, join_code: null };
+
+/** The phones of a card and its number's pairing state (the one read behind the card's device rows). */
+export interface DeviceView {
+  devices: TenantDevice[];
+  pairing: TenantPairing;
 }
 
 // ------------------------------------------------------------------------------------------------ the building picture and the tree
@@ -261,6 +283,27 @@ export function liveDevices(list: readonly TenantDevice[]): TenantDevice[] {
   return list.filter((d) => d.state === 'active' || d.state === 'pending_approval').sort((a, b) => (a.paired_at < b.paired_at ? 1 : a.paired_at > b.paired_at ? -1 : 0));
 }
 
+/**
+ * TENANTS-CARD-DEVICE-BUTTONS-2730: which of the two management keys the card shows. Both belong to the management only (the server
+ * asks `tenants.manage` on the building for each - the screen's `can_manage`): "approve phone" for each phone that waits for approval,
+ * "lift the pause" when the number is paused. Nothing else ever shows a key.
+ */
+export function deviceKeys(devices: readonly TenantDevice[] | null, pairing: TenantPairing | null, canManage: boolean): { approve: string[]; resume: boolean } {
+  if (!canManage) return { approve: [], resume: false };
+  return {
+    approve: (devices ?? []).filter((d) => d.state === 'pending_approval').map((d) => d.id),
+    resume: !!pairing?.paused,
+  };
+}
+
+/** The time of day (local) of an instant, `HH:MM` ('' for none or a bad value). */
+export function instantTime(iso: string | null | undefined): string {
+  const t = iso ? Date.parse(iso) : NaN;
+  if (!Number.isFinite(t)) return '';
+  const d = new Date(t);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
 // ------------------------------------------------------------------------------------------------ the card form
 
 export interface CardForm {
@@ -357,6 +400,21 @@ export function phoneChangeWarning(creating: boolean, f: CardForm): boolean {
   return !creating && newPhone(f) !== null;
 }
 
+/** TENANTS-PRIVACY-PHONE-SWAP-2730: an edit that writes a NEW number on an existing card opens its 7-day watch over privacy requests
+ * (a removed number opens none) - the form says so beside the number. */
+export function opensNumberWatch(creating: boolean, f: CardForm): boolean {
+  return !creating && !!newPhone(f);
+}
+
+/** TENANTS-PRIVACY-PHONE-SWAP-2730: what the card shows of its watch week - none; confirmed as the same resident; the caller changed
+ * the number (another manager confirms); the caller may confirm; or only the date (no `tenants.manage`). */
+export function numberWatchState(w: TenantCardDetail['number_watch'], canManage: boolean): 'none' | 'same' | 'mine' | 'confirm' | 'view' {
+  if (!w) return 'none';
+  if (w.same_person_at) return 'same';
+  if (!canManage) return 'view';
+  return w.changed_by_you ? 'mine' : 'confirm';
+}
+
 // ------------------------------------------------------------------------------------------------ extra units (TENANTS-MULTI-UNIT)
 
 /** The units a card may take as an extra unit, top floor first: every live unit of its building except its home unit, the units it
@@ -421,4 +479,50 @@ export function instantDay(iso: string | null | undefined): string {
   if (!Number.isFinite(t)) return '';
   const d = new Date(t);
   return `${d.getDate()}.${d.getMonth() + 1}.${d.getFullYear()}`;
+}
+
+/** TENANTS-GATE-PAIR-RESUME-2730: the local day and time of an instant (UTC ISO text) as `D.M HH:MM` ('' for none or a bad value) -
+ * the end of a pairing hold, which is never more than a day ahead. */
+export function instantDayTime(iso: string | null | undefined): string {
+  const t = iso ? Date.parse(iso) : NaN;
+  if (!Number.isFinite(t)) return '';
+  const d = new Date(t);
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${d.getDate()}.${d.getMonth() + 1} ${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+
+// ------------------------------------------------------------------------------------------------ the pairing hold (TENANTS-GATE-PAIR-RESUME-2730)
+
+/**
+ * Until when new pairings of the card's number are held (the residents' gate's pause after failed attempts, or a per-number cap that
+ * lasts) - the card's "paused until" and its "resume pairing" key - or null: nothing held, already over, not a time, or a caller
+ * without `tenants.manage` on the building (the server leaves the field out for one; the key's route needs that permission).
+ */
+export function pairingHeldUntil(card: Pick<TenantCardDetail, 'pairing_blocked_until'>, canManage: boolean, nowMs: number = Date.now()): string | null {
+  const until = card.pairing_blocked_until;
+  if (!canManage || !until) return null;
+  const t = Date.parse(until);
+  return Number.isFinite(t) && t > nowMs ? until : null;
+}
+
+/**
+ * GATE-JOIN-CODE-EDGES: until when the number of a join code just made is held (the join-code answer's `held_until`, the same time as
+ * the card's `pairing_blocked_until`) - when the card does not show that hold yet (it was read before the hold began), the screen reads
+ * it again so its "paused until" row appears beside the code - or null: nothing held, already over, not a time, or a server that
+ * leaves the field out.
+ */
+export function joinCodeHeldUntil(answer: Pick<TenantJoinCode, 'held_until'>, nowMs: number = Date.now()): string | null {
+  const until = answer.held_until;
+  if (!until) return null;
+  const t = Date.parse(until);
+  return Number.isFinite(t) && t > nowMs ? until : null;
+}
+
+/**
+ * GATE-JOIN-CODE-EXHAUSTED-HINT-2750: whether the number's live join code has spent its tries through the hold (the devices view's
+ * closed reason `join_code = "spent"`, the system administrator's only) - the card's join row then says "the tries are used up, make a
+ * new code". Any other value, none, or an older server that leaves the field out: false.
+ */
+export function joinCodeSpent(pairing: Pick<TenantPairing, 'join_code'> | null | undefined): boolean {
+  return pairing?.join_code === 'spent';
 }

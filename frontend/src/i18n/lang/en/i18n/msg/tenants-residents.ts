@@ -3,6 +3,14 @@
 /* eslint-disable */
 
 export const en = {
+  'אישור מכשיר': 'Approve phone',
+  'הטלפון "{label}" ממתין לאישור ההנהלה. אחרי האישור הוא יקבל את עדכוני הבניין. אם הדייר כבר הגיע למספר המכשירים המותר, המכשיר שלא נעשה בו שימוש הכי הרבה זמן ינותק. האישור יירשם ביומן.': 'The phone "{label}" is waiting for the management\'s approval. Once approved it receives the building\'s updates. If the resident is already at the allowed number of devices, the one not used for the longest time is disconnected. The approval is written to the log.',
+  'אישור': 'Approve',
+  'ביטול השהיה': 'Lift the pause',
+  'חיבור טלפונים למספר הזה הושהה אחרי ניסיונות כושלים. ביטול ההשהיה מאפס את הניסיונות, והדייר יוכל לבקש קוד חדש מיד. הפעולה תירשם ביומן.': 'Pairing phones to this number was paused after failed attempts. Lifting the pause resets the attempts, and the resident can ask for a new code at once. The action is written to the log.',
+  'חיבור טלפונים': 'Phone pairing',
+  'מושהה עד {date} {time}': 'Paused until {date} {time}',
+  'מושהה': 'Paused',
   '{unit} {label} · {n}': '{unit} {label} · {n}',
   '{unit} {label}': '{unit} {label}',
   'הכרטיס של {name} נוצר.': '{name}\'s card was created.',
@@ -75,6 +83,7 @@ export const en = {
   'העברת {name} לדירה אחרת': 'Move {name} to another apartment',
   'הדירה החדשה': 'New apartment',
   'המספר, ההסכמה והטלפונים המצומדים עוברים עם הכרטיס. המגבלה של מספרים לדירה נבדקת בדירה החדשה.': 'The number, the consent and the paired phones move with the card. The per-apartment number limit is checked in the new apartment.',
+  'אם תאריך המגורים מוקדם יותר, הוא יהיה יום ההעברה: הדייר לא יראה תשלומים של מי שגר בדירה לפניו.': 'If the "lives here from" date is earlier, it becomes the day of the move: the resident never sees the payments of whoever lived there before.',
   'ביטול': 'Cancel',
   'העברה': 'Move',
   'ניהול הדיירים לא פעיל': 'Resident management is off',
@@ -139,7 +148,16 @@ export const en = {
   'ביטול ההסרה': 'Keep the number',
   'הסרת המספר': 'Remove the number',
   'שינוי המספר מנתק את כל הטלפונים שצומדו לכרטיס ומאפס את ההסכמה לוואטסאפ. הדייר יתחבר מחדש עם המספר החדש.': 'Changing the number disconnects every phone paired to the card and resets the WhatsApp consent. The resident signs in again with the new number.',
+  // TENANTS-PRIVACY-PHONE-SWAP-2730: the week after the management changes a card's number
+  'שינוי מספר פותח 7 ימי השגחה על בקשות פרטיות.': 'A number change opens 7 days of watch over privacy requests.',
+  'המספר שונה': 'Number changed',
+  'אושר שזה אותו דייר': 'Confirmed as the same resident',
+  'השגחה על בקשות פרטיות עד {d}': 'Privacy requests watched until {d}',
+  'מנהל אחר מאשר': 'Another manager confirms',
+  'זה אותו דייר': 'Same resident',
   'גר מתאריך': 'Lives here from',
+  'הדייר רואה תשלומים מהחודש הזה.': 'The resident sees payments from this month.',
+  'ריק: תשלומים מחודש יצירת הכרטיס.': 'Empty: payments from the month the card was created.',
   'עד תאריך': 'Until',
   'אחרי התאריך הוא דייר לשעבר.': 'After this date the person is a former resident.',
   'הערה פנימית': 'Internal note',
@@ -201,4 +219,14 @@ export const en = {
   'לדייר שסירב לוואטסאפ': 'For a resident who refused WhatsApp',
   'בתוקף {n} דקות': 'Valid for {n} minutes',
   'יצירה': 'Make',
+  // GATE-JOIN-CODE-EDGES: the administrator is told, before a join code is made, that the number is on hold
+  'הצימוד של המספר מושהה עד {time}. הקוד עוקף את ההשהיה: הדייר מתחיל מחדש בדף ומקליד אותו.': 'Pairing for this number is paused until {time}. The code gets past the pause: the resident starts over on the page and types it.',
+  // GATE-JOIN-CODE-EXHAUSTED-HINT-2750: the live join code's tries through the hold are spent
+  'הניסיונות נוצלו, צרו קוד חדש': 'Tries used up, make a new code',
+  // TENANTS-GATE-PAIR-RESUME-2730: the number's pairing hold and "resume pairing"
+  'צימוד': 'Pairing',
+  'מושהה עד {time}': 'Paused until {time}',
+  'חידוש צימוד': 'Resume pairing',
+  'הצימוד של המספר הזה מושהה אחרי ניסיונות חוזרים, אולי של מישהו אחר. אחרי החידוש אפשר לנסות שוב מיד. הפעולה נרשמת ביומן.': 'Pairing for this number is paused after repeated attempts, possibly by someone else. After resuming, it can be tried again at once. The action is logged.',
+  'חידוש': 'Resume',
 };

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installGeneratorMock } from './generator-mocks';
 import { gotoApp } from './helpers/app-ready';
+import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 
 // TENANTS-LINK-2690: the residents' app link (CR-TENANTS-2690 8.1, 10.3, 13 "App link"), every project (desktop 1440x900, tablet
 // 1024x768, phone 390x844), against a mocked API: the bar key and its dialog (the link, its QR code, copying, the printable sheet with
@@ -19,7 +20,7 @@ const SHA = '3f'.repeat(32);
 const SITE = 'https://res.example.test';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
-interface Opts { canManage?: boolean; release?: boolean; address?: boolean; staleOnce?: boolean; canReplace?: boolean; pageReady?: boolean }
+interface Opts { notice?: string; canManage?: boolean; release?: boolean; address?: boolean; staleOnce?: boolean; canReplace?: boolean; pageReady?: boolean }
 interface Calls { previews: Record<string, unknown>[]; sends: Record<string, unknown>[]; replaces: number }
 
 const unit = (id: string, floor: string, label: string, cards: number) =>
@@ -42,10 +43,22 @@ const detail = (c: ReturnType<typeof card>) => ({
 function linkView(o: Opts, value = LINK) {
   return {
     building_id: 'b1', building: { id: 'b1', name: 'מגדל הים' }, url: o.address === false ? null : `${SITE}/home/d#${value}`, address_ready: o.address !== false, gate_on: true,
-    page_ready: o.pageReady !== false, can_replace: o.canReplace !== false,
+    page_ready: o.pageReady !== false, can_replace: o.canReplace !== false, privacy_notice_url: o.notice ?? '',
     counts: { cards: 14, paired: 5, sent_not_paired: 3, not_sent: 6 },
     release: o.release === false ? { available: false, problem: 'debug_signed' } : { available: true, version_code: 3, version_name: '1.0.2', size: 15 * 1024 * 1024, sha256: SHA, problem: null },
+    poster: { code: value === LINK ? 'KMR-TWX' : 'PRD-NEW', since: '2026-12-01T08:00:00Z', last_made_at: null, stale: false },  // TENANTS-LOBBY-QR-2750
   };
+}
+
+// TENANTS-LOBBY-QR-2750: the printable sheet is the lobby poster now (the print key asks the server for it)
+function posterModel(o: Opts, value = LINK) {
+  const v = linkView(o, value);
+  const t = { title: 'הצטרפו לדף הדיירים של הבניין', lead: 'סורקים את הקוד בטלפון.', how: 'איך מצטרפים', steps: ['סורקים.', 'מתקינים.', 'נכנסים.'],
+    note: 'אף אחד לא יבקש את הקוד.', foot: `קוד הכרזה ${v.poster.code} · 19.12.2026`, privacy: 'הודעת פרטיות:' };
+  const e = { title: "Join the building's residents' page", lead: 'Scan the code.', how: 'How to join', steps: ['Scan.', 'Install.', 'Sign in.'],
+    note: 'Nobody will ask for the code.', foot: `Poster code ${v.poster.code} · 19.12.2026`, privacy: 'Privacy notice:' };
+  return { building: v.building, url: v.url, site: 'res.example.test', code: v.poster.code, since: v.poster.since, made_at: '2026-12-19T10:00:00Z',
+    day: '19.12.2026', privacy_notice_url: v.privacy_notice_url, he: t, en: e };
 }
 
 function preview(body: Record<string, unknown>, o: Opts, round: number) {
@@ -96,6 +109,7 @@ async function install(page: Page, o: Opts = {}): Promise<Calls> {
       value = LINK2;
       return json(route, linkView(o, value));
     }
+    if (p === 'tenants/buildings/b1/link/poster' && m === 'GET') return json(route, posterModel(o, value));
     if (p === 'tenants/link/send/preview' && m === 'POST') {
       const body = req.postDataJSON() as Record<string, unknown>;
       calls.previews.push(body);
@@ -137,6 +151,7 @@ async function dialogFits(page: Page) {
   });
   expect(r.body, 'the dialog does not scroll').toBeLessThanOrEqual(1);
   expect(r.docW, 'no sideways scroll').toBeLessThanOrEqual(1);
+  await expectNoSidewaysScroll(page, 'the invite dialog');
 }
 
 test.describe('TENANTS-LINK-2690 the residents app link', () => {
@@ -248,6 +263,28 @@ test.describe('TENANTS-LINK-2690 the residents app link', () => {
     expect(d).toBe(shown);
     await expect(sheet).not.toContainText(LINK);
     expect(await page.evaluate(() => document.documentElement.classList.contains('tl-printing'))).toBe(true);
+  });
+
+  test('the printable sheet shows the privacy notice link when one is set, and nothing when none is (TENANTS-PRIVACY-NOTICE-LINK-2730)', async ({ page }) => {
+    await open(page, { notice: 'https://notice.example.test/privacy' });
+    await page.evaluate(() => { (window as unknown as { print: () => void }).print = () => undefined; });
+    const k = key(page);
+    await k.locator('[data-invite-open]').click();
+    await k.locator('[data-invite-print]').click();
+    const sheet = page.locator('body > [data-invite-sheet]');
+    await expect(sheet.locator('[data-invite-sheet-notice]')).toContainText('https://notice.example.test/privacy');
+    await expect(sheet.locator('[data-invite-sheet-notice]')).toContainText('הודעת פרטיות');
+    await expect(sheet.locator('a')).toHaveCount(0);
+  });
+
+  test('the printable sheet has no privacy line when no link is set', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => { (window as unknown as { print: () => void }).print = () => undefined; });
+    const k = key(page);
+    await k.locator('[data-invite-open]').click();
+    await k.locator('[data-invite-print]').click();
+    await expect(page.locator('body > [data-invite-sheet] [data-invite-sheet-notice]')).toHaveCount(0);
+    await expect(page.locator('body > [data-invite-sheet]')).toHaveCount(1);
   });
 
   test('the card key sends to one card after its preview (one person: no second confirmation)', async ({ page }) => {

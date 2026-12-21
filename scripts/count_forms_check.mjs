@@ -36,10 +36,10 @@ const JOINED = 'a joined prefix: the word belongs to the next part of the senten
 const VERB = 'a verb after a name, not a counted noun';
 const ALLOW_WORDS = {
   בתבניות: JOINED, באחוזים: JOINED, ומדביקים: JOINED, כאזורים: JOINED, מהנמענים: JOINED, ובקשות: JOINED, בשבועיים: JOINED,
-  יסתיים: 'a singular verb after a name', הופכות: 'after a whole phrase ("7 אירועים"), never a number',
+  יסתיים: 'a singular verb after a name', תסתיים: 'a singular verb after a name', הופכות: 'after a whole phrase ("7 אירועים"), never a number',
   ends: VERB, returns: VERB, stays: VERB, overlaps: VERB, equals: VERB, decides: VERB, happens: VERB, chooses: VERB, opens: VERB, waits: VERB,
   needs: VERB, exists: VERB, points: VERB, judges: VERB, takes: VERB,
-  passes: VERB, gets: VERB, towards: 'not a noun', ms: 'a unit', בהתנגשות: JOINED, אימות: 'a singular noun', האפשרות: 'a singular noun',
+  passes: VERB, gets: VERB, hangs: VERB, towards: 'not a noun', ms: 'a unit', בהתנגשות: JOINED, אימות: 'a singular noun', האפשרות: 'a singular noun',
   mains: '"mains failures": the power network', stairs: '"stairs, ramps and elevators": the heading of a list', pts: 'a unit',
 };
 /** "<file>: <word>" of a count beside a plural in the source: why it is right there. */

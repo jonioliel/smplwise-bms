@@ -22,6 +22,7 @@ from . import health_report_text  # noqa: F401 - registers the `health.*` texts 
 from . import autosync, events_derive, events_ingest, ha_bridge, ha_client, ha_sync, media_store, thumbnails
 from . import backup as backup_svc
 from . import health_levels
+from . import public_origin
 from .ttl_cache import TtlCache
 from ..mode import installation_mode, is_ha_only
 from ..test_reset import register_reset
@@ -508,10 +509,52 @@ def tenants_gate_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
     return _check("tenants_gate", t("health.tenants_gate.label"), status, t(f"health.tenants_gate.{state}"), state=state)
 
 
+def public_origin_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
+    """PUBLIC-ORIGIN-SPLIT-2730 (security review F1, H1): whether the public pages have a hostname of their own - shown only while the
+    residents' gate is open (`listener_state` = open), so an installation whose gate is off sees no change. An orange warning, never the
+    banner (owner rule 10.12: a report check, not a `summary` item) when no https public address is set, when the operator's remote
+    interface answered on the public hostname, or when the public pages answered on the operator's hostname in the last 24 hours
+    (services/public_origin.verdict). A state word only - never a hostname.
+    HEALTH-PUBLIC-LINES-2730: before the hostnames are compared after a start (`not_compared`) the line is neutral (`unknown`), not green;
+    while so, a warning kept from before the restart (public_origin.kept_warning: a state word and a time) is shown as an orange
+    warning that says it was seen before the restart and how long ago."""
+    try:
+        from .tenants.gate_app import listener_state
+        from .tickets import links
+        from .tickets import settings_doc as tickets_doc
+        from .tickets.public_runtime import RUNTIME
+
+        pub = tickets_doc.read(conn)["public"]
+        theirs = links.effective_prefix(pub["base_url"], pub["path_prefix"])
+        if listener_state(conn, bool(RUNTIME.option_on), bool(RUNTIME.listening), theirs) != "open":
+            return None
+    except Exception:  # noqa: BLE001 - a database before the module's migrations: nothing to say
+        return None
+    now = time.time()
+    state = public_origin.verdict(pub["base_url"], now)
+    kept = public_origin.kept_warning(conn, now) if state == public_origin.NOT_COMPARED else None
+    if kept is not None:
+        hours = max(1, int((now - kept[1] + 3599) // 3600))  # whole hours, rounded up
+        return _check("public_origin", t("health.public_origin.label"), "warn", t(f"health.public_origin.kept_{kept[0]}", hours=hours),
+                      state=state, last_warning=kept[0], last_warning_at=int(kept[1]))
+    status = "warn" if state in public_origin.WARN else "unknown" if state == public_origin.NOT_COMPARED else "ok"
+    return _check("public_origin", t("health.public_origin.label"), status, t(f"health.public_origin.{state}"), state=state,
+                  last_warning=None, last_warning_at=None)
+
+
+# HEALTH-PUBLIC-LINES-2730: requests that reached the gate from a trusted proxy without the client-address header warn when they are at
+# least this share of the gate's requests in the last 24 hours, and at least this many (one stray probe from the add-ons' network is
+# not a proxy that drops the header - when the proxy drops it, nearly every request comes that way)
+NO_HEADER_PERCENT = 10
+NO_HEADER_MIN = 5
+
+
 def tenants_gate_networks_check(conn: sqlite3.Connection, family: Any = None) -> dict[str, Any] | None:
     """TENANTS-ANSWERS-A-2690 (owner Q5, Q55): how many client networks found their join limit full in the last 24 hours - many residents
     of one cellular carrier look like one network - and whether the gate's tracking table was full. Only while Tenant Relations is on
-    and the gate's family exists. An orange warning, never a banner (owner rule 10.12); a count only, never a network."""
+    and the gate's family exists. An orange warning, never a banner (owner rule 10.12); a count only, never a network. Every part reads
+    the last 24 hours (HEALTH-PUBLIC-LINES-2730: also the requests without the client-address header - as a share of the gate's
+    requests - and the requests that failed inside the gate)."""
     try:
         from .tenants import settings_doc as tenants_settings
 
@@ -525,13 +568,133 @@ def tenants_gate_networks_check(conn: sqlite3.Connection, family: Any = None) ->
             return None
         n = int(family.gate.capped_networks())
         full = bool(family.gate.full_recently())
+        joins = family.gate.join_windows_full()  # GATE-PUBLIC-HARDEN-2730: building links / the installation whose join window was full
+        buildings, installation = int(joins["buildings"]), bool(joins["installation"])
+        shares = int(joins.get("shares", 0))  # GATE-JOIN-LIMITS-2730: building links in which one network's share refused a request
+        # GATE-EDGE-VISIBILITY-2730: the gate's own counters; HEALTH-PUBLIC-LINES-2730: the header-less requests and the 5xx answers of
+        # the last 24 hours (since the listener started, one stray request kept the line orange for weeks)
+        edge = family.stats.snapshot()
+        requests = int(edge.get("requests_24h", 0))
+        no_header = int((edge.get("recent_24h") or {}).get("client_trusted_no_header", 0))
+        route_errors = int(edge.get("errors_24h", 0))
+        malformed = int(edge["counters"].get("headers_too_large", 0)) + int(edge["counters"].get("invalid_requests", 0))
     except Exception:  # noqa: BLE001 - a database before the module's migrations: nothing to say
         return None
-    detail = t("health.tenants_gate_networks.capped", n=n) if n else t("health.tenants_gate_networks.ok")
+    no_header_share = no_header * 100 // requests if requests else 0
+    no_header_warn = no_header >= NO_HEADER_MIN and no_header_share >= NO_HEADER_PERCENT
+    parts = [t("health.tenants_gate_networks.capped", n=n) if n else None,
+             t("health.tenants_gate_networks.share_full", n=shares) if shares else None,
+             t("health.tenants_gate_networks.buildings_full", n=buildings) if buildings else None,
+             t("health.tenants_gate_networks.installation_full") if installation else None,
+             t("health.tenants_gate_networks.no_header", n=no_header, share=no_header_share) if no_header_warn else None,
+             t("health.tenants_gate_networks.route_errors", n=route_errors) if route_errors else None]
+    parts = [p for p in parts if p is not None]
+    detail = cat(*[x for i, p in enumerate(parts) for x in ((" ", p) if i else (p,))]) if parts else t("health.tenants_gate_networks.ok")
     if full:
         detail = cat(detail, t("health.tenants_gate_networks.full"))
-    return _check("tenants_gate_networks", t("health.tenants_gate_networks.label"), "warn" if n or full else "ok", detail,
-                  networks=n, table_full=full)
+    return _check("tenants_gate_networks", t("health.tenants_gate_networks.label"), "warn" if n or full or shares or buildings or installation or no_header_warn or route_errors else "ok",
+                  detail, networks=n, table_full=full, share_full=shares, buildings_full=buildings, installation_full=installation,
+                  no_header=no_header, no_header_share=no_header_share, route_errors=route_errors, requests_24h=requests,
+                  malformed_heads=malformed)
+
+
+def tenants_privacy_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
+    """TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730 (review of 19.12, finding 11): erasure requests of residents open for more than 30 days -
+    typically one that needs another manager on a site with one - are an orange warning, never a banner (owner rule 10.12). Only while
+    Tenant Relations is on, and only when there is one; a count over the installation, never a name or a building."""
+    try:
+        from .tenants import privacy as tenants_privacy
+        from .tenants import settings_doc as tenants_settings
+
+        if not tenants_settings.module_on(conn):
+            return None
+        n = tenants_privacy.overdue_erasures(conn)
+    except Exception:  # noqa: BLE001 - a database before the module's migrations: nothing to say
+        return None
+    if not n:
+        return None
+    days = tenants_privacy.OVERDUE_ERASE_DAYS
+    return _check("tenants_privacy", t("health.tenants_privacy.label"), "warn", t("health.tenants_privacy.overdue", n=n, days=days),
+                  erasures=n, days=days)
+
+
+PAIR_HOLDS_SHOWN = 5  # TENANTS-GATE-PAIR-HOLD-ALERT-2750: cards named in the line's text (the rest is "and N more"; the meta has 20)
+
+
+def tenants_pair_holds_check(conn: sqlite3.Connection, now: float | None = None) -> dict[str, Any] | None:
+    """TENANTS-GATE-PAIR-HOLD-ALERT-2750 (what was left of M-3 of the internal review of 2.73): anyone who holds a building link and a
+    resident's number can put the number's new pairings on hold, again after every resume. A resident card whose number entered the
+    hold `pairing.hold_alert_times` times (3) in the last `pairing.hold_alert_hours` hours (24), and was not resumed since the latest,
+    is an orange warning that names the building and the unit - never the number - and never a banner (owner rule 10.12: a report
+    check, not a `summary` item); nothing is sent to the resident. It clears when the pairing is resumed on the card, when another
+    number is written on the card or the number is removed (review F3), or when the window passes. The report is the system
+    administrator's (`system.configure`, review F4). Only while Tenant Relations is on, and only when there is such a card. `now`: a
+    test seam (the activity log's time)."""
+    try:
+        from .tenants import gate_devices
+        from .tenants import settings_doc as tenants_settings
+
+        if not tenants_settings.module_on(conn):
+            return None
+        values = tenants_settings.read(conn)["values"]
+        times, hours = int(values["pairing.hold_alert_times"]), int(values["pairing.hold_alert_hours"])
+        n, cards = gate_devices.repeated_holds(conn, time.time() if now is None else now, times, hours)
+    except Exception:  # noqa: BLE001 - a database before the module's migrations: nothing to say
+        return None
+    if not n:
+        return None
+    shown = [t("health.tenants_pair_holds.card", building=c["building"], unit=c["unit"], n=c["holds"]) for c in cards[:PAIR_HOLDS_SHOWN]]
+    listing = join("; ", shown)
+    if n > len(shown):
+        listing = cat(listing, t("health.tenants_pair_holds.more", n=n - len(shown)))
+    return _check("tenants_pair_holds", t("health.tenants_pair_holds.label"), "warn",
+                  t("health.tenants_pair_holds.detail", times=times, hours=hours, cards=listing), cards=n, times=times, hours=hours,
+                  items=[{k: c[k] for k in ("card_id", "building_id", "unit_id", "holds")} for c in cards])
+
+
+def step_up_methods_check(conn: sqlite3.Connection, *, names: bool = False) -> dict[str, Any] | None:
+    """TENANTS-STEPUP-NO-MFA-WARNING-2750 (the re-check of F6, S4: residual risk R1 of TENANTS-COMMITTEE-STEPUP-2740): while step-up is
+    on, an administrator or a management user with no step-up method is never asked (services/step_up_coverage.uncovered). An orange
+    WARNING with how many (owner rule 10.12: never the top banner - the summary does not carry it); shown only while step-up is on and
+    someone is concerned. `names` (the report's answer to a system administrator only, routers/health.py): who, the first
+    `step_up_coverage.NAMES_MAX` of them by name, the rest counted. The card's key opens Users & permissions › Two-step verification
+    (screens/system-diagnostics-health-view.ts)."""
+    from . import step_up, step_up_coverage
+
+    try:
+        if not step_up.enabled(conn):
+            return None
+        people = step_up_coverage.uncovered(conn)
+    except Exception:  # noqa: BLE001 - the report never fails because of this reading
+        return None
+    if not people:
+        return None
+    n = len(people)
+    detail: Any = t("health.step_up_methods.one") if n == 1 else t("health.step_up_methods.many", n=n)
+    if names:
+        cap = step_up_coverage.NAMES_MAX
+        # review N5: a person with no name is a neutral word in the reader's language, never the internal id
+        listed: Any = join(", ", [p["name"] or t("health.step_up_methods.unnamed") for p in people[:cap]])
+        if n > cap:
+            listed = cat(listed, t("health.step_up_methods.more", n=n - cap))
+        detail = cat(detail, t("health.step_up_methods.names", names=listed))
+    return _check("step_up_methods", t("health.step_up_methods.label"), "warn", detail, missing=n)
+
+
+# TENANTS-STEPUP-NO-MFA-WARNING-2750 (independent review N2): checks about the installation's own people that stay inside it. The
+# documents that leave it - the fleet report (services/fleet_report.collect) and the support window's document
+# (services/support_technical.build) - drop them by their allow-lists, so their overall status must not count them either: a warning
+# there with no cause shown would be a riddle. The health screen, the module page and the log export show the check and count it.
+LOCAL_ONLY_CHECKS = frozenset({"step_up_methods"})
+
+
+def status_outside(report: dict[str, Any]) -> str:
+    """The report's overall status for a document that leaves the installation: as `status`, without LOCAL_ONLY_CHECKS. A report that
+    carries none of them keeps its own status as it is."""
+    checks = [c for c in report.get("checks") or [] if isinstance(c, dict)]
+    if not any(c.get("id") in LOCAL_ONLY_CHECKS for c in checks):
+        return str(report.get("status"))
+    return _worst([c for c in checks if c.get("id") not in LOCAL_ONLY_CHECKS])
 
 
 def _transit_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
@@ -727,7 +890,9 @@ def _worst(checks: list[dict[str, Any]]) -> str:
     return worst
 
 
-def build(settings: Settings, conn: sqlite3.Connection, probe: bool = True) -> dict[str, Any]:
+def build(settings: Settings, conn: sqlite3.Connection, probe: bool = True, names: bool = False) -> dict[str, Any]:
+    """`names` (TENANTS-STEPUP-NO-MFA-WARNING-2750): the report goes to a system administrator, who is told who has no step-up method;
+    every other reader (the module page, the support and fleet documents, readiness) gets the count only."""
     checks: list[dict[str, Any]] = [_db_check(settings, conn), _storage_check(settings)]
     # devices (probed, cached)
     ha_only = is_ha_only(settings)
@@ -738,8 +903,8 @@ def build(settings: Settings, conn: sqlite3.Connection, probe: bool = True) -> d
     checks += _event_checks(settings, conn, ha_only)
     checks += _job_checks(settings, conn, ha_only)
     # the optional checks: each shows only when it has something to say
-    for extra in (_portal_check(), tenants_gate_check(conn), tenants_gate_networks_check(conn), _transit_check(conn), _restarts_check(settings), _secret_options_check(), _colour_check(settings, conn), _wiskey_requirements_check(settings),
-                  _recording_proof_check(conn), _warranty_check(conn), _self_heal_check(settings, conn, ha_only)):
+    for extra in (_portal_check(), tenants_gate_check(conn), tenants_gate_networks_check(conn), public_origin_check(conn), tenants_privacy_check(conn), tenants_pair_holds_check(conn), _transit_check(conn), _restarts_check(settings), _secret_options_check(), _colour_check(settings, conn), _wiskey_requirements_check(settings),
+                  _recording_proof_check(conn), _warranty_check(conn), _self_heal_check(settings, conn, ha_only), step_up_methods_check(conn, names=names)):
         if extra:
             checks.append(extra)
     health_levels.add_levels(checks)  # HEALTH-WARN-2620: `level` (ok | warning | error) beside every status

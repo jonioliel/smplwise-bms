@@ -1,0 +1,16 @@
+{
+  "guest_ref": "guest-71d0",
+  "building_ref": "bld-north",
+  "host_card_ref": "card-4b12",
+  "host_unit_ref": "unit-4b",
+  "grant_ref": "grt-91f4",
+  "state": "issued",
+  "valid_from": "2026-12-18T16:00:00Z",
+  "valid_until": "2026-12-18T18:00:00Z",
+  "max_uses": 1,
+  "first_entry_at": null,
+  "issued_at": "2026-12-18T15:40:05Z",
+  "end_reason": null,
+  "revision": 2,
+  "code": "000000"
+}

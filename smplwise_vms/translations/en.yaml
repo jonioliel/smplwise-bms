@@ -1,0 +1,84 @@
+configuration:
+  bootstrap_admin_username:
+    name: First administrator (Home Assistant username)
+    description: The Home Assistant username (not the display name) that becomes the Arx system administrator on its first visit. The grant happens once and is written to the audit log.
+  nvr_host:
+    name: Recorder address (deprecated)
+    description: Deprecated. The recorder is now chosen and connected inside Arx (Settings > Connections). A value present here is imported once and then ignored.
+  nvr_http_port:
+    name: Recorder HTTP port (deprecated)
+    description: Deprecated. Imported once into Arx and then ignored; set the recorder inside Arx.
+  nvr_rtsp_port:
+    name: Recorder RTSP port (deprecated)
+    description: Deprecated. Imported once into Arx and then ignored; set the recorder inside Arx.
+  nvr_username:
+    name: Recorder user name (deprecated)
+    description: Deprecated. Imported once into Arx and then ignored. Prefer a dedicated non-admin recorder account. The password is entered in Arx.
+  go2rtc_url:
+    name: go2rtc address
+    description: The address of the external go2rtc API, for example http://<ha-host>:1984. Arx creates only streams named smplwise_* there and never touches other streams.
+  go2rtc_api_username:
+    name: go2rtc API user name
+    description: Only if the go2rtc API is protected. Its password is entered in Arx (Settings > Connections > Secrets).
+  wiskey_username:
+    name: WisKey stations RTSP user name
+    description: The user name of the RTSP account of the WisKey door stations, assumed the same on every station. Its password is entered in Arx.
+  remote_access:
+    name: Remote access through a tunnel
+    description: Opens Arx at https://<your hostname><remote path> with its own sign-in page, through a Cloudflare tunnel path route. While off, the path answers 404.
+  remote_path:
+    name: Remote access path
+    description: The path under your public host name that opens Arx (default /arx). Lower-case letters, digits, dash and underscore only.
+  push_relay_url:
+    name: Phone push relay address
+    description: The SmplWise push relay that delivers notifications to the phone app. Its key is entered in Arx. Empty means the app channel is off.
+  unifiedpush_servers:
+    name: Push servers without Google
+    description: UnifiedPush server host names for Android phones without Google services, separated by commas (for example ntfy.example.com). No addresses and no https://. Empty means off.
+  fleet_report_url:
+    name: Health report receiver address
+    description: The SmplWise receiver of the daily health report (versions, states and counters only). Empty means nothing is ever sent; even when set, an Arx administrator must also switch the report on.
+  cast_relay:
+    name: Send to screen (cast relay)
+    description: Starts the cast relay listener on port 18092 from which a Google Cast TV fetches one camera's video. Also map a host port in the Network section and restart.
+  tickets_public:
+    name: Public handler pages (service tickets and residents' page)
+    description: Opens the public listener on container port 18093, reached only through the Cloudflare tunnel (never map it on the host). It serves the service-ticket handler page and the residents' page, which also needs Tenant Relations and its own switch. Restart after changing.
+  notice_boards:
+    name: TV notice boards
+    description: Starts the notice boards listener on port 18094; a TV browser opens its board's link with no sign-in. Also map a host port in the Network section and restart.
+  frigate_enabled:
+    name: Enable the Frigate recorder type
+    description: Makes the Frigate recorder type selectable in Arx. Off by default; takes effect after a restart. Frigate write classes stay off per recorder until an administrator switches them on.
+  db_write_gate:
+    name: Single database writer queue
+    description: Database writes wait in one queue in arrival order. Leave on; turn off only when support asks.
+  db_conn_pool:
+    name: Reuse database connections
+    description: Database connections are reused between requests. Leave on; turn off only when support asks.
+  log_level:
+    name: Log level
+    description: The add-on log verbosity. debug adds request-level detail and never prints secrets.
+  nvr_password:
+    name: Recorder password (deprecated, leave empty)
+    description: Deprecated. Arx moves any old value into its encrypted store at the first start and empties this field. If a value remains, delete it. Enter the password in Arx.
+  go2rtc_api_password:
+    name: go2rtc API password (deprecated, leave empty)
+    description: Deprecated. Arx moves any old value into its encrypted store at the first start. Enter the password in Arx (Settings > Connections > Secrets).
+  wiskey_password:
+    name: WisKey stations password (deprecated, leave empty)
+    description: Deprecated. Arx moves any old value into its encrypted store at the first start. Enter the password in Arx (Settings > Connections > Secrets).
+  wiskey_background_token:
+    name: WisKey background token (deprecated, leave empty)
+    description: Deprecated. Arx moves any old value into its encrypted store at the first start. Enter the token in Arx (Settings > Connections > Secrets).
+  openai_api_key:
+    name: OpenAI key (deprecated, leave empty)
+    description: Deprecated. Arx moves any old value into its encrypted store at the first start. Enter the key in Arx (Settings > Connections > Secrets).
+  push_relay_key:
+    name: Push relay key (deprecated, leave empty)
+    description: Deprecated. Arx moves any old value into its encrypted store at the first start. Enter the key in Arx (Settings > Connections > Secrets).
+network:
+  18091/tcp: Provision-ISR alarm push (optional; only for recorders set to push events)
+  18092/tcp: Cast relay for media screens (optional; only with the cast_relay option)
+  18093/tcp: Public handler pages for service tickets and residents (optional; only with the tickets_public option)
+  18094/tcp: TV notice boards (optional; only with the notice_boards option)

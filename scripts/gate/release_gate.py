@@ -82,6 +82,9 @@ never a pass; =require: NOT_RUN fails the gate; =off: not started. GATE_ADDON_BU
 Frontend static checks (CR-FE-GATES-ENFORCE-2442, docs/changes/CR-FE-GATES-ENFORCE-2442.md): a branch that carries
 frontend/scripts/gates-baseline.json gets three BLOCKING checks of category fe_static. Right after the build: the entry-chunk budget
 (`node scripts/bundle-budget.mjs --dir dist --enforce`) and the unused-export baseline (`node scripts/unused-exports.mjs --enforce`).
+GATE-ESLINT-TESTS-2750: `npm run lint:tests` (eslint over frontend/tests) is a SECOND background step beside the src lint, with its own budget
+(GATE_FE_LINT_TESTS_SECS, 900), heap cap (GATE_FE_LINT_TESTS_HEAP_MB, 6144) and planned memory (GATE_MEM_LINT_TESTS_MB, 5000): it starts beside
+the Playwright work only when that fits, else after it. Its report line is fe_static `eslint_tests`; a finding fails the gate like src.
 ESLint over src/ (type-aware, minutes) is started IN THE BACKGROUND after release_check and collected after Playwright. A non-zero
 exit is a FAIL. GATE_FE_STATIC=auto (default): a check that could not finish (over GATE_FE_LINT_SECS, 1800; eslint not in
 node_modules) is a skipped NOT_RUN item with its reason, never a pass; =require: NOT_RUN fails the gate; =off: nothing runs. A
@@ -195,6 +198,9 @@ ADDON_BUILD_SCRIPT = "scripts/gate/addon_build_check.sh"
 ADDON_BUILD_CAT = "addon_build"
 FE_STATIC = (os.environ.get("GATE_FE_STATIC") or "auto").strip().lower()   # auto | require | off (CR-FE-GATES-ENFORCE-2442)
 FE_LINT_SECS = int(os.environ.get("GATE_FE_LINT_SECS") or "1800")          # ESLint's budget (type-aware lint of all of src/)
+FE_LINT_TESTS_SECS = int(os.environ.get("GATE_FE_LINT_TESTS_SECS") or "900")        # GATE-ESLINT-TESTS-2750: the tests lint's own budget
+FE_LINT_TESTS_HEAP_MB = int(os.environ.get("GATE_FE_LINT_TESTS_HEAP_MB") or "6144")  # its node heap cap (= the npm script lint:tests)
+MEM_LINT_TESTS_MB = int(os.environ.get("GATE_MEM_LINT_TESTS_MB") or "5000")          # what it is planned to need (measured 3.7-5 GB)
 FE_STATIC_CAT = "fe_static"
 FE_STATIC_MARK = "frontend/scripts/gates-baseline.json"                    # a branch without it predates the blocking checks
 # GATE-BUILD-RESIDENT (docs/changes/GATE-BUILD-RESIDENT.md): the residents' page is its own Vite build (frontend/vite.resident.config.ts).
@@ -841,6 +847,36 @@ PROGRESS_MODULE = "gate_shard_progress"
 PROGRESS_OUTCOMES = {"passed", "failed", "error", "skipped", "xfailed", "xpassed"}
 RERUN_EST = {}       # shard k -> seconds its re-run is expected to take (0 = ended normally); the guard thread sets it when the shard ends
 MEM_PLAN = {}        # mem_plan() of this run; the pool's slot cap follows it
+# GATE-MEM-RECAL (docs/changes/GATE-BACKEND-RECYCLE.md): the GATE-MEM-2630 model (a balanced shard = 500 MB + its share of 7500 MB) was
+# cut from the 2.62 gates. The 2.67-2.73 gates measured their 3-shard full-run shards at 2.6-5.5 GB against the 2983 MB it reserved
+# (2.70 r2: the shards held 13.6 GB together against 8.9 GB planned, MemAvailable fell to 393 MB), and the small shards of targeted runs
+# at 1.0-2.1 GB against 1.0 GB. The estimate of a backend pytest process is now CALIBRATED FROM THE RECORDED RUNS: the newest
+# GATE_MEM_CAL_REPORTS (12) reports of the results directories, at most GATE_MEM_CAL_DAYS (30) old, give one record per process -
+# (weight = its expected seconds, peak = its measured resident memory): an unrecycled shard, each segment of a recycled shard
+# (GATE-BACKEND-RECYCLE; its own wait4 peak), a heavy one-file shard by its file name. A process of weight w reserves the least
+# non-decreasing concave envelope over those records and (0, GATE_MEM_SHARD_BASE_MB), x GATE_MEM_CAL_MARGIN (1.0): no recorded process
+# exceeds its estimate, and nothing smaller guarantees that; beyond the heaviest record it grows in proportion. No report with a record
+# (a fresh machine, the PC): MEM_SEED, the 13 recorded 2.67-2.73 runs. GATE_MEM_CAL=0: the GATE-MEM-2630 model; GATE_MEM_PER_SHARD_MB:
+# the flat GATE-OOM-2590 one. The memory plan line and the report name the source.
+MEM_CAL_ON = (os.environ.get("GATE_MEM_CAL") or "1").strip() != "0"
+MEM_CAL_REPORTS = max(1, int(os.environ.get("GATE_MEM_CAL_REPORTS") or "12"))
+MEM_CAL_DAYS = float(os.environ.get("GATE_MEM_CAL_DAYS") or "30")
+MEM_CAL_MARGIN = float(os.environ.get("GATE_MEM_CAL_MARGIN") or "1.0")
+# (weight, peak MB) of every balanced shard of the 2.67-2.73 release gates (environment.guard.shard_rss_max_mb x backend_shards, read
+# on the runner on 20.12; 935d17395 6ceda1edb da23ffb1e bc0652bb2 f48200ca2 6e65fd33c 219f0d797 583dfd457 f9160b3de 2fb02bfd9 399bc5b1c
+# c1785102f 3d0a9a454), the heavy one-file shards' highest peak by file, and the newest full run's balanced weight / files (2.73 r2)
+MEM_SEED = {
+    "source": "seed: 13 recorded 2.67-2.73 release gates", "reports": 13,
+    "chunks": [(3587.4, 3300), (3587.4, 2811), (3587.4, 3245), (3389.8, 2948), (3389.8, 3150), (3389.8, 3168), (747.2, 1029),
+               (747.2, 1190), (747.2, 1588), (3107.5, 2573), (3107.5, 3895), (3107.5, 2804), (1822.4, 2148), (1822.4, 2362),
+               (1822.4, 2002), (2970.3, 3764), (2970.3, 3243), (2970.3, 2654), (3105.3, 4441), (3105.3, 4753), (3105.3, 4452),
+               (3142.6, 5454), (3142.6, 3466), (3142.6, 4129), (724.0, 1558), (724.0, 1504), (723.9, 1484), (628.9, 1303),
+               (628.9, 1304), (628.9, 1991), (3188.4, 4260), (3188.4, 4344), (3188.4, 4229), (1375.0, 2532), (1375.0, 2747),
+               (1375.0, 2767), (1375.0, 2040), (1375.0, 2110), (1375.0, 2372), (528.2, 1182), (528.2, 1273), (528.2, 2107)],
+    "heavy": {"test_doorwin2_calendar.py": 805, "test_error_contract_inventory_2490.py": 1182, "test_request_strict_f123_2520.py": 1337},
+    "full_weight": 10836.4, "full_files": 1393,   # 3 x 3587.4 + the heavy 27.5 + 17.6 + 29.1; 463 + 463 + 464 + 3
+}
+_MEMCAL = [None]     # GATE-MEM-RECAL: mem_calibration() of this process (computed once)
 
 PROGRESS_PLUGIN = r'''"""GATE-OOM-2590: written by release_gate.py into <logs>/_gate_plugins and loaded into every backend shard with
 `-p gate_shard_progress`. It appends to $GATE_SHARD_PROGRESS (line-buffered, tab-separated):
@@ -947,25 +983,36 @@ def progress_args(logd, label):
 
 def read_progress(path):
     """The record progress_args() asked for: {"collected": {file: n}, "tests": {nodeid: (outcome, message)}, "skips": [(nodeid,
-    reason)]} (file = the basename). None when there is no record or the collection never completed (the shard is re-run whole)."""
+    reason)], "scope": None | {file}} (file = the basename). None when there is no record or the collection never completed (the
+    shard is re-run whole). GATE-BACKEND-RECYCLE: a recycled shard's driver writes "B <segment> <file>..." before each segment's
+    pytest process; "scope" is then the files of the segments whose collection completed (their D line) - the files of a segment
+    that never started or died while collecting are NOT finished, though no C line names them (no B line: scope None, as before)."""
     try:
         text = Path(path).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return None
-    rec, done = {"collected": {}, "tests": {}, "skips": []}, False
+    rec, done = {"collected": {}, "tests": {}, "skips": [], "scope": None}, False
+    cur, scope, segmented = None, set(), False
     for ln in text.splitlines():
         parts = ln.split("\t")
         try:
-            if parts[0] == "C" and len(parts) >= 3:
+            if parts[0] == "B" and len(parts) >= 2:
+                segmented, cur = True, {os.path.basename(x) for x in parts[2:] if x}
+            elif parts[0] == "C" and len(parts) >= 3:
                 rec["collected"][os.path.basename(parts[1])] = int(parts[2])
             elif parts[0] == "D":
                 done = True
+                if cur is not None:
+                    scope |= cur
+                    cur = None
             elif parts[0] == "S" and len(parts) >= 2:
                 rec["skips"].append((parts[1], parts[2] if len(parts) > 2 else ""))
             elif parts[0] == "T" and len(parts) >= 3 and parts[2] in PROGRESS_OUTCOMES:   # a line cut by the kill is not an outcome
                 rec["tests"][parts[1]] = (parts[2], parts[3] if len(parts) > 3 else "")
         except ValueError:
             continue
+    if segmented:
+        rec["scope"] = scope
     return rec if done else None
 
 
@@ -978,14 +1025,16 @@ def _skip_line(nodeid, reason):
 def split_progress(rec, files):
     """A killed shard's (finished files, unfinished files, credit {"passed", "skipped"}, failures [(nodeid, why)], `-rs` lines of the
     finished files). A file is finished when every one of its collected tests reported an outcome; a file the collection gave no test
-    (all deselected, skipped at import) is finished too. No record: every file is unfinished (the whole shard is re-run)."""
+    (all deselected, skipped at import) is finished too. No record: every file is unfinished (the whole shard is re-run).
+    GATE-BACKEND-RECYCLE: a recycled shard's file outside the record's scope (its segment never collected) is unfinished."""
     files = [os.path.basename(str(f)) for f in files]
     if rec is None:
         return [], list(files), {"passed": 0, "skipped": 0}, [], []
     per = {}
     for nid, (out, msg) in rec["tests"].items():
         per.setdefault(os.path.basename(nid.split("::", 1)[0]), []).append((nid, out, msg))
-    fin = [f for f in files if len(per.get(f, [])) >= rec["collected"].get(f, 0)]
+    scope = rec.get("scope")
+    fin = [f for f in files if (scope is None or f in scope) and len(per.get(f, [])) >= rec["collected"].get(f, 0)]
     unfin = [f for f in files if f not in fin]
     credit, fails, skips = {"passed": 0, "skipped": 0}, [], []
     for f in fin:
@@ -1270,30 +1319,224 @@ def shard_rss_mb(table=None):
     return out
 
 
-def shard_reservations(walls, alone=None, total=None):
+def mem_records(roots=None, limit=None, days=None, now=None):
+    """GATE-MEM-RECAL: the measured backend processes of the recorded gate reports - the newest `limit` (GATE_MEM_CAL_REPORTS) reports
+    with a record, at most `days` (GATE_MEM_CAL_DAYS) old, of `roots` (default: the results directory + GATE_COSTS_DIR; the selection,
+    engine, anchor, ... JSONs are not reports). Returns {"chunks": [(weight, peak MB, report)], "heavy": {file: peak MB}, "reports":
+    [names], "full": (weight, files) of the largest backend among them (all its shards, the heavy ones too) or None}. Per balanced shard: one record of its weight
+    and its peak (environment.guard.shard_rss_max_mb); a recycled shard (backend_shards[i].segments) one record PER SEGMENT that ran -
+    its own peak (wait4), else the shard's (an upper bound). A heavy one-file shard: its file's record."""
+    limit = MEM_CAL_REPORTS if limit is None else max(1, int(limit))
+    days = MEM_CAL_DAYS if days is None else float(days)
+    now = time.time() if now is None else now
+    if roots is None:
+        roots = [RES] + ([Path(COSTS_DIR)] if COSTS_DIR else [])
+    seen, cands = set(), []
+    for r in roots:
+        r = Path(r)
+        if not r.is_dir():
+            continue
+        for p in r.glob("gate_*.json"):
+            if any(x in p.name for x in BASELINE_REF_SKIP):
+                continue
+            try:
+                key, mt = p.resolve(), p.stat().st_mtime
+            except OSError:
+                continue
+            if key in seen or (days and now - mt > days * 86400):
+                continue
+            seen.add(key)
+            cands.append((mt, p))
+    out = {"chunks": [], "heavy": {}, "reports": [], "full": None}
+    for _, p in sorted(cands, key=lambda x: -x[0]):
+        if len(out["reports"]) >= limit:
+            break
+        try:
+            doc = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        shards = doc.get("backend_shards") if isinstance(doc, dict) else None
+        peaks = ((doc.get("environment") or {}).get("guard") or {}).get("shard_rss_max_mb") if isinstance(doc, dict) else None
+        if not shards or not isinstance(peaks, dict):
+            continue
+        got, bw, bf = 0, 0.0, 0
+        for x in shards:
+            try:
+                pk, w = float(peaks.get(str(x.get("shard"))) or 0.0), float(x.get("weight") or 0.0)
+            except (TypeError, ValueError, AttributeError):
+                continue
+            bw, bf = bw + w, bf + int(x.get("files") or 0)   # the run's whole backend, the heavy one-file shards included
+            if x.get("alone"):
+                if pk > 0:
+                    f = os.path.basename(str(x["alone"]))
+                    out["heavy"][f] = max(out["heavy"].get(f, 0), int(pk))
+                    got += 1
+                continue
+            segs = x.get("segments") or []
+            if segs:
+                for s in segs:
+                    if not isinstance(s, dict) or s.get("ran") is False:
+                        continue
+                    try:
+                        sw, sp = float(s.get("weight") or 0.0), float(s.get("peak_mb") or s.get("maxrss_mb") or pk or 0.0)
+                    except (TypeError, ValueError):
+                        continue
+                    if sw > 0 and sp > 0:
+                        out["chunks"].append((sw, sp, p.name))
+                        got += 1
+            elif w > 0 and pk > 0:
+                out["chunks"].append((w, pk, p.name))
+                got += 1
+        if got:
+            out["reports"].append(p.name)
+            if bw > 0 and (out["full"] is None or bf > out["full"][1]):
+                out["full"] = (bw, bf)
+    return out
+
+
+def mem_envelope(points, base=None):
+    """GATE-MEM-RECAL: the least non-decreasing concave function over the records [(weight, peak)] and (0, base) - its corners
+    [(weight, MB)], from (0, base) to the record with the highest peak (it is flat after that corner). Every record lies on or under it."""
+    base = float(MEM_SHARD_BASE_MB if base is None else base)
+    best = {}
+    for w, pk in points:
+        try:
+            w, pk = float(w), float(pk)
+        except (TypeError, ValueError):
+            continue
+        if w > 0 and pk > 0:
+            best[w] = max(pk, best.get(w, 0.0))
+    hull = [(0.0, base)]
+    top = max(best.values(), default=0.0)
+    if top <= base:
+        return hull
+    wtop = min(w for w, pk in best.items() if pk == top)
+    for q in sorted((w, pk) for w, pk in best.items() if w <= wtop):   # the upper hull, left to right (monotone chain)
+        while len(hull) >= 2 and ((hull[-1][0] - hull[-2][0]) * (q[1] - hull[-2][1]) - (hull[-1][1] - hull[-2][1]) * (q[0] - hull[-2][0])) >= 0:
+            hull.pop()
+        hull.append(q)
+    return hull
+
+
+def envelope_at(hull, w, wmax=None):
+    """The envelope's MB at weight w (linear between corners, flat after the last one up to `wmax` - the heaviest record - and in
+    proportion beyond it: a process heavier than anything recorded is never assumed free)."""
+    w = max(0.0, float(w or 0.0))
+    if not hull:
+        return float(MEM_SHARD_BASE_MB)
+    for (x0, y0), (x1, y1) in zip(hull, hull[1:]):
+        if w <= x1:
+            return y0 + (y1 - y0) * (w - x0) / (x1 - x0) if x1 > x0 else y1
+    top = hull[-1][1]
+    return top * w / wmax if (wmax and w > wmax) else top
+
+
+def mem_calibration():
+    """GATE-MEM-RECAL: the calibration this process uses (computed once): {source, reports, chunks, hull, wmax, heavy, full_weight,
+    full_files} - from the recorded reports (mem_records) when any has a record, else from MEM_SEED."""
+    if _MEMCAL[0] is not None:
+        return _MEMCAL[0]
+    try:
+        rec = mem_records()
+    except Exception:   # noqa: BLE001 - a broken report never stops a gate; the seed stands in
+        rec = {"chunks": [], "heavy": {}, "reports": [], "full": None}
+    if rec["chunks"]:
+        pts, src, nrep = [(w, pk) for w, pk, _ in rec["chunks"]], "recorded runs", len(rec["reports"])
+    else:
+        pts, src, nrep = list(MEM_SEED["chunks"]), "seed", MEM_SEED["reports"]
+    full = rec.get("full") or (MEM_SEED["full_weight"], MEM_SEED["full_files"])
+    _MEMCAL[0] = {"source": src, "reports": nrep, "report_names": rec["reports"][:MEM_CAL_REPORTS], "chunks": len(pts),
+                  "hull": mem_envelope(pts), "wmax": max((float(w) for w, _ in pts), default=0.0), "margin": MEM_CAL_MARGIN,
+                  "heavy": dict(rec["heavy"] or MEM_SEED["heavy"]), "full_weight": float(full[0]), "full_files": int(full[1])}
+    return _MEMCAL[0]
+
+
+def chunk_mb(w):
+    """GATE-MEM-RECAL: the MB a backend pytest process of weight w (its expected seconds) reserves: the calibrated envelope x
+    GATE_MEM_CAL_MARGIN, at least GATE_MEM_SHARD_BASE_MB (rounded up: never below a record)."""
+    cal = mem_calibration()
+    v = envelope_at(cal["hull"], w, cal["wmax"]) * MEM_CAL_MARGIN
+    return int(max(MEM_SHARD_BASE_MB, math.ceil(v - 1e-6)))
+
+
+def heavy_mb(name=None):
+    """GATE-MEM-RECAL: the MB a heavy one-file shard reserves: its file's highest recorded peak (x the margin), an unknown file the
+    highest of all heavy records and at least GATE_MEM_HEAVY_SHARD_MB. GATE_MEM_CAL=0: GATE_MEM_HEAVY_SHARD_MB."""
+    if not MEM_CAL_ON:
+        return MEM_HEAVY_SHARD_MB
+    hv = mem_calibration()["heavy"]
+    v = hv.get(os.path.basename(name)) if isinstance(name, str) else None
+    if v is None:
+        v = max([MEM_HEAVY_SHARD_MB] + list(hv.values()))
+    return int(math.ceil(float(v) * MEM_CAL_MARGIN - 1e-6))
+
+
+def cost_scale(total):
+    """GATE-MEM-RECAL: the factor from a caller's backend seconds to the engine's (the calibration's full-suite weight / `total`, the
+    caller's weight of the same whole suite). The planner (gate2_select.estimate) weighs the files by the cost seed (gate2_costs.json:
+    18,297 s for the backend), the engine and its records by the runner's junit (~10.8k s); the envelope is in the engine's seconds.
+    None: no total, the GATE-MEM-2630 model (its share is scale-free) or the flat one."""
+    if not MEM_CAL_ON or _FLAT_SHARD or not total or float(total) <= 0:
+        return None
+    return mem_calibration()["full_weight"] / float(total)
+
+
+def shard_reservations(walls, alone=None, total=None, chunks=None, scale=None):
     """GATE-MEM-2630: the memory (MB) each backend shard reserves, in the order of `walls` (its weight / expected seconds).
-    A heavy one-file shard (alone[i]) reserves GATE_MEM_HEAVY_SHARD_MB; a balanced one GATE_MEM_SHARD_BASE_MB + its share of the whole
-    backend's growth (GATE_MEM_BACKEND_GROWTH_MB x weight / total; total = the weight of ALL backend files of the tree, so a selection's
-    small shards reserve little; default: the sum of the balanced weights given). GATE_MEM_PER_SHARD_MB set: that flat value each."""
+    GATE-MEM-RECAL (the default): a balanced shard reserves chunk_mb() of its weight - of its LARGEST SEGMENT's weight when it is
+    recycled (GATE-BACKEND-RECYCLE: `chunks[i]`, each segment is a fresh process); a heavy one-file shard (alone[i]: True or its file
+    name) heavy_mb() of its file. GATE_MEM_CAL=0 (the GATE-MEM-2630 model): a heavy one GATE_MEM_HEAVY_SHARD_MB, a balanced one
+    GATE_MEM_SHARD_BASE_MB + its share of the whole backend's growth (GATE_MEM_BACKEND_GROWTH_MB x weight (its segment's when
+    recycled) / total; total = the weight of ALL backend files of the tree, so a selection's small shards reserve little; default: the
+    sum of the balanced weights given). GATE_MEM_PER_SHARD_MB set: that flat value each. `scale` (cost_scale()): the weights are in
+    another unit than the calibration's (the planner's seed seconds) - the calibrated estimate converts them first."""
     walls = [max(0.0, float(w or 0.0)) for w in walls]
     alone = list(alone) if alone is not None else [False] * len(walls)
+    chunks = list(chunks) if chunks is not None and len(chunks) == len(walls) else [None] * len(walls)
     if _FLAT_SHARD:
         return [MEM_PER_SHARD_MB] * len(walls)
+    if MEM_CAL_ON:
+        f = float(scale) if scale else 1.0
+        return [heavy_mb(a) if a else chunk_mb((c if c else w) * f) for w, a, c in zip(walls, alone, chunks)]
     bal = [w for w, a in zip(walls, alone) if not a]
     tot = float(total) if total else sum(bal)
     out = []
-    for w, a in zip(walls, alone):
+    for w, a, c in zip(walls, alone, chunks):
         if a:
             out.append(MEM_HEAVY_SHARD_MB)
             continue
+        w = float(c) if c else w
         share = (w / tot) if tot > 0 else 1.0 / max(1, len(bal))
         out.append(int(round(MEM_SHARD_BASE_MB + MEM_BACKEND_GROWTH_MB * min(1.0, share))))
     return out
 
 
 def equal_shard_mb(n):
-    """GATE-MEM-2630: the reservations of n equal balanced shards of a full backend run (the planner's shard-count search)."""
-    return [MEM_PER_SHARD_MB] * n if _FLAT_SHARD else [int(round(MEM_SHARD_BASE_MB + MEM_BACKEND_GROWTH_MB / max(1, n)))] * n
+    """GATE-MEM-2630: the reservations of n equal balanced shards of a full backend run (the planner's shard-count search).
+    GATE-MEM-RECAL: the full run's weight and file count from the calibration (the largest recorded backend, else the seed), each
+    shard recycled as backend_segments() would cut it (GATE_BACKEND_RECYCLE_FILES)."""
+    n = max(1, int(n))
+    if _FLAT_SHARD:
+        return [MEM_PER_SHARD_MB] * n
+    if not MEM_CAL_ON:
+        return [int(round(MEM_SHARD_BASE_MB + MEM_BACKEND_GROWTH_MB / n))] * n
+    cal = mem_calibration()
+    w, f, r = cal["full_weight"] / n, cal["full_files"] / n, recycle_files()
+    seg = math.ceil(f / r) if (r > 0 and f > r) else 1
+    return [chunk_mb(w / seg)] * n
+
+
+def mem_model_text():
+    """The memory model in one line (the plan's "model", the report)."""
+    if _FLAT_SHARD:
+        return "flat GATE_MEM_PER_SHARD_MB"
+    if not MEM_CAL_ON:
+        return f"share of {MEM_BACKEND_GROWTH_MB} MB growth + {MEM_SHARD_BASE_MB} MB base"
+    cal = mem_calibration()
+    r = recycle_files()
+    return (f"calibrated from {cal['source']} ({cal['reports']} report(s), {cal['chunks']} backend processes; least envelope"
+            + (f" x {MEM_CAL_MARGIN:g}" if MEM_CAL_MARGIN != 1.0 else "") + ")"
+            + (f"; shards recycled every {r} files" if r > 0 else "; shards not recycled"))
 
 
 def shard_growth_mb(rss=None, window_s=None):
@@ -1352,6 +1595,14 @@ def slot_cap(budget0, live, req, per_shard=None, per_worker=None, reserve=None, 
     return max(min(ms, req), min(req, fit))
 
 
+def lint_tests_fits(avail_mb):
+    """GATE-ESLINT-TESTS-2750: True when the tests lint may start NOW beside the running shards / Playwright: its planned memory, the
+    floor and the cap's minimum Playwright slots all fit in `avail_mb` (MemAvailable now). None (no /proc) or GATE_MEM_SIZING=0: True."""
+    if avail_mb is None or not MEM_SIZING:
+        return True
+    return avail_mb >= MEM_LINT_TESTS_MB + MEM_FLOOR_MB + PW_MIN_SLOTS * MEM_PER_PW_WORKER_MB
+
+
 def mem_plan(budget0, shards, req, shard_mb=None):
     """The memory plan the report and the log show: what was asked, what fits, the cap the pool starts with. GATE-MEM-2630: shard_mb =
     the balanced shards' reservations (default: shards x MEM_PER_SHARD_MB); the need includes /dev/shm and the floor."""
@@ -1361,7 +1612,7 @@ def mem_plan(budget0, shards, req, shard_mb=None):
     plan = {"budget_mb": budget0, "shards": shards, "requested_slots": req, "slots": cap, "need_mb_at_request": need,
             "per_shard_mb": max(res) if res else MEM_PER_SHARD_MB, "shard_mb": res, "per_worker_mb": MEM_PER_PW_WORKER_MB,
             "reserve_mb": MEM_RESERVE_MB, "shm_mb": MEM_SHM_MB, "floor_mb": MEM_FLOOR_MB, "sizing": MEM_SIZING,
-            "model": "flat GATE_MEM_PER_SHARD_MB" if _FLAT_SHARD else f"share of {MEM_BACKEND_GROWTH_MB} MB growth + {MEM_SHARD_BASE_MB} MB base"}
+            "model": mem_model_text()}   # GATE-MEM-RECAL: the calibration's source (recorded runs / seed) and the recycling
     sh_txt = (f"{shards} backend shard(s) x {res[0]} MB" if res and len(set(res)) == 1
               else f"{shards} backend shard(s) ({'+'.join(str(x) for x in res) or '0'} MB)")
     extra = (f" + {MEM_SHM_MB} MB /dev/shm" if MEM_SHM_MB else "") + (f" + {MEM_FLOOR_MB} MB kept free" if MEM_FLOOR_MB else "")
@@ -1374,6 +1625,10 @@ def mem_plan(budget0, shards, req, shard_mb=None):
                         f"for {cap} of the {req} requested Playwright worker slots ({MEM_PER_PW_WORKER_MB} MB each); the cap rises as shards end")
     else:
         plan["note"] = f"{budget0} MB available: {shards} backend shard(s) and the {req} requested slots fit (need {need} MB)"
+    plan["lint_tests_mb"] = MEM_LINT_TESTS_MB   # GATE-ESLINT-TESTS-2750
+    plan["lint_tests_note"] = (f"lint:tests (eslint over frontend/tests) needs ~{MEM_LINT_TESTS_MB} MB on top of the {MEM_RESERVE_MB} MB reserve: it starts "
+                               f"beside the shards / Playwright only when MemAvailable covers it + {MEM_FLOOR_MB} MB floor + {PW_MIN_SLOTS} worker slot(s), "
+                               "else it runs after Playwright")
     if budget0 is not None and MEM_SIZING:   # GATE-MEM-2630: the shards alone eat the floor - the cap's minimum cannot keep it
         floor_need = MEM_RESERVE_MB + MEM_SHM_MB + MEM_FLOOR_MB + sum(res) + min(PW_MIN_SLOTS, req) * MEM_PER_PW_WORKER_MB
         if floor_need > budget0:
@@ -1381,6 +1636,8 @@ def mem_plan(budget0, shards, req, shard_mb=None):
                                f"{min(PW_MIN_SLOTS, req)} Playwright slot(s) ({floor_need} MB > {budget0} MB): run fewer GATE_BACKEND_SHARDS "
                                f"(the live guard still holds new jobs while memory is short)")
             plan["note"] += "; " + plan["warning"]
+    if MEM_CAL_ON and not _FLAT_SHARD and shards:   # GATE-MEM-RECAL: where the shard estimates come from
+        plan["note"] += f" [memory model: {plan['model']}]"
     return plan
 
 
@@ -1478,7 +1735,7 @@ def oom_guard_tick(proc_root="/proc"):
         rc = p.poll()
         if rc is None:
             continue
-        c, _ = parse_pytest(_log_tail(log))
+        c, _ = shard_counts(k, _log_tail(log))   # GATE-BACKEND-RECYCLE: a recycled shard without the driver's total died
         est = rerun_estimate(k, Path(log).parent) if (SHARD_RERUN and SHARD_FILES.get(k) and shard_died(c, rc)) else 0
         with _LOCK:
             RERUN_EST[k] = est
@@ -1500,8 +1757,12 @@ def wait_for_memory(need_mb, secs):
 
 def death_cause(pid, rc, events, cg_delta):
     """(text, kind) of a shard that died: the kernel's OOM line for its pid ("oom"); else SIGKILL with OOM kills counted in the gate's
-    cgroup ("oom"); else the signal ("signal"); else "crash" (no summary, no signal: an interpreter crash, or a kill through a wrapper)."""
-    ev = next((e for e in events if e.get("pid") == pid), None)
+    cgroup ("oom"); else the signal ("signal"); else "crash" (no summary, no signal: an interpreter crash, or a kill through a wrapper).
+    GATE-BACKEND-RECYCLE: `pid` may be a list - a recycled shard's driver and its segments' pytest processes (the OOM killer takes the
+    segment, the largest process, not the driver)."""
+    order = [x for x in (list(pid) if isinstance(pid, (list, tuple)) else [pid]) if x is not None]
+    ev = next((e for e in events if e.get("pid") in set(order)), None)
+    pid = ev.get("pid") if ev else (order[0] if order else None)
     if ev:
         return ("OOM: " + ("the cgroup limit" if ev["kind"] == "cgroup" else "kernel OOM killer") + (f" at {ev['time']}" if ev.get("time") else "")
                 + (f", anon-rss {ev['anon_rss_mb']} MB" if ev.get("anon_rss_mb") is not None else "") + f", pid {pid}"), "oom"
@@ -1546,7 +1807,9 @@ def settle_dead_shards(dead, wt, logd, tot, allfails):
         files = list(SHARD_FILES.get(k) or [])
         rec = read_progress(Path(logd) / f"backend_s{k}.progress")
         fin, unfin, credit, cfails, skips = split_progress(rec, files)
-        cause, kind = death_cause(getattr(p, "pid", None), rc, events, cg_delta)
+        # GATE-BACKEND-RECYCLE: a recycled shard's segments are the driver's children - the kernel's OOM line names one of them
+        seg_pids = [s.get("pid") for s in ((recycle_state(logd, k) or {}).get("segments") or [])] if k in RECYCLED else []
+        cause, kind = death_cause([getattr(p, "pid", None)] + seg_pids, rc, events, cg_delta)
         for w in ("passed", "skipped"):
             tot[w] += credit[w]
         allfails += cfails
@@ -1915,7 +2178,7 @@ def backend_finish(procs, wt, logd):
             count("backend", "fail")
         reap(p)
         text = log.read_text(errors="replace")
-        c, fails = parse_pytest(text)
+        c, fails = shard_counts(k, text)   # GATE-BACKEND-RECYCLE: the driver's total, or no summary
         rc = p.returncode
         if not timed_out and shard_died(c, rc) and rerun_possible(k, p):
             dead.append((k, p, log, rc))
@@ -2236,6 +2499,76 @@ def fe_lint_finish(h, extra):
     return fe_static_record("eslint", FE_LINT_IDENT, fe_static_settle(rc, timed_out, _log_text(h["log"]), mode), extra, int(time.time() - h["t0"]))
 
 
+FE_LINT_TESTS_IDENT = "ESLint tests (frontend: npm run lint:tests = eslint tests, eslint.config.mjs + eslint-suppressions.json)"
+
+
+def lint_tests_script(fe):
+    """The branch's `lint:tests` npm script, or None (a branch older than ESLINT-TESTS-2730, or no package.json)."""
+    try:
+        pkg = json.loads((Path(fe) / "package.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    scripts = pkg.get("scripts") if isinstance(pkg, dict) else None
+    return scripts.get("lint:tests") if isinstance(scripts, dict) else None
+
+
+def lint_tests_cmd(cli, secs, heap_mb):
+    """GATE-ESLINT-TESTS-2750: eslint over tests/ as its own process: the time budget (timeout -k), low priority, and the node heap cap -
+    the same flags as the npm script lint:tests, called without npm so the budget and the cap belong to this step."""
+    return ["timeout", "-k", "10", str(secs), "nice", "-n", "10", "node", f"--max-old-space-size={heap_mb}", str(cli), "tests",
+            "--pass-on-unpruned-suppressions"]
+
+
+def _lint_tests_spawn(fe, logd):
+    cli = Path(fe) / "node_modules" / "eslint" / "bin" / "eslint.js"
+    log = Path(logd) / "fe_static_eslint_tests.log"
+    if log.exists():
+        log.unlink()
+    return {"proc": spawn(lint_tests_cmd(cli, FE_LINT_TESTS_SECS, FE_LINT_TESTS_HEAP_MB), fe, log), "t0": time.time(), "log": log}
+
+
+def fe_lint_tests_start(wt, fe, logd, avail_mb=None):
+    """GATE-ESLINT-TESTS-2750: start `lint:tests` in the background beside the src lint. Returns a handle, {"done": reason} when it cannot
+    start, {"defer": ...} when the memory plan says it does not fit next to the running work (it is started at the collection point, after
+    Playwright), or None when the checks are off / the branch has no lint:tests script. avail_mb: MemAvailable now (default: measured)."""
+    if fe_static_skip(wt) or not lint_tests_script(fe):
+        return None
+    cli = Path(fe) / "node_modules" / "eslint" / "bin" / "eslint.js"
+    if not (cli.is_file() and (Path(fe) / "node_modules" / "typescript-eslint").exists()):
+        return {"done": "eslint / typescript-eslint are not in frontend/node_modules (npm ci of this package-lock.json installs them)"}
+    avail = mem_budget_mb() if avail_mb is None else avail_mb
+    if not lint_tests_fits(avail):
+        print(f"fe_static: lint:tests deferred until Playwright is done ({avail} MB available, plan needs {MEM_LINT_TESTS_MB} MB + floor + slots)")
+        return {"defer": True, "fe": fe, "logd": logd, "avail_mb": avail}
+    return _lint_tests_spawn(fe, logd)
+
+
+def fe_lint_tests_finish(h, extra):
+    """Collect the tests lint (its own budget; a deferred one is started now). Records fe_static `eslint_tests`: exit 0 PASS, a finding
+    FAIL, over its budget / not startable NOT_RUN (a FAIL under GATE_FE_STATIC=require)."""
+    mode = fe_static_mode()
+    if "done" in h:
+        return fe_static_record("eslint_tests", FE_LINT_TESTS_IDENT, fe_static_settle(0, False, "", mode, not_run=h["done"]), extra)
+    if h.get("defer"):
+        h = _lint_tests_spawn(h["fe"], h["logd"])
+    p = h["proc"]
+    wait = max(5.0, min(FE_LINT_TESTS_SECS + 20 - (time.time() - h["t0"]), left()))
+    timed_out = False
+    try:
+        rc = p.wait(timeout=wait)
+    except subprocess.TimeoutExpired:
+        timed_out, rc = True, 124
+        try:
+            os.killpg(p.pid, signal.SIGTERM)
+            time.sleep(3)
+            os.killpg(p.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+        p.wait()
+    reap(p)
+    return fe_static_record("eslint_tests", FE_LINT_TESTS_IDENT, fe_static_settle(rc, timed_out, _log_text(h["log"]), mode), extra, int(time.time() - h["t0"]))
+
+
 def resident_build_script(fe):
     """The branch's `build:resident` npm script, or None (a branch older than the residents' page, or no package.json)."""
     try:
@@ -2542,9 +2875,327 @@ def backend_cmd(names, logd, k, basetemp, v2, progress=None, junit=None):
     return cmd + ["tests/" + x for x in names]
 
 
+# ---------------------------------------------------------------- GATE-BACKEND-RECYCLE: a shard in several short pytest processes
+# A backend shard used to be ONE pytest process over its ~460 files. Its resident memory is not given back between files: the 2.73 r2
+# shards grew from ~100 MB to 2.8-3.3 GB over their ~65 min (2.70: up to 5.5 GB), and the memory plan held the Playwright pool at 2 of
+# 10 slots for the first 54 minutes of a full gate (docs/changes/GATE-SPEED-ANALYSIS-2720.md, proposal 3 b). Now a shard of more than
+# GATE_BACKEND_RECYCLE_FILES (v2: 100; v1 and 0: off) files runs as a short DRIVER process (RECYCLE_DRIVER, written next to the logs
+# like the progress plugin) that starts the shard's segments - consecutive slices of its files, balanced by weight, at most that many
+# files each - one after the other, each in a FRESH pytest process with exactly the engine's pytest command (its own --basetemp and
+# junit XML backend_s<k>_r<i>.xml, which still feed the next gate's per-file costs), so the memory a segment grew by is given back
+# when it ends. Same files, same order, same arguments: only the process boundaries move (a test that relied on state left by another
+# FILE of the same shard would show up here; none is known - file order inside a shard is the name order, as before).
+# For the engine the driver IS the shard (SHARD_PROCS, the guard's RSS of it and its children, the timeout, the kill): its log reads
+# like one pytest run - every segment's output, then ONE summary line over all segments marked RECYCLE_MARK, printed only when every
+# segment ended with a summary. A segment that dies (no summary, a signal, rc 137 / 143) ends the driver the same way and prints no
+# total: the shard is "died" for backend_finish (shard_counts), the progress record's B lines tell which segments ever collected, and
+# only the unfinished files are re-run alone (GATE-OOM-2590), the segments that never started included.
+RECYCLE_MODULE = "gate_shard_recycle"
+RECYCLE_MARK = "gate-recycle:"
+RECYCLED = {}        # backend shard k -> {"plan", "state", "segments"} of a recycled shard of this run
+
+RECYCLE_DRIVER = r'''"""GATE-BACKEND-RECYCLE: written by release_gate.py into <logs>/_gate_plugins and started as ONE backend shard
+(`python gate_shard_recycle.py <plan.json>`). It runs the shard's pytest segments one after the other, each in its own process (the
+memory a segment grows by is given back when it ends), and makes the shard log read like one pytest run:
+  * before each segment: "B <segment> <file>..." into the progress record ($GATE_SHARD_PROGRESS), then the segment's pytest command
+    exactly as the engine built it; its output goes to the shard log;
+  * a segment that ends without a pytest summary, by a signal, or with rc 137 / 143 is a DEATH: no further segment runs, no total is
+    printed, the driver ends the same way (the same signal, else the same rc) - the engine re-runs what did not finish;
+  * after the last segment: ONE summary line over all segments, marked "gate-recycle:", and the exit code pytest would have given
+    (the first rc other than 0 / 1 / 5; else 1 when a segment failed; else 5 when no segment collected a test; else 0);
+  * <state.json> (rewritten after every segment): per segment its files, weight, pid, rc, wall, counts and peak resident memory.
+Standard library only; it never imports pytest."""
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+
+MARK = "gate-recycle:"   # only on the driver's total line (the engine's RECYCLE_MARK)
+INFO = "[gate-recycle]"  # the driver's own progress lines
+SUMMARY = re.compile(r"\bin [\d.]+s\b")
+WORDS = re.compile(r"(\d+) (passed|failed|skipped|errors?|xfailed|xpassed|deselected|warnings?)\b")
+ORDER = ("failed", "passed", "skipped", "deselected", "xfailed", "xpassed", "warnings", "error")
+
+
+def summary_of(text):
+    """The counts of the last pytest summary line of `text` ({} for "no tests ran"); None when there is none."""
+    for line in reversed(text.splitlines()):
+        if MARK in line or not SUMMARY.search(line):
+            continue
+        found = WORDS.findall(line)
+        if found or "no tests ran" in line:
+            c = {}
+            for n, w in found:
+                key = "error" if w.startswith("error") else "warnings" if w.startswith("warning") else w
+                c[key] = c.get(key, 0) + int(n)
+            return c
+    return None
+
+
+def _pdeath():
+    try:   # PR_SET_PDEATHSIG: a segment never outlives its driver (the engine kills the driver's group; this covers a lone kill)
+        import ctypes
+        ctypes.CDLL(None, use_errno=True).prctl(1, signal.SIGKILL)
+    except Exception:
+        pass
+
+
+def run_segment(cmd):
+    """(rc, pid, peak resident MB or None) of one segment process; rc < 0 = ended by that signal."""
+    linux = sys.platform.startswith("linux")
+    p = subprocess.Popen(cmd, preexec_fn=_pdeath if linux else None)
+    if not hasattr(os, "wait4"):
+        return p.wait(), p.pid, None
+    while True:
+        try:
+            _, status, ru = os.wait4(p.pid, 0)
+            break
+        except InterruptedError:
+            continue
+    if hasattr(os, "waitstatus_to_exitcode"):
+        rc = os.waitstatus_to_exitcode(status)
+    else:
+        rc = -os.WTERMSIG(status) if os.WIFSIGNALED(status) else os.WEXITSTATUS(status)
+    p.returncode = rc
+    kb = int(getattr(ru, "ru_maxrss", 0) or 0)
+    peak = kb // 1024 if linux else kb // (1024 * 1024)   # Linux: KB, macOS: bytes
+    return rc, p.pid, (peak or None)
+
+
+def write_state(path, st):
+    try:
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(st, f)
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
+def progress_line(path, *parts):
+    if not path:
+        return
+    try:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("\t".join(str(x).replace("\t", " ").replace("\r", " ").replace("\n", " ") for x in parts) + "\n")
+    except OSError:
+        pass
+
+
+def word(k, n):
+    if k == "error":
+        return "error" if n == 1 else "errors"
+    if k == "warnings":
+        return "warning" if n == 1 else "warnings"
+    return k
+
+
+def main(plan_path):
+    with open(plan_path, encoding="utf-8") as f:
+        plan = json.load(f)
+    segs, log, state = plan["segments"], plan.get("log") or "", plan["state"]
+    prog = os.environ.get("GATE_SHARD_PROGRESS") or ""
+    t0 = time.time()
+    st = {"shard": plan.get("shard"), "complete": False, "rc": None, "died": None, "segments": [], "started": round(t0, 1)}
+    total, rcs, n = {}, [], len(segs)
+    for i, seg in enumerate(segs, 1):
+        files = seg.get("files") or []
+        print(f"{INFO} segment {i}/{n}: {len(files)} file(s), ~{float(seg.get('weight') or 0):.0f} s expected, a fresh pytest process", flush=True)
+        progress_line(prog, "B", i, *files)
+        try:
+            off = os.path.getsize(log) if log else 0
+        except OSError:
+            off = 0
+        start = time.time()
+        rc, pid, peak = run_segment(seg["cmd"])
+        text = ""
+        if log:
+            try:
+                with open(log, "rb") as f:
+                    f.seek(off)
+                    text = f.read().decode("utf-8", "replace")
+            except OSError:
+                text = ""
+        c = summary_of(text)
+        died = c is None or rc < 0 or rc in (137, 143)
+        st["segments"].append({"i": i, "files": len(files), "weight": seg.get("weight"), "pid": pid, "rc": rc,
+                               "wall_s": round(time.time() - start, 1), "start": round(start, 1), "maxrss_mb": peak,
+                               "counts": c or {}, "summary": c is not None})
+        rcs.append(rc)
+        if died:
+            st.update(rc=rc, died=i, wall_s=round(time.time() - t0, 1))
+            write_state(state, st)
+            print(f"{INFO} segment {i}/{n} ended without a pytest summary (rc={rc}): the shard stops here and prints no total", flush=True)
+            if rc < 0:
+                try:
+                    signal.signal(-rc, signal.SIG_DFL)
+                    os.kill(os.getpid(), -rc)
+                    time.sleep(5)
+                except (OSError, ValueError):
+                    pass
+                sys.exit(128 - rc)
+            sys.exit(rc or 3)
+        for k, v in c.items():
+            total[k] = total.get(k, 0) + v
+        write_state(state, st)
+        print(f"{INFO} segment {i}/{n} done (rc={rc}, {st['segments'][-1]['wall_s']:.0f} s wall"
+              + (f", peak {peak} MB" if peak else "") + ")", flush=True)
+    bad = [r for r in rcs if r not in (0, 1, 5)]
+    rc = bad[0] if bad else 1 if 1 in rcs else 5 if (rcs and all(r == 5 for r in rcs)) else 0
+    parts = [f"{total[k]} {word(k, total[k])}" for k in ORDER if total.get(k)]
+    secs = time.time() - t0
+    print((", ".join(parts) or "no tests ran") + f" in {secs:.2f}s {MARK} {n} pytest processes of at most "
+          f"{plan.get('max_files')} files, one after the other", flush=True)
+    st.update(complete=True, rc=rc, wall_s=round(secs, 1), counts=total)
+    write_state(state, st)
+    sys.exit(rc)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])
+'''
+
+
+def recycle_files():
+    """GATE-BACKEND-RECYCLE: the most files one backend pytest process runs (GATE_BACKEND_RECYCLE_FILES; v2 100, v1 0 = off)."""
+    return max(0, knob("GATE_BACKEND_RECYCLE_FILES", 0, 100))
+
+
+def backend_segments(names, wmap=None, max_files=None):
+    """GATE-BACKEND-RECYCLE: a shard's files `names` (in its order) cut into ceil(len / max_files) consecutive segments, never more
+    than max_files (default recycle_files()) files each, whose LARGEST weight (wmap: file -> expected seconds; none known: by count)
+    is as small as possible - the shard reserves the memory of its largest segment. Every file exactly once, in order. A shard of at
+    most max_files files (or max_files 0) is one segment: it is not recycled."""
+    names = list(names)
+    mf = recycle_files() if max_files is None else int(max_files)
+    if not names:
+        return []
+    if mf <= 0 or len(names) <= mf:
+        return [names]
+    ws = [max(0.0, float((wmap or {}).get(x) or 0.0)) for x in names]
+    if sum(ws) <= 0:
+        ws = [1.0] * len(names)
+    nseg = -(-len(names) // mf)
+
+    def pack(cap):   # the longest prefixes under both limits; the fewest segments for this cap (greedy is optimal here)
+        segs, cur, cw = [], [], 0.0
+        for x, w in zip(names, ws):
+            if cur and (len(cur) >= mf or cw + w > cap + 1e-9):
+                segs.append(cur)
+                cur, cw = [], 0.0
+            cur.append(x)
+            cw += w
+        segs.append(cur)
+        return segs
+
+    lo, hi = max(ws), sum(ws)
+    best = pack(hi)   # by count alone: exactly nseg segments
+    for _ in range(64):   # the least cap that still packs into nseg segments
+        if hi - lo <= 1e-6 * max(1.0, hi):
+            break
+        mid = (lo + hi) / 2.0
+        s = pack(mid)
+        if len(s) <= nseg:
+            best, hi = s, mid
+        else:
+            lo = mid
+    if len(pack(lo)) <= nseg:
+        best = pack(lo)
+    return best
+
+
+def chunk_weights(parts, wmap, max_files=None):
+    """GATE-BACKEND-RECYCLE: per shard of plan_backend_shards() the weight of its largest segment (None: it runs as one process)."""
+    out = []
+    for names, _, alone in parts:
+        segs = [] if alone else backend_segments(names, wmap, max_files)
+        out.append(max(sum(float(wmap.get(f) or 0.0) for f in s) for s in segs) if len(segs) > 1 else None)
+    return out
+
+
+def recycle_state_path(logd, k):
+    return Path(logd) / f"backend_s{k}.recycle.json"
+
+
+def recycle_state(logd, k):
+    """The driver's record of recycled shard k (None: none written - it did not start, or died before its first segment ended)."""
+    try:
+        return json.loads(recycle_state_path(logd, k).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def recycle_command(k, segs, logd, base, progress, log):
+    """GATE-BACKEND-RECYCLE: the driver command of shard k - its segments' pytest commands (backend_cmd, each its own basetemp and junit
+    XML) in a plan next to the logs - or None when the driver or the plan cannot be written (the shard then runs as one process)."""
+    try:
+        d = Path(logd) / "_gate_plugins"
+        d.mkdir(exist_ok=True)
+        drv = d / f"{RECYCLE_MODULE}.py"
+        if not drv.exists() or drv.read_text(encoding="utf-8") != RECYCLE_DRIVER:
+            drv.write_text(RECYCLE_DRIVER, encoding="utf-8")
+        segments = [{"files": ["tests/" + x for x in s], "weight": round(sum(FILE_WEIGHT.get(x, 0.0) for x in s), 1),
+                     "cmd": [str(c) for c in backend_cmd(s, logd, k, Path(base) / f"tmp_b{k}_r{i}", True, progress=progress,
+                                                         junit=Path(logd) / f"backend_s{k}_r{i}.xml")]}
+                    for i, s in enumerate(segs, 1)]
+        pp = Path(logd) / f"backend_s{k}.recycle_plan.json"
+        pp.write_text(json.dumps({"shard": k, "log": str(log), "state": str(recycle_state_path(logd, k)), "max_files": recycle_files(),
+                                  "segments": segments}), encoding="utf-8")
+        with contextlib.suppress(OSError):
+            recycle_state_path(logd, k).unlink()
+    except OSError:
+        return None
+    RECYCLED[k] = {"plan": str(pp), "state": str(recycle_state_path(logd, k)), "segments": len(segs)}
+    return [PY, str(drv), str(pp)]
+
+
+def recycle_done(text):
+    """True when the last pytest summary line of a recycled shard's log is the driver's total (printed only after its last segment)."""
+    for line in reversed(text.splitlines()):
+        if re.search(r"\bin [\d.]+s", line) and (re.search(r"\b(passed|failed|errors?|skipped|deselected|xfailed|xpassed)\b", line)
+                                                 or "no tests ran" in line):
+            return RECYCLE_MARK in line
+    return False
+
+
+def shard_counts(k, text):
+    """parse_pytest() of shard k's log; GATE-BACKEND-RECYCLE: a recycled shard whose log does not end with the driver's total has no
+    summary ({}: it died - a segment's own summary is never the shard's)."""
+    c, fails = parse_pytest(text)
+    if k in RECYCLED and not recycle_done(text):
+        c = {}
+    return c, fails
+
+
+def attach_recycle_records(shards, logd):
+    """GATE-BACKEND-RECYCLE / GATE-MEM-RECAL: each recycled shard's driver record into the report's shard plan - per segment its files,
+    weight, pid, rc, wall and peak resident memory (`ran` False for a segment that never started) - the next gates' calibration."""
+    for x in shards or []:
+        k = x.get("shard")
+        if k not in RECYCLED:
+            continue
+        st = recycle_state(logd, k) or {}
+        done = st.get("segments") or []
+        segs = x.setdefault("segments", [])
+        for i, row in enumerate(segs):
+            s = done[i] if i < len(done) else None
+            if s is None:
+                row["ran"] = False
+                continue
+            row.update(ran=True, pid=s.get("pid"), rc=s.get("rc"), wall_s=s.get("wall_s"), maxrss_mb=s.get("maxrss_mb"),
+                       peak_mb=s.get("maxrss_mb"), counts=s.get("counts") or {})
+        x["recycle"] = {"complete": bool(st.get("complete")), "rc": st.get("rc"), "died_in_segment": st.get("died"),
+                        "wall_s": st.get("wall_s")}
+
+
 def backend_start_v2(wt, logd, n, shm=None, only=None):
     """The v2 shards: the same pytest command as v1 (plus junit XML and the tmp_path retention), n shards balanced by time.
-    With `shm` the basetemp and TMPDIR of every shard live there (one filesystem, as /tmp and the home are on the runner)."""
+    With `shm` the basetemp and TMPDIR of every shard live there (one filesystem, as /tmp and the home are on the runner).
+    GATE-BACKEND-RECYCLE: a balanced shard of more than GATE_BACKEND_RECYCLE_FILES files runs as the recycle driver (its segments one
+    after the other, each a fresh pytest process with this same command); its plan row lists the segments and its largest one."""
     bd = wt / "smplwise_vms" / "backend"
     files = [(os.path.basename(f), os.path.getsize(f)) for f in sorted(glob.glob(str(bd / "tests" / "test_*.py")))]
     costs = backend_prior_costs()
@@ -2553,6 +3204,7 @@ def backend_start_v2(wt, logd, n, shm=None, only=None):
         files = [(f, s) for f, s in files if f in only]
     parts = plan_backend_shards(files, n, costs)   # GATE-ENGINE-2580: the heavy files each in a process of their own
     FILE_WEIGHT.update(backend_weights(files, costs))   # GATE-OOM-2590: a killed shard's re-run time estimate
+    rmax = recycle_files()
     procs, plan = [], []
     for k, (names, w, alone) in enumerate(parts, 1):
         if not names:
@@ -2565,10 +3217,18 @@ def backend_start_v2(wt, logd, n, shm=None, only=None):
             env["TMPDIR"] = str(base / "tmp")
         log = logd / f"backend_s{k}.log"
         SHARD_FILES[k] = list(names)   # FIX-GATE-2570 (CD2-01): a crashed / timed-out shard names its files
-        p = spawn(backend_cmd(names, logd, k, base / f"tmp_b{k}", True, progress=pargs), bd, log, env=env)
+        row = {"shard": k, "files": len(names), "weight": round(w, 1), **({"alone": names[0]} if alone else {})}
+        segs = [list(names)] if alone else backend_segments(names, FILE_WEIGHT, rmax)
+        cmd = recycle_command(k, segs, logd, base, pargs, log) if len(segs) > 1 else None
+        if cmd is None:
+            cmd = backend_cmd(names, logd, k, base / f"tmp_b{k}", True, progress=pargs)
+        else:
+            sw = [round(sum(FILE_WEIGHT.get(x, 0.0) for x in s), 1) for s in segs]
+            row.update(segments=[{"files": len(s), "weight": x} for s, x in zip(segs, sw)], chunk_weight=max(sw), recycle_files=rmax)
+        p = spawn(cmd, bd, log, env=env)
         SHARD_PROCS[k] = (p, log)
         procs.append((k, p, log))
-        plan.append({"shard": k, "files": len(names), "weight": round(w, 1), **({"alone": names[0]} if alone else {})})
+        plan.append(row)
     return procs, len(files), plan
 
 
@@ -3122,16 +3782,22 @@ def visual_block(wt, fe, logd, dead):
 
 
 # ---------------------------------------------------------------- v2 schedule: one Playwright pool under a worker budget
-def plan_pw_jobs(cat, table, costs, target, max_chunks, max_workers, base_workers):
+def plan_pw_jobs(cat, table, costs, target, max_chunks, max_workers, base_workers, chunk_workers=None):
     """The Playwright jobs of one server kind. Same groups as v1 (group_by_run: projects + the --workers=1 header); a
     --workers=1 group is split into ceil(total/target) chunks (at most max_chunks, balanced by recorded time), a parallel group
-    gets ceil(total/target) workers (at least base_workers, at most max_workers). est = expected wall seconds."""
+    gets ceil(total/target) workers (at least base_workers, at most max_workers). est = expected wall seconds.
+    GATE-POOL-CHUNKS: chunk_workers (None = the GATE_PW_CHUNK_WORKERS knob: 2 on v2, 0 on v1) > 0 plans every group in chunks
+    (chunk_group): a parallel group becomes chunks of at most chunk_workers workers instead of one wide job; 0 = the plan above."""
     known = sorted(costs[x] for x in table if x in costs)
     dflt = known[len(known) // 2] if known else 60.0
+    cw = knob("GATE_PW_CHUNK_WORKERS", 0, 2) if chunk_workers is None else int(chunk_workers)
     jobs = []
     for (projs, w1), names in group_by_run(table).items():
         tag = f"{cat}_{'-'.join(projs)}{'_w1' if w1 else ''}"
         total = sum(costs.get(x, dflt) for x in names)
+        if cw > 0:
+            jobs += chunk_group(cat, tag, names, projs, w1, costs, dflt, target, max_chunks, max_workers, base_workers, cw)
+            continue
         if w1:
             n = max(1, min(max_chunks, len(names), math.ceil(total / max(target, 1))))
             chunks = balance(names, n) if n > 1 else [sorted(names)]
@@ -3154,6 +3820,82 @@ def plan_pw_jobs(cat, table, costs, target, max_chunks, max_workers, base_worker
             unit = max((costs.get(x, dflt) / max(1, len(projs)) for x in names), default=0.0)
             jobs.append({"kind": "pw", "cat": cat, "label": tag, "names": sorted(names), "projects": list(projs), "workers": w,
                          "est": max(total / w, unit)})
+    return jobs
+
+
+def lpt_bins(names, n, cost):
+    """[(seconds, [names sorted])] of n bins: the files longest first, each onto the lightest bin so far (a tie: the lower index).
+    The same rule as balance(), with the cost function of the plan (GATE-POOL-CHUNKS)."""
+    bins = [[0.0, i, []] for i in range(max(1, int(n)))]
+    for name in sorted(names, key=lambda x: (-cost(x), x)):
+        b = min(bins, key=lambda b: (b[0], b[1]))
+        b[0] += cost(name)
+        b[2].append(name)
+    return [(b[0], sorted(b[2])) for b in bins]
+
+
+def heavy_files(names, costs, thr, cap):
+    """GATE-POOL-CHUNKS: the files of a --workers=1 group that run as jobs of their own: a recorded cost of at least thr seconds
+    (an untimed file never moves), heaviest first, at most cap of them, none when the group has one file. A --workers=1 file is
+    never split by project (its header keeps one worker for the whole file)."""
+    if thr <= 0 or cap <= 0 or len(names) < 2:
+        return []
+    cands = sorted((x for x in names if x in costs and float(costs[x]) >= thr), key=lambda x: (-float(costs[x]), x))
+    return cands[:cap]
+
+
+def chunk_group(cat, tag, names, projs, w1, costs, dflt, target, max_chunks, max_workers, base_workers, cw):
+    """GATE-POOL-CHUNKS: the jobs of ONE group (same projects, same --workers=1 header) in chunk mode.
+
+    1. Heavy work first. A unit is heavy at max(GATE_HEAVY_SPLIT_SECS, GATE_HEAVY_SPLIT_FRAC x target) recorded seconds (375 s on v2):
+       in a parallel group a (file, project) unit (heavy_units, measured against one chunk's wall, not the whole group's), in a
+       --workers=1 group a whole file (heavy_files). Each runs as a one-worker job `<tag>_h<k>` with "heavy" and "first": every start
+       order of the pool puts these jobs before the others (_order, pool_order), so a long indivisible file never ends the run.
+    2. The rest in chunks balanced by recorded seconds (lpt_bins):
+       --workers=1: ceil(rest / target) chunks (at most max_chunks), one worker each, labels `<tag>_c<i>` (the old rule);
+       parallel: n = max(ceil(width / cw), ceil(rest / (target x cw))) chunks, at most GATE_PW_MAX_CHUNKS and the file count, where
+       width is the old width rule on the rest (at least base_workers, at most max_workers) - a small selection never runs narrower
+       than before. Each chunk has min(cw, its (file, project) units) workers, labels `<tag>_p<i>` (the bare tag for one chunk).
+    Every (file, project) of the group is in exactly one job, with the group's projects (a heavy unit: a subset of its file's)."""
+    projs = list(projs)
+    names = list(names)
+    jobs = []
+
+    def cost(x):
+        return float(costs.get(x, dflt))
+
+    floor = knob("GATE_HEAVY_SPLIT_SECS", 0, 300, float)
+    thr = max(floor, knob("GATE_HEAVY_SPLIT_FRAC", 0.25, 0.25, float) * float(target)) if floor > 0 else 0.0
+    cap = knob("GATE_HEAVY_MAX_JOBS", 6, 6)
+    if w1:
+        heavy = [(f, projs, cost(f)) for f in heavy_files(names, costs, thr, cap)]
+    else:
+        heavy = heavy_units(names, projs, costs, project_costs(), float(target)) if thr > 0 else []
+    for k, (f, hp, sec) in enumerate(heavy):
+        jobs.append({"kind": "pw", "cat": cat, "label": f"{tag}_h{k}", "names": [f], "projects": list(hp), "workers": 1, "est": sec,
+                     "heavy": True, "first": True})
+    gone = {f for f, _, _ in heavy}
+    rest = [x for x in names if x not in gone]
+    if not rest:
+        return jobs
+    total = sum(cost(x) for x in rest)
+    if w1:
+        n = max(1, min(max_chunks, len(rest), math.ceil(total / max(target, 1))))
+        for i, (sec, part) in enumerate(lpt_bins(rest, n, cost)):
+            if part:
+                jobs.append({"kind": "pw", "cat": cat, "label": tag + (f"_c{i}" if n > 1 else ""), "names": part, "projects": projs,
+                             "workers": 1, "est": sec})
+        return jobs
+    width = max(int(base_workers), min(max_workers, math.ceil(total / max(target, 1))))
+    n = max(math.ceil(width / cw), math.ceil(total / (max(target, 1) * cw)))
+    n = max(1, min(n, knob("GATE_PW_MAX_CHUNKS", 16, 16), len(rest)))
+    for i, (sec, part) in enumerate(lpt_bins(rest, n, cost)):
+        if not part:
+            continue
+        w = max(1, min(cw, len(part) * len(projs)))
+        unit = max(cost(x) / max(1, len(projs)) for x in part)
+        jobs.append({"kind": "pw", "cat": cat, "label": tag + (f"_p{i}" if n > 1 else ""), "names": part, "projects": projs,
+                     "workers": w, "est": max(sec / w, unit)})
     return jobs
 
 
@@ -3203,8 +3945,9 @@ def _fits(cost, free, slots):
 
 def _order(jobs):
     """Largest area (expected seconds x workers) first: on the 2.9.2 costs it packs 12 slots in ~75 min against ~84 min for
-    plain longest-first (the lower bound, work / slots, is ~72 min)."""
-    return sorted(jobs, key=lambda j: (-j["est"] * j["workers"], -j["est"], j["label"]))
+    plain longest-first (the lower bound, work / slots, is ~72 min). GATE-POOL-CHUNKS: a job marked "first" (a heavy unit of the
+    chunk mode) goes before every other job; without such jobs the order is the old one."""
+    return sorted(jobs, key=lambda j: (not j.get("first"), -j["est"] * j["workers"], -j["est"], j["label"]))
 
 
 def mem_available_mb():
@@ -3440,14 +4183,14 @@ def pool_order(jobs, slots, prof=None):
       longest         longest expected time first - the long chains start at once, the short and the wide ones fill in as the cap
                       rises (a wide job that does not fit waits; the pool admits a job wider than the budget only when it is empty);
       longest-narrow  the jobs that fit the starting cap longest first, then the wider ones longest first.
-    A tie keeps "area" (the old behaviour)."""
+    A tie keeps "area" (the old behaviour). GATE-POOL-CHUNKS: in every candidate the jobs marked "first" come before the rest."""
     base = _order(jobs)
     if not cap_binds(prof, slots):
         return base, "area"
     c0 = max(1, min(slots, prof[0][1]))
     cands = {"area": base,
-             "longest": sorted(jobs, key=lambda j: (-j["est"], -j["workers"], j["label"])),
-             "longest-narrow": sorted(jobs, key=lambda j: (j["workers"] > c0, -j["est"], -j["workers"], j["label"]))}
+             "longest": sorted(jobs, key=lambda j: (not j.get("first"), -j["est"], -j["workers"], j["label"])),
+             "longest-narrow": sorted(jobs, key=lambda j: (not j.get("first"), j["workers"] > c0, -j["est"], -j["workers"], j["label"]))}
     scored = [(simulate_pool(jobs, slots, prof, o)[0], ORDER_NAMES.index(n), n) for n, o in cands.items()]
     _, _, name = min(scored)
     return cands[name], name
@@ -3893,11 +4636,13 @@ def pick_early(cls, costs):
 
 def plan_early_jobs(cls, early, costs):
     """Playwright jobs of the early stage (labels early_*): the same grouping as the main pool, but a short chunk target so
-    the stage runs wide and ends in minutes."""
+    the stage runs wide and ends in minutes. GATE-POOL-CHUNKS: never in chunk mode (chunk_workers=0) - the stage is a few minutes
+    on the live guard, not the pool's tail."""
     if not early:
         return []
     target = knob("GATE_EARLY_TARGET_SECS", 240, 240)
-    jobs = plan_pw_jobs("preview", early, costs, target, knob("GATE_W1_MAX_CHUNKS", 3, 8), knob("GATE_PW_MAX_WORKERS", int(PW_WORKERS), 6), int(PW_WORKERS))
+    jobs = plan_pw_jobs("preview", early, costs, target, knob("GATE_W1_MAX_CHUNKS", 3, 8), knob("GATE_PW_MAX_WORKERS", int(PW_WORKERS), 6), int(PW_WORKERS),
+                        chunk_workers=0)
     for j in jobs:
         j["label"] = "early_" + j["label"]
     return jobs
@@ -4233,6 +4978,10 @@ def environment_md(env):
     """GATE-OOM-2590: the report's environment section - the machine's side of the run, never a product result."""
     md = ["", "## סביבה (זיכרון, OOM, shards שנהרגו) - GATE-OOM-2590", ""]
     mp = env.get("memory_plan") or {}
+    mc = env.get("memory_calibration") or {}
+    if mc:   # GATE-MEM-RECAL
+        md.append(f"- memory calibration: {mc.get('source')} ({mc.get('reports')} report(s), {mc.get('chunks')} backend processes); "
+                  "envelope (s -> MB): " + ", ".join(f"{w:.0f} -> {mb}" for w, mb in (mc.get("envelope") or [])))
     if mp:
         md.append(f"- memory plan: {mp.get('note')}")
         if mp.get("cap_changes"):
@@ -4348,7 +5097,11 @@ def write_reports(sha, verdict, extra):
         md += [f"- backend: {len(extra['backend_shards'])} shards"
                + (f" ({', '.join(x['alone'] for x in extra['backend_shards'] if x.get('alone'))} each alone)"
                   if any(x.get("alone") for x in extra["backend_shards"]) else "")
-               + f", scratch: {extra.get('backend_scratch', 'disk')}"]
+               + f", scratch: {extra.get('backend_scratch', 'disk')}"
+               # GATE-BACKEND-RECYCLE: the recycled shards and their segments
+               + ("".join(f"; shard {x['shard']} in {len(x['segments'])} processes (largest ~{x.get('chunk_weight', 0):.0f} s"
+                          + (f", peaks {'/'.join(str(s.get('peak_mb') or '?') for s in x['segments'])} MB" if any(s.get('peak_mb') for s in x['segments']) else "")
+                          + ")" for x in extra["backend_shards"] if x.get("segments")))]
     if extra.get("pool"):
         p = extra["pool"]
         md += [f"- Playwright pool: {p['slots']} worker slots, {len(p['jobs'])} jobs (label / workers / files / est s / start s / wall s):"]
@@ -4392,7 +5145,7 @@ def write_reports(sha, verdict, extra):
             md += ["", "```", "\n".join(a["log_tail"])[-3000:], "```"]
     if extra.get("fe_static"):   # CR-FE-GATES-ENFORCE-2442
         fs_ = extra["fe_static"]
-        md += ["", "## בדיקות סטטיות של הממשק (fe_static): ESLint, תקציב קובץ הכניסה, exports לא בשימוש", ""]
+        md += ["", "## בדיקות סטטיות של הממשק (fe_static): ESLint (src), ESLint (tests), תקציב קובץ הכניסה, exports לא בשימוש", ""]
         if fs_.get("not_run"):
             md += [f"- NOT_RUN: {fs_['not_run']}"]
         md += [f"- {k}: {v['result']} ({v.get('seconds', 0)} s)" + (f" - {v['reason']}" if v.get("reason") else "") for k, v in fs_.items() if isinstance(v, dict)]
@@ -4452,6 +5205,26 @@ def fixture_lane_run(wt, fe, logd, extra, hard_fail):
                                            files=next((job_files(j) for j in jobs if j["label"] == lab), None))
 
 
+def release_check_record(rc, timed_out, path):
+    """GATE-ANCHOR-RELCHECK: the facts of this run's release_check, for the coverage-anchor rule of a targeted --after re-run
+    (gate2/gate_entry.py release_check_known; the engine judges nothing here): its exit code, whether it timed out, and every check its
+    own --json checklist reports as failed (name + detail). A checklist that cannot be read, has no checks or holds something that is
+    not a check is recorded as `checklist_error` - the rule then refuses the run as an anchor (fail closed)."""
+    rec = {"rc": rc, "timed_out": bool(timed_out), "checklist": Path(path).name, "failed": []}
+    try:
+        doc = json.loads(Path(path).read_text(encoding="utf-8"))
+        checks = doc.get("checks") if isinstance(doc, dict) else None
+        if not isinstance(checks, list) or not checks:
+            raise ValueError("the checklist has no checks")
+        if not all(isinstance(c, dict) and isinstance(c.get("name"), str) for c in checks):
+            raise ValueError("the checklist holds an entry that is not a named check")
+        rec["checks"] = len(checks)
+        rec["failed"] = [{"name": c["name"], "detail": str(c.get("detail", ""))[:300]} for c in checks if c.get("ok") is not True]
+    except (OSError, ValueError, RecursionError) as exc:      # RecursionError: a checklist nested too deep (review F5)
+        rec["checklist_error"] = f"{exc.__class__.__name__}: {str(exc)[:160]}"
+    return rec
+
+
 def compute_verdict(hard_fail):
     return "pass" if sum(v["fail"] for v in COUNTS.values()) == 0 and not hard_fail else "fail"
 
@@ -4508,6 +5281,7 @@ def main():
     only = None
     abuild = None
     felint = None
+    felint_tests = None
     if SELECT_BASE:
         with Phase("select", f"diff selection against {SELECT_BASE}"):
             try:
@@ -4554,9 +5328,13 @@ def main():
                     balanced = sum(1 for x in extra["backend_shards"] if not x.get("alone"))   # the heavy ones live about a minute
                     # GATE-MEM-2630: every shard's own reservation (its share of the suite's growth; a heavy one-file shard its own)
                     bsh = extra["backend_shards"]
-                    res_all = shard_reservations([x["weight"] for x in bsh], [bool(x.get("alone")) for x in bsh], BACKEND_FULL_WEIGHT[0] or None)
+                    # GATE-MEM-RECAL / GATE-BACKEND-RECYCLE: calibrated from the recorded runs; a recycled shard by its largest segment,
+                    # a heavy one-file shard by its file
+                    res_all = shard_reservations([x["weight"] for x in bsh], [x.get("alone") or False for x in bsh], BACKEND_FULL_WEIGHT[0] or None,
+                                                 chunks=[x.get("chunk_weight") for x in bsh])
                     for x, mb in zip(bsh, res_all):
-                        SHARD_MB[x["shard"]], SHARD_WALL[x["shard"]] = mb, float(x["weight"] or 0.0)
+                        # the live guard's growth rate: a recycled shard grows at most over one segment, then starts afresh
+                        SHARD_MB[x["shard"]], SHARD_WALL[x["shard"]] = mb, float(x.get("chunk_weight") or x["weight"] or 0.0)
                         x["reserve_mb"] = mb
                     MEM_PLAN.update(mem_plan(budget0, balanced, knob("GATE_PW_SLOTS", 12, 12),
                                              shard_mb=[mb for x, mb in zip(bsh, res_all) if not x.get("alone")]))
@@ -4594,10 +5372,14 @@ def main():
         if not LANE:   # the timing lane checks no release (GATELANES-297)
             with Phase("release_check", "release_check.py"):
                 rlog = logd / "release_check.log"
-                rc, to = run([PY, "scripts/release_check.py", "--root", ".", "--json", str(logd / "release_check.json")], wt, rlog, timeout=300)
+                rjson = logd / "release_check.json"
+                rjson.unlink(missing_ok=True)   # GATE-ANCHOR-RELCHECK: an earlier run's checklist (resume, same sha) never speaks for this one
+                rc, to = run([PY, "scripts/release_check.py", "--root", ".", "--json", str(rjson)], wt, rlog, timeout=300)
                 txt = rlog.read_text(errors="replace") if rlog.exists() else ""
                 extra["release_check_output"] = txt
                 extra["release_check_rc"] = rc
+                # GATE-ANCHOR-RELCHECK: the exit code + the failed checks of its own checklist, for the coverage-anchor rule (gate_entry.py)
+                extra["release_check"] = release_check_record(rc, to, rjson)
                 count("release_check", "pass" if rc == 0 else "fail")
                 if rc != 0:
                     item("release_check", "scripts/release_check.py", "FAIL", f"rc={rc}; " + " | ".join(l.strip() for l in txt.splitlines() if re.search(r"fail|missing|differ", l, re.I))[:220])
@@ -4606,6 +5388,8 @@ def main():
             abuild = addon_build_start(wt, logd)
         with Phase("fe-lint-start", "ESLint started (background)"):   # CR-FE-GATES-ENFORCE-2442: collected after Playwright
             felint = fe_lint_start(wt, fe, logd)
+        with Phase("fe-lint-tests-start", "ESLint tests started (background)"):   # GATE-ESLINT-TESTS-2750: beside the src lint when memory fits
+            felint_tests = fe_lint_tests_start(wt, fe, logd)
         cls = classify(fe, TIER)
         fixture_json_failure()   # FIX-GATE-2570 (CD2-03): an unreadable fixture_specs.json is a FAIL, never a silent fallback
         if SELECTION:
@@ -4671,6 +5455,10 @@ def main():
             with Phase("fe-lint-wait", "ESLint: collecting"):
                 fe_lint_finish(felint, extra)
                 felint = None
+        if felint_tests is not None:
+            with Phase("fe-lint-tests-wait", "ESLint tests: collecting"):
+                fe_lint_tests_finish(felint_tests, extra)
+                felint_tests = None
         if abuild is not None:
             with Phase("addon-build-wait", "Supervisor build check: collecting"):
                 addon_build_finish(abuild, extra)
@@ -4680,6 +5468,7 @@ def main():
                 backend_finish(procs, wt, logd)
                 procs = None
                 extra["backend_files"] = nbackend
+                attach_recycle_records(extra.get("backend_shards"), logd)   # GATE-MEM-RECAL: the segments' peaks for the next gates
     except FixtureLaneDone:
         pass
     except SystemExit as e:
@@ -4697,6 +5486,10 @@ def main():
     extra["resources"] = dict(RESOURCES)
     if MEM_PLAN and "memory_plan" not in ENVIRONMENT:
         ENVIRONMENT["memory_plan"] = dict(MEM_PLAN)
+    if _MEMCAL[0] is not None and "memory_calibration" not in ENVIRONMENT:   # GATE-MEM-RECAL: what the shard estimates came from
+        ENVIRONMENT["memory_calibration"] = {k: _MEMCAL[0].get(k) for k in ("source", "reports", "report_names", "chunks", "wmax", "margin",
+                                                                            "heavy", "full_weight", "full_files")}
+        ENVIRONMENT["memory_calibration"]["envelope"] = [[round(w, 1), int(round(mb))] for w, mb in _MEMCAL[0]["hull"]]
     if ENVIRONMENT:   # GATE-OOM-2590: the machine's side of the run (memory plan, OOM kills, killed shards and their re-runs)
         with _LOCK:
             extra["environment"] = json.loads(json.dumps(ENVIRONMENT, default=str))
@@ -4811,10 +5604,14 @@ def plan(root, tier):
                 jobs = v2_jobs(cls, costs, tier, SKIP_DEV)
                 # GATE-PLAN-MEM-2600: the pool under the memory cap of this machine (or GATE_PLAN_MEM_BUDGET_MB) and the v2 shard schedule
                 budget = plan_mem_budget()
-                parts = [(w, alone) for names, w, alone in plan_backend_shards(files, n, bcosts) if names] if files else []
+                pl = [x for x in plan_backend_shards(files, n, bcosts) if x[0]] if files else []
+                parts = [(w, alone) for _, w, alone in pl]
                 walls = [w for w, _ in parts]
-                # GATE-MEM-2630: each shard's own reservation (its share of the whole suite's growth; a heavy one-file shard its own)
-                smb = shard_reservations(walls, [a for _, a in parts], sum(backend_weights(files, bcosts).values()) or None)
+                # GATE-MEM-2630 / GATE-MEM-RECAL: each shard's own reservation (calibrated; a recycled shard by its largest segment of
+                # backend_segments(), a heavy one-file shard by its file)
+                bw = backend_weights(files, bcosts)
+                smb = shard_reservations(walls, [names[0] if a else False for names, _, a in pl], sum(bw.values()) or None,
+                                         chunks=chunk_weights(pl, bw))
                 prof = cap_profile(budget, walls, slots, PLAN_SHARD_HEAD_S, smb) if budget is not None else None
                 pp = planned_pool(jobs, slots, prof)
                 fe_est, fe_nomem, starts, order = pp["makespan_s"], pp["makespan_nomem_s"], pp["starts"], pool_order(jobs, slots, prof)[0]

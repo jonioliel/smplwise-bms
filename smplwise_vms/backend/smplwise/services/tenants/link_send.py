@@ -96,11 +96,20 @@ def _iso(t: dt.datetime) -> str:
 # ---------------------------------------------------------------- the building's page address
 
 def base_url(conn: sqlite3.Connection) -> str:
-    """The site's public https address (the public pages' setting; the same address the ticket links use), or "" when none is set."""
+    """The site's public https origin `https://<host>` - the hostname of the public pages' address (their setting; the same address the
+    ticket links use) - or "" when none is set. PUBLIC-ORIGIN-SPLIT-2730: an address saved with the tickets pages' path (the 2.5.4 form
+    `https://<host>/support`, still valid) gives its origin only: the gate serves under its own prefix at the hostname's root, and
+    `<address>/<gate prefix>/` would land on the tickets prefix (the uniform 404)."""
+    from ..tickets import links as tickets_links
     from ..tickets import settings_doc as tickets_settings
 
     value = str((tickets_settings.read(conn).get("public") or {}).get("base_url") or "").strip().rstrip("/")
-    return value if value.startswith("https://") else ""
+    if not value.startswith("https://"):
+        return ""
+    try:
+        return tickets_links.split_base(tickets_links.validate_public_base_url(value))[0]
+    except tickets_links.PublicUrlError:
+        return ""
 
 
 class NeedsWrite(Exception):

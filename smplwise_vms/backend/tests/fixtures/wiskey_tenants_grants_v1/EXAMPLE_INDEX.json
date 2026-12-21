@@ -1,0 +1,398 @@
+{
+  "format": "arx-tenants-door-grants-example-index.v1",
+  "error_path_rule": "JSON pointer of the instance field that fails; a missing required or a forbidden extra property names that property; a oneOf names the field that holds it; '' for a valid example",
+  "examples": [
+    {
+      "schema": "capabilities.v1.schema.json",
+      "path": "examples/capabilities.v1.valid.json",
+      "expected_valid": true,
+      "error_path": "",
+      "reason": "valid: every operation, owner grant active, no code read-back, no use-counted guest code"
+    },
+    {
+      "schema": "capabilities.v1.schema.json",
+      "path": "examples/capabilities.v1.valid-no-grant.json",
+      "expected_valid": true,
+      "error_path": "",
+      "reason": "valid: no owner grant - only reads are offered"
+    },
+    {
+      "schema": "capabilities.v1.schema.json",
+      "path": "examples/capabilities.v1.unknown-operation.json",
+      "expected_valid": false,
+      "error_path": "/operations/9",
+      "reason": "remote opening is not a v1 operation"
+    },
+    {
+      "schema": "capabilities.v1.schema.json",
+      "path": "examples/capabilities.v1.guest-window-over-two-hours.json",
+      "expected_valid": false,
+      "error_path": "/guest/max_window_minutes",
+      "reason": "a guest window never exceeds two hours"
+    },
+    {
+      "schema": "capabilities.v1.schema.json",
+      "path": "examples/capabilities.v1.missing-required.json",
+      "expected_valid": false,
+      "error_path": "/read_at",
+      "reason": "missing-required"
+    },
+    {
+      "schema": "grant-apply-request.v1.schema.json",
+      "path": "examples/grant-apply-request.v1.valid.json",
+      "expected_valid": true,
+      "error_path": "",
+      "reason": "valid: a scope change of a linked person, code kept"
+    },
+    {
+      "schema": "grant-apply-request.v1.schema.json",
+      "path": "examples/grant-apply-request.v1.valid-person-ensure.json",
+      "expected_valid": true,
+      "error_path": "",
+      "reason": "valid: create an inert person for a card (no scope yet)"
+    },
+    {
+      "schema": "grant-apply-request.v1.schema.json",
+      "path": "examples/grant-apply-request.v1.valid-code-rotate.json",
+      "expected_valid": true,
+      "error_path": "",
+      "reason": "valid: the resident asks for a new personal code"
+    },
+    {
+      "schema": "grant-apply-request.v1.schema.json",
+      "path": "examples/grant-apply-request.v1.relay-three.json",
+      "expected_valid": false,
+      "error_path": "/scope/doors/0/relays/0",
+      "reason": "a lock relay Arx does not know"
+    },
+    {
+      "schema": "grant-apply-request.v1.schema.json",
+      "path": "examples/grant-apply-request.v1.carries-a-code.json",
+      "expected_valid": false,
+      "error_path": "/pin",
+      "reason": "a request never carries a code: the door system generates it"
+    },
+    {
+      "schema": "grant-apply-request.v1.schema.json",
+      "path": "examples/grant-apply-request.v1.existing-without-revision.json",
+      "expected_valid": false,
+      "error_path": "/person",
+      "reason": "a write to an existing person always names the revision it was decided on"
+    },
+    {
+      "schema": "grant-apply-request.v1.schema.json",
+      "path": "examples/grant-apply-request.v1.hours-fixed-offset.json",
+      "expected_valid": false,
+      "error_path": "/scope/hours/time_zone",
+      "reason": "hours are read in an IANA zone, never a fixed offset"
+    },
+    {
+      "schema": "grant-apply-request.v1.schema.json",
+      "path": "examples/grant-apply-request.v1.short-operation-id.json",
+      "expected_valid": false,
+      "error_path": "/operation_id",
+      "reason": "the idempotency key is 16 to 64 safe characters"
+    },
+    {
+      "schema": "grant-revoke-request.v1.schema.json",
+      "path": "examples/grant-revoke-request.v1.valid.json",
+      "expected_valid": true,
+      "error_path": "",
+      "reason": "valid: the card moved out, the system revokes"
+    },
+    {
+      "schema": "grant-revoke-request.v1.schema.json",
+      "path": "examples/grant-revoke-request.v1.valid-manual.json",
+      "expected_valid": true,
+      "error_path": "",
+      "reason": "valid: the management revokes by hand"
+    },
+    {
+      "schema": "grant-revoke-request.v1.schema.json",
+      "path": "examples/grant-revoke-request.v1.unknown-reason.json",
+      "expected_valid": false,
+      "error_path": "/reason",
+      "reason": "the revoke reasons are a closed list"
+    },
+    {
+      "schema": "grant-revoke-request.v1.schema.json",
+      "path": "examples/grant-revoke-request.v1.missing-revision.json",
+      "expected_valid": false,
+      "error_path": "/expected_revision",
+      "reason": "a revoke is revision-checked too"
+    },
+    {
+      "schema": "grant-state.v1.schema.json",
+      "path": "examples/grant-state.v1.valid-active.json",
+      "expected_valid": true,
+      "error_path": "",
+      "reason": "valid: an active grant, central sync done, physical proof unknown"
+    },
+    {
+      "schema": "grant-state.v1.schema.json",
+      "path": "examples/grant-state.v1.valid-revoked-proof.json",
+      "expected_valid": true,
+      "error_path": "",
+      "reason": "valid: the revoke proof - inactive, no doors, no code, no pending revocation, at the read revision"
+    },
+    {
+      "schema": "grant-state.v1.schema.json",
+      "path": "examples/grant-state.v1.valid-restricted.json",
+      "expected_valid": true,
+      "error_path": "",
+      "reason": "valid: a restricted read - unknown, never known-empty"
+    },
+    {
+      "schema": "grant-state.v1.schema.json",
+      "path": "examples/grant-state.v1.physical-proof-claimed.json",
+      "expected_valid": false,
+      "error_path": "/physical_proof",
+      "reason": "the central state is never promoted to physical proof"
+    },
+    {
+      "schema": "grant-state.v1.schema.json",
+      "path": "examples/grant-state.v1.carries-the-code.json",
+      "expected_valid": false,
+      "error_path": "/pin",
+      "reason": "a read never carries the code"
+    },
+    {
+      "schema": "guest-code-request.v1.schema.json",
+      "path": "examples/guest-code-request.v1.valid.json",
+      "expected_valid": true,
+      "error_path": "",
+      "reason": "valid: a resident invites a guest for two hours"
+    },
+    {
+      "schema": "guest-code-request.v1.schema.json",
+      "path": "examples/guest-code-request.v1.three-hours.json",
+      "expected_valid": false,
+      "error_path": "/duration_minutes",
+      "reason": "a guest code lasts at most two hours"
+    },
+    {
+      "schema": "guest-code-request.v1.schema.json",
+      "path": "examples/guest-code-request.v1.all-doors.json",
+      "expected_valid": false,
+      "error_path": "/door_role",
+      "reason": "a guest code opens the visitor entrance only"
+    },
+    {
+      "schema": "guest-code-request.v1.schema.json",
+      "path": "examples/guest-code-request.v1.five-uses.json",
+      "expected_valid": false,
+      "error_path": "/max_uses",
+      "reason": "a guest code is one-time"
+    },
+    {
+      "schema": "guest-code-request.v1.schema.json",
+      "path": "examples/guest-code-request.v1.guest-phone.json",
+      "expected_valid": false,
+      "error_path": "/guest_phone",
+      "reason": "no personal data of the guest is sent or kept in v1"
+    },
+    {
+      "schema": "guest-code-cancel.v1.schema.json",
+      "path": "examples/guest-code-cancel.v1.valid.json",
+      "expected_valid": true,
+      "error_path": "",
+      "reason": "valid: the resident cancels the guest code"
+    },
+    {
+      "schema": "guest-code-cancel.v1.schema.json",
+      "path": "examples/guest-code-cancel.v1.unknown-reason.json",
+      "expected_valid": false,
+      "error_path": "/reason",
+      "reason": "the guest end reasons are a closed list"
+    },
+    {
+      "schema": "guest-code-cancel.v1.schema.json",
+      "path": "examples/guest-code-cancel.v1.missing-guest.json",
+      "expected_valid": false,
+      "error_path": "/guest_ref",
+      "reason": "missing-required"
+    },
+    {
+      "schema": "guest-code-issued.v1.schema.json",
+      "path": "examples/guest-code-issued.v1.valid.json",
+      "expected_valid": true,
+      "error_path": "",
+      "reason": "valid: the code shown once on the resident's device (synthetic value)"
+    },
+    {
+      "schema": "guest-code-issued.v1.schema.json",
+      "path": "examples/guest-code-issued.v1.four-digits.json",
+      "expected_valid": false,
+      "error_path": "/code",
+      "reason": "a code is six digits"
+    },
+    {
+      "schema": "guest-code-issued.v1.schema.json",
+      "path": "examples/guest-code-issued.v1.shown-again.json",
+      "expected_valid": false,
+      "error_path": "/shown_once",
+      "reason": "the code is handed over once and never again"
+    },
+    {
+      "schema": "entry-history-page.v1.schema.json",
+      "path": "examples/entry-history-page.v1.valid.json",
+      "expected_valid": true,
+      "error_path": "",
+      "reason": "valid: two entries, ids and states only"
+    },
+    {
+      "schema": "entry-history-page.v1.schema.json",
+      "path": "examples/entry-history-page.v1.valid-empty.json",
+      "expected_valid": true,
+      "error_path": "",
+      "reason": "valid: no entries"
+    },
+    {
+      "schema": "entry-history-page.v1.schema.json",
+      "path": "examples/entry-history-page.v1.person-name.json",
+      "expected_valid": false,
+      "error_path": "/entries/0/person_name",
+      "reason": "no names in the resident file's entry list"
+    },
+    {
+      "schema": "entry-history-page.v1.schema.json",
+      "path": "examples/entry-history-page.v1.card-number.json",
+      "expected_valid": false,
+      "error_path": "/entries/1/card",
+      "reason": "no card number, not even masked"
+    },
+    {
+      "schema": "refusal.v1.schema.json",
+      "path": "examples/refusal.v1.valid.json",
+      "expected_valid": true,
+      "error_path": "",
+      "reason": "valid: the person changed since it was read"
+    },
+    {
+      "schema": "refusal.v1.schema.json",
+      "path": "examples/refusal.v1.valid-unknown.json",
+      "expected_valid": true,
+      "error_path": "",
+      "reason": "valid: no answer in time - the next step is a fresh read"
+    },
+    {
+      "schema": "refusal.v1.schema.json",
+      "path": "examples/refusal.v1.valid-guest-quota.json",
+      "expected_valid": true,
+      "error_path": "",
+      "reason": "valid: an Arx pre-check, nothing sent"
+    },
+    {
+      "schema": "refusal.v1.schema.json",
+      "path": "examples/refusal.v1.code-not-in-vocabulary.json",
+      "expected_valid": false,
+      "error_path": "/refusal",
+      "reason": "the refusal vocabulary is closed"
+    },
+    {
+      "schema": "refusal.v1.schema.json",
+      "path": "examples/refusal.v1.outcome-maybe.json",
+      "expected_valid": false,
+      "error_path": "/outcome",
+      "reason": "an outcome is not_sent, refused or unknown"
+    },
+    {
+      "schema": "refusal.v1.schema.json",
+      "path": "examples/refusal.v1.free-text.json",
+      "expected_valid": false,
+      "error_path": "/message",
+      "reason": "no free text: the sentences come from the vocabulary"
+    },
+    {
+      "schema": "stored-door-link.v1.schema.json",
+      "path": "examples/stored-door-link.v1.valid.json",
+      "expected_valid": true,
+      "error_path": "",
+      "reason": "valid: a person Arx created for the card"
+    },
+    {
+      "schema": "stored-door-link.v1.schema.json",
+      "path": "examples/stored-door-link.v1.valid-matched.json",
+      "expected_valid": true,
+      "error_path": "",
+      "reason": "valid: a person that already existed in the door system - read only for Arx"
+    },
+    {
+      "schema": "stored-door-link.v1.schema.json",
+      "path": "examples/stored-door-link.v1.stores-a-pin.json",
+      "expected_valid": false,
+      "error_path": "/pin",
+      "reason": "Arx stores no door code"
+    },
+    {
+      "schema": "stored-door-link.v1.schema.json",
+      "path": "examples/stored-door-link.v1.origin-imported.json",
+      "expected_valid": false,
+      "error_path": "/origin",
+      "reason": "the origin is created_from_arx or matched"
+    },
+    {
+      "schema": "stored-door-grant.v1.schema.json",
+      "path": "examples/stored-door-grant.v1.valid.json",
+      "expected_valid": true,
+      "error_path": "",
+      "reason": "valid: an active grant; the code state, never the code"
+    },
+    {
+      "schema": "stored-door-grant.v1.schema.json",
+      "path": "examples/stored-door-grant.v1.valid-revoked.json",
+      "expected_valid": true,
+      "error_path": "",
+      "reason": "valid: revoked at the tenancy's end"
+    },
+    {
+      "schema": "stored-door-grant.v1.schema.json",
+      "path": "examples/stored-door-grant.v1.stores-door-code.json",
+      "expected_valid": false,
+      "error_path": "/door_code",
+      "reason": "Arx stores no door code"
+    },
+    {
+      "schema": "stored-door-grant.v1.schema.json",
+      "path": "examples/stored-door-grant.v1.state-paused.json",
+      "expected_valid": false,
+      "error_path": "/state",
+      "reason": "the grant states are a closed list"
+    },
+    {
+      "schema": "stored-door-grant.v1.schema.json",
+      "path": "examples/stored-door-grant.v1.end-reason-free.json",
+      "expected_valid": false,
+      "error_path": "/end_reason",
+      "reason": "the end reasons are a closed list"
+    },
+    {
+      "schema": "stored-guest-code.v1.schema.json",
+      "path": "examples/stored-guest-code.v1.valid.json",
+      "expected_valid": true,
+      "error_path": "",
+      "reason": "valid: an issued guest code, no code value"
+    },
+    {
+      "schema": "stored-guest-code.v1.schema.json",
+      "path": "examples/stored-guest-code.v1.valid-used.json",
+      "expected_valid": true,
+      "error_path": "",
+      "reason": "valid: ended after the first entry"
+    },
+    {
+      "schema": "stored-guest-code.v1.schema.json",
+      "path": "examples/stored-guest-code.v1.stores-the-code.json",
+      "expected_valid": false,
+      "error_path": "/code",
+      "reason": "Arx stores no guest code"
+    },
+    {
+      "schema": "stored-guest-code.v1.schema.json",
+      "path": "examples/stored-guest-code.v1.two-uses.json",
+      "expected_valid": false,
+      "error_path": "/max_uses",
+      "reason": "a guest code is one-time"
+    }
+  ]
+}

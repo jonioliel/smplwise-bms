@@ -190,7 +190,7 @@ export interface TenantFileTicket {
 export interface TenantFileUnit {
   id: string;
   label: string;
-  kind: "apartment" | "office" | "shop" | "storage" | "vacant";
+  kind: "apartment" | "office" | "parking" | "shop" | "storage" | "vacant";
   floor_id: string;
   floor_name: string;
   building_id: string;

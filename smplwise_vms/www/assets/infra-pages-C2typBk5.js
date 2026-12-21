@@ -1,1 +1,0 @@
-import{ep as s}from"./index-BL5rUT-g.js";function u(a,r){return r<2?!1:a==="dropdown"||a==="hybrid"&&r>s}function p(a,r,n,e){const o=r.map(i=>({id:i.id,label:i.label,...i.count?{count:i.count}:{}}));return{group:"area",label:a,items:o,value:n,onPick:e}}export{p as a,u as i};

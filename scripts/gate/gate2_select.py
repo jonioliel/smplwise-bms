@@ -516,6 +516,13 @@ def select_gate2(root: Path, base: str, head: str = "HEAD", after: dict | None =
     design_changed = False
     fe_src_changed = False
     passthrough = []
+    # GATE-ANCHOR-RELCHECK (review F1): select_tests.select() maps a smplwise_vms/www* change to the tests that read the committed
+    # bundle. An installed select_tests_v1 older than that mapping would silently leave them out: the full backend instead (fail closed).
+    if not hasattr(st, "BUNDLE_READERS"):
+        www = [p for _, p in changes if re.match(r"^smplwise_vms/www[^/]*/", p)]
+        if www:
+            full["backend"].append(f"{www[0]} (the installed select_tests.py has no bundle-reader mapping, GATE-ANCHOR-RELCHECK: "
+                                   "install it)")
     for s, p in changes:
         if p.startswith(FE + "/src/"):
             fe_src_changed = True
@@ -808,9 +815,18 @@ def estimate(root: Path, sel: dict | None, costs: dict, slots: int = 12, shards:
         if mem_budget is None:
             return rg.simulate_pool(jobs, s)[0], None
         bc = {x: bsec.get(x, med) for x in pick}
-        parts = [(w, alone) for names, w, alone in rg.plan_backend_shards([(x, 1) for x in pick], n, bc) if names] if pick else []
+        pl = [x for x in rg.plan_backend_shards([(x, 1) for x in pick], n, bc) if x[0]] if pick else []
+        parts = [(w, alone) for _, w, alone in pl]
         walls = [w for w, _ in parts]
-        smb = rg.shard_reservations(walls, [a for _, a in parts], be_full or None)   # GATE-MEM-2630: each shard's own reservation
+        # GATE-MEM-2630: each shard's own reservation; GATE-MEM-RECAL / GATE-BACKEND-RECYCLE: calibrated from the recorded runs, a
+        # recycled shard by its largest segment (rg.backend_segments, as the engine cuts it), a heavy one-file shard by its file
+        chunks = []
+        for names, _, alone in pl:
+            segs = [] if alone else rg.backend_segments(names, bc)
+            chunks.append(max(sum(bc.get(f, med) for f in s) for s in segs) if len(segs) > 1 else None)
+        # the seed's seconds -> the engine's (the calibration's unit); the shard-count search (rg.shards_fit) is in the engine's already
+        smb = rg.shard_reservations(walls, [names[0] if a else False for names, _, a in pl], be_full or None, chunks=chunks,
+                                    scale=rg.cost_scale(be_full))
         pp = rg.planned_pool(jobs, s, rg.cap_profile(mem_budget, walls, s, rg.PLAN_SHARD_HEAD_S, smb))
         pp["shards"] = len(walls)
         pp["shard_mb"] = [mb for (_, a), mb in zip(parts, smb) if not a]

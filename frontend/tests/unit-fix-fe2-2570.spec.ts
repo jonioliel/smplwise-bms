@@ -190,7 +190,12 @@ test('FE2-16: A then B, B saved and A refused afterwards - the screen keeps B (t
  * This list may only SHRINK: a new generated family must be imported by its client (so tsc compares the screen with the server);
  * when one gets imported, remove it here. 2.59 (RELEASE-2590-ALL): wire-automations is imported now (AUTOMATION-HA2612-2590) and
  * wire-video-services is imported by api/webrtc-reach.ts (its WireContract). 2.60 (RELEASE-2600-ALL): wire-health is imported by
- * api/module-health.ts and api/live-logs.ts (MODULE-HEALTH-2610, LIVE-LOGS-2610), wire-storage by api/storage-usage.ts (RECDB-CARD-2600). */
+ * api/module-health.ts and api/live-logs.ts (MODULE-HEALTH-2610, LIVE-LOGS-2610), wire-storage by api/storage-usage.ts (RECDB-CARD-2600).
+ * 2.74 (RELEASE-2740-TRAIN, gate run tr2740r2): wire-tenants-committee-items is on the list for ONE version - 2.74 ships only the server
+ * side of the committee's schedule values (TENANTS-COMMITTEE-SCHEDULES-2740); its client and panel (src/tenants/committee-items-api.ts,
+ * TENANTS-COMMITTEE-SCHEDULES-UI-2750) import it in 2.75, and the 2.75 train takes it off here in the same merge (this test's second
+ * check fails until it does). 2.75 (RELEASE-2750-TRAIN): taken off in the merge of TENANTS-COMMITTEE-SCHEDULES-UI-2750, whose
+ * src/tenants/committee-items-api.ts imports it. */
 const NOT_IMPORTED_BASELINE = [
   'wire-access-station-permissions', 'wire-announcements', 'wire-app-refresh', 'wire-app-secrets', 'wire-automation-blueprints',
   'wire-backup', 'wire-brand', 'wire-calendar-attendees', 'wire-camera-image-health', 'wire-camera-sources',

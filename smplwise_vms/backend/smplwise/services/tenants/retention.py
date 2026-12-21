@@ -20,7 +20,11 @@ decides here how long its rows live before it merges). The clocks, with the mana
   in its activity rows rewritten to "changed" (`forget_card_values`); the building's rows that point at the card stay and read "former
   resident" (services/tenants/privacy.purge_card). A card of a deleted apartment / floor / building / site counts as removed at the
   deletion (the catalogue deletes them without asking about the residents' cards); a card the log says was erased or purged that
-  still holds data (its re-erasure failed during a restore) is erased again (privacy.reconcile - re-review N1);
+  still holds data (its re-erasure failed during a restore) is erased again, and one it says was removed that is live again is removed
+  again (privacy.reconcile - re-review N1; TENANTS-RESTORE-REPLAYS-REMOVAL-2730);
+* TENANTS-ERASE-SURVIVES-DEPARTURE-2730: right after the purges, an erasure the resident asked for in the app and nobody handled is
+  carried out on the purged card (privacy.erase_owed; one that needs a second person waits for another manager), and the open
+  inquiries of purged cards are closed as "resident left" (privacy.close_left_inquiries), so the inquiries' clock applies to them;
 * the gate's own tables: pairing attempts a day, ended phones 30 days, replayed answers a day (gate_devices.retention); rows that
   follow a deleted phone go with it; deleted message templates after 30 days; the daily counts of refused photos after 90 days.
 
@@ -90,6 +94,14 @@ RULES: dict[str, Rule] = {
     "tenant_privacy_requests": Rule("clock", "retention.activity_months after it was handled; a ready copy closes after its window"),
     "tenant_card_units": Rule("purge", "a card's extra units go at its purge or erasure (a removed card's links are read by nothing until "
                                        "then)"),  # TENANTS-MULTI-UNIT (0252)
+    # TENANTS-COMMITTEE-SCREEN-2740 (0256): a membership, ended or not, is the card's history - it goes at the card's purge or erasure
+    # (a trigger of the migration); a phone's committee approval goes with its membership
+    "tenant_committee_members": Rule("purge", "a card's committee memberships go at its purge or erasure (the card's history until then)"),
+    "tenant_committee_devices": Rule("with_parent", "a phone's committee approval goes with its membership (and ends with the phone)"),
+    # TENANTS-COMMITTEE-SCHEDULES-2740 (0258): a settled committee request after retention.activity_months (a live one never; the
+    # migration's trigger keeps the last 28 days); a withdrawn exposure when its last request has gone (services/committee_schedules.prune)
+    "tenant_committee_items": Rule("clock", "a withdrawn exposure goes when no request of it is left (retention.activity_months); a live one is kept"),
+    "tenant_committee_changes": Rule("clock", "retention.activity_months after it was asked, once settled (a live request is kept)"),
 }
 
 TEMPLATE_KEEP_DAYS = 30
@@ -329,12 +341,19 @@ def run(conn: sqlite3.Connection, data_dir: Path | str, now: dt.datetime | None 
     from . import privacy
 
     # whoever the log says was erased or purged and still holds data (a re-erasure that failed during a restore): erased again here, so
-    # a failed card is tried again every hour by itself (re-review N1); each card in its own savepoint, a failure counted
-    again = f.run(conn, "erase_again", lambda: privacy.reconcile(conn, data_dir, activity.Actor("system", "retention")),
-                  {"erased": 0, "purged": 0, "failed": 0})
-    out["erased_again"], out["purged_again"] = again["erased"], again["purged"]
+    # a failed card is tried again every hour by itself (re-review N1); each card in its own savepoint, a failure counted.
+    # TENANTS-RESTORE-REPLAYS-REMOVAL-2730: and whoever it says was removed and is live again, removed again at that time
+    actor = activity.Actor("system", "retention")
+    again = f.run(conn, "erase_again", lambda: privacy.reconcile(conn, data_dir, actor), {"erased": 0, "purged": 0, "removed": 0, "failed": 0})
+    out["erased_again"], out["purged_again"], out["removed_again"] = again["erased"], again["purged"], again["removed"]
     f.n += again["failed"]
     out["removed"], out["purged"] = _former_residents(conn, c, f)
+    # TENANTS-ERASE-SURVIVES-DEPARTURE-2730 (review F6 M1, owner rules 1a and 5a): an erasure the resident asked for and nobody handled
+    # before the purge is carried out now; the open inquiries of purged cards (also of cards purged by an earlier version) are closed
+    owed = f.run(conn, "erase_owed", lambda: privacy.erase_owed(conn, data_dir, actor), {"erased": 0, "failed": 0})
+    out["erased_owed"] = owed["erased"]
+    f.n += owed["failed"]
+    out["inquiries_left"] = f.run(conn, "inquiries_left", lambda: privacy.close_left_inquiries(conn))
     out["values_forgotten"] = sum(f.run(conn, "values", lambda cid=cid: forget_card_values(conn, cid)) for cid in _purged_with_values(conn))
     out["tenant_messages"] = f.run(conn, "messages", lambda: _delete_messages(conn, c))
     out["tenant_inquiries"], out["inquiries_kept_files"] = f.run(conn, "inquiries", lambda: _delete_inquiries(conn, Path(data_dir), c), (0, 0))

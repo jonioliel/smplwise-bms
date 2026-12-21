@@ -2,6 +2,7 @@ import { test, expect, type Page, type Route } from '@playwright/test';
 import { installGeneratorMock } from './generator-mocks';
 import { gotoApp } from './helpers/app-ready';
 import { settle } from './helpers/settle';
+import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 
 // TENANTS-PAY-2690: the payments tab of Tenant Relations (#/tenants/payments: the category page of TENANTS-CORE-2690 draws
 // `<tenants-payments>` from its screen registry), every project (desktop 1440x900, tablet 1024x768, phone 390x844), against a mocked
@@ -29,6 +30,7 @@ interface Opts {
 interface Calls {
   marks: { path: string; body: Record<string, unknown> }[];
   creates: Record<string, unknown>[];
+  previews: Record<string, unknown>[];
   closes: Record<string, unknown>[];
   exports: URLSearchParams[];
   details: string[];
@@ -75,7 +77,7 @@ function charge(id: string, title: string, recurrence: 'once' | 'monthly', perio
 async function install(page: Page, o: Opts = {}): Promise<Calls> {
   await installGeneratorMock(page, { perms: ['tenants.view', 'tenants.payments.view', ...(o.canManage === false ? [] : ['tenants.payments.manage']), 'notices.view'], count: 0,
     modules: { tickets: false, notices: true, tenants: true, tenants_kind: 'residential' } as unknown as { tickets: boolean } });
-  const calls: Calls = { marks: [], creates: [], closes: [], exports: [], details: [], deletes: [] };
+  const calls: Calls = { marks: [], creates: [], previews: [], closes: [], exports: [], details: [], deletes: [] };
   const manage = o.canManage ?? true;
   const all = o.noCharges ? [] : [
     charge('ch-month', LONG, 'monthly', '2027-03', 25000),
@@ -92,6 +94,14 @@ async function install(page: Page, o: Opts = {}): Promise<Calls> {
       const offset = Number(u.searchParams.get('offset') ?? 0);
       const limit = Number(u.searchParams.get('limit') ?? 50);
       return json(route, { buildings: [{ id: 'b-sea', name: 'מגדל הים', site_name: 'האתר', can_manage: manage }], total: all.length, offset, limit, charges: all.slice(offset, offset + limit) });
+    }
+    // TENANTS-PAY-BY-SIZE-2730: every new demand is previewed first - each unit with its amount (here: the same amount for all)
+    if (p === 'tenants/charges/preview' && m === 'POST') {
+      const body = req.postDataJSON() as Record<string, unknown>;
+      calls.previews.push(body);
+      const units = picture().flatMap((f) => f.units.map((x) => ({ unit_id: x.id, unit_label: x.label, unit_kind: 'apartment', floor_id: f.id, floor_name: f.name, area_centi: null,
+        amount_minor: Number(body.amount_minor), problem: null })));
+      return json(route, { split: 'same', currency: 'ILS', count: units.length, total_minor: units.length * Number(body.amount_minor), problems: 0, units });
     }
     if (p === 'tenants/charges' && m === 'POST') {
       const body = req.postDataJSON() as Record<string, unknown>;
@@ -173,6 +183,7 @@ async function noScroll(page: Page) {
   });
   expect(r.doc, 'the document does not scroll').toBeLessThanOrEqual(1);
   expect(r.docW, 'no sideways scroll').toBeLessThanOrEqual(1);
+  await expectNoSidewaysScroll(page, 'the screen');
   expect(r.host, 'the screen does not scroll').toBeLessThanOrEqual(1);
   expect(r.panels, 'no panel overflows').toEqual([]);
 }
@@ -260,7 +271,7 @@ test.describe('TENANTS-PAY-2690 the payments tab', () => {
     const dlg = s.locator('[data-new-charge]');
     await expect(dlg).toBeVisible();
     await expect(dlg).toContainText('אין כאן שדה לכרטיס אשראי');
-    await s.locator('[data-save-charge]').click();
+    await s.locator('[data-preview-charge]').click();
     await expect(dlg.locator('[data-field-error="title"]')).toBeVisible();
     await expect(dlg.locator('[data-field-error="amount_minor"]')).toBeVisible();
     await dlg.locator('input[data-f="title"]').fill('ועד בית אפריל');
@@ -269,14 +280,20 @@ test.describe('TENANTS-PAY-2690 the payments tab', () => {
     await dlg.locator('[data-f="recurrence"]').getByText('חודשית').click();
     await dlg.locator('input[data-f="payee"]').fill('כרטיס 4111 1111 1111 1111');
     await dlg.locator('input[data-f="link"]').fill('javascript:alert(1)');
-    await s.locator('[data-save-charge]').click();
+    await s.locator('[data-preview-charge]').click();
     await expect(dlg.locator('[data-field-error="payee"]')).toBeVisible();
     await expect(dlg.locator('[data-field-error="pay_link"]')).toBeVisible();
     expect(calls.creates).toEqual([]);
+    expect(calls.previews).toEqual([]);
     await dlg.locator('input[data-f="payee"]').fill('גזבר הוועד, דירה 9');
     await dlg.locator('input[data-f="link"]').fill('https://pay.example.test/b7');
+    await s.locator('[data-preview-charge]').click();
+    // TENANTS-PAY-BY-SIZE-2730: the preview of every unit's amount first; the demand opens on the second press
+    await expect(s.locator('[data-preview]')).toBeVisible();
+    expect(calls.creates).toEqual([]);
     await s.locator('[data-save-charge]').click();
     await expect.poll(() => calls.creates.length).toBe(1);
+    expect(calls.previews).toEqual(calls.creates);
     expect(calls.creates[0]).toEqual({ building_id: 'b-sea', title: 'ועד בית אפריל', amount_minor: 25050, currency: 'ILS', due_date: DUE, recurrence: 'monthly',
       audience: { kinds: ['apartment', 'shop', 'office'] }, payee: 'גזבר הוועד, דירה 9', pay_link: 'https://pay.example.test/b7' });
     await expect(s.locator('[data-notice]')).toContainText('נפתחה');

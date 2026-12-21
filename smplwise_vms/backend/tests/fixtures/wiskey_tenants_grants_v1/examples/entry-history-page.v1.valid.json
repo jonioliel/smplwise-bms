@@ -1,0 +1,26 @@
+{
+  "contract": "arx-tenants-door-grants.v1",
+  "card_ref": "card-4b12",
+  "entries": [
+    {
+      "event_ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "at": "2026-12-17T18:31:05Z",
+      "time_source": "device",
+      "station_id": "station-lobby-1",
+      "relay": 1,
+      "result": "granted",
+      "authentication": "pin"
+    },
+    {
+      "event_ref": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "at": "2026-12-17T07:02:40Z",
+      "time_source": "received",
+      "station_id": "station-garage-1",
+      "relay": null,
+      "result": "denied",
+      "authentication": "unknown"
+    }
+  ],
+  "next_cursor": "c-0002",
+  "read_at": "2026-12-18T10:10:00Z"
+}

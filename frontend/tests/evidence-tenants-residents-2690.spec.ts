@@ -1,7 +1,8 @@
-import { test, expect, type Page, type Route } from '@playwright/test';
+import { test, expect, type Locator, type Page, type Route } from '@playwright/test';
 import { installGeneratorMock } from './generator-mocks';
 import { gotoApp } from './helpers/app-ready';
 import { settle } from './helpers/settle';
+import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 
 // TENANTS-RESIDENTS-2690: the residents tab of Tenant Relations (#/tenants/residents: the category page of TENANTS-CORE-2690 draws
 // `<tenants-residents>` from its screen registry), every project
@@ -23,6 +24,9 @@ interface Opts {
   canManage?: boolean;
   limit?: number;
   devices?: number;
+  /** TENANTS-CARD-DEVICE-BUTTONS-2730: the first card has a phone that waits for approval / a number that is paused */
+  waiting?: boolean;
+  paused?: boolean;
   emptyBuilding?: boolean;
   noBuildings?: boolean;
   refuse?: string;
@@ -37,6 +41,8 @@ interface Calls {
   /** the query string of every list request: always empty (the filters travel in the POST body) */
   listQueries: string[];
   deviceReads: string[];
+  approves: { card: string; body: Record<string, unknown> }[];
+  resumes: string[];
 }
 
 const unit = (id: string, floor: string, label: string, cards: number, kind = 'apartment') =>
@@ -96,8 +102,17 @@ const DEVICES = (n: number) => Array.from({ length: n }, (_, i) => ({
 async function install(page: Page, o: Opts = {}): Promise<Calls> {
   await installGeneratorMock(page, { perms: ['tenants.view', 'tenants.manage', 'tenants.reveal', 'notices.view'], count: 0,
     modules: { tickets: false, notices: true, tenants: !o.sessionOff, tenants_kind: 'residential' } as unknown as { tickets: boolean } });
-  const calls: Calls = { reveals: [], patches: [], posts: [], deletes: [], lists: [], listQueries: [], deviceReads: [] };
+  const calls: Calls = { reveals: [], patches: [], posts: [], deletes: [], lists: [], listQueries: [], deviceReads: [], approves: [], resumes: [] };
   const b = building(o);
+  // TENANTS-CARD-DEVICE-BUTTONS-2730: the first card's phones (a waiting one first) and its number's pairing state; the approve and the resume change them
+  let waiting = !!o.waiting;
+  let paused = !!o.paused;
+  const deviceAnswer = (cardId: string) => {
+    const first = cardId === 'cu6-1-0';
+    const list: Record<string, unknown>[] = first ? [...DEVICES(o.devices ?? 0)] : [];
+    if (first && waiting) list.push({ id: 'dw', kind: 'android', label: 'Pixel 9 (ממתין)', paired_at: '2026-12-17T09:00:00Z', last_seen_at: null, app_version: '1.0.0', state: 'pending_approval' });
+    return { card_id: cardId, devices: list, pairing: { paused: first && paused, paused_until: first && paused ? '2026-12-18T20:30:00Z' : null, attempts_today: first && paused ? 3 : 0, last_attempt_at: null } };
+  };
   await page.route('**/api/v1/tenants/**', async (route) => {
     const req = route.request();
     const u = new URL(req.url());
@@ -170,7 +185,19 @@ async function install(page: Page, o: Opts = {}): Promise<Calls> {
     const devices = /^tenants\/cards\/([^/]+)\/devices$/.exec(p);
     if (devices) {
       calls.deviceReads.push(devices[1]);
-      return json(route, { devices: DEVICES(o.devices ?? 0) });
+      return json(route, deviceAnswer(devices[1]));
+    }
+    const approve = /^tenants\/cards\/([^/]+)\/devices\/approve$/.exec(p);
+    if (approve && m === 'POST') {
+      calls.approves.push({ card: approve[1], body: req.postDataJSON() as Record<string, unknown> });
+      waiting = false;
+      return json(route, deviceAnswer(approve[1]));
+    }
+    const resume = /^tenants\/cards\/([^/]+)\/pairing\/resume$/.exec(p);
+    if (resume && m === 'POST') {
+      calls.resumes.push(resume[1]);
+      paused = false;
+      return json(route, deviceAnswer(resume[1]));
     }
     const dev = /^tenants\/devices\/([^/]+)$/.exec(p);
     if (dev && m === 'DELETE') {
@@ -205,6 +232,7 @@ async function noScroll(page: Page) {
   });
   expect(r.doc, 'the document does not scroll').toBeLessThanOrEqual(1);
   expect(r.docW, 'no sideways scroll').toBeLessThanOrEqual(1);
+  await expectNoSidewaysScroll(page, 'the screen');
   expect(r.host, 'the screen does not scroll').toBeLessThanOrEqual(1);
   expect(r.panels, 'no panel overflows').toEqual([]);
   expect(r.card, 'the card fits its panel').toBe(false);
@@ -323,6 +351,85 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
     expect(calls.patches).toEqual([{ id: 'cu6-1-0', body: { revision: 3, phone: '052-111-2233', wa_consent: 'yes' } }]);
   });
 
+  test('TENANTS-MOVE-PAY-DATES-2730: the date says where the payments start; the move says the date becomes the day of the move; no dialog scrolls', async ({ page }) => {
+    await open(page);
+    await toUnit(page);
+    const s = scr(page);
+    /** The dialog's body (sw-dialog's own scroll box) holds its content without a scroll. */
+    const bodyFits = (dialog: Locator) => dialog.evaluate((d) => {
+      const body = d.shadowRoot!.querySelector('.body') as HTMLElement;
+      return body.scrollHeight - body.clientHeight;
+    });
+    await s.locator('tenants-resident-card [data-edit]').click();
+    const ed = s.locator('tenants-resident-editor');
+    await expect(ed.locator('[data-tenants-editor]')).toBeVisible();
+    const from = ed.locator('sw-field[data-from-hint]');
+    const date = ed.locator('input[data-f="from"]');
+    await expect(from).toHaveAttribute('data-from-hint', 'empty');
+    await expect(date).toHaveAttribute('title', 'ריק: תשלומים מחודש יצירת הכרטיס.');
+    await date.fill('2027-03-01');
+    await expect(from).toHaveAttribute('data-from-hint', 'set');
+    await expect(date).toHaveAttribute('title', 'הדייר רואה תשלומים מהחודש הזה.');
+    if (isPhone(page)) {
+      // the hint is the field's title only; the phone's editor fits without a scroll (TENANTS-EDITOR-PHONE-FIT-2730 below)
+      await expect(from.locator('.hint')).toBeHidden();
+      await settle(page);
+      expect(await bodyFits(ed.locator('sw-dialog')), 'the phone editor does not scroll').toBeLessThanOrEqual(1);
+    } else {
+      await expect(from.locator('.hint')).toHaveText('הדייר רואה תשלומים מהחודש הזה.');
+      // beside "until" (which has its own hint) the hint adds no row to the form
+      const until = ed.locator('sw-field:has(input[data-f="until"])');
+      const [a, b] = await Promise.all([from.boundingBox(), until.boundingBox()]);
+      expect(Math.abs((a?.height ?? 0) - (b?.height ?? -99)), 'the two date fields are one row').toBeLessThanOrEqual(1);
+      await settle(page);
+      expect(await bodyFits(ed.locator('sw-dialog')), 'the editor does not scroll').toBeLessThanOrEqual(1);
+    }
+    await ed.locator('.foot button.pill:not(.primary)').click();
+    await expect(ed.locator('[data-tenants-editor]')).toHaveCount(0);
+    await s.locator('tenants-resident-card [data-move]').click();
+    const mv = s.locator('sw-dialog:has([data-move-dialog])');
+    await expect(mv.locator('[data-move-start]')).toContainText('יום ההעברה');
+    await settle(page);
+    expect(await bodyFits(mv), 'the move dialog does not scroll').toBeLessThanOrEqual(1);
+    await noScroll(page);
+  });
+
+  test('TENANTS-EDITOR-PHONE-FIT-2730: the card editor shows every field and both keys without a scroll, at 1440x900, 1024x768 and 390x844', async ({ page }) => {
+    await open(page);
+    await toUnit(page);
+    const s = scr(page);
+    await s.locator('tenants-resident-card [data-edit]').click();
+    const ed = s.locator('tenants-resident-editor');
+    await expect(ed.locator('[data-tenants-editor]')).toBeVisible();
+    await settle(page);
+    /** Measures the dialog: its body's overflow, the document's, and every control's box against the body's visible box. */
+    const measure = () => ed.locator('sw-dialog').evaluate((d) => {
+      const body = d.shadowRoot!.querySelector('.body') as HTMLElement;
+      const b = body.getBoundingClientRect();
+      const foot = (d.querySelector('.foot') as HTMLElement).getBoundingClientRect();
+      const controls = [...d.querySelectorAll('[data-f], [data-save], [data-clear-phone], sw-segmented, sw-dropdown, .foot button')] as HTMLElement[];
+      const hidden = controls.filter((c) => {
+        const r = c.getBoundingClientRect();
+        const inBody = r.top >= b.top - 1 && r.bottom <= b.bottom + 1;
+        const inFoot = r.top >= foot.top - 1 && r.bottom <= foot.bottom + 1;
+        return r.height === 0 || !(inBody || inFoot);
+      }).map((c) => c.getAttribute('data-f') ?? c.tagName.toLowerCase());
+      return {
+        body: body.scrollHeight - body.clientHeight, bodyBox: Math.round(b.height), content: body.scrollHeight,
+        doc: document.documentElement.scrollHeight - innerHeight, hidden, n: controls.length,
+      };
+    });
+    const m = await measure();
+    console.log(`editor ${page.viewportSize()?.width}x${page.viewportSize()?.height}: body shows ${m.bodyBox}px, content ${m.content}px, overflow ${m.body}px, document overflow ${m.doc}px, controls ${m.n}, outside ${JSON.stringify(m.hidden)}`);
+    expect(m.body, 'the dialog body does not scroll').toBeLessThanOrEqual(1);
+    expect(m.doc, 'the document does not scroll').toBeLessThanOrEqual(1);
+    expect(m.hidden, 'every field and key is inside the visible dialog').toEqual([]);
+    // the date fields keep their own labels on every size
+    await expect(ed.locator('input[data-f="from"]')).toBeVisible();
+    await expect(ed.locator('input[data-f="until"]')).toBeVisible();
+    await noScroll(page);
+  });
+
   test('a full apartment: the editor stops a new number before the server, with the limit in words', async ({ page }) => {
     const calls = await open(page, { limit: 2 });
     await toUnit(page);
@@ -365,10 +472,62 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
     await dlg.locator('[data-confirm-ok]').click();
     await expect.poll(() => calls.deletes).toEqual(['d0']);
     await expect(card.locator('[data-device="d0"]')).toHaveCount(0);
-    // the second card has no paired phone: nothing is asked for it
+    // the second card has no paired phone: the management still reads it once (a phone may wait for approval, a number may be paused), and shows no phone
     await s.locator('[data-person="cu6-1-1"]').click();
     await expect(card.locator('[data-app-state="link_sent"]')).toBeVisible();
-    expect(calls.deviceReads.filter((x) => x === 'cu6-1-1')).toEqual([]);
+    await expect.poll(() => calls.deviceReads.filter((x) => x === 'cu6-1-1')).toEqual(['cu6-1-1']);
+    await expect(card.locator('[data-device]')).toHaveCount(0);
+  });
+
+  test('TENANTS-CARD-DEVICE-BUTTONS-2730: "approve phone" and "lift the pause" show only when they apply; each asks first, calls its route, and the state updates; nothing scrolls', async ({ page }) => {
+    const calls = await open(page, { waiting: true, paused: true });
+    const s = scr(page);
+    await toUnit(page);
+    const card = s.locator('tenants-resident-card');
+    await expect(card.locator('[data-device="dw"]')).toContainText('ממתין לאישור ההנהלה');
+    await expect(card.locator('[data-approve]')).toHaveCount(1);
+    await expect(card.locator('[data-pairing-paused]')).toContainText('מושהה עד');
+    await noScroll(page);
+    const dlg = page.locator('sw-confirm-dialog');
+    // cancel: nothing is sent
+    await card.locator('[data-approve="dw"]').click();
+    await expect(dlg.locator('[data-confirm-text]')).toContainText('Pixel 9');
+    await dlg.locator('[data-confirm-cancel]').click();
+    expect(calls.approves).toEqual([]);
+    await card.locator('[data-approve="dw"]').click();
+    await dlg.locator('[data-confirm-ok]').click();
+    await expect.poll(() => calls.approves).toEqual([{ card: 'cu6-1-0', body: { device_id: 'dw', approve: true } }]);
+    await expect(card.locator('[data-device="dw"]')).toHaveCount(0);
+    await expect(card.locator('[data-approve]')).toHaveCount(0);
+    // lift the pause
+    await card.locator('[data-resume]').click();
+    await dlg.locator('[data-confirm-cancel]').click();
+    expect(calls.resumes).toEqual([]);
+    await card.locator('[data-resume]').click();
+    await dlg.locator('[data-confirm-ok]').click();
+    await expect.poll(() => calls.resumes).toEqual(['cu6-1-0']);
+    await expect(card.locator('[data-pairing-paused]')).toHaveCount(0);
+    await noScroll(page);
+  });
+
+  test('TENANTS-CARD-DEVICE-BUTTONS-2730: no key without a waiting phone or a pause', async ({ page }) => {
+    await open(page, { devices: 2 });
+    const card = scr(page).locator('tenants-resident-card');
+    await toUnit(page);
+    await expect(card.locator('[data-device]').first()).toBeVisible();
+    await expect(card.locator('[data-approve]')).toHaveCount(0);
+    await expect(card.locator('[data-resume]')).toHaveCount(0);
+  });
+
+  test('TENANTS-CARD-DEVICE-BUTTONS-2730: a caller without the management permission sees the phones but no approve and no lift-the-pause key', async ({ page }) => {
+    const calls = await open(page, { devices: 2, waiting: true, paused: true, canManage: false });
+    const card = scr(page).locator('tenants-resident-card');
+    await toUnit(page);
+    await expect(card.locator('[data-device]').first()).toBeVisible();
+    await expect(card.locator('[data-approve]')).toHaveCount(0);
+    await expect(card.locator('[data-resume]')).toHaveCount(0);
+    await expect(card.locator('[data-revoke]')).toHaveCount(0);
+    expect(calls.approves).toEqual([]);
   });
 
   test('worst case: an apartment with 12 cards and 12 numbers, a long Hebrew name - paged pills, ellipsis, nothing scrolls', async ({ page }) => {

@@ -28,13 +28,20 @@ class TenantDevice(ExactModel):
     app_version: str
 
 
+JoinCodeReason = Literal["spent"]
+
+
 class TenantPairingState(ExactModel):
     """The number's pairing state: `paused` after three failed attempts within a day (new pairings only, until `paused_until`);
-    `attempts_today` counts code requests of the last 24 hours (the caps: 1 a minute, 3 an hour, 6 a day)."""
+    `attempts_today` counts code requests of the last 24 hours (the caps: 1 a minute, 3 an hour, 6 a day).
+    GATE-JOIN-CODE-EXHAUSTED-HINT-2750: `join_code` - why the number's live join code no longer lets an attempt in, from a closed list:
+    `spent` while the number is held and the attempts through the hold since the code was made spent their five tries (a new code is
+    needed); null otherwise, and always null for a caller without `system.configure` (the join code's permission)."""
     paused: bool
     paused_until: str | None
     attempts_today: int
     last_attempt_at: str | None
+    join_code: JoinCodeReason | None = None
 
 
 class TenantCardDevices(ExactModel):
@@ -50,7 +57,11 @@ class TenantDeviceEnded(ExactModel):
 
 class TenantJoinCode(ExactModel):
     """TENANTS-ANSWERS-A-2690 (owner Q58): the system administrator's one-time join code for a number that refused WhatsApp - shown
-    ONCE, in this answer only (stored as a keyed hash); `minutes` it stays valid; `expires_at` UTC. Never sent by WhatsApp."""
+    ONCE, in this answer only (stored as a keyed hash); `minutes` it stays valid; `expires_at` UTC. Never sent by WhatsApp.
+    GATE-JOIN-CODE-EDGES: `held_until` - until when (UTC) the number's new pairings are held as the code is made (the pause, or a
+    per-number cap that lasts; the same time as the card's `pairing_blocked_until`), else null. The code lets the resident's next attempt
+    through the hold; a card read before the hold began is read again, so its hold row tells the administrator."""
     code: str
     minutes: int
     expires_at: str
+    held_until: str | None = None

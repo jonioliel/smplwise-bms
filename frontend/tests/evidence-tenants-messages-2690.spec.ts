@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { installGeneratorMock, url } from './generator-mocks';
 import { settle } from './helpers/settle';
 import type { TenantMessageCompose, TenantMessageDetail, TenantMessagePreview, TenantMessageSent, TenantRemindPreview } from '../src/api/tenants-messages';
+import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 
 // TENANTS-MSG-2690: the messages screen of Tenant Relations on the REAL build against mocked routes (invented buildings and names, no
 // phone number anywhere) - who (a ready rule, a floor and a unit on the building picture), what (a template, the channels), who gets it
@@ -160,6 +161,7 @@ async function noScroll(page: Page) {
   await settle(page);
   const over = await page.evaluate(() => ({ x: document.scrollingElement!.scrollWidth - document.scrollingElement!.clientWidth, y: document.scrollingElement!.scrollHeight - document.scrollingElement!.clientHeight }));
   expect(over.x).toBeLessThanOrEqual(1);
+  await expectNoSidewaysScroll(page, 'the messages screen');
   expect(over.y, 'the messages screen does not scroll the page').toBeLessThanOrEqual(1);
 }
 
@@ -391,8 +393,7 @@ test.describe('the residents\' messages feed', () => {
     const calls = await page.evaluate(() => (window as unknown as { __calls: unknown[] }).__calls);
     expect(calls).toEqual([['GET', 'messages'], ['POST', 'messages/m3/read', { client_request_id: expect.any(String) }], ['GET', 'messages/before/m2']]);
     await settle(page);
-    const over = await page.evaluate(() => document.scrollingElement!.scrollWidth - document.scrollingElement!.clientWidth);
-    expect(over).toBeLessThanOrEqual(1);
+    await expectNoSidewaysScroll(page, 'the message list');
     await page.screenshot({ path: path.join(OUT, `resident-feed-open-${test.info().project.name}.png`) });
   });
 });

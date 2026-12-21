@@ -88,6 +88,7 @@ button {
 .logos .dev-logo { block-size: 2.25rem; inline-size: auto; max-inline-size: 7.5rem; object-fit: contain; flex: none; }
 .org { font-size: 0.875rem; font-weight: 600; color: var(--sw-text-2); }
 .lead { color: var(--sw-text-2); font-size: 1rem; }
+.notice-link { align-self: center; font-size: 0.875rem; color: var(--sw-text-2); text-decoration: underline; padding-block: 0.375rem; }
 .hint { color: var(--sw-text-3); font-size: 0.875rem; }
 .note { display: flex; gap: 0.5rem; align-items: flex-start; color: var(--sw-text-2); font-size: 0.875rem; }
 .note .ic { inline-size: 1.125rem; block-size: 1.125rem; margin-block-start: var(--sw-hair); }
@@ -177,6 +178,30 @@ button {
   font-weight: 600;
 }
 .seg-btn[aria-pressed='true'] { background: var(--sw-surface); color: var(--sw-accent-text); box-shadow: var(--sw-shadow); }
+/* TENANTS-RESIDENT-LANG-AR-RU-2750: settings' four languages, two to a row at every size (owner decision 2026-12-20: a preliminary
+   translation's mark under its name needs the room - in one row of four the Russian mark spilled out of its button) */
+.seg.langs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-radius: var(--sw-r-lg); }
+.seg.langs .seg-btn { min-inline-size: 0; border-radius: var(--sw-r-md); padding-block: 0.375rem; }
+.seg.langs small { font-size: 0.75rem; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; } /* owner decision 2026-12-20: the preliminary mark */
+
+/* the first screen's language picker: the phone's own list, a pill with the globe and the language named in its own script. Owner
+   decision 2026-12-20: the list carries the preliminary marks, so the select lies over the pill, unseen, and the pill shows the name */
+.lang-pick {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  min-block-size: 2.75rem;
+  padding-inline: 2.375rem 2rem;
+  border-radius: var(--sw-r-pill);
+  background: var(--sw-surface-3);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.lang-pick .ic { position: absolute; inset-inline-start: 0.75rem; inline-size: 1.125rem; block-size: 1.125rem; pointer-events: none; color: var(--sw-text-2); }
+.lang-pick .ic.end { inset-inline-start: auto; inset-inline-end: 0.625rem; inline-size: 1rem; block-size: 1rem; }
+.lang-select { position: absolute; inset: 0; inline-size: 100%; opacity: 0; font: inherit; font-size: 1rem; cursor: pointer; } /* 16 px: no zoom on focus */
+.lang-pick:has(:focus-visible) { outline: var(--sw-ring) solid var(--sw-focus); outline-offset: 0.125rem; }
 
 .two-step { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .two-step .btn { flex: 1 1 auto; white-space: nowrap; } /* side by side when they fit, else one under the other */
@@ -264,6 +289,12 @@ button {
 .tab-ic { display: grid; place-items: center; inline-size: 3.5rem; block-size: 1.875rem; border-radius: var(--sw-r-pill); }
 .tab[aria-current='page'] { color: var(--sw-accent-text); }
 .tab[aria-current='page'] .tab-ic { background: var(--sw-accent-soft); }
+/* TENANTS-RESIDENT-LANG-AR-RU-2750: a tab never grows past its share of the bar (five tabs on a 360 px phone); a Russian label, the
+   longest of the four languages, shrinks with its tab, and a label that still does not fit ends in an ellipsis (its name stays whole) */
+.tabs { grid-auto-columns: minmax(0, 1fr); }
+.tab { min-inline-size: 0; container-type: inline-size; }
+.tab-label { max-inline-size: 100%; overflow-x: clip; text-overflow: ellipsis; white-space: nowrap; } /* clip, not hidden: the marks above and below an Arabic line stay */
+.tab-label:lang(ru) { font-size: min(1em, 15.5cqi); }
 
 /* ---------------------------------------------------------------- cards */
 
@@ -286,6 +317,9 @@ button {
 .card.new-device { border-color: var(--sw-warning); }
 .card.new-device .card-head .ic { color: var(--sw-warning); }
 .card .state { font-weight: 650; color: var(--sw-text); }
+/* owner decision 2026-12-20: the note of a preliminary translation - one quiet line, at the foot of the first screen and in settings */
+p.prelim { color: var(--sw-text-3); font-size: 0.8125rem; }
+.first .prelim { margin-block-start: auto; text-align: center; }
 
 .empty {
   display: flex;
@@ -373,3 +407,8 @@ button {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* TENANTS-RESIDENT-LANG-AR-RU-2750: a button's label wraps only when the button alone cannot fit its row (a long Russian label, as
+   "ask to delete my data" on a 360 px phone); buttons that fit keep one line and stand side by side as before, because a flex item's
+   basis is still its one-line width */
+.two-step .btn, .card .actions .btn { white-space: normal; text-align: center; padding-block: 0.5rem; }

@@ -14,7 +14,7 @@ NO_JSON: frozenset[str] = frozenset()
 # JSON routes without a model yet (counted by scripts/wire_ratchet.py)
 UNMODELLED: frozenset[str] = frozenset()
 
-UnitKind = Literal["apartment", "shop", "office", "storage", "vacant"]
+UnitKind = Literal["apartment", "shop", "office", "storage", "parking", "vacant"]  # services/tenants/model.UNIT_KINDS
 CardRole = Literal["owner", "tenant", "committee", "committee_chair", "committee_treasurer", "business", "other"]
 Consent = Literal["unknown", "yes", "no"]
 
@@ -88,6 +88,9 @@ class TenantsCan(ExactModel):
     payments_manage: bool
     committee: bool
     configure: bool
+    committee_manage: bool  # TENANTS-COMMITTEE-SCREEN-2740: the three permissions of committee mode (the "committee and permissions" tab)
+    committee_expose: bool
+    committee_approve: bool
 
 
 class TenantsBuilding(ExactModel):
@@ -125,6 +128,7 @@ class TenantUnit(ExactModel):
     cards: int
     state: Literal["occupied", "empty", "vacant"]
     revision: int
+    area_centi: int | None = None  # TENANTS-PAY-BY-SIZE-2730: hundredths of a square metre (8550 = 85.50 m2); None = not set
 
 
 class TenantFloor(ExactModel):
@@ -178,11 +182,23 @@ class TenantCard(ExactModel):
     extra_unit: bool = False  # TENANTS-MULTI-UNIT: this list shows the card in one of its extra units (not its home unit)
 
 
+class TenantNumberWatch(ExactModel):
+    """TENANTS-PRIVACY-PHONE-SWAP-2730: the week after the management wrote a new number on the card (the management's only). Until
+    `until` a copy or erasure request recorded for the card waits, and whoever wrote the number does not carry it out
+    (`changed_by_you`: the caller did); the new number's phone does not see the card's earlier inquiries until another manager
+    confirmed it is the same person (`same_person_at`)."""
+    changed_at: str
+    until: str
+    changed_by_you: bool
+    same_person_at: str | None
+
+
 class TenantCardDetail(TenantCard):
     """One card in full. `phone_shown` only on a READ of the card when the setting shows numbers unmasked and the caller may see them
     (the read is logged as a reveal; a write's answer never carries it); `note` and the bookkeeping fields (`phone_confirmed`,
     `wa_consent_via`, `marketing_consent`, `link_sent_count`, `created_at`, `updated_at`) only for a caller who may manage the card
-    (null otherwise)."""
+    (null otherwise). TENANTS-GATE-PAIR-RESUME-2730: `pairing_blocked_until` (the management's only, absent otherwise): until when
+    new pairings of the card's number are held - the gate's pause or a lasting per-number cap - or null."""
     building_id: str
     floor_id: str
     phone_confirmed: bool | None
@@ -193,6 +209,11 @@ class TenantCardDetail(TenantCard):
     phone_shown: str | None = None
     created_at: str | None
     updated_at: str | None
+    number_watch: TenantNumberWatch | None = None  # TENANTS-PRIVACY-PHONE-SWAP-2730: a manager's view while the week runs
+    # TENANTS-GATE-PAIR-RESUME-2730: until when (UTC) new pairings of the card's number are held - the residents' gate's pause after
+    # three failed attempts, or a per-number cap that lasts more than two minutes; null when nothing is held. The management's only
+    # (absent otherwise), like `note`: the card's "paused until" and its "resume pairing" key (POST .../pairing/resume)
+    pairing_blocked_until: str | None = None
 
 
 class TenantCardList(ExactModel):

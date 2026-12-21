@@ -1,0 +1,77 @@
+{
+  "format": "arx-tenants-door-grants-operation-map.v1",
+  "contract": "arx-tenants-door-grants.v1",
+  "about": "Every operation of the contract mapped to the EXISTING access-grant engine port (smplwise/services/access_grant_engine.py, class Engine) and the WisKey commands the existing service channel already sends. No second channel. A gap names the WisKey question (docs/integrations/wiskey/tenants-grants-v1/TENANTS_DOOR_GRANTS_CONTRACT_V1.md section 15) that decides it.",
+  "operations": {
+    "capabilities.read": {
+      "engine_methods": [],
+      "wiskey_commands": ["service_grants/current_v3"],
+      "arx_modules": ["smplwise_vms/backend/smplwise/services/wiskey_service_grants_v3.py"],
+      "schemas": {"request": [], "answer": ["capabilities.v1.schema.json", "refusal.v1.schema.json"]},
+      "gap": {"what": "the owner's service grant is read today; the tenant operations themselves (code read-back, use-counted guest code, limits) are not advertised", "question": 13}
+    },
+    "person.ensure": {
+      "engine_methods": ["create_person", "get_person"],
+      "wiskey_commands": ["users/create", "users/get"],
+      "arx_modules": ["smplwise_vms/backend/smplwise/services/access_grant_engine.py", "smplwise_vms/backend/smplwise/services/access_grants.py"],
+      "schemas": {"request": ["grant-apply-request.v1.schema.json"], "answer": ["grant-state.v1.schema.json", "refusal.v1.schema.json"]},
+      "gap": {"what": "the WisKey category of a permanent resident (not staff, not a visitor or contractor)", "question": 2}
+    },
+    "grant.apply": {
+      "engine_methods": ["get_person", "apply"],
+      "wiskey_commands": ["users/get", "users/update"],
+      "arx_modules": ["smplwise_vms/backend/smplwise/services/access_grant_engine.py", "smplwise_vms/backend/smplwise/services/access_grants.py"],
+      "schemas": {"request": ["grant-apply-request.v1.schema.json"], "answer": ["grant-state.v1.schema.json", "refusal.v1.schema.json"]},
+      "gap": {"what": "whether the manual owner grant covers every field of the door-map write", "question": 4}
+    },
+    "code.issue": {
+      "engine_methods": ["pin_generate", "apply"],
+      "wiskey_commands": ["users/pin_generate", "users/update"],
+      "arx_modules": ["smplwise_vms/backend/smplwise/services/access_grant_engine.py", "smplwise_vms/backend/smplwise/services/wiskey_service_write.py"],
+      "schemas": {"request": ["grant-apply-request.v1.schema.json"], "answer": ["grant-state.v1.schema.json", "refusal.v1.schema.json"]},
+      "gap": {"what": "whether an existing personal code can be read again or is handed over only when it is created", "question": 1}
+    },
+    "code.rotate": {
+      "engine_methods": ["pin_generate", "apply"],
+      "wiskey_commands": ["users/pin_generate", "users/update"],
+      "arx_modules": ["smplwise_vms/backend/smplwise/services/access_grant_engine.py", "smplwise_vms/backend/smplwise/services/wiskey_service_write.py"],
+      "schemas": {"request": ["grant-apply-request.v1.schema.json"], "answer": ["grant-state.v1.schema.json", "refusal.v1.schema.json"]},
+      "gap": {"what": "whether an existing personal code can be read again or is handed over only when it is created", "question": 1}
+    },
+    "grant.revoke": {
+      "engine_methods": ["strip", "get_person", "revocation_pending"],
+      "wiskey_commands": ["users/update", "users/get", "users/access_state_v2"],
+      "arx_modules": ["smplwise_vms/backend/smplwise/services/access_grant_engine.py", "smplwise_vms/backend/smplwise/services/access_grants.py", "smplwise_vms/backend/smplwise/services/wiskey_readback.py"],
+      "schemas": {"request": ["grant-revoke-request.v1.schema.json"], "answer": ["grant-state.v1.schema.json", "refusal.v1.schema.json"]},
+      "gap": {"what": "the revocation proof's central state on the installed version, and for an offline station", "question": 6}
+    },
+    "grant.read": {
+      "engine_methods": ["get_person", "revocation_pending"],
+      "wiskey_commands": ["users/get", "users/access_state_v2"],
+      "arx_modules": ["smplwise_vms/backend/smplwise/services/access_grant_engine.py", "smplwise_vms/backend/smplwise/services/wiskey_readback.py"],
+      "schemas": {"request": [], "answer": ["grant-state.v1.schema.json", "refusal.v1.schema.json"]},
+      "gap": null
+    },
+    "guest.issue": {
+      "engine_methods": ["create_person", "apply", "pin_generate"],
+      "wiskey_commands": ["users/create", "users/update", "users/pin_generate"],
+      "arx_modules": ["smplwise_vms/backend/smplwise/services/access_visitors.py", "smplwise_vms/backend/smplwise/services/access_entries.py", "smplwise_vms/backend/smplwise/services/access_grant_engine.py"],
+      "schemas": {"request": ["guest-code-request.v1.schema.json"], "answer": ["guest-code-issued.v1.schema.json", "refusal.v1.schema.json"]},
+      "gap": {"what": "a use-counted one-time code on the stations; today the window is the guarantee and the first granted entry ends the code (best effort)", "question": 3}
+    },
+    "guest.cancel": {
+      "engine_methods": ["strip", "get_person", "revocation_pending"],
+      "wiskey_commands": ["users/update", "users/get"],
+      "arx_modules": ["smplwise_vms/backend/smplwise/services/access_visitors.py", "smplwise_vms/backend/smplwise/services/access_grants.py", "smplwise_vms/backend/smplwise/services/access_grant_engine.py"],
+      "schemas": {"request": ["guest-code-cancel.v1.schema.json"], "answer": ["grant-state.v1.schema.json", "refusal.v1.schema.json"]},
+      "gap": null
+    },
+    "entries.read": {
+      "engine_methods": [],
+      "wiskey_commands": ["events/list"],
+      "arx_modules": ["smplwise_vms/backend/smplwise/services/access_entries.py"],
+      "schemas": {"request": [], "answer": ["entry-history-page.v1.schema.json", "refusal.v1.schema.json"]},
+      "gap": {"what": "the engine port has no entry read; the existing event read is reused, filtered by the linked person's employee number", "question": 7}
+    }
+  }
+}
