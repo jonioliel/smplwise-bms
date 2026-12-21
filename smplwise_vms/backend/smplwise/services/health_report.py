@@ -8,7 +8,7 @@ import shutil
 import sqlite3
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from .. import __version__
 from . import media_reach
@@ -681,10 +681,10 @@ def step_up_methods_check(conn: sqlite3.Connection, *, names: bool = False) -> d
     return _check("step_up_methods", t("health.step_up_methods.label"), "warn", detail, missing=n)
 
 
-# TENANTS-STEPUP-NO-MFA-WARNING-2750 (independent review N2): checks about the installation's own people that stay inside it. The
-# documents that leave it - the fleet report (services/fleet_report.collect) and the support window's document
-# (services/support_technical.build) - drop them by their allow-lists, so their overall status must not count them either: a warning
-# there with no cause shown would be a riddle. The health screen, the module page and the log export show the check and count it.
+# TENANTS-STEPUP-NO-MFA-WARNING-2750 (independent review N2): the fleet report (services/fleet_report.collect) shows 13 components and drops
+# this check, so its overall status must not count it. HEALTH-SUPPORT-DOC-RULE-2760: the support document no longer uses this list (its rule
+# is derived from its own allow-list: `status_among`, support_technical.is_shown); the fleet report is still on it - a decision for the
+# owner (docs/changes/HEALTH-SUPPORT-DOC-RULE-2760.md, question 1). The health screen, the module page and the log export count every check.
 LOCAL_ONLY_CHECKS = frozenset({"step_up_methods"})
 
 
@@ -695,6 +695,16 @@ def status_outside(report: dict[str, Any]) -> str:
     if not any(c.get("id") in LOCAL_ONLY_CHECKS for c in checks):
         return str(report.get("status"))
     return _worst([c for c in checks if c.get("id") not in LOCAL_ONLY_CHECKS])
+
+
+def status_among(report: dict[str, Any], shown: Callable[[Any], bool]) -> str:
+    """HEALTH-SUPPORT-DOC-RULE-2760: the report's overall status for a document that shows only the checks `shown(id)` accepts (the support
+    window's allow-list, services/support_technical.is_shown): the worst of those, as `build` does. When it leaves nothing out the report's
+    own status is returned as it is. The health screen never calls this: it shows and counts every check."""
+    checks = [c for c in report.get("checks") or [] if isinstance(c, dict)]
+    if all(shown(c.get("id")) for c in checks):
+        return str(report.get("status"))
+    return _worst([c for c in checks if shown(c.get("id"))])
 
 
 def _transit_check(conn: sqlite3.Connection) -> dict[str, Any] | None:

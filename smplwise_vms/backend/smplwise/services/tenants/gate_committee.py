@@ -211,6 +211,11 @@ def _once(p: cst.Place, name: str, item: str = "") -> str:
     return f"c.{name}:{p.member['building_id']}" + (f":{item}" if item else "")
 
 
+# TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760: the schedule values' routes (gate_committee_items) read the seat in the picked building and
+# name a write's building with these two, so committee mode has one mechanism
+open_seat, once_key = _open, _once
+
+
 # ---------------------------------------------------------------- the phone's request for committee mode
 
 @router.post("/api/c/device")

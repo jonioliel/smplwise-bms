@@ -222,13 +222,25 @@ def move(conn: sqlite3.Connection, change_id: str, from_state: str, to_state: st
     return cur.rowcount == 1
 
 
+# the log row of a request the system closed
+CLOSED_ACTION: dict[str, str] = {"failed": "committee.change_failed", "expired": "committee.change_expired"}
+
+
+def close(conn: sqlite3.Connection, change_id: str, from_state: str, reason: str, **cols: Any) -> str | None:
+    """End a request that will not be carried out, with the reason: `failed`, or `expired` when it still waited for a manager - nobody tried
+    it, and the forward-only rule (FORWARD, the trigger of migration 0258) never moves a waiting request to `failed` (REVIEW-FIX-2760,
+    finding 1; a restore closes them the same way). Returns the state it ended in; None when it was no longer in `from_state`."""
+    to = "expired" if from_state == "waiting_approval" else "failed"
+    return to if move(conn, change_id, from_state, to, reason=reason, **cols) else None
+
+
 def set_item(conn: sqlite3.Connection, item_id: str, **cols: Any) -> None:
     sets = ", ".join(f"{k} = ?" for k in cols)
     conn.execute(f"UPDATE tenant_committee_items SET {sets}, updated_at = ?, revision = revision + 1 WHERE id = ?", (*cols.values(), now_iso(), item_id))
 
 
 def break_item(conn: sqlite3.Connection, item: dict[str, Any], reason: str, actor: activity.Actor) -> None:
-    """The item stops (needs re-exposure by a system administrator) and every open request of it fails - with the log row."""
+    """The item stops (needs re-exposure by a system administrator) and every open request of it is closed (`close`) - with the log row."""
     if reason not in BROKEN_REASONS:
         raise ValueError(reason)
     if item["state"] == "withdrawn":
@@ -239,8 +251,8 @@ def break_item(conn: sqlite3.Connection, item: dict[str, Any], reason: str, acto
                         detail={"item": item["id"], "reason": reason})
     for ch in conn.execute("SELECT id, state FROM tenant_committee_changes WHERE item_id = ? AND state IN ('queued', 'waiting_approval')",
                            (item["id"],)).fetchall():
-        if move(conn, ch["id"], ch["state"], "failed", reason="needs_exposure"):
-            activity.record(conn, action="committee.change_failed", actor=actor, building_id=item["building_id"],
+        if (to := close(conn, ch["id"], ch["state"], "needs_exposure")) is not None:
+            activity.record(conn, action=CLOSED_ACTION[to], actor=actor, building_id=item["building_id"],
                             detail={"item": item["id"], "change": ch["id"], "reason": "needs_exposure"})
 
 

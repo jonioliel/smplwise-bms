@@ -7,7 +7,9 @@ section 5.5; change note docs/changes/TENANTS-COMMITTEE-SCHEDULES-2740.md). Logi
 * POST   /tenants/committee/items                          expose one value {building_id, schedule_id, slot_index, field, min, max, step,
                                                             name_he, name_en?, base_revision, relay_ack?} (201); `relay_ack: true` is
                                                             required for a schedule with a relay (else 422 tenants_committee_relay_ack)
-* PATCH  /tenants/committee/items/{item_id}                the bound, the names, pause / resume {revision, ...}
+* PATCH  /tenants/committee/items/{item_id}                the bound, the names, pause / resume {revision, min?, max?, step?, name_he?,
+                                                            name_en?, paused?, relay_ack?}; a wider bound of a schedule with a relay
+                                                            needs `relay_ack: true` (else 422 tenants_committee_relay_ack)
 * DELETE /tenants/committee/items/{item_id}?revision=      withdraw the item (its open requests are closed with it)
 * GET    /tenants/committee/changes?building_id=&state=    the building's requests, newest first, paged (`expose` or `approve`)
 * POST   /tenants/committee/changes/{change_id}/approve    a manager approves a waiting request {confirm_lowering?} - carried out now on his
@@ -65,7 +67,7 @@ _TEXTS = {
     "tenants_committee_no_undo": ("אי אפשר לבטל את השינוי הזה: הוא אינו השינוי האחרון שבוצע, או שהערך השתנה מאז.",
                                   "This change cannot be undone: it is not the last applied one, or the value moved since."),
     "tenants_committee_not_possible": ("אי אפשר לבצע את הפעולה כרגע: התזמון או הערך השתנו.", "Not possible now: the schedule or the value changed."),
-    "tenants_committee_relay_ack": ("התזמון מפעיל ממסר. כדי לחשוף אותו צריך לאשר שבדקתם מה מחובר לממסר, ושאין בו מנעול, צופר או שער.",
+    "tenants_committee_relay_ack": ("התזמון מפעיל ממסר. צריך לאשר שבדקתם מה מחובר לממסר, ושאין בו מנעול, צופר או שער.",
                                     "The schedule drives a relay: confirm that you checked what is wired to it (no lock, siren or gate)."),
 }
 
@@ -225,6 +227,7 @@ class ItemPatch(BaseModel):
     name_he: StrictStr | None = Field(None, min_length=1, max_length=I.NAME_MAX)
     name_en: StrictStr | None = Field(None, max_length=I.NAME_MAX)
     paused: StrictBool | None = None
+    relay_ack: StrictBool = False  # row WIDEN-RELAY-ACK-2750: the relay confirmation of a wider bound (the exposure's own word)
 
     @field_validator("name_he")
     @classmethod
@@ -247,7 +250,7 @@ def change_item(request: Request, item_id: str, body: ItemPatch, principal: Prin
     try:
         out = S.patch(conn, principal, _actor(request, principal), it, revision=body.revision, lo=body.min, hi=body.max, step=body.step,
                       name_he=body.name_he.strip() if body.name_he is not None else None,
-                      name_en=body.name_en.strip() if body.name_en is not None else None, paused=body.paused)
+                      name_en=body.name_en.strip() if body.name_en is not None else None, paused=body.paused, relay_ack=body.relay_ack)
     except S.Refused as e:
         raise _refused(e) from e
     return {"item": S.item_view(conn, out, S.schedule_names(conn))}
