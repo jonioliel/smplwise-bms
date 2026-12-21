@@ -101,9 +101,13 @@ RESIDENT-FRAME-REDRAW-2760 moves the patch function into the entry: the train me
 | Green: the new unit spec at `6a9ab8a6c` | PC, directly | 8 passed |
 | All `unit-resident-committee*` specs and `unit-resident-2690.spec.ts` with the bundle built here (its ceilings included) | PC | 93 passed |
 | The evidence spec on the built page: phone 360 x 640, phone 412 x 915, tablet 1024 x 768 | PC | 12 passed |
-| `eslint` on the two sources, the two specs and the config; `vite build -c vite.resident.config.ts` | PC | clean; built |
+| `eslint` on the two sources and the two specs (the repository's settings ignore the config file); `vite build -c vite.resident.config.ts` | PC | clean; built |
 | `tsc --noEmit -p tsconfig.tests.json` | PC | clean (a first run was cut at its 10-minute limit on the busy workstation; this is the second) |
 | Neighbours: `test_tenants_gate_attacks_2690.py` 76, `test_tenants_committee_schedules_2740.py` 66, `..._building_picker_2750.py` 15, `..._schedules_ui_2750.py` 9, `..._schedules_relay_ack_2750.py` 10, `..._mode_2740.py` 49, `test_tenants_committee_2740.py` 28, `..._changes_list_2740.py` 2, `..._stepup_2740.py` 12, `test_tenants_gate_2690.py` 46, `test_tenants_core_2690.py` 45 | PC | 358 passed, 0 failed |
+| At `e01323091`, after the release gate there ended: `lint_backend.py --strict`; the server file and the guards file | Server | 0 findings; 21 passed |
+| At `e01323091`, on the page built there: the same unit specs; the row's evidence spec; the existing `evidence-resident-committee-schedules-2750.spec.ts` | Server | 93, 12 and 27 passed |
+| The branch's entry check at `e01323091` | Server | ok (`tsc` ok; its backend part skipped by its own rule) |
+| `e01323091` merged with `origin/pilot/TRAIN-2760` (`b2c592739`; a trial merge, not committed): all `unit-resident*` specs on the page built from it, and the row's evidence spec | Server | no conflict; 135 and 12 passed |
 
 ### What the evidence spec shows
 
@@ -134,19 +138,13 @@ Each was applied to the working tree, the row's own file was run, and the file w
 
 ### NOT_RUN
 
-* The branch's entry check on the test server and `scripts/gate/lint_backend.py --strict`: a release gate ran there from this row's green run
-  on, and ruff is not installed on the workstation. The entry check starts by itself after the gate and runs the lint; by hand on the
-  server: `~/smplwisebms/.venv/bin/python scripts/gate/lint_backend.py --strict`.
-* The green server file on the server: it ran on the PC only, for the same reason.
-* The existing evidence spec `evidence-resident-committee-schedules-2750.spec.ts` (`npx playwright test -c
-  playwright.resident-committee-schedules.config.ts --workers=2` after `npm run build:resident`): its screens did not change here.
-* This row together with the 2.76 train's own changes: the train's targeted run and its full gate.
+* The server's tests of this row merged with the 2.76 train, and the train's full gate.
 * A real phone; the lab.
 
 ## Merge notes
 
 * `git merge-tree` of this branch with `pilot/RESIDENT-FRAME-REDRAW-2760`, `pilot/TENANTS-COMMITTEE-SCHEDULES-FRESH-READ-2750` and
-  `pilot/TRAIN-2760` (at `483a6a2fe`): no conflict. FRESH-READ and WIDEN-RELAY-ACK change the executor and the operator's board, not the
+  `pilot/TRAIN-2760` (at `483a6a2fe`; again at `b2c592739`): no conflict. FRESH-READ and WIDEN-RELAY-ACK change the executor and the operator's board, not the
   gate's routes and not the page's part. FRAME-REDRAW leaves `committee-mode.ts` and `committee-schedules.ts` alone.
 * `pilot/TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750` conflicts in `frontend/src/tenants/committee-items-api.ts` with the base
   itself, with or without this row (the train already resolved it).
@@ -154,7 +152,7 @@ Each was applied to the working tree, the row's own file was run, and the file w
   goes with this row: it calls the same `reset()`, which resets this part, and the part also starts anew by its own owner id.
 * Likely near misses: `docs/security/TENANTS_RESIDENT_GATE.md` (a paragraph added after "The picked building"), and in
   `committee-mode.ts` the `me` of `paint()` and the call of `renderSchedules`.
-* Sizes in the train: it measured the entry at 44,079 with FRAME-REDRAW; this row adds 2 to the entry and 57 to the committee parts.
+* Sizes measured on that trial merge: the entry 44,076 of 45,056, the committee parts 16,853 of 18,432.
 
 ## Rollback
 
