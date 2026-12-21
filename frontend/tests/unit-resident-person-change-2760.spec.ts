@@ -222,6 +222,8 @@ test.describe('RELEASE-2760-TRAIN the person on the page changes', () => {
     p.gate.answer('GET devices', phones(A.label));
     await settle();
     await press(p, '[data-action="back"]');
+    await press(p, '[data-action="phones"]'); // asked again, and this answer comes late: when the page is another person's
+    await press(p, '[data-action="back"]');
     await press(p, '[data-action="signout"]'); // an open confirm step: the previous person's too
     const before = p.$('header h1');
     await press(p, '[data-action="consent-switch"]');
@@ -236,7 +238,13 @@ test.describe('RELEASE-2760-TRAIN the person on the page changes', () => {
     nothingOfA(p, 'settings of the other person');
     await press(p, '[data-action="phones"]');
     nothingOfA(p, 'the phones of the other person, not answered yet');
+    p.gate.answer('GET devices', phones(A.label)); // the late answer of the previous person
+    await settle();
+    nothingOfA(p, 'the previous person\'s late answer');
     expect(p.gate.waiting('GET devices'), 'their own phones are read').toBe(true);
+    p.gate.answer('GET devices', phones(B.label));
+    await settle();
+    expect(p.words()).toContain(B.label);
     await press(p, 'nav [data-tab="home"]');
     p.gate.answer('GET messages', feed(B.message));
     await settle();
@@ -287,5 +295,38 @@ test.describe('RELEASE-2760-TRAIN the person on the page changes', () => {
     expect(head.textContent, 'another tab: the person\'s own building').toBe(first);
     await press(p, 'nav [data-tab="committee"]');
     expect(head.textContent).toBe(second);
+  });
+
+  test('the membership in the picked building ended: the page goes back to the first building, and its committee home takes the answer', async () => {
+    const can = { inquiries: true, messages: true, payments: true, schedules: false };
+    const seat = (id: string, name: string) => ({ id, name, state: 'on', capacity: 'chair', can });
+    const first = 'שדרות הנשיא 12, כניסה א';
+    const second = 'שדרות הנשיא 12, כניסה ב';
+    const me = person({ building: first, unit: '4' }, {
+      features: ['messages', 'committee'], committee: { state: 'on', capacity: 'chair', can, buildings: [seat('b1', first), seat('b2', second)] },
+    } as unknown as Partial<Me>);
+    const p = await open(me);
+    await press(p, 'nav [data-tab="committee"]');
+    for (let i = 0; i < 100 && !p.gate.waiting('GET c/home'); i++) await new Promise((r) => setTimeout(r, 20)); // the part is loaded
+    const home = (n: number) => ({ capacity: 'chair', can, inquiries: { new: n, open: n }, payments: { reported: 0 }, messages: { left: 2, per_day: 2 } });
+    p.gate.answer('GET c/home', home(1));
+    await settle();
+    await press(p, '[data-building="b2"]');
+    p.gate.answer('GET c/home', home(2));
+    await settle();
+    await press(p, '[data-action="inquiries"]');
+    const asked = p.gate.calls.find((c) => c.what.startsWith('GET c/inquiries'))!;
+    p.gate.refuse(asked.what, 404); // the seat there closed: `me` tells which
+    await settle();
+    p.gate.answer('GET me', { ...me, committee: { state: 'on', capacity: 'chair', can, buildings: [seat('b1', first)] } });
+    await settle();
+    expect(p.$('header h1')!.textContent).toBe(first);
+    expect(p.root.textContent, 'nothing of the building that is gone').not.toContain(second);
+    p.gate.answer('GET c/home', home(3));
+    await settle();
+    expect(p.root.textContent, 'the answer reaches the section on the page').toContain('3 חדשות');
+    expect(!!p.$('[data-building-picker]')).toBe(false);
+    await press(p, '[data-action="inquiries"]');
+    expect(!!p.$('[data-screen="committee"][data-view="inq"]'), 'the section on the page still takes a press').toBe(true);
   });
 });
