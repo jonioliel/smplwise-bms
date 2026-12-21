@@ -25,7 +25,7 @@
 # Usage (from a checkout of the row branch; the build context is <checkout>/smplwise_vms):
 #   bash scripts/addon_image/base_image_smoke.sh [--out DIR] [--keep]
 #   bash scripts/addon_image/base_image_smoke.sh --cleanup-only [--out DIR]     (after a --keep run)
-# Output: DIR (default ~/work/alpine324-2750/out): report.txt, <step>.log, cache_before.txt / cache_after.txt / cache_final.txt.
+# Output: DIR (default ~/work/alpine324-2750/out): report.txt, <step>.log, cache_{before,mine,after,final}.txt.
 # The last line is "BASE_IMAGE_SMOKE: PASS|FAIL - ...". Exit 0 PASS, 1 FAIL, 2 refused (usage, busy runner, no docker).
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -66,6 +66,10 @@ gate_active() {
   [ -e "$HOME/.gate-pending" ] || pgrep -f "release_gate.py" > /dev/null 2>&1 \
     || grep -qE '"state": *"running"' "$HOME/smplwise-results/gate_status.json" 2>/dev/null
 }
+# the build-cache records of this run: what appeared between the list before the build and the list right after the last build, so
+# a cleanup that comes later (--keep, then --cleanup-only) never takes a record another build made in between
+mine_left() { comm -12 "$OUT/cache_mine.txt" "$OUT/cache_after.txt"; }
+cache_built() { [ -f "$OUT/cache_listed" ] && cache_ids | comm -13 "$OUT/cache_before.txt" - > "$OUT/cache_mine.txt"; }
 cache_ids() { docker buildx du --verbose 2>/dev/null | awk '$1 == "ID:" {print $2}' | sort -u; }
 BASE="$(awk '/^build_from:/ {f = 1; next} f && /^[^ #]/ {f = 0} f && $1 == "amd64:" {print $2}' "$ADDON/build.yaml")"
 VER="$(sed -nE 's/^version:[[:space:]]*"([^"]+)".*/\1/p' "$ADDON/config.yaml" | head -n 1)"
@@ -80,22 +84,23 @@ cleanup() {
     docker rmi "$BASE" >> "$OUT/cleanup.log" 2>&1 && log "   removed $BASE (it was not on the host before this run)"
   fi
   if [ -f "$OUT/cache_listed" ]; then
+    [ -f "$OUT/cache_mine.txt" ] || cache_built   # the run stopped before its last build
     local pass id n=0 left prev=-1
     # a parent record is freed only after its children, one level per pass (the image has about 20 build steps): pass again
     # while a pass frees something, at most 40 times (19.12 runner: 4 fixed passes left 18 records of the run)
     for pass in $(seq 1 40); do
       cache_ids > "$OUT/cache_after.txt"
-      left="$(comm -13 "$OUT/cache_before.txt" "$OUT/cache_after.txt" | wc -l)"
+      left="$(mine_left | wc -l)"
       if [ "$left" = 0 ] || [ "$left" = "$prev" ]; then break; fi
       prev="$left"
-      for id in $(comm -13 "$OUT/cache_before.txt" "$OUT/cache_after.txt"); do
+      for id in $(mine_left); do
         # prune by id only where the daemon honours the filter (exactly one record listed): never a prune of the whole cache
         [ "$(docker buildx du --verbose --filter "id=$id" 2>/dev/null | awk '$1 == "ID:"' | wc -l)" = 1 ] || continue
         docker buildx prune -f --filter "id=$id" >> "$OUT/cleanup.log" 2>&1 && n=$((n + 1))
       done
     done
     cache_ids > "$OUT/cache_final.txt"
-    log "   build cache: prune called for $n record(s) of this run; left of this run: $(comm -13 "$OUT/cache_before.txt" "$OUT/cache_final.txt" | wc -l)"
+    log "   build cache: prune called for $n record(s) of this run; left of this run: $(comm -12 "$OUT/cache_mine.txt" "$OUT/cache_final.txt" | wc -l)"
   else
     log "   build cache: no list from before the build (buildx missing?) - nothing pruned; check 'docker buildx du' by hand"
   fi
@@ -112,7 +117,7 @@ docker version > "$OUT/docker_version.log" 2>&1 || { log "BASE_IMAGE_SMOKE: REFU
 disk_ok || { log "BASE_IMAGE_SMOKE: REFUSED - $(free_gb) GB free on the docker disk, $MIN_FREE_GB needed"; exit 2; }
 [ -n "$BASE" ] && [ -n "$VER" ] || { log "BASE_IMAGE_SMOKE: REFUSED - no build.yaml amd64 base or config.yaml version"; exit 2; }
 log "   base (build.yaml amd64): $BASE; version $VER; free on the docker disk: $(free_gb) GB"
-rm -f "$OUT/base_was_absent" "$OUT/cache_listed"
+rm -f "$OUT/base_was_absent" "$OUT/cache_listed" "$OUT/cache_mine.txt"
 docker image inspect "$BASE" > /dev/null 2>&1 || : > "$OUT/base_was_absent"
 if docker buildx version > /dev/null 2>&1; then cache_ids > "$OUT/cache_before.txt" && : > "$OUT/cache_listed"; fi
 trap cleanup EXIT
@@ -308,6 +313,7 @@ COPY tests /app/tests
 COPY pyproject.toml /app/pyproject.toml
 EOF
 step test_image docker build --progress=plain -f "$OUT/snippets/Dockerfile.tests" --label "smplwise.row=$ROW" -t "$TIMG" "$ADDON/backend"
+cache_built
 # shellcheck disable=SC2086
 step media_tests docker run --rm --network none --entrypoint sh -e SW_REQUIRE_MEDIA_TOOLS=1 -e SW_REQUIRE_BILL_PDF=1 -w /app "$TIMG" \
   -c "python3 -m pytest -rs -s -p no:cacheprovider -m 'not timing_lane' --basetemp=/tmp/pt $(echo $MEDIA_TESTS)"
