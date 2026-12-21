@@ -25,8 +25,9 @@ type Lang = 'he' | 'en';
 type Size = { width: number; height: number };
 type U = { id: string; label: string; kind: string; cards: number };
 type F = { id: string; name: string; level: number; units: U[] };
-/** What the mock serves: how many floors, long names or short, whether the user may edit, the ground floor's spaces, how many buildings. */
-type Data = { n: number; long: boolean; edit: boolean; spaces?: number; buildings?: number };
+/** What the mock serves: how many floors, long names or short, whether the user may edit, the ground floor's spaces, how many buildings, the floors
+ * another user has added meanwhile (the next write is refused as moved, and the screen loads the building again). */
+type Data = { n: number; long: boolean; edit: boolean; spaces?: number; buildings?: number; meanwhile?: number };
 
 /** The sizes of the row, each on the project whose device it is (the phone project emulates a touch phone). */
 const SIZES: Record<string, Size[]> = {
@@ -109,6 +110,11 @@ async function install(page: Page, lang: Lang, data: Data) {
     if (p === 'tenants/buildings/b1/structure/editor') return json(route, editor(data));
     if (p === 'tenants/buildings/b1/structure/wizard') return json(route, dryRun(data));
     if (p === 'tenants/buildings/b1/floors' && route.request().method() === 'POST') {
+      if (data.meanwhile) {
+        data.n += data.meanwhile;
+        data.meanwhile = 0;
+        return json(route, { code: 'tenants_structure_moved', user_message: 'השתנה', retryable: false, correlation_id: 'm', details: {} }, 409);
+      }
       data.n += 1;
       return json(route, { floor: { id: `f${data.n - 1}`, name: `קומה ${data.n - 1}`, level: data.n - 1 }, structure: editor(data) }, 201);
     }
@@ -532,6 +538,33 @@ test.describe('TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760 the building pictu
       expect.soft(pages.flatMap((p) => p.floors), 'every floor is on one page, the new one first').toEqual(Array.from({ length: 41 }, (_, i) => `f${40 - i}`));
       expect.soft(new Set(pages.map((p) => p.kept)).size, 'every page keeps the same height').toBe(1);
       expect.soft(Math.abs(pages[0].kept - before.kept), 'the pages are as high as the screen allows, as before').toBeLessThanOrEqual(40);
+    });
+
+    test(`${lang}: another user's floors, loaded with the chosen floor as it was - the pages are divided anew, and nothing scrolls`, async ({ page }, info) => {
+      await page.setViewportSize(SIZES[info.project.name][0]);
+      const data: Data = { n: 12, long: false, edit: true, meanwhile: 28 };
+      await install(page, lang, data);
+      const s = await open(page);
+      await step(page, s, 'building');
+      const chosen = (await read(page)).chosen;
+      await step(page, s, 'wizard');
+      await s.locator('[data-add-floor]').click();
+      await s.locator('[data-add-floor-save]').click();
+      await expect.poll(() => data.meanwhile, 'the write was refused').toBe(0);
+      await s.locator('[data-floor-draft] sw-button').last().click();
+      await expect(s.locator('[data-structure-wizard]'), 'the building is loaded again').toContainText('40');
+      await step(page, s, 'building');
+      let now = await read(page);
+      expect.soft(now.chosen, 'the chosen floor stays, and its page is shown').toBe(chosen);
+      for (let i = 0; i < 40 && (await s.locator('[data-floors-up]').isEnabled()); i++) await s.locator('[data-floors-up]').click();
+      now = await read(page);
+      const pages = [now];
+      while (pages.length < 40 && (await pagerDown(s).isEnabled())) {
+        await pagerDown(s).click();
+        pages.push(await read(page));
+      }
+      for (const [i, p] of pages.entries()) expect.soft(p.overflow, `page ${i + 1}: nothing scrolls`).toEqual(FITS);
+      expect.soft(pages.flatMap((p) => p.floors), 'every floor is on one page').toEqual(Array.from({ length: 40 }, (_, i) => `f${39 - i}`));
     });
 
     test(`${lang}: a sweep of window heights - 40 floors with long names never scroll, never a floor alone, and every size holds still`, async ({ page }, info) => {
