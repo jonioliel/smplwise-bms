@@ -66,6 +66,12 @@ export class WkStationPicture extends LitElement {
       border-radius: 0;
       box-shadow: none;
       pointer-events: none;
+      /* the card's own still stays in view until the first frame (the tag says "מתחבר"), then the live picture fades in over it */
+      opacity: 0;
+      transition: opacity var(--sw-t-med, 240ms) var(--sw-ease-out);
+    }
+    :host([data-picture='playing']) sw-camera-tile {
+      opacity: 1;
     }
     .tag {
       position: absolute;
@@ -169,7 +175,8 @@ export class WkStationPicture extends LitElement {
       .tag[data-picture-tag='live'] .dot {
         animation: none;
       }
-      .key {
+      .key,
+      sw-camera-tile {
         transition: none;
       }
       .key:active {

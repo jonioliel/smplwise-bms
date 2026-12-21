@@ -181,7 +181,7 @@ function media(v: ViewCtx, s: AccessStation): TemplateResult {
   const pic = v.picture?.(s) ?? null;
   const layer = !!pic && pic.show !== 'none';
   const ownTag = !layer || (pic.show === 'still' && !pic.mark);
-  return html`<div class="media ${s.online ? '' : 'off'} ${loading ? 'loading' : ''} ${pic?.button ? 'has-key' : ''}" data-wk-still=${s.id} data-still-state=${st} data-picture-mode=${pic ? pic.mode : nothing}>
+  return html`<div class="media ${s.online ? '' : 'off'} ${loading ? 'loading' : ''} ${pic?.button ? 'has-key' : ''}" data-wk-still=${s.id} data-still-state=${st} data-picture-mode=${pic ? pic.mode : nothing} data-picture-show=${pic ? pic.show : nothing}>
     ${st === 'image'
       ? html`<img src=${stillSrc(v, s)} alt=${fill(t.still.alt, { name: s.name })} decoding="async" @load=${() => v.stillLoad?.(s.id, bust)} @error=${() => v.stillError(s.id, bust)} />${loading
           ? html`<span class="loadword" role="status">${t.still.loading}</span>`

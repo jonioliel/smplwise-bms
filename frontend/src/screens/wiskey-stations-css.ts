@@ -221,6 +221,10 @@ export const stationsCss = css`
   .media.has-key .scrim {
     padding-inline-end: 52px;
   }
+  /* while live the player's own small status dot sits in the bottom start corner: the name stands above it */
+  .media[data-picture-show='live'] .scrim {
+    padding-block-end: 24px;
+  }
   /* STATION-LIVE-TOGGLE-2770: the common picture / live choice of the toolbar, and why it is off */
   .picture {
     display: inline-flex;
