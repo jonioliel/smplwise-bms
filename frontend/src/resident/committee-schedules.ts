@@ -266,8 +266,12 @@ function fetchItems(ctx: SectionCtx, quiet = false): void {
     if (r.ok) {
       probing = false;
       fails = 0;
+      // the value on the screen is known by its id: one opened or removed meanwhile moves the places (REVIEW-FIX-2760, finding 7)
+      const was = data?.items[at]?.id;
       data = r.value;
-      at = Math.min(at, Math.max(0, data.items.length - 1));
+      const i = data.items.findIndex((x) => x.id === was);
+      if (was && i < 0) { draft = null; confirmWithdraw = false; screen = 'item'; }
+      at = i < 0 ? Math.min(at, Math.max(0, data.items.length - 1)) : i;
       const it = data.items[at];
       if (it && draft !== null && !mayAsk(it, draft) && screen === 'item') draft = null;
       poll(ctx);
@@ -374,11 +378,13 @@ function shown(ctx: SectionCtx): HTMLElement | null {
   return notice ? h('p', { class: notice.ok ? 'note' : 'refusal', attrs: { role: 'status' } }, say(ctx, notice.key)) : null;
 }
 
-/** The request's reason in words: why it waits, why it was declined, expired, withdrawn or failed (nothing for the other states). */
+/** The request's reason in words: why it waits, why it was declined, expired, withdrawn or failed (nothing for the other states). A
+ * request that waited for a manager ends `expired` also when something changed before the approval: the words of a failed one. */
 function reasonOf(ctx: SectionCtx, ch: Change): string {
   const pre = ({ waiting_approval: 'wait', declined: 'decline', expired: 'expired', withdrawn: 'withdrawn', failed: 'fail' } as Record<string, string>)[ch.state];
-  const key = pre ? `${pre}.${(ch.state === 'waiting_approval' ? ch.wait_reason : ch.reason) ?? ''}` : '';
-  return has(key) ? say(ctx, key) : '';
+  const word = (ch.state === 'waiting_approval' ? ch.wait_reason : ch.reason) ?? '';
+  const key = pre ? [`${pre}.${word}`, ...(pre === 'expired' ? [`fail.${word}`] : [])].find(has) : undefined;
+  return key ? say(ctx, key) : '';
 }
 
 function requestBlock(ctx: SectionCtx, it: Item): HTMLElement | null {

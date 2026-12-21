@@ -181,8 +181,12 @@ def _scrub(value: Any, rules: tuple[tuple[str, Any, str], ...], counts: dict[str
 
 def diagnostics(conn: sqlite3.Connection, report: dict[str, Any], request_id: str | None) -> dict[str, Any]:
     """The diagnostics file of a support window: the log export of the last 24 hours (services/log_export.build, with its own redaction),
-    with the health checks of CHECKS only, and the rules above on top. The caller runs it outside its write lock (it reads names only)."""
-    allowed = {**report, "checks": [c for c in report.get("checks") or [] if c.get("id") in CHECKS or str(c.get("id")).startswith(CHECK_PREFIXES)]}
+    with the health checks of `is_shown` only (their overall status too), and the rules above on top. The caller runs it outside its write
+    lock (it reads names only)."""
+    from .health_report import status_among
+
+    # REVIEW-FIX-2760 (finding 5): the file follows the document's one rule - what it does not list is not in its overall status either
+    allowed = {**report, "status": status_among(report, is_shown), "checks": [c for c in report.get("checks") or [] if is_shown(c.get("id"))]}
     doc = log_export.build(allowed, minutes=log_export.MAX_MINUTES, export_correlation_id=request_id)
     rules = (("known_name", _known_names(conn), "<name>"), *EXTRA_RULES)
     counts: dict[str, int] = {}
