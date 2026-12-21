@@ -27,6 +27,12 @@ THE SEAT ON EVERY REQUEST. Each route reads the session (`gate_app.resident`) an
 the building's payments switch decide the same way. Only `POST /api/c/device` answers before the approval (it is how the approval is
 asked for). Nothing is cached between requests.
 
+THE PICKED BUILDING (TENANTS-COMMITTEE-BUILDING-PICKER-2750). A phone whose number holds memberships in several buildings picks one; every
+committee request names it in the `X-Gate-Committee` header (the building's id, as `/api/me` lists it in `committee.buildings`) and the
+seat is read in that building only, on every request, exactly as above. A building with no live membership of the session's cards, a
+made-up or malformed id and more than one value are the uniform not-found - never another building's seat. A request without the header
+(an older page) is served by the first seat in the gate's order, as before.
+
 WHAT AN ID MAY SELECT. An inquiry, a demand or a row id only selects among the seat's building's own (any other reads as unknown). A member
 never handles an item of their own unit or card (409 `own_item`); it stays for another member or the management. Writes go through the
 gate's write-once path (`gate_app.write_once`) and are guarded by the revision the member saw (409 `inquiry_moved` / `row_moved`).
@@ -106,6 +112,7 @@ _DOTS = str.maketrans({"\u3002": ".", "\uff61": ".", "\ufe52": "."})  # the ideo
 # removed for the check only (the message keeps its text): format characters (the direction marks the cleaning keeps) and the
 # invisible marks a browser drops from an address - variation selectors, the grapheme joiner (categories Mn and Me)
 _HIDDEN = ("Cf", "Mn", "Me")
+_BUILDING = re.compile(r"[A-Za-z0-9_-]{1,64}")  # the shape of a building's id (db.new_id) in `X-Gate-Committee`
 
 
 # ---------------------------------------------------------------- helpers
@@ -156,9 +163,23 @@ def _pages(total: int) -> int:
     return max(1, math.ceil(total / cst.PAGE))
 
 
-def _seat(conn: Any, who: gate_app.Resident) -> cst.Place:
-    """The open committee seat of this session, read now on `conn` - or the uniform not-found."""
-    p = cst.place(conn, who.device, who.cards)
+def _picked(request: Request) -> str | None:
+    """The building the phone picked (`X-Gate-Committee`), None when the request names none. More than one value, or a value of another
+    shape, names no building at all ('' matches no card): the uniform not-found, never a fallback to another building."""
+    sent = gate_app.request_ctx(request).committee  # read by the edge (gate_app.COMMITTEE_HEADER), "" for more than one value
+    if sent is None:
+        return None
+    return sent if _BUILDING.fullmatch(sent) else ""
+
+
+def _place(request: Request, conn: Any, who: gate_app.Resident) -> cst.Place | None:
+    """The session's committee place in the picked building, read now on `conn`."""
+    return cst.place(conn, who.device, who.cards, _picked(request))
+
+
+def _seat(request: Request, conn: Any, who: gate_app.Resident) -> cst.Place:
+    """The open committee seat of this session in the picked building, read now on `conn` - or the uniform not-found."""
+    p = _place(request, conn, who)
     if p is None or p.seat is None:
         raise _nf()
     return p
@@ -166,7 +187,7 @@ def _seat(conn: Any, who: gate_app.Resident) -> cst.Place:
 
 def _open(request: Request, conn: Any) -> tuple[gate_app.Resident, cst.Place]:
     who = gate_app.resident(request, conn)
-    return who, _seat(conn, who)
+    return who, _seat(request, conn, who)
 
 
 def _payments(conn: Any, p: cst.Place) -> None:
@@ -183,6 +204,13 @@ def _ref(p: cst.Place) -> str:
     return cst.member_ref(p.member["id"])
 
 
+def _once(p: cst.Place, name: str, item: str = "") -> str:
+    """The write-once route key of a committee write names the seat's building (security review P2): the same request id sent under
+    another building is the gate's `request_reused` - never a replay of the other building's stored answer (also after that membership
+    ended), never a request of the second building skipped as a replay of the first."""
+    return f"c.{name}:{p.member['building_id']}" + (f":{item}" if item else "")
+
+
 # ---------------------------------------------------------------- the phone's request for committee mode
 
 @router.post("/api/c/device")
@@ -190,7 +218,7 @@ def r_device(request: Request) -> Response:
     fam = _fam(request)
     with fam.db.connection(label="tenants.gate.write") as conn:
         who = gate_app.resident(request, conn)
-        p = cst.place(conn, who.device, who.cards)
+        p = _place(request, conn, who)
         if p is None:
             raise _nf()
         obj = _body(request, {"client_request_id"}, {"client_request_id"})
@@ -198,7 +226,7 @@ def r_device(request: Request) -> Response:
         def do() -> tuple[int, dict[str, Any]]:
             return 200, {"state": cst.ask_device(conn, p, who.device_id, who.actor())}
 
-        return gate_app.write_once(request, "c.device", obj, conn, who, do)
+        return gate_app.write_once(request, _once(p, "device"), obj, conn, who, do)
 
 
 # ---------------------------------------------------------------- home
@@ -331,7 +359,7 @@ def _decided(request: Request, inquiry_id: str, verb: str) -> Response:
                             detail={"inquiry": row["id"], "by": "member", "member": p.member["id"]})
             return 200, _conversation(conn, cst.inquiry(conn, row["building_id"], row["id"]) or row, own, ref)
 
-        return gate_app.write_once(request, f"c.{verb}:{inquiry_id}", obj, conn, who, do)
+        return gate_app.write_once(request, _once(p, verb, inquiry_id), obj, conn, who, do)
 
 
 @router.post("/api/c/inquiries/{inquiry_id}/reply")
@@ -482,7 +510,7 @@ def r_decide(request: Request, row_id: str) -> Response:
                            "member": p.member["id"], "device": who.device_id, "actor_kind": "resident", **extra})
             return 200, {"row": _row_view(cst.row_now(conn, row["id"]) or row, gp.today(conn), units)}
 
-        return gate_app.write_once(request, f"c.charge:{row_id}", obj, conn, who, do)
+        return gate_app.write_once(request, _once(p, "charge", row_id), obj, conn, who, do)
 
 
 # ---------------------------------------------------------------- a message to the whole building
@@ -579,7 +607,7 @@ def _note_limited(fam: Any, request: Request, building_id: str) -> None:
     """One `committee.limited` row per building and day for messages over the cap (its own short write: the refused one rolled back)."""
     with fam.db.connection(label="tenants.gate.write") as conn:
         who = gate_app.resident(request, conn)
-        p = cst.place(conn, who.device, who.cards)
+        p = _place(request, conn, who)
         since = cst.day_start(gp.zone(conn))
         if p is not None and not cst.limited_today(conn, building_id, LIMIT_KIND, since):
             activity.record(conn, action="committee.limited", actor=who.actor(), card_id=p.card["id"], building_id=building_id,
@@ -628,7 +656,7 @@ def r_message(request: Request) -> Response:
                 sent.update(id=m["id"], jobs=jobs)
                 return 201, {"message": _sent_view(m, ref), "left": left - 1, "per_day": per_day}
 
-            answer = gate_app.write_once(request, "c.message", obj, conn, who, do)
+            answer = gate_app.write_once(request, _once(p, "message"), obj, conn, who, do)
     except GateAnswer as e:
         if e.code == "message_limit" and where.get("building"):
             _note_limited(fam, request, where["building"])
@@ -650,12 +678,23 @@ def r_messages(request: Request) -> Response:
         return _json(200, {"messages": [_sent_view(m, ref) for m in cst.phone_messages(conn, b)], "left": left, "per_day": per_day})
 
 
-def me_view(conn: Any, who: gate_app.Resident) -> dict[str, Any] | None:
-    """`/api/me` `committee` (gate_app.r_me): only for a phone whose card has an active membership in a building with committee mode on -
-    `on` (the seat is open), `ask` (this phone was not approved yet), `pending` (its request waits). Absent for anyone else."""
-    p = cst.place(conn, who.device, who.cards)
-    if p is None:
-        return None
+def _place_view(conn: Any, p: cst.Place) -> dict[str, Any]:
     b = p.member["building_id"]
     can = dict(p.seat.can) if p.seat else committee.capacity_can(p.member["capacity"], lambda k: sd.effective(conn, k, b))
     return {"state": p.state, "capacity": p.member["capacity"], "can": can}
+
+
+def me_view(conn: Any, who: gate_app.Resident) -> dict[str, Any] | None:
+    """`/api/me` `committee` (gate_app.r_me): only for a phone whose card has an active membership in a building with committee mode on -
+    `on` (the seat is open), `ask` (this phone was not approved yet), `pending` (its request waits). Absent for anyone else.
+    TENANTS-COMMITTEE-BUILDING-PICKER-2750: `buildings` - every building where this phone has a place now, each with its own state,
+    capacity and powers, in the gate's order (the page's picker when there are two or more). The top-level keys stay the place a request
+    without a picked building gets (the first open seat, else the first that waits for an approval), as an older page reads them. A
+    membership that ended is gone from the list at the next request."""
+    first = cst.place(conn, who.device, who.cards)
+    if first is None:
+        return None
+    names = {c["building_id"]: c["building_name"] for c in who.cards}
+    buildings = [{"id": p.member["building_id"], "name": names.get(p.member["building_id"], ""), **_place_view(conn, p)}
+                 for p in cst.places(conn, who.device, who.cards)]
+    return {**_place_view(conn, first), "buildings": buildings}

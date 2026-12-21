@@ -83,13 +83,26 @@ class ResidentCommitteeCan(ExactModel):
     schedules: bool
 
 
-class ResidentCommittee(ExactModel):
-    """TENANTS-COMMITTEE-MODE-2740: committee mode of this phone - `on` (the seat is open), `ask` (the phone is not approved yet: the
-    page offers to ask the management), `pending` (the request waits). Sent only for a card with an active membership in a building whose
-    committee mode is on; never kept on the phone (the page drops it before it saves anything)."""
+class ResidentCommitteeBuilding(ExactModel):
+    """TENANTS-COMMITTEE-BUILDING-PICKER-2750: one building where this phone has a committee place - its id (what the page sends in
+    `X-Gate-Committee` with every committee request), its name, and the place there (state, capacity, powers)."""
+    id: str
+    name: str
     state: Literal["on", "ask", "pending"]
     capacity: Literal["chair", "treasurer", "member"]
     can: ResidentCommitteeCan
+
+
+class ResidentCommittee(ExactModel):
+    """TENANTS-COMMITTEE-MODE-2740: committee mode of this phone - `on` (the seat is open), `ask` (the phone is not approved yet: the
+    page offers to ask the management), `pending` (the request waits). Sent only for a card with an active membership in a building whose
+    committee mode is on; never kept on the phone (the page drops it before it saves anything). TENANTS-COMMITTEE-BUILDING-PICKER-2750:
+    `buildings`, every building with a place, in the gate's order (two or more: the page shows a picker); the top-level keys are the
+    place a request that names no building gets."""
+    state: Literal["on", "ask", "pending"]
+    capacity: Literal["chair", "treasurer", "member"]
+    can: ResidentCommitteeCan
+    buildings: list[ResidentCommitteeBuilding] = []
 
 
 class ResidentMe(ExactModel):

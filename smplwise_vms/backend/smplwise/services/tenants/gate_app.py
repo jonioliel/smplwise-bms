@@ -40,7 +40,6 @@ Nothing here reaches the operator's identity, sessions or routes (an import allo
 from __future__ import annotations
 
 import asyncio
-import ipaddress
 import json
 import logging
 import mimetypes
@@ -62,7 +61,7 @@ from ..tickets.public_prefix import RESERVED, resolve_path
 from ..tickets.ratelimit import classify_client, forwarded_values
 from . import activity, gate_card_units, gate_crypto, gate_devices, gate_links, gate_number_watch, gate_pairing, gate_session, registry
 from . import settings_doc as sd
-from .gate_limits import GateLimiter, GateLimits, join_key, join_problem, join_windows
+from .gate_limits import GateLimiter, GateLimits, join_key, join_problem, join_windows, net_key
 from .gate_limits import share_key as _share_key_of
 from .gate_privacy_data import NOTICE_VERSION  # TENANTS-PRIVACY-2690: the consent notice's version, stored with every answer
 from .model import FieldInvalid, normalise_phone
@@ -75,6 +74,9 @@ SESSION_HEADER = b"x-gate-session"
 LINK_HEADER = b"x-gate-building"
 REQUEST_LINES_PER_MINUTE = 60  # GATE-EDGE-VISIBILITY-2730: INFO / WARNING request lines at most per minute (as the tickets edge)
 FAILURE_LINES_PER_MINUTE = 20  # ... and the failure line of a route that raises: a path that fails on every request cannot fill the log
+# TENANTS-COMMITTEE-BUILDING-PICKER-2750: the building a committee member's phone picked. Read here, like the link, into the request's
+# GateCtx (never passed on as a header); the committee routes check it against the session on every request (gate_committee._picked)
+COMMITTEE_HEADER = b"x-gate-committee"
 MAX_HEADERS = 64
 MAX_HEAD_BYTES = 16 * 1024
 JSON_MAX = 16 * 1024
@@ -145,6 +147,7 @@ class GateCtx:
     net: str
     body: bytes = b""
     link: str | None = None
+    committee: str | None = None  # X-Gate-Committee as sent: None without it, "" for more than one value (names no building)
     device_id: str | None = None
     session: str | None = None
     cookie: str | None = None
@@ -156,13 +159,14 @@ class GateCtx:
 @dataclass
 class Resident:
     """The resident behind a session, read from the database for this request: the device and the live cards of its number.
-    `hidden` (TENANTS-PRIVACY-PHONE-SWAP-2730, review fix 2): {card id: time} - the cards whose history before that time (the watch
-    week after the management wrote a new number on them) this phone does not see; every gate route that reads a card's history
-    filters by it (gate_number_watch.hidden / hidden_sql)."""
+    `hidden` (TENANTS-PRIVACY-PHONE-SWAP-2730, review fix 2): {card id: the change} - the cards whose history before the change (the
+    watch week after the management wrote a new number on them) this phone does not see; every gate route that reads a card's history
+    filters by it (gate_number_watch.hidden / hidden_sql). The change is a `gate_number_watch.Cut`: its time and its order stamp
+    (TENANTS-NUMBER-CHANGE-CLOCK-2750 - the rows of the change's own second)."""
 
     device: dict[str, Any]
     cards: list[dict[str, Any]]
-    hidden: dict[str, str] = field(default_factory=dict)
+    hidden: dict[str, gate_number_watch.Cut] = field(default_factory=dict)
 
     @property
     def device_id(self) -> str:
@@ -358,7 +362,9 @@ def resident(request: Request, conn: Any) -> Resident:
 def write_once(request: Request, route: str, obj: dict[str, Any], conn: Any, who: Resident,
                do: Callable[[], tuple[int, dict[str, Any]]]) -> Response:
     """A resident write with its client request id: the first answer is kept (24 hours) and returned again for the same id and body
-    (header `x-idempotent-replay: 1`); the same id with another body or route is 409 `request_reused`. Only successful answers are kept."""
+    (header `x-idempotent-replay: 1`); the same id with another body or route is 409 `request_reused`. Only successful answers are kept.
+    A write that acts in one place of several names it in `route` (committee mode: the seat's building, gate_committee._once - security
+    review P2 of TENANTS-COMMITTEE-BUILDING-PICKER-2750)."""
     rid = _request_id(obj)
     digest = _body_hash(obj)
     row = conn.execute("SELECT route, body_hash, status, answer FROM tenant_gate_requests WHERE device_id = ? AND request_id = ?",
@@ -384,6 +390,9 @@ def _fam(request: Request) -> "GateFamily":
 
 def _ctx(request: Request) -> GateCtx:
     return request.scope["gate"]
+
+
+request_ctx = _ctx  # TENANTS-COMMITTEE-BUILDING-PICKER-2750: the committee routes read the picked building the edge learned
 
 
 _FALLBACK_PAGE = ("<!doctype html><html lang=\"he\" dir=\"rtl\"><head><meta charset=\"utf-8\">"
@@ -605,7 +614,7 @@ def r_me(request: Request) -> Response:
         # tells them (the module's own notice on the residents' page; who recorded it is never said)
         ids = who.card_ids
         # TENANTS-PRIVACY-PHONE-SWAP-2730 review fix 2: never a request of the card's previous holder (the watch week)
-        not_hidden, args = gate_number_watch.hidden_sql(who.hidden, "card_id", "created_at")
+        not_hidden, args = gate_number_watch.hidden_sql(who.hidden, "card_id", "created_at", "created_us")
         behalf = conn.execute(f"SELECT COUNT(*) FROM tenant_privacy_requests WHERE card_id IN ({','.join('?' * len(ids))}) "
                               f"AND via = 'management' AND state = 'open'{not_hidden}", (*ids, *args)).fetchone()[0] if ids else 0
         d = who.device
@@ -1010,7 +1019,7 @@ class GateFamily:
         raw: list[tuple[bytes, bytes]] = list(scope.get("headers") or [])
         ip_header = self.client_ip_header().encode("ascii")
         want: dict[bytes, list[bytes]] = {k: [] for k in (b"content-length", b"transfer-encoding", b"content-type", b"cookie", SESSION_HEADER,
-                                                          LINK_HEADER, ip_header, b"origin", b"sec-fetch-site", b"host")}
+                                                          LINK_HEADER, COMMITTEE_HEADER, ip_header, b"origin", b"sec-fetch-site", b"host")}
         size = 0
         for k, v in raw:
             size += len(k) + len(v) + 4
@@ -1189,6 +1198,8 @@ class GateFamily:
                 await self._refuse(send, wait, close=False)
                 return
         ctx.link, ctx.cookie, ctx.cookie_legacy = link, cookie, cookie_legacy
+        picked = want[COMMITTEE_HEADER]
+        ctx.committee = (picked[0].decode("latin-1") if len(picked) == 1 else "") if picked else None
         with self._lock:
             busy = self._in_flight >= MAX_IN_FLIGHT
             if not busy:
@@ -1331,12 +1342,8 @@ def _credential_device(key: bytes, body: bytes, cookie: str | None) -> str | Non
 
 def _reading_key(net: str) -> str:
     """The key of the shared reading pool's per-network cap: the network, IPv6 by its /48 (R2: one host with a /48 holds two slots,
-    not 65,536 of them; the cap is about concurrency, not a budget)."""
-    try:
-        n = ipaddress.ip_network(net, strict=False)
-    except ValueError:
-        return net
-    return str(n.supernet(new_prefix=48)) if n.version == 6 and n.prefixlen > 48 else net
+    not 65,536 of them; the cap is about concurrency, not a budget). The one key of every per-network window (`gate_limits.net_key`)."""
+    return net_key(net)
 
 
 def janitor(family: GateFamily | None, db: Any, *, full: bool = True) -> None:

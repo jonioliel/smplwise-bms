@@ -198,9 +198,11 @@ def test_the_new_phone_does_not_see_the_messages_sent_to_the_card_before_the_cha
 
 
 def _dated(g, at: str, *, state: str | None = None) -> None:
-    """Date Dana's requests (or those in `state`) at `at`. The rule that hides a card's rows from before its number changed compares
-    whole seconds (`created_at < phone_changed_at`), so a test that asks and changes the number within one second must place its rows
-    on the right side of the change itself (TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730: the test was flaky, the rule is unchanged)."""
+    """Date Dana's requests (or those in `state`) at `at`. The rule that hides a card's rows from before its number changed compared
+    whole seconds (`created_at < phone_changed_at`), so this test, which asks and changes the number within one second, places its rows
+    on the right side of the change itself (TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730: the test was flaky). Since
+    TENANTS-NUMBER-CHANGE-CLOCK-2750 the order stamps decide the change's own second (test_tenants_number_change_clock_2750.py); the
+    explicit dates stay - they test the whole seconds."""
     with g.db.connection() as conn:
         conn.execute("UPDATE tenant_privacy_requests SET created_at = ? WHERE card_id = ?" + (" AND state = ?" if state else ""),
                      (at, g.cards[DANA]["id"], *((state,) if state else ())))

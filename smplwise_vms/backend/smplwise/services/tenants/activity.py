@@ -34,6 +34,7 @@ ACTIONS: frozenset[str] = frozenset({
     # pairing and devices (GATE)
     "pair.started", "pair.completed", "pair.failed", "device.revoked", "device.signed_out", "device.approved",
     "pair.resumed",  # GATE: the management lifted the pause and the caps of a number
+    "pair.held",  # TENANTS-GATE-PAIR-HOLD-ALERT-2750: the number's new pairings entered the hold (the pause or a cap that lasts)
     "pair.join_code",  # TENANTS-ANSWERS-A-2690 Q58: the system administrator produced a one-time join code (audited by the `pair.` prefix)
     # consent (CORE when the management records it; PAGE / PRIVACY from the app or an inbound opt-out)
     "consent.changed",
@@ -44,6 +45,9 @@ ACTIONS: frozenset[str] = frozenset({
     "payment.reset", "charge.created", "charge.closed", "charge.deleted",  # TENANTS-PAY-2690: back to unpaid; a demand opened / closed / deleted
     # the app link (LINK)
     "link.sent", "link.replaced",
+    "link.poster",  # TENANTS-LOBBY-QR-2750: a lobby poster of the building was made (its poster code and pdf / print; never the link)
+    "link.posters_replaced",  # TENANTS-LOBBY-POSTER-WARNING-2750: a manager marked the lobby posters replaced (the live poster code;
+    # audited - it ends the warning that old posters open nothing, for every manager)
     # reveals, exports and privacy (CORE / FILE / PRIVACY)
     "reveal.phone", "reveal.code", "file.exported", "privacy.requested", "privacy.export", "privacy.erase",
     "privacy.ready", "privacy.declined",  # TENANTS-PRIVACY-2690: a copy made ready for its window; a request declined (closed reason)
@@ -74,7 +78,8 @@ SENSITIVE_ACTIONS: frozenset[str] = frozenset({"reveal.phone", "reveal.code", "f
 # TENANTS-COMMITTEE-SCREEN-2740: every `committee.` word is audited too, but a change requested (the request alone changes nothing)
 AUDITED_PREFIXES: tuple[str, ...] = ("reveal.", "pair.", "privacy.", "committee.")
 AUDITED_ACTIONS: frozenset[str] = frozenset({a for a in ACTIONS if a.startswith(AUDITED_PREFIXES)} | {"file.exported", "device.revoked", "device.signed_out",
-                                                                                                    "link.replaced", "search.phone"}) - {"committee.change_requested"}
+                                                                                                    "link.replaced", "search.phone",
+                                                                                                    "link.posters_replaced"}) - {"committee.change_requested"}
 ACTOR_KINDS: tuple[str, ...] = ("resident", "user", "system")
 FORBIDDEN_KEYS: frozenset[str] = frozenset({"code", "token", "credential", "session", "text", "body", "link", "secret", "password", "number",
                                             "digits", "message", "address", "ip"})
