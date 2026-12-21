@@ -239,7 +239,6 @@ def stage(apk: Path, meta: dict[str, Any]) -> None:
         shutil.copyfile(apk, part)
         os.replace(part, target)
         _write_sidecar(side, meta)
-        server.reset_cache_for_tests()
         problem = server.status(DEST).problem
     finally:
         part.unlink(missing_ok=True)
