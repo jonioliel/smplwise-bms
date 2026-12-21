@@ -45,6 +45,8 @@ export class ResidentApp {
   private lang: Lang;
   private view: View = 'loading';
   private me: Me | null = null;
+  /** the paired device `me` named last: another one is another person (`here`) */
+  private who = '';
   private face: BuildingFace | null;
   private link: string | null;
   private banner: 'offline' | 'updating' | null = null;
@@ -112,31 +114,26 @@ export class ResidentApp {
     if (gen !== this.generation) return; // signed out meanwhile: that sign-out leads on
     if (owed) {
       // signed out while the gate could not be told: whatever the device's cookie still opens, home never opens before the gate hears it
-      this.me = null;
-      this.banner = null;
-      this.env.store.forgetPersonal(); // also a copy of the person another tab of this page kept after the sign-out
-      return this.link ? this.toFirst() : this.show('needLink');
+      return this.gone(); // also a copy of the person another tab of this page kept after the sign-out
     }
     const saved = this.env.store.read();
     const s = await this.env.api.openSession();
     if (gen !== this.generation) return;
     const outcome = exchangeOutcome(s.ok ? null : s.failure);
     const plan = bootPlan({ exchange: outcome, link: this.link, saved: saved.paired && !!saved.me });
-    // a signed-out device forgets the person, also a copy kept without the paired mark (another tab of this page after a sign-out); so
-    // does a gate that answers 404 (switched off, another prefix): nothing will refresh it
-    if (((plan === 'first' || plan === 'needLink') && (saved.paired || saved.me !== null)) || outcome === 'gone') this.env.store.forgetPersonal();
+    // a gate that answers 404 (switched off, another prefix) will refresh nothing: the person is forgotten, like on a signed-out device
+    if (outcome === 'gone') this.env.store.forgetPersonal();
     switch (plan) {
       case 'home':
         return this.enter();
       case 'first':
-        return this.toFirst();
       case 'needLink':
-        return this.show('needLink');
+        return this.gone(); // also a copy kept without the paired mark (another tab of this page after a sign-out)
       case 'approval':
         return this.show('approval');
       case 'savedOffline':
       case 'savedUpdating':
-        this.me = saved.me;
+        this.here(saved.me!);
         this.banner = plan === 'savedOffline' ? 'offline' : 'updating';
         return this.show('app');
       case 'offline':
@@ -152,7 +149,7 @@ export class ResidentApp {
     const r = await this.env.api.me();
     if (gen !== this.generation) return; // asked before a sign-out: dropped, never kept
     if (r.ok) {
-      this.me = r.value;
+      this.here(r.value);
       this.banner = null;
       this.env.api.useTimeouts(r.value.timeouts);
       this.env.store.patch({ me: r.value, paired: true });
@@ -161,17 +158,36 @@ export class ResidentApp {
     }
     const saved = this.env.store.read();
     const outcome = exchangeOutcome(r.failure);
-    if (outcome === 'signedOut') {
-      this.newGeneration(); // the device was ended: the person is gone, like after a sign-out
-      this.env.store.forgetPersonal();
-      return this.link ? this.toFirst() : this.show('needLink');
-    }
+    if (outcome === 'signedOut') return this.gone();
     if (saved.me && (outcome === 'offline' || outcome === 'down')) {
-      this.me = saved.me;
+      this.here(saved.me);
       this.banner = outcome === 'offline' ? 'offline' : 'updating';
       return this.show('app');
     }
     return this.show(outcome === 'offline' ? 'offline' : 'unavailable');
+  }
+
+  /** Who is on the page. Another device than the last one is another person, without a sign-out here too (another tab of this browser
+   * signed them in): a new generation, so no section keeps what it held, and a frame drawn anew - never over the previous person's in
+   * place (RELEASE-2760-TRAIN with RESIDENT-FRAME-REDRAW-2760). */
+  private here(me: Me): void {
+    const id = me.device.id;
+    if (this.who && this.who !== id) {
+      this.newGeneration();
+      this.env.root.replaceChildren();
+    }
+    this.who = id;
+    this.me = me;
+  }
+
+  /** The person is gone without a sign-out on this page (the gate ended the device, another tab signed out): forgotten and off the
+   * screen at once, before the gate is asked which building this is (RELEASE-2760-TRAIN). */
+  private async gone(): Promise<void> {
+    this.newGeneration();
+    this.env.store.forgetPersonal();
+    this.me = this.banner = null;
+    if (this.view === 'app') this.show('loading');
+    return this.link ? this.toFirst() : this.show('needLink');
   }
 
   /** The first screen needs the building's public name (from the link). */
@@ -569,10 +585,12 @@ export class ResidentApp {
     };
   }
 
-  /** A new generation: the person is gone (a sign-out, a device the gate ended) - every section forgets what it holds of them. */
+  /** A new generation: the person is gone (a sign-out, a device the gate ended) - every section forgets what it holds of them, and the
+   * first screen the number they typed to sign in. */
   private newGeneration(): void {
     this.generation += 1;
     this.leave(true);
+    this.phone = '';
   }
 
   /** The frame no longer draws the tab drawn last (or, `ended`, the person is gone: every section hears it). A section's clean-up never
@@ -601,15 +619,10 @@ export class ResidentApp {
     const r = await this.env.api.me();
     if (gen !== this.generation) return; // asked before a sign-out: dropped, never kept
     if (r.ok) {
-      this.me = r.value;
+      this.here(r.value);
       this.env.api.useTimeouts(r.value.timeouts);
       this.env.store.patch({ me: r.value });
-    } else if (exchangeOutcome(r.failure) === 'signedOut') {
-      this.newGeneration(); // the device was ended: the person is gone, like after a sign-out
-      this.env.store.forgetPersonal();
-      await this.toFirst();
-      return;
-    }
+    } else if (exchangeOutcome(r.failure) === 'signedOut') return this.gone();
     this.render();
   }
 

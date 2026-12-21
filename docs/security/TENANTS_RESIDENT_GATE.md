@@ -24,6 +24,10 @@ threat model of the add-on itself).
 * The device credential is exchanged for a short **gate session**. A gate session can call the residents' routes and nothing else.
 * The management company sees the paired phones on the card and can end any of them at once. After sign-out or revoke the person
   pairs again the same way.
+* **On the screen** the person goes at once, before the gate is asked anything more: by a sign-out, when the gate says the device was
+  ended, and when `me` names another device (another tab of the browser signed another person in). The page starts a new generation, no
+  section keeps what it held, the number typed at the sign-in is cleared, and the next person's page is drawn anew, never patched over
+  the previous one's (RELEASE-2760-TRAIN, `frontend/tests/unit-resident-person-change-2760.spec.ts`).
 
 What a paired phone is **not**: it is not a principal of the product. It has no role, no scope, no binding, no platform account, no
 operator session, and there is no code path that turns it into one.
