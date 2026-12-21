@@ -67,3 +67,41 @@ None run: no code changed. NOT_RUN: nothing.
 
 - `status`: `NOT_RUN` (a documentation check by reading; the lead's read of the private guide is the acceptance)
 - `evidence`: `["docs/changes/OPS-GUIDE-UPDATE-2720.md"]`
+
+## Update 2026-12-21 - the operations guide brought to 2.75.0
+
+Documentation only; no product file changed. Base `origin/pilot/TRAIN-2750-VERSION-BUMP` (`50b538b90`), merged into this branch. The guide that changed is public and general: `docs/operations/OPERATOR_GUIDE_HE.md` (Hebrew stays Hebrew). The earlier site-specific guide stays private, outside the repository.
+
+### What changed
+
+- `docs/operations/OPERATOR_GUIDE_HE.md`: status header; paths fixed in chapter 1 and 4; three new chapters. Chapter 18 - what to do after each update from 2.53 to 2.75.0 (migrations, bridge, restarts, rollback notes), from the "Install" sections of `smplwise_vms/CHANGELOG.md`. Chapter 19 - opening the Tenant Relations module on a new site (what to turn on and in which order, what stays off, committee mode, the lobby poster, how to check it). Chapter 20 - going back to an earlier version (the automatic "before upgrade" backup by its note, a per-version warning table, and the warning that restoring a full Home Assistant backup breaks WisKey, whose rollback is done only through Arx).
+- `docs/user-guide/he/72-operator-by-job_HE.md`: one pointer line (the page stops at 2.59; chapters 18 to 20 cover 2.60 to 2.75.0).
+
+### Steps found wrong in the old guide (fixed)
+
+- "System > Diagnostics > Bridge" is now Settings > General > the "Arx bridge" tab; "System > Settings > Backups" is Settings > General > "Backup and restore"; "System > Storage" is Settings > Storage; "intake from the NVR" reads "intake from the recorder" in the screen; the time check moved into the setup wizard.
+- Not verified against the screen: the camera sync tab name (chapter 1, row 7) and every "System > ..." path in chapters 9 to 15.
+
+### Not verified (needs a device or an owner)
+
+- How to install an older add-on version in the home system (the backup card only says "through Home Assistant").
+- Whether a restore asks for an add-on restart.
+- The exact name of the WhatsApp channel use for resident codes (not in the interface texts).
+- The route count 2167 (copied from the CHANGELOG, `scripts/api_inventory.py` not re-run).
+- The full-restore warning is the owner's instruction; the code shows the coupling (private backup of the component tree, registry and storage together; the lineage kept out of the add-on backup; `backup: hot`), not a test of a real full restore. `WISKEY_ACTIVATION_RUNBOOK.md` level R3 offers a full restore when the platform does not start; it is not changed here.
+
+### Tests
+
+None run for the product. Checks run on the guide: `scripts/docs_he_check.py` (no new drift; both guides are "original" Hebrew), a script that every repository path named in the new chapters exists, and a scan of the guide for addresses, MAC addresses, URLs and secrets (none). `scripts/release_check.py` was not run: it is the full release check, not a documentation check. NOT_RUN: the server-side lanes (nothing needed).
+
+### Registry lines (for `management/*.json`; this row does not edit them)
+
+`management/tasks.json`, row `OPS-GUIDE-UPDATE-2720`:
+
+- `status`: `REVIEW`
+- `evidence` (one line): `2026-12-21: docs/operations/OPERATOR_GUIDE_HE.md brought to 2.75.0 - stale paths fixed, chapter 18 (2.53 to 2.75.0 after-update steps), chapter 19 (opening Tenant Relations on a new site, committee mode, lobby poster), chapter 20 (rollback by the auto-pre-upgrade backup note; a full Home Assistant restore breaks WisKey, WisKey rollback only through Arx); every path checked against the 2.75.0 interface catalogue. Documentation only; unverified items listed in docs/changes/OPS-GUIDE-UPDATE-2720.md.`
+
+`management/test_catalog.json`, entry `AT-OPS-GUIDE-UPDATE-2720-1`:
+
+- `status`: `NOT_RUN` (a documentation check by reading; the lead's read is the acceptance)
+- `evidence`: `["docs/changes/OPS-GUIDE-UPDATE-2720.md", "docs/operations/OPERATOR_GUIDE_HE.md"]`
