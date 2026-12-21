@@ -16,6 +16,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import re
+import time
 
 from tenants_gate_world import API, PHONE_A, crid
 from test_tenants_privacy_on_behalf_2710 import DANA, _decline, _fulfil, _manager, _record, _signed_in
@@ -386,14 +387,17 @@ def test_the_change_and_the_holders_rows_carry_increasing_stamps_that_never_leav
     _inquire(g, dana, "before")
     _paid(g, dana, first, "before")
     noa = _manager(g)
+    began = int(time.time())
     _swap(g, noa)
+    ended = int(time.time())
     mine = _signed_in(g, MINE)
     _ask(g, mine, "copy")
     _inquire(g, mine, "after")
     _paid(g, mine, second, "after")
     card = _card_row(g)
     change = card["phone_changed_us"]
-    assert isinstance(change, int) and abs(change // 1_000_000 - _epoch(card["phone_changed_at"])) <= 1, card
+    # both times are of this one request (the time is read when it starts, the stamp when the row is written: a busy machine puts seconds between)
+    assert isinstance(change, int) and began <= _epoch(card["phone_changed_at"]) <= change // 1_000_000 <= ended, card
     requests = g.rows("SELECT created_us, withdrawn_why FROM tenant_privacy_requests WHERE card_id = ? ORDER BY created_us", _card_id(g))
     assert [r["withdrawn_why"] for r in requests] == ["number_changed", None] and requests[0]["created_us"] < change < requests[1]["created_us"]
     inquiries = g.rows("SELECT subject, created_us FROM tenant_inquiries WHERE card_id = ? ORDER BY created_us", _card_id(g))
