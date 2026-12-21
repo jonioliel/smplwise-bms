@@ -269,6 +269,7 @@ export class WiskeyOverview extends LitElement {
     void this.load();
     void this.readMedia();
     window.addEventListener(PICTURE_EVENT, this.onPicture);
+    this.picture = currentPicture(session.me?.user?.id); // the signed-in user is known by now (the shell draws a screen after `me`)
     // as live-wall.ts: a new cache-buster on a fixed cadence (skipped while the tab is hidden - nobody sees it)
     this.posterTimer = window.setInterval(() => {
       if (!document.hidden) this.posterBust = Date.now();
@@ -1098,6 +1099,8 @@ export class WiskeyOverview extends LitElement {
     }
     .still {
       position: relative;
+      /* STATION-LIVE-TOGGLE-2770: the live layer and its key stack inside the picture, never over the toolbar or a drawer */
+      isolation: isolate;
       aspect-ratio: 16 / 9;
       border-radius: var(--sw-r-md);
       overflow: hidden;

@@ -279,7 +279,8 @@ export class StillWatch {
   loaded(id: string, bust: number): void {
     const r = this.recs[id];
     if (r?.ok === bust && !r.tries) return;
-    this.recs = { ...this.recs, [id]: { ok: bust, bad: r?.bad ?? 0, tries: 0 } };
+    // a failure of an older (or this very) picture is over once a picture loaded
+    this.recs = { ...this.recs, [id]: { ok: bust, bad: r && r.bad > bust ? r.bad : 0, tries: 0 } };
     this.clear(id);
     this.changed();
   }
@@ -321,7 +322,8 @@ export class StillWatch {
     this.timers.delete(id);
     if (!this.live) return;
     const r = this.recs[id];
-    const b = Date.now();
+    // a fresh address every try (never the one that failed, even within one millisecond or under a held clock)
+    const b = Math.max(Date.now(), (r?.bad ?? 0) + 1, (r?.ok ?? 0) + 1, (this.own[id] ?? 0) + 1);
     this.recs = { ...this.recs, [id]: { ok: r?.ok ?? 0, bad: r?.bad ?? 0, tries: (r?.tries ?? 0) + 1 } };
     this.probe(this.url(id, b), (ok) => {
       if (!this.live) return;

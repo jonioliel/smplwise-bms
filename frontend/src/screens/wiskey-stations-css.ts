@@ -171,6 +171,9 @@ export const stationsCss = css`
   }
   .media {
     position: relative;
+    /* STATION-LIVE-TOGGLE-2770: the picture's layers (the still, the live picture, the name, the cover button, the card's own key)
+       stack inside the picture, never over the toolbar or a drawer */
+    isolation: isolate;
     aspect-ratio: 16 / 8;
     overflow: hidden;
     background: var(--sw-surface-3);

@@ -17,6 +17,7 @@ import {
   serializePictureChoice,
   stillPhase,
   stillRetryAfter,
+  StillWatch,
   videoOf,
   type CardLiveInput,
 } from '../src/wiskey/station-picture';
@@ -204,6 +205,42 @@ test.describe("the still's phases (the empty grey square)", () => {
     expect(first!).toBeLessThan(60_000);
     expect(stillRetryAfter(1, 'gate')!).toBeGreaterThan(first!);
     expect(stillRetryAfter(4, 'gate')).toBeNull();
+  });
+
+  test('the screens\' watch: a failed picture shows "failed", is probed again by itself and the card then shows the probed picture', async () => {
+    let changes = 0;
+    const asked: string[] = [];
+    let answer = false;
+    const w = new StillWatch(
+      () => (changes += 1),
+      (id, bust) => `still/${id}?t=${bust}`,
+      (src, done) => {
+        asked.push(src);
+        setTimeout(() => done(answer), 1);
+      },
+    );
+    try {
+      expect(w.phase('gate', 100)).toBe('loading');
+      w.loaded('gate', 100);
+      expect(w.phase('gate', 100)).toBe('image');
+      expect(w.phase('gate', 200)).toBe('image'); // the next round keeps the last picture
+      w.failed('gate', 200);
+      expect(w.phase('gate', 200)).toBe('failed');
+      expect(changes).toBe(2);
+      // "נסה שוב": probed at once; the probe fails - still failed, the next try is scheduled
+      w.retryNow('gate');
+      await expect.poll(() => asked.length).toBe(1);
+      expect(w.phase('gate', 200)).toBe('failed');
+      // the next probe works: the card shows that very picture (its own cache-buster, newer than the round)
+      answer = true;
+      w.retryNow('gate');
+      await expect.poll(() => w.phase('gate', 200)).toBe('image');
+      expect(w.bust('gate', 200)).toBeGreaterThan(200);
+      expect(asked.at(-1)).toBe(`still/gate?t=${w.bust('gate', 200)}`);
+      expect(w.recs.gate.tries).toBe(0);
+    } finally {
+      w.dispose();
+    }
   });
 });
 

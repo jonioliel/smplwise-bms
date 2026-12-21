@@ -233,6 +233,7 @@ export class WiskeyStations extends LitElement {
     this.mqd?.addEventListener('change', this.onFitMedia);
     this.stopRoute = onRouteChange((r) => this.onRoute(r));
     window.addEventListener(PICTURE_EVENT, this.onPicture);
+    this.picture = currentPicture(session.me?.user?.id); // the signed-in user is known by now (the shell draws a screen after `me`)
     if (!isApi()) return;
     if (!canAnywhere('access.read')) {
       this.forbidden = true;

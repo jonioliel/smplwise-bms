@@ -48,15 +48,17 @@ export class WkStationPicture extends LitElement {
   private inView = false;
 
   static styles = css`
+    /* no stacking context of its own: the picture lies with the card's still (under the card's name and its cover button, which
+       let it show through), the key rises over the card's cover button so a press on it is its own */
     :host {
       position: absolute;
       inset: 0;
-      z-index: 1;
       display: block;
       pointer-events: none;
     }
     sw-camera-tile {
       position: absolute;
+      z-index: 1;
       inset: 0;
       inline-size: 100%;
       block-size: 100%;
