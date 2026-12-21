@@ -69,7 +69,7 @@ export const pictureOf = (c: PictureChoice, id: string): PictureMode => c.own[id
 
 // ---------------------------------------------------------------- who gets which button
 
-export type GeneralToggle = { kind: 'hidden' } | { kind: 'off' } | { kind: 'on' };
+type GeneralToggle = { kind: 'hidden' } | { kind: 'off' } | { kind: 'on' };
 
 /** The common button: absent without the video permission anywhere or without a station that has a camera; disabled (with a short
  * reason) while the administrator setting `access.station_media` is off - the setting itself is not changed here. */
@@ -132,7 +132,7 @@ export function cardLive(mode: PictureMode, s: CardLiveInput): { button: boolean
 
 /** One station's still: the cache-buster of the last picture that loaded (`ok`) and of the last that failed (`bad`), and the tries
  * made after a failure (reset when a picture loads). */
-export interface StillRecord {
+interface StillRecord {
   ok: number;
   bad: number;
   tries: number;
@@ -177,7 +177,7 @@ function emit(): void {
 }
 
 /** The signed-in user's stored choice. */
-export function readPicture(userId: string | null | undefined): PictureChoice {
+function readPicture(userId: string | null | undefined): PictureChoice {
   try {
     return parsePictureChoice(storage()?.getItem(pictureKey(userId)));
   } catch {
@@ -236,11 +236,6 @@ export function stationMediaFor(id: string, now = Date.now()): StationMedia | nu
     });
   reads.set(id, { at: r?.at ?? 0, media: r?.media ?? null, pending });
   return r?.at ? r.media : undefined;
-}
-
-/** Forget the reads (the setting changed, or a spec starts over). */
-export function forgetStationMedia(): void {
-  reads.clear();
 }
 
 /**
