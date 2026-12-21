@@ -43744,10 +43744,11 @@
     ],
     "evidence": [
       "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
-      "2026-12-21: Built on pilot/GATE-ANCHOR-CHAIN-2760 (20c295b9f); docs/changes/GATE-SPEED-ANALYSIS-2720.md. Merged into pilot/TRAIN-2760 at 4d752b85d; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run."
+      "2026-12-21: Built on pilot/GATE-ANCHOR-CHAIN-2760 (20c295b9f); docs/changes/GATE-SPEED-ANALYSIS-2720.md. Merged into pilot/TRAIN-2760 at 4d752b85d; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run.",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
     ],
     "owner": null,
-    "commit": "20c295b9f",
+    "commit": "bd934e3ae",
     "actual_cost_usd": null
   },
   {
@@ -43783,10 +43784,11 @@
     ],
     "evidence": [
       "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
-      "2026-12-21: Built on pilot/OPS-GUIDE-UPDATE-2720 (2fc3f77df); docs/changes/OPS-GUIDE-UPDATE-2720.md. Merged into pilot/TRAIN-2760 at 3553755e2; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run."
+      "2026-12-21: Built on pilot/OPS-GUIDE-UPDATE-2720 (2fc3f77df); docs/changes/OPS-GUIDE-UPDATE-2720.md. Merged into pilot/TRAIN-2760 at 3553755e2; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run.",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
     ],
     "owner": null,
-    "commit": "2fc3f77df",
+    "commit": "bd934e3ae",
     "actual_cost_usd": null
   },
   {
@@ -46567,10 +46569,11 @@
     ],
     "evidence": [
       "2026-12-20: Registered from the independent review of the committee schedules chain (private review file of 2026-12-20): findings C2 (an answered edit that left a disabled schedule running is applied when the re-read fails), C3 (an ok answer is recorded applied without looking at the value) and I1, question 2a. Covers rows UNKNOWN, LEFT-ENABLED and RELAY-ACK. Required before the feature is switched on in a building",
-      "2026-12-21: Built on pilot/TENANTS-COMMITTEE-SCHEDULES-FRESH-READ-2750 (9c11450f5); docs/changes/TENANTS-COMMITTEE-SCHEDULES-FRESH-READ-2750.md. Cherry-picked into pilot/TRAIN-2760 as 7c89fee6b, 49d6a5262, ad4458e8d; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run."
+      "2026-12-21: Built on pilot/TENANTS-COMMITTEE-SCHEDULES-FRESH-READ-2750 (9c11450f5); docs/changes/TENANTS-COMMITTEE-SCHEDULES-FRESH-READ-2750.md. Cherry-picked into pilot/TRAIN-2760 as 7c89fee6b, 49d6a5262, ad4458e8d; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run.",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
     ],
     "owner": null,
-    "commit": "9c11450f5",
+    "commit": "bd934e3ae",
     "actual_cost_usd": null
   },
   {
@@ -46608,10 +46611,11 @@
     ],
     "evidence": [
       "2026-12-20: Registered from the independent review of the committee schedules chain (private review file of 2026-12-20): finding C4 (widening the bound of a relay item moves the responsibility to an administrator who never confirmed the relay), question 1a. Required before the feature is switched on in a building",
-      "2026-12-21: Built on pilot/TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750 (b2e6a4910); docs/changes/TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750.md. Cherry-picked into pilot/TRAIN-2760 as dc4df734b, d0acf35d1, bc0f68d3a, d0a95082e; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run."
+      "2026-12-21: Built on pilot/TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750 (b2e6a4910); docs/changes/TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750.md. Cherry-picked into pilot/TRAIN-2760 as dc4df734b, d0acf35d1, bc0f68d3a, d0a95082e; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run.",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
     ],
     "owner": null,
-    "commit": "b2e6a4910",
+    "commit": "bd934e3ae",
     "actual_cost_usd": null
   },
   {
@@ -46852,10 +46856,11 @@
     ],
     "evidence": [
       "2026-12-20: Registered from the TENANTS-COMMITTEE-MODE-REDRAW-2750 change note, question 2a and its known limit (the frame and the other tabs still draw the whole page). Target 2.76, not 2.75",
-      "2026-12-21: Built on pilot/RESIDENT-FRAME-REDRAW-2760 (937477d24); docs/changes/RESIDENT-FRAME-REDRAW-2760.md. Merged into pilot/TRAIN-2760 at 7f7337b37; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run."
+      "2026-12-21: Built on pilot/RESIDENT-FRAME-REDRAW-2760 (937477d24); docs/changes/RESIDENT-FRAME-REDRAW-2760.md. Merged into pilot/TRAIN-2760 at 7f7337b37; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run.",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
     ],
     "owner": null,
-    "commit": "937477d24",
+    "commit": "bd934e3ae",
     "actual_cost_usd": null
   },
   {
@@ -47048,10 +47053,11 @@
     ],
     "evidence": [
       "2026-12-21: Registered from docs/changes/RELEASE-2750-TRAIN.md question 1a (a consistency gap, not a security gap: each item's building is checked against the member's seats)",
-      "2026-12-21: Built on pilot/TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760 (7d12d2dab); docs/changes/TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760.md. Merged into pilot/TRAIN-2760 at 7996fceaf; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run."
+      "2026-12-21: Built on pilot/TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760 (7d12d2dab); docs/changes/TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760.md. Merged into pilot/TRAIN-2760 at 7996fceaf; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run.",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
     ],
     "owner": null,
-    "commit": "7d12d2dab",
+    "commit": "bd934e3ae",
     "actual_cost_usd": null
   },
   {
@@ -47089,10 +47095,11 @@
     ],
     "evidence": [
       "2026-12-21: Registered from docs/changes/RELEASE-2750-TRAIN.md question 2a (LOCAL_ONLY_CHECKS holds step_up_methods only)",
-      "2026-12-21: Built on pilot/HEALTH-SUPPORT-DOC-RULE-2760 (61f33d504); docs/changes/HEALTH-SUPPORT-DOC-RULE-2760.md. Merged into pilot/TRAIN-2760 at b2c592739; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run."
+      "2026-12-21: Built on pilot/HEALTH-SUPPORT-DOC-RULE-2760 (61f33d504); docs/changes/HEALTH-SUPPORT-DOC-RULE-2760.md. Merged into pilot/TRAIN-2760 at b2c592739; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run.",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
     ],
     "owner": null,
-    "commit": "61f33d504",
+    "commit": "bd934e3ae",
     "actual_cost_usd": null
   },
   {
@@ -47130,10 +47137,11 @@
     ],
     "evidence": [
       "2026-12-21: Registered from docs/changes/TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750.md question 4 (the building picture pages by count, not by height)",
-      "2026-12-21: Built on pilot/TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760 (c1939646c); docs/changes/TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760.md. Merged into pilot/TRAIN-2760 at 3a272448c; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run."
+      "2026-12-21: Built on pilot/TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760 (c1939646c); docs/changes/TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760.md. Merged into pilot/TRAIN-2760 at 3a272448c; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run.",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
     ],
     "owner": null,
-    "commit": "c1939646c",
+    "commit": "bd934e3ae",
     "actual_cost_usd": null
   },
   {
@@ -47171,10 +47179,11 @@
     ],
     "evidence": [
       "2026-12-21: Registered from docs/changes/TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750.md question 6a (measured: 8 px over at 1280x600, fits from 610 px)",
-      "2026-12-21: Built on pilot/TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760 (c1939646c); docs/changes/TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760.md. Merged into pilot/TRAIN-2760 at 3a272448c; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run."
+      "2026-12-21: Built on pilot/TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760 (c1939646c); docs/changes/TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760.md. Merged into pilot/TRAIN-2760 at 3a272448c; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run.",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
     ],
     "owner": null,
-    "commit": "c1939646c",
+    "commit": "bd934e3ae",
     "actual_cost_usd": null
   },
   {
@@ -47210,10 +47219,11 @@
     ],
     "evidence": [
       "2026-12-21: Registered from docs/changes/RELEASE-2750-TRAIN.md section 12 (4 flaky in the full run) and the targeted run after it (3 flaky, 0 failures)",
-      "2026-12-21: Built on pilot/GATE-FLAKY-2760 (f72211ed5); docs/changes/GATE-FLAKY-2760.md. Merged into pilot/TRAIN-2760 at 515ea8d0b; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run."
+      "2026-12-21: Built on pilot/GATE-FLAKY-2760 (f72211ed5); docs/changes/GATE-FLAKY-2760.md. Merged into pilot/TRAIN-2760 at 515ea8d0b; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run.",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
     ],
     "owner": null,
-    "commit": "f72211ed5",
+    "commit": "bd934e3ae",
     "actual_cost_usd": null
   },
   {
@@ -47288,10 +47298,11 @@
     ],
     "evidence": [
       "2026-12-21: Registered from the 2.75 gates of 2026-12-21: a targeted run after a green targeted run became a full one of 181 minutes, and that run was red for a planned job without tests",
-      "2026-12-21: Built on pilot/GATE-ANCHOR-CHAIN-2760 (20c295b9f); docs/changes/GATE-ANCHOR-CHAIN-2760.md. Merged into pilot/TRAIN-2760 at 4d752b85d; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run."
+      "2026-12-21: Built on pilot/GATE-ANCHOR-CHAIN-2760 (20c295b9f); docs/changes/GATE-ANCHOR-CHAIN-2760.md. Merged into pilot/TRAIN-2760 at 4d752b85d; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run.",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
     ],
     "owner": null,
-    "commit": "20c295b9f",
+    "commit": "bd934e3ae",
     "actual_cost_usd": null
   },
   {
@@ -47327,10 +47338,11 @@
     ],
     "evidence": [
       "2026-12-21: Registered from the review of 2.76 (findings 1, 2, 5, 6 and 7; findings 3, 4, 8 and 9 go to 2.77)",
-      "2026-12-21: Built on pilot/REVIEW-FIX-2760 (069f6c7c3); docs/changes/REVIEW-FIX-2760.md. Merged into pilot/TRAIN-2760 at cde93b188; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run."
+      "2026-12-21: Built on pilot/REVIEW-FIX-2760 (069f6c7c3); docs/changes/REVIEW-FIX-2760.md. Merged into pilot/TRAIN-2760 at cde93b188; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run.",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
     ],
     "owner": null,
-    "commit": "069f6c7c3",
+    "commit": "bd934e3ae",
     "actual_cost_usd": null
   },
   {
@@ -47352,7 +47364,7 @@
     "test_ids": [
       "AT-RELEASE-2760-TRAIN-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "DONE",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -47365,10 +47377,11 @@
       "release/2760-all, docs/changes/RELEASE-2760-TRAIN.md, the 2.76.0 release commit, tag and add-on branch"
     ],
     "evidence": [
-      "2026-12-21: Registered with the train's registry commit; assembled under docs/changes/RELEASE-2760-TRAIN.md"
+      "2026-12-21: Registered with the train's registry commit; assembled under docs/changes/RELEASE-2760-TRAIN.md",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bd934e3ae",
     "actual_cost_usd": null
   }
 ]
