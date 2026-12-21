@@ -310,6 +310,33 @@ test('a system administrator turns Arx users on from the tab: confirm, the exact
   await expect(page.locator(`${TAB} [data-local-switch-dialog]`)).toHaveCount(0);
 });
 
+// GATE-FLAKY-2760: the tab said "Arx users were turned on" as soon as the PATCH was answered, before it had read its data again - on a
+// slow link the message stood beside the old "Arx users are off" line and its button, and in the gate the test above counted the reads
+// before the second one had left the page. Here the second read is held, so the order is checked every time and not only under load.
+for (const to of ['on', 'off'] as const) {
+  test(`turning Arx users ${to}: the result is announced with the new state, never beside the old one`, async ({ page }) => {
+    await switchServer(page, { enabled: to === 'off', can_switch: true });
+    let arrived!: () => void;
+    let release!: () => void;
+    const asked = new Promise<void>((r) => (arrived = r));
+    const held = new Promise<void>((r) => (release = r));
+    await page.route(`${ORIGIN}/arx/api/v1/identity/local-users`, async (route) => {
+      arrived();
+      await held;
+      await route.fallback(); // switchServer's answer, with the state the PATCH left
+    });
+    await page.locator(`${TAB} [data-local-switch="${to}"]`).click();
+    await page.locator(`${TAB} [data-local-switch-confirm]`).click();
+    await asked; // the PATCH was answered and the tab is reading its data again
+    await expect(page.locator(`${TAB} [data-local-switch-dialog]`)).toHaveCount(0);
+    await expect(page.locator(`${TAB} [data-local-off]`)).toHaveCount(to === 'on' ? 1 : 0); // still the old state
+    await expect(page.locator(`${TAB} [data-local-switched]`)).toHaveCount(0);
+    release();
+    await expect(page.locator(`${TAB} [data-local-switched]`)).toContainText(to === 'on' ? 'הופעלו' : 'כובו');
+    await expect(page.locator(`${TAB} [data-local-off]`)).toHaveCount(to === 'on' ? 0 : 1);
+  });
+}
+
 test('turning Arx users off warns that every sign-in ends, sends the exact PATCH, and the sections leave', async ({ page }) => {
   const seen = await switchServer(page, { enabled: true, can_switch: true });
   await expect(page.locator(`${TAB} [data-local-off]`)).toHaveCount(0);

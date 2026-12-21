@@ -25,11 +25,11 @@ import {
 } from './committee-items-api';
 import {
   DECLINE_REASONS, STEPS, boundProblem, clock, defaultBound, fieldsOf, groupOf, hoursMinutes, inputClock, itemRowsFor, kindOf, mayDecide, mayUndo,
-  needsRelayConfirm, openCandidates, orderedWarnings, parseClock, toneOf, waitingCount,
+  needsRelayConfirm, offersMore, openCandidates, orderedWarnings, parseClock, toneOf, waitingCount,
   type DeclineReason, type ValueField, type ValueKind,
 } from './committee-items-logic';
 import {
-  PROBLEM_WORDS, brokenText, declineText, fieldText, reasonText, stateText, toneText, warningText,
+  PROBLEM_WORDS, approvedText, brokenText, declineText, fieldText, reasonText, stateText, toneText, warningText,
 } from './committee-items-words';
 
 const NARROW = '(max-width: 63.9375em)';
@@ -38,6 +38,8 @@ const when = (iso: string | null | undefined): string => {
   const d = new Date(iso ?? '');
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleString(uiLocale(), { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
 };
+/** The relay confirmation, one label for the exposure and for a wider bound (rows RELAY-ACK-2750 and WIDEN-RELAY-ACK-2750). */
+const relayLabel = (): string => tr('בדקתי מה מחובר לממסר, ואין בו מנעול, צופר או שער');
 /** A value as the screen says it: a 24 h clock, or a duration in hours and minutes. */
 export function valueText(kind: ValueKind, v: number): string {
   if (kind === 'time') return clock(v);
@@ -91,6 +93,9 @@ export class TenantsCommitteeItems extends LitElement {
   @state() private draft: Draft = { ...EMPTY };
   @state() private preview: TenantCommitteePreview | null = null;
   @state() private relayChecked = false;
+  /** Row WIDEN-RELAY-ACK-2750: the server asked for the relay confirmation of a wider bound of the open item, and whether it is ticked. */
+  @state() private boundRelayAsk = false;
+  @state() private boundRelayChecked = false;
   @state() private dialogNote = '';
   private seq = 0;
   private polls = 0;
@@ -202,17 +207,23 @@ export class TenantsCommitteeItems extends LitElement {
     this.pollTimer = setTimeout(() => void this.load(true), POLL_MS);
   }
 
-  private async run(work: () => Promise<unknown>, done: string, opts: { close?: boolean } = {}) {
+  /** `refused`: a refusal the dialog answers itself (true = handled, no note); `saved`: what a success resets. */
+  private async run<T>(work: () => Promise<T>, done: string | ((answer: T) => string),
+    opts: { close?: boolean; refused?: (err: ApiError) => boolean; saved?: () => void } = {}) {
     this.busy = true;
     this.dialogNote = '';
     try {
-      await work();
-      this.note = done;
+      const answer = await work();
+      const said = typeof done === 'string' ? done : done(answer);
+      opts.saved?.();
+      this.note = said;
       if (opts.close) { this.openId = ''; this.exposing = false; }
-      else this.dialogNote = done;
+      else this.dialogNote = said;
     } catch (err) {
-      this.dialogNote = describeError(err);
-      if (err instanceof ApiError && err.code === 'lowering_confirmation_required') this.confirmLowering = false;
+      if (!(err instanceof ApiError && opts.refused?.(err))) {
+        this.dialogNote = describeError(err);
+        if (err instanceof ApiError && err.code === 'lowering_confirmation_required') this.confirmLowering = false;
+      }
     } finally {
       this.busy = false;
       this.withdrawing = false;
@@ -260,6 +271,22 @@ export class TenantsCommitteeItems extends LitElement {
     this.reason = 'not_now';
     this.withdrawing = false;
     this.bound = { min: it.min, max: it.max, step: it.step, nameHe: it.name_he, nameEn: it.name_en };
+    this.boundRelayAsk = false;
+    this.boundRelayChecked = false;
+  }
+
+  /** Row WIDEN-RELAY-ACK-2750 (the chain review's C4): the server refused a wider bound of a relay item without the confirmation - its
+   * fresh read knows the relay, the board does not. The dialog then shows the exposure's own check box, and the next save sends it. */
+  private askRelay(err: ApiError): boolean {
+    if (err.code !== 'tenants_committee_relay_ack') return false;
+    this.boundRelayAsk = true;
+    this.boundRelayChecked = false;
+    return true;
+  }
+
+  /** The box shows (and `relay_ack` is sent) once the server asked, while the bound being saved is still wider than the item's. */
+  private relayAsked(it: TenantCommitteeItem): boolean {
+    return this.boundRelayAsk && offersMore(it, this.bound.min, this.bound.max, this.bound.step);
   }
 
   // ------------------------------------------------------------------ an item
@@ -302,6 +329,9 @@ export class TenantsCommitteeItems extends LitElement {
     const stopped = it.state === 'needs_exposure';
     return html`${stopped ? nothing : html`${this.boundFields(it.field, b, (next) => (this.bound = { ...this.bound, ...next }))}
       ${problem ? html`<p class="err" data-bound-problem=${problem}>${PROBLEM_WORDS[problem]()}</p>` : nothing}
+      ${this.relayAsked(it) ? html`<p class="note" data-bound-relay-hint>${tr('הגבול החדש רחב יותר, והתזמון מפעיל ממסר. סמנו את האישור כדי לשמור.')}</p>
+        <sw-checkbox data-bound-relay-confirm .checked=${live(this.boundRelayChecked)} label=${relayLabel()}
+          @change=${(e: CustomEvent<{ checked: boolean }>) => (this.boundRelayChecked = e.detail.checked)}></sw-checkbox>` : nothing}
       <div class="switch"><span class="who"><b>${tr('להשהות שינויים')}</b><span>${tr('הוועד רואה את הפריט ולא יכול לשנות אותו.')}</span></span>
         <sw-toggle size="sm" controlled label=${tr('להשהות שינויים')} labelHidden data-pause .checked=${live(it.state === 'paused')} ?disabled=${this.busy}
           @change=${(e: Event) => void this.run(() => changeItem(it.id, { revision: it.revision, paused: toggled(e) }), toggled(e) ? tr('השינויים הושהו.') : tr('השינויים חודשו.'))}></sw-toggle></div>`}
@@ -345,6 +375,7 @@ export class TenantsCommitteeItems extends LitElement {
     const ch = it.change;
     const boundOk = !boundProblem(it.field, b.min, b.max, b.step, it.value) && !!b.nameHe.trim();
     const changed = b.min !== it.min || b.max !== it.max || b.step !== it.step || b.nameHe !== it.name_he || b.nameEn !== it.name_en;
+    const relayAsk = this.relayAsked(it);
     return html`<sw-dialog open heading=${this.name(it)} subheading=${`${it.schedule_name || tr('תזמון')} · ${fieldText(it.field)}`}
         @close=${() => (this.openId = '')} data-item-dialog=${it.id}>
       <div class="form">
@@ -357,15 +388,18 @@ export class TenantsCommitteeItems extends LitElement {
       ${!setting && decide && ch ? html`<sw-button slot="footer" variant="danger" data-decline ?disabled=${this.busy}
           @click=${() => void this.run(() => declineChange(ch.id, this.reason), tr('הבקשה נדחתה.'))}>${tr('לדחות')}</sw-button>
         <sw-button slot="footer" variant="primary" data-approve-change ?disabled=${this.busy || !lowOk}
-          @click=${() => void this.run(() => approveChange(ch.id, this.confirmLowering), tr('הבקשה אושרה ונשלחה לביצוע.'))}>${tr('לאשר')}</sw-button>` : nothing}
+          @click=${() => void this.run(() => approveChange(ch.id, this.confirmLowering), (a) => approvedText(a.change))}>${tr('לאשר')}</sw-button>` : nothing}
       ${!setting && undo && ch ? html`<sw-button slot="footer" data-undo-change ?disabled=${this.busy || !lowOk}
           @click=${() => void this.run(() => undoChange(ch.id, this.confirmLowering), tr('השינוי מוחזר.'))}>${tr('להחזיר ל־{value}', { value: valueText(it.kind, ch.from) })}</sw-button>` : nothing}
       ${setting ? html`${this.withdrawing
           ? html`<sw-button slot="footer" variant="danger" data-withdraw-run ?disabled=${this.busy}
               @click=${() => void this.run(() => withdrawItem(it.id, it.revision), tr('הפריט הוסר. הוועד כבר לא רואה אותו.'), { close: true })}>${tr('כן, להסיר')}</sw-button>`
           : html`<sw-button slot="footer" variant="danger" data-withdraw ?disabled=${this.busy} @click=${() => (this.withdrawing = true)}>${tr('להסיר את הפריט')}</sw-button>`}
-        ${it.state !== 'needs_exposure' ? html`<sw-button slot="footer" variant="primary" data-save-bound ?disabled=${this.busy || !boundOk || !changed}
-          @click=${() => void this.run(() => changeItem(it.id, { revision: it.revision, min: b.min, max: b.max, step: b.step, name_he: b.nameHe.trim(), name_en: b.nameEn.trim() }), tr('נשמר.'))}>${tr('לשמור')}</sw-button>` : nothing}` : nothing}
+        ${it.state !== 'needs_exposure' ? html`<sw-button slot="footer" variant="primary" data-save-bound
+          ?disabled=${this.busy || !boundOk || !changed || (relayAsk && !this.boundRelayChecked)}
+          @click=${() => void this.run(() => changeItem(it.id, { revision: it.revision, min: b.min, max: b.max, step: b.step, name_he: b.nameHe.trim(),
+            name_en: b.nameEn.trim(), ...(relayAsk ? { relay_ack: true } : {}) }), tr('נשמר.'),
+          { refused: (err) => this.askRelay(err), saved: () => { this.boundRelayChecked = false; } })}>${tr('לשמור')}</sw-button>` : nothing}` : nothing}
       <sw-button slot="footer" @click=${() => (this.openId = '')}>${tr('סגירה')}</sw-button>
     </sw-dialog>`;
   }
@@ -521,7 +555,7 @@ export class TenantsCommitteeItems extends LitElement {
           <div><b>${t.title}</b><span>${t.body}</span></div></li>`;
       })}</ul>` : html`<p class="hint" data-preview-clean>${tr('אין אזהרות לתזמון הזה.')}</p>`}
       ${needsRelayConfirm(p.warnings) ? html`<sw-checkbox data-relay-confirm .checked=${live(this.relayChecked)}
-        label=${tr('בדקתי מה מחובר לממסר, ואין בו מנעול, צופר או שער')}
+        label=${relayLabel()}
         @change=${(e: CustomEvent<{ checked: boolean }>) => (this.relayChecked = e.detail.checked)}></sw-checkbox>` : nothing}`;
   }
 

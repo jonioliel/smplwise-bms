@@ -548,12 +548,18 @@ export function committeeHeading(): string | null {
   return pickedOf(buildings, picked)?.name ?? null;
 }
 
-function pick(ctx: SectionCtx, id: string, focus: string): void {
-  if (id === picked || !buildings.some((b) => b.id === id)) return;
+/** Another building of the same person: nothing of the one before stays, and the tab keeps its section (REDRAW) - the frame draws in place,
+ * so a new one would never be on the page and no answer would reach the screen (RELEASE-2760-TRAIN). reset() emptied `drawn`: it is drawn anew. */
+function another(id: string): void {
   const keep = host;
   reset();
-  host = keep; // RELEASE-2750-TRAIN (REDRAW): the same person's tab keeps its section; reset() emptied `drawn`, so it is drawn anew in it
+  host = keep;
   picked = id;
+}
+
+function pick(ctx: SectionCtx, id: string, focus: string): void {
+  if (id === picked || !buildings.some((b) => b.id === id)) return;
+  another(id);
   // RELEASE-2750-TRAIN (PICKER's review P1 with REDRAW): the page's header names the picked building, so a pick draws the page's frame
   // again (which draws this tab into the kept section) - committee mode's own drawing patches the section only
   (frame ?? ctx).rerender();
@@ -776,7 +782,7 @@ function previewView(ctx: SectionCtx): Parts {
 
 // ---------------------------------------------------------------- schedule changes: a part of its own (committee-schedules.ts)
 
-interface SchedulesPart { renderSchedules(ctx: SectionCtx, home: () => void): Parts; resetSchedules(): void }
+interface SchedulesPart { renderSchedules(ctx: SectionCtx, home: () => void, building?: string): Parts; resetSchedules(): void }
 let schedulesPart: SchedulesPart | null = null;
 let partLoading = false;
 let partFailed = false;
@@ -789,7 +795,7 @@ function loadPart(ctx: SectionCtx): void {
 }
 
 function schedulesView(ctx: SectionCtx): Parts {
-  if (schedulesPart) return schedulesPart.renderSchedules(ctx, () => go(ctx, { k: 'home' }));
+  if (schedulesPart) return schedulesPart.renderSchedules(ctx, () => go(ctx, { k: 'home' }), named());
   if (!partLoading && !partFailed) loadPart(ctx);
   return [bar(ctx, say(ctx, 'schedules'), { k: 'home' }), partFailed
     ? h('button', { class: 'btn soft', attrs: { type: 'button', 'data-action': 'retry' }, on: { click: () => loadPart(ctx) } }, say(ctx, 'partFailed'))
@@ -839,8 +845,8 @@ function build(ctx: SectionCtx): { name: string; parts: Parts } {
   buildings = me?.buildings ?? [];
   const here = pickedOf(buildings, picked);
   if ((here?.id ?? '') !== picked) {
-    if (picked) reset();
-    picked = here?.id ?? '';
+    if (picked) another(here?.id ?? '');
+    else picked = here?.id ?? '';
   }
   const state = here?.state ?? me?.state ?? 'ask';
   // the photos belong to the conversation on the screen: any other screen of the tab (the list, another conversation, the seat's
@@ -861,7 +867,8 @@ function build(ctx: SectionCtx): { name: string; parts: Parts } {
  * patched (only what changed), another screen is drawn anew. A section that is not on the page (another tab is open) is not drawn: the
  * next time the tab is drawn it shows the state as it is then. */
 function paint(): HTMLElement {
-  const ctx: SectionCtx = { ...frame!, rerender: () => { if (host?.isConnected) paint(); } };
+  // `me` is the frame's latest: a part that asked for `me` again reads the answer, not what this drawing began with (ITEMS-PICKED-BUILDING-2760)
+  const ctx: SectionCtx = { ...frame!, get me() { return frame!.me; }, rerender: () => { if (host?.isConnected) paint(); } };
   const { name, parts } = build(ctx);
   const fresh = h('section', { class: 'section', attrs: { 'data-screen': 'committee', 'data-view': name } }, ...parts);
   const screenKey = name === view.k ? `${name}:${keyOf(view)}` : name;

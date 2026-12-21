@@ -13,6 +13,7 @@
 // its stylesheet section-messages.css is loaded by the page's entry (main.ts): the page's node unit run imports the sections, so a
 // section module imports no .css file (RELEASE-2690-TRAIN)
 import { h } from './dom';
+import { patch } from './patch';
 import { registerHomePart } from './registry';
 import { FeedState, whenText, type MessagesCtx, type ResidentMessage } from './section-messages-feed';
 import { authorText, rm } from './section-messages-text';
@@ -27,51 +28,61 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string | null, a
 function itemOf(ctx: MessagesCtx, feed: FeedState, m: ResidentMessage): HTMLElement {
   const lang = ctx.lang;
   const opened = feed.open === m.id;
-  const head = el('button', 'msg-head', { type: 'button', 'aria-expanded': opened ? 'true' : 'false', 'data-message': m.id },
+  const head = h('button', { class: 'msg-head', attrs: { type: 'button', 'aria-expanded': opened ? 'true' : 'false', 'data-message': m.id }, on: { click: () => void feed.toggle(m.id) } },
     el('strong', null, null, m.title),
     el('span', 'msg-tags', null,
       m.urgent ? el('span', 'tag urgent', { 'data-urgent': true }, rm(lang, 'urgent')) : null,
       !m.read ? el('span', 'tag', { 'data-unread-tag': true }, rm(lang, m.reminded_at ? 'reminded' : 'unread')) : null));
-  head.addEventListener('click', () => void feed.toggle(m.id));
   const meta = el('p', 'hint', null, [authorText(lang, m.author), m.building, whenText(lang, m.sent_at)].filter(Boolean).join(' · '));
   const body = opened && m.body ? el('p', 'msg-body', { 'data-open': m.id }, m.body) : null;
   const status = !opened ? null : m.read ? el('p', 'hint', { 'data-read': true }, rm(lang, 'read'))
     : feed.readFailed === m.id ? el('p', 'refusal', { role: 'alert', 'data-read-error': true }, rm(lang, 'readError')) : null;
-  return el('li', 'msg', { 'data-unread': !m.read, 'data-item': m.id }, head, meta, body, status);
+  return el('li', 'msg', { 'data-unread': !m.read, 'data-item': m.id, 'data-key': m.id }, head, meta, body, status);
 }
 
-function draw(ctx: MessagesCtx, feed: FeedState, box: HTMLElement): void {
+/** The card as the feed's state shows it now. */
+function card(ctx: MessagesCtx, feed: FeedState): HTMLElement {
   const lang = ctx.lang;
-  while (box.firstChild) box.removeChild(box.firstChild);
   const unread = feed.unread;
-  box.appendChild(el('div', 'card-head', null, el('h2', null, null, rm(lang, 'title')),
-    unread ? el('span', 'tag', { 'data-unread-count': String(unread) }, rm(lang, 'unreadCount', { n: unread })) : null));
+  const parts: Child[] = [el('div', 'card-head', null, el('h2', null, null, rm(lang, 'title')),
+    unread ? el('span', 'tag', { 'data-unread-count': String(unread) }, rm(lang, 'unreadCount', { n: unread })) : null)];
   const error = feed.error === 'offline' ? rm(lang, 'offline') : feed.error === 'load' ? rm(lang, 'loadError') : '';
   if (!feed.items.length) {
-    if (feed.loading) box.appendChild(el('p', 'hint', { 'aria-busy': 'true', 'data-state': 'loading' }, rm(lang, 'loading')));
+    if (feed.loading) parts.push(el('p', 'hint', { 'aria-busy': 'true', 'data-state': 'loading' }, rm(lang, 'loading')));
     else if (error) {
-      const retry = el('button', 'btn soft', { type: 'button', 'data-action': 'retry' }, rm(lang, 'retry'));
-      retry.addEventListener('click', () => void feed.load(null));
-      box.append(el('p', 'refusal', { role: 'alert', 'data-state': 'error' }, error), el('div', 'actions', null, retry));
-    } else box.append(el('p', 'state', { 'data-state': 'empty' }, rm(lang, 'empty')), el('p', 'hint', null, rm(lang, 'emptyHint')));
-    return;
+      parts.push(el('p', 'refusal', { role: 'alert', 'data-state': 'error' }, error), el('div', 'actions', null,
+        h('button', { class: 'btn soft', attrs: { type: 'button', 'data-action': 'retry' }, on: { click: () => void feed.load(null) } }, rm(lang, 'retry'))));
+    } else parts.push(el('p', 'state', { 'data-state': 'empty' }, rm(lang, 'empty')), el('p', 'hint', null, rm(lang, 'emptyHint')));
+  } else {
+    parts.push(el('ul', 'msg-list', { 'data-feed': true }, ...feed.items.map((m) => itemOf(ctx, feed, m))));
+    if (feed.next) {
+      parts.push(el('div', 'actions', null, h('button', { class: 'btn soft', attrs: { type: 'button', 'data-action': 'older', disabled: feed.loading || !ctx.online },
+        on: { click: () => void feed.load(feed.next) } }, rm(lang, 'older'))));
+    }
+    if (error) parts.push(el('p', 'refusal', { role: 'alert' }, error));
   }
-  box.appendChild(el('ul', 'msg-list', { 'data-feed': true }, ...feed.items.map((m) => itemOf(ctx, feed, m))));
-  if (feed.next) {
-    const more = el('button', 'btn soft', { type: 'button', 'data-action': 'older', disabled: feed.loading || !ctx.online }, rm(lang, 'older'));
-    more.addEventListener('click', () => void feed.load(feed.next));
-    box.appendChild(el('div', 'actions', null, more));
-  }
-  if (error) box.appendChild(el('p', 'refusal', { role: 'alert' }, error));
+  return el('section', 'card messages', { 'data-card': 'messages', 'data-key': 'messages' }, ...parts);
 }
 
-/** The part's drawing: a card that fetches the feed and draws itself again on every change (the page draws home anew on each visit). */
+/** RESIDENT-FRAME-REDRAW-2760: the feed of the person on the page and the card of it on the page, kept from one drawing of home to the
+ * next. A change of the feed patches that card in place (patch.ts: a pressed message keeps its node and the focus); a drawing of home in
+ * place reads nothing again (the page's frame patches its card the same way); home opened again reads the feed again, showing the
+ * messages it had meanwhile. Another person on the page (a sign-out, another device) gets a feed of their own. */
+let kept: { who: string; feed: FeedState; box: HTMLElement | null } | null = null;
+
+/** The part's drawing: the card of the feed, read when home is opened. */
 export function renderMessages(ctx: MessagesCtx): HTMLElement {
-  const box = el('section', 'card messages', { 'data-card': 'messages' });
-  const feed = new FeedState(ctx, () => draw(ctx, feed, box));
-  feed.loading = true;
-  draw(ctx, feed, box);
-  void feed.load(null);
+  const who = `${ctx.generation}:${ctx.me?.device.id}`;
+  if (kept?.who !== who) {
+    const k: NonNullable<typeof kept> = { who, box: null, feed: new FeedState(ctx, () => { if (k.box?.isConnected) patch(k.box, card(k.feed.ctx, k.feed)); }) };
+    kept = k;
+  }
+  const k = kept;
+  k.feed.ctx = ctx;
+  const visit = !k.box?.isConnected;
+  if (visit) void k.feed.load(null);
+  const box = card(ctx, k.feed);
+  if (visit) k.box = box;
   return box;
 }
 

@@ -11,7 +11,9 @@ Refused: alarm, siren and lock actions (by class or by domain), scripts, scenes 
 sun time, a point action's stop or duration, a bound that does not hold the current value on its step or that could cross a neighbouring
 slot, a second live item of the same schedule, a schedule changed since the administrator read it. A schedule with an action on a plain
 relay (`has_relay`) is exposed only with the administrator's explicit confirmation (`relay_ack`), recorded in the exposure's log row (row
-TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750, review R6 of row UI-2750).
+TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750, review R6 of row UI-2750). Widening the bound of such an item asks for it again (`patch`: the
+one who widens answers for the item from then on, review F6), recorded in the change's log row (row
+TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750, the chain review's C4).
 
 CARRYING A CHANGE OUT (`run_due`, after every recorded request and from the janitor). Every rule is checked AGAIN on a fresh read:
 the seat (membership, approved phone, the building's settings, the capacity, the phone kind), the item (active), the building's mode
@@ -25,8 +27,9 @@ rights, validation, door guard, identity check, lowering confirmation, the signe
 anyone's session). A sensitive or lowering content never runs on standing authority. When the outcome is unknown (the answer was lost),
 the change is `unknown` and settled by a read - never sent again. A read that finds the new value in a schedule that was disabled when the
 change was handed over and runs now stops the item (`left_enabled`), and the change fails with the same word - it is never `applied`
-(row TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750, recheck finding R1). An answered edit whose update path says the disabled schedule stayed
-enabled (`not_disabled`) ends the same way (row TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750).
+(row TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750, recheck finding R1). An ANSWERED edit is decided the same way: the answer says the call
+went through, not what the schedule holds, so a fresh read after it ends the change with the same decision function - neither the answer,
+its `not_disabled` warning nor the cache decides (rows TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750 and -FRESH-READ-2750).
 
 APPROVING (a manager: `tenants.committee.approve` on the building AND the schedule rights, `schedule.sensitive` for a sensitive item):
 synchronous, on the approver's own rights and request (his step-up, his lowering confirmation). A manager's undo is the same."""
@@ -144,6 +147,33 @@ def fingerprint(item: dict[str, Any], slot_index: int, field: str) -> str:
     if isinstance(slots, list) and 0 <= slot_index < len(slots) and isinstance(slots[slot_index], dict):
         slots[slot_index]["start" if field == "start" else "stop"] = None
     return model.revision(it)
+
+
+CONTENT = "c:"  # the prefix of a content fingerprint in the item's `fingerprint` (any other value = `fingerprint`, the stored form)
+
+
+def content_fingerprint(core: dict[str, Any], slot_index: int, field: str) -> str:
+    """What the schedule does with the exposed value blanked, whatever form the component keeps it in: the product's own edit re-sends the
+    slots in its write form, which rewrites an action kept in an older one (schedule_model.to_component_payload), so a schedule read after
+    an edit is compared by what it does. The switch (`enabled`) is not part of it, as in `fingerprint`."""
+    def when(spec: dict[str, Any] | None) -> Any:
+        return {k: v for k, v in spec.items() if k != "raw"} if spec else None
+
+    slots = []
+    for i, s in enumerate(core["slots"]):
+        start, stop = when(s["start"]), when(s["stop"])
+        if i == slot_index:
+            start, stop = (None, stop) if field == "start" else (start, None)
+        slots.append([start, stop, [[a["service"], a["entity_id"], a["data"], a["unknown_keys"]] for a in s["actions"]],
+                      [s["conditions"], s["condition_type"] or "or", s["track"]] if s["conditions"] else None, s["unknown_keys"], s["condition_unknown_keys"]])
+    return CONTENT + model.revision({"name": core["name"] or "", "weekdays": sorted(set(core["weekdays"])), "start_date": core["start_date"],
+                                     "end_date": core["end_date"], "repeat": core["repeat"], "tags": sorted(core["tags"]), "slots": slots})
+
+
+def unchanged(item: dict[str, Any], found: dict[str, Any]) -> bool:
+    """The schedule holds what the item was exposed with, but for the exposed value."""
+    slot, field, known = item["slot_index"], item["field"], item["fingerprint"]
+    return known == (content_fingerprint(model.normalize(found), slot, field) if known.startswith(CONTENT) else fingerprint(found, slot, field))
 
 
 def judge(core: dict[str, Any], cls: dict[str, Any]) -> str | None:
@@ -445,19 +475,36 @@ def expose(conn: sqlite3.Connection, principal: Principal, actor: activity.Actor
 
 
 def patch(conn: sqlite3.Connection, principal: Principal, actor: activity.Actor, it: dict[str, Any], *, revision: int, lo: int | None,
-          hi: int | None, step: int | None, name_he: str | None, name_en: str | None, paused: bool | None) -> dict[str, Any]:
-    """Change the bound, the names or pause / resume (the row's revision). A new bound is judged on a fresh read like an exposure; a pause
-    fails the item's open requests that nothing carried out yet."""
+          hi: int | None, step: int | None, name_he: str | None, name_en: str | None, paused: bool | None,
+          relay_ack: bool = False) -> dict[str, Any]:
+    """Change the bound, the names or pause / resume (the row's revision). A new bound is judged on a fresh read like an exposure; the read
+    releases the write lock, so the row is read again after it: an item somebody changed meanwhile is 409 `tenants_committee_item_moved`,
+    never written over (REVIEW-FIX-2760, finding 2). A pause closes the item's open requests that nothing carried out yet. A WIDER bound
+    (`offers_more`) of a schedule with a relay (`has_relay`, on that fresh read) needs `relay_ack: true` like the exposure - the one who
+    widens answers for the item from then on (review F6) - else
+    422 `tenants_committee_relay_ack` before anything is written; the confirmation is recorded in the `committee.item_changed` row (who =
+    the row's user, when = the row's time) and its audit row (row TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750, the chain review's
+    C4). A narrower bound, a name or a pause asks for nothing and records nothing."""
     if it["revision"] != revision:
         raise Refused(409, "tenants_committee_item_moved")
     if it["state"] in ("withdrawn", "needs_exposure"):
         raise Refused(409, "tenants_committee_item_stopped")
     cols: dict[str, Any] = {}
+    relay = False
     if lo is not None or hi is not None or step is not None:
         nlo, nhi, nstep = (it["value_min"] if lo is None else lo), (it["value_max"] if hi is None else hi), (it["step"] if step is None else step)
-        check_exposure(conn, principal, schedule_id=it["schedule_id"], slot_index=it["slot_index"], field=it["field"], lo=nlo, hi=nhi, step=nstep)
+        _item, _core, cls = check_exposure(conn, principal, schedule_id=it["schedule_id"], slot_index=it["slot_index"], field=it["field"],
+                                           lo=nlo, hi=nhi, step=nstep)
+        now = I.get_item(conn, it["id"])
+        if now is None or now["revision"] != revision or now["state"] != it["state"]:
+            raise Refused(409, "tenants_committee_item_moved")
+        it = now
+        wider = offers_more(it, nlo, nhi, nstep)
+        relay = wider and has_relay(cls)
+        if relay and relay_ack is not True:  # row WIDEN-RELAY-ACK-2750 (C4): a wider bound of a relay asks again, like the exposure
+            raise Refused(422, "tenants_committee_relay_ack")
         cols.update(value_min=nlo, value_max=nhi, step=nstep)
-        if offers_more(it, nlo, nhi, nstep) and it["exposed_by"] != principal.user_id:
+        if wider and it["exposed_by"] != principal.user_id:
             cols["exposed_by"] = principal.user_id  # review F6: the one who widened the bound answers for it (narrowing does not move it)
     if name_he is not None:
         cols["name_he"] = name_he
@@ -471,11 +518,13 @@ def patch(conn: sqlite3.Connection, principal: Principal, actor: activity.Actor,
     if paused:
         for ch in conn.execute("SELECT id, state FROM tenant_committee_changes WHERE item_id = ? AND state IN ('queued', 'waiting_approval')",
                                (it["id"],)).fetchall():
-            if I.move(conn, ch["id"], ch["state"], "failed", reason="item_paused"):
-                activity.record(conn, action="committee.change_failed", actor=actor, building_id=it["building_id"],
+            if (to := I.close(conn, ch["id"], ch["state"], "item_paused")) is not None:
+                activity.record(conn, action=I.CLOSED_ACTION[to], actor=actor, building_id=it["building_id"],
                                 detail={"item": it["id"], "change": ch["id"], "reason": "item_paused"})
-    activity.record(conn, action="committee.item_changed", actor=actor, building_id=it["building_id"],
-                    detail={"item": it["id"], "what": sorted(k for k in cols if k != "updated_by")})
+    detail: dict[str, Any] = {"item": it["id"], "what": sorted(k for k in cols if k != "updated_by")}
+    if relay:  # the confirmation on the change's own log row (and its audit row): who = the row's user, when = the row's time
+        detail["relay_ack"] = True
+    activity.record(conn, action="committee.item_changed", actor=actor, building_id=it["building_id"], detail=detail)
     return I.get_item(conn, it["id"])  # type: ignore[return-value]
 
 
@@ -521,10 +570,11 @@ def _log(conn: sqlite3.Connection, action: str, ch: dict[str, Any], actor: activ
 def _fail(conn: sqlite3.Connection, ch: dict[str, Any], from_state: str, reason: str, actor: activity.Actor = SYSTEM, **cols: Any) -> bool:
     if reason not in I.FAIL_REASONS:
         reason = "refused"
-    if I.move(conn, ch["id"], from_state, "failed", reason=reason, **cols):
-        _log(conn, "committee.change_failed", ch, actor, reason=reason)
-        return True
-    return False
+    to = I.close(conn, ch["id"], from_state, reason, **cols)
+    if to is None:
+        return False
+    _log(conn, I.CLOSED_ACTION[to], ch, actor, reason=reason)
+    return True
 
 
 def seat_problem(conn: sqlite3.Connection, ch: dict[str, Any], item: dict[str, Any]) -> str | None:
@@ -610,8 +660,9 @@ def _left_enabled(conn: sqlite3.Connection, ch: dict[str, Any], item: dict[str, 
     """The new value is in, but the schedule - disabled when the change was handed over - runs now. What the manager approved was a value
     of a disabled schedule, so the change is NOT `applied`: it fails with `left_enabled`. The item takes the value the schedule holds and
     stops (`left_enabled`, its log row) until a system administrator looks at it again; nothing is sent - not the change, not a disable.
-    Two ways in, one ending: row UNKNOWN-2750 (recheck R1) - no answer, a read found it (`from_state` `unknown`); row LEFT-ENABLED-2750
-    (question 1 = a of row UNKNOWN-2750) - the update path ANSWERED `not_disabled` (`from_state` `applying`, with its operation id)."""
+    Two ways in, one ending: row UNKNOWN-2750 (recheck R1) - no answer, a read found it (`from_state` `unknown`); rows LEFT-ENABLED-2750
+    and FRESH-READ-2750 - the update path ANSWERED and the fresh read after the answer found it (`from_state` `applying`, with the
+    operation id of the answer)."""
     once = {"op_id": op_id} if op_id else {}  # written once (migration 0258): the unknown path stored it already
     if not _fail(conn, ch, from_state, "left_enabled", actor, **once):
         return
@@ -619,42 +670,61 @@ def _left_enabled(conn: sqlite3.Connection, ch: dict[str, Any], item: dict[str, 
     I.break_item(conn, I.get_item(conn, item["id"]) or item, "left_enabled", actor)
 
 
-def _settle_read(conn: sqlite3.Connection, ch: dict[str, Any], item: dict[str, Any], actor: activity.Actor, *, disabled: bool = False) -> str:
-    """An `unknown` change decided by a read of the schedule - never by sending it again: the new value there = applied (unless the
-    schedule was disabled when the change was handed over and runs now - row UNKNOWN-2750: `left_enabled`); the old value = not applied,
-    once UNKNOWN_HOLD_S passed since it was handed over (review F7: the component may apply it late, so the janitor reads again before
-    deciding); anything else = the value moved (the item learns it or stops). No read possible = stays unknown. `disabled`: what the
-    executor's own read saw right before the hand-over (the inline read); a later read asks the operation row (`_sent_disabled`)."""
+def _settle_read(conn: sqlite3.Connection, ch: dict[str, Any], item: dict[str, Any], actor: activity.Actor, *, disabled: bool = False,
+                 from_state: str = "unknown", op_id: str | None = None, sent: str | None = None) -> str:
+    """A change decided by a read of the schedule - never by sending it again: the new value there = applied (unless the schedule was
+    disabled when the change was handed over and runs now - row UNKNOWN-2750: `left_enabled`); the old value = not applied, once
+    UNKNOWN_HOLD_S passed since it was handed over (review F7: the component may apply it late, so the janitor reads again before
+    deciding); anything else = the value moved (the item learns it or stops). `disabled`: what the executor's own read saw right before
+    the hand-over (the inline read); a later read asks the operation row (`_sent_disabled`).
+    Two ways in, ONE decision function: `from_state` `unknown` - no answer (the lost-answer path, the janitor); `applying` - the update
+    path ANSWERED (row FRESH-READ-2750, the chain review's C2, C3 and I1): its answer says the call went through, not what the schedule
+    holds now, so the same read decides, and `op_id` is the operation id of the answer. What cannot be decided yet - no read possible, or
+    the old value inside the hold - stays `unknown` (an answered change moves there with its operation id), for the janitor's next read.
+    THE REST OF THE SCHEDULE (REVIEW-FIX-2760, finding 6): the new value is proof of the change only in the schedule that was handed over
+    (`sent`: its content fingerprint, known to the inline read; an undecided change leaves it on the item for the janitor's read, else the
+    item's own fingerprint is compared). Anything else changed beside the value = `changed_outside`, and the item stops: what runs now was
+    never exposed."""
+    once = {"op_id": op_id} if op_id else {}  # written once (migration 0258): the unknown path stored it already and passes none
+
+    def later() -> str:
+        if from_state != "unknown":
+            I.move(conn, ch["id"], from_state, "unknown", **once)
+        if sent is not None and item["fingerprint"] != sent:
+            conn.execute("UPDATE tenant_committee_items SET fingerprint = ? WHERE id = ?", (sent, item["id"]))
+        return "unknown"
+
     try:
         found = store.MIRROR.fetch_item(item["schedule_id"], conn)
     except ApiError:
-        return "unknown"
+        return later()
     if found is None:
-        _fail(conn, ch, "unknown", "item_gone", actor)
+        _fail(conn, ch, from_state, "item_gone", actor, **once)
         I.break_item(conn, item, "schedule_gone", actor)
         return "failed"
     core = model.normalize(found)
     cur = value_of(core, item["slot_index"], item["field"])
-    if cur == ch["value_to"]:
+    same = unchanged(item, found) or (sent is not None and content_fingerprint(core, item["slot_index"], item["field"]) == sent)
+    if cur == ch["value_to"] and same:
         if core.get("enabled") and (disabled or _sent_disabled(conn, ch)):
-            _left_enabled(conn, ch, item, actor)
+            _left_enabled(conn, ch, item, actor, from_state=from_state, op_id=op_id)
             return "failed"
-        _applied(conn, ch, item, "unknown", ch.get("op_id"), actor, found)
+        _applied(conn, ch, item, from_state, op_id or ch.get("op_id"), actor, found)
         return "applied"
     if cur == ch["value_from"]:
-        sent = I.parse(ch.get("sent_at"))
-        if sent is not None and I.now() - sent < dt.timedelta(seconds=I.UNKNOWN_HOLD_S):
-            return "unknown"
-        _fail(conn, ch, "unknown", "not_applied", actor)
+        at = I.parse(ch.get("sent_at"))
+        if at is not None and I.now() - at < dt.timedelta(seconds=I.UNKNOWN_HOLD_S):
+            return later()
+        _fail(conn, ch, from_state, "not_applied", actor, **once)
         return "failed"
-    _fail(conn, ch, "unknown", "changed_outside", actor)
+    _fail(conn, ch, from_state, "changed_outside", actor, **once)
     _learn(conn, item, cur, found, actor)
     return "failed"
 
 
 def _learn(conn: sqlite3.Connection, item: dict[str, Any], cur: int | None, found: dict[str, Any], actor: activity.Actor) -> None:
     """A value found outside: inside the bound and on its step, with the rest of the schedule unchanged, the item takes it; else it stops."""
-    if cur is not None and I.value_problem(item, cur) is None and fingerprint(found, item["slot_index"], item["field"]) == item["fingerprint"]:
+    if cur is not None and I.value_problem(item, cur) is None and unchanged(item, found):
         if cur != item["value"]:
             I.set_item(conn, item["id"], value=cur, updated_by="system")
         return
@@ -730,7 +800,7 @@ def carry_out(conn: sqlite3.Connection, ch: dict[str, Any], *, principal: Princi
     ctx = _ctx(conn, principal, core)
     cls = model.classify(core, ctx.resolver)
     why = judge(core, cls)
-    if why or fingerprint(found, item["slot_index"], item["field"]) != item["fingerprint"]:
+    if why or not unchanged(item, found):
         return stop("changed_outside", {"class_forbidden": "forbidden_class", "not_understood": "not_understood"}.get(why or "", "changed_outside"), item)
     cur = value_of(core, item["slot_index"], item["field"])
     if cur != ch["value_from"]:
@@ -775,34 +845,33 @@ def carry_out(conn: sqlite3.Connection, ch: dict[str, Any], *, principal: Princi
                      committee_kind=ch["kind"])
     crid = _crid(ch)
     disabled = not core.get("enabled")  # row UNKNOWN-2750: the schedule as handed over, for the inline settling read
+    sent = content_fingerprint(core, item["slot_index"], item["field"])  # REVIEW-FIX-2760: and what it did, but for the exposed value
     try:
         _status, out = ops.update(w, item["schedule_id"], draft, revision, crid, bool(confirm_lowering) and not standing, None)
     except ApiError as exc:
-        return _after_error(conn, ch, item, principal, crid, exc, standing, actor, disabled=disabled)
+        return _after_error(conn, ch, item, principal, crid, exc, standing, actor, disabled=disabled, content=sent)
     except Exception:  # noqa: BLE001 - an unexpected failure mid-write: the outcome is not known, so it is read, never sent again
         log.exception("a committee change failed unexpectedly")
         I.move(conn, ch["id"], "applying", "unknown")
-        _settle_read(conn, I.get_change(conn, ch["id"]) or ch, item, actor, disabled=disabled)
+        _settle_read(conn, I.get_change(conn, ch["id"]) or ch, item, actor, disabled=disabled, sent=sent)
         return I.get_change(conn, ch["id"]) or ch
-    after = store.cache_row(conn, item["schedule_id"])  # the update path read the schedule back into the cache
-    op_id = (out or {}).get("op_id")
-    warnings = ((out or {}).get("schedule") or {}).get("warnings") or []
-    if any(isinstance(x, dict) and x.get("code") == "not_disabled" for x in warnings):
-        # review F3 and row LEFT-ENABLED-2750: the schedule was disabled and the update path could not keep it so - the value is in, but
-        # the schedule now runs. The change ends as a lost answer that found the same (row UNKNOWN-2750): failed with left_enabled, never
-        # applied; the item stops with its log row; the schedule's own audit has the refused disable. The update path's answer decides,
-        # not the cache: after a disable that worked, a failed re-read leaves the cache saying "enabled"
-        _left_enabled(conn, ch, item, actor, from_state="applying", op_id=op_id)
-        return I.get_change(conn, ch["id"]) or ch
-    _applied(conn, ch, item, "applying", op_id, actor, store.item_of(after) if after is not None else None)
+    # row FRESH-READ-2750 (the chain review's C2, C3 and I1; question 2 = a): the answer says the call went through, not what the schedule
+    # holds now. The update path's own re-read may have failed and left the cache stale (C2: a schedule left running looks disabled, so no
+    # disable is tried and no warning raised); the component may answer `ok` and leave the slot as it was (C3); and the update path's
+    # disable may have worked while its answer was lost, so its `not_disabled` warning is no proof either (I1). So neither the answer, its
+    # warnings nor the cache decide: a fresh read does - a read, never a write - with the lost-answer path's own decision function. The
+    # new value in a schedule disabled at the hand-over that runs now = left_enabled (review F3, rows UNKNOWN / LEFT-ENABLED); the new value
+    # = applied; the old value = unknown, not_applied after the hold; anything else = changed_outside; no read = unknown with the
+    # operation id of the answer, for the janitor
+    _settle_read(conn, ch, item, actor, disabled=disabled, from_state="applying", op_id=(out or {}).get("op_id"), sent=sent)
     return I.get_change(conn, ch["id"]) or ch
 
 
 def _after_error(conn: sqlite3.Connection, ch: dict[str, Any], item: dict[str, Any], principal: Principal, crid: str, exc: ApiError,
-                 standing: bool, actor: activity.Actor, *, disabled: bool = False) -> dict[str, Any]:
+                 standing: bool, actor: activity.Actor, *, disabled: bool = False, content: str | None = None) -> dict[str, Any]:
     """The update path refused or broke. Nothing was sent unless its operation row exists (it is written right before the bridge call):
     then the component's own refusal is a plain failure, and anything else (a timeout, a lost link) is settled by a read. `disabled`:
-    the schedule was disabled when handed over (row UNKNOWN-2750)."""
+    the schedule was disabled when handed over (row UNKNOWN-2750); `content`: its content fingerprint then (REVIEW-FIX-2760)."""
     sent = conn.execute("SELECT id, status FROM schedule_ops WHERE principal_user_id = ? AND client_request_id = ?",
                         (principal.user_id, crid)).fetchone()
     if sent is not None:
@@ -810,7 +879,7 @@ def _after_error(conn: sqlite3.Connection, ch: dict[str, Any], item: dict[str, A
             _fail(conn, ch, "applying", "refused", actor)
         else:
             I.move(conn, ch["id"], "applying", "unknown", op_id=sent["id"])
-            _settle_read(conn, I.get_change(conn, ch["id"]) or ch, item, actor, disabled=disabled)
+            _settle_read(conn, I.get_change(conn, ch["id"]) or ch, item, actor, disabled=disabled, sent=content)
         return I.get_change(conn, ch["id"]) or ch
     if exc.code == "schedule_changed":
         I.break_item(conn, item, "changed_outside", actor)

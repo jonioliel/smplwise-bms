@@ -52,12 +52,17 @@ export function moduleOf(file) {
   return parts[0] === 'components' ? `components/${parts[1]}` : parts[0];
 }
 
+/** The rows of the last sweep. A row names its sweep `<pid>-<start in base 36>` (tests/helpers/run-output.ts); rows of older sweeps stay in
+ * the files (GATE-FLAKY-2760: a run no longer empties test-results/) and are left out here. */
 export function readRows(dir = DIR) {
   if (!fs.existsSync(dir)) return [];
-  return fs
+  const rows = fs
     .readdirSync(dir)
     .filter((f) => f.endsWith('.jsonl'))
     .flatMap((f) => fs.readFileSync(path.join(dir, f), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)));
+  const start = (r) => parseInt(String(r.sweep ?? '').split('-')[1] ?? '', 36) || 0;
+  const last = rows.reduce((m, r) => Math.max(m, start(r)), 0);
+  return rows.filter((r) => start(r) === last);
 }
 
 export function summarise(rows, tags) {

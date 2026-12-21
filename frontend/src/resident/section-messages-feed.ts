@@ -36,6 +36,9 @@ export interface MessagesCtx {
     get<T>(path: string): Promise<Result<T>>;
     send<T>(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: Record<string, unknown>): Promise<Result<T>>;
   };
+  /** RESIDENT-FRAME-REDRAW-2760: who is on the page (the page's sign-in generation and device): the feed is kept for them only */
+  generation?: number;
+  me?: { device: { id: string } } | null;
 }
 
 export const feedPath = (before: string | null): string => (before ? `messages/before/${encodeURIComponent(before)}` : 'messages');
@@ -64,7 +67,8 @@ export class FeedState {
   readFailed = '';
   private readIds = new Map<string, string>();
 
-  constructor(private ctx: MessagesCtx, private changed: () => void = () => {}) {}
+  /** `ctx`: the latest drawing's (RESIDENT-FRAME-REDRAW-2760: the feed outlives a drawing of home) */
+  constructor(public ctx: MessagesCtx, private changed: () => void = () => {}) {}
 
   get unread(): number {
     return this.items.filter((m) => !m.read).length;

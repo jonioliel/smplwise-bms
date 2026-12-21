@@ -1,7 +1,11 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { FLOORS_PER_PAGE, floorsPage, pageOfFloor, type PicFloor, type PicUnit } from './structure-logic';
+import { repeat } from 'lit/directives/repeat.js';
+import { floorsPage, pageOfFloor, type FloorFitRead, type FloorPages, type PicFloor, type PicUnit } from './structure-logic';
 import { kindWord, sw, tw, type SiteKind } from '../i18n/tenants-structure';
+
+/** A floor name the narrow column would break inside a word, or put on three lines and more: a word of six letters, or 14 characters. */
+const LONG_NAME = /\S{6}|.{14}/u;
 
 /**
  * TENANTS-STRUCT-2690: the structure editor's building picture - the stored structure, or a dry run / an import as it will leave the
@@ -10,6 +14,11 @@ import { kindWord, sw, tw, type SiteKind } from '../i18n/tenants-structure';
  * Every floor fills the same width, so a floor with fewer units has wider cells; units wrap inside their floor (no sideways scrolling)
  * and a tall building pages its floors (no scrolling at all). Pressing a floor's name fires `floor-pick` ({ key }), a cell `unit-pick`
  * ({ key, floor }). `current` / `active`: the chosen floor and unit keys.
+ * TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760: `pages` divides the floors by the height the screen measured (tenants-structure.ts draws
+ * every floor on one page, reads `measure()`, and sets the pages in the same frame); every page keeps the tallest one's height, so
+ * nothing moves when the page turns. Without `pages` (the file import) ten floors a page. New pages show the floor the user was at: the
+ * chosen one if its page was shown, else the first floor of the page shown. A floor higher than a page can be shows its first lines of
+ * cells and a "+N" cell that opens the floor (the floor's own list pages all of them); the chosen unit is always among those shown.
  */
 @customElement('tenants-structure-picture')
 export class TenantsStructurePicture extends LitElement {
@@ -19,14 +28,23 @@ export class TenantsStructurePicture extends LitElement {
   @property() active = '';
   @property() label = '';
   @property({ type: Boolean }) interactive = true;
+  @property({ attribute: false }) pages: FloorPages | undefined;
   @state() private page = 0;
   private followed = '';
+  /** The floor that stays on the page shown when the floors divide anew. */
+  private at = '';
+  /** Every floor as measured when all of them were drawn whole, px: its height, what of it is not its cells (the roof, the ground), its
+   * name's height, a cell's height; and how many lines its cells take, and how many cells a line holds. */
+  private measured: readonly { height: number; rest: number; name: number; cell: number; lines: number; per: number }[] = [];
 
   static styles = css`
-    :host { display: block; min-inline-size: 0; }
-    .b { display: grid; gap: var(--sw-s-1); min-inline-size: 0; }
-    .roof { block-size: var(--sw-s-1h); margin-inline-start: var(--sw-s-10); border-radius: var(--sw-r-sm) var(--sw-r-sm) 0 0; background: var(--sw-border-strong); }
-    .fl { display: grid; grid-template-columns: var(--sw-s-10) minmax(0, 1fr); align-items: start; gap: var(--sw-s-1); border-radius: var(--sw-r-md); }
+    /* the floor names' column; a building with long names has one twice as wide: three lines of whole words, not eight of broken ones */
+    :host { display: block; min-inline-size: 0; --fno: var(--sw-s-10); }
+    .b[data-long-names] { --fno: calc(var(--sw-s-10) * 2); }
+    .b, .floors { display: grid; gap: var(--sw-s-1); min-inline-size: 0; }
+    .floors { align-content: start; }
+    .roof { block-size: var(--sw-s-1h); margin-inline-start: var(--fno); border-radius: var(--sw-r-sm) var(--sw-r-sm) 0 0; background: var(--sw-border-strong); }
+    .fl { display: grid; grid-template-columns: var(--fno) minmax(0, 1fr); align-items: start; gap: var(--sw-s-1); border-radius: var(--sw-r-md); }
     .fl[data-cur] { background: var(--sw-accent-soft); box-shadow: 0 0 0 var(--sw-s-1) var(--sw-accent-soft); }
     button { font: inherit; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
     .fno {
@@ -57,12 +75,15 @@ export class TenantsStructurePicture extends LitElement {
     .u[data-m='renamed']::after, .u[data-m='changed']::after { content: ''; position: absolute; inset-block-start: var(--sw-s-1); inset-inline-end: var(--sw-s-1);
       inline-size: var(--sw-s-1h); block-size: var(--sw-s-1h); border-radius: 50%; background: var(--sw-accent); }
     .u[data-m='blocked'] { border: var(--sw-focus-w) solid var(--sw-warning); }
+    .u.more { background: transparent; border-color: var(--sw-border-strong); color: var(--sw-text-2); }
     .u[aria-current='true'] { box-shadow: 0 0 0 var(--sw-focus-w) var(--sw-surface), 0 0 0 calc(var(--sw-focus-w) * 2) var(--sw-heading); z-index: 1; }
     .u:not([disabled]):active { transform: scale(var(--sw-press-scale, 0.96)); }
     .u:focus-visible, .fno:focus-visible, .pg button:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); outline-offset: var(--sw-focus-offset); }
-    .ground { block-size: var(--sw-s-4); margin-inline-start: var(--sw-s-10); border-radius: 0 0 var(--sw-r-sm) var(--sw-r-sm); background: var(--sw-surface-3); color: var(--sw-text-3);
+    .ground { block-size: var(--sw-s-4); margin-inline-start: var(--fno); border-radius: 0 0 var(--sw-r-sm) var(--sw-r-sm); background: var(--sw-surface-3); color: var(--sw-text-3);
       font-size: var(--sw-fs-2xs); display: grid; place-items: center; }
-    .pg { display: flex; align-items: center; justify-content: space-between; gap: var(--sw-s-2); font-size: var(--sw-fs-xs); color: var(--sw-text-3); }
+    /* the row of page keys is as high on every page: a longer count ("37-40 of 40") puts a key's words on two lines within its height */
+    .pg { display: flex; align-items: center; justify-content: space-between; gap: var(--sw-s-2); font-size: var(--sw-fs-xs); line-height: var(--sw-lh-tight); color: var(--sw-text-3); }
+    .pg span { flex: none; white-space: nowrap; }
     .pg button { display: inline-flex; align-items: center; min-block-size: var(--sw-ctl-h-sm); padding: 0 var(--sw-s-2); border-radius: var(--sw-r-pill);
       border: thin solid var(--sw-border); background: var(--sw-surface); color: var(--sw-text); cursor: pointer; }
     .pg button[disabled] { opacity: var(--sw-disabled-opacity, 0.4); cursor: default; }
@@ -84,8 +105,52 @@ export class TenantsStructurePicture extends LitElement {
     // the page follows the chosen floor (a floor picked in the editor, a floor the wizard added)
     if ((changed.has('current') || changed.has('rows')) && this.current && this.current !== this.followed) {
       this.followed = this.current;
-      this.page = pageOfFloor(this.rows, this.current);
+      this.at = this.current;
     }
+    if (this.at) this.page = pageOfFloor(this.rows, this.at, this.pages?.starts);
+  }
+
+  /**
+   * What the screen measures for the pages, px: every floor's height (the roof with the top floor, the ground with the lowest; read while all
+   * of them are drawn whole, kept until they are drawn so again), the gap between two floors or two lines of cells, the height the floors
+   * are drawn in now, and the floors' heights with fewer lines of cells.
+   */
+  measure(): NonNullable<FloorFitRead['picture']> {
+    const box = this.renderRoot.querySelector<HTMLElement>('.floors');
+    const floors = [...(box?.querySelectorAll('.fl') ?? [])];
+    const gap = box ? parseFloat(getComputedStyle(box).rowGap) || 0 : 0;
+    const px = (e: Element | null | undefined) => e?.getBoundingClientRect().height ?? 0;
+    const end = (e: Element | null | undefined) => (e ? px(e) + gap : 0);
+    if (floors.length === this.rows.length && !this.pages?.lines) {
+      this.measured = floors.map((e, i) => {
+        const cells = [...e.querySelectorAll<HTMLElement>('.u')];
+        const per = cells.filter((c) => c.offsetTop === cells[0].offsetTop).length || 1;
+        const rest = (i ? 0 : end(box?.querySelector('.roof'))) + (i < floors.length - 1 ? 0 : end(box?.querySelector('.ground')));
+        return { height: px(e) + rest, rest, name: px(e.querySelector('.fno')), cell: px(cells[0]), lines: Math.ceil(cells.length / per), per };
+      });
+    }
+    return {
+      heights: this.measured.map((f) => f.height), gap, drawn: px(box), lines: Math.max(1, ...this.measured.map((f) => f.lines)),
+      folded: (most) => this.measured.map((f) => (f.lines > most ? f.rest + Math.max(f.name, most * (f.cell + gap) - gap) : f.height)),
+    };
+  }
+
+  /** The focus on a floor of the page shown (its name's key): the chosen one, or the first; in a dry run, on the page key that is on. */
+  focusFloor() {
+    const key = ['.fl[data-cur] .fno', '.fno', '.pg button'].map((q) => this.renderRoot.querySelector<HTMLElement>(`${q}:not([disabled])`)).find((e) => e);
+    key?.focus({ preventScroll: true });
+  }
+
+  /** Turn the page. When the key that was pressed turns off (the first or the last page) the focus moves to a floor of the page shown
+   * instead of falling to the document (as the floor editor's list does). */
+  private async turn(to: number, e: Event) {
+    const key = e.currentTarget as HTMLButtonElement;
+    const had = this.shadowRoot?.activeElement === key;
+    this.page = to;
+    const { rows } = floorsPage(this.rows, to, this.pages?.starts);
+    this.at = (rows.find((f) => f.key === this.current) ?? rows[0])?.key ?? '';
+    await this.updateComplete;
+    if (had && key.disabled) this.focusFloor();
   }
 
   private cell(f: PicFloor, u: PicUnit) {
@@ -99,27 +164,44 @@ export class TenantsStructurePicture extends LitElement {
       @click=${() => this.dispatchEvent(new CustomEvent('unit-pick', { detail: { key: u.key, floor: f.key }, bubbles: true, composed: true }))}>${u.label}</button>`;
   }
 
+  /** A floor's cells: all of them, or its first lines with a "+N" cell last (the chosen unit takes the place of the last one shown). */
+  private cells(f: PicFloor, i: number) {
+    const most = (this.pages?.lines ?? Infinity) * (this.measured[i]?.per ?? Infinity);
+    if (f.units.length <= most) return f.units.map((u) => this.cell(f, u));
+    const shown = f.units.slice(0, Math.max(0, most - 1));
+    const chosen = f.units.find((u) => u.key === this.active);
+    if (chosen && shown.length && !shown.includes(chosen)) shown[shown.length - 1] = chosen;
+    const more = tw('foldedUnits', this.kind, { floor: f.name, n: f.units.length - shown.length });
+    return html`${shown.map((u) => this.cell(f, u))}<button type="button" class="u more" dir="ltr" ?disabled=${!this.interactive} data-more-units=${f.key}
+      title=${more} aria-label=${more} @click=${() => this.pickFloor(f)}>+${f.units.length - shown.length}</button>`;
+  }
+
+  private pickFloor(f: PicFloor) {
+    this.dispatchEvent(new CustomEvent('floor-pick', { detail: { key: f.key }, bubbles: true, composed: true }));
+  }
+
   render() {
-    const { rows, page, pages } = floorsPage(this.rows, this.page);
+    const { rows, page, pages, from } = floorsPage(this.rows, this.page, this.pages?.starts);
     const total = this.rows.length;
-    const from = page * FLOORS_PER_PAGE + 1;
     const units = tw('noUnits', this.kind);
     const kinds = new Set(this.rows.flatMap((f) => f.units.map((u) => u.kind)));
     const marks = new Set(this.rows.flatMap((f) => f.units.map((u) => u.mark)));
-    return html`<div class="b" role="group" aria-label=${this.label} data-structure-picture>
+    return html`<div class="b" role="group" aria-label=${this.label} ?data-long-names=${this.rows.some((f) => LONG_NAME.test(f.name))} data-structure-picture>
       ${pages > 1 ? html`<div class="pg" data-floors-pager>
-        <button type="button" ?disabled=${page === 0} @click=${() => (this.page = page - 1)}>${tw('floorsUp', this.kind)}</button>
-        <span role="status">${tw('floorsPage', this.kind, { from, to: Math.min(total, from + FLOORS_PER_PAGE - 1), n: total })}</span>
-        <button type="button" ?disabled=${page >= pages - 1} @click=${() => (this.page = page + 1)}>${tw('floorsDown', this.kind)}</button>
+        <button type="button" data-floors-up ?disabled=${page === 0} @click=${(e: Event) => void this.turn(page - 1, e)}>${tw('floorsUp', this.kind)}</button>
+        <span role="status">${tw(rows.length > 1 ? 'floorsPage' : 'floorPage', this.kind, { from: from + 1, to: from + rows.length, n: total })}</span>
+        <button type="button" data-floors-down ?disabled=${page >= pages - 1} @click=${(e: Event) => void this.turn(page + 1, e)}>${tw('floorsDown', this.kind)}</button>
       </div>` : nothing}
+      <div class="floors" data-floors style=${pages > 1 && this.pages ? `min-block-size:${this.pages.tall}px` : nothing}>
       ${page === 0 ? html`<div class="roof" aria-hidden="true"></div>` : nothing}
-      ${rows.map((f) => html`<div class="fl" ?data-cur=${f.key === this.current} ?data-fresh=${f.fresh} data-floor=${f.key} data-level=${f.level}>
-        <button type="button" class="fno" ?disabled=${!this.interactive} title=${f.fresh ? `${f.name} · ${tw('newFloor', this.kind)}` : f.name}
+      ${repeat(rows, (f) => f.key, (f, i) => html`<div class="fl" ?data-cur=${f.key === this.current} ?data-fresh=${f.fresh} data-floor=${f.key} data-level=${f.level}>
+        <button type="button" class="fno" data-floor-name=${f.key} ?disabled=${!this.interactive} title=${f.fresh ? `${f.name} · ${tw('newFloor', this.kind)}` : f.name}
           aria-pressed=${f.key === this.current ? 'true' : 'false'} aria-label=${f.fresh ? `${f.name}, ${tw('newFloor', this.kind)}` : f.name}
-          @click=${() => this.dispatchEvent(new CustomEvent('floor-pick', { detail: { key: f.key }, bubbles: true, composed: true }))}>${f.name}</button>
-        <div class="units">${f.units.length ? f.units.map((u) => this.cell(f, u)) : html`<span class="none">${units}</span>`}</div>
+          @click=${() => this.pickFloor(f)}>${f.name}</button>
+        <div class="units">${f.units.length ? this.cells(f, from + i) : html`<span class="none">${units}</span>`}</div>
       </div>`)}
       ${page >= pages - 1 ? html`<div class="ground" aria-hidden="true">${tw('lobby', this.kind)}</div>` : nothing}
+      </div>
       <div class="legend" aria-hidden="true">
         ${marks.has('new') ? html`<span><i data-k="new"></i>${tw('lg.new', this.kind)}</span>` : nothing}
         ${marks.has('blocked') ? html`<span><i data-k="blocked"></i>${tw('lg.cards', this.kind)}</span>` : nothing}

@@ -496,8 +496,8 @@ export class SystemLocalUsers extends LitElement {
       this.done = '';
       this.link = null;
       this.sent = null;
+      await this.load(); // before the message: "turned on" never stands beside "Arx users are off" (GATE-FLAKY-2760)
       this.switched = lit(to === 'on' ? 'switchedOn' : 'switchedOff');
-      await this.load();
     });
   }
 

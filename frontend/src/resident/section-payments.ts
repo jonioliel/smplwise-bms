@@ -237,7 +237,7 @@ function noteField(ctx: SectionCtx): HTMLElement {
 }
 
 function chargeCard(ctx: SectionCtx, c: ResidentCharge, allowed: boolean): HTMLElement {
-  return h('section', { class: 'card', attrs: { 'data-charge': c.id, 'data-charge-state': c.state } },
+  return h('section', { class: 'card', attrs: { 'data-charge': c.id, 'data-charge-state': c.state, 'data-key': c.id } },
     h('div', { class: 'card-head' }, icon(WALLET), h('h2', { class: 'grow' }, c.title), stateTag(ctx, c.state)),
     h('ul', { class: 'facts' },
       h('li', null, h('b', null, moneyOf(c.amount_minor, c.currency, ctx.lang)), h('span', null, say(ctx, 'due', { date: dayOf(ctx.lang, c.due_date) }))),

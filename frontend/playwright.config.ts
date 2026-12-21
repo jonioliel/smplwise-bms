@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { defineConfig, devices } from '@playwright/test';
 import { installCaptureGuard } from './tests/helpers/capture-guard';
 import { reuseServer } from './tests/helpers/server-reuse';
+import { runOutputDir } from './tests/helpers/run-output';
 
 // Screenshot harness for design review (DESIGN_CONTRACT): reference desktop / tablet / mobile widths,
 // RTL shell, deterministic fixtures. Run `npm run build` first; the preview server serves dist/.
@@ -35,6 +36,7 @@ export default defineConfig({
   // Live specs share one backend and installation-wide settings (e.g. הגדרות › בקרות כניסה, switched by the WisKey
   // specs for their run): never in parallel. The demo-mode fixture specs keep Playwright's default.
   ...(process.env.SW_LIVE === '1' ? { workers: 1 } : {}),
+  outputDir: runOutputDir(), // GATE-FLAKY-2760: this run's own folder
   reporter: [['list']],
   use: {
     baseURL: BASE,

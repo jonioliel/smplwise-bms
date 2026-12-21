@@ -192,6 +192,8 @@ stays `authentication_failed` for more than 300 s after an Arx change; a person 
 | R3 | HA does not start, or the WisKey component / bridge is broken (for example after a re-pair) | HA › Backups › the backup of 2.1 › full restore; approval `מאשר: שחזור גיבוי HA` | HA, add-ons (Arx included), components | every HA and add-on change since the backup |
 | R4 | the WisKey component version itself is suspected | the owner restores the previous WisKey component from its own upgrade backup, HA stopped; approval `מאשר: החזרת WisKey לגרסה הקודמת` | the WisKey component | the newer component |
 
+**Note on R3 (2026-12-21):** a full Home Assistant restore is not a way back for WisKey. On synthetic data in the test lab (2026-12-20) an upgrade passed and a rollback by swapping the component tree through Arx passed, but restoring a full Home Assistant backup, and copying the storage folder back, both failed: the entry did not load (`storage_path_rebound`), because WisKey's storage is bound to the original physical files. Use R3 only when the platform itself does not start, treat it as an incident, expect to re-add the integration, and never use it to go back a version. Going back is always the component swap through Arx. See `docs/operations/OPERATOR_GUIDE_HE.md`, chapter 20.
+
 After any restore: HA up, Arx open and the bridge "מצומד", the WisKey entries loaded, a snapshot compared with the baseline; record what
 was restored and what was lost; no more tests that day.
 

@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { runOutputDir } from './tests/helpers/run-output';
 
 // TENANTS-RESIDENT-LANG-AR-RU-2750: the residents' page in Arabic and in Russian WITHOUT any server - evidence-resident-lang-2750.spec.ts
 // serves the BUILT residents' bundle (npm run build:resident -> dist-resident/) by route interception and answers the gate's routes itself,
@@ -10,6 +11,7 @@ export default defineConfig({
   testMatch: /evidence-resident-lang-2750\.spec\.ts$/,
   timeout: 90_000,
   retries: 0,
+  outputDir: runOutputDir(), // GATE-FLAKY-2760: this run's own folder
   reporter: [['list']],
   use: { locale: 'he-IL', timezoneId: 'Asia/Jerusalem', colorScheme: 'light', serviceWorkers: 'block' },
   projects: [

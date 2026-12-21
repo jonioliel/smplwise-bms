@@ -8,7 +8,7 @@ import {
   needsRelayConfirm, openCandidates, orderedWarnings, parseClock, toneOf, valuesOf, waitingCount,
 } from '../src/tenants/committee-items-logic';
 import {
-  BROKEN_WORDS, FAIL_WORDS, WAIT_WORDS, declineText, warningText,
+  BROKEN_WORDS, FAIL_WORDS, WAIT_WORDS, approvedText, declineText, warningText,
 } from '../src/tenants/committee-items-words';
 import { committeePanels, resetCommitteePanels } from '../src/tenants/committee-panels';
 import type { TenantCommitteeCandidate, TenantCommitteeChange, TenantCommitteeItem } from '../src/api/generated/wire-tenants-committee-items';
@@ -158,6 +158,15 @@ test.describe('TENANTS-COMMITTEE-SCHEDULES-UI-2750 the schedule-values panel: pu
     const en = COMMITTEE_EN as Record<string, string>;
     expect(keys.filter((k) => !en[k])).toEqual([]);
     expect(Object.values(en).filter((v) => /[֐-׿]/.test(v))).toEqual([]);
+  });
+
+  // REVIEW-FIX-2760, finding 1: the approval itself finds what changed meanwhile, and its answer is the closed request
+  test('an approval that carried nothing out says so and why, never "sent to be carried out"', () => {
+    expect(approvedText(change({ state: 'applied' }))).toBe('הבקשה אושרה ונשלחה לביצוע.');
+    expect(approvedText(change({ state: 'unknown' }))).toBe('הבקשה אושרה ונשלחה לביצוע.');
+    expect(approvedText(change({ state: 'expired', reason: 'changed_outside' }))).toBe(`פג תוקף: ${FAIL_WORDS.changed_outside()}`);
+    expect(approvedText(change({ state: 'failed', reason: 'refused' }))).toBe(`לא בוצע: ${FAIL_WORDS.refused()}`);
+    expect(approvedText(change({ state: 'failed', reason: 'a_new_word' }))).toBe('לא בוצע');
   });
 
   test('the panel fills the third column through the registry, for a holder of expose or approve only', async () => {

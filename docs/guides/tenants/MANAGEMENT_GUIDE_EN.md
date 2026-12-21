@@ -3,12 +3,12 @@
 Translated from `MANAGEMENT_GUIDE_HE.md` (same folder, same commit). **The Hebrew text is authoritative** where the two differ.
 
 **For:** a management company that runs a building with SmplWise Arx, and the system administrator who prepares the site for it.
-**Version:** 2.72, plus what arrives in 2.73. Written on 2026-12-19.
+**Version:** 2.75.0. Written on 2026-12-19 for 2.72 and 2.73, and updated on 2026-12-21 against the code and the English catalogue of 2.75.0.
 **How it was written:** from the code and the change notes of versions 2.69 to 2.73. **Nothing here was checked against a real site, a real
 phone or a real WhatsApp number.**
 
 **Marks used in this guide:**
-- **(from 2.73):** built and tested on its branch, not yet released. Version 2.72 does not have it.
+- **(from 2.73), (from 2.74), (from 2.75):** arrived in that version and works in 2.75.0. An item with no mark was already in 2.72. Anyone installing an older version needs to know where it started.
 - **(from 2.72):** arrives with version 2.72.
 - **To check:** not certain from the code, or not yet tried on a real site.
 
@@ -54,11 +54,10 @@ one-time code by WhatsApp. A resident has no user name and no password.
   changes only after the owner creates a separate signing key for the app.
 - **Doors:** door access, a personal code, guest invitations, remote opening. Their settings are on the screen and are stored, but do
   nothing until the next phase.
-- **Committee mode on the residents' page.** The committee works from a computer for now.
+- **Committee mode on the residents' page:** exists from 2.74, off by default. See chapter 12.
 - **Collection and card payments.** None at all. There is no field for a credit card or a bank account.
-- **More languages on the residents' page,** such as Arabic and Russian.
-- **Parking as a unit kind, and an area column in the import.** For now a parking space is entered as "storage", and the area is typed
-  per unit on the screen.
+- **Arabic and Russian on the residents' page:** exist from 2.75, marked "preliminary translation" until a native reader approves them. See chapter 4.
+- **Parking as a unit kind and an area column in the import:** both exist (parking from 2.74, the import area column from 2.73).
 - **Choosing a former resident in the privacy screen.** See chapter 11.
 
 ---
@@ -75,7 +74,7 @@ management company cannot.
    - **Residential:** residents, apartments and the house committee. The category is called "Tenant Relations".
    - **Commercial:** businesses, units and representatives. The category is called "Publishing".
 3. **After it is on,** the Tenant Relations category takes the place of "Notice board" in the side rail. Its tabs: messages to
-   residents, residents, building structure, inquiries, payments, privacy and notice board. Everyone sees only the tabs they are allowed.
+   residents, residents, building structure, inquiries, payments, privacy, committee and permissions (from 2.74, for whoever holds a committee permission) and notice board. Everyone sees only the tabs they are allowed.
 
 ### 1.3 Roles: who sees residents
 Nobody sees residents until given a role. Roles are given in **Settings › Users and permissions**, with one or more buildings per user.
@@ -85,6 +84,8 @@ Nobody sees residents until given a role. Roles are given in **Settings › User
 | Tenant Relations: management company | the management company's staff | everything in the building: cards, structure, messages (urgent too), inquiries, payments, privacy, export, and the module settings the management company may change |
 | Tenant Relations: committee member | house committee members | the residents' list, messages, inquiries addressed to the committee. See chapter 12 |
 | Tenant Relations: chair and treasurer | the committee chair and the treasurer | as a committee member, plus managing payments |
+
+**Three committee permissions (from 2.74):** managing the committee's members and approving their phones (the management company and the system administrator), exposing schedule values to the committee (the system administrator only), and approving or declining changes the committee asked for (the management company and the system administrator). None is implied by another permission.
 
 **Good to know:**
 - **A role on the resident's card is not a permission.** Marking "committee member" or "treasurer" on a card only serves message
@@ -119,7 +120,7 @@ The right order:
      shared with the operator interface, or an old route is still in place.
 
 ### 1.5 The module's settings
-Settings › Tenant Relations. Groups: General, Phones, Messages and inquiries, Payments, What the committee sees, Privacy and retention,
+Settings › Tenant Relations. Groups: General, Phones (from 2.75 it also holds "Pairing holds that raise a warning", default 3 times, and "Time window of the holds warning", default 24 hours; system settings only), Messages and inquiries, Payments, What the committee sees, Privacy and retention,
 App and phase B, The gate: limits and timeouts, Resident page and invitation.
 - **The defaults are good to start with.** You can start without changing anything, except the decision on the committee's view of phone
   numbers (chapter 12).
@@ -157,7 +158,7 @@ App and phase B, The gate: limits and timeouts, Resident page and invitation.
 **B. Editing by floor.** Pick a floor and an apartment:
 - **Add an apartment:** it gets a letter, for example 23A, and the neighbours' numbers do not change.
 - **Rename:** the cards and the paired phones stay with the apartment.
-- **Kind:** apartment, shop, office, storage or vacant. A "vacant" apartment cannot hold a card.
+- **Kind:** apartment, shop, office, storage, parking (**from 2.74**) or vacant. An existing unit does not change kind by itself: storage stays storage. A "vacant" apartment cannot hold a card.
 - **Area** (**from 2.73**): an "area" field in m² under the apartment's name, with a "save the area" button. The area is used only for a
   payment request by area (chapter 7).
 - **Merge:** the cards of one apartment move to the other. When the same phone is on both, the two cards are folded into one. This can
@@ -190,7 +191,8 @@ Building structure › **"Import a file"**. Each import belongs to one building.
 | Building | the building's name | optional; if present it must be the chosen building |
 | **Floor** | a number: 0, 1, -1; also "ground" or "lobby" | required; a missing floor is created |
 | **Apartment** (or unit, shop, office) | the apartment's number or name | required; a missing apartment is created |
-| Kind | apartment, shop, office, storage, vacant | affects a new apartment only |
+| Kind | apartment, shop, office, storage, parking ("חניה", "חנייה", "מקום חניה", parking; **from 2.74**), vacant | affects a new apartment only. A re-import that calls a storage unit parking keeps it storage and warns. "חניון" (a car park) is not a unit kind |
+| **Area** (**from 2.73**, optional) | a positive number in m², for example 85.5 | fills the apartment's area. A wrong value, or another area for the same apartment in two rows, refuses that row only. An empty cell never clears an area |
 | Entrance | the entrance's name | affects a new apartment only |
 | Name (or full name, resident's name) | the resident's name | without a name no card is created |
 | Phone (or mobile) | an Israeli mobile number of ten digits, or in +972 form | the leading zero may be left out |
@@ -215,6 +217,8 @@ One person may hold several units, for example the owner of two apartments, or a
 - **What it means:** the person is one card, with one file, one consent and one message. A payment request stays a separate row per unit.
 - **How many:** up to 20 extra units, in the same building only. A unit in another building needs a second card.
 - **An import never removes an extra unit.** Remove it on the resident's card.
+
+**A template to download (from 2.74):** on the import screen, before a file is chosen, the keys "Download the template (Excel)" and "CSV template". The header names every column the import reads, and one sample row is replaced or deleted before the import. In the Excel file every column is text, so a leading zero stays.
 
 **An extra unit created in the same file (from 2.73):**
 - **What changed:** the "extra units" column may name an apartment that another row of the same file creates. In the example above,
@@ -276,6 +280,15 @@ decides whether a link and messages may be sent to them by WhatsApp. **To check 
   - messages still waiting to be sent are cancelled;
   - phones already paired keep working;
   - after the replacement, send and print again.
+
+**Lobby poster (from 2.75):** in the same dialog, on the "The link" tab, the "Lobby poster" line, for whoever manages the building.
+1. "Print the poster" opens one A4 page. "PDF" downloads it as a file.
+2. On the poster: the building's name, a Hebrew and an English title, a QR code of the link with the address under it, three joining steps in both languages, a note that nobody asks for the one-time code, the privacy notice address when one is set, and a poster code and the day. No card, unit, phone number or one-time code is on it.
+3. A poster needs a public https address. Without one there is no poster.
+4. After "Replace the link", every poster with an earlier code opens nothing. The dialog warns: "The link was replaced. Posters with an earlier code open nothing."
+5. The warning stays until a manager presses "Mark replaced" and confirms that the posters at every entrance were replaced. Printing a new poster alone does not clear it.
+
+**The page's language (from 2.75):** the resident picks Hebrew, English, Arabic or Russian in the page's settings. Arabic and Russian are marked "preliminary translation" until a native reader approves them, so residents are not promised a final wording. Each language loads only when it is picked, and the pick is kept on the phone.
 
 ### 4.2 Sending the link by WhatsApp
 From "Link to the app" › **"Send to residents"**: to the whole building, a floor or an apartment. From one resident's card: **"Send the
@@ -393,7 +406,7 @@ Each request picks one way:
 | Way | What you type | How it is computed |
 |---|---|---|
 | **The same amount for all** | one amount | every unit of the audience owes the same. This is the default, and in 2.72 the only way |
-| **By unit kind** | an amount per kind: apartment, shop, office, storage, vacant unit | a kind without an amount is left out of the request |
+| **By unit kind** | an amount per kind: apartment, shop, office, storage, parking (from 2.74), vacant unit | a kind without an amount is left out of the request |
 | **By area (m²)** | a rate per m² | each unit's area from the building structure, times the rate, rounded to a whole shekel (half rounds up). For example 85.50 m² × 12.50 = 1,068.75, so 1,069 |
 
 **The preview:**
@@ -401,7 +414,7 @@ Each request picks one way:
 - **A unit that cannot be given an amount** is marked in the list with the reason: no amount for this kind, no area, zero after rounding,
   or above the limit. **The request does not open until this is fixed.** No unit is left out silently.
 - **"Back to editing"** keeps everything typed.
-- **The area is typed on the "Building structure" screen** (chapter 2). The import has no area column yet.
+- **The area is typed on the "Building structure" screen** (chapter 2), or filled by the import's area column (chapter 3). A demand's default audience still leaves parking out, as it does storage.
 
 **A monthly request by area:** every new month is priced by each unit's **current** area. A unit that lost its area is left out of the new
 month, and the request goes on for the others.
@@ -663,7 +676,7 @@ custom role.
 
 ## 12. What the committee sees
 
-The committee works from a computer, with a user and a role for its building (1.3). The management company decides what the committee sees
+The committee works from a computer, with a user and a role for its building (1.3). From 2.74 a committee member can also work from the phone, in committee mode (12.2). The management company decides what the committee sees
 beyond its role, in **Settings › Tenant Relations › "What the committee sees"**, per building if needed. A setting turned off takes the data
 away from every committee member on the next request.
 
@@ -687,12 +700,46 @@ away from every committee member on the next request.
 **Important:** by default the committee sees residents' phone numbers. **Decide before you start:** either write it in the privacy notice, or
 turn it off.
 
+### 12.1 Committee and permissions: who is on the committee (from 2.74)
+The tab "Committee and permissions" ("Representatives and permissions" on a commercial site). Three columns on a computer and three steps on a phone, with no scrolling.
+1. **The committee's members:** "Add a member" from the building's cards (search by name or unit), as member, treasurer or chair. A member can be suspended, resumed, ended and have the role changed. "Recently done" lists what was done.
+2. **What it may do:** the building's committee settings in groups. A setting this user may not change is locked and says who may.
+3. **Items the committee may change:** see 12.3.
+4. **A "committee" label on a card is a label only.** Only a membership grants anything. After the upgrade no card is a member and no phone is approved.
+5. **Phones:** a member's dialog lists the phones paired to the card's number: "Approve" or "Decline" a waiting phone, "Revoke approval" for an approved one. No phone is paired until the member signs in to the residents' page.
+6. **A membership follows the card:** a new number on the card suspends it and revokes the phones' approvals. A move to another apartment, the card's removal or the floor's move to another building ends it. After a backup restore every live membership is suspended, and phone approvals are never in a backup: approve them again.
+
+### 12.2 Committee mode on the residents' page (from 2.74)
+Off by default. Turn on "Committee mode in the app" for each building (group "What the committee sees", or on the committee screen).
+- **Who sees it:** an active member, on a phone the management approved, in a building where the setting is on. By default "Phones in committee mode" is "Approved phones only". The system administrator can choose "Any paired phone of a member".
+- **What the tab holds:** inquiries addressed to the committee (reply and close; the resident sees "the committee", never the member's name), "I paid" reports to approve or send back (by default the chair and the treasurer only), and a message to the whole building after a preview and a second press. The message is never urgent and never on the notice board.
+- **Cap:** "Messages from the phone a day", 2 per building by default.
+- **Links in a message:** "Links in a committee message from the phone" is on by default. When it is turned off, a message with a web address is refused at the preview and again at the send, with nothing sent and nothing counted against the cap.
+- **No answer carries a phone number,** and nothing of this mode is kept on the phone. It needs a connection.
+- **A condition that goes** (the membership, the phone's approval, the setting) closes the tab at the next request.
+- **A member of several buildings (from 2.75)** picks the building on the page. Every request goes to the chosen building only, with the member's role there.
+- **A photo in an inquiry for the committee (from 2.75)** shows in the conversation on the phone. It is not kept on the phone, and is dropped from memory when the screen is left.
+- **A phone not approved yet** can ask the management for approval.
+- **Step-up:** while it is on (Settings › Users and permissions › "Two-step verification" › "Confirm before sensitive changes", off by default), adding a member, resuming, raising a role and approving a phone ask for a fresh confirmation. Suspending, lowering a role, ending and revoking ask nothing.
+
+### 12.3 Schedule values for the committee (server side from 2.74, screens from 2.75)
+Off by default ("Schedule changes by the committee": "Off", "At once, with undo" or "With the management's approval").
+1. **The system administrator exposes a value** in the third column of "Committee and permissions", in three steps: **what** (a schedule the server offers; alarm, siren, lock, script, scene and helper schedules are never offered), **the bound and the names**, and **the server's check** with warnings in words: a plain relay, a protected device, a door or gate, a change that may lower security, a schedule that is off and a device in another building.
+2. **A plain relay** is exposed only after a confirmation that it drives no lock, siren or gate. The server checks the confirmation and records who gave it and when.
+3. **The management** approves, declines (with a reason) or undoes the last change. A change that may lower security asks for an explicit confirmation. A door, a gate, a protected switch and a disabled schedule always wait for a manager. A request nobody approved within 24 hours expires.
+4. **A committee member on the phone:** for a member who may (by default the chair), a schedule changes row. Each exposed value is on a screen of its own, with less and more keys that stay inside the bound and on the step, and the changes left today (4 by default). Before sending it shows from and to, and whether the change waits for approval or is made right away. By default only from the residents' app, with an undo window of 24 hours.
+5. **An unknown outcome** is settled by a read and never sent again. When an unknown outcome, or an answered edit, left a disabled schedule enabled, the exposed value stops and the request does not count as done.
+6. Every write passes the step-up check while step-up is on.
+
+**To check:** 12.2 and 12.3 were written from the code and the change notes. They were not tried on a real phone or device.
+
 ---
 
 ## 13. A short check before inviting residents
 
-- [ ] Version 2.73 or later. It holds the watch week, the handling of a resident who left, the privacy notice link and the device
-      buttons on the card.
+- [ ] Version 2.75.0. It holds the watch week, the handling of a resident who left, the privacy notice link, the committee, the lobby poster, Arabic and Russian and the pairing holds warning.
+- [ ] The lobby poster was printed after the link was final, and hangs at every entrance.
+- [ ] If committee mode is used: one member is added, the phone is approved, and the tab opens on that phone.
 - [ ] At least two managers handle privacy, or one manager and the system administrator.
 - [ ] It was decided whether the committee sees phone numbers, and the decision is written in the privacy notice.
 - [ ] Counsel reviewed the privacy notice, it is published at an `https` address, and its link is set (chapter 9).
@@ -717,6 +764,9 @@ turn it off.
 | A resident "disappeared" from the page after some weeks | The browser sign-in ended: 30 idle days or 90 days in all. The resident signs in again |
 | After a restore no resident is paired | Expected. Every resident signs in again |
 | A privacy request "waiting until ..." (from 2.73) | The card's number was changed recently. Wait for the end of the watch week; another manager carries it out |
+| An orange "Repeated pairing holds" warning on the system health page (from 2.75) | The pairing of the same resident card was held several times in a short while. Someone else may be asking for codes for the resident's number. On the resident card check and resume the pairing, or change the number. The warning clears when the pairing is resumed or the holds leave the window |
+| A committee member does not see the committee tab | Check in order: the membership is active (not suspended), the phone is approved, "Committee mode in the app" is on for the building. A number changed on the card suspends the membership |
+| The poster is not made | There is no public https address (check in 1.4) |
 | A new resident sees a previous resident's payments | On 2.72: fill in "Lives here from" on their card. From 2.73 this does not happen |
 
 ---
@@ -726,6 +776,7 @@ turn it off.
 - The module's design: `docs/changes/CR-TENANTS-2690.md`. The gate's security and privacy: `docs/security/TENANTS_RESIDENT_GATE.md`.
 - Setting up the gate (from 2.73): `docs/ops/TENANTS_GATE_SETUP_HE.md`.
 - In 2.72: `docs/changes/TENANTS-PRIVACY-BEHALF-HARDEN-2720.md`.
+- In 2.74 and 2.75: the `docs/changes/` notes of the TENANTS-COMMITTEE-* and TENANTS-LOBBY-POSTER-* rows, TENANTS-UNIT-KIND-PARKING-2740, TENANTS-IMPORT-TEMPLATE-2740, TENANTS-GATE-PAIR-HOLD-ALERT-2750 and TENANTS-RESIDENT-LANG-AR-RU-2750.
 - Arriving in 2.73: the `docs/changes/` notes of TENANTS-PAY-BY-SIZE-2730, TENANTS-MOVE-START-DATE-2730, TENANTS-PAY-NO-DATE-START-2730,
   TENANTS-PRIVACY-PHONE-SWAP-2730, TENANTS-PRIVACY-DEPARTED-2730, TENANTS-PRIVACY-NOTICE-LINK-2730, TENANTS-DEMO-2730,
   TENANTS-IMPORT-SAME-FILE-UNITS-2730, TENANTS-CARD-DEVICE-BUTTONS-2730, PUBLIC-ORIGIN-SPLIT-2730 and GATE-PUBLIC-HARDEN-2730. They are on the
