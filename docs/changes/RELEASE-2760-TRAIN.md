@@ -111,6 +111,7 @@ same person keeps the section and is drawn anew in it, the way `pick()` already 
 | `unused-exports --enforce` | PC, the fix's first form; `1dfdee190` | exit 0; exit 0 |
 | `scripts/gate/lint_spec_waits.py --new-since 50b538b90` | PC, direct | 0 findings in 5 files |
 | the committee's backend tests, 11 files (`test_tenants_committee_*`: fresh read, widen, relay ack, schedules, UI, UI guards, 2740, picker, changes list, mode, step-up) | PC, the train's backend (unchanged since `d0a95082e`) | **225 passed, 0 failed, 0 skipped** |
+| the backend tests of the residents' gate, 6 files (`test_tenants_gate_2690`, `test_tenants_gate_attacks_2690`, `test_tenants_gate_pair_hold_alert_2750`, `test_tenants_gate_pair_resume_2730`, `test_gate_build_resident`, `test_gate_always_run`) | PC, `483a6a2fe` | **180 passed, 0 failed, 2 skipped** (`test_gate_build_resident`: the gate engine's process groups need Linux) |
 | ruff on the two services / routers and the two new test files | PC, direct | clean |
 | `scripts/gen_wire_types.py --check`; `scripts/api_inventory.py` | PC, direct | exit 0; the inventory unchanged |
 | `scripts/design_ratchet.py` | PC, direct | no count above the baseline |
@@ -149,9 +150,6 @@ The second fix's mutant is the red commit itself.
 
 * **The entry check** of the train's head on the test server: the watcher
   starts it by itself after the push, when the 2.75 gate is over (`~/smplwise-results/push_status.json`, `pilot/TRAIN-2760`).
-* **The backend tests of the residents' gate on the train**, waiting in the PC's queue: `tests/test_tenants_gate_2690.py`,
-  `test_tenants_gate_attacks_2690.py`, `test_tenants_gate_pair_hold_alert_2750.py`, `test_tenants_gate_pair_resume_2730.py`,
-  `test_gate_build_resident.py`, `test_gate_always_run.py` (no row of the train changes the gate's code).
 * **The release gate of 2.76** (the lead starts it when the rows are in): the full backend, unit, evidence and pixel suites. Nothing in
   this document ran on the test server: the 2.75 gate held it while the train was built.
 * **The backend tests beyond the files named above.** Command on the server: `cd smplwise_vms/backend && ~/smplwisebms/.venv/bin/python -m
