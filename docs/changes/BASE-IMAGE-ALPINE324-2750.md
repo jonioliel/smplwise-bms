@@ -7,6 +7,12 @@ migration. Owner role devops; no hardware.
 
 ## State and next step
 
+**21.12.2026, on the 2.75.0 base (929f7243d): the amd64 image builds and BASE_IMAGE_SMOKE is PASS, 375 tests passed inside it**
+(section 6.3). NOT_RUN: the whole backend suite on CPython 3.14, the control image on the old base (memory comparison), aarch64, a real
+install. The runner still holds `wt-base-image:amd64` and `:tests` for the suite; section 6.4 has the commands and the cleanup.
+
+The state of 19.12, on the 2.73 train:
+
 State (19.12.2026): the image change is on the branch (base tag, Python lock target, release check, gate and runner script
 comments, docs); a new release-check rule holds the lock on the base image's CPython; a new test file drives the image's media and
 PDF tools; a runner smoke script builds the image under its own tag and removes what it built. Workstation checks: section 6.
@@ -336,6 +342,43 @@ wheels only, no "Building wheel").
 | `size` | 202,816,752 bytes, against 206,883,931 bytes for the 2.73.0 gate image on 3.12-alpine3.22 measured the same way (`docker image inspect .Size`): 4.1 MB smaller |
 | cleanup | both row tags removed; the base image was not registered as an image on the host (BuildKit kept it as cache records only); the first cleanup left 18 build-cache records of this run (4 fixed passes, fewer than the chain of build steps) - fixed in c525a6a (passes until a pass frees nothing, at most 40) and `--cleanup-only` run with the fix: 0 left. Verified: images and containers with the row label 0, base image absent as before, cache records 1,123 before and 1,123 after with none of the earlier list gone, `~/work/alpine324-2750` removed |
 
+### 6.3 The 2.75.0 base (21.12.2026)
+
+**Runner, amd64, 16:44-16:50 UTC, head 929f7243d** (`base_image_smoke.sh --keep`, through `slotb.sh`; the 2.75 gate had ended, the next
+one started one minute into the run, so the times are not a measurement): `BASE_IMAGE_SMOKE: PASS - 0 step(s) failed`.
+
+| Step | Result |
+|---|---|
+| `build` | PASS, wheels only |
+| `versions` | as on 19.12: Alpine 3.24.4, Python 3.14.10, ffmpeg 8.1.4-r0, poppler-utils 25.12.0-r1, OpenSSL 3.5.10, SQLite 3.54.1, musl 1.2.6 |
+| `ffmpeg` | PASS: H.265 and H.264 snapshot and thumbnail, H.265 export 50 of 50 frames, AAC 8 kHz, `-ss/-to` clip |
+| `pdf` | PASS: `pdfinfo`, `pdftoppm`, `pdftotext` |
+| `openssl` | PASS: TLS 1.3 handshake on loopback under Python 3.14's default verification |
+| `constraints` | PASS: 49 pins installed exactly, nothing outside the lock |
+| `server_import`, `server_healthz` | PASS: `smplwise 2.75.0`, migrations on a fresh data folder, `create_app()`, `/healthz` 200; server memory right after start: 442 MB RSS (no figure for the old image: NOT_RUN) |
+| `media_tests` (14 files) | **375 passed, 1 skipped, 0 failed**; the skip is the Windows Job Object test. New here: the old-recorder logins - Digest MD5 over http, TLS 1.2 with a 1024-bit DH group refused by default and accepted with the pin and `tls_legacy` |
+| `size` | 203,008,970 bytes, against 207,268,015 for the 2.75 gate image on 3.12-alpine3.22 (`docker image inspect .Size`): 4.3 MB smaller |
+
+**Workstation (Windows, CPython 3.12):** `lock_python.py --check` and `--verify-wheels` PASS (49 pins, cp314 wheels for amd64 and aarch64);
+pytest of the row's 12 files: 202 passed, 11 skipped, 4 failed. Three failures are the Windows-only ones of section 6.1. The fourth,
+`test_repository_is_release_consistent`, comes from the base: `www/` is still the 2.74.0 build beside version 2.75.0 (the train builds
+it; this row does not touch it). `release_check.py` reports the same two stale-`www` lines and the missing tag; the lock rule and the
+base-image rules pass. The 3.14 source scan of section 3.5 repeated on this base: 1,390 files, no finding.
+
+### 6.4 Left to run on the runner (each needs a time without a gate; the lead's order: the WisKey cycle first)
+
+```bash
+S=~/work/base-image-929f7243d; O=~/work/base-image-out
+# the whole suite on CPython 3.14, one part per queue slot (6 parts of 4 shards; the script refuses beside a gate)
+cd $S && for k in 1 2 3 4 5 6; do ~/work/slotb.sh bash scripts/addon_image/backend_suite_in_image.sh wt-base-image:tests $k/6 $O/suite 4; done
+# cleanup: both images and only the build-cache records of that build; then the folders
+bash $S/scripts/addon_image/base_image_smoke.sh --cleanup-only --out $O/new
+git -C ~/smplwisebms worktree remove --force $S && rm -rf $O
+```
+
+A failure in the suite is compared with the same test in an image built with
+`--build-arg BUILD_FROM=ghcr.io/home-assistant/amd64-base-python:3.12-alpine3.22` before it counts against the new base.
+
 ## 7. Rollback
 
 - Before the merge: nothing to do - the change exists only on this branch.
@@ -371,17 +414,21 @@ to the owner.
 9. The `openssl` command line tool in the image: **a. no** (the product uses the library; the version is read through Python and
    apk) - b. add the `openssl` package (about 1 MB) for field diagnostics.
 
-## Registry lines (for the lead; management/*.json not edited)
+10. Which release takes it: **a. a version of its own, after the whole suite on 3.14 and a day on the lab** (the gate tests on 3.12 while
+    the product would run on 3.14, and a fault after the update is then traced and rolled back without other changes) - b. 2.76,
+    once the suite on 3.14 is green - c. wait for a 3.25 base.
 
-- tasks.json `BASE-IMAGE-ALPINE324-2750`: state IN_PROGRESS (was BACKLOG); branch `pilot/BASE-IMAGE-ALPINE324-2750`; release 2.75;
+## Registry lines (for the lead; tasks.json and test_catalog.json not edited)
+
+- tasks.json `BASE-IMAGE-ALPINE324-2750`: state REVIEW (was BACKLOG); branch `pilot/BASE-IMAGE-ALPINE324-2750`; release: question 10;
   no migration; note "image change, lock rule and runner smoke script on the branch; amd64 image built and smoke-tested on the
-  runner 19.12 (PASS); whole suite on 3.14, aarch64 and the lab NOT_RUN".
+  runner 19.12 and 21.12 (PASS); whole suite on 3.14, aarch64 and the lab NOT_RUN".
 - test_catalog.json:
   - `BASE-IMAGE-2750-LOCK` - `test_python_constraints_2407.py`, `lock_python.py --check --verify-wheels`: workstation (section 6).
   - `BASE-IMAGE-2750-RELEASE-RULE` - `test_supervisor_build_check.py`, `test_release_check.py`, `release_check.py`: workstation (section 6).
   - `BASE-IMAGE-2750-MEDIA` - `test_base_image_media_2750.py` and the 10 other media / PDF files: workstation (section 6.1); in the
     image PASS (334 passed, 1 skipped, section 6.2).
-  - `BASE-IMAGE-2750-SMOKE-AMD64` - `scripts/addon_image/base_image_smoke.sh` on the runner: PASS 19.12 (section 6.2).
+  - `BASE-IMAGE-2750-SMOKE-AMD64` - `scripts/addon_image/base_image_smoke.sh` on the runner: PASS 19.12 (section 6.2) and 21.12 (section 6.3).
   - `BASE-IMAGE-2750-SUITE-314` - the whole backend suite on CPython 3.14: NOT_RUN.
   - `BASE-IMAGE-2750-AARCH64` - arm64 build: NOT_RUN (question 4 = c for now: wheels only; emulation is the owner's install).
   - `BASE-IMAGE-2750-LAB` - the lab test add-on: NOT_RUN (owner approval).
