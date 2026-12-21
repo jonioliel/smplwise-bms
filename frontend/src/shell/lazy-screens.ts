@@ -152,6 +152,7 @@ export const LAZY_SCREENS: Readonly<Record<string, Loader>> = {
   'screens-index': () => import('../screens/screens-index'),
   'styleguide-screen': () => import('../screens/styleguide-screen'),
   'bubble-demo': () => import('../screens/bubble-demo'),
+  'page-access-mockup': () => import('../page-access/page-access-mockup'), // PAGE-ACCESS-2770: mockup for the owner, not in the menu
 };
 
 /** The chunk fetch of each tag, while it is in flight (a settled one is dropped: a failed fetch may be retried by the next render). */

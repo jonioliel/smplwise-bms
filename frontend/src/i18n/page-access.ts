@@ -57,6 +57,7 @@ const he = {
   newPage: 'דף חדש, עוד לא נקבע: {name}. חסום עד שתחליטו.',
   newOpen: 'לפתוח',
   newShut: 'להשאיר חסום',
+  newPageOpen: 'דף חדש, עוד לא נקבע: {name}. פתוח עד שתחליטו.',
   admin: 'מנהל מערכת רואה את כל הדפים והמקליטים, ואי אפשר לחסום אותו.',
   overRole: 'התפקיד {role} קובע אחרת. מה שנקבע כאן גובר.',
   // saved views
@@ -66,6 +67,8 @@ const he = {
   viewsAll: 'כל התצוגות',
   viewCams: '{n} מצלמות',
   apply: 'החלה',
+  viewsOf: 'תצוגות: {names}',
+  change: 'שינוי',
   // recorders
   recMode: 'אילו מקליטים',
   recAll: 'כל המקליטים',
@@ -98,6 +101,10 @@ const he = {
   pvCams: '{n} מצלמות',
   pvMenu: 'התפריט של המשתמש',
   me: 'המשתמש',
+  more: 'עוד {n}',
+  pvDesk: 'מחשב',
+  pvPhone: 'טלפון',
+  pvHomeTag: 'דף הבית',
   // the closed page
   shutPage: 'דף בלי גישה',
   shutTitle: 'הדף הזה לא פתוח לך',

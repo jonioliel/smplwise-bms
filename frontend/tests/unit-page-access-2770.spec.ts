@@ -81,12 +81,14 @@ test('the three templates, recognised until something is changed by hand', () =>
   expect([recordingsClosed(norec), recordingsClosed(base)]).toEqual([true, false]);
 });
 
-test('the choice only narrows: a viewer chosen for the events still lacks the permission', () => {
+test('the choice only narrows: a viewer chosen for the events and the recordings still lacks their permissions', () => {
   const dana = subjectOf('dana');
   const can = canOf(dana);
   const missing = pages.filter((p) => dana.access.open.has(p.href) && !permitted(p.href, can)).map((p) => p.href);
-  expect(missing).toEqual(['#/investigate/events']);
+  expect(missing.sort()).toEqual(['#/investigate/events', '#/investigate/playback']);
   expect(needOf('#/investigate/events')).toEqual(['events.read']);
+  expect(needOf('#/investigate/playback')).toEqual(['video.playback']);
+  expect(recordingsClosed(dana.access), 'her recording page is chosen: the recorder lines keep their recordings').toBe(false);
   const uri = subjectOf('uri');
   expect(pages.filter((p) => !permitted(p.href, canOf(uri)))).toEqual([]);
 });

@@ -40,7 +40,7 @@ const everything: RecorderAccess = { mode: 'all', all: FULL, each: {} };
 export const SUBJECTS: readonly Subject[] = [
   {
     id: 'dana', kind: 'user', name: 'u_dana', role: 'r_viewer', place: 'pl_a', whole: false, permissions: VIEWER, inPlace: { main: 48, parking: 0, shops: 12, perimeter: 10, other: 5 },
-    access: { ...base, mode: 'only', open: new Set(['#/live', WALL_PAGE, VIEWS_PAGE, '#/investigate/events', '#/explore/floors/f0', '#/devices/notices']), home: WALL_PAGE },
+    access: { ...base, mode: 'only', open: new Set(['#/live', WALL_PAGE, VIEWS_PAGE, '#/investigate/events', '#/investigate/playback', '#/explore/floors/f0', '#/devices/notices']), home: WALL_PAGE },
     recorders: { mode: 'list', all: LIVE, each: { main: FULL, parking: LIVE, shops: LIVE, perimeter: { live: true, rec: true, exp: false }, other: LIVE } },
   },
   {
