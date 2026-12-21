@@ -514,6 +514,21 @@ test.describe('TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760 the building pictu
       expect.soft(low.overflow, `${sizeName(to)}: nothing scrolls`).toEqual(FITS);
       expect.soft(low.floors, `${sizeName(to)}: that floor is on the page`).toContain(last.floors[0]);
       expect.soft(await focused(page), 'and it still has the focus').toBe(`floor:${last.floors[0]}`);
+      // the focus on the lowest floor of the first page, whose top is the chosen one: lower, that floor is on another page, and the chosen one takes it
+      await page.setViewportSize(from);
+      await settle(page);
+      for (let i = 0; i < 40 && (await s.locator('[data-floors-up]').isEnabled()); i++) {
+        await s.locator('[data-floors-up]').click();
+        await settle(page);
+      }
+      const first = await read(page);
+      const lowest = first.floors[first.floors.length - 1];
+      await picture(s).locator(`[data-floor="${lowest}"] .fno`).focus();
+      await page.setViewportSize(to);
+      const top = await read(page);
+      expect.soft(top.floors, `${sizeName(to)}: the first page has fewer floors`).not.toContain(lowest);
+      expect.soft(top.floors, 'and the chosen one').toContain(first.chosen);
+      expect.soft(await focused(page), 'the chosen floor takes the focus of the floor that is on another page now').toBe(`floor:${first.chosen}`);
     });
 
     test(`${lang}: a floor added to a building of many - it is on the page, and every page is divided anew and fits`, async ({ page }, info) => {
