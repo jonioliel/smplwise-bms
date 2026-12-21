@@ -78,11 +78,39 @@ another device (question 1 in the report).
 
 ## Tests (PC)
 
-RESULTS_PLACEHOLDER
+Run on the PC (Windows, Node 24), on the branch's own build; the runner was busy with the 2.76 gate and was not used.
+
+| Check | Result |
+|---|---|
+| `tests/unit-station-live-toggle-2770.spec.ts` (16 tests: the stored choice, who gets which button, when a card plays, the ceiling, what a station offers, the still's phases and retries, `StillWatch`, the lock line) | 16 passed |
+| Targeted unit files (Node): the new spec, every `unit-*wiskey*`, `unit-i18n-*`, station, camera card and still retry spec - 77 files | 681 passed, 2 skipped, 0 failed |
+| `tests/evidence-station-live-toggle-2770.spec.ts` - 6 tests x desktop / tablet / phone: common choice, a card's own choice, kept after a reload and shared, failed stream falls back, setting off / no permission, the entry center's still phases, lock line and name, "no lock and no camera" | 18 passed |
+| Existing screen specs of both screens, desktop and phone (`evidence-wiskey-stations`, `evidence-wiskey-station-media`, `evidence-wiskey-station-ops`, `layout-wiskey-stations`, `layout-wiskey-station-media`, `evidence-wiskey-credentials`, `evidence-akuvox-media-2700`, `evidence-wiskey-camera`, `evidence-wiskey-actions`, `evidence-wiskey-door-tech`, `evidence-wkwater-2331`, `layout-noscroll-1366`, `pixel-wiskey-stations`, `pixel-wiskey-station-media`, `layout-audit30h-wiskey`) | 309 passed, 121 skipped (the pixel comparisons have Linux baselines only, and the specs' own phone / skin skips), 0 failed |
+| `tsc -p tsconfig.json` (app) and `tsc -p tsconfig.tests.json` | clean |
+| ESLint on every changed file | clean |
+| `unused-exports --enforce` | OK (no export outside the baseline) |
+| `bundle-budget --dir dist --enforce` | OK |
+| Design detector (impeccable) on the changed UI files | no findings |
+
+**NOT_RUN**: the runner gate (busy with 2.76, not touched); the pixel comparisons (Linux baselines, runner only); the new tests
+against the base build - they are red there by construction (the unit spec imports `wiskey/station-picture.ts`, which the base does
+not have - committed first, red, as `211dabee9`; the screen spec looks for the common choice, `wk-station-picture`,
+`data-still-phase` and `data-wiskey-lock-fact`, none of which the base draws), but that run was not made; a real station (no lab or
+customer site was touched).
 
 ## Pixel baselines
 
-PIXEL_PLACEHOLDER
+Expected to change: **none** of the committed baselines shows the new controls - the personas of the pixel mocks
+(`tests/wiskey-stations-mocks.ts`, `tests/access-control-mocks.ts`) do not hold `video.live`, so neither the common choice nor the
+card keys are drawn there, and every station of those mocks has a lock. To be checked on the runner (they may move by a pixel):
+
+* `tests/layout-audit30h-wiskey.spec.ts-snapshots/overview-classic-light-1440-*` - the station name is now a two-line clamp
+  (`-webkit-box`) instead of one nowrap line;
+* `tests/pixel-wiskey-stations.spec.ts-snapshots/*` and `tests/pixel-wiskey-station-media.spec.ts-snapshots/*` - the card picture is
+  an isolated stacking context now, and a still that has not arrived shimmers instead of an empty box (the shots wait for the
+  pictures, so no change is expected).
+
+The refresh, if any, is the runner's (`--update-snapshots` on the gate host), not done here.
 
 ## Evidence
 

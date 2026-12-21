@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-21T18:41:40.185873+00:00
+Generated: 2026-12-21T21:14:14.848270+00:00
 
-Tasks: 1128 | Requirements: 1244 | Tests: 1261 | Screens: 32
+Tasks: 1129 | Requirements: 1245 | Tests: 1262 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 557
 - IN_PROGRESS: 3
-- REVIEW: 518
+- REVIEW: 519
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 159
+- V2: 160
 - V3: 3
 
 ## Blockers
@@ -1183,3 +1183,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [GATE-ANCHOR-CHAIN-2760](tasks/GATE-ANCHOR-CHAIN-2760.md) | V2 | REVIEW | Gate engine: a chain of targeted runs anchors on the full run it began from, a full run instead of a targeted one is announced, and no job without tests | — |
 | [REVIEW-FIX-2760](tasks/REVIEW-FIX-2760.md) | V2 | REVIEW | Committee schedules: the findings of the review of what 2.76 adds on 2.75 (a waiting request that could not be closed, a bound written over a moved item, the diagnostics file's status, the new value alone as proof, the value on the phone's screen) | — |
 | [RELEASE-2760-TRAIN](tasks/RELEASE-2760-TRAIN.md) | V2 | IN_PROGRESS | Release train 2.76.0: the residents' page drawn in place, the committee schedules' fresh read, relay confirmation and picked building, the review's fixes, one rule for the support document and the gate engine's anchor chain | — |
+| [STATION-LIVE-TOGGLE-2770](tasks/STATION-LIVE-TOGGLE-2770.md) | V2 | REVIEW | Entry screens: a picture or live video on the station cards - one common choice for every station and a key per card, kept per user; the entry center's empty still, cut name and 'camera only' line | — |
