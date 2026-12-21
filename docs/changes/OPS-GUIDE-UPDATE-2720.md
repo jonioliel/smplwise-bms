@@ -88,7 +88,7 @@ Documentation only; no product file changed. Base `origin/pilot/TRAIN-2750-VERSI
 - Whether a restore asks for an add-on restart.
 - The exact name of the WhatsApp channel use for resident codes (not in the interface texts).
 - The route count 2167 (copied from the CHANGELOG, `scripts/api_inventory.py` not re-run).
-- The full-restore warning is the owner's instruction; the code shows the coupling (private backup of the component tree, registry and storage together; the lineage kept out of the add-on backup; `backup: hot`), not a test of a real full restore. `WISKEY_ACTIVATION_RUNBOOK.md` level R3 offers a full restore when the platform does not start; it is not changed here.
+- (Settled 2026-12-21, see the second update below: the full-restore warning was tested in the test lab on synthetic data.)
 
 ### Tests
 
@@ -105,3 +105,8 @@ None run for the product. Checks run on the guide: `scripts/docs_he_check.py` (n
 
 - `status`: `NOT_RUN` (a documentation check by reading; the lead's read is the acceptance)
 - `evidence`: `["docs/changes/OPS-GUIDE-UPDATE-2720.md", "docs/operations/OPERATOR_GUIDE_HE.md"]`
+
+## Update 2026-12-21 (2) - R3 note
+
+- `docs/operations/WISKEY_ACTIVATION_RUNBOOK.md`: a short note under the rollback table says a full Home Assistant restore is not a way back for WisKey, and points to chapter 20 of the operations guide.
+- Evidence (private lab report, nothing quoted): on synthetic data in the test lab on 2026-12-20 an upgrade passed, a rollback by swapping the component tree through Arx passed, and both a full Home Assistant restore and copying the storage folder back failed with `storage_path_rebound`. This replaces the earlier "not tested" statement above. Chapter 20.4 of the guide was corrected to match.
