@@ -12,6 +12,9 @@
  * change schedules (the setting, the membership or the approval changed, or the building lets only the residents' app change them): the
  * page asks for `me` again. The part brings its few rules as a constructed sheet (an imported .css would merge into the main bundle's
  * stylesheet) and imports only modules of the entry, so it stays one chunk of its own.
+ * TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760: the values are those of the building the member picked (committee-mode.ts hands it over):
+ * every request names it (`X-Gate-Committee`), another building starts with nothing of the previous one, and a 404 is weighed by that
+ * building's own seat in `me`.
  */
 import type { Failure, Result } from './api';
 import { h, icon, ICONS } from './dom';
@@ -214,6 +217,8 @@ function adopt(): void {
 }
 
 let owner = '';
+/** the building every request names: the picked one; none for an older gate that lists no buildings */
+let where: string | undefined;
 let data: Answer | null = null;
 let loading = false;
 let failed = false;
@@ -255,7 +260,7 @@ function fetchItems(ctx: SectionCtx, quiet = false): void {
   loading = true;
   if (!quiet) { failed = capped = false; reads = fails = 0; }
   const e = epoch;
-  void ctx.api.get<Answer>('c/items').then((r) => {
+  void ctx.api.get<Answer>('c/items', where).then((r) => {
     if (e !== epoch) return;
     loading = false;
     if (r.ok) {
@@ -301,6 +306,7 @@ let watching = false;
  * device or another building nothing of the previous person stays here - no list, no draft, no polling timer, no page context. */
 export function resetSchedules(): void {
   owner = '';
+  where = undefined;
   live = null;
   goHome = null;
   reset();
@@ -323,7 +329,8 @@ function lost(ctx: SectionCtx, f: Failure): boolean {
   const e = epoch;
   void ctx.refreshMe().finally(() => {
     if (e !== epoch) return;
-    const seat = ctx.me.committee;
+    const me = ctx.me.committee;
+    const seat = where ? me?.buildings?.find((b) => b.id === where) : me; // the picked building's seat, never another one's powers
     if (seat && seat.state === 'on' && seat.can.schedules) { probing = true; fetchItems(ctx); } // an item gone, or this phone: ask once more
     else goHome?.(); // the seat may no longer change schedules: committee mode draws what `me` says now
     ctx.rerender();
@@ -338,7 +345,7 @@ async function write(ctx: SectionCtx, item: Item, action: 'value' | 'undo' | 'wi
   notice = null;
   ctx.rerender();
   const e = epoch;
-  const r: Result<unknown> = await ctx.api.send('POST', `c/items/${item.id}/${action}`, { client_request_id: requestId(), ...body });
+  const r: Result<unknown> = await ctx.api.send('POST', `c/items/${item.id}/${action}`, { client_request_id: requestId(), ...body }, where);
   if (e !== epoch) return;
   busy = false;
   confirmWithdraw = false;
@@ -476,11 +483,12 @@ function reviewScreen(ctx: SectionCtx): (Node | null)[] {
     h('button', { class: 'btn soft', attrs: { type: 'button', 'data-action': 'edit' }, on: { click: back } }, say(ctx, 'edit')))];
 }
 
-/** The part's screens inside the committee tab (committee mode draws the section around them; `home` returns to the committee home). */
-export function renderSchedules(ctx: SectionCtx, home: () => void): (Node | null)[] {
+/** The part's screens inside the committee tab (committee mode draws the section around them; `home` returns to the committee home;
+ * `building`: the picked building). Another person or another building starts anew. */
+export function renderSchedules(ctx: SectionCtx, home: () => void, building?: string): (Node | null)[] {
   adopt();
-  const id = `${ctx.generation}:${ctx.me.device.id}`;
-  if (id !== owner) { owner = id; reset(); }
+  const id = `${ctx.generation}:${ctx.me.device.id}:${building ?? ''}`;
+  if (id !== owner) { owner = id; where = building; reset(); }
   const leave = (): void => { reset(); home(); };
   goHome = leave;
   if (blocked) {
