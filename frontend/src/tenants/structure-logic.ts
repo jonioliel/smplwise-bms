@@ -6,7 +6,7 @@
  */
 import type { TenantsEditorFloor, TenantsImportPreview, TenantsImportRow, TenantsStructurePlan, UnitKind, WizardInput } from '../api/tenants-structure';
 
-/** How many floors one page of the picture shows (a tall building pages its floors instead of scrolling). */
+/** How many floors one page of the picture shows where it is not measured (the file import; the editor's picture: `floorPages`). */
 export const FLOORS_PER_PAGE = 10;
 /** The per-floor stepper's bound (the server's own bound is `limits.per_floor`). */
 export const STEPPER_MAX = 30;
@@ -87,17 +87,53 @@ export function importRows(floors: readonly TenantsEditorFloor[], preview: Pick<
   return rows;
 }
 
-/** One page of floors (page 0 = the top of the building). */
-export function floorsPage<T>(rows: readonly T[], page: number, size = FLOORS_PER_PAGE): { rows: T[]; page: number; pages: number } {
-  const pages = Math.max(1, Math.ceil(rows.length / size));
-  const p = Math.min(Math.max(0, page), pages - 1);
-  return { rows: rows.slice(p * size, p * size + size), page: p, pages };
+/** The first floor of every page of FLOORS_PER_PAGE floors. */
+const byCount = (n: number): number[] => Array.from({ length: Math.max(1, Math.ceil(n / FLOORS_PER_PAGE)) }, (_, p) => p * FLOORS_PER_PAGE);
+
+/** One page of floors (page 0 = the top of the building); `starts`: the first floor of every page, `from`: the first floor of this one. */
+export function floorsPage<T>(rows: readonly T[], page: number, starts: readonly number[] = byCount(rows.length)): { rows: T[]; page: number; pages: number; from: number } {
+  // pages measured for a taller building than the one drawn now have no floor of it
+  const at = starts.filter((s) => s === 0 || s < rows.length);
+  const p = Math.min(Math.max(0, page), at.length - 1);
+  return { rows: rows.slice(at[p], at[p + 1]), page: p, pages: at.length, from: at[p] };
 }
 
 /** The page that holds the floor with this key (the picture follows the chosen floor). */
-export function pageOfFloor(rows: readonly { key: string }[], key: string, size = FLOORS_PER_PAGE): number {
+export function pageOfFloor(rows: readonly { key: string }[], key: string, starts: readonly number[] = byCount(rows.length)): number {
   const i = rows.findIndex((r) => r.key === key);
-  return i < 0 ? 0 : Math.floor(i / size);
+  return Math.max(0, starts.filter((s) => s <= i).length - 1);
+}
+
+/** The picture's floors divided into pages: the first floor of every page, and the height of the tallest page, px. `lines`: the most lines
+ * of cells a floor shows, when one floor alone is higher than a page can be (a car park of 60 spaces on a phone); the rest is counted. */
+export interface FloorPages { starts: readonly number[]; tall: number; lines?: number }
+
+/**
+ * TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760: the building's floors in pages of `room` px at most (`heights`: every floor's, from the
+ * roof down; `gap`: between two floors of a page). The fewest pages that hold them all; of those, the fewest pages with a floor alone,
+ * and then the most even ones - eleven floors where ten fit are six and five, not ten and one. A floor taller than `room` stands alone.
+ */
+export function floorPages(heights: readonly number[], room: number, gap: number): FloorPages {
+  type Cut = { from: number; cost: readonly [pages: number, alone: number, uneven: number]; tall: number };
+  const less = (a: Cut['cost'], b: Cut['cost']) => (a[0] - b[0] || a[1] - b[1] || a[2] - b[2]) < 0;
+  // best[i]: the best way to divide the first i floors, by where its last page starts
+  const best: Cut[] = [{ from: 0, cost: [0, 0, 0], tall: 0 }];
+  for (let end = 1; end <= heights.length; end++) {
+    let cut: Cut | null = null;
+    let px = -gap;
+    for (let from = end - 1; from >= 0; from--) {
+      px += heights[from] + gap;
+      const alone = from === end - 1;
+      if (px > room && !alone) break;
+      const before = best[from];
+      const cost = [before.cost[0] + 1, before.cost[1] + (alone ? 1 : 0), before.cost[2] + px * px] as const;
+      if (!cut || less(cost, cut.cost)) cut = { from, cost, tall: Math.max(before.tall, px) };
+    }
+    best.push(cut as Cut);
+  }
+  const starts: number[] = [];
+  for (let i = heights.length; i > 0; i = best[i].from) starts.unshift(best[i].from);
+  return { starts: starts.length ? starts : [0], tall: best[heights.length].tall };
 }
 
 /** The level a new floor most likely has: one above the top floor (the tree's levels and the floors already queued). */
@@ -202,6 +238,12 @@ export function errorsFileName(word: string, building: string, ext: 'csv' | 'xls
  *   2. the panels one at a time (`steps`, as below 1024 px), from the width's rows again: fewer rows, to FIT_MIN_TOGETHER; then
  *   3. the floor step's list or chosen unit's card one at a time (`one`; when there is a card to open), from the width's rows again;
  *   4. fewer rows, to one.
+ * The same measure fits the other two panels when one of them sets the height:
+ *   - the building picture (TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760): drawn with every floor first, so every floor is measured; its
+ *     floors then divide into pages of the height that is left (`floorPages`). Side by side a page of a floor alone is no page: the panels
+ *     stand one at a time instead, where the picture has the whole width. A floor that is higher than the height left all by itself shows
+ *     fewer lines of its cells, then;
+ *   - the quick start (TENANTS-STRUCTURE-QUICKSTART-SHORTER-2760), alone on a screen too low for all of it: its two parts one at a time.
  * Per key the layout only ever tightens, so the measure cannot move it back and forth (no jitter) and ends within a few steps; a new key
  * (another size of the scroller, another floor or count of its units, the language, the fonts) starts over from the loosest layout.
  */
@@ -214,6 +256,10 @@ export interface FloorFit {
   rows: number;
   /** the floor step shows the list or the chosen unit's card, never both */
   one: boolean;
+  /** the building picture's pages (none: every floor on one page) */
+  pages?: FloorPages;
+  /** the quick start shows its two parts one at a time */
+  parts?: boolean;
 }
 
 /** What the screen measured for a step of the fit. */
@@ -233,9 +279,16 @@ export interface FloorFitRead {
   step: number;
   /** the list-or-card view can be used: an editor, no dry run, a floor with units */
   canOne: boolean;
+  /** the building's panel sets the height: every floor's height and the gap between two, and the height its floors are drawn in now, px */
+  picture?: { heights: readonly number[]; gap: number; drawn: number;
+    /** the lines of cells of the floor with the most of them, and every floor's height with `most` lines at most */
+    lines?: number; folded?: (most: number) => readonly number[] };
+  /** the quick start is the panel shown, alone */
+  wizard?: boolean;
 }
 
-/** The fewest rows the list keeps beside the card: below that the step shows the list or the card one at a time instead. */
+/** The fewest rows the list keeps beside the card, and the fewest floors a page of the picture side by side with the other panels: below
+ * that the step shows the list or the card, or the panels, one at a time instead. */
 export const FIT_MIN_TOGETHER = 2;
 
 /** The loosest layout of a key: the panels side by side, the width's rows, the list and the card together. */
@@ -271,19 +324,35 @@ export function floorFitStep(fit: FloorFit, m: FloorFitRead, hold = false): Floo
     }
     const loose = looseFit(m.key, m.cap);
     // the loosest layout of the new key is what was measured: it goes on from there at once; else it is drawn first, then measured
-    if (fit.steps || fit.one || fit.rows !== m.cap) return loose;
+    if (fit.steps || fit.one || fit.rows !== m.cap || fit.pages || fit.parts) return loose;
     return tighter(loose, m) ?? loose;
   }
   return tighter(fit, m);
 }
 
+/** Shorter pages of the building picture, for what it is over the height: every floor whole, and only when one of them is too high alone,
+ * fewer lines of its cells. null: it has no shorter ones (floors of one line each). */
+function shorterPages(m: FloorFitRead): FloorPages | null {
+  if (!m.picture) return null;
+  const { heights, gap, drawn, lines = 1, folded } = m.picture;
+  const room = drawn - m.over;
+  let pages = floorPages(heights, room, gap);
+  for (let most = lines - 1; folded && most > 0 && pages.tall > room; most--) pages = { ...floorPages(folded(most), room, gap), lines: most };
+  return pages.tall < drawn ? pages : null;
+}
+
 function tighter(f: FloorFit, m: FloorFitRead): FloorFit | null {
   if (m.over <= 0) return null;
   const fewer = (min: number) => Math.max(min, f.rows - Math.ceil(m.over / Math.max(1, m.step)));
-  if (m.wide && !f.steps) {
+  const side = m.wide && !f.steps;
+  const pages = shorterPages(m);
+  const alone = pages?.starts.some((s, i) => (pages.starts[i + 1] ?? m.picture?.heights.length ?? 0) - s < FIT_MIN_TOGETHER);
+  if (pages && !(side && (alone || pages.lines))) return { ...f, pages };
+  if (side) {
     if (m.floor && m.list && f.rows > FIT_MIN_TOGETHER) return { ...f, rows: fewer(FIT_MIN_TOGETHER) };
-    return { ...f, steps: true, rows: m.cap, one: false };
+    return { ...looseFit(f.key, m.cap), steps: true };
   }
+  if (m.wizard) return f.parts ? null : { ...f, parts: true };
   if (!m.floor) return null;
   if (!f.one) {
     if (m.list && f.rows > FIT_MIN_TOGETHER) return { ...f, rows: fewer(FIT_MIN_TOGETHER) };

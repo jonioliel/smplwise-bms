@@ -25,8 +25,8 @@ type Lang = 'he' | 'en';
 type Size = { width: number; height: number };
 type U = { id: string; label: string; kind: string; cards: number };
 type F = { id: string; name: string; level: number; units: U[] };
-/** What the mock serves: how many floors, long names or short, and whether the user may edit. */
-type Data = { n: number; long: boolean; edit: boolean };
+/** What the mock serves: how many floors, long names or short, whether the user may edit, the ground floor's spaces, how many buildings. */
+type Data = { n: number; long: boolean; edit: boolean; spaces?: number; buildings?: number };
 
 /** The sizes of the row, each on the project whose device it is (the phone project emulates a touch phone). */
 const SIZES: Record<string, Size[]> = {
@@ -46,13 +46,13 @@ const FITS = { pageX: 0, pageY: 0, shellX: 0, shellY: 0 };
 const sizeName = (s: Size) => `${s.width}x${s.height}`;
 
 /**
- * `n` floors from the ground up: the ground floor parks cars (24 spaces under a tall building: several rows), shops on the first two of a
+ * `n` floors from the ground up: the ground floor parks cars (24 spaces under a tall building: several rows, or `spaces`), shops on the first two of a
  * tall building, four apartments on the others; `long`: every third floor and one apartment of each floor with a long name.
  */
 function floorsOf(d: Data): F[] {
   const tall = d.n > 10;
   return Array.from({ length: d.n }, (_, level) => {
-    const [kind, count] = level === 0 ? (['parking', tall ? 24 : 3] as const) : tall && level <= 2 ? (['shop', 8] as const) : (['apartment', 4] as const);
+    const [kind, count] = level === 0 ? (['parking', d.spaces ?? (tall ? 24 : 3)] as const) : tall && level <= 2 ? (['shop', 8] as const) : (['apartment', 4] as const);
     return {
       id: `f${level}`, level, name: level === 0 ? 'קרקע' : d.long && level % 3 === 0 ? `קומת מגורים ומשרדים משותפת ${level}` : `קומה ${level}`,
       units: Array.from({ length: count }, (_u, i) => ({ id: `u${level}-${i}`, label: d.long && i === 1 ? `דירת הגן של האגף המזרחי ${level}${i + 1}` : `${level}${i + 1}`, kind,
@@ -85,14 +85,14 @@ function dryRun(d: Data) {
 function summary(d: Data) {
   return {
     kind: 'residential',
-    buildings: [{ id: 'b1', name: buildingName(d), site_id: 's1', site_name: 'אתר לדוגמה', kind: 'residential', floors: d.n, units: 4 * d.n, cards: d.n, committee: false,
-      can_manage: true, sees_phones: false }],
+    buildings: Array.from({ length: d.buildings ?? 1 }, (_, i) => ({ id: `b${i + 1}`, name: i ? `בניין ${i + 1}` : buildingName(d), site_id: 's1', site_name: 'אתר לדוגמה',
+      kind: 'residential', floors: d.n, units: 4 * d.n, cards: d.n, committee: false, can_manage: true, sees_phones: false })),
     can: { view: true, manage: true, structure: true, phones: false, file: false, file_export: false, reveal: false, messages_send: false, messages_urgent: false,
       receipts: false, inbox: false, inbox_committee: false, payments_view: false, payments_manage: false, committee: false, configure: true },
   };
 }
 
-/** The mocked API; `data` is read on every request, so the next load serves another building (nothing is stored). */
+/** The mocked API; `data` is read on every request, so the next load serves another building (an added floor is one floor more). */
 async function install(page: Page, lang: Lang, data: Data) {
   await page.clock.setFixedTime(new Date(NOW));
   await installGeneratorMock(page, { perms: MANAGER, count: 0, modules: { tickets: false, notices: true, tenants: true, tenants_kind: 'residential' } as unknown as { tickets: boolean } });
@@ -108,6 +108,10 @@ async function install(page: Page, lang: Lang, data: Data) {
     if (p === 'tenants/summary') return json(route, summary(data));
     if (p === 'tenants/buildings/b1/structure/editor') return json(route, editor(data));
     if (p === 'tenants/buildings/b1/structure/wizard') return json(route, dryRun(data));
+    if (p === 'tenants/buildings/b1/floors' && route.request().method() === 'POST') {
+      data.n += 1;
+      return json(route, { floor: { id: `f${data.n - 1}`, name: `קומה ${data.n - 1}`, level: data.n - 1 }, structure: editor(data) }, 201);
+    }
     return json(route, NF, 404);
   });
 }
@@ -286,7 +290,9 @@ test.describe('TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760 the building pictu
               pages.push(next.floors);
             }
             expect.soft(pages.flat(), `${key}: every floor is on one page, from the roof down`).toEqual(Array.from({ length: b.n }, (_, i) => `f${b.n - 1 - i}`));
-            if (b.n > 1) expect.soft(Math.min(...pages.map((p) => p.length)), `${key}: no page with one floor`).toBeGreaterThanOrEqual(2);
+            // a phone's page has no room for another floor beside the car park (four lines of spaces): it may stand alone, and nothing else
+            const alone = pages.filter((p) => p.length === 1 && b.n > 1 && !(project === 'mobile' && p[0] === 'f0'));
+            expect.soft(alone, `${key}: no page with one floor`).toEqual([]);
             if (b.n <= 3) expect.soft(pages.length, `${key}: a low building is one page, without page keys`).toBe(1);
             // the page keys stay as high as they were: a phone 36 px, a mouse the small control
             for (const k of first.keyHeights) expect.soft(k, `${key}: a page key's height`).toBeGreaterThanOrEqual(project === 'mobile' ? 36 : 26);
@@ -366,6 +372,58 @@ test.describe('TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760 the building pictu
           keep(`${key}-reader`, reader);
           expect.soft(reader.overflow, `${key}: a reader, nothing scrolls`).toEqual(FITS);
           expect.soft(reader.floors.length, `${key}: a reader's page has at least two floors`).toBeGreaterThanOrEqual(2);
+          // one panel at a time has the whole width for a reader too (the two columns of a wide screen were kept on a phone)
+          if (size.width < 1024) {
+            const [panel, all] = await Promise.all([r.locator('[data-structure-building]').boundingBox(), r.locator('[data-structure-edit]').boundingBox()]);
+            expect.soft(Math.round(panel?.width ?? 0), `${key}: a reader's building has the whole width`).toBe(Math.round(all?.width ?? -1));
+          }
+        });
+
+        test(`${lang} ${sizeName(size)}: a car park of 60 spaces, and a site of two buildings - nothing scrolls, no space goes uncounted`, async ({ page }, info) => {
+          test.skip(info.project.name !== project, `the ${project} project's size`);
+          test.setTimeout(120_000);
+          const data: Data = { n: 12, long: false, edit: true, spaces: 60, buildings: 2 };
+          await page.setViewportSize(size);
+          await install(page, lang, data);
+          const key = `${lang}-spaces-${sizeName(size)}`;
+          const s = await open(page);
+          await step(page, s, 'wizard');
+          expect.soft((await read(page)).overflow, `${key}: the quick start, nothing scrolls`).toEqual(FITS);
+          if (await s.locator('[data-wiz-next]').count()) {
+            await s.locator('[data-wiz-next]').click();
+            expect.soft((await read(page)).overflow, `${key}: the quick start's second part, nothing scrolls`).toEqual(FITS);
+            await shot(page, `quick2-${key}`);
+          }
+          await step(page, s, 'building');
+          const pages = [await read(page)];
+          while (pages.length < 12 && (await pagerDown(s).count()) && (await pagerDown(s).isEnabled())) {
+            await pagerDown(s).click();
+            pages.push(await read(page));
+          }
+          const last = pages[pages.length - 1];
+          keep(key, last);
+          await step(page, s, 'floor');
+          expect.soft((await read(page)).overflow, `${key}: the floor step, nothing scrolls`).toEqual(FITS);
+          await step(page, s, 'building');
+          await shot(page, key);
+          for (const [i, p] of pages.entries()) expect.soft(p.overflow, `${key} page ${i + 1}: nothing scrolls`).toEqual(FITS);
+          expect.soft(last.still, `${key}: the layout holds still`).toBe(true);
+          expect.soft(pages.flatMap((p) => p.floors), `${key}: every floor is on one page`).toEqual(Array.from({ length: 12 }, (_, i) => `f${11 - i}`));
+          // the car park on the last page: its spaces, and the rest of them counted in the cell that opens the floor
+          const park = picture(s).locator('[data-floor="f0"]');
+          const more = park.locator('[data-more-units]');
+          const folded = (await more.count()) > 0;
+          const rest = folded ? Number((await more.innerText()).replace('+', '')) : 0;
+          expect.soft((await park.locator('[data-unit]').count()) + rest, `${key}: every space is shown or counted`).toBe(60);
+          if (folded) {
+            await more.click();
+            await settle(page);
+            await expect(s.locator('[data-structure-floor]')).toBeVisible();
+            await step(page, s, 'building');
+            const opened = await read(page);
+            expect.soft(opened.chosen, `${key}: the cell opened its floor`).toBe('f0');
+            expect.soft(opened.overflow, `${key}: back at the picture, nothing scrolls`).toEqual(FITS);
+          }
         });
       }
     }
@@ -450,6 +508,30 @@ test.describe('TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760 the building pictu
       expect.soft(low.overflow, `${sizeName(to)}: nothing scrolls`).toEqual(FITS);
       expect.soft(low.floors, `${sizeName(to)}: that floor is on the page`).toContain(last.floors[0]);
       expect.soft(await focused(page), 'and it still has the focus').toBe(`floor:${last.floors[0]}`);
+    });
+
+    test(`${lang}: a floor added to a building of many - it is on the page, and every page is divided anew and fits`, async ({ page }, info) => {
+      const size = SIZES[info.project.name][0];
+      await page.setViewportSize(size);
+      await install(page, lang, { n: 40, long: false, edit: true });
+      const s = await open(page);
+      await step(page, s, 'building');
+      const before = await read(page);
+      await step(page, s, 'wizard');
+      await s.locator('[data-add-floor]').click();
+      await s.locator('[data-add-floor-save]').click();
+      await expect(s.locator('[data-floor-draft]')).toHaveCount(0);
+      await step(page, s, 'building');
+      const pages = [await read(page)];
+      expect.soft(pages[0].chosen, 'the new floor is chosen, and on the page').toBe('f40');
+      while (pages.length < 40 && (await pagerDown(s).isEnabled())) {
+        await pagerDown(s).click();
+        pages.push(await read(page));
+      }
+      for (const [i, p] of pages.entries()) expect.soft(p.overflow, `page ${i + 1}: nothing scrolls`).toEqual(FITS);
+      expect.soft(pages.flatMap((p) => p.floors), 'every floor is on one page, the new one first').toEqual(Array.from({ length: 41 }, (_, i) => `f${40 - i}`));
+      expect.soft(new Set(pages.map((p) => p.kept)).size, 'every page keeps the same height').toBe(1);
+      expect.soft(Math.abs(pages[0].kept - before.kept), 'the pages are as high as the screen allows, as before').toBeLessThanOrEqual(40);
     });
 
     test(`${lang}: a sweep of window heights - 40 floors with long names never scroll, never a floor alone, and every size holds still`, async ({ page }, info) => {
