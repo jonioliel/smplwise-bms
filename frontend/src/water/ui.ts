@@ -103,9 +103,8 @@ export function waterBarChart(data: Bar[], ariaLabel: string, fmt: (v: number) =
   const max = Math.max(...data.map((d) => d.value), 1) * 1.15;
   const bw = (W - pad * 2) / data.length;
   const barW = Math.min(bw * 0.64, 24);
-  // `spaced`: on a narrow drawing only the labels that have room for themselves, counted back from the last one, which is always there
-  const wide = spaced ? Math.max(...data.map((d) => d.label.length)) * 6.5 + 6 : 0;
-  const labelEvery = Math.max(Math.ceil(data.length / 12), Math.ceil(wide / bw));
+  // `spaced`: as many labels as have room for themselves, counted back from the last one, which is always there
+  const labelEvery = spaced ? Math.max(1, Math.ceil((Math.max(...data.map((d) => d.label.length)) * 6.5 + 6) / bw)) : Math.ceil(data.length / 12);
   const labelled = (i: number): boolean => (spaced ? (data.length - 1 - i) % labelEvery === 0 : i % labelEvery === 0 || i === data.length - 1);
   const hi = data.reduce((m, d, i) => (d.value > data[m].value ? i : m), 0);
   const ltr = chartLtr(); // FE5-07: the oldest bar at the start side of the page (left in the English interface)
