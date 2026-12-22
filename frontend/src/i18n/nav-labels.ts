@@ -178,7 +178,7 @@ export const NAV_ANNOUNCE: Record<Lang4, Record<NavAnnounceKey, string>> = {
 };
 
 /** i18n/tab-sections.ts: the names and surfaces of the tab registry sections. */
-export type NavTstKey = 'areasLabel' | 'areasWhere' | 'devicesLabel' | 'devicesWhere' | 'securityLabel' | 'securityWhere' | 'securityLiveLabel' | 'securityLiveWhere' | 'securityInvestigateLabel' | 'securityInvestigateWhere' | 'exploreLabel' | 'exploreWhere' | 'multimediaLabel' | 'multimediaWhere' | 'wiskeyLabel' | 'wiskeyWhere' | 'infraLabel' | 'infraWhere' | 'infraElectricityLabel' | 'infraElectricityWhere' | 'infraGeneratorLabel' | 'infraGeneratorWhere' | 'infraWaterLabel' | 'infraWaterWhere' | 'ticketsWhere' | 'ticketsSectionLabel' | 'ticketsSectionWhere' | 'ticketsScopesLabel' | 'ticketsScopesWhere' | 'systemLabel' | 'systemWhere' | 'systemSecurityLabel' | 'systemSecurityWhere';
+export type NavTstKey = 'areasLabel' | 'areasWhere' | 'devicesLabel' | 'devicesWhere' | 'securityLabel' | 'securityWhere' | 'securityLiveLabel' | 'securityLiveWhere' | 'securityInvestigateLabel' | 'securityInvestigateWhere' | 'exploreLabel' | 'exploreWhere' | 'multimediaLabel' | 'multimediaWhere' | 'wiskeyLabel' | 'wiskeyWhere' | 'infraLabel' | 'infraWhere' | 'infraElectricityLabel' | 'infraElectricityWhere' | 'infraGeneratorLabel' | 'infraGeneratorWhere' | 'infraWaterLabel' | 'infraWaterWhere' | 'ticketsWhere' | 'ticketsSectionLabel' | 'ticketsSectionWhere' | 'ticketsScopesLabel' | 'ticketsScopesWhere' | 'systemLabel' | 'systemWhere' | 'systemSecurityLabel' | 'systemSecurityWhere' | 'infraElectricityAccountLabel' | 'infraElectricityAccountWhere' | 'infraWaterAccountLabel' | 'infraWaterAccountWhere' | 'infraWaterSettingsLabel' | 'infraWaterSettingsWhere' | 'systemInfraLabel' | 'systemInfraWhere';
 export const NAV_TST: Record<Lang4, Record<NavTstKey, string>> = {
   he: {
     // i18n-keep-start: the Hebrew side of a table whose English is beside it
@@ -215,6 +215,14 @@ export const NAV_TST: Record<Lang4, Record<NavTstKey, string>> = {
     systemWhere: 'לשוניות ההגדרות',
     systemSecurityLabel: 'הגדרות ‹ אבטחה',
     systemSecurityWhere: 'לשוניות אבטחה בהגדרות',
+    infraElectricityAccountLabel: 'תשתיות ‹ חשבון חשמל',
+    infraElectricityAccountWhere: 'חלקי הדף של חשבון חשמל',
+    infraWaterAccountLabel: 'תשתיות ‹ חשבון מים',
+    infraWaterAccountWhere: 'חלקי הדף של חשבון מים',
+    infraWaterSettingsLabel: 'תשתיות ‹ הגדרות המים',
+    infraWaterSettingsWhere: 'חלקי הגדרות המים',
+    systemInfraLabel: 'הגדרות ‹ תשתיות',
+    systemInfraWhere: 'דפי הגדרות התשתיות',
     // i18n-keep-end
   },
   en: {
@@ -251,6 +259,14 @@ export const NAV_TST: Record<Lang4, Record<NavTstKey, string>> = {
     systemWhere: 'The settings tabs',
     systemSecurityLabel: 'Settings › Security',
     systemSecurityWhere: 'The security tabs in settings',
+    infraElectricityAccountLabel: 'Infrastructure › Electricity account',
+    infraElectricityAccountWhere: "The parts of an electricity account's page",
+    infraWaterAccountLabel: 'Infrastructure › Water account',
+    infraWaterAccountWhere: "The parts of a water account's page",
+    infraWaterSettingsLabel: 'Infrastructure › Water settings',
+    infraWaterSettingsWhere: 'The parts of the water settings',
+    systemInfraLabel: 'Settings › Infrastructure',
+    systemInfraWhere: 'The infrastructure settings pages',
   },
   ar: {
     areasLabel: 'التنقل الرئيسي',
@@ -286,6 +302,14 @@ export const NAV_TST: Record<Lang4, Record<NavTstKey, string>> = {
     systemWhere: 'علامات تبويب الإعدادات',
     systemSecurityLabel: 'الإعدادات ‹ الأمن',
     systemSecurityWhere: 'علامات تبويب الأمن في الإعدادات',
+    infraElectricityAccountLabel: 'البنية التحتية ‹ حساب الكهرباء',
+    infraElectricityAccountWhere: 'أقسام صفحة حساب الكهرباء',
+    infraWaterAccountLabel: 'البنية التحتية ‹ حساب المياه',
+    infraWaterAccountWhere: 'أقسام صفحة حساب المياه',
+    infraWaterSettingsLabel: 'البنية التحتية ‹ إعدادات المياه',
+    infraWaterSettingsWhere: 'أقسام إعدادات المياه',
+    systemInfraLabel: 'الإعدادات ‹ البنية التحتية',
+    systemInfraWhere: 'صفحات إعدادات البنية التحتية',
   },
   ru: {
     areasLabel: 'Главная навигация',
@@ -321,6 +345,14 @@ export const NAV_TST: Record<Lang4, Record<NavTstKey, string>> = {
     systemWhere: 'Вкладки настроек',
     systemSecurityLabel: 'Настройки › Безопасность',
     systemSecurityWhere: 'Вкладки безопасности в настройках',
+    infraElectricityAccountLabel: 'Инфраструктура › Счёт за электричество',
+    infraElectricityAccountWhere: 'Разделы страницы счёта за электричество',
+    infraWaterAccountLabel: 'Инфраструктура › Счёт за воду',
+    infraWaterAccountWhere: 'Разделы страницы счёта за воду',
+    infraWaterSettingsLabel: 'Инфраструктура › Настройки воды',
+    infraWaterSettingsWhere: 'Разделы настроек воды',
+    systemInfraLabel: 'Настройки › Инфраструктура',
+    systemInfraWhere: 'Страницы настроек инфраструктуры',
   },
 };
 
@@ -410,6 +442,43 @@ export const NAV_IT: Record<Lang2, Record<NavItKey, string>> = {
   },
 };
 
+/** ELEC-ONE-PLACE-2780: the parts of an electricity or a water account, of the water settings and of the infrastructure settings. */
+type NavIrKey = 'status' | 'history' | 'bills' | 'waterPrices' | 'waterAlerts' | 'prices' | 'calendar' | 'business' | 'retention' | 'generator' | 'elevators' | 'temperature' | 'insights';
+const NAV_IR: Record<Lang2, Record<NavIrKey, string>> = {
+  he: {
+    // i18n-keep-start: the Hebrew side of a table whose English is beside it
+    status: 'מצב',
+    history: 'היסטוריה',
+    bills: 'חיובים',
+    waterPrices: 'תעריפי מים וביוב',
+    waterAlerts: 'התראות והשהיה',
+    prices: 'מחירים ומע״מ',
+    calendar: 'ימים מיוחדים',
+    business: 'פרטי העסק',
+    retention: 'שמירת נתונים',
+    generator: 'גנרטור',
+    elevators: 'מעליות',
+    temperature: 'טמפרטורות',
+    insights: 'תובנות ודוחות',
+    // i18n-keep-end
+  },
+  en: {
+    status: 'Status',
+    history: 'History',
+    bills: 'Bills',
+    waterPrices: 'Water and sewage tariffs',
+    waterAlerts: 'Alerts and snooze',
+    prices: 'Prices and VAT',
+    calendar: 'Special days',
+    business: 'Business details',
+    retention: 'Data retention',
+    generator: 'Generator',
+    elevators: 'Elevators',
+    temperature: 'Temperatures',
+    insights: 'Insights and reports',
+  },
+};
+
 // ------------------------------------------------------------------------------------------------ the getters (each as its dictionary's)
 
 /** A plain column lookup: the language's value, else the Hebrew, else the key (the dictionaries' `TABLES[lang][key] ?? he[key] ?? key`). */
@@ -454,3 +523,4 @@ export const navHo = (key: NavHoKey, vars?: Vars, lang: Lang2 = lang2()): string
 export const navXs = (key: NavXsKey, vars?: Vars, lang: Lang2 = lang2()): string => col(NAV_XS, lang, key, vars);
 export const navPt = (key: NavPtKey, vars?: Vars, lang: Lang2 = lang2()): string => col(NAV_PT, lang, key, vars);
 export const navIt = (key: NavItKey, vars?: Vars, lang: Lang2 = lang2()): string => col(NAV_IT, lang, key, vars);
+export const navIr = (key: NavIrKey, vars?: Vars, lang: Lang2 = lang2()): string => col(NAV_IR, lang, key, vars);

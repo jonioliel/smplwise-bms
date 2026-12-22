@@ -19,7 +19,9 @@ import { billCellChip } from './elec-ui';
 import '../components/sw-table';
 import type { TableColumn } from '../components/sw-table';
 import { NO_VALUE, customerName, f0or, f2, f2or, f4, fmtDate, periodLabel, readingText } from './elec-format';
-import { go, href, route } from './elec-routes';
+import { href } from './elec-routes';
+import { INFRA_ELECTRICITY_ACCOUNT_PARTS } from '../shell/nav';
+import { TabRowController } from '../shell/tab-row';
 import { hasComparison } from './elec-chart-data';
 import { tr } from '../i18n/msg/electricity';
 
@@ -38,6 +40,7 @@ export class ElecAccountPage extends ElecBase {
   @state() private bills: BillSummary[] = [];
   @state() private billsSt: LoadState = 'loading';
   @state() private createOpen = false;
+  private readonly tabRow = new TabRowController(this, 'area');
   @state() private flash = '';
   private loaded = '';
 
@@ -86,7 +89,6 @@ export class ElecAccountPage extends ElecBase {
   private head(perms: EnergyAccess) {
     const s = this.status;
     const a = s?.account;
-    const tabs: [Tab, string][] = [['status', tr('מצב')], ['history', tr('היסטוריה')], ...(perms.bills ? ([['bills', tr('חיובים')]] as [Tab, string][]) : [])];
     return html`<div class="row"><a class="btn ghost sm" href=${href.accounts()} data-back>${tr('→ חשבונות')}</a></div>
       <div class="row">
         <div><b class="h2" data-account-name>${a?.name ?? ''}</b>
@@ -95,9 +97,8 @@ export class ElecAccountPage extends ElecBase {
         ${perms.bills && a ? html`<sw-button variant="primary" data-create-bill @click=${() => (this.createOpen = true)}>${tr('הפקת חיוב')}</sw-button>` : nothing}
         ${perms.manage && a ? html`<a class="btn" data-edit-account href=${href.account(a.id, 'edit')}>${tr('עריכה')}</a>` : nothing}
       </div>
-      <div class="seg" style="align-self:flex-start" role="tablist" aria-label=${tr('חלקי החשבון')}>
-        ${tabs.map(([id, l]) => html`<button type="button" role="tab" data-tab=${id} aria-pressed=${this.tab === id} @click=${() => go(route.account(this.accountId, id === 'status' ? '' : id))}>${l}</button>`)}
-      </div>`;
+      ${this.tabRow.row({ section: 'infra.electricity.account', label: tr('חלקי החשבון'), at: this.tab,
+        items: INFRA_ELECTRICITY_ACCOUNT_PARTS.filter((t) => t.id !== 'bills' || perms.bills).map((t) => ({ ...t, href: href.account(this.accountId, t.id === 'status' ? '' : (t.id as 'history' | 'bills')), attrs: { 'data-tab': t.id } })) })}`;
   }
 
   render() {

@@ -270,8 +270,10 @@ The same spec, after the ledger:
   an alert.
 - **One page of a meter, one card of a customer:** every link to one goes to one address. Once meter control is there, each link to a meter
   also carries the screen it came from, and "back" returns there.
-- **Every row of tabs is a section of the tab settings.** Four rows of 2.77 were not: the parts of an electricity account, the parts of a water
-  account, the water settings and the infrastructure settings. They are named in the spec as the only exceptions, and leave the list when they join.
+- **Every row of tabs is a section of the tab settings.** Four rows of 2.77 were not, and joined by the one mechanism (`TAB_SECTIONS`,
+  `shell/tab-row.ts`): the parts of an electricity account (`infra.electricity.account`), the parts of a water account (`infra.water.account`), the
+  water settings (`infra.water.settings`) and the infrastructure settings (`system.infra`). Order, hidden entries, look, and tabs or a list now
+  follow the settings. The look of today stays until somebody chooses another (`look` of a section). The spec holds no exception.
 
 The home page shows the bill and the water of a building from the same sources; it is not in the ledger, which holds the electricity and the
 water screens and their settings.

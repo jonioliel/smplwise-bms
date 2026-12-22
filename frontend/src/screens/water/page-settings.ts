@@ -12,13 +12,13 @@ import '../../electricity/elec-ui'; // elec-dialog (the electricity confirmation
 import { ApiError, describeError } from '../../api/client';
 import { ALERT_LOG_RETENTION, DEFAULT_RULES, DEFAULT_SNOOZE, readableAlerts, water, type AlertsConfig, type LeakRules, type WaterSettingsWire } from '../../api/water';
 import { waterBilling, type PriceMode, type SharedSettings, type SnoozeSettings, type Tariff, type TariffVersion } from '../../api/water-billing';
-import { navigate } from '../../router';
 import { onWaterAccess, waterAccess, waterToday, type WaterAccess } from '../../water/access';
 import { waterCss } from '../../water/styles';
 import { fmtIls, priceIncVat, snoozeLabel, snoozeProblem, toMinutes } from '../../water/billing-format';
 import { durationWords } from '../../water/ui';
 import { fmtDate } from '../../electricity/format';
-import { INFRA_SETTINGS_HREF } from '../../shell/nav';
+import { INFRA_SETTINGS_HREF, INFRA_WATER_SETTINGS_PARTS, configureTabs } from '../../shell/nav';
+import { TabRowController } from '../../shell/tab-row';
 import { wt } from '../../water/i18n';
 import { SkinController } from '../../design/skin';
 import { bubbleChrome } from '../../styles/bubble-chrome';
@@ -52,6 +52,7 @@ interface VersionForm {
 @customElement('water-settings-page')
 export class WaterSettingsPage extends LitElement {
   readonly bubbleSkin = new SkinController(this);
+  private readonly tabRow = new TabRowController(this, 'area');
   @property({ attribute: false }) segments: string[] = [];
   @property({ attribute: false }) params: URLSearchParams = new URLSearchParams();
   @state() private access: WaterAccess = waterAccess();
@@ -92,11 +93,15 @@ export class WaterSettingsPage extends LitElement {
     super.disconnectedCallback();
   }
 
+  private get offered() {
+    return INFRA_WATER_SETTINGS_PARTS.filter((t) => t.id !== 'prices' || this.access.manage || this.access.bills);
+  }
+
   private get section(): Section {
     const s = this.params.get('set');
     if (s === 'alerts') return 'alerts';
     if (s === 'prices') return 'prices';
-    return this.access.manage || this.access.bills ? 'prices' : 'alerts';
+    return configureTabs('infra.water.settings', this.offered)[0].id as Section;
   }
 
   private async loadPrices() {
@@ -371,10 +376,8 @@ export class WaterSettingsPage extends LitElement {
   render() {
     if (!this.access.manage && !this.access.configure) return html`<sw-state-panel state="forbidden" data-water="settings" data-state="forbidden"></sw-state-panel>`;
     const sec = this.section;
-    const go = (s: Section) => navigate('/infra/water/settings', { set: s });
     return html`<div class="page" data-water="settings" data-state="ready" data-section=${sec}>
-      <sw-segmented class="sect-nav" label=${wt('sections')} data-set-nav value=${sec} @change=${(e: CustomEvent<SegmentedChange>) => go(e.detail.value as typeof sec)}
-        .options=${[...(this.access.manage || this.access.bills ? [{ value: 'prices', label: wt('sTariffs'), attrs: { 'data-set': 'prices' } }] : []), { value: 'alerts', label: wt('sAlerts'), attrs: { 'data-set': 'alerts' } }]}></sw-segmented>
+      ${this.tabRow.row({ section: 'infra.water.settings', label: wt('sections'), at: sec, items: this.offered.map((t) => ({ ...t, href: `#/infra/water/settings?set=${t.id}`, attrs: { 'data-set': t.id } })) })}
       ${this.notice ? html`<div class="notice" role="status" data-notice>${this.notice}</div>` : nothing}
       ${sec === 'prices' ? this.renderPrices() : this.renderAlerts()}
       ${this.renderVersionDialog()}
