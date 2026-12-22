@@ -64,6 +64,8 @@ register("customer_turnover", {
                      "\"{name}\" did not report until the end of {day}. The final bill will end at its last report."),
     "unbilled_before": ("יותר משנה בלי חשבון ב\"{name}\". החשבון הסופי יכלול רק את התקופה האחרונה, ואת הימים שלפניה יש לחייב בנפרד.",
                         "More than a year without a bill on \"{name}\". The final bill covers the last period only; the days before it need bills of their own."),
+    "first_bill_by_hand": ("הימים {days} של הלקוח שנכנס כבר הסתיימו, ולכן לא תיווצר להם טיוטה אוטומטית ב\"{name}\". אחרי השמירה צריך להכין את החשבון הזה ידנית.",
+                           "The days {days} of the entering customer are already over, so \"{name}\" gets no automatic draft for them. Make this bill by hand after saving."),
     "resident_unlinked": ("הטלפון של {name} יישאר מחובר למקום הזה, כי הכרטיס לא שייך לאף לקוח. אפשר לשייך את הכרטיס ללקוח שעוזב או ללקוח שנכנס לפני השמירה, או לאשר שהוא נשאר.",
                           "The phone of {name} stays connected to this place, because the card belongs to no customer. Link the card to the customer who leaves or to the one who enters before saving, or confirm that it stays."),
     "phones_disconnected": ("הטלפונים של {name} ינותקו מהאפליקציה, וביטול לא יחבר אותם מחדש.", "The phones of {name} are signed out of the app, and an undo does not sign them in again."),
@@ -350,6 +352,10 @@ def _fill(conn: sqlite3.Connection, a: _Account, view: dict[str, Any], c: Mappin
         return
     a.opens = {"name": _account_name(m, row["name"], c["name"], h), "formula": {"ast": ast}, "tariff_id": row["tariff_id"], "first_period_start": first,
                **{k: row[k] for k in ("period_months", "period_anchor_day", "period_anchor_month", "timezone", "auto_mode")}}
+    over = per.regular_periods(eb.cycle_of({**dict(row), "first_period_start": first.isoformat()}), today)
+    if over and row["auto_mode"] != "off":  # bill_ledger.due_periods: never a period that ended before the account was there
+        days = per.Period(first, over[-1].end)
+        missing.append(_issue("first_bill_by_hand", {**about, "days": _days(days)}, days=f"{_he(days.start)} - {_he(days.last_day)}", name=a.opens["name"]))
     view["opens"] = {"name": a.opens["name"], "first_period_start": first.isoformat(), "tariff_name": tariff["name"], "auto_mode": row["auto_mode"]}
 
 
