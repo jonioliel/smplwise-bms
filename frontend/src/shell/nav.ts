@@ -10,7 +10,7 @@ import { onTicketNames } from '../tickets/naming';
 // CR-NAV-LABELS-2436 (review 07:F3): every tab label below comes from i18n/nav-labels.ts (the labels only, in all their languages) - not
 // from the fifteen dictionaries that own the rest of each screen's words; tests/unit-nav-labels-2436.spec.ts keeps it so.
 import {
-  navAnnounce, navBt, navCt, navDwt, navHo, navIt, navIx, navMt, navOt, navPt, navTr, navTst as tst, navTt as tt, navXs, navXt, ticketsSectionLabel as sectionLabel,
+  navAnnounce, navBt, navCt, navDwt, navHo, navIt, navIx, navMc, navMt, navOt, navPt, navTr, navTst as tst, navTt as tt, navXs, navXt, ticketsSectionLabel as sectionLabel,
 } from '../i18n/nav-labels';
 import { navGeneratorPage, navRfqTitle } from '../i18n/nav-label-bridges'; // the two labels whose dictionaries (i18n/he.ts, tickets/rfq-text.ts) stay as they are
 import { tr } from '../i18n/msg/shell'; // I18N-EN-SWITCH-2438: the shell's own words (areas, sections, tabs written here)
@@ -817,6 +817,7 @@ export function kavarnitSegments(api: boolean, can?: Can): KavarnitSegments {
 // ---------------------------------------------------------------------------------------------
 /** CR-023: the infrastructure area ("תשתיות", #/infra/*) with its one sub-tab "מוני חשמל" (water and generators join later), and its settings tab. */
 export const INFRA_METERS_HREF = '#/infra/electricity/meters';
+const INFRA_CONTROL_HREF = '#/infra/electricity/control'; // METER-CONTROL-2780
 export const INFRA_SETTINGS_HREF = '#/system/infra';
 export const INFRA_GENERATOR_HREF = '#/infra/generator/live';
 /** CR-INFRA-ELEVATORS: the elevators' live list (devices.read; offered only once an elevator is defined). */
@@ -843,10 +844,15 @@ export const INFRA_TABS: TabItem[] = [
  * `infra.generator`) orders and hides them like every other row. */
 export const INFRA_ELECTRICITY_PAGES: TabItem[] = [
   { id: 'meters', label: tr('מונים'), href: INFRA_METERS_HREF },
+  { id: 'control', label: navMc('tab'), href: INFRA_CONTROL_HREF }, // METER-CONTROL-2780
   { id: 'accounts', label: tr('חשבונות'), href: '#/infra/electricity/accounts' },
   { id: 'bills', label: tr('חיובים'), href: '#/infra/electricity/bills' },
   { id: 'customers', label: tr('לקוחות'), href: '#/infra/electricity/customers' },
 ];
+/** METER-CONTROL-2780: the views of the meter control page (`infra.electricity.control`) and the parts of a meter's page (`infra.electricity.meter`), two more rows of
+ * level 2. The page draws them with meter-control/tabs.ts: the configured order, hidden ones, style and presentation mode, like every row. */
+export const INFRA_CONTROL_VIEWS: TabItem[] = (['overview', 'diagram', 'compare', 'alerts'] as const).map((id) => ({ id, label: navMc(id), ...(id === 'overview' || id === 'diagram' ? { short: navMc(`${id}Short`) } : {}), href: `${INFRA_CONTROL_HREF}?view=${id}` }));
+export const INFRA_METER_PARTS: TabItem[] = (['now', 'charts', 'use', 'readings', 'manage'] as const).map((id) => ({ id, label: navMc(id), ...(id === 'readings' ? { short: navMc('readingsShort') } : {}) }));
 /** The electricity pages that show money (energy.bills). */
 export const INFRA_MONEY_PAGES: readonly string[] = ['bills', 'customers'];
 // GENLOG092-295 (owner Q319): the run log is a registry page too, so the tab editor orders / hides it; the screen still shows it only while its switch is on
@@ -2126,6 +2132,8 @@ export const TAB_SECTIONS: TabSectionDef[] = [
   tabSection('wiskey', () => tst('wiskeyLabel'), () => tst('wiskeyWhere'), () => plain(WISKEY_TABS), 1),
   tabSection('infra', () => tst('infraLabel'), () => tst('infraWhere'), () => plain(INFRA_TABS), 1, { offered: true }),
   tabSection('infra.electricity', () => tst('infraElectricityLabel'), () => tst('infraElectricityWhere'), () => plain(INFRA_ELECTRICITY_PAGES), 2),
+  tabSection('infra.electricity.control', () => tst('infraControlLabel'), () => tst('infraControlWhere'), () => plain(INFRA_CONTROL_VIEWS), 2), // METER-CONTROL-2780
+  tabSection('infra.electricity.meter', () => tst('infraMeterLabel'), () => tst('infraMeterWhere'), () => plain(INFRA_METER_PARTS), 2),
   tabSection('infra.generator', () => tst('infraGeneratorLabel'), () => tst('infraGeneratorWhere'), () => plain(INFRA_GENERATOR_PAGES), 2),
   tabSection('infra.water', () => tst('infraWaterLabel'), () => tst('infraWaterWhere'), () => plain(INFRA_WATER_PAGES), 2), // CR-WATER78
   // SERVICEIA1-295: level 1 = the sections that have pages on this build; level 2 = the page rows of the sections with two pages or more
