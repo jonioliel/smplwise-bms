@@ -1,6 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
 import { inPageCheck, summarize, type Finding } from './layout-guard';
-import { quiet, resized, watchRequests } from './helpers/quiet';
 import { installAccessMock, NOW, SKINS, url, type MockOptions } from './access-control-mocks';
 
 // CR-036 S10: the layout guard (tests/layout-guard.ts) over the Settings page "בקרת כניסה" - the status page, a station's health card, the
@@ -80,7 +79,6 @@ test.describe('access-control Settings page layout guard', () => {
           const p = await context.newPage(); // a page of its own per screen: the mock's routes and sockets belong to it
           p.on('pageerror', (e) => errors.push(`${shot.name}: ${e.message}`));
           await p.emulateMedia({ reducedMotion: 'reduce' });
-          watchRequests(p);
           await installAccessMock(p, shot.opts ?? {});
           await p.clock.setFixedTime(NOW);
           await p.setViewportSize({ width: 1440, height: 900 });
@@ -88,10 +86,9 @@ test.describe('access-control Settings page layout guard', () => {
           await p.waitForSelector(shot.wait, { timeout: 30_000 });
           if (shot.then) await shot.then(p);
           await p.evaluate(() => document.fonts.ready);
-          await quiet(p, { cap: 3000, still: 100 }); // GATE-SHORTER-2780: the first width too is measured on a page that is at rest
           for (const w of WIDTHS) {
             await p.setViewportSize({ width: w, height: height(w) });
-            await resized(p, w, 150, 80); // GATE-SHORTER-2780: at rest, not 150 ms
+            await p.waitForTimeout(150);
             await settle(p);
             runs++;
             const found = await p.evaluate(inPageCheck, { ctx: `${shot.name} ${skin} ${theme} ${w}`, bubble: BUBBLE, skip: SKIP, roots: ROOTS });
