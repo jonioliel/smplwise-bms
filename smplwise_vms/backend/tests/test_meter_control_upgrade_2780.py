@@ -46,12 +46,44 @@ def test_a_277_database_upgrades_and_keeps_every_row(settings, tmp_path, monkeyp
 
     monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", real)
     applied = database.migrate()
-    assert 264 in applied and min(applied) > 260
+    assert 262 in applied and min(applied) > 260
     assert database.migrate() == [] and database.ensure_migration_objects() == []
     with database.connection(mode="read") as conn:
         assert _dump(conn, tables) == before
         assert conn.execute("SELECT COUNT(*) FROM energy_meter_feeds").fetchone()[0] == 0  # nothing is proposed into the table
         assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+        assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+
+
+@pytest.mark.parametrize("history", ["ran_as_0264", "262_was_another_file"])
+def test_the_migration_is_0262_and_guarded_for_other_numberings(settings, tmp_path, monkeypatch, history):
+    """The branch numbered it 0264, and 0262 was METERS-EASY-CONNECT-2780 until the order of release was set: both databases get the two tables."""
+    real = dbmod.MIGRATIONS_DIR
+    assert [f.name for f in real.glob("*_meter_control.sql")] == ["0262_meter_control.sql"] and "0262" in dbmod.GUARDED_MIGRATIONS
+    pilot = tmp_path / "pilot"
+    pilot.mkdir()
+    for f in real.glob("*.sql"):
+        if int(f.name[:4]) <= 260:
+            shutil.copy(f, pilot / f.name)
+    shutil.copy(real / "0261_meters_easy_connect.sql", pilot / "0262_meters_easy_connect.sql")
+    if history == "ran_as_0264":
+        shutil.copy(real / "0262_meter_control.sql", pilot / "0264_meter_control.sql")
+    monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", pilot)
+    database = dbmod.Database(settings.db_path)
+    assert database.migrate()[-1] == (264 if history == "ran_as_0264" else 262)
+    meter = add_meter(database, "Meter 1")
+    if history == "ran_as_0264":
+        with database.connection() as conn:
+            conn.execute("INSERT INTO energy_meter_feeds(meter_id, parent_id, revision) VALUES (?, NULL, 3)", (meter,))
+    monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", real)
+    assert 262 not in database.migrate()
+    made = [x for x in database.ensure_migration_objects() if "energy_meter_feeds" in x or "energy_meter_alerts" in x]
+    assert bool(made) == (history == "262_was_another_file")
+    assert database.migrate() == [] and database.ensure_migration_objects() == [], "idempotent"
+    with database.connection(mode="read") as conn:
+        assert [tuple(r) for r in conn.execute("SELECT * FROM energy_meter_feeds")] == ([(meter, None, 3)] if history == "ran_as_0264" else [])
+        assert conn.execute("SELECT COUNT(*) FROM energy_meter_alerts").fetchone()[0] == 0
+        assert {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'idx_energy_meter_alerts%'")} == {"idx_energy_meter_alerts_open", "idx_energy_meter_alerts_time"}
         assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
 
 
