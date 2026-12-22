@@ -30,6 +30,7 @@ from ..errors import ApiError, conflict, field_error, not_found
 from ..i18n import DEFAULT_LANG, Msg, cat
 from .. import sysnote
 from ..sysnote import note, notes_join
+from . import account_span
 from . import bill_ledger as bl
 from . import energy_calendar as ecal
 from . import energy_formula as fx
@@ -756,6 +757,7 @@ def update_account(conn: sqlite3.Connection, provider: BillingReadings, aid: str
     f = _account_fields(conn, provider, body, row, installation_tz)
     meters = f.pop("_meters", None)
     bl.guard_cycle_change(KIND, conn, row, f)  # DATA-RULES-2540 (review D-01): a cycle change never leaves days unbilled
+    account_span.refuse_change(conn, KIND.name, row, f)  # CUSTOMER-TURNOVER-2780
     if f:
         sets = ", ".join(f"{k} = ?" for k in f)
         conn.execute(f"UPDATE energy_accounts SET {sets}, revision = revision + 1, updated_at = ? WHERE id = ?", (*f.values(), now_iso(), aid))
@@ -1280,14 +1282,15 @@ def compute_history(conn: sqlite3.Connection, provider: BillingReadings, account
         cycle = cycle_of(account)
     except (TypeError, ValueError):
         cycle = None
-    wanted = per.previous_like(period, cycle, HISTORY_PERIODS)
+    span = account_span.of(conn, KIND.name, account["id"])  # CUSTOMER-TURNOVER-2780: the same meter counted for somebody else before
+    wanted = span.clip(per.previous_like(period, cycle, HISTORY_PERIODS))
     ly_period = per.same_period_last_year(period)
     sealed, _shown = bl.period_bills(KIND, conn, account["id"], [*wanted, ly_period])  # one read for the 13 periods (04:F26)
     previous = [period_kwh(conn, provider, account, p, comp, sealed) for p in wanted]
     # trim leading entries that have no data at all (before the account / the meters existed)
     while previous and previous[0]["kwh"] is None:
         previous.pop(0)
-    last_year = period_kwh(conn, provider, account, ly_period, comp, sealed)
+    last_year = period_kwh(conn, provider, account, ly_period, comp, sealed) if span.covers(ly_period) else {"kwh": None}
     return {"current": {"from": period.start.isoformat(), "to": period.last_day.isoformat(), "kwh": current_kwh},
             "previous": previous, "same_period_last_year": last_year if last_year["kwh"] is not None else None}
 
@@ -1310,6 +1313,7 @@ def account_history(conn: sqlite3.Connection, provider: BillingReadings, account
         return out
     rows: list[dict[str, Any]] = []
     ended = [p for p in per.previous_like(ref, cycle, past) if p.end <= today]  # only ended periods
+    ended = account_span.of(conn, KIND.name, account["id"]).clip(ended)  # CUSTOMER-TURNOVER-2780
     sealed, shown = bl.period_bills(KIND, conn, account["id"], ended)  # one read of the account's bills, not two per period (04:F26)
     for p in ended:
         entry = period_kwh(conn, provider, account, p, comp, sealed)
