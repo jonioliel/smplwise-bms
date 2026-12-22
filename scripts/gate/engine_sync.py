@@ -81,6 +81,7 @@ INSTALL_MAP: dict[str, list[str]] = {
     "selftest_gate_recycle.py": ["gate2/selftest_gate_recycle.py"],
     "selftest_gate_pool_chunks.py": ["gate2/selftest_gate_pool_chunks.py"],   # GATE-POOL-CHUNKS: wide Playwright jobs in chunks
     "selftest_gate_shorter_2780.py": ["gate2/selftest_gate_shorter_2780.py"],   # GATE-SHORTER-2780: the cap keeps what the shards hold together
+    "gate_early_layout.json": ["gate_early_layout.json"],   # GATE-SHORTER-2780: with the static round; release_gate2.sh and branch_check.sh copy ~/ next to their engine
 }
 
 # what a release gate checks: (repo path, installed path, strict). STRICT = the engine a release gate runs.
