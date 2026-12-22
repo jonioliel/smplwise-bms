@@ -24,7 +24,7 @@ export const customerCss = css`
   .kpi b { white-space: nowrap; }
   :host([data-layout='mid']) .kpi b { font-size: var(--sw-fs-xl); }
   .kpi b small { font-size: var(--sw-fs-sm); font-weight: var(--sw-fw-medium); color: var(--sw-text-2); }
-  .board { flex: 1; min-block-size: 0; display: grid; gap: var(--sw-s-3); grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, 1.35fr) minmax(0, 1fr); }
+  .board { flex: 1; min-block-size: 0; display: grid; gap: var(--sw-s-3); grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, 1.6fr) minmax(0, 1fr); }
   /* five parts: the consumption takes the room of two; fewer: no empty cell */
   .board[data-parts='5'] [data-part='use'] { grid-column: span 2; }
   .board[data-parts='4'], .board[data-parts='2'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -43,6 +43,8 @@ export const customerCss = css`
   .fit .well .tx small { white-space: normal; overflow-wrap: anywhere; }
   a.well { color: inherit; text-decoration: none; }
   a.well:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); outline-offset: calc(-1 * var(--sw-focus-w)); }
+  .well .ttl { display: flex; align-items: center; gap: var(--sw-s-2); min-inline-size: 0; }
+  .well .ttl .tag { flex: none; min-block-size: 0; }
   .well.past { background: transparent; border: thin dashed var(--sw-border-strong); }
   .well .sum { flex: none; font-variant-numeric: tabular-nums; font-weight: var(--sw-fw-semibold); color: var(--sw-heading); font-size: var(--sw-fs-base); }
   .well .sum + .tag { min-inline-size: 5.25em; box-sizing: border-box; justify-content: center; text-align: center; }

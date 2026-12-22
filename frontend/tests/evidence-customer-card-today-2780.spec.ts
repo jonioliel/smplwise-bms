@@ -130,7 +130,7 @@ for (const look of LOOKS) {
     await seenWhole(second, project);
     await shot(page, `10b-instead${suffix(look)}`, project);
     await second.locator('[data-to-turnover]').click();
-    await expect(second.locator('customer-turnover-dialog')).toBeVisible();
+    await expect(second.locator('customer-turnover-dialog [data-stage]')).toBeVisible();
   });
 }
 

@@ -62,6 +62,7 @@ export const en = {
 
   // the customer card
   'לקוח מ־{from}': 'Customer since {from}',
+  'לקוח מ־{from} עד {to}': 'Customer from {from} to {to}',
   'מספר עוסק {n}': 'Tax no. {n}',
   'אלון ברוך': 'Alon Baruch',
   'מיה שגב': 'Maya Segev',
@@ -383,6 +384,7 @@ export const en = {
   'דווח כשולם': 'Reported as paid',
   'פטור': 'Exempt',
   'עד {to}': 'Until {to}',
+  '{meter}, עד {date}': '{meter}, until {date}',
   'יום הכניסה לא נרשם': 'Start date not recorded',
   '"{meter}" כבר נמצא בחשבון {account}.': '"{meter}" is already in the account {account}.',
   '"{meter}" לא פעיל עכשיו.': '"{meter}" is not active now.',

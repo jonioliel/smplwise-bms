@@ -107,6 +107,10 @@ invented customers (`00a` customers, `00b` the side sheet, `00c` residents of a 
   pages ask for no new permission.
 - **From a meter to its consumption**: the card draws the consumption of each meter (a day, a month, a year) and leads to the full consumption
   on the one page of that meter (`&part=use`).
+- **A meter counts for each customer only in his own days** (`starts_on`, `ends_on` of a meter in `GET /customers/{id}/parts`). The chart asks
+  the meter from the first midnight of those days to the last one, where the building is, so a month of a turnover is split between the two.
+  A meter that ended says until when and has no way to its page, whose values belong to whoever came after. A meter that counted in two periods
+  has a row for each (`askedOf` in `customer-card/model.ts`).
 - **Initials** are those of the whole product (`components/avatar-initials.ts`); a business has the building. With the switch off the list
   keeps its two letters of today.
 - **Tab rows** (the parts of the card on a tablet, the groups of the matching) follow the tab settings of the system.
@@ -118,7 +122,7 @@ invented customers (`00a` customers, `00b` the side sheet, `00c` residents of a 
 
 ## 4. Not built
 
-In 2.78 there is no entry (access) part and no messages part in the card; what a resident sees in the residents' app is 2.79. Also not
+There is no entry (access) part and no messages part in the card yet; what a resident sees in the residents' app is the version after. Also not
 built: the file import through the same path, following a unit that is merged into another, Arabic and Russian texts.
 
 ## 5. Tests
