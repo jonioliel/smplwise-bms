@@ -286,6 +286,7 @@ INCIDENTAL = {
     ("services.home_interface.site_wide_reads", "water.view"): "what a home interface policy would show of other areas",
     ("services.viewing_report_doc.detail", "video.live"): "the viewing section of the building report",
     ("services.shared_spaces.station_visible", "access.read"): "an entry station as a member of a shared space",
+    ("services.page_access_admin.document", "video.live"): "how many cameras the chosen person's own location lets in, not the reader's",
 }
 
 # (page, permission): a line of another area on the page; without the permission the line is not shown.
