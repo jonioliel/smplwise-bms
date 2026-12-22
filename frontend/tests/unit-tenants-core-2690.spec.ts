@@ -197,4 +197,7 @@ test('the pre-send names: the first few of each reason and "and N more"; a group
     { reason: 'no_consent', n: 2, names: [], more: 2 },
     { reason: 'marketing_consent', n: 2, names: [{ name: 'דייר ו', unit: '8' }], more: 1 }, // a purged card's empty name is counted, not shown
   ]);
+  // UNIT-TYPES-2780: the unit's name stays with the person - the line names the unit, not its bare number
+  const unit_name = { he: 'חדר 7', en: 'Room 7', ar: 'חדר 7', ru: 'חדר 7' };
+  expect(namesOf([{ reason: 'no_phone', n: 1, people: [{ name: 'דייר ז', unit: '7', unit_name }] }])[0].names).toEqual([{ name: 'דייר ז', unit: '7', unit_name }]);
 });
