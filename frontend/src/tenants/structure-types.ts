@@ -98,6 +98,7 @@ export class TenantsStructureTypes extends LitElement {
     @media (max-width: 47.9375em) {
       .units { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .to { grid-template-columns: minmax(0, 1fr); }
+      .bar sw-field::part(label) { display: none; } /* the list names itself ("the whole building", a floor) and keeps the label for a reader */
     }
     @media (pointer: coarse) { .unit, .line { min-block-size: var(--sw-touch); } }
   `;

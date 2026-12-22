@@ -166,6 +166,8 @@ export class TenantsStructure extends LitElement {
        English phone's old "Edit the structure / Import from a file" left it some 90 px and eight lines; the English keys are short
        now). Where the column is wider - every screen of the evidence, Hebrew and English - nothing moves. */
     .top .t { flex: 1 1 calc(var(--sw-s-10) * 3); min-inline-size: 0; }
+    /* UNIT-TYPES-2780: a phone's row of pages takes its own line (beside it the explanation broke into four); a dropdown still fits beside */
+    @media (max-width: 30em) { .top .t { flex-basis: calc(var(--sw-s-10) * 5); } }
     /* TENANTS-EN-LAYOUT-PHONE-2750: a segmented key is never narrower than its label (the English quick start drew "Running 1, 2, 3"
        over "By floor 51, 52" in the tablet's narrow column): the keys still share the track equally while every label fits, and a key
        that does not fit moves to the track's next line (the control's own wrapped look) instead of drawing over its neighbour. */
@@ -218,6 +220,11 @@ export class TenantsStructure extends LitElement {
     .ucell[aria-current='true'] { border-color: var(--sw-accent); box-shadow: 0 0 0 var(--sw-focus-w) var(--sw-accent-soft); }
     .ucell b { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sw-heading); }
     .ucell small { color: var(--sw-text-2); font-size: var(--sw-fs-xs); white-space: nowrap; }
+    /* UNIT-TYPES-2780: the unit's name is a word and a number now. In a narrow cell (the tablet's column) the name stays whole and the note
+       beside it goes: the building picture marks the units with cards, the vacant ones keep their broken line here too */
+    .ucell { container-type: inline-size; }
+    .ucell[data-empty] { border-style: dashed; }
+    @container (max-width: 9rem) { .ucell small { display: none; } }
     .ucell:focus-visible, .pill:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); outline-offset: var(--sw-focus-offset); }
     .pill { font: inherit; display: inline-flex; align-items: center; justify-content: center; min-block-size: var(--sw-ctl-h-sm); min-inline-size: var(--sw-ctl-h-sm);
       padding: 0 var(--sw-s-2); border-radius: var(--sw-r-pill); border: thin solid var(--sw-border); background: var(--sw-surface); color: var(--sw-text);
@@ -1046,7 +1053,7 @@ export class TenantsStructure extends LitElement {
   private unitList(shown: PicUnit[], page: number, pages: number, total: number) {
     const per = this.perPage;
     const list = html`<div class="ulist" role="group" aria-label=${this.t('unitsOnFloor')} data-unit-list>${shown.map((x) => html`<button type="button" class="ucell"
-        aria-current=${x.key === this.unitKey ? 'true' : 'false'} data-cell=${x.label} @click=${() => this.pickUnit(x.key)}>
+        aria-current=${x.key === this.unitKey ? 'true' : 'false'} data-cell=${x.label} ?data-empty=${x.kind === 'vacant'} @click=${() => this.pickUnit(x.key)}>
         <b title=${unitName(x)}>${unitName(x)}</b>${x.cards ? html`<small>${this.t('cardsN', { n: x.cards })}</small>` : x.kind === 'vacant' ? html`<small>${this.t('k.vacant')}</small>` : nothing}</button>`)}${
       pages > 1 ? Array.from({ length: per - shown.length }, () => html`<span class="uslot" aria-hidden="true"></span>`) : nothing}</div>`;
     if (pages <= 1) return list;

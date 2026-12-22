@@ -101,7 +101,7 @@ export class TenantsImport extends LitElement {
     .list { display: grid; gap: var(--sw-s-1); }
     .row { display: flex; align-items: center; gap: var(--sw-s-2); padding: var(--sw-s-1) var(--sw-s-2); border-radius: var(--sw-r-md); background: var(--sw-surface-2); min-inline-size: 0; }
     .row .tx { flex: 1; display: grid; min-inline-size: 0; }
-    .row .tx b { font-size: var(--sw-fs-sm); color: var(--sw-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .row .tx b { justify-self: start; max-inline-size: 100%; font-size: var(--sw-fs-sm); color: var(--sw-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .row .tx small { font-size: var(--sw-fs-xs); color: var(--sw-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; }
     .row .no { flex: none; min-inline-size: var(--sw-s-6); font-size: var(--sw-fs-xs); color: var(--sw-text-3); font-variant-numeric: tabular-nums; }
     .will { display: flex; align-items: center; gap: var(--sw-s-2); padding: var(--sw-s-1) var(--sw-s-2); border-radius: var(--sw-r-md); background: var(--sw-surface-2); }
@@ -116,10 +116,11 @@ export class TenantsImport extends LitElement {
     .pager { display: flex; align-items: center; justify-content: space-between; font-size: var(--sw-fs-xs); color: var(--sw-text-3); }
     /* UNIT-TYPES-2780: the type words waiting for an answer */
     .ask { display: grid; gap: var(--sw-s-2); padding: var(--sw-s-2) var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-warning-soft); min-inline-size: 0; }
+    .ask sw-field::part(label) { white-space: nowrap; }
     .ask h4 { margin: 0; font-size: var(--sw-fs-sm); color: var(--sw-heading); font-weight: var(--sw-fw-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .word { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: var(--sw-s-2); align-items: center; }
     .word .tx { display: grid; min-inline-size: 0; }
-    .word .tx b { font-size: var(--sw-fs-sm); color: var(--sw-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .word .tx b { justify-self: start; max-inline-size: 100%; font-size: var(--sw-fs-sm); color: var(--sw-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .word .tx small { font-size: var(--sw-fs-xs); color: var(--sw-text-2); }
     .word sw-field::part(label) { display: none; }
     .keys { display: flex; flex-wrap: wrap; gap: var(--sw-s-2); }
