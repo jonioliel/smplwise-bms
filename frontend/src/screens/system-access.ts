@@ -121,6 +121,9 @@ interface Wizard {
   effect: 'allow' | 'deny';
 }
 
+/** PAGE-ACCESS-2770: the mark of a choice. Inline: the users' table draws it inside its own shadow root. */
+const PAGE_MARK = 'display:inline-flex;align-items:center;gap:4px;margin-block-start:4px;padding:1px 8px;border-radius:var(--sw-radius-pill,999px);background:var(--sw-accent-soft);color:var(--sw-accent-text,var(--sw-accent));font-size:var(--sw-fs-xs);font-weight:var(--sw-fw-semibold)';
+
 /** SC24 — user roles & permissions (board 3 screen 20): identity from HA only; assignments live only inside SMPLWISE. */
 @customElement('system-access')
 export class SystemAccess extends LitElement {
@@ -335,18 +338,6 @@ export class SystemAccess extends LitElement {
       font-size: var(--sw-fs-xs);
       color: var(--sw-text-2);
     }
-    .pmark {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      margin-block-start: 4px;
-      padding: 1px 8px;
-      border-radius: var(--sw-radius-pill, 999px);
-      background: var(--sw-accent-soft);
-      color: var(--sw-accent-text, var(--sw-accent));
-      font-size: var(--sw-fs-xs);
-      font-weight: var(--sw-fw-semibold);
-    }
     .role .acts {
       display: flex;
       flex-wrap: wrap;
@@ -524,7 +515,7 @@ export class SystemAccess extends LitElement {
 
   private pageMark(kind: SubjectKind, id: string) {
     const text = markText(this.pageMarks.get(`${kind}:${id}`));
-    return text ? html`<span class="pmark" data-page-mark=${id} title=${`${pt('title')}: ${text}`}><sw-icon name="layers" size=${12}></sw-icon>${text}</span>` : nothing;
+    return text ? html`<span style=${PAGE_MARK} data-page-mark=${id} title=${`${pt('title')}: ${text}`}><sw-icon name="layers" size=${12}></sw-icon>${text}</span>` : nothing;
   }
 
   private pageButton(kind: SubjectKind, id: string) {

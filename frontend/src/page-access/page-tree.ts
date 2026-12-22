@@ -35,6 +35,8 @@ export class PageAccessTree extends LitElement {
   @property({ attribute: false }) rowOf: (href: string) => RowState = () => ({ on: false, locked: true });
   @property() area = '';
   @property() query = '';
+  /** The host draws the search box itself (a low room: beside the templates). */
+  @property({ type: Boolean }) noSearch = false;
   @state() private narrow = false;
   @state() private rows = 0;
   @state() private cols = 1;
@@ -85,7 +87,7 @@ export class PageAccessTree extends LitElement {
     .areas {
       display: flex;
       flex-direction: column;
-      gap: 2px;
+      gap: clamp(0px, 0.25vh, 2px);
       padding: var(--sw-s-1);
       border-radius: var(--sw-r-md);
       background: var(--sw-well, var(--sw-surface-2));
@@ -97,7 +99,7 @@ export class PageAccessTree extends LitElement {
       align-items: center;
       gap: var(--sw-s-2);
       flex: 0 1 var(--row);
-      min-block-size: 28px;
+      min-block-size: 24px;
       padding-inline: var(--sw-s-2);
       border-radius: var(--sw-r-sm);
       transition: background var(--sw-t-hover) var(--sw-ease-color);
@@ -159,7 +161,7 @@ export class PageAccessTree extends LitElement {
     .agrid {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
-      grid-auto-rows: 48px;
+      grid-auto-rows: minmax(38px, 48px); /* a low phone: lower tiles, all of them in the room */
       gap: var(--sw-s-2);
       min-block-size: 0;
       overflow: hidden;
@@ -454,7 +456,7 @@ export class PageAccessTree extends LitElement {
       return html`${this.renderSearch()}${searching || this.area ? this.renderPages() : html`<div class="agrid" role="list" aria-label=${pt('areas')}>${this.areas.map((a) => this.areaRow(a))}</div>`}`;
     }
     return html`<div class="two">
-      <div class="side">${this.renderSearch()}<nav class="areas" aria-label=${pt('areas')}>${this.areas.map((a) => this.areaRow(a))}</nav></div>
+      <div class="side">${this.noSearch ? nothing : this.renderSearch()}<nav class="areas" aria-label=${pt('areas')}>${this.areas.map((a) => this.areaRow(a))}</nav></div>
       ${this.renderPages()}
     </div>`;
   }

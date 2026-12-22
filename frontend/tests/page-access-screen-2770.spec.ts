@@ -293,3 +293,29 @@ test('who is limited cannot hand out access: the page of the users and roles say
   await expect(s.locator('[data-note="grant"]')).toBeVisible();
   await expect(s.locator('[data-note="need"]')).toHaveCount(0);
 });
+
+test('the tab is in the address: a link to it works while the screen is open, and so does "back"', async ({ page }) => {
+  await open(page, 'user/dana');
+  const s = screen(page);
+  await page.evaluate(() => (window.location.hash = '#/system/access/pages/user/dana?tab=recorders'));
+  await expect(s.locator('page-access-recorders')).toBeVisible();
+  await page.goBack();
+  await expect(s.locator('page-access-tree')).toBeVisible();
+  await expect(s.locator('page-access-recorders')).toHaveCount(0);
+});
+
+test('every area is on the screen, whole, in both languages', async ({ page }) => {
+  for (const lang of ['he', 'en']) {
+    await installPageAccessMock(page, { lang });
+    await gotoApp(page, at('/system/access/pages/user/dana'));
+    await page.reload();
+    const areas = screen(page).locator('[data-area]');
+    await expect(areas.last()).toBeVisible();
+    await page.waitForTimeout(300);
+    const cut = await areas.evaluateAll((els) => {
+      const room = els[0]!.parentElement!.getBoundingClientRect();
+      return els.filter((e) => e.getBoundingClientRect().bottom > room.bottom + 1).map((e) => e.getAttribute('data-area'));
+    });
+    expect(cut, lang).toEqual([]);
+  }
+});

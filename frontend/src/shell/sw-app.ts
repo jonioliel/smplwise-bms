@@ -948,6 +948,11 @@ export class SwApp extends LitElement {
     :host([data-bare]) main {
       padding-block-end: env(safe-area-inset-bottom, 0px);
     }
+    @media (max-width: 767px) {
+      :host([data-bare][data-design='a'][data-top='page']:not([data-evpill])) {
+        --sw-float-reserve: 112px; /* the corner holds the person too */
+      }
+    }
     .closedpage {
       display: grid;
       place-items: center;

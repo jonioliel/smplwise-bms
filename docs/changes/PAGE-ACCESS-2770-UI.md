@@ -26,6 +26,10 @@ drawer and from every role card in Settings > Users and permissions, or by its a
 Marks (`GET /access/page-access`): "7 pages", "everything but recordings", "one saved view" under the user's name and on the role card. A failed
 read of the marks does not touch the lists.
 
+Room: nothing on the screen scrolls. Recorders that do not fit are the next sheets (`sw-pager`); a low screen shows one notice at a time; a
+tablet on its side has the search box beside the templates; the tiles of a phone get lower. The one exception is a phone lower than about 740 px
+(an old small phone): there the rows above the tiles scroll and save stays in view.
+
 Small additions to the mockup: a back button in the head, the clear button and the legend at the end of the foot, and the two versions note.
 The "mockup only" chip, `#/mockup/page-access` and the invented data left the product (`tests/page-access-fixtures.ts` holds the data).
 
@@ -45,6 +49,10 @@ The "mockup only" chip, `#/mockup/page-access` and the invented data left the pr
 - `shell/can-open.ts`: for buttons that move by script. `canOpen(PLAYBACK)` for "play the recording" in events, cases, incidents, the map, the
   camera, the wall and the room card; `mayPlay()` for a clip inside the event page; map, event, case, camera and settings buttons.
   A button that was not gated still ends on the "not open to you" page.
+- The export button of the recordings needs the exports page (`canOpen(EXPORTS)`), "add to a case" needs the cases page and its permission
+  (`mayUseCases()`), also when the page they stand on is open.
+- A read refused with 403 `page_closed` is "not shown": `src/api/client.ts` gives it those words and `sw-state-panel` draws one quiet line, no
+  error and no retry. A refused press keeps the server's sentence.
 - Saved views: `listViews()` returns a limited person's own; a single one opens by itself; he is not offered to add one.
 
 ## Contract notes
@@ -52,7 +60,7 @@ The "mockup only" chip, `#/mockup/page-access` and the invented data left the pr
 1. `GET /views` also returns views the person created himself; the interface filters by `/me.page_access.views`.
 2. A user's document names his roles but not their choices: the screen reads the roles' documents too.
 3. The picker reads the lists of users and roles (there is no subject list in the contract).
-4. `src/api/page-access.ts` is written by hand; the wire generator (`scripts/gen_wire_types.py`) has no page access family yet.
+4. `src/api/page-access.ts` uses the generated models (`src/api/generated/wire-page-access.ts`): a change on the server fails the type check here.
 5. No page key was changed (`model.ts pageAreas()`).
 6. `src/i18n/count-words.ts` got the words page and view (and the English "says", "sees"). The server's copy
    (`smplwise_vms/backend/smplwise/count_words.json`) is written by `node scripts/count_forms_check.mjs --sync`; it is outside this branch's area.
@@ -63,6 +71,11 @@ The "mockup only" chip, `#/mockup/page-access` and the invented data left the pr
   and the draft, the marks, the limiting rule.
 - `page-access-screen-2770` (the screen against a made-up server that follows the contract), `page-access-live-2770` (the menu, a closed address, a
   live change, one page, the wall, the phone), `page-access-worst-2770` (long names, 24 recorders, 31 views, one of everything, 320 px).
+- `unit-page-closed-2770`: "not shown" for a refused read, the server's words for a refused press.
+- `page-access-server-2770` (opt-in, `SW_PAGE_SERVER=1`): the real backend with an invented site and no device
+  (`tests/support/page_access_server.py`). Five limited people - the wall only, one saved view, everything but recordings, one recorder closed, the
+  recordings page only - open every page that is open to them: nothing of a plain load is refused, nothing is empty and no error is
+  shown that an unlimited person of the same role does not get too. Also the first screen of each and a live change through `/me/ws`.
 - `evidence-page-access-2770` (`SW_EVIDENCE=1`): the pictures in `docs/design/evidence/PAGE-ACCESS-2770/`, invented data only.
 
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)

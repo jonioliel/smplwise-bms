@@ -92,6 +92,8 @@ export class PageAccessScreen extends LitElement {
   private readonly toaster = new ToastController(this, { ms: 3000 });
   /** Little height (a small laptop, a tablet on its side): one notice at a time, the tree keeps its room. */
   @state() private short = false;
+  /** A tablet on its side: the search box moves beside the templates, so every area stays in the room. */
+  @state() private low = false;
   private ro?: ResizeObserver;
   /** Counts the loads: an answer that comes after another one was asked for is dropped. */
   private turn = 0;
@@ -435,7 +437,15 @@ export class PageAccessScreen extends LitElement {
     }
     :host([data-layout='phone']) .who {
       min-inline-size: 0;
-      flex: 1;
+      inline-size: 156px; /* beside the title: the longest name in the list never pushes it to a row of its own */
+    }
+    /* a very low phone (under about 740 px): the tiles keep a height a finger can press, the rows above them scroll and save stays in view */
+    :host([data-layout='phone'][data-short]) .main[data-pages] {
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+    :host([data-layout='phone'][data-short]) .main > page-access-tree {
+      flex: 1 0 236px;
     }
     :host([data-layout='phone']) .two {
       display: grid;
@@ -450,14 +460,17 @@ export class PageAccessScreen extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
-    const tab = parseRoute().params.get('tab');
-    if (tab === 'recorders' || tab === 'preview') this.tab = tab;
+    this.onHash();
+    window.addEventListener('hashchange', this.onHash);
     window.addEventListener('beforeunload', this.onBeforeUnload);
     document.addEventListener('click', this.onDocClick, true);
     this.ro = new ResizeObserver(([e]) => {
       const w = e?.contentRect.width ?? 1200;
       const next: Layout = w < 600 ? 'phone' : w < 1000 ? 'mid' : 'wide';
-      this.short = (e?.contentRect.height ?? 900) < 640;
+      const h = e?.contentRect.height ?? 900;
+      this.short = h < 640;
+      this.low = next === 'mid' && h < 760;
+      this.toggleAttribute('data-short', this.short);
       if (next !== this.layout) {
         this.layout = next;
         if (next === 'wide' && this.tab === 'preview') this.tab = 'pages';
@@ -469,7 +482,16 @@ export class PageAccessScreen extends LitElement {
     void this.loadPeople();
   }
 
+  /** The tab is in the address: a link and "back" work while the screen is open. */
+  private readonly onHash = (): void => {
+    const { path, params } = parseRoute();
+    if (!path.startsWith('/system/access/pages')) return;
+    const tab = params.get('tab');
+    this.tab = tab === 'recorders' || tab === 'preview' ? tab : 'pages'; // on a wide screen the preview is beside the card: render() shows the pages
+  };
+
   disconnectedCallback(): void {
+    window.removeEventListener('hashchange', this.onHash);
     window.removeEventListener('beforeunload', this.onBeforeUnload);
     document.removeEventListener('click', this.onDocClick, true);
     this.ro?.disconnect();
@@ -984,9 +1006,10 @@ export class PageAccessScreen extends LitElement {
         : phone
         ? html`${mode}<div class="two">${templates}${home}</div>${views}`
         : html`<div class="row">${mode}<div class="home push">${home}</div></div>
-            <div class="row">${templates}${views}</div>`}
+            <div class="row">${templates}${views}${this.low ? html`<sw-field class="search push" type="search" placeholder=${pt('search')} .value=${this.query} data-search
+              @input=${(e: Event) => (this.query = (e.target as HTMLInputElement).value)} @search-clear=${() => (this.query = '')}></sw-field>` : nothing}</div>`}
       ${this.renderNotes(this.notes('pages', inside))}
-      <page-access-tree .areas=${this.areas} .rowOf=${(h: string) => this.rowOf(h)} area=${this.area} query=${this.query} data-tree
+      <page-access-tree .areas=${this.areas} .rowOf=${(h: string) => this.rowOf(h)} area=${this.area} query=${this.query} ?noSearch=${this.low} data-tree
         @pages-toggle=${(e: CustomEvent<PagesToggle>) => this.toggle(e)} @area-change=${(e: CustomEvent<{ id: string }>) => (this.area = e.detail.id)}
         @query-change=${(e: CustomEvent<{ q: string }>) => (this.query = e.detail.q)}></page-access-tree>
     </div>`;
