@@ -4,7 +4,7 @@ import '../components/sw-icon';
 import '../components/sw-pager';
 import '../components/sw-state-panel';
 import { mt, type MeterControlKey } from '../i18n/meter-control';
-import { floorName, typeName } from './fixtures';
+import { typeName } from './fixtures';
 import { ALERT_KINDS, LIMITS, VOLT_HIGH, VOLT_LOW, type AlertKind, type ControlMeter, type MeterAlert } from './model';
 import { ALERT_ICON, BoxController, alertName, alertText, alertWhy, go, meterHref, sinceText } from './parts';
 import { mcCss, seriesCss } from './styles';
@@ -18,6 +18,8 @@ export class McAlerts extends LitElement {
   @property({ attribute: false }) meters: readonly ControlMeter[] = [];
   @property({ attribute: false }) alerts: ReadonlyMap<string, readonly MeterAlert[]> = new Map();
   @property({ attribute: false }) params: URLSearchParams = new URLSearchParams();
+  /** The setting of the meters page: after how long without a reading a meter does not report (minutes). */
+  @property({ type: Number }) silentAfter = 60;
   @property() layout: 'wide' | 'mid' | 'phone' = 'wide';
   @state() private page = 1;
   private readonly box = new BoxController(this, '.list');
@@ -91,8 +93,8 @@ export class McAlerts extends LitElement {
         grid-row: 1 / 3;
       }
       .ic.silent {
-        background: var(--sw-danger-soft);
-        color: var(--sw-danger-text);
+        background: var(--sw-warning-soft);
+        color: var(--sw-warning-text);
       }
       .ic.never,
       .ic.all {
@@ -229,7 +231,7 @@ export class McAlerts extends LitElement {
     const per = Math.max(3, Math.floor(this.box.h / rowH));
     const pages = Math.ceil(list.length / per);
     const page = Math.min(this.page, Math.max(1, pages));
-    const limit = (k: AlertKind) => mt(`lim_${k}` as MeterControlKey, { lo: VOLT_LOW.toFixed(0), hi: VOLT_HIGH.toFixed(0), pct: LIMITS.spreadPct, a: LIMITS.spreadMinA, pf: LIMITS.pf, gap: LIMITS.gapPct });
+    const limit = (k: AlertKind) => mt(`lim_${k}` as MeterControlKey, { lo: VOLT_LOW.toFixed(0), hi: VOLT_HIGH.toFixed(0), pct: LIMITS.spreadPct, a: LIMITS.spreadMinA, pf: LIMITS.pf, gap: LIMITS.gapPct, n: this.silentAfter });
     const phone = this.layout === 'phone';
     const card = (k: AlertKind | null, n: number, name: string, small: string): TemplateResult => html`<button class="kind" type="button" aria-pressed=${kind === k} ?disabled=${!n} @click=${() => go(this, { kind: k })}>
       <span class="ic ${k ?? 'all'}"><sw-icon name=${k ? ALERT_ICON[k] : 'list'} size="17"></sw-icon></span><b class="cut" title=${name}>${name}</b><small class="cut" title=${small}>${small}</small><span class="n num">${n}</span></button>`;
@@ -247,9 +249,9 @@ export class McAlerts extends LitElement {
     const go2 = html`<sw-icon name="chevron" size="16" style="color:var(--sw-text-3)"></sw-icon>`;
     if (this.layout === 'phone') return html`<a class="row" href=${meterHref(m.id)}>${icon}<span class="two"><b class="cut">${m.name}</b><small class="cut" title=${alertText(a)}>${alertText(a)}</small></span><span class="since">${a.since === null ? '' : sinceText(a.since)}</span></a>`;
     return html`<a class="row" href=${meterHref(m.id)}>${icon}
-      <span class="two"><b class="cut" title=${m.name}>${m.name}</b><small class="cut">${m.customer ?? (m.role === 'unit' ? mt('noCustomer') : typeName(m.type))}</small></span>
+      <span class="two"><b class="cut" title=${m.name}>${m.name}</b><small class="cut">${m.customer ?? (m.accounts.length > 1 ? mt('sharedMeter') : m.role === 'unit' ? mt('noCustomer') : typeName(m.type))}</small></span>
       <span class="two"><b class="cut" title=${alertText(a)}>${alertText(a)}</b><small class="cut">${[since, a.kind === 'never' ? '' : alertWhy(a)].filter(Boolean).join(', ')}</small></span>
-      ${this.layout === 'mid' ? nothing : html`<span class="two"><span class="cut">${floorName(m.floor)}</span><small class="cut">${board}</small></span>`}${go2}</a>`;
+      ${this.layout === 'mid' ? nothing : html`<span class="two"><span class="cut">${m.floorName}</span><small class="cut">${board}</small></span>`}${go2}</a>`;
   }
 }
 

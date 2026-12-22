@@ -8,7 +8,7 @@ import type { SegmentedChange } from '../components/sw-segmented';
 import { mt, type MeterControlKey } from '../i18n/meter-control';
 import './chart';
 import type { ChartLine, Tone } from './chart';
-import { FLOORS, RANGES, floorName, historyOf, spanOf, type Range } from './fixtures';
+import { FLOORS, RANGES, historyOf, spanOf, type Range } from './fixtures';
 import { UNITS, fixed, num, read, show, showLoad, statsOf, type ControlMeter, type Pt } from './model';
 import { calc, go, meterHref, val, vname, whyNot } from './parts';
 import { mcCss, seriesCss } from './styles';
@@ -190,7 +190,7 @@ export class McCompare extends LitElement {
     });
     const lines: ChartLine[] = rows.map(({ m, tone, pts }) => ({ id: m.id, name: m.name, tone, points: pct ? ofPeak(pts) : pts }));
     const phone = this.layout === 'phone';
-    const items = [...FLOORS].reverse().flatMap((f) => this.meters.filter((m) => m.floor === f && !this.slots.includes(m.id)).map((m) => ({ id: m.id, label: m.name, group: floorName(f) })));
+    const items = [...FLOORS].reverse().flatMap((f) => this.meters.filter((m) => m.floor === f && !this.slots.includes(m.id)).map((m) => ({ id: m.id, label: m.name, group: m.floorName })));
     return html`<div class="pick">
         ${chosen.map(({ m, tone }) => html`<span class="one"><i class="key t${tone}"></i><a class="cut" style="color:inherit;text-decoration:none" href=${meterHref(m.id)} title=${m.name}>${m.name}</a>
           <button type="button" aria-label=${mt('takeOut', { name: m.name })} title=${mt('takeOut', { name: m.name })} @click=${() => this.set(this.slots.map((id) => (id === m.id ? '' : id)))}><sw-icon name="close" size="14"></sw-icon></button></span>`)}
@@ -210,7 +210,7 @@ export class McCompare extends LitElement {
     const E = (m: ControlMeter, v: number | null) => (v === null ? html`<span class="num mut" title=${whyNot(read(m, 'energy_import'), 'energy_import')}>–</span>` : html`<span class="num ${v === 0 ? 'zero' : ''}">${showLoad(v)}</span>`);
     const cols = phone ? ['now', 'max', 'today'] : ['now', 'min', 'avg', 'max', 'today', 'month'];
     return html`<div class="sum" role="table" aria-label=${mt('compareSay')} style="--n:${cols.length}">
-      <div role="row"><span role="columnheader">${mt('meter')}</span>${cols.map((c) => html`<span role="columnheader">${mt(c as MeterControlKey)}${c === 'today' || c === 'month' ? html`<span class="u">kWh</span>` : UNITS[metric] && !phone ? html`<span class="u">${UNITS[metric]}</span>` : nothing}</span>`)}</div>
+      <div role="row"><span role="columnheader">${mt('meter')}</span>${cols.map((c) => html`<span role="columnheader">${mt(c as MeterControlKey)}${c === 'today' || c === 'month' ? html`<span class="u">${mt('kwh')}</span>` : UNITS[metric] && !phone ? html`<span class="u">${UNITS[metric]}</span>` : nothing}</span>`)}</div>
       ${rows.map(({ m, tone, s }) => html`<div role="row"><span role="rowheader"><i class="key t${tone}"></i><span class="cut" title=${m.name}>${m.name}</span>${phone ? nothing : html`<span class="cut mut" style="font-weight:400">${m.customer ?? ''}</span>`}</span>
         ${cols.map((c) => html`<span role="cell">${c === 'now' ? (metric === 'power' ? (num(m, 'power') === null ? val(read(m, 'power'), 'power') : html`<b class="num">${showLoad(num(m, 'power'))}</b>`) : num(m, 'apparent_power') ? html`<b class="num">${show('power_factor', num(m, 'power_factor'))}</b>` : html`<span class="mut">–</span>`)
           : c === 'today' ? E(m, m.today) : c === 'month' ? E(m, m.month) : html`<span class="num">${F(c === 'min' ? s?.min.v : c === 'max' ? s?.max.v : s?.avg)}</span>`}</span>`)}</div>`)}

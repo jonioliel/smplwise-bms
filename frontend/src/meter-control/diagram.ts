@@ -4,8 +4,9 @@ import '../components/sw-icon';
 import '../components/sw-pager';
 import { mt } from '../i18n/meter-control';
 import { historyOf, typeName } from './fixtures';
-import { LIMITS, PHASES, childrenOf, fixed, gapOf, num, read, showLoad, stateOf, type ControlMeter, type Gap, type MeterAlert, type MeterState } from './model';
-import { BoxController, ago, calc, chipText, go, meterHref, partSilent, rem, share, spark, stateName, val, whyNot } from './parts';
+import { STATUS_LABEL } from '../electricity/meter-card';
+import { LIMITS, PHASES, childrenOf, fixed, gapOf, lookOf, num, read, showLoad, shown, type ControlMeter, type Gap, type Look, type MeterAlert } from './model';
+import { BoxController, ago, alertsText, calc, go, meterHref, partSilent, rem, sayState, share, spark, val, whyNot } from './parts';
 import { mcCss, seriesCss } from './styles';
 
 /**
@@ -77,8 +78,8 @@ export class McDiagram extends LitElement {
         border-color: var(--sw-warning);
       }
       .node[data-s='silent'] {
-        border-color: var(--sw-danger);
-        background: var(--sw-danger-soft);
+        border-color: var(--sw-warning);
+        background: var(--sw-warning-soft);
       }
       .node.gap {
         border-style: dashed;
@@ -325,17 +326,17 @@ export class McDiagram extends LitElement {
     if (changed.has('params')) this.page = 1;
   }
 
-  private st(m: ControlMeter): MeterState {
-    return stateOf(this.alerts.get(m.id) ?? []);
+  private st(m: ControlMeter): Look {
+    return lookOf(m, this.alerts.get(m.id) ?? []);
   }
   /** A line's weight (rem): by the square root of its load against the main meter's, so a small one is still a line. */
   private weight(v: number | null, top: number): string {
     return v === null || v <= 0 ? '0.12rem' : `${(0.14 + 0.5 * Math.sqrt(Math.min(1, v / top))).toFixed(2)}rem`;
   }
   private load(m: ControlMeter): TemplateResult {
-    const v = num(m, 'power');
-    if (v === null) return html`<b style="font-size:var(--sw-fs-sm);color:var(--sw-danger-text)" title=${whyNot(read(m, 'power'), 'power')}>${mt('st_silent')}</b>`;
-    return html`<b class="num ${v === 0 ? 'zero' : ''}">${v === 0 ? '0' : showLoad(v)}<span class="u">kW</span></b>`;
+    const v = shown(m, 'power');
+    if (m.status !== 'reporting' || v === null) return html`<b style="font-size:var(--sw-fs-sm);color:${m.status === 'paused' ? 'var(--sw-text-3)' : 'var(--sw-warning-text)'}" title=${whyNot(read(m, 'power'), 'power')}>${m.status === 'reporting' ? mt('noRead') : STATUS_LABEL[m.status]}</b>`;
+    return html`<b class="num ${v === 0 ? 'zero' : ''}" title=${read(m, 'power').state === 'late' ? whyNot(read(m, 'power'), 'power') : nothing}>${v === 0 ? '0' : showLoad(v)}<span class="u">kW</span></b>`;
   }
   private gapNode(g: Gap, small = false): TemplateResult {
     return html`<div class="node gap ${Math.abs(g.pct) > LIMITS.gapPct ? 'warn' : ''}" title=${mt('gapWhat')}><span class="nm cut">${mt('gap')}</span><b class="num">${showLoad(g.gap)}<span class="u">kW</span></b>${small ? nothing : html`<small>${fixed(g.pct, 1)}%</small>`}${calc()}</div>`;
@@ -378,23 +379,23 @@ export class McDiagram extends LitElement {
     const cellH = Math.min(256, Math.floor(this.box.h / rows));
     const tall = cellH >= 112;
     const full = cellH >= 216;
-    const most = Math.max(...kids.map((k) => num(k, 'power') ?? 0), 0.001);
+    const most = Math.max(...kids.map((k) => shown(k, 'power') ?? 0), 0.001);
     const pages = Math.ceil(n / grid.per);
     const from = (Math.min(this.page, pages) - 1) * grid.per;
     const cells = [...kids.map((k) => ({ k, gap: null as Gap | null })), ...(g ? [{ k: null, gap: g }] : [])].slice(from, from + grid.per);
     return html`<div class="panel" data-mc-panel><div class="phead"><h2>${b.name}</h2>
-        ${g ? html`<span>${mt('onBoard')} <b class="num">${showLoad(g.own)}</b> kW</span><span>${mt('sumUnder')} <b class="num">${showLoad(g.sum)}</b> kW</span>${g.missing ? html`<span class="bad">${partSilent(g.missing)}</span>` : nothing}` : html`<span class="bad">${chipText(this.alerts.get(b.id) ?? [])}</span>`}
+        ${g ? html`<span>${mt('onBoard')} <b class="num">${showLoad(g.own)}</b> kW</span><span>${mt('sumUnder')} <b class="num">${showLoad(g.sum)}</b> kW</span>${g.missing ? html`<span class="bad">${partSilent(g.missing)}</span>` : nothing}` : html`<span class="bad">${sayState(b, this.alerts.get(b.id) ?? [])}</span>`}
         <a class="linkbtn push" href=${meterHref(b.id)}>${mt('toMeter')}<sw-icon name="chevron" size="14"></sw-icon></a>
         ${pages > 1 ? html`<sw-pager .page=${Math.min(this.page, pages)} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.page = e.detail.page)}></sw-pager>` : nothing}</div>
       <div class="kids">${this.box.h ? html`<div class="cells" style="grid-template-columns:repeat(${grid.cols},minmax(0,1fr));grid-auto-rows:${cellH}px">
-        ${cells.map(({ k, gap }) => (k ? html`<div class="kid"><span class="wire ${num(k, 'power') ? '' : 'off'}" style="--w:${this.weight(num(k, 'power'), most)}"></span>
-            <a class="node" href=${meterHref(k.id)} data-s=${this.st(k)} title=${[k.name, k.customer, chipText(this.alerts.get(k.id) ?? []), mt('readAgo', { t: ago(k.powerReadAt) })].filter(Boolean).join(', ')}><span class="nm cut">${k.name}</span>${this.load(k)}${tall ? html`<small class="cut">${this.st(k) === 'never' ? mt('al_never') : (k.customer ?? '\u00a0')}</small><span class="sp">${spark(historyOf(k, 'power', '', 'day'), 84, full ? 40 : 24)}</span>` : nothing}${full ? html`<span class="amps num">${PHASES.map((p) => html`<span><i class="key t${p}"></i>L${p}</span><span>${val(read(k, 'current', p), 'current', true)}</span>`)}</span>` : nothing}</a></div>`
+        ${cells.map(({ k, gap }) => (k ? html`<div class="kid"><span class="wire ${shown(k, 'power') ? '' : 'off'}" style="--w:${this.weight(shown(k, 'power'), most)}"></span>
+            <a class="node" href=${meterHref(k.id)} data-s=${this.st(k)} title=${[k.name, k.customer, sayState(k, this.alerts.get(k.id) ?? []), mt('readAgo', { t: ago(k.powerReadAt) })].filter(Boolean).join(', ')}><span class="nm cut">${k.name}</span>${this.load(k)}${tall ? html`<small class="cut">${this.st(k) === 'never' ? mt('al_never') : (k.customer ?? '\u00a0')}</small><span class="sp">${spark(historyOf(k, 'power', '', 'day'), 84, full ? 40 : 24)}</span>` : nothing}${full ? html`<span class="amps num">${PHASES.map((p) => html`<span><i class="key t${p}"></i>L${p}</span><span>${val(read(k, 'current', p), 'current', true)}</span>`)}</span>` : nothing}</a></div>`
           : gap ? html`<div class="kid"><span class="wire off" style="--w:0.12rem"></span>${this.gapNode(gap, true)}</div>` : nothing))}</div>` : nothing}</div></div>`;
   }
 
   private phone(head: ControlMeter, kids: readonly ControlMeter[], top: number, drilled: boolean): TemplateResult {
     const g = gapOf(head, this.meters);
-    const most = drilled ? Math.max(...kids.map((k) => num(k, 'power') ?? 0), 0.001) : top;
+    const most = drilled ? Math.max(...kids.map((k) => shown(k, 'power') ?? 0), 0.001) : top;
     const all = [...kids.map((k) => ({ k: k as ControlMeter | null })), ...(g ? [{ k: null }] : [])];
     const per = Math.max(3, Math.floor((this.box.h || 420) / (3.6 * rem())));
     const pages = Math.ceil(all.length / per);
@@ -403,10 +404,10 @@ export class McDiagram extends LitElement {
       <div class="kids tree">${all.slice((page - 1) * per, page * per).map(({ k }) => {
         if (!k) return g ? html`<div class="branch"><i class="off" style="--w:0.12rem"></i><div class="node gap ${Math.abs(g.pct) > LIMITS.gapPct ? 'warn' : ''}"><span class="nm">${mt('gap')}</span>${calc()}<b class="num">${showLoad(g.gap)}<span class="u">kW</span></b></div></div>` : nothing;
         const s = this.st(k);
-        const v = num(k, 'power');
+        const v = shown(k, 'power');
         const under = drilled ? (s === 'never' ? mt('al_never') : (k.customer ?? typeName(k.type))) : `${share(v, top)}, ${mt('metersN', { n: childrenOf(k, this.meters).length })}`;
-        const body = html`<span class="nm"><span class="cut">${k.name}</span><small class="cut">${under}</small></span>${s === 'alert' ? html`<sw-icon name="warning" size="15" style="color:var(--sw-warning-text)" title=${stateName(s)}></sw-icon>` : nothing}${this.load(k)}`;
-        return html`<div class="branch"><i class=${num(k, 'power') ? '' : 'off'} style="--w:${this.weight(num(k, 'power'), most)}"></i>${drilled ? html`<a class="node" href=${meterHref(k.id)} data-s=${s}>${body}</a>` : html`<button class="node" type="button" data-s=${s} @click=${() => go(this, { board: k.id }, true)}>${body}</button>`}</div>`;
+        const body = html`<span class="nm"><span class="cut">${k.name}</span><small class="cut">${under}</small></span>${s === 'alert' ? html`<sw-icon name="warning" size="15" style="color:var(--sw-warning-text)" title=${alertsText(this.alerts.get(k.id) ?? [])}></sw-icon>` : nothing}${this.load(k)}`;
+        return html`<div class="branch"><i class=${shown(k, 'power') ? '' : 'off'} style="--w:${this.weight(shown(k, 'power'), most)}"></i>${drilled ? html`<a class="node" href=${meterHref(k.id)} data-s=${s}>${body}</a>` : html`<button class="node" type="button" data-s=${s} @click=${() => go(this, { board: k.id }, true)}>${body}</button>`}</div>`;
       })}</div>
       <div class="foot">${drilled ? html`<button class="linkbtn" type="button" @click=${() => go(this, { board: null }, true)}><sw-icon name="chevronBack" size="14"></sw-icon>${mt('allBoards')}</button>` : html`<span></span>`}
         ${pages > 1 ? html`<sw-pager .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.page = e.detail.page)}></sw-pager>` : nothing}</div>`;

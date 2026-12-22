@@ -5,7 +5,8 @@ import { parseRoute } from '../router';
 import { mt, type MeterControlKey } from '../i18n/meter-control';
 import { clock, dayMonth } from './chart';
 import { NOW } from './fixtures';
-import { UNITS, fixed, show, type AlertKind, type MeterAlert, type MeterState, type Pt, type Reading, type ValueKey } from './model';
+import { STATUS_LABEL } from '../electricity/meter-card';
+import { UNITS, fixed, show, type AlertKind, type ControlMeter, type MeterAlert, type Pt, type Reading, type ValueKey } from './model';
 
 /** What a view of the screen asks from the page: a change of the address (`null` takes a word out). `push` makes a history entry. */
 export interface GoDetail {
@@ -15,16 +16,22 @@ export interface GoDetail {
 export const go = (el: HTMLElement, patch: Record<string, string | null>, push = false): void => {
   el.dispatchEvent(new CustomEvent<GoDetail>('mc-go', { detail: { patch, push }, bubbles: true, composed: true }));
 };
-/** The address of a meter's page (every name of a meter on the screen is a real link). It keeps the words of the view it was opened from, so
- * "back" returns to the same filter, board or choice. */
-export function meterHref(id: string): string {
-  const q = new URLSearchParams(parseRoute().params);
+const PATH = '/infra/electricity/control';
+/** The address of the meter control page with these words. */
+export const controlHref = (words: Record<string, string> = {}): string => `#${PATH}${Object.keys(words).length ? `?${new URLSearchParams(words).toString()}` : ''}`;
+/** The address of a meter's page (every name of a meter is a real link). Inside the meter control page it keeps the words of the view it was
+ * opened from, so "back" returns to the same filter, board or choice; from another page `from` says where back goes. */
+export function meterHref(id: string, from?: string): string {
+  const here = parseRoute();
+  const q = new URLSearchParams(!from && here.segments[2] === 'control' ? here.params : undefined);
   q.set('meter', id);
   q.delete('part');
-  return `#/mockup/meter-control?${q.toString()}`;
+  if (from) q.set('from', from);
+  return `#${PATH}?${q.toString()}`;
 }
 
 export const vname = (key: ValueKey): string => mt(`v_${key}` as MeterControlKey);
+export const unitOf = (key: ValueKey): string => (key === 'energy_import' || key === 'energy_export' ? mt('kwh') : UNITS[key]);
 export const alertName = (k: AlertKind): string => mt(`al_${k}` as MeterControlKey);
 export const ALERT_ICON: Record<AlertKind, IconName> = { silent: 'offline', voltage: 'bolt', spread: 'signal', pf: 'activity', gap: 'route', never: 'power' };
 
@@ -47,25 +54,32 @@ export const partSilent = (n: number): string => (n === 1 ? mt('partSilentOne') 
 
 /** Why there is no value now, with the last value that was read. */
 export function whyNot(r: Reading, key: ValueKey): string {
-  const why = r.reason === 'old_reading' ? mt('whyOld', { time: r.readAt ? sinceText(r.readAt) : '' }) : mt('whySilent', { time: r.readAt ? sinceText(r.readAt) : '' });
-  return r.last === null ? why : `${why}. ${mt('lastWas', { v: `${show(key, r.last)} ${UNITS[key]}`.trim() })}`;
+  const time = r.readAt ? sinceText(r.readAt) : '';
+  const why = r.readAt === null ? mt('noRead') : mt(r.state === 'late' ? 'whyLate' : r.reason === 'old_reading' ? 'whyOld' : 'whySilent', { time });
+  return r.last === null ? why : `${why}. ${mt('lastWas', { v: `${show(key, r.last)} ${unitOf(key)}`.trim() })}`;
 }
 
 /** A share of the main meter's load; a small load is not "0%". */
 export const share = (v: number | null, top: number): string => (v === null ? '–' : v > 0 && v / top < 0.005 ? '<1%' : `${Math.round((v / top) * 100)}%`);
 
-/** One value: a fresh 0 is a quiet 0, a missing one a dash that says why. */
+/** One value: a fresh 0 is a quiet 0; a late one stands as it was read, with its hour beside it; a missing one is a dash that says why. */
 export function val(r: Reading, key: ValueKey, unit = false): TemplateResult {
-  if (r.value === null) return html`<span class="num mut" style="color:var(--sw-text-3)" title=${whyNot(r, key)} aria-label=${whyNot(r, key)} role="img">–</span>`;
-  const zero = Number(show(key, r.value).replace(/[^\d.]/g, '')) === 0;
-  return html`<span class="num ${zero ? 'zero' : ''}" style="direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums;white-space:nowrap${zero ? ';color:var(--sw-text-3);font-weight:400' : ''}">${show(key, r.value)}${unit && UNITS[key] ? html`<span class="u">${UNITS[key]}</span>` : nothing}</span>`;
+  const v = r.state === 'late' ? r.last : r.value;
+  if (v === null) return html`<span class="num mut" style="color:var(--sw-text-3)" title=${whyNot(r, key)} aria-label=${whyNot(r, key)} role="img">–</span>`;
+  const zero = Number(show(key, v).replace(/[^\d.]/g, '')) === 0;
+  return html`<span class="num ${zero ? 'zero' : ''}" title=${r.state === 'late' ? whyNot(r, key) : nothing} style="direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums;white-space:nowrap${zero ? ';color:var(--sw-text-3);font-weight:400' : ''}">${show(key, v)}${unit && unitOf(key) ? html`<span class="u">${unitOf(key)}</span>` : nothing}</span>`;
 }
 
-const TONE: Record<MeterState, string> = { ok: 'ok', alert: 'alert', never: '', silent: 'silent' };
-export const stateName = (s: MeterState): string => mt(`st_${s}` as MeterControlKey);
-/** What a meter's chip says: the name of its first alert, else its state. */
-export const chipText = (alerts: readonly MeterAlert[]): string => (alerts[0] ? alertName(alerts[0].kind) : mt('st_ok'));
-export const chip = (state: MeterState, text: string): TemplateResult => html`<span class="chip ${TONE[state]}" data-state=${state}>${text}</span>`;
+const TONE: Record<ControlMeter['status'], string> = { reporting: 'ok', stale: 'silent', paused: '' };
+/** The state of a meter in the words of the meters page. */
+export const stateChip = (m: ControlMeter): TemplateResult => html`<span class="chip ${TONE[m.status]}" data-status=${m.status}>${STATUS_LABEL[m.status]}</span>`;
+/** The alerts of a meter in words, without "not reporting" (that is its state, already written). */
+export function alertsText(alerts: readonly MeterAlert[]): string {
+  const more = alerts.filter((a) => a.kind !== 'silent');
+  return more[0] ? (more.length > 1 ? mt('moreAlerts', { name: alertName(more[0].kind), n: more.length - 1 }) : alertName(more[0].kind)) : '';
+}
+/** The state, and an alert when there is one: "reporting, low power factor". */
+export const sayState = (m: ControlMeter, alerts: readonly MeterAlert[]): string => [STATUS_LABEL[m.status], alertsText(alerts)].filter(Boolean).join(', ');
 export const calc = (short = false): TemplateResult => html`<span class="calc">${mt(short ? 'calcShort' : 'calc')}</span>`;
 /** One rem in px: the skins and the phone set another size of the root text, and the rows of a page are counted from it. */
 export const rem = (): number => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;

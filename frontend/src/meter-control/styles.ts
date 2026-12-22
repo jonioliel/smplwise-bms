@@ -96,8 +96,8 @@ export const mcCss = css`
     color: var(--sw-warning-text);
   }
   .chip.silent {
-    background: var(--sw-danger-soft);
-    color: var(--sw-danger-text);
+    background: var(--sw-warning-soft);
+    color: var(--sw-warning-text);
   }
   .bad {
     color: var(--sw-warning-text);

@@ -1,0 +1,27 @@
+import type { TemplateResult } from 'lit';
+
+/**
+ * METER-CONTROL-2780 (MOCKUP): the few places where a page that exists today says something about a meter now - a mark of an alert beside its
+ * state, its load beside the formula of an account, the meters of a customer, the way to its page. The pages ask `meterLive()` and draw
+ * nothing when it is null, and it is always null outside the mockup (screens/infra-electricity.ts loads boot.ts only in the development
+ * server and only for `?mockup=meters`). The words and the drawing are in touches.ts, so a page holds one line.
+ */
+export interface MeterLive {
+  /** An alert beside the state of a meter (a list's row, a card, a phone's row). */
+  mark(meterId: string): TemplateResult | null;
+  /** The address of the open alerts of the meters that do not report. */
+  readonly silentHref: string;
+  /** "All the values": from the meter's drawer to its page. */
+  allValues(meterId: string): TemplateResult;
+  /** The name of a meter in an account's formula, a link to its page. */
+  name(meterId: string, name: string, accountId: string): TemplateResult;
+  /** The load of a meter now, and the title of its column. */
+  power(meterId: string): TemplateResult;
+  readonly powerTitle: string;
+  /** The meters of a customer, each with its load and a link to its page. */
+  customer(customerId: string): TemplateResult | null;
+}
+
+let live: MeterLive | null = null;
+export const meterLive = (): MeterLive | null => live;
+export const setMeterLive = (l: MeterLive): void => void (live = l);

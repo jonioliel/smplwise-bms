@@ -3,9 +3,12 @@
  * under seven boards and one main meter. Every number is made up (a load curve of each kind of use and a seeded noise), and every name too.
  * The physics holds: S² = P² + Q², I = S / V on every phase, a board carries the meters under it and a small loss, the main meter carries the
  * boards - so the history, the diagram and the list always agree. The clock is fixed: the pictures of the mockup are the same every time.
+ *
+ * This file is the building itself: its meters, what they measured and when. building.ts hands it to every electricity page (the meters, the
+ * accounts, the bills, the customers), so one number is the same wherever it is written.
  */
 import { mt, words, type MeterControlKey } from '../i18n/meter-control';
-import { ALL_VALUES, INTERVAL_S, PHASES, read, valueId, type AlertKind, type ControlMeter, type Pt, type Reading, type Reason, type Role, type Slot, type ValueKey } from './model';
+import { ALL_VALUES, clockState, type AlertKind, type Measurements, type MeasuredValue, type Pt, type Role, type Slot, type ValueKey } from './model';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -13,22 +16,33 @@ const DAY = 24 * HOUR;
 /** Tuesday, 22.12.2026, 14:36:20 (the browser's own zone). */
 export const NOW = new Date(2026, 11, 22, 14, 36, 20).getTime();
 const MIDNIGHT = new Date(2026, 11, 22).getTime();
+/** The day the meters were installed: their counters start there. */
+export const INSTALLED = new Date(2025, 8, 14).getTime();
+/** How long a reading is fresh (four rounds of five minutes), and the setting of the meters page. */
+const INTERVAL_S = 300;
+const CLOCK = { fresh_for_seconds: 4 * INTERVAL_S, not_reporting_after_seconds: 3600 };
 
 export const FLOORS: readonly string[] = ['p1', 'f0', 'f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'f8', 'f9', 'roof'];
 export const TYPES: readonly string[] = ['board', 'shop', 'office', 'apt', 'room', 'ev', 'store', 'shared'];
 export const BOARDS: readonly string[] = ['main', 'b_shop', 'b_office', 'b_a', 'b_b', 'b_hotel', 'b_park', 'b_shared'];
 export const floorName = (id: string): string => (/^f[1-9]$/.test(id) ? mt('floorN', { n: Number(id.slice(1)) }) : mt(`fl_${id}` as MeterControlKey));
-export const areaName = (id: string): string => mt(`ar_${id}` as MeterControlKey);
 export const typeName = (id: string): string => mt(`ty_${id}` as MeterControlKey);
 
+/** The unit of a meter: what `place` of a meter says (a word stands alone, a number takes the word of its kind). */
+interface SpecUnit {
+  label: string;
+  kind: string | null;
+}
 interface Spec {
   id: string;
   name: string;
   role: Role;
   parent: string | null;
   floor: string;
-  area: string;
+  /** null = a shared meter. */
+  unit: SpecUnit | null;
   type: string;
+  /** The customer whose account holds the meter: a key of building.ts. */
   customer: string | null;
   /** The load at the top of its curve (kW); 0 = never counted. */
   peak: number;
@@ -38,8 +52,12 @@ interface Spec {
   pf: number;
   model: string;
   seed: number;
-  /** Down since (ms) and why, an odd voltage (phase, volts, since). */
-  down?: { at: number; reason: Reason };
+  /** The last reading (ms) and why there was none after it, an odd voltage (phase, volts, since), a meter a manager paused. */
+  down?: { at: number; reason: 'communication_error' | 'late_reading' };
+  paused?: boolean;
+  /** The counter of today's device started here (the meter was replaced), and what the counter showed when it was installed. */
+  replaced?: number;
+  start?: number;
   odd?: { slot: Slot; v: number; at: number };
 }
 type Curve = 'apt' | 'shop' | 'office' | 'room' | 'ev' | 'flat' | 'cool' | 'light' | 'lift';
@@ -84,49 +102,65 @@ const even = (n: number): readonly [number, number, number] => {
 };
 const at = (h: number, m: number, day = 0) => MIDNIGHT + day * DAY + h * HOUR + m * MIN;
 
+/** The customers of the building: `f1`.. the families, `s1`.. the shops, `o1`.. the offices, the hotel and the committee of the building. */
+export const FAMILIES: readonly string[] = words('names').map((n) => mt('family', { name: n ?? '' }));
+export const SHOPS = words('shops');
+export const OFFICES = words('offices');
+
 (function build(): void {
-  const elec = { floor: 'p1', area: 'elec', type: 'board', customer: null, peak: 1, curve: 'flat' as Curve, model: 'PM335' };
-  push({ ...elec, id: 'main', name: mt('n_main'), role: 'main', parent: null, share: even(1), pf: 0.95 });
+  const elec = { floor: 'p1', unit: null, type: 'board', customer: null, peak: 1, curve: 'flat' as Curve, model: 'PM335' };
+  push({ ...elec, id: 'main', name: mt('n_main'), role: 'main', parent: null, share: even(1), pf: 0.95, start: 1385.5 });
   for (const id of BOARDS.slice(1)) push({ ...elec, id, name: mt(`n_${id}` as MeterControlKey), role: 'board', parent: 'main', share: even(2), pf: 0.95, model: 'EM133' });
 
-  const families = words('names');
-  const shops = words('shops');
-  const offices = words('offices');
-  const family = (i: number) => mt('family', { name: families[i % families.length] ?? '' });
+  const named = (type: string, kind: string, n: number) => ({ name: mt('unit', { type: typeName(type), n }), unit: { label: String(n), kind } });
 
+  // a parking space and a storage room belong to a family that also has a home here (one space - to an office)
+  const evOf = ['f3', 'f6', 'f9', 'o2', 'f15'];
   for (let i = 1; i <= 8; i += 1)
-    push({ id: `ev${i}`, name: mt('unit', { type: typeName('ev'), n: i }), role: 'unit', parent: 'b_park', floor: 'p1', area: 'ev', type: 'ev', customer: i > 5 ? null : family(i * 3), peak: i > 5 ? 0 : [7.2, 11, 7.2, 3.6, 7.2][i - 1] ?? 0, curve: 'ev', share: i % 2 ? even(i + 90) : [0.34, 0.33, 0.33], pf: 0.98, model: 'BFM II' });
+    push({ id: `ev${i}`, ...named('ev', 'parking', i), role: 'unit', parent: 'b_park', floor: 'p1', type: 'ev', customer: evOf[i - 1] ?? null, peak: i > 5 ? 0 : [7.2, 11, 7.2, 3.6, 7.2][i - 1] ?? 0, curve: 'ev', share: i % 2 ? even(i + 90) : [0.34, 0.33, 0.33], pf: 0.98, model: 'BFM II', ...(i === 8 ? { paused: true } : {}) });
   for (let i = 1; i <= 6; i += 1)
-    push({ id: `st${i}`, name: mt('unit', { type: typeName('store'), n: i }), role: 'unit', parent: 'b_park', floor: 'p1', area: 'store', type: 'store', customer: family(i * 5 + 1), peak: i === 2 || i === 5 ? 0 : 0.18 + i * 0.05, curve: 'light', share: [0.72, 0.16, 0.12], pf: 0.9, model: 'BFM II', ...(i === 3 ? { down: { at: NOW - 47 * MIN, reason: 'old_reading' as Reason } } : {}) });
+    push({ id: `st${i}`, ...named('store', 'storage', i), role: 'unit', parent: 'b_park', floor: 'p1', type: 'store', customer: `f${i * 5 + 1}`, peak: i === 2 || i === 5 ? 0 : 0.18 + i * 0.05, curve: 'light', share: [0.72, 0.16, 0.12], pf: 0.9, model: 'BFM II', ...(i === 3 ? { down: { at: NOW - 47 * MIN, reason: 'late_reading' as const } } : {}) });
 
   const shopPeak = [9.4, 9.8, 4.1, 12.6, 4.6, 2.9, 2.2, 5.3];
   for (let i = 1; i <= 8; i += 1)
-    push({ id: `sh${i}`, name: mt('unit', { type: typeName('shop'), n: i }), role: 'unit', parent: 'b_shop', floor: 'f0', area: 'shops', type: 'shop', customer: shops[i - 1] ?? null, peak: shopPeak[i - 1] ?? 3, curve: 'shop', share: i === 2 ? [0.63, 0.2, 0.17] : even(i + 20), pf: i === 4 ? 0.94 : 0.96, model: 'BFM136', ...(i === 5 ? { down: { at: at(9, 12), reason: 'communication_error' as Reason } } : {}) });
+    push({ id: `sh${i}`, ...named('shop', 'shop', i), role: 'unit', parent: 'b_shop', floor: 'f0', type: 'shop', customer: `s${i}`, peak: shopPeak[i - 1] ?? 3, curve: 'shop', share: i === 2 ? [0.63, 0.2, 0.17] : even(i + 20), pf: i === 4 ? 0.94 : 0.96, model: 'BFM136', ...(i === 1 ? { replaced: new Date(2026, 1, 11).getTime() } : {}), ...(i === 5 ? { down: { at: at(9, 12), reason: 'communication_error' as const } } : {}) });
 
   const officePeak = [6.4, 3.8, 5.1, 2.6, 4.4, 7.2, 3.1, 0, 4.9];
   for (let i = 1; i <= 9; i += 1) {
     const f = i <= 5 ? 1 : 2;
     const no = f * 100 + (i <= 5 ? i : i - 5);
-    push({ id: `of${no}`, name: mt('unit', { type: typeName('office'), n: no }), role: 'unit', parent: 'b_office', floor: `f${f}`, area: 'offices', type: 'office', customer: offices[i - 1] ?? null, peak: officePeak[i - 1] ?? 0, curve: 'office', share: even(i + 40), pf: i % 3 === 0 ? -0.97 : 0.95, model: 'BFM II', ...(i === 6 ? { odd: { slot: '3' as Slot, v: 204.6, at: at(13, 58) } } : {}) });
+    push({ id: `of${no}`, ...named('office', 'office', no), role: 'unit', parent: 'b_office', floor: `f${f}`, type: 'office', customer: OFFICES[i - 1] ? `o${i}` : null, peak: officePeak[i - 1] ?? 0, curve: 'office', share: even(i + 40), pf: i % 3 === 0 ? -0.97 : 0.95, model: 'BFM II', ...(i === 6 ? { odd: { slot: '3' as Slot, v: 204.6, at: at(13, 58) } } : {}) });
   }
 
+  let home = 0;
   for (let i = 1; i <= 48; i += 1) {
     const f = 3 + Math.floor((i - 1) / 8);
     // the upper floors are still filling up: many meters there never counted
     const empty = f === 8 ? i % 8 !== 1 && i % 8 !== 4 : f === 7 ? i % 2 === 0 : f === 6 ? i % 8 === 3 || i % 8 === 6 : i === 19;
-    push({ id: `ap${i}`, name: mt('unit', { type: typeName('apt'), n: i }), role: 'unit', parent: f <= 5 ? 'b_a' : 'b_b', floor: `f${f}`, area: 'apts', type: 'apt', customer: empty ? null : family(i), peak: empty ? 0 : 1.4 + hash(i * 17) * 4.2, curve: 'apt', share: even(i + 60), pf: hash(i) > 0.7 ? -0.94 : 0.96, model: 'BFM II', ...(i === 41 ? { down: { at: at(22, 40, -1), reason: 'communication_error' as Reason } } : {}), ...(i === 33 ? { odd: { slot: '1' as Slot, v: 254.3, at: at(11, 20) } } : {}) });
+    if (!empty) home += 1;
+    push({ id: `ap${i}`, ...named('apt', 'apartment', i), role: 'unit', parent: f <= 5 ? 'b_a' : 'b_b', floor: `f${f}`, type: 'apt', customer: empty ? null : `f${home}`, peak: empty ? 0 : 1.4 + hash(i * 17) * 4.2, curve: 'apt', share: even(i + 60), pf: hash(i) > 0.7 ? -0.94 : 0.96, model: 'BFM II', ...(i === 41 ? { down: { at: at(22, 40, -1), reason: 'communication_error' as const } } : {}), ...(i === 33 ? { odd: { slot: '1' as Slot, v: 254.3, at: at(11, 20) } } : {}) });
   }
-  for (let i = 1; i <= 10; i += 1)
-    push({ id: `ro${i}`, name: mt('unit', { type: typeName('room'), n: 900 + i }), role: 'unit', parent: 'b_hotel', floor: 'f9', area: 'rooms', type: 'room', customer: mt('hotel'), peak: i > 8 ? 0 : 1.1 + hash(i * 71) * 1.3, curve: 'room', share: even(i + 130), pf: 0.95, model: 'BFM II' });
+  for (let i = 1; i <= 10; i += 1) {
+    const name = mt('unit', { type: typeName('room'), n: 900 + i });
+    push({ id: `ro${i}`, name, unit: { label: name, kind: null }, role: 'unit', parent: 'b_hotel', floor: 'f9', type: 'room', customer: 'hotel', peak: i > 8 ? 0 : 1.1 + hash(i * 71) * 1.3, curve: 'room', share: even(i + 130), pf: 0.95, model: 'BFM II' });
+  }
 
-  const shared: [string, number, Curve, number, string, string][] = [
-    ['chill1', 46, 'cool', 0.88, 'roof', 'tech'], ['chill2', 0.001, 'cool', 0.9, 'roof', 'tech'], ['air', 11.5, 'cool', 0.93, 'roof', 'tech'], ['lift1', 6.2, 'lift', 0.94, 'roof', 'tech'], ['lift2', 5.6, 'lift', 0.93, 'roof', 'tech'],
-    ['pumps', 3.4, 'flat', 0.93, 'p1', 'tech'], ['fans', 5.8, 'flat', 0.71, 'p1', 'tech'], ['lights', 4.2, 'light', 0.96, 'f0', 'lobby'], ['lobby', 6.8, 'shop', 0.95, 'f0', 'lobby'], ['comm', 1.9, 'flat', -0.98, 'p1', 'tech'],
+  const shared: [string, number, Curve, number, string][] = [
+    ['chill1', 46, 'cool', 0.88, 'roof'], ['chill2', 0.001, 'cool', 0.9, 'roof'], ['air', 11.5, 'cool', 0.93, 'roof'], ['lift1', 6.2, 'lift', 0.94, 'roof'], ['lift2', 5.6, 'lift', 0.93, 'roof'],
+    ['pumps', 3.4, 'flat', 0.93, 'p1'], ['fans', 5.8, 'flat', 0.71, 'p1'], ['lights', 4.2, 'light', 0.96, 'f0'], ['lobby', 6.8, 'shop', 0.95, 'f0'], ['comm', 1.9, 'flat', -0.98, 'p1'],
   ];
-  for (const [id, peak, curve, pf, floor, area] of shared)
-    push({ id, name: mt(`n_${id}` as MeterControlKey), role: 'shared', parent: 'b_shared', floor, area, type: 'shared', customer: null, peak, curve, share: even(peak * 10), pf, model: 'BFM136' });
+  for (const [id, peak, curve, pf, floor] of shared)
+    push({ id, name: mt(`n_${id}` as MeterControlKey), role: 'shared', parent: 'b_shared', floor, unit: null, type: 'shared', customer: 'house', peak, curve, share: even(peak * 10), pf, model: 'BFM136', ...(id === 'chill2' ? { start: 18_402.6 } : {}) });
 })();
 
+/** The first `n` specs only: a building of one meter. */
+export function keepOnly(n: number): void {
+  SPECS.length = Math.min(n, SPECS.length);
+}
+/** The building in its order: the main meter, its boards, then the units from the car park up. */
+export const specs = (): readonly Readonly<Spec>[] => SPECS;
+/** The meters `data=worst` made larger, so everything they measured grows with them. */
+const SCALE = new Map<string, number>();
 const BY_ID = new Map(SPECS.map((s) => [s.id, s]));
 const KIDS = new Map(SPECS.map((s) => [s.id, SPECS.filter((x) => x.parent === s.id)]));
 /** What a board loses on the way, and the load on it that has no meter of its own. */
@@ -205,7 +239,7 @@ function truth(s: Spec, key: ValueKey, slot: Slot, t: number): number {
 }
 
 const energy = new Map<string, number>();
-/** The use between two moments (kWh), in steps of half an hour. */
+/** The use between two moments of one day (kWh), in steps of half an hour. */
 function used(s: Spec, from: number, to: number): number {
   const key = `${s.id}|${from}|${to}`;
   const hit = energy.get(key);
@@ -220,31 +254,109 @@ function used(s: Spec, from: number, to: number): number {
   return sum;
 }
 
-const round = (v: number, d: number) => Number(v.toFixed(d));
-const KEEP: Record<ValueKey, number> = { power: 3, reactive_power: 3, apparent_power: 3, power_factor: 3, voltage: 1, current: 2, frequency: 2, energy_import: 1, energy_export: 1 };
-
-function meterOf(s: Spec, index: number): ControlMeter {
-  const detail = s.down?.at ?? NOW - ((index * 2711) % (INTERVAL_S * 1000 - 9000)) - 4000;
-  const quick = s.down?.at ?? (s.role === 'main' || s.role === 'board' ? NOW - 8000 - index * 1300 : detail);
-  const values: Record<string, Reading> = {};
-  const month = used(s, MIDNIGHT - 21 * DAY, MIDNIGHT);
-  const today = s.peak ? used(s, MIDNIGHT, NOW) : 0;
-  const counter = s.peak > 0.01 ? month * (3 + (s.seed % 4)) + today : s.peak ? 18_402.6 : 0;
-  for (const { key, slot } of ALL_VALUES) {
-    const t = s.down ? s.down.at : NOW;
-    const v = round(key === 'energy_import' ? counter : key === 'energy_export' ? (s.seed % 5 === 0 && s.peak ? 0.2 : 0) : truth(s, key, slot, t), KEEP[key]);
-    const readAt = key === 'power' && slot === '' ? quick : detail;
-    values[valueId(key, slot)] = s.down ? { value: null, state: s.down.reason === 'old_reading' ? 'stale' : 'missing', reason: s.down.reason, readAt, last: v } : { value: v, state: 'ok', reason: null, readAt, last: v };
+// ---- days: every sum of the building (a month, a bill, a bar, a counter) is a sum of the same days, each rounded once
+const NOVEMBER = new Date(2026, 10, 1).getTime();
+/** The weather of the months, against November. */
+const SEASON: Record<'home' | 'cool' | 'work', readonly number[]> = {
+  home: [1.16, 1.1, 1.02, 0.9, 0.88, 1.02, 1.2, 1.24, 1.08, 0.94, 1, 1.08], cool: [0.7, 0.72, 0.84, 1.02, 1.24, 1.44, 1.6, 1.62, 1.46, 1.2, 1, 0.8], work: [1, 1, 0.98, 0.94, 1.02, 1.08, 1.14, 1.12, 1.04, 0.98, 1, 1.02],
+};
+const seasonOf = (c: Curve): readonly number[] => SEASON[c === 'apt' || c === 'room' ? 'home' : c === 'cool' ? 'cool' : 'work'];
+const DAYS = new Map<string, number>();
+export const nextDay = (t: number): number => {
+  const d = new Date(t);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
+};
+const r2 = (v: number): number => Math.round(v * 100) / 100;
+/** The whole day that starts at `t`. Before November: the same day of the week in November, with the weather of its month. */
+function wholeDay(s: Spec, t: number): number {
+  const key = `${s.id}|${t}`;
+  const hit = DAYS.get(key);
+  if (hit !== undefined) return hit;
+  let v: number;
+  if (t >= NOVEMBER) v = used(s, t, t + DAY);
+  else {
+    const d = new Date(t);
+    const like = NOVEMBER + (d.getDay() + 7 * (Math.floor(d.getDate() / 8) % 4)) * DAY;
+    v = wholeDay(s, like) * (seasonOf(s.curve)[d.getMonth()] ?? 1);
   }
+  v = r2(v);
+  DAYS.set(key, v);
+  return v;
+}
+/** Where a meter's own readings end: now, or its last one. */
+const lastRead = (s: Spec): number => s.down?.at ?? NOW;
+/** What the meter measured in the day that starts at `t`; null = nothing was read in it. */
+export function dayOf(id: string, t: number): number | null {
+  const s = BY_ID.get(id);
+  if (!s) return null;
+  const end = Math.min(nextDay(t), lastRead(s));
+  if (end <= t || t < INSTALLED) return null;
+  if (s.peak <= 0.01) return 0;
+  return r2((end === nextDay(t) ? wholeDay(s, t) : used(s, t, end)) * (SCALE.get(id) ?? 1));
+}
+/** The sum of the days from..to (both in); null when none of them was read. */
+export function usedIn(id: string, from: number, to: number): number | null {
+  let sum: number | null = null;
+  for (let t = from; t <= to; t = nextDay(t)) {
+    const v = dayOf(id, t);
+    if (v !== null) sum = (sum ?? 0) + v;
+  }
+  return sum === null ? null : r2(sum);
+}
+const MONTH = new Date(2026, 11, 1).getTime();
+export const usedToday = (id: string): number | null => dayOf(id, MIDNIGHT);
+export const usedThisMonth = (id: string): number | null => usedIn(id, MONTH, MIDNIGHT);
+/** What the counter showed at the end of the day that starts at `t` (today: at the last reading). */
+export function counterAt(id: string, t: number = MIDNIGHT): number {
+  const s = BY_ID.get(id);
+  return s ? r2((s.start ?? 0) + (usedIn(id, s.replaced && s.replaced <= t ? s.replaced : INSTALLED, t) ?? 0)) : 0;
+}
+/** The hours of the last day (kWh), the oldest first; an hour nobody read is left out. */
+export function hoursOf(id: string): { t: number; kwh: number }[] {
+  const s = BY_ID.get(id);
+  if (!s) return [];
+  const start = NOW - (NOW % HOUR) - 23 * HOUR;
+  return Array.from({ length: 24 }, (_, i) => start + i * HOUR).flatMap((t) => {
+    const end = Math.min(t + HOUR, lastRead(s));
+    return end <= t ? [] : [{ t, kwh: r2(used(s, t, end) * (SCALE.get(id) ?? 1)) }];
+  });
+}
+/** The last reading of a meter, and whether the meters page calls it silent. */
+export function lastReport(id: string): { at: number; silent: boolean } {
+  const s = BY_ID.get(id);
+  const t = s?.down?.at ?? detailAt(SPECS.indexOf(s as Spec));
+  return { at: t, silent: !s?.paused && clockState((NOW - t) / 1000, CLOCK) === 'stale' };
+}
+const detailAt = (index: number): number => NOW - ((index * 2711) % (INTERVAL_S * 1000 - 9000)) - 4000;
+
+const round = (v: number, d: number) => Number(v.toFixed(d));
+const KEEP: Record<ValueKey, number> = { power: 3, reactive_power: 3, apparent_power: 3, power_factor: 3, voltage: 1, current: 2, frequency: 2, energy_import: 2, energy_export: 2 };
+
+const iso = (t: number): string => new Date(t).toISOString();
+/** What `GET /energy/measurements` answers for this building, now. */
+export function measurementsNow(): Measurements {
   return {
-    id: s.id, name: s.name, model: s.model, role: s.role, parent: s.parent, floor: s.floor, area: s.area, type: s.type, customer: s.customer, address: index + 1, gateway: index < 60 ? 1 : 2, powerReadAt: quick, detailReadAt: detail, values,
-    today: s.down ? null : today,
-    yesterday: s.down && s.down.at < MIDNIGHT ? null : s.peak ? used(s, MIDNIGHT - DAY, MIDNIGHT) : 0,
-    month: s.down ? null : s.peak ? month + today : 0,
+    ...CLOCK,
+    items: SPECS.map((s, index) => {
+      const detail = s.down?.at ?? detailAt(index);
+      const quick = s.down?.at ?? (s.role === 'main' || s.role === 'board' ? NOW - 8000 - index * 1300 : detail);
+      const k = SCALE.get(s.id) ?? 1;
+      const values = ALL_VALUES.map(({ key, slot }): MeasuredValue => {
+        const read = key === 'power' && slot === '' ? quick : detail;
+        const raw = key === 'energy_import' ? counterAt(s.id) : key === 'energy_export' ? (s.seed % 5 === 0 && s.peak ? 0.2 : 0) : truth(s, key, slot, s.down?.at ?? NOW) * (/power$|current/.test(key) ? k : 1);
+        const v = round(raw, KEEP[key]);
+        const clock = clockState((NOW - read) / 1000, CLOCK);
+        const state = clock === 'ok' ? 'ok' : clock === 'late' ? 'late' : s.down?.reason === 'communication_error' ? 'missing' : 'stale';
+        const reason = state === 'ok' ? null : state === 'late' ? 'late_reading' : state === 'missing' ? 'communication_error' : 'old_reading';
+        return { role: key, slot: slot || null, value: state === 'ok' ? v : null, state, reason, read_at: iso(read), last_value: state === 'ok' ? null : v };
+      });
+      return {
+        meter_id: s.id, state: s.paused ? 'paused' : lastReport(s.id).silent ? 'not_reporting' : 'reporting',
+        link: { state: s.down?.reason === 'communication_error' ? 'communication_error' : 'ok', power_read_at: iso(quick), detail_read_at: iso(detail) }, values,
+      };
+    }),
   };
 }
-
-export const METERS: readonly ControlMeter[] = SPECS.map(meterOf);
 
 /** Since when an alert stands (the sample's own story). */
 export function sinceOf(id: string, kind: AlertKind): number | null {
@@ -270,15 +382,9 @@ const SPAN: Record<Range, { ms: number; bin: number; sub: number }> = {
 export const spanOf = (range: Range): { from: number; to: number; band: boolean } => ({ from: NOW - SPAN[range].ms, to: NOW, band: SPAN[range].sub > 1 });
 
 const HISTORY = new Map<string, Pt[]>();
-/** The meters `data=worst` made larger, so their history and their days grow with them. */
-const SCALE = new Map<string, number>();
-export function rescale(worst: boolean): void {
-  SCALE.clear();
-  if (worst) for (const [id, k] of [['main', 41], ['b_shop', 41], ['sh3', 1000]] as const) SCALE.set(id, k);
-}
 
 /** The history of a measurement, oldest first; `shift` ms earlier for "the same hours yesterday". A silent meter has no points after it stopped. */
-export function historyOf(m: Pick<ControlMeter, 'id'>, key: ValueKey, slot: Slot, range: Range, shift = 0): Pt[] {
+export function historyOf(m: { id: string }, key: ValueKey, slot: Slot, range: Range, shift = 0): Pt[] {
   const s = BY_ID.get(m.id);
   if (!s) return [];
   const k = SCALE.get(m.id);
@@ -298,7 +404,7 @@ function pointsOf(s: Spec, key: ValueKey, slot: Slot, range: Range, shift: numbe
       out.push({ t, v: null });
       continue;
     }
-    const v = last && !shift ? (read(METERS.find((x) => x.id === s.id) as ControlMeter, key, slot).value ?? truth(s, key, slot, t)) : truth(s, key, slot, t - shift);
+    const v = truth(s, key, slot, t - shift);
     if (sub === 1) {
       out.push({ t, v: abs ? Math.abs(v) : v });
       continue;
@@ -319,42 +425,18 @@ function pointsOf(s: Spec, key: ValueKey, slot: Slot, range: Range, shift: numbe
   return out;
 }
 
-interface DayUse {
-  t: number;
-  kwh: number | null;
-  /** The day is not over, or the meter was silent in part of it. */
-  partial: boolean;
-}
-/** The last `n` days, oldest first; the last one is today. */
-export function daysOf(m: Pick<ControlMeter, 'id'>, n: number): DayUse[] {
-  const s = BY_ID.get(m.id);
-  if (!s) return [];
-  // a day the meter fell silent in is not known, as on the other cards
-  return Array.from({ length: n }, (_, k) => {
-    const from = MIDNIGHT - (n - 1 - k) * DAY;
-    const end = Math.min(from + DAY, s.down?.at ?? NOW, NOW);
-    if (end <= from || (s.down && s.down.at < Math.min(from + DAY, NOW))) return { t: from, kwh: null, partial: true };
-    return { t: from, kwh: s.peak ? used(s, from, end) * (SCALE.get(m.id) ?? 1) : 0, partial: end < from + DAY };
-  });
-}
-
-/** `&data=worst`: the same building with the values that break a screen - long names, a shop with a phone-sized load beside a plant of megawatts,
+/** `data=worst`: the same building with the values that break a screen - long names, a shop with a phone-sized load beside a plant of megawatts,
  * a counter of nine figures, a one-letter customer. For checking the mockup, not for the owner. */
-export function worstOf(meters: readonly ControlMeter[]): ControlMeter[] {
-  const big = (m: ControlMeter, k: number): ControlMeter['values'] => Object.fromEntries(Object.entries(m.values).map(([id, r]) => [id, /^(power|reactive_power|apparent_power|current|energy_import):/.test(id) && r.value !== null ? { ...r, value: r.value * k, last: r.last === null ? null : r.last * k } : r]));
-  return meters.map((m) => {
-    if (m.id === 'main') return { ...m, name: mt('w_main'), values: big(m, 41), today: (m.today ?? 0) * 41, yesterday: (m.yesterday ?? 0) * 41, month: (m.month ?? 0) * 41 };
-    if (m.id === 'b_shop') return { ...m, values: big(m, 41), today: (m.today ?? 0) * 41, yesterday: (m.yesterday ?? 0) * 41, month: (m.month ?? 0) * 41 };
-    if (m.id === 'sh1') return { ...m, name: mt('w_shop'), customer: mt('w_customer') };
-    if (m.id === 'sh2') return { ...m, customer: mt('w_short') };
-    if (m.id === 'sh3') return { ...m, name: mt('w_code'), values: big(m, 1000), today: (m.today ?? 0) * 1000, yesterday: (m.yesterday ?? 0) * 1000, month: (m.month ?? 0) * 1000 };
-    return m;
-  });
+export function worstNames(): void {
+  for (const [id, k] of [['main', 41], ['b_shop', 41], ['sh3', 1000]] as const) SCALE.set(id, k);
+  for (const [id, key] of [['main', 'w_main'], ['sh1', 'w_shop'], ['sh3', 'w_code']] as const) {
+    const s = BY_ID.get(id);
+    if (s) s.name = mt(key);
+  }
 }
-export { PHASES };
 
 /** What a meter used yesterday until this hour (kWh): the fair partner of "today so far". */
 export function usedYesterdayByNow(id: string): number {
   const s = BY_ID.get(id);
-  return s?.peak ? used(s, MIDNIGHT - DAY, NOW - DAY) * (SCALE.get(id) ?? 1) : 0;
+  return s && s.peak > 0.01 ? used(s, MIDNIGHT - DAY, Math.min(NOW - DAY, lastRead(s))) * (SCALE.get(id) ?? 1) : 0;
 }

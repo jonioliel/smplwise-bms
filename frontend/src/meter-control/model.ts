@@ -1,47 +1,87 @@
 /**
- * METER-CONTROL-2780 (MOCKUP): the rules of the meter control screen, with no DOM. The shape follows the coming server read
- * (`GET /energy/measurements`, METERS-EASY-CONNECT-2780): one entry per meter, every value with its state, its reason and the time it was
- * read. A fresh 0 is 0; a missing or an old value is never drawn as 0.
+ * METER-CONTROL-2780 (MOCKUP): the rules of the meter control page, with no DOM. A meter is the meter of the meters page (its name, state,
+ * place, reading, today and month come from there) with what `GET /energy/measurements` (METERS-EASY-CONNECT-2780) says about it now: every
+ * value with its state, its reason and the time it was read. A fresh 0 is 0; a missing or an old value is never drawn as 0.
  *
  * What is computed here (and marked as computed on the screen): the spread between phases, the difference between a meter and the sum of the
  * meters under it, and a day's use (the difference of two counter readings).
  */
+import type { MeterStatus } from '../api/electricity-meters';
+
 export type ValueKey = 'power' | 'reactive_power' | 'apparent_power' | 'power_factor' | 'voltage' | 'current' | 'frequency' | 'energy_import' | 'energy_export';
 /** '' = the whole meter, '1' '2' '3' = a phase. */
 export type Slot = '' | '1' | '2' | '3';
 export const PHASES: readonly Slot[] = ['1', '2', '3'];
-export type Reason = 'communication_error' | 'old_reading';
+/** `late`: the reading is on its way (older than usual, the meter still reports) - the last value stands, with its hour, and nothing is wrong. */
+type ValueState = 'ok' | 'late' | 'stale' | 'missing';
 export interface Reading {
   value: number | null;
-  state: 'ok' | 'missing' | 'stale';
-  reason: Reason | null;
+  state: ValueState;
+  reason: string | null;
   readAt: number | null;
-  /** The last value that was read, when the current one is missing or old. */
+  /** The last value that was read, when there is no current one. */
   last: number | null;
 }
+
+/** The answer of `GET /energy/measurements`, as the server gives it. */
+export interface MeasuredValue {
+  role: ValueKey;
+  slot: string | null;
+  value: number | null;
+  state: ValueState;
+  reason: string | null;
+  read_at: string | null;
+  last_value: number | null;
+}
+export interface Measured {
+  meter_id: string;
+  state: 'reporting' | 'not_reporting' | 'paused';
+  link: { state: string; power_read_at: string | null; detail_read_at: string | null };
+  values: MeasuredValue[];
+}
+export interface Measurements {
+  fresh_for_seconds: number;
+  /** The setting of the meters page ("a meter does not report after"): never a number of this screen. */
+  not_reporting_after_seconds: number;
+  items: Measured[];
+}
+/** The server's rule of the clock, for the sample: a reading is late between the usual pace and the setting, and old after the setting. */
+export const clockState = (ageS: number, a: Pick<Measurements, 'fresh_for_seconds' | 'not_reporting_after_seconds'>): 'ok' | 'late' | 'stale' =>
+  ageS > a.not_reporting_after_seconds ? 'stale' : ageS > a.fresh_for_seconds ? 'late' : 'ok';
+
+const ms = (iso: string | null): number | null => (iso ? Date.parse(iso) : null);
+export const readingsOf = (m: Measured): Record<string, Reading> =>
+  Object.fromEntries(m.values.map((v) => [valueId(v.role, (v.slot ?? '') as Slot), { value: v.value, state: v.state, reason: v.reason, readAt: ms(v.read_at), last: v.state === 'ok' ? v.value : v.last_value }]));
 export type Role = 'main' | 'board' | 'unit' | 'shared';
 export interface ControlMeter {
   id: string;
   name: string;
+  /** The word of the meters page: reporting, not reporting, paused. An alert stands beside it, never instead of it. */
+  status: MeterStatus;
   model: string;
   role: Role;
   /** The meter that feeds this one (null = the main meter). */
   parent: string | null;
   floor: string;
-  /** The area of the floor (a key of the fixture's area words). */
-  area: string;
+  floorName: string;
+  /** Its unit, or the shared meters of its floor: the row of the places tree it belongs to. */
+  spotId: string;
+  spot: string;
   /** The word of the unit's type ("shop", "hotel room" ...): free text of the building, not a fixed list. */
   type: string;
   customer: string | null;
+  customerId: string | null;
+  /** The accounts whose formula holds the meter. */
+  accounts: readonly { id: string; name: string }[];
   /** The address of the meter on its gateway. */
   address: number;
   gateway: number;
   powerReadAt: number | null;
   detailReadAt: number | null;
   values: Readonly<Record<string, Reading>>;
-  /** Computed: today's and yesterday's use, and the month's (kWh); null = not enough readings. */
+  /** The three columns of the meters page (kWh): the reading, today and the month so far; null = nothing was measured. */
+  reading: number | null;
   today: number | null;
-  yesterday: number | null;
   month: number | null;
 }
 
@@ -52,10 +92,6 @@ export const ALL_VALUES: readonly { key: ValueKey; slot: Slot }[] = [
   ...TOTAL_KEYS.map((key) => ({ key, slot: '' as Slot })),
   ...PHASES.flatMap((slot) => PHASE_KEYS.map((key) => ({ key, slot }))),
 ];
-
-/** The common reading interval; a reading older than four of them is "no value now". */
-export const INTERVAL_S = 300;
-export const FRESH_S = 4 * INTERVAL_S;
 
 /** The limits of the alerts (a starting point; the owner sets them later). */
 export const LIMITS = { nominal: 230, voltPct: 10, spreadPct: 40, spreadMinA: 5, pf: 0.92, pfMinKva: 2, gapPct: 5 } as const;
@@ -69,7 +105,7 @@ export const num = (m: ControlMeter, key: ValueKey, slot: Slot = ''): number | n
 
 /** The largest distance of a phase from the mean of the three, in percent of the mean; null without three values or with a mean of 0. */
 export function spread(m: ControlMeter, key: 'voltage' | 'current'): number | null {
-  const v = PHASES.map((s) => num(m, key, s));
+  const v = PHASES.map((s) => shown(m, key, s));
   if (v.some((x) => x === null)) return null;
   const n = v as number[];
   const mean = n.reduce((a, b) => a + b, 0) / n.length;
@@ -77,7 +113,14 @@ export function spread(m: ControlMeter, key: 'voltage' | 'current'): number | nu
   return (Math.max(...n.map((x) => Math.abs(x - mean))) / mean) * 100;
 }
 
-const answers = (m: ControlMeter): boolean => read(m, 'power').state === 'ok';
+const answers = (m: ControlMeter): boolean => m.status !== 'paused' && read(m, 'power').state === 'ok';
+/** The reading is late: ordinary, with its hour. */
+export const isLate = (m: ControlMeter): boolean => m.status === 'reporting' && read(m, 'power').state === 'late';
+/** The value the screen shows: the current one, or a late meter's last one (always with its hour). */
+export const shown = (m: ControlMeter, key: ValueKey, slot: Slot = ''): number | null => {
+  const r = read(m, key, slot);
+  return r.state === 'late' ? r.last : r.value;
+};
 /** The counter never moved and nothing flows now: the wiring is worth a look. */
 export const neverCounted = (m: ControlMeter): boolean => answers(m) && num(m, 'energy_import') === 0 && num(m, 'power') === 0;
 
@@ -121,7 +164,8 @@ export function gapOf(m: ControlMeter, all: readonly ControlMeter[]): Gap | null
 export function alertsOf(m: ControlMeter, all: readonly ControlMeter[], since: (id: string, kind: AlertKind) => number | null = () => null): MeterAlert[] {
   const out: MeterAlert[] = [];
   const add = (kind: AlertKind, value: number | null, slot: Slot = '', missing = 0) => out.push({ kind, meter: m, value, slot, since: since(m.id, kind), missing });
-  if (!answers(m)) {
+  if (m.status === 'paused') return out;
+  if (m.status === 'stale') {
     add('silent', null);
     return out;
   }
@@ -143,27 +187,13 @@ export function alertsOf(m: ControlMeter, all: readonly ControlMeter[], since: (
   return out;
 }
 
-export type MeterState = 'ok' | 'alert' | 'never' | 'silent';
-export function stateOf(alerts: readonly MeterAlert[]): MeterState {
-  const k = alerts[0]?.kind;
-  return k === 'silent' ? 'silent' : k === 'never' ? 'never' : k ? 'alert' : 'ok';
-}
-
-interface Summary {
-  /** The load and the use of the main meter: the sum of all the meters would count a board and its meters twice. */
-  load: number | null;
-  today: number | null;
-  yesterday: number | null;
-  total: number;
-  answering: number;
-  /** Meters with an alert that is not "never counted", and the meters that never counted. */
-  faulty: number;
-  never: number;
-}
-export function summarize(meters: readonly ControlMeter[], alerts: readonly MeterAlert[]): Summary {
-  const main = meters.find((m) => m.role === 'main');
-  const ids = (never: boolean) => new Set(alerts.filter((a) => (a.kind === 'never') === never).map((a) => a.meter.id)).size;
-  return { load: main ? num(main, 'power') : null, today: main?.today ?? null, yesterday: main?.yesterday ?? null, total: meters.length, answering: meters.filter(answers).length, faulty: ids(false), never: ids(true) };
+/** How a meter is drawn: its state, or an alert it has beside the state. A late reading is drawn as an ordinary one. */
+export type Look = 'ok' | 'late' | 'alert' | 'never' | 'silent' | 'paused';
+export function lookOf(m: ControlMeter, alerts: readonly MeterAlert[]): Look {
+  if (m.status === 'paused') return 'paused';
+  if (m.status === 'stale') return 'silent';
+  if (alerts[0]) return alerts[0].kind === 'never' ? 'never' : 'alert';
+  return isLate(m) ? 'late' : 'ok';
 }
 
 export type GroupBy = 'floor' | 'type' | 'board';
@@ -228,7 +258,7 @@ export function tileGrid(n: number, w: number, h: number, minW: number, minH: nu
 }
 
 // ---- numbers ------------------------------------------------------------------------------------------------------------------------------
-const DIGITS: Record<ValueKey, number> = { power: 2, reactive_power: 2, apparent_power: 2, power_factor: 2, voltage: 1, current: 1, frequency: 2, energy_import: 1, energy_export: 1 };
+const DIGITS: Record<ValueKey, number> = { power: 2, reactive_power: 2, apparent_power: 2, power_factor: 2, voltage: 1, current: 1, frequency: 2, energy_import: 2, energy_export: 2 };
 export const UNITS: Record<ValueKey, string> = { power: 'kW', reactive_power: 'kvar', apparent_power: 'kVA', power_factor: '', voltage: 'V', current: 'A', frequency: 'Hz', energy_import: 'kWh', energy_export: 'kWh' };
 const NF = new Map<number, Intl.NumberFormat>();
 /** A number with its digits; no number is a dash. `Intl` writes null as 0, and a value nobody read must never look like a 0. */

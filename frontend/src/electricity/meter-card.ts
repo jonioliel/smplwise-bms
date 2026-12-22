@@ -1,4 +1,4 @@
-import { html, css, svg, nothing } from 'lit';
+import { html, css, svg, nothing, type TemplateResult } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import '../components/sw-drawer';
 import '../components/sw-dialog';
@@ -21,6 +21,7 @@ import type { OpenDialogDetail, ReadingsDialog } from './meter-readings';
 import { MeterCardBase, meterCardCss, type MeterRange } from './meter-card-base';
 import { tr } from '../i18n/msg/electricity';
 import { chartBandX, chartLtr } from './chart-dir';
+import { meterLive } from '../meter-control/live';
 
 export const STATUS_LABEL: Record<MeterStatus, string> = { reporting: tr('מדווח'), stale: tr('לא מדווח'), paused: tr('מושהה') };
 export const STATUS_CLASS: Record<MeterStatus, string> = { reporting: 'c-ok', stale: 'c-warn', paused: 'c-mut' };
@@ -381,25 +382,51 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
   }
 
   protected renderBody(d: MeterDetail) {
-    const data = this.points.map((p) => ({ label: this.label(p), value: p.kwh }));
     return html`<div class="body" data-meter-card=${d.id}>
-      <div class="row"><span class="chip ${STATUS_CLASS[d.status]}" data-meter-status=${d.status}>${STATUS_LABEL[d.status]}</span>${d.main ? html`<span class="chip c-acc nodot" data-meter-main>${tr('מונה ראשי')}</span>` : nothing}</div>
-      <dl class="kv">
+      ${this.renderStatus(d)}
+      ${this.renderFacts(d)}
+      ${this.renderUse()}
+      ${this.renderEpochs(d)}
+      ${this.renderReadings()}
+      ${this.renderManage(d)}
+    </div>`;
+  }
+
+  // ---- the parts of the card (METER-CONTROL-2780: the meter's page puts the same parts side by side, src/meter-control/meter-page.ts)
+  protected renderStatus(d: MeterDetail): TemplateResult {
+    return html`<div class="row"><span class="chip ${STATUS_CLASS[d.status]}" data-meter-status=${d.status}>${STATUS_LABEL[d.status]}</span>${d.main ? html`<span class="chip c-acc nodot" data-meter-main>${tr('מונה ראשי')}</span>` : nothing}${meterLive()?.mark(d.id)}<span class="sp"></span>${meterLive()?.allValues(d.id)}</div>`;
+  }
+
+  protected renderFacts(d: MeterDetail): TemplateResult {
+    return html`<dl class="kv">
         <dt>${d.place ? tr('מיקום') : tr('אזור')}</dt><dd data-meter-spot>${spotOf(d).name ?? '-'}${d.floor_name ? ` · ${d.floor_name}` : ''}</dd>
         <dt>${tr('קריאה נוכחית')}</dt><dd><span class="num">${fmtKwh(d.reading_kwh)}</span> <span class="mut">${tr('קוט״ש')}</span></dd>
         <dt>${tr('דיווח אחרון')}</dt><dd><span class="num">${fmtDateTime(d.last_report_at)}</span></dd>
         <dt>${tr('יחידה')}</dt><dd>${tr('קוט״ש')} · ${tr('מונה מצטבר')}</dd>
         ${d.ratio != null && d.ratio !== 1 ? html`<dt>${tr('מקדם שנאי')}</dt><dd><span class="num" data-meter-ratio>${d.ratio}</span></dd>` : nothing}
         <dt>${tr('בחשבונות')}</dt><dd>${d.accounts.length ? d.accounts.join(', ') : html`<span class="mut">-</span>`}</dd>
-      </dl>
-      <div class="row"><h3>${tr('צריכה')}</h3><span class="sp"></span>
+      </dl>`;
+  }
+
+  protected renderUse(): TemplateResult {
+    const data = this.points.map((p) => ({ label: this.label(p), value: p.kwh }));
+    return html`<div class="row"><h3>${tr('צריכה')}</h3><span class="sp"></span>
         ${this.rangeSeg(tr('טווח'), (r) => RANGE_LABEL[r])}</div>
-      ${this.chartError ? html`<div class="alert err" role="alert">${tr('לא ניתן לטעון את גרף הצריכה')}</div>` : barChart(data, tr('גרף צריכה, {range}', { range: RANGE_LABEL[this.range] }))}
-      <h3>${tr('תקופות מונה')}</h3>
+      ${this.chartError ? html`<div class="alert err" role="alert">${tr('לא ניתן לטעון את גרף הצריכה')}</div>` : barChart(data, tr('גרף צריכה, {range}', { range: RANGE_LABEL[this.range] }))}`;
+  }
+
+  protected renderEpochs(d: MeterDetail): TemplateResult {
+    return html`<h3>${tr('תקופות מונה')}</h3>
       <div class="list" data-epochs>${d.epochs.map((e) => html`<div class="li"><div class="grow"><div class="t1">${REASON_LABEL[e.reason] ?? e.reason} · <span class="num">${fmtDate(e.started_at)}</span></div>
-        <div class="t2 wrap">${tr('קריאת התחלה')} <span class="num">${fmtKwh(e.start_reading_kwh)}</span>${e.ended_at ? html` · ${tr('עד')} <span class="num">${fmtDate(e.ended_at)}</span>` : ''}${e.note ? ` · ${e.note}` : ''}</div></div>${e.ended_at ? nothing : html`<span class="chip acc nodot">${tr('פעיל')}</span>`}</div>`)}</div>
-      <elec-meter-readings .log=${this.log} error=${this.logError} ?canManage=${this.canManage} @open-dialog=${(e: CustomEvent<OpenDialogDetail>) => this.openReadingsDialog(e)}></elec-meter-readings>
-      ${this.actionError ? html`<div class="alert err" role="alert" data-meter-action-error>${this.actionError}</div>` : nothing}
+        <div class="t2 wrap">${tr('קריאת התחלה')} <span class="num">${fmtKwh(e.start_reading_kwh)}</span>${e.ended_at ? html` · ${tr('עד')} <span class="num">${fmtDate(e.ended_at)}</span>` : ''}${e.note ? ` · ${e.note}` : ''}</div></div>${e.ended_at ? nothing : html`<span class="chip acc nodot">${tr('פעיל')}</span>`}</div>`)}</div>`;
+  }
+
+  protected renderReadings(): TemplateResult {
+    return html`<elec-meter-readings .log=${this.log} error=${this.logError} ?canManage=${this.canManage} @open-dialog=${(e: CustomEvent<OpenDialogDetail>) => this.openReadingsDialog(e)}></elec-meter-readings>`;
+  }
+
+  protected renderManage(d: MeterDetail): TemplateResult {
+    return html`${this.actionError ? html`<div class="alert err" role="alert" data-meter-action-error>${this.actionError}</div>` : nothing}
       ${this.canManage
         ? this.actionsRow({
             rename: tr('שינוי שם'),
@@ -417,8 +444,7 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
               this.dlg = 'remove';
             },
           })
-        : nothing}
-    </div>`;
+        : nothing}`;
   }
 
   protected renderDialogs() {

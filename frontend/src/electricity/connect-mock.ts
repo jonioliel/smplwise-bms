@@ -5,11 +5,11 @@ import type { ConnectAdapter, ConnectCheck, ConnectItem, FoundMeter, FoundMeters
  * number. `demoFound(n)` is a mixed building behind one gateway: main and feeder meters, offices, shops, shared meters, one meter that
  * does not answer, one whose reading format is still being found, one with only a counter and a transformer ratio to type.
  */
-const FLOORS: FoundMeters['floors'] = [
+let FLOORS: FoundMeters['floors'] = [
   { id: 'fl0', name: 'קומת קרקע', building_id: 'b1', building_name: 'מגדל הדגמה' },
   ...Array.from({ length: 9 }, (_x, i) => ({ id: `fl${i + 1}`, name: `קומה ${i + 1}`, building_id: 'b1', building_name: 'מגדל הדגמה' })),
 ];
-const UNITS: FoundMeters['units'] = FLOORS.flatMap((f, i) => Array.from({ length: 10 }, (_x, k) => ({ id: `un${i * 10 + k + 1}`, label: String(i * 10 + k + 1), kind: i ? 'office' : 'shop', floor_id: f.id })));
+let UNITS: FoundMeters['units'] = FLOORS.flatMap((f, i) => Array.from({ length: 10 }, (_x, k) => ({ id: `un${i * 10 + k + 1}`, label: String(i * 10 + k + 1), kind: i ? 'office' : 'shop', floor_id: f.id })));
 
 const READ = '2026-12-22T12:48:00Z';
 const ROLES = ['power', 'reactive_power', 'apparent_power', 'power_factor'] as const;
@@ -84,6 +84,12 @@ export function demoCheck(found: FoundMeters, items: readonly ConnectItem[]): Co
 
 let demo: FoundMeters | null = null;
 const state = () => (demo ??= demoFound());
+/** METER-CONTROL-2780 (mockup): the wizard finds the meters, floors and units of another invented building (src/meter-control/building.ts). */
+export function demoConnectBuilding(found: FoundMeters): void {
+  demo = found;
+  FLOORS = found.floors;
+  UNITS = found.units;
+}
 const later = <T>(v: T): Promise<T> => new Promise((r) => setTimeout(() => r(v), 60));
 
 export const demoConnect: ConnectAdapter = {
