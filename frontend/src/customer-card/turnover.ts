@@ -16,9 +16,14 @@ export const canTurnover = (residents: boolean): boolean => {
 };
 
 export const turnoverKey = (press: () => void, mini = false) => html`<button type="button" class="pill ${mini ? 'mini' : ''}" data-turnover @click=${press}><sw-icon name="users" size="15"></sw-icon>${tr('החלפת לקוח')}</button>`;
+/** The same key where a customer is one line: its icon, named by whom it replaces. */
+export const turnoverIcon = (name: string, press: () => void) => html`<button type="button" class="pill mini swap" data-turnover aria-label=${tr('החלפת הלקוח {name}', { name })} title=${tr('החלפת הלקוח {name}', { name })} @click=${press}><sw-icon name="users" size="16"></sw-icon></button>`;
 
 /** The key of another form that goes on in the turnover: it takes the place of that form's own save. */
 export const turnoverNext = (press: () => void) => html`<button type="button" class="pill primary" data-to-turnover @click=${press}><sw-icon name="users" size="16"></sw-icon>${tr('המשך להחלפת לקוח')}</button>`;
+
+/** Back in that form: the unit has its new customer, and the person still has no card. */
+export const turnoverDone = () => html`<div class="full note-box calm" role="status" data-turned><sw-icon name="check" size="16"></sw-icon><span>${tr('הלקוח של היחידה הוחלף. נשאר ליצור את כרטיס הדייר.')}</span></div>`;
 
 /** What was typed in another form about whoever comes in, so that it is not typed twice. `startsOn` is a day (YYYY-MM-DD) or ''. */
 export interface TurnoverStart {
@@ -28,9 +33,18 @@ export interface TurnoverStart {
   kind?: 'person' | 'company';
 }
 
-/** The dialog over a unit and its customer of today. `done`: he was replaced, so whoever shows him reads again. */
-export function turnoverDialog(o: { open: boolean; unitId: string; customerId: string; start?: TurnoverStart; close: () => void; done: () => void }) {
-  if (!o.open || !found) return nothing;
+/** What was done in the dialog, told when it closes: '' when it was only closed. */
+export type TurnoverEnd = '' | 'saved' | 'undone';
+const ends = new WeakMap<EventTarget, TurnoverEnd>();
+
+/**
+ * The dialog over a unit and the customer who leaves it. It stays open with its result after it saved, so whoever opened it reads again only
+ * when it closes: a unit or a customer that changed under it would start it over.
+ */
+export function turnoverDialog(o: { unitId: string; customerId: string; start?: TurnoverStart; close: (end: TurnoverEnd) => void }) {
+  if (!o.unitId || !o.customerId || !found) return nothing;
   void found();
-  return html`<customer-turnover-dialog .unitId=${o.unitId} .customerId=${o.customerId} .start=${o.start ?? null} .open=${true} @close=${o.close} @done=${o.done}></customer-turnover-dialog>`;
+  return html`<customer-turnover-dialog .unitId=${o.unitId} .customerId=${o.customerId} .start=${o.start ?? null} .open=${true}
+    @done=${(e: CustomEvent<{ kind?: TurnoverEnd } | undefined>) => { e.stopPropagation(); if (e.currentTarget) ends.set(e.currentTarget, e.detail?.kind ?? 'saved'); }}
+    @close=${(e: Event) => o.close((e.currentTarget && ends.get(e.currentTarget)) || '')}></customer-turnover-dialog>`;
 }

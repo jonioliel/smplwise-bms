@@ -38,7 +38,8 @@ export class CustomerCardPage extends LitElement {
   @state() private customer: Customer | null = null;
   @state() private layout: Layout = 'wide';
   @state() private change: CardChange = '';
-  @state() private turning = false;
+  /** The unit whose customer is being replaced, as it was when the dialog opened. */
+  @state() private turning = '';
   @state() private error = '';
   @state() private gone = false;
   @state() private problem = '';
@@ -69,7 +70,7 @@ export class CustomerCardPage extends LitElement {
   protected willUpdate(changed: Map<string, unknown>) {
     if (changed.has('customerId')) {
       this.card = this.parts = this.customer = null;
-      this.turning = false;
+      this.turning = '';
       void this.load();
     }
   }
@@ -129,9 +130,9 @@ export class CustomerCardPage extends LitElement {
     };
     return html`${back}${this.problem ? html`<p class="err" role="alert">${this.problem}</p>` : nothing}
       <customer-card-view .layout=${this.layout} .customer=${c} .can=${can} today=${zonedDayKey(new Date(), waterZone())} @card-edit=${() => this.edit()} @card-account=${() => void this.account()}
-        @card-turnover=${() => (this.turning = true)} @card-add-unit=${() => (this.change = 'unit')} @card-add-person=${() => (this.change = 'people')}></customer-card-view>
+        @card-turnover=${() => (this.turning = unit)} @card-add-unit=${() => (this.change = 'unit')} @card-add-person=${() => (this.change = 'people')}></customer-card-view>
       <customer-card-changes .card=${this.card} .open=${this.change} ?tall=${this.layout === 'phone'} @close=${() => (this.change = '')} @changed=${(e: CustomEvent<{ card: CustomerCard }>) => void this.load(e.detail.card)}></customer-card-changes>
-      ${turnoverDialog({ open: this.turning, unitId: unit, customerId: this.card.id, close: () => (this.turning = false), done: () => { this.turning = false; void this.load(); } })}`;
+      ${turnoverDialog({ unitId: this.turning, customerId: this.card.id, close: (end) => { this.turning = ''; if (end) void this.load(); } })}`;
   }
 }
 
