@@ -123,5 +123,111 @@ class ResidentMe(ExactModel):
     committee: ResidentCommittee | None = None  # TENANTS-COMMITTEE-MODE-2740: absent unless this phone is a committee member's
 
 
+BillKindName = Literal["electricity", "water"]
+
+
+class ResidentPeriod(ExactModel):
+    """Local calendar days, both included."""
+    start: str
+    end: str
+
+
+class ResidentBillReceipt(ExactModel):
+    """RESIDENT-BILLS-2790: the payment as the management confirmed it. Never sent before that, whatever the resident reported. `name`: whom
+    the bill was issued to; `means`: what the confirmed report said, null when nobody reported (the page leaves the line out)."""
+    paid_on: str
+    total: str
+    name: str
+    means: Literal["cash", "cheque", "transfer", "app", "other"] | None
+
+
+class ResidentBillReport(ExactModel):
+    """The last "I paid" on the bill: `waiting` for the management, or `declined` (then it may be reported again). Not who reported."""
+    state: Literal["waiting", "declined"]
+    on: str
+
+
+class ResidentBillRow(ExactModel):
+    """One issued bill (never a draft, never a cancelled one). `quantity` is in `unit`; money is in shekels, VAT included, as it was
+    issued. `receipt`: only once the management confirmed the payment. `file`: this installation can give the bill as a PDF."""
+    kind: BillKindName
+    id: str
+    number: str
+    period: ResidentPeriod
+    issued_on: str
+    due_on: str | None
+    quantity: str
+    unit: Literal["kwh", "m3"]
+    total: str
+    paid: bool
+    receipt: ResidentBillReceipt | None
+    report: ResidentBillReport | None
+    can_report: bool
+    file: bool
+
+
+class ResidentBillLatest(ExactModel):
+    """The id of the newest bill of each kind (null: none)."""
+    electricity: str | None
+    water: str | None
+
+
+class ResidentBills(ExactModel):
+    """`GET /<prefix>/api/bills`: the bills of this person's stay, the newest period first. `since`: the first day of the stay - what the
+    page says the bills begin with. `more`: older ones exist and are not sent."""
+    since: str
+    items: list[ResidentBillRow]
+    latest: ResidentBillLatest
+    more: bool
+
+
+class ResidentBillLine(ExactModel):
+    """One line of the bill as it was issued: days, quantity, price without VAT, and the money. `label`: the name the tariff gives the
+    hours of the line (a time-of-use line; null on every other line)."""
+    what: Literal["energy", "water", "sewage"]
+    label: str | None
+    period: ResidentPeriod
+    quantity: str
+    unit_price: str
+    amount: str
+    vat: str
+    total: str
+
+
+class ResidentBill(ExactModel):
+    """`GET /<prefix>/api/bills/{kind}/{bill_id}`: the row and the lines it adds up from (amounts before VAT, and VAT beside them)."""
+    bill: ResidentBillRow
+    lines: list[ResidentBillLine]
+    amount: str
+    vat: str
+
+
+class ResidentUsageMonth(ExactModel):
+    """One calendar month (`2026-11`) of the stay. `period`: the days counted - fewer than the month in the month of the entry, of the
+    exit, and in the current one. `quantity` null: nothing was measured (never zero). `complete`: every day of `period` was measured."""
+    month: str
+    period: ResidentPeriod
+    quantity: str | None
+    complete: bool
+
+
+class ResidentUsageKind(ExactModel):
+    kind: BillKindName
+    unit: Literal["kwh", "m3"]
+    months: list[ResidentUsageMonth]
+
+
+class ResidentUsage(ExactModel):
+    """`GET /<prefix>/api/bills/usage`: consumption by month from the entry to the exit, the newest month last."""
+    items: list[ResidentUsageKind]
+
+
+class ResidentBillReported(ExactModel):
+    """`POST /<prefix>/api/bills/{kind}/{bill_id}/report`: the bill after the report - `paid` stays false."""
+    bill: ResidentBillRow
+
+
 MODELS: tuple[type[ExactModel], ...] = (ResidentMe, ResidentDevice, ResidentCard, ResidentConsent, ResidentTimeouts, ResidentLogos,
-                                        ResidentBuilding, ResidentCardUnit, ResidentCommittee, ResidentCommitteeCan)
+                                        ResidentBuilding, ResidentCardUnit, ResidentCommittee, ResidentCommitteeCan,
+                                        ResidentPeriod, ResidentBillReceipt, ResidentBillReport, ResidentBillRow, ResidentBillLatest, ResidentBills,
+                                        ResidentBillLine, ResidentBill, ResidentUsageMonth, ResidentUsageKind, ResidentUsage, ResidentBillReported)

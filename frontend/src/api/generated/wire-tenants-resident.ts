@@ -3,6 +3,89 @@
 // sent as null instead); `unknown` is a value the backend passes through as stored. Code review 07:F8 step 2.
 /* eslint-disable */
 
+/** `GET /<prefix>/api/bills/{kind}/{bill_id}`: the row and the lines it adds up from (amounts before VAT, and VAT beside them). */
+export interface ResidentBill {
+  bill: ResidentBillRow;
+  lines: ResidentBillLine[];
+  amount: string;
+  vat: string;
+}
+
+/** The id of the newest bill of each kind (null: none). */
+export interface ResidentBillLatest {
+  electricity: string | null;
+  water: string | null;
+}
+
+/**
+ * One line of the bill as it was issued: days, quantity, price without VAT, and the money. `label`: the name the tariff gives the
+ * hours of the line (a time-of-use line; null on every other line).
+ */
+export interface ResidentBillLine {
+  what: "energy" | "sewage" | "water";
+  label: string | null;
+  period: ResidentPeriod;
+  quantity: string;
+  unit_price: string;
+  amount: string;
+  vat: string;
+  total: string;
+}
+
+/**
+ * RESIDENT-BILLS-2790: the payment as the management confirmed it. Never sent before that, whatever the resident reported. `name`: whom
+ * the bill was issued to; `means`: what the confirmed report said, null when nobody reported (the page leaves the line out).
+ */
+export interface ResidentBillReceipt {
+  paid_on: string;
+  total: string;
+  name: string;
+  means: "app" | "cash" | "cheque" | "other" | "transfer" | null;
+}
+
+/** The last "I paid" on the bill: `waiting` for the management, or `declined` (then it may be reported again). Not who reported. */
+export interface ResidentBillReport {
+  state: "declined" | "waiting";
+  on: string;
+}
+
+/** `POST /<prefix>/api/bills/{kind}/{bill_id}/report`: the bill after the report - `paid` stays false. */
+export interface ResidentBillReported {
+  bill: ResidentBillRow;
+}
+
+/**
+ * One issued bill (never a draft, never a cancelled one). `quantity` is in `unit`; money is in shekels, VAT included, as it was
+ * issued. `receipt`: only once the management confirmed the payment. `file`: this installation can give the bill as a PDF.
+ */
+export interface ResidentBillRow {
+  kind: "electricity" | "water";
+  id: string;
+  number: string;
+  period: ResidentPeriod;
+  issued_on: string;
+  due_on: string | null;
+  quantity: string;
+  unit: "kwh" | "m3";
+  total: string;
+  paid: boolean;
+  receipt: ResidentBillReceipt | null;
+  report: ResidentBillReport | null;
+  can_report: boolean;
+  file: boolean;
+}
+
+/**
+ * `GET /<prefix>/api/bills`: the bills of this person's stay, the newest period first. `since`: the first day of the stay - what the
+ * page says the bills begin with. `more`: older ones exist and are not sent.
+ */
+export interface ResidentBills {
+  since: string;
+  items: ResidentBillRow[];
+  latest: ResidentBillLatest;
+  more: boolean;
+}
+
 /**
  * `GET /<prefix>/api/building` (the link's public face, first screen): the building's public name, the organisation shown above it
  * ('' when `show_site_name` is off), the site kind and language; TENANTS-ANSWERS-A-2690: the page's name ('' = the page's own "My
@@ -119,6 +202,12 @@ export interface ResidentMe {
   committee?: ResidentCommittee | null;
 }
 
+/** Local calendar days, both included. */
+export interface ResidentPeriod {
+  start: string;
+  end: string;
+}
+
 /**
  * TENANTS-ANSWERS-A-2690 (owner Q57): how long the gate waits for a request's body - a JSON body (`request_ms`), a JSON body of a
  * network that sends slowly (`slow_ms`), a photo upload (`upload_ms`). The page waits a little longer than these for an answer, then
@@ -128,4 +217,26 @@ export interface ResidentTimeouts {
   request_ms: number;
   slow_ms: number;
   upload_ms: number;
+}
+
+/** `GET /<prefix>/api/bills/usage`: consumption by month from the entry to the exit, the newest month last. */
+export interface ResidentUsage {
+  items: ResidentUsageKind[];
+}
+
+export interface ResidentUsageKind {
+  kind: "electricity" | "water";
+  unit: "kwh" | "m3";
+  months: ResidentUsageMonth[];
+}
+
+/**
+ * One calendar month (`2026-11`) of the stay. `period`: the days counted - fewer than the month in the month of the entry, of the
+ * exit, and in the current one. `quantity` null: nothing was measured (never zero). `complete`: every day of `period` was measured.
+ */
+export interface ResidentUsageMonth {
+  month: string;
+  period: ResidentPeriod;
+  quantity: string | null;
+  complete: boolean;
 }
