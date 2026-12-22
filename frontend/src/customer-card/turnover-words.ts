@@ -5,11 +5,11 @@ import { tr } from '../i18n/msg/customer-turnover';
 import type { IconName } from '../components/sw-icon';
 import type { TurnoverAccount, TurnoverBill, TurnoverDays, TurnoverOpens, TurnoverPerson, TurnoverPlace, TurnoverReading } from '../api/generated/wire-customer-turnover';
 import type { Fix } from './turnover-logic';
+import { placeText } from './words';
 
 type Medium = TurnoverAccount['medium'];
 export const day = (iso: string): string => fmtDate(iso);
 export const span = (d: Pick<TurnoverDays, 'from' | 'to'>): string => (d.from === d.to ? day(d.from) : tr('{from} עד {to}', { from: day(d.from), to: day(d.to) }));
-export const daysText = (n: number): string => (n === 1 ? tr('יום אחד') : tr('{n} ימים', { n }));
 export const emptyText = (n: number): string => (n === 1 ? tr('יום ריק אחד') : tr('{n} ימים ריקים', { n }));
 export const money = (x: string | number): string => `${f2(x)} ₪`;
 const figure = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
@@ -17,12 +17,6 @@ export const amount = (x: string | number, unit: 'kWh' | 'm3'): string => (unit 
 export const mediumIcon = (m: Medium): IconName => (m === 'water' ? 'drop' : 'bolt');
 export const mediumText = (m: Medium): string => (m === 'water' ? tr('מים') : tr('חשמל'));
 
-const KIND: Readonly<Record<string, () => string>> = { apartment: () => tr('דירה'), shop: () => tr('חנות'), office: () => tr('משרד'), storage: () => tr('מחסן'), parking: () => tr('חניה') };
-/** The place by its own type and number, or the whole floor. */
-export function placeText(p: Pick<TurnoverPlace, 'unit_id' | 'label' | 'kind' | 'floor_name'>): string {
-  if (!p.unit_id) return p.floor_name ?? '';
-  return tr('{kind} {label}', { kind: (KIND[p.kind ?? ''] ?? (() => tr('יחידה')))(), label: p.label ?? '' });
-}
 export const placeLine = (p: Pick<TurnoverPlace, 'unit_id' | 'label' | 'kind' | 'floor_name' | 'building_name'>): string =>
   [placeText(p), p.unit_id ? p.floor_name : '', p.building_name].filter(Boolean).join(' · ');
 
@@ -51,7 +45,7 @@ export function personText(p: Pick<TurnoverPerson, 'action'>, startsOn: string |
 export function adviceText(fix: Fix): string {
   switch (fix) {
     case 'dates': return tr('בחרו תאריכים אחרים.');
-    case 'bill': return tr('תקנו או בטלו את החשבון, או בחרו יום אחר.');
+    case 'bill': return tr('בטלו את החשבון ובדקו שוב, או בחרו יום אחר.');
     case 'same': return tr('בדקו אם זה אותו לקוח.');
     case 'accounts': return tr('סמנו למטה אילו חשבונות עוברים.');
     case 'account': return tr('תקנו את החשבון, ואז חזרו לכאן.');

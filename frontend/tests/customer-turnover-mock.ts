@@ -15,7 +15,7 @@ export interface Refusal {
   user_message: string;
   details?: Record<string, unknown>;
 }
-type Call = 'card' | 'customers' | 'people' | 'link' | 'preview' | 'save' | 'list' | 'undo';
+type Call = 'card' | 'customers' | 'people' | 'holders' | 'link' | 'preview' | 'save' | 'list' | 'undo' | 'bill';
 export interface TurnoverMock {
   source: TurnoverSource;
   /** What each call was sent, in order. */
@@ -44,7 +44,16 @@ export async function installTurnoverMock(page: Page, state: DemoState = 'previe
     return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(await run()) });
   };
   await page.route(/\/api\/v1\/tenants\/units\/[^/]+\/cards/, (r) => answer(r, 'people', async () => ({ unit: {}, cards: await st.source.people('u412') })));
-  await page.route(/\/api\/v1\/customers(\/|\?|$)/, (r) => {
+  await page.route(/\/api\/v1\/(energy|infra\/water)\/accounts\/[^/]+\/bills$/, (r) => {
+    const id = new URL(r.request().url()).pathname.split('/').at(-2) ?? '';
+    const { period } = r.request().postDataJSON() as { period: { from: string; to: string } };
+    return answer(r, 'bill', () => st.source.bill({ medium: r.request().url().includes('/water/') ? 'water' : 'energy', id }, period), 201);
+  });
+  await page.route(/\/api\/v1\/customers\/units\//, (r) => answer(r, 'holders', async () => {
+    const [customer = null, ...also] = await st.source.holders('u412');
+    return { customer, holding: null, others: also.length, also, bills: null, use: {}, meters: [], before: null };
+  }));
+  await page.route(/\/api\/v1\/customers(?!\/units\/)(\/|\?|$)/, (r) => {
     const [, id = '', part = '', turnover = '', last = ''] = new URL(r.request().url()).pathname.replace(/^.*\/api\/v1\//, '').split('/');
     const post = r.request().method() === 'POST';
     const body = () => r.request().postDataJSON() as TurnoverSaveAsk;
