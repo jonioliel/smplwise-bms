@@ -322,3 +322,52 @@ def connect(conn: sqlite3.Connection, principal: Principal, items: list[Item], r
     _all(req, items, one)
     count = {s: sum(1 for o in out if o["status"] == s) for s in ("created", "exists", "failed")}
     return {"items": out, "created": count["created"], "existing": count["exists"], "failed": count["failed"]}
+
+
+# ---------------------------------------------------------------- the reading clock of meters that were connected before
+
+def _clockless(conn: sqlite3.Connection) -> list[tuple[sqlite3.Row, md.Found, str]]:
+    """The connected meters whose device says when it was read, and which do not know it yet: (registry row, its meter, last read)."""
+    rows = conn.execute("""SELECT id, source_ref, display_name, EXISTS (SELECT 1 FROM energy_meter_sensors s WHERE s.meter_id = m.id) AS has_sensors
+                           FROM energy_meters m WHERE status <> 'retired'
+                           AND NOT EXISTS (SELECT 1 FROM energy_meter_sensors s WHERE s.meter_id = m.id AND s.role = 'diagnostics')
+                           ORDER BY display_name, id""").fetchall()
+    found = md.find_for(conn, [r["source_ref"] for r in rows]) if rows else {}
+    out = []
+    for r in rows:
+        f = found.get(r["source_ref"])
+        if f is not None and f.counter.ref == r["source_ref"] and f.diagnostics is not None and f.link["detail_read_at"]:
+            out.append((r, f, f.link["detail_read_at"]))
+    return out
+
+
+def clocks(conn: sqlite3.Connection, states: Callable[[list[str]], dict[str, str]], stale_s: int, now: float) -> list[dict[str, Any]]:
+    """The meters `add_clocks` can complete, with the state each has now and the one it will have. Nothing is written."""
+    open_ = _clockless(conn)
+    have = states([r["id"] for r, _f, _at in open_]) if open_ else {}
+    out = []
+    for r, _f, at in open_:
+        state = have[r["id"]]
+        late = state == "reporting" and (md.age_s(at, now) or 0) > stale_s
+        out.append({"meter_id": r["id"], "name": r["display_name"], "read_at": at, "state": state, "state_after": "not_reporting" if late else state})
+    return out
+
+
+def add_clocks(conn: sqlite3.Connection, principal: Principal, meter_ids: list[str], request_id: str | None) -> dict[str, Any]:
+    """Give existing meters the reading sensor of their device, as a meter connected by the wizard has it: from then on they report as of
+    their last real reading. A meter without any measurements gets the ones of its device too; the ones a person chose stay. The registry
+    row, the readings, the consumption and the bills are not touched; a meter that has nothing to complete is skipped."""
+    open_ = {r["id"]: (r, f) for r, f, _at in _clockless(conn)}
+    out = []
+    for mid in dict.fromkeys(meter_ids):
+        if mid not in open_:
+            out.append({"meter_id": mid, "status": "skipped"})
+            continue
+        r, f = open_[mid]
+        sensors = [] if r["has_sensors"] else [(s.role, s.slot or "", s.ref) for s in f.sensors]
+        sensors.append(("diagnostics", "", f.diagnostics.ref))
+        conn.executemany("INSERT INTO energy_meter_sensors(meter_id, role, slot, source_ref) VALUES (?, ?, ?, ?)", [(mid, *s) for s in sensors])
+        audit(conn, actor=principal, action="energy.meter.update", decision="allowed", resource_type="energy_meter", resource_id=mid, request_id=request_id,
+              details={"via": "connect", "fields": ["reading_clock"], "sensors": len(sensors)})
+        out.append({"meter_id": mid, "status": "completed"})
+    return {"items": out, "completed": sum(1 for o in out if o["status"] == "completed")}

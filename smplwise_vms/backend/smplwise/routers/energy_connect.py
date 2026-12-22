@@ -2,7 +2,8 @@
 (docs/changes/METERS-EASY-CONNECT-2780.md, docs/architecture/ELECTRICITY_INTERFACES.md section 3.6).
 
 Routes: `GET /energy/connect` (the meters found, the floors and units), `GET /energy/connect/places` (the floors and units alone), `POST /energy/connect/check` (what saving would do, nothing is
-written), `POST /energy/connect` (save, each meter whole or not at all), `GET /energy/measurements`.
+written), `POST /energy/connect` (save, each meter whole or not at all), `POST /energy/connect/clocks` (the reading clock of meters connected
+earlier), `GET /energy/measurements`.
 
 Permissions: the connect routes need `energy.manage`, checked on a read connection before the body is read; a water meter also needs its
 module and `water.manage`, a unit is offered and taken only from who may see units (`tenants.view`). The measurements need `energy.view`.
@@ -10,7 +11,7 @@ Nothing here calls the infrastructure: everything is read from the state mirror.
 from __future__ import annotations
 
 import sqlite3
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import Field
@@ -62,16 +63,22 @@ class ConnectBody(_Body):
     items: list[ConnectItem] = Field(min_length=1, max_length=MAX_ITEMS)
 
 
+class ClocksBody(_Body):
+    meter_ids: list[Annotated[str, Field(min_length=1, max_length=80)]] = Field(min_length=1, max_length=md.MAX_ITEMS)
+
+
 def _items(request: Request, raw: bytes) -> list[mc.Item]:
     body: ConnectBody = _parse(request, raw, ConnectBody)
     return [mc.Item(**i.model_dump()) for i in body.items]
 
 
 @router.get("/energy/connect", **wire(W.FoundMeters))
-def list_found(principal: Principal = Depends(_manager), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
-    """The electricity and water meters found among the synchronised devices, what is proposed for each, and where it can be put
-    (energy.manage)."""
-    return mc.offer(conn, principal)
+def list_found(request: Request, principal: Principal = Depends(_manager), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """The electricity and water meters found among the synchronised devices, what is proposed for each, and where it can be put; and the
+    meters connected earlier that can get their reading clock (energy.manage)."""
+    p = _provider(request, conn)
+    clocks = mc.clocks(conn, lambda ids: {i: s.state for i, s in p.statuses(ids).items()}, 60 * es.stale_after_minutes(conn), p.now())
+    return {**mc.offer(conn, principal), "clocks": clocks}
 
 
 @router.get("/energy/connect/places", **wire(W.ConnectPlaces))
@@ -93,6 +100,15 @@ def connect_meters(request: Request, principal: Principal = Depends(_manager), r
     items = _items(request, raw)
     require(conn, principal, es.MANAGE, INSTALLATION)
     return mc.connect(conn, principal, items, _rid(request))
+
+
+@router.post("/energy/connect/clocks", **wire(W.ClockResults))
+def add_clocks(request: Request, principal: Principal = Depends(_manager), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """Let meters connected earlier report as of their last real reading: they get the reading sensor of their own device. Only the meters
+    named, audited each; the readings, the consumption and the bills are not touched (energy.manage)."""
+    body: ClocksBody = _parse(request, raw, ClocksBody)
+    require(conn, principal, es.MANAGE, INSTALLATION)
+    return mc.add_clocks(conn, principal, body.meter_ids, _rid(request))
 
 
 @router.get("/energy/measurements", **wire(W.MeasurementList))
