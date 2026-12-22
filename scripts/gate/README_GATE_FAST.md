@@ -258,6 +258,14 @@ minutes. Details, the replay and the expected saving: `docs/changes/GATE-SHORTER
 - Only the cap and its plan use it. The live guard (no job starts under `GATE_MEM_FLOOR_MB`) still counts every shard at its own peak, and
   the shard count is still chosen by the separate peaks.
 
+### The checks that cost seconds run first (GATE-SHORTER-2780)
+
+- **Static round**, before the early layout stage: every `unit-*` spec that reads the source tree (`readdirSync`, `git ls-files`) and uses no
+  page, up to 45 s each and 300 s together (`static` in `gate_early_layout.json`; found by their text, no list to keep). A red one stops
+  the gate at once, with the same early report. `GATE_EARLY_STATIC=0`: they run in the pool as before.
+- **Pixel jobs start first in the pool** (`GATE_PIXEL_FIRST`, 1). A picture that differs is written at once to the log and to
+  `gate_<b>_<sha>.early_pixel.md`; the gate goes on, and the verdict is still the retry alone at the end.
+
 Self-test: `python3 scripts/gate/selftest_gate_shorter_2780.py` (installed as `~/gate2/selftest_gate_shorter_2780.py`).
 
 ### Wide Playwright jobs in chunks of 1-2 workers (GATE-POOL-CHUNKS)

@@ -309,7 +309,7 @@ def run_pool_of(rg, fe, red):
     """run_frontend_v2 with every outside call replaced: [the spec files of each round, in order], the exit message (or None)."""
     rounds, notes = [], []
     rg.start_vite, rg.reap, rg.free_port = (lambda *a, **k: (None, True)), (lambda *a, **k: None), (lambda: 1)
-    rg.list_tests = lambda *a, **k: (None, "not read here")
+    rg.list_tests, rg.visual_block = (lambda *a, **k: (None, "not read here")), (lambda *a, **k: None)
     rg.left = lambda: 999.0
     rg.STATE["sha"], rg.TAG, rg.BR = "eee5555", "pilot-E", "pilot/E"
     rg.ITEMS.clear(); rg.COUNTS.clear(); rg.EARLY.clear()
@@ -323,8 +323,8 @@ def run_pool_of(rg, fe, red):
                 rg.item(cat, rg.ident_of(r), "FAIL", r["error"])
 
     def run_pool(jobs, slots, runner, cap=None, order=None, **k):
-        rounds.append([(j["label"], list(j["names"])) for j in (order or jobs)])
-        return {j["label"]: (runner(j), 0, 1) for j in (order or jobs)}
+        rounds.append([(j["label"], list(j["names"])) for j in (order or rg._order(jobs))])
+        return {j["label"]: (runner(j), 0, 1) for j in jobs}
 
     rg.run_pw, rg.settle, rg.run_pool = run_pw, settle, run_pool
     end, out = None, ""
@@ -401,7 +401,7 @@ def part_w():
     readme = (HERE / "README_GATE_FAST.md")
     if readme.is_file():
         txt = readme.read_text(encoding="utf-8")
-        check("W README: the switch and the three numbers", all(x in txt for x in ("GATE_MEM_JOINT", "GATE_MEM_JOINT_MARGIN", "GATE_MEM_JOINT_HARD_MB", "GATE_MEM_JOINT_MIN_RUNS")))
+        check("W README: the switches and the three numbers", all(x in txt for x in ("GATE_MEM_JOINT", "GATE_MEM_JOINT_MARGIN", "GATE_MEM_JOINT_HARD_MB", "GATE_MEM_JOINT_MIN_RUNS", "GATE_EARLY_STATIC", "GATE_PIXEL_FIRST")))
     note = HERE.parent.parent / "docs" / "changes" / "GATE-SHORTER-2780.md"
     if (HERE.parent.parent / "docs").is_dir():
         check("W the change note is in the tree", note.is_file())
