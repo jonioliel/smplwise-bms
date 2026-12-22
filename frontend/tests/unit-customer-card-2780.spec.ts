@@ -216,7 +216,7 @@ test('the mockup is fetched only when its address is opened, and the menu does n
 });
 
 test('the customer of each unit by name: one unit, a whole floor, and several customers of one unit', () => {
-  const place = (unit_id: string | null, floor_id: string | null) => ({ unit_id, floor_id, label: null, kind: null, floor_name: null, building_name: null });
+  const place = (unit_id: string | null, floor_id: string | null) => ({ unit_id, floor_id, label: null, kind: null, unit_name: null, floor_name: null, building_name: null });
   const row = (id: string, name: string, ...places: ReturnType<typeof place>[]) => ({ id, energy_customer_id: null, kind: 'person', name, places, bills: null });
   const names = namesOf([row('1', 'A', place('u1', null)), row('2', 'B', place(null, 'f2')), row('3', 'C', place('u3', null)), row('4', 'D')], { floors: [{ id: 'f1', units: [{ id: 'u1' }, { id: 'u2' }] }, { id: 'f2', units: [{ id: 'u3' }, { id: 'u4' }] }] });
   expect(names.get('u1')).toBe('A');

@@ -71,7 +71,7 @@ Answer:
 {"plan": "3f0c9a51d2b84e6f7a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef", "ready": false,
  "customer": {"id": "c-1", "name": "דוגמה ישנה"},
  "next": {"id": null, "name": "דוגמה חדשה", "opens_billing": true},
- "place": {"holding_id": "h-1", "unit_id": "u-1", "floor_id": null, "label": "12", "kind": "apartment", "floor_name": "קומה 3",
+ "place": {"holding_id": "h-1", "unit_id": "u-1", "floor_id": null, "label": "12", "kind": "apartment", "unit_name": {"he": "דירה 12", "en": "Apartment 12", "ar": "شقة 12", "ru": "Квартира 12"}, "floor_name": "קומה 3",
            "building_id": "b-1", "building_name": "בניין לדוגמה"},
  "ends_on": "2026-09-14", "starts_on": "2026-09-16", "empty": {"from": "2026-09-15", "to": "2026-09-15", "days": 1},
  "accounts": [
@@ -83,8 +83,8 @@ Answer:
                 "manual": {"path": "/energy/meters/m-1/manual-readings", "read_at": "2026-09-15T21:00:00Z", "unit": "kWh"}}],
     "replaces": [], "empty": {"period": {"from": "2026-09-15", "to": "2026-09-15", "days": 1}, "quantity": null, "unit": "kWh"},
     "opens": {"name": "חשמל 12", "first_period_start": "2026-09-16", "tariff_name": "תעריף לדוגמה", "auto_mode": "draft"}}],
- "people": [{"card_id": "card-1", "name": "דוגמה ישנה", "unit_id": "u-1", "unit_label": "12", "side": "leaving", "action": "disconnect"},
-            {"card_id": "card-2", "name": "דוגמה חדשה", "unit_id": "u-1", "unit_label": "12", "side": "entering", "action": "start"}],
+ "people": [{"card_id": "card-1", "name": "דוגמה ישנה", "unit_id": "u-1", "unit_label": "12", "unit_name": {"he": "דירה 12", "en": "Apartment 12", "ar": "شقة 12", "ru": "Квартира 12"}, "side": "leaving", "action": "disconnect"},
+            {"card_id": "card-2", "name": "דוגמה חדשה", "unit_id": "u-1", "unit_label": "12", "unit_name": {"he": "דירה 12", "en": "Apartment 12", "ar": "شقة 12", "ru": "Квартира 12"}, "side": "entering", "action": "start"}],
  "same": [], "blockers": [],
  "missing": [{"code": "no_opening_reading", "text": "אין קריאה של המונה \"מונה 12\" ליום הכניסה, 16.09.2026.", "medium": "energy",
               "account_id": "a-1", "meter_id": "m-1"}],
@@ -134,7 +134,7 @@ Answer (201), and one item of the list:
 ```json answer:Turnover
 {"id": "t-1", "created_at": "2026-09-17T08:00:00Z", "side": "leaving",
  "customer": {"id": "c-1", "name": "דוגמה ישנה"}, "next": null,
- "place": {"holding_id": "h-1", "unit_id": "u-1", "floor_id": null, "label": "12", "kind": "apartment", "floor_name": "קומה 3",
+ "place": {"holding_id": "h-1", "unit_id": "u-1", "floor_id": null, "label": "12", "kind": "apartment", "unit_name": {"he": "דירה 12", "en": "Apartment 12", "ar": "شقة 12", "ru": "Квартира 12"}, "floor_name": "קומה 3",
            "building_id": "b-1", "building_name": "בניין לדוגמה"},
  "ends_on": "2026-09-14", "starts_on": "2026-09-16",
  "finals": [{"medium": "energy", "account_id": "a-1", "bill_id": "bill-9", "period": {"from": "2026-09-01", "to": "2026-09-14", "days": 14},

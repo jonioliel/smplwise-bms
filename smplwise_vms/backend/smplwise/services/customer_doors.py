@@ -31,12 +31,13 @@ from . import water_billing_store as water_store
 from . import water_settings
 from .tenants import card_units
 from .tenants import store as resident_cards
+from .tenants.gate_unit_names import add_names
 from .tenants.model import MANAGE as TENANTS_MANAGE
 from .tenants.model import FieldInvalid
 
 ELECTRICITY, WATER, RESIDENTS = "electricity", "water", "residents"
 OPENS = {ELECTRICITY: "energy.manage", WATER: wb.MANAGE}
-PLACE = ("unit_id", "floor_id", "label", "kind", "floor_name", "building_name")
+PLACE = ("unit_id", "floor_id", "label", "kind", "unit_name", "floor_name", "building_name")
 STRENGTH = {"tax": 8, "phone": 4, "person": 3, "name": 2, "unit": 1}
 
 register("customer_doors", {
@@ -213,8 +214,9 @@ def _customers_of(reach: Door, card_ids: list[str]) -> list[str]:
 def _held_now(reach: Door, customer_id: str) -> list[dict[str, Any]]:
     """The places he holds now or later, those this caller may see."""
     today = cs._today(reach.conn)
-    return [{k: h[k] for k in PLACE} for h in cs.holdings(reach.conn, customer_id)
+    held = [h for h in cs.holdings(reach.conn, customer_id)
             if (h["ends_on"] is None or h["ends_on"] >= today) and (reach.bills_edit or reach.building(h["building_id"]))]
+    return [{k: h[k] for k in PLACE} for h in add_names(reach.conn, held)]
 
 
 def _same(reach: Door, plan: Plan, skip: Iterable[str], door: str) -> list[dict[str, Any]]:
@@ -259,8 +261,8 @@ def _same(reach: Door, plan: Plan, skip: Iterable[str], door: str) -> list[dict[
             if r["id"] in plan.cards or not reach.building(r["building_id"]):
                 continue
             fits = ["phone"] if phone and r["phone"] == phone and reach.viewer.sees_phones(r["building_id"]) else []
-            home = {"floor_id": None, **{k: r[k] for k in PLACE if k != "floor_id"}}
-            add({"card_id": r["id"]}, r, {}, fits, reach.manages(r["building_id"]), partial(list, [home]))
+            home = {"floor_id": None, **{k: r[k] for k in PLACE if k not in ("floor_id", "unit_name")}}
+            add({"card_id": r["id"]}, r, {}, fits, reach.manages(r["building_id"]), partial(add_names, conn, [home]))
     return sorted(found, key=lambda s: -sum(STRENGTH[r] for r in s["reasons"]))
 
 

@@ -36,6 +36,7 @@ from .account_span import Span
 from .customers import Reach
 from .energy_consumption import Anchor, reading_on
 from .tenants import activity, card_units, store
+from .tenants.gate_unit_names import add_names, pick
 from .tenants.model import MANAGE as TENANTS_MANAGE
 
 KEY = "customers.turnover."
@@ -193,8 +194,9 @@ def _issue(code: str, about: Mapping[str, Any] | None = None, **words: Any) -> d
     return {"code": code, "text": t(f"customer_turnover.{code}", **words), **(about or {})}
 
 
-def _place(h: Mapping[str, Any]) -> dict[str, Any]:
-    return {"holding_id": h["id"], **{k: h[k] for k in ("unit_id", "floor_id", "label", "kind", "floor_name", "building_id", "building_name")}}
+def _place(conn: sqlite3.Connection, h: Mapping[str, Any]) -> dict[str, Any]:
+    named = add_names(conn, [dict(h)])[0]
+    return {"holding_id": h["id"], **{k: named[k] for k in ("unit_id", "floor_id", "label", "kind", "unit_name", "floor_name", "building_id", "building_name")}}
 
 
 def _bad(message: Any, *fields: str) -> ApiError:
@@ -241,9 +243,9 @@ def _plan(reach: Reach, settings: Any, customer_id: str, body: Mapping[str, Any]
         empty = _days(per.Period(last + dt.timedelta(days=1), first))
     else:
         empty = None
-    view = {"customer": {"id": c["id"], "name": c["name"]}, "next": nxt, "place": _place(h), "ends_on": last.isoformat(),
+    view = {"customer": {"id": c["id"], "name": c["name"]}, "next": nxt, "place": _place(conn, h), "ends_on": last.isoformat(),
             "starts_on": first.isoformat() if first else None, "empty": empty, "accounts": views,
-            "people": [{k: p[k] for k in ("card_id", "name", "unit_id", "unit_label", "side", "action")} for p in people], "same": same,
+            "people": [{k: p[k] for k in ("card_id", "name", "unit_id", "unit_label", "unit_name", "side", "action")} for p in add_names(conn, people)], "same": same,
             "blockers": blockers, "missing": missing, "permanent": _permanent(people, bool(nxt and nxt["opens_billing"]))}
     state = {"view": view, "customer": c["revision"], "holding": [h["starts_on"], h["ends_on"], h["together"]], "next": about_next,
              "accounts": [[a.row["id"], a.row["revision"], [[d["id"], d["row_version"]] for d in a.drafts], str(a.opens)] for a in accounts],
@@ -352,7 +354,7 @@ def _fill(conn: sqlite3.Connection, a: _Account, view: dict[str, Any], c: Mappin
     except ApiError as e:
         blockers.append(_issue("account_failed", about, name=row["name"], why=e.user_message))
         return
-    a.opens = {"name": _account_name(m, row["name"], c["name"], h), "formula": {"ast": ast}, "tariff_id": row["tariff_id"], "first_period_start": first,
+    a.opens = {"name": _account_name(conn, m, row["name"], c["name"], h), "formula": {"ast": ast}, "tariff_id": row["tariff_id"], "first_period_start": first,
                **{k: row[k] for k in ("period_months", "period_anchor_day", "period_anchor_month", "timezone", "auto_mode")}}
     over = per.regular_periods(eb.cycle_of({**dict(row), "first_period_start": first.isoformat()}), today)
     if over and row["auto_mode"] != "off":  # bill_ledger.due_periods: never a period that ended before the account was there
@@ -411,10 +413,10 @@ def _reading(m: _Medium, r: Anchor) -> dict[str, Any]:
     return {"at": eb._iso(r.at), "value": value, "kind": r.kind}
 
 
-def _account_name(m: _Medium, name: str, customer: str, h: Mapping[str, Any]) -> str:
-    """The account's name goes on the bills of the next customer: one that carries the name of who left is written anew."""
+def _account_name(conn: sqlite3.Connection, m: _Medium, name: str, customer: str, h: Mapping[str, Any]) -> str:
+    """The account's name goes on the bills of the next customer: one that carries the name of who left is written anew, by the place."""
     if set(customers.plain_name(name).split()) & {w for w in customers.plain_name(customer).split() if len(w) > 1}:
-        return str(t(f"customer_turnover.account_{m.name}", place=h["label"] or h["floor_name"] or ""))
+        return str(t(f"customer_turnover.account_{m.name}", place=pick(_place(conn, h)["unit_name"]) or h["floor_name"] or ""))
     return name
 
 
@@ -663,7 +665,7 @@ def _view(reach: Reach, record: Mapping[str, Any], customer_id: str) -> dict[str
     c, h = reach.customer(customer_id), _holding(conn, record)
     building = h["building_id"] if h else None
     who = {"id": c["id"], "name": c["name"]}
-    place = _place({**h, "id": record["holding" if side == "leaving" else "new_holding"]}) if h and (reach.bills_edit or reach.building(building)) else None
+    place = _place(reach.conn, {**h, "id": record["holding" if side == "leaving" else "new_holding"]}) if h and (reach.bills_edit or reach.building(building)) else None
     finals, opened = [], []
     for a in record["accounts"]:
         m = {"energy": eb, "water": wb}[a["m"]]

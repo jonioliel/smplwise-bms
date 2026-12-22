@@ -38,7 +38,7 @@ test('the customers page asks what the server asks: the bills, and with the cust
 test('a place that passed on in two steps is one row: its last step', () => {
   const t = (id: string, side: Turnover['side'], holding: string | null): Turnover => ({
     id, created_at: '', side, customer: null, next: null, ends_on: '2026-01-31', starts_on: null, finals: [], opened: [], undo: { possible: false, why: [], permanent: [] },
-    place: holding ? { holding_id: holding, unit_id: 'u', floor_id: null, label: '1', kind: 'shop', floor_name: '', building_id: 'b', building_name: '' } : null,
+    place: holding ? { holding_id: holding, unit_id: 'u', floor_id: null, label: '1', kind: 'shop', unit_name: null, floor_name: '', building_id: 'b', building_name: '' } : null,
   });
   // the server's list: the newest first
   expect(lastTurns([t('c', 'leaving', 'h1'), t('b', 'entering', 'h2'), t('a', 'leaving', 'h1'), t('x', 'leaving', null), t('y', 'leaving', null)]).map((x) => x.id)).toEqual(['c', 'b', 'x', 'y']);

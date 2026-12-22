@@ -4,13 +4,14 @@ import type { Turnover } from '../src/api/generated/wire-customer-turnover';
 import { bills } from './customer-card-bills-mock';
 import { ADMIN } from './page-access-fixtures';
 import { gotoApp } from './helpers/app-ready';
+import { nameOf } from './helpers/unit-types';
 import { at } from './page-access-mock';
 
 // CUSTOMERS-2790: the seams between the customer card, the turnover and the unit types - what one part leaves for another (invented customers only).
 //   npx playwright test tests/customers-2790.spec.ts --workers=2
 
 const place = (holding: string, unit: string, label: string): Turnover['place'] => ({
-  holding_id: holding, unit_id: unit, floor_id: null, label, kind: 'shop', floor_name: 'קומה 1', building_id: 'b1', building_name: 'מגדל האלה',
+  holding_id: holding, unit_id: unit, floor_id: null, label, kind: 'shop', unit_name: nameOf('shop', label), floor_name: 'קומה 1', building_id: 'b1', building_name: 'מגדל האלה',
 });
 /** The company of the examples left its fourth place on 29 February 2024. */
 const LEFT: Turnover = {
