@@ -468,10 +468,10 @@ def _reader_ok(conn: Any, rec: _Rec) -> bool:
     return bool(rec.read_by) and not si.is_local(rec.read_by) and not hls.reread_blocked(conn, {"enabled_by": rec.read_by})
 
 
-def _why_not(conn: Any, settings: Settings, station: dict[str, Any], rec: _Rec) -> str | None:
+def _why_not(conn: Any, settings: Settings, station: dict[str, Any], rec: _Rec, *, bridge: str | None = None, account: bool | None = None) -> str | None:
     """None while the Home Assistant source registered under the station's stream may still be served, else why not (the reason a
-    removal records)."""
-    if direct(conn, settings, station["id"]):  # a contract row without a media route, and a host without an account, keep the fallback
+    removal records). `bridge` / `account`: what the caller already asked (as `route`)."""
+    if direct(conn, settings, station["id"], account=account):  # a contract row without a media route, and a host without an account, keep the fallback
         return "host_reported"
     entity = station.get("camera_entity")
     if not entity:
@@ -480,19 +480,19 @@ def _why_not(conn: Any, settings: Settings, station: dict[str, Any], rec: _Rec) 
         return "camera_changed"
     if not eligible(conn, entity):
         return "camera_not_allowed"
-    if bridge_state(conn, settings) != "ok":
+    if (bridge if bridge is not None else bridge_state(conn, settings)) != "ok":
         return "bridge_unavailable"
     if not _reader_ok(conn, rec):
         return "reader_revoked"
     return None
 
 
-def held(conn: Any, settings: Settings, station: dict[str, Any]) -> bool:
+def held(conn: Any, settings: Settings, station: dict[str, Any], *, bridge: str | None = None, account: bool | None = None) -> bool:
     """go2rtc holds a Home Assistant source of this station from an earlier read that may still be served (anyone may then see it, by
     name). False at once when it may not (`_why_not`): the stream itself is removed by `frame` / `stream` / `reconcile`."""
     name = _name_of(station["id"])  # an unsupported station id holds nothing (the overview still answers)
     rec = _registered_rec(name) if name else None
-    return rec is not None and _why_not(conn, settings, station, rec) is None
+    return rec is not None and _why_not(conn, settings, station, rec, bridge=bridge, account=account) is None
 
 
 def access(conn: Any, settings: Settings, station: dict[str, Any], viewer: Principal | None, *, bridge: str | None = None,
@@ -506,7 +506,7 @@ def access(conn: Any, settings: Settings, station: dict[str, Any], viewer: Princ
         return UNAVAILABLE
     if r != HA:
         return r
-    if held(conn, settings, station) or reader(conn, settings, station["camera_entity"], viewer) is not None:
+    if held(conn, settings, station, bridge=bridge, account=account) or reader(conn, settings, station["camera_entity"], viewer) is not None:
         return READY
     return NEEDS_ADMIN
 

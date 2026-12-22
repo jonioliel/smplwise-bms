@@ -302,6 +302,8 @@ def test_the_accounts_are_read_once_per_answer(none, monkeypatch):
         return real(conn, settings)
 
     monkeypatch.setattr(scs, "bridge_state", counted)
+    shown(none, AK)  # its stream is held: judging it asks nothing more
+    asked["bridge"] = 0
     statements: list[str] = []
     _state, overview = scs.intercom_sync.SYNC.served(none.s)
     with none.db.connection(mode="read") as conn:
