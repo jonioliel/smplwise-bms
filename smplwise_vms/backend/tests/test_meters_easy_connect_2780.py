@@ -1,8 +1,9 @@
 """METERS-EASY-CONNECT-2780 (docs/changes/METERS-EASY-CONNECT-2780.md): meters found among the synchronised devices, and several meters
 connected in one action.
 
-Finding: by device class, state class and unit only - never by a manufacturer's name. One item per meter with its cumulative counter, the
-power / current / voltage / power factor per phase and the time-of-use registers, each with a confidence and a reason.
+Finding: by device class, state class and unit only - never by a manufacturer's name - and by the unique ids of an integration that says in
+them what each sensor is. One item per meter with its cumulative counter, the power / current / voltage / power factor per phase and the
+time-of-use registers, each with a confidence and a reason.
 Connecting: checked before it is saved, all or nothing for each meter, repeated safely, audited, inside the caller's permissions.
 Fake states only: no infrastructure, device or network."""
 from __future__ import annotations
@@ -99,6 +100,12 @@ def connect(w, items: list[dict], user: str | None = None, expect: int = 200) ->
 
 def check(w, items: list[dict], user: str | None = None) -> list[dict]:
     r = w["c"].post(f"{CONNECT}/check", json={"items": items}, headers=as_user(user) if user else {})
+    assert r.status_code == 200, r.text
+    return r.json()["items"]
+
+
+def measurements(w, *ids: str, user: str | None = None) -> list[dict]:
+    r = w["c"].get(f"{ENERGY}/measurements", params={"meter_ids": ",".join(ids)} if ids else {}, headers=as_user(user) if user else {})
     assert r.status_code == 200, r.text
     return r.json()["items"]
 
@@ -247,7 +254,7 @@ def test_a_place_is_offered_only_when_the_name_points_to_one(w):
 
 def test_the_check_shows_the_reading_after_the_transformer_ratio_and_saves_nothing(w):
     device(w, "d1", "Main", three_phase("main", energy="1500", power="0.3"))
-    [r] = check(w, [pick("sensor.main_energy", "ראשי", ratio=80, sensors=[{"role": "power", "slot": None, "ref": "sensor.main_power"}])])
+    [r] = check(w, [pick("sensor.main_energy", "ראשי", ratio=80)])  # the measurements found on its device
     assert (r["ok"], r["value"], r["raw"], r["unit"], r["power_kw"]) == (True, 120000.0, "1500", "kWh", 24.0)
     assert r["problems"] == [] and r["reported_at"]
     assert rows(w, "SELECT * FROM energy_meters") == [] and audits(w) == []
@@ -287,9 +294,11 @@ def test_several_meters_are_connected_in_one_call_with_an_audit_row_each(w):
     listed = {m["display_name"]: m for m in w["c"].get(f"{ENERGY}/meters").json()["items"]}
     assert listed["לוח א"]["ratio"] == 40.0 and listed["לוח א"]["place"]["floor_id"] == w["ids"]["floor2"] and listed["לוח א"]["place"]["unit_id"] is None
     assert listed["לוח ב"]["ratio"] == 1.0 and listed["לוח ב"]["place"] is None and listed["לוח ב"]["unit"] == "Wh"
-    detail = w["c"].get(f"{ENERGY}/meters/{listed['לוח א']['id']}").json()
-    assert {(s["role"], s["slot"]) for s in detail["sensors"]} == {(s["role"], s["slot"]) for s in a["sensors"]} and len(detail["epochs"]) == 1
-    assert next(s for s in detail["sensors"] if s["role"] == "power")["value"] == 12.0
+    assert len(w["c"].get(f"{ENERGY}/meters/{listed['לוח א']['id']}").json()["epochs"]) == 1
+    [m] = measurements(w, listed["לוח א"]["id"])
+    got = {(v["key"], v["slot"]): v for v in m["values"]}
+    assert set(got) == {("energy_import", None), *((s["role"], s["slot"]) for s in a["sensors"])}
+    assert got[("power", None)]["value"] == 12.0 * 40 and got[("voltage", "1")]["value"] == 231.0, "the ratio is of the current, not of the voltage"
     log = audits(w)
     assert [r["decision"] for r in log] == ["allowed", "allowed"] and all(r["details"]["via"] == "connect" for r in log)
     assert {r["resource"] for r in log} == {i["meter_id"] for i in out["items"]}
@@ -318,7 +327,7 @@ def test_a_failure_in_the_middle_of_a_save_leaves_nothing(w, monkeypatch):
             raise sqlite3.OperationalError("disk I/O error")
 
     monkeypatch.setattr(meter_connect, "save_sensors", broken)
-    out = connect(w, [pick("sensor.a_energy", "לוח א", sensors=[{"role": "power", "slot": None, "ref": "sensor.a_power"}]), pick("sensor.b_energy", "לוח ב")])
+    out = connect(w, [pick("sensor.a_energy", "לוח א", sensors=[{"role": "power", "slot": None, "ref": "sensor.a_power"}]), pick("sensor.b_energy", "לוח ב", sensors=[])])
     assert [(i["status"], i["problem"]) for i in out["items"]] == [("failed", "not_saved"), ("created", None)]
     assert [r["display_name"] for r in rows(w, "SELECT display_name FROM energy_meters")] == ["לוח ב"] and len(rows(w, "SELECT 1 FROM energy_meter_epochs")) == 1
 
@@ -380,6 +389,9 @@ def tick(w, at: dt.datetime) -> None:
 
 
 def used_kwh(w, mid: str, a: dt.datetime, b: dt.datetime) -> float:
+    """What the meter counted between two samples: asked over the whole quarter hours around them (a part of one is shared out by time)."""
+    quarter = 900
+    a, b = (dt.datetime.fromtimestamp(s, UTC) for s in (int(a.timestamp()) // quarter * quarter, -(-int(b.timestamp()) // quarter) * quarter))
     q = {"meter_ids": mid, "from": a.isoformat().replace("+00:00", "Z"), "to": b.isoformat().replace("+00:00", "Z")}
     return w["c"].get(f"{ENERGY}/consumption", params=q).json()["items"][0]["kwh"]
 
@@ -418,11 +430,13 @@ def test_a_large_meter_gets_a_power_limit_that_does_not_hold_its_readings(w):
     assert cap[small] == 100 and cap[ct] >= 200 * 5 * 3 * 0.23 and cap[mid] >= 600
 
 
-def test_a_replaced_counter_keeps_the_ratio(w):
+def test_a_replaced_counter_keeps_the_ratio_unless_the_new_meter_has_another(w):
     device(w, "d1", "A", {"a_energy": ("Energy", "1000", KWH)})
     mid = connect(w, [pick("sensor.a_energy", "א", ratio=20)])["items"][0]["meter_id"]
     r = w["c"].post(f"{ENERGY}/meters/{mid}/replace", json={"revision": 1})
     assert r.status_code == 200 and r.json()["ratio"] == 20.0
+    r = w["c"].post(f"{ENERGY}/meters/{mid}/replace", json={"revision": 2, "ratio": 40, "at": (dt.datetime.now(UTC) + dt.timedelta(seconds=5)).isoformat().replace("+00:00", "Z")})
+    assert r.status_code == 200 and r.json()["ratio"] == 40.0, r.text
 
 
 # ---------------------------------------------------------------- the place
@@ -507,6 +521,233 @@ def test_a_meter_follows_its_unit_into_a_merged_one(w):
     assert w["c"].get(f"{ENERGY}/meters").json()["items"][0]["place"]["unit_label"] == "3"
 
 
+# ---------------------------------------------------------------- an integration whose unique ids say what every sensor is
+
+FULL = {"total:power": ("W", "power", "24000.0"), "total:reactive_power": ("var", "reactive_power", "-9000.0"), "total:apparent_power": ("VA", "apparent_power", "25600.0"),
+        "total:power_factor": ("%", "power_factor", "-93.6"), "total:frequency": ("Hz", "frequency", "49.96"),
+        **{f"l{p}:{k}": v for p in (1, 2, 3) for k, v in {"voltage": ("V", "voltage", "230.5"), "current": ("A", "current", "37.1"), "power": ("W", "power", "8000.0"),
+           "reactive_power": ("var", "reactive_power", "-3000.0"), "apparent_power": ("VA", "apparent_power", "8550.0"), "power_factor": ("%", "power_factor", "-93.6")}.items()}}
+READ = "2026-12-22T12:48:00+00:00"
+
+
+def modbus(w, n: int, name: str, *, energy: str | None = "1500.0", status: str = "ok", power_read: str | None = READ, detail_read: str | None = READ,
+           export: str | None = "0.0", unit_offset: int = 0, conn=None, **changed: str) -> str:
+    """One meter behind a gateway, the way such an integration registers it: 25 measurements and the reading sensor, told apart by their
+    unique ids only - here every sensor is called "Sensor k", and the entity ids say nothing."""
+    did, eid = f"mb{n}", lambda k: f"sensor.q{n}_{k}"
+    values = {**{k: v for k, v in FULL.items()}, "total:energy_import": ("kWh", "energy", energy), "total:energy_export": ("kWh", "energy", export)}
+    values = {k: (u, c, changed.get(k.replace(":", "_"), v)) for k, (u, c, v) in values.items() if v is not None}
+
+    def write(c) -> None:
+        c.execute("INSERT OR REPLACE INTO ha_devices(device_id, name, manufacturer, model, updated_at) VALUES (?,?,?,?,'x')", (did, name, "ACME-SECRET-MAKER", "BFM"))
+        for i, (key, (u, cls, v)) in enumerate(sorted(values.items())):
+            ha_sync.upsert_state(c, {"entity_id": eid(i), "state": v if status in ("ok", "format_detection_pending") or v == "unavailable" else "unavailable", "last_updated": "2026-12-20T00:00:00+00:00",
+                                     "attributes": {"friendly_name": f"{name} Sensor {i}", "unit_of_measurement": u, "device_class": cls,
+                                                    "state_class": "total_increasing" if cls == "energy" else "measurement"}})
+            c.execute("UPDATE ha_entities SET device_id = ?, original_name = ?, unique_id = ?, platform = 'sw_satec_modbus' WHERE entity_id = ?", (did, f"Sensor {i}", f"sub{n}:{key}", eid(i)))
+        ha_sync.upsert_state(c, {"entity_id": f"sensor.q{n}_unit", "state": str(n), "attributes": {
+            "friendly_name": f"{name} Modbus unit", "poll_status": status, "last_priority_read": power_read, "last_detail_read": detail_read, "energy_export_enabled": True,
+            "expected_serial_number": "SERIAL-SECRET-1", "reported_serial_number": "SERIAL-SECRET-1"}})
+        c.execute("UPDATE ha_entities SET device_id = ?, unique_id = ?, platform = 'sw_satec_modbus', entity_category = 'diagnostic' WHERE entity_id = ?", (did, f"sub{n}:modbus_unit", f"sensor.q{n}_unit"))
+
+    if conn is not None:
+        write(conn)
+    else:
+        with w["db"].connection(durable=False) as c:
+            write(c)
+    return eid(sorted(values).index("total:energy_import"))
+
+
+@pytest.fixture()
+def at_noon(monkeypatch):
+    """The clock of the measurements: two minutes after READ."""
+    from smplwise.services import meter_measurements as mm
+
+    now = {"t": dt.datetime.fromisoformat(READ).timestamp() + 120}
+    monkeypatch.setattr(mm.time, "time", lambda: now["t"])
+    return now
+
+
+def values(item: dict) -> dict[tuple[str, str | None], dict]:
+    return {(v["key"], v["slot"]): v for v in item["values"]}
+
+
+def test_unique_ids_decide_what_each_sensor_is_whatever_it_is_called(w):
+    ref = modbus(w, 3, "ראשי שנאי 1")
+    modbus(w, 4, "יצוא לדוגמה export")  # a name that says "export" does not make the import counter a returned one
+    m = one(w, "ראשי שנאי 1")
+    assert (m["counter"]["ref"], m["counter"]["value"], m["confidence"], m["ratio_included"], m["main"]) == (ref, 1500.0, "high", True, True)
+    assert "known_layout" in m["reasons"] and m["link"] == {"state": "ok", "power_read_at": "2026-12-22T12:48:00Z", "detail_read_at": "2026-12-22T12:48:00Z"}
+    want = {("energy_export", None), *((k.split(":")[1], None if k[0] == "t" else k[1]) for k in FULL)}
+    assert {(s["role"], s["slot"]) for s in m["sensors"]} == want and len(m["sensors"]) == 24
+    other = one(w, "יצוא לדוגמה export")
+    assert other["main"] is False and connect(w, [pick(other["counter"]["ref"], "ב")])["created"] == 1
+    assert "SERIAL-SECRET-1" not in json.dumps(rows(w, "SELECT attributes_json FROM ha_entities WHERE entity_id = 'sensor.q3_unit'")[0]["attributes_json"])
+
+
+def test_a_ratio_is_refused_when_the_readings_already_carry_it(w):
+    ref = modbus(w, 3, "א")
+    assert connect(w, [pick(ref, "א", ratio=80)])["items"][0]["problem"] == "ratio_included"
+
+
+def test_every_measurement_of_a_meter_with_its_reading_time(w, at_noon):
+    mid = connect(w, [pick(modbus(w, 3, "א"), "א", main=True)])["items"][0]["meter_id"]
+    [m] = measurements(w)
+    got = values(m)
+    assert (m["meter_id"], m["main"], m["link"]["state"], len(got)) == (mid, True, "ok", 25)
+    assert [(got[k]["value"], got[k]["unit"]) for k in (("power", None), ("reactive_power", "2"), ("apparent_power", None), ("power_factor", None), ("voltage", "1"), ("current", "3"),
+                                                        ("frequency", None), ("energy_import", None), ("energy_export", None))] == [
+        (24.0, "kW"), (-3.0, "kvar"), (25.6, "kVA"), (-0.936, None), (230.5, "V"), (37.1, "A"), (49.96, "Hz"), (1500.0, "kWh"), (0.0, "kWh")]
+    assert all(v["state"] == "ok" and v["read_at"] == "2026-12-22T12:48:00Z" and v["reason"] is None for v in got.values()), "a value that did not change for days is a fresh reading"
+
+
+def test_zero_is_a_reading_and_missing_is_never_zero(w, at_noon):
+    connect(w, [pick(modbus(w, 1, "ריק", energy="0.0", total_power="0.0"), "ריק"), pick(modbus(w, 2, "חסר", total_frequency="unavailable"), "חסר")])
+    empty, partial = (values(m) for m in sorted(measurements(w), key=lambda m: m["name"], reverse=True))
+    assert (empty[("power", None)]["value"], empty[("power", None)]["state"], empty[("energy_import", None)]["value"]) == (0.0, "ok", 0.0)
+    f = partial[("frequency", None)]
+    assert (f["value"], f["state"], f["reason"]) == (None, "missing", "unavailable") and partial[("power", None)]["value"] == 24.0
+
+
+@pytest.mark.parametrize("status, state", [("communication_error", "communication_error"), ("serial_mismatch", "serial_mismatch"), ("detail_error", "read_error"), ("made_up", "unknown")])
+def test_each_fault_of_the_link_has_its_own_name(w, at_noon, status, state):
+    ref = modbus(w, 1, "א", status=status, power_read=None, detail_read=None)
+    assert one(w, "א")["link"]["state"] == state and state in one(w, "א")["reasons"]
+    connect(w, [pick(ref, "א", accept_no_reading=True)])
+    [m] = measurements(w)
+    assert m["link"]["state"] == state
+    assert all((v["value"], v["state"]) == (None, "missing") for v in m["values"])
+    assert {v["reason"] for v in m["values"]} == {state if state != "unknown" else "unavailable"}
+
+
+def test_a_format_that_is_still_being_detected_hides_only_what_is_not_known(w, at_noon):
+    connect(w, [pick(modbus(w, 1, "א", status="format_detection_pending", energy="unavailable"), "א", accept_no_reading=True)])
+    [m] = measurements(w)
+    assert m["link"]["state"] == "format_detection_pending" and values(m)[("power", None)]["value"] == 24.0
+    e = values(m)[("energy_import", None)]
+    assert (e["value"], e["reason"]) == (None, "format_detection_pending")
+
+
+def test_an_old_reading_is_no_reading_and_the_two_clocks_are_apart(w, at_noon):
+    connect(w, [pick(modbus(w, 1, "א", detail_read="2026-12-22T12:20:00+00:00"), "א")])
+    got = values(measurements(w)[0])
+    assert (got[("power", None)]["state"], got[("power", None)]["value"]) == ("ok", 24.0), "the power was read two minutes ago"
+    e = got[("energy_import", None)]
+    assert (e["state"], e["value"], e["reason"], e["last_value"], e["read_at"]) == ("stale", None, "old_reading", 1500.0, "2026-12-22T12:20:00Z")
+    assert got[("power", "1")]["state"] == "stale", "the power of a phase is read with the details"
+    at_noon["t"] += 300  # five quiet minutes are the usual pace, not a fault
+    assert values(measurements(w)[0])[("power", None)]["state"] == "ok"
+
+
+def test_a_returned_energy_that_was_switched_off_is_missing_and_not_zero(w, at_noon):
+    connect(w, [pick(modbus(w, 1, "א"), "א")])
+    with w["db"].connection() as conn:
+        conn.execute("UPDATE ha_entities SET disabled = 1 WHERE unique_id = 'sub1:total:energy_export'")
+        conn.execute("UPDATE ha_entities SET attributes_json = json_set(attributes_json, '$.energy_export_enabled', json('false')) WHERE unique_id = 'sub1:modbus_unit'")
+    v = values(measurements(w)[0])[("energy_export", None)]
+    assert (v["value"], v["state"], v["reason"]) == (None, "missing", "export_off")
+
+
+def test_a_meter_saved_before_this_version_shows_the_measurements_of_its_device(w, at_noon):
+    ref = modbus(w, 1, "א")
+    assert w["c"].post(f"{ENERGY}/meters", json={"source_ref": ref, "display_name": "א"}).status_code == 201
+    assert rows(w, "SELECT 1 FROM energy_meter_sensors") == [] and len(measurements(w)[0]["values"]) == 25
+    device(w, "d9", "Plain", {"plain_energy": ("Energy", "5", KWH)})
+    connect(w, [pick("sensor.plain_energy", "ב")])
+    [plain] = [m for m in measurements(w) if m["name"] == "ב"]
+    assert plain["link"]["state"] == "none" and [v["value"] for v in plain["values"]] == [5.0]
+
+
+def test_the_measurements_are_for_who_may_see_electricity(w):
+    connect(w, [pick(modbus(w, 1, "א"), "א")])
+    bind(w["c"], w["settings"], "dana", "viewer", "installation", "*")
+    assert w["c"].get(f"{ENERGY}/measurements", headers=as_user("dana")).status_code == 403
+    assert w["c"].get(f"{ENERGY}/measurements", params={"meter_ids": "nope"}).json()["items"] == []
+
+
+def test_five_minute_readings_are_counted_whole_and_never_called_a_fault(w):
+    """300 kW read every 300 seconds, a limit of 100 kW: the step of a reading is confirmed by the next minute, nothing is lost and the meter
+    is reporting all along."""
+    t0 = dt.datetime.now(UTC).replace(second=0, microsecond=0) - dt.timedelta(minutes=60)
+    ref = modbus(w, 1, "א", energy="1000.0", detail_read=t0.isoformat())
+    mid = connect(w, [pick(ref, "א", sensors=[])])["items"][0]["meter_id"]
+    assert rows(w, "SELECT max_kw FROM energy_meters")[0]["max_kw"] == 100
+    for i in range(61):
+        at = t0 + dt.timedelta(minutes=i)
+        if i % 5 == 0:
+            modbus(w, 1, "א", energy=str(1000.0 + 25 * (i // 5)), detail_read=at.isoformat())
+        tick(w, at)
+        assert w["c"].get(f"{ENERGY}/meters/{mid}").json()["value_kwh"] == 1000.0 + 25 * (i // 5)
+    assert w["c"].get(f"{ENERGY}/meters/{mid}").json()["state"] == "reporting"
+    assert used_kwh(w, mid, t0, t0 + dt.timedelta(minutes=60)) == pytest.approx(300, abs=26), "the last step waits for its next minute"
+    tick(w, t0 + dt.timedelta(minutes=61))
+    assert used_kwh(w, mid, t0, t0 + dt.timedelta(minutes=60)) == pytest.approx(300, abs=0.5)
+
+
+def test_a_meter_that_is_no_longer_read_stops_reporting_although_its_last_value_stays(w):
+    t0 = dt.datetime.now(UTC).replace(second=0, microsecond=0) - dt.timedelta(hours=3)
+    mid = connect(w, [pick(modbus(w, 1, "א", detail_read=t0.isoformat()), "א")])["items"][0]["meter_id"]
+    for i in range(0, 181, 5):
+        tick(w, t0 + dt.timedelta(minutes=i))
+    m = w["c"].get(f"{ENERGY}/meters/{mid}").json()
+    assert m["state"] == "not_reporting" and m["last_report_at"] <= (t0 + dt.timedelta(minutes=20)).isoformat().replace("+00:00", "Z")
+
+
+# ---------------------------------------------------------------- the names of a mixed building
+
+def test_the_words_of_a_mixed_building_lead_to_its_floors_and_units(w):
+    from smplwise.services.meter_places import Floor, Unit, looks_main, suggest
+
+    floors = [Floor("f0", "קומת קרקע", 0, "b", "מבנה א"), Floor("f1", "קומה 1", 1, "b", "מבנה א"), Floor("f12", "קומה 12", 12, "b", "מבנה א"), Floor("p", "מרתף", -1, "b", "מבנה א")]
+    units = [Unit("s5", "5", "shop", "f0"), Unit("o7", "7", "office", "f1"), Unit("o70", "משרד 70", "office", "f12"), Unit("a9", "9", "apartment", "f1"), Unit("st", "מחסן 3", "storage", "p")]
+    for name, want in {
+        "חנות 5": ("f0", "s5"), "קרקע חנות 5": ("f0", "s5"), "משרד 7 קומה 1": ("f1", "o7"), "משרד-70": ("f12", "o70"), "קומה 12": ("f12", None), "קומה12 מסדרון": ("f12", None),
+        "דירה 9": ("f1", "a9"), "חנות 9": None, "משרד 7 קומה 12": ("f12", None), "קרקע לובי": ("f0", None), "קומה -1": ("p", None), "מחסן 3": ("p", "st"), "מונה 5": None, "לוח 7": None,
+        "קומה 2": None,
+    }.items():
+        assert suggest([name], floors, units) == want, name
+    assert [n for n in ("ראשי שנאי 1", "הזנה 3", "מונה ראשי", "Main incomer", "קומה 1 משרד 7", "חנות ראשית 5", "domain") if looks_main([n])] == [
+        "ראשי שנאי 1", "הזנה 3", "מונה ראשי", "Main incomer", "חנות ראשית 5"]
+
+
+def test_a_main_meter_is_offered_without_a_place_and_kept_as_main(w):
+    device(w, "d1", "Meter", {"m1_energy": ("Energy", "5", KWH)}, by_user="הזנה קומה 2")
+    m = one(w, "הזנה קומה 2")
+    assert (m["main"], m["place"]) == (True, None)
+    mid = connect(w, [pick("sensor.m1_energy", "הזנה", main=True)])["items"][0]["meter_id"]
+    assert w["c"].get(f"{ENERGY}/meters").json()["items"][0]["main"] is True
+    r = w["c"].patch(f"{ENERGY}/meters/{mid}", json={"revision": 1, "main": False})
+    assert r.status_code == 200 and r.json()["main"] is False
+
+
+# ---------------------------------------------------------------- a whole gateway at once
+
+def test_a_gateway_of_107_meters_is_found_checked_and_connected_in_one_action(w):
+    import time
+
+    with w["db"].connection(durable=False) as conn:
+        for n in range(1, 108):
+            modbus(w, n, f"משרד {n}", conn=conn)
+    t = time.monotonic()
+    items = found(w)["items"]
+    find_s = time.monotonic() - t
+    assert len(items) == 107 and [i["name"] for i in items[:3]] == ["משרד 1", "משרד 2", "משרד 3"]
+    body = [pick(i["counter"]["ref"], i["name"]) for i in items]
+    t = time.monotonic()
+    assert all(c["ok"] for c in check(w, body))
+    check_s = time.monotonic() - t
+    t = time.monotonic()
+    out = connect(w, body)
+    save_s = time.monotonic() - t
+    assert out["created"] == 107 and rows(w, "SELECT COUNT(*) AS n FROM energy_meter_sensors")[0]["n"] == 107 * 25
+    t = time.monotonic()
+    assert sum(len(m["values"]) for m in measurements(w)) == 107 * 25
+    read_s = time.monotonic() - t
+    print(f"107 meters, 2782 sensors: found {find_s:.2f}s, checked {check_s:.2f}s, connected {save_s:.2f}s, measurements {read_s:.2f}s")
+    assert max(find_s, check_s, save_s, read_s) < 20, "a loaded test machine; the real numbers are printed and stand in the change document"
+    assert connect(w, body)["existing"] == 107
+
+
 # ---------------------------------------------------------------- water
 
 def test_a_water_meter_waits_for_its_module_and_its_permission(w):
@@ -545,7 +786,7 @@ def test_only_the_manager_of_the_meters_and_before_the_body_is_read(w):
 def test_the_routes_belong_to_the_meters_page():
     from smplwise.services import page_routes as pr
 
-    for method, path in (("GET", "/energy/connect"), ("POST", "/energy/connect"), ("POST", "/energy/connect/check")):
+    for method, path in (("GET", "/energy/connect"), ("POST", "/energy/connect"), ("POST", "/energy/connect/check"), ("GET", "/energy/measurements")):
         assert pr.rule_for(f"{API}{path}", method=method).pages == ("#/infra/electricity/meters",)
 
 
@@ -571,7 +812,7 @@ def test_the_migration_keeps_the_existing_meters_as_they_are(tmp_path, monkeypat
     db.migrate()
     with db.connection(mode="read") as conn:
         r = conn.execute("SELECT * FROM energy_meters").fetchone()
-        assert (r["display_name"], r["ratio"], r["floor_id"], r["unit_id"]) == ("ישן", 1.0, None, None)
+        assert (r["display_name"], r["ratio"], r["is_main"], r["floor_id"], r["unit_id"]) == ("ישן", 1.0, 0, None, None)
         assert conn.execute("SELECT COUNT(*) FROM energy_meter_sensors").fetchone()[0] == 0
 
 
