@@ -22,7 +22,7 @@ import sqlite3
 import threading
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable, Iterator, Sequence
+from typing import Any, Callable, Iterable, Iterator, Sequence
 from zoneinfo import ZoneInfo
 
 from ..db import Database, now_iso
@@ -672,21 +672,27 @@ class EnergyStore:
         """Energy in [start, end): intervals while the whole range is within the quarter-hour retention (`interval_floor`
         = the oldest bucket start still kept, None = everything kept), daily totals otherwise (local-midnight edges only).
         `wh` None = nothing known at all. Edge buckets are prorated by time."""
-        total = max(0, end - start)
+        with self.reading(tz=tz, interval_floor=interval_floor) as read:
+            return read(ext_id, start, end)
+
+    @contextlib.contextmanager
+    def reading(self, *, tz: ZoneInfo, interval_floor: int | None) -> Iterator[Callable[[str, int, int], dict[str, Any]]]:
+        """METER-READ-SPEED-2790: `consumption` for as many meters and windows as the caller asks, on one connection and as of one moment
+        (opening one for each question was most of the time of a page with a hundred meters)."""
         with self.db.connection(mode="read", label="energy.consumption") as conn:
-            mid = self._mid(conn, ext_id, create=False)
-            if mid is None or total == 0:
-                return {"wh": None, "covered_s": 0, "total_s": total, "source": "intervals"}
-            if interval_floor is None or start >= interval_floor:
-                first = start - (start % BUCKET_S)
-                rows = conn.execute("SELECT bucket, wh, covered_s FROM intervals WHERE meter_id = ? AND bucket >= ? AND bucket < ? ORDER BY bucket",
-                                    (mid, first, end)).fetchall()
-                return self._fill_restored_days(conn, mid, start, end, tz, rows, self._sum_rows(rows, 0, start, end))
-            return self._from_daily(conn, mid, start, end, tz)
+            def read(ext_id: str, start: int, end: int) -> dict[str, Any]:
+                total = max(0, end - start)
+                mid = self._mid(conn, ext_id, create=False)
+                if mid is None or total == 0:
+                    return {"wh": None, "covered_s": 0, "total_s": total, "source": "intervals"}
+                if interval_floor is None or start >= interval_floor:
+                    return self._fill_restored_days(conn, mid, start, end, tz, self._from_intervals(conn, mid, start, end))
+                return self._from_daily(conn, mid, start, end, tz)
+
+            yield read
 
     @staticmethod
-    def _fill_restored_days(conn: sqlite3.Connection, mid: int, start: int, end: int, tz: ZoneInfo, rows: Sequence[sqlite3.Row],
-                            res: dict[str, Any]) -> dict[str, Any]:
+    def _fill_restored_days(conn: sqlite3.Connection, mid: int, start: int, end: int, tz: ZoneInfo, res: dict[str, Any]) -> dict[str, Any]:
         """FIX-CU5-2573 (review CU5-04): a whole local day inside [start, end) that has NO quarter-hour row but a daily total (a restore
         from an archive without the history file carries the daily totals only) is counted from that total - before, the open period
         after such a restore was billed only from the restore on. `restored_days` says how many days came from the totals."""
@@ -702,12 +708,10 @@ class EnergyStore:
                              (mid, d.isoformat(), last.isoformat())).fetchall()
         if not daily:
             return res
-        with_buckets = {local_date(int(r["bucket"]), tz) for r in rows}
         add_wh = add_cov = n = 0
         for r in daily:
-            day = dt.date.fromisoformat(r["date"])
-            a, b = day_bounds(day, tz)
-            if a < start or b > end or day in with_buckets:
+            a, b = day_bounds(dt.date.fromisoformat(r["date"]), tz)
+            if a < start or b > end or conn.execute("SELECT 1 FROM intervals WHERE meter_id = ? AND bucket >= ? AND bucket < ? LIMIT 1", (mid, a, b)).fetchone():
                 continue  # a day with quarter-hour data of its own is counted from those
             add_wh += int(r["wh"])
             add_cov += int(r["covered_s"])
@@ -746,9 +750,10 @@ class EnergyStore:
         return out
 
     @staticmethod
-    def _sum_rows(rows: Sequence[sqlite3.Row], i: int, start: int, end: int) -> dict[str, Any]:
-        wh_num = 0
-        cov = 0
+    def _sum_rows(rows: Sequence[sqlite3.Row], i: int, start: int, end: int, whole_wh: int = 0, whole_cov: int = 0) -> dict[str, Any]:
+        """`whole_*`: the buckets that lie inside the window from end to end, when they were summed already and are not in `rows`."""
+        wh_num = whole_wh * BUCKET_S
+        cov = whole_cov
         while i < len(rows) and rows[i]["bucket"] < end:
             r = rows[i]
             i += 1
@@ -764,9 +769,13 @@ class EnergyStore:
         return {"wh": int(round(wh_num / BUCKET_S)), "covered_s": min(cov, total), "total_s": total, "source": "intervals"}
 
     def _from_intervals(self, conn: sqlite3.Connection, mid: int, start: int, end: int) -> dict[str, Any]:
-        first = start - (start % BUCKET_S)
-        rows = conn.execute("SELECT bucket, wh, covered_s FROM intervals WHERE meter_id = ? AND bucket >= ? AND bucket < ? ORDER BY bucket", (mid, first, end)).fetchall()
-        return self._sum_rows(rows, 0, start, end)  # exact numerators for the edge buckets (x BUCKET_S), prorated by time
+        """METER-READ-SPEED-2790: SQLite adds the whole buckets (integers, so the sum is exact), only the one or two at the edges are read as rows."""
+        first, last = start - (start % BUCKET_S), end - BUCKET_S  # a bucket after `last` ends after the window
+        whole = conn.execute("SELECT SUM(wh), SUM(covered_s) FROM intervals WHERE meter_id = ? AND bucket >= ? AND bucket <= ?", (mid, start, last)).fetchone()
+        edges = conn.execute("""SELECT bucket, wh, covered_s FROM intervals WHERE meter_id = ? AND bucket >= ? AND bucket < ?
+                                UNION ALL SELECT bucket, wh, covered_s FROM intervals WHERE meter_id = ? AND bucket >= ? AND bucket > ? AND bucket < ?""",
+                             (mid, first, start, mid, start, last, end)).fetchall()
+        return self._sum_rows(edges, 0, start, end, whole[0] or 0, whole[1] or 0)  # exact numerators for the edge buckets (x BUCKET_S), prorated by time
 
     def _from_daily(self, conn: sqlite3.Connection, mid: int, start: int, end: int, tz: ZoneInfo) -> dict[str, Any]:
         d0 = local_date(start, tz)
