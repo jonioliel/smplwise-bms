@@ -69,8 +69,8 @@ test('the dialog is about the stay of this unit only', () => {
 });
 
 test('every blocker of the contract has something to do about it, and an unknown one leads back to the choices', () => {
-  const codes = [...codesOf('blockers'), 'already_left'];
-  expect(codes).toContain('day_not_over');
+  const codes = codesOf('blockers');
+  expect(codes).toEqual(expect.arrayContaining(['day_not_over', 'already_left', 'account_failed', 'customer_closed']));
   for (const code of codes) expect(fixOfBlocker(code), code).not.toBe('choice');
   expect(fixOfBlocker('something_new_of_next_year')).toBe('choice');
 });
@@ -82,6 +82,12 @@ test('what is missing is one line for each meter, with one manual reading', () =
   ] });
   expect(missingOf(p).map((m) => [m.texts, m.manual?.path ?? null])).toEqual([[['א', 'ב'], '/energy/meters/m-1/manual-readings'], [['ג'], null], [['ד'], null]]);
   for (const code of codesOf('missing')) expect(missingOf(preview({ missing: [{ code, text: 'x' }] }))).toHaveLength(1);
+});
+
+test('a resident who is nobody\'s stands beside the confirmation, and waits for an answer', () => {
+  const p = preview({ missing: [{ code: 'resident_unlinked', text: 'כרטיס', card_id: 'card-9' }, ...previewExample().missing] });
+  expect(missingOf(p).map((m) => m.cardId)).toEqual(['', 'card-9']);
+  expect([mayApprove(p, false), mayApprove(p, true)]).toEqual([false, true]);
 });
 
 test('the approval waits for a blocker, and for an answer about what is missing', () => {
