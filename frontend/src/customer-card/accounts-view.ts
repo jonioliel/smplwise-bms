@@ -27,7 +27,7 @@ export class CustomerAccountsView extends CustomerScreen {
     const rows = customersOf(this.data).map((c) => {
       const now = c.holdings.filter((h) => isRunning(h, TODAY));
       const { toPay, late } = owedOf(c);
-      return { key: c.id, name: c.name, number: c.number, phone: c.phone, email: c.email, accounts: c.accounts.power + c.accounts.water, where: now.length ? whereText(now) : '', owes: toPay, late,
+      return { key: c.id, company: c.kind === 'company', name: c.name, number: c.number, phone: c.phone, email: c.email, accounts: c.accounts.power + c.accounts.water, where: now.length ? whereText(now) : '', owes: toPay, late,
         href: `#/mockup/customer-card/card?who=${c.id}${this.data === 'demo' ? '' : `&data=${this.data}`}` };
     });
     return html`${this.partTabs('infra.electricity', tr('דפי מוני החשמל'), configureTabs('infra.electricity', items), 'customers', () => undefined)}

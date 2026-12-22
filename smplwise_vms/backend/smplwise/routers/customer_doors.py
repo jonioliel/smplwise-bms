@@ -80,8 +80,8 @@ class BillsSaid(_Said):
 
 class ResidentSaid(_Said):
     """`customer` of a new resident card. The place is the card's unit and the first day is its `lives_from`. In a unit with one customer
-    the person joins him; `join` names one of several, `replace` the one who leaves the day before. `name`, `tax_id`: a new customer's,
-    when he is not the person himself (a business)."""
+    the person joins him; `join` names one of several. `replace`: "a new customer instead of this one", which is always refused with the stay the
+    turnover needs. `name`, `tax_id`: a new customer's, when he is not the person himself (a business)."""
     name: Name | None = None
     tax_id: StrictStr | None = Field(None, max_length=20)
     join: Id | None = None

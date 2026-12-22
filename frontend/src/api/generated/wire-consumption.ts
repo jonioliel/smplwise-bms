@@ -34,8 +34,7 @@ export interface CustomerContact {
 
 /**
  * What one save did on the customer's side: the customer as this caller sees him. `did`: `created` (a new customer), `known` (somebody
- * answered "the same customer") or `joined` (the person became a contact of the unit's customer). `replaced`: the customer whose stay in
- * the unit ended the day before, null when nobody left.
+ * answered "the same customer") or `joined` (the person became a contact of the unit's customer).
  */
 export interface CustomerDone {
   id: string;
@@ -52,7 +51,6 @@ export interface CustomerDone {
   elsewhere: boolean;
   did: "created" | "joined" | "known";
   made: ("contact" | "customer" | "electricity_account" | "place" | "resident" | "water_account")[];
-  replaced: string | null;
 }
 
 /** One place he holds or held: a unit, or a whole floor (`unit_id` null). Local calendar days, both ends included. */

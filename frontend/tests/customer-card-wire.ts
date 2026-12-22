@@ -80,6 +80,9 @@ export const suggestionsWire = () => ({
   }),
 });
 
+/** The `customers` of `POST /customers/preview` for a whole floor: who holds each of its units. */
+export const heldWire = (floor: string) => (FLOORS.find((f) => f.id === floor)?.units ?? []).flatMap((u) => previewWire(u.id, {}).customers);
+
 /** `POST /customers/preview` for a new resident of a unit, as he was typed so far (services/customer_doors.py). */
 export function previewWire(unit: string, said: { accounts?: unknown[] }) {
   const u = unitById(unit);
@@ -88,7 +91,7 @@ export function previewWire(unit: string, said: { accounts?: unknown[] }) {
   const meter = { id: `m-${unit}`, name: u ? meterName(u) : '', unit_id: unit, value: 9120, read_at: `${TODAY}T06:00:00Z` };
   return {
     makes: [...(opens ? ['customer'] : []), 'contact', ...(said.accounts?.length ? ['electricity_account'] : [])], more: false, can_contact: true, same: [],
-    customers: c ? [{ id: c.id, kind: c.kind, name: c.name, customer_number: c.number || null, unit_id: unit, floor_id: null, starts_on: null, ends_on: null, together: false }] : [],
+    customers: c ? [{ id: c.id, kind: c.kind, name: c.name, customer_number: c.number || null, holding_id: `h-${unit}`, unit_id: unit, floor_id: null, starts_on: null, ends_on: null, together: false }] : [],
     people: c ? peopleOf(unit, 'demo').map((x, i) => ({ card_id: `${unit}-${i}`, name: x.name, role: 'tenant', unit_id: unit, customer_ids: [c.id] })) : [],
     accounts: opens ? [{ medium: 'electricity', tariffs: [{ id: 't1', name: 'תעריף הבניין' }], tariff_id: 't1', meters: c ? [] : [meter],
       left_out: c ? [{ ...meter, why: 'charged', account: { id: 'a1', name: `${meter.name}, ${c.name}` } }] : [] }] : [],

@@ -180,12 +180,13 @@ export interface OfferedMeter {
   read_at: string | null;
 }
 
-/** Who holds the chosen place, or a part of it, on the first day or later. */
+/** Who holds the chosen place, or a part of it, on the first day or later. `holding_id`: the stay (for a turnover of the unit). */
 export interface PlaceCustomer {
   id: string;
   kind: string;
   name: string;
   customer_number: string | null;
+  holding_id: string;
   unit_id: string | null;
   floor_id: string | null;
   starts_on: string | null;
