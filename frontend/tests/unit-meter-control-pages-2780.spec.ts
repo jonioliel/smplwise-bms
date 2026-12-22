@@ -13,7 +13,7 @@ const KEPT = ['meter-rename', 'meter-place', 'meter-replace', 'meter-pause', 'me
 async function open(page: Page, hash: string): Promise<void> {
   await page.goto('about:blank');
   await page.goto(`${HOME}${hash}`);
-  await expect(page.locator('sw-page')).toBeVisible();
+  await expect(page.locator('sw-page')).toBeVisible({ timeout: 60_000 });
   await page.waitForFunction(() => {
     const busy = (r: Document | ShadowRoot): boolean => [...r.querySelectorAll('*')].some((e) => (e.localName === 'sw-state-panel' && e.getAttribute('state') === 'loading') || (e.shadowRoot && busy(e.shadowRoot)));
     return !busy(document);

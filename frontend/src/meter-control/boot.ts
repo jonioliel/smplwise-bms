@@ -12,7 +12,6 @@ import { useBuilding } from './building';
 import { controlNow, loadControl } from './data';
 import { FLOORS, keepOnly, worstNames } from './fixtures';
 import { setMeterLive } from './live';
-import { controlHref } from './parts';
 
 const FOLDED = 'sw.elec.meters.collapsed';
 
@@ -25,11 +24,10 @@ export async function startMockup(search: string): Promise<TemplateResult> {
   // twelve floors with a unit for each meter: the tree of the meters page opens folded, as a person who works with it would leave it
   if (localStorage.getItem(FOLDED) === null) localStorage.setItem(FOLDED, JSON.stringify(FLOORS));
   if (q.get('mockup') === 'meters') {
-    INFRA_ELECTRICITY_PAGES.splice(1, 0, { id: 'control', label: mt('tab'), href: controlHref() });
     const [{ touches }] = await Promise.all([import('./touches'), import('./control-page'), loadControl()]);
     setMeterLive(touches(controlNow));
     // a meter that was renamed or paused in its drawer: what the other pages say about it follows
     window.addEventListener('changed', (e) => void ((e.composedPath()[0] as Element).localName?.startsWith('elec-meter-') && loadControl()));
-  }
+  } else INFRA_ELECTRICITY_PAGES.splice(INFRA_ELECTRICITY_PAGES.findIndex((p) => p.id === 'control'), 1);
   return html`<span slot="actions" data-mockup style="padding:0.2rem 0.65rem;border-radius:var(--sw-r-pill);background:var(--sw-warning-soft);color:var(--sw-warning-text);font-size:var(--sw-fs-xs);font-weight:var(--sw-fw-semibold);white-space:nowrap">${mt('demo')}</span>`;
 }

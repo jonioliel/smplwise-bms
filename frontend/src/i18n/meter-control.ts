@@ -7,17 +7,8 @@ import { packTable } from './lang-packs';
 import { docLang, fill, registerCatalogue, type Vars } from './core';
 
 const he = {
-  tab: 'בקרת מונים',
   demo: 'הדמיה בלבד, הנתונים בדויים',
   views: 'תצוגות',
-  vw_overview: 'כל המונים',
-  vw_diagram: 'תרשים חשמל',
-  vw_compare: 'השוואה',
-  vw_alerts: 'התראות',
-  vs_overview: 'מונים',
-  vs_diagram: 'תרשים',
-  vs_compare: 'השוואה',
-  vs_alerts: 'התראות',
   // values
   v_power: 'הספק',
   v_reactive_power: 'הספק היגבי',
@@ -208,12 +199,6 @@ const he = {
   counterNow: 'קריאה נוכחית',
   kwh: 'קוט\u05f4ש',
   lessYesterday: 'אתמול עד השעה הזאת',
-  part_now: 'עכשיו',
-  part_charts: 'גרפים',
-  part_use: 'צריכה',
-  part_readings: 'קריאות וכיול',
-  part_manage: 'ניהול',
-  ps_readings: 'קריאות',
   view_live: 'עכשיו, גרפים וצריכה',
   view_care: 'קריאות, כיול וניהול',
   mid_charts: 'גרפים וצריכה',

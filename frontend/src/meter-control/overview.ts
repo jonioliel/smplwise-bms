@@ -2,7 +2,6 @@ import { LitElement, html, css, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import '../components/sw-field';
 import '../components/sw-segmented';
-import '../components/sw-dropdown';
 import '../components/sw-place-tree';
 import '../components/sw-table';
 import '../components/sw-pager';
@@ -24,6 +23,7 @@ import {
 } from './model';
 import { ALERT_ICON, BoxController, GROUPS, ago, alertName, alertsText, calc, controlHref, go, meterHref, partSilent, readText, rem, sayState, spark, stateChip, unitOf, val, whyNot, type Group } from './parts';
 import { cardLook, mcCss, seriesCss } from './styles';
+import { TabRows } from './tabs';
 
 type Row = Record<string, unknown> & { id: string; m: ControlMeter; head?: { label: string; count: string } };
 const HEAD = 'font-variant-numeric:tabular-nums';
@@ -45,6 +45,7 @@ export class McOverview extends LitElement {
   @state() private rowH = 37;
   @state() private headH = 37;
   private readonly box = new BoxController(this, '.list');
+  private readonly rows = new TabRows(this);
 
   static styles = [
     seriesCss,
@@ -245,6 +246,15 @@ export class McOverview extends LitElement {
       .tools sw-field {
         flex: 0 1 15rem;
         min-inline-size: 0;
+      }
+      /* the menus and the look of the list go to a second line together when the menus are large (the capsule look, the large size) */
+      .menus {
+        flex: 1 0 auto;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--sw-s-2);
+        max-inline-size: 100%;
       }
       .tools sw-dropdown {
         flex: none;
@@ -478,8 +488,14 @@ export class McOverview extends LitElement {
       :host([layout='phone']) .foot {
         min-block-size: 3.25rem;
       }
-      :host([layout='phone']) .tools {
+      :host(:not([layout='wide'])) .tools {
         flex-wrap: wrap;
+      }
+      :host([layout='mid']) .tools sw-field {
+        flex: 1 1 10rem;
+      }
+      :host([layout='phone']) .menus {
+        display: contents;
       }
       :host([layout='phone']) .tools sw-field {
         flex: 1 1 8rem;
@@ -626,12 +642,12 @@ export class McOverview extends LitElement {
       <sw-field type="search" .value=${text} placeholder=${mt(this.layout === 'wide' ? 'search' : 'searchShort')} @input=${(e: Event) => go(this, { q: (e.target as HTMLElement & { value: string }).value || null, page: null })}></sw-field>
       <sw-segmented class="vals" size="sm" ?block=${phone} label=${mt('values')} .value=${values} .options=${GROUPS.map((g) => ({ value: g, label: mt(`g_${g}` as MeterControlKey) }))}
         @change=${(e: CustomEvent<SegmentedChange>) => go(this, { values: e.detail.value })}></sw-segmented>
-      ${this.layout === 'wide' ? nothing : html`<sw-dropdown dd-size="sm" label=${mt('places')} .value=${place} .items=${this.placeItems()} @change=${(e: CustomEvent<{ id: string }>) => go(this, { place: e.detail.id === 'all' ? null : e.detail.id, page: null })}></sw-dropdown>`}
-      ${phone ? nothing : html`<sw-dropdown dd-size="sm" label=${mt('groupBy')} .value=${by} .items=${(['floor', 'type', 'board'] as const).map((g) => ({ id: g, label: mt(`by_${g}` as MeterControlKey) }))} @change=${(e: CustomEvent<{ id: string }>) => go(this, { by: e.detail.id, page: null })}></sw-dropdown>`}
-      ${phone ? nothing : html`<sw-dropdown dd-size="sm" label=${mt('stateFilter')} .value=${only || 'any'} .items=${[{ id: 'any', label: mt('anyState') }, ...(['reporting', 'stale', 'paused'] as const).map((s) => ({ id: s, label: STATUS_LABEL[s], count: count(s) })), ...(['alert', 'never'] as const).map((s) => ({ id: s, label: mt(`st_${s}`), count: count(s) }))]}
-        @change=${(e: CustomEvent<{ id: string }>) => go(this, { only: e.detail.id === 'any' ? null : e.detail.id, page: null })}></sw-dropdown>`}
+      <div class="menus">${this.layout === 'wide' ? nothing : this.rows.menu({ icon: 'pin', label: mt('places'), value: place, items: this.placeItems(), pick: (id) => go(this, { place: id === 'all' ? null : id, page: null }) })}
+      ${phone ? nothing : this.rows.menu({ icon: 'layers', label: mt('groupBy'), value: by, items: (['floor', 'type', 'board'] as const).map((g) => ({ id: g, label: mt(`by_${g}` as MeterControlKey) })), pick: (id) => go(this, { by: id, page: null }) })}
+      ${phone ? nothing : this.rows.menu({ icon: 'filter', label: mt('stateFilter'), value: only || 'any', pick: (id) => go(this, { only: id === 'any' ? null : id, page: null }),
+        items: [{ id: 'any', label: mt('anyState') }, ...(['reporting', 'stale', 'paused'] as const).map((s) => ({ id: s, label: STATUS_LABEL[s], count: count(s) })), ...(['alert', 'never'] as const).map((s) => ({ id: s, label: mt(`st_${s}`), count: count(s) }))] })}
       ${phone ? nothing : html`<sw-segmented class="push" size="sm" labels="none" label=${mt('look')} .value=${dense ? 'tiles' : 'list'} .options=${[{ value: 'list', label: mt('asList'), icon: html`<sw-icon name="list" size="16"></sw-icon>` }, { value: 'tiles', label: mt('asTiles'), icon: html`<sw-icon name="grid" size="16"></sw-icon>` }]}
-        @change=${(e: CustomEvent<SegmentedChange>) => go(this, { dense: e.detail.value === 'tiles' ? '1' : null, page: null })}></sw-segmented>`}
+        @change=${(e: CustomEvent<SegmentedChange>) => go(this, { dense: e.detail.value === 'tiles' ? '1' : null, page: null })}></sw-segmented>`}</div>
       <span class="sr" role="status">${mt('found', { n: list.length })}</span></div>`;
   }
   private placeItems() {

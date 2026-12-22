@@ -1,23 +1,19 @@
 import { html, css, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import '../components/sw-segmented';
 import '../components/sw-icon';
 import '../components/sw-state-panel';
-import type { SegmentedChange } from '../components/sw-segmented';
 import type { MeterDetail } from '../api/electricity-meters';
 import { ElecMeterCard, STATUS_CLASS, STATUS_LABEL } from '../electricity/meter-card';
 import { energyAccess } from '../electricity/access';
 import { fmtKwh } from '../electricity/format';
 import { href } from '../electricity/elec-routes';
 import { mt } from '../i18n/meter-control';
+import { INFRA_METER_PARTS } from '../shell/nav';
 import './meter-now';
 import { typeName } from './fixtures';
 import { isLate, isOld, read, type ControlMeter, type MeterAlert } from './model';
 import { alertText, alertWhy, alertsText, go, meterHref, readText, whyNot } from './parts';
-
-/** The five parts of a meter's page. A desktop shows them on two screens, a tablet on three, a phone one at a time. */
-export const PARTS = ['now', 'charts', 'use', 'readings', 'manage'] as const;
-type Part = (typeof PARTS)[number];
+import { TabRows, partsOf, type Layout } from './tabs';
 
 /**
  * METER-CONTROL-2780 (MOCKUP): the one page of a meter. It IS the meter card (`elec-meter-card`): the same reading, consumption chart, counter
@@ -31,9 +27,10 @@ export class ElecMeterPage extends ElecMeterCard {
   @property({ attribute: false }) meters: readonly ControlMeter[] = [];
   @property({ attribute: false }) alerts: readonly MeterAlert[] = [];
   @property({ attribute: false }) params: URLSearchParams = new URLSearchParams();
-  @property() layout: 'wide' | 'mid' | 'phone' = 'wide';
+  @property() layout: Layout = 'wide';
   /** Where "back" goes: the page the meter was opened from, else the list (null). */
   @property() back: string | null = null;
+  private readonly rows = new TabRows(this);
 
   static styles = [
     ElecMeterCard.styles,
@@ -128,11 +125,11 @@ export class ElecMeterPage extends ElecMeterCard {
         background: var(--sw-surface-3);
         color: var(--sw-text-2);
       }
-      :host > sw-segmented {
+      :host > sw-tabs {
         flex: none;
         align-self: flex-start;
       }
-      :host([layout='phone']) > sw-segmented {
+      :host([layout='phone']) > sw-tabs {
         align-self: stretch;
       }
       .live {
@@ -200,24 +197,19 @@ export class ElecMeterPage extends ElecMeterCard {
     `,
   ];
 
-  private get part(): Part {
-    const p = this.params.get('part') as Part | null;
-    return p && PARTS.includes(p) ? p : 'now';
-  }
-
   render() {
     const d = this.detail;
     if (this.phase === 'error') return html`<sw-state-panel state="error" heading=${this.texts().loadError} hint=${this.error} actionLabel=${this.texts().retry} @action=${() => void this.load()}></sw-state-panel>`;
     if (!d || !this.meter) return html`<sw-state-panel state="loading"></sw-state-panel>`;
-    const { layout, part } = this;
-    const care = part === 'readings' || part === 'manage';
-    const parts: [string, string][] = layout === 'phone' ? PARTS.map((p) => [p, p === 'readings' ? mt('ps_readings') : mt(`part_${p}`)])
-      : layout === 'mid' ? [['now', mt('part_now')], ['charts', mt('mid_charts')], ['readings', mt('view_care')]] : [['now', mt('view_live')], ['readings', mt('view_care')]];
-    const at = layout === 'phone' ? part : care ? 'readings' : layout === 'mid' && part !== 'now' ? 'charts' : 'now';
-    const tabs = html`<sw-segmented size="sm" ?block=${layout === 'phone'} label=${mt('parts')} .value=${at} .options=${parts.map(([value, label]) => ({ value, label, attrs: { 'data-part': value } }))}
-      @change=${(e: CustomEvent<SegmentedChange>) => go(this, { part: e.detail.value === 'now' ? null : e.detail.value })}></sw-segmented>`;
-    return html`${this.top(d, this.meter, layout === 'wide' ? tabs : nothing)}${this.banner(this.meter)}${layout === 'wide' ? nothing : tabs}
-      ${care ? this.care(d, this.meter, layout === 'phone' ? part : 'all') : this.live(d, this.meter, at)}${this.renderDialogs()}`;
+    const { layout } = this;
+    const { items, at } = partsOf(this.params, layout);
+    const care = at.parts.some((p) => p === 'readings' || p === 'manage');
+    // the first entry is where the page opens, so it needs no word in the address
+    const tabs = this.rows.bar({ section: 'infra.electricity.meter', label: mt('parts'), items, at: at.id, phone: layout === 'phone', pick: (id) => go(this, { part: id === items[0]?.id ? null : id }) });
+    // beside the name where there is room for it: two entries on a desktop, one menu on a tablet
+    const beside = layout === 'wide' || (layout === 'mid' && this.rows.asMenu(items.length));
+    return html`${this.top(d, this.meter, beside ? tabs : nothing)}${this.banner(this.meter)}${beside ? nothing : tabs}
+      ${care ? this.care(d, this.meter, at.parts) : this.live(d, this.meter, at.parts)}${this.renderDialogs()}`;
   }
 
   // ---- who it is, whom it belongs to, its state, when it was read
@@ -250,22 +242,22 @@ export class ElecMeterPage extends ElecMeterCard {
   }
 
   // ---- 1 now, 2 charts, 3 consumption (the card's chart and ranges, with the three figures of the meters page)
-  private live(d: MeterDetail, m: ControlMeter, at: string): TemplateResult {
+  private live(d: MeterDetail, m: ControlMeter, parts: readonly string[]): TemplateResult {
     const use = html`<div class="card pane" slot="use" data-meter-use>${this.renderUse()}
       <div class="figs">${([['counterNow', d.reading_kwh], ['today', d.today_kwh], ['month', d.month_kwh]] as const).map(([k, v]) => html`<span>${mt(k)} <b class="num" data-fig=${k}>${fmtKwh(v)}</b></span>`)}<span class="mut">${mt('kwh')}</span></div></div>`;
-    if (at === 'use') return use;
-    return html`<mc-meter-now class="live" layout=${this.layout} part=${this.layout === 'wide' ? 'all' : at} .meter=${m} .meters=${this.meters} .params=${this.params}>${this.layout === 'phone' ? nothing : use}</mc-meter-now>`;
+    if (parts.every((p) => p === 'use')) return use;
+    return html`<mc-meter-now class="live" layout=${this.layout} .parts=${parts} .meter=${m} .meters=${this.meters} .params=${this.params}>${parts.includes('use') ? use : nothing}</mc-meter-now>`;
   }
 
   // ---- 4 readings and calibration, 5 management
-  private care(d: MeterDetail, m: ControlMeter, part: Part | 'all'): TemplateResult {
+  private care(d: MeterDetail, m: ControlMeter, parts: readonly string[]): TemplateResult {
     const board = this.meters.find((x) => x.id === m.parent);
     const readings = html`<div class="card pane" data-meter-readings>${this.renderReadings()}</div>`;
-    const manage = html`<div class="card pane" data-meter-manage><h3>${mt('part_manage')}</h3>${this.renderFacts(d)}
+    const manage = html`<div class="card pane" data-meter-manage><h3>${INFRA_METER_PARTS.find((p) => p.id === 'manage')?.label}</h3>${this.renderFacts(d)}
         <dl class="kv">${board ? html`<dt>${mt('feeds')}</dt><dd><a href=${meterHref(board.id)}>${board.name}</a> <span class="mut">${mt('treeBy')}</span></dd>` : nothing}
           ${m.model ? html`<dt>${mt('model')}</dt><dd><span class="num">${m.model}</span></dd><dt>${mt('address')}</dt><dd>${mt('addressIs', { g: m.gateway, a: m.address })}</dd>` : nothing}</dl>
         ${this.renderEpochs(d)}${this.renderManage(d)}</div>`;
-    return html`<div class="care" data-meter-card=${d.id}>${part === 'manage' ? nothing : readings}${part === 'readings' ? nothing : manage}</div>`;
+    return html`<div class="care" data-meter-card=${d.id}>${parts.map((p) => (p === 'readings' ? readings : manage))}</div>`;
   }
 }
 

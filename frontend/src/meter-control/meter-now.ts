@@ -5,6 +5,7 @@ import '../components/sw-state-panel';
 import type { SegmentedChange } from '../components/sw-segmented';
 import { STATUS_LABEL } from '../electricity/meter-card';
 import { mt, type MeterControlKey } from '../i18n/meter-control';
+import { INFRA_METER_PARTS } from '../shell/nav';
 import './chart';
 import { clock, type ChartLine } from './chart';
 import { RANGES, historyOf, spanOf, type Range } from './fixtures';
@@ -29,8 +30,8 @@ export class McMeterNow extends LitElement {
   @property({ attribute: false }) meters: readonly ControlMeter[] = [];
   @property({ attribute: false }) params: URLSearchParams = new URLSearchParams();
   @property() layout: 'wide' | 'mid' | 'phone' = 'wide';
-  /** The parts on screen: a desktop shows both. */
-  @property() part: 'all' | 'now' | 'charts' = 'all';
+  /** The parts on this screen: now, charts, use (the consumption, in the slot). */
+  @property({ attribute: false }) parts: readonly string[] = ['now', 'charts', 'use'];
 
   static styles = [
     seriesCss,
@@ -379,9 +380,9 @@ export class McMeterNow extends LitElement {
     const m = this.meter;
     if (!m) return nothing;
     const live = Object.keys(m.values).length > 0;
-    const { part, layout } = this;
-    return html`${part === 'charts' ? nothing : live ? html`<div class="grid">${this.power(m)}${this.matrix(m)}${layout === 'phone' ? nothing : this.balance(m)}</div>` : this.none(m)}
-      ${part === 'now' ? nothing : html`<div class="lower">${live ? this.history(m) : part === 'charts' ? this.none(m) : nothing}${layout === 'phone' ? nothing : html`<slot name="use"></slot>`}</div>`}`;
+    const [now, charts, use] = ['now', 'charts', 'use'].map((p) => this.parts.includes(p));
+    return html`${!now ? nothing : live ? html`<div class="grid">${this.power(m)}${this.matrix(m)}${this.layout === 'phone' ? nothing : this.balance(m)}</div>` : this.none(m)}
+      ${charts || use ? html`<div class="lower">${!charts ? nothing : live ? this.history(m) : now ? nothing : this.none(m)}${use ? html`<slot name="use"></slot>` : nothing}</div>` : nothing}`;
   }
 
   /** A paused meter, or one connected without its live values: said, not drawn as zeros. */
@@ -480,7 +481,7 @@ export class McMeterNow extends LitElement {
     const refs = metric === 'voltage' ? [VOLT_LOW, VOLT_HIGH].filter((r) => all.some((v) => Math.abs(v - r) < 4 || (r === VOLT_LOW ? v < r : v > r))).map((r) => ({ v: r, label: mt('limit', { v: r.toFixed(0) }) }))
       : metric === 'power_factor' ? [{ v: LIMITS.pf, label: mt('limit', { v: String(LIMITS.pf) }) }] : [];
     const single = st.length === 1 ? st[0]?.s : null;
-    return html`<section class="hist"><div class="bar1"><h3>${mt('part_charts')}</h3><span class="push"></span>
+    return html`<section class="hist"><div class="bar1"><h3>${INFRA_METER_PARTS.find((p) => p.id === 'charts')?.label}</h3><span class="push"></span>
         <sw-segmented size="sm" label=${mt('metric')} .value=${metric} .options=${METRICS.map((k) => ({ value: k, label: mt(`m_${k}` as MeterControlKey) }))} @change=${(e: CustomEvent<SegmentedChange>) => go(this, { metric: e.detail.value })}></sw-segmented>
         <sw-segmented size="sm" label=${mt('range')} .value=${range} .options=${RANGES.map((r) => ({ value: r, label: mt(`r_${r}` as MeterControlKey) }))} @change=${(e: CustomEvent<SegmentedChange>) => go(this, { range: e.detail.value })}></sw-segmented></div>
       <div class="stats">${single ? html`<span>${mt('min')} <b class="num">${F(single.min.v)}</b></span><span>${mt('avg')} <b class="num">${F(single.avg)}</b></span><span>${mt('max')} <b class="num">${F(single.max.v)}</b></span><span class="mut">${unit}</span>`

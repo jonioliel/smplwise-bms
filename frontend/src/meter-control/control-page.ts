@@ -1,13 +1,12 @@
 import { LitElement, html, css, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import '../components/sw-segmented';
 import '../components/sw-state-panel';
-import type { SegmentedChange } from '../components/sw-segmented';
 import { describeError } from '../api/client';
 import { energyAccess, onEnergyAccess, type EnergyAccess } from '../electricity/access';
 import { href } from '../electricity/elec-routes';
 import { navigate, replaceRoute } from '../router';
-import { mt, type MeterControlKey } from '../i18n/meter-control';
+import { INFRA_CONTROL_VIEWS } from '../shell/nav';
+import { mt } from '../i18n/meter-control';
 import './overview';
 import './meter-page';
 import './compare';
@@ -15,11 +14,9 @@ import './diagram';
 import './alerts';
 import { loadControl, type Control } from './data';
 import type { GoDetail } from './parts';
+import { TabRows, partOf, viewsOf, type Layout } from './tabs';
 
 const PATH = '/infra/electricity/control';
-const VIEWS = ['overview', 'diagram', 'compare', 'alerts'] as const;
-type View = (typeof VIEWS)[number];
-type Layout = 'wide' | 'mid' | 'phone';
 
 /**
  * METER-CONTROL-2780 (MOCKUP): "meter control", the page of the electricity area beside "meters", "accounts", "bills" and "customers". It shows the
@@ -37,6 +34,7 @@ export class ElecControlPage extends LitElement {
   @state() private error = '';
   @state() private layout: Layout = 'wide';
   @state() private access: EnergyAccess = energyAccess();
+  private readonly rows = new TabRows(this);
   private stop?: () => void;
   private ro?: ResizeObserver;
 
@@ -57,11 +55,11 @@ export class ElecControlPage extends LitElement {
     .in[data-doc] {
       position: static;
     }
-    .in > sw-segmented {
+    .in > sw-tabs {
       flex: none;
       align-self: flex-start;
     }
-    :host([data-layout='phone']) .in > sw-segmented {
+    :host([data-layout='phone']) .in > sw-tabs {
       align-self: stretch;
     }
     .view {
@@ -130,20 +128,20 @@ export class ElecControlPage extends LitElement {
     const id = params.get('meter');
     if (id) {
       const meter = data.meters.find((m) => m.id === id) ?? null;
-      const doc = ['readings', 'manage'].includes(params.get('part') ?? '');
+      const doc = ['readings', 'manage'].includes(partOf(params));
       return html`<div class="in" ?data-doc=${doc}>${meter
         ? html`<elec-meter-page class="view" layout=${layout} .meterId=${meter.id} ?canManage=${this.access.manage} .meter=${meter} .meters=${data.meters} .alerts=${data.alerts.get(meter.id) ?? []} .params=${params} .back=${this.back()}
             @changed=${() => void this.load()} @close=${() => navigate(PATH)}></elec-meter-page>`
-        : html`<sw-state-panel state="empty" icon="bolt" heading=${mt('gone')} actionLabel=${mt('vw_overview')} @action=${() => navigate(PATH)}></sw-state-panel>`}</div>`;
+        : html`<sw-state-panel state="empty" icon="bolt" heading=${mt('gone')} actionLabel=${INFRA_CONTROL_VIEWS[0]?.label ?? ''} @action=${() => navigate(PATH)}></sw-state-panel>`}</div>`;
     }
-    const view = VIEWS.includes(params.get('view') as View) ? (params.get('view') as View) : 'overview';
+    const { items, at } = viewsOf(params);
     const count = [...data.alerts.values()].flat().filter((a) => a.kind !== 'never').length;
-    return html`<div class="in"><sw-segmented size="sm" ?block=${layout === 'phone'} label=${mt('views')} .value=${view} .options=${VIEWS.map((v) => ({ value: v, label: mt((layout === 'phone' ? `vs_${v}` : `vw_${v}`) as MeterControlKey), ...(v === 'alerts' && layout !== 'phone' ? { count } : {}) }))}
-        @change=${(e: CustomEvent<SegmentedChange>) => navigate(PATH, e.detail.value === 'overview' ? {} : { view: e.detail.value })}></sw-segmented>
-      <div class="view">${this.view(view, data)}</div></div>`;
+    const phone = layout === 'phone';
+    return html`<div class="in">${this.rows.bar({ section: 'infra.electricity.control', label: mt('views'), at, phone, items: items.map((t) => (t.id === 'alerts' && count && (!phone || this.rows.asMenu(items.length)) ? { ...t, count } : t)) })}
+      <div class="view">${this.view(at, data)}</div></div>`;
   }
 
-  private view(view: View, { list, meters, alerts, silentAfter }: Control): TemplateResult {
+  private view(view: string, { list, meters, alerts, silentAfter }: Control): TemplateResult {
     const { params, layout } = this;
     if (view === 'diagram') return html`<mc-diagram layout=${layout} .meters=${meters} .alerts=${alerts} .params=${params}></mc-diagram>`;
     if (view === 'compare') return html`<mc-compare layout=${layout} .meters=${meters} .params=${params}></mc-compare>`;

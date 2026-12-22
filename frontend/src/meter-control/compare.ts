@@ -1,7 +1,6 @@
 import { LitElement, html, css, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import '../components/sw-segmented';
-import '../components/sw-dropdown';
 import '../components/sw-state-panel';
 import '../components/sw-icon';
 import type { SegmentedChange } from '../components/sw-segmented';
@@ -12,6 +11,7 @@ import { FLOORS, RANGES, historyOf, spanOf, type Range } from './fixtures';
 import { UNITS, fixed, num, read, show, showLoad, statsOf, type ControlMeter, type Pt } from './model';
 import { calc, go, meterHref, val, vname, whyNot } from './parts';
 import { cardLook, mcCss, seriesCss } from './styles';
+import { TabRows } from './tabs';
 
 export const COMPARE_MAX = 4;
 type Metric = 'power' | 'power_factor';
@@ -28,6 +28,7 @@ function ofPeak(pts: readonly Pt[]): Pt[] {
  */
 @customElement('mc-compare')
 export class McCompare extends LitElement {
+  private readonly rows = new TabRows(this);
   @property({ attribute: false }) meters: readonly ControlMeter[] = [];
   @property({ attribute: false }) params: URLSearchParams = new URLSearchParams();
   @property() layout: 'wide' | 'mid' | 'phone' = 'wide';
@@ -192,7 +193,7 @@ export class McCompare extends LitElement {
     return html`<div class="pick">
         ${chosen.map(({ m, tone }) => html`<span class="one"><i class="key t${tone}"></i><a class="cut" style="color:inherit;text-decoration:none" href=${meterHref(m.id)} title=${m.name}>${m.name}</a>
           <button type="button" aria-label=${mt('takeOut', { name: m.name })} title=${mt('takeOut', { name: m.name })} @click=${() => this.set(this.slots.map((id) => (id === m.id ? '' : id)))}><sw-icon name="close" size="14"></sw-icon></button></span>`)}
-        ${chosen.length < COMPARE_MAX ? html`<sw-dropdown dd-size="sm" label=${mt('addMeter')} placeholder=${mt('addMeter')} icon="plus" .value=${''} .items=${items} @change=${(e: CustomEvent<{ id: string }>) => this.add(e.detail.id)}></sw-dropdown>` : nothing}
+        ${chosen.length < COMPARE_MAX ? this.rows.menu({ icon: 'plus', add: true, label: mt('addMeter'), value: '', items, pick: (id) => this.add(id) }) : nothing}
         <span class="push"></span>
         <sw-segmented size="sm" label=${mt('metric')} .value=${pct ? 'pct' : metric} .options=${[{ value: 'power', label: mt('m_power') }, { value: 'pct', label: mt('pctPeak') }, { value: 'power_factor', label: mt('m_power_factor') }]}
           @change=${(e: CustomEvent<SegmentedChange>) => go(this, e.detail.value === 'pct' ? { metric: null, scale: 'pct' } : { metric: e.detail.value === 'power' ? null : e.detail.value, scale: null })}></sw-segmented>
