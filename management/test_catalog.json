@@ -32649,5 +32649,126 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-PAGE-ACCESS-2770-1",
+    "requirement_ids": [
+      "R-PAGE-ACCESS-2770-1"
+    ],
+    "task_ids": [
+      "PAGE-ACCESS-2770"
+    ],
+    "title": "Page access: the contract, the choice on every layer of the server, the pages and the routes",
+    "kind": "unit",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest tests/test_page_access*.py tests/test_page_routes*.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-22.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-PAGE-ACCESS-2770-SWEEP-1",
+    "requirement_ids": [
+      "R-PAGE-ACCESS-2770-2"
+    ],
+    "task_ids": [
+      "PAGE-ACCESS-2770-SWEEP"
+    ],
+    "title": "Page access: nothing of a closed recorder or camera leaves the server",
+    "kind": "integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest tests/test_page_access_sweep_2770.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-22.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-PAGE-ACCESS-2770-UI-1",
+    "requirement_ids": [
+      "R-PAGE-ACCESS-2770-UI-1"
+    ],
+    "task_ids": [
+      "PAGE-ACCESS-2770-UI"
+    ],
+    "title": "Page access screen and shell: save, conflict, closed address, live change, one page, phone, worst-case data",
+    "kind": "browser",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "npx playwright test -c playwright.unit.config.ts tests/unit-page-gate-2770.spec.ts tests/unit-page-draft-2770.spec.ts tests/unit-page-access-2770.spec.ts",
+      "npx playwright test tests/page-access-screen-2770.spec.ts tests/page-access-live-2770.spec.ts tests/page-access-worst-2770.spec.ts"
+    ],
+    "expected": "All tests pass on desktop, tablet and mobile",
+    "status": "NOT_RUN",
+    "notes": "Results of the branch are in the report of the agent; the lead records the run of the merged build.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-NUMBER-CHANGE-CLOCK-TEST-STATE-2770-1",
+    "requirement_ids": [
+      "R-NUMBER-CHANGE-CLOCK-TEST-STATE-2770-1"
+    ],
+    "task_ids": [
+      "NUMBER-CHANGE-CLOCK-TEST-STATE-2770"
+    ],
+    "title": "The number change clock test gives back the order stamps it moved",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest tests/test_tenants_number_change_clock_2750.py"
+    ],
+    "expected": "The test leaves the order stamps as it found them; the tests after it do not depend on it",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-22 with the 2.77 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-RELEASE-2770-TRAIN-1",
+    "requirement_ids": [
+      "R-RELEASE-2770-TRAIN-1"
+    ],
+    "task_ids": [
+      "RELEASE-2770-TRAIN"
+    ],
+    "title": "Release train 2.77.0: page access and recorder access on the server and the screens, a picture or live video on the station cards, the resident key's public fingerprint",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The boarding branches merge onto 2.76.0 as published (v2.76.0, 1c6492407); the generated files are regenerated, never hand-merged; one migration, 0260; the UI is rebuilt with the bundle budget enforced; a full runner gate is green (or its failures fixed and a targeted re-run is green); the train document lists every row, merge, conflict and NOT_RUN.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-22 with the 2.77 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]
