@@ -131,6 +131,14 @@ test.describe('quiet(): the page is at rest', () => {
     expect(await took(() => resized(page, 500, 20_000))).toBeLessThan(10_000);
   });
 
+  test('resized: the frame of the whole app lays itself out in steps some frames apart, so a longer still time can be asked for', async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 600 });
+    await open(page, "addEventListener('resize', () => { const p = document.querySelector('p'); let n = 0; const step = () => { if (++n % 5 === 0) p.style.width = 300 - n + 'px'; if (n < 100) requestAnimationFrame(step); }; step(); });");
+    await page.setViewportSize({ width: 500, height: 600 });
+    await resized(page, 500, 20_000, 200);
+    expect(await page.evaluate(() => document.querySelector('p')!.getBoundingClientRect().width)).toBe(200);
+  });
+
   test('a finite animation counts as a change, a spinner does not', async ({ page }) => {
     await open(page, "const p = document.querySelector('p'); p.animate([{ color: 'red' }, { color: 'blue' }], { duration: 700 }).finished.then(() => { window.done = 1; }); p.animate([{ opacity: 0.9 }, { opacity: 1 }], { duration: 300, iterations: Infinity });");
     await quiet(page, { cap: 8000, still: 200 });
