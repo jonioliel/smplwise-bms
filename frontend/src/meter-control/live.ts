@@ -14,6 +14,8 @@ export interface MeterLive {
   allValues(meterId: string): TemplateResult;
   /** The name of a meter in an account's formula, a link to its page. */
   name(meterId: string, name: string, accountId: string): TemplateResult;
+  /** One of these meters says its load: without it an account has no column of loads. */
+  hasPower(meterIds: readonly string[]): boolean;
   /** The load of a meter now, and the title of its column. */
   power(meterId: string): TemplateResult | typeof nothing;
   readonly powerTitle: string;

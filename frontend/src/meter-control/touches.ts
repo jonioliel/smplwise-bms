@@ -27,6 +27,7 @@ export function touches(control: Control): MeterLive {
   };
   return {
     powerTitle: mt('loadTitle'),
+    hasPower: (ids) => control.meters.some((m) => isLive(m) && ids.includes(m.id)),
     power,
     mark(id) {
       const text = alertOf(id);
@@ -42,7 +43,7 @@ export function touches(control: Control): MeterLive {
       if (!mine.length) return null;
       return html`<b class="h3">${mt('meters')}</b>
         <div class="list" data-customer-meters>${mine.map((m) => html`<a class="li" data-content href=${meterHref(m.id, `customer:${customerId}`)}><div class="grow"><div class="t1">${m.name}</div><div class="t2">${[m.floorName, alertOf(m.id)].filter(Boolean).join(' · ')}</div></div>
-          ${m.status === 'reporting' ? html`<b>${power(m.id)}</b>` : html`<span class="chip ${STATUS_CLASS[m.status]}" data-tone=${toneOf(STATUS_CLASS[m.status])}>${STATUS_LABEL[m.status]}</span>`}</a>`)}</div>`;
+          ${m.status === 'reporting' ? (isLive(m) ? html`<b>${power(m.id)}</b>` : nothing) : html`<span class="chip ${STATUS_CLASS[m.status]}" data-tone=${toneOf(STATUS_CLASS[m.status])}>${STATUS_LABEL[m.status]}</span>`}</a>`)}</div>`;
     },
   };
 }

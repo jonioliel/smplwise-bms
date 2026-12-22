@@ -30,6 +30,8 @@ import { now } from './time';
 
 type Row = Record<string, unknown> & { id: string; m: ControlMeter; head?: { label: string; count: string } };
 const HEAD = 'font-variant-numeric:tabular-nums';
+/** How many meters a group has, in words: a bare number beside "floor 1" is read as one number with it. */
+const headCount = (l: { count: number; more: boolean }): string => (l.more ? mt('contd') : l.count === 1 ? mt('metersOne') : mt('metersN', { n: l.count }));
 
 /**
  * METER-CONTROL-2780: all the meters - the load, the use and the state of the building (or of the chosen floor) on top, and under them
@@ -791,7 +793,7 @@ export class McOverview extends LitElement {
   private table(list: readonly ControlMeter[]): TemplateResult {
     const pages = pageLines(this.groups(list), this.per());
     const lines = pages[Math.min(this.page, pages.length) - 1] ?? [];
-    const rows = lines.map((l): Row => (l.kind === 'head' ? { id: `group:${l.id}`, m: list[0] as ControlMeter, head: { label: l.label, count: l.more ? mt('contd') : String(l.count) } } : { id: l.meter.id, m: l.meter }));
+    const rows = lines.map((l): Row => (l.kind === 'head' ? { id: `group:${l.id}`, m: list[0] as ControlMeter, head: { label: l.label, count: headCount(l) } } : { id: l.meter.id, m: l.meter }));
     return html`<sw-table bare ?dense=${!this.tight} .columns=${this.columns()} .rows=${rows} .groupHeading=${(r: Record<string, unknown>) => {
       const h = (r as Row).head;
       return h ? html`<b style="font-weight:600">${h.label}</b><span style="color:var(--sw-text-3);font-weight:400;margin-inline-start:0.6em">${h.count}</span>` : null;
@@ -854,7 +856,7 @@ export class McOverview extends LitElement {
     const pages = this.phonePages(list);
     const { values } = this.q;
     return html`<div class="rows" data-mc-rows>${(pages[Math.min(this.page, pages.length) - 1] ?? []).map((l) => {
-      if (l.kind === 'head') return html`<div class="rhead">${l.label}<span class="mut">${l.more ? mt('contd') : l.count}</span></div>`;
+      if (l.kind === 'head') return html`<div class="rhead">${l.label}<span class="mut">${headCount(l)}</span></div>`;
       const m = l.meter;
       const s = this.st(m);
       const lead = this.lead(m);
