@@ -63,6 +63,18 @@ class World:
             b = self.api("POST", f"/energy/bills/{b['id']}/issue", {"row_version": b["row_version"], "client_request_id": crid()})
         return b
 
+    def correct(self, bill: dict[str, Any], base: str = "/energy") -> dict[str, Any]:
+        """The bill issued again, in place of this one."""
+        b = self.api("POST", f"{base}/bills/{bill['id']}/correct", {"client_request_id": crid()}, 201)
+        return self.api("POST", f"{base}/bills/{b['id']}/issue", {"row_version": b["row_version"], "client_request_id": crid()})
+
+    def paid(self, bill: dict[str, Any], base: str = "/energy") -> None:
+        self.api("POST", f"{base}/bills/{bill['id']}/paid", {"at": "2026-12-09"})
+
+    def opened(self, name: str, at: str) -> None:
+        """When the office opened the account: the automatic run never makes a bill of days that were over by then."""
+        self.sql("UPDATE energy_accounts SET created_at = ? WHERE id = ?", at, self.accounts[name]["id"])
+
     def turn_water_on(self, monkeypatch) -> None:
         """The water module with a meter and an account of each of the two customers, over the real store (tests/test_water_billing_s3.py)."""
         from smplwise.services import energy_store as st
