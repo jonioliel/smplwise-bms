@@ -1,4 +1,4 @@
-import { CUSTOMERS, FLOORS, TODAY, meterName, metersOf, peopleOf, unitById, unitCustomer, floorOf } from '../src/customer-card/fixtures';
+import { CUSTOMERS, FLOORS, TODAY, customerOf, meterName, metersOf, peopleOf, unitById, unitCustomer, floorOf } from '../src/customer-card/fixtures';
 import { isRunning, lastUse, toPay, unpaid, type Customer, type Holding } from '../src/customer-card/model';
 
 // CUSTOMER-CARD-2780: the invented customers of the pictures as the server's answers (routers/customers.py, routers/customer_parts.py). The
@@ -28,7 +28,19 @@ const usedOf = (list: Customer['power']) => {
   return last ? { ends_on: lastDay(last.month), amount: String(last.value) } : null;
 };
 export const useOf = (c: Customer) => ({ power: usedOf(c.power), water: usedOf(c.water) });
-export const metersWire = (c: Customer) => metersOf(c).slice(0, Math.max(1, c.accounts.power)).map((name, i) => ({ id: `m-${c.id}-${i}`, utility: 'power', name }));
+const metersNow = (c: Customer) => metersOf(c).slice(0, Math.max(1, c.accounts.power)).map((name, i) => ({ id: `m-${c.id}-${i}`, utility: 'power', name, starts_on: c.since || '2024-01-01', ends_on: null as string | null }));
+/** A meter with the days it counted for this customer (routers/customer_parts.py): of two customers of one unit each has only his own. */
+export const metersWire = (c: Customer) => (c.id === LEFT.id ? [{ ...metersNow(customerOf('c2', 'demo'))[0], starts_on: LEFT.since, ends_on: LEFT_ON }] : metersNow(c));
+
+/** Whoever was in unit 412 before the customer who is there now: his last day, and the consumption of the same meter in his days. */
+export const LEFT_ON = '2026-02-28';
+const c2 = customerOf('c2', 'demo');
+export const LEFT: Customer = {
+  ...c2, id: 'left', name: 'דנה לוי', number: '1021', taxId: '', phone: '050-555-0133', email: '', since: '2022-06-01', contacts: [], inquiries: [], access: [], water: [],
+  holdings: [{ ...(c2.holdings[0] as Holding), id: 'h-left', from: '2022-06-01', until: LEFT_ON }],
+  bills: [{ ...(c2.bills[0] as Customer['bills'][number]), id: 'b-left', number: '2026-02-1021', from: '2026-02-01', to: LEFT_ON, due: '2026-03-15', amount: 412.6, state: 'paid' }],
+  power: [530, 610, 455, 480, 640, 790, 810, 655, 470, 445, 560, 620].map((value, i) => ({ month: `${i < 10 ? 2025 : 2026}-${String(((i + 2) % 12) + 1).padStart(2, '0')}`, value })),
+};
 
 /** `GET /customers/units/{id}`. */
 export function unitWire(id: string) {

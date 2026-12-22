@@ -10,7 +10,7 @@ import { CUSTOMER_CARD_PARTS, configureTabs } from '../shell/nav';
 import { residentsCss } from '../tenants/residents-styles';
 import { tr } from '../i18n/msg/customer-card';
 import { CustomerScreen } from './base';
-import { billsInOrder, holdingsInOrder, isRunning, lastUse, owedOf, unpaid, type Bill, type CardPart, type Contact, type Customer, type Holding, type Inquiry } from './model';
+import { billsInOrder, holdingsInOrder, isRunning, lastDay, lastUse, owedOf, unpaid, type Bill, type CardPart, type Contact, type Customer, type Holding, type Inquiry } from './model';
 import { customerCss } from './styles';
 import { turnoverKey } from './turnover';
 import { billTitle, day, inquiryIcon, kindText, money, monthText, numberText, placeKindIcon, reachText, roleText, spanText, stateText, stateTone, taxText, utilityIcon, whereText, whole } from './words';
@@ -48,10 +48,11 @@ export class CustomerCardView extends CustomerScreen {
 
   private strip(c: Customer) {
     const phone = this.layout === 'phone';
+    const left = c.elsewhere ? '' : lastDay(c.holdings, this.today);
     return html`<section class="panel strip" data-customer=${c.id}>
       ${c.kind === 'company' ? html`<span class="face" aria-hidden="true"><sw-icon name="building" size="24"></sw-icon></span>` : html`<sw-avatar decorative name=${c.name} size="48"></sw-avatar>`}
       <div class="id"><h2 title=${c.name}>${c.name}</h2>
-        <p><span>${kindText(c)}</span><span class="num">${numberText(c)}</span>${phone || !c.since ? nothing : html`<span>${tr('לקוח מ־{from}', { from: day(c.since) })}</span>`}${taxText(c) && !phone ? html`<span>${taxText(c)}</span>` : nothing}</p></div>
+        <p><span>${kindText(c)}</span><span class="num">${numberText(c)}</span>${phone || !c.since ? nothing : html`<span data-since>${left ? tr('לקוח מ־{from} עד {to}', { from: day(c.since), to: day(left) }) : tr('לקוח מ־{from}', { from: day(c.since) })}</span>`}${taxText(c) && !phone ? html`<span>${taxText(c)}</span>` : nothing}</p></div>
       ${this.layout === 'wide' ? html`<div class="reach">
         ${c.phone ? html`<span><sw-icon name="phone" size="15"></sw-icon><bdi dir="ltr">${c.phone}</bdi></span>` : nothing}
         ${c.email ? html`<span title=${c.email}><sw-icon name="mail" size="15"></sw-icon><bdi dir="ltr">${c.email}</bdi></span>` : nothing}</div>` : nothing}
@@ -102,12 +103,17 @@ export class CustomerCardView extends CustomerScreen {
   private units(c: Customer) {
     const rows = holdingsInOrder(c.holdings, this.today);
     const now = rows.filter((h) => isRunning(h, this.today)).length;
-    return html`${this.head('floor', tr('יחידות'), now ? String(now) : '', this.add(tr('יחידה'), 'card-add-unit'))}
-      ${this.can.turnover === 'unit' ? html`<p class="hintline" data-turnover-hint>${tr('להחלפת לקוח באחת היחידות, פותחים את היחידה.')}</p>` : nothing}
+    const hint = tr('להחלפת לקוח באחת היחידות, פותחים את היחידה.');
+    const says = this.can.turnover === 'unit';
+    const tall = this.layout === 'phone';
+    // on a wide card it stands in the title row, so it never takes the room of a unit
+    const short = says && !tall ? html`<small class="hint" data-turnover-hint title=${hint}>${tr('להחלפת לקוח פותחים יחידה')}</small>` : nothing;
+    return html`${this.head('floor', tr('יחידות'), now ? String(now) : '', html`${short}${this.add(tr('יחידה'), 'card-add-unit')}`)}
+      ${says && tall ? html`<p class="hintline" data-turnover-hint>${hint}</p>` : nothing}
       ${rows.length ? this.list('units', rows, (h: Holding) => {
         const on = isRunning(h, this.today);
         return this.row(h.href, html`<sw-icon name=${placeKindIcon(h.type)} size="18"></sw-icon>
-          <div class="tx"><b title=${h.what}>${h.what}</b><small>${h.where} · ${spanText(h)}</small></div>${on ? nothing : html`<span class="tag">${tr('הסתיים')}</span>`}`, on ? '' : 'past');
+          <div class="tx"><span class="ttl"><b title=${h.what}>${h.what}</b>${on ? nothing : html`<span class="tag">${tr('הסתיים')}</span>`}</span><small>${h.where} · ${spanText(h)}</small></div>`, on ? '' : 'past');
       }) : this.nothingHere('floor', tr('הלקוח לא משויך ליחידה. שיוך יציג כאן גם את הדיירים והפניות.'))}`;
   }
 

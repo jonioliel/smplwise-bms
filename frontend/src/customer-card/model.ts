@@ -4,6 +4,9 @@
  * The mockup reads them on invented data; the server base answers the same questions on the real tables.
  */
 
+import { addDays, dayKeyParts } from '../format/day-key';
+import { zonedInstant } from '../water/zone-time';
+
 /** A closed date range; `until` is the last day (null: still running). */
 export interface Period {
   from: string;
@@ -69,6 +72,24 @@ export interface MeterLink {
   utility: 'power' | 'water';
   name: string;
   href: string;
+  /** The days it counted for him (the last one included): before and after them it counted for somebody else. No `until`: it still does. */
+  from?: string;
+  until?: string;
+}
+
+/** The first moment of a day where the building is. */
+const midnight = (key: string, zone: string): Date => {
+  const [y, mo, d] = dayKeyParts(key);
+  return zonedInstant({ y, mo, d, h: 0, mi: 0 }, zone);
+};
+/** What is asked of a meter: the last `days` until now, or until his last day, and never a day on which it counted for somebody else. */
+export function askedOf(m: Pick<MeterLink, 'from' | 'until'>, days: number, now: Date, zone: string): { from: Date; to: Date } {
+  const end = m.until ? midnight(addDays(m.until, 1), zone) : now;
+  const to = end < now ? end : now;
+  const back = new Date(to.getTime() - days * 86_400_000);
+  const first = m.from ? midnight(m.from, zone) : back;
+  const from = first > back ? first : back;
+  return { from: from < to ? from : to, to };
 }
 
 export interface Inquiry {
@@ -113,6 +134,8 @@ export interface Customer {
   water: readonly MonthUse[];
   accounts: { power: number; water: number };
   meters?: readonly MeterLink[];
+  /** He also has places or people this caller may not see, so nobody says here that he left. */
+  elsewhere?: boolean;
   /** What waits for payment in electricity and water, as the server counted it (without it: counted from `bills`). */
   owed?: { toPay: number; open: number; late: boolean };
   /** The parts this reader does not get: their module is off, or he may not open their screen. */
@@ -128,6 +151,10 @@ export function owedOf(c: Pick<Customer, 'owed' | 'bills'>): { toPay: number; op
 }
 
 export const isRunning = (p: Period, today: string): boolean => p.from <= today && (p.until === null || p.until >= today);
+
+/** The last day of whoever left every place he had; '' while he holds one, waits for one, or never had one. */
+export const lastDay = (list: readonly Holding[], today: string): string =>
+  (list.length && list.every((h) => h.until && h.until < today) ? list.map((h) => h.until ?? '').sort().at(-1) ?? '' : '');
 
 /** What the customer holds today first, then what has ended, the latest first. */
 export function holdingsInOrder(list: readonly Holding[], today: string): Holding[] {
