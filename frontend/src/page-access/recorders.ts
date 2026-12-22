@@ -251,7 +251,7 @@ export class PageAccessRecorders extends LitElement {
     const seen = this.everything || r.live || r.rec ? s.in_place : 0;
     const name = sourceName(s);
     const note = sourceNote(s);
-    return html`<div class="td name" data-recorder=${s.id}><b title=${name}>${name}${this.fresh.includes(s.id) ? html` <i class="new">${pt('tagNew')}</i>` : nothing}</b><span>${note}<span class="ph">${note ? ' · ' : ''}${pt('seesOf', { n: seen, m: s.cameras })}</span></span></div>
+    return html`<div class="td name" data-recorder=${s.id}><b title=${name}>${name}${this.fresh.includes(s.id) ? html` <i class="new">${pt('tagNew')}</i>` : nothing}</b><span><span class="ph"><bdi>${pt('seesOf', { n: seen, m: s.cameras })}</bdi>${note ? ' · ' : ''}</span><bdi>${note}</bdi></span></div>
       <div class="td seescol"><span class="sees ${seen ? '' : 'zero'}">${pt('seesOf', { n: seen, m: s.cameras })}</span></div>
       ${RECORDER_RIGHTS.map((k) => this.box(s.id, name, r, k, a.mode === 'all'))}`;
   }

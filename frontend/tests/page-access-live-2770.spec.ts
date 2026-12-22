@@ -99,6 +99,15 @@ test('of the saved views he sees the ones he was given', async ({ page }) => {
   await expect(page.locator('live-views [data-view-new]'), 'a view he adds would not be one of his').toHaveCount(0);
 });
 
+test('several views: each card keeps its way to the wall and to the kiosk', async ({ page }) => {
+  await installPageAccessMock(page, { person: guard(['#/live/views'], { home: '#/live/views' }, VIEWER) });
+  await gotoApp(page, at('/live/views'));
+  const cards = page.locator('live-views [data-view]');
+  expect(await cards.count()).toBeGreaterThan(1);
+  await expect(cards.first().locator('[data-view-open]')).toBeVisible();
+  await expect(cards.first().locator('[data-view-kiosk-open]')).toBeVisible();
+});
+
 test('one page and one view: the bare address ends on the view, and the wall itself stays closed', async ({ page }) => {
   await installPageAccessMock(page, { person: guard(['#/live/views'], { views: ['v_parking'], home: '#/live/views' }, VIEWER) });
   await gotoApp(page, '/');

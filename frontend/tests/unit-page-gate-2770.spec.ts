@@ -198,6 +198,13 @@ test('the shared rule hides a link to a closed page, and keeps a link to an open
   expect(hidden('#/livestock'), 'another word that only starts the same').toBe(false);
 });
 
+test('with the saved views open and the wall closed, the links of a view stay and the wall itself is hidden', () => {
+  limit(['#/live/views']);
+  const css = closedLinkCss();
+  for (const h of ['#/live/wall', '#/live/wall?cameras=a', '#/kiosk', '#/kiosk/all', '#/kiosk/all?cols=2', '#/live']) expect(matches(css, h), h).toBe(true);
+  for (const h of ['#/live/views', '#/live/wall?view=v1', '#/kiosk/all?view=v1']) expect(matches(css, h), h).toBe(false);
+});
+
 /** The selector list of the shared rule, read without a browser: `a[href='x']`, `a[href^='x']` and their `:not([href^='y'])`. */
 function matches(css: string, href: string): boolean {
   const list = css.slice(0, css.indexOf('{')).split(',\n').map((s) => s.trim());

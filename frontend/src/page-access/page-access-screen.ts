@@ -119,6 +119,9 @@ export class PageAccessScreen extends LitElement {
     .who {
       min-inline-size: 220px;
     }
+    select {
+      text-overflow: ellipsis;
+    }
     .who select {
       font-weight: var(--sw-fw-semibold);
     }

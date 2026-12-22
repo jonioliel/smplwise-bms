@@ -15,7 +15,7 @@ export const en = {
   mode: 'What is open',
   m_perm: 'All pages, by permission',
   m_only: 'Only the chosen pages',
-  m_except: 'Everything except the chosen pages',
+  m_except: 'All except the chosen pages',
   m_perm_s: 'By permission',
   m_only_s: 'Only chosen',
   m_except_s: 'All except…',

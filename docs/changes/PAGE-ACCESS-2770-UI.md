@@ -45,7 +45,13 @@ The "mockup only" chip, `#/mockup/page-access` and the invented data left the pr
   kiosk and the home interface are used only when their page is open. A change through `/me/ws` applies at once, on the page
   the person stands on too. A limited person's closed screens are not fetched in the background.
 - What the shell asks for an area on every load (is water, calendars or maintenance on?) is asked only when a page that shows it is open
-  (`anyPageOpen`): the walk on the real server found these three refused for a person with one page.
+  (`anyPageOpen`): the walk on the real server found these three refused for a person with one page. The same rule holds for the
+  live push of the devices (`/ha/ws`: `api/ha.ts PUSH_PAGES`, held equal to the server's table by a unit test) and for "is there an alarm panel".
+- The single-camera screen has no page of its own and opens from the wall, a view or the map. It reads the manual recording only with the live
+  overview open, the camera's settings only with the settings page of the cameras, the recordings and events of the day only with a page of the
+  recordings.
+- The list of the Frigate recorders is asked only by a person the server gives it to (`canReadNvrConfig`); this was a refused request of
+  every viewer and operator, limited or not.
 - `shell/closed-links.ts`: one stylesheet adopted by every shadow root hides `<a href>` to a closed page. A link whose words are the row's
   content (`data-content`: a customer's name, a home widget's row) stays as plain text.
 - `shell/can-open.ts`: for buttons that move by script. `canOpen(PLAYBACK)` for "play the recording" in events, cases, incidents, the map, the
@@ -75,8 +81,9 @@ The "mockup only" chip, `#/mockup/page-access` and the invented data left the pr
   live change, one page, the wall, the phone), `page-access-worst-2770` (long names, 24 recorders, 31 views, one of everything, 320 px).
 - `unit-page-closed-2770`: "not shown" for a refused read, the server's words for a refused press.
 - `page-access-server-2770` (opt-in, `SW_PAGE_SERVER=1`): the real backend with an invented site and no device
-  (`tests/support/page_access_server.py`). Five limited people - the wall only, one saved view, everything but recordings, one recorder closed, the
-  recordings page only - open every page that is open to them: nothing of a plain load is refused, nothing is empty and no error is
+  (`tests/support/page_access_server.py`; a media server is configured and does not answer, so the video pages open without a picture). Seven
+  limited people - a viewer and an operator with the wall only, one saved view, an operator and a site administrator without the recordings, one
+  recorder closed, the recordings page only - open every page that is open to them: nothing of a plain load is refused, nothing is empty and no error is
   shown that an unlimited person of the same role does not get too. Also the first screen of each and a live change through `/me/ws`.
 - `evidence-page-access-2770` (`SW_EVIDENCE=1`): the pictures in `docs/design/evidence/PAGE-ACCESS-2770/`, invented data only.
 

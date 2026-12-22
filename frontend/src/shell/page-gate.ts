@@ -193,7 +193,9 @@ export function addressOpen(address: string): boolean {
  */
 export function closedLinkCss(): string {
   if (!OPEN) return '';
-  const shown = [...new Set([...Object.keys(UNDER).filter((at) => (UNDER[at] ?? []).some(pageOpen)), ...OPEN])];
+  // a saved view opens on the wall's or the kiosk's address: with the views open these links stay (a view that is not his is refused by its address)
+  const views = pageOpen(VIEWS) ? VIEW_ADDRESSES : [];
+  const shown = [...new Set([...Object.keys(UNDER).filter((at) => (UNDER[at] ?? []).some(pageOpen)), ...OPEN, ...views])];
   const out: string[] = [];
   const hide = (at: string, under: boolean) => {
     if (at.includes('?')) {
@@ -201,8 +203,7 @@ export function closedLinkCss(): string {
       return;
     }
     out.push(`a[href='${at}']`);
-    // a saved view's address is the wall's with a query: it follows the views (a view that is not his is refused by its address)
-    out.push(at === WALL && pageOpen(VIEWS) ? `a[href^='${at}?']:not([href^='${VIEW_ADDRESSES[0]}'])` : `a[href^='${at}?']`);
+    out.push(`a[href^='${at}?']${views.filter((v) => v.startsWith(`${at}?`)).map((v) => `:not([href^='${v}'])`).join('')}`);
     if (under) out.push(`a[href^='${at}/']${shown.filter((o) => o !== at && o.startsWith(`${at}/`)).map((o) => `:not([href^='${o}'])`).join('')}`);
   };
   for (const [at, owners] of Object.entries(EXACT)) if (!owners.some(pageOpen)) hide(at, false);
