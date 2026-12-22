@@ -60,6 +60,6 @@ def sync_directory(request: Request, principal: Principal = Depends(current_prin
             result = ha_client.call_service(settings, "smplwise_bridge", "sync_directory", {}, return_response=True)
     except ApiError as exc:
         if exc.code in ("service_not_found", "ha_error"):
-            return {"requested": False, "note": "האינטגרציה המותקנת עדיין ללא שירות sync_directory; הספרייה נדחפת אוטומטית כל דקה.", "error": exc.code}
+            return {"requested": False, "note": localize_for(conn, principal, t("rbac.directory_updates_itself")), "error": exc.code}
         raise
     return {"requested": True, "result": result}
