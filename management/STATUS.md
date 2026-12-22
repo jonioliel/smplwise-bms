@@ -1,6 +1,6 @@
 # Project status — generated view
 
-Generated: 2026-12-22T14:34:00.280851+00:00
+Generated: 2026-12-22T18:19:36.806307+00:00
 
 Tasks: 1137 | Requirements: 1253 | Tests: 1270 | Screens: 32
 
@@ -11,9 +11,9 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 ## Status counts
 - BACKLOG: 22
 - BLOCKED: 27
-- DONE: 558
+- DONE: 559
 - IN_PROGRESS: 3
-- REVIEW: 527
+- REVIEW: 526
 
 ## Release scope counts
 - BETA: 20
@@ -1188,7 +1188,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [PAGE-ACCESS-2770-SWEEP](tasks/PAGE-ACCESS-2770-SWEEP.md) | V2 | REVIEW | Page access: the recorder and camera choice holds everywhere on the server | PAGE-ACCESS-2770 |
 | [PAGE-ACCESS-2770-UI](tasks/PAGE-ACCESS-2770-UI.md) | V2 | REVIEW | Page access: the settings screen, the marks and the shell that follows /me.page_access | PAGE-ACCESS-2770 |
 | [NUMBER-CHANGE-CLOCK-TEST-STATE-2770](tasks/NUMBER-CHANGE-CLOCK-TEST-STATE-2770.md) | V2 | REVIEW | The number change clock test gives back the order stamps it moved | — |
-| [RELEASE-2770-TRAIN](tasks/RELEASE-2770-TRAIN.md) | V2 | REVIEW | Release train 2.77.0: page access and recorder access on the server and the screens, a picture or live video on the station cards, the resident key's public fingerprint | — |
+| [RELEASE-2770-TRAIN](tasks/RELEASE-2770-TRAIN.md) | V2 | DONE | Release train 2.77.0: page access and recorder access on the server and the screens, a picture or live video on the station cards, the resident key's public fingerprint | — |
 | [RESIDENT-SAME-PERSON-2780](tasks/RESIDENT-SAME-PERSON-2780.md) | V2 | REVIEW | The residents' page: a request and its answer belong to one person | — |
 | [SCREEN-FIXES-2780](tasks/SCREEN-FIXES-2780.md) | V2 | REVIEW | Results announced with the state that proves them; the committee's review names the building; the file import fits its height | — |
 | [ACCESS-NAMES-AUTOMATIONS-2780](tasks/ACCESS-NAMES-AUTOMATIONS-2780.md) | V2 | REVIEW | Names instead of codes on the users page, and answers that fit an installation before its first sync | — |

@@ -47417,10 +47417,11 @@
       "frontend/src/wiskey/station-picture.ts, frontend/src/components/wk-station-picture.ts, the two entry screens (wiskey-stations*, wiskey-overview), their catalogue words, tests/unit-station-live-toggle-2770.spec.ts, tests/evidence-station-live-toggle-2770.spec.ts; docs/changes/STATION-LIVE-TOGGLE-2770.md"
     ],
     "evidence": [
-      "2026-12-21: Built on pilot/STATION-LIVE-TOGGLE-2770 (60526a04c); docs/changes/STATION-LIVE-TOGGLE-2770.md. Unit and screen tests run on the PC; the runner gate has not run."
+      "2026-12-21: Built on pilot/STATION-LIVE-TOGGLE-2770 (60526a04c); docs/changes/STATION-LIVE-TOGGLE-2770.md. Unit and screen tests run on the PC; the runner gate has not run.",
+      "2026-12-22: Released in 2.77.0 (tag v2.77.0). The full gate tr2770r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at 41c165cc5: 195 min, 0 hard failures, 13 failed (four specs: unit-i18n-en-ratchet-2490, unit-no-native-dialogs, evidence-camera-screen-2630, pixel-mfa-screens-2510), 2 flaky; every one a stale test, script or picture, fixed in 55e90ca11 and 8eafb4bee with nothing changed under the product's source. tr2770r2 at `8eafb4bee`, 18:03:58 to 18:18:17 UTC, 14 min: PASS, 0 failed, 0 flaky, 0 quarantined; backend 5,428 passed (197 of 1,432 files), preview 1,077, dev 18, fixture 1, pixel 6; tsc, build, build_resident, fe_static 4, release_check, requirements and addon_build passed; the four specs of run 1 ran and passed in every size. (docs/changes/RELEASE-2770-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": "60526a04c",
+    "commit": "8eafb4bee",
     "actual_cost_usd": null
   },
   {
@@ -47458,10 +47459,11 @@
       "docs/changes/PAGE-ACCESS-2770-CONTRACT.md"
     ],
     "evidence": [
-      "2026-12-22: the mockup approved by the owner and built the same day; an independent review closed; merged into the 2.77 train"
+      "2026-12-22: the mockup approved by the owner and built the same day; an independent review closed; merged into the 2.77 train",
+      "2026-12-22: Released in 2.77.0 (tag v2.77.0). The full gate tr2770r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at 41c165cc5: 195 min, 0 hard failures, 13 failed (four specs: unit-i18n-en-ratchet-2490, unit-no-native-dialogs, evidence-camera-screen-2630, pixel-mfa-screens-2510), 2 flaky; every one a stale test, script or picture, fixed in 55e90ca11 and 8eafb4bee with nothing changed under the product's source. tr2770r2 at `8eafb4bee`, 18:03:58 to 18:18:17 UTC, 14 min: PASS, 0 failed, 0 flaky, 0 quarantined; backend 5,428 passed (197 of 1,432 files), preview 1,077, dev 18, fixture 1, pixel 6; tsc, build, build_resident, fe_static 4, release_check, requirements and addon_build passed; the four specs of run 1 ran and passed in every size. (docs/changes/RELEASE-2770-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8eafb4bee",
     "actual_cost_usd": null
   },
   {
@@ -47500,10 +47502,11 @@
       "docs/changes/PAGE-ACCESS-2770-SWEEP.md"
     ],
     "evidence": [
-      "2026-12-22: built on pilot/PAGE-ACCESS-2770-SWEEP; the results are in the agent's report"
+      "2026-12-22: built on pilot/PAGE-ACCESS-2770-SWEEP; the results are in the agent's report",
+      "2026-12-22: Released in 2.77.0 (tag v2.77.0). The full gate tr2770r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at 41c165cc5: 195 min, 0 hard failures, 13 failed (four specs: unit-i18n-en-ratchet-2490, unit-no-native-dialogs, evidence-camera-screen-2630, pixel-mfa-screens-2510), 2 flaky; every one a stale test, script or picture, fixed in 55e90ca11 and 8eafb4bee with nothing changed under the product's source. tr2770r2 at `8eafb4bee`, 18:03:58 to 18:18:17 UTC, 14 min: PASS, 0 failed, 0 flaky, 0 quarantined; backend 5,428 passed (197 of 1,432 files), preview 1,077, dev 18, fixture 1, pixel 6; tsc, build, build_resident, fe_static 4, release_check, requirements and addon_build passed; the four specs of run 1 ran and passed in every size. (docs/changes/RELEASE-2770-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8eafb4bee",
     "actual_cost_usd": null
   },
   {
@@ -47544,10 +47547,11 @@
       "docs/changes/PAGE-ACCESS-2770-UI.md"
     ],
     "evidence": [
-      "docs/design/evidence/PAGE-ACCESS-2770/"
+      "docs/design/evidence/PAGE-ACCESS-2770/",
+      "2026-12-22: Released in 2.77.0 (tag v2.77.0). The full gate tr2770r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at 41c165cc5: 195 min, 0 hard failures, 13 failed (four specs: unit-i18n-en-ratchet-2490, unit-no-native-dialogs, evidence-camera-screen-2630, pixel-mfa-screens-2510), 2 flaky; every one a stale test, script or picture, fixed in 55e90ca11 and 8eafb4bee with nothing changed under the product's source. tr2770r2 at `8eafb4bee`, 18:03:58 to 18:18:17 UTC, 14 min: PASS, 0 failed, 0 flaky, 0 quarantined; backend 5,428 passed (197 of 1,432 files), preview 1,077, dev 18, fixture 1, pixel 6; tsc, build, build_resident, fe_static 4, release_check, requirements and addon_build passed; the four specs of run 1 ran and passed in every size. (docs/changes/RELEASE-2770-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8eafb4bee",
     "actual_cost_usd": null
   },
   {
@@ -47583,10 +47587,11 @@
       "docs/changes/NUMBER-CHANGE-CLOCK-TEST-STATE-2770.md"
     ],
     "evidence": [
-      "docs/changes/NUMBER-CHANGE-CLOCK-TEST-STATE-2770.md"
+      "docs/changes/NUMBER-CHANGE-CLOCK-TEST-STATE-2770.md",
+      "2026-12-22: Released in 2.77.0 (tag v2.77.0). The full gate tr2770r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at 41c165cc5: 195 min, 0 hard failures, 13 failed (four specs: unit-i18n-en-ratchet-2490, unit-no-native-dialogs, evidence-camera-screen-2630, pixel-mfa-screens-2510), 2 flaky; every one a stale test, script or picture, fixed in 55e90ca11 and 8eafb4bee with nothing changed under the product's source. tr2770r2 at `8eafb4bee`, 18:03:58 to 18:18:17 UTC, 14 min: PASS, 0 failed, 0 flaky, 0 quarantined; backend 5,428 passed (197 of 1,432 files), preview 1,077, dev 18, fixture 1, pixel 6; tsc, build, build_resident, fe_static 4, release_check, requirements and addon_build passed; the four specs of run 1 ran and passed in every size. (docs/changes/RELEASE-2770-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8eafb4bee",
     "actual_cost_usd": null
   },
   {
@@ -47608,7 +47613,7 @@
     "test_ids": [
       "AT-RELEASE-2770-TRAIN-1"
     ],
-    "status": "REVIEW",
+    "status": "DONE",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -47621,10 +47626,11 @@
       "release/2770-all, docs/changes/RELEASE-2770-TRAIN.md, the 2.77.0 release commit, tag and add-on branch"
     ],
     "evidence": [
-      "2026-12-22: Registered with the train's registry commit; assembled under docs/changes/RELEASE-2770-TRAIN.md"
+      "2026-12-22: Registered with the train's registry commit; assembled under docs/changes/RELEASE-2770-TRAIN.md",
+      "2026-12-22: Released in 2.77.0 (tag v2.77.0). The full gate tr2770r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at 41c165cc5: 195 min, 0 hard failures, 13 failed (four specs: unit-i18n-en-ratchet-2490, unit-no-native-dialogs, evidence-camera-screen-2630, pixel-mfa-screens-2510), 2 flaky; every one a stale test, script or picture, fixed in 55e90ca11 and 8eafb4bee with nothing changed under the product's source. tr2770r2 at `8eafb4bee`, 18:03:58 to 18:18:17 UTC, 14 min: PASS, 0 failed, 0 flaky, 0 quarantined; backend 5,428 passed (197 of 1,432 files), preview 1,077, dev 18, fixture 1, pixel 6; tsc, build, build_resident, fe_static 4, release_check, requirements and addon_build passed; the four specs of run 1 ran and passed in every size. (docs/changes/RELEASE-2770-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8eafb4bee",
     "actual_cost_usd": null
   },
   {
@@ -47659,10 +47665,11 @@
       "docs/changes/RESIDENT-SAME-PERSON-2780.md"
     ],
     "evidence": [
-      "docs/changes/RESIDENT-SAME-PERSON-2780.md"
+      "docs/changes/RESIDENT-SAME-PERSON-2780.md",
+      "2026-12-22: Released in 2.77.0 (tag v2.77.0). The full gate tr2770r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at 41c165cc5: 195 min, 0 hard failures, 13 failed (four specs: unit-i18n-en-ratchet-2490, unit-no-native-dialogs, evidence-camera-screen-2630, pixel-mfa-screens-2510), 2 flaky; every one a stale test, script or picture, fixed in 55e90ca11 and 8eafb4bee with nothing changed under the product's source. tr2770r2 at `8eafb4bee`, 18:03:58 to 18:18:17 UTC, 14 min: PASS, 0 failed, 0 flaky, 0 quarantined; backend 5,428 passed (197 of 1,432 files), preview 1,077, dev 18, fixture 1, pixel 6; tsc, build, build_resident, fe_static 4, release_check, requirements and addon_build passed; the four specs of run 1 ran and passed in every size. (docs/changes/RELEASE-2770-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8eafb4bee",
     "actual_cost_usd": null
   },
   {
@@ -47697,10 +47704,11 @@
       "docs/changes/SCREEN-FIXES-2780.md"
     ],
     "evidence": [
-      "docs/changes/SCREEN-FIXES-2780.md"
+      "docs/changes/SCREEN-FIXES-2780.md",
+      "2026-12-22: Released in 2.77.0 (tag v2.77.0). The full gate tr2770r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at 41c165cc5: 195 min, 0 hard failures, 13 failed (four specs: unit-i18n-en-ratchet-2490, unit-no-native-dialogs, evidence-camera-screen-2630, pixel-mfa-screens-2510), 2 flaky; every one a stale test, script or picture, fixed in 55e90ca11 and 8eafb4bee with nothing changed under the product's source. tr2770r2 at `8eafb4bee`, 18:03:58 to 18:18:17 UTC, 14 min: PASS, 0 failed, 0 flaky, 0 quarantined; backend 5,428 passed (197 of 1,432 files), preview 1,077, dev 18, fixture 1, pixel 6; tsc, build, build_resident, fe_static 4, release_check, requirements and addon_build passed; the four specs of run 1 ran and passed in every size. (docs/changes/RELEASE-2770-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8eafb4bee",
     "actual_cost_usd": null
   },
   {
@@ -47735,10 +47743,11 @@
       "docs/changes/ACCESS-NAMES-AUTOMATIONS-2780.md"
     ],
     "evidence": [
-      "docs/changes/ACCESS-NAMES-AUTOMATIONS-2780.md"
+      "docs/changes/ACCESS-NAMES-AUTOMATIONS-2780.md",
+      "2026-12-22: Released in 2.77.0 (tag v2.77.0). The full gate tr2770r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at 41c165cc5: 195 min, 0 hard failures, 13 failed (four specs: unit-i18n-en-ratchet-2490, unit-no-native-dialogs, evidence-camera-screen-2630, pixel-mfa-screens-2510), 2 flaky; every one a stale test, script or picture, fixed in 55e90ca11 and 8eafb4bee with nothing changed under the product's source. tr2770r2 at `8eafb4bee`, 18:03:58 to 18:18:17 UTC, 14 min: PASS, 0 failed, 0 flaky, 0 quarantined; backend 5,428 passed (197 of 1,432 files), preview 1,077, dev 18, fixture 1, pixel 6; tsc, build, build_resident, fe_static 4, release_check, requirements and addon_build passed; the four specs of run 1 ran and passed in every size. (docs/changes/RELEASE-2770-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8eafb4bee",
     "actual_cost_usd": null
   }
 ]
