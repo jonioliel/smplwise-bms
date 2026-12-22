@@ -26,6 +26,7 @@ from ..db import Database
 from . import energy_meters as meters
 from . import energy_settings as es
 from . import energy_store as st
+from . import meter_measurements as measurements
 from .timeutil import site_zone
 from ..test_reset import register_reset
 
@@ -42,6 +43,14 @@ def _connected() -> bool:
     return ha_sync.connected()
 
 
+def _attrs(text: str | None) -> dict[str, Any]:
+    try:
+        attrs = json.loads(text or "{}")
+    except ValueError:
+        return {}
+    return attrs if isinstance(attrs, dict) else {}
+
+
 def tick(db: Database, settings: Settings, now: float | None = None, *, require_connection: bool = True) -> dict[str, Any]:
     """One poll. Returns a small summary (tests, diagnostics)."""
     if require_connection and not _connected():
@@ -51,7 +60,9 @@ def tick(db: Database, settings: Settings, now: float | None = None, *, require_
     with db.connection(mode="read", label="energy.sampler.read") as conn:
         try:
             rows = conn.execute(
-                """SELECT m.id, m.source_ref, m.unit, m.unit_factor, m.max_kw, e.state, e.unit AS e_unit, e.attributes_json, e.removed_at,
+                """SELECT m.id, m.source_ref, m.unit, m.unit_factor, m.ratio, m.max_kw, e.state, e.unit AS e_unit, e.attributes_json, e.removed_at,
+                          (SELECT d.attributes_json FROM energy_meter_sensors s JOIN ha_entities d ON d.entity_id = s.source_ref AND d.removed_at IS NULL
+                           WHERE s.meter_id = m.id AND s.role = 'diagnostics') AS read_json,
                           (SELECT id FROM energy_meter_epochs p WHERE p.meter_id = m.id AND p.ended_at IS NULL ORDER BY p.started_at DESC LIMIT 1) AS epoch_id
                    FROM energy_meters m LEFT JOIN ha_entities e ON e.entity_id = m.source_ref WHERE m.status = 'active'"""
             ).fetchall()
@@ -69,12 +80,11 @@ def tick(db: Database, settings: Settings, now: float | None = None, *, require_
             if (r["e_unit"] or "").strip().lower() != (r["unit"] or "").lower():
                 unit_changed.append(r["id"])
                 continue
-            value = meters.numeric_wh(r["state"], int(r["unit_factor"]))
-            try:
-                attrs = json.loads(r["attributes_json"] or "{}")
-            except ValueError:
-                attrs = {}
-            if isinstance(attrs, dict) and str(attrs.get("state_class") or "") == "total" and attrs.get("last_reset"):
+            value = meters.numeric_wh(r["state"], int(r["unit_factor"]), float(r["ratio"]))
+            if value is not None and measurements.stale(_attrs(r["read_json"]), ts):
+                value = None  # METERS-EASY-CONNECT-2780: the meter was not read lately - what the mirror still shows is an old reading
+            attrs = _attrs(r["attributes_json"])
+            if str(attrs.get("state_class") or "") == "total" and attrs.get("last_reset"):
                 last_reset = str(attrs.get("last_reset"))[:40]
         samples.append(st.Sample(r["id"], ts, value, float(r["max_kw"] or 100), last_reset, r["epoch_id"]))
     store = st.store_for(settings)

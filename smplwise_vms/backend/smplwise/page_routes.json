@@ -331,6 +331,8 @@
   {"path": "/energy/customers", "pages": ["#/infra/electricity/accounts", "#/infra/electricity/bills", "#/infra/electricity/customers"]},
   {"path": "/energy/meters", "pages": ["#/infra/electricity/meters", "#/infra/electricity/accounts", "#/infra/electricity/bills", "#/system/unmapped"]},
   {"path": "/energy/meters", "methods": ["GET"], "pages": ["#/home", "#/infra/electricity/meters", "#/infra/electricity/accounts", "#/infra/electricity/bills", "#/system/infra", "#/system/unmapped"]},
+  {"path": "/energy/connect", "pages": ["#/infra/electricity/meters"]},
+  {"path": "/energy/measurements", "pages": ["#/infra/electricity/meters"]},
   {"path": "/energy/consumption", "pages": ["#/home", "#/infra/electricity/meters", "#/infra/electricity/accounts"]},
   {"path": "/energy/candidates", "pages": ["#/infra/electricity/meters", "#/infra/electricity/accounts", "#/system/infra"]},
   {"path": "/energy/settings", "pages": ["#/infra/electricity/meters", "#/infra/electricity/accounts", "#/system/diagnostics", "#/system/infra"]},

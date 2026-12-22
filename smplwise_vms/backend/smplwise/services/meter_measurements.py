@@ -1,0 +1,95 @@
+"""METERS-EASY-CONNECT-2780: every measurement of a meter in one read - what it shows, when it was read and, when there is nothing to
+show, why. Reads the state mirror only.
+
+The rule of the whole module: a number is a number, also when it is 0 (a flat with nobody in it); what is missing, unavailable or old is
+never a 0 but `value: null` with a reason. How old a reading is comes from the meter's own reading sensor when it has one (the power from
+its power read, everything else from its detail read), never from the moment a value last changed: a constant value of a fresh reading is
+a reading. A meter without such a sensor carries the time of its last update and is not judged by age."""
+from __future__ import annotations
+
+import sqlite3
+import time
+from collections.abc import Sequence
+from typing import Any
+
+from . import energy_meters as em
+from . import meter_discovery as md
+from .meter_places import Reader
+
+_SENSOR_SQL = """SELECT s.meter_id, s.role, s.slot, s.source_ref, e.entity_id, e.unit, e.state, e.disabled, e.removed_at, e.last_updated, e.attributes_json
+                 FROM energy_meter_sensors s LEFT JOIN ha_entities e ON e.entity_id = s.source_ref"""
+
+
+def _units() -> dict[str, str | None]:
+    return {**{r: u for r, (_c, _f, u) in md.MEASURES.items()}, **dict.fromkeys(md.COUNTERS, "kWh")}
+
+
+UNITS = _units()
+
+
+def value_of(role: str, slot: str | None, row: Any, link: dict[str, Any], ratio: float, now: float, *, export_off: bool = False) -> dict[str, Any]:
+    """One measurement as the API answers it. `row`: the mirror row of its sensor, None when it is gone."""
+    out: dict[str, Any] = {"key": role, "slot": slot, "value": None, "unit": UNITS[role], "state": "missing", "reason": None, "read_at": None, "last_value": None}
+    if row is None or row["entity_id"] is None or row["removed_at"] is not None:
+        out["reason"] = "export_off" if role == "energy_export" and export_off else "sensor_removed"
+        return out
+    if row["disabled"]:
+        out["reason"] = "export_off" if role == "energy_export" and export_off else "sensor_disabled"
+        return out
+    own_clock = link["state"] != "none"
+    out["read_at"] = link["power_read_at" if role == "power" and slot is None else "detail_read_at"] if own_clock else md._iso(row["last_updated"])
+    v = md.measured(role, row, ratio)
+    if v is None:
+        out["reason"] = link["state"] if link["state"] not in ("ok", "none", "unknown") else "unavailable"
+        return out
+    if own_clock:
+        age = md.age_s(out["read_at"], now)
+        if age is None or age > md.FRESH_S:
+            out.update(state="stale", reason="never_read" if age is None else "old_reading", last_value=v)
+            return out
+    out.update(value=v, state="ok")
+    return out
+
+
+def of_meters(conn: sqlite3.Connection, rows: Sequence[sqlite3.Row], reader: Reader, now: float | None = None) -> list[dict[str, Any]]:
+    """The measurements of registry rows (energy_meters.list_rows): one query for the counters, one for the measurements; a meter saved
+    without its measurements (before this row, or by hand) gets the ones found on its device."""
+    now = time.time() if now is None else now
+    ids = {r["id"] for r in rows}
+    sensors: dict[str, list[sqlite3.Row]] = {}
+    for s in conn.execute(_SENSOR_SQL).fetchall():
+        if s["meter_id"] in ids:
+            sensors.setdefault(s["meter_id"], []).append(s)
+    counters = {r["entity_id"]: r for r in conn.execute(
+        "SELECT e.* FROM ha_entities e JOIN energy_meters m ON m.source_ref = e.entity_id WHERE m.status <> 'retired'").fetchall()}
+    bare = {r["source_ref"]: r["id"] for r in rows if r["id"] not in sensors}
+    found = md.find_for(conn, bare) if bare else {}
+    out = []
+    for m in rows:
+        ratio = float(m["ratio"])
+        mine: list[tuple[str, str | None, Any]] = [("energy_import", None, counters.get(m["source_ref"]))]
+        diag = None
+        for s in sensors.get(m["id"], []):
+            if s["role"] == "diagnostics":
+                diag = s if s["entity_id"] is not None and s["removed_at"] is None else None
+            else:
+                mine.append((s["role"], s["slot"] or None, s))
+        if (f := found.get(m["source_ref"])) is not None:
+            diag = f.diagnostics.row if f.diagnostics else None
+            mine += [(s.role, s.slot, s.row) for s in f.sensors]
+        link = md.link_of(diag)
+        export_off = diag is not None and em._attrs(diag).get("energy_export_enabled") is False
+        values = [value_of(role, slot, r, link, ratio, now, export_off=export_off) for role, slot, r in mine]
+        values.sort(key=lambda v: (md._ORDER[v["key"]], v["slot"] or ""))
+        out.append({"meter_id": m["id"], "name": m["display_name"], "status": m["status"], "main": bool(m["is_main"]),
+                    "place": reader.out(m["place_floor_id"], m["place_unit_id"]), "link": link, "values": values})
+    return out
+
+
+def stale(attributes: dict[str, Any] | None, now: float) -> bool:
+    """The reading sensor of a meter says its counter was not read lately (services/energy_sampler): what the mirror still shows is an old
+    reading, not a new one. False for a meter that has no such sensor."""
+    if not attributes or "last_detail_read" not in attributes:
+        return False
+    age = md.age_s(md._iso(attributes.get("last_detail_read")), now)
+    return age is None or age > md.FRESH_S

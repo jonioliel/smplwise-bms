@@ -423,4 +423,6 @@ export const en = {
   // FIX-MH3-2571
   'לא ידוע אם הבקשה של {failed} התקבלה - בדקו שם לפני שליחה נוספת ({error}).': 'It is not known whether the request for {failed} arrived - check there before sending again ({error}).',
   'שולח את הבקשות לבניינים… {i} מתוך {n}. אפשר יהיה לסגור את החלון כשכולן יישלחו.': 'Sending the requests to the buildings… {i} of {n}. You can close this window once all of them are sent.',
+  // METERS-EASY-CONNECT-2780
+  'מונה ראשי': 'Main meter',
 };

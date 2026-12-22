@@ -10,6 +10,7 @@ import { ApiError, del, get, patch, post } from './client';
 import { isApi } from './session';
 import { getDevicesTree } from './devices';
 import { lazy, lazyAdapter } from './demo-load';
+import { unitName } from '../electricity/unit-name';
 import { tr } from '../i18n/msg/api-electricity';
 import type * as Wire from './generated/wire-consumption';
 import type { BuildingFilterMeta } from '../components/building-filter-logic';
@@ -47,6 +48,12 @@ export interface Meter {
   revision: number;
   /** MULTI-BUILDING-NEXT-2500: the buildings the meter's area serves (only on a multi-building site whose meters sit in two or more). */
   buildings?: string[];
+  /** METERS-EASY-CONNECT-2780: a main / feeder meter - it measures the meters behind it too, so no total counts it beside them. */
+  main?: boolean;
+  /** The place the person gave the meter (a floor, or a unit on it); null = none. */
+  place?: Wire.MeterPlace | null;
+  /** The current-transformer ratio every reading is multiplied by (1 = none). */
+  ratio?: number;
 }
 
 export interface MeterEpoch {
@@ -154,6 +161,12 @@ interface ReplaceMeterBody {
 /** FIX-UTIL3-2571 (CU3-03): what a replacement would do - nothing is saved (`POST energy/meters/{id}/replace/preview`). */
 export type ReplacePreview = Wire.EnergyReplacePreview;
 
+export interface MeterPlaceBody {
+  floor_id: string | null;
+  unit_id: string | null;
+  main: boolean;
+}
+
 /** The adapter surface: what the screens call. */
 interface MeterAdapter {
   list(): Promise<Meter[]>;
@@ -162,6 +175,8 @@ interface MeterAdapter {
   add(body: AddMeterBody): Promise<Meter>;
   setStatus(id: string, status: 'active' | 'paused', revision: number): Promise<Meter>;
   rename(id: string, name: string, revision: number): Promise<Meter>;
+  /** METERS-EASY-CONNECT-2780: the place (both ids together; both null = none) and whether it is a main meter. */
+  setPlace(id: string, body: MeterPlaceBody, revision: number): Promise<Meter>;
   remove(id: string, revision: number): Promise<void>;
   replace(id: string, body: ReplaceMeterBody): Promise<MeterDetail>;
   previewReplace(id: string, body: ReplaceMeterBody): Promise<ReplacePreview>;
@@ -192,7 +207,8 @@ const EPOCH_REASON: Record<string, MeterEpoch['reason']> = { first: 'install', r
 
 export function wireMeter(w: WireMeter, floors: Map<string, { id: string; name: string }>, month: Map<string, number>): Meter {
   const st = w.state ?? (w.status === 'paused' ? 'paused' : 'reporting');
-  const floor = w.area_id ? floors.get(w.area_id) : undefined;
+  // METERS-EASY-CONNECT-2780: the floor given to the meter comes before the floor of its device's area
+  const floor = w.place ? placeFloor(w.place, floors) : w.area_id ? floors.get(w.area_id) : undefined;
   return {
     id: w.id,
     name: w.display_name,
@@ -212,7 +228,21 @@ export function wireMeter(w: WireMeter, floors: Map<string, { id: string; name: 
     accounts_count: w.accounts_count ?? (w.used_in ? w.used_in.length : null),
     revision: w.revision,
     ...(w.buildings ? { buildings: w.buildings } : {}),
+    main: w.main,
+    place: w.place,
+    ratio: w.ratio,
   };
+}
+
+/** The floor of a placed meter in the areas tree: the devices tree's own floor of that name, so the floor appears once. */
+function placeFloor(p: Wire.MeterPlace, floors: Map<string, { id: string; name: string }>): { id: string; name: string } {
+  return [...floors.values()].find((f) => f.name === p.floor_name) ?? { id: `place:${p.floor_id}`, name: p.floor_name };
+}
+/** METERS-EASY-CONNECT-2780: where a meter is shown - its unit, the shared meters of its floor, or without a place the area of its device. */
+export function spotOf(m: Pick<Meter, 'place' | 'area_id' | 'area_name'>): { id: string | null; name: string | null } {
+  const p = m.place;
+  if (!p) return { id: m.area_id, name: m.area_name };
+  return p.unit_id && p.unit_label ? { id: `unit:${p.unit_id}`, name: unitName(p.unit_kind, p.unit_label) } : { id: `shared:${p.floor_id}`, name: tr('משותף') };
 }
 
 function wireDetail(w: WireMeter, floors: Map<string, { id: string; name: string }>): MeterDetail {
@@ -322,6 +352,9 @@ const http: MeterAdapter = {
   async rename(id, name, revision) {
     return wireMeter(await patch<WireMeter>(`energy/meters/${encodeURIComponent(id)}`, { revision, display_name: name }), new Map(), new Map());
   },
+  async setPlace(id, body, revision) {
+    return wireMeter(await patch<WireMeter>(`energy/meters/${encodeURIComponent(id)}`, { revision, ...body }), new Map(), new Map());
+  },
   async remove(id, revision) {
     await del(`energy/meters/${encodeURIComponent(id)}?revision=${revision}`);
   },
@@ -400,6 +433,13 @@ const demoNow: MeterAdapter = {
     m.revision += 1;
     return delay({ ...m });
   },
+  setPlace: async (id, body) => {
+    const m = find(id);
+    const { demoPlace } = await import('../electricity/connect-mock');
+    const place = demoPlace(body);
+    Object.assign(m, { main: body.main, place, revision: m.revision + 1 }, place ? { floor_id: place.floor_id, floor_name: place.floor_name } : {});
+    return { ...m };
+  },
   remove: (id) => {
     const m = find(id);
     if (m.accounts.length) return demoError(409, 'meter_in_use', tr('המונה משמש בחשבון ולכן אי אפשר להסיר אותו'));
@@ -458,6 +498,7 @@ export const addMeter = (body: AddMeterBody) => meters().add(body);
 export const pauseMeter = (m: Pick<Meter, 'id' | 'revision'>) => meters().setStatus(m.id, 'paused', m.revision);
 export const resumeMeter = (m: Pick<Meter, 'id' | 'revision'>) => meters().setStatus(m.id, 'active', m.revision);
 export const renameMeter = (m: Pick<Meter, 'id' | 'revision'>, name: string) => meters().rename(m.id, name, m.revision);
+export const placeMeter = (m: Pick<Meter, 'id' | 'revision'>, body: MeterPlaceBody) => meters().setPlace(m.id, body, m.revision);
 export const removeMeter = (m: Pick<Meter, 'id' | 'revision'>) => meters().remove(m.id, m.revision);
 export const replaceMeter = (m: Pick<Meter, 'id' | 'revision'>, body: Omit<ReplaceMeterBody, 'revision'>) => meters().replace(m.id, { ...body, revision: m.revision });
 export const previewReplaceMeter = (m: Pick<Meter, 'id' | 'revision'>, body: Omit<ReplaceMeterBody, 'revision' | 'confirm'>) => meters().previewReplace(m.id, { ...body, revision: m.revision });
@@ -497,10 +538,11 @@ export function buildAreaTree(list: Meter[]): FloorNode[] {
     const fid = m.floor_id ?? m.floor_name ?? '_none';
     const f = floors.get(fid) ?? { floor_id: fid, name: m.floor_name ?? tr('ללא קומה'), count: 0, areas: [] };
     f.count += 1;
-    const aid = m.area_id ?? '_none';
+    const spot = spotOf(m);
+    const aid = spot.id ?? '_none';
     let a = f.areas.find((x) => x.area_id === aid);
     if (!a) {
-      a = { area_id: aid, name: m.area_name ?? tr('ללא אזור'), count: 0 };
+      a = { area_id: aid, name: spot.name ?? tr('ללא אזור'), count: 0 };
       f.areas.push(a);
     }
     a.count += 1;
@@ -517,11 +559,20 @@ interface MeterSummary {
   paused: number;
   total: number;
 }
+/** METERS-EASY-CONNECT-2780: the meters a total may add up - a main meter already holds what the meters behind it measured, so it is left
+ * out wherever there is an ordinary meter in its building (a meter without a place counts as in it). Alone, it is the total. */
+export function withoutMain<T extends Pick<Meter, 'main' | 'place'>>(list: readonly T[]): T[] {
+  const ordinary = list.filter((m) => !m.main);
+  return list.filter((m) => !m.main || !ordinary.some((o) => !m.place || !o.place || o.place.building_id === m.place.building_id));
+}
+
 export function summarize(list: Meter[]): MeterSummary {
   const s: MeterSummary = { today_kwh: 0, month_kwh: 0, reporting: 0, stale: 0, paused: 0, total: list.length };
-  for (const m of list) {
+  for (const m of withoutMain(list)) {
     s.today_kwh += m.today_kwh ?? 0;
     s.month_kwh += m.month_kwh ?? 0;
+  }
+  for (const m of list) {
     if (m.status === 'reporting') s.reporting += 1;
     else if (m.status === 'stale') s.stale += 1;
     else s.paused += 1;
