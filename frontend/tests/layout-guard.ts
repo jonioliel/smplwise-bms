@@ -52,18 +52,33 @@ export function inPageCheck(args: GuardArgs): Finding[] {
     }
   };
   collect(document);
-  const parentOf = (el: Element): Element | null => {
+  // GATE-SHORTER-2780: the page does not change while the guard reads it, so every fact of an element (its parents, its box, "skipped",
+  // "in scope") is read once and kept. Reading them again for every pair of elements was most of the time of the layout sweeps.
+  // The findings and their order are the ones of the version before it (tests/helpers/layout-guard-before-2780.ts, compared by
+  // tests/unit-layout-guard-same-2780.spec.ts).
+  const once = <T>(f: (el: Element) => T) => {
+    const m = new Map<Element, T>();
+    return (el: Element): T => {
+      let v = m.get(el);
+      if (v === undefined && !m.has(el)) {
+        v = f(el);
+        m.set(el, v);
+      }
+      return v as T;
+    };
+  };
+  const parentOf = once((el): Element | null => {
     if (el.assignedSlot) return el.assignedSlot;
     const p = el.parentNode;
     if (!p) return null;
     if (p instanceof ShadowRoot) return p.host;
     return p instanceof Element ? p : null;
-  };
-  const ancestors = (el: Element): Element[] => {
+  });
+  const ancestors = once((el): Element[] => {
     const a: Element[] = [];
     for (let p = parentOf(el); p; p = parentOf(p)) a.push(p);
     return a;
-  };
+  });
   const csC = new Map<Element, CSSStyleDeclaration>();
   const cs = (el: Element) => {
     let s = csC.get(el);
@@ -94,11 +109,13 @@ export function inPageCheck(args: GuardArgs): Finding[] {
   const empty = (a: Box) => a.r - a.l < 1 || a.b - a.t < 1;
   const scrolls = (s: CSSStyleDeclaration) => /(auto|scroll)/.test(s.overflowX + s.overflowY);
   const clips = (s: CSSStyleDeclaration) => s.overflowX !== 'visible' || s.overflowY !== 'visible';
-  const visRect = (el: Element): Box => {
-    let v = R(el.getBoundingClientRect());
-    for (const e of ancestors(el)) if (clips(cs(e)) && cs(e).position !== 'fixed') v = inter(v, R(e.getBoundingClientRect()));
+  const box = once((el): Box => R(el.getBoundingClientRect()));
+  const clipping = once((el): boolean => clips(cs(el)) && cs(el).position !== 'fixed');
+  const visRect = once((el): Box => {
+    let v = box(el);
+    for (const e of ancestors(el)) if (clipping(e)) v = inter(v, box(e));
     return v;
-  };
+  });
   const add = (cls: Finding['cls'], el: Element, detail: string) => out.push({ cls, el: desc(el), detail, ctx });
   const matches = (el: Element, sel: string) => {
     try {
@@ -107,7 +124,8 @@ export function inPageCheck(args: GuardArgs): Finding[] {
       return false;
     }
   };
-  const skip = (el: Element) => matches(el, SKIP) || ancestors(el).some((a) => matches(a, SKIP));
+  const skips = once((el): boolean => matches(el, SKIP));
+  const skip = once((el): boolean => skips(el) || ancestors(el).some(skips));
   const TSKIP = args.targetSkip ?? '';
   const targetSkip = (el: Element) => !!TSKIP && (matches(el, TSKIP) || ancestors(el).some((a) => matches(a, TSKIP)));
 
@@ -125,28 +143,30 @@ export function inPageCheck(args: GuardArgs): Finding[] {
 
   // the scope: inside the open modal sheet (its section + slotted content), else the whole page
   const sheetSection = modalSheet?.shadowRoot?.querySelector('.sheet') ?? null;
-  const inWithin = (el: Element) => !args.within || matches(el, args.within) || ancestors(el).some((a) => matches(a, args.within as string));
-  const inScope = (el: Element) => inWithin(el) && (sheetSection ? el === sheetSection || ancestors(el).includes(sheetSection) : true);
+  const isWithin = once((el): boolean => matches(el, args.within as string));
+  const inWithin = (el: Element) => !args.within || isWithin(el) || ancestors(el).some(isWithin);
+  const inScope = once((el): boolean => inWithin(el) && (sheetSection ? el === sheetSection || ancestors(el).includes(sheetSection) : true));
   const scoped = all.filter((e) => inScope(e) && !hidden(e));
 
   // escape: elements and text runs must stay inside their bubble
-  for (const b of scoped) {
-    if (!matches(b, BUBBLE) || skip(b)) continue;
-    const br = R(b.getBoundingClientRect());
-    if (empty(br) || empty(visRect(b))) continue;
+  const isBubble = once((el): boolean => matches(el, BUBBLE));
+  const bubbles = new Map<Element, Element[]>(); // the measured bubbles, in page order, each with what it must hold, in page order
+  for (const b of scoped) if (isBubble(b) && !skip(b) && !empty(box(b)) && !empty(visRect(b))) bubbles.set(b, []);
+  for (const d of scoped) {
+    if (skip(d) || matches(d, '.sheet') || empty(box(d))) continue;
+    if (cs(d).position === 'absolute' && matches(d, '.pop, .menu, [role="menu"]')) continue; // a menu opened from the bubble floats by design
+    for (const a of ancestors(d)) {
+      bubbles.get(a)?.push(d);
+      if (scrolls(cs(a)) || cs(a).position === 'fixed' || matches(a, '.sheet')) break; // scrolled or floating content is laid out on its own
+    }
+  }
+  for (const [b, held] of bubbles) {
+    const br = box(b);
     // a bubble that scrolls vertically itself (the home's tree fitted to the view since HOME-295) holds its rows below the fold by
     // design: only a sideways escape is one there
     const bScrollsY = /(auto|scroll)/.test(cs(b).overflowY);
-    for (const d of scoped) {
-      if (d === b || skip(d)) continue;
-      const chain = ancestors(d);
-      const i = chain.indexOf(b);
-      if (i < 0) continue;
-      if (chain.slice(0, i).some((e) => scrolls(cs(e)) || cs(e).position === 'fixed')) continue; // scrolled or floating content is laid out on its own
-      if (matches(d, '.sheet') || chain.slice(0, i).some((e) => matches(e, '.sheet'))) continue;
-      if (cs(d).position === 'absolute' && matches(d, '.pop, .menu, [role="menu"]')) continue; // a menu opened from the bubble floats by design
-      const r = R(d.getBoundingClientRect());
-      if (empty(r)) continue;
+    for (const d of held) {
+      const r = box(d);
       if (r.l < br.l - 1.5 || r.r > br.r + 1.5 || (!bScrollsY && (r.t < br.t - 1.5 || r.b > br.b + 1.5))) add('escape', d, `outside ${desc(b)} by ${Math.round(Math.max(br.l - r.l, r.r - br.r, br.t - r.t, r.b - br.b))}px`);
     }
   }
@@ -166,7 +186,7 @@ export function inPageCheck(args: GuardArgs): Finding[] {
       for (let e: Element | null = el; e; e = parentOf(e)) {
         const s = cs(e);
         if (scrolls(s)) break;
-        const er = R(e.getBoundingClientRect());
+        const er = box(e);
         const outX = tr.l < er.l - 1.5 || tr.r > er.r + 1.5;
         if (clips(s) && outX) {
           const ell = cs(el).textOverflow === 'ellipsis' || s.textOverflow === 'ellipsis';
@@ -175,11 +195,11 @@ export function inPageCheck(args: GuardArgs): Finding[] {
         }
         // lines hidden by a vertical clip (a -webkit-line-clamp) are not painted: only the visible part can sit in a corner further up
         if (s.overflowY !== 'visible') tr = { ...tr, t: Math.max(tr.t, er.t), b: Math.min(tr.b, er.b) };
-        if (matches(e, BUBBLE) && outX) {
+        if (isBubble(e) && outX) {
           add('escape', el, `text outside ${desc(e)}`);
           break;
         }
-        if (matches(e, BUBBLE) && !cornerDone) {
+        if (isBubble(e) && !cornerDone) {
           cornerDone = true;
           const rad = Math.min(parseFloat(s.borderTopLeftRadius) || 0, (er.b - er.t) / 2, (er.r - er.l) / 2);
           if (rad > 4) {
@@ -216,9 +236,9 @@ export function inPageCheck(args: GuardArgs): Finding[] {
       const fr = visRect(f);
       if (empty(fr)) continue;
       for (const t of targets) {
-        if (f === t || ancestors(t).includes(f) || ancestors(f).includes(t)) continue;
         const ir = inter(fr, visRect(t));
-        if (!empty(ir) && (ir.r - ir.l) * (ir.b - ir.t) > 4) add('floating', f, `covers ${desc(t)}`);
+        if (empty(ir) || (ir.r - ir.l) * (ir.b - ir.t) <= 4) continue; // the boxes first: nearly every pair is apart
+        if (f !== t && !ancestors(t).includes(f) && !ancestors(f).includes(t)) add('floating', f, `covers ${desc(t)}`);
       }
     }
   }
