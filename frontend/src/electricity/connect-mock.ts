@@ -1,4 +1,5 @@
 import type { ClockMeter, ConnectAdapter, ConnectCheck, ConnectItem, FoundMeter, FoundMeters, MeterPlace } from '../api/electricity-connect';
+import { CONNECT_WORDS as T } from './fixtures';
 
 /**
  * METERS-EASY-CONNECT-2780: invented meters for the static demo, the specs and the evidence pictures - no real building, device or
@@ -6,8 +7,8 @@ import type { ClockMeter, ConnectAdapter, ConnectCheck, ConnectItem, FoundMeter,
  * does not answer, one whose reading format is still being found, one with only a counter and a transformer ratio to type.
  */
 let FLOORS: FoundMeters['floors'] = [
-  { id: 'fl0', name: 'קומת קרקע', building_id: 'b1', building_name: 'מגדל הדגמה' },
-  ...Array.from({ length: 9 }, (_x, i) => ({ id: `fl${i + 1}`, name: `קומה ${i + 1}`, building_id: 'b1', building_name: 'מגדל הדגמה' })),
+  { id: 'fl0', name: T.ground, building_id: 'b1', building_name: T.building },
+  ...Array.from({ length: 9 }, (_x, i) => ({ id: `fl${i + 1}`, name: T.floor(i + 1), building_id: 'b1', building_name: T.building })),
 ];
 let UNITS: FoundMeters['units'] = FLOORS.flatMap((f, i) => Array.from({ length: 10 }, (_x, k) => ({ id: `un${i * 10 + k + 1}`, label: String(i * 10 + k + 1), kind: i ? 'office' : 'shop', floor_id: f.id })));
 
@@ -23,7 +24,7 @@ function sensors(ref: string, phases: number): FoundMeter['sensors'] {
 function meter(i: number, over: Partial<FoundMeter> & { name: string }): FoundMeter {
   const ref = `sensor.demo_${i}_energy`;
   return {
-    medium: 'electricity', device_id: `demo${i}`, model: i % 8 ? 'רב ערוצי, 3 פאזות' : 'מונה לוח ראשי', area_name: null, confidence: 'high', reasons: ['counter', 'known_layout'],
+    medium: 'electricity', device_id: `demo${i}`, model: i % 8 ? T.model : T.mainModel, area_name: null, confidence: 'high', reasons: ['counter', 'known_layout'],
     ratio_included: true, main: false, sensors: sensors(ref, 3), tariffs: [], others: [], link: { state: 'ok', power_read_at: READ, detail_read_at: READ },
     place: null, place_from: null, already_meter_id: null, already_name: null, blocked: null,
     counter: { ref, role: 'energy_import', slot: null, confidence: 'high', reason: 'known_layout', value: Math.round((1820.4 + i * 733.7) * 10) / 10, unit: 'kWh' },
@@ -36,35 +37,35 @@ export function demoFound(n = 24, long = false): FoundMeters {
   const at = (u: number) => ({ place: { floor_id: UNITS[u - 1].floor_id, unit_id: UNITS[u - 1].id }, place_from: 'name' as const });
   const silent = (state: FoundMeter['link']['state']) => ({ link: { state, power_read_at: null, detail_read_at: null }, reasons: ['counter', 'known_layout', 'no_reading', state] });
   const items: FoundMeter[] = [
-    meter(0, { name: 'ראשי שנאי 1', main: true }),
-    meter(1, { name: 'הזנה קומות 1-5', main: true }),
-    meter(2, { name: 'חנות 3 קרקע', ...at(3) }),
-    meter(3, { name: 'מעלית צפונית', place: { floor_id: 'fl0', unit_id: null }, place_from: 'area' }),
-    meter(4, { name: 'משרד 14', ...at(14), ...silent('communication_error') }),
-    meter(5, { name: 'משרד 15', ...at(15), ...silent('format_detection_pending') }),
-    meter(6, { name: 'מונה חדר מכונות', model: null, area_name: 'חדר מכונות', ratio_included: false, sensors: [], confidence: 'medium', reasons: ['counter', 'several_counters'], link: { state: 'none', power_read_at: null, detail_read_at: null } }),
-    meter(7, { name: 'קומה 2 מסדרון', place: { floor_id: 'fl2', unit_id: null }, place_from: 'name' }),
+    meter(0, { name: T.names[0], main: true }),
+    meter(1, { name: T.names[1], main: true }),
+    meter(2, { name: T.names[2], ...at(3) }),
+    meter(3, { name: T.names[3], place: { floor_id: 'fl0', unit_id: null }, place_from: 'area' }),
+    meter(4, { name: T.names[4], ...at(14), ...silent('communication_error') }),
+    meter(5, { name: T.names[5], ...at(15), ...silent('format_detection_pending') }),
+    meter(6, { name: T.names[6], model: null, area_name: T.machineRoom, ratio_included: false, sensors: [], confidence: 'medium', reasons: ['counter', 'several_counters'], link: { state: 'none', power_read_at: null, detail_read_at: null } }),
+    meter(7, { name: T.names[7], place: { floor_id: 'fl2', unit_id: null }, place_from: 'name' }),
   ];
   for (let i = items.length; i < n; i += 1) {
     const u = 8 + i;
-    items.push(meter(i, u <= UNITS.length ? { name: `משרד ${u}`, ...at(u) } : { name: `מונה ${u}` }));
+    items.push(meter(i, u <= UNITS.length ? { name: T.office(u), ...at(u) } : { name: T.meter(u) }));
   }
   for (const m of items) if (m.link.state === 'communication_error' || m.link.state === 'format_detection_pending') m.counter = { ...m.counter, value: null };
   if (long) {
-    items[2] = { ...items[2], name: 'חנות 3 קרקע - סניף הדגמה של רשת עם שם ארוך במיוחד שלא נכנס בשורה אחת גם במסך רחב, אגף מזרחי' };
-    items[3] = { ...items[3], name: 'Northern-elevator-machine-room-distribution-board-number-14-B-channel-07', area_name: 'חדר מכונות של המעלית הצפונית בקומת הגג המערבית' };
+    items[2] = { ...items[2], name: T.longShop };
+    items[3] = { ...items[3], name: 'Northern-elevator-machine-room-distribution-board-number-14-B-channel-07', area_name: T.longMachineRoom };
     items[7] = { ...items[7], counter: { ...items[7].counter, value: 98765432.1 } };
-    if (items[8]) items[8] = { ...items[8], name: 'א', counter: { ...items[8].counter, value: 0 } };
-    if (items[9]) items[9] = { ...items[9], name: 'לוח חשמל ראשי של אגף המשרדים בקומה התשיעית כולל מזגנים שרתים ותאורת חירום לפי תוכנית הדגמה מספר שתים עשרה מעודכן'.slice(0, 120) };
+    if (items[8]) items[8] = { ...items[8], name: T.oneLetter, counter: { ...items[8].counter, value: 0 } };
+    if (items[9]) items[9] = { ...items[9], name: T.longBoard.slice(0, 120) };
   }
-  const units = long ? UNITS.map((u) => (u.id === 'un16' ? { ...u, label: 'משרדי הנהלת הבניין וחדר הישיבות הגדול באגף המזרחי' } : u)) : UNITS;
+  const units = long ? UNITS.map((u) => (u.id === 'un16' ? { ...u, label: T.longUnit } : u)) : UNITS;
   return { items, truncated: false, floors: FLOORS, units, clocks: [] };
 }
 
 /** Meters that were connected earlier and can get their reading clock; one of them was not read for a long time. */
 export function demoClocks(n = 3, long = false): ClockMeter[] {
   return Array.from({ length: n }, (_x, i) => ({
-    meter_id: `k${i + 1}`, name: long && i === 0 ? 'לוח חשמל ראשי של אגף המשרדים בקומה התשיעית כולל מזגנים שרתים ותאורת חירום לפי תוכנית הדגמה' : `דירה ${i + 1} קומה ${1 + (i % 6)}`,
+    meter_id: `k${i + 1}`, name: long && i === 0 ? T.longBoard.slice(0, 90) : T.flat(i + 1, 1 + (i % 6)),
     read_at: i % 3 === 1 ? '2026-12-22T09:15:00Z' : '2026-12-22T12:48:00Z', state: 'reporting' as const, state_after: i % 3 === 1 ? ('not_reporting' as const) : ('reporting' as const),
   }));
 }

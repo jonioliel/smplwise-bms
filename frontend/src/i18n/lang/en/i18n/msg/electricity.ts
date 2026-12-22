@@ -795,6 +795,7 @@ export const en = {
   'בלי שינוי במצב': 'No change in status',
   'יופיע כלא מדווח': 'Will show as not reporting',
   'השלמה למונה אחד': 'Add to one meter',
+  'שומר…': 'Saving…',
   'השלמה ל-{n} מונים': 'Add to {n} meters',
   'שעון הקריאה הושלם למונה אחד.': 'The reading clock was added to one meter.',
   'שעון הקריאה הושלם ל-{n} מונים.': 'The reading clock was added to {n} meters.',
