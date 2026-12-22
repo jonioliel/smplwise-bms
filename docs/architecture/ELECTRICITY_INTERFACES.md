@@ -315,6 +315,23 @@ physical meter, so it changes with it and not on a running one).
 
 Other modules in the server ask `services.meter_places.placed_meters(conn, unit_id=..., floor_id=...)` for the meters of a unit or a floor.
 
+### 3.7 The meter control page (METER-CONTROL-SERVER-2780)
+
+`GET / PUT /energy/meter-tree`, `GET /energy/control`, `/energy/control/lines`, `/energy/control/history`, `/energy/control/alerts`: the contract with an
+example of every answer is in `docs/changes/METER-CONTROL-SERVER-2780.md`, the models in `smplwise/wire/energy_control.py`.
+
+| Module | What it knows |
+|---|---|
+| `services/meter_tree.py` | which meter feeds which (`energy_meter_feeds`, 0264), and what to propose for a meter nobody placed |
+| `services/meter_history.py` | the only code that opens `measure.db`: the readings of power, voltage, current and power factor, their hours, the lines of a chart |
+| `services/meter_alerts.py` | the alerts (`energy_meter_alerts`, 0264): when each kind begins and ends, and the messages |
+| `services/meter_watch.py` | the look every five minutes, after the counters of that minute, in the thread of `energy_sampler`; the retention |
+| `services/meter_control.py` | the reads of the page: the part of each meter, its load against the meters it feeds, the load of the building |
+
+Rules: `energy.db` and everything a bill is computed from are not touched, and a failure of the look never costs a counter reading. Only a
+current value (`state: ok` of `GET /energy/measurements`) is stored, once, at the time the meter was read. A late, old or missing value is no 0, is in no
+mean and decides no alert. While the infrastructure is disconnected nothing is stored and nothing is judged.
+
 ## 4. Counter rules implemented in the store (for reference)
 
 Per meter, per epoch; P = last accepted reading (t0), R = new reading (t1); cap = `max_kw` x hours(t1 - t0) x 1.5 x 1000 + 50 Wh.
@@ -353,12 +370,19 @@ every `energy.*` key with its default and permissions) but is neither shown nor 
 nothing to migrate, the module was unreleased). Billing reads `energy.draft_retention_days`, `energy.bill_retention_years` and
 `energy.stale_after_minutes` (the not-reporting threshold of bill notes and the account status) through this registry.
 
+METER-CONTROL-SERVER-2780 adds the times the measurements are kept (`energy.measure_detail_days` 90, 1-366 and `energy.measure_summary_months` 26,
+1-120, both system.configure) and the limits of the alerts (`energy.alert_*`, energy.manage): the table is in
+`docs/changes/METER-CONTROL-SERVER-2780.md`.
+
 ## 6. Storage estimate formula (shown in Settings)
 
 Per meter: raw ≤ 1440 rows/day (once a minute when changing; ~96/day when idle), ~32 bytes/row; intervals 96 rows/day,
 ~24 bytes/row; daily 1 row/day, ~40 bytes/row. Estimate = meters x (raw rows/day x raw days x 32 + 96 x 30.44 x months x 24
 + 365 x years x 40). For 200 meters at the defaults: raw ≈ 0.83 GB worst case (every minute changes), intervals ≈ 0.37 GB,
 daily ≈ 20 MB. Typical sites (10-30 meters) need tens of MB.
+
+The history of the measurements (`measure.db`, 3.7) is added to it: meters x (288 readings a day x detail days x DETAIL_ROW_BYTES + 24 x 30.44 x
+months x HOUR_ROW_BYTES), the two constants measured (`services/meter_history.py`).
 
 ## 7. Backup and restore
 
@@ -372,8 +396,12 @@ daily ≈ 20 MB. Typical sites (10-30 meters) need tens of MB.
   (`readings`, `intervals`, `daily`, `cursor`, `meter_map`) are copied from the archived file into the live `energy.db`, only
   for meter ids that exist in the restored main DB, inside one `energy.db` transaction; the archived file is opened
   read-only from a temp copy and must carry the expected schema version; anything else in it is ignored.
+- The tree of the meters and their alerts (`energy_meter_feeds`, `energy_meter_alerts`) are in `MAIN_TABLES`. The history of the measurements
+  (`energy/measure.db`) is in the archive with the same setting as `energy.db`, and is restored the same way.
 
 ## Change log
+- 2026-12-22 (METER-CONTROL-SERVER-2780): migration `0264_meter_control.sql`, the file `measure.db`, section 3.7, settings `energy.measure_*` and
+  `energy.alert_*`, notification sources `meters.*`.
 - 2026-12-22 (METERS-EASY-CONNECT-2780): migration `0262_meters_easy_connect.sql`, sections 1.3 and 3.6, transformer ratio, main meters, the place
   of a meter, freshness by the meter's own reading time.
 - 2026-10-05 (EL6, `pilot/EL6-manual-reading`): manual readings and calibration - migration `0058_energy_manual_readings.sql`, the

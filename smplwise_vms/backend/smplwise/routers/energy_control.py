@@ -11,22 +11,24 @@ Permissions: every read needs `energy.view`, the save of the tree `energy.manage
 from __future__ import annotations
 
 import sqlite3
+import time
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import Field
 
-from ..auth import get_conn, get_read_conn, read_gate
-from ..errors import ApiError
-from ..rbac import INSTALLATION, Principal, require
+from ..auth import get_conn, get_read_conn, read_gate, settings_of
+from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import energy_settings as es
+from ..services import meter_control as mc
+from ..services import meter_history as mh
+from ..services import meter_tree
 from ..wire import energy_control as W, wire
-from ._common import raw_body as _raw_body
-from .energy_meters import _Body
+from ._common import raw_body as _raw_body, rid as _rid
+from .energy_meters import _Body, _parse, _provider
 
 router = APIRouter()
 MAX_METERS = 500
-COMPARE_MAX = 4
 
 _viewer = read_gate(lambda conn, principal: require(conn, principal, es.VIEW, INSTALLATION))
 _manager = read_gate(lambda conn, principal: require(conn, principal, es.MANAGE, INSTALLATION))
@@ -43,35 +45,34 @@ class TreeBody(_Body):
     items: list[FeedItem] = Field(min_length=1, max_length=MAX_METERS)
 
 
-def _not_ready() -> dict[str, Any]:
-    raise ApiError(501, "not_ready", "METER-CONTROL-SERVER-2780: contract only")
-
-
 @router.get("/energy/meter-tree", **wire(W.MeterTree))
 def get_tree(request: Request, principal: Principal = Depends(_viewer), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """Which meter feeds which, with a proposal for the meters nobody placed yet (energy.view)."""
-    return _not_ready()
+    return meter_tree.view(conn, principal, editable=authorize(conn, principal, es.MANAGE, INSTALLATION).allowed)
 
 
 @router.put("/energy/meter-tree", **wire(W.MeterTree))
 def put_tree(request: Request, principal: Principal = Depends(_manager), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """Save the whole tree at once: refused when somebody saved it since (`revision`), when a meter would feed itself, directly or through others,
     and when a meter is not there (energy.manage)."""
-    return _not_ready()
+    body: TreeBody = _parse(request, raw, TreeBody)
+    require(conn, principal, es.MANAGE, INSTALLATION)
+    meter_tree.save(conn, principal, body.revision, [(i.meter_id, i.parent_id) for i in body.items], _rid(request))
+    return meter_tree.view(conn, principal, editable=True)
 
 
 @router.get("/energy/control", **wire(W.MeterControl))
 def get_control(request: Request, building: str | None = Query(None, max_length=120), principal: Principal = Depends(_viewer),
                 conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """The building now, what each meter feeds and whose it is, and the alerts that stand (energy.view)."""
-    return _not_ready()
+    return mc.page(conn, principal, _provider(request, conn), mh.existing(settings_of(request)), building)
 
 
 @router.get("/energy/control/lines", **wire(W.PowerLines))
 def get_lines(request: Request, hours: Literal[24, 48] = Query(24), building: str | None = Query(None, max_length=120), principal: Principal = Depends(_viewer),
               conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """The load of every meter by quarter hour; 48 hours = yesterday's line as well (energy.view)."""
-    return _not_ready()
+    return mc.lines(conn, principal, mh.existing(settings_of(request)), building, hours, time.time())
 
 
 @router.get("/energy/control/history", **wire(W.MeterHistory))
@@ -80,7 +81,7 @@ def get_history(request: Request, meter_ids: str = Query(min_length=1, max_lengt
                 frm: str | None = Query(None, alias="from", max_length=40), to: str | None = Query(None, max_length=40), principal: Principal = Depends(_viewer),
                 conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """One measurement of up to four meters over an hour, a day, a week or a month, or between two instants (energy.view)."""
-    return _not_ready()
+    return mc.history(conn, mh.existing(settings_of(request)), _provider(request, conn).tz, meter_ids=meter_ids, key=key, slots=slots, span=span, frm=frm, to=to, now=time.time())
 
 
 @router.get("/energy/control/alerts", **wire(W.MeterAlertList))
@@ -88,4 +89,4 @@ def get_alerts(request: Request, state: Literal["open", "ended", "all"] = Query(
                meter_id: str | None = Query(None, max_length=80), building: str | None = Query(None, max_length=120), limit: int = Query(100, ge=1, le=500),
                before: str | None = Query(None, max_length=80), principal: Principal = Depends(_viewer), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """The alerts with their beginning and their end, the newest first (energy.view)."""
-    return _not_ready()
+    return mc.alerts(conn, principal, building, state=state, kind=kind, meter_id=meter_id, limit=limit, before=before)

@@ -17,6 +17,7 @@ are the product's existing ones, not new ones:
 | energy_bills       | energy.bills (ELECBILL77)                                                                        |
 | access_denied      | access.external.grant on the refused attempt's station (DENYALERT133-295)                        |
 | access_visitor     | the host who invited the visitor (origin.host_user_id; EXTERNALBUILD-297)                        |
+| meter              | energy.view (METER-CONTROL-SERVER-2780)                                                         |
 | system             | system.configure                                                                                |
 | water              | water.view on the meter (floor-scoped by its entity), only while the water module is on (CR-WATER78) |
 | session / security | the account's own user; a code lockout ONLY to system.configure holders (not the locked-out user)  |
@@ -264,6 +265,8 @@ class Reach:
             return rfq_notify.can_see(self.conn, self.principal, sid)
         if kind == "energy_bills":  # ELECBILL77: holders of energy.bills (installation scope) - the same permission as the bills screen
             return self._allowed("energy.bills")
+        if kind == "meter":  # METER-CONTROL-SERVER-2780: energy.view (installation scope), the permission of the meter control page itself
+            return self._allowed("energy.view")
         if kind == "water_bills":  # DATA-RULES-2540 (D-05): holders of water.bills (installation scope), only while the water module is on
             from . import water_alerts
 

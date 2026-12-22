@@ -309,6 +309,9 @@ class EnergyStorageClasses(WireModel):
     intervals: EnergyStorageClass
     daily: EnergyStorageClass
     drafts: EnergyStorageClass
+    # METER-CONTROL-SERVER-2780: the history of the measurements - the readings, and the hours
+    measure_detail: EnergyStorageClass
+    measure_summary: EnergyStorageClass
 
 
 class EnergyStorageEstimate(WireModel):
@@ -316,11 +319,14 @@ class EnergyStorageEstimate(WireModel):
     raw_bytes: int
     intervals_bytes: int
     daily_bytes: int
+    measure_detail_bytes: int
+    measure_summary_bytes: int
     total_bytes: int
 
 
 class EnergyStorage(WireModel):
     energy_db_bytes: int
+    measure_db_bytes: int
     classes: EnergyStorageClasses
     estimate: EnergyStorageEstimate
 

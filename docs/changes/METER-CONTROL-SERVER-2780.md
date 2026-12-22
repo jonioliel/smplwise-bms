@@ -177,8 +177,8 @@ because nobody knows any more.
 
 | Key | Default | Range | Who may change |
 | --- | --- | --- | --- |
-| `energy.measure_detail_days` | see "Measured" | 1..366 | system.configure |
-| `energy.measure_summary_months` | see "Measured" | 1..120 | system.configure |
+| `energy.measure_detail_days` | 90 | 1..366 | system.configure |
+| `energy.measure_summary_months` | 26 | 1..120 | system.configure |
 | `energy.alert_voltage_nominal` (V) | 230 | 100..500 | energy.manage |
 | `energy.alert_voltage_pct` | 10 | 1..30 | energy.manage |
 | `energy.alert_spread_pct` | 40 | 5..200 | energy.manage |
@@ -203,3 +203,58 @@ the alerts always. Only a person with `energy.view` can get one, whoever is chos
 
 `#/infra/electricity/control` is a new page of `page_catalogue.json` (after the meters, `energy.view`, installation only). The menu entry itself is in
 `METER-CONTROL-2780`; `unit-page-catalogue-2770.spec.ts` passes when both are merged.
+
+## How it works
+
+- **The look.** Every five minutes, in the thread that already samples the counters and after the counters of that minute are stored, every active
+  meter is read once from the state mirror. A failure there is logged and never costs a counter reading.
+- **History.** `measure.db`, a file of its own beside `energy.db`, with its own migrations (`migrations_measure/`). A reading is stored once, at the
+  time the meter was read. A value that is missing, late or old is not stored: no 0 and no copy of the last one. When an hour is over its
+  least, mean and greatest become one row. The file is made at the first reading, so an installation without meters has none.
+- **Alerts.** `energy_meter_alerts` in the main database. An alert begins at the first reading out of the limits, once that lasted
+  `energy.alert_start_minutes` between readings, and ends at the first good one, once that lasted `energy.alert_end_minutes`. After a restart the count begins
+  again; alerts that stand go on standing.
+- **The building.** One main meter, or the meters at the top of the saved tree, give the load of the building. With neither, it is the sum of the
+  meters that are not marked as main. A board is never added to the meter that feeds it.
+- **The proposal** of the tree is computed on every read from the main marks, the names and the places. It is never stored and used in no number.
+
+## Measured
+
+107 three-phase meters with every measurement, read every five minutes, through the code of the product (`services/meter_history.py`), synthetic values.
+
+@@MEASURED@@
+
+## Migration and rollback
+
+- `0264_meter_control.sql` (main database): two new tables, nothing else is changed. It is guarded (`db.GUARDED_MIGRATIONS`). `0261` belongs to
+  `CUSTOMER-CARD-2780` and `0262` to `METERS-EASY-CONNECT-2780`, so on this branch alone there is a gap in the numbers.
+- `migrations_measure/M001_core.sql`: the new file `measure.db`. `scripts/migration_downgrade_check.py` and `scripts/gate/gate2_select.py` know the folder.
+- Rollback: an older version ignores both tables, the file and the settings. The history stops growing and is not deleted; `measure.db` can be removed
+  by hand while the add-on is stopped. After going forward again the time between is a gap in the charts, and a bill is the same in all three.
+- As with every version, an archive of this one is refused by an older version. An archive of an older version leaves the tree and the alerts as they are.
+
+## Tests
+
+@@TESTS@@
+
+## For the merge
+
+- The menu entry, `TAB_SECTIONS` and the page are in `METER-CONTROL-2780`.
+- The two tests of the migration numbers wait for `0261` of `CUSTOMER-CARD-2780`.
+- `tests/fixtures/bill_ledger_b_sql_golden.json` got the six new rows of `notify_policies` (a new source adds its row to the seed); no statement of a bill changed.
+
+## Registry lines (for `management/*.json`; this row does not edit them)
+
+`management/tasks.json`, row `METER-CONTROL-SERVER-2780`:
+
+* `title`: `The server of the meter control page: the tree of the meters, the history of the measurements, alerts with limits`
+* `status`: `REVIEW`
+* `branch`: `pilot/METER-CONTROL-SERVER-2780`
+* `evidence`: `docs/changes/METER-CONTROL-SERVER-2780.md`
+
+`management/test_catalog.json`, row `AT-METER-CONTROL-SERVER-2780-1`:
+
+* title: `Which meter feeds which; the history of power, voltage, current and power factor; alerts that begin and end; the same bill before and after`
+* `status`: `NOT_RUN` as a catalog record (the branch runs are above; the release gate is the proof)
+* test files: `smplwise_vms/backend/tests/test_meter_control_server_2780.py`, `test_meter_history_server_2780.py`, `test_meter_alerts_server_2780.py`,
+  `test_meter_control_upgrade_2780.py`
