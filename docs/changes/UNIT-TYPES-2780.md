@@ -95,8 +95,15 @@ else in any existing row changes. Both tables are in the backup list.
 * Generated files (`frontend/src/api/generated/`, `contracts/API_INVENTORY.md`): resolve by running `scripts/gen_wire_types.py` and
   `scripts/api_inventory.py` on the merged tree.
 * The built folders (`smplwise_vms/www*`) are not part of the branch.
-* A row that shows a unit (CUSTOMER-CARD-2780) reads `unit_types.unit_names(conn, ids)` on the server and `unitName(row)` on the screen; both
-  scans run over new files of the tenants module too.
+* **With the customers' rows** (checked with `git merge-tree` against `pilot/CUSTOMER-TWO-DOORS-2780`, 2026-12-22): five files conflict, in every one
+  both sides stay. `nav.ts`: both imports, the four new tab sections and their registrations. `system-tenants.ts` and `routers/tenants.py`:
+  the imports. `unit-tabs-config.spec.ts`: the list holds `tenants.structure` and the `customers.*` sections, in the order of `nav.ts`.
+  `tenants-residents.ts`: the customer's name stays the first line, and where the customers' side writes the unit's word and number the line is
+  `unitName(u)`.
+* **The customers' screens name a unit too.** `placeText` in `frontend/src/customer-card/words.ts` takes its word from a fixed table
+  (`KIND_WORD`), so a hotel room would read "apartment 304" there. At the merge: the places in the answers of `services/customers.py` (its holdings
+  and its matches read `u.label, u.kind`) get `unit_name` from `unit_types.add_names(conn, rows)`, `placeText` answers `unitName(h)` for a
+  place with a unit, and `customer-card/` joins the folders the scan of section 4 reads.
 
 ## 7. Questions for the owner (built with the recommendation, (a))
 
