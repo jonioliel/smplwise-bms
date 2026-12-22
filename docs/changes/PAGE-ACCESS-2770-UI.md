@@ -14,7 +14,9 @@ drawer and from every role card in Settings > Users and permissions, or by its a
   uses the new revision. Nothing is lost.
 - **Add permission**: one row, or a dialog for several. A choice that is not saved yet is saved first, and the dialog says so. The server's
   refusals are shown in its own words.
-- **Back to the role / to the permissions**: asks first, then DELETE.
+  An Arx user holds one role, so nothing can be added to him here: the dialog says to give a role that has the permission.
+- **Back to the role / to the permissions**: asks first, then DELETE. For a user the question says that permissions added from here go too
+  (the server takes the added role back); a role keeps what was added to it, so its question does not say it.
 - Unsaved changes: leaving by a link, by the back button or by the picker asks; the browser's own back keeps the draft for this tab.
 - A person the choice limits cannot give access to others (the server takes `rbac.assign` and `rbac.roles.manage` from him). The page of the
   users and roles is then marked "a limited person cannot give access to others", stays closed in the preview, is no home page, and no
@@ -61,6 +63,9 @@ The "mockup only" chip, `#/mockup/page-access` and the invented data left the pr
   (`mayUseCases()`), also when the page they stand on is open.
 - A read refused with 403 `page_closed` is "not shown": `src/api/client.ts` gives it those words and `sw-state-panel` draws one quiet line, no
   error and no retry. A refused press keeps the server's sentence.
+- A picture out of the recordings (the clips of a case, the three pictures of a hovered event) is asked only by a person who may play them, and
+  the storage card of the first screen only by one who may read it. The walk over the real server found all three.
+- Editing a saved view that limits somebody (403 `view_limits`): the server's sentence stands in the dialog and the edit stays.
 - Saved views: `listViews()` returns a limited person's own; a single one opens by itself; he is not offered to add one.
 
 ## Contract notes
@@ -72,6 +77,20 @@ The "mockup only" chip, `#/mockup/page-access` and the invented data left the pr
 5. No page key was changed (`model.ts pageAreas()`).
 6. `src/i18n/count-words.ts` got the words page and view (and the English "says", "sees"). The server's copy
    (`smplwise_vms/backend/smplwise/count_words.json`) is written by `node scripts/count_forms_check.mjs --sync`; it is outside this branch's area.
+
+7. The design ratchet (`scripts/design_ratchet.py`) stands at its baseline except one scroll rule, the low phone above. It needs a line in
+   `scripts/design_ratchet_scroll_allow.json`, outside this branch's area:
+
+```json
+{"file": "page-access/page-access-screen.ts",
+ "selector": ":host([data-layout='phone'][data-short]) .main > .pv, :host([data-layout='phone'][data-short]) .main > .main",
+ "kind": "phone", "screen": "settings - page access",
+ "reason": "only on a phone lower than about 740 px: the rows above the tiles scroll, save stays in view"}
+```
+
+## Pixel baselines
+
+`pixel-mfa-screens-2510`: `mfa-user-drawer` 1440 and 390 change - the drawer of a user got the button "page access". They are written on the runner.
 
 ## Tests
 
