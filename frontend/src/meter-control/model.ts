@@ -284,7 +284,7 @@ export function timesOf(from: number, to: number, plotW: number): number[] {
   const room = plotW < 88 ? 1 : Math.max(2, Math.floor(plotW / 58));
   const out: number[] = [];
   if (span <= 2 * DAY) {
-    const step = [HOUR / 6, HOUR / 2, HOUR, 2 * HOUR, 3 * HOUR, 6 * HOUR, 12 * HOUR, DAY].find((s) => span / s <= room) ?? 12 * HOUR;
+    const step = [HOUR / 6, HOUR / 2, HOUR, 2 * HOUR, 3 * HOUR, 6 * HOUR, 12 * HOUR].find((s) => span / s <= room) ?? DAY;
     const every = Math.max(1, step / HOUR);
     for (let t = new Date(from).setMinutes(0, 0, 0); t <= to; t += Math.min(step, HOUR)) if (t >= from && new Date(t).getHours() % every === 0) out.push(t);
     return out;
