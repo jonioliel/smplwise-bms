@@ -53,7 +53,7 @@ export const VIEWS = (lang: Lang = 'he') =>
     id, name: word(id, lang), cameras: [`cam-${i + 1}`, `cam-${i + 3}`], camera_names: [], hidden_cameras: 0, cols: 2, rows: 1, shared: true, kiosk: true, owner_user_id: 'uri', owner_username: 'uri', created_at: AT, updated_at: AT,
   }));
 
-export async function installPageAccessMock(page: Page, opts: { person?: Person; lang?: Lang; settings?: Record<string, unknown>; extra?: Record<string, unknown> } = {}): Promise<PageAccessMock> {
+export async function installPageAccessMock(page: Page, opts: { person?: Person; lang?: Lang; settings?: Record<string, unknown>; extra?: Record<string, unknown>; modules?: Record<string, unknown> } = {}): Promise<PageAccessMock> {
   const lang = opts.lang ?? 'he';
   const docs = sampleDocs(lang);
   const sockets: WebSocketRoute[] = [];
@@ -128,7 +128,7 @@ export async function installPageAccessMock(page: Page, opts: { person?: Person;
           unsupported_reason: null, recorders: [{ id: 'main', vendor: 'hikvision', live: true, playback: true, events: true, write_encodings: true }],
         },
         interface: u.home_only ? { effective: 'home', home_only: true, may_switch: false } : null, page_access: u.page_access ?? null,
-        modules: { notices: true, notices_name: '', tickets: false, incidents: false, shift: false, calendars: false },
+        modules: { notices: true, notices_name: '', tickets: false, incidents: false, shift: false, calendars: false, ...opts.modules },
       });
     }
     if (p === 'me/prefs') return json(route, { prefs: lang === 'en' ? { 'ui.lang': 'en' } : {}, stored: lang === 'en' ? ['ui.lang'] : [] });
