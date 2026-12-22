@@ -30,6 +30,7 @@ from ..services import energy_meters as meters
 from ..services import energy_meters_store as mstore
 from ..services import energy_settings as es
 from ..services import energy_store as st
+from ..services import meter_connect as mc
 from ..services import meter_history as mh
 from ..services import meter_places as mp
 from ..services.energy_provider import EnergyProvider, coverage_of
@@ -267,13 +268,23 @@ def _replace_prepare(request: Request, conn: sqlite3.Connection, meter_id: str, 
     at = _instant(body.at, "at", now)
     if at > now + dt.timedelta(minutes=5):
         raise ApiError(422, "validation", "מועד ההחלפה בעתיד.", details={"fields": ["at"]})
-    final_wh = None if body.old_final_reading_kwh is None else int(round(body.old_final_reading_kwh * 1000))
-    start_wh = None if body.new_start_reading_kwh is None else int(round(body.new_start_reading_kwh * 1000))
     p = _provider(request, conn)
     row = meters.require(conn, meter_id)
     meters._check_revision(row, body.revision)  # a stale screen is told so first (the checks below read the current counter life)
+    # METERS-EASY-CONNECT-2780: both readings are typed off the face of a meter; each is multiplied by the ratio of its own meter
+    face_final = None if body.old_final_reading_kwh is None else int(round(body.old_final_reading_kwh * 1000))
+    final_wh = None if face_final is None else ecal.primary_wh(face_final, float(row["ratio"]), "old_final_reading_kwh")
+    ratio = mc.new_ratio(conn, row, body.new_source_ref, body.ratio)
+    start_wh = None if body.new_start_reading_kwh is None else ecal.primary_wh(int(round(body.new_start_reading_kwh * 1000)), ratio, "new_start_reading_kwh")
     # FIX-UTIL3-2571 (CU3-03 / CU3-16): billed span, explicit instant before the latest reading, power cap, monotonic, daily-use judgement
     chk = ecal.replacement_checks(conn, p.store, p.tz, row, at=int(at.timestamp()), final_wh=final_wh, explicit_at=body.at is not None)
+    chk["ratio"] = ratio
+    if start_wh is not None and (ratio != 1 or row["ratio"] != 1):
+        shown = meters.shown_wh(conn, body.new_source_ref or row["source_ref"])
+        if shown is not None and not body.new_source_ref and face_final is not None and abs(shown - face_final) <= 1000:
+            shown = None  # the source still shows the old meter
+        chk["start"] = ecal.start_check(start_wh=start_wh, shown_wh=None if shown is None else ecal.primary_wh(shown, ratio), ratio=ratio, plan=chk["plan"],
+                                        at=int(at.timestamp()), now=int(now.timestamp()))
     return at, final_wh, start_wh, chk, p
 
 
@@ -299,15 +310,20 @@ def replace_meter(meter_id: str, request: Request, principal: Principal = Depend
     require(conn, principal, MANAGE, INSTALLATION)
     at, final_wh, start_wh, chk, p = _replace_prepare(request, conn, meter_id, body)
     at_s = int(at.timestamp())
-    if chk["plan"] is not None and chk["plan"].warnings and not body.confirm:
+    preview = ecal.replacement_preview(chk, at=at_s)
+    if preview["needs_confirm"] and not body.confirm:
+        if chk["plan"] is None or not chk["plan"].warnings:
+            raise ApiError(409, "replacement_needs_confirm", "קריאת ההתחלה רחוקה ממה שהמונה מראה עכשיו. בדקו אותה ואשרו את ההחלפה במפורש.", details={"preview": preview})
         raise ApiError(409, "replacement_needs_confirm", "הקריאה הסופית חריגה לעומת הצריכה בימים האחרונים. בדקו אותה ואשרו את ההחלפה במפורש.",
-                       details={"preview": ecal.replacement_preview(chk, at=at_s)})
+                       details={"preview": preview})
     at_iso = _iso(at)
     # EL6: the old meter's final reading is typed from the physical meter (kept so on the epoch); the store gets it on the counter's
     # own scale through the calibration in force just before the replacement. The new counter life starts uncalibrated.
     counter_final = chk["counter_final"]
     epoch_id, reason = meters.replace(conn, meter_id, body.revision, at=at_iso, final_wh=final_wh, start_wh=start_wh, new_ref=body.new_source_ref,
-                                      note=body.note, actor=principal.user_id, ratio=body.ratio)
+                                      note=body.note, actor=principal.user_id, ratio=chk["ratio"])
+    if reason == "source_changed":
+        mc.follow_device(conn, meter_id, str(body.new_source_ref))
     meter = meters.require(conn, meter_id)
     res = p.store.start_epoch(meter_id, at=at_s, epoch_id=epoch_id, tz=p.tz, final_wh=counter_final, start_wh=start_wh,
                               max_kw=float(meter["max_kw"]), epoch_lo=chk["lo"])
@@ -324,7 +340,7 @@ def replace_meter(meter_id: str, request: Request, principal: Principal = Depend
     audit(conn, actor=principal, action="energy.meter.replace", decision="allowed", resource_type="energy_meter", resource_id=meter_id, request_id=_rid(request),
           details={"reason": reason, "ratio": meter["ratio"], "manual_wh": res["manual_wh"], "typed_final": final_wh is not None, "typed_start": start_wh is not None,
                    "final_reading_id": reading_id, "final_effect": plan.reason if plan is not None else None,
-                   "confirmed": [c for c, _t in plan.warnings] if plan is not None and body.confirm else []})
+                   "confirmed": [x["code"] for x in preview["warnings"]]})
     return _one(request, conn, principal, meter_id, detail=True)
 
 

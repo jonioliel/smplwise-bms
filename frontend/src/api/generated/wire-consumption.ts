@@ -701,6 +701,7 @@ export interface EnergyManualReading {
   void_reason: string | null;
   can_undo: boolean;
   undo_until: string | null;
+  ratio?: number | null;
 }
 
 /** POST manual-readings: the reading, and the meter's log unless it was a dry run. */
@@ -883,10 +884,22 @@ export interface EnergyReplacePreview {
   warnings: EnergyReplaceWarning[];
   needs_confirm: boolean;
   undo_window_hours: number;
+  start?: EnergyReplaceStart | null;
+}
+
+/**
+ * METERS-EASY-CONNECT-2780, only with a transformer ratio: the start reading as energy (the face of the meter times `ratio`), what the
+ * source shows now and the energy the first sample adds; warning `start_jump` when the two are far apart.
+ */
+export interface EnergyReplaceStart {
+  ratio: number;
+  reading_kwh: number | null;
+  shown_kwh: number | null;
+  added_kwh: number | null;
 }
 
 export interface EnergyReplaceWarning {
-  code: "outlier" | "reset_seen";
+  code: "outlier" | "reset_seen" | "start_jump";
   at: string | null;
 }
 
