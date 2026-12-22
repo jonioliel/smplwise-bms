@@ -630,6 +630,27 @@ def test_a_bill_issued_to_who_entered_keeps_the_turnover_too(w):
     assert codes(w.undo(done, expect=409)["details"]["why"]) == ["bill_issued"]
 
 
+@pytest.mark.parametrize("whose", ["leaving", "entering"])
+def test_a_bill_that_was_cancelled_does_not_hold_the_turnover(w, whose):
+    """A cancelled bill asks nobody for money. It stays on the list with its number, and the undo gives everything else back."""
+    first = w.draft(w.acc["id"], {"from": "2026-09-01", "to": "2026-09-14"})
+    done = w.save(leaving=[])
+    if whose == "leaving":
+        bill = w.issue(w.ask("GET", f"{API}/energy/bills/{done['finals'][0]['bill_id']}"))
+    else:
+        bill = w.issue(w.draft(w.accounts(w.next_card())[0]["id"], {"from": "2026-09-15", "to": "2026-09-16"}))
+    assert codes(w.undo(done, expect=409)["details"]["why"]) == ["bill_issued"]
+    w.ask("POST", f"{API}/energy/bills/{bill['id']}/void", {"row_version": bill["row_version"], "reason": "ההחלפה נרשמה בטעות"})
+    now = w.ask("GET", w.url())["items"][0]["undo"]
+    assert (now["possible"], now["why"]) == (True, [])
+    w.undo(done)
+    kept = w.ask("GET", f"{API}/energy/bills/{bill['id']}")
+    assert (kept["state"], kept["number"], kept["snapshot"]) == ("void", bill["number"], bill["snapshot"])
+    assert [a["status"] for a in w.accounts(w.old)] == ["active"] and w.ask("GET", f"{URL}/{w.old['id']}")["holdings"][0]["ends_on"] is None
+    [back] = [b for b in w.bills(w.old) if b["state"] == "draft"]
+    assert back["period"] == first["period"] and NEW not in [c["name"] for c in w.ask("GET", URL)["items"]]
+
+
 def test_what_was_changed_by_hand_since_is_not_overwritten(w):
     done = w.save()
     new = w.next_card()
@@ -811,6 +832,66 @@ def test_an_account_that_rests_ends_with_the_stay(w):
     w.ask("PATCH", f"{URL}/{w.old['id']}/holdings/{card['holdings'][0]['id']}", {"revision": card["revision"], "ends_on": "2026-09-10"})
     w.ask("PATCH", f"{API}/energy/accounts/{w.acc['id']}", {"base_revision": w.ask("GET", f"{API}/energy/accounts/{w.acc['id']}")["revision"], "status": "paused"})
     assert on_card(w, w.old) == [("power", "מונה 5", "2026-01-01", "2026-09-10")]
+
+
+def moved_in(w, base: str, first: str | None = "2026-09-11") -> dict:
+    """Ruth is in the unit from `first`, after Dana left on 10 September; nobody used the turnover. Her account counts the same meter."""
+    hold = w.old["holdings"][0]["id"]
+    w.ask("PATCH", f"{URL}/{w.old['id']}/holdings/{hold}", {"revision": w.ask("GET", f"{URL}/{w.old['id']}")["revision"], "ends_on": "2026-09-10"})
+    other = w.customer("רות אלמוג", holdings=[{"unit_id": w.ids["a5"], "starts_on": first}] if first else [])
+    if base == WATER:
+        old = w.ask("GET", f"{WATER}/accounts/{w.water['id']}")
+        return w.ask("POST", f"{WATER}/accounts", {"name": "מים רות", "customer_id": other["billing"]["id"], "tariff_id": old["tariff"]["id"], "auto_mode": "off",
+                                                   "formula": {"text": old["formula"]["text"]}, "period_months": 1, "period_anchor_day": 1, "first_period_start": "2026-09-11"}, expect=201)
+    return w.account(other, "[מונה 5]", "חשמל רות", first="2026-09-11")
+
+
+@pytest.mark.parametrize("known_day", [True, False])
+@pytest.mark.parametrize("base", [f"{API}/energy", WATER])
+def test_the_history_of_an_account_begins_when_its_customer_entered(w, water, base, known_day):
+    """An account that was opened without a turnover, on a meter that counted for whoever was there before: the days before are not in its
+    history, in the comparison, nor in the chart on the paper. The same when nobody wrote down when she entered."""
+    account = moved_in(w, base, "2026-09-11" if known_day else None)
+    month_is_over(w)
+    got = w.ask("GET", f"{base}/accounts/{account['id']}/history")
+    assert [p["from"] for p in got["periods"]][:1] == ["2026-09-11"], [p["from"] for p in got["periods"]]
+    if base != WATER:
+        assert got["comparison"]["previous"] == [] and got["comparison"]["same_period_last_year"] is None
+    bill = w.draft(account["id"], {"from": "2026-09-11", "to": "2026-09-30"}, base)
+    assert (bill["snapshot"].get("history") or {"previous": []})["previous"] == []
+
+
+def test_the_first_day_that_was_typed_late_can_still_be_corrected(w):
+    """Only what is shown is cut: nothing is written, so an innocent correction is not refused."""
+    account = moved_in(w, f"{API}/energy")
+    fixed = w.ask("PATCH", f"{API}/energy/accounts/{account['id']}", {"base_revision": account["revision"], "first_period_start": "2026-09-05"})
+    assert fixed["first_period_start"] == "2026-09-05"
+
+
+def test_an_account_nobody_was_before_keeps_its_whole_history(w):
+    """She holds the unit since January and the account was opened in September: August is hers."""
+    w.r.add_meter("m8", "מונה מחסן")
+    w.r.linear("m8", AUG1, NOW, 0, 1000)
+    account = w.account(w.old, "[מונה מחסן]", "מחסן", first="2026-09-01")
+    month_is_over(w)
+    assert w.ask("GET", f"{API}/energy/accounts/{account['id']}/history")["periods"][0]["from"] == "2026-08-01"
+    set_switch(w.db, "customers.enabled", False)
+    assert w.ask("GET", f"{API}/energy/accounts/{account['id']}/history")["periods"][0]["from"] == "2026-08-01"
+
+
+@pytest.mark.parametrize("url", ["energy/meters/m5/series", "energy/meters/m5/readings", "energy/consumption?meter_ids=m5&from=2026-09-01T00:00:00Z&to=2026-09-10T00:00:00Z",
+                                 "infra/water/meters/{water}/series", "infra/water/meters/{water}/readings",
+                                 "infra/water/consumption?meter_ids={water}&from=2026-09-01T00:00:00Z&to=2026-09-10T00:00:00Z"])
+def test_the_readings_of_a_meter_know_no_customer_and_are_for_the_staff_only(w, water, url):
+    """They are read for the whole site, with its own permission: neither a manager of the residents nor a resident gets them."""
+    known_meter(w)
+    path = f"{API}/{url.format(water=w.water_meter)}"
+    assert w.c.get(path).status_code == 200
+    assert w.c.get(path, headers=as_user(manager_of(w))).status_code == 403
+    noam = w.g.pair(PHONE_D)
+    w.g.session(noam)
+    r = w.g.get(noam, path)
+    assert r.status_code in (401, 403, 404) and "kwh" not in r.text and "m3" not in r.text
 
 
 # ================================================================ the paper of a final bill

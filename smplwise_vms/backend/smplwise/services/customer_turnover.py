@@ -721,13 +721,13 @@ def _stays(reach: Reach, record: Mapping[str, Any]) -> list[dict[str, Any]]:
 # ================================================================ the undo
 
 def _in_the_way(reach: Reach, record: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """Why this turnover can no longer be undone: a bill of it that was issued, or something somebody changed by hand since."""
+    """Why this turnover can no longer be undone: a bill of it that was issued and not cancelled, or something somebody changed by hand since."""
     conn, issued, changed = reach.conn, [], False
     entered = conn.execute("SELECT energy_customer_id FROM customers WHERE id = ?", (record["to"],)).fetchone()
     for a in record["accounts"]:
         kind = {"energy": eb, "water": wb}[a["m"]].KIND
         about = {"medium": a["m"], "account_id": a["id"]}
-        rows = conn.execute(f"SELECT id FROM {kind.table} WHERE state != 'draft' AND (account_id = ? OR (account_id = ? AND period_start < ? AND period_end > ?))",
+        rows = conn.execute(f"SELECT id FROM {kind.table} WHERE state NOT IN ('draft', 'void') AND (account_id = ? OR (account_id = ? AND period_start < ? AND period_end > ?))",
                             (a["new"], a["id"], *(reversed(a["days"]) if a["days"] else ("", "")))).fetchall()
         issued += [_issue("bill_issued", {**about, "bill_id": r["id"]}) for r in rows]
         new = conn.execute(f"SELECT customer_id FROM {kind.accounts_table} WHERE id = ? AND deleted_at IS NULL", (a["new"],)).fetchone()
@@ -778,7 +778,7 @@ def _take_back(reach: Reach, settings: Any, record: Mapping[str, Any], request_i
         if a["new"]:
             account_span.write(conn, m.name, a["new"], Span())
         final = m.bill(conn, a["bill"])
-        if final is not None:
+        if final is not None and final["state"] == "draft":  # a cancelled one stays, with its number
             m.bills.delete_draft(conn, final["id"], final["row_version"], reach.principal, request_id)
         account_span.write(conn, m.name, a["id"], Span(*(_day(d) if d else None for d in a["span"])))
         if a["was"] != "paused":

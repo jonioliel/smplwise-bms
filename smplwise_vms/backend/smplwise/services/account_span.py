@@ -4,6 +4,9 @@ The meter of a unit goes on counting for the next customer, so an account that e
 over that day: not in a bill, not in the history of the account and not in the chart on the paper. An account that was never part of a
 turnover has no row here and nothing about it changes.
 
+An account that was opened without a turnover may still be on a meter that counted for somebody else before. `own` finds that day for
+whatever only shows the past (the history, the chart). It writes nothing and refuses nothing, and it is not used while the customers are off.
+
 One settings row per account (`customers.account.<energy|water>.<account id>`): dates only, both ends included. The mark holds also when
 the customers' switch is turned off later."""
 from __future__ import annotations
@@ -57,6 +60,31 @@ def of(conn: sqlite3.Connection, medium: str, account_id: str) -> Span:
         return Span()
     first, last = json.loads(raw)
     return Span(dt.date.fromisoformat(first) if first else None, dt.date.fromisoformat(last) if last else None)
+
+
+_ENTERED = """SELECT
+  EXISTS (SELECT 1 FROM {0}_account_meters l JOIN {0}_account_meters k ON k.meter_id = l.meter_id JOIN {0}_accounts o ON o.id = k.account_id
+          WHERE l.account_id = :id AND o.customer_id != :customer_id AND o.deleted_at IS NULL AND o.first_period_start < :first_period_start) AS taken_over,
+  (SELECT MAX(h.starts_on) FROM customers c JOIN customer_holdings h ON h.customer_id = c.id WHERE c.energy_customer_id = :customer_id
+          AND h.starts_on <= :first_period_start AND (h.ends_on IS NULL OR h.ends_on >= :first_period_start)) AS stay
+  WHERE EXISTS (SELECT 1 FROM settings WHERE key = 'customers.enabled' AND value = 'true')"""
+
+
+def entered(conn: sqlite3.Connection, medium: str, account: Mapping[str, Any]) -> str | None:
+    """The first day the meters of an account are its customer's: the account's own first day when a meter was on an earlier account of
+    somebody else, or the start of the stay the account was opened in. None: nothing says that somebody else was there before."""
+    said = {k: account[k] for k in ("id", "customer_id", "first_period_start")}
+    row = conn.execute(_ENTERED.format(medium), said).fetchone()
+    if row is None:
+        return None
+    return account["first_period_start"] if row["taken_over"] else row["stay"]
+
+
+def own(conn: sqlite3.Connection, medium: str, account: Mapping[str, Any]) -> Span:
+    """The days that may be shown to the account's customer."""
+    span = of(conn, medium, account["id"])
+    first = None if span.first else entered(conn, medium, account)
+    return Span(dt.date.fromisoformat(first), span.last) if first else span
 
 
 def write(conn: sqlite3.Connection, medium: str, account_id: str, span: Span) -> None:
