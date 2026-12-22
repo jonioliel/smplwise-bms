@@ -1,0 +1,95 @@
+# Infrastructure > Electricity meters > Meter control
+
+Source: original (English edition of `docs/user-guide/he/53-meter-control_HE.md`, version 2.78). The pictures of the row are of an invented building.
+**Not checked against real meters.**
+
+## What it is
+
+Every meter of the building on one screen, with every value the meters measure: power, voltage and current of each phase, power factor, frequency and the
+energy counter. The screen only reads: **nothing is written to a meter**, and it changes no account, bill or reading.
+
+The tab stands beside Meters, Accounts, Bills and Customers. Whoever has `energy.view` for the whole installation sees it.
+
+## How do I... (viewer and operator)
+
+1. **See all the meters:** Infrastructure > Electricity meters > **Meter control**. On top: the power now, today's consumption against yesterday until the same
+   hour, how many meters report, and the alerts. Below: the tree of floors and areas and the list of the meters. Choose a group of values (power, phases, energy,
+   quality), a grouping (floor, unit type, board) and a state. **All meters at once** shows a tile for every meter.
+2. **Open a meter:** press its row. The page of a meter has five parts: now, charts, consumption, readings and calibration, management. The same page opens from the
+   side window of the meters page ("All values"), from the account and from the customer card, and Back returns to where you came from.
+3. **See what feeds what:** **Line diagram**. Each board shows the difference between what it measures and the sum of the meters under it. A difference is marked
+   "computed".
+4. **Compare meters:** **Compare**, up to four in one chart, in units or as percent of each one's own peak.
+5. **Check the alerts:** **Alerts**, the ones that stand now or the ones that ended, with the time they began and how long they lasted.
+
+The address keeps the choices, so a link opens the same view or the same meter.
+
+## How to read a value
+
+| On the screen | What it says |
+|---|---|
+| 0 | The meter was read now and the value is 0 |
+| A dash | No value. The reason is written next to it. A missing value is never shown as 0 |
+| "Late" and a time | The last reading is more than 20 minutes old. This is the last value, from the time written |
+| "Not reporting" | No reading within the time set for a meter that does not report: 60 minutes unless changed, the same as on the meters page |
+| "computed" | The system calculated it: an imbalance, a board difference, the sum of a floor |
+| "Partial" | The sum lacks meters that were not read |
+
+A negative power factor is capacitive. It is not an alert, and the check looks at its size.
+
+## Setting: which meter feeds which (`energy.manage`)
+
+Settings > Infrastructure > **Which meter feeds which**.
+
+1. For every meter choose the meter that feeds it. A meter fed by the electricity company is "Main supply".
+2. The system suggests a place by name, floor and unit type, and says what the suggestion rests on. **A suggestion is never saved by itself:** accept them one by one or all
+   at once, then save.
+3. Several meters can be marked and placed together.
+4. All the changes are saved at once. A circle, in which meters feed each other, cannot be saved. If somebody else changed the setting meanwhile, the list is updated and your
+   changes stay, to be saved again.
+
+Without this setting the rest of the screen works, and the diagram offers to set it.
+
+## Setting: when an alert opens, and whether a message is sent (`energy.manage`)
+
+Settings > Infrastructure > **Meter alerts**.
+
+| Alert | When | Default |
+|---|---|---|
+| Not reporting | the same time after which the meters page says "not reporting" | 60 minutes |
+| Voltage out of range | a phase outside the range | 230 V, 10% |
+| Phase imbalance | the current of a phase far from the mean | 40%, from 5 A |
+| Low power factor | under the limit, with a real load | 0.92, from 2 kVA |
+| Board difference | between a board and the meters under it | 5%, from 1 kW |
+| Never counted | the meter reports, and its counter is 0 | no limit; check the wiring |
+
+An alert opens and closes after 10 minutes and is kept for 12 months. These times can be changed.
+
+**Messages are off by default.** The alerts always show on the screen, and a message is turned on for each kind apart. Who gets it and how is set in the notification settings of the
+system. Only a person with `energy.view` can get one.
+
+## Who sees what
+
+| What | Who |
+|---|---|
+| The screen, the charts and the alerts | `energy.view` |
+| The name of the customer | `energy.bills` or `energy.manage` |
+| Readings and calibration | read only without `energy.manage` |
+| Managing a meter, and the two settings | `energy.manage` |
+
+## Tabs
+
+The row of the views and the row of the parts of a meter follow Settings > General > Tabs like every other tab row: order, hidden tabs and look (capsule, underline, dropdown).
+
+## What is not shown
+
+Harmonics, voltage angles, waveforms and the 15-minute peak demand. The connection to the meters does not read them.
+
+## When something looks wrong
+
+| On the screen | What to check |
+|---|---|
+| "This meter has no live values" | Only the energy counter is connected. The add meters wizard connects the other values |
+| "No history was collected yet" | The charts begin when version 2.78 is installed |
+| A large board difference | A meter that was not placed, or a consumer without a meter. When the sum is "partial", a meter under the board was not read |
+| "No connection to the infrastructure now" | The values are the last ones received, with their time |
