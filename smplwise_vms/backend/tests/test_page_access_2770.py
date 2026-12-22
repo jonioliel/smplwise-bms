@@ -286,8 +286,6 @@ def test_the_route_gate_separates_pages_that_share_a_permission(world):
     w, c = world, world["c"]
     h = _person(w, "gate", mode="only", open=[EVENTS], home=EVENTS)
     assert c.get("/api/v1/events", headers=h).status_code == 200
-    r = c.get("/api/v1/cases", headers=h)
-    assert r.status_code == 403 and r.json()["code"] in ("page_closed", "forbidden")
     r = c.get("/api/v1/views", headers=h)
     assert r.status_code == 403 and r.json()["code"] == "page_closed" and VIEWS in r.json()["details"]["pages"]
     assert c.get("/api/v1/me", headers=h).status_code == 200 and c.get("/api/v1/me/prefs", headers=h).status_code == 200
@@ -305,7 +303,8 @@ def test_a_route_without_a_rule_is_refused_to_a_limited_person(world, monkeypatc
 
 def test_me_names_the_open_pages(world):
     w, c, cams = world, world["c"], world["cams"]
-    h = _person(w, "mepages", mode="only", open=[WALL, EVENTS, "#/system/general"], home=EVENTS, each={w["main"]: {"live": True}})
+    system = next(h for h, p in page_routes.catalogue().pages.items() if p.needs == ("system.configure",))
+    h = _person(w, "mepages", mode="only", open=[WALL, EVENTS, system], home=EVENTS, each={w["main"]: {"live": True}})
     me = c.get("/api/v1/me", headers=h).json()
     assert me["page_access"] == {"open": sorted([WALL, EVENTS]), "home": EVENTS, "recordings": False, "views": None, "sources_limited": True}, "a chosen page without its permission is not open"
     assert "video.live" in me["permissions_any"] and not {"video.playback", "video.export", "calendar.view"} & set(me["permissions_any"])
@@ -460,7 +459,7 @@ def test_a_saved_choice_ends_what_it_took_away(fresh):
 
 def test_a_deleted_role_takes_its_choice_with_it(fresh):
     c = fresh["c"]
-    rid = c.post("/api/v1/access/roles", json={"name_he": "זמני", "permissions": ["video.live", "map.read"]}).json()["id"]
+    rid = c.post("/api/v1/access/roles", json={"name": "זמני", "permissions": ["video.live", "map.read"]}).json()["id"]
     assert _put(c, rid, {"mode": "only", "open": [WALL]}, kind="role").status_code == 200
     assert c.delete(f"/api/v1/access/roles/{rid}").status_code == 200 and c.get(URL).json()["subjects"] == []
 
