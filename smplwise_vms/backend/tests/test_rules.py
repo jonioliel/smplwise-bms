@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 from smplwise.main import create_app
 from smplwise.services import correlation, ha_sync, rules as svc
+from smplwise.services.access import CameraScope, RowScope
 
 
 def _event(app, eid: str, camera_id: str | None, occurred: str, etype: str = "motion", severity: str = "info") -> dict:
@@ -101,7 +102,7 @@ def test_rules_match_alerts_dry_run_and_permissions(settings):
     now = dt.datetime.fromisoformat(f"{d1}T12:00:00+00:00")
     with app.state.db.connection() as conn:
         before = conn.execute("SELECT COUNT(*) FROM rule_alerts").fetchone()[0]
-        d = svc.dry_run(conn, rule_row, 24, "Asia/Jerusalem", now=now)
+        d = svc.dry_run(conn, rule_row, 24, "Asia/Jerusalem", now=now, reads=RowScope(CameraScope("events.read", True), True))
         assert conn.execute("SELECT COUNT(*) FROM rule_alerts").fetchone()[0] == before
     assert d["evaluated"] == 7 and [x["event_id"] for x in d["would_fire"]] == ["n1", "n3", door["id"]] and [x["event_id"] for x in d["suppressed"]] == ["n2"]
     assert "cooldown" in d["suppressed"][0]["suppressed"] and d["not_matched"] == 3 and "יבשה" in d["note"]

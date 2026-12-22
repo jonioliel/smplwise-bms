@@ -144,9 +144,12 @@ _LOCK = threading.Lock()
 _AUDITED: dict[tuple[str, str, str], float] = {}
 
 
-def guard(conn: sqlite3.Connection, principal: Any, path_params: Any, query: Any = None, request_id: str | None = None) -> None:
-    """403 `recorder_closed` when the request names a recorder or a camera on which the choice leaves the person no right at all. Runs for
-    every request (auth.shared_steps) and every socket (routers/media._principal_for_ws); an unknown id is left to the route."""
+def guard(conn: sqlite3.Connection, principal: Any, request: Any, request_id: str | None = None) -> None:
+    """403 `recorder_closed` when the request (or the socket) names a recorder or a camera on which the choice leaves the person no right at
+    all. Runs for every request (auth.shared_steps) and every socket (routers/media._principal_for_ws); an unknown camera is left to the
+    route. One audit row per person and route in AUDIT_EVERY_S, the rule of `page_access.enforce`: the id is what the request says, so it is
+    in the row and never in the key."""
+    path_params, query = request.scope.get("path_params"), getattr(request, "query_params", None)
     named = [("recorder", str(v)) for k in RECORDER_PARAMS for v in _values(path_params, query, k)]
     named += [("camera", str(v)) for k in CAMERA_PARAMS for v in _values(path_params, query, k)]
     if not named:
@@ -157,7 +160,7 @@ def guard(conn: sqlite3.Connection, principal: Any, path_params: Any, query: Any
     for kind, rid in named:
         if _recorder_reached(lim, rid) if kind == "recorder" else _camera_reached(conn, lim, rid):
             continue
-        key, now = (str(principal.user_id), kind, rid[:80]), time.monotonic()
+        key, now = (str(principal.user_id), kind, str(getattr(request.scope.get("route"), "path", ""))), time.monotonic()
         with _LOCK:
             fresh = now - _AUDITED.get(key, -AUDIT_EVERY_S) >= AUDIT_EVERY_S
             if fresh:

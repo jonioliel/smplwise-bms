@@ -14,6 +14,7 @@ import uuid
 from typing import Any
 
 from ..db import new_id, now_iso
+from .access import RowScope
 from .correlation import _inside
 from .timeutil import iso_utc, parse_utc, zone
 
@@ -235,14 +236,16 @@ def deliver_pending(fired: list[dict[str, Any]]) -> None:
         logging.getLogger("smplwise.push").exception("could not wake the notifier")
 
 
-def dry_run(conn: sqlite3.Connection, rule: dict[str, Any], hours: int, tz_name: str, now: dt.datetime | None = None) -> dict[str, Any]:
-    """Replay stored events of the last `hours` through the matcher, with an in-memory cooldown; writes nothing."""
+def dry_run(conn: sqlite3.Connection, rule: dict[str, Any], hours: int, tz_name: str, now: dt.datetime | None = None, *, reads: RowScope) -> dict[str, Any]:
+    """Replay stored events of the last `hours` through the matcher, with an in-memory cooldown; writes nothing. `reads` = the reader's
+    events.read: an event he may not read is not replayed at all, so no list and no count of the answer speaks of it."""
     now = now or dt.datetime.now(dt.timezone.utc)
     hours = max(1, min(DRY_RUN_MAX_HOURS, hours))
     since = iso_utc(now - dt.timedelta(hours=hours))
     from .events_ingest import row_to_event
 
-    rows = [row_to_event(r) for r in conn.execute("SELECT * FROM events WHERE occurred_at >= ? AND occurred_at <= ? ORDER BY occurred_at", (since, iso_utc(now))).fetchall()]
+    rows = [row_to_event(r) for r in conn.execute("SELECT * FROM events WHERE occurred_at >= ? AND occurred_at <= ? ORDER BY occurred_at", (since, iso_utc(now))).fetchall()
+            if reads.everything or reads.allows_row(r["camera_id"], r["recorder_id"])]
     names = {r["id"]: (r["alias"] or r["name_source"] or f"ערוץ {r['channel']}") for r in conn.execute("SELECT id, alias, name_source, channel FROM cameras").fetchall()}
     last_fired: dict[tuple[str, str], str] = {}
     rule = {**rule, "id": rule.get("id") or "dry-run"}
