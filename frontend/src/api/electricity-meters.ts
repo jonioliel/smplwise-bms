@@ -161,7 +161,7 @@ interface ReplaceMeterBody {
 /** FIX-UTIL3-2571 (CU3-03): what a replacement would do - nothing is saved (`POST energy/meters/{id}/replace/preview`). */
 export type ReplacePreview = Wire.EnergyReplacePreview;
 
-export interface MeterPlaceBody {
+interface MeterPlaceBody {
   floor_id: string | null;
   unit_id: string | null;
   main: boolean;
