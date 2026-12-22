@@ -57,7 +57,7 @@ import { tr } from '../i18n/msg/wiskey';
 import { doorFailure, doorSuccess, type DoorOutcome } from '../api/door-result';
 // STATION-CAPS-2600: a door is offered only when the station reports its relay (today's behaviour while not reported)
 import { loadStationCaps } from '../api/station-capabilities';
-import { can as capCan, canCall, canDoor, capsNoteAt, capsView, LEGACY_VIEW, type CapsView } from '../access-control/station-caps-logic';
+import { can as capCan, canCall, canDoor, capsNoteAt, capsView, isReadOnly, LEGACY_VIEW, type CapsView } from '../access-control/station-caps-logic';
 import { counted } from '../i18n/core';
 
 /** WisKey's door filter (wiskey-v4-overview.ts `WiskeyDoorFilter`). */
@@ -854,6 +854,9 @@ export class WiskeyOverview extends LitElement {
     const capsUnread = s.lock_enabled && s.locks.length && this.canOpen(s) ? capsNoteAt(this.caps, s.id) : '';
     // AKUVOX-READONLY-2610: no call control and no announcement at a station Arx connects read only (its doors are gated above)
     const calls = this.canAct() && canCall(this.caps, s.id).allowed;
+    const doors = this.canOpen(s) ? locks : [];
+    // STATION-AKUVOX-NO-ACCOUNT-2780: such a station offers nothing here - no divider with an empty row under it
+    if (isReadOnly(this.caps, s.id) && !doors.length && !result && !tts) return nothing;
     return html`<div class="actions" data-wiskey-actions=${s.id}>
       ${capsUnread ? html`<p class="muted" role="note" data-wiskey-caps-unread=${this.caps.fallback ? 'fallback' : 'strict'}>${capsUnread}</p>` : nothing}
       ${(ringing || inCall) && calls
@@ -874,7 +877,7 @@ export class WiskeyOverview extends LitElement {
           </div>`
         : nothing}
       <div class="row">
-        ${(this.canOpen(s) ? locks : []).map((l) => {
+        ${doors.map((l) => {
           const name = lockLabel(s, l);
           const key = `${s.id}/${l.physical_index}`;
           const held = this.isHeld(key);
@@ -1040,8 +1043,8 @@ export class WiskeyOverview extends LitElement {
     }
     .title b {
       /* R5-SECURITY: the station's name is the card's display line - 17/800 in the heading ink. STATION-AKUVOX-NO-ACCOUNT-2780: it has the
-         head's whole width (the state badge sits on the line under it, which was there anyway, so the card does not grow); three lines
-         hold any real name, and the whole name is its tooltip */
+         head's whole width (the state badge sits on the small text's line under it, so a wrapped name gets shorter and the card does not
+         grow by a line); three lines hold any real name, and the whole name is its tooltip */
       display: -webkit-box;
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 3;

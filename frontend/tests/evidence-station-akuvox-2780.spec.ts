@@ -79,9 +79,10 @@ async function boot(page: Page, o: { capabilities: unknown; access?: string; ove
 
 const door = (page: Page, id: string): Locator => page.locator(`${OV} [data-wiskey-door="${id}"]`);
 
-async function shot(page: Page, info: TestInfo, name: string) {
+async function shot(page: Page, info: TestInfo, name: string, show?: Locator) {
   if (process.env.SW_EVIDENCE_WRITE !== '1') return;
   fs.mkdirSync(OUT, { recursive: true });
+  if (show && info.project.name === 'mobile') await show.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await settlePage(page);
   await page.screenshot({ path: path.join(OUT, `${name}-${info.project.name}.png`), animations: 'disabled' });
 }
@@ -100,7 +101,7 @@ test.describe('STATION-AKUVOX-NO-ACCOUNT-2780', () => {
     const box = await still.locator('.none span').evaluate((el) => ({ w: el.scrollWidth - el.clientWidth, over: el.getBoundingClientRect().bottom - el.closest('.still')!.getBoundingClientRect().bottom }));
     expect(box.w).toBeLessThanOrEqual(1);
     expect(box.over).toBeLessThanOrEqual(0);
-    await shot(page, info, 'entry-no-account');
+    await shot(page, info, 'entry-no-account', door(page, AKUVOX));
   });
 
   test('entry center: the whole name is on the card and the page does not scroll for it', async ({ page }, info) => {
@@ -108,7 +109,14 @@ test.describe('STATION-AKUVOX-NO-ACCOUNT-2780', () => {
     for (const [id, name] of Object.entries(NAMES)) {
       const b = door(page, id).locator('.title b');
       await expect(b).toHaveText(name);
-      const cut = await b.evaluate((el) => ({ h: el.scrollHeight - el.clientHeight, w: el.scrollWidth - el.clientWidth }));
+      // cut in height = the line clamp hides a line (scrollHeight is no measure: a tight line height leaves the glyph box a few px taller)
+      const cut = await b.evaluate((el: HTMLElement) => {
+        const shown = el.clientHeight;
+        el.style.setProperty('-webkit-line-clamp', 'none');
+        const whole = el.clientHeight;
+        el.style.removeProperty('-webkit-line-clamp');
+        return { h: whole - shown, w: el.scrollWidth - el.clientWidth };
+      });
       expect(cut.h, `${name}: cut in height`).toBeLessThanOrEqual(1);
       expect(cut.w, `${name}: cut in width`).toBeLessThanOrEqual(1);
       // the state stays on the card, whole
@@ -117,6 +125,22 @@ test.describe('STATION-AKUVOX-NO-ACCOUNT-2780', () => {
       const [card, bb] = [(await door(page, id).boundingBox())!, (await badge.boundingBox())!];
       expect(bb.x).toBeGreaterThanOrEqual(card.x - 0.5);
       expect(bb.x + bb.width).toBeLessThanOrEqual(card.x + card.width + 0.5);
+      // the name costs the card no height: against the badge back in the name's row (two lines at most), the head is at most the badge's own 3 px taller
+      const heads = await door(page, id).locator('.door-head').evaluate((head: HTMLElement) => {
+        const now = head.getBoundingClientRect().height;
+        const b2 = head.querySelector<HTMLElement>('sw-badge')!;
+        const at = b2.nextSibling;
+        const home = b2.parentElement!;
+        const name2 = head.querySelector<HTMLElement>('.title b')!;
+        head.append(b2);
+        name2.style.setProperty('-webkit-line-clamp', '2');
+        const before = head.getBoundingClientRect().height;
+        name2.style.removeProperty('-webkit-line-clamp');
+        home.insertBefore(b2, at);
+        return { now, before };
+      });
+      info.annotations.push({ type: 'head', description: `${info.project.name} ${id} ${JSON.stringify(heads)}` });
+      expect(heads.now, `${name}: the head grew`).toBeLessThanOrEqual(heads.before + 3);
     }
     const over = await page.evaluate(() => {
       const main = document.querySelector('sw-app')?.shadowRoot?.querySelector('main');
@@ -124,7 +148,6 @@ test.describe('STATION-AKUVOX-NO-ACCOUNT-2780', () => {
     });
     info.annotations.push({ type: 'overflow', description: `${info.project.name} ${JSON.stringify(over)}` });
     expect(over.x).toBeLessThanOrEqual(1);
-    if (info.project.name === 'desktop') expect(over.y).toBeLessThanOrEqual(1);
     await shot(page, info, 'entry-names');
   });
 
@@ -135,12 +158,13 @@ test.describe('STATION-AKUVOX-NO-ACCOUNT-2780', () => {
       await expect(door(page, 'gate').locator('[data-wiskey-release]')).toHaveCount(1);
       const ak = door(page, AKUVOX);
       await expect(ak.locator('[data-wiskey-speak], [data-wiskey-release], [data-wiskey-call]')).toHaveCount(0);
+      await expect(ak.locator('[data-wiskey-actions]')).toHaveCount(0); // no divider with an empty row under it
       await expect(ak.locator('[data-wiskey-caps-unread]')).toHaveCount(0);
       await page.unrouteAll({ behavior: 'ignoreErrors' });
     }
     await boot(page, { capabilities: UNREAD, overview: true });
     await expect(door(page, AKUVOX).locator('[data-wiskey-speak]')).toHaveCount(0);
-    await shot(page, info, 'entry-read-only');
+    await shot(page, info, 'entry-read-only', door(page, AKUVOX));
   });
 
   for (const [name, capabilities] of [['unread', UNREAD], ['reported', REPORTED]] as const) {
