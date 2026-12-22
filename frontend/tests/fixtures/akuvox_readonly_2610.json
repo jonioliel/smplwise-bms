@@ -78,7 +78,8 @@
       }
      },
      "read_only": true,
-     "health_source": "akuvox_diagnostics_sensor"
+     "health_source": "akuvox_diagnostics_sensor",
+     "unknown_as_before": false
     }
    ]
   },
@@ -159,7 +160,8 @@
       }
      },
      "read_only": true,
-     "health_source": "akuvox_diagnostics_sensor"
+     "health_source": "akuvox_diagnostics_sensor",
+     "unknown_as_before": false
     }
    ]
   },
@@ -238,7 +240,8 @@
       }
      },
      "read_only": true,
-     "health_source": "akuvox_diagnostics_sensor"
+     "health_source": "akuvox_diagnostics_sensor",
+     "unknown_as_before": false
     }
    ]
   },
@@ -319,7 +322,8 @@
       }
      },
      "read_only": true,
-     "health_source": "akuvox_diagnostics_sensor"
+     "health_source": "akuvox_diagnostics_sensor",
+     "unknown_as_before": false
     }
    ]
   },
@@ -400,7 +404,8 @@
       }
      },
      "read_only": true,
-     "health_source": "akuvox_diagnostics_sensor"
+     "health_source": "akuvox_diagnostics_sensor",
+     "unknown_as_before": false
     }
    ]
   },
@@ -481,7 +486,8 @@
       }
      },
      "read_only": true,
-     "health_source": "akuvox_diagnostics_sensor"
+     "health_source": "akuvox_diagnostics_sensor",
+     "unknown_as_before": false
     }
    ]
   },
@@ -560,7 +566,8 @@
       }
      },
      "read_only": true,
-     "health_source": null
+     "health_source": null,
+     "unknown_as_before": false
     }
    ]
   },
@@ -641,7 +648,8 @@
       }
      },
      "read_only": true,
-     "health_source": "akuvox_diagnostics_sensor"
+     "health_source": "akuvox_diagnostics_sensor",
+     "unknown_as_before": false
     }
    ]
   },
@@ -722,7 +730,8 @@
       }
      },
      "read_only": true,
-     "health_source": "akuvox_diagnostics_sensor"
+     "health_source": "akuvox_diagnostics_sensor",
+     "unknown_as_before": false
     }
    ]
   },
@@ -823,7 +832,8 @@
       }
      },
      "read_only": true,
-     "health_source": "akuvox_diagnostics_sensor"
+     "health_source": "akuvox_diagnostics_sensor",
+     "unknown_as_before": false
     }
    ]
   },
@@ -916,7 +926,8 @@
       }
      },
      "read_only": false,
-     "health_source": "hikvision_health_get"
+     "health_source": "hikvision_health_get",
+     "unknown_as_before": false
     }
    ]
   }

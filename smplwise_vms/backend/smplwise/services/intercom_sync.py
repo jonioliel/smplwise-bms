@@ -1267,6 +1267,12 @@ class IntercomSync(FeedSession):
         with self._cache_lock:
             return self._providers.get(station_id)
 
+    def named_providers(self) -> dict[str, str]:
+        """STATION-AKUVOX-NO-ACCOUNT-2780: {station id: maker} of every row of the last copy that names one (empty without a copy). Whatever
+        the feed's state: what a station is does not change while the connection is down (services/akuvox_readonly.py named_by_feed)."""
+        with self._cache_lock:
+            return dict(self._providers)
+
     def station_media(self, settings: Settings, station_id: str) -> dict[str, tuple[str, int, str]]:
         """AKUVOX-MEDIA-2700: the media routes WisKey published for the station with the served copy (`rtsp`, `snapshot`: scheme, port,
         path - checked by media_route), or {}: no served copy, no host, or none published. Server-side only, like the host."""

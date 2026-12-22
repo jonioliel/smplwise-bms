@@ -12,8 +12,9 @@ The contract is Arx's decision, sent to WisKey on 08.12 (consolidated reply sect
 
 It is offered on Home Assistant's WebSocket (the feed's session, which is what Arx uses) and, on the direct channel, only when listed in
 `direct/capabilities_v3`. It leaves Arx on its own closed channel (`station_capabilities`, services/wiskey_channels.py), as ONE frame
-`{type, id}` (a READ command: no `api_contract`, no parameter), only when WisKey lists it for the add-on's identity in
-`overview.api.commands`; never queued, never retried.
+`{type, id, parameters: {}}` (a READ command: no `api_contract`; STATION-AKUVOX-NO-ACCOUNT-2780: `parameters` is a required field of the
+frame, WisKey answers `invalid_fields` without it), only when WisKey lists it for the add-on's identity in `overview.api.commands`; never
+queued, never retried.
 
 The reader's rules (the contract's "unknown rules"; Arx is the reader, so they are Arx's to keep):
 - a missing field is unknown; a `state` or `source` value this reader does not know is unknown;
@@ -23,6 +24,13 @@ The reader's rules (the contract's "unknown rules"; Arx is the reader, so they a
 - `limits` is closed: `requires_call` (boolean) only; anything else is ignored;
 - an event type this reader does not know (`events.types`) is ignored;
 - Arx never offers an action whose state is not `supported`.
+
+STATION-AKUVOX-NO-ACCOUNT-2780, a report without a word about the actions: WisKey rc.27 answers `unknown` for every action of a Hikvision
+station (relays, talk, listen, every write) - it observes its pictures only. `unknown` there says nothing about the station, so it must
+not take the doors, talk and people of every Hikvision site away: while the administrator's switch (ONLY_WHEN_READ_KEY) keeps today's
+behaviour, such a station of a WRITE APPROVED maker is answered with `unknown_as_before` and the gate allows what is `unknown` (reason
+`actions_not_reported`). `unsupported` and a reported relay count still decide, one reported action brings the ordinary rule back for the
+whole station, and a read-only maker's `unknown` offers nothing, as before.
 
 Offline: a station keeps its last verified capabilities; "offline" belongs to the station's health (the feed's `online`), never to this
 document, and nothing here reads or changes it. A firmware change: WisKey answers `unknown` for what it did not verify on the new
@@ -122,7 +130,8 @@ R_UNSUPPORTED = "unsupported"
 R_UNKNOWN = "unknown"
 R_RELAY_COUNT = "relay_count_unknown"
 R_RELAY_MISSING = "relay_missing"
-REASONS = (R_NOT_REPORTED, R_NOT_READ, R_STATION, R_PROVIDER, R_SCHEMA, R_UNSUPPORTED, R_UNKNOWN, R_RELAY_COUNT, R_RELAY_MISSING)
+R_ACTIONS = "actions_not_reported"  # STATION-AKUVOX-NO-ACCOUNT-2780: allowed - the report says nothing about this station's actions
+REASONS = (R_NOT_REPORTED, R_NOT_READ, R_STATION, R_PROVIDER, R_SCHEMA, R_UNSUPPORTED, R_UNKNOWN, R_RELAY_COUNT, R_RELAY_MISSING, R_ACTIONS)
 # AKUVOX-READONLY-2610: a capability the station reports as supported, of a manufacturer Arx connects READ ONLY in this version (the owner
 # approves each later phase - door, people and cards, QR, calls - separately). Not in REASONS: STATION-CAPS-2600's vectors have no such
 # station; tests/test_akuvox_readonly_2610.py covers it.
@@ -136,6 +145,8 @@ R_PHASE = "phase_not_approved"
 # Arx knows (the health source, the browser's fallback for an older answer without `read_only`).
 READ_ONLY_PROVIDERS = frozenset({"akuvox"})
 READ_ONLY_CAPABILITIES = frozenset({"video", "snapshot", "events"})
+# STATION-AKUVOX-NO-ACCOUNT-2780: the capabilities that are actions (everything but the picture and the events)
+ACTION_CAPABILITIES = frozenset(CAPABILITIES) - READ_ONLY_CAPABILITIES
 # Where a station's health comes from, by manufacturer (the capabilities vector offline_station; health is never part of this document):
 # WisKey's `health/get` for Hikvision, the station's diagnostics sensor in Home Assistant for Akuvox. A code, never shown as such.
 HEALTH_SOURCES = {"hikvision": "hikvision_health_get", "akuvox": "akuvox_diagnostics_sensor"}
@@ -279,7 +290,12 @@ def can(mode: str, station: dict[str, Any] | None, capability: str, *, index: in
     if state == UNSUPPORTED:
         return {"allowed": False, "reason": R_UNSUPPORTED}
     if state != SUPPORTED:
-        return {"allowed": False, "reason": R_UNKNOWN}
+        if not station.get("unknown_as_before") or station.get("read_only"):
+            return {"allowed": False, "reason": R_UNKNOWN}
+        count = station.get("relay_count")  # STATION-AKUVOX-NO-ACCOUNT-2780: nothing is reported of the actions - as before
+        if capability == "relays" and index is not None and count is not None and not 1 <= index <= count:
+            return {"allowed": False, "reason": R_RELAY_MISSING}
+        return {"allowed": True, "reason": R_ACTIONS}
     if station.get("read_only") and capability not in READ_ONLY_CAPABILITIES:
         return {"allowed": False, "reason": R_PHASE}  # AKUVOX-READONLY-2610: supported, but not offered in this version
     if capability == "relays" and index is not None:
@@ -294,8 +310,8 @@ def can(mode: str, station: dict[str, Any] | None, capability: str, *, index: in
 # ---------------------------------------------------------------- the read
 
 async def send(call: intercom_client.Call) -> Any:
-    """ONE frame: `{type}` (+ the id ha_client sets) - parameters exactly `{}`, a READ: no `api_contract`, no other key."""
-    frame = await call(intercom_client.command_type(COMMAND))
+    """ONE frame: `{type, parameters: {}}` (+ the id ha_client sets) - a READ: no `api_contract`, no other key."""
+    frame = await call(intercom_client.command_type(COMMAND), parameters={})
     if isinstance(frame, dict) and frame.get("success") is True:
         return frame.get("result")
     if isinstance(frame, dict) and frame.get("success") is False:
@@ -600,9 +616,20 @@ def fallback_of(entry: Snapshot, only_when_read_on: bool) -> bool:
     return bool(only_when_read_on and entry.mode == UNAVAILABLE and not entry.stations)
 
 
+def actions_silent(station: dict[str, Any]) -> bool:
+    """STATION-AKUVOX-NO-ACCOUNT-2780: a station of a write-approved maker whose report (read in a format Arx knows) says nothing about its
+    actions: not one of ACTION_CAPABILITIES is reported as supported. (An `unsupported` one is still refused by the gate.)"""
+    from . import akuvox_readonly
+
+    if station.get("read_only") or not station.get("schema_known") or station.get("provider") not in akuvox_readonly.WRITE_APPROVED_PROVIDERS:
+        return False
+    states = station.get("capabilities") or {}
+    return all((states.get(name) or {}).get("state", UNKNOWN) != SUPPORTED for name in ACTION_CAPABILITIES)
+
+
 def known_only(station_id: str, label: str) -> dict[str, Any]:
     """AKUVOX-READONLY-2610: the model of a station Arx knows only from the durable read-only set (the capabilities do not name it right
-    now): read only, every capability unknown."""
+    now) or from the maker on its overview row (STATION-AKUVOX-NO-ACCOUNT-2780): read only, every capability unknown."""
     from . import akuvox_readonly
 
     provider = label if PROVIDER.fullmatch(label) and label != akuvox_readonly.DUPLICATE and label != akuvox_readonly.NO_PROVIDER else None
@@ -619,9 +646,11 @@ def view(entry: Snapshot, visible: Any, *, technical: Any = None, only_when_read
     station level below `technical`, as intercom_authority.view_station) gets its `model` and `firmware` as null.
 
     AKUVOX-READONLY-2610 (merge decision and review finding 2): `read_only` - the ids read only NOW (akuvox_readonly.read_only_ids: the
-    durable set and the snapshot, the installation switch applied) - sets each station's `read_only`; a station of `known` (the durable
-    set) that the snapshot does not hold is added as a read-only station with every capability unknown. The `fallback` keeps today's
-    behaviour only for the OTHER stations: `can` (here and in the browser) refuses a read-only station's actions in every mode."""
+    durable set, the makers of the overview rows and the snapshot, the installation switch applied) - sets each station's `read_only`; a
+    station of `known` (akuvox_readonly.labels) that the snapshot does not hold is added as a read-only station with every capability
+    unknown. The `fallback` keeps today's behaviour only for the OTHER stations: `can` (here and in the browser) refuses a read-only
+    station's actions in every mode. STATION-AKUVOX-NO-ACCOUNT-2780: `unknown_as_before` per station (actions_silent, only while the
+    administrator's switch keeps today's behaviour)."""
     from . import akuvox_readonly
 
     stations = dict(entry.stations)
@@ -631,6 +660,7 @@ def view(entry: Snapshot, visible: Any, *, technical: Any = None, only_when_read
             if akuvox_readonly.hits(ro, [sid]) and not any(k.casefold() == sid.casefold() for k in stations):
                 stations[sid] = known_only(sid, label)
         stations = {sid: {**st, "read_only": bool(akuvox_readonly.hits(ro, [sid]))} for sid, st in stations.items()}
+    stations = {sid: {**st, "unknown_as_before": bool(only_when_read_on and actions_silent(st))} for sid, st in stations.items()}
 
     def shown(sid: str) -> dict[str, Any]:
         st = stations[sid]
