@@ -672,7 +672,7 @@ custom role.
 - **From 2.73:** if "Lives here from" is earlier than the day of the move, it becomes the day of the move (7.3).
 - To another building: first remove the card's extra units.
 
-### 11.7 Electricity and water bills when a unit passes to another customer (from 2.78, not published when this was written)
+### 11.7 Electricity and water bills when a unit passes to another customer (from 2.79, not published when this was written)
 - **One action, "replace the customer in a unit":** the account of who leaves closes the day before the entry, and a new account opens for
   who enters. The final bill is a draft until a person issues it.
 - **A bill that was issued and not paid yet,** and covers days after the leaving: cancel it on the bills screen, then do the replacement.
