@@ -1592,6 +1592,7 @@ export const TAB_PERMISSIONS: Record<string, string[]> = {
   [MULTIMEDIA_SETTINGS_HREF]: ['system.configure'],
   // CR-023: energy.view / energy.manage are installation-scope in v1; the settings tab is for managers (prices, business) and system administrators (retention)
   [INFRA_METERS_HREF]: ['energy.view'],
+  [INFRA_CONTROL_HREF]: ['energy.view'], // METER-CONTROL-2780
   [INFRA_GENERATOR_HREF]: ['generator.view'],
   [INFRA_ELEVATORS_HREF]: ['devices.read'],
   [INFRA_TEMPERATURE_HREF]: ['devices.read'],
