@@ -200,6 +200,13 @@ no longer be computed), `unit_left`, and `link_lost` (a resident's extra unit th
 - electricity: 1 kWh an hour, 1 to 14 September = 14 x 24 = 336.00 kWh x 0.5000 = 168.00, with VAT 198.24;
 - water: 0.020 m3 an hour, the same days = 336 x 0.020 = 6.720 m3; water 67.20 + VAT 12.10, sewage 33.60 + VAT 6.05: 118.95.
 
+Run on the test server on 22 December 2026: this file on 79c585abe, 78 passed; 97 neighbouring files (bills, meters, customers,
+residents, backup, wire types, texts) 2662 passed, 5 skipped, 0 failed. About 74 of them ran on cbfd36525, which differs in one Hebrew
+sentence and in the recorded statements. Not run: the browser tests, the whole suite and the gate.
+
+`tests/fixtures/bill_ledger_b_sql_golden.json` was recorded again on purpose. The one difference is the read of
+`customers.account.<energy|water>.<id>` before a draft is written, inside the write transaction: 42 lines added, none removed or changed.
+
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)
 
 `management/tasks.json`:
