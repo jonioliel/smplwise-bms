@@ -18,6 +18,8 @@ import json
 import re
 import time
 
+import pytest
+
 from tenants_gate_world import API, PHONE_A, crid
 from test_tenants_privacy_on_behalf_2710 import DANA, _decline, _fulfil, _manager, _record, _signed_in
 import test_tenants_privacy_on_behalf_2710 as behalf
@@ -27,6 +29,16 @@ from smplwise import db as dbmod
 from smplwise.db import new_id
 
 g = behalf.g  # the gate world with the privacy routes (a fixture)
+
+
+@pytest.fixture(autouse=True)
+def _stamps_start_from_the_clock(monkeypatch):
+    """The last order stamp belongs to the process: a test that writes stamps ahead of the clock (the stepped back clock: 5 seconds)
+    left it ahead for the tests after it, and on a fast machine the next change was stamped after the second it was made in (nightly of
+    22.12). Every test starts from the clock, as after a restart of the add-on."""
+    from smplwise.services.tenants import gate_number_watch as nw
+
+    monkeypatch.setattr(nw, "_last_order", 0)
 
 UTC = dt.timezone.utc
 STAMPS = (("tenant_cards", "phone_changed_us"), ("tenant_privacy_requests", "created_us"), ("tenant_inquiries", "created_us"),
