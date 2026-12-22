@@ -18,6 +18,7 @@ const he = {
     relay_count_unknown: 'מספר הממסרים של העמדה לא ידוע',
     relay_missing: 'לעמדה אין ממסר כזה',
     phase_not_approved: 'העמדה מחוברת לקריאה בלבד בגרסה הזו',
+    actions_not_reported: 'עוד אין דיווח אילו פעולות העמדה תומכת בהן',
   },
   /** The actions, as the "not offered" line names them. */
   actions: {
@@ -38,12 +39,14 @@ const he = {
   unread: {
     fallback: 'לא ניתן היה לקרוא את יכולות העמדה. הפעולות מוצגות כמו קודם.',
     strict: 'לא ניתן היה לקרוא את יכולות העמדה. פעולות שתלויות ביכולות לא מוצגות עד שהקריאה תצליח.',
+    /** STATION-AKUVOX-NO-ACCOUNT-2780: the report came, without a word about the actions (the station's details only) */
+    actions: 'עוד אין דיווח אילו פעולות העמדה תומכת בהן, ולכן הן מוצגות כמו קודם.',
   },
   /** STATION-CAPS-SETTING-2600: the system administrator's switch in Settings › תצוגת מסך התחנות. The switch is ON when the stored
    * `access.station_caps_only_when_read` is `off` (strict): "show only what was actually read". */
   setting: {
     label: 'כשאי אפשר לקרוא את יכולות העמדה, להציג רק מה שנקרא בפועל',
-    text: 'כבוי (ברירת המחדל): כשהקריאה נכשלת ואין נתונים שנבדקו קודם, כפתורי הדלת, הדיבור והווידאו נשארים כמו קודם, עם הערה שהיכולות לא נקראו. מופעל: פעולות שתלויות ביכולות לא מוצגות עד שהקריאה מצליחה. יכולות שכבר נבדקו תמיד קובעות. המתג נשמר מיד, בלי כפתור השמירה. רק מנהל מערכת משנה, וכל שינוי נרשם ביומן.',
+    text: 'כבוי (ברירת המחדל): כשהקריאה נכשלת ואין נתונים שנבדקו קודם, או כשאין דיווח על הפעולות של העמדה, כפתורי הדלת, הדיבור והווידאו נשארים כמו קודם, עם הערה. מופעל: פעולות שתלויות ביכולות לא מוצגות עד שהקריאה מצליחה. יכולות שכבר נבדקו תמיד קובעות. המתג נשמר מיד, בלי כפתור השמירה. רק מנהל מערכת משנה, וכל שינוי נרשם ביומן.',
     saved: 'נשמר',
     failed: 'השינוי לא נשמר',
   },
@@ -74,6 +77,8 @@ const he = {
     /** "<online / offline> · <source>" */
     healthFrom: '{state} · לפי {source}',
     readOnly: 'העמדה מחוברת לקריאה בלבד. פתיחת דלת, אנשים וכרטיסים, קודי QR ושיחות יתווספו בהמשך.',
+    /** STATION-AKUVOX-NO-ACCOUNT-2780: a read-only station whose capabilities were not read */
+    readOnlyUnread: 'העמדה מחוברת לקריאה בלבד: אפשר לראות תמונה, וידאו ואירועים. היכולות שלה עוד לא נקראו.',
   },
   providers: {
     hikvision: 'Hikvision',

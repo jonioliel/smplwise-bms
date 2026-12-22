@@ -7,6 +7,7 @@ import '../components/sw-card';
 import '../components/sw-badge';
 import '../components/sw-button';
 import '../components/sw-chip';
+import { ReadBack } from '../components/read-back';
 import '../components/sw-drawer';
 import '../components/sw-field';
 import '../components/sw-dialog';
@@ -358,10 +359,20 @@ export class SystemDevices extends LitElement {
     if (next !== this.perPage) this.perPage = next;
   }
 
-  private async reload() {
+  /** TRUE-RESULTS-2780: "the name was saved" is said when the list shows it. */
+  private readonly back = new ReadBack(this, async () => {
+    const failed = await this.reload();
+    this.error = ''; // the row says it
+    return failed;
+  });
+  /** whose name was sent: the row stands in that camera's drawer while it is open */
+  private aliasFor = '';
+
+  /** '' when the cameras were read, else why not. */
+  private async reload(): Promise<string> {
     if (!isApi()) {
       this.cameras = null;
-      return;
+      return '';
     }
     this.error = '';
     try {
@@ -371,9 +382,11 @@ export class SystemDevices extends LitElement {
       this.canSync = r.can_sync;
       cameraImageHealth().then((h) => (this.image = h)).catch(() => (this.image = null));
       get<{ discovery: { cameras_last_ok: string | null; cameras_last_error: string | null; streams_last_error: string | null; interval_s: number } }>('health').then((h) => (this.discovery = h.discovery)).catch(() => undefined);
+      this.back.landed();
     } catch (err) {
       this.error = describeError(err);
     }
+    return this.error;
   }
 
   private async sync() {
@@ -408,12 +421,14 @@ export class SystemDevices extends LitElement {
   private async saveAlias(id: string) {
     this.busy = true;
     this.error = '';
+    this.message = '';
     const alias = this.alias.trim();
     try {
       // FIX-SA4-2572 (SA4-07 item 5): an empty field clears the alias (the recorder's name shows again) - it used to send nothing
       await updateCamera(id, { alias });
-      await this.reload();
-      this.message = alias ? tr('הכינוי נשמר (השם במקליט לא השתנה)') : tr('הכינוי נמחק: מוצג השם מהמקליט');
+      this.aliasFor = id;
+      await this.back.confirm(() => (this.message = alias ? tr('הכינוי נשמר (השם במקליט לא השתנה)') : tr('הכינוי נמחק: מוצג השם מהמקליט')),
+        () => (this.cameras?.find((c) => c.id === id)?.alias ?? '') === alias);
     } catch (err) {
       this.error = describeError(err);
     } finally {
@@ -548,7 +563,7 @@ export class SystemDevices extends LitElement {
         ${recorderFacts ? html`<sw-button slot="actions" icon="info" data-health-recorder-open aria-haspopup="dialog" aria-expanded=${String(this.recorderOpen)} @click=${() => (this.recorderOpen = true)}>${vt('videoCopy.recorderDetails')}</sw-button>` : nothing}
         ${api && this.discovery ? html`<div style="font-size:var(--sw-fs-xs);color:${this.discovery.cameras_last_error ? 'var(--sw-danger)' : 'var(--sw-text-3)'};margin-block-end:8px">${tr('גילוי אוטומטי מהמקליט כל {n} דק׳', { n: Math.round(this.discovery.interval_s / 60) })} · ${this.discovery.cameras_last_error ? tr('נכשל: {error}', { error: this.discovery.cameras_last_error }) : this.discovery.cameras_last_ok ? tr('הצליח {time}', { time: this.discovery.cameras_last_ok.replace('T', ' ').replace('Z', ' UTC') }) : tr('טרם רץ')}${this.discovery.streams_last_error ? ` · ${tr('זרמי go2rtc: {error}', { error: this.discovery.streams_last_error })}` : ''}</div>` : nothing}
         ${api && this.canSync ? html`<sw-button slot="actions" variant="primary" icon="plus" @click=${() => { this.dialog = true; this.dialogError = ''; this.formAlias = ''; this.formChannel = (all.length ? Math.max(...all.map((c) => c.channel)) : 0) + 1; }}>${tr('רישום ידני')}</sw-button>` : nothing}
-        ${this.message ? html`<div class="ok">${this.message}</div>` : nothing}
+        ${this.message ? html`<div class="ok">${this.message}</div>` : nothing}${cam && cam.id === this.aliasFor ? nothing : this.back.note()}
         ${this.error && !(isApi() && !api) ? html`<div class="err">${this.error}</div>` : nothing}
         ${api && this.image ? html`<camera-image-health-card .data=${this.image} .selected=${this.imageFilter}
           @cih-updated=${(e: CustomEvent<ImageHealth>) => (this.image = e.detail)} @cih-filter=${(e: CustomEvent<ImageKind | null>) => (this.imageFilter = e.detail)}></camera-image-health-card>` : nothing}
@@ -572,6 +587,7 @@ export class SystemDevices extends LitElement {
           ${cam
             ? html`<sw-drawer open heading=${cam.name} subheading=${cam.sub} @close=${() => (this.selected = null)}>
                 <sw-field label=${tr('כינוי מקומי')} hint=${tr('שינוי כינוי אינו משנה את הכיתוב על התמונה; השם במקליט נשמר בנפרד')}><input .value=${api ? this.alias : cam.name} ?disabled=${!api || !this.canSync} @input=${(e: Event) => (this.alias = (e.target as HTMLInputElement).value)} /></sw-field>
+                ${cam.id === this.aliasFor ? this.back.note() : nothing}
                 <dl>
                   <dt>${vt('videoCopy.nameOnRecorder')}</dt><dd>${api ? cam.api?.name_source || '—' : `Camera ${cam.channel}`}</dd>
                   <dt>Tracks</dt><dd><span class="ltr">${api ? `${cam.api?.main_track ?? '?'} / ${cam.api?.sub_track ?? '?'}` : `${cam.channel}01 / ${cam.channel}02`}</span></dd>

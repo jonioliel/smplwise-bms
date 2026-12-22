@@ -64,7 +64,7 @@ export interface BridgeKeyBridgeKeyHandOverLastRotation {
   gen_to: number;
   verified_old_rejected: boolean;
   anchor_eligible: boolean;
-  completed_at: string;
+  completed_at: string | null;
 }
 
 export interface BridgeKeyBridgeKeyHistoryItem {
@@ -77,7 +77,7 @@ export interface BridgeKeyBridgeKeyHistoryItem {
   gen_to: number;
   overlap_s: number;
   started_at: string;
-  t0_at: string;
+  t0_at: string | null;
   switched_at: string | null;
   ended_at: string | null;
   result_code: string | null;
@@ -117,7 +117,7 @@ export interface BridgeKeyBridgeKeyLast {
   gen_to: number;
   overlap_s: number;
   started_at: string;
-  t0_at: string;
+  t0_at: string | null;
   switched_at: string | null;
   ended_at: string | null;
   result_code: string | null;
@@ -177,14 +177,14 @@ export interface BridgeKeyBridgeKeyRotation {
   gen_to: number;
   overlap_s: number;
   started_at: string;
-  t0_at: string;
-  switched_at: string;
+  t0_at: string | null;
+  switched_at: string | null;
   ended_at: unknown;
   result_code: unknown;
   peer_retire_ok: unknown;
   anchor_eligible: boolean;
   steps: BridgeKeyBridgeKeyRotationStep[];
-  retire_at: string;
+  retire_at: string | null;
 }
 
 export interface BridgeKeyBridgeKeyRotationStep {
@@ -208,15 +208,15 @@ export interface BridgeKeyPutBridgeKeySettings {
   peer_available: boolean;
   adopted: boolean;
   key: BridgeKeyBridgeKeyKey | null;
-  keys: BridgeKeyPutBridgeKeySettingsKey[];
+  keys: BridgeKeyBridgeKeyKey2[];
   rotation: BridgeKeyBridgeKeyRotation | null;
-  last: BridgeKeyPutBridgeKeySettingsLast | null;
-  history: BridgeKeyPutBridgeKeySettingsHistoryItem[];
+  last: BridgeKeyBridgeKeyLast | null;
+  history: BridgeKeyBridgeKeyHistoryItem[];
   reminder_days: number;
   reminder_values: number[];
   reminder_due: boolean;
   can_start: boolean;
-  blocked_by: string;
+  blocked_by: string | null;
   automatic: string;
   owner_contacts: BridgeKeyBridgeKeyOwnerContacts;
   notice_banner: BridgeKeyBridgeKeyNoticeBanner;
@@ -226,58 +226,10 @@ export interface BridgeKeyPutBridgeKeySettings {
 }
 
 export interface BridgeKeyPutBridgeKeySettingsHandOver {
-  key_generation: number;
+  key_generation: number | null;
   last_rotation: unknown;
   anchor_decrease_available: boolean;
   bridge_generation: unknown;
-}
-
-export interface BridgeKeyPutBridgeKeySettingsHistoryItem {
-  id: string;
-  mode: string;
-  state: string;
-  kid_from: string;
-  kid_to: string;
-  gen_from: number;
-  gen_to: number;
-  overlap_s: number;
-  started_at: string;
-  t0_at: string;
-  switched_at: string;
-  ended_at: unknown;
-  result_code: unknown;
-  peer_retire_ok: unknown;
-  anchor_eligible: boolean;
-  steps: Record<string, unknown>[];
-}
-
-export interface BridgeKeyPutBridgeKeySettingsKey {
-  kid: string;
-  generation: number;
-  state: string;
-  created_at: string;
-  activated_at: string;
-  verify_until: string | null;
-  ended_at: unknown;
-}
-
-export interface BridgeKeyPutBridgeKeySettingsLast {
-  id: string;
-  mode: string;
-  state: string;
-  kid_from: string;
-  kid_to: string;
-  gen_from: number;
-  gen_to: number;
-  overlap_s: number;
-  started_at: string;
-  t0_at: string;
-  switched_at: string;
-  ended_at: unknown;
-  result_code: unknown;
-  peer_retire_ok: unknown;
-  anchor_eligible: boolean;
-  steps: BridgeKeyBridgeKeyRotationStep[];
 }
 
 export interface BridgeKeyPutBridgeKeySettingsRevocation {
@@ -308,7 +260,7 @@ export interface BridgeKeyPutOwnerContacts {
   reminder_values: number[];
   reminder_due: boolean;
   can_start: boolean;
-  blocked_by: string;
+  blocked_by: string | null;
   automatic: string;
   owner_contacts: BridgeKeyPutOwnerContactsOwnerContacts;
   notice_banner: BridgeKeyBridgeKeyNoticeBanner;
@@ -342,30 +294,11 @@ export interface BridgeKeyPutOwnerContactsRevocation {
   last_reveal_at: unknown;
   wiskey_present: boolean;
   announce_path: boolean;
-  paired_at: string;
+  paired_at: string | null;
 }
 
 export interface BridgeKeyResumeRotation {
-  rotation: BridgeKeyResumeRotationRotation;
-}
-
-export interface BridgeKeyResumeRotationRotation {
-  id: string;
-  mode: string;
-  state: string;
-  kid_from: string;
-  kid_to: string;
-  gen_from: number;
-  gen_to: number;
-  overlap_s: number;
-  started_at: string;
-  t0_at: string;
-  switched_at: string | null;
-  ended_at: string;
-  result_code: string | null;
-  peer_retire_ok: number;
-  anchor_eligible: boolean;
-  steps: BridgeKeyBridgeKeyLastStep[];
+  rotation: BridgeKeyBridgeKeyLast;
 }
 
 /** The new pairing code after an emergency revocation, for the manual entry in the bridge. */
@@ -390,10 +323,10 @@ export interface BridgeKeyRevokeBridgeKeyStatus {
   peer_available: boolean;
   adopted: boolean;
   key: unknown;
-  keys: BridgeKeyRevokeBridgeKeyStatusKey[];
+  keys: BridgeKeyBridgeKeyKey2[];
   rotation: unknown;
-  last: BridgeKeyRevokeBridgeKeyStatusLast | null;
-  history: BridgeKeyRevokeBridgeKeyStatusLast[];
+  last: BridgeKeyBridgeKeyLast | null;
+  history: BridgeKeyBridgeKeyHistoryItem[];
   reminder_days: number;
   reminder_values: number[];
   reminder_due: boolean;
@@ -412,35 +345,6 @@ export interface BridgeKeyRevokeBridgeKeyStatusHandOver {
   last_rotation: BridgeKeyBridgeKeyHandOverLastRotation | null;
   anchor_decrease_available: boolean;
   bridge_generation: unknown;
-}
-
-export interface BridgeKeyRevokeBridgeKeyStatusKey {
-  kid: string;
-  generation: number;
-  state: string;
-  created_at: string;
-  activated_at: string;
-  verify_until: unknown;
-  ended_at: string;
-}
-
-export interface BridgeKeyRevokeBridgeKeyStatusLast {
-  id: string;
-  mode: string;
-  state: string;
-  kid_from: string;
-  kid_to: string;
-  gen_from: number;
-  gen_to: number;
-  overlap_s: number;
-  started_at: string;
-  t0_at: string;
-  switched_at: unknown;
-  ended_at: string;
-  result_code: string;
-  peer_retire_ok: unknown;
-  anchor_eligible: boolean;
-  steps: unknown[];
 }
 
 export interface BridgeKeyRevokeBridgeKeyStatusOwnerContacts {

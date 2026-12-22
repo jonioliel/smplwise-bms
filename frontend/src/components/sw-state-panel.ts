@@ -178,6 +178,10 @@ export class SwStatePanel extends LitElement {
       border-radius: var(--sw-r-sm);
       box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 14%, transparent);
     }
+    /* TRUE-RESULTS-2780: the row of read-back.ts stands in narrow places (a drawer, a phone): its tile keeps its shape */
+    :host([data-unverified]) .icon {
+      flex: none;
+    }
     :host([state='error']) .icon {
       background: var(--sw-danger-soft);
       color: var(--sw-danger);

@@ -78,7 +78,7 @@ export const en = {
   composeSub: 'Appears to the recipients on the notice board, and on the TV boards you choose',
   audOutOfScope: 'The audience is outside the scope of your permission',
   boardOff: '{name} · off',
-  noBoards: 'No TV boards yet',
+  noBoards: 'No TV boards yet', boardsUnread: 'The list of boards was not loaded',
   fDwell: 'Time on the board (seconds)',
   fDwellHint: "Empty = the board's rotation time; long text and urgent = double",
   fWhen: 'Validity wording on the board (optional)',

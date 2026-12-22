@@ -2038,7 +2038,7 @@
 "פרטי Frigate לא הוגדרו.": "The Frigate credentials are not configured.",
 "פרטי ה־NVR לא הוגדרו בהגדרות ה־Add-on.": "The NVR details have not been set in the add-on settings.",
 "פרטי ה־NVR לא הוגדרו.": "The NVR credentials are not configured.",
-"פרטי הגישה למצלמות עמדות WisKey לא הוגדרו (wiskey_username בהגדרות החיבור של ההתקנה, הסיסמה בהגדרות › חיבורים › סודות).": "The credentials for WisKey door station cameras are not configured (wiskey_username in the installation's connection settings, the password in Settings › Connections › Secrets).",
+"לא הוגדר חשבון וידאו למצלמת העמדה. מגדירים אותו בהגדרות › חיבורים › \"מצלמות עמדות WisKey\".": "No video account is set for the station’s camera. Set it in Settings › Connections › “WisKey station cameras”.",
 "פרטי ההתחברות של המקליט לא הוגדרו.": "The recorder sign-in details are not configured.",
 "פרטי החיבור השתנו בינתיים; טענו את הדף מחדש.": "The connection details changed in the meantime; reload the page.",
 "פריט הסקירה לא נמצא.": "The review item was not found.",
