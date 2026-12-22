@@ -3,7 +3,7 @@ import { BUILDING, CUSTOMERS, FLOORS } from '../src/customer-card/fixtures';
 import type { Customer } from '../src/customer-card/model';
 import { cardWire, heldWire, partsWire, previewWire, rowsWire, suggestionsWire } from './customer-card-wire';
 import { ADMIN } from './page-access-fixtures';
-import { installPageAccessMock } from './page-access-mock';
+import { installPageAccessMock, type Person } from './page-access-mock';
 
 // CUSTOMER-CARD-2780: the electricity's customers of the real app on the invented customers, with the customer card's switch on.
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
@@ -31,7 +31,7 @@ export interface BillsMock {
   change: (id: string, to: Partial<ReturnType<typeof billing>>) => void;
 }
 
-export async function bills(page: Page, lang: 'he' | 'en' = 'he', customers = true): Promise<BillsMock> {
+export async function bills(page: Page, lang: 'he' | 'en' = 'he', customers = true, person: Person = PERSON): Promise<BillsMock> {
   const numbered = CUSTOMERS.filter((c) => c.number);
   const modules = { tenants: true, tenants_kind: 'mixed', customers };
   const kept = new Map(numbered.map((c) => [`e-${c.id}`, { ...billing(c), accounts: [{ id: `${c.id}-a`, name: c.holdings[0]?.what ?? c.name, status: 'active' }], bills: [] }]));
@@ -53,7 +53,7 @@ export async function bills(page: Page, lang: 'he' | 'en' = 'he', customers = tr
     const row = (extra['customers/overview'] as ReturnType<typeof rowsWire>).items.find((r) => r.energy_customer_id === id);
     if (row) row.name = c.name;
   } };
-  await installPageAccessMock(page, { person: PERSON, lang, modules, extra });
+  await installPageAccessMock(page, { person, lang, modules, extra });
   const write = (route: Route) => {
     const req = route.request();
     const body = (req.postDataJSON() ?? {}) as Record<string, unknown>;
