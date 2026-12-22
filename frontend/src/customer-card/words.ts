@@ -7,6 +7,8 @@ import type { Bill, BillState, Contact, ContactRole, Customer, Holding, Inquiry,
 
 export const money = (x: number | string): string => `${f2(x)} ₪`;
 export const whole = (x: number | string): string => new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(Number(x));
+/** A name inside a sentence keeps its own direction: a Hebrew name in an English line never swaps places with the date beside it. */
+export const own = (name: string): string => `\u2068${name}\u2069`;
 export const day = (iso: string): string => fmtDate(iso);
 
 export const spanText = (p: Period): string => (!p.from ? (p.until ? tr('עד {to}', { to: day(p.until) }) : tr('יום הכניסה לא נרשם')) : p.until ? tr('{from} עד {to}', { from: day(p.from), to: day(p.until) }) : tr('מ־{from}', { from: day(p.from) }));

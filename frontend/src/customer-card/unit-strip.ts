@@ -9,7 +9,7 @@ import { residentsCss } from '../tenants/residents-styles';
 import { tr } from '../i18n/msg/customer-card';
 import { meterHref } from './routes';
 import { canTurnover, turnoverDialog, turnoverIcon, turnoverKey } from './turnover';
-import { day, money, monthBrief, whole } from './words';
+import { day, money, monthBrief, own, whole } from './words';
 
 /** The other customers of a unit that several share (`together`). */
 type Also = { also?: readonly CustomerHead[] };
@@ -151,7 +151,7 @@ export class CustomerUnitStrip extends LitElement {
 
   private earlier(d: UnitCustomer) {
     const b = d.before;
-    return b ? html`<p class="before" data-before title=${b.name}>${b.starts_on ? tr('לפני כן: {name}, {from} עד {to}', { name: b.name, from: day(b.starts_on), to: day(b.ends_on) }) : tr('לפני כן: {name}, עד {to}', { name: b.name, to: day(b.ends_on) })}</p>` : nothing;
+    return b ? html`<p class="before" data-before title=${b.name}>${b.starts_on ? tr('לפני כן: {name}, {from} עד {to}', { name: own(b.name), from: day(b.starts_on), to: day(b.ends_on) }) : tr('לפני כן: {name}, עד {to}', { name: own(b.name), to: day(b.ends_on) })}</p>` : nothing;
   }
 
   render() {
