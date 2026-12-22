@@ -20,6 +20,7 @@ import { customersOverview } from '../api/customers';
 import type { CustomerRow } from '../api/generated/wire-customer-parts';
 import type { ListRow } from '../customer-card/list-view';
 import { placesText } from '../customer-card/place-words';
+import { serverDoors, type Made } from '../customer-card/door-source';
 import { tr } from '../i18n/msg/electricity';
 import { blankCustomerForm as blank, customerField, customerFormOf, customerFormProblems, customerMatches, customerSaveBody, withNextNumber, type CustomerForm as Form } from '../components/customer-form';
 
@@ -54,7 +55,7 @@ export class ElecCustomersPage extends ElecBase {
   connectedCallback() {
     super.connectedCallback();
     if (energyAccess().bills) void this.loadList();
-    if (customersOn()) void Promise.all([import('../customer-card/list-view'), import('../customer-card/card-page'), import('../customer-card/match-page')]).then(() => this.requestUpdate());
+    if (customersOn()) void Promise.all([import('../customer-card/list-view'), import('../customer-card/card-page'), import('../customer-card/match-page'), import('../customer-card/create-dialog')]).then(() => this.requestUpdate());
   }
   willUpdate(ch: Map<string, unknown>) {
     if (!ch.has('segments')) return;
@@ -196,7 +197,11 @@ export class ElecCustomersPage extends ElecBase {
     if (own) return html`<customer-card-page customerId=${own} add=${this.params.get('add') ?? ''} back=${href.customers()} backLabel=${tr('כל הלקוחות')}></customer-card-page>${edit ? this.renderCard() : nothing}`;
     const list = this.st === 'loading' ? skeleton(5) : this.st === 'error' ? stateBox('error', 'warning', tr('לא ניתן לטעון את הלקוחות'), { label: tr('נסה שוב'), run: () => void this.loadList() })
       : html`<customer-list-view .layout=${phone ? 'phone' : 'wide'} .rows=${this.rows()} match=${manage ? matchHref() : ''} create=${manage ? `#${route.customers()}/new` : ''}></customer-list-view>`;
-    return html`${list}${key && this.st !== 'loading' ? this.renderCard() : nothing}`; // a new customer, or one who was not matched yet: the form he always had
+    if (key === 'new' && manage) {
+      return html`${list}<customer-create-dialog open door="electricity" .source=${serverDoors} .layout=${phone ? 'phone' : 'wide'} @close=${() => go(route.customers())}
+        @saved=${(e: CustomEvent<{ made: Made }>) => { void this.loadList(true).then(() => go(route.customer(e.detail.made.id))); }}></customer-create-dialog>`;
+    }
+    return html`${list}${key && this.st !== 'loading' ? this.renderCard() : nothing}`; // one who was not matched yet: the form he always had
   }
 
   render() {

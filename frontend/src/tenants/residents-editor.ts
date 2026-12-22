@@ -17,6 +17,9 @@ import {
 import { CONSENT_TEXT, ROLE_TEXT } from './residents-words';
 import { residentsCss } from './residents-styles';
 import { tr } from '../i18n/msg/tenants-residents';
+import { customersOn } from '../customer-card/switch'; // CUSTOMER-CARD-2780: the customer behind a new card, while its switch is on
+import { savingCustomer } from '../customer-card/doors';
+import type { CustomerOfCard } from '../customer-card/card-customer';
 
 type FieldName = 'name' | 'phone' | 'lives_until' | 'note';
 // i18n-keep: each language is named in its own language (as in the language switch)
@@ -73,6 +76,7 @@ export class TenantsResidentEditor extends LitElement {
       this.refusal = null;
       this.failure = '';
       this.busy = false;
+      if (!this.card && customersOn()) void import('../customer-card/card-customer');
     }
   }
 
@@ -110,7 +114,11 @@ export class TenantsResidentEditor extends LitElement {
     try {
       let card: TenantCardDetail;
       if (!this.card) {
-        card = (await createCard(createBody(this.unitId, this.form, true))).card;
+        const body = createBody(this.unitId, this.form, true);
+        const customer = this.renderRoot.querySelector<CustomerOfCard>('customer-of-card')?.said();
+        const made = await savingCustomer({ name: this.form.name, phone: this.form.phone, place: this.unitName }, (answers) => createCard(customer ? { ...body, customer: { ...customer, ...answers } } : body));
+        if (!made) return; // the question was closed: nothing was saved, the form stays
+        card = made.card;
       } else {
         const body = patchBody(this.card, this.form);
         if (!body) {
@@ -204,6 +212,7 @@ export class TenantsResidentEditor extends LitElement {
           <textarea data-f="note" rows="2" maxlength=${NOTE_MAX + 50} .value=${f.note} @input=${(e: Event) => this.set({ note: (e.target as HTMLTextAreaElement).value })}></textarea>
           ${this.field('note')}
         </sw-field>
+        ${creating && customersOn() ? html`<customer-of-card class="full" .unitId=${this.unitId} place=${this.unitName} who=${f.name} phone=${f.phone} from=${f.lives_from} ?company=${f.role === 'business'}></customer-of-card>` : nothing}
         ${general ? html`<div class="full note-box bad" role="alert" data-refusal=${this.refusal?.key ?? ''}>${general}</div>` : nothing}
         ${this.failure ? html`<div class="full note-box bad" role="alert" data-failure>${this.failure}</div>` : nothing}
       </div>

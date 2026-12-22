@@ -79,3 +79,26 @@ export const customerCss = css`
   :host([data-layout='mid']) .kpis, :host([data-layout='wide']) .kpis { display: grid; }
   :host([data-layout='phone']) .kpis { display: none; }
 `;
+
+/** The two creation forms (create-dialog.ts, card-customer.ts). */
+export const formCss = css`
+  fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sw-s-3); min-inline-size: 0; }
+  legend, h3 { padding: 0; margin: 0 0 var(--sw-s-1); font-size: var(--sw-fs-md); font-weight: 800; color: var(--sw-heading); }
+  h3 { margin: 0; }
+  .side { display: flex; flex-direction: column; gap: var(--sw-s-3); min-inline-size: 0; }
+  .pairf { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sw-s-3); align-items: start; }
+  .choice { align-items: flex-start; }
+  .choice .mark { inline-size: var(--sw-s-4h); block-size: var(--sw-s-4h); border-radius: 50%; border: var(--sw-focus-w) solid var(--sw-border-strong); flex: none; margin-block-start: 0.15em; box-sizing: border-box; }
+  .choice[aria-checked='true'] { background: var(--sw-accent-soft); }
+  .choice[aria-checked='true'] .mark { border-color: var(--sw-accent); border-width: calc(var(--sw-s-1) + var(--sw-focus-w)); }
+  .choice .tx small, .choice .tx b, .meters .tx .left { white-space: normal; }
+  .meters .tx { flex: 1 1 10rem; }
+  .sum { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sw-s-1h); color: var(--sw-text-2); font-size: var(--sw-fs-sm); flex: 1; min-inline-size: 0; }
+  .foot { inline-size: 100%; }
+  .foot .keys { display: flex; gap: var(--sw-s-2); flex: none; }
+  .err { color: var(--sw-danger-text); font-size: var(--sw-fs-sm); margin: 0; }
+  :host([data-layout='phone']) .foot { flex-wrap: wrap; }
+  :host([data-layout='phone']) .foot .keys { flex: 1; }
+  :host([data-layout='phone']) .foot .primary { flex: 1; justify-content: center; }
+  :host([data-layout='phone']) .sum { flex: 1 1 100%; }
+`;

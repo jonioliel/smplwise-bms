@@ -3,27 +3,24 @@ import { customElement, property, state } from 'lit/decorators.js';
 import '../components/sw-dialog';
 import '../components/sw-icon';
 import '../components/sw-segmented';
+import type { CustomerSame } from '../api/generated/wire-customers';
 import { residentsCss } from '../tenants/residents-styles';
 import { tr } from '../i18n/msg/customer-card';
-import type { Layout } from './base';
-import { TODAY } from './fixtures';
-import { isRunning, type Customer, type Person, type Reason, type SameHit } from './model';
+import { sameId, type Typed } from './doors';
 import { customerCss } from './styles';
-import { numberText, whereText } from './words';
+import { placeText } from './words';
 
 /**
  * CUSTOMER-CARD-2780 `<customer-same-dialog>`: "is it the same customer?" - asked before a second record of one customer is saved. What was
  * typed beside what is known, the equal facts marked with a word as well as a colour. Two answers of the same size: the same customer (the
- * place joins it, nothing is created twice) or another one (a father and a son may share a phone).
+ * place joins it, nothing is created twice) or another one (a father and a son may share a phone). "Yes" is not offered for somebody nothing
+ * can be added to. Events: `answer` {id} ('' : another customer), `close`.
  */
 @customElement('customer-same-dialog')
 export class CustomerSameDialog extends LitElement {
   @property({ type: Boolean }) open = false;
-  @property({ reflect: true, attribute: 'data-layout' }) layout: Layout = 'wide';
-  @property({ attribute: false }) typed: Person = { name: '', phone: '', taxId: '' };
-  @property({ attribute: false }) hits: readonly SameHit<Customer>[] = [];
-  /** The place being taken, in the site's own words ("shop 12"). */
-  @property() place = '';
+  @property({ attribute: false }) typed: Typed = { name: '' };
+  @property({ attribute: false }) hits: readonly CustomerSame[] = [];
   @state() private at = 0;
 
   static styles = [residentsCss, customerCss, css`
@@ -39,31 +36,33 @@ export class CustomerSameDialog extends LitElement {
     .foot .pill { flex: 1; justify-content: center; }
   `];
 
-  private line(label: string, reason: Reason | null, typed: string, known: string, hit: SameHit<Customer>) {
-    const same = !!reason && hit.reasons.includes(reason);
+  private line(label: string, same: boolean, typed: string, known: string) {
     return html`<div role="row" ?data-same=${same}><span role="rowheader">${label}</span><span role="cell"><bdi>${typed || '-'}</bdi></span><span role="cell"><b><bdi>${known || '-'}</bdi></b>${same ? html`<span class="tag ok"><sw-icon name="check" size="12"></sw-icon>${tr('זהה')}</span>` : nothing}</span></div>`;
   }
 
-  private answer(same: boolean) {
-    this.dispatchEvent(new CustomEvent('answer', { detail: { same, id: this.hits[this.at]?.customer.id ?? '' }, bubbles: true, composed: true }));
+  private answer(id: string) {
+    this.dispatchEvent(new CustomEvent('answer', { detail: { id } }));
   }
 
   render() {
     const hit = this.hits[Math.min(this.at, this.hits.length - 1)];
     if (!this.open || !hit) return nothing;
-    const c = hit.customer;
-    const now = c.holdings.filter((h) => isRunning(h, TODAY));
+    const t = this.typed;
+    const has = (...r: CustomerSame['reasons']) => r.some((x) => hit.reasons.includes(x));
+    const label = (h: CustomerSame) => (h.customer_number ? tr('לקוח {n}', { n: h.customer_number }) : h.name);
+    const where = hit.places.map((p) => (p.unit_id ? placeText(p) : (p.floor_name ?? ''))).join(', ');
     return html`<sw-dialog open wide heading=${tr('זה אותו לקוח?')} subheading=${tr('כבר רשום לקוח עם פרטים זהים.')} @close=${() => this.dispatchEvent(new CustomEvent('close'))}>
-      <div class="body" data-same-question>
-        ${this.hits.length > 1 ? html`<sw-segmented block label=${tr('לקוחות דומים')} .options=${this.hits.slice(0, 3).map((h, i) => ({ value: String(i), label: numberText(h.customer) }))} .value=${String(this.at)}
+      <div class="body" data-same-question=${sameId(hit)}>
+        ${this.hits.length > 1 ? html`<sw-segmented block label=${tr('לקוחות דומים')} .options=${this.hits.slice(0, 3).map((h, i) => ({ value: String(i), label: label(h) }))} .value=${String(this.at)}
           @change=${(e: CustomEvent<{ value: string }>) => (this.at = Number(e.detail.value))}></sw-segmented>` : nothing}
         <div class="rows" role="table" aria-label=${tr('זה אותו לקוח?')}><div role="row"><span></span><span role="columnheader">${tr('מה שהקלדתם')}</span><span role="columnheader">${tr('הלקוח הקיים')}</span></div>
-          ${this.line(tr('שם'), 'name', this.typed.name, c.name, hit)}${this.line(tr('טלפון'), 'phone', this.typed.phone, c.phone, hit)}${this.line(tr('מספר עוסק'), 'tax', this.typed.taxId, c.taxId, hit)}
-            ${this.line(tr('איפה'), null, this.place, whereText(now), hit)}${this.line(tr('מספר לקוח'), null, '', c.number, hit)}</div>
-        ${this.place ? html`<div class="note-box calm"><sw-icon name="info" size="16"></sw-icon><span>${tr('אם זה אותו לקוח, הוא יקבל גם את {place} ולא ייווצר כרטיס שני.', { place: this.place })}</span></div>` : nothing}
+          ${this.line(tr('שם'), has('name'), t.name, hit.name)}${this.line(tr('טלפון'), has('phone'), t.phone ?? '', hit.phone ?? '')}${t.taxId || hit.tax_id ? this.line(tr('מספר עוסק'), has('tax'), t.taxId ?? '', hit.tax_id ?? '') : nothing}
+            ${t.place || where ? this.line(tr('איפה'), has('unit', 'person'), t.place ?? '', where) : nothing}${this.line(tr('מספר לקוח'), false, '', hit.customer_number ?? '')}</div>
+        ${!hit.can_link ? html`<div class="note-box" data-cannot><sw-icon name="lock" size="16"></sw-icon><span>${tr('אי אפשר לצרף ללקוח הזה: המספר שלו נסגר, או שאין לכם הרשאה לחשבונות שלו.')}</span></div>`
+          : t.place ? html`<div class="note-box calm"><sw-icon name="info" size="16"></sw-icon><span>${tr('אם זה אותו לקוח, הוא יקבל גם את {place} ולא ייווצר כרטיס שני.', { place: t.place })}</span></div>` : nothing}
       </div>
-      <div class="foot" slot="footer"><button type="button" class="pill" data-other @click=${() => this.answer(false)}>${tr('לא, לקוח אחר')}</button>
-        <button type="button" class="pill primary" data-same @click=${() => this.answer(true)}><sw-icon name="check" size="16"></sw-icon>${tr('כן, אותו לקוח')}</button></div>
+      <div class="foot" slot="footer"><button type="button" class="pill ${hit.can_link ? '' : 'primary'}" data-other @click=${() => this.answer('')}>${tr('לא, לקוח אחר')}</button>
+        ${hit.can_link ? html`<button type="button" class="pill primary" data-same @click=${() => this.answer(sameId(hit))}><sw-icon name="check" size="16"></sw-icon>${tr('כן, אותו לקוח')}</button>` : nothing}</div>
     </sw-dialog>`;
   }
 }
