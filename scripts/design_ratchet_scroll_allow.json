@@ -449,6 +449,13 @@
    "screen": "notices - who read it (sheet)"
   },
   {
+   "file": "page-access/page-access-screen.ts",
+   "selector": ":host([data-layout='phone'][data-short]) .main > .pv, :host([data-layout='phone'][data-short]) .main > .main",
+   "kind": "phone",
+   "screen": "settings - page access",
+   "reason": "only on a phone lower than about 740 px: the rows above the tiles scroll, save stays in view"
+  },
+  {
    "file": "public-ticket/claim/claim.css",
    "selector": ".swq .swq-flow",
    "kind": "public",

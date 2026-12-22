@@ -26,7 +26,7 @@ import pytest
 from conftest import as_user, bind
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
-from test_page_access_2770 import EVENTS, FULL, RECORDINGS, SHUT, WALL, _choose, _first_recorder
+from test_page_access_2770 import FULL, RECORDINGS, SHUT, WALL, _choose, _first_recorder
 from test_page_routes_2770 import app_routes
 from test_rbac_camera_scope import _binding, _event, _settings, _world
 from test_tickets_map_element import s4  # noqa: F401
@@ -363,7 +363,7 @@ def test_readers_of_the_whole_installation(own, monkeypatch):
 
 
 def test_acknowledging_a_row_of_a_closed_recorder(own):
-    w, c = own, own["c"]
+    c = own["c"]
     assert c.post(f"{API}/rules/alerts/a-erec-shut/ack", headers=as_user("shut")).json()["code"] == "recorder_closed"
     assert c.post(f"{API}/events/erec-shut/ack", headers=as_user("shut")).status_code == 403
     assert c.post(f"{API}/rules/alerts/a-erec-main/ack", headers=as_user("shut")).status_code == 200
