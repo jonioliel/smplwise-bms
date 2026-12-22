@@ -35,7 +35,7 @@ user gets the union: a role without a row is not narrowed by another role's row.
    views are assigned - only when it is in one of them. `video.live` needs `live`, `video.playback` needs `rec`, `video.export` needs `exp`;
    every other permission on a camera needs any right on the line. A closed camera is reported like an explicit deny.
 
-## Storage (migration 0272)
+## Storage (migration 0260)
 
 `page_access(subject_kind 'user'|'role', subject_id, mode, open_json, closed_json, home, views_json, rec_mode 'all'|'list', rec_all_json,
 rec_each_json, decided_pages_json, decided_recorders_json, updated_at, updated_by)`, primary key `(subject_kind, subject_id)`.
@@ -91,6 +91,10 @@ All under `/access/page-access`. Writing for a user needs full authority (`rbac_
 the installation. A person who is limited himself cannot write (403 `page_access_limited_actor`), nobody writes his own choice (403 `page_access_own`), and a
 system administrator cannot carry one (409 `page_access_admin`).
 Both writes pass the step-up gate like every permission change. `kind` is `user` or `role`.
+
+**A limited person hands out no access.** A choice that closes anything withdraws `rbac.assign` and `rbac.roles.manage` always, whatever pages
+are open (`page_access.GRANTING`): otherwise a second role, which carries no choice, would give him or anybody else what was closed. The
+pages of people and permissions are therefore closed to him even when they are chosen; the screen says so and offers no "add permission".
 
 `GET /access/page-access` ->
 

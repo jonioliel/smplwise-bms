@@ -114,7 +114,7 @@ ACCESS_TABLES = ["users", "auth_local_credentials", "identity_links", "groups", 
                  "intercom_station_placement", "intercom_door_map", "door_grant_bindings",
                  # HOME-SIMPLE-2420 (migration 0211): who sees the home or the full interface, home-only and wall-panel locks
                  "home_interface_policy",
-                 # PAGE-ACCESS-2770 (migration 0272): the page and recorder choice of a user or a role - losing it would OPEN what was closed
+                 # PAGE-ACCESS-2770 (migration 0260): the page and recorder choice of a user or a role - losing it would OPEN what was closed
                  "page_access"]
 # USR2-FIX F9 (CR-USR2 §1a.6 "failure counters never travel in a backup"): the per-account failure counter, the ceiling lock and
 # who last unlocked it are columns of auth_local_credentials. They are left out of every archive and ignored in an archive that

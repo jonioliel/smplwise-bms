@@ -1,6 +1,6 @@
 """PAGE-ACCESS-2770: which pages and which recorders a person reaches (docs/changes/PAGE-ACCESS-2770-CONTRACT.md).
 
-A choice (table `page_access`, migration 0272) stands on a user or on a role. The user's own row replaces the rows of his roles; without
+A choice (table `page_access`, migration 0260) stands on a user or on a role. The user's own row replaces the rows of his roles; without
 one, each role's allow bindings are narrowed by that role's row alone. The choice ONLY narrows: it never grants, a deny binding is read
 unchanged, and a system administrator (`rbac.is_system_admin`) is never limited.
 
@@ -35,6 +35,7 @@ MODES = ("perm", "only", "except")
 
 # the right a permission needs on the camera's recorder; every other camera permission needs any right at all
 RIGHT_OF: dict[str, str] = {"video.live": "live", "video.playback": "rec", "video.export": "exp", "nvr.record.lock": "rec"}
+GRANTING = frozenset({"rbac.assign", "rbac.roles.manage"})  # every road that gives access to somebody (services/rbac_admin)
 
 FULL: frozenset[str] = frozenset(RIGHTS)
 NONE: frozenset[str] = frozenset()
@@ -78,13 +79,20 @@ class Choice:
         """The pages the choice opens (the permission is asked apart)."""
         return frozenset(h for h in page_routes.catalogue().pages if self.page_open(h))
 
+    @property
+    def narrows(self) -> bool:
+        """Does the choice close anything at all? One that only names a home page does not."""
+        return self.mode != "perm" or self.limits_cameras
+
     @cached_property
     def withdrawn(self) -> frozenset[str]:
-        """The permissions this choice takes away: every page that owns the permission is closed, or no line has the right it needs."""
+        """The permissions this choice takes away: every page that owns the permission is closed, or no line has the right it needs. And a
+        person who is limited hands out no access (GRANTING): a second role, which carries no choice, would give him or anybody else what was
+        closed to him - by a binding, a group, its members, a custom role or the delegation list."""
         out = {p for p, owners in page_routes.catalogue().owners.items() if not owners & self.pages}
         lines = [self.all_line] if self.rec_mode == "all" else list(self.each.values())
         out |= {p for p, right in RIGHT_OF.items() if not any(right in line for line in lines)}
-        return frozenset(out)
+        return frozenset(out | GRANTING if self.narrows else out)
 
     @property
     def limits_cameras(self) -> bool:
@@ -144,7 +152,7 @@ def any_choice(conn: sqlite3.Connection) -> bool:
     try:
         return conn.execute("SELECT 1 FROM page_access LIMIT 1").fetchone() is not None
     except sqlite3.OperationalError as exc:
-        if _missing_table(exc):  # a database from before migration 0272: nobody is limited
+        if _missing_table(exc):  # a database from before migration 0260: nobody is limited
             return False
         raise
 
@@ -162,11 +170,12 @@ def all_choices(conn: sqlite3.Connection) -> dict[tuple[str, str], Choice]:
 @dataclass(frozen=True)
 class Limits:
     """What narrows one person: his own choice, or - without one - the choices of the roles he holds. `held` = every role of his allow
-    bindings, a role without a choice included (it is not narrowed)."""
+    bindings, a role without a choice included (it is not narrowed); `whole` = those of them that are bound to the whole installation."""
 
     user: Choice | None
     roles: dict[str, Choice] = field(hash=False)
     held: frozenset[str] = frozenset()
+    whole: frozenset[str] = frozenset()
 
     def choice(self, role_id: str) -> Choice | None:
         """The choice that narrows the allow bindings of this role; None = this role is not narrowed."""
@@ -187,10 +196,10 @@ class Limits:
 
 def limits(conn: sqlite3.Connection, principal: Any, bindings: list[sqlite3.Row] | None = None) -> Limits | None:
     """What narrows this person, or None: no row applies, or he is a system administrator (never limited). `bindings`: his active
-    bindings when the caller has read them already."""
-    if not any_choice(conn):
+    bindings when the caller has read them already - each row then says itself whether anybody is limited (rbac._active_bindings)."""
+    if not (bindings[0]["page_limits"] if bindings else any_choice(conn)):
         return None
-    from ..rbac import _active_bindings, is_system_admin
+    from ..rbac import INSTALLATION, _active_bindings, is_system_admin
 
     user_id = str(principal.user_id or "")
     if bindings is None:
@@ -208,7 +217,8 @@ def limits(conn: sqlite3.Connection, principal: Any, bindings: list[sqlite3.Row]
             return None
     if is_system_admin(conn, user_id):
         return None
-    return Limits(_choice(own) if own is not None else None, roles, held)
+    whole = frozenset(b["role_id"] for b in bindings if b["effect"] != "deny" and (b["scope_type"], b["scope_id"]) == INSTALLATION)
+    return Limits(_choice(own) if own is not None else None, roles, held, whole)
 
 
 # ---------------------------------------------------------------- cameras
@@ -261,9 +271,10 @@ def _role_holds(conn: sqlite3.Connection):
 
 
 def _source_open(lim: Limits, recorder_id: str | None, permission: str, holds: Any) -> bool:
+    """A recorder itself is judged over the whole installation, so only a role bound there can open it: a role on one floor never does."""
     if lim.user is not None:
         return not lim.user.views and line_opens(lim.user.line(recorder_id), permission)
-    for role_id in lim.held:
+    for role_id in lim.whole:
         c = lim.roles.get(role_id)
         if c is None:
             if holds(role_id, permission):

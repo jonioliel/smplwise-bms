@@ -405,6 +405,77 @@ def test_who_may_write(fresh):
     assert c.delete(f"{URL}/user/dev-boss", headers=as_user("boss")).status_code == 403
 
 
+def test_a_limited_person_hands_out_no_access(fresh):
+    """Whoever is limited - by his own row or by his role's - gives nobody access by any road: a role on a second binding carries no choice,
+    so he could give himself or another one everything that was closed to him."""
+    w, c = fresh, fresh["c"]
+    with Database(w["settings"].db_path).connection() as conn:
+        perms = ["rbac.assign", "rbac.roles.manage", "identity.directory.read"]
+        conn.execute("INSERT INTO custom_roles(id, name_he, permissions_json, created_at, updated_at) VALUES ('boss', 'אחראי', ?, ?, ?)", (json.dumps(perms), now_iso(), now_iso()))
+        bump_permission_revision(conn)
+    c.get("/api/v1/me", headers=as_user("boss"))
+    _binding(w["settings"], "boss", "boss", "installation", "*")
+    gid = c.post("/api/v1/access/groups", json={"name": "צוות"}).json()["id"]
+
+    def rev() -> int:
+        return next(g["revision"] for g in c.get("/api/v1/access/groups").json()["groups"] if g["id"] == gid)
+
+    def roads(user: str) -> dict[str, int]:
+        h = as_user(user)
+        bind = {"role_id": "viewer", "scope_type": "site", "scope_id": w["site"], "effect": "allow"}
+        return {"bind": c.post("/api/v1/access/bindings", json={"subject_kind": "user", "subject_id": "dev-dana", **bind}, headers=h).status_code,
+                "bulk": c.post("/api/v1/access/bindings/bulk", json={"items": [{"subject_kind": "user", "subject_id": "dev-dana", **bind}]}, headers=h).status_code,
+                "group binding": c.post(f"/api/v1/access/groups/{gid}/bindings", json={**bind, "revision": rev()}, headers=h).status_code,
+                "group members": c.put(f"/api/v1/access/groups/{gid}/members", json={"user_ids": ["dev-dana"], "revision": rev()}, headers=h).status_code,
+                "role": c.post("/api/v1/access/roles", json={"name": f"חדש {user}", "permissions": ["video.live"]}, headers=h).status_code}
+
+    before = roads("boss")
+    assert set(before.values()) <= {200, 201, 409}, before  # 409: the bulk road meets the binding the first road made
+    for kind, sid, who in (("user", "dev-boss", "boss"), ("role", "boss", "boss"), ("role", "site_admin", "site")):
+        _choose(w["settings"], kind, sid, mode="except", closed=RECORDINGS)
+        assert set(roads(who).values()) == {403}, (kind, sid, roads(who))
+        with Database(w["settings"].db_path).connection() as conn:
+            conn.execute("DELETE FROM page_access")
+            bump_permission_revision(conn)
+
+
+def test_a_choice_that_closes_nothing_leaves_the_right_to_assign():
+    assert not {"rbac.assign", "rbac.roles.manage"} & _parse("perm").withdrawn, "a home page alone limits nobody"
+    for limited in (_parse("except", closed=[EXPORTS]), _parse(views=["v"]), _parse(rec="list", each={"nvr-1": FULL}), _parse(all={"live": True, "rec": True})):
+        assert {"rbac.assign", "rbac.roles.manage"} <= limited.withdrawn
+
+
+def test_a_role_on_one_floor_opens_no_recorder(world):
+    """What names a recorder itself (its storage, its health) is a matter of the whole installation: a role without a choice that is bound to
+    one floor does not open a recorder that the installation-wide role closes."""
+    w = world
+    w["c"].get("/api/v1/me", headers=as_user("floorplus"))
+    _binding(w["settings"], "floorplus", "operator", "installation", "*")
+    _binding(w["settings"], "floorplus", "viewer", "floor", w["floor2"])
+    _choose(w["settings"], "role", "operator", each={w["main"]: FULL})
+    try:
+        with _read(w) as conn:
+            assert pa.source_right(conn, _p("floorplus"), w["main"], "video.live") and not pa.source_right(conn, _p("floorplus"), "nvr-2", "video.live")
+            assert "nvr-2" in pa.closed_recorders(conn, _p("floorplus"), "video.live")
+    finally:
+        with Database(w["settings"].db_path).connection() as conn:
+            conn.execute("DELETE FROM page_access")
+
+
+def test_an_installation_without_a_choice_pays_no_statement(world):
+    """The question "is anybody limited at all" travels with the bindings, so a loop over 200 people asks nothing more (test_notify_fanout)."""
+    w, seen = world, []
+    w["c"].get("/api/v1/me", headers=as_user("free"))
+    _binding(w["settings"], "free", "viewer", "installation", "*")
+    with _read(w) as conn:
+        conn.execute("SELECT 1 FROM page_access").fetchall()
+        conn.set_trace_callback(seen.append)
+        assert authorize(conn, _p("free"), "video.live", INSTALLATION).allowed
+        conn.set_trace_callback(None)
+    asked = [q for q in seen if "FROM page_access LIMIT 1" in q]
+    assert seen and asked == [], asked
+
+
 def test_add_permission_opens_the_chosen_pages_and_only_them(fresh):
     w, c = fresh, fresh["c"]
     url = f"{URL}/user/dev-dana/permissions"
