@@ -13,7 +13,7 @@
         "quantity": "312.40",
         "unit": "kwh",
         "total": "221.17",
-        "paid": false,
+        "state": "to_pay",
         "receipt": null,
         "report": {"state": "waiting", "on": "2030-03-05"},
         "can_report": false,
@@ -29,15 +29,32 @@
         "quantity": "11.250",
         "unit": "m3",
         "total": "98.55",
-        "paid": true,
+        "state": "paid",
         "receipt": {"paid_on": "2030-03-10", "total": "98.55", "name": "Example Resident", "means": "transfer"},
         "report": null,
         "can_report": false,
         "file": false
+      },
+      {
+        "kind": "electricity",
+        "id": "2c3d4e5f60714293",
+        "number": "2030-01-1007-2",
+        "period": {"start": "2030-01-16", "end": "2030-01-31"},
+        "issued_on": "2030-03-04",
+        "due_on": null,
+        "quantity": "180.20",
+        "unit": "kwh",
+        "total": "127.58",
+        "state": "corrected_after_payment",
+        "receipt": null,
+        "report": null,
+        "can_report": false,
+        "file": true
       }
     ],
     "latest": {"electricity": "0a1b2c3d4e5f4071", "water": "1b2c3d4e5f604182"},
-    "more": false
+    "more": false,
+    "unbilled": [{"kind": "electricity", "period": {"start": "2030-01-12", "end": "2030-01-15"}}]
   },
   "ResidentBill": {
     "bill": {
@@ -50,7 +67,7 @@
       "quantity": "312.40",
       "unit": "kwh",
       "total": "221.17",
-      "paid": false,
+      "state": "to_pay",
       "receipt": null,
       "report": null,
       "can_report": true,

@@ -46,6 +46,7 @@ USAGE_MONTHS = 13  # this month and the twelve before it
 FILES_PER_DEVICE, FILES_TOTAL = 10, 30  # a minute
 USAGE_PER_DEVICE, USAGE_TOTAL = 20, 60
 DRAWING_MAX = 2  # files drawn for residents at the same moment
+NEW_WITHIN_DAYS = 62  # an account that begins this long after the entry is a new resident's (two months: the bill before may be that long)
 FOREVER = "9999-12-31"
 
 register("resident_bills", {
@@ -77,6 +78,7 @@ class Stay:
     card_id: str = ""
     unit_id: str = ""
     building_id: str = ""
+    entries: tuple[str, ...] = ()  # the days the customer entered his places
 
 
 class FileRefused(Exception):
@@ -140,8 +142,8 @@ def _sees(stays: Sequence[Stay], row: Mapping[str, Any]) -> Stay | None:
     return next((s for s in stays if s.customer_id == row["customer_id"] and inside(s.any_place, start, end)), None)
 
 
-def bills(conn: sqlite3.Connection, stays: Sequence[Stay]) -> dict[str, Any]:
-    """The bills of these stays, the newest period first, with the newest id of each kind."""
+def bills(conn: sqlite3.Connection, stays: Sequence[Stay], today: str) -> dict[str, Any]:
+    """The bills of these stays, the newest period first, with the newest id of each kind, and the days that wait for a bill."""
     ids = sorted({s.customer_id for s in stays})
     marks, states = ",".join("?" * len(ids)), ",".join("?" * len(eb.ISSUED_STATES))
     found: list[tuple[Kind, dict[str, Any]]] = []
@@ -152,7 +154,31 @@ def bills(conn: sqlite3.Connection, stays: Sequence[Stay]) -> dict[str, Any]:
     found.sort(key=lambda f: (f[1]["period_end"], f[1]["issue_date"], f[1]["number"]), reverse=True)
     latest = {name: next((r["id"] for k, r in found if k.name == name), None) for name in KINDS}
     shown = found[:LIST_MAX]
-    return {"since": min(s.any_place[0][0] for s in stays), "items": _views(conn, shown), "latest": latest, "more": len(found) > len(shown)}
+    return {"since": min(s.any_place[0][0] for s in stays), "items": _views(conn, shown), "latest": latest, "more": len(found) > len(shown),
+            "unbilled": unbilled(conn, stays, today)}
+
+
+def unbilled(conn: sqlite3.Connection, stays: Sequence[Stay], today: str) -> list[dict[str, Any]]:
+    """The first days of a new resident that are on no issued bill: periods that were over when his account was opened. The automatic run
+    never makes those (bill_ledger.due_periods), so somebody does by hand. Of an account that began long after the entry nothing is said:
+    bills of those days may have been made outside the system."""
+    out = []
+    for kind in kinds_on(conn):
+        free: list[Days] = []
+        for s in stays:
+            for a in conn.execute(f"SELECT * FROM {kind.ledger.accounts_table} WHERE customer_id = ? AND status = 'active' AND deleted_at IS NULL",
+                                  (s.customer_id,)).fetchall():
+                began = dt.date.fromisoformat(a["first_period_start"])
+                if any(0 <= (began - dt.date.fromisoformat(e)).days <= NEW_WITHIN_DAYS for e in s.entries):
+                    free += [d for d in _never_billed(conn, kind, a, today) if inside(s.any_place, *d)]
+        out += [{"kind": kind.name, "period": {"start": start, "end": end}} for start, end in merged(free)]
+    return out
+
+
+def _never_billed(conn: sqlite3.Connection, kind: Kind, account: Any, today: str) -> list[Days]:
+    opened = per.local_date(eb._parse_iso(account["created_at"]), account["timezone"])
+    return [(p.start.isoformat(), _last(p.end.isoformat())) for p in per.regular_periods(eb.cycle_of(account), min(opened, dt.date.fromisoformat(today)))
+            if bl.overlapping(kind.ledger, conn, account["id"], p) is None]
 
 
 def find(conn: sqlite3.Connection, stays: Sequence[Stay], kind_name: str, bill_id: str) -> tuple[Kind, dict[str, Any], Stay] | None:
@@ -168,19 +194,38 @@ def view(conn: sqlite3.Connection, kind: Kind, row: Mapping[str, Any]) -> dict[s
 
 
 def _views(conn: sqlite3.Connection, found: Sequence[tuple[Kind, Mapping[str, Any]]]) -> list[dict[str, Any]]:
-    said = {k.name: _reports(conn, k, [r["id"] for kk, r in found if kk is k]) for k in KINDS.values()}
+    ids = {k.name: [r["id"] for kk, r in found if kk is k] for k in KINDS.values()}
+    said = {k.name: _reports(conn, k, ids[k.name]) for k in KINDS.values()}
+    before = {k.name: _paid_before(conn, k, ids[k.name]) for k in KINDS.values()}
     can_file = pdfseam.available()
-    return [_view(kind, r, said[kind.name].get(r["id"]), can_file) for kind, r in found]
+    return [_view(kind, r, said[kind.name].get(r["id"]), r["id"] in before[kind.name], can_file) for kind, r in found]
 
 
-def _view(kind: Kind, r: Mapping[str, Any], said: Mapping[str, Any] | None, can_file: bool) -> dict[str, Any]:
-    is_open, waiting = r["state"] in OPEN_STATES, said is not None and said["action"] == REPORTED
+def _paid_before(conn: sqlite3.Connection, kind: Kind, bill_ids: Sequence[str]) -> set[str]:
+    """Those of the bills that replaced, at any distance, a bill this customer had already paid. The payment itself stays on that bill
+    (bill_ledger.seal moves nothing), so the correction is no ordinary bill to pay."""
+    out: set[str] = set()
+    for i in range(0, len(bill_ids), 400):
+        chunk = bill_ids[i:i + 400]
+        out |= {r[0] for r in conn.execute(
+            f"WITH RECURSIVE line(id, customer_id, prev) AS (SELECT id, customer_id, replaces_bill_id FROM {kind.ledger.table} "
+            f"WHERE replaces_bill_id IS NOT NULL AND id IN ({','.join('?' * len(chunk))}) UNION SELECT line.id, line.customer_id, b.replaces_bill_id "
+            f"FROM line JOIN {kind.ledger.table} b ON b.id = line.prev WHERE b.replaces_bill_id IS NOT NULL) "
+            f"SELECT line.id FROM line JOIN {kind.ledger.table} b ON b.id = line.prev AND b.customer_id = line.customer_id WHERE b.paid_at IS NOT NULL",
+            chunk).fetchall()}
+    return out
+
+
+def _view(kind: Kind, r: Mapping[str, Any], said: Mapping[str, Any] | None, paid_before: bool, can_file: bool) -> dict[str, Any]:
+    state = "paid" if r["state"] == "paid" else "corrected_after_payment" if paid_before else "to_pay"
+    is_open, waiting = state == "to_pay", said is not None and said["action"] == REPORTED
     receipt = None
     if r["state"] == "paid":
         receipt = {"paid_on": str(r["paid_at"] or "")[:10], "total": r["total"], "name": r["customer_name"] or "", "means": said["means"] if said and waiting else None}
     return {"kind": kind.name, "id": r["id"], "number": r["number"], "period": {"start": r["period_start"], "end": _last(r["period_end"])},
-            "issued_on": r["issue_date"], "due_on": r["due_date"], "quantity": r["quantity"], "unit": kind.unit, "total": r["total"],
-            "paid": r["state"] == "paid", "receipt": receipt,
+            "issued_on": r["issue_date"], "due_on": None if state == "corrected_after_payment" else r["due_date"],
+            "quantity": r["quantity"], "unit": kind.unit, "total": r["total"],
+            "state": state, "receipt": receipt,
             "report": {"state": "waiting" if waiting else "declined", "on": said["on"]} if said and is_open else None,
             "can_report": is_open and not waiting, "file": can_file}
 
@@ -359,8 +404,9 @@ def _zone(conn: sqlite3.Connection) -> str:
 
 
 def report(conn: sqlite3.Connection, kind: Kind, row: Mapping[str, Any], card_id: str, means: str | None) -> bool:
-    """"I paid" on a bill `find` gave, on the write connection. False when there is nothing to say: it is paid, or already waits."""
-    if row["state"] not in OPEN_STATES or _reports(conn, kind, [row["id"]]).get(row["id"], {}).get("action") == REPORTED:
+    """"I paid" on a bill `find` gave, on the write connection. False when there is nothing to say: it is paid or replaced a paid one, or a
+    report already waits."""
+    if not view(conn, kind, row)["can_report"]:
         return False
     bl.event(kind.ledger, conn, row["id"], REPORTED, None, {"card": card_id, **({"means": means} if means else {})})
     return True

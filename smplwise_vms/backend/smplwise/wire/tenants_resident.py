@@ -149,7 +149,9 @@ class ResidentBillReport(ExactModel):
 
 class ResidentBillRow(ExactModel):
     """One issued bill (never a draft, never a cancelled one). `quantity` is in `unit`; money is in shekels, VAT included, as it was
-    issued. `receipt`: only once the management confirmed the payment. `file`: this installation can give the bill as a PDF."""
+    issued. `receipt`: only once the management confirmed the payment. `file`: this installation can give the bill as a PDF.
+    `state` "corrected_after_payment": this bill replaced one that was already paid, and nobody said yet whether a difference is left. The
+    page says so instead of asking for the money: there is no `due_on`, and nothing to report."""
     kind: BillKindName
     id: str
     number: str
@@ -159,7 +161,7 @@ class ResidentBillRow(ExactModel):
     quantity: str
     unit: Literal["kwh", "m3"]
     total: str
-    paid: bool
+    state: Literal["to_pay", "paid", "corrected_after_payment"]
     receipt: ResidentBillReceipt | None
     report: ResidentBillReport | None
     can_report: bool
@@ -172,13 +174,20 @@ class ResidentBillLatest(ExactModel):
     water: str | None
 
 
+class ResidentUnbilled(ExactModel):
+    """The first days of a new resident that are on no bill yet; a bill of them is made separately. Only his own days."""
+    kind: BillKindName
+    period: ResidentPeriod
+
+
 class ResidentBills(ExactModel):
     """`GET /<prefix>/api/bills`: the bills of this person's stay, the newest period first. `since`: the first day of the stay - what the
-    page says the bills begin with. `more`: older ones exist and are not sent."""
+    page says the bills begin with. `more`: older ones exist and are not sent. `unbilled`: empty once the days are billed."""
     since: str
     items: list[ResidentBillRow]
     latest: ResidentBillLatest
     more: bool
+    unbilled: list[ResidentUnbilled]
 
 
 class ResidentBillLine(ExactModel):
@@ -223,11 +232,11 @@ class ResidentUsage(ExactModel):
 
 
 class ResidentBillReported(ExactModel):
-    """`POST /<prefix>/api/bills/{kind}/{bill_id}/report`: the bill after the report - `paid` stays false."""
+    """`POST /<prefix>/api/bills/{kind}/{bill_id}/report`: the bill after the report - a report changes no `state`."""
     bill: ResidentBillRow
 
 
 MODELS: tuple[type[ExactModel], ...] = (ResidentMe, ResidentDevice, ResidentCard, ResidentConsent, ResidentTimeouts, ResidentLogos,
                                         ResidentBuilding, ResidentCardUnit, ResidentCommittee, ResidentCommitteeCan,
-                                        ResidentPeriod, ResidentBillReceipt, ResidentBillReport, ResidentBillRow, ResidentBillLatest, ResidentBills,
+                                        ResidentPeriod, ResidentBillReceipt, ResidentBillReport, ResidentBillRow, ResidentBillLatest, ResidentUnbilled, ResidentBills,
                                         ResidentBillLine, ResidentBill, ResidentUsageMonth, ResidentUsageKind, ResidentUsage, ResidentBillReported)

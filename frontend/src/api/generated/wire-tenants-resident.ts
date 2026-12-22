@@ -49,7 +49,7 @@ export interface ResidentBillReport {
   on: string;
 }
 
-/** `POST /<prefix>/api/bills/{kind}/{bill_id}/report`: the bill after the report - `paid` stays false. */
+/** `POST /<prefix>/api/bills/{kind}/{bill_id}/report`: the bill after the report - a report changes no `state`. */
 export interface ResidentBillReported {
   bill: ResidentBillRow;
 }
@@ -57,6 +57,8 @@ export interface ResidentBillReported {
 /**
  * One issued bill (never a draft, never a cancelled one). `quantity` is in `unit`; money is in shekels, VAT included, as it was
  * issued. `receipt`: only once the management confirmed the payment. `file`: this installation can give the bill as a PDF.
+ * `state` "corrected_after_payment": this bill replaced one that was already paid, and nobody said yet whether a difference is left. The
+ * page says so instead of asking for the money: there is no `due_on`, and nothing to report.
  */
 export interface ResidentBillRow {
   kind: "electricity" | "water";
@@ -68,7 +70,7 @@ export interface ResidentBillRow {
   quantity: string;
   unit: "kwh" | "m3";
   total: string;
-  paid: boolean;
+  state: "corrected_after_payment" | "paid" | "to_pay";
   receipt: ResidentBillReceipt | null;
   report: ResidentBillReport | null;
   can_report: boolean;
@@ -77,13 +79,14 @@ export interface ResidentBillRow {
 
 /**
  * `GET /<prefix>/api/bills`: the bills of this person's stay, the newest period first. `since`: the first day of the stay - what the
- * page says the bills begin with. `more`: older ones exist and are not sent.
+ * page says the bills begin with. `more`: older ones exist and are not sent. `unbilled`: empty once the days are billed.
  */
 export interface ResidentBills {
   since: string;
   items: ResidentBillRow[];
   latest: ResidentBillLatest;
   more: boolean;
+  unbilled: ResidentUnbilled[];
 }
 
 /**
@@ -217,6 +220,12 @@ export interface ResidentTimeouts {
   request_ms: number;
   slow_ms: number;
   upload_ms: number;
+}
+
+/** The first days of a new resident that are on no bill yet; a bill of them is made separately. Only his own days. */
+export interface ResidentUnbilled {
+  kind: "electricity" | "water";
+  period: ResidentPeriod;
 }
 
 /** `GET /<prefix>/api/bills/usage`: consumption by month from the entry to the exit, the newest month last. */

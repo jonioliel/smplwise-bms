@@ -58,12 +58,14 @@ def stays(conn: Any, who: Resident) -> list[rb.Stay]:
         for days in places.values():  # a place without a date leaves none: nobody knows on which days he held all of them
             every = rb.common(every, rb.merged(days))
         card = next(c for c in who.cards if c["id"] == k["card_id"])
+        entries = tuple(sorted({h["starts_on"] for h in held[k["customer_id"]] if h["starts_on"]}))
         old = found.get(k["energy_customer_id"])
         if old is None:
-            found[k["energy_customer_id"]] = rb.Stay(k["energy_customer_id"], some, every, card["id"], card["unit_id"], card["building_id"])
+            found[k["energy_customer_id"]] = rb.Stay(k["energy_customer_id"], some, every, card["id"], card["unit_id"], card["building_id"],
+                                                     entries)
         else:  # two cards of one person at the same customer: one stay
             found[k["energy_customer_id"]] = rb.Stay(old.customer_id, rb.merged((*old.any_place, *some)), rb.merged((*old.every_place, *every)),
-                                                     old.card_id, old.unit_id, old.building_id)
+                                                     old.card_id, old.unit_id, old.building_id, tuple(sorted({*old.entries, *entries})))
     return list(found.values())
 
 
@@ -158,7 +160,7 @@ def _log(request: Request, who: Resident, stay: rb.Stay, action: str, kind: rb.K
 @router.get("/api/bills")
 def my_bills(request: Request) -> Response:
     with request.app.state.family.db.connection(mode="read", label="tenants.gate.bills") as conn:
-        return _json(rb.bills(conn, _mine(conn, request)[1]))
+        return _json(rb.bills(conn, _mine(conn, request)[1], gp.today(conn)))
 
 
 @router.get("/api/bills/usage")
