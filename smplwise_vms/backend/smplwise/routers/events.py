@@ -23,7 +23,7 @@ from ..i18n import localize_for
 from ..sysnote import note
 from ..mode import is_ha_only
 from ..rbac import INSTALLATION, Principal, authorize, require
-from ..services import correlation, events_cache, events_derive, events_ingest, events_store as store, push_queue, revocation, spotlights, thumbnails
+from ..services import correlation, events_cache, events_derive, events_ingest, events_store as store, page_sources, revocation, spotlights, thumbnails
 from ..services.access import RowScope, camera_allowed, require_camera, row_scope
 from ..services.timeutil import iso_utc, local_day_bounds, parse_utc, zone
 from .media import _principal_for_ws
@@ -47,13 +47,27 @@ def _scope(conn: sqlite3.Connection, principal: Principal) -> tuple[bool, RowSco
 
 
 def _visible(row: dict[str, Any], wide: bool, sc: RowScope) -> bool:
-    return wide or sc.allows_row(row.get("camera_id"))
+    return wide or sc.allows_row(row.get("camera_id"), row.get("recorder_id"))
+
+
+def _require_row(conn: sqlite3.Connection, principal: Principal, ev: Any, permission: str) -> None:
+    """One event by its id: the camera's own decision, or - without a camera - the installation grant and the recorder that sent it."""
+    if ev["camera_id"]:
+        require_camera(conn, principal, ev["camera_id"], permission)
+        return
+    require(conn, principal, permission, INSTALLATION)
+    if ev["recorder_id"]:
+        page_sources.Sources(conn, principal).require_recorder(ev["recorder_id"], permission)
 
 
 def _scope_key(wide: bool, sc: RowScope) -> tuple[Any, ...]:
     """The caller's visible scope in an events-cache key (T068 x T055): installation-wide, or whether camera-less rows
-    are visible plus the exact camera id set - two callers that see different rows never share an entry."""
-    return ("*",) if wide else ("cameras", sc.camera_less, *events_cache.scope_key(False, set(sc.cameras.ids)))
+    are visible (and of which recorders - PAGE-ACCESS-2770-SWEEP) plus the exact camera id set (every camera is a set of its own) - two
+    callers that see different rows never share an entry."""
+    if wide:
+        return ("*",)
+    recorders = None if sc.recorders is None else tuple(sorted(sc.recorders))
+    return ("cameras", sc.camera_less, recorders, sc.cameras.everything, *events_cache.scope_key(False, set(sc.cameras.ids)))
 
 
 def _camera_ids(wide: bool, sc: RowScope) -> set[str] | None:
@@ -306,11 +320,16 @@ def _facets(conn: sqlite3.Connection, wide: bool, ids: RowScope, days: int, floo
     sources: dict[str, int] = {}
     severities: dict[str, int] = {}
     for r in _facet_rows(conn, since):
-        if not _visible(dict(r), wide, ids):
+        if not (wide or ids.allows_row(r["camera_id"], None)):  # the recorder of a camera-less row: below
             continue
         types[r["type"]] = types.get(r["type"], 0) + r["n"]
         sources[r["source"]] = sources.get(r["source"], 0) + r["n"]
         severities[r["severity"]] = severities.get(r["severity"], 0) + r["n"]
+    if ids.recorders is not None and ids.camera_less:  # the counted rows name no recorder: take off what the closed recorders sent
+        for r in store.closed_facet_rows(conn, since, ids.recorders):
+            for counts, key in ((types, r["type"]), (sources, r["source"]), (severities, r["severity"])):
+                counts[key] = counts.get(key, 0) - r["n"]
+        types, sources, severities = ({k: n for k, n in counts.items() if n > 0} for counts in (types, sources, severities))
     placed: dict[str, dict[str, int]] = {}
     zone_hits: dict[str, dict[str, int]] = {}
     anchors = store.current_anchors(conn)
@@ -558,7 +577,7 @@ def group_window_events(body: WindowGroupIn, request: Request, principal: Princi
     skipped: list[str] = []
     for eid in dict.fromkeys(body.event_ids):
         row = store.event_camera(conn, eid)
-        if not row or not sc.allows_row(row["camera_id"]):
+        if not row or not sc.allows_row(row["camera_id"], row["recorder_id"]):
             skipped.append(eid)
             continue
         kept.append(eid)
@@ -591,9 +610,8 @@ def ungroup_window_events(group_id: str, request: Request, principal: Principal 
         raise ApiError(404, "not_found", "הקיבוץ לא נמצא.")
     sc = row_scope(conn, principal, "events.ack")
     for m in members:
-        if not sc.allows_row(m["camera_id"]):  # the audited 403 of the first member the caller may not handle
-            if m["camera_id"]:
-                require_camera(conn, principal, m["camera_id"], "events.ack")
+        if not sc.allows_row(m["camera_id"], m["recorder_id"]):  # the audited 403 of the first member the caller may not handle
+            _require_row(conn, principal, m, "events.ack")
             require(conn, principal, "events.ack", INSTALLATION)
     if not members:
         require(conn, principal, "events.ack", INSTALLATION)
@@ -621,7 +639,7 @@ def ack_many(body: AckManyIn, request: Request, principal: Principal = Depends(c
             skipped.append(eid)
             continue
         ev = events_ingest.row_to_event(row)
-        if not sc.allows_row(ev["camera_id"]):
+        if not sc.allows_row(ev["camera_id"], ev.get("recorder_id")):
             skipped.append(eid)
             continue
         if not ev["acked_at"]:
@@ -660,10 +678,7 @@ def thumbnail(event_id: str, request: Request, principal: Principal = Depends(cu
     if not row:
         raise ApiError(404, "not_found", "האירוע לא נמצא.")
     ev = events_ingest.row_to_event(row)
-    if ev["camera_id"]:
-        require_camera(conn, principal, ev["camera_id"], "events.read")
-    else:
-        require(conn, principal, "events.read", INSTALLATION)
+    _require_row(conn, principal, ev, "events.read")
     settings = settings_of(request)
     if ev.get("source") == "frigate":  # NN5 F1: a Frigate event's picture is the review thumbnail, fetched through Arx
         from ..services.recorders import frigate_io
@@ -739,10 +754,7 @@ def get_event(event_id: str, request: Request, principal: Principal = Depends(cu
     if not row:
         raise ApiError(404, "not_found", "האירוע לא נמצא.")
     ev = events_ingest.row_to_event(row)
-    if ev["camera_id"]:
-        require_camera(conn, principal, ev["camera_id"], "events.read")
-    else:
-        require(conn, principal, "events.read", INSTALLATION)
+    _require_row(conn, principal, ev, "events.read")
     _with_thumbs(settings_of(request), [ev], queue_first=1)
     _with_names(conn, [ev])
     ev["location"] = _location(conn, ev["camera_id"]) if ev["camera_id"] else None
@@ -758,10 +770,7 @@ def event_correlation(event_id: str, principal: Principal = Depends(current_prin
     if not row:
         raise ApiError(404, "not_found", "האירוע לא נמצא.")
     ev = events_ingest.row_to_event(row)
-    if ev["camera_id"]:
-        require_camera(conn, principal, ev["camera_id"], "events.read")
-    else:
-        require(conn, principal, "events.read", INSTALLATION)
+    _require_row(conn, principal, ev, "events.read")
     wide, ids = _scope(conn, principal)
     can_entities = authorize(conn, principal, "entity.state.read", INSTALLATION).allowed
     out = correlation.correlate(conn, ev, window_s=window, camera_ids_allowed=_camera_ids(wide, ids), include_entities=can_entities)
@@ -778,10 +787,7 @@ def event_route(event_id: str, principal: Principal = Depends(current_principal_
     if not row:
         raise ApiError(404, "not_found", "האירוע לא נמצא.")
     ev = events_ingest.row_to_event(row)
-    if ev["camera_id"]:
-        require_camera(conn, principal, ev["camera_id"], "events.read")
-    else:
-        require(conn, principal, "events.read", INSTALLATION)
+    _require_row(conn, principal, ev, "events.read")
     wide, ids = _scope(conn, principal)
     return localize_for(conn, principal, correlation.suggest_route(conn, ev, window_s=window, camera_ids_allowed=_camera_ids(wide, ids)))  # I18N-SYSNOTES-2631
 
@@ -792,10 +798,7 @@ def ack(event_id: str, request: Request, principal: Principal = Depends(current_
     if not row:
         raise ApiError(404, "not_found", "האירוע לא נמצא.")
     ev = events_ingest.row_to_event(row)
-    if ev["camera_id"]:
-        require_camera(conn, principal, ev["camera_id"], "events.ack")
-    else:
-        require(conn, principal, "events.ack", INSTALLATION)
+    _require_row(conn, principal, ev, "events.ack")
     if not ev["acked_at"]:
         store.ack_event(conn, event_id, now_iso(), principal.user_id, principal.username)
         audit(conn, actor=principal, action="event.ack", decision="allowed", resource_type="event", resource_id=event_id,
@@ -829,14 +832,18 @@ async def events_ws(websocket: WebSocket) -> None:
     seq = 0
     last_scope = asyncio.get_event_loop().time()
     access_gen = revocation.generation(principal.user_id)
+    gate = page_sources.SocketGate(db, principal, websocket)  # PAGE-ACCESS-2770-SWEEP: the event pages closed = this socket closes
     try:
         while True:
             try:
-                ev = await push_queue.next_item(q, 30)  # FOLLOWUPS-2406: no executor thread held per socket
+                ev = await page_sources.next_item(q, 30, gate)  # FOLLOWUPS-2406: no executor thread held per socket
             except (asyncio.TimeoutError, queue.Empty):
                 seq += 1
                 await websocket.send_text(json.dumps({"version": 1, "type": "heartbeat", "sequence": seq, "subscription_id": principal.user_id, "occurred_at": now_iso(), "received_at": now_iso(), "payload": {"ingest": events_ingest.STATE.as_dict()}}))
                 continue
+            if ev is page_sources.CLOSED:
+                await websocket.close(code=4403)
+                return
             if asyncio.get_event_loop().time() - last_scope > 60 or revocation.generation(principal.user_id) != access_gen:  # at once on an access change (T055), else within a minute
                 access_gen = revocation.generation(principal.user_id)
                 wide, ids = await run_in_threadpool(_scope_now)

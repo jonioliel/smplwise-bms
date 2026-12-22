@@ -20,7 +20,7 @@ from ..errors import forbidden, validation
 from ..i18n import localize_for
 from ..mode import installation_mode
 from ..rbac import INSTALLATION, Principal, bindings_of, effective_permissions, has_any_binding, permissions_anywhere, permissions_fingerprint
-from ..services import brand_assets, page_access, revocation
+from ..services import brand_assets, health_for_reader, page_access, page_sources, revocation
 from ..services import me_store as store
 from ..services import user_events, user_prefs
 from ..wire import me as W
@@ -164,7 +164,9 @@ def me(request: Request, principal: Principal = Depends(current_principal_ro), c
         "mode": installation_mode(settings_of(request)),
         # NN1 (capabilities.py): what this installation has - booleans for everyone, the recorder detail only for whoever
         # may read the NVR configuration. Not authorisation: every route checks its own permission first.
-        "capabilities": resolve_capabilities(settings_of(request), conn).as_dict(with_recorders=may_see_recorders(permissions_anywhere(conn, principal))),
+        "capabilities": health_for_reader.capabilities(
+            resolve_capabilities(settings_of(request), conn).as_dict(with_recorders=may_see_recorders(permissions_anywhere(conn, principal))),
+            page_sources.Sources(conn, principal)),
     }
 
 
@@ -297,6 +299,7 @@ async def me_ws(websocket: WebSocket) -> None:
         while True:
             await websocket.receive_text()
 
+    gate = page_sources.SocketGate(db, principal, websocket)  # PAGE-ACCESS-2770-SWEEP
     listen = asyncio.create_task(reader())
     frames = user_events.subscribe(principal.user_id)  # CR-018: notification / notification_state / notify_summary for THIS user only
     try:
@@ -305,6 +308,9 @@ async def me_ws(websocket: WebSocket) -> None:
         await send("hello", {**state, "build": __version__})
         while not listen.done():
             await asyncio.sleep(1)
+            if await gate.closed():
+                await websocket.close(code=4403)
+                return
             while True:
                 try:
                     frame = frames.get_nowait()

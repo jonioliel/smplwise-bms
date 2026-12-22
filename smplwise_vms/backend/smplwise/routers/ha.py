@@ -25,7 +25,7 @@ from ..db import Database, bump_permission_revision, get_setting, is_storage_ful
 from ..errors import ApiError
 from ..rbac import INSTALLATION, Principal, audited_refusal, authorize, note_grant, permissions_anywhere, require
 from ..services import bridge_install, bridge_rotation_peer as peer_mod, building_scope, device_activity, door_authority, door_path_guard, ha_actions, ha_bridge, ha_client, ha_scope, ha_sync, intercom_doors, media_store
-from ..services import bridge_discovery, building_filter, push_queue, service_identity, step_up
+from ..services import bridge_discovery, building_filter, service_identity, step_up
 from ..services import ha_store as store
 from ..services import devices as dsvc
 from ..services.timeutil import parse_utc
@@ -933,9 +933,10 @@ async def ha_ws(websocket: WebSocket) -> None:
         return
     mwide, mfloors, madmin = await run_in_threadpool(_media_scope)  # CR-015: media frames follow media.read, not entity.state.read
     await websocket.accept()
-    from ..services import revocation
+    from ..services import page_sources, revocation
 
     q = ha_sync.subscribe()
+    gate = page_sources.SocketGate(db, principal, websocket)  # PAGE-ACCESS-2770-SWEEP: every page of this socket closed = it closes
     seq = 0
     last_scope = time.time()
     access_gen = revocation.generation(principal.user_id)
@@ -950,11 +951,14 @@ async def ha_ws(websocket: WebSocket) -> None:
                                                       "received_at": now_iso(), "payload": resync}, ensure_ascii=False, default=str))
                 continue
             try:
-                msg = await push_queue.next_item(q, 30)  # FOLLOWUPS-2406: no executor thread held per socket
+                msg = await page_sources.next_item(q, 30, gate)  # FOLLOWUPS-2406: no executor thread held per socket
             except (asyncio.TimeoutError, queue.Empty):
                 seq += 1
                 await websocket.send_text(json.dumps({"version": 1, "type": "heartbeat", "sequence": seq, "subscription_id": principal.user_id, "occurred_at": now_iso(), "received_at": now_iso(), "payload": {"sync": ha_sync.STATE.as_dict()}}))
                 continue
+            if msg is page_sources.CLOSED:
+                await websocket.close(code=4403)
+                return
             if time.time() - last_scope > 60 or revocation.generation(principal.user_id) != access_gen:  # T055: at once on an access change
                 access_gen = revocation.generation(principal.user_id)
                 wide, floors, placements = await run_in_threadpool(_scope)

@@ -24,6 +24,7 @@ from .. import sysnote
 from ..services import geometry_store
 from ..services import default_names as dn
 from ..services import plans_store as store
+from ..services.page_sources import Sources
 from ..services import plan_catalog, plan_dxf, plan_dxf_map, plan_render, plan_stylize, safe_paths, wall_path
 from ._common import rid as _rid
 from .catalog import get_floor
@@ -409,7 +410,11 @@ def diff_version(version_id: str, against: str | None = None, principal: Princip
     base = get_version(conn, against) if against else _published(conn, v["floor_id"])
     if base is not None and base["floor_id"] != v["floor_id"]:
         raise ApiError(422, "validation", "הגרסאות שייכות לקומות שונות.")
-    return version_diff(conn, v, base)
+    diff = version_diff(conn, v, base)
+    closed = Sources(conn, principal).closed_cameras("map.read")
+    if closed:  # PAGE-ACCESS-2770-SWEEP: the counts stay whole (publishing moves every item), a closed camera is not named
+        diff["anchors"]["items"] = [i for i in diff["anchors"]["items"] if i["resource_type"] != "camera" or i["resource_id"] not in closed]
+    return diff
 
 
 class RollbackIn(BaseModel):

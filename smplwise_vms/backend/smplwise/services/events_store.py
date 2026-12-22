@@ -3,6 +3,7 @@ ran inline, moved here unchanged (same text, same arguments, same order of calls
 the caching and the shaping; the connection a function runs on is the one the route hands it (read or write, as before)."""
 from __future__ import annotations
 
+import json
 import datetime as dt
 import sqlite3
 from typing import Any
@@ -17,7 +18,7 @@ def event_row(conn: sqlite3.Connection, event_id: str) -> sqlite3.Row | None:
 
 
 def event_camera(conn: sqlite3.Connection, event_id: str) -> sqlite3.Row | None:
-    return conn.execute("SELECT camera_id FROM events WHERE id = ?", (event_id,)).fetchone()
+    return conn.execute("SELECT camera_id, recorder_id FROM events WHERE id = ?", (event_id,)).fetchone()
 
 
 def events_between(conn: sqlite3.Connection, start: str, end: str) -> Rows:
@@ -88,6 +89,16 @@ def facet_rows(conn: sqlite3.Connection, since: str) -> Rows:
     ).fetchall()
 
 
+def closed_facet_rows(conn: sqlite3.Connection, since: str, open_recorders: frozenset[str]) -> Rows:
+    """PAGE-ACCESS-2770-SWEEP: (type, source, severity, n) of the camera-less events of the recorders closed to a limited person - what his
+    facets must not count (events_facet_days keeps no recorder). Read only for such a person, through idx_events_recorder."""
+    return conn.execute(
+        "SELECT type, source, severity, COUNT(*) AS n FROM events WHERE camera_id IS NULL AND occurred_at >= ? AND recorder_id IN "
+        "(SELECT DISTINCT recorder_id FROM events WHERE recorder_id IS NOT NULL AND recorder_id NOT IN (SELECT value FROM json_each(?))) GROUP BY type, source, severity",
+        (since, json.dumps(sorted(open_recorders))),
+    ).fetchall()
+
+
 def ack_event(conn: sqlite3.Connection, event_id: str, at: str, user_id: str | None, username: str | None) -> None:
     conn.execute("UPDATE events SET acked_at = ?, acked_by = ?, acked_by_username = ? WHERE id = ?", (at, user_id, username, event_id))
 
@@ -115,7 +126,7 @@ def group_has_members(conn: sqlite3.Connection, group_id: str) -> bool:
 
 
 def group_members_with_camera(conn: sqlite3.Connection, group_id: str) -> Rows:
-    return conn.execute("SELECT m.event_id, e.camera_id FROM event_window_members m JOIN events e ON e.id = m.event_id WHERE m.group_id = ?", (group_id,)).fetchall()
+    return conn.execute("SELECT m.event_id, e.camera_id, e.recorder_id FROM event_window_members m JOIN events e ON e.id = m.event_id WHERE m.group_id = ?", (group_id,)).fetchall()
 
 
 def window_group_exists(conn: sqlite3.Connection, group_id: str) -> bool:

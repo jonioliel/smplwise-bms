@@ -15,7 +15,7 @@ import tempfile
 import threading
 import time
 import zipfile
-from typing import Any
+from typing import Any, Callable
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import FileResponse
@@ -45,6 +45,7 @@ from ..services import signing
 from ..services import exports as ex
 from ..services import nvr, recordings
 from ..services.access import camera_allowed, require_camera, visible_camera_ids
+from ..services.page_sources import Sources, require_recorder
 from ..services.events_ingest import row_to_event
 from ..services.timeutil import iso_utc, local_day_bounds, parse_utc, zone
 from ._common import rid as _rid
@@ -120,6 +121,19 @@ def _require_whole_case(conn: sqlite3.Connection, principal: Principal, request:
     audit(conn, actor=principal, action=action, decision="denied", resource_type="case", resource_id=case_id, reason="case_items_out_of_scope",
           request_id=_rid(request), details={"hidden_items": hidden})
     raise ApiError(403, "forbidden", CASE_HIDDEN_TEXT, details={"permission": "cases.manage", "reason": "case_items_out_of_scope", "hidden_items": hidden})
+
+
+def _closed_rows(conn: sqlite3.Connection, principal: Principal) -> tuple[frozenset[str], Callable[[Any], bool]]:
+    """PAGE-ACCESS-2770-SWEEP: what the caller's recorder choice takes from a case beyond his camera scope: the cameras whose RECORDINGS are
+    closed to him (a ZIP holds clips) and the test for a camera-less event a closed recorder sent. Nothing for a person without a choice."""
+    sources = Sources(conn, principal)
+    return sources.closed_cameras("video.playback"), lambda rid: rid is None or sources.recorder(rid, "events.read")
+
+
+def _require_event_recorder(conn: sqlite3.Connection, principal: Principal, ev: Any) -> None:
+    """A device-level event (no camera) belongs to the recorder that sent it (PAGE-ACCESS-2770-SWEEP)."""
+    if not ev["camera_id"] and ev["recorder_id"]:
+        require_recorder(conn, principal, ev["recorder_id"], "events.read")
 
 
 def _get(conn: sqlite3.Connection, case_id: str) -> sqlite3.Row:
@@ -229,7 +243,8 @@ def _relation_word(s: dict[str, Any]) -> Any:
     return word if str(word) == label else label
 
 
-def _items(settings: Settings, conn: sqlite3.Connection, case_id: str, scope: set[str] | None, check: bool) -> tuple[list[dict[str, Any]], int]:
+def _items(settings: Settings, conn: sqlite3.Connection, case_id: str, scope: set[str] | None, check: bool,
+           recorder_ok: Callable[[Any], bool] = lambda _rid: True) -> tuple[list[dict[str, Any]], int]:
     rows = store.case_items(conn, case_id)
     cams = {r["id"]: r for r in store.cameras(conn)}
     tz_name = setting_value(conn, "time.zone")
@@ -251,9 +266,12 @@ def _items(settings: Settings, conn: sqlite3.Connection, case_id: str, scope: se
             # an imported item belongs to no camera here: only readers of every camera (installation scope) see it
             hidden += 1
             continue
+        ev = events.get(r["event_id"]) if r["event_id"] else None
+        if ev is not None and not ev["camera_id"] and not recorder_ok(ev.get("recorder_id")):
+            hidden += 1  # a device-level event of a recorder closed to the reader
+            continue
         cam = cams.get(r["camera_id"]) if r["camera_id"] else None
         preservation, export = _preservation(settings, conn, r, cam, tz_name, check)
-        ev = events.get(r["event_id"]) if r["event_id"] else None
         event = {k: ev.get(k) for k in ("type", "occurred_at", "ended_at", "severity", "confidence", "thumbnail", "acked_at", "source")} if ev else None
         if origin is not None and origin.get("event"):
             event = {**origin["event"], "thumbnail": None, "acked_at": None}
@@ -354,7 +372,7 @@ def get_case(case_id: str, request: Request, principal: Principal = Depends(curr
     settings = settings_of(request)
     scope = _read_scope(conn, principal)
     r = _get(conn, case_id)
-    items, hidden = _items(settings, conn, case_id, scope, check)
+    items, hidden = _items(settings, conn, case_id, scope, check, _closed_rows(conn, principal)[1])
     return localize_for(conn, principal, {**case_row(r, _counts(conn, [case_id])[case_id]), "items": items, "hidden_items": hidden, "can_manage": _can_manage(conn, principal),
                                           "checked": bool(check and _nvr_ready(settings))})
 
@@ -440,6 +458,7 @@ def add_item(case_id: str, body: ItemIn, request: Request, principal: Principal 
             raise not_found("האירוע לא נמצא.")
         if store.event_in_case(conn, case_id, ev["id"]):
             raise conflict("already_in_case", "האירוע כבר בתיק.")
+        _require_event_recorder(conn, principal, ev)
         camera_id, event_id = ev["camera_id"], ev["id"]
         t0 = parse_utc(ev["occurred_at"])
         t1 = parse_utc(ev["ended_at"]) if ev["ended_at"] else t0
@@ -518,6 +537,7 @@ def confirm_route(event_id: str, body: RouteConfirmIn, request: Request, princip
         require_camera(conn, principal, ev["camera_id"], "events.read")
     else:
         require(conn, principal, "events.read", INSTALLATION)
+        _require_event_recorder(conn, principal, row)
     _require_manage(conn, principal)
     allowed = visible_camera_ids(conn, principal, "events.read")
     route = correlation.suggest_route(conn, ev, window_s=body.window, camera_ids_allowed=allowed)
@@ -672,7 +692,7 @@ def case_integrity(case_id: str, request: Request, principal: Principal = Depend
     scope = _read_scope(conn, principal)
     r = _get(conn, case_id)
     settings = settings_of(request)
-    items, hidden = _items(settings, conn, case_id, scope, False)
+    items, hidden = _items(settings, conn, case_id, scope, False, _closed_rows(conn, principal)[1])
     todo = [(i["id"], i["kind"], i["file_path"], i["file_sha256"]) for i in items if i["file_path"] and i["file_sha256"]]
     wait = INTEGRITY_COOLDOWN_S - (time.monotonic() - _integrity_last.get(case_id, -1e9))
     if wait > 0:
@@ -715,7 +735,11 @@ def create_bundle(case_id: str, request: Request, principal: Principal = Depends
     settings = settings_of(request)
     scope = _read_scope(conn, principal)
     r = _get(conn, case_id)
-    items, hidden = _items(settings, conn, case_id, scope, False)
+    closed, recorder_ok = _closed_rows(conn, principal)
+    items, hidden = _items(settings, conn, case_id, scope, False, recorder_ok)
+    if closed:  # the clips of a camera whose recordings are closed to him do not go into his ZIP; they are counted, never named
+        kept = [i for i in items if i["kind"] not in ("event", "clip") or i["camera_id"] not in closed]
+        items, hidden = kept, hidden + len(items) - len(kept)
     case = case_row(r, _counts(conn, [case_id])[case_id])
     tz_name = setting_value(conn, "time.zone")
     iid = bundle_svc.installation_id(conn, create=True)  # names the producer in the manifest (T050 import)
@@ -750,6 +774,12 @@ def download_bundle(case_id: str, name: str, request: Request, principal: Princi
             require_camera(conn, principal, cam, "events.read")
         if store.has_imported_items(conn, case_id):
             require(conn, principal, "events.read", INSTALLATION)
+    closed, _ok = _closed_rows(conn, principal)  # PAGE-ACCESS-2770-SWEEP: nor past a recorder choice that closes the recordings
+    if closed:
+        for cam in sorted(store.own_item_cameras(conn, case_id) & closed):
+            require_camera(conn, principal, cam, "video.playback")
+    for rid in store.camera_less_event_recorders(conn, case_id):
+        require_recorder(conn, principal, rid, "events.read")
     if not bundle_svc.re.fullmatch(r"case-[0-9a-f]{8}-\d{8}T\d{6}Z\.zip", name):
         raise not_found("החבילה לא נמצאה.")
     p = bundle_svc.bundles_dir(settings_of(request), case_id) / name

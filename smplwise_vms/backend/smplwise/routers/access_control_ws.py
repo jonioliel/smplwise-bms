@@ -14,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 
 from ..db import Database, now_iso
 from ..rbac import INSTALLATION, authorize
-from ..services import intercom_sync, push_queue
+from ..services import intercom_sync, page_sources
 from .access_control_base import READ, RECHECK_S, log
 from .media import _principal_for_ws
 
@@ -46,13 +46,17 @@ async def intercom_ws(websocket: WebSocket) -> None:
     def envelope(kind: str, payload: dict[str, Any]) -> str:
         return json.dumps({"version": 1, "type": kind, "sequence": seq, "subscription_id": principal.user_id, "occurred_at": now_iso(), "received_at": now_iso(), "payload": payload}, ensure_ascii=False, default=str)
 
+    gate = page_sources.SocketGate(db, principal, websocket)  # PAGE-ACCESS-2770-SWEEP: the entry pages closed = this socket closes
     try:
         await websocket.accept()
         while True:
             try:
-                msg = await push_queue.next_item(q, 30)  # FOLLOWUPS-2406: no executor thread held per socket
+                msg = await page_sources.next_item(q, 30, gate)  # FOLLOWUPS-2406: no executor thread held per socket
             except (asyncio.TimeoutError, queue.Empty):
                 msg = None
+            if msg is page_sources.CLOSED:
+                await websocket.close(code=4403)
+                return
             if time.time() - last_check > RECHECK_S:
                 if not await run_in_threadpool(_allowed):
                     await websocket.close(code=4403)

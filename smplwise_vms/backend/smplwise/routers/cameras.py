@@ -33,6 +33,7 @@ from ..services import cameras_store as store
 from ..services import default_names as dn
 from ..services.ttl_cache import TtlCache
 from ..services.access import camera_allowed, require_camera, visible_camera_ids
+from ..services.page_sources import Sources
 from ._common import rid as _rid
 from .anchors import camera_row
 from .settings import read_settings
@@ -171,7 +172,7 @@ def list_cameras(request: Request, principal: Principal = Depends(current_princi
     present = sorted({r["recorder_id"] for r in visible}, key=lambda rid: (rid != PRIMARY, rid))
     if recorder_id:
         visible = [r for r in visible if r["recorder_id"] == recorder_id]
-    recorder = store.recorder(conn, DEFAULT_RECORDER)
+    recorder = store.recorder(conn, DEFAULT_RECORDER) if Sources(conn, principal).reaches_recorder(DEFAULT_RECORDER) else None
     live_ok = {r["id"]: camera_allowed(conn, principal, r["id"], "video.live") for r in visible}
     multi = len(present) > 1
     from ..recorder_scope import is_disabled
@@ -442,14 +443,16 @@ def sync_cameras(request: Request, principal: Principal = Depends(current_princi
     if recorder_id:
         from .recorders import recorder_settings
 
-        recorder_settings(request, conn, recorder_id)  # 404 for an unknown / removed recorder
+        recorder_settings(request, conn, recorder_id, principal, "sources.configure")  # 404 for an unknown / removed recorder
         return autosync.sync_cameras(settings, conn, actor=principal, request_id=_rid(request), reason="manual", recorder_id=recorder_id)
-    others = [rid for rid in ready_ids(settings) if rid != PRIMARY]
+    sources = Sources(conn, principal)  # PAGE-ACCESS-2770-SWEEP: "every recorder" = the ones open to the caller
+    others = [rid for rid in ready_ids(settings) if rid != PRIMARY and sources.recorder(rid, "sources.configure")]
     if not others:
+        sources.require_recorder(PRIMARY, "sources.configure")
         return autosync.sync_cameras(settings, conn, actor=principal, request_id=_rid(request), reason="manual")
     results: dict[str, Any] = {}
     first: dict[str, Any] | None = None
-    for rid in ([PRIMARY] if settings_for(settings, PRIMARY).nvr_host else []) + others:
+    for rid in ([PRIMARY] if settings_for(settings, PRIMARY).nvr_host and sources.recorder(PRIMARY, "sources.configure") else []) + others:
         try:
             out = autosync.sync_cameras(settings, conn, actor=principal, request_id=_rid(request), reason="manual", recorder_id=rid)
             results[rid] = {"ok": True, **out}
@@ -483,6 +486,7 @@ class CameraPatch(_Body):
 @router.patch("/cameras/{camera_id}", **wire(W.CameraRow))
 def update_camera(camera_id: str, body: CameraPatch, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     require(conn, principal, "sources.configure", INSTALLATION)
+    Sources(conn, principal).require_camera(camera_id, "sources.configure")
     if not store.camera_exists(conn, camera_id):
         raise not_found("המצלמה לא נמצאה.")
     fields = {k: (int(v) if isinstance(v, bool) else v) for k, v in body.model_dump().items() if v is not None}
@@ -502,6 +506,7 @@ class CameraRoomIn(_Body):
 def camera_room(camera_id: str, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """The camera's room for the editor (WALL-ROOMS-2630): the room shown and why, the automatic room, the stored manual choice, the rooms to choose from."""
     require(conn, principal, "sources.configure", INSTALLATION)  # as every camera edit; before the 404 (an unknown id tells nothing)
+    Sources(conn, principal).require_camera(camera_id, "sources.configure")
     if not store.camera_exists(conn, camera_id):
         raise not_found("המצלמה לא נמצאה.")
     from ..services import camera_rooms
@@ -513,6 +518,7 @@ def camera_room(camera_id: str, principal: Principal = Depends(current_principal
 def set_camera_room(camera_id: str, body: CameraRoomIn, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """Choose the camera's room by hand (a home-platform area, or null = no room); the choice wins over the automatic room."""
     require(conn, principal, "sources.configure", INSTALLATION)
+    Sources(conn, principal).require_camera(camera_id, "sources.configure")
     if not store.camera_exists(conn, camera_id):
         raise not_found("המצלמה לא נמצאה.")
     from ..services import camera_rooms
@@ -527,6 +533,7 @@ def set_camera_room(camera_id: str, body: CameraRoomIn, request: Request, princi
 def clear_camera_room(camera_id: str, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """Back to the automatic room: the manual choice is forgotten (nothing stored is not an error)."""
     require(conn, principal, "sources.configure", INSTALLATION)
+    Sources(conn, principal).require_camera(camera_id, "sources.configure")
     if not store.camera_exists(conn, camera_id):
         raise not_found("המצלמה לא נמצאה.")
     from ..services import camera_rooms
@@ -550,11 +557,12 @@ def create_camera(body: CameraIn, request: Request, principal: Principal = Depen
     ensure_nvr(settings_of(request))  # NVR-less mode: no NVR channel to register (after the permission check)
     rec = body.recorder_id or DEFAULT_RECORDER
     if rec == DEFAULT_RECORDER:
+        Sources(conn, principal).require_recorder(rec, "sources.configure")  # PAGE-ACCESS-2770-SWEEP
         _ensure_recorder(conn, lang=dn.lang_of(conn, principal))
     else:
         from .recorders import recorder_settings
 
-        recorder_settings(request, conn, rec)  # 404 for an unknown / removed recorder
+        recorder_settings(request, conn, rec, principal, "sources.configure")  # 404 for an unknown / removed recorder
     existing = store.camera_on_channel(conn, rec, body.channel)
     if existing:
         store.set_alias(conn, existing["id"], body.alias, now_iso())

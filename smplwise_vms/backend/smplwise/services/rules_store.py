@@ -54,9 +54,21 @@ def alert_counts(conn: sqlite3.Connection) -> dict[str, tuple[int, int | None]]:
     return {r["rule_id"]: (r["n"], r["open"]) for r in conn.execute("SELECT rule_id, COUNT(*) AS n, SUM(CASE WHEN acked_at IS NULL THEN 1 ELSE 0 END) AS open FROM rule_alerts GROUP BY rule_id").fetchall()}
 
 
+UNKNOWN_RECORDER = "?"  # the event of a device-level alert is gone: no recorder is open under this name
+
+
+def alert_recorder(conn: sqlite3.Connection, alert: Any) -> str | None:
+    """PAGE-ACCESS-2770-SWEEP: the recorder whose event fired a camera-less alert. None: no recorder (a sensor's alert, the product's own
+    event); UNKNOWN_RECORDER: the event was deleted since, and the alert does not say whose it was."""
+    if alert["camera_id"] or alert["entity_id"]:
+        return None
+    ev = conn.execute("SELECT recorder_id FROM events WHERE id = ?", (alert["event_id"],)).fetchone()
+    return UNKNOWN_RECORDER if ev is None else ev["recorder_id"]
+
+
 def alert_scope_clause(sc: Any) -> tuple[str, list[Any]]:
     """The caller's reach over rule_alerts as a WHERE fragment: a camera alert follows the camera scope, a camera-less
-    one the installation-wide grant (T055 M3). Everything = no fragment."""
+    one the installation-wide grant (T055 M3) and the recorder that sent its event (`alert_recorder`). Everything = no fragment."""
     if sc.everything:
         return "1 = 1", []
     parts: list[str] = []
@@ -67,8 +79,12 @@ def alert_scope_clause(sc: Any) -> tuple[str, list[Any]]:
     elif cams.ids:
         parts.append("a.camera_id IN (SELECT value FROM json_each(?))")
         params.append(json.dumps(sorted(cams.ids)))
-    if sc.camera_less:
+    if sc.camera_less and sc.recorders is None:
         parts.append("COALESCE(a.camera_id, '') = ''")
+    elif sc.camera_less:
+        parts.append("(COALESCE(a.camera_id, '') = '' AND (COALESCE(a.entity_id, '') <> '' OR EXISTS (SELECT 1 FROM events e WHERE e.id = a.event_id "
+                     "AND (e.recorder_id IS NULL OR e.recorder_id IN (SELECT value FROM json_each(?))))))")
+        params.append(json.dumps(sorted(sc.recorders)))
     return ("(" + " OR ".join(parts) + ")") if parts else "0 = 1", params
 
 

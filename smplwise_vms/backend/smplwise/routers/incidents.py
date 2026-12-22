@@ -37,6 +37,7 @@ from ..services import incident_queue as queue
 from ..services import incidents as svc
 from ..services import incidents_store as store
 from ..services.access import require_camera
+from ..services.page_sources import Sources, refuse, require_recorder
 from ._common import rid as _rid
 
 router = APIRouter()
@@ -63,6 +64,8 @@ def _incident(conn: sqlite3.Connection, principal: Principal, incident_id: str, 
     require(conn, principal, READ, svc.target_of(row))
     if permission != READ:
         require(conn, principal, permission, svc.target_of(row))
+    if row["id"] in svc.closed_sources(conn, principal):  # PAGE-ACCESS-2770-SWEEP: it started at a camera closed to him
+        refuse(conn, principal, "incident", row["id"], permission)
     return row
 
 
@@ -165,6 +168,8 @@ def open_incident(body: OpenIn, request: Request, principal: Principal = Depends
             require_camera(conn, principal, ev["camera_id"], ACK)
         else:
             require(conn, principal, ACK, INSTALLATION)
+            if ev["recorder_id"]:
+                require_recorder(conn, principal, ev["recorder_id"], ACK)
         anchor = svc.anchor_of(conn, "camera", ev["camera_id"]) if ev["camera_id"] else None
         detector = None  # ALARM-STATS-2670: a sensor's event names the sensor; a camera's event its camera (svc.open_incident)
         if anchor is None and ev["source"] == "ha":
@@ -192,6 +197,8 @@ def open_incident(body: OpenIn, request: Request, principal: Principal = Depends
             raise ApiError(404, "not_found", "הסמן לא נמצא על המפה.")
         require(conn, principal, ACK, ("floor", a["floor_id"]))
         if a["resource_type"] == "camera":
+            if a["resource_id"] in Sources(conn, principal).closed_cameras(ACK):
+                require_camera(conn, principal, a["resource_id"], ACK)
             name = svc._camera_names(conn).get(a["resource_id"], a["label"] or a["resource_id"])
         else:
             e = store.entity_name_row(conn, a["resource_id"])

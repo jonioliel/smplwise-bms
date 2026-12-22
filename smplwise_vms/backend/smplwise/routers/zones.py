@@ -14,6 +14,7 @@ from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..db import new_id, now_iso, unlocked
 from ..errors import ApiError, conflict, not_found
+from ..i18n import lang_of
 from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import default_names as dn
 from ..services import plan_area_links
@@ -22,7 +23,9 @@ from ..services import plan_zones
 from ..services import recent_requests
 from ..services import shared_spaces
 from ..services import zones_store
+from ..services.page_sources import Sources
 from ..services.tickets import store_locations
+from ..services.tickets.map_element import generic_name
 from ._common import rid as _rid
 from .anchors import _editor_version
 from .catalog import get_floor
@@ -293,7 +296,12 @@ def share_preview(zone_id: str, body: ShareIn, principal: Principal = Depends(cu
     z = _get_zone(conn, zone_id)
     get_floor(conn, body.floor_id)
     _share_rights(conn, principal, _floors_of(conn, z, body.floor_id), apply=False)
-    return shared_spaces.public(_plan(conn, z, body))
+    plan = shared_spaces.public(_plan(conn, z, body))
+    sources = Sources(conn, principal)  # PAGE-ACCESS-2770-SWEEP: a camera with no right left is listed without its name (sharing it is refused)
+    for a in plan["anchors"]:
+        if a["resource_type"] == "camera" and not sources.camera_named(a["resource_id"]):
+            a["name"] = generic_name("camera", lang_of(conn, principal))
+    return plan
 
 
 @router.post("/zones/{zone_id}/share", **wire(W.ZoneShared))

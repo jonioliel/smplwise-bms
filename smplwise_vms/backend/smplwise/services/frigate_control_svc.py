@@ -26,6 +26,7 @@ from ..db import new_id, now_iso
 from ..errors import ApiError
 from ..rbac import INSTALLATION, Principal, authorize, require
 from .access import require_camera
+from .page_sources import require_recorder
 from .recorders import frigate_control as fc
 from .recorders.frigate import FrigateAdapter
 from ..test_reset import register_reset
@@ -88,6 +89,7 @@ def _gate(conn: sqlite3.Connection, principal: Principal, recorder_id: str, cls:
         require_camera(conn, principal, camera_id, perm)
     else:
         require(conn, principal, perm, INSTALLATION)
+        require_recorder(conn, principal, recorder_id, perm)  # PAGE-ACCESS-2770-SWEEP: what belongs to the recorder itself
     if not policy(conn, recorder_id).get(cls):
         audit(conn, actor=principal, action=f"frigate.control.{cls}", decision="denied", resource_type="recorder", resource_id=recorder_id, reason="class_off",
               request_id=request_id, details={"what": what, "camera_id": camera_id})
@@ -234,6 +236,7 @@ def _event_scope(conn: sqlite3.Connection, principal: Principal, recorder_id: st
         require_camera(conn, principal, row["camera_id"], "events.read")
     else:
         require(conn, principal, "events.read", INSTALLATION)
+        require_recorder(conn, principal, recorder_id, "events.read")
     return row
 
 

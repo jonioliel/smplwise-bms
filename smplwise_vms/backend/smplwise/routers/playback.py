@@ -29,6 +29,7 @@ from ..services import playback_store as store
 from ..services import recordings
 from ..services.access import require_camera
 from ..services.leases import CameraLease
+from ..services.page_sources import SocketGate, Sources
 from ..services.relay import close_with_error, relay_ws, sanitize_upstream_frame
 from ..services.timeutil import instant_in_repeated_hour, iso_utc, parse_utc, zone
 from ..services import video_text  # noqa: F401 - `recordings.*` texts (FIX-VIDEO2-2570)
@@ -84,7 +85,8 @@ def _owned(conn: sqlite3.Connection, principal: Principal, session_id: str) -> p
     session = pb.REGISTRY.sessions.get(session_id)
     if not session:
         raise ApiError(404, "not_found", "סשן הניגון לא נמצא (אולי פג).")
-    if session.user_id != principal.user_id and not authorize(conn, principal, "system.configure", INSTALLATION).allowed:
+    if session.user_id != principal.user_id and (not authorize(conn, principal, "system.configure", INSTALLATION).allowed
+                                                 or session.camera_id in Sources(conn, principal).closed_any("system.configure", "video.playback")):
         raise audited_refusal(conn, principal, ApiError(403, "forbidden", "סשן הניגון שייך למשתמש אחר."), action="video.playback",  # SA2-04 (RELEASE-2570-TRAIN)
                               resource_type="playback_session", resource_id=session_id, reason="not_owner")
     return session
@@ -121,6 +123,8 @@ def list_sessions(principal: Principal = Depends(current_principal_ro), conn: sq
     s = read_settings(conn)
     admin = authorize(conn, principal, "system.configure", INSTALLATION).allowed
     sessions = pb.REGISTRY.active() if admin else pb.REGISTRY.by_user(principal.user_id)
+    closed = Sources(conn, principal).closed_any("system.configure", "video.playback") if admin else frozenset()
+    sessions = [x for x in sessions if x.user_id == principal.user_id or x.camera_id not in closed]  # PAGE-ACCESS-2770-SWEEP
     return {"sessions": [pb.to_dict(x, s["playback.lease_s"]) for x in sessions], "max_sessions": s["playback.max_sessions"], "lease_s": s["playback.lease_s"]}
 
 
@@ -204,7 +208,8 @@ async def playback_ws(websocket: WebSocket, session_id: str, generation: int = Q
 
     def _admin() -> bool:
         with db.connection() as conn:
-            return authorize(conn, principal, "system.configure", INSTALLATION).allowed
+            return (authorize(conn, principal, "system.configure", INSTALLATION).allowed
+                    and session.camera_id not in Sources(conn, principal).closed_any("system.configure", "video.playback"))
 
     if session.user_id != principal.user_id and not await run_in_threadpool(_admin):
         await websocket.close(code=4403)
@@ -235,6 +240,7 @@ async def playback_ws(websocket: WebSocket, session_id: str, generation: int = Q
     # T055: the socket keeps the camera only while its owner still holds video.playback on it (services/leases.py);
     # an administrator watching someone else's session is checked as themselves
     lease = CameraLease(db, principal, session.camera_id, "video.playback", extra_stop=superseded)
+    lease.gate = SocketGate(db, principal, websocket)  # PAGE-ACCESS-2770-SWEEP: a page closed while the recording plays ends it too
     reason = "ended"
     # PLAYBACK-SCRUB-2341: a seek (or close) stops this socket from its own thread and waits until the upstream socket is closed
     loop = asyncio.get_running_loop()

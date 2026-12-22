@@ -164,14 +164,22 @@ def build(settings: Settings, cams: list[dict[str, Any]], tz_name: str, now: dt.
     with _lock:
         if _day["key"] == day_key:
             _day["cams"].update(measured_now)
-    measured = [r for r in rows if r["status"] == "measured" and r["bytes"] is not None]
     rows.sort(key=lambda r: (r["bytes"] is None, -(r["bytes"] or 0), str(r["name"] or ""), r["channel"]))
     return {
         "generated_at": iso_utc(now), "cached": False, "day": day.isoformat(), "timezone": tz_name,
-        "window": {"from": iso_utc(start), "to": iso_utc(end)},
-        "cameras": rows, "measured_cameras": len(measured), "total_bytes": sum(r["bytes"] for r in measured),
-        "partial": any(r["coverage"] == "partial" for r in measured),
+        "window": {"from": iso_utc(start), "to": iso_utc(end)}, **_totals(rows),
     }
+
+
+def _totals(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    measured = [r for r in rows if r["status"] == "measured" and r["bytes"] is not None]
+    return {"cameras": rows, "measured_cameras": len(measured), "total_bytes": sum(r["bytes"] for r in measured),
+            "partial": any(r["coverage"] == "partial" for r in measured)}
+
+
+def without(report: dict[str, Any], closed: frozenset[str]) -> dict[str, Any]:
+    """PAGE-ACCESS-2770-SWEEP: the (shared, cached) report without the cameras closed to one reader, its totals over the rest."""
+    return {**report, **_totals([r for r in report["cameras"] if str(r["camera_id"]) not in closed])} if closed else report
 
 
 def _cached(key: str, fresh: bool) -> dict[str, Any] | None:

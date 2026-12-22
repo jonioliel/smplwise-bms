@@ -56,7 +56,7 @@ def config_schema(recorder_id: str, request: Request, verify: bool = Query(False
     """The configuration schema Arx knows for Frigate (zones and the curated camera settings: types, ranges, defaults, sections). Static;
     `verify=true` (system.configure) also reads the instance's own schema and names our fields it does not know (a read; nothing is written)."""
     a = _adapter(conn, request, recorder_id)
-    _may_see(conn, principal)
+    _may_see(conn, principal, recorder_id)
     out: dict[str, Any] = {"recorder_id": recorder_id, **fcfg.schema(), "frigate_check": None}
     if verify:
         require(conn, principal, PERMISSION, INSTALLATION)

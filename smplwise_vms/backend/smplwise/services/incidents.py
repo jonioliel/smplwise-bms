@@ -182,6 +182,23 @@ def may(conn: sqlite3.Connection, principal: Principal, permission: str, row: sq
     return authorize(conn, principal, permission, target_of(row)).allowed
 
 
+def closed_sources(conn: sqlite3.Connection, principal: Principal) -> list[str]:
+    """PAGE-ACCESS-2770-SWEEP: the incidents that started at a camera, or from an event of a recorder, that the viewer's recorder choice
+    closes for events.read - the title names it, and the event itself is not his to see. Read on top of the floor's permission by every
+    reader of incidents; empty for a person without a choice (nothing is read then)."""
+    from .page_sources import Sources
+
+    sources = Sources(conn, principal)
+    if not sources.limited:
+        return []
+    cams, recs = json.dumps(sorted(sources.closed_cameras("events.read"))), json.dumps(sorted(sources.open_recorders("events.read") or ()))
+    return [r[0] for r in conn.execute(
+        "SELECT i.id FROM incidents i LEFT JOIN events e ON i.source = 'event' AND e.id = i.source_ref WHERE e.camera_id IN (SELECT value FROM json_each(?)) "
+        "OR (e.camera_id IS NULL AND e.recorder_id IS NOT NULL AND e.recorder_id NOT IN (SELECT value FROM json_each(?))) "
+        "OR EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(i.facts_json) THEN i.facts_json ELSE '{}' END, '$.cameras') c "
+        "WHERE json_extract(c.value, '$.relation') = 'source' AND json_extract(c.value, '$.camera_id') IN (SELECT value FROM json_each(?)))", (cams, recs, cams)).fetchall()]
+
+
 # ---------------------------------------------------------------- the place: floor, zone, neighbours
 
 def _zones(conn: sqlite3.Connection, floor_id: str) -> list[tuple[str, list[dict[str, float]]]]:
@@ -621,7 +638,9 @@ def scope_clause(conn: sqlite3.Connection, principal: Principal, status: str = "
     cap applies after it - the list (`visible`) and the shift summary's incidents section (SHIFT-SCOPE-LIMIT-2670). One
     authorize(events.read) per distinct floor the incidents of `status` name, at target_of (the floor, else the installation) - the
     decisions of before, taken per target instead of per row of a capped page. ("", []) = every one is readable (no clause: the statement
-    of before); None = none is."""
+    of before); None = none is. PAGE-ACCESS-2770-SWEEP: less the incidents of `closed_sources`."""
+    closed = closed_sources(conn, principal)
+    hide = "id NOT IN (SELECT value FROM json_each(?))"
     one = "" if status == "all" else " WHERE status = ?"
     floors: list[str] = []
     null_ok = refused = False
@@ -633,14 +652,16 @@ def scope_clause(conn: sqlite3.Connection, principal: Principal, status: str = "
         else:
             floors.append(r["floor_id"])
     if not refused:
-        return "", []
+        return (hide, [json.dumps(closed)]) if closed else ("", [])
     parts, args = [], []
     if floors:
         parts.append("floor_id IN (SELECT value FROM json_each(?))")  # one parameter, any number of floors
         args.append(json.dumps(floors))
     if null_ok:
         parts.append("floor_id IS NULL")
-    return ("(" + " OR ".join(parts) + ")", args) if parts else None
+    if not parts:
+        return None
+    return ("(" + " OR ".join(parts) + ")" + (f" AND {hide}" if closed else ""), args + ([json.dumps(closed)] if closed else []))
 
 
 def visible(conn: sqlite3.Connection, principal: Principal, *, status: str = "all", limit: int = 50) -> list[sqlite3.Row]:
