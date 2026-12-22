@@ -12,7 +12,7 @@ import { flow, pagesOf, search, tick, type Cell, type PageArea, type PageGroup }
 export interface RowState {
   on: boolean;
   locked: boolean;
-  tag?: 'need' | 'new' | 'off' | 'shut';
+  tag?: 'need' | 'grant' | 'new' | 'off' | 'shut';
 }
 
 export interface PagesToggle {
@@ -20,7 +20,7 @@ export interface PagesToggle {
   open: boolean;
 }
 
-const TAG_WORD = { need: 'tagNeed', new: 'tagNew', off: 'tagOff', shut: 'tagShut' } as const;
+const TAG_WORD = { need: 'tagNeed', grant: 'tagGrant', new: 'tagNew', off: 'tagOff', shut: 'tagShut' } as const;
 
 /**
  * PAGE-ACCESS-2770: the page tree of the "page access" card - the areas at the start side, the pages of the chosen area beside
@@ -290,6 +290,7 @@ export class PageAccessTree extends LitElement {
       background: var(--sw-danger-soft);
       color: var(--sw-danger-text);
     }
+    .tag.grant,
     .tag.off {
       background: var(--sw-surface-3);
       color: var(--sw-text-3);
@@ -394,8 +395,8 @@ export class PageAccessTree extends LitElement {
     const r = this.rowOf(c.page.href);
     return html`<div class="cell" data-page=${c.page.href} title=${c.page.label}>
       <sw-checkbox label=${c.page.label} ?checked=${r.on} ?disabled=${r.locked} @change=${(e: CustomEvent<{ checked: boolean }>) => this.fire([c.page.href], e.detail.checked)}></sw-checkbox>
-      ${r.tag === 'need'
-        ? html`<span class="tag need icon" role="img" aria-label=${pt('tagNeed')} title=${pt('tagNeed')}><sw-icon name="warning" size=${13}></sw-icon></span>`
+      ${r.tag === 'need' || r.tag === 'grant'
+        ? html`<span class="tag ${r.tag} icon" role="img" aria-label=${pt(TAG_WORD[r.tag])} title=${pt(TAG_WORD[r.tag])}><sw-icon name=${r.tag === 'need' ? 'warning' : 'lock'} size=${13}></sw-icon></span>`
         : r.tag && !this.groupOff(c.page.href)
         ? html`<span class="tag ${r.tag}">${pt(TAG_WORD[r.tag])}</span>`
         : nothing}

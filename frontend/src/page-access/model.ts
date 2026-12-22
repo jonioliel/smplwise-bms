@@ -143,6 +143,10 @@ export function permitted(href: string, can: Can): boolean {
   return !need.length || need.some((p) => can(p, false));
 }
 
+/** What gives access to others. The server takes these from a person whose choice limits him, so a page that needs them never opens for him. */
+const GRANTING = ['rbac.assign', 'rbac.roles.manage'];
+export const grantsAccess = (href: string): boolean => needOf(href).some((p) => GRANTING.includes(p));
+
 /** The pages of the recordings: what "everything but recordings" closes. */
 export const RECORDING_PAGES: readonly string[] = ['#/investigate/playback', '#/investigate/playback/sync', '#/investigate/floors/f0/history', '#/investigate/exports'];
 export const WALL_PAGE = '#/live/wall';

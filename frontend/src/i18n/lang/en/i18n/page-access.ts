@@ -41,6 +41,8 @@ export const en = {
   needOne: 'The page "{name}" is chosen, but its permission is missing.',
   needMany: '{n} pages are chosen, but their permission is missing.',
   needAdd: 'Add permission',
+  tagGrant: 'A limited person cannot give access to others',
+  grantNote: 'The page "{name}" will not open: a limited person cannot give access to others.',
   needAsk: 'Add a permission to {name}?',
   needAskText: 'These pages will open, and only these:',
   add: 'Add',

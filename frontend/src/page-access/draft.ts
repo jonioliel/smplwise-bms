@@ -4,7 +4,7 @@
 import type { PageAccessBody, PageAccessDocument, PageAccessMark, RecorderSource } from '../api/page-access';
 import type { Can } from '../shell/nav';
 import { pt } from '../i18n/page-access';
-import { RECORDER_RIGHTS, allPages, chosen, pageAreas, permitted, rightsOf, type PageAccess, type RecorderAccess, type RecorderRights } from './model';
+import { RECORDER_RIGHTS, allPages, chosen, grantsAccess, pageAreas, permitted, rightsOf, type PageAccess, type RecorderAccess, type RecorderRights } from './model';
 
 export interface PageDraft {
   /** The subject has (or, once saved, will have) a choice of its own; false: its roles, or the permissions alone, decide. */
@@ -22,11 +22,16 @@ export const draftOf = (d: PageAccessDocument): PageDraft => ({
   decided: new Set(),
 });
 
+/** Does the choice really limit (contract: a mode of its own, saved views, a list of recorders, a right closed for all of them)? Then the
+ * person cannot hand out access to others, whatever permission he holds. A home page alone limits nothing. */
+export const limiting = (d: Pick<PageDraft, 'access' | 'recorders'>): boolean =>
+  d.access.mode !== 'perm' || d.access.views.length > 0 || d.recorders.mode === 'list' || RECORDER_RIGHTS.some((k) => !d.recorders.all[k]);
+
 /** What is sent: both sets as they stand (a mode keeps the pages of the other one), and a home page only while it is open. */
 export function bodyOf(d: PageDraft, doc: Pick<PageAccessDocument, 'revision'>): PageAccessBody {
   const a = d.access;
   return {
-    access: { mode: a.mode, open: [...a.open].sort(), closed: [...a.closed].sort(), home: a.home && chosen(a, a.home) ? a.home : '', views: [...a.views] },
+    access: { mode: a.mode, open: [...a.open].sort(), closed: [...a.closed].sort(), home: a.home && chosen(a, a.home) && !(limiting(d) && grantsAccess(a.home)) ? a.home : '', views: [...a.views] },
     recorders: { mode: d.recorders.mode, all: { ...d.recorders.all }, each: Object.fromEntries(Object.entries(d.recorders.each).map(([k, v]) => [k, { ...v }])) },
     revision: doc.revision,
   };

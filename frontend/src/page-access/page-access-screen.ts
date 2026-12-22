@@ -22,14 +22,15 @@ import { addPagePermissions, clearPageAccess, getPageAccess, putPageAccess, type
 import { navigate, parseRoute, replaceRoute } from '../router';
 import { pageSwitchedOff } from '../shell/nav';
 import { pt, type PageAccessKey } from '../i18n/page-access';
+import { t } from '../i18n/he';
 import './page-tree';
 import './recorders';
 import './user-frame';
 import type { FrameView } from './user-frame';
 import type { PagesToggle, RowState } from './page-tree';
-import { bodyOf, canOf, draftOf, fromRoles, sourceName, unsaved, type PageDraft } from './draft';
+import { bodyOf, canOf, draftOf, fromRoles, limiting, sourceName, unsaved, type PageDraft } from './draft';
 import {
-  RECORDING_PAGES, allPages, applyTemplate, chosen, pageAreas, pagesOf, permitted, recordingsClosed, rightsOf, templateOf, withPages,
+  RECORDING_PAGES, allPages, applyTemplate, chosen, grantsAccess, pageAreas, pagesOf, permitted, recordingsClosed, rightsOf, templateOf, withPages,
   type AccessMode, type PageAccess, type PageArea, type RecorderAccess, type Template,
 } from './model';
 
@@ -724,12 +725,17 @@ export class PageAccessScreen extends LitElement {
     this.setDraft({ access });
   }
 
+  /** A page that hands out access, for a person this choice limits: it stays closed, and no permission would open it. */
+  private barred(href: string): boolean {
+    return !this.doc?.subject.admin && grantsAccess(href) && limiting(this.shown);
+  }
+
   /** Really open: the mode lets it in, the permission is there and its module is on (a system administrator: always). */
   private isOpen(href: string): boolean {
     const { doc } = this;
     if (!doc) return false;
     if (doc.subject.admin) return true;
-    return !pageSwitchedOff(href) && chosen(this.shown.access, href) && permitted(href, canOf(doc));
+    return !pageSwitchedOff(href) && !this.barred(href) && chosen(this.shown.access, href) && permitted(href, canOf(doc));
   }
 
   private rowOf(href: string): RowState {
@@ -739,8 +745,10 @@ export class PageAccessScreen extends LitElement {
     const d = this.shown;
     const a = d.access;
     const ok = permitted(href, canOf(doc));
-    if (a.mode === 'perm') return { on: ok, locked: true };
+    const barred = this.barred(href);
+    if (a.mode === 'perm') return barred && ok ? { on: false, locked: true, tag: 'grant' } : { on: ok, locked: true };
     const on = chosen(a, href);
+    if (barred && (a.mode === 'only' ? on : ok)) return a.mode === 'only' ? { on, locked, tag: 'grant' } : { on: false, locked: true, tag: 'grant' };
     const isNew = doc.new_pages.includes(href) && !d.decided.has(href);
     if (a.mode === 'except') return ok ? { on, locked, tag: !on ? 'shut' : isNew ? 'new' : undefined } : { on: false, locked: true };
     return { on, locked, tag: on && !ok ? 'need' : isNew ? 'new' : undefined };
@@ -780,7 +788,7 @@ export class PageAccessScreen extends LitElement {
     const { doc } = this;
     if (!doc || doc.subject.admin || this.shown.access.mode !== 'only') return [];
     const can = canOf(doc);
-    return allPages(this.areas).filter((p) => this.shown.access.open.has(p.href) && !pageSwitchedOff(p.href) && !permitted(p.href, can)).map((p) => p.href);
+    return allPages(this.areas).filter((p) => this.shown.access.open.has(p.href) && !pageSwitchedOff(p.href) && !this.barred(p.href) && !permitted(p.href, can)).map((p) => p.href);
   }
 
   private label(href: string): string {
@@ -821,7 +829,9 @@ export class PageAccessScreen extends LitElement {
           id: 'need', tone: 'warn', icon: 'warning', text: miss.length === 1 ? pt('needOne', { name: this.label(miss[0] ?? '') }) : pt('needMany', { n: miss.length }),
           actions: edit ? html`<sw-button size="sm" variant="secondary" data-need-add @click=${() => this.askNeed()}>${pt('needAdd')}</sw-button>` : undefined,
         });
-      const page = d.access.mode === 'perm' || !edit ? undefined : doc.new_pages.find((h) => !d.decided.has(h) && !pageSwitchedOff(h) && permitted(h, canOf(doc)));
+      const barred = d.access.mode === 'only' ? allPages(this.areas).find((p) => d.access.open.has(p.href) && !pageSwitchedOff(p.href) && this.barred(p.href)) : undefined;
+      if (barred) out.push({ id: 'grant', tone: 'info', icon: 'lock', text: pt('grantNote', { name: barred.label }) });
+      const page = d.access.mode === 'perm' || !edit ? undefined : doc.new_pages.find((h) => !d.decided.has(h) && !pageSwitchedOff(h) && !this.barred(h) && permitted(h, canOf(doc)));
       if (page) {
         const decide = (open: boolean) => this.setDraft({ access: withPages(d.access, [page], open), decided: new Set([...d.decided, page]) });
         out.push({
@@ -1061,7 +1071,7 @@ export class PageAccessScreen extends LitElement {
   private renderState(): TemplateResult {
     const f = this.failed;
     if (!f) return html`<div class="state"><sw-state-panel state="loading"></sw-state-panel></div>`;
-    if (f.state === 'error') return html`<div class="state"><sw-state-panel state="error" hint=${f.text} @action=${() => void this.load()}></sw-state-panel></div>`;
+    if (f.state === 'error') return html`<div class="state"><sw-state-panel state="error" hint=${f.text} actionLabel=${t('states.retry')} @action=${() => void this.load()}></sw-state-panel></div>`;
     const missing = f.state === 'missing';
     return html`<div class="state"><sw-state-panel state=${missing ? 'empty' : 'forbidden'} icon=${missing ? 'users' : 'lock'} heading=${pt(missing ? 'notFound' : 'noRight')} actionLabel=${pt('backAll')} ?data-not-found=${missing}
       @action=${() => navigate(LIST)}></sw-state-panel></div>`;
