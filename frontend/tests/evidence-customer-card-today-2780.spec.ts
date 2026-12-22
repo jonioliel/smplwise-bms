@@ -73,6 +73,50 @@ const cardOf = (screen: Locator) => screen.locator('tenants-resident-card .rcard
   return { text: el.textContent?.replace(/\s+/g, ' ').trim() ?? '', cut: !!last && last.getBoundingClientRect().bottom > el.getBoundingClientRect().bottom + 1 };
 });
 
+/** The form of a new resident in the real screen: everything it has today, and with the switch on the customer behind him. */
+async function newResident(page: Page, project: string, unit: string, look: Look, name: string) {
+  await gotoApp(page, at('/tenants/residents', look[1]));
+  const screen = page.locator('sw-app tenants-residents');
+  if (project === 'mobile') await screen.locator('sw-segmented.steps').getByText(STEPS[look[0]][0], { exact: true }).click();
+  await screen.locator(`tenants-residents-picture button.u[data-unit="${unit}"]`).click();
+  await screen.locator('[data-new-card]').click();
+  const form = screen.locator('tenants-resident-editor');
+  await expect(form.locator('[data-save]')).toBeVisible();
+  await form.locator('input').first().fill(name);
+  await page.waitForTimeout(900); // the typing stops, the server says who the customer is
+  return form;
+}
+
+for (const look of LOOKS) {
+  test(`a new resident: the form of today, and the customer behind him, ${look.join(' ')}`, async ({ page }, info) => {
+    const project = info.project.name;
+    await residents(page, false, look[0]);
+    const now = await newResident(page, project, 'u407', look, 'תמר ניב');
+    await expect(now.locator('customer-of-card')).toHaveCount(0);
+    const fields = await now.locator('sw-field').count();
+    await shot(page, `00d-today-new-resident${suffix(look)}`, project);
+
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await residents(page, true, look[0]);
+    await page.reload();
+    const free = await newResident(page, project, 'u407', look, 'תמר ניב');
+    await expect(free.locator('customer-of-card [data-makes]')).toHaveAttribute('data-makes', /customer/);
+    expect(await free.locator('sw-field').count(), 'every field of today is still there').toBeGreaterThanOrEqual(fields);
+    await free.locator('customer-of-card').scrollIntoViewIfNeeded();
+    await shot(page, `09-new-resident${suffix(look)}`, project);
+
+    await page.reload();
+    const second = await newResident(page, project, 'u412', look, 'עומר ברקת');
+    await expect(second.locator('customer-of-card [data-choice]')).toHaveCount(2);
+    await second.locator('customer-of-card').scrollIntoViewIfNeeded();
+    await shot(page, `10-second-person${suffix(look)}`, project);
+    await second.locator('customer-of-card [data-choice="new"]').click();
+    await expect(second.locator('[data-needs-day]')).toBeVisible();
+    await second.locator('[data-needs-day]').scrollIntoViewIfNeeded();
+    await shot(page, `10b-instead${suffix(look)}`, project);
+  });
+}
+
 for (const look of LOOKS) {
   test(`the residents of a unit: today, and with the customer of the unit over them, ${look.join(' ')}`, async ({ page }, info) => {
     await residents(page, false, look[0]);
@@ -88,7 +132,10 @@ for (const look of LOOKS) {
     const strip = after.locator('customer-unit-strip');
     await expect(strip.locator('[data-customer]')).toBeVisible();
     await page.waitForTimeout(400);
-    if (info.project.name !== 'mobile') await expect(after.locator('[data-unit-row] [data-unit-customer]').first()).toBeVisible(); // the list of units says who, not "residents and businesses"
+    const rows = after.locator('[data-unit-row]');
+    await expect(rows.first()).toBeAttached(); // a tablet and a phone show the list in another step
+    if (info.project.name === 'desktop') expect(await rows.locator('[data-unit-count]').count(), 'every unit with people says who its customer is').toBe(0);
+    expect(await strip.evaluate((el) => [...(el.shadowRoot?.querySelectorAll('dt, dd') ?? [])].filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.textContent)), 'nothing in the strip is cut').toEqual([]);
     expect(await figures(after), 'the same source, so the same numbers').toEqual(before.figures);
     expect((await cardOf(after)).text, 'the resident is shown whole, as today').toBe(before.card.text);
     if (!before.card.cut) expect((await cardOf(after)).cut, 'no row of the resident is lost').toBe(false);

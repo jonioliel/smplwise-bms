@@ -588,7 +588,7 @@ export class TenantsResidents extends LitElement {
               return html`<button type="button" class="well" data-unit-row=${u.id} aria-current=${u.id === this.unitId ? 'true' : 'false'} @click=${() => void this.pickUnit(u.id)}>
                 <span class="no" title=${u.label}>${u.label}</span>
                 <div class="tx">${customer ? html`<b data-unit-customer title=${`${customer} · ${people}`}>${customer}</b>` : html`<b title=${unitName(u)}>${unitName(u)}</b>`}
-                  <small>${customer ? nothing : `${people} · `}${r?.phones ? tr('{n} מספרים', { n: r.phones }) : tr('בלי מספר')}${r?.former ? ` · ${tr('{n} לשעבר', { n: r.former })}` : ''}</small></div>
+                  <small title=${people}>${customer ? nothing : r?.cards && u.kind !== 'vacant' && tenantsKindFor(this.buildingKind()) === 'mixed' ? html`<span data-unit-count>${r.cards}</span> ${tenantsWordFor('residents', this.buildingKind())} · ` : `${people} · `}${r?.phones ? tr('{n} מספרים', { n: r.phones }) : tr('בלי מספר')}${r?.former ? ` · ${tr('{n} לשעבר', { n: r.former })}` : ''}</small></div>
                 <span class="tag ${rc === 'app' ? 'acc' : rc === 'wa' ? 'ok' : ''}">${this.reachText(rc)}</span></button>`;
             })}
             ${!units.length ? html`<p class="muted">${tr('בקומה הזו אין יחידות.')}</p>` : nothing}
@@ -664,7 +664,7 @@ export class TenantsResidents extends LitElement {
         <span class="tag ${limit && phones >= limit ? 'warn' : ''}" data-unit-phones title=${limit && phones >= limit ? tr('היחידה הגיעה למגבלת המספרים') : tr('מספרי טלפון שונים ביחידה, מתוך המגבלה של הבניין')}>${tr('{used}/{limit} מספרים', { used: phones, limit })}</span>
         ${this.opensFiles() ? html`<a class="pill mini" data-open-unit-file href=${fileHref('unit', u.id)} title=${tr('תיק היחידה')}><sw-icon name="case" size="15"></sw-icon><span class="lb">${tr('תיק היחידה')}</span></a>` : nothing}
         ${manage ? html`<button type="button" class="pill mini" data-add-to-unit @click=${() => this.openEditor(null)}><sw-icon name="plus" size="15"></sw-icon><span class="lb">${tr('דייר ליחידה')}</span></button>` : nothing}</h2>
-      ${customersOn() ? html`<customer-unit-strip unitId=${u.id} .hrefOf=${residentCardHref}></customer-unit-strip>` : nothing}
+      ${customersOn() ? html`<customer-unit-strip unitId=${u.id} .hrefOf=${residentCardHref} ?manages=${manage} @customer-turned=${() => { void this.refreshBuilding(); void this.pickUnit(u.id, { step: false }); }}></customer-unit-strip>` : nothing}
       ${this.unitError ? html`<sw-state-panel state="error" compact heading=${tr('היחידה לא נטענה')} hint=${this.unitError} actionLabel=${tr('לנסות שוב')} @action=${() => void this.pickUnit(u.id, { step: false })}></sw-state-panel>`
         : !this.unitCards ? html`<sw-state-panel state="loading" compact></sw-state-panel>`
         : !cards.length ? html`<div class="well" data-empty-unit><div class="tx"><b>${u.kind === 'vacant' ? tr('היחידה מסומנת כפנויה') : tr('היחידה ריקה')}</b>

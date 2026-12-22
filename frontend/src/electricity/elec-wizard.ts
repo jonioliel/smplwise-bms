@@ -31,6 +31,7 @@ import { tr } from '../i18n/msg/electricity';
 import { touName } from './elec-tou';
 import '../components/sw-table';
 import type { TableColumn } from '../components/sw-table';
+import { savingCustomer } from '../customer-card/doors';
 
 const STEPS = [tr('בחירת מונים'), tr('נוסחת החשבון'), tr('מחיר ומע״מ'), tr('תקופת חיוב'), tr('כרטיס לקוח'), tr('סיכום והפקה')];
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -233,7 +234,9 @@ export class ElecAccountWizard extends ElecBase {
       if (this.custMode === 'new') {
         if (!this.createdCustomerId) {
           try {
-            const c = await b.createCustomer({ name: this.nc.name.trim(), customer_number: this.nc.customer_number, address: this.nc.address, phone: this.nc.phone, email: this.nc.email, tax_id: this.nc.tax_id, notes: this.nc.notes });
+            const nc = { name: this.nc.name.trim(), customer_number: this.nc.customer_number, address: this.nc.address, phone: this.nc.phone, email: this.nc.email, tax_id: this.nc.tax_id, notes: this.nc.notes };
+            const c = await savingCustomer({ name: nc.name, phone: nc.phone, taxId: nc.tax_id }, (customer) => b.createCustomer(customer ? { ...nc, customer } : nc));
+            if (!c) return; // the question "is it the same customer?" was closed: nothing was saved
             this.createdCustomerId = c.id;
           } catch (e) {
             const f = elecFieldErrors(e);

@@ -8,6 +8,7 @@ import type { UnitCustomer } from '../api/generated/wire-customer-parts';
 import { residentsCss } from '../tenants/residents-styles';
 import { tr } from '../i18n/msg/customer-card';
 import { meterHref } from './routes';
+import { canTurnover, turnoverDialog, turnoverKey } from './turnover';
 import { day, money, monthBrief, whole } from './words';
 
 /**
@@ -21,6 +22,9 @@ export class CustomerUnitStrip extends LitElement {
   /** Where a customer's card opens, by his id. */
   @property({ attribute: false }) hrefOf: (id: string) => string = () => '';
   @property({ type: Boolean, reflect: true }) tight = true;
+  /** This person manages the residents of the building. */
+  @property({ type: Boolean }) manages = false;
+  @state() private turning = false;
   @state() private data: UnitCustomer | null = null;
   @state() private error = '';
   private seq = 0;
@@ -38,13 +42,14 @@ export class CustomerUnitStrip extends LitElement {
     .nm { min-inline-size: 0; line-height: 1.3; }
     .nm small { display: block; font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
     .nm b { display: block; font-size: var(--sw-fs-md); color: var(--sw-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    dl { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--sw-s-10) * 2), 1fr)); gap: var(--sw-s-2); margin: 0; }
+    dl { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--sw-s-10) * 2.6), 1fr)); gap: var(--sw-s-2); margin: 0; }
     /* a meter has a free name: a line of its own, and a second one when it is long */
     .of-meter { grid-column: 1 / -1; display: flex; align-items: baseline; gap: var(--sw-s-2); min-inline-size: 0; }
     .of-meter dt { flex: none; }
     .of-meter dd { min-inline-size: 0; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+    .turn { grid-column: 1 / -1; display: flex; justify-content: flex-end; }
     .who sw-avatar { background: var(--sw-surface); border-radius: 50%; }
-    dt { font-size: var(--sw-fs-sm); color: var(--sw-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    dt { font-size: var(--sw-fs-sm); color: var(--sw-text-2); overflow-wrap: anywhere; }
     dd { margin: 0; font-weight: var(--sw-fw-semibold); color: var(--sw-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     dd.late { color: var(--sw-danger-text); }
     a.link { color: var(--sw-accent-text); font-weight: var(--sw-fw-semibold); text-decoration: none; }
@@ -88,6 +93,7 @@ export class CustomerUnitStrip extends LitElement {
     this.data = null;
     this.error = '';
     this.full = 0;
+    this.turning = false;
     if (!this.unitId) return;
     try {
       const data = await unitCustomer(this.unitId);
@@ -152,7 +158,9 @@ export class CustomerUnitStrip extends LitElement {
     return html`<section class="who" data-customer=${c.id} aria-label=${tr('הלקוח של היחידה')}>
         ${c.kind === 'company' ? html`<span class="face" aria-hidden="true"><sw-icon name="building" size="20"></sw-icon></span>` : html`<sw-avatar decorative name=${c.name} size="40"></sw-avatar>`}
         <div class="nm"><small>${c.billing ? tr('הלקוח של היחידה · לקוח {n}', { n: c.billing.customer_number }) : tr('הלקוח של היחידה')}</small><b title=${c.name}>${c.name}</b></div>
-        <a class="pill" href=${this.hrefOf(c.id)}>${tr('לכרטיס הלקוח')}</a>${this.figures(d)}</section>${this.earlier(d)}`;
+        <a class="pill" href=${this.hrefOf(c.id)}>${tr('לכרטיס הלקוח')}</a>${this.figures(d)}
+        ${canTurnover(this.manages) ? html`<div class="turn">${turnoverKey(() => (this.turning = true), true)}</div>` : nothing}</section>${this.earlier(d)}
+      ${turnoverDialog({ open: this.turning, unitId: this.unitId, customerId: c.id, close: () => (this.turning = false), done: () => { void this.load(); this.dispatchEvent(new CustomEvent('customer-turned', { bubbles: true, composed: true })); } })}`;
   }
 }
 

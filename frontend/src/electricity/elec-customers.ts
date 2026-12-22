@@ -21,6 +21,7 @@ import { customersOverview } from '../api/customers';
 import type { CustomerRow } from '../api/generated/wire-customer-parts';
 import type { ListRow } from '../customer-card/list-view';
 import { placesText } from '../customer-card/place-words';
+import { serverDoors, type Made } from '../customer-card/door-source';
 import { tr } from '../i18n/msg/electricity';
 import { blankCustomerForm as blank, customerField, customerFormOf, customerFormProblems, customerMatches, customerSaveBody, withNextNumber, type CustomerForm as Form } from '../components/customer-form';
 
@@ -57,7 +58,7 @@ export class ElecCustomersPage extends ElecBase {
   connectedCallback() {
     super.connectedCallback();
     if (energyAccess().bills) void this.loadList();
-    if (customersOn()) void Promise.all([import('../customer-card/list-view'), import('../customer-card/card-page'), import('../customer-card/match-page')]).then(() => this.requestUpdate());
+    if (customersOn()) void Promise.all([import('../customer-card/list-view'), import('../customer-card/card-page'), import('../customer-card/match-page'), import('../customer-card/create-dialog')]).then(() => this.requestUpdate());
   }
   willUpdate(ch: Map<string, unknown>) {
     if (!ch.has('segments')) return;
@@ -170,6 +171,7 @@ export class ElecCustomersPage extends ElecBase {
             <div class="list" data-customer-accounts>${(c.accounts ?? []).map((a) => html`<a data-content class="li" href=${href.account(a.id)}><div class="grow"><div class="t1">${a.name}</div></div></a>`)}${c.accounts?.length ? nothing : html`<div class="mut">${tr('אין חשבונות ללקוח')}</div>`}</div>
             ${meterLive()?.customer(c.id)}
             ${c.bills?.length ? html`<b class="h3">${tr('חיובים אחרונים')}</b>${billsTable(c.bills.slice(0, 4), { phone: true })}` : nothing}` : nothing}
+          ${c && perms.manage && customersOn() && this.overview?.some((r) => !r.id && r.energy_customer_id === c.id) ? html`<p class="mut" style="margin:0" data-to-match>${tr('הלקוח עוד לא מקושר ליחידה.')} <a href=${matchHref()}>${tr('למסך ההתאמה')}</a></p>` : nothing}
           ${this.error ? alertBox('err', this.error) : nothing}
           ${perms.manage ? html`<div class="row"><sw-button variant="primary" data-save ?disabled=${this.busy} @click=${() => void this.save()}>${tr('שמירה')}</sw-button><span class="sp"></span>${c ? html`<sw-button variant="danger" data-delete @click=${() => (this.confirmDel = true)}>${tr('מחיקת לקוח')}</sw-button>` : nothing}</div>` : nothing}`}
         <elec-dialog heading=${tr('מחיקת לקוח')} ?open=${this.confirmDel} data-dialog="delete-customer" @close=${() => (this.confirmDel = false)}>
@@ -200,7 +202,11 @@ export class ElecCustomersPage extends ElecBase {
     if (own) return html`<customer-card-page customerId=${own} add=${this.params.get('add') ?? ''} back=${href.customers()} backLabel=${tr('כל הלקוחות')}></customer-card-page>${edit ? this.renderCard() : nothing}`;
     const list = this.st === 'loading' ? skeleton(5) : this.st === 'error' ? stateBox('error', 'warning', tr('לא ניתן לטעון את הלקוחות'), { label: tr('נסה שוב'), run: () => void this.loadList() })
       : html`<customer-list-view .layout=${phone ? 'phone' : 'wide'} .rows=${this.rows()} match=${manage ? matchHref() : ''} create=${manage ? `#${route.customers()}/new` : ''}></customer-list-view>`;
-    return html`${list}${key && this.st !== 'loading' ? this.renderCard() : nothing}`; // a new customer, or one who was not matched yet: the form he always had
+    if (key === 'new' && manage) {
+      return html`${list}<customer-create-dialog open door="electricity" .source=${serverDoors} .layout=${phone ? 'phone' : 'wide'} @close=${() => go(route.customers())}
+        @saved=${(e: CustomEvent<{ made: Made }>) => { void this.loadList(true).then(() => go(route.customer(e.detail.made.id))); }}></customer-create-dialog>`;
+    }
+    return html`${list}${key && this.st !== 'loading' ? this.renderCard() : nothing}`; // one who was not matched yet: the form he always had
   }
 
   render() {

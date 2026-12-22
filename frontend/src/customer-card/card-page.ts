@@ -9,6 +9,7 @@ import { customerCard, customerParts, openBilling } from '../api/customers';
 import type { CustomerCard } from '../api/generated/wire-customers';
 import type { CustomerParts } from '../api/generated/wire-customer-parts';
 import { energyAccess } from '../electricity/access';
+import { canTurnover, turnoverDialog } from './turnover';
 import { href } from '../electricity/elec-routes';
 import { residentsCss } from '../tenants/residents-styles';
 import { waterZone } from '../water/access';
@@ -37,6 +38,7 @@ export class CustomerCardPage extends LitElement {
   @state() private customer: Customer | null = null;
   @state() private layout: Layout = 'wide';
   @state() private change: CardChange = '';
+  @state() private turning = false;
   @state() private error = '';
   @state() private gone = false;
   @state() private problem = '';
@@ -67,6 +69,7 @@ export class CustomerCardPage extends LitElement {
   protected willUpdate(changed: Map<string, unknown>) {
     if (changed.has('customerId')) {
       this.card = this.parts = this.customer = null;
+      this.turning = false;
       void this.load();
     }
   }
@@ -117,14 +120,18 @@ export class CustomerCardPage extends LitElement {
     const c = this.customer;
     if (!c || !this.card || !this.parts) return html`${back}<sw-state-panel state="loading"></sw-state-panel>`;
     const energy = energyAccess();
+    const now = this.card.holdings.filter((h) => h.running);
+    const unit = now.length === 1 ? (now[0]?.unit_id ?? '') : '';
     const can = {
       edit: this.card.billing && !this.card.billing.closed ? energy.bills || this.parts.can.details : this.parts.can.details, places: this.parts.can.places,
       account: energy.manage && !this.card.billing?.closed,
+      turnover: !canTurnover(this.parts.can.places) || !now.length ? ('' as const) : unit ? ('here' as const) : ('unit' as const),
     };
     return html`${back}${this.problem ? html`<p class="err" role="alert">${this.problem}</p>` : nothing}
       <customer-card-view .layout=${this.layout} .customer=${c} .can=${can} today=${zonedDayKey(new Date(), waterZone())} @card-edit=${() => this.edit()} @card-account=${() => void this.account()}
-        @card-add-unit=${() => (this.change = 'unit')} @card-add-person=${() => (this.change = 'people')}></customer-card-view>
-      <customer-card-changes .card=${this.card} .open=${this.change} ?tall=${this.layout === 'phone'} @close=${() => (this.change = '')} @changed=${(e: CustomEvent<{ card: CustomerCard }>) => void this.load(e.detail.card)}></customer-card-changes>`;
+        @card-turnover=${() => (this.turning = true)} @card-add-unit=${() => (this.change = 'unit')} @card-add-person=${() => (this.change = 'people')}></customer-card-view>
+      <customer-card-changes .card=${this.card} .open=${this.change} ?tall=${this.layout === 'phone'} @close=${() => (this.change = '')} @changed=${(e: CustomEvent<{ card: CustomerCard }>) => void this.load(e.detail.card)}></customer-card-changes>
+      ${turnoverDialog({ open: this.turning, unitId: unit, customerId: this.card.id, close: () => (this.turning = false), done: () => { this.turning = false; void this.load(); } })}`;
   }
 }
 

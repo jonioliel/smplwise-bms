@@ -799,4 +799,6 @@ export const en = {
   'שעון הקריאה הושלם למונה אחד.': 'The reading clock was added to one meter.',
   'שעון הקריאה הושלם ל-{n} מונים.': 'The reading clock was added to {n} meters.',
   'כל הלקוחות': 'All customers',
+  'הלקוח עוד לא מקושר ליחידה.': 'This customer is not linked to a unit yet.',
+  'למסך ההתאמה': 'Go to matching',
 };
