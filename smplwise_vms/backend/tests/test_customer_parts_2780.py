@@ -6,13 +6,14 @@ the unit on its day. Every name and number is invented."""
 from __future__ import annotations
 
 import datetime as dt
+from zoneinfo import ZoneInfo
 
 import pytest
 from conftest import as_user
 from tenants_gate_world import set_switch
 from test_customers_2780 import ask, create, energy_customer, floor, g, unit  # noqa: F401 - `g` is the fixture
 
-TODAY = dt.date.today()
+TODAY = dt.datetime.now(ZoneInfo("Asia/Jerusalem")).date()  # the day of the site, as the product counts it: the runner's own clock is UTC
 NOW = "2026-01-01T08:00:00Z"
 
 

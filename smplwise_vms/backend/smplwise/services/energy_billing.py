@@ -1293,7 +1293,7 @@ def compute_history(conn: sqlite3.Connection, provider: BillingReadings, account
         cycle = cycle_of(account)
     except (TypeError, ValueError):
         cycle = None
-    span = account_span.of(conn, KIND.name, account["id"])  # CUSTOMER-TURNOVER-2780: the same meter counted for somebody else before
+    span = account_span.own(conn, KIND.name, account)  # CUSTOMER-TURNOVER-2780: the same meter counted for somebody else before
     wanted = span.clip(per.previous_like(period, cycle, HISTORY_PERIODS))
     ly_period = per.same_period_last_year(period)
     sealed, _shown = bl.period_bills(KIND, conn, account["id"], [*wanted, ly_period])  # one read for the 13 periods (04:F26)
@@ -1324,7 +1324,7 @@ def account_history(conn: sqlite3.Connection, provider: BillingReadings, account
         return out
     rows: list[dict[str, Any]] = []
     ended = [p for p in per.previous_like(ref, cycle, past) if p.end <= today]  # only ended periods
-    ended = account_span.of(conn, KIND.name, account["id"]).clip(ended)  # CUSTOMER-TURNOVER-2780
+    ended = account_span.own(conn, KIND.name, account).clip(ended)  # CUSTOMER-TURNOVER-2780
     sealed, shown = bl.period_bills(KIND, conn, account["id"], ended)  # one read of the account's bills, not two per period (04:F26)
     for p in ended:
         entry = period_kwh(conn, provider, account, p, comp, sealed)
