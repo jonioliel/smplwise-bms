@@ -45,7 +45,7 @@ export function personText(p: Pick<TurnoverPerson, 'action'>, startsOn: string |
 export function adviceText(fix: Fix): string {
   switch (fix) {
     case 'dates': return tr('בחרו תאריכים אחרים.');
-    case 'bill': return tr('תקנו או בטלו את החשבון, או בחרו יום אחר.');
+    case 'bill': return tr('בטלו את החשבון ובדקו שוב, או בחרו יום אחר.');
     case 'same': return tr('בדקו אם זה אותו לקוח.');
     case 'accounts': return tr('סמנו למטה אילו חשבונות עוברים.');
     case 'account': return tr('תקנו את החשבון, ואז חזרו לכאן.');

@@ -99,6 +99,8 @@ export function demoTurnovers(state: DemoState): TurnoverSource {
     card: () => later(card),
     customers: () => later(customers),
     people: () => later([...card.contacts.map((c) => ({ id: c.card_id, name: c.name })), { id: 'p9', name: 'עומר דגן' }, ...(state === 'missing' ? [{ id: 'p8', name: 'ליאור שחף' }] : [])]),
+    holders: () => later(customers.slice(0, 1)),
+    bill: (account) => later({ id: `hand-${account.id}` }),
     link: () => {
       linked = true;
       return later(card);

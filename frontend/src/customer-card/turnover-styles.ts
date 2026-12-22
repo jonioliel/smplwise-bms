@@ -16,6 +16,7 @@ export const turnoverCss = css`
   .pairf { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sw-s-3); align-items: start; }
   .err { color: var(--sw-danger-text); font-size: var(--sw-fs-sm); }
   .well .tx small + small { margin-block-start: 0; }
+  .nb { white-space: nowrap; }
   .well .side { display: flex; flex-direction: column; align-items: flex-end; gap: var(--sw-s-1); flex: none; }
   .well[data-off] { background: transparent; border: thin dashed var(--sw-border-strong); }
 
