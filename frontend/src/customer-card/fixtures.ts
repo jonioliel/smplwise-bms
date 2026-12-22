@@ -50,7 +50,8 @@ export interface TypedFloor extends TenantFloor {
 const row = (floor: string, type: TypeKey, from: number, n: number): TypedUnit[] =>
   Array.from({ length: n }, (_, i) => {
     const label = String(from + i);
-    return { id: `u${label}`, floor_id: floor, label, type: TYPES[type].word, typeKey: type, kind: TYPES[type].kind, entrance: '', sort_order: i, cards: 0, state: 'occupied', revision: 1 };
+    const name = `${TYPES[type].word} ${label}`; // UNIT-TYPES-2780
+    return { id: `u${label}`, floor_id: floor, label, unit_name: { he: name, en: name, ar: name, ru: name }, type: TYPES[type].word, typeKey: type, kind: TYPES[type].kind, entrance: '', sort_order: i, cards: 0, state: 'occupied', revision: 1 };
   });
 
 /** What stands where. Who is in it comes from the customers alone (`FLOORS`, `unitCustomer`, `reachOf`), so no two screens can differ. */
