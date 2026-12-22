@@ -99,6 +99,25 @@ def test_the_bills_side_needs_its_own_permission(g):
     create(g, "עוד", user="alona", expect=403, energy_customer_id=e["id"], holdings=[unit(g, "a6")])
 
 
+def test_a_private_identity_number_is_only_for_whoever_may_edit_the_customer(g):
+    e = energy_customer(g, "0067", "נועה ברקת", phone="050-555-0171", tax_id="000000067")
+    private = create(g, "נועה ברקת", energy_customer_id=e["id"], holdings=[unit(g, "a5")])
+    firm = create(g, "ענבר דפוס", kind="company", tax_id="510000142", holdings=[unit(g, "a6")])
+    plain = create(g, "דוד שרון", phone="050-555-0119", tax_id="000000019", holdings=[unit(g, "a9")])
+    assert (private["tax_id"], plain["tax_id"]) == ("000000067", "000000019"), "the administrator edits, so he reads it"
+    r = g.c.post(f"{API}/access/roles", json={"name": "bills reader", "permissions": ["energy.view"], "sensitive": ["energy.bills"]})
+    assert r.status_code == 201, r.text
+    g.bind("reader", r.json()["id"])
+    g.bind("vera", "tenants_committee", "building", g.ids["building"])
+    g.bind("alona", "tenants_manager", "building", g.ids["building"])
+    seen = ask(g, "GET", f"/{private['id']}", user="reader")
+    assert seen["phone"] == "050-555-0171" and "tax_id" not in seen
+    assert ask(g, "GET", f"/{firm['id']}", user="reader")["tax_id"] == "510000142", "the number of a business is on its bills"
+    assert [c["name"] for c in ask(g, "GET", user="reader")["items"] if "tax_id" in c] == ["ענבר דפוס"]
+    assert "tax_id" not in ask(g, "GET", f"/{plain['id']}", user="vera")
+    assert ask(g, "GET", f"/{plain['id']}", user="alona")["tax_id"] == "000000019", "she may edit him"
+
+
 def test_a_reader_changes_nothing(g):
     made = create(g, "דנה לוי", holdings=[unit(g, "a5")])
     g.bind("kobi", "tenants_committee", "building", g.ids["building"])
