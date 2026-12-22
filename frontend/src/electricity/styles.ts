@@ -518,6 +518,7 @@ export const elecCss = css`
     --sw-tabs-key-h: var(--elec-key-sm);
     --sw-tabs-track-r: var(--sw-r-pill);
     --sw-tabs-key-r: var(--sw-r-pill);
+    --sw-tabs-on-fg: var(--sw-text);
   }
 
   /* chips */
