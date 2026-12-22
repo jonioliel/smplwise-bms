@@ -173,8 +173,6 @@ export class SwStatePanel extends LitElement {
       color: var(--sw-text-3);
     }
     :host([compact]) .icon {
-      /* SMALL-FINDINGS-2780: the tile never gives its width to a long hint (the loading circle was an oval on a phone) */
-      flex: none;
       inline-size: 34px;
       block-size: 34px;
       border-radius: var(--sw-r-sm);
@@ -241,10 +239,6 @@ export class SwStatePanel extends LitElement {
       flex-direction: column;
       gap: var(--sw-s-1);
       align-items: inherit;
-    }
-    /* SMALL-FINDINGS-2780: the row centres its parts on the block axis only; inside it the heading and the hint start together */
-    :host([compact]) .text {
-      align-items: flex-start;
     }
     @keyframes spin {
       to {
