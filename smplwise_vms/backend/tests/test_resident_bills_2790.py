@@ -190,10 +190,11 @@ def test_the_bills_of_the_stay_the_newest_first(w):
     got = w.get(DANA)
     assert TW.ResidentBills.model_validate(got).model_dump(mode="json") == got
     assert [b["id"] for b in got["items"]] == [second["id"], first["id"]] and got["since"] == "2026-10-01" and got["more"] is False
+    assert got["until"] is None, "she lives there"
     assert got["latest"] == {"electricity": second["id"], "water": None}
     assert got["items"][0] == {
         "kind": "electricity", "id": second["id"], "number": second["number"], "period": {"start": "2026-11-01", "end": "2026-11-30"}, "issued_on": "2026-12-10",
-        "due_on": second["due_date"], "quantity": "720.00", "unit": "kwh", "total": "424.80", "state": "to_pay", "receipt": None, "report": None,
+        "due_on": second["due_date"], "quantity": "720.00", "unit": "kwh", "total": "424.80", "state": "to_pay", "corrected": None, "receipt": None, "report": None,
         "can_report": True, "file": True}
 
 
@@ -205,6 +206,27 @@ def test_one_bill_with_the_lines_it_adds_up_from(w):
     assert got["lines"] == [{"what": "energy", "label": None, "period": {"start": "2026-11-01", "end": "2026-11-30"}, "quantity": "720.00",
                              "unit_price": "0.5000", "amount": "360.00", "vat": "64.80", "total": "424.80"}]
     assert (got["amount"], got["vat"], got["bill"]["total"]) == ("360.00", "64.80", "424.80")
+    (meter,), (read,) = bill["snapshot"]["meters"], got["readings"]
+    assert read == {"start": meter["start"]["reading_kwh"], "end": meter["end"]["reading_kwh"]} and float(read["end"]) - float(read["start"]) == 720
+
+
+def test_a_meter_that_was_not_read_has_no_reading(w):
+    bill = w.bill(DANA, NOV)
+    snap = bill["snapshot"]
+    snap["meters"][0]["start"]["reading_kwh"] = None
+    w.sql("UPDATE energy_bills SET snapshot_json = ? WHERE id = ?", json.dumps(snap, ensure_ascii=False), bill["id"])
+    w.sign_in(DANA, PHONE_A)
+    assert w.get(DANA, f"/electricity/{bill['id']}")["readings"] == [{"start": None, "end": snap["meters"][0]["end"]["reading_kwh"]}]
+
+
+def test_whoever_left_is_told_the_last_day(w):
+    bill = w.bill(DANA, OCT)
+    w.holding(DANA, ends_on="2026-12-09")
+    w.sign_in(DANA, PHONE_A)
+    got = w.get(DANA)
+    assert [b["id"] for b in got["items"]] == [bill["id"]] and got["until"] == "2026-12-09"
+    w.holding(DANA, ends_on="2026-12-10")
+    assert w.get(DANA)["until"] is None, "today is still a day there"
 
 
 def test_nothing_of_the_office_is_in_any_answer(w):
@@ -405,10 +427,12 @@ def test_water_bills_do_not_exist_while_the_water_module_is_off(w, monkeypatch):
 
 def as_told(w, name=DANA):
     (row,) = w.get(name)["items"]
-    return row["state"], row["due_on"], row["can_report"], row["receipt"], row["report"]
+    return row["state"], row["due_on"], row["can_report"], row["receipt"], row["report"], row["corrected"]
 
 
-CORRECTED = ("corrected_after_payment", None, False, None, None)
+def corrected(bill, day="2026-12-09"):
+    """How a correction of this paid bill is told: what was paid, and when."""
+    return "corrected_after_payment", None, False, None, None, {"paid_total": bill["snapshot"]["totals"]["total"], "paid_on": day}
 
 
 def test_a_bill_corrected_after_it_was_paid_is_not_a_bill_to_pay(w):
@@ -416,27 +440,39 @@ def test_a_bill_corrected_after_it_was_paid_is_not_a_bill_to_pay(w):
     w.paid(bill)
     new = w.correct(bill)
     w.sign_in(DANA, PHONE_A)
-    assert w.ids(DANA) == [new["id"]] and as_told(w) == CORRECTED
+    assert w.ids(DANA) == [new["id"]] and as_told(w) == corrected(bill)
     assert w.get(DANA, f"/electricity/{new['id']}")["bill"]["state"] == "corrected_after_payment"
     r = w.report(DANA, new["id"])
     assert r.status_code == 200 and r.json()["bill"]["state"] == "corrected_after_payment" and r.json()["bill"]["report"] is None
     assert w.api("GET", "/resident-bills/reports")["items"] == []
     w.paid(new)
-    assert as_told(w)[0] == "paid" and as_told(w)[3]["paid_on"] == "2026-12-09", "the management closed it"
+    assert as_told(w)[0] == "paid" and as_told(w)[3]["paid_on"] == "2026-12-09" and as_told(w)[5] is None, "the management closed it"
 
 
 def test_a_correction_of_a_correction_still_knows_of_the_payment(w):
     bill = w.bill(DANA, OCT)
     w.paid(bill)
-    w.correct(w.correct(bill))
+    second = w.correct(bill)
+    third = w.correct(second)
     w.sign_in(DANA, PHONE_A)
-    assert as_told(w) == CORRECTED
+    assert w.ids(DANA) == [third["id"]] and as_told(w) == corrected(bill)
+
+
+def test_the_last_payment_of_the_line_is_the_one_that_is_told(w):
+    bill = w.bill(DANA, OCT)
+    w.sql("UPDATE energy_bills SET total = '1.00' WHERE id = ?", bill["id"])
+    w.api("POST", f"/energy/bills/{bill['id']}/paid", {"at": "2026-12-02"})
+    second = w.correct(bill)
+    w.paid(second)
+    w.correct(second)
+    w.sign_in(DANA, PHONE_A)
+    assert as_told(w) == corrected(second)
 
 
 def test_a_bill_corrected_before_it_was_paid_is_a_bill_to_pay(w):
     new = w.correct(w.bill(DANA, OCT))
     w.sign_in(DANA, PHONE_A)
-    assert as_told(w) == ("to_pay", new["due_date"], True, None, None)
+    assert as_told(w) == ("to_pay", new["due_date"], True, None, None, None)
 
 
 def test_a_payment_of_another_customer_is_not_told(w):
@@ -445,7 +481,7 @@ def test_a_payment_of_another_customer_is_not_told(w):
     new = w.correct(bill)
     w.sql("UPDATE energy_bills SET customer_id = ? WHERE id = ?", w.customers[BEFORE]["billing"]["id"], bill["id"])
     w.sign_in(DANA, PHONE_A)
-    assert as_told(w) == ("to_pay", new["due_date"], True, None, None)
+    assert as_told(w) == ("to_pay", new["due_date"], True, None, None, None)
 
 
 def test_a_water_bill_corrected_after_it_was_paid(w, monkeypatch):
@@ -454,7 +490,7 @@ def test_a_water_bill_corrected_after_it_was_paid(w, monkeypatch):
     w.paid(bill, WATER)
     w.correct(bill, WATER)
     w.sign_in(DANA, PHONE_A)
-    assert as_told(w) == CORRECTED
+    assert as_told(w) == corrected(bill)
 
 
 # ---------------------------------------------------------------- the first days of a new resident, not billed yet
