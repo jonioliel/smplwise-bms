@@ -1,0 +1,326 @@
+import { test, expect, type Page, type Route, type TestInfo } from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { BillRow, Bills, Usage } from '../src/resident/api';
+import { billOf, bills, corrected, row, STORY, toPay, TODAY, USAGE } from './helpers/resident-bills-data';
+
+// RESIDENT-BILLS-UI-2800 evidence: the residents' bills from the page's BUILT bundle, under the gate's own headers (its CSP lets no element
+// carry a style), the gate's routes answered from memory. Every screen in Hebrew and English on every size, the worst realistic data, the
+// states without bills, and the four languages. `SW_BILLS_TODAY=<bundle of the base>` adds the "today" pictures of the same resident.
+//   npm run build:resident && npx playwright test -c playwright.resident-bills.config.ts --workers=1
+// Pictures: docs/design/evidence/RESIDENT-BILLS-UI-2800/ (invented data only).
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const OUT = process.env.SW_BILLS_OUT ?? path.resolve(HERE, '../../docs/design/evidence/RESIDENT-BILLS-UI-2800');
+const BUNDLE = [process.env.SW_RESIDENT_BUNDLE, path.resolve(HERE, '../dist-resident'), path.resolve(HERE, '../../smplwise_vms/www-resident')]
+  .find((d) => d && fs.existsSync(path.join(d, 'index.html')));
+const TODAY_BUNDLE = process.env.SW_BILLS_TODAY;
+const ORIGIN = 'https://res-demo.arx.example.test';
+const HEADERS = {
+  'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'; manifest-src 'none'",
+  'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store',
+};
+const TYPES: Record<string, string> = { '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' };
+type Lang = 'he' | 'en' | 'ar' | 'ru';
+
+test.skip(!BUNDLE, 'the residents\' page is not built here (npm run build:resident)');
+
+interface Gate {
+  lang: Lang;
+  bundle: string;
+  /** null: this person has no bills (the module is off, or nobody billed him): the gate's uniform 404 */
+  bills: Bills | null;
+  usage: Usage;
+  billsDown: boolean;
+  gone: Set<string>;
+  charges: unknown[];
+  chargesOff: boolean;
+  calls: string[];
+  bodies: Array<{ route: string; body: Record<string, unknown> }>;
+}
+const COMMITTEE = [{ id: 'r-jan', title: 'ועד בית - ינואר', amount_minor: 25000, currency: 'ILS', due_date: '2027-01-20', period: '2027-01', state: 'open', notice: null, unit: '23', building: 'מגדל האלה' }];
+const newGate = (over: Partial<Gate> = {}): Gate => ({
+  lang: 'he', bundle: BUNDLE!, bills: STORY, usage: USAGE, billsDown: false, gone: new Set(), charges: COMMITTEE, chargesOff: false, calls: [], bodies: [], ...over,
+});
+
+const json = (route: Route, status: number, body: unknown) => route.fulfill({ status, headers: { ...HEADERS, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+async function serve(page: Page, gate: Gate): Promise<void> {
+  let session: string | null = null;
+  const he = gate.lang === 'he';
+  await page.route(`${ORIGIN}/**`, async (route) => {
+    const req = route.request();
+    const p = new URL(req.url()).pathname;
+    if (p === '/home/' || p === '/home/d') return route.fulfill({ status: 200, headers: { ...HEADERS, 'content-type': 'text/html; charset=utf-8' }, body: fs.readFileSync(path.join(gate.bundle, 'index.html')) });
+    const asset = /^\/home\/assets\/([^/]+)$/.exec(p);
+    if (asset) {
+      gate.calls.push(`asset ${asset[1]}`);
+      const file = path.join(gate.bundle, 'assets', asset[1]);
+      if (!fs.existsSync(file)) return json(route, 404, { code: 'not_found' });
+      return route.fulfill({ status: 200, headers: { ...HEADERS, 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream' }, body: fs.readFileSync(file) });
+    }
+    if (!p.startsWith('/home/api/')) return json(route, 404, { code: 'not_found' });
+    const name = `${req.method()} ${p.slice('/home/api'.length)}`;
+    gate.calls.push(name);
+    const body = req.postData() ? JSON.parse(req.postData()!) as Record<string, unknown> : null;
+    if (body) gate.bodies.push({ route: name, body });
+    if (name === 'POST /session') {
+      session = 's1';
+      return json(route, 200, { session, expires_in: 900, device_id: 'd1' });
+    }
+    if (req.headers()['x-gate-session'] !== session) return json(route, 401, { code: 'session_required' });
+    if (name.includes('/bills')) {
+      if (gate.billsDown) return json(route, 503, { code: 'busy', retry_after_s: 1 });
+      const d = gate.bills;
+      if (!d) return json(route, 404, { code: 'not_found' });
+      if (name === 'GET /bills') return json(route, 200, d);
+      if (name === 'GET /bills/usage') return json(route, 200, gate.usage);
+      const one = /^(GET|POST) \/bills\/(electricity|water)\/([^/]+)(?:\/(file|report))?$/.exec(name);
+      const b = d.items.find((x) => x.kind === one?.[2] && x.id === one?.[3]);
+      if (!one || !b || gate.gone.has(b.id)) return json(route, 404, { code: 'not_found' });
+      if (one[4] === 'file') return route.fulfill({ status: 200, headers: { ...HEADERS, 'content-type': 'application/pdf' }, body: '%PDF-1.7 invented' });
+      if (one[4] === 'report') {
+        const now: BillRow = { ...b, report: { state: 'waiting', on: TODAY }, can_report: false };
+        gate.bills = { ...d, items: d.items.map((x) => (x === b ? now : x)) };
+        return json(route, 200, { bill: now });
+      }
+      return json(route, 200, billOf(b));
+    }
+    switch (name) {
+      case 'GET /me':
+        return json(route, 200, {
+          device: { id: 'd1', kind: 'browser', label: 'Android · Chrome', paired_at: '2026-06-12T09:00:00Z' },
+          cards: [{ id: 'c1', name: he ? 'דנה לוי' : 'Dana Levi', role: 'tenant', building: he ? 'מגדל האלה' : 'Oak Tower', unit: '23', lang: gate.lang }],
+          consent: { asked: false, answer: 'yes' }, consent_editable: true, new_devices: 0, features: ['messages', 'inquiries', 'payments', 'bills'],
+        });
+      case 'GET /messages':
+        return json(route, 200, { messages: [{ id: 'm1', title: he ? 'ניקוי חדר המדרגות' : 'Stairwell cleaning', body: he ? 'ביום רביעי בין 09:00 ל-12:00.' : 'Wednesday from 09:00 to 12:00.', urgent: false,
+          author: 'management', building: he ? 'מגדל האלה' : 'Oak Tower', sent_at: '2027-01-10T09:00:00Z', read: true, read_at: '2027-01-10T10:00:00Z', reminded_at: null }], next: null });
+      case 'GET /charges':
+        return gate.chargesOff ? json(route, 404, { code: 'not_found' }) : json(route, 200, { charges: gate.charges, can_report: true });
+      case 'GET /inquiries':
+        return json(route, 200, { inquiries: [], options: [{ card_id: 'c1', building: 'מגדל האלה', unit: '23', to: ['management'] }], photo: false, unread: 0 });
+      default:
+        return json(route, 404, { code: 'not_found' });
+    }
+  });
+}
+
+async function open(page: Page, gate: Gate): Promise<string[]> {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.clock.setFixedTime(new Date(`${TODAY}T10:00:00+02:00`));
+  await page.addInitScript(() => {
+    (window as unknown as { __csp: string[] }).__csp = [];
+    document.addEventListener('securitypolicyviolation', (e) => (window as unknown as { __csp: string[] }).__csp.push(`${e.violatedDirective} ${e.blockedURI}`));
+  });
+  await serve(page, gate);
+  await page.goto(`${ORIGIN}/home/`);
+  await expect(page.locator('[data-screen="home"]')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('html')).toHaveAttribute('lang', gate.lang);
+  return errors;
+}
+
+/** Fits the screen, every control is a finger wide, and the gate's CSP refused nothing; then the picture (the whole page). */
+async function shot(page: Page, info: TestInfo, name: string, full = true): Promise<void> {
+  const r = await page.evaluate(() => {
+    const small: string[] = [];
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>('main button'))) {
+      const b = el.getBoundingClientRect();
+      if (b.width > 0 && (b.height < 44 || (!el.classList.contains('bl-bar') && b.width < 44))) small.push(`${el.textContent?.trim().slice(0, 24)} ${Math.round(b.width)}x${Math.round(b.height)}`);
+    }
+    const cut: string[] = [];
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>('main *'))) if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible') cut.push(`${el.className} ${el.scrollWidth}>${el.clientWidth}`);
+    return { side: document.documentElement.scrollWidth - window.innerWidth, small, cut, csp: (window as unknown as { __csp: string[] }).__csp };
+  });
+  fs.mkdirSync(OUT, { recursive: true });
+  await page.screenshot({ path: path.join(OUT, `${name}-${info.project.name}.png`), fullPage: full, animations: 'disabled' });
+  expect(r.side, `${name}: no sideways scroll`).toBeLessThanOrEqual(0);
+  expect(r.small, `${name}: touch targets`).toEqual([]);
+  expect(r.cut, `${name}: nothing is cut`).toEqual([]);
+  expect(r.csp, `${name}: no CSP refusal`).toEqual([]);
+}
+const tap = (page: Page, sel: string) => page.locator(sel).first().click();
+const PAYMENTS = 'nav.tabs [data-tab="payments"]';
+
+test('today: the same resident on the page as it is now', async ({ page }, info) => {
+  test.skip(!TODAY_BUNDLE, 'SW_BILLS_TODAY names no bundle');
+  await open(page, newGate({ bundle: TODAY_BUNDLE! }));
+  await expect(page.locator('[data-item="m1"]')).toBeVisible();
+  await shot(page, info, 'today-home', false);
+  await tap(page, PAYMENTS);
+  await expect(page.locator('[data-screen="payments"] .card')).toBeVisible();
+  await shot(page, info, 'today-payments', false);
+});
+
+for (const lang of ['he', 'en'] as const) {
+  test(`${lang}: from home to a bill, "I paid", the file, the list, the consumption`, async ({ page }, info) => {
+    const gate = newGate({ lang });
+    const errors = await open(page, gate);
+    await expect(page.locator('[data-card="bills"] [data-bill]')).toHaveCount(3);
+    await shot(page, info, `${lang}-1-home`, false);
+    // a bill opens on its own screen, at its top, with the focus on its name; back goes home
+    await tap(page, '[data-bill="e202612"]');
+    await expect(page.locator('.bl-facts')).toBeVisible();
+    await expect(page.locator('[data-bills-head]')).toBeFocused();
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await shot(page, info, `${lang}-2-bill`);
+    const file = page.waitForEvent('download');
+    await tap(page, '[data-action="bill-file"]');
+    expect((await file).suggestedFilename()).toBe('bill-2026-12-1007.pdf');
+    await tap(page, '[data-action="bill-paid"]');
+    await tap(page, '[data-means="transfer"]');
+    await shot(page, info, `${lang}-3-paid-ask`, false);
+    await tap(page, '[data-action="bill-paid-confirm"]');
+    await expect(page.locator('[data-said]')).toBeVisible();
+    expect(gate.bodies.filter((b) => b.route === 'POST /bills/electricity/e202612/report').map((b) => b.body.means)).toEqual(['transfer']);
+    await shot(page, info, `${lang}-4-paid-sent`, false);
+    await tap(page, '[data-action="bills-back"]');
+    await expect(page.locator('[data-screen="home"]')).toBeVisible();
+    await expect(page.locator('[data-card="bills"] [data-bill="e202612"]')).toHaveCount(0); // told: it asks for nothing now
+    // the payments tab: the bills above the committee's rows
+    await tap(page, PAYMENTS);
+    await expect(page.locator('[data-screen="payments"] .card')).toHaveCount(2);
+    await shot(page, info, `${lang}-5-payments`);
+    await tap(page, '[data-action="bills-all"]');
+    await shot(page, info, `${lang}-6-list`);
+    // the corrected bill: what was paid and what is right, nothing to pay; back returns to the list where it was
+    const from = page.locator('[data-view="list"] [data-bill="w202607"]');
+    await from.scrollIntoViewIfNeeded();
+    const y = await page.evaluate(() => window.scrollY);
+    await from.click();
+    await expect(page.locator('.bl-facts')).toBeVisible();
+    await tap(page, '[data-action="bills-back"]');
+    expect(Math.abs(await page.evaluate(() => window.scrollY) - y)).toBeLessThan(4);
+    await tap(page, '[data-view="list"] [data-bill="e202611"]');
+    await expect(page.locator('[data-note="corrected"]')).toBeVisible();
+    await expect(page.locator('.bl-facts')).toBeVisible();
+    await expect(page.locator('[data-action="bill-paid"]')).toHaveCount(0);
+    await shot(page, info, `${lang}-7-corrected`);
+    await tap(page, '[data-action="bills-back"]');
+    await tap(page, '[data-action="bills-use"]');
+    await expect(page.locator('.bl-bars')).toHaveCount(2);
+    await shot(page, info, `${lang}-8-use`);
+    await tap(page, '[data-card="use-electricity-"] [data-month="2027-01"]');
+    await shot(page, info, `${lang}-9-use-running`);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('the page without bills is the page as it was: no card, no part loaded; the download page loads its own part only', async ({ page }, info) => {
+  const gate = newGate({ bills: null });
+  await open(page, gate);
+  await expect(page.locator('[data-item="m1"]')).toBeVisible();
+  await expect(page.locator('[data-card="bills"]')).toHaveCount(0);
+  await tap(page, PAYMENTS);
+  await expect(page.locator('[data-screen="payments"] .card')).toHaveCount(1);
+  expect(gate.calls.filter((c) => /asset (bills|download-page)-/.test(c))).toEqual([]);
+  await shot(page, info, 'state-none', false);
+  await page.goto('about:blank');
+  await page.goto(`${ORIGIN}/home/d#AbCdEfGhIjKlMnOpQrStUvWxYz012345`);
+  await expect(page.locator('[data-download-page]')).toBeVisible();
+  expect(gate.calls.filter((c) => /asset download-page-/.test(c)).length).toBeGreaterThan(0);
+  expect(gate.calls.filter((c) => /asset bills-/.test(c))).toEqual([]);
+});
+
+test('states: no answer, no bills yet, all paid, a cancelled bill, moved out, the committee keeps no payments', async ({ page }, info) => {
+  const gate = newGate({ billsDown: true, charges: [] });
+  await open(page, gate);
+  await expect(page.locator('[data-item="m1"]')).toBeVisible();
+  await expect(page.locator('[data-card="bills"]')).toHaveCount(0); // home does not tell of what this phone does not know
+  await tap(page, PAYMENTS);
+  await expect(page.locator('[data-card="bills"] [data-action="retry"]')).toBeVisible();
+  await shot(page, info, 'state-no-answer', false);
+  gate.billsDown = false;
+  gate.bills = bills([]);
+  gate.usage = { items: [] };
+  await tap(page, '[data-card="bills"] [data-action="retry"]');
+  await expect(page.locator('[data-action="bills-use"]')).toBeVisible();
+  await shot(page, info, 'state-empty', false);
+  await tap(page, '[data-action="bills-use"]');
+  await expect(page.locator('.empty')).toBeVisible();
+
+  const next = async (over: Partial<Gate>) => {
+    Object.assign(gate, over);
+    await page.reload();
+    await expect(page.locator('[data-screen="home"]')).toBeVisible();
+    await tap(page, PAYMENTS);
+    await expect(page.locator('[data-card="bills"]')).toBeVisible();
+  };
+  await next({ bills: STORY, gone: new Set(['e202612']) });
+  await tap(page, '[data-bill="e202612"]');
+  await expect(page.locator('[data-gone]')).toBeVisible();
+  await shot(page, info, 'state-gone', false);
+
+  await next({ bills: bills([row('electricity', '2026-12'), row('water', '2026-12')]), gone: new Set(), chargesOff: true });
+  await expect(page.locator('[data-screen="payments"] .card')).toHaveCount(1);
+  await shot(page, info, 'state-all-paid', false);
+
+  await next({ bills: { ...bills([toPay('electricity', '2026-12', '2027-01-05', { period: { start: '2026-12-01', end: '2026-12-20' } }), row('electricity', '2026-11')], { until: '2026-12-20' }), how_to_pay: 'העברה לחשבון הבניין, או המחאה במשרד הניהול בקומת הכניסה.' }, usage: USAGE });
+  await tap(page, '[data-action="bills-all"]');
+  await shot(page, info, 'state-left', false);
+  await tap(page, '[data-bill="e202612"]');
+  await expect(page.locator('[data-card="how"]')).toBeVisible();
+  await shot(page, info, 'state-left-bill');
+});
+
+test('worst case: long names, amounts in the millions, two units, two meters, thirteen months, text at 200%', async ({ page }, info) => {
+  const flat = 'דירה 128 - אגף צפוני, קומה 27';
+  const shop = 'חנות "פרחי אלכסנדרה ואחיותיה"';
+  const big = bills([
+    toPay('electricity', '2026-12', '2026-12-31', { id: 'x1', place: shop, total: '1284319.55', quantity: '2140532.601', number: '2026-12-1007-CORRECTED-0000017/2', period: { start: '2026-12-03', end: '2026-12-29' }, report: { state: 'declined', on: '2027-01-02' } }),
+    toPay('water', '2026-12', TODAY, { id: 'x2', place: flat, total: '0.05', quantity: '0.004' }),
+    corrected('electricity', '2026-11', { id: 'x3', place: shop, total: '1184319.55', corrected: { paid_total: '1284319.55', paid_on: '2026-12-14' } }),
+    ...Array.from({ length: 40 }, (_, i) => row(i % 2 ? 'water' : 'electricity', `${2026 - Math.floor(i / 12)}-${String(12 - (i % 12)).padStart(2, '0')}`, { id: `o${i}`, place: i % 3 ? flat : shop })),
+  ], { more: true, unbilled: [{ kind: 'electricity', place: shop, period: { start: '2026-12-30', end: '2026-12-31' } }] });
+  const year = Array.from({ length: 13 }, (_, i) => `${i < 12 ? 2026 : 2027}-${String((i % 12) + 1).padStart(2, '0')}`);
+  const use = (place: string, k: number): Usage['items'][number] => ({ kind: 'electricity', unit: 'kwh', place, months: year.map((month, i) => ({
+    month, period: { start: `${month}-01`, end: month === '2027-01' ? TODAY : `${month}-${String(new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).getUTCDate())}` },
+    quantity: i === 4 ? null : String(k * (i === 7 ? 0 : 400 + ((i * 97) % 380))), complete: i !== 4 && i !== 9 })) });
+  const gate = newGate({ bills: big, usage: { items: [use(shop, 2911.37), use(flat, 1)] } });
+  await open(page, gate);
+  await expect(page.locator('[data-card="bills"]')).toBeVisible();
+  await shot(page, info, 'worst-home');
+  await tap(page, '[data-bill="x1"]');
+  await expect(page.locator('.bl-facts')).toBeVisible();
+  await shot(page, info, 'worst-bill');
+  await tap(page, '[data-action="bills-back"]');
+  await tap(page, '[data-action="bills-all"]');
+  await shot(page, info, 'worst-list');
+  await tap(page, '[data-action="bills-use"]');
+  await expect(page.locator('.bl-bars')).toHaveCount(2);
+  await shot(page, info, 'worst-use');
+  await page.evaluate(() => { const s = new CSSStyleSheet(); s.replaceSync('html{font-size:200%!important}'); document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]; });
+  await shot(page, info, 'worst-use-200');
+});
+
+for (const lang of ['ar', 'ru'] as const) {
+  test(`${lang}: the bill and the consumption in the resident's language`, async ({ page }, info) => {
+    await open(page, newGate({ lang }));
+    await expect(page.locator('[data-card="bills"] [data-bill]')).toHaveCount(3);
+    await shot(page, info, `${lang}-1-home`, false);
+    await tap(page, '[data-bill="e202611"]');
+    await expect(page.locator('.bl-facts')).toBeVisible();
+    expect(await page.locator('main').innerText(), 'no Hebrew word is left').not.toMatch(/[א-ת]{2,}/);
+    await shot(page, info, `${lang}-7-corrected`);
+    await tap(page, '[data-action="bills-back"]');
+    await tap(page, '[data-action="bills-use"]');
+    await expect(page.locator('.bl-bars')).toHaveCount(2);
+    await shot(page, info, `${lang}-8-use`);
+  });
+}
+
+test.describe('dark', () => {
+  test.use({ colorScheme: 'dark' });
+  test('the bill and the consumption on a dark phone', async ({ page }, info) => {
+    await open(page, newGate());
+    await tap(page, '[data-bill="e202611"]');
+    await expect(page.locator('.bl-facts')).toBeVisible();
+    await shot(page, info, 'dark-7-corrected');
+    await tap(page, '[data-action="bills-back"]');
+    await tap(page, PAYMENTS);
+    await tap(page, '[data-action="bills-use"]');
+    await expect(page.locator('.bl-bars')).toHaveCount(2);
+    await shot(page, info, 'dark-8-use');
+  });
+});
