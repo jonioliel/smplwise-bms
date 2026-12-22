@@ -42,7 +42,7 @@
   {"href": "#/wiskey/schedules", "also": [], "area": "wiskey", "tags": [], "needs": ["access.stations.read"], "also_needs": ["access.read"], "installation_only": true, "uses": ["access.schedules.manage"]},
   {"href": "#/wiskey/door-windows", "also": [], "area": "wiskey", "tags": [], "needs": ["access.stations.read", "access.windows.manage", "access.windows.cancel", "access.emergency.lock", "access.emergency.open"], "installation_only": false, "uses": ["access.read", "emergency.open.grant"]},
   {"href": "#/infra/electricity/meters", "also": [], "area": "infra", "tags": [], "needs": ["energy.view"], "installation_only": true, "uses": ["devices.read", "energy.manage"]},
-  {"href": "#/infra/electricity/control", "also": [], "area": "infra", "tags": [], "needs": ["energy.view"], "installation_only": true, "uses": ["devices.read", "energy.bills", "energy.manage"]},
+  {"href": "#/infra/electricity/control", "also": [], "area": "infra", "tags": [], "needs": ["energy.view"], "installation_only": true, "uses": ["energy.bills", "energy.manage"]},
   {"href": "#/infra/electricity/accounts", "also": [], "area": "infra", "tags": [], "needs": ["energy.view"], "installation_only": false, "uses": ["energy.bills", "energy.manage"]},
   {"href": "#/infra/electricity/bills", "also": [], "area": "infra", "tags": [], "needs": ["energy.bills"], "installation_only": false, "uses": ["energy.manage"]},
   {"href": "#/infra/electricity/customers", "also": [], "area": "infra", "tags": [], "needs": ["energy.bills"], "installation_only": false, "uses": ["energy.manage"]},

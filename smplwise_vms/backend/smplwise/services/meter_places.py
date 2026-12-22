@@ -1,6 +1,6 @@
 """METERS-EASY-CONNECT-2780: where a meter stands in the building - a unit (`tenant_units.id`) or a floor (`floors.id`).
 
-Both are columns of `energy_meters` and of `water_meters` (migration 0262). A meter with a floor and no unit is a shared one (a lift, the
+Both are columns of `energy_meters` and of `water_meters` (migration 0261). A meter with a floor and no unit is a shared one (a lift, the
 stairs): a normal state, never an error. The stored ids are followed when they are read:
 
 * a unit that was merged into another one leads to that one;
