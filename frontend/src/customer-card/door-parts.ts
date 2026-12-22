@@ -4,7 +4,7 @@ import '../components/sw-checkbox';
 import '../components/sw-dropdown';
 import '../components/sw-icon';
 import { checkedOf } from '../components/sw-checkbox-logic';
-import type { AccountOffer, CustomerPreview } from '../api/generated/wire-customers';
+import type { AccountOffer, CustomerPreview } from '../api/generated/wire-customer-doors';
 import type { TabsModeController } from '../shell/tabs-mode';
 import { tr } from '../i18n/msg/customer-card';
 import type { Medium } from './doors';

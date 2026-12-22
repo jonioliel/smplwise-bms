@@ -4,7 +4,7 @@
  * are the ones of before; with the customer card on their body has one more key, `customer`.
  */
 import { ApiError, post } from '../api/client';
-import type { AccountOffer, CustomerPreview, CustomerSame } from '../api/generated/wire-customers';
+import type { AccountOffer, CustomerPreview, CustomerSame } from '../api/generated/wire-customer-doors';
 
 export type Medium = AccountOffer['medium'];
 export interface AccountSaid {

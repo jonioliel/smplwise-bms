@@ -11,7 +11,7 @@ import { treePageOf, treeRows } from '../src/tenants/residents-logic';
 import { CUSTOMER_CARD_PARTS, CUSTOMER_MATCH_GROUPS, CUSTOMER_PLACE_VIEWS, LOCKED_TABS, TAB_SECTIONS, applyTabsConfig, configureTabs, sectionIdOf, tabStyleOf } from '../src/shell/nav';
 import { applyCustomers } from '../src/customer-card/switch';
 import { ApiError } from '../src/api/client';
-import type { AccountOffer, CustomerSame } from '../src/api/generated/wire-customers';
+import type { AccountOffer, CustomerSame } from '../src/api/generated/wire-customer-doors';
 import { accountsOf, savingCustomer } from '../src/customer-card/doors';
 import { meterHref, meterUseHref } from '../src/customer-card/routes';
 

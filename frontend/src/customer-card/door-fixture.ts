@@ -1,5 +1,5 @@
 /** CUSTOMER-CARD-2780: the answers of the creation form for the pictures, from the invented customers, in the server's shape (door-source.ts). */
-import type { CustomerPreview, CustomerSame, OfferedMeter } from '../api/generated/wire-customers';
+import type { CustomerPreview, CustomerSame, OfferedMeter } from '../api/generated/wire-customer-doors';
 import { tr } from '../i18n/msg/customer-card';
 import type { DoorStart, Where } from './create-dialog';
 import type { DoorSource } from './door-source';

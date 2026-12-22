@@ -671,7 +671,7 @@ def test_the_log_says_what_was_made_and_never_who(g):
 @pytest.mark.parametrize("case", json.loads(EXAMPLES.read_text(encoding="utf-8"))["cases"], ids=lambda c: c["id"])
 def test_the_examples_of_the_contract_fit_the_models(case):
     from smplwise.routers import customer_doors as r
-    from smplwise.wire import customers as w
+    from smplwise.wire import customer_doors as w
     from smplwise.wire import energy_billing as e
     from smplwise.wire import tenants as t
 

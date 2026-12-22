@@ -7,7 +7,8 @@ Behind `customers.enabled` (off). Base: CUSTOMER-CARD-2780 (tables of migration 
 ## 1. The contract
 
 Examples, picture by picture of the approved mockup (06 to 11): `contracts/examples/customer-two-doors.example.json`. Answer types:
-`frontend/src/api/generated/wire-customers.ts` (`CustomerPreview`, `CustomerDone`, `CustomerSame`). Requests: `routers/customer_doors.py`.
+`frontend/src/api/generated/wire-customer-doors.ts` (`CustomerPreview`, `CustomerSame`) and, for a save, `CustomerDone` inside the answers of
+the three routes (`wire-consumption.ts`, `wire-tenants.ts`). Requests: `routers/customer_doors.py`.
 
 ### 1.1 Saving: the three routes of today, with one more key
 
