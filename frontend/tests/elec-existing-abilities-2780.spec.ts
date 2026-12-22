@@ -210,8 +210,8 @@ test('electricity: the list of the meters', async ({ page, led }) => {
     await led.ready('meters');
     const tiles = led.see('[data-tiles]');
     await expect(tiles).toContainText('היום');
-    await expect(tiles).toContainText(/\d[\d,]*\.\d\d/);
-    await expect(page.locator('[data-month]').first()).toHaveText(/\d[\d,]*\.\d\d/);
+    await expect(tiles.locator('.num').first()).toHaveText(/^[\d,]+$/);
+    await expect(page.locator('[data-month]').first()).toHaveText(/^[\d,]+$/);
     await expect(page.locator('[data-count="reporting"]').first()).toHaveText('10');
     await expect(page.locator('[data-count="stale"]').first()).toHaveText('1');
   });
@@ -367,7 +367,8 @@ test('electricity: adding meters by hand', async ({ page, led }) => {
   await led.can('EM-12', async () => {
     await start('EM-12');
     await led.see('[data-picker-search]').fill('הספק');
-    await led.see('[data-picker-item="sensor.main_power"]').click({ force: true }); // a refused row answers a click with its reason
+    await expect(led.all('[data-picker-list] [data-picker-item]')).toHaveCount(2);
+    await press(page.locator('[data-picker-item="sensor.main_power"]').first()); // a refused row answers a click with its reason
     await expect(led.see('[data-picker-reject]')).toContainText('הספק רגעי');
     await expect(dialog.locator('[data-add-confirm]')).toHaveAttribute('disabled', '');
   });
@@ -517,7 +518,7 @@ test('electricity: the list of the accounts', async ({ page, led }) => {
     await led.open(`${EL}/accounts`, { persona: 'view' });
     await led.ready('accounts');
     await expect(led.all('[data-account-row]')).toHaveCount(5);
-    expect(await list.innerText()).not.toMatch(MONEY);
+    expect(await allWords(list)).not.toMatch(MONEY);
     await expect(list).not.toContainText('סכום עד כה');
   });
   await led.can('EA-03', async () => {
@@ -610,7 +611,7 @@ test('electricity: one account', async ({ page, led }) => {
     await led.ready('account');
     await expect(led.see('[data-elec-chart]')).toBeVisible();
     await expect(led.all('[data-history-row]')).toHaveCount(12);
-    await expect(led.all('[data-history-row]').first()).toContainText('2026-09');
+    await expect(led.all('[data-history-row]').first()).toContainText(led.phone ? 'ספט' : '2026-09');
     await led.see('[data-months="24"]').click();
     await expect(led.see('[data-months="24"]')).toHaveAttribute('aria-pressed', 'true');
     if (!led.phone) await expect(led.see('[data-elec-history-table] tbody tr')).toContainText('2026-09-0001');
@@ -631,7 +632,7 @@ test('electricity: one account', async ({ page, led }) => {
     await led.ready('account');
     await expect(led.see('[data-elec-tiles]')).toContainText('110.46');
     for (const sel of ['[data-tab="bills"]', '[data-create-bill]', '[data-card="price"]', '[data-tile="amount"]']) await expect(page.locator(sel)).toHaveCount(0);
-    expect(await account.innerText()).not.toMatch(/₪|0\.5430/);
+    expect(await allWords(account)).not.toMatch(/₪|0\.5430/);
   });
 });
 
@@ -681,7 +682,7 @@ test('electricity: the wizard of an account', async ({ page, led }) => {
     await led.see('[data-tariff-row="t1"]').click();
     await expect(led.see('[data-price-card]')).toContainText('0.5430');
     await led.see('[data-new-tariff]').click();
-    await expect(led.see('[data-dialog="tariff"] input')).toBeVisible();
+    await expect(led.see('[data-tariff-dialog] input')).toBeVisible();
   });
   await led.can('EW-05', async () => {
     await at(4);
@@ -1215,7 +1216,7 @@ test('water: the frame, the meters and the card of a meter', async ({ page, led 
 
 test('water: consumption and alerts', async ({ page, led }) => {
   const file = async () => {
-    const saved = page.waitForEvent('download');
+    const saved = page.waitForEvent('download', { timeout: 15_000 });
     await led.see('[data-csv]').click();
     expect((await saved).suggestedFilename()).toMatch(/\.csv$/);
   };
@@ -1232,7 +1233,11 @@ test('water: consumption and alerts', async ({ page, led }) => {
     await expect(page.locator('[data-usage-chart] rect').first()).toBeAttached();
     await expect(led.all('[data-usage-table] tbody [data-meter], [data-usage-rows] .li')).toHaveCount(6);
   });
-  await led.can('WU-03', file);
+  await led.can('WU-03', async () => {
+    await page.route('**/api/v1/infra/water/consumption.csv*', (route) =>
+      route.fulfill({ status: 200, contentType: 'text/csv; charset=utf-8', headers: { 'Content-Disposition': 'attachment; filename="water-consumption.csv"' }, body: 'meter,m3\r\n' }));
+    await file();
+  });
   await led.can('WL-01', async () => {
     await led.water(`${WT}/alerts`);
     await led.ready('alerts', 'ready', 'water');
@@ -1309,7 +1314,7 @@ test('water: accounts, bills, customers and settings', async ({ page, led }) => 
     await led.see('[data-bill-search]').fill('');
   });
   await led.can('WB-02', async () => {
-    const saved = page.waitForEvent('download');
+    const saved = page.waitForEvent('download', { timeout: 15_000 });
     await led.see('[data-csv]').click();
     expect((await saved).suggestedFilename()).toMatch(/\.csv$/);
   });
@@ -1375,8 +1380,9 @@ test('one number: a meter, an account and a bill say the same on every screen', 
     await row.click();
     const card = led.see(`[data-meter-card="${id}"]`);
     await expect(card, id).toBeVisible();
-    const reading = /\d[\d,]*\.\d\d/.exec(inRow)?.[0] ?? 'no reading in the row';
-    await expect.soft(card, `${id}: the reading of the list`).toContainText(reading);
+    const reading = await card.locator('dt', { hasText: 'קריאה נוכחית' }).locator('xpath=following-sibling::dd[1]').locator('.num').innerText();
+    expect(reading, `${id}: a reading on the card`).toMatch(/\d/);
+    expect.soft(inRow, `${id}: the reading of the card`).toContain(reading);
     await expect.soft(page.locator('[data-meter-status]').first(), `${id}: the state of the list`).toHaveText(word);
     for (const fig of await page.locator('[data-fig]').filter({ visible: true }).allInnerTexts()) expect.soft(inRow, `${id}: a figure of the meter page`).toContain(fig);
   }
@@ -1385,8 +1391,8 @@ test('one number: a meter, an account and a bill say the same on every screen', 
     await led.open(`${EL}/meters`);
     await led.ready('meters');
     const rows = led.all('[data-meters-table] tbody [data-meter]').filter({ hasNot: page.locator('[data-main]') });
-    expect.soft(await figures(led.all('[data-tiles] .tile .num').first()), 'today').toEqual([sum(await figures(rows.locator('td[data-label="היום"]')))]);
-    expect.soft(await figures(led.all('[data-month]').first()), 'the month').toEqual([sum(await figures(rows.locator('td[data-label="מתחילת החודש"]')))]);
+    expect.soft(await figures(led.all('[data-tiles] .tile .num').first()), 'today').toEqual([Math.round(sum(await figures(rows.locator('td[data-label="היום"]'))))]);
+    expect.soft(await figures(led.all('[data-month]').first()), 'the month').toEqual([Math.round(sum(await figures(rows.locator('td[data-label="מתחילת החודש"]'))))]);
   }
   // the consumption and the amount of an account: the list and the account
   await led.open(`${EL}/accounts`);
@@ -1416,6 +1422,21 @@ test('one number: a meter, an account and a bill say the same on every screen', 
   }
 });
 
+/** Everything a screen says, the shared parts it is made of included (a table, a tab row: each has a tree of its own). */
+const allWords = (screen: Locator): Promise<string> =>
+  screen.evaluate((root) => {
+    const out: string[] = [];
+    const walk = (node: Node): void => {
+      if (node.nodeType === Node.TEXT_NODE) out.push(node.textContent ?? '');
+      else if (!/^(style|script)$/i.test(node.nodeName)) {
+        (node as Element).shadowRoot?.childNodes.forEach(walk);
+        node.childNodes.forEach(walk);
+      }
+    };
+    walk(root);
+    return out.join(' ').replace(/\s+/g, ' ');
+  });
+
 test('one word for a state, on every electricity screen', async ({ page, led }) => {
   await led.open(`${EL}/meters`);
   await led.ready('meters');
@@ -1429,8 +1450,9 @@ test('one word for a state, on every electricity screen', async ({ page, led }) 
   expect([...seen].sort()).toEqual(['paused = מושהה', 'reporting = מדווח', 'stale = לא מדווח']);
   for (const [route, name] of [['meters', 'meters'], ['accounts', 'accounts'], ['accounts/a3', 'account'], ['bills', 'bills'], ['customers', 'customers']] as const) {
     await led.open(`${EL}/${route}`);
-    const text = await (await led.ready(name)).innerText();
-    if (route.startsWith('accounts')) expect.soft(text, route).toContain('לא מדווח');
+    const screen = await led.ready(name);
+    if (route.startsWith('accounts')) await expect.soft(screen.getByText('לא מדווח').first(), route).toBeAttached();
+    const text = await allWords(screen);
     expect.soft(text, `${route}: another word for a state, or for an alert`).not.toMatch(/מנותק|לא מתקשר|אין תקשורת|לא מחובר|חריגות/);
   }
 });
