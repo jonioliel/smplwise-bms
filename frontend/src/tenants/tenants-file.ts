@@ -23,6 +23,7 @@ import { CONSENT_TEXT, ROLE_TEXT } from './residents-words';
 import { residentsCss } from './residents-styles';
 import { tenantsWordFor } from './shell';
 import { tr } from '../i18n/msg/tenants-file';
+import { unitName, withPrefix } from '../i18n/unit-name';
 
 /** Rows of the side list per page (the unit's residents). */
 const SIDE_PER_PAGE = 6;
@@ -32,7 +33,7 @@ type DetailsView = 'card' | 'history';
 const EMPTY_ICON: Record<PartId, IconName> = { details: 'history', inquiries: 'ticket', access: 'door', payments: 'list', messages: 'mail', activity: 'activity' };
 
 /**
- * TENANTS-FILE-2690 `<tenants-file>`: the resident file (`scope` card) and the apartment file (`scope` unit) of Tenant Relations
+ * TENANTS-FILE-2690 `<tenants-file>`: the resident file (`scope` card) and the unit file (`scope` unit) of Tenant Relations
  * (design docs/changes/CR-TENANTS-2690.md sections 2.1, 6, 7.3, 13 "Resident file"; the approved mockup's file screens). Opened from the
  * resident card and from the unit on the residents screen: `#/tenants/residents/file/<card|unit>/<id>`.
  *
@@ -379,17 +380,13 @@ export class TenantsFile extends LitElement {
 
   // ---------------------------------------------------------------------------------------------- the head
 
-  private unitWord(): string {
-    return tenantsWordFor('unit', this.kind);
-  }
-
   private headPanel() {
     const h = this.head;
     const u = this.unitHead;
     const unitId = h ? h.card.unit_id : u?.unit.id ?? '';
     const canExport = !!(h?.can.export || u?.can.export);
     const scopeSwitch = html`<sw-segmented size="sm" label=${tr('תיק')} data-file-scope .value=${this.scope}
-      .options=${[{ value: 'card', label: tenantsWordFor('resident', this.kind), disabled: this.scope === 'unit' }, { value: 'unit', label: tr('כל ה{unit}', { unit: this.unitWord() }) }]}
+      .options=${[{ value: 'card', label: tenantsWordFor('resident', this.kind), disabled: this.scope === 'unit' }, { value: 'unit', label: tr('כל היחידה') }]}
       @change=${(e: CustomEvent<{ value: string }>) => { if (e.detail.value === 'unit' && unitId) window.location.hash = fileHref('unit', unitId).slice(1); }}></sw-segmented>`;
     const acts = html`<div class="acts">
       ${scopeSwitch}
@@ -405,7 +402,7 @@ export class TenantsFile extends LitElement {
           <h2><span class="nm" data-file-name title=${c.name}>${c.name}</span><span class="tag">${ROLE_TEXT()[c.role]}</span>
             ${h.level !== 'full' ? html`<span class="tag warn" data-file-level=${h.level}>${tr('תצוגת ועד')}</span>` : nothing}</h2>
           <div class="meta">
-            <span>${tr('{unit} {label} · {floor} · {building}', { unit: this.unitWord(), label: c.unit_label, floor: c.floor_name, building: c.building_name })}</span>
+            <span>${tr('{unit} · {floor} · {building}', { unit: unitName(c), floor: c.floor_name, building: c.building_name })}</span>
             ${c.phone_masked ? html`<span>${tr('נייד')} <span class="ph" data-file-phone>${c.phone_masked}</span></span>` : nothing}
             <span>${tr('אפליקציה')}: ${c.app.state === 'paired' ? tr('מחוברת') : c.app.state === 'link_sent' ? tr('קישור נשלח') : tr('לא מחוברת')}</span>
             ${c.wa_consent ? html`<span>${tr('וואטסאפ')}: ${CONSENT_TEXT()[c.wa_consent]}</span>` : nothing}
@@ -418,7 +415,7 @@ export class TenantsFile extends LitElement {
       return html`<section class="panel fhead" data-file-head="unit">
         <sw-avatar decorative name=${u.unit.label} size="44"></sw-avatar>
         <div class="who">
-          <h2><span class="nm" data-file-name>${tr('תיק {unit} {label}', { unit: this.unitWord(), label: u.unit.label })}</span>
+          <h2><span class="nm" data-file-name>${tr('תיק {unit}', { unit: unitName(u.unit) })}</span>
             ${u.level !== 'full' ? html`<span class="tag warn" data-file-level=${u.level}>${tr('תצוגת ועד')}</span>` : nothing}</h2>
           <div class="meta">
             <span>${tr('{floor} · {building}', { floor: u.unit.floor_name, building: u.unit.building_name })}</span>
@@ -483,7 +480,7 @@ export class TenantsFile extends LitElement {
       }
       case 'payments':
         return html`<div class="well item" data-file-row=${row.id}><sw-icon class="ic" name="case" size="18"></sw-icon>
-          <div class="tx"><b>${row.title}${this.whose(row)}</b><small>${row.unit_label ? html`<span data-row-unit>${tr('יחידה {u}', { u: row.unit_label })}</span> · ` : nothing}${row.period} · ${tr('לתשלום עד {d}', { d: whenText(row.due_date) })}${row.means ? ` · ${MEANS_TEXT()[row.means] ?? ''}` : ''}</small></div>
+          <div class="tx"><b>${row.title}${this.whose(row)}</b><small>${row.unit_label ? html`<span data-row-unit>${unitName(row)}</span> · ` : nothing}${row.period} · ${tr('לתשלום עד {d}', { d: whenText(row.due_date) })}${row.means ? ` · ${MEANS_TEXT()[row.means] ?? ''}` : ''}</small></div>
           <span class="end"><span class="num">${moneyText(row.amount_minor)} ${row.currency === 'ILS' ? '₪' : row.currency ?? ''}</span>
             <span class="tag ${stateTag(row.state)}">${stateText(row.state)}</span></span></div>`;
       case 'messages': {
@@ -519,7 +516,7 @@ export class TenantsFile extends LitElement {
       ? html`<div data-dv="card" ?data-on=${this.detailsView === 'card'}><h3>${tr('פרטים')}</h3>
           ${this.detail ? html`<tenants-resident-card .card=${this.detail} ?seesPhones=${!!this.head?.can.reveal_phone}></tenants-resident-card>`
             : html`<sw-state-panel state="loading" compact></sw-state-panel>`}</div>`
-      : html`<div data-dv="card" ?data-on=${this.detailsView === 'card'}><h3>${tr('הדיירים ב{unit}', { unit: this.unitWord() })}</h3>
+      : html`<div data-dv="card" ?data-on=${this.detailsView === 'card'}><h3>${tr('הדיירים ביחידה')}</h3>
           <div class="list">${(this.unitHead?.residents ?? []).slice(0, SIDE_PER_PAGE).map((c) => this.residentLink(c))}</div></div>`;
     return html`<sw-segmented class="dview" block size="sm" label=${tr('תצוגה')} .value=${this.detailsView}
         .options=${[{ value: 'card', label: tr('פרטים') }, { value: 'history', label: tr('היסטוריית שינויים') }]}
@@ -585,9 +582,9 @@ export class TenantsFile extends LitElement {
     const all = this.side ?? [];
     const pages = pagesOf(all.length, SIDE_PER_PAGE);
     const page = Math.min(this.sidePage, pages);
-    const unitLabel = this.head?.card.unit_label ?? this.unitHead?.unit.label ?? '';
+    const unit = unitName(this.head?.card ?? this.unitHead?.unit);
     return html`<aside class="panel fside" data-file-side>
-      <h3>${tr('הדיירים ב{unit} {label}', { unit: this.unitWord(), label: unitLabel })}</h3>
+      <h3>${tr('הדיירים {unit}', { unit: withPrefix('ב', unit) })}</h3>
       <div class="list">${!this.side ? html`<sw-state-panel state="loading" compact></sw-state-panel>` : all.slice((page - 1) * SIDE_PER_PAGE, page * SIDE_PER_PAGE).map((c) => this.residentLink(c))}</div>
       ${pages > 1 ? html`<sw-pager .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.sidePage = e.detail.page)}></sw-pager>` : nothing}
       <p class="foot-note">${tr('התיק המלא מוצג לחברת הניהול ולמנהל המערכת. ועד הבית רואה רק מה שהותר לו בהגדרות. כל הצגת קוד וכל ייצוא נרשמים ביומן.')}</p>
@@ -596,7 +593,7 @@ export class TenantsFile extends LitElement {
 
   render() {
     if (this.gone) {
-      return html`<sw-state-panel icon="users" state="empty" heading=${tr('התיק לא זמין')} hint=${tr('הדייר או הדירה לא נמצאו, או שאין לכם הרשאה לראות את התיק.')} data-file-gone
+      return html`<sw-state-panel icon="users" state="empty" heading=${tr('התיק לא זמין')} hint=${tr('הדייר או היחידה לא נמצאו, או שאין לכם הרשאה לראות את התיק.')} data-file-gone
         actionLabel=${tr('חזרה לדיירים')} @action=${() => (window.location.hash = '/tenants/residents')}></sw-state-panel>`;
     }
     if (this.headError) return html`<sw-state-panel state="error" heading=${tr('התיק לא נטען')} hint=${this.headError} actionLabel=${tr('לנסות שוב')} @action=${() => void this.loadHead()}></sw-state-panel>`;

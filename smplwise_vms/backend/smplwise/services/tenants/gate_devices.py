@@ -27,6 +27,7 @@ from typing import Any, Callable, Iterable
 from ...db import new_id
 from ...test_reset import register_reset
 from . import activity, registry
+from .gate_unit_names import add_names
 
 LIVE_STATES: tuple[str, ...] = ("active", "pending_approval")
 END_STATES: tuple[str, ...] = ("revoked", "signed_out", "expired")
@@ -433,6 +434,7 @@ def repeated_holds(conn: sqlite3.Connection, now: float, times: int, hours: int,
         for c in conn.execute(_CARD_NAMES_SQL.format(marks=",".join("?" * len(part))), part).fetchall():
             found.append({"card_id": c["id"], "building_id": c["building_id"], "building": c["building_name"], "unit_id": c["unit_id"],
                           "unit": c["unit_label"], "holds": holds[c["id"]]})
+    add_names(conn, found)  # UNIT-TYPES-2780
     found.sort(key=lambda c: (c["building"] or "", c["unit"] or "", c["card_id"]))
     return len(found), found[:most]
 

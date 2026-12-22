@@ -194,6 +194,7 @@ FAMILIES_E: dict[str, tuple[str, tuple[str, ...]]] = {
     "ShiftSummary": ("wire-shift-summary.ts", ("shift_summary",)),  # SHIFT-HANDOVER-2640: the CR-SHIFT114 summary, now read by a screen
     "Tenants": ("wire-tenants.ts", ("tenants",)),  # TENANTS-CORE-2690: Tenant Relations - settings, summary, building picture, resident cards
     "TenantsStructure": ("wire-tenants-structure.ts", ("tenants_structure",)),  # TENANTS-STRUCT-2690: the structure editor and the file import
+    "TenantsUnitTypes": ("wire-tenants-unit-types.ts", ("tenants_unit_types",)),  # UNIT-TYPES-2780: the unit types, the change of many units
     "TenantsResidents": ("wire-tenants-residents.ts", ("tenants_residents",)),  # TENANTS-RESIDENTS-2690: the residents screen's reads
     "TenantsGate": ("wire-tenants-gate.ts", ("tenants_devices",)),  # TENANTS-GATE-2690: residents' paired phones, pairing state, residents' link
     "TenantsMessages": ("wire-tenants-messages.ts", ("tenants_messages",)),  # TENANTS-MSG-2690: messages to residents

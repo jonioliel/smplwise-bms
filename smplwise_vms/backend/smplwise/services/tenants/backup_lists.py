@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import Any
 
 PROJECT: tuple[str, ...] = (
+    "tenant_unit_types", "tenant_unit_type_defaults",  # UNIT-TYPES-2780 (0263): the unit types the administrator named, before the units that have them
     "tenant_units", "tenant_cards", "tenant_activity",  # migration 0243 (CORE)
     "tenant_card_units",  # TENANTS-MULTI-UNIT (0252): the extra units of a card, restored with the cards
     "tenant_link_sends",  # row LINK (0248): who was sent the app link, with the outcome (the card's history)

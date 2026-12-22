@@ -42,7 +42,7 @@ export const headingText = (h: string): string => ({
 } as Record<string, string>)[h] ?? h;
 
 /** The row's title and its one-line explanation. */
-export function rowText(row: PowerRow, unit: string): { title: string; sub: string } {
+export function rowText(row: PowerRow): { title: string; sub: string } {
   if (row.kind === 'role') {
     return row.id === 'cards' ? { title: tr('הוספה ועדכון של דיירים'), sub: tr('לפי תפקיד, לא הגדרה של הבניין') }
       : { title: tr('פתיחת דרישות תשלום'), sub: tr('לפי תפקיד, לא הגדרה של הבניין') };
@@ -57,7 +57,7 @@ export function rowText(row: PowerRow, unit: string): { title: string; sub: stri
     'committee.messages': { title: tr('שליחת הודעות לדיירי הבניין'), sub: tr('גם מהמחשב, למי שמחזיק את ההרשאה') },
     'committee.app_messages_per_day': { title: tr('הודעות מהטלפון ביום'), sub: tr('לבניין, מכל חברי הוועד יחד') },
     'committee.app_links': { title: tr('קישורים בהודעה מהטלפון'), sub: tr('כבוי: הודעה עם כתובת אינטרנט מזוהה לא נשלחת') },
-    'committee.phones': { title: tr('מספרי הטלפון של הדיירים'), sub: tr('כבוי: שם ו{unit} בלבד', { unit }) },
+    'committee.phones': { title: tr('מספרי הטלפון של הדיירים'), sub: tr('כבוי: שם ויחידה בלבד') },
     'committee.file': { title: tr('תיק הדייר'), sub: tr('כמה מהתיק הוועד רואה') },
     'committee.payments': { title: tr('אישור "שילמתי"'), sub: tr('מי בוועד מסמן תשלום כשולם') },
     'committee.schedules': { title: tr('שינוי תזמונים בידי הוועד'), sub: tr('רק פריטים שמנהל המערכת חשף') },
@@ -99,8 +99,8 @@ const ACTIONS: Record<string, () => string> = {
 
 export const actionText = (action: string): string => (ACTIONS[action] ?? (() => tr('פעולה')))();
 
-const REASONS: Record<string, (unit: string) => string> = {
-  moved: (unit) => tr('עבר {unit}', { unit }),
+const REASONS: Record<string, () => string> = {
+  moved: () => tr('עבר ליחידה אחרת'),
   card_removed: () => tr('הכרטיס הוסר'),
   number_changed: () => tr('המספר השתנה'),
   member_ended: () => tr('החברות הסתיימה'),
@@ -108,7 +108,7 @@ const REASONS: Record<string, (unit: string) => string> = {
 };
 
 /** The detail words of a "recently done" row (closed words only: a capacity, a state change, a reason). */
-export function detailText(detail: Record<string, unknown>, unit: string): string {
+export function detailText(detail: Record<string, unknown>): string {
   const out: string[] = [];
   const cap = detail.capacity;
   if (typeof cap === 'string') out.push(capacityText(cap as Capacity));
@@ -116,7 +116,7 @@ export function detailText(detail: Record<string, unknown>, unit: string): strin
   const st = detail.state;
   if (st && typeof st === 'object' && 'to' in st) out.push((st as { to: string }).to === 'suspended' ? tr('הושהתה') : tr('חודשה'));
   const reason = detail.reason;
-  if (typeof reason === 'string' && reason in REASONS) out.push(REASONS[reason](unit));
+  if (typeof reason === 'string' && reason in REASONS) out.push(REASONS[reason]());
   return out.join(' · ');
 }
 

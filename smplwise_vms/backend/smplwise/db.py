@@ -70,7 +70,7 @@ MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 # RELEASE-2750-TRAIN: TENANTS-NUMBER-CHANGE-CLOCK-2750 numbered its migration 0271 on its branch; the train gave it 0259. A database
 # that ran its pilot records 271 with the four order-stamp columns: 0259 then runs without them (no duplicate column), and a database
 # that recorded 259 for another file gets them from the start-up guard (tests/test_migration_numbers_2750.py)
-GUARDED_MIGRATIONS = ("0036", "0037", "0232", "0233", "0234", "0235", "0237", "0238", "0239", "0241", "0254", "0255", "0256", "0259")
+GUARDED_MIGRATIONS = ("0036", "0037", "0232", "0233", "0234", "0235", "0237", "0238", "0239", "0241", "0254", "0255", "0256", "0259", "0263")
 # one `ALTER TABLE <t> ADD COLUMN <c> ...;` statement of a migration file (its table and column)
 _ADD_COLUMN = re.compile(r"^ALTER TABLE (\w+) ADD COLUMN (\w+)[^;]*;", re.M)
 # one `CREATE [UNIQUE] INDEX ...;` statement of a migration file

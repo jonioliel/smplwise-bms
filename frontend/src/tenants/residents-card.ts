@@ -16,6 +16,7 @@ import {
 import { CONSENT_TEXT, CONSENT_VIA_TEXT, ROLE_TEXT, STATUS_TEXT } from './residents-words';
 import { residentsCss } from './residents-styles';
 import { tr } from '../i18n/msg/tenants-residents';
+import { unitName } from '../i18n/unit-name';
 
 const DEVICES_PER_PAGE = 2;
 
@@ -37,7 +38,6 @@ export class TenantsResidentCard extends LitElement {
   @property({ type: Boolean }) canManage = false;
   /** TENANTS-MULTI-UNIT: the unit the screen shows the card in (its home unit or one of its extra units) and the word for a unit. */
   @property() contextUnitId = '';
-  @property() unitWord = '';
   /** TENANTS-FILE-2690: the address of this resident's file (empty: no file key - the caller may not open one, or the card is in the file). */
   @property() fileHref = '';
   @state() private shown = '';
@@ -455,11 +455,10 @@ export class TenantsResidentCard extends LitElement {
     // only when the card holds one (the add is the header's link button: a card without extra units stays as short as before)
     const extras = c.extra_units ?? [];
     if (!extras.length) return nothing;
-    const word = this.unitWord || tr('דירה');
     return html`<div class="kv" data-extra-units><span class="k">${tr('יחידות נוספות')}</span>
-      <span class="v units">${extras.map((u) => html`<span class="tag acc" data-extra-unit=${u.unit_id}>${tr('{unit} {label}', { unit: word, label: u.label })}
-        ${this.canManage ? html`<button type="button" data-remove-unit=${u.unit_id} aria-label=${tr('הסרת {unit} {label} מהכרטיס', { unit: word, label: u.label })}
-          @click=${() => this.dispatchEvent(new CustomEvent('card-unit-remove', { detail: { card: c, unitId: u.unit_id, label: u.label }, bubbles: true, composed: true }))}><sw-icon name="close" size="12"></sw-icon></button>` : nothing}</span>`)}</span>
+      <span class="v units">${extras.map((u) => html`<span class="tag acc" data-extra-unit=${u.unit_id}>${unitName(u)}
+        ${this.canManage ? html`<button type="button" data-remove-unit=${u.unit_id} aria-label=${tr('הסרת {unit} מהכרטיס', { unit: unitName(u) })}
+          @click=${() => this.dispatchEvent(new CustomEvent('card-unit-remove', { detail: { card: c, unitId: u.unit_id, unit: unitName(u) }, bubbles: true, composed: true }))}><sw-icon name="close" size="12"></sw-icon></button>` : nothing}</span>`)}</span>
       <span></span></div>`;
   }
 

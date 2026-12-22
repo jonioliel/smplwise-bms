@@ -17,7 +17,7 @@ import { swLogo } from './logo';
 import { bootPlan, chooseLang, codeReady, digitsOf, exchangeOutcome, pairRefusal, phoneLooksValid, type Worded } from './flow';
 import { entryPage, sections, tabsFor, type SectionCtx } from './registry';
 import type { SavedState } from './store';
-import { LANG_SELF, LANGS, RTL, dateText, hasPack, isLang, langLabel, loadPack, pick, preliminaryNote, spoken, text, type Key, type Lang } from './text';
+import { LANG_SELF, LANGS, RTL, cardUnits, dateText, hasPack, isLang, langLabel, loadPack, pick, preliminaryNote, spoken, text, type Key, type Lang } from './text';
 
 interface Env {
   root: HTMLElement;
@@ -645,14 +645,12 @@ export class ResidentApp {
   }
 
   private unitLines(me: Me, building: string | null = null): string {
-    const business = this.face?.kind === 'commercial';
     // a building named by the drawn section: its own cards' units only (when the number has a card there)
     const there = building ? me.cards.filter((c) => c.building === building) : [];
     const cards = there.length ? there : me.cards;
     const buildings = new Set(cards.map((c) => c.building));
     // TENANTS-MULTI-UNIT: every unit of every card (the home unit first), each once
-    return cards.flatMap((c) => (c.units?.length ? c.units.map((u) => u.label) : [c.unit]).map((label) => {
-      const unit = this.t(business ? 'unitLineBusiness' : 'unitLine', { unit: label });
+    return cards.flatMap((c) => cardUnits(this.lang, c).map((unit) => {
       return buildings.size > 1 ? `${c.building} · ${unit}` : unit;
     })).filter((x, i, all) => all.indexOf(x) === i).join(' · ');
   }

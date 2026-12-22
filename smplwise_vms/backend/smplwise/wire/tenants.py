@@ -19,6 +19,16 @@ CardRole = Literal["owner", "tenant", "committee", "committee_chair", "committee
 Consent = Literal["unknown", "yes", "no"]
 
 
+class UnitName(ExactModel):
+    """UNIT-TYPES-2780: a unit as every screen, message and page calls it ("חדר 304", "Room 304") - its type's word and its label; a
+    language the administrator did not translate holds the Hebrew name. The screen picks by its language (frontend/src/i18n/unit-name.ts)
+    and never writes a word of its own before a label."""
+    he: str
+    en: str
+    ar: str
+    ru: str
+
+
 class TenantsSwitches(ExactModel):
     """The module switch and the residents' gate switches of this installation (`gate_*`: never exported or restored)."""
     enabled: bool
@@ -118,7 +128,8 @@ class TenantsSummary(ExactModel):
 
 class TenantUnit(ExactModel):
     """One unit on a floor: its label, kind, entrance, order, live card count and state (`occupied` with a card, `empty` without,
-    `vacant` for a unit marked vacant)."""
+    `vacant` for a unit marked vacant). UNIT-TYPES-2780: `kind` is what it behaves like, `type` what it is called (a key of
+    GET /tenants/unit-types; null for a vacant unit nobody gave a type)."""
     id: str
     floor_id: str
     label: str
@@ -129,6 +140,8 @@ class TenantUnit(ExactModel):
     state: Literal["occupied", "empty", "vacant"]
     revision: int
     area_centi: int | None = None  # TENANTS-PAY-BY-SIZE-2730: hundredths of a square metre (8550 = 85.50 m2); None = not set
+    type: str | None
+    unit_name: UnitName
 
 
 class TenantFloor(ExactModel):
@@ -158,6 +171,7 @@ class TenantCardExtraUnit(ExactModel):
     count) is the management's: null for a caller without `tenants.manage` on the building."""
     unit_id: str
     label: str
+    unit_name: UnitName | None = None
     floor_id: str
     lives_from: str | None
 

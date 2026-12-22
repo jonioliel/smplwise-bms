@@ -14,6 +14,8 @@ import { saveTenantsSettings, tenantsSettings, type TenantsSettingSpec, type Ten
 import { tenantsKindOf } from '../i18n/tenants';
 import { ts, tsAny, tsHas } from '../i18n/tenants-screens';
 import { applyTenants, tenantsAreaLabel } from './shell';
+import { parseRoute } from '../router';
+import './unit-types';
 import { SETTING_GROUPS as GROUPS, groupOf, intValid, settingWarning, type SettingGroup as Group } from './logic';
 
 type SwitchName = 'enabled' | 'gate_enabled' | 'gate_prefix' | 'gate_browser';
@@ -84,6 +86,8 @@ export class SystemTenants extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
+    const asked = parseRoute().params.get('group') as Group | null;
+    if (asked && GROUPS.includes(asked)) this.group = asked;
     void this.load();
   }
 
@@ -274,6 +278,10 @@ export class SystemTenants extends LitElement {
     const heading = tenantsAreaLabel();
     if (!this.data && this.error) return html`<sw-page heading=${heading}><sw-state-panel state="error" heading=${ts('loadError')} hint=${this.error} actionLabel=${ts('retry')} @action=${() => void this.load()}></sw-state-panel></sw-page>`;
     if (!this.data) return html`<sw-page heading=${heading}><sw-state-panel state="loading"></sw-state-panel></sw-page>`;
+    if (this.group === 'types') {
+      // UNIT-TYPES-2780: a list of the installation, written one by one - no building's own values, no page save
+      return html`<sw-page heading=${heading} data-tenants-settings><div class="bar">${this.groupField()}</div><tenants-unit-types></tenants-unit-types></sw-page>`;
+    }
     const specs = this.data.schema.filter((s) => groupOf(s.key) === this.group && (!this.scope || s.per_building));
     const switches = !this.scope && this.group === 'general' ? SWITCHES.map((n) => this.switchRow(n)) : [];
     const anyEditable = this.data.can.sys || this.data.can.mgmt || this.data.can.mgmt_buildings.length > 0;

@@ -79,6 +79,7 @@ export interface TenantCardDetail {
 export interface TenantCardExtraUnit {
   unit_id: string;
   label: string;
+  unit_name?: UnitName | null;
   floor_id: string;
   lives_from: string | null;
 }
@@ -125,7 +126,8 @@ export interface TenantPhoneReveal {
 
 /**
  * One unit on a floor: its label, kind, entrance, order, live card count and state (`occupied` with a card, `empty` without,
- * `vacant` for a unit marked vacant).
+ * `vacant` for a unit marked vacant). UNIT-TYPES-2780: `kind` is what it behaves like, `type` what it is called (a key of
+ * GET /tenants/unit-types; null for a vacant unit nobody gave a type).
  */
 export interface TenantUnit {
   id: string;
@@ -138,6 +140,8 @@ export interface TenantUnit {
   state: "empty" | "occupied" | "vacant";
   revision: number;
   area_centi?: number | null;
+  type: string | null;
+  unit_name: UnitName;
 }
 
 /**
@@ -253,6 +257,18 @@ export interface TenantsSwitches {
   gate_enabled: boolean;
   gate_prefix: string;
   gate_browser: boolean;
+}
+
+/**
+ * UNIT-TYPES-2780: a unit as every screen, message and page calls it ("חדר 304", "Room 304") - its type's word and its label; a
+ * language the administrator did not translate holds the Hebrew name. The screen picks by its language (frontend/src/i18n/unit-name.ts)
+ * and never writes a word of its own before a label.
+ */
+export interface UnitName {
+  he: string;
+  en: string;
+  ar: string;
+  ru: string;
 }
 
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */

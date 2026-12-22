@@ -30,6 +30,7 @@ from typing import Any
 from ...db import new_id, now_iso
 from . import activity, committee, gate_card_units
 from . import settings_doc as sd
+from .gate_unit_names import add_names
 
 MEMBER_REF = "member:"
 PAGE = 5  # rows on one committee screen (no scrolling at 360 x 640)
@@ -134,13 +135,13 @@ def inquiry_page(conn: sqlite3.Connection, building_id: str, page: int) -> list[
     """One page of the building's committee inquiries that are not closed: the new ones first, then the newest change."""
     rows = conn.execute(f"{_INQ} AND i.state != 'closed' ORDER BY CASE i.state WHEN 'new' THEN 0 ELSE 1 END, i.updated_at DESC, i.id DESC "
                         "LIMIT ? OFFSET ?", (building_id, PAGE, page * PAGE)).fetchall()
-    return [dict(r) for r in rows]
+    return add_names(conn, [dict(r) for r in rows])
 
 
 def inquiry(conn: sqlite3.Connection, building_id: str, inquiry_id: str) -> dict[str, Any] | None:
     """One committee inquiry of the building (any other id - another building's, the management's - reads as none)."""
     r = conn.execute(f"{_INQ} AND i.id = ?", (building_id, inquiry_id)).fetchone()
-    return dict(r) if r else None
+    return add_names(conn, [dict(r)])[0] if r else None
 
 
 def mark_open(conn: sqlite3.Connection, inquiry_id: str, ref: str) -> None:
@@ -202,7 +203,7 @@ def row_page(conn: sqlite3.Connection, charge_id: str, period: str, page: int) -
         "WHERE cu.charge_id = ? AND cu.period = ? "
         "ORDER BY CASE cu.state WHEN 'reported' THEN 0 WHEN 'unpaid' THEN 1 ELSE 2 END, f.level DESC, f.sort_order, u.sort_order, u.label, cu.id "
         "LIMIT ? OFFSET ?", (charge_id, period, PAGE, page * PAGE)).fetchall()
-    return [dict(r) for r in rows]
+    return add_names(conn, [dict(r) for r in rows])
 
 
 def period_rows(conn: sqlite3.Connection, charge_id: str, period: str) -> int:
@@ -214,7 +215,7 @@ def charge_row(conn: sqlite3.Connection, building_id: str, row_id: str) -> dict[
     r = conn.execute("SELECT cu.*, c.building_id, u.label AS unit_label FROM tenant_charge_units cu JOIN tenant_charges c ON c.id = cu.charge_id "
                      "JOIN tenant_units u ON u.id = cu.unit_id WHERE cu.id = ? AND c.building_id = ? AND c.state = 'open'",
                      (row_id, building_id)).fetchone()
-    return dict(r) if r else None
+    return add_names(conn, [dict(r)])[0] if r else None
 
 
 def approve(conn: sqlite3.Connection, row_id: str, revision: int, means: str, reference: str, ref: str) -> int:
@@ -236,7 +237,7 @@ def reset(conn: sqlite3.Connection, row_id: str, revision: int, ref: str) -> int
 def row_now(conn: sqlite3.Connection, row_id: str) -> dict[str, Any] | None:
     r = conn.execute("SELECT cu.*, u.label AS unit_label FROM tenant_charge_units cu JOIN tenant_units u ON u.id = cu.unit_id WHERE cu.id = ?",
                      (row_id,)).fetchone()
-    return dict(r) if r else None
+    return add_names(conn, [dict(r)])[0] if r else None
 
 
 # ---------------------------------------------------------------- the building message from the phone

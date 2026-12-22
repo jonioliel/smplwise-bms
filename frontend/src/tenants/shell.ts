@@ -28,6 +28,8 @@ export type TenantsSectionId = 'messages' | 'residents' | 'structure' | 'inquiri
  * `#/devices/notices`, redirects here while the module is on; this one redirects there while it is off - tenantsBoardRedirect). */
 export const TENANTS_BOARD_HREF = '#/tenants/board';
 export const TENANTS_SETTINGS_HREF = '#/system/tenants';
+/** UNIT-TYPES-2780: the settings page opened on the unit types. */
+export const TYPES_SETTINGS_HREF = `${TENANTS_SETTINGS_HREF}?group=types`;
 export const tenantsHref = (id: TenantsSectionId): string => `#/tenants/${id}`;
 
 interface SectionDef {
