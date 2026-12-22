@@ -13,10 +13,10 @@
 import type { IconName } from '../components/sw-icon';
 import type { TabItem } from '../components/sw-tabs';
 import {
-  AREA_TABS, AUTOMATIONS_HREF, CALENDARS_HREF, DOOR_WINDOWS_HREF, INFRA_ELECTRICITY_PAGES, INFRA_GENERATOR_PAGES, INFRA_MONEY_PAGES, INFRA_TABS, INFRA_WATER_MANAGE_PAGES,
-  INFRA_WATER_MONEY_PAGES, INFRA_WATER_PAGES, NAV_A, NOTICES_AREA, NOTICES_HREF, SCHEDULES_HREF, SECTION_TABS, SECURITY_SECTIONS, SECURITY_SETTINGS_TABS, TAB_PERMISSIONS, TENANTS_AREA,
+  AREA_TABS, AUTOMATIONS_HREF, CALENDARS_HREF, DOOR_WINDOWS_HREF, INFRA_ELECTRICITY_PAGES, INFRA_GENERATOR_PAGES, INFRA_TABS,
+  INFRA_WATER_PAGES, NAV_A, NOTICES_AREA, NOTICES_HREF, SCHEDULES_HREF, SECTION_TABS, SECURITY_SECTIONS, SECURITY_SETTINGS_TABS, TAB_PERMISSIONS, TENANTS_AREA,
   TICKETS_MAINTENANCE_PAGES, TICKETS_REPORTS_PAGES, TICKETS_REQUESTS_PAGES, TICKETS_SCOPE_TABS, TICKETS_TABS, TICKETS_VENDORS_PAGES, WISKEY_PAGES, WISKEY_SCHEDULES_LABEL,
-  isWiskeyHref, tabPermitted, type Can,
+  infraPageNeeds, isWiskeyHref, tabPermitted, type Can,
 } from '../shell/nav';
 import { SETTINGS_GROUPS } from '../screens/system-index';
 import { TENANTS_BOARD_HREF, TENANTS_TABS } from '../tenants/shell';
@@ -125,9 +125,9 @@ export const allPages = (areas: readonly PageArea[]): PageNode[] => areas.flatMa
 /** What the pages without a TAB_PERMISSIONS entry of their own really ask (their screens check it). */
 function subNeed(href: string): readonly string[] {
   const id = href.split('/').pop() ?? '';
-  if (href.startsWith('#/infra/electricity/')) return [INFRA_MONEY_PAGES.includes(id) ? 'energy.bills' : 'energy.view'];
+  if (href.startsWith('#/infra/electricity/')) return infraPageNeeds('electricity', id);
   if (href.startsWith('#/infra/generator/')) return ['generator.view'];
-  if (href.startsWith('#/infra/water/')) return [INFRA_WATER_MONEY_PAGES.includes(id) ? 'water.bills' : INFRA_WATER_MANAGE_PAGES.includes(id) ? 'water.manage' : 'water.view'];
+  if (href.startsWith('#/infra/water/')) return infraPageNeeds('water', id);
   if (href === CALENDARS_HREF) return ['calendar.view'];
   if (href === WISKEY_SCHEDULES_PAGE) return ['access.stations.read'];
   if (href === VIEWING_REPORT_HREF) return ['audit.read'];

@@ -895,6 +895,14 @@ export const INFRA_WATER_PAGES: TabItem[] = [
 /** The water pages that show money (water.bills) and the managers' page. */
 export const INFRA_WATER_MONEY_PAGES: readonly string[] = ['bills', 'customers'];
 export const INFRA_WATER_MANAGE_PAGES: readonly string[] = ['settings'];
+/** CUSTOMERS-2790: what opens a page of electricity or water, any one of these. With the customer card on, the customers open also to whoever
+ * keeps them (the server lets him read and create one, without an amount); while it is off they stay with the bills, as they were. */
+export function infraPageNeeds(area: 'electricity' | 'water', id: string): readonly string[] {
+  const of = area === 'water' ? 'water' : 'energy';
+  if (id === 'customers' && customersOn()) return [`${of}.bills`, `${of}.manage`];
+  if ((area === 'water' ? INFRA_WATER_MONEY_PAGES : INFRA_MONEY_PAGES).includes(id)) return [`${of}.bills`];
+  return [area === 'water' && INFRA_WATER_MANAGE_PAGES.includes(id) ? 'water.manage' : `${of}.view`];
+}
 
 /** A screen's page row (`infra.electricity` / `infra.generator` / `infra.water`) shaped by `ui.tabs`: the configured order, the hidden pages left out
  * (never all of them), with a backend only - the static demo shows the defaults, like every other row. The caller passes only the pages
@@ -910,12 +918,12 @@ export function infraPageTabs<T extends { id: string }>(section: 'infra.electric
 export function infraEntryHref(tabId: string, can?: Can): string | null {
   const own = (section: string) => isSectionConfigured(section) || pagesLimited();
   if (tabId === 'electricity' && own('infra.electricity')) {
-    const pages = openTabs(INFRA_ELECTRICITY_PAGES).filter((p) => !INFRA_MONEY_PAGES.includes(p.id) || !can || can('energy.bills'));
+    const pages = openTabs(INFRA_ELECTRICITY_PAGES).filter((p) => !INFRA_MONEY_PAGES.includes(p.id) || !can || infraPageNeeds('electricity', p.id).some((n) => can(n)));
     return configureTabs('infra.electricity', pages)[0]?.href ?? null;
   }
   if (tabId === 'generator' && own('infra.generator')) return configureTabs('infra.generator', openTabs(INFRA_GENERATOR_PAGES).filter((p) => p.id !== 'log' || GENERATOR_LOG_ON))[0]?.href ?? null;
   if (tabId === 'water' && own('infra.water')) {
-    const pages = openTabs(INFRA_WATER_PAGES).filter((p) => (!INFRA_WATER_MONEY_PAGES.includes(p.id) || !can || can('water.bills')) && (!INFRA_WATER_MANAGE_PAGES.includes(p.id) || !can || can('water.manage') || can('system.configure')));
+    const pages = openTabs(INFRA_WATER_PAGES).filter((p) => (!INFRA_WATER_MONEY_PAGES.includes(p.id) || !can || infraPageNeeds('water', p.id).some((n) => can(n))) && (!INFRA_WATER_MANAGE_PAGES.includes(p.id) || !can || can('water.manage') || can('system.configure')));
     return configureTabs('infra.water', pages)[0]?.href ?? null;
   }
   return null;
