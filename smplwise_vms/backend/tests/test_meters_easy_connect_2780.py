@@ -655,15 +655,54 @@ def test_a_format_that_is_still_being_detected_hides_only_what_is_not_known(w, a
     assert (e["value"], e["reason"]) == (None, "format_detection_pending")
 
 
-def test_an_old_reading_is_no_reading_and_the_two_clocks_are_apart(w, at_noon):
+def test_a_late_reading_is_no_current_value_and_the_two_clocks_are_apart(w, at_noon):
     connect(w, [pick(modbus(w, 1, "א", detail_read="2026-12-22T12:20:00+00:00"), "א")])
     got = values(measurements(w)[0])
     assert (got[("power", None)]["state"], got[("power", None)]["value"]) == ("ok", 24.0), "the power was read two minutes ago"
     e = got[("energy_import", None)]
-    assert (e["state"], e["value"], e["reason"], e["last_value"], e["read_at"]) == ("stale", None, "old_reading", 1500.0, "2026-12-22T12:20:00Z")
-    assert got[("power", "1")]["state"] == "stale", "the power of a phase is read with the details"
+    assert (e["state"], e["value"], e["reason"], e["last_value"], e["read_at"]) == ("late", None, "late_reading", 1500.0, "2026-12-22T12:20:00Z")
+    assert got[("power", "1")]["state"] == "late", "the power of a phase is read with the details"
     at_noon["t"] += 300  # five quiet minutes are the usual pace, not a fault
     assert values(measurements(w)[0])[("power", None)]["state"] == "ok"
+
+
+@pytest.mark.parametrize("after, minutes, state", [(60, 20, "ok"), (60, 21, "late"), (60, 60, "late"), (60, 61, "stale"), (120, 61, "late"), (120, 121, "stale"),
+                                                   (15, 15, "ok"), (15, 16, "stale")])
+def test_a_reading_is_late_only_between_twenty_minutes_and_the_setting_of_the_meters_page(w, at_noon, after, minutes, state):
+    """The setting "a meter does not report after": 60 minutes by default; under 20 minutes nothing is ever "late"."""
+    connect(w, [pick(modbus(w, 1, "א"), "א")])
+    assert w["c"].patch(f"{ENERGY}/settings", json={"energy.stale_after_minutes": after}).status_code == 200
+    at_noon["t"] = dt.datetime.fromisoformat(READ).timestamp() + 60 * minutes
+    body = w["c"].get(f"{ENERGY}/measurements").json()
+    assert (body["fresh_for_seconds"], body["not_reporting_after_seconds"]) == (1200, 60 * after)
+    e = values(body["items"][0])[("energy_import", None)]
+    assert (e["state"], e["reason"]) == (state, {"ok": None, "late": "late_reading", "stale": "old_reading"}[state])
+    assert (e["value"], e["last_value"]) == ((1500.0, None) if state == "ok" else (None, 1500.0))
+
+
+@pytest.mark.parametrize("minutes, state", [(3, "reporting"), (25, "reporting"), (58, "reporting"), (62, "not_reporting"), (75, "not_reporting")])
+def test_not_reporting_is_counted_from_the_real_reading_and_is_the_same_everywhere(w, minutes, state):
+    """The mirror shows the last value of a meter that is no longer read: the sixty minutes start at the reading, not at the last look."""
+    read = dt.datetime.now(UTC).replace(microsecond=0) - dt.timedelta(minutes=minutes)
+    mid = connect(w, [pick(modbus(w, 1, "א", power_read=read.isoformat(), detail_read=read.isoformat()), "א")])["items"][0]["meter_id"]
+    for i in range(minutes + 1):
+        tick(w, read + dt.timedelta(minutes=i))
+    m = w["c"].get(f"{ENERGY}/meters/{mid}").json()
+    assert (m["state"], m["last_report_at"]) == (state, read.isoformat().replace("+00:00", "Z"))
+    assert [x["state"] for x in w["c"].get(f"{ENERGY}/meters").json()["items"]] == [state] == [x["state"] for x in measurements(w)]
+
+
+def test_a_meter_without_a_reading_clock_and_a_paused_one_keep_the_state_they_had(w):
+    device(w, "d9", "Plain", {"plain_energy": ("Energy", "5", KWH)})
+    now = dt.datetime.now(UTC).replace(microsecond=0)
+    mid = connect(w, [pick("sensor.plain_energy", "ב")])["items"][0]["meter_id"]
+    tick(w, now - dt.timedelta(minutes=59))
+    m = w["c"].get(f"{ENERGY}/meters/{mid}").json()
+    assert (m["state"], m["last_report_at"]) == ("reporting", (now - dt.timedelta(minutes=59)).isoformat().replace("+00:00", "Z")), "counted from the last sample"
+    [x] = measurements(w)
+    assert (x["state"], [v["state"] for v in x["values"]]) == ("reporting", ["ok"])
+    assert w["c"].patch(f"{ENERGY}/meters/{mid}", json={"revision": m["revision"], "status": "paused"}).status_code == 200
+    assert measurements(w)[0]["state"] == "paused" == w["c"].get(f"{ENERGY}/meters/{mid}").json()["state"]
 
 
 def test_a_returned_energy_that_was_switched_off_is_missing_and_not_zero(w, at_noon):
@@ -717,7 +756,7 @@ def test_a_meter_that_is_no_longer_read_stops_reporting_although_its_last_value_
     for i in range(0, 181, 5):
         tick(w, t0 + dt.timedelta(minutes=i))
     m = w["c"].get(f"{ENERGY}/meters/{mid}").json()
-    assert m["state"] == "not_reporting" and m["last_report_at"] <= (t0 + dt.timedelta(minutes=20)).isoformat().replace("+00:00", "Z")
+    assert m["state"] == "not_reporting" and m["last_report_at"] == t0.isoformat().replace("+00:00", "Z")
 
 
 # ---------------------------------------------------------------- the names of a mixed building
