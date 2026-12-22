@@ -32770,5 +32770,29 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-RESIDENT-SAME-PERSON-2780-1",
+    "requirement_ids": [
+      "R-RESIDENT-SAME-PERSON-2780-1"
+    ],
+    "task_ids": [
+      "RESIDENT-SAME-PERSON-2780"
+    ],
+    "title": "The residents' page: a request and its answer belong to one person",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "npx playwright test -c playwright.unit.config.ts tests/unit-resident-same-person-2780.spec.ts"
+    ],
+    "expected": "A request goes only with a session of the device it was made for; an answer reaches only the person it was asked for; a new request without the two rules fails the spec",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-22 with the 2.77 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

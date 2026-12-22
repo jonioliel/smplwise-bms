@@ -21031,5 +21031,21 @@
     "test_ids": [
       "AT-RELEASE-2770-TRAIN-1"
     ]
+  },
+  {
+    "id": "R-RESIDENT-SAME-PERSON-2780-1",
+    "title": "The residents' page: a request and its answer belong to one person",
+    "statement": "A request goes only with a session of the device it was made for; an answer reaches only the person it was asked for; a new request without the two rules fails the spec",
+    "task_ids": [
+      "RESIDENT-SAME-PERSON-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RESIDENT-SAME-PERSON-2780-1"
+    ]
   }
 ]
