@@ -57,7 +57,7 @@ def bill(g, name: str, url: str = ELECTRICITY, user: str | None = None, expect: 
     return send(g, url, {"name": name, **(details or {}), "customer": customer}, user, expect)
 
 
-def person(g, unit: str, name: str, user: str | None = None, expect: int = 201, details: dict | None = None, **customer) -> dict:
+def person(g, unit: str, name: str, /, user: str | None = None, expect: int = 201, details: dict | None = None, **customer) -> dict:
     return send(g, CARDS, {"unit_id": g.ids[unit], "name": name, "role": "tenant", "lives_from": FIRST, **(details or {}), "customer": customer}, user, expect)
 
 
@@ -183,7 +183,7 @@ def test_a_refusal_in_the_middle_leaves_nothing_behind(g):
     account = {"medium": "electricity", "meter_ids": [mid], "tariff_id": low}
     for expect, code, body in (
         (409, "customer_number_taken", {"details": {"customer_number": "0042"}, "place": at(g, "a7"), "contact": {}, "accounts": [account]}),
-        (409, "customer_unit_held", {"place": floor, "not_same": [], "contact": {}, "accounts": [account]}),
+        (409, "customer_turnover_needed", {"place": floor, "not_same": [], "contact": {}, "accounts": [account]}),
         (409, "customer_meter_taken", {"place": at(g, "a7"), "contact": {}, "accounts": [{**account, "meter_ids": [mid, "nope"]}]}),
         (409, "customer_meter_taken", {"place": at(g, "a7"), "contact": {}, "accounts": [account, account]}),
         (404, "not_found", {"place": at(g, "a7"), "contact": {}, "accounts": [{**account, "tariff_id": "nope"}]}),
@@ -192,7 +192,7 @@ def test_a_refusal_in_the_middle_leaves_nothing_behind(g):
         (422, "validation", {"place": at(g, "a7"), "contact": {"phone": "12"}, "accounts": [account]}),
     ):
         r = bill(g, "Ofek Studio", expect=expect, **body)
-        if code == "customer_unit_held" and r["code"] == "customer_same":  # the one who holds a part of the floor is asked about first
+        if code == "customer_turnover_needed" and r["code"] == "customer_same":  # the one who holds a part of the floor is asked about first
             r = bill(g, "Ofek Studio", expect=expect, **{**body, "not_same": [r["details"]["same"][0]["id"]]})
         assert r["code"] == code, body
         assert saved(g) == base, body
@@ -309,7 +309,7 @@ def test_a_held_place_is_shared_only_when_somebody_says_so(g):
     r = bill(g, "Inbar Print", place=at(g, "a7", starts_on="2027-06-01"), expect=409)
     assert (r["code"], r["details"]["same"][0]["id"], r["details"]["same"][0]["reasons"]) == ("customer_same", first, ["unit"]), "maybe it is him under another name"
     r = bill(g, "Inbar Print", place=at(g, "a7", starts_on="2027-06-01"), not_same=[first], expect=409)
-    assert (r["code"], r["details"]["held_by"]) == ("customer_unit_held", "Ofek Studio")
+    assert (r["code"], r["details"]["held_by"]) == ("customer_turnover_needed", "Ofek Studio")
     both = bill(g, "Inbar Print", place=at(g, "a7", starts_on="2027-06-01", together=True))
     assert both["customer"]["holdings"][0]["together"] is True
     seen = look(g, "electricity", name="Third", customer={"place": at(g, "a7")})
@@ -416,20 +416,37 @@ def test_a_second_person_joins_the_customer_of_the_unit(g):
     assert not any(p["sees_bills"] for p in out["contacts"]) and saved(g)["customers"] == 1
 
 
-def test_a_new_customer_instead_ends_the_one_before_him(g):
-    """Picture 10, the second choice: the day before, and his accounts and bills stay his."""
+def test_a_new_customer_instead_is_sent_to_the_turnover(g):
+    """Picture 10, the second choice. Only the turnover (CUSTOMER-TURNOVER-2780) ends a customer in a unit: from every door a new customer in
+    a held unit is refused, nothing is saved, and the answer names the unit and the stay the screen opens the turnover with."""
     mid = meter(g, "Apartment 6", "a6")
     tariff(g)
+    other = bill(g, "Inbar Print")["customer"]["id"]
     old = person(g, "a6", "Noa Bareket", details={"lives_from": "2026-03-01"}, accounts=[{"medium": "electricity", "meter_ids": [mid]}])["customer"]
-    assert person(g, "a6", "Omer Niv", replace=old["id"], details={"lives_from": None}, expect=422)["code"] == "customer_start_needed"
-    assert look(g, "residents", name="Omer Niv", unit_id=g.ids["a6"], lives_from=FIRST, customer={"replace": old["id"]})["makes"] == ["customer", "contact"]
-    out = person(g, "a6", "Omer Niv", replace=old["id"])["customer"]
-    assert (out["did"], out["replaced"]) == ("created", old["id"]) and out["id"] != old["id"]
-    left = g.c.get(f"{API}/customers/{old['id']}").json()
-    assert [(h["ends_on"]) for h in left["holdings"]] == ["2026-12-31"] and left["billing"] == old["billing"]
-    assert account_of(g)[0]["customer_id"] == old["billing"]["id"]
-    assert person(g, "a6", "Third", replace=old["id"], details={"lives_from": "2027-05-01"}, expect=409)["code"] == "customer_moved", "a screen from before"
-    assert person(g, "a6", "Third", join=old["id"], expect=409)["code"] == "customer_moved"
+    stay = old["holdings"][0]["id"]
+    [held] = look(g, "residents", name="Omer Niv", unit_id=g.ids["a6"], lives_from=FIRST)["customers"]
+    assert (held["id"], held["holding_id"]) == (old["id"], stay)
+    base, stays = saved(g), g.rows("SELECT * FROM customer_holdings ORDER BY id")
+    account = [{"medium": "electricity", "meter_ids": [mid]}]
+    for r in (
+        person(g, "a6", "Omer Niv", replace=old["id"], expect=409),
+        person(g, "a6", "Omer Niv", replace=old["id"], details={"lives_from": None}, expect=409),
+        person(g, "a6", "Omer Niv", same_as=other, expect=409),
+        bill(g, "Omer Niv", place=at(g, "a6"), not_same=[old["id"]], expect=409),
+        bill(g, "Omer Niv", place=at(g, "a6", starts_on=None), not_same=[old["id"]], accounts=account, expect=409),
+        bill(g, "Inbar Print", url=WATER, place=at(g, "a7", "a6"), same_as=other, expect=409),
+    ):
+        assert (r["code"], r["details"]) == ("customer_turnover_needed", {
+            "unit_id": g.ids["a6"], "floor_id": None, "floor_name": None, "customer_id": old["id"], "holding_id": stay, "held_by": "Noa Bareket"})
+        assert saved(g) == base and g.rows("SELECT * FROM customer_holdings ORDER BY id") == stays
+    r = look(g, "residents", name="Omer Niv", unit_id=g.ids["a6"], lives_from=FIRST, customer={"replace": old["id"]}, expect=409)
+    assert (r["code"], r["details"]["holding_id"]) == ("customer_turnover_needed", stay), "the preview says it as well"
+    assert person(g, "a6", "Omer Niv")["customer"]["did"] == "joined", "one more person of the same customer goes on as usual"
+    now = g.c.get(f"{API}/customers/{old['id']}").json()
+    r = g.c.patch(f"{API}/customers/{old['id']}/holdings/{stay}", json={"revision": now["revision"], "ends_on": "2026-12-31"})
+    assert r.status_code == 200, r.text
+    for choice in ("replace", "join"):
+        assert person(g, "a6", "Third", **{choice: old["id"]}, expect=409)["code"] == "customer_moved", "a screen from before he left"
 
 
 def test_who_leaves_when_two_share_and_when_one_has_the_whole_floor(g):
@@ -439,8 +456,34 @@ def test_who_leaves_when_two_share_and_when_one_has_the_whole_floor(g):
     assert (r["code"], {c["id"] for c in r["details"]["customers"]}) == ("customer_choose", {first, second})
     assert person(g, "a6", "Omer Niv", join=second)["customer"]["id"] == second
     floor = bill(g, "Ofek Studio", place=at(g, floor="floor3"))["customer"]["id"]
-    assert person(g, "a10", "Omer Tal", replace=floor, expect=409)["code"] == "customer_holds_floor"
+    r = person(g, "a10", "Omer Tal", replace=floor, expect=409)
+    name = g.rows("SELECT name FROM floors WHERE id = ?", g.ids["floor3"])[0]["name"]
+    assert (r["code"], r["details"]["unit_id"], r["details"]["floor_id"]) == ("customer_holds_floor", g.ids["a10"], g.ids["floor3"]), "a turnover would pass the whole floor"
+    assert (r["details"]["held_by"], r["details"]["floor_name"]) == ("Ofek Studio", name)
+    assert bill(g, "Omer Tal", place=at(g, "a10"), not_same=[floor], expect=409)["code"] == "customer_holds_floor"
     assert person(g, "a10", "Omer Tal")["customer"]["id"] == floor, "a person in a unit of the floor is his contact"
+
+
+def test_two_customers_in_one_unit_are_both_shown(g):
+    """Partners with separate accounts: whoever opens the unit, the list or one of the two cards finds both, not the first alone."""
+    first = person(g, "a6", "Noa Bareket", details={"lives_from": "2026-03-01"})["customer"]
+    second = bill(g, "Inbar Print", kind="company", place=at(g, "a6", starts_on="2026-04-01", together=True))["customer"]
+    ids = [first["id"], second["id"]]
+    person(g, "a6", "Gil Inbar", join=second["id"])
+    g.bind("alona", "tenants_manager", "building", g.ids["building"])
+    for user in (None, "alona"):
+        who = as_user(user) if user else {}
+        unit = g.c.get(f"{API}/customers/units/{g.ids['a6']}", headers=who).json()
+        assert [unit["customer"]["id"], *(c["id"] for c in unit["also"])] == ids and unit["others"] == 1
+        assert [(c["name"], c["kind"]) for c in unit["also"]] == [("Inbar Print", "company")]
+        assert (unit["also"][0]["billing"] is None) == (user == "alona"), "a number of the bills is not told to the residents' side"
+        rows = {r["id"]: r for r in g.c.get(f"{API}/customers/overview", headers=who).json()["items"]}
+        assert [[p["unit_id"] for p in rows[i]["places"]] for i in ids] == [[g.ids["a6"]], [g.ids["a6"]]]
+        cards = [g.c.get(f"{API}/customers/{i}", headers=who).json() for i in ids]
+        assert [[h["unit_id"] for h in c["holdings"]] for c in cards] == [[g.ids["a6"]], [g.ids["a6"]]]
+        assert [[p["name"] for p in c["contacts"]] for c in cards] == [["Noa Bareket"], ["Gil Inbar"]], "each card has its own people"
+        seen = look(g, "residents", user=user, name="Third", unit_id=g.ids["a6"], lives_from=FIRST)
+        assert [c["id"] for c in seen["customers"]] == ids and {p["name"]: p["customer_ids"] for p in seen["people"]} == {"Noa Bareket": ids[:1], "Gil Inbar": ids[1:]}
 
 
 def test_the_residents_door_asks_too_and_a_question_saves_no_card(g):
@@ -617,9 +660,10 @@ def test_the_log_says_what_was_made_and_never_who(g):
     tariff(g)
     seen = g.rows("SELECT MAX(id) AS n FROM audit_log")[0]["n"]
     old = bill(g, "Ofek Studio", place=at(g, "a6", starts_on="2026-01-01"), details={"phone": "050-555-0183"}, accounts=[{"medium": "electricity", "meter_ids": [mid]}])["customer"]
-    person(g, "a6", "Tamar Niv", replace=old["id"])
+    person(g, "a6", "Tamar Niv", replace=old["id"], expect=409)
+    person(g, "a7", "Tamar Niv")
     rows = g.rows("SELECT * FROM audit_log WHERE id > ? AND action NOT LIKE 'tenants.%' ORDER BY id", seen)
-    assert [r["action"] for r in rows] == ["energy.customer.create", "energy.account.create", "customers.create", "customers.holding.change", "customers.create"]
+    assert [r["action"] for r in rows] == ["energy.customer.create", "energy.account.create", "customers.create", "customers.create"], "and nothing of what was refused"
     text = " ".join(str(v) for r in rows for v in r.values())
     assert not any(word in text for word in ("Ofek", "Tamar", "050-555", "97250555"))
 
@@ -635,7 +679,7 @@ def test_the_examples_of_the_contract_fit_the_models(case):
     resident = route == "cards" or body.get("door") == "residents"
     (r.ResidentSaid if resident else r.BillsSaid).model_validate(body["customer"])
     if case["status"] == 409:
-        for s in case["answer"]["details"]["same"]:
+        for s in case["answer"]["details"].get("same", []):
             w.CustomerSame.model_validate(s)
     else:
         if route == "preview":

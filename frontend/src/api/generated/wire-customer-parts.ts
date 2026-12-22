@@ -157,11 +157,12 @@ export interface CustomerUsed {
   amount: string;
 }
 
-/** The customer of a unit today, in short. `others`: how many more share it. */
+/** The customer of a unit today, in short. `also`: the others who hold it at the same time (`others`: how many). */
 export interface UnitCustomer {
   customer: CustomerHead | null;
   holding: CustomerHolding | null;
   others: number;
+  also: CustomerHead[];
   bills: CustomerOwed | null;
   use: CustomerUse;
   meters: CustomerMeter[];

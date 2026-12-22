@@ -104,11 +104,9 @@ Made = Literal["customer", "place", "contact", "resident", "electricity_account"
 
 class CustomerDone(CustomerCard):
     """What one save did on the customer's side: the customer as this caller sees him. `did`: `created` (a new customer), `known` (somebody
-    answered "the same customer") or `joined` (the person became a contact of the unit's customer). `replaced`: the customer whose stay in
-    the unit ended the day before, null when nobody left."""
+    answered "the same customer") or `joined` (the person became a contact of the unit's customer)."""
     did: Literal["created", "known", "joined"]
     made: list[Made]
-    replaced: str | None
 
 
 class CustomerSamePlace(ExactModel):
@@ -142,11 +140,12 @@ class CustomerSame(ExactModel):
 
 
 class PlaceCustomer(ExactModel):
-    """Who holds the chosen place, or a part of it, on the first day or later."""
+    """Who holds the chosen place, or a part of it, on the first day or later. `holding_id`: the stay (for a turnover of the unit)."""
     id: str
     kind: str
     name: str
     customer_number: str | None
+    holding_id: str
     unit_id: str | None
     floor_id: str | None
     starts_on: str | None
