@@ -162,10 +162,10 @@ def test_the_building_is_read_from_the_main_meter(world):
     assert world.control()["summary"]["meters"] == {"total": 5, "reporting": 5, "not_reporting": 0, "paused": 0}
 
 
-def test_two_main_meters_without_a_tree_are_not_added_to_the_meters_behind_them(world):
+def test_several_main_meters_without_a_tree_are_not_added_and_neither_is_what_is_behind_them(world):
     building(world)
     s = world.control()["summary"]
-    assert (s["source"], sorted(s["meter_ids"]), s["power_kw"]) == ("meters", sorted([world.meter[4], world.meter[5]]), 49.0)
+    assert (s["source"], s["meter_ids"], s["power_kw"], s["power_reason"]) == (None, [], None, "several_mains")
 
 
 def test_a_main_meter_that_is_not_read_gives_no_total_and_never_a_zero(world):
