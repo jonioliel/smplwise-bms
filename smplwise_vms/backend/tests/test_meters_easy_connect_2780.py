@@ -928,7 +928,7 @@ def test_the_migration_keeps_the_existing_meters_as_they_are(tmp_path, monkeypat
         assert conn.execute("SELECT COUNT(*) FROM energy_meter_sensors").fetchone()[0] == 0
 
 
-METER_COLUMNS = (("energy_meters", "ratio"), ("energy_meters", "is_main"), ("energy_meters", "floor_id"), ("energy_meters", "unit_id"),
+METER_COLUMNS = (("energy_meters", "ratio"), ("energy_meter_epochs", "ratio"), ("energy_meters", "is_main"), ("energy_meters", "floor_id"), ("energy_meters", "unit_id"),
                  ("water_meters", "floor_id"), ("water_meters", "unit_id"))
 
 
