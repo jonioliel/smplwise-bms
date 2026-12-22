@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-22T21:35:28.087826+00:00
+Generated: 2026-12-22T21:59:33.861249+00:00
 
-Tasks: 1142 | Requirements: 1258 | Tests: 1275 | Screens: 32
+Tasks: 1147 | Requirements: 1263 | Tests: 1280 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 559
 - IN_PROGRESS: 3
-- REVIEW: 530
+- REVIEW: 535
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 173
+- V2: 178
 - V3: 3
 
 ## Blockers
@@ -1197,3 +1197,8 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [RELEASE-2780-TRAIN](tasks/RELEASE-2780-TRAIN.md) | V2 | REVIEW | Release train 2.78.0: every electricity meter on one screen, many meters connected in one action, and fixes | — |
 | [TRUE-RESULTS-2780](tasks/TRUE-RESULTS-2780.md) | V2 | REVIEW | Every result is announced with the state that proves it; an inquiry is sent from a browser that keeps nothing | SCREEN-FIXES-2780, RESIDENT-SAME-PERSON-2780 |
 | [STATION-AKUVOX-NO-ACCOUNT-2780](tasks/STATION-AKUVOX-NO-ACCOUNT-2780.md) | V2 | REVIEW | A station's picture without an Arx video account, and only the actions a station supports | STATION-LIVE-TOGGLE-2770 |
+| [METERS-EASY-CONNECT-2780](tasks/METERS-EASY-CONNECT-2780.md) | V2 | REVIEW | Many electricity meters connected in one action, SATEC meters included | — |
+| [METER-CONTROL-SERVER-2780](tasks/METER-CONTROL-SERVER-2780.md) | V2 | REVIEW | Meter control, the server: every value of a meter, what feeds what, history and alerts | METERS-EASY-CONNECT-2780 |
+| [METER-CONTROL-2780](tasks/METER-CONTROL-2780.md) | V2 | REVIEW | Meter control: every meter with every value, a line diagram, compare, alerts and one page for a meter (owner approval 2026-12-22) | METERS-EASY-CONNECT-2780, METER-CONTROL-SERVER-2780 |
+| [CAMERA-DENY-REPORTS-2780](tasks/CAMERA-DENY-REPORTS-2780.md) | V2 | REVIEW | The pages of the whole installation follow a deny on a camera | PAGE-ACCESS-2770-SWEEP |
+| [ELEC-METERS-2780](tasks/ELEC-METERS-2780.md) | V2 | REVIEW | The new meter screens join the electricity screens that are there (the meters part of ELEC-ONE-PLACE-2780) | METERS-EASY-CONNECT-2780, METER-CONTROL-SERVER-2780, METER-CONTROL-2780 |

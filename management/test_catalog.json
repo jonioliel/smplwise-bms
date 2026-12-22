@@ -33057,30 +33057,6 @@
     "executed_at": null
   },
   {
-    "id": "AT-ELEC-ONE-PLACE-2780-1",
-    "requirement_ids": [
-      "R-ELEC-ONE-PLACE-2780-1"
-    ],
-    "task_ids": [
-      "ELEC-ONE-PLACE-2780"
-    ],
-    "title": "No ability of the electricity and water screens of 2.77 is lost, and nothing is there twice",
-    "kind": "e2e",
-    "preconditions": [
-      "Build tied to a recorded commit"
-    ],
-    "procedure": [
-      "cd frontend && npm run build && npx playwright test tests/elec-existing-abilities-2780.spec.ts"
-    ],
-    "expected": "All tests pass on the desktop, tablet and mobile projects",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-22 with the 2.78 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
-  },
-  {
     "id": "AT-CAMERA-DENY-REPORTS-2780-1",
     "requirement_ids": [
       "R-CAMERA-DENY-REPORTS-2780-1"
@@ -33097,6 +33073,30 @@
       "python -m pytest tests/test_camera_deny_reports_2780.py tests/test_page_access_sweep_2770.py"
     ],
     "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-22 with the 2.78 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-ELEC-METERS-2780-1",
+    "requirement_ids": [
+      "R-ELEC-METERS-2780-1"
+    ],
+    "task_ids": [
+      "ELEC-METERS-2780"
+    ],
+    "title": "The new meter screens join the electricity screens that are there (the meters part of ELEC-ONE-PLACE-2780)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "See docs/changes/ELEC-ONE-PLACE-2780.md"
+    ],
+    "expected": "The 123 abilities of the electricity and water screens of 2.77 are all found on a desktop, a tablet and a phone; The migrations 0261 and 0262 follow 0260 without a gap; A bill that was issued is the same before and after the upgrade",
     "status": "NOT_RUN",
     "notes": "Registered 2026-12-22 with the 2.78 train.",
     "commit": null,

@@ -21209,22 +21209,6 @@
     ]
   },
   {
-    "id": "R-ELEC-ONE-PLACE-2780-1",
-    "title": "Everything new in the electricity screens joins what is there: the ledger of the abilities of today and its permanent spec",
-    "statement": "Each ability of the electricity and water screens of 2.77 is there at a desktop, a tablet and a phone, or its move is registered with a way from the same screen; A meter, an account and a bill show the same number and the same word for a state everywhere; One page of a meter and one card of a customer open from every screen that names them; Every row of tabs of these screens is a section of the tab settings",
-    "task_ids": [
-      "ELEC-ONE-PLACE-2780"
-    ],
-    "chapters": [],
-    "screens": [],
-    "phase": "V2",
-    "priority": "P1",
-    "status": "PLANNED",
-    "test_ids": [
-      "AT-ELEC-ONE-PLACE-2780-1"
-    ]
-  },
-  {
     "id": "R-CAMERA-DENY-REPORTS-2780-1",
     "title": "The pages of the whole installation follow a deny on a camera",
     "statement": "A page whose permission is held over the installation names no camera that a deny or a recorder choice closes to the reader; A save by a person who was not shown a camera leaves it as it was; The hand-over document says in one sentence that it is partial when something was left out; Whoever has no deny and no choice, and a system administrator, reads exactly what he had",
@@ -21238,6 +21222,22 @@
     "status": "PLANNED",
     "test_ids": [
       "AT-CAMERA-DENY-REPORTS-2780-1"
+    ]
+  },
+  {
+    "id": "R-ELEC-METERS-2780-1",
+    "title": "The new meter screens join the electricity screens that are there (the meters part of ELEC-ONE-PLACE-2780)",
+    "statement": "The 123 abilities of the electricity and water screens of 2.77 are all found on a desktop, a tablet and a phone; The migrations 0261 and 0262 follow 0260 without a gap; A bill that was issued is the same before and after the upgrade",
+    "task_ids": [
+      "ELEC-METERS-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ELEC-METERS-2780-1"
     ]
   }
 ]
