@@ -1,12 +1,13 @@
 /**
- * METER-CONTROL-2780 (MOCKUP): the rules of the meter control page, with no DOM. A meter is the meter of the meters page (its name, state,
+ * METER-CONTROL-2780: the rules of the meter control page, with no DOM. A meter is the meter of the meters page (its name, state,
  * place, reading, today and month come from there) with what `GET /energy/measurements` (METERS-EASY-CONNECT-2780) says about it now: every
  * value with its state, its reason and the time it was read. A fresh 0 is 0; a missing or an old value is never drawn as 0.
  *
- * What is computed here (and marked as computed on the screen): the spread between phases, the difference between a meter and the sum of the
- * meters under it, and a day's use (the difference of two counter readings).
+ * The alerts, the difference of a board and what feeds what come from the server (docs/changes/METER-CONTROL-SERVER-2780.md). What is computed
+ * here, and marked as computed on the screen: the spread between the phases, and the sum of the meters of a chosen place.
  */
 import type { MeterStatus } from '../api/electricity-meters';
+import type * as Wire from '../api/generated/wire-consumption';
 
 export type ValueKey = 'power' | 'reactive_power' | 'apparent_power' | 'power_factor' | 'voltage' | 'current' | 'frequency' | 'energy_import' | 'energy_export';
 /** '' = the whole meter, '1' '2' '3' = a phase. */
@@ -25,35 +26,10 @@ export interface Reading {
   last: number | null;
 }
 
-/** The answer of `GET /energy/measurements`, as the server gives it. */
-export interface MeasuredValue {
-  role: ValueKey;
-  slot: string | null;
-  value: number | null;
-  state: ValueState;
-  reason: string | null;
-  read_at: string | null;
-  last_value: number | null;
-}
-export interface Measured {
-  meter_id: string;
-  state: 'reporting' | 'not_reporting' | 'paused';
-  link: { state: string; power_read_at: string | null; detail_read_at: string | null };
-  values: MeasuredValue[];
-}
-export interface Measurements {
-  fresh_for_seconds: number;
-  /** The setting of the meters page ("a meter does not report after"): never a number of this screen. */
-  not_reporting_after_seconds: number;
-  items: Measured[];
-}
-/** The server's rule of the clock, for the sample: a reading is late between the usual pace and the setting, and old after the setting. */
-export const clockState = (ageS: number, a: Pick<Measurements, 'fresh_for_seconds' | 'not_reporting_after_seconds'>): 'ok' | 'late' | 'stale' =>
-  ageS > a.not_reporting_after_seconds ? 'stale' : ageS > a.fresh_for_seconds ? 'late' : 'ok';
-
-const ms = (iso: string | null): number | null => (iso ? Date.parse(iso) : null);
-export const readingsOf = (m: Measured): Record<string, Reading> =>
-  Object.fromEntries(m.values.map((v) => [valueId(v.role, (v.slot ?? '') as Slot), { value: v.value, state: v.state === 'stale' && m.state === 'reporting' ? 'old' : v.state, reason: v.reason, readAt: ms(v.read_at), last: v.state === 'ok' ? v.value : v.last_value }]));
+export const ms = (iso: string | null): number | null => (iso ? Date.parse(iso) : null);
+/** The values of a meter by their name and phase, from `GET /energy/measurements`. */
+export const readingsOf = (m: Pick<Wire.MeterMeasurements, 'state' | 'values'>): Record<string, Reading> =>
+  Object.fromEntries(m.values.filter((v) => v.key !== 'tariff').map((v) => [valueId(v.key as ValueKey, (v.slot ?? '') as Slot), { value: v.value, state: v.state === 'stale' && m.state === 'reporting' ? 'old' : v.state, reason: v.reason, readAt: ms(v.read_at), last: v.state === 'ok' ? v.value : v.last_value }]));
 export type Role = 'main' | 'board' | 'unit' | 'shared';
 export interface ControlMeter {
   id: string;
@@ -62,22 +38,27 @@ export interface ControlMeter {
   status: MeterStatus;
   model: string;
   role: Role;
-  /** The meter that feeds this one (null = the main meter). */
+  /** The meter that feeds this one (null = nothing here feeds it, or nobody said yet: see `placed`). */
   parent: string | null;
+  /** Whether somebody said what feeds it. */
+  placed: boolean;
   floor: string;
   floorName: string;
   /** Its unit, or the shared meters of its floor: the row of the places tree it belongs to. */
   spotId: string;
   spot: string;
-  /** The word of the unit's type ("shop", "hotel room" ...): free text of the building, not a fixed list. */
+  /** The kind of its unit (a key to group by) and the word for it ("shop", "hotel room" ...): the words of the building, not a fixed list. */
   type: string;
+  typeName: string;
   customer: string | null;
   customerId: string | null;
+  /** Whose it is, in words: the customer; a meter two accounts share; a unit without a customer; else (or when this person may not see
+   * customers) what it is. */
+  whose: string;
   /** The accounts whose formula holds the meter. */
   accounts: readonly { id: string; name: string }[];
-  /** The address of the meter on its gateway. */
-  address: number;
-  gateway: number;
+  /** The address of the meter on its gateway, when it says one. */
+  address: number | null;
   powerReadAt: number | null;
   detailReadAt: number | null;
   values: Readonly<Record<string, Reading>>;
@@ -85,6 +66,10 @@ export interface ControlMeter {
   reading: number | null;
   today: number | null;
   month: number | null;
+  /** Yesterday until this hour (kWh): the fair partner of "today so far". */
+  yesterday: number | null;
+  /** The difference between its load and the meters it feeds, as the server works it out; null = it feeds none, or has no value now. */
+  gap: Gap | null;
 }
 
 /** The 25 values of a three-phase meter: 7 of the whole meter and 6 of every phase. */
@@ -95,18 +80,17 @@ export const ALL_VALUES: readonly { key: ValueKey; slot: Slot }[] = [
   ...PHASES.flatMap((slot) => PHASE_KEYS.map((key) => ({ key, slot }))),
 ];
 
-/** The limits of the alerts (a starting point; the owner sets them later). */
-export const LIMITS = { nominal: 230, voltPct: 10, spreadPct: 40, spreadMinA: 5, pf: 0.92, pfMinKva: 2, gapPct: 5 } as const;
-export const VOLT_LOW = LIMITS.nominal * (1 - LIMITS.voltPct / 100);
-export const VOLT_HIGH = LIMITS.nominal * (1 + LIMITS.voltPct / 100);
+/** The limits of the alerts: settings of the installation, sent with the answer of the page. */
+export type Limits = Wire.AlertLimits;
 
 const NONE: Reading = { value: null, state: 'missing', reason: null, readAt: null, last: null };
 export const valueId = (key: ValueKey, slot: Slot = ''): string => `${key}:${slot}`;
-export const read = (m: ControlMeter, key: ValueKey, slot: Slot = ''): Reading => m.values[valueId(key, slot)] ?? NONE;
-export const num = (m: ControlMeter, key: ValueKey, slot: Slot = ''): number | null => read(m, key, slot).value;
+type Values = Pick<ControlMeter, 'values'>;
+export const read = (m: Values, key: ValueKey, slot: Slot = ''): Reading => m.values[valueId(key, slot)] ?? NONE;
+export const num = (m: Values, key: ValueKey, slot: Slot = ''): number | null => read(m, key, slot).value;
 
 /** The largest distance of a phase from the mean of the three, in percent of the mean; null without three values or with a mean of 0. */
-export function spread(m: ControlMeter, key: 'voltage' | 'current'): number | null {
+export function spread(m: Values, key: 'voltage' | 'current'): number | null {
   const v = PHASES.map((s) => shown(m, key, s));
   if (v.some((x) => x === null)) return null;
   const n = v as number[];
@@ -115,7 +99,6 @@ export function spread(m: ControlMeter, key: 'voltage' | 'current'): number | nu
   return (Math.max(...n.map((x) => Math.abs(x - mean))) / mean) * 100;
 }
 
-const answers = (m: ControlMeter): boolean => m.status !== 'paused' && read(m, 'power').state === 'ok';
 /** The reading is late: ordinary, with its hour. */
 export const isLate = (m: ControlMeter): boolean => m.status === 'reporting' && read(m, 'power').state === 'late';
 /** The meter reports, and its values were read long ago. */
@@ -123,13 +106,10 @@ export const isOld = (m: ControlMeter): boolean => m.status === 'reporting' && r
 /** A value that stands with its hour: a late one, or an old one of a meter that reports. */
 export const stands = (r: Reading): boolean => r.state === 'late' || r.state === 'old';
 /** The value the screen shows: the current one, or the last one of a reading that stands with its hour. It is never added to a sum. */
-export const shown = (m: ControlMeter, key: ValueKey, slot: Slot = ''): number | null => {
+export const shown = (m: Values, key: ValueKey, slot: Slot = ''): number | null => {
   const r = read(m, key, slot);
   return stands(r) ? r.last : r.value;
 };
-/** The counter never moved and nothing flows now: the wiring is worth a look. */
-export const neverCounted = (m: ControlMeter): boolean => answers(m) && num(m, 'energy_import') === 0 && num(m, 'power') === 0;
-
 export type AlertKind = 'silent' | 'voltage' | 'spread' | 'pf' | 'gap' | 'never';
 /** In order of weight; the first three groups need a person today, a meter that never counted is a check for the next visit. */
 export const ALERT_KINDS: readonly AlertKind[] = ['silent', 'voltage', 'spread', 'pf', 'gap', 'never'];
@@ -141,6 +121,8 @@ export interface MeterAlert {
   slot: Slot;
   /** Since when (ms); null = since the meter was added. */
   since: number | null;
+  /** When it ended (ms); null = it stands. */
+  until: number | null;
   /** A difference: how many of the meters under it have no value now (their load is in the difference). */
   missing: number;
 }
@@ -150,48 +132,16 @@ export interface Gap {
   own: number;
   sum: number;
   gap: number;
-  pct: number;
+  pct: number | null;
   /** Meters under it without a value now: the difference holds their load too. */
   missing: number;
   count: number;
 }
-export const childrenOf = (m: ControlMeter, all: readonly ControlMeter[]): ControlMeter[] => all.filter((x) => x.parent === m.id);
-/** The load of a meter against the meters under it; null when it does not answer or feeds no meter. */
-export function gapOf(m: ControlMeter, all: readonly ControlMeter[]): Gap | null {
-  const kids = childrenOf(m, all);
-  const own = num(m, 'power');
-  if (!kids.length || own === null) return null;
-  const vals = kids.map((k) => num(k, 'power'));
-  const sum = vals.reduce<number>((a, v) => a + (v ?? 0), 0);
-  return { own, sum, gap: own - sum, pct: own > 0 ? ((own - sum) / own) * 100 : 0, missing: vals.filter((v) => v === null).length, count: kids.length };
-}
-
-/** Every alert of a meter, the heaviest first. `since` comes from the caller (the sample data; later the server). */
-export function alertsOf(m: ControlMeter, all: readonly ControlMeter[], since: (id: string, kind: AlertKind) => number | null = () => null): MeterAlert[] {
-  const out: MeterAlert[] = [];
-  const add = (kind: AlertKind, value: number | null, slot: Slot = '', missing = 0) => out.push({ kind, meter: m, value, slot, since: since(m.id, kind), missing });
-  if (m.status === 'paused') return out;
-  if (m.status === 'stale') {
-    add('silent', null);
-    return out;
-  }
-  if (neverCounted(m)) {
-    add('never', 0);
-    return out;
-  }
-  const volts = PHASES.map((slot) => ({ slot, v: num(m, 'voltage', slot) })).filter((x): x is { slot: Slot; v: number } => x.v !== null && (x.v < VOLT_LOW || x.v > VOLT_HIGH));
-  const worst = volts.sort((a, b) => Math.abs(b.v - LIMITS.nominal) - Math.abs(a.v - LIMITS.nominal))[0];
-  if (worst) add('voltage', worst.v, worst.slot);
-  const amps = PHASES.map((s) => num(m, 'current', s) ?? 0);
-  const sp = spread(m, 'current');
-  if (sp !== null && sp > LIMITS.spreadPct && Math.max(...amps) >= LIMITS.spreadMinA) add('spread', sp);
-  const pf = num(m, 'power_factor');
-  if (pf !== null && Math.abs(pf) < LIMITS.pf && (num(m, 'apparent_power') ?? 0) >= LIMITS.pfMinKva) add('pf', Math.abs(pf));
-  const g = gapOf(m, all);
-  // under zero: the meters under it show more than the board does - a wrong wiring or a wrong place in the tree
-  if (g && Math.abs(g.pct) > LIMITS.gapPct) add('gap', g.pct, '', g.missing);
-  return out;
-}
+export const childrenOf = (m: Pick<ControlMeter, 'id'>, all: readonly ControlMeter[]): ControlMeter[] => all.filter((x) => x.parent === m.id);
+/** Whether a meter measures anything besides its counter (one that was connected with its counter alone has no live values). */
+export const isLive = (m: Values): boolean => Object.keys(m.values).some((k) => !k.startsWith('energy'));
+/** The phases a meter measures: three, one, or none (a meter that says its load and nothing of its phases). */
+export const phasesOf = (m: Values): Slot[] => PHASES.filter((s) => PHASE_KEYS.some((k) => m.values[valueId(k, s)]));
 
 /** How a meter is drawn: its state, or an alert it has beside the state. A late reading is drawn as an ordinary one. */
 export type Look = 'ok' | 'late' | 'old' | 'alert' | 'never' | 'silent' | 'paused';
@@ -281,13 +231,16 @@ export const show = (key: ValueKey, v: number | null): string => fixed(key === '
 /** Three figures or so: 24,550 · 186.4 · 24.6 · 1.13. */
 export const showLoad = (v: number | null): string => fixed(v, v === null || Math.abs(v) >= 1000 ? 0 : Math.abs(v) >= 10 ? 1 : 2);
 
+export type Range = 'hour' | 'day' | 'week' | 'month';
+export const RANGES: readonly Range[] = ['hour', 'day', 'week', 'month'];
+
 export interface Pt {
   t: number;
   v: number | null;
   lo?: number;
   hi?: number;
 }
-interface Stats {
+export interface Stats {
   min: { t: number; v: number };
   max: { t: number; v: number };
   avg: number;
@@ -319,4 +272,14 @@ export function ticksOf(lo: number, hi: number, want = 4): number[] {
   const out: number[] = [];
   for (let v = Math.floor(lo / step) * step; v <= hi + step * 0.999; v += step) out.push(Number(v.toFixed(6)));
   return out;
+}
+
+/** The point of a line at a moment: the lines of several meters may be read at different moments, so the nearest one within a step stands. */
+export function near(points: readonly Pt[], t: number): Pt | undefined {
+  const [first, last] = [points[0], points.at(-1)];
+  if (!first || !last) return undefined;
+  const step = points.length > 1 ? (last.t - first.t) / (points.length - 1) : 0;
+  let best = first;
+  for (const p of points) if (Math.abs(p.t - t) < Math.abs(best.t - t)) best = p;
+  return Math.abs(best.t - t) <= Math.max(150_000, step) ? best : undefined;
 }

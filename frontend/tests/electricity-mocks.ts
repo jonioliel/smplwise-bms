@@ -188,6 +188,8 @@ export async function installElectricityMock(page: Page, opts: MockOptions = {})
       if (opts.meters === 'slow') await new Promise((r) => setTimeout(r, 1500));
       return json(route, { items: st.meters.filter((m) => m.status !== 'retired').map(out), stale_after_minutes: 60 });
     }
+    // METER-CONTROL-2780: this server does not answer for the meter control page yet, so the other pages show nothing of it
+    if (e === 'measurements' || e === 'meter-tree' || e.split(/[/?]/)[0] === 'control') return err(route, 501, 'not_ready', 'עוד לא זמין');
     if (e === 'consumption') {
       if (opts.consumptionFails) return err(route, 500, 'internal', 'השרת לא ענה');
       const ids = (url.searchParams.get('meter_ids') ?? '').split(',').filter(Boolean);

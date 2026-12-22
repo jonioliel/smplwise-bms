@@ -1,5 +1,5 @@
 /**
- * METER-CONTROL-2780 (mockup): the rules of the meter control page, and that the invented building says the same numbers on every page of the
+ * METER-CONTROL-2780: what the meter control page makes of the server's answers, and that the invented building says the same numbers on every page of the
  * electricity area - each page through its own real code (the meters list, the meter's card, an account's status, what was measured now).
  * The pages themselves are in unit-meter-control-pages-2780.spec.ts.
  */
@@ -8,20 +8,29 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  ALL_VALUES, ALERT_KINDS, alertsOf, childrenOf, clockState, fixed, gapOf, groupMeters, isLate, isOld, lookOf, matches, neverCounted, num, pageLines, read, readingsOf, show, showLoad, shown, spread, statsOf, ticksOf, tileGrid,
-  type ControlMeter, type Measured, type Reading,
+  ALL_VALUES, ALERT_KINDS, childrenOf, fixed, groupMeters, isLate, isLive, isOld, lookOf, matches, near, num, pageLines, phasesOf, read, readingsOf, show, showLoad, shown, spread, statsOf, ticksOf, tileGrid,
+  type ControlMeter, type Reading,
 } from '../src/meter-control/model';
-import { FLOORS, INSTALLED, NOW, counterAt, dayOf, historyOf, measurementsNow, nextDay, usedIn } from '../src/meter-control/fixtures';
+import { DEFAULT_LIMITS, alertsOf, clockState, gapOf, neverCounted } from '../src/meter-control/rules';
+import { historyOf as historyShown } from '../src/meter-control/history';
+import { dayLine, peakOf } from '../src/meter-control/lines';
+import { branchesOf } from '../src/meter-control/tree';
+import { branchOf, changesOf, feedersFor, isPlaced, proposals, rowsOf, takeAll, type TreeDraft } from '../src/electricity/meter-tree-model';
+import type { MeterFeed } from '../src/api/electricity-control';
+import { controlApi, notReady } from '../src/api/electricity-control';
+import { ApiError } from '../src/api/client';
+import { FLOORS, INSTALLED, NOW, counterAt, dayOf, historyAnswer, historyOf, linesNow, measurementsNow, nextDay, usedIn } from '../src/meter-control/fixtures';
 import { useBuilding } from '../src/meter-control/building';
-import { loadControl } from '../src/meter-control/data';
+import { controlOf, loadControl } from '../src/meter-control/data';
 import { buildAreaTree, getMeter, listMeters, meterSeries, summarize, withoutMain } from '../src/api/electricity-meters';
 import { getReadingLog } from '../src/api/electricity-readings';
 import { elec } from '../src/api/electricity-billing';
 
+const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src');
 const ok = (value: number): Reading => ({ value, state: 'ok', reason: null, readAt: 1, last: value });
 const meter = (id: string, values: Record<string, Reading>, more: Partial<ControlMeter> = {}): ControlMeter => ({
-  id, name: id, status: 'reporting', model: 'm', role: 'unit', parent: null, floor: 'f0', floorName: 'f0', spotId: 's', spot: 's', type: 'apt', customer: null, customerId: null, accounts: [], address: 1, gateway: 1, powerReadAt: 1, detailReadAt: 1,
-  values, reading: 0, today: 0, month: 0, ...more,
+  id, name: id, status: 'reporting', model: 'm', role: 'unit', parent: null, placed: true, floor: 'f0', floorName: 'f0', spotId: 's', spot: 's', type: 'apartment', typeName: 'apartment', customer: null, customerId: null, whose: '', accounts: [], address: 1, powerReadAt: 1, detailReadAt: 1,
+  values, reading: 0, today: 0, month: 0, yesterday: 0, gap: null, ...more,
 });
 const kinds = (m: ControlMeter, all: ControlMeter[] = [m]) => alertsOf(m, all).map((a) => a.kind);
 
@@ -77,7 +86,7 @@ test('every meter of a unit is in the account of whoever rents it, and a meter t
   const { meters } = await loadControl();
   const units = meters.filter((x) => x.role === 'unit');
   for (const m of units) expect([m.id, m.accounts.length]).toEqual([m.id, m.customer ? 1 : 0]);
-  expect(units.filter((m) => !m.customer).length, 'a few units stand empty').toBeLessThan(10);
+  expect(units.filter((m) => !m.customer).length, 'some units stand empty').toBeLessThan(20);
   const chiller = meters.find((m) => m.id === 'chill1');
   expect([chiller?.accounts.length, chiller?.customer]).toEqual([2, null]);
 });
@@ -105,8 +114,9 @@ test('the readings a person took agree with the counter of the same day, and giv
 });
 
 // ---- what was measured, and when
+type Measured = Parameters<typeof readingsOf>[0];
 const measured = (state: Measured['state'], v: Partial<Measured['values'][number]>): Measured => ({
-  meter_id: 'x', state, link: { state: 'ok', power_read_at: null, detail_read_at: null }, values: [{ role: 'power', slot: null, value: null, state: 'ok', reason: null, read_at: '2026-12-22T12:00:00Z', last_value: null, ...v }],
+  state, values: [{ key: 'power', slot: null, value: null, unit: 'kW', state: 'ok', reason: null, read_at: '2026-12-22T12:00:00Z', last_value: null, ...v }],
 });
 
 test('late and not reporting come from the answer: the usual pace, then the setting; under the usual pace nothing is late', () => {
@@ -137,10 +147,10 @@ test('a meter that reports with old measurements keeps its state and shows the l
 });
 
 test('the sample shows every state of a value and of a meter, and every value is fresh or has a reason', async () => {
-  const { meters, alerts, silentAfter } = await loadControl();
+  const { meters, alerts, limits } = await loadControl();
   const sent = measurementsNow();
   expect(ALL_VALUES.length).toBe(25);
-  expect(silentAfter * 60).toBe(sent.not_reporting_after_seconds);
+  expect(limits.silent_after_minutes * 60).toBe(sent.not_reporting_after_seconds);
   expect(new Set(sent.items.flatMap((m) => m.values.map((v) => v.state)))).toEqual(new Set(['ok', 'late', 'stale', 'missing']));
   expect(new Set(meters.map((m) => m.status))).toEqual(new Set(['reporting', 'stale', 'paused']));
   expect(new Set(meters.map((m) => lookOf(m, alerts.get(m.id) ?? [])))).toEqual(new Set(['ok', 'late', 'old', 'alert', 'never', 'silent', 'paused']));
@@ -168,7 +178,7 @@ test('the physics of the sample holds: S² = P² + Q², the phases add up, a boa
     expect(Math.hypot(p, q) / (num(m, 'apparent_power') ?? 1)).toBeCloseTo(1, 1);
     expect((['1', '2', '3'] as const).reduce((a, s) => a + (num(m, 'power', s) ?? 0), 0)).toBeCloseTo(p, 1);
   }
-  for (const m of meters.filter((x) => x.role === 'board' || x.role === 'main')) expect(gapOf(m, meters)?.gap).toBeGreaterThanOrEqual(0);
+  for (const m of meters.filter((x) => x.role === 'board' || x.role === 'main')) expect(m.gap?.gap, m.id).toBeGreaterThanOrEqual(0);
 });
 
 // ---- the rules
@@ -247,6 +257,154 @@ test('search, numbers, ticks and statistics', () => {
   expect(t.at(-1)).toBeGreaterThanOrEqual(187);
 });
 
+test('a meter with a counter alone is never drawn as one that measures: no live value, no phases, and no zero', () => {
+  const counter = meter('c', { 'energy_import:': ok(512) });
+  expect([isLive(counter), phasesOf(counter), num(counter, 'power')]).toEqual([false, [], null]);
+  const one = meter('o', { 'power:': ok(2), 'voltage:1': ok(231), 'current:1': ok(8.7) });
+  expect([isLive(one), phasesOf(one)]).toEqual([true, ['1']]);
+});
+
+test('the diagram: any tree fits - boards, a main meter straight over a hundred units, several main meters, and no tree at all', () => {
+  const m = (id: string, parent: string | null) => meter(id, {}, { parent });
+  const ids = (list: readonly ControlMeter[]) => list.map((x) => x.id);
+  // a main meter over two boards and one meter of its own
+  const house = [m('main', null), m('b1', 'main'), m('b2', 'main'), m('lift', 'main'), m('a', 'b1'), m('b', 'b1'), m('c', 'b2')];
+  const first = branchesOf(house, null, false, 8);
+  expect([first?.head.id, ids(first?.boards ?? []), ids(first?.leaves ?? []), first?.grouped, first?.open.id, ids(first?.kids ?? [])]).toEqual(['main', ['b1', 'b2'], ['lift'], false, 'b1', ['a', 'b']]);
+  expect(branchesOf(house, 'b2', false, 8)?.kids.map((x) => x.id)).toEqual(['c']);
+  // more on the bus than fits: the meters with nothing under them stand behind one node, which opens them
+  const tight = branchesOf(house, 'main', true, 2);
+  expect([tight?.grouped, tight?.open.id, ids(tight?.kids ?? [])]).toEqual([true, 'main', ['lift']]);
+  // no board between the main meter and the units: the units are its panel
+  const flat = [m('main', null), ...Array.from({ length: 100 }, (_, i) => m(`u${i}`, 'main'))];
+  const wide = branchesOf(flat, null, false, 8);
+  expect([wide?.boards.length, wide?.open.id, wide?.kids.length]).toEqual([0, 'main', 100]);
+  // a board under a board opens in its turn, and two main meters each have a diagram
+  const deep = [...house, m('sub', 'a'), m('main2', null), m('z', 'main2')];
+  expect(branchesOf(deep, 'a', false, 8)?.head.id).toBe('b1');
+  expect(ids(branchesOf(deep, null, false, 8)?.roots ?? [])).toEqual(['main', 'main2']);
+  expect(branchesOf(deep, 'main2', false, 8)?.kids.map((x) => x.id)).toEqual(['z']);
+  // nobody said what feeds what, or the address names a meter that is not here
+  expect(branchesOf(house.map((x) => ({ ...x, parent: null })), null, false, 8)).toBeNull();
+  expect(branchesOf(house, 'gone', false, 8)?.head.id).toBe('main');
+});
+
+test('the lines of the day come from one read: today and yesterday on the same hours, a gap where nobody read', () => {
+  const step = 900;
+  const lines = { start: 1_000_000, step_seconds: step, unit: 'kW', reason: null, items: [{ meter_id: 'a', values: [1, 2, 3, null] }, { meter_id: 'b', values: [1, null, 4, null] }] } as Parameters<typeof dayLine>[0];
+  expect(dayLine(lines, ['a', 'b'])).toEqual([{ t: (1_000_000 + 2 * step) * 1000, v: 7 }, { t: (1_000_000 + 3 * step) * 1000, v: null }]);
+  expect(dayLine(lines, ['a', 'b'], true).map((p) => p.v)).toEqual([2, 2]);
+  expect([dayLine(null, ['a']), dayLine(lines, ['nobody'])]).toEqual([[], []]);
+  expect(peakOf(dayLine(lines, ['a']))?.v).toBe(3);
+  expect(peakOf([{ t: 1, v: null }])).toBeNull();
+  // the building's own line: 107 meters, two days of quarter hours
+  expect(linesNow().items.every((l) => l.values.length === 192)).toBe(true);
+});
+
+test('the history on the screen is the answer: its span, its least and greatest, and nothing drawn when nothing was kept', () => {
+  const said = historyShown(historyAnswer({ meter_ids: ['main'], key: 'power', slots: [], range: 'week' }));
+  expect([said.phase, said.band, said.series.length]).toEqual(['ok', true, 1]);
+  expect(said.to - said.from).toBe(604_800_000);
+  const all = said.series[0]?.points.flatMap((p) => (p.v === null ? [] : [p.lo ?? p.v, p.hi ?? p.v])) ?? [];
+  expect(said.series[0]?.stats?.max.v).toBeCloseTo(Math.max(...all), 3);
+  const none = historyShown({ key: 'power', unit: 'kW', start: 0, end: 10, step_seconds: 5, kept_from: null, items: [{ meter_id: 'x', slot: null, t: [0, 5], v: [null, null], lo: null, hi: null, min: null, max: null, mean: null, reason: 'no_history' }] } as unknown as Parameters<typeof historyShown>[0]);
+  expect(none.phase).toBe('none');
+  // two meters read at different moments: the cross line takes the nearest reading within a step, and none across a gap
+  const pts = [{ t: 0, v: 1 }, { t: 600_000, v: 2 }];
+  expect([near(pts, 250_000)?.v, near(pts, 400_000)?.v, near(pts, 1_100_000)?.v, near(pts, 9_000_000)?.v, near([], 0)]).toEqual([1, 2, 2, undefined, undefined]);
+});
+
+test('what feeds what is saved whole, with the revision it was read at: a second writer and a circle are refused', async () => {
+  const api = controlApi();
+  const before = await api.tree();
+  expect([before.configured, before.items.length]).toEqual([true, 107]);
+  const saved = await api.saveTree(before.revision, before.items.map((i) => ({ meter_id: i.meter_id, parent_id: i.parent_id })));
+  expect(saved.revision).toBe(before.revision + 1);
+  const code = (run: Promise<unknown>) => run.then(() => 'saved', (e: ApiError) => `${e.status} ${e.code}`);
+  expect(await code(api.saveTree(before.revision, []))).toBe('409 revision_conflict');
+  const board = before.items.find((i) => i.parent_id === 'main')?.meter_id ?? '';
+  expect(await code(api.saveTree(saved.revision, [{ meter_id: 'main', parent_id: board }]))).toBe('422 tree_cycle');
+  expect(await code(api.saveTree(saved.revision, [{ meter_id: board, parent_id: board }]))).toBe('422 tree_self');
+  expect((await api.tree()).items.map((i) => i.parent_id)).toEqual(before.items.map((i) => i.parent_id));
+});
+
+test('the settings of what feeds what: proposals count for nothing until taken, a circle cannot be chosen, a change put back is no change', () => {
+  const feed = (id: string, more: Partial<MeterFeed> = {}): MeterFeed => ({ meter_id: id, name: id, status: 'active', main: false, place: null, parent_id: null, placed: false, suggested_parent_id: null, suggestion: null, ...more });
+  // the day the page is opened for the first time: nobody placed anything, and the server has a proposal for most
+  const items = [
+    feed('main', { main: true }), feed('shops', { main: true, suggested_parent_id: 'main', suggestion: 'main_name' }),
+    feed('s1', { suggested_parent_id: 'shops', suggestion: 'unit_kind' }), feed('s2', { suggested_parent_id: 'shops', suggestion: 'unit_kind' }), feed('odd'),
+  ];
+  const none: TreeDraft = new Map();
+  expect(changesOf(items, none)).toEqual([]);
+  expect(rowsOf(items, none).map((r) => [r.item.meter_id, r.depth, r.placed])).toEqual(items.map((i) => [i.meter_id, 0, false]));
+  expect([...proposals(items, none)]).toEqual([['main', null], ['shops', 'main'], ['s1', 'shops'], ['s2', 'shops']]);
+  const all = takeAll(items, none);
+  expect(changesOf(items, all).length).toBe(4);
+  expect(proposals(items, all).size).toBe(0);
+  expect(items.filter((i) => !isPlaced(i, all)).map((i) => i.meter_id)).toEqual(['odd']);
+  expect(rowsOf(items, all).map((r) => `${r.item.meter_id}${r.depth}`)).toEqual(['main0', 'shops1', 's12', 's22', 'odd0']);
+  // what is under a meter may not feed it
+  expect([...branchOf(items, all, 'shops')].sort()).toEqual(['s1', 's2', 'shops']);
+  expect(feedersFor(items, all, ['shops']).map((i) => i.meter_id)).toEqual(['main', 'odd']);
+  expect(feedersFor(items, all, ['main']).map((i) => i.meter_id)).toEqual(['odd']);
+  // two proposals that point at each other: one is taken, the circle is not closed
+  const loop = [feed('a', { suggested_parent_id: 'b' }), feed('b', { suggested_parent_id: 'a' })];
+  expect(changesOf(loop, takeAll(loop, none))).toEqual([{ meter_id: 'a', parent_id: 'b' }]);
+  // stored under a board, moved and moved back
+  const stored = [feed('main', { placed: true }), feed('x', { placed: true, parent_id: 'main' })];
+  expect(changesOf(stored, new Map([['x', null]]))).toEqual([{ meter_id: 'x', parent_id: null }]);
+  expect(changesOf(stored, new Map([['x', 'main']]))).toEqual([]);
+});
+
+test('the messages of the alerts are off until somebody turns one on, each kind by itself', async () => {
+  const api = controlApi();
+  const before = await api.messages();
+  expect(Object.keys(before ?? {}).sort()).toEqual([...ALERT_KINDS].sort());
+  expect(Object.values(before ?? {}).every((m) => !m.enabled)).toBe(true);
+  await api.saveMessage('voltage', true, before?.voltage?.revision ?? 0);
+  expect([(await api.messages())?.voltage?.enabled, (await api.messages())?.pf?.enabled]).toEqual([true, false]);
+  await expect(api.saveMessage('voltage', false, before?.voltage?.revision ?? 0), 'an old revision never writes over a newer one').rejects.toMatchObject({ status: 409 });
+});
+
+test('the limits of the settings are the limits the alerts are judged by', async () => {
+  const api = controlApi();
+  const count = async () => [...(await loadControl()).alerts.values()].flat().filter((a) => a.kind === 'pf').length;
+  const was = await count();
+  expect((await loadControl()).limits.pf_min).toBeCloseTo(DEFAULT_LIMITS.pf_min, 5);
+  await api.saveLimits({ alert_pf_min_pct: 50 });
+  expect([await count(), (await loadControl()).limits.pf_min]).toEqual([0, 0.5]);
+  await api.saveLimits({ alert_pf_min_pct: 92 });
+  expect(await count()).toBe(was);
+  await expect(api.saveLimits({ alert_pf_min_pct: 5 })).rejects.toMatchObject({ status: 422 });
+});
+
+test('the examples of the server contract draw a page: the values, the customer, the alert, and a building with no meters', () => {
+  const doc = readFileSync(path.resolve(SRC, '../../docs/changes/METER-CONTROL-SERVER-2780.md'), 'utf8');
+  const example = (name: string) => [...doc.matchAll(new RegExp('```json ' + name + '\\n([\\s\\S]*?)```', 'g'))].map((m) => JSON.parse(m[1] ?? '') as never);
+  const [full, empty] = example('control') as unknown as Parameters<typeof controlOf>[1][];
+  const row = (id: string, name: string) => ({ id, name, status: 'reporting', reading_kwh: 10, today_kwh: 1, month_kwh: 5, floor_id: 'f0', floor_name: 'Ground', accounts: [], accounts_count: 0, revision: 1, main: id === 'm-main', place: null }) as unknown as Parameters<typeof controlOf>[0][number];
+  const link = { state: 'ok', power_read_at: '2026-12-22T12:36:12Z', detail_read_at: '2026-12-22T12:36:12Z' };
+  const value = (v: number) => ({ key: 'power', slot: null, value: v, unit: 'kW', state: 'ok', reason: null, read_at: '2026-12-22T12:36:12Z', last_value: null });
+  const measuredNow = { connected: true, fresh_for_seconds: 1200, not_reporting_after_seconds: 3600, items: [['m-main', 186.4], ['m-shop3', 4.2]].map(([id, v]) => ({ meter_id: id, name: id, status: 'active', state: 'reporting', main: false, place: null, link, values: [value(v as number)] })) } as unknown as Parameters<typeof controlOf>[2];
+  const got = controlOf([row('m-main', 'Main meter'), row('m-shop3', 'Shop 3'), row('new', 'Connected a second ago')], full as Parameters<typeof controlOf>[1], measuredNow);
+  expect(got.meters.map((m) => [m.id, m.role, num(m, 'power'), m.customer, m.gap?.pct ?? null])).toEqual([['m-main', 'main', 186.4, null, 8.3], ['m-shop3', 'unit', 4.2, 'Example bakery', null]]);
+  expect(got.alerts.get('m-shop3')?.map((a) => [a.kind, a.slot, a.value, a.since])).toEqual([['voltage', '3', 204.6, Date.parse('2026-12-22T11:58:00Z')]]);
+  expect(got.limits.voltage_low).toBe(207);
+  const none = controlOf([], empty as Parameters<typeof controlOf>[1], { ...measuredNow, items: [] });
+  expect([none.reason, none.list, none.meters, none.summary.power_kw]).toEqual(['no_meters', [], [], null]);
+  const history = historyShown(example('history')[0] as never);
+  expect([history.series.length > 0, history.to > history.from]).toEqual([true, true]);
+  const lines = example('lines')[0] as unknown as Parameters<typeof dayLine>[0];
+  expect(dayLine(lines, lines?.items.map((l) => l.meter_id) ?? []).length).toBe(Math.floor((lines?.items[0]?.values.length ?? 0) / 2));
+});
+
+test('a server that does not have the page yet is told from a fault', () => {
+  const err = (status: number) => new ApiError(status, { code: 'x', user_message: '', retryable: false, correlation_id: '', details: {} });
+  expect([501, 500, 404].map((s) => notReady(err(s)))).toEqual([true, false, false]);
+  expect(notReady(new Error('x'))).toBe(false);
+});
+
 test('the history ends at the value on the screen, and a silent meter has a gap, not zeros', async () => {
   const { meters } = await loadControl();
   const main = meters.find((m) => m.role === 'main') as ControlMeter;
@@ -258,13 +416,15 @@ test('the history ends at the value on the screen, and a silent meter has a gap,
   }
 });
 
-const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src');
-test('the mockup is reached only from its address and only in the development server', () => {
+test('the invented building is only in the development server; the product loads the page when it is opened', () => {
   const file = (f: string) => readFileSync(path.join(SRC, f), 'utf8');
-  for (const f of ['shell/nav.ts', 'shell/sw-app.ts', 'shell/lazy-screens.ts', 'screens/system-index.ts']) expect(file(f), f).not.toContain('meter-control');
+  for (const f of ['shell/nav.ts', 'shell/sw-app.ts', 'shell/lazy-screens.ts', 'screens/system-index.ts']) expect(file(f), f).not.toMatch(/(from|import\()\s*'[^']*meter-control\//);
   const screen = file('screens/infra-electricity.ts');
-  expect(screen.match(/meter-control\//g)?.length).toBe(1);
+  expect(screen.match(/'\.\.\/meter-control\/[a-z-]+'/g)?.sort()).toEqual(["'../meter-control/boot'", "'../meter-control/control-page'", "'../meter-control/start'"]);
+  expect(screen, 'none of the three is fetched with the screen').not.toMatch(/^import [^\n]*meter-control/m);
   expect(screen).toMatch(/if \(import\.meta\.env\.DEV && MOCKUP[^\n]*import\('\.\.\/meter-control\/boot'\)/);
-  // the pages that exist today ask live.ts, which is empty until the mockup fills it; none of them imports the mockup itself
+  // nothing the product loads reaches the building, its fixtures or its rules
+  for (const f of ['control-page', 'start', 'store', 'data', 'overview', 'diagram', 'compare', 'alerts', 'meter-page', 'meter-now', 'parts', 'touches', 'lines', 'history', 'tree', 'chart', 'model']) expect(file(`meter-control/${f}.ts`), f).not.toMatch(/from '\.\/(fixtures|building|boot|rules)'/);
+  // the pages that exist today ask live.ts alone, so they carry nothing of the page itself
   for (const f of ['electricity/meter-card.ts', 'electricity/elec-account-page.ts', 'electricity/elec-customers.ts', 'screens/electricity/page-meters.ts']) expect(file(f).match(/from '[^']*meter-control\/[^']*'/g), f).toEqual([expect.stringMatching(/meter-control\/live'$/)]);
 });

@@ -21,13 +21,15 @@ import type { TableColumn } from '../components/sw-table';
 import { NO_VALUE, customerName, f0or, f2, f2or, f4, fmtDate, periodLabel, readingText } from './elec-format';
 import { go, href, route } from './elec-routes';
 import { hasComparison } from './elec-chart-data';
-import { meterLive } from '../meter-control/live';
+import { LiveTouches, meterLive } from '../meter-control/live';
 import { tr } from '../i18n/msg/electricity';
 
 type Tab = 'status' | 'history' | 'bills';
 
 @customElement('elec-account-page')
 export class ElecAccountPage extends ElecBase {
+  /** METER-CONTROL-2780: drawn again when what the meters say now changes. */
+  protected readonly live = new LiveTouches(this);
   @property() accountId = '';
   @property() tab: Tab = 'status';
   @state() private st: LoadState = 'loading';
@@ -122,7 +124,7 @@ export class ElecAccountPage extends ElecBase {
   private meterColumns(s: AccountStatus, hasReadings: boolean): TableColumn<AccountStatus['rows'][number]>[] {
     return [
       { key: 'name', label: tr('מונה'), render: (r) => html`${meterLive()?.name(r.meter_id, r.name, s.account.id) ?? html`<b>${r.name}</b>`}${r.stale ? html` <span class="chip" data-tone="warn">${tr('לא מדווח')}</span>` : nothing}`, foot: () => tr('סה״כ לחיוב') },
-      ...(meterLive() ? [{ key: 'now', label: meterLive()?.powerTitle ?? '', kind: 'num' as const, render: (r: AccountStatus['rows'][number]) => meterLive()?.power(r.meter_id) }] : []),
+      ...(meterLive() ? [{ key: 'now', label: meterLive()?.powerTitle ?? '', kind: 'num' as const, render: (r: AccountStatus['rows'][number]) => meterLive()?.power(r.meter_id) ?? nothing }] : []),
       ...(hasReadings
         ? ([
             { key: 'start', label: tr('קריאה בתחילת התקופה'), kind: 'num', render: (r) => readingText(r.start) },

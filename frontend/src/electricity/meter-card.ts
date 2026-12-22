@@ -21,7 +21,7 @@ import type { OpenDialogDetail, ReadingsDialog } from './meter-readings';
 import { MeterCardBase, meterCardCss, type MeterRange } from './meter-card-base';
 import { tr } from '../i18n/msg/electricity';
 import { chartBandX, chartLtr } from './chart-dir';
-import { meterLive } from '../meter-control/live';
+import { LiveTouches, meterLive } from '../meter-control/live';
 
 export const STATUS_LABEL: Record<MeterStatus, string> = { reporting: tr('מדווח'), stale: tr('לא מדווח'), paused: tr('מושהה') };
 export const STATUS_CLASS: Record<MeterStatus, string> = { reporting: 'c-ok', stale: 'c-warn', paused: 'c-mut' };
@@ -65,6 +65,8 @@ function barChart(data: { label: string; value: number }[], ariaLabel: string) {
  */
 @customElement('elec-meter-card')
 export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replace' | 'rename' | 'place' | Exclude<ReadingsDialog, ''>> {
+  /** METER-CONTROL-2780: drawn again when what the meters say now changes. */
+  protected readonly live = new LiveTouches(this);
   @state() private points: SeriesPoint[] = [];
   /** EL6: manual readings and calibrations of the meter, and the dialog's target */
   @state() private log: ReadingLog | null = null;

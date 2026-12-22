@@ -1,13 +1,15 @@
 import { href } from '../electricity/elec-routes';
 import { html, nothing, svg, type ReactiveController, type ReactiveControllerHost, type TemplateResult } from 'lit';
 import '../components/sw-icon';
+import '../components/sw-state-panel';
 import type { IconName } from '../components/sw-icon';
 import { parseRoute } from '../router';
 import { mt, type MeterControlKey } from '../i18n/meter-control';
 import { clock, dayMonth } from './chart';
-import { NOW } from './fixtures';
 import { STATUS_LABEL } from '../electricity/meter-card';
-import { UNITS, fixed, isLate, isOld, show, stands, type AlertKind, type ControlMeter, type MeterAlert, type Pt, type Reading, type ValueKey } from './model';
+import type { History } from './history';
+import { UNITS, fixed, isLate, isLive, isOld, show, stands, type AlertKind, type ControlMeter, type MeterAlert, type Pt, type Reading, type ValueKey } from './model';
+import { now } from './time';
 
 /** What a view of the screen asks from the page: a change of the address (`null` takes a word out). `push` makes a history entry. */
 export interface GoDetail {
@@ -39,7 +41,7 @@ export const ALERT_ICON: Record<AlertKind, IconName> = { silent: 'offline', volt
 /** How long ago a reading was taken; from another day - its date and hour. */
 export function ago(t: number | null): string {
   if (t === null) return mt('neverRead');
-  const s = Math.max(1, Math.round((NOW - t) / 1000));
+  const s = Math.max(1, Math.round((now() - t) / 1000));
   if (s < 60) return mt('agoS', { n: s });
   if (s < 90) return mt('agoM1');
   if (s < 3600) return mt('agoM', { n: Math.round(s / 60) });
@@ -47,13 +49,19 @@ export function ago(t: number | null): string {
 }
 /** The hour of today, or the date (with the hour, unless it is midnight) of another day. */
 export function sinceText(t: number): string {
-  const today = new Date(NOW).toDateString() === new Date(t).toDateString();
+  const today = new Date(now()).toDateString() === new Date(t).toDateString();
   return today ? clock(t) : clock(t) === '00:00' ? dayMonth(t) : `${dayMonth(t)} ${clock(t)}`;
+}
+
+/** How long an alert stood. */
+export function lasted(t: number): string {
+  const m = Math.max(1, Math.round(t / 60_000));
+  return m < 60 ? mt('forM', { n: m }) : m < 2880 ? mt('forH', { n: Math.round(m / 60) }) : mt('forD', { n: Math.round(m / 1440) });
 }
 
 /** When the values of a meter were read, for a line of a list: "2 min ago", or the hour of a reading that is late or old. */
 export function readText(m: ControlMeter, t: number | null): string {
-  if (m.status === 'paused') return '';
+  if (m.status === 'paused' || (t === null && !isLive(m))) return '';
   return t !== null && isLate(m) ? mt('lateAt', { time: sinceText(t) }) : t !== null && isOld(m) ? mt('oldAt', { time: sinceText(t) }) : ago(t);
 }
 /** A sum that lacks the meters that do not answer says so. */
@@ -66,8 +74,8 @@ export function whyNot(r: Reading, key: ValueKey): string {
   return r.last === null ? why : `${why}. ${mt('lastWas', { v: `${show(key, r.last)} ${unitOf(key)}`.trim() })}`;
 }
 
-/** A share of the main meter's load; a small load is not "0%". */
-export const share = (v: number | null, top: number): string => (v === null ? '–' : v > 0 && v / top < 0.005 ? '<1%' : `${Math.round((v / top) * 100)}%`);
+/** A share of the load above it; a small load is not "0%". */
+export const share = (v: number | null, top: number | null): string => (v === null || !top ? '–' : v > 0 && v / top < 0.005 ? '<1%' : `${Math.round((v / top) * 100)}%`);
 
 /** One value: a fresh 0 is a quiet 0; a late one stands as it was read, with its hour beside it; a missing one is a dash that says why. */
 export function val(r: Reading, key: ValueKey, unit = false): TemplateResult {
@@ -97,7 +105,7 @@ export const rem = (): number => parseFloat(getComputedStyle(document.documentEl
 /** One line of an alert: the measured value and the limit it passed. */
 export function alertText(a: MeterAlert): string {
   switch (a.kind) {
-    case 'voltage': return mt('at_voltage', { slot: `L${a.slot}`, v: (a.value ?? 0).toFixed(1) });
+    case 'voltage': return mt('at_voltage', { slot: a.slot ? `L${a.slot}` : '', v: (a.value ?? 0).toFixed(1) });
     case 'spread': return mt('at_spread', { v: Math.round(a.value ?? 0) });
     case 'pf': return mt('at_pf', { v: (a.value ?? 0).toFixed(2) });
     case 'gap': return mt('at_gap', { v: fixed(a.value ?? 0, 1) });
@@ -107,7 +115,7 @@ export function alertText(a: MeterAlert): string {
 }
 
 /** What to know first about an alert: a difference that holds the load of meters that do not answer, a counter that never moved. */
-export const alertWhy = (a: MeterAlert): string => (a.kind === 'never' ? mt('lim_never') : a.kind === 'gap' ? [a.missing ? (a.missing === 1 ? mt('oneSilent') : mt('someSilent', { n: a.missing })) : '', mt('treeBy')].filter(Boolean).join(', ') : '');
+export const alertWhy = (a: MeterAlert): string => (a.kind === 'never' ? mt('lim_never') : a.kind === 'gap' && a.missing ? (a.missing === 1 ? mt('oneSilent') : mt('someSilent', { n: a.missing })) : '');
 
 /** A line of the last hours without an axis; a gap stays a gap. */
 export function spark(points: readonly Pt[], w = 96, h = 22): TemplateResult {
@@ -127,6 +135,12 @@ export function spark(points: readonly Pt[], w = 96, h = 22): TemplateResult {
   });
   return html`<svg width=${w} height=${h} viewBox="0 0 ${w} ${h}" aria-hidden="true" style="display:block">${svg`<path d=${d} fill="none" stroke="color-mix(in oklab, var(--sw-circuit-1) 95%, black)" stroke-width="1.5" stroke-linejoin="round"></path>`}</svg>`;
 }
+
+/** Where a chart would stand when there is no history to draw: said, and never an empty axis. */
+export const noHistory = (h: Pick<History, 'phase' | 'error'>): TemplateResult =>
+  h.phase === 'loading' ? html`<sw-state-panel compact state="loading"></sw-state-panel>`
+    : h.phase === 'error' ? html`<sw-state-panel compact state="error" heading=${mt('historyFailed')} hint=${h.error}></sw-state-panel>`
+      : html`<sw-state-panel compact state="empty" icon="activity" heading=${mt(h.phase === 'off' ? 'historyOff' : 'noHistory')}></sw-state-panel>`;
 
 /** The size of a region, watched: how many rows (or tiles) fit is worked out from it, so the screen pages instead of scrolling. */
 export class BoxController implements ReactiveController {

@@ -14,7 +14,7 @@ import { elecCss } from './styles';
 import '../components/sw-sheet';
 import { billsTable } from './elec-bills-table';
 import { go, href, route } from './elec-routes';
-import { meterLive } from '../meter-control/live';
+import { LiveTouches, meterLive } from '../meter-control/live';
 import { customersOn } from '../customer-card/switch'; // CUSTOMER-CARD-2780: the customer card, while its switch is on
 import { cardHref, matchHref } from '../customer-card/routes';
 import { customersOverview } from '../api/customers';
@@ -29,6 +29,8 @@ const OWN = new Set(['card', 'match']);
 
 @customElement('elec-customers-page')
 export class ElecCustomersPage extends ElecBase {
+  /** METER-CONTROL-2780: drawn again when what the meters say now changes. */
+  protected readonly live = new LiveTouches(this);
   /** the route segments after /customers: [] = the list, ['new'], [id] = the card */
   @property({ attribute: false }) segments: string[] = [];
   @property({ attribute: false }) params: URLSearchParams = new URLSearchParams();

@@ -1,7 +1,7 @@
 /**
- * METER-CONTROL-2780 (MOCKUP): the one invented building of the mockup, handed to the demo stores the electricity pages already read from: the
+ * METER-CONTROL-2780: the one invented building of the mockup and of the tests, handed to the demo stores the electricity pages already read from: the
  * meters (their list, readings, days, counters, manual readings), the accounts with their customers, bills and prices, and the wizard that
- * connects meters. So the meters page, the meter control page, the meter's page, an account and a customer say the same numbers about the same
+ * connects meters, and what the meters measure now. So the meters page, the meter control page, the meter's page, an account and a customer say the same numbers about the same
  * meter - each through its own real code. Loaded only in the mockup's address (boot.ts); nothing here is in the product.
  */
 import { demoMeterBuilding, type Meter, type MeterEpoch, type MeterStatus } from '../api/electricity-meters';
@@ -10,8 +10,10 @@ import { seedBuilding, type DemoBuilding } from '../api/electricity-billing-mock
 import { demoConnectBuilding, demoFound } from '../electricity/connect-mock';
 import * as base from '../electricity/fixtures';
 import type { FormulaAst } from '../electricity/elec-formula';
+import { demoControlBuilding } from '../electricity/control-mock';
 import { mt } from '../i18n/meter-control';
-import { FAMILIES, FLOORS, INSTALLED, NOW, OFFICES, SHOPS, counterAt, dayOf, floorName, hoursOf, lastReport, measurementsNow, nextDay, specs, usedIn, usedThisMonth, usedToday } from './fixtures';
+import { FAMILIES, FLOORS, INSTALLED, NOW, OFFICES, SHOPS, counterAt, dayOf, floorName, historyAnswer, hoursOf, lastReport, linesNow, measurementsNow, nextDay, sinceOf, specs, usedIn, usedThisMonth, usedToday, usedYesterdayByNow } from './fixtures';
+import { standStill } from './time';
 
 const TODAY = '2026-12-22';
 const iso = (t: number): string => new Date(t).toISOString();
@@ -159,7 +161,7 @@ function billing(accounts: readonly Account[], list: readonly Rented[]): DemoBui
 function found(): ReturnType<typeof demoFound> {
   const like = demoFound(8).items[3] as ReturnType<typeof demoFound>['items'][number];
   const floors = FLOORS.map((f) => ({ id: f, name: floorName(f), ...BUILDING }));
-  const units = specs().flatMap((s) => (s.unit ? [{ id: `un-${s.id}`, label: s.unit.label, kind: s.unit.kind, floor_id: s.floor }] : []));
+  const units = specs().flatMap((s) => (s.unit ? [{ id: `un-${s.id}`, label: s.unit.label, kind: s.unit.kind ?? '', floor_id: s.floor }] : []));
   const at = measurementsNow().items;
   const item = (id: string, name: string, floor: string, unitId: string | null, value: number, main: boolean, link: (typeof like)['link'], already: boolean): typeof like => ({
     ...like, device_id: `dev-${id}`, name, main, link, place: { floor_id: floor, unit_id: unitId }, place_from: 'name', already_meter_id: already ? id : null, already_name: already ? name : null, counter: { ...like.counter, ref: `sensor.demo_${id}_energy`, value },
@@ -175,8 +177,18 @@ function found(): ReturnType<typeof demoFound> {
   };
 }
 
-/** Every demo store of the electricity area answers about this building from now on. */
-export function useBuilding(): void {
+/** Every demo store of the electricity area answers about this building from now on, and the clock stands at its moment. `placed: false`: the same
+ * building before anybody said which meter feeds which. */
+export function useBuilding({ placed = true }: { placed?: boolean } = {}): void {
+  standStill(NOW);
+  demoControlBuilding({
+    now: () => NOW, measured: measurementsNow, lines: linesNow, history: historyAnswer, since: sinceOf,
+    tree: placed ? Object.fromEntries(specs().map((s) => [s.id, s.parent])) : {},
+    facts: (id) => {
+      const i = specs().findIndex((s) => s.id === id);
+      return { model: specs()[i]?.model ?? null, address: i < 0 ? null : i + 1, yesterday_kwh: usedYesterdayByNow(id) };
+    },
+  });
   const list = rented();
   const accounts = list.flatMap(accountsOf);
   demoMeterBuilding({ ...base, FIXTURE_NOW: iso(NOW) as typeof base.FIXTURE_NOW, fixtureMeters: () => meters(accounts), fixtureEpochs: epochs, fixtureSeries: series });
