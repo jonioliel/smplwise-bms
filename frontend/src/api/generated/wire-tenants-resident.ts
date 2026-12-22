@@ -3,12 +3,22 @@
 // sent as null instead); `unknown` is a value the backend passes through as stored. Code review 07:F8 step 2.
 /* eslint-disable */
 
-/** `GET /<prefix>/api/bills/{kind}/{bill_id}`: the row and the lines it adds up from (amounts before VAT, and VAT beside them). */
+/**
+ * `GET /<prefix>/api/bills/{kind}/{bill_id}`: the row and the lines it adds up from (amounts before VAT, and VAT beside them).
+ * `readings`: one for each meter of the bill, without its name.
+ */
 export interface ResidentBill {
   bill: ResidentBillRow;
   lines: ResidentBillLine[];
+  readings: ResidentMeterReading[];
   amount: string;
   vat: string;
+}
+
+/** What was paid on the bill that this one replaced, and on which day. */
+export interface ResidentBillCorrected {
+  paid_total: string;
+  paid_on: string;
 }
 
 /** The id of the newest bill of each kind (null: none). */
@@ -58,7 +68,7 @@ export interface ResidentBillReported {
  * One issued bill (never a draft, never a cancelled one). `quantity` is in `unit`; money is in shekels, VAT included, as it was
  * issued. `receipt`: only once the management confirmed the payment. `file`: this installation can give the bill as a PDF.
  * `state` "corrected_after_payment": this bill replaced one that was already paid, and nobody said yet whether a difference is left. The
- * page says so instead of asking for the money: there is no `due_on`, and nothing to report.
+ * page says so instead of asking for the money: there is no `due_on`, and nothing to report. `corrected`: in this state only.
  */
 export interface ResidentBillRow {
   kind: "electricity" | "water";
@@ -71,6 +81,7 @@ export interface ResidentBillRow {
   unit: "kwh" | "m3";
   total: string;
   state: "corrected_after_payment" | "paid" | "to_pay";
+  corrected: ResidentBillCorrected | null;
   receipt: ResidentBillReceipt | null;
   report: ResidentBillReport | null;
   can_report: boolean;
@@ -80,9 +91,11 @@ export interface ResidentBillRow {
 /**
  * `GET /<prefix>/api/bills`: the bills of this person's stay, the newest period first. `since`: the first day of the stay - what the
  * page says the bills begin with. `more`: older ones exist and are not sent. `unbilled`: empty once the days are billed.
+ * `until`: the last day of a stay that is over; null while the person lives there.
  */
 export interface ResidentBills {
   since: string;
+  until: string | null;
   items: ResidentBillRow[];
   latest: ResidentBillLatest;
   more: boolean;
@@ -203,6 +216,12 @@ export interface ResidentMe {
   features: string[];
   timeouts: ResidentTimeouts;
   committee?: ResidentCommittee | null;
+}
+
+/** What one meter of the bill showed at the first and at the last moment of its period, in the bill's `unit`; null: not captured. */
+export interface ResidentMeterReading {
+  start: string | null;
+  end: string | null;
 }
 
 /** Local calendar days, both included. */

@@ -154,8 +154,9 @@ def bills(conn: sqlite3.Connection, stays: Sequence[Stay], today: str) -> dict[s
     found.sort(key=lambda f: (f[1]["period_end"], f[1]["issue_date"], f[1]["number"]), reverse=True)
     latest = {name: next((r["id"] for k, r in found if k.name == name), None) for name in KINDS}
     shown = found[:LIST_MAX]
-    return {"since": min(s.any_place[0][0] for s in stays), "items": _views(conn, shown), "latest": latest, "more": len(found) > len(shown),
-            "unbilled": unbilled(conn, stays, today)}
+    left = max(s.any_place[-1][1] for s in stays)
+    return {"since": min(s.any_place[0][0] for s in stays), "until": left if left < today else None,
+            "items": _views(conn, shown), "latest": latest, "more": len(found) > len(shown), "unbilled": unbilled(conn, stays, today)}
 
 
 def unbilled(conn: sqlite3.Connection, stays: Sequence[Stay], today: str) -> list[dict[str, Any]]:
@@ -198,25 +199,26 @@ def _views(conn: sqlite3.Connection, found: Sequence[tuple[Kind, Mapping[str, An
     said = {k.name: _reports(conn, k, ids[k.name]) for k in KINDS.values()}
     before = {k.name: _paid_before(conn, k, ids[k.name]) for k in KINDS.values()}
     can_file = pdfseam.available()
-    return [_view(kind, r, said[kind.name].get(r["id"]), r["id"] in before[kind.name], can_file) for kind, r in found]
+    return [_view(kind, r, said[kind.name].get(r["id"]), before[kind.name].get(r["id"]), can_file) for kind, r in found]
 
 
-def _paid_before(conn: sqlite3.Connection, kind: Kind, bill_ids: Sequence[str]) -> set[str]:
-    """Those of the bills that replaced, at any distance, a bill this customer had already paid. The payment itself stays on that bill
-    (bill_ledger.seal moves nothing), so the correction is no ordinary bill to pay."""
-    out: set[str] = set()
+def _paid_before(conn: sqlite3.Connection, kind: Kind, bill_ids: Sequence[str]) -> dict[str, dict[str, Any]]:
+    """{bill id: the last payment} of those that replaced, at any distance, a bill this customer had already paid. The payment itself stays
+    on that bill (bill_ledger.seal moves nothing), so the correction is no ordinary bill to pay."""
+    out: dict[str, dict[str, Any]] = {}
     for i in range(0, len(bill_ids), 400):
         chunk = bill_ids[i:i + 400]
-        out |= {r[0] for r in conn.execute(
+        out |= {r["id"]: {"paid_total": r["total"], "paid_on": r["paid_at"][:10]} for r in conn.execute(
             f"WITH RECURSIVE line(id, customer_id, prev) AS (SELECT id, customer_id, replaces_bill_id FROM {kind.ledger.table} "
             f"WHERE replaces_bill_id IS NOT NULL AND id IN ({','.join('?' * len(chunk))}) UNION SELECT line.id, line.customer_id, b.replaces_bill_id "
             f"FROM line JOIN {kind.ledger.table} b ON b.id = line.prev WHERE b.replaces_bill_id IS NOT NULL) "
-            f"SELECT line.id FROM line JOIN {kind.ledger.table} b ON b.id = line.prev AND b.customer_id = line.customer_id WHERE b.paid_at IS NOT NULL",
+            f"SELECT line.id, b.total, b.paid_at FROM line JOIN {kind.ledger.table} b ON b.id = line.prev AND b.customer_id = line.customer_id WHERE b.paid_at IS NOT NULL "
+            "ORDER BY b.revision",
             chunk).fetchall()}
     return out
 
 
-def _view(kind: Kind, r: Mapping[str, Any], said: Mapping[str, Any] | None, paid_before: bool, can_file: bool) -> dict[str, Any]:
+def _view(kind: Kind, r: Mapping[str, Any], said: Mapping[str, Any] | None, paid_before: Mapping[str, Any] | None, can_file: bool) -> dict[str, Any]:
     state = "paid" if r["state"] == "paid" else "corrected_after_payment" if paid_before else "to_pay"
     is_open, waiting = state == "to_pay", said is not None and said["action"] == REPORTED
     receipt = None
@@ -225,7 +227,7 @@ def _view(kind: Kind, r: Mapping[str, Any], said: Mapping[str, Any] | None, paid
     return {"kind": kind.name, "id": r["id"], "number": r["number"], "period": {"start": r["period_start"], "end": _last(r["period_end"])},
             "issued_on": r["issue_date"], "due_on": None if state == "corrected_after_payment" else r["due_date"],
             "quantity": r["quantity"], "unit": kind.unit, "total": r["total"],
-            "state": state, "receipt": receipt,
+            "state": state, "corrected": paid_before if state == "corrected_after_payment" else None, "receipt": receipt,
             "report": {"state": "waiting" if waiting else "declined", "on": said["on"]} if said and is_open else None,
             "can_report": is_open and not waiting, "file": can_file}
 
@@ -237,7 +239,9 @@ def detail(conn: sqlite3.Connection, kind: Kind, row: Mapping[str, Any]) -> dict
     lines = [{"what": ln.get("component") or "energy", "label": (ln.get("band") or {}).get("name_he"), "period": {"start": ln["from"], "end": ln["to"]},
               "quantity": ln[qty], "unit_price": ln["unit_price_ex_vat"], "amount": ln["amount_ex_vat"], "vat": ln["vat_amount"], "total": ln["total"]}
              for ln in snap["lines"]]
-    return {"bill": view(conn, kind, row), "lines": lines, "amount": snap["totals"]["amount_ex_vat"], "vat": snap["totals"]["vat_amount"]}
+    readings = [{end: (m.get(end) or {}).get(f"reading_{qty}") for end in ("start", "end")} for m in snap.get("meters") or []]
+    return {"bill": view(conn, kind, row), "lines": lines, "readings": readings, "amount": snap["totals"]["amount_ex_vat"],
+            "vat": snap["totals"]["vat_amount"]}
 
 
 def _snapshot(conn: sqlite3.Connection, kind: Kind, bill_id: str) -> dict[str, Any]:

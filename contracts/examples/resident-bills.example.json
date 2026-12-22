@@ -2,6 +2,7 @@
   "comment": "RESIDENT-BILLS-2790: the answers of the residents' gate about bills, and the management's list of reports. Invented data. Models: smplwise/wire/tenants_resident.py and smplwise/wire/resident_bills.py.",
   "ResidentBills": {
     "since": "2030-01-12",
+    "until": null,
     "items": [
       {
         "kind": "electricity",
@@ -14,6 +15,7 @@
         "unit": "kwh",
         "total": "221.17",
         "state": "to_pay",
+        "corrected": null,
         "receipt": null,
         "report": {"state": "waiting", "on": "2030-03-05"},
         "can_report": false,
@@ -30,6 +32,7 @@
         "unit": "m3",
         "total": "98.55",
         "state": "paid",
+        "corrected": null,
         "receipt": {"paid_on": "2030-03-10", "total": "98.55", "name": "Example Resident", "means": "transfer"},
         "report": null,
         "can_report": false,
@@ -46,6 +49,7 @@
         "unit": "kwh",
         "total": "127.58",
         "state": "corrected_after_payment",
+        "corrected": {"paid_total": "131.02", "paid_on": "2030-02-20"},
         "receipt": null,
         "report": null,
         "can_report": false,
@@ -68,6 +72,7 @@
       "unit": "kwh",
       "total": "221.17",
       "state": "to_pay",
+      "corrected": null,
       "receipt": null,
       "report": null,
       "can_report": true,
@@ -85,6 +90,7 @@
         "total": "221.17"
       }
     ],
+    "readings": [{"start": "12480.620", "end": "12793.020"}],
     "amount": "187.44",
     "vat": "33.73"
   },

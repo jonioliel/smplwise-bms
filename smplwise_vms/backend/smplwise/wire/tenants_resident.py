@@ -147,11 +147,17 @@ class ResidentBillReport(ExactModel):
     on: str
 
 
+class ResidentBillCorrected(ExactModel):
+    """What was paid on the bill that this one replaced, and on which day."""
+    paid_total: str
+    paid_on: str
+
+
 class ResidentBillRow(ExactModel):
     """One issued bill (never a draft, never a cancelled one). `quantity` is in `unit`; money is in shekels, VAT included, as it was
     issued. `receipt`: only once the management confirmed the payment. `file`: this installation can give the bill as a PDF.
     `state` "corrected_after_payment": this bill replaced one that was already paid, and nobody said yet whether a difference is left. The
-    page says so instead of asking for the money: there is no `due_on`, and nothing to report."""
+    page says so instead of asking for the money: there is no `due_on`, and nothing to report. `corrected`: in this state only."""
     kind: BillKindName
     id: str
     number: str
@@ -162,6 +168,7 @@ class ResidentBillRow(ExactModel):
     unit: Literal["kwh", "m3"]
     total: str
     state: Literal["to_pay", "paid", "corrected_after_payment"]
+    corrected: ResidentBillCorrected | None
     receipt: ResidentBillReceipt | None
     report: ResidentBillReport | None
     can_report: bool
@@ -182,8 +189,10 @@ class ResidentUnbilled(ExactModel):
 
 class ResidentBills(ExactModel):
     """`GET /<prefix>/api/bills`: the bills of this person's stay, the newest period first. `since`: the first day of the stay - what the
-    page says the bills begin with. `more`: older ones exist and are not sent. `unbilled`: empty once the days are billed."""
+    page says the bills begin with. `more`: older ones exist and are not sent. `unbilled`: empty once the days are billed.
+    `until`: the last day of a stay that is over; null while the person lives there."""
     since: str
+    until: str | None
     items: list[ResidentBillRow]
     latest: ResidentBillLatest
     more: bool
@@ -203,10 +212,18 @@ class ResidentBillLine(ExactModel):
     total: str
 
 
+class ResidentMeterReading(ExactModel):
+    """What one meter of the bill showed at the first and at the last moment of its period, in the bill's `unit`; null: not captured."""
+    start: str | None
+    end: str | None
+
+
 class ResidentBill(ExactModel):
-    """`GET /<prefix>/api/bills/{kind}/{bill_id}`: the row and the lines it adds up from (amounts before VAT, and VAT beside them)."""
+    """`GET /<prefix>/api/bills/{kind}/{bill_id}`: the row and the lines it adds up from (amounts before VAT, and VAT beside them).
+    `readings`: one for each meter of the bill, without its name."""
     bill: ResidentBillRow
     lines: list[ResidentBillLine]
+    readings: list[ResidentMeterReading]
     amount: str
     vat: str
 
@@ -238,5 +255,5 @@ class ResidentBillReported(ExactModel):
 
 MODELS: tuple[type[ExactModel], ...] = (ResidentMe, ResidentDevice, ResidentCard, ResidentConsent, ResidentTimeouts, ResidentLogos,
                                         ResidentBuilding, ResidentCardUnit, ResidentCommittee, ResidentCommitteeCan,
-                                        ResidentPeriod, ResidentBillReceipt, ResidentBillReport, ResidentBillRow, ResidentBillLatest, ResidentUnbilled, ResidentBills,
-                                        ResidentBillLine, ResidentBill, ResidentUsageMonth, ResidentUsageKind, ResidentUsage, ResidentBillReported)
+                                        ResidentPeriod, ResidentBillReceipt, ResidentBillReport, ResidentBillCorrected, ResidentBillRow, ResidentBillLatest, ResidentUnbilled, ResidentBills,
+                                        ResidentBillLine, ResidentMeterReading, ResidentBill, ResidentUsageMonth, ResidentUsageKind, ResidentUsage, ResidentBillReported)
