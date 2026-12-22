@@ -188,7 +188,7 @@ export const en = {
   noPower: 'These meters do not measure power',
   noToday: 'No number for today',
   severalMains: 'There are several main meters. To show a total, set which meter feeds which',
-  setTree: 'Arrange the meters',
+  arrange: 'Arrange the meters',
   noHistory: 'No history was collected yet',
   historyOff: 'History is not available on this system yet',
   historyFailed: 'The history did not load',
