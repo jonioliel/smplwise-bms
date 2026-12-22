@@ -630,6 +630,27 @@ def test_a_bill_issued_to_who_entered_keeps_the_turnover_too(w):
     assert codes(w.undo(done, expect=409)["details"]["why"]) == ["bill_issued"]
 
 
+@pytest.mark.parametrize("whose", ["leaving", "entering"])
+def test_a_bill_that_was_cancelled_does_not_hold_the_turnover(w, whose):
+    """A cancelled bill asks nobody for money. It stays on the list with its number, and the undo gives everything else back."""
+    first = w.draft(w.acc["id"], {"from": "2026-09-01", "to": "2026-09-14"})
+    done = w.save(leaving=[])
+    if whose == "leaving":
+        bill = w.issue(w.ask("GET", f"{API}/energy/bills/{done['finals'][0]['bill_id']}"))
+    else:
+        bill = w.issue(w.draft(w.accounts(w.next_card())[0]["id"], {"from": "2026-09-15", "to": "2026-09-16"}))
+    assert codes(w.undo(done, expect=409)["details"]["why"]) == ["bill_issued"]
+    w.ask("POST", f"{API}/energy/bills/{bill['id']}/void", {"row_version": bill["row_version"], "reason": "ההחלפה נרשמה בטעות"})
+    now = w.ask("GET", w.url())["items"][0]["undo"]
+    assert (now["possible"], now["why"]) == (True, [])
+    w.undo(done)
+    kept = w.ask("GET", f"{API}/energy/bills/{bill['id']}")
+    assert (kept["state"], kept["number"], kept["snapshot"]) == ("void", bill["number"], bill["snapshot"])
+    assert [a["status"] for a in w.accounts(w.old)] == ["active"] and w.ask("GET", f"{URL}/{w.old['id']}")["holdings"][0]["ends_on"] is None
+    [back] = [b for b in w.bills(w.old) if b["state"] == "draft"]
+    assert back["period"] == first["period"] and NEW not in [c["name"] for c in w.ask("GET", URL)["items"]]
+
+
 def test_what_was_changed_by_hand_since_is_not_overwritten(w):
     done = w.save()
     new = w.next_card()
@@ -820,8 +841,8 @@ def moved_in(w, base: str, first: str | None = "2026-09-11") -> dict:
     other = w.customer("רות אלמוג", holdings=[{"unit_id": w.ids["a5"], "starts_on": first}] if first else [])
     if base == WATER:
         old = w.ask("GET", f"{WATER}/accounts/{w.water['id']}")
-        return w.ask("POST", f"{WATER}/accounts", {"name": "מים רות", "customer_id": other["billing"]["id"], "tariff_id": old["tariff_id"], "auto_mode": "off",
-                                                   "formula": {"text": "[מים apt]"}, "period_months": 1, "period_anchor_day": 1, "first_period_start": "2026-09-11"}, expect=201)
+        return w.ask("POST", f"{WATER}/accounts", {"name": "מים רות", "customer_id": other["billing"]["id"], "tariff_id": old["tariff"]["id"], "auto_mode": "off",
+                                                   "formula": {"text": old["formula"]["text"]}, "period_months": 1, "period_anchor_day": 1, "first_period_start": "2026-09-11"}, expect=201)
     return w.account(other, "[מונה 5]", "חשמל רות", first="2026-09-11")
 
 
