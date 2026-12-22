@@ -422,4 +422,9 @@ export const en = {
   'ההחלפה נשמרה. נשאר ליצור את כרטיס הדייר.': 'The turnover is saved. The resident card is still to be created.',
   'גם ביחידה הזו · לקוח {n}': 'Also in this unit · customer {n}',
   'גם ביחידה הזו': 'Also in this unit',
+  '{name} ועוד {n}': '{name} and {n} more',
+  'ב{unit} רשום כבר לקוח אחר: {name}. אפשר להמשיך ישר להחלפת לקוח, בלי למלא את שאר הטופס.': '{unit} already has another customer: {name}. You can go straight to replacing them, without filling in the rest of this form.',
+  'הלקוח הנוכחי: {name}': 'Current customer: {name}',
+  'הצריכה של המונה "{meter}"': 'The consumption of meter "{meter}"',
+  'לצריכה המלאה': 'Full consumption',
 };

@@ -1,7 +1,7 @@
 import { expect, type Page, type Route } from '@playwright/test';
 import { BUILDING, CUSTOMERS, FLOORS } from '../src/customer-card/fixtures';
 import type { Customer } from '../src/customer-card/model';
-import { cardWire, partsWire, previewWire, rowsWire, suggestionsWire } from './customer-card-wire';
+import { cardWire, heldWire, partsWire, previewWire, rowsWire, suggestionsWire } from './customer-card-wire';
 import { ADMIN } from './page-access-fixtures';
 import { installPageAccessMock } from './page-access-mock';
 
@@ -87,8 +87,9 @@ export async function bills(page: Page, lang: 'he' | 'en' = 'he', customers = tr
     return json(route, c ? series(c, url.searchParams.get('step') ?? '1d', url.searchParams.get('from') ?? '', url.searchParams.get('to') ?? '') : { items: [] });
   });
   await page.route('**/api/v1/customers/preview', (route) => {
-    const body = route.request().postDataJSON() as { customer: { place?: { unit_ids?: string[] }; accounts?: unknown[] } };
-    const unit = body.customer.place?.unit_ids?.[0];
+    const body = route.request().postDataJSON() as { customer: { place?: { unit_ids?: string[]; floor_id?: string }; accounts?: unknown[] } };
+    const { unit_ids: [unit] = [], floor_id: floor } = body.customer.place ?? {};
+    if (floor) return json(route, { makes: ['customer'], more: false, can_contact: true, same: [], customers: heldWire(floor), people: [], accounts: [] });
     return json(route, unit ? previewWire(unit, body.customer) : { makes: ['customer'], more: false, can_contact: true, same: [], customers: [], people: [], accounts: [] });
   });
   await page.route('**/api/v1/customers/suggestions', (route) => {
