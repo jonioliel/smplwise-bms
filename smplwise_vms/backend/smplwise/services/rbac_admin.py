@@ -93,6 +93,9 @@ PERMISSION_LABELS: dict[str, str] = {
     "video.export": "ייצוא וידאו",
     # EVIDENCE-LINK-2680: hand an investigation file to somebody outside by a temporary protected link (site_admin, system_admin; SENSITIVE; the
     # feature itself is OFF until switched on). Also needed: cases.manage on the whole file and video.export on every camera in it
+    # PAGE-ACCESS-2770: held by built-in roles from the start and missing here, so no custom role could carry them ("add permission" of their pages)
+    "cases.manage": "תיקי חקירה: צפייה, יצירה ועריכה",
+    "rules.manage": "חוקי התראה: צפייה, יצירה ועריכה",
     "cases.share": "תיקי חקירה: מסירת תיק לגורם חיצוני בקישור מוגן",
     "ha.entity.control": "שליטה בישויות HA",
     "audio.talk": "דיבור דו־כיווני",

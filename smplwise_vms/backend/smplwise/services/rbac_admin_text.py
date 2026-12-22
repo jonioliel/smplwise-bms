@@ -20,6 +20,8 @@ PERMISSIONS: dict[str, tuple[str, str]] = {
     "video.playback": ("ניגון הקלטות", "Recording playback"),
     "events.read": ("צפייה באירועים", "View events"),
     "events.ack": ("סימון אירועים כטופלו", "Mark events as handled"),
+    "cases.manage": ("תיקי חקירה: צפייה, יצירה ועריכה", "Investigation files: view, create and edit"),
+    "rules.manage": ("חוקי התראה: צפייה, יצירה ועריכה", "Alert rules: view, create and edit"),
     "reports.shift": ("סיכום משמרת: מה קרה בבניין (סעיפים לפי ההרשאות שלך)", "Shift summary: what happened in the building (sections by your permissions)"),
     "map.import": ("ייבוא תוכניות", "Import plans"),
     "map.edit": ("עריכת מפה", "Edit the map"),

@@ -526,6 +526,13 @@ def test_clearing_takes_back_what_the_button_gave(fresh):
     assert holders(role) == {"dev-eli"} and role in roles()
 
 
+def test_every_page_can_be_given_its_permission():
+    """The button works for every page that is not the system administrator's own: a custom role can hold what the page asks for."""
+    from smplwise.services import rbac_admin
+
+    assert sorted(h for h, p in page_routes.catalogue().pages.items() for x in (*p.needs[:1], *p.also_needs) if x not in rbac_admin.PERMISSION_LABELS) == []
+
+
 def test_add_permission_never_guesses_a_place(fresh):
     """The missing permission has nothing to do with any role he holds, and his roles stand in two places: nothing is written, he is told."""
     w, c = fresh, fresh["c"]
@@ -544,10 +551,38 @@ def test_add_permission_never_guesses_a_place(fresh):
     assert [(b["scope_type"], b["scope_id"]) for b in added] == [("floor", w["floor2"])]
 
 
+def test_an_added_permission_ends_with_the_role_it_follows(fresh):
+    """A guest with a role until the end of the month: what the button adds beside it ends with it; when the role gets another end, so does the addition."""
+    w, c = fresh, fresh["c"]
+    c.get("/api/v1/me", headers=as_user("temp"))
+    bid = _binding(w["settings"], "temp", "viewer", "site", w["site"])
+
+    def ends(at: str | None) -> None:
+        with Database(w["settings"].db_path).connection() as conn:
+            conn.execute("UPDATE bindings SET expires_at = ? WHERE id = ?", (at, bid))
+
+    def added() -> list[str | None]:
+        with _read(w) as conn:
+            return [r[0] for r in conn.execute("SELECT expires_at FROM bindings WHERE subject_id = 'dev-temp' AND revoked_at IS NULL AND role_id LIKE 'custom-%'").fetchall()]
+
+    def press(*pages: str) -> None:
+        d = c.get(f"{URL}/user/dev-temp").json()
+        assert _put(c, "dev-temp", {"mode": "only", "open": [WALL, *pages]}, revision=d["revision"]).status_code == 200
+        r = c.post(f"{URL}/user/dev-temp/permissions", json={"pages": [pages[-1]]})
+        assert r.status_code == 200, r.text
+
+    ends("2099-01-31T00:00:00Z")
+    press(EVENTS)
+    assert added() == ["2099-01-31T00:00:00Z"]
+    ends("2099-03-31T00:00:00Z")
+    press(EVENTS, PLAYBACK)
+    assert added() == ["2099-03-31T00:00:00Z"]
+
+
 def test_a_camera_that_leaves_an_assigned_view_is_closed_at_once(fresh):
     from smplwise.services import revocation
 
-    w, c, cams = fresh, fresh["c"], fresh["cams"]
+    c, cams = fresh["c"], fresh["cams"]
     v = c.post("/api/v1/views", json={"name": "לובי", "cameras": [cams["cam2"], cams["cam3"]], "shared": True}).json()["id"]
     assert _put(c, "dev-dana", {"views": [v]}).status_code == 200
     live = f"/api/v1/media/live/{cams['cam3']}"

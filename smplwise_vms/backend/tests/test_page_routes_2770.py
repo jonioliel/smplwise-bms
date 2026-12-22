@@ -274,6 +274,8 @@ INCIDENTAL = {
     ("routers.devices._visible_entities", "alarm.view"): "the alarm panel among the devices",
     ("routers.devices.device_activity_feed", "alarm.view"): "the alarm panel among the devices",
     ("routers.ha.ha_ws", "media.read"): "the media frames of the shared state channel",
+    ("services.page_access_admin._place_of", "events.read"): "where the roles of the person on the card stand, not a check of the caller",
+    ("services.page_access_admin._place_of", "video.live"): "where the roles of the person on the card stand, not a check of the caller",
     ("routers.cameras.list_cameras", "video.live"): "the flag `can_view_live` of a camera row",
     ("routers.search.search", "alarm.view"): "the hits of the global search are those of the open pages",
     ("routers.search.search", "entity.state.read"): "the hits of the global search are those of the open pages",
