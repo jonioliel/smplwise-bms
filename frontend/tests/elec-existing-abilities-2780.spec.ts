@@ -1444,6 +1444,8 @@ test('one page of a meter and one card of a customer, from every screen that nam
     await expect(led.see(wait), route).toBeVisible({ timeout: 25_000 });
     const customers = (await hrefs('customers/')).filter((h) => !/\/customers\/new$/.test(h));
     expect.soft(customers.filter((h) => !/^#\/infra\/electricity\/customers\/[\w-]+$/.test(h)), `${route}: a customer opens at one address`).toEqual([]);
+    // what the meters say now is read after the page, and its links come with it
+    if (control) await expect.poll(async () => (await hrefs('meter=')).length).toBeGreaterThan(0).catch(() => undefined);
     const meters = await hrefs('meter=');
     if (!control) {
       expect.soft(meters.filter((h) => !h.startsWith('#/infra/electricity/meters?')), `${route}: a meter opens at one address`).toEqual([]);

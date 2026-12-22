@@ -2,7 +2,7 @@
 
 ## State and next step
 
-- **State:** the inventory and the permanent spec are written on the code of 2.77; the runs are in section 5. Branch
+- **State:** the inventory and the permanent spec are written on the code of 2.77; the runs are in section 6. Branch
   `pilot/ELEC-ONE-PLACE-2780`, cut from `pilot/TRAIN-2770` at `41c165cc5`.
 - **Next step:** the same spec on the trial merge of the rows of 2.78 that touch these screens (`pilot/ELEC-MERGE-2780`).
 
@@ -276,11 +276,40 @@ The same spec, after the ledger:
 The home page shows the bill and the water of a building from the same sources; it is not in the ledger, which holds the electricity and the
 water screens and their settings.
 
-## 5. Runs
+## 5. The merge, once
+
+`pilot/ELEC-MERGE-2780` holds the eight branches of 2.78 that change the electricity screens, on 2.77.0 as published. It is the base of the 2.78 train, so
+that each conflict is solved once. Merges only; no code of a branch is changed there except inside a conflict. A later commit of a branch is merged again.
+
+| Order | Branch | Merged up to | Conflicts | What was kept |
+|---|---|---|---|---|
+| 0 | release/2770-all | `97669d080` | none | |
+| 1 | CUSTOMER-CARD-2780 | `b2b219c1f` | `shell/nav.ts`, `i18n/nav-labels.ts` (the tab rows) | All sections. Order: `infra.electricity`, `infra.electricity.control`, `infra.electricity.meter`, …, `tenants`, `tenants.structure`, `customers.card`, `customers.match`, `customers.place`, `system`. `customers.place` stays locked |
+| | | | `electricity/elec-customers.ts` | The imports of both: the live values of a meter, and the customer card |
+| | | | `screens/infra-electricity.ts` | Both: the mark of the mockup, and the body that fills the page while the customer card is on |
+| | | | `tenants/tenants-residents.ts` | The words of UNIT-TYPES-2780 ("unit", the name by its type) with the strip of the customer over the residents |
+| | | | `i18n/lang/en/i18n/msg/electricity.ts` | Both lists of words |
+| | | | `tests/unit-tabs-config.spec.ts` | One list with every section |
+| | | | `scripts/gen_wire_types.py` | The three families `CustomerParts`, `Customers` (with `customer_doors`), `CustomerTurnover` |
+| 2 | CUSTOMER-TWO-DOORS-2780 | `ee08ac38e` | `routers/energy_billing.py`, `routers/tenants.py`, `scripts/gen_wire_types.py` | The imports of both |
+| 3 | CUSTOMER-TURNOVER-2780 | `2d13a7c0e` | `routers/__init__.py`, `scripts/gen_wire_types.py` | Both routers, both families |
+| 4 | METERS-EASY-CONNECT-2780 | `ef79195fe` | `api/generated/wire-consumption.ts` | Generated again |
+| 5 | UNIT-TYPES-2780 | `a161a9965` | `db.py` (guarded migrations) | `0262` and `0263` |
+| | | | `shell/nav.ts` | The new name of `tenants.structure`, with the three sections of the customer after it |
+| 6 | METER-CONTROL-SERVER-2780 | `960b92260` | `db.py` (guarded migrations) | `0262`, `0263`, `0264` |
+| | | | `api/generated/wire-consumption.ts` | Generated again |
+| 7 | METER-CONTROL-2780 | `9d9a699bb` | `tests/unit-tabs-config.spec.ts` | One list with every section |
+| | | | `electricity/elec-customers.ts` | `LiveTouches` and `meterLive` beside the imports of the customer card |
+| 8 | CUSTOMER-TURNOVER-UI-2780 | `31c2d1267` | `customer-card/customer-card-mockup.ts` | Both states; the unit of the example stays 11, as the card changed it |
+
+Migrations: `0261_customers`, `0262_meters_easy_connect`, `0263_tenants_unit_types`, `0264_meter_control`, each number once. After the last merge
+`scripts/gen_wire_types.py` writes the generated types; a conflict in a generated file is never solved by hand.
+
+## 6. Runs
 
 NOT_RUN yet.
 
-## 6. Register rows (for the lead; `management/*.json` is not edited on this branch)
+## 7. Register rows (for the lead; `management/*.json` is not edited on this branch)
 
 `management/tasks.json`:
 
@@ -302,6 +331,6 @@ NOT_RUN yet.
  "title": "No ability of the electricity and water screens of 2.77 is lost, and nothing is there twice", "kind": "e2e",
  "preconditions": ["Build tied to a recorded commit"],
  "procedure": ["cd frontend && npm run build && npx playwright test tests/elec-existing-abilities-2780.spec.ts"],
- "expected": "All tests pass on the desktop, tablet and mobile projects", "status": "NOT_RUN", "notes": "Registered 2026-12-22; the runs of the branch are in section 5 of the change document.",
+ "expected": "All tests pass on the desktop, tablet and mobile projects", "status": "NOT_RUN", "notes": "Registered 2026-12-22; the runs of the branch are in section 6 of the change document.",
  "commit": null, "environment": null, "evidence": [], "executed_at": null}
 ```
