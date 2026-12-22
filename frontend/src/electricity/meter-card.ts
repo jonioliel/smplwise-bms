@@ -400,6 +400,7 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
   protected renderFacts(d: MeterDetail): TemplateResult {
     return html`<dl class="kv">
         <dt>${d.place ? tr('מיקום') : tr('אזור')}</dt><dd data-meter-spot>${spotOf(d).name ?? '-'}${d.floor_name ? ` · ${d.floor_name}` : ''}</dd>
+        ${d.place && d.area_name ? html`<dt>${tr('אזור')}</dt><dd data-meter-area>${d.area_name}</dd>` : nothing}
         <dt>${tr('קריאה נוכחית')}</dt><dd><span class="num">${fmtKwh(d.reading_kwh)}</span> <span class="mut">${tr('קוט״ש')}</span></dd>
         <dt>${tr('דיווח אחרון')}</dt><dd><span class="num">${fmtDateTime(d.last_report_at)}</span></dd>
         <dt>${tr('יחידה')}</dt><dd>${tr('קוט״ש')} · ${tr('מונה מצטבר')}</dd>

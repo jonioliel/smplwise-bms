@@ -135,7 +135,7 @@ Nothing in the product takes five minutes of silence for a fault. The sampler lo
 The add button of the meters page opens a wizard of three steps inside the page: choose, name and place, check and connect. The lists are split
 into pages that fit the window, so nothing scrolls with 3 meters or with 107. Choosing one sensor by hand (the old dialog) is a step aside in the
 wizard. The meter card shows the place, the main mark and the ratio, and can change the first two. The tree of the page shows a placed meter under
-its floor, by unit or as "shared". Hebrew and English.
+its floor, by unit or as "shared"; the area of its device stays on the card and in the search. Hebrew and English.
 
 A save of more than 200 meters is sent in several requests; each is complete in itself, and what was already saved is not repeated.
 
@@ -163,7 +163,27 @@ On the screen, approving the suggestions of 107 meters at once takes under 0.1 s
 
 ## Tests
 
-In progress; filled when the runs of the branch are complete.
+Written first and committed red, then the code. "PC" is the owner's workstation, "server" the test server.
+
+Passed:
+
+| Files | Commit | Machine | Result |
+| --- | --- | --- | --- |
+| `test_meters_easy_connect_2780` (81), `test_page_routes_2770` (27) | `57e158cc0` | PC | 108 passed |
+| `test_backup`, `test_backup_drill`, `test_core_reliability_2540_backup`, `test_data_rules_2_water_2550`, `test_data_rules_water_2540`, `test_energy_api`, `test_energy_billing_api`, `test_energy_counter`, `test_energy_elecbill77`, `test_energy_integration`, `test_energy_manual_readings` | `57e158cc0` | PC | 142 passed, 1 skipped |
+| `unit-meters-connect-2780.spec.ts`, in plain Node without the Playwright runner | after `a2e4aa89e` | PC | 12 passed |
+
+The skipped one is `test_engine_self_check_reports_the_real_engine` (`test_energy_integration`): it needs the package `fpdf`, which this workstation does
+not have. It is about the PDF of a bill, not about meters. The second run was stopped on purpose after its eleventh file, so it has no summary line of its own; the numbers are counted from its output.
+
+NOT_RUN so far (waiting for the test server):
+
+- `test_energy_store`, `test_error_contract_inventory_2490`, `test_fix_fe4_2572_water`, `test_ha_sync_1000`, `test_i18n_errors_en_2520`,
+  `test_migration_downgrade_check`, `test_migration_numbers_2740`, `test_migration_numbers_2750`, `test_migrations`, `test_migrations_263_upgrade`,
+  `test_page_access_2770`, `test_page_access_review_2770`, `test_page_access_sweep_2770`, `test_util_a_electricity_2570`, `test_util_a_water_2570`,
+  `test_water_alerts_s2`, `test_water_billing_s3`, `test_water_meters_s1`, `test_wire_consumption_2450`, `test_wire_drift_2550`, `test_wire_ratchet_2480`,
+  `test_wire_route_coverage_2460`.
+- The screen specs after the merge of the 2.77 train, the types and the lint.
 
 ## Migration and rollback
 
@@ -179,6 +199,10 @@ pause those meters before going back.
   before it and names a unit from its kind and label in one place, `frontend/src/electricity/unit-name.ts`. When both are merged, `Reader` in
   `services/meter_places.py` should add `unit_name` to its answers and that file should be replaced by the shared one.
 - `METER-CONTROL-2780` calls `GET /energy/measurements` from a new page: add the page to the rule in `page_routes.json`.
+- `ELEC-ONE-PLACE-2780` keeps an inventory of what the electricity screens can do (`frontend/tests/helpers/elec-abilities-2780.ts`). The rows
+  `EM-11`, `EM-12` and `EM-13` (a sensor chosen by hand) are reached one click later than before: the add button opens the wizard, and
+  `[data-connect-manual]` in it opens the same dialog. They need `moved` with that control as `via`. The button is in the first step, while the
+  list loads, when nothing was found and when the search failed. Every other row of the meters and of the meter card is where it was.
 
 ## Registry lines (for `management/*.json`; this row does not edit them)
 
