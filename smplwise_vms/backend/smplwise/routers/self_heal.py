@@ -24,7 +24,8 @@ from ..services import self_heal as sh
 from ..services.access import camera_scope, require_camera
 from ..wire import self_heal as W, wire
 from ._common import rid as _rid
-from .recorders import _may_read
+from ..services.page_sources import Sources
+from .recorders import READ_PERMISSIONS, _may_read
 
 router = APIRouter()
 
@@ -86,12 +87,17 @@ def _camera(conn: sqlite3.Connection, camera_id: str) -> sqlite3.Row:
     return row
 
 
+def _state(request: Request, conn: sqlite3.Connection, principal: Principal, *, can_edit: bool, show_actor: bool) -> dict[str, Any]:
+    sources = Sources(conn, principal)
+    return sh.state_view(conn, settings_of(request), visible=camera_scope(conn, principal, READ_SCOPE).allows, can_edit=can_edit, show_actor=show_actor,
+                         recorder_ok=lambda rid: sources.recorder(rid, *READ_PERMISSIONS), closed=sources.closed_cameras(READ_SCOPE))
+
+
 @router.get("/self-heal", **wire(W.SelfHealState))
 def get_state(request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """The policy, what each recorder allows, the cameras the reader sees and the counts. Nothing is sent to a device."""
     _may_read(conn, principal)
-    return sh.state_view(conn, settings_of(request), visible=camera_scope(conn, principal, READ_SCOPE).allows, can_edit=_can_edit(conn, principal),
-                         show_actor=_show_actor(conn, principal))
+    return _state(request, conn, principal, can_edit=_can_edit(conn, principal), show_actor=_show_actor(conn, principal))
 
 
 @router.put("/self-heal", **wire(W.SelfHealState))
@@ -101,7 +107,7 @@ def put_state(body: SelfHealIn, request: Request, principal: Principal = Depends
     _require_edit(conn, principal)
     changes = {k: getattr(body, k) for k in body.model_fields_set if k != "confirm"}
     sh.save_settings(conn, principal, changes, confirm=body.confirm, request_id=_rid(request))
-    return sh.state_view(conn, settings_of(request), visible=camera_scope(conn, principal, READ_SCOPE).allows, can_edit=True, show_actor=True)
+    return _state(request, conn, principal, can_edit=True, show_actor=True)
 
 
 @router.get("/self-heal/history", **wire(W.SelfHealHistory))

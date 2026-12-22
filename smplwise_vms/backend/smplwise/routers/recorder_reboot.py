@@ -27,7 +27,7 @@ from ..services import bulk_reboot as br
 from ..services.access import camera_scope
 from ..wire import recorder_reboot as W, wire
 from ._common import db_of, rid as _rid
-from .recorders import _may_read, recorder_settings
+from .recorders import READ_PERMISSIONS, _may_read, recorder_settings
 
 router = APIRouter()
 
@@ -62,8 +62,8 @@ def _visible(conn: sqlite3.Connection, principal: Principal) -> Any:
 def reboot_state(recorder_id: str, request: Request, principal: Principal = Depends(current_principal_ro),
                  conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """What the caller may reboot on this recorder now and why not, and the latest bulk job (nothing is sent)."""
-    _may_read(conn, principal)
-    settings = recorder_settings(request, conn, recorder_id)
+    _may_read(conn, principal, recorder_id)
+    settings = recorder_settings(request, conn, recorder_id, principal, *READ_PERMISSIONS)
     return br.state(conn, settings, principal, recorder_id, visible=_visible(conn, principal))
 
 
@@ -72,7 +72,7 @@ def start_cameras(recorder_id: str, body: BulkRebootIn, request: Request, princi
                   conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """Start rebooting every camera of the recorder (staggered, on the server); answers the job at once (202)."""
     require(conn, principal, br.PERMISSION, INSTALLATION)  # sensitive, system_admin only (as the single camera reboot); step-up via require
-    settings = recorder_settings(request, conn, recorder_id)
+    settings = recorder_settings(request, conn, recorder_id, principal, br.PERMISSION)
     return br.start_job(db_of(request), conn, settings, principal, recorder_id, confirm=body.confirm, camera_ids=body.camera_ids,
                         expected_count=body.expected_count, concurrency=body.concurrency, stagger_s=body.stagger_s, request_id=_rid(request))
 
@@ -88,8 +88,8 @@ def _job(recorder_id: str, job_id: str) -> br.Job:
 def job_status(recorder_id: str, job_id: str, request: Request, principal: Principal = Depends(current_principal_ro),
                conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """A bulk job's progress and each camera's result (sent / refused / not sent / timeout / unknown)."""
-    _may_read(conn, principal)
-    recorder_settings(request, conn, recorder_id)
+    _may_read(conn, principal, recorder_id)
+    recorder_settings(request, conn, recorder_id, principal, *READ_PERMISSIONS)
     return br.job_view(_job(recorder_id, job_id), _visible(conn, principal))
 
 
@@ -98,7 +98,7 @@ def stop_cameras(recorder_id: str, job_id: str, request: Request, principal: Pri
                  conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """Stop a running bulk job: nothing more is sent (a command in flight finishes)."""
     require(conn, principal, br.PERMISSION, INSTALLATION)
-    recorder_settings(request, conn, recorder_id)
+    recorder_settings(request, conn, recorder_id, principal, br.PERMISSION)
     return br.stop_job(conn, principal, _job(recorder_id, job_id), _rid(request))
 
 
@@ -107,7 +107,7 @@ def reboot_recorder(recorder_id: str, body: RecorderRebootIn, request: Request, 
                     conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """The typed word is the second confirmation the owner asked for (no live video and no recording for several minutes)."""
     require(conn, principal, br.NVR_PERMISSION, INSTALLATION)
-    settings = recorder_settings(request, conn, recorder_id)
+    settings = recorder_settings(request, conn, recorder_id, principal, br.NVR_PERMISSION)
     ensure_nvr(settings)
     ensure_recorder_enabled(settings)  # a disabled recorder: 409 recorder_unavailable, nothing sent
     vendor = br.vendor_of(settings)

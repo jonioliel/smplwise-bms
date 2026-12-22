@@ -136,24 +136,36 @@ def denied_cameras(conn: sqlite3.Connection, principal: Principal, *permissions:
 class RowScope:
     """Rows that may or may not name a camera (events, rule alerts): a camera row follows the camera scope, a
     camera-less row the installation-wide grant (an installation deny takes it away; a camera deny does not - security
-    review T055 M3)."""
+    review T055 M3).
+
+    PAGE-ACCESS-2770-SWEEP: a camera-less row that a RECORDER sent (its disk, its gap, its alarm input) also needs that recorder open in the
+    person's recorder choice. `recorders` = the ids left open, None = every one (the person is not limited). A row that names neither a
+    camera nor a recorder (a Home Assistant sensor) keeps the installation-wide rule."""
 
     cameras: CameraScope
     camera_less: bool
+    recorders: frozenset[str] | None = None
 
     @property
     def everything(self) -> bool:
-        return self.cameras.everything and self.camera_less
+        return self.cameras.everything and self.camera_less and self.recorders is None
 
-    def allows_row(self, camera_id: str | None) -> bool:
-        return self.cameras.allows(camera_id) if camera_id else self.camera_less
+    def allows_recorder(self, recorder_id: str | None) -> bool:
+        return self.recorders is None or recorder_id is None or recorder_id in self.recorders
+
+    def allows_row(self, camera_id: str | None, recorder_id: str | None) -> bool:
+        """`recorder_id` is the row's own (`events.recorder_id`) and has no default: a caller that does not know it must say so."""
+        return self.cameras.allows(camera_id) if camera_id else self.camera_less and self.allows_recorder(recorder_id)
 
     def any(self) -> bool:
         return self.camera_less or self.cameras.any()
 
 
 def row_scope(conn: sqlite3.Connection, principal: Principal, permission: str) -> RowScope:
-    return RowScope(camera_scope(conn, principal, permission), authorize(conn, principal, permission, INSTALLATION).allowed)
+    from .page_sources import Sources  # late: page_sources reads this module's camera_scope
+
+    return RowScope(camera_scope(conn, principal, permission), authorize(conn, principal, permission, INSTALLATION).allowed,
+                    Sources(conn, principal).open_recorders(permission))
 
 
 def camera_reach_for_placement(conn: sqlite3.Connection, principal: Principal) -> CameraScope:

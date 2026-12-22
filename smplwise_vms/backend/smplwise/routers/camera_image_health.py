@@ -23,6 +23,7 @@ from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import camera_image_health as cih
 from ..services import camera_image_health_store as store
 from ..services.access import visible_camera_ids
+from ..services.page_sources import Sources
 from ._common import rid as _rid
 from ..wire import camera_image_health as W
 from ..wire import wire
@@ -33,7 +34,9 @@ PERMISSION = "system.configure"
 
 def _answer(conn: sqlite3.Connection, principal: Principal) -> dict[str, Any]:
     manage = authorize(conn, principal, PERMISSION, INSTALLATION).allowed
-    visible = None if manage else visible_camera_ids(conn, principal, "video.live")
+    # PAGE-ACCESS-2770-SWEEP: a manager reads every camera but the ones closed to him by his recorder choice
+    closed = Sources(conn, principal).closed_cameras(PERMISSION) if manage else frozenset()
+    visible = visible_camera_ids(conn, principal, "video.live") if not manage else {c["id"] for c in cih.camera_choices(conn)} - closed if closed else None
     return {**cih.view(conn, visible), "can_manage": manage}
 
 
@@ -57,15 +60,17 @@ def check(request: Request, principal: Principal = Depends(current_principal), c
     return {"checked": ran, **_answer(conn, principal)}
 
 
-def _settings_answer(conn: sqlite3.Connection) -> dict[str, Any]:
-    return {"values": cih.load(conn), "ranges": cih.ranges(), "cameras": cih.camera_choices(conn), "source": cih.SOURCE}
+def _settings_answer(conn: sqlite3.Connection, principal: Principal) -> dict[str, Any]:
+    values, closed = cih.load(conn), Sources(conn, principal).closed_cameras(PERMISSION)
+    return {"values": {**values, cih.EXCLUDED_KEY: [c for c in values[cih.EXCLUDED_KEY] if c not in closed]}, "ranges": cih.ranges(),
+            "cameras": [c for c in cih.camera_choices(conn) if c["id"] not in closed], "source": cih.SOURCE}
 
 
 @router.get("/camera-image-health/settings", **wire(W.CameraImageHealthSettings))
 def get_settings(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """CAMHEALTH091: the switch, the sampling interval and every threshold, with defaults and ranges."""
     require(conn, principal, PERMISSION, INSTALLATION)
-    return _settings_answer(conn)
+    return _settings_answer(conn, principal)
 
 
 @router.put("/camera-image-health/settings", **wire(W.CameraImageHealthSettings))
@@ -74,10 +79,13 @@ def put_settings(request: Request, body: dict[str, Any] = Body(...), principal: 
     """CAMHEALTH091: change the switch, the interval or thresholds (validated against their ranges; audited)."""
     require(conn, principal, PERMISSION, INSTALLATION)
     changes = cih.validate(body)
+    closed = Sources(conn, principal).closed_cameras(PERMISSION)
+    if closed and cih.EXCLUDED_KEY in changes:  # the list is replaced whole and he was shown only his part of it: the rest stays as it is
+        changes[cih.EXCLUDED_KEY] = sorted((set(changes[cih.EXCLUDED_KEY]) - closed) | (set(cih.load(conn)[cih.EXCLUDED_KEY]) & closed))
     cih.save(conn, changes)
     audit(conn, actor=principal, action="camera_image_health.settings", decision="allowed", resource_type="settings", resource_id=cih.SETTING_KEY,
           request_id=_rid(request), details={"changed": sorted(changes), **({"enabled": changes["enabled"]} if "enabled" in changes else {})})
-    return _settings_answer(conn)
+    return _settings_answer(conn, principal)
 
 
 @router.post("/camera-image-health/{camera_id}/reference", **wire(W.CameraImageHealthResults))

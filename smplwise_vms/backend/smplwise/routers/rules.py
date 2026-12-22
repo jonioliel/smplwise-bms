@@ -16,6 +16,7 @@ from ..rbac import INSTALLATION, Principal, require
 from ..services import rules as svc
 from ..services import rules_store as store
 from ..services.access import require_camera, row_scope
+from ..services.page_sources import Sources
 from ..wire import wire
 from ..wire.rules import AlarmRule, AlarmRuleList, RuleAlertList, RuleAlertRow, RuleDryRun
 from ._common import rid as _rid
@@ -154,7 +155,7 @@ def list_alerts(principal: Principal = Depends(current_principal_ro), conn: sqli
         require(conn, principal, "events.read", INSTALLATION)
     where, params = _alert_scope_sql(sc)
     rows = [svc.alert_row(r) for r in store.alerts(conn, where, params, unacked, limit)]
-    rows = [a for a in rows if sc.allows_row(a["camera_id"])]  # the SQL already filtered; the Python rule stays the authority
+    rows = [a for a in rows if sc.allows_row(a["camera_id"], None if sc.recorders is None else store.alert_recorder(conn, a))]  # the SQL already filtered; the Python rule stays the authority
     open_ = store.open_alert_count(conn, where, params)
     return {"alerts": rows, "unacked": open_}
 
@@ -167,6 +168,8 @@ def ack_alert(alert_id: str, request: Request, principal: Principal = Depends(cu
         raise not_found("ההתראה לא נמצאה.")
     if a["camera_id"]:
         require_camera(conn, principal, a["camera_id"], "events.ack")  # T055: a camera deny holds past the installation grant
+    elif (rec := store.alert_recorder(conn, a)) is not None:
+        Sources(conn, principal).require_recorder(rec, "events.ack")  # PAGE-ACCESS-2770-SWEEP: the alert of a closed recorder
     if not a["acked_at"]:
         store.ack_alert(conn, alert_id, now_iso(), principal.user_id, principal.username)
         audit(conn, actor=principal, action="rule.alert.ack", decision="allowed", resource_type="rule_alert", resource_id=alert_id, request_id=_rid(request), details={"rule_id": a["rule_id"], "event_id": a["event_id"]})

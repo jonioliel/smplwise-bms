@@ -199,7 +199,8 @@ def _notify_alert(conn: sqlite3.Connection, alert_id: str, rule: dict[str, Any],
         sig = notify.Signal(
             "rule.alert", "camera" if camera_id else ("entity" if entity_id else "system"), camera_id or entity_id, severity=severity, category=category,
             dedupe_key=f"rule.alert:{rule['id']}:{camera_id or entity_id or ''}", params={"name": rule["name"], "message": message, "place": place or ""}, place=place,
-            origin={"alert_id": alert_id, "event_id": ev["id"], "rule_id": rule["id"], "camera_id": camera_id, "entity_id": entity_id, "events_scope": True},
+            origin={"alert_id": alert_id, "event_id": ev["id"], "rule_id": rule["id"], "camera_id": camera_id, "entity_id": entity_id, "events_scope": True,
+                    "recorder_id": ev.get("recorder_id")},
         )
         res = notify.emit_full(conn, sig)
         if res.id:

@@ -380,6 +380,10 @@ def shared_steps(request: Request, conn: sqlite3.Connection, principal: Principa
 
     page_access.enforce(conn, principal, request.scope.get("path") or "", rid, root_path=request.scope.get("root_path") or "",
                         method=request.scope.get("method") or "GET")
+    # PAGE-ACCESS-2770-SWEEP: and a request that names a recorder or a camera closed to him is refused whatever its route asks
+    from .services import page_sources
+
+    page_sources.guard(conn, principal, request.scope.get("path_params"), getattr(request, "query_params", None), rid)
     # SUPPORT-WINDOW-2670: the user of a support window reaches the window's own routes only, while it is open. Judged already where its
     # session became a principal (services/local_identity.remote_principal); here once more, for any other way in
     from .services import support_windows

@@ -66,7 +66,7 @@ import sqlite3
 import threading
 import time
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Callable
 
 from ..audit import audit
 from ..config import Settings
@@ -592,9 +592,9 @@ def _summary(conn: sqlite3.Connection, batch_id: str, meta: dict[str, Any]) -> d
             "mode": meta.get("mode") or "svc"}
 
 
-def list_batches(conn: sqlite3.Connection, active: bool) -> dict[str, Any]:
+def list_batches(conn: sqlite3.Connection, active: bool, recorder_ok: Callable[[Any], bool] = lambda _rid: True) -> dict[str, Any]:
     """`?active=1`: the running batches (the screen resumes after a reload); otherwise the latest LIST_LIMIT batches.
-    Read-only, like `batch_status` (review finding 3)."""
+    Read-only, like `batch_status` (review finding 3). `recorder_ok`: the recorders open to the reader (PAGE-ACCESS-2770-SWEEP)."""
     if active:
         ids = [r["value"] for r in conn.execute("SELECT value FROM settings WHERE key LIKE 'nvr.batch.active.%' ORDER BY key").fetchall()]
     else:
@@ -603,7 +603,7 @@ def list_batches(conn: sqlite3.Connection, active: bool) -> dict[str, Any]:
     out = []
     for bid in ids:
         meta = _meta(conn, bid)
-        if meta is None or (active and meta.get("state") != "running"):
+        if meta is None or (active and meta.get("state") != "running") or not recorder_ok(meta.get("recorder_id")):
             continue
         out.append(_summary(conn, bid, meta))
     return {"batches": out}

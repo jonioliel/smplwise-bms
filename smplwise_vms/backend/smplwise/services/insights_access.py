@@ -81,9 +81,17 @@ def build_args(conn: sqlite3.Connection, principal: Principal) -> dict[str, Any]
     """The keyword arguments of building_report.build() that depend on who asks. REPORTS-SCOPE-2660: `hidden_cameras` = the cameras a deny of
     the report right takes away from him (services/access.denied_cameras); the recording section leaves them out and says how many.
     REPORT-MORE-2670 (REPORTS-SCOPE-2660 question 2): `hidden_event_cameras` = the same for the cameras and availability sections, which name
-    cameras too: a deny of their own permission (`events.read`) or of the report's - he needs both to read them."""
+    cameras too: a deny of their own permission (`events.read`) or of the report's - he needs both to read them.
+    PAGE-ACCESS-2770-SWEEP: `hidden_recorders` = the recorders his recorder choice closes, for the same two sections; `hidden_incidents` = the
+    live incidents that started at a camera or a recorder closed to him."""
     from .access import denied_cameras
+    from .incidents import closed_sources
+    from .page_sources import Sources
+
+    sources = Sources(conn, principal)
 
     return {"allowed": section_gate(conn, principal), "generator_parts": generator_parts(conn, principal),
             "hidden_cameras": denied_cameras(conn, principal, SECTION_PERMISSION["recording"]),
-            "hidden_event_cameras": denied_cameras(conn, principal, SECTION_PERMISSION["uptime"], ic.REPORT)}
+            "hidden_event_cameras": denied_cameras(conn, principal, SECTION_PERMISSION["uptime"], ic.REPORT),
+            "hidden_recorders": sources.closed_recorders(SECTION_PERMISSION["uptime"]) | sources.closed_recorders(ic.REPORT),
+            "hidden_incidents": frozenset(closed_sources(conn, principal))}

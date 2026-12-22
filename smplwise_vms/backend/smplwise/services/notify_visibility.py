@@ -33,6 +33,7 @@ from typing import Any
 from ..rbac import INSTALLATION, STATION, Principal, authorize
 from . import ha_scope
 from .access import row_scope
+from .page_sources import Sources
 
 MANAGE = "notify.manage"
 
@@ -98,6 +99,34 @@ def note_dict(row: sqlite3.Row | dict[str, Any]) -> dict[str, Any]:
     return d
 
 
+def source_named(conn: sqlite3.Connection, sources: Sources, n: dict[str, Any]) -> bool:
+    """May a manager's list (the delivery log) name this notification: its camera and its recorder have a right left for him."""
+    camera = n["origin"].get("camera_id") or (n["subject_id"] if n.get("subject_kind") == "camera" else None)
+    rid = None if camera else note_recorder(conn, n)
+    return sources.camera_named(camera) and (rid is None or sources.reaches_recorder(rid))
+
+
+def note_recorder(conn: sqlite3.Connection, n: dict[str, Any]) -> str | None:
+    """PAGE-ACCESS-2770-SWEEP: the recorder a camera-less notification is about (its fault, its disk, its event); None = no recorder. When the
+    event that would name it was deleted the answer is an id no recorder has, so a person with a recorder choice does not see the row."""
+    from ..recorder_scope import PRIMARY
+    from .health_levels import push_help_recorder
+    from .rules_store import UNKNOWN_RECORDER
+
+    origin, source = n["origin"], str(n.get("source") or "")
+    if origin.get("recorder_id"):
+        return str(origin["recorder_id"])
+    if source == "nvr.offline" or (source == "system.health" and n.get("subject_id") in ("nvr", "nvr_api", "nvr_push")):
+        return push_help_recorder(n.get("link")) or PRIMARY
+    if source == "nvr.storage" or (origin.get("events_scope") and not origin.get("camera_id") and not origin.get("entity_id")):
+        ev = conn.execute("SELECT recorder_id FROM events WHERE id = ?", (origin.get("event_id"),)).fetchone()
+        return UNKNOWN_RECORDER if ev is None else ev["recorder_id"]
+    if n.get("subject_kind") == "system" and n.get("subject_id"):
+        r = conn.execute("SELECT id FROM recorders WHERE id = ?", (n["subject_id"],)).fetchone()
+        return str(r["id"]) if r is not None else UNKNOWN_RECORDER if source.startswith("recorder.") else None
+    return None
+
+
 class Reach:
     """One user's reach, with each scope computed lazily and once (an inbox read checks many rows)."""
 
@@ -110,6 +139,23 @@ class Reach:
         if "events" not in self._cache:
             self._cache["events"] = row_scope(self.conn, self.principal, "events.read")
         return self._cache["events"]
+
+    def _recorder(self, n: dict[str, Any], perm: str) -> bool:
+        """The recorder this row is about is open to the person (always, for a person without a recorder choice - and then not looked up)."""
+        if "sources" not in self._cache:
+            self._cache["sources"] = Sources(self.conn, self.principal)
+        sources = self._cache["sources"]
+        if not sources.limited:
+            return True
+        rid = note_recorder(self.conn, n)
+        return rid is None or sources.recorder(rid, perm)
+
+    def _closed_incidents(self) -> set[str]:
+        if "incidents" not in self._cache:
+            from .incidents import closed_sources
+
+            self._cache["incidents"] = set(closed_sources(self.conn, self.principal))
+        return self._cache["incidents"]
 
     def _floors(self, perm: str):
         k = "floors:" + perm
@@ -175,9 +221,9 @@ class Reach:
         kind = n.get("subject_kind")
         sid = n.get("subject_id")
         if origin.get("events_scope"):
-            return self._events().allows_row(origin.get("camera_id"))
+            return self._events().allows_row(origin.get("camera_id"), None) and (bool(origin.get("camera_id")) or self._recorder(n, "events.read"))
         if kind == "camera":
-            return self._events().allows_row(sid)
+            return self._events().allows_row(sid, None)
         if kind == "entity":
             return catalogued(self.conn, sid) and self._entity("devices.read", sid)
         if kind == "area":
@@ -203,7 +249,7 @@ class Reach:
         if kind == "bulk_job":
             return n.get("initiator_user_id") == uid
         if kind == "system":
-            return self._allowed("system.configure")
+            return self._allowed("system.configure") and self._recorder(n, "system.configure")
         if kind == "scenario":  # XSCENARIO109-295: exactly the audience the engine resolved for this row (detailed rows only to full readers)
             return uid in ((origin.get("to") or [])[:200])
         if kind == "ticket":  # CR-038: exactly who may see the ticket (services/tickets/access.visible - module on, place, department)
@@ -261,7 +307,7 @@ class Reach:
             return row is not None and reach.sees(row)
         if kind == "incident":  # CR-LIVEEVENT100: exactly who may read the incident - events.read at its floor (installation without one)
             fid = origin.get("floor_id")
-            return self._allowed("events.read", ("floor", str(fid)) if fid else INSTALLATION)
+            return self._allowed("events.read", ("floor", str(fid)) if fid else INSTALLATION) and sid not in self._closed_incidents()
         if kind == "session":
             if str(n.get("source") or "") == "security.lockout":
                 return self._allowed("system.configure")  # administrators ONLY: the locked-out account is not told (and cannot acknowledge it)

@@ -20,7 +20,10 @@ from ..i18n import lang_of, localize
 from ..mode import describe as describe_mode
 from ..rbac import INSTALLATION, Principal, authorize, is_system_admin, permissions_anywhere, require, require_system_admin
 from ..services import autosync, connection_store, events_cache, events_derive, events_ingest, ha_client, ha_sync, stream_codecs
+from ..services import health_for_reader
 from ..services import health_report as health_report_svc
+from ..services.page_sources import Sources
+from .recorders import READ_PERMISSIONS
 from ..services import health_store as store
 from ..services import log_export
 from ..services import log_live
@@ -72,12 +75,14 @@ def _remote_view(conn: sqlite3.Connection, settings: Any) -> dict[str, Any]:
             "max_live_streams_per_sign_in": setting_value(conn, "remote.max_live_streams")}
 
 
-def _recorders_view(settings: Any) -> list[dict[str, Any]]:
+def _recorders_view(settings: Any, sources: Sources) -> list[dict[str, Any]]:
     from ..recorder_scope import configured_ids
 
     ingest = events_ingest.recorder_states()
     out = []
     for rid in configured_ids(settings):
+        if not sources.recorder(rid, *READ_PERMISSIONS):  # PAGE-ACCESS-2770-SWEEP: closed to the caller
+            continue
         st = autosync.recorder_state(rid)
         ev = ingest.get(rid) or {}
         out.append({"id": rid, "discovery_last_ok": st.get("cameras_last_ok"), "discovery_last_error": st.get("cameras_last_error"),
@@ -119,6 +124,7 @@ def health(request: Request, principal: Principal = Depends(current_principal_ro
     degraded = ["media_unreachable"] if media["state"] == media_reach.UNREACHABLE else []
     caps = resolve_capabilities(settings, conn)  # CR-HEALTH-POLLERS (03:F13): once per request (was twice)
     sees_recorders = may_see_recorders(permissions_anywhere(conn, principal))  # once per request (was twice)
+    sources = Sources(conn, principal)
     return {
         # HEALTH-GO2RTC-2430: `ok` = the add-on works and every configured dependency it can see answers; `degraded` = the add-on
         # works but a dependency does not (`degraded_reasons`; today only `media_unreachable`). The Supervisor watchdog reads
@@ -153,11 +159,11 @@ def health(request: Request, principal: Principal = Depends(current_principal_ro
         # CR-008 P3: Web Push worker counters and subscription totals (no endpoints, no user ids)
         **({"push": _push_view(conn), "remote": _remote_view(conn, settings)} if diagnostics else {}),
         # NN1 (capabilities.py): the derived capability set and whether this is a supported installation
-        "capabilities": caps.as_dict(with_recorders=sees_recorders),
+        "capabilities": health_for_reader.capabilities(caps.as_dict(with_recorders=sees_recorders), sources),
         "installation": installation_block(caps),
         # CR-024: one entry per recorder this process runs - discovery and alert-stream state only (no address, no credential)
         # security review L2: per-recorder state (incl. error codes) only for who may see recorders, like the capability block
-        "recorders": _recorders_view(settings) if sees_recorders else [],
+        "recorders": _recorders_view(settings, sources) if sees_recorders else [],
         "renderer": _renderer(),
     }
 
@@ -184,6 +190,7 @@ def health_report(request: Request, fresh: bool = False, principal: Principal = 
     settings = settings_of(request)
     with unlocked(conn):
         report = health_report_svc.build(settings, conn, probe=True, names=names)
+        report = health_for_reader.report(report, settings, conn, Sources(conn, principal))
     return localize(report, lang_of(conn, principal))  # I18N-BACKEND-2490: labels and details in the user's interface language
 
 
@@ -191,7 +198,9 @@ def health_report(request: Request, fresh: bool = False, principal: Principal = 
 def health_summary(request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """What the top bar shows every signed-in user: cached states only, no device probes, no details that a
     non-administrator should not see (labels are operator wording, never addresses or credentials)."""
-    return localize(health_report_svc.summary(settings_of(request), conn), lang_of(conn, principal))  # I18N-BACKEND-2490
+    settings = settings_of(request)
+    doc = health_for_reader.summary(health_report_svc.summary(settings, conn), settings, Sources(conn, principal))
+    return localize(doc, lang_of(conn, principal))  # I18N-BACKEND-2490
 
 
 @router.get("/health/modules", **wire(W.HealthModules))
@@ -211,6 +220,7 @@ def health_modules(request: Request, fresh: bool = False, principal: Principal =
         health_report_svc.invalidate()
     with unlocked(conn):  # the probes (fresh only) and the Home Assistant read are network calls
         report = health_report_svc.build(settings, conn, probe=fresh)
+        report = health_for_reader.report(report, settings, conn, Sources(conn, principal))
         doc = module_health.build(settings, conn, report, fresh=fresh)
     return localize(doc, lang_of(conn, principal))
 
@@ -272,6 +282,7 @@ def health_logs_export(body: LogExportBody, request: Request, principal: Princip
     if body.include_health:
         with unlocked(conn):  # the NVR / go2rtc probes are network calls (cached for PROBE_TTL_S)
             report = health_report_svc.build(settings_of(request), conn, probe=True)
+            report = health_for_reader.report(report, settings_of(request), conn, Sources(conn, principal))
     doc = log_export.build(report, minutes=body.minutes, min_level=body.min_level, only_correlation_id=only,
                            export_correlation_id=_rid(request))
     audit(conn, actor=principal, action="health.logs.export", decision="allowed", resource_type="installation", resource_id="*",

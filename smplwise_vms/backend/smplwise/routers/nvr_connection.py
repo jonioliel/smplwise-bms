@@ -32,6 +32,7 @@ from ..rbac import INSTALLATION, Principal, require
 from ..recorder_scope import PRIMARY, settings_for
 from ..services import addon_restart, confirm_words, connection_probe, connection_store, update_runs
 from ..services import default_names as dn
+from ..services.page_sources import require_recorder
 from ..services.recorders import registry
 from ._common import raw_body as _raw_body, rid as _rid
 from ..error_text import tpl
@@ -381,6 +382,17 @@ def _require_revision(if_revision: int | None, conn: sqlite3.Connection, rid: st
 
 # ---------------------------------------------------------------- routes
 
+def _of_primary(principal: Principal, conn: sqlite3.Connection) -> None:
+    """The `/nvr/connection` routes are about the FIRST recorder without naming it (PAGE-ACCESS-2770-SWEEP): refused when it is closed."""
+    require(conn, principal, PERMISSION, INSTALLATION)
+    require_recorder(conn, principal, PRIMARY, PERMISSION)
+
+
+def _primary_admin(principal: Principal = Depends(_admin_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> Principal:
+    _of_primary(principal, conn)
+    return principal
+
+
 @router.get("/nvr/vendors")
 def vendors(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     require(conn, principal, PERMISSION, INSTALLATION)
@@ -389,12 +401,12 @@ def vendors(principal: Principal = Depends(current_principal_ro), conn: sqlite3.
 
 @router.get("/nvr/connection")
 def get_connection(request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
-    require(conn, principal, PERMISSION, INSTALLATION)
+    _of_primary(principal, conn)
     return connection_view(conn, request)
 
 
 @router.post("/nvr/connection/test")
-def test_connection(request: Request, principal: Principal = Depends(_admin_ro), raw: bytes = Depends(_raw_body),
+def test_connection(request: Request, principal: Principal = Depends(_primary_admin), raw: bytes = Depends(_raw_body),
                     conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """A read-only test of a candidate connection. No database write except its one audit row."""
     require(conn, principal, PERMISSION, INSTALLATION)
@@ -431,7 +443,7 @@ def do_test(request: Request, principal: Principal, raw: bytes, conn: sqlite3.Co
 
 
 @router.put("/nvr/connection")
-def save_connection(request: Request, principal: Principal = Depends(_admin_ro), raw: bytes = Depends(_raw_body),
+def save_connection(request: Request, principal: Principal = Depends(_primary_admin), raw: bytes = Depends(_raw_body),
                     conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """Test (server-side), then store. Section 6.4: an unreachable NVR is saved only with `save_untested` + the typed word;
     bad credentials and refused hosts never. Changing the vendor of a recorder with cameras needs "Remove NVR" first (D7)."""
@@ -546,7 +558,7 @@ def do_save(request: Request, principal: Principal, body: "SaveIn", conn: sqlite
 
 
 @router.delete("/nvr/connection")
-def remove_connection(request: Request, background: BackgroundTasks, principal: Principal = Depends(_admin_ro), raw: bytes = Depends(_raw_body),
+def remove_connection(request: Request, background: BackgroundTasks, principal: Principal = Depends(_primary_admin), raw: bytes = Depends(_raw_body),
                       conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """"Remove NVR": secrets cleared, vendor `none`, the cameras stay - disabled. The add-on options are never re-imported."""
     require(conn, principal, PERMISSION, INSTALLATION)

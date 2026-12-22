@@ -35,11 +35,12 @@ from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import autosync
 from ..services import frigate_store as store
 from ..services.access import camera_allowed, require_camera, row_scope
+from ..services.page_sources import Sources, require_recorder
 from ..services.recorders import frigate_events as fe
 from ..services.recorders import frigate_io
 from ..services.recorders import frigate_playback as fp
 from ..services.recorders.frigate import FrigateAdapter
-from .recorders import PERMISSION, _may_read
+from .recorders import PERMISSION, READ_PERMISSIONS, _may_read
 from ..services.settings_store import setting_value
 from ..wire import frigate as W
 from ..wire import wire
@@ -110,7 +111,8 @@ def _frigate_info(conn: sqlite3.Connection, rid: str) -> dict[str, Any]:
 def list_recorders(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """The recorders whose vendor is Frigate (names and ids only: never an address, a user name or a secret)."""
     _may_read(conn, principal)
-    rows = store.frigate_recorders(conn)
+    sources = Sources(conn, principal)  # PAGE-ACCESS-2770-SWEEP: a recorder closed to the caller is not listed
+    rows = [r for r in store.frigate_recorders(conn) if sources.recorder(r["id"], *READ_PERMISSIONS)]
     return {"recorders": [{"id": r["id"], "name": r["name"] or r["id"], "enabled": bool(r["enabled"]), "firmware": r["firmware"]} for r in rows]}
 
 
@@ -120,7 +122,7 @@ def status(recorder_id: str, request: Request, refresh: bool = Query(False), pri
     """Capability discovery (version, minimum, discovered `features` with the scrubbed config summary), the event-sync state and
     the recorder's last health reading. `refresh=true` re-reads Frigate (system.configure); otherwise the cached discovery
     (one minute) is used and read when missing."""
-    _may_read(conn, principal)
+    _may_read(conn, principal, recorder_id)
     if refresh:
         require(conn, principal, PERMISSION, INSTALLATION)
     a = _adapter(conn, request, recorder_id)
@@ -153,6 +155,7 @@ def discover(recorder_id: str, request: Request, principal: Principal = Depends(
     """Re-read Frigate's camera list and import it into Arx (read-only toward Frigate; `cameras.sync` is audited). Disabled cameras
     are kept as disabled rows; a camera that left the config is marked, never deleted."""
     require(conn, principal, PERMISSION, INSTALLATION)
+    require_recorder(conn, principal, recorder_id, PERMISSION)
     _adapter(conn, request, recorder_id)  # 404 unless a Frigate recorder
     return autosync.sync_cameras(settings_of(request), conn, actor=principal, request_id=_rid(request), reason="manual", recorder_id=recorder_id)
 
@@ -182,11 +185,11 @@ def cameras(recorder_id: str, request: Request, principal: Principal = Depends(c
 
 # ---------------------------------------------------------------------------------------------- review items
 
-def _scope_sql(conn: sqlite3.Connection, principal: Principal) -> tuple[str, list[Any]]:
+def _scope_sql(conn: sqlite3.Connection, principal: Principal, recorder_id: str) -> tuple[str, list[Any]]:
     sc = row_scope(conn, principal, "events.read")
     if not sc.any():
         require(conn, principal, "events.read", INSTALLATION)
-    return store.scope_clause(sc)
+    return store.scope_clause(sc, recorder_id)
 
 
 @router.get("/frigate/{recorder_id}/reviews", **wire(W.FrigateReviewPage))
@@ -197,7 +200,7 @@ def list_reviews(recorder_id: str, request: Request, principal: Principal = Depe
     """Stored review items, newest first, limited to the caller's cameras. `reviewed` is the CALLER's state. Page with `before`
     (the `next_before` of the previous page, an epoch). The motion layer is `/activity`."""
     _adapter(conn, request, recorder_id)
-    scope, sargs = _scope_sql(conn, principal)
+    scope, sargs = _scope_sql(conn, principal, recorder_id)
     t_from, t_to = _epoch(from_), _epoch(to)
     rows = store.reviews_page(conn, principal.user_id, recorder_id, scope, sargs, severity=severity, camera_id=camera_id, reviewed=reviewed,
                               t_from=t_from, t_to=t_to, before=before, limit=limit + 1)
@@ -223,6 +226,7 @@ def _review_row(conn: sqlite3.Connection, principal: Principal, recorder_id: str
         require_camera(conn, principal, row["camera_id"], "events.read")
     else:
         require(conn, principal, "events.read", INSTALLATION)
+        require_recorder(conn, principal, recorder_id, "events.read")  # PAGE-ACCESS-2770-SWEEP
     return row
 
 
@@ -231,7 +235,7 @@ def reviews_summary(recorder_id: str, request: Request, principal: Principal = D
                     days: int = Query(7, ge=1, le=60)) -> dict[str, Any]:
     """Counts of the caller's unreviewed review items per severity and per camera over the last `days` days."""
     _adapter(conn, request, recorder_id)
-    scope, sargs = _scope_sql(conn, principal)
+    scope, sargs = _scope_sql(conn, principal, recorder_id)
     since = dt.datetime.now(dt.timezone.utc).timestamp() - days * 86400
     by_sev: dict[str, dict[str, int]] = {"alert": {"total": 0, "unreviewed": 0}, "detection": {"total": 0, "unreviewed": 0}}
     by_cam: dict[str, int] = {}
@@ -317,7 +321,7 @@ def activity(recorder_id: str, request: Request, principal: Principal = Depends(
     end = _epoch(to, now) or now
     start = _epoch(from_, end - 3600) or end - 3600
     fp.validate_window(start, end, 24 * 3600, now)
-    allowed_keys = {r["source_ref"] for r in store.camera_source_refs(conn, recorder_id) if scope.allows_row(r["id"])}
+    allowed_keys = {r["source_ref"] for r in store.camera_source_refs(conn, recorder_id) if scope.allows_row(r["id"], recorder_id)}
     buckets = []
     for b in a.motion_activity(start, end):
         cams = [c for c in str(b.get("camera") or "").split(",") if c in allowed_keys]
@@ -506,6 +510,7 @@ def event_clip(recorder_id: str, event_id: str, request: Request, supervised: bo
         require_camera(conn, principal, scope["camera_id"], "video.playback")
     else:
         require(conn, principal, "video.playback", INSTALLATION)
+        require_recorder(conn, principal, recorder_id, "video.playback")
     return _clip_response(conn, principal, a, recorder_id, "event", supervised, request, lambda: a.open_event_clip(event_id), scope["camera_id"])
 
 
@@ -521,6 +526,7 @@ def review_clip(recorder_id: str, review_id: str, request: Request, supervised: 
         require_camera(conn, principal, row["camera_id"], "video.playback")
     else:
         require(conn, principal, "video.playback", INSTALLATION)
+        require_recorder(conn, principal, recorder_id, "video.playback")
     if row["end_ts"] is None or not 0 < row["end_ts"] - row["start_ts"] <= fp.EXPORT_PLAN_MAX_WINDOW_S:
         raise ApiError(409, "frigate_clip_window", "לפריט הזה אין עדיין קטע סגור שאפשר לחתוך (פתוח או ארוך משעה).", details={"max_s": int(fp.EXPORT_PLAN_MAX_WINDOW_S)})
     return _clip_response(conn, principal, a, recorder_id, "review", supervised, request, lambda: a.open_review_clip(review_id), row["camera_id"])
@@ -541,7 +547,7 @@ def export_plan(recorder_id: str, camera_id: str, request: Request, start: str =
 @router.get("/frigate/{recorder_id}/storage", **wire(W.FrigateStorage))
 def storage(recorder_id: str, request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """Storage as Frigate reports it: per-camera usage and bandwidth (MB, MB/h) and the recording policy (names of cameras only)."""
-    _may_read(conn, principal)
+    _may_read(conn, principal, recorder_id)
     a = _adapter(conn, request, recorder_id)
     names = {r["source_ref"]: (r["alias"] or r["name_source"]) for r in store.camera_names_by_source_ref(conn, recorder_id)}
     # FRIGLIVE2-295 (live 0.18.0): `/api/recordings/storage` is admin-only - a Frigate `viewer` account gets 403 there while it reads
