@@ -5,7 +5,7 @@
  *   SW_UNIT_PAGES=1 SW_BASE_URL=http://127.0.0.1:5278/ npx playwright test -c playwright.unit.config.ts tests/unit-meter-control-tabs-2780.spec.ts
  */
 import { expect, test, type Page } from '@playwright/test';
-import { partOf, partsOf, viewsOf } from '../src/meter-control/tabs';
+import { partOf, partsOf, viewsOf } from '../src/meter-control/tab-items';
 import { href } from '../src/electricity/elec-routes';
 import { INFRA_ELECTRICITY_PAGES, TAB_SECTIONS, applyTabsConfig, infraPageTabs, tabStyleOf } from '../src/shell/nav';
 

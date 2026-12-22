@@ -16,7 +16,8 @@ import './alerts';
 import type { Control } from './data';
 import { sinceText, type GoDetail } from './parts';
 import { ControlData, controlStore } from './store';
-import { TabRows, partOf, viewsOf, type Layout } from './tabs';
+import { partOf, viewsOf, type Layout } from './tab-items';
+import { TabRows } from './tabs';
 
 const PATH = '/infra/electricity/control';
 
