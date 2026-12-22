@@ -31,6 +31,7 @@ import '../components/sw-segmented'; // HOME-WALL-NIGHT-2500: the rest time keys
 import type { SegmentedChange } from '../components/sw-segmented';
 import '../components/sw-tabs';
 import '../components/sw-state-panel';
+import { ReadBack } from '../components/read-back';
 import '../components/sw-dropdown'; // MULTI-BUILDING-HOME-2500: the person's building
 import '../components/sw-icon'; // HOME-PERMS-WARN-2550: the site-wide warning
 import { tr } from '../i18n/msg/home';
@@ -147,7 +148,8 @@ export class SwHomeAdmin extends LitElement {
     void this.load();
   }
 
-  private async load() {
+  /** '' when the data was read, else why it was not. */
+  private async load(): Promise<string> {
     try {
       const [p, ov, st] = await Promise.all([get<Policies>('home/policies'), getOverview().catch(() => null), get<HiWire.HomeSettingsView>('home/settings').catch(() => null)]);
       this.data = p;
@@ -155,11 +157,20 @@ export class SwHomeAdmin extends LitElement {
       this.rooms = ov?.rooms ?? [];
       if (!this.sel && p.users[0]) this.sel = p.users[0].user_id;
       this.error = '';
+      this.back.landed();
     } catch (err) {
       this.error = describeError(err);
     }
     void this.loadVisitors();
+    return this.error;
   }
+
+  /** SCREEN-FIXES-2780: "saved" only with the saved state on the screen - the switches stay where the server's last answer put them. */
+  private readonly back = new ReadBack(this, async () => {
+    const failed = await this.load();
+    this.error = '';
+    return failed;
+  });
 
   private async loadVisitors() {
     // only a system administrator reads the switch (asking otherwise would only write a refused read to the audit)
@@ -205,8 +216,7 @@ export class SwHomeAdmin extends LitElement {
     this.message = '';
     try {
       await put(`home/policies/${encodeURIComponent(u.user_id)}`, body);
-      await this.load();
-      this.message = tr('נשמר.');
+      await this.back.confirm(() => (this.message = tr('נשמר.')));
     } catch (err) {
       this.error = describeError(err);
     } finally {
@@ -464,7 +474,7 @@ export class SwHomeAdmin extends LitElement {
     const u = this.data.users.find((x) => x.user_id === this.sel) ?? this.data.users[0];
     const tabs = html`<div class="subtabs"><sw-tabs variant="underline-compact" group-label="${tr('ממשק ביתי')}" data-home-subtabs .items=${[{ id: 'users', label: tr('משתמשים') }, { id: 'install', label: tr('הגדרות התקנה') }, { id: 'wall', label: tr('מסכי קיר') }, { id: 'switches', label: tr('סיווג מפסקים') }]} .active=${this.sub}
       @change=${(e: CustomEvent<{ id: string }>) => { this.sub = e.detail.id as typeof this.sub; this.message = ''; this.error = ''; if (this.sub === 'switches' && !this.sw) void this.loadSwitches(); }}></sw-tabs></div>`;
-    const msgs = html`${this.message ? html`<p class="msg ok" role="status">${this.message}</p>` : nothing}${this.error ? html`<p class="msg err" role="alert">${this.error}</p>` : nothing}`;
+    const msgs = html`${this.message ? html`<p class="msg ok" role="status">${this.message}</p>` : nothing}${this.error ? html`<p class="msg err" role="alert">${this.error}</p>` : nothing}${this.back.note()}`;
     if (this.sub === 'install') return html`${tabs}${msgs}${this.installPane()}`;
     if (this.sub === 'wall') return html`${tabs}${msgs}${this.wallPane()}`;
     if (this.sub === 'switches') return html`${tabs}${msgs}${this.switchesPane()}`;
