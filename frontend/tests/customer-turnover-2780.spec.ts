@@ -195,7 +195,8 @@ test.describe('every code of the contract', () => {
       await expect(row).toContainText(`משפט השרת על ${code}`);
       await expect(row.locator('.do')).not.toBeEmpty();
       await expect(approve(page)).toBeDisabled();
-      if (code === 'billed_after') await expect(row.locator('a')).toHaveAttribute('href', '#/infra/water/bills/b-1');
+      const links = await row.locator('a').evaluateAll((all) => all.map((a) => a.getAttribute('href')));
+      expect(links, 'only a bill that can be cancelled, or an account that can be corrected, is opened from here').toEqual(code === 'billed_after' ? ['#/infra/water/bills/b-1'] : /^(account|bill)_failed$/.test(code) ? ['#/infra/water/accounts/a-w412'] : []);
       if (code === 'choose_accounts') await expect(page.locator('[data-account]')).toHaveCount(2);
       if (code === 'something_of_next_year') {
         await row.getByRole('button').click();
@@ -203,6 +204,33 @@ test.describe('every code of the contract', () => {
       }
     });
   }
+
+  test('after an issued bill was cancelled the same choices are checked again', async ({ page }) => {
+    let there = true;
+    const m = await open(page, 'preview', { set: with_(() => (there ? { blockers: [issue('billed_after', { medium: 'energy', bill_id: 'b-1', days: { from: '2026-12-01', to: '2026-12-31', days: 31 } })] } : {})) });
+    await fill(page);
+    await look(page);
+    await expect(approve(page)).toBeDisabled();
+    there = false;
+    await page.locator('[data-again]').click();
+    await expect(page.locator('[data-blocker]')).toHaveCount(0);
+    await expect(approve(page)).toBeEnabled();
+    expect(calls(m, 'preview')[1]?.body).toEqual(calls(m, 'preview')[0]?.body);
+  });
+
+  test('a bill that was paid: another day is the only way', async ({ page }) => {
+    await open(page, 'preview', { set: with_((v) => (v.ends_on < '2026-12-20' ? { blockers: [issue('paid_after', { medium: 'energy', account_id: 'a-e412', bill_id: 'b-1' })] } : {})) });
+    await fill(page);
+    await look(page);
+    const row = page.locator('[data-blocker=paid_after]');
+    await expect(row.locator('a, button')).toHaveCount(1);
+    await row.locator('[data-fix=dates]').click();
+    await expect(page.locator('[data-field=name]'), 'the rest of the choices stay').toHaveValue('עומר דגן');
+    await page.locator('[data-field=ends]').fill('2026-12-20');
+    await page.locator('[data-field=starts]').fill('2026-12-21');
+    await look(page);
+    await expect(approve(page)).toBeEnabled();
+  });
 
   for (const code of [...codesOf('missing'), 'something_of_next_year']) {
     test(`missing ${code}: it waits for its own confirmation`, async ({ page }) => {
@@ -299,6 +327,56 @@ test.describe('every code of the contract', () => {
   });
 });
 
+test.describe('the days of who entered that no automatic run makes', () => {
+  test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop', 'what is sent does not depend on the size'));
+  const DAYS = { from: '2026-10-18', to: '2026-11-30', days: 44 };
+  const told = (m: TurnoverMock, more: { id?: string } = {}) => {
+    with_(() => ({ missing: [issue('first_bill_by_hand', { medium: 'water', account_id: 'a-w412', days: DAYS })] }))(m);
+    const [list, holders] = [m.source.list.bind(m.source), m.source.holders.bind(m.source)];
+    m.source.holders = async (unit) => [...(await holders(unit)), { id: 'c-new', kind: 'person', name: 'עומר דגן', revision: 1, billing: null }];
+    m.source.list = async (id) => (id !== 'c-new' ? list(id) : (await list('c2')).map((t): Turnover => ({
+      ...t, id: more.id ?? t.id, side: 'entering', finals: [],
+      opened: [{ medium: 'water', account_id: 'w-new', name: 'מים - 412', first_period_start: '2026-10-18', by_hand: DAYS }, { medium: 'energy', account_id: 'e-new', name: 'חשמל - 412', first_period_start: '2026-10-18', by_hand: null }],
+    })));
+  };
+  const save = async (page: Page) => {
+    await fill(page);
+    await look(page);
+    await page.locator('[data-accept]').click();
+    await approve(page).click();
+    await expect(stage(page, 'saved')).toBeVisible();
+  };
+
+  test('a draft for exactly these days, of this account, and the way to it', async ({ page }) => {
+    const m = await open(page, 'preview', { set: told });
+    await save(page);
+    const row = page.locator('[data-by-hand]');
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText('18.10.2026 עד 30.11.2026');
+    const asked = page.waitForRequest(/\/infra\/water\/accounts\/w-new\/bills$/);
+    await row.locator('[data-make-bill]').click();
+    expect(((await asked).postDataJSON() as { period: unknown }).period).toEqual({ from: DAYS.from, to: DAYS.to });
+    await expect(row.locator('[data-hand-bill]')).toHaveAttribute('href', '#/infra/water/bills/hand-w-new');
+    expect(calls(m, 'bill')).toHaveLength(1);
+  });
+
+  test('a refusal of the draft is said, and it can be tried again', async ({ page }) => {
+    const m = await open(page, 'preview', { set: told });
+    await save(page);
+    m.fail.bill = { status: 409, code: 'draft_exists', user_message: 'כבר יש טיוטה' };
+    await page.locator('[data-make-bill]').click();
+    await expect(page.locator('[data-refusal]')).toContainText('כבר יש טיוטה');
+    await expect(page.locator('[data-make-bill]')).toBeEnabled();
+  });
+
+  test('the days of another turnover are not shown; what the server said before the save stays', async ({ page }) => {
+    await open(page, 'preview', { set: (m) => told(m, { id: 't-other' }) });
+    await save(page);
+    await expect(page.locator('[data-by-hand-said]')).toContainText('משפט השרת על first_bill_by_hand');
+    await expect(page.locator('[data-by-hand]')).toHaveCount(0);
+  });
+});
+
 test.describe('what is missing can be filled', () => {
   test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop', 'what is sent does not depend on the size'));
 
@@ -382,6 +460,44 @@ test.describe('the states', () => {
   test('the server says no (another building)', async ({ page }) => {
     await open(page, 'preview', { phase: '', set: (x) => (x.fail.card = { status: 403, code: 'forbidden', user_message: 'אין לך הרשאה' }) });
     await expect(stage(page, 'forbidden')).toBeVisible();
+  });
+
+  test('two customers in one unit: which of them is replaced, and who stays', async ({ page }) => {
+    await open(page, 'preview', { set: (x) => {
+      const holders = x.source.holders.bind(x.source);
+      x.source.holders = async (unit) => [{ id: 'c9', kind: 'person', name: 'רועי אשכול', revision: 1, billing: null }, ...(await holders(unit))];
+    } });
+    await expect(page.locator('[data-others]')).toHaveText('מתחלף כאן רק הלקוח נועה ברקת. ביחידה נשארים גם: רועי אשכול.');
+  });
+
+  test('one customer in the unit: nothing is said about others, also when they cannot be read', async ({ page }) => {
+    const m = await open(page, 'preview', { set: (x) => (x.fail.holders = { status: 403, code: 'forbidden', user_message: 'אין לך הרשאה' }) });
+    await expect.poll(() => calls(m, 'holders').length).toBe(1);
+    await expect(page.locator('[data-others]')).toHaveCount(0);
+    await expect(page.locator('[data-refusal]')).toHaveCount(0);
+  });
+
+  test('opened from a unit of a customer who holds the whole floor: it is said, and only the floor can be chosen', async ({ page }) => {
+    const m = await open(page, 'preview', { phase: 'nowhere', set: (x) => {
+      const card = x.source.card.bind(x.source);
+      x.source.card = async (id) => { const c = await card(id); return { ...c, holdings: c.holdings.map((h) => ({ ...h, unit_id: null, label: null, kind: null, floor_id: 'f4' })) }; };
+    } });
+    await expect(stage(page, 'nowhere')).toContainText('ההחלפה אפשרית רק לכל הקומה');
+    expect(calls(m, 'preview')).toHaveLength(0);
+    await stage(page, 'nowhere').locator('sw-dropdown').click();
+    await page.getByText('כל הקומה: קומה 4 · מגדל האלה').last().click();
+    await expect(page.locator('[data-whole]')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'הקומה נשארת ריקה' })).toBeVisible();
+  });
+
+  test('the server says that the floor is held as one: its sentence is shown and the choices stay', async ({ page }) => {
+    const m = await open(page);
+    await fill(page);
+    m.fail.preview = { status: 409, code: 'customer_holds_floor', user_message: 'הלקוח מחזיק בכל הקומה. החלפת לקוח אפשרית כרגע רק לכל הקומה.' };
+    await page.locator('[data-look]').click();
+    await expect(page.locator('[data-refusal]')).toContainText('הלקוח מחזיק בכל הקומה');
+    await expect(stage(page, 'choose')).toBeVisible();
+    await expect(page.locator('[data-field=name]')).toHaveValue('עומר דגן');
   });
 
   test('a customer who does not hold this unit: the places are offered, none is guessed', async ({ page }) => {
