@@ -145,7 +145,7 @@ def is_common(method: str, path: str) -> bool:
 
 
 def test_what_every_screen_needs_is_common():
-    for method, path in (("GET", "/me"), ("GET", "/me/ws"), ("PUT", "/me/preferences"), ("GET", "/health"), ("GET", "/brand/public"), ("GET", "/auth/sessions"),
+    for method, path in (("GET", "/me"), ("GET", "/me/ws"), ("PUT", "/me/prefs"), ("GET", "/health"), ("GET", "/brand/public"), ("GET", "/auth/sessions"),
                          ("GET", "/notifications"), ("GET", "/notifications/summary"), ("POST", "/csp-report")):
         assert is_common(method, path), f"{method} {path}"
 
