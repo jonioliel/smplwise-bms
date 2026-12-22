@@ -102,6 +102,7 @@ export class ElecConnectWizard extends LitElement {
         align-items: center;
         gap: var(--sw-s-2);
         color: var(--sw-text-2);
+        text-wrap: balance;
       }
       .bar {
         display: flex;
