@@ -21047,5 +21047,21 @@
     "test_ids": [
       "AT-RESIDENT-SAME-PERSON-2780-1"
     ]
+  },
+  {
+    "id": "R-SCREEN-FIXES-2780-1",
+    "title": "Results announced with the state that proves them; the committee's review names the building; the file import fits its height",
+    "statement": "A result is announced only after the state it stands on was read, and a failed read says so with a key that only reads; the review before sending names the picked building; the import's picture fits the height",
+    "task_ids": [
+      "SCREEN-FIXES-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SCREEN-FIXES-2780-1"
+    ]
   }
 ]

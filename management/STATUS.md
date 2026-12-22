@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-22T14:27:08.728216+00:00
+Generated: 2026-12-22T14:30:24.793013+00:00
 
-Tasks: 1135 | Requirements: 1251 | Tests: 1268 | Screens: 32
+Tasks: 1136 | Requirements: 1252 | Tests: 1269 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 558
 - IN_PROGRESS: 3
-- REVIEW: 525
+- REVIEW: 526
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 166
+- V2: 167
 - V3: 3
 
 ## Blockers
@@ -1190,3 +1190,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [NUMBER-CHANGE-CLOCK-TEST-STATE-2770](tasks/NUMBER-CHANGE-CLOCK-TEST-STATE-2770.md) | V2 | REVIEW | The number change clock test gives back the order stamps it moved | — |
 | [RELEASE-2770-TRAIN](tasks/RELEASE-2770-TRAIN.md) | V2 | REVIEW | Release train 2.77.0: page access and recorder access on the server and the screens, a picture or live video on the station cards, the resident key's public fingerprint | — |
 | [RESIDENT-SAME-PERSON-2780](tasks/RESIDENT-SAME-PERSON-2780.md) | V2 | REVIEW | The residents' page: a request and its answer belong to one person | — |
+| [SCREEN-FIXES-2780](tasks/SCREEN-FIXES-2780.md) | V2 | REVIEW | Results announced with the state that proves them; the committee's review names the building; the file import fits its height | — |

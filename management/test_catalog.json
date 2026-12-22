@@ -32794,5 +32794,29 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-SCREEN-FIXES-2780-1",
+    "requirement_ids": [
+      "R-SCREEN-FIXES-2780-1"
+    ],
+    "task_ids": [
+      "SCREEN-FIXES-2780"
+    ],
+    "title": "Results announced with the state that proves them; the committee's review names the building; the file import fits its height",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "npx playwright test -c playwright.unit.config.ts tests/unit-read-back-2780.spec.ts"
+    ],
+    "expected": "A result is announced only after the state it stands on was read, and a failed read says so with a key that only reads; the review before sending names the picked building; the import's picture fits the height",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-22 with the 2.77 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]
