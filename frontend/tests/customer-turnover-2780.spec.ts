@@ -530,7 +530,21 @@ for (const lang of ['he', 'en'] as const) {
       await check('choose, filled');
       await look(page);
       await check('preview');
-      if (state === 'worst') return;
+      if (state === 'worst') {
+        // a name in the other direction than the screen is shortened at its end, never at its beginning
+        const starts = await page.locator('[data-over] b, [data-person] b').evaluateAll((all) => all.map((b) => {
+          const text = [...b.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.textContent);
+          if (!text) return true;
+          const range = document.createRange();
+          range.setStart(text, 0);
+          range.setEnd(text, 1);
+          const [at, box] = [range.getBoundingClientRect(), b.getBoundingClientRect()];
+          return at.left >= box.left - 1 && at.right <= box.right + 1;
+        }));
+        expect(starts.length).toBeGreaterThan(2);
+        expect(starts, 'the first letter of every name is on the screen').toEqual(starts.map(() => true));
+        return;
+      }
       if (state === 'missing') await page.locator('[data-accept]').click();
       await approve(page).click();
       await expect(stage(page, 'saved')).toBeVisible();
