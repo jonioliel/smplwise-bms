@@ -49,8 +49,10 @@ register("customer_turnover", {
     "not_his": ("הכרטיס הזה אינו של הלקוח במקום הזה, או שהוא מופיע בשני הצדדים.", "This card is not of the customer in this place, or it is on both sides."),
     "day_not_over": ("היום האחרון, {day}, עוד לא הסתיים, ולכן אין קריאה אחרונה.", "The last day, {day}, is not over yet, so there is no last reading."),
     "already_left": ("הלקוח כבר עזב את המקום ב־{day}.", "The customer already left this place on {day}."),
-    "billed_after": ("חשבון {number} כבר הופק וכולל ימים אחרי {day}. חשבון שהופק לא משתנה: יש לתקן או לבטל אותו, או לבחור יום אחר.",
-                     "Bill {number} was issued and covers days after {day}. An issued bill does not change: correct or cancel it, or choose another day."),
+    "billed_after": ("חשבון {number} של הלקוח שעוזב כבר הופק עד {last}, וכולל ימים אחרי {day}. יש לבטל אותו במסך החשבונות ולבדוק שוב: הימים עד {day} ייכנסו לחשבון הסופי. אפשר גם לבחור יום אחר.",
+                     "Bill {number} of the leaving customer was issued until {last}, and covers days after {day}. Cancel it on the bills screen and check again: the days until {day} go into the final bill. Or choose another day."),
+    "paid_after": ("חשבון {number} של הלקוח שעוזב כבר שולם עד {last}, וכולל ימים אחרי {day}. חשבון ששולם אי אפשר לבטל, ולכן המקום יכול לעבור רק אחרי {last}.",
+                   "Bill {number} of the leaving customer was paid until {last}, and covers days after {day}. A paid bill cannot be cancelled, so the place can pass only after {last}."),
     "place_held": ("המקום רשום על לקוח נוסף בתקופה הזו.", "Another customer holds this place in this period."),
     "customer_same": ("יש כבר לקוח עם אותם פרטים. זה אותו לקוח?", "There is already a customer with the same details. Is it the same customer?"),
     "customer_closed": ("כרטיס החשבונות של הלקוח שנכנס סגור, ואי אפשר לפתוח בו חשבון.", "The billing card of the entering customer is closed, so no account can be opened on it."),
@@ -64,8 +66,8 @@ register("customer_turnover", {
                      "\"{name}\" did not report until the end of {day}. The final bill will end at its last report."),
     "unbilled_before": ("יותר משנה בלי חשבון ב\"{name}\". החשבון הסופי יכלול רק את התקופה האחרונה, ואת הימים שלפניה יש לחייב בנפרד.",
                         "More than a year without a bill on \"{name}\". The final bill covers the last period only; the days before it need bills of their own."),
-    "first_bill_by_hand": ("הימים {days} של הלקוח שנכנס כבר הסתיימו, ולכן לא תיווצר להם טיוטה אוטומטית ב\"{name}\". אחרי השמירה צריך להכין את החשבון הזה ידנית.",
-                           "The days {days} of the entering customer are already over, so \"{name}\" gets no automatic draft for them. Make this bill by hand after saving."),
+    "first_bill_by_hand": ("הימים מ־{first} עד {last} של הלקוח שנכנס כבר הסתיימו, ולכן ההרצה האוטומטית לא תכין להם חשבון. אחרי השמירה צריך להכין אותו ידנית, ב\"{name}\" שבכרטיס של הלקוח שנכנס.",
+                           "The days from {first} to {last} of the entering customer are already over, so the automatic run makes no bill for them. After saving, make it by hand, on \"{name}\" of the entering customer's card."),
     "resident_unlinked": ("הטלפון של {name} יישאר מחובר למקום הזה, כי הכרטיס לא שייך לאף לקוח. אפשר לשייך את הכרטיס ללקוח שעוזב או ללקוח שנכנס לפני השמירה, או לאשר שהוא נשאר.",
                           "The phone of {name} stays connected to this place, because the card belongs to no customer. Link the card to the customer who leaves or to the one who enters before saving, or confirm that it stays."),
     "phones_disconnected": ("הטלפונים של {name} ינותקו מהאפליקציה, וביטול לא יחבר אותם מחדש.", "The phones of {name} are signed out of the app, and an undo does not sign them in again."),
@@ -354,8 +356,7 @@ def _fill(conn: sqlite3.Connection, a: _Account, view: dict[str, Any], c: Mappin
                **{k: row[k] for k in ("period_months", "period_anchor_day", "period_anchor_month", "timezone", "auto_mode")}}
     over = per.regular_periods(eb.cycle_of({**dict(row), "first_period_start": first.isoformat()}), today)
     if over and row["auto_mode"] != "off":  # bill_ledger.due_periods: never a period that ended before the account was there
-        days = per.Period(first, over[-1].end)
-        missing.append(_issue("first_bill_by_hand", {**about, "days": _days(days)}, days=f"{_he(days.start)} - {_he(days.last_day)}", name=a.opens["name"]))
+        missing.append(_issue("first_bill_by_hand", {**about, "days": _days(per.Period(first, over[-1].end))}, first=_he(first), last=_he(over[-1].last_day), name=a.opens["name"]))
     view["opens"] = {"name": a.opens["name"], "first_period_start": first.isoformat(), "tariff_name": tariff["name"], "auto_mode": row["auto_mode"]}
 
 
@@ -365,8 +366,9 @@ def _final(conn: sqlite3.Connection, a: _Account, view: dict[str, Any], last: dt
     m, row, end = a.medium, a.row, last + dt.timedelta(days=1)
     bills = m.rows(conn, row["id"])
     over = [b for b in bills if b["state"] != "draft" and _day(b["period_end"]) > end]
-    if over:
-        blockers.append(_issue("billed_after", {**about, "bill_id": over[0]["id"]}, number=over[0]["number"], day=_he(last)))
+    if over:  # nobody pays for the days of the next customer: only an issued bill that was not paid can be cancelled
+        blockers += [_issue("paid_after" if b["state"] == "paid" else "billed_after", {**about, "bill_id": b["id"], "days": _days(_period(b))}, number=b["number"],
+                            day=_he(last), last=_he(_period(b).last_day)) for b in over]
         return None
     closed = account_span.of(conn, m.name, row["id"]).last is not None
     # a draft a person made of exactly these days is made again too: the monthly clean-up would take it, and nobody bills them later
@@ -662,7 +664,8 @@ def _view(reach: Reach, record: Mapping[str, Any], customer_id: str) -> dict[str
             finals.append({**out, "total": row["total"]} if row and reach.viewer.holds_installation(f"{a['m']}.bills") else out)
         if side == "entering" and a["new"]:
             row = m.get_account_any(conn, a["new"])
-            opened.append({"medium": a["m"], "account_id": a["new"], "name": row["name"], "first_period_start": row["first_period_start"]})
+            opened.append({"medium": a["m"], "account_id": a["new"], "name": row["name"], "first_period_start": row["first_period_start"],
+                           "by_hand": _by_hand(conn, m.KIND, row)})
     may = _may(reach, building, {a["m"] for a in record["accounts"]})
     if side == "entering":  # his card says nothing of the other side, so the undo is not here either
         why = [_issue("other_card")]
@@ -672,6 +675,25 @@ def _view(reach: Reach, record: Mapping[str, Any], customer_id: str) -> dict[str
             "next": who if side == "entering" else None, "place": place,
             "ends_on": record["ends_on"], "starts_on": record["starts_on"], "finals": finals, "opened": opened,
             "undo": {"possible": not why, "why": why, "permanent": _stays(reach, record) if side == "leaving" and may else []}}
+
+
+def _by_hand(conn: sqlite3.Connection, kind: Any, account: sqlite3.Row) -> dict[str, Any] | None:
+    """The first days that were over when the account was opened, and that are on no bill yet: the automatic run never makes them
+    (bill_ledger.due_periods), so a person does, as one bill of these days."""
+    if account["auto_mode"] == "off" or account["status"] != "active" or account["deleted_at"]:
+        return None
+    opened = per.local_date(eb._parse_iso(account["created_at"]) or eb.now_utc(), account["timezone"])
+    bills = [_period(b) for b in conn.execute(f"SELECT period_start, period_end FROM {kind.table} WHERE account_id = ? AND state != 'void'", (account["id"],)).fetchall()]
+    out: per.Period | None = None
+    for p in per.regular_periods(eb.cycle_of(account), min(opened, _day(customers._today(conn)))):
+        free = not any(b.start < p.end and b.end > p.start for b in bills)
+        if out is None:
+            out = p if free else None
+        elif free and out.end == p.start and (p.end - out.start).days <= per.MAX_PERIOD_DAYS:
+            out = per.Period(out.start, p.end)
+        else:
+            break
+    return _days(out) if out else None
 
 
 def _stays(reach: Reach, record: Mapping[str, Any]) -> list[dict[str, Any]]:
