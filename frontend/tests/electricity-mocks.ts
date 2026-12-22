@@ -197,6 +197,12 @@ export async function installElectricityMock(page: Page, opts: MockOptions = {})
       if (!perms.includes('energy.manage')) return err(route, 403, 'forbidden', 'אין הרשאה');
       if (e === 'connect' && method === 'GET') return json(route, found);
       if (e === 'connect/places') return json(route, { floors: found.floors, units: found.units });
+      if (e === 'connect/clocks') {
+        const ids = (body as { meter_ids: string[] }).meter_ids;
+        const done = found.clocks.filter((c) => ids.includes(c.meter_id));
+        found.clocks = found.clocks.filter((c) => !ids.includes(c.meter_id));
+        return json(route, { items: ids.map((id) => ({ meter_id: id, status: done.some((c) => c.meter_id === id) ? 'completed' : 'skipped' })), completed: done.length });
+      }
       const checks = demoCheck(found, (body as { items: ConnectItem[] }).items);
       if (e === 'connect/check') return json(route, { items: checks });
       const saved = checks.map((c, i) => {

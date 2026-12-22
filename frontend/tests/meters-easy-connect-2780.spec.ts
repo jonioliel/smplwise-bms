@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { inPageCheck } from './layout-guard';
 import { installElectricityMock, PERMS, url, type MockOptions } from './electricity-mocks';
-import { demoFound } from '../src/electricity/connect-mock';
+import { demoClocks, demoFound } from '../src/electricity/connect-mock';
 
 // METERS-EASY-CONNECT-2780: the wizard that connects several meters at once, inside the meters page, against the mock server.
 
@@ -129,7 +129,7 @@ test.describe('connecting several meters', () => {
   });
 
   test('nothing found: the manual choice is one step away', async ({ page }) => {
-    await open(page, { found: { items: [], truncated: false, floors: [], units: [] } });
+    await open(page, { found: { items: [], truncated: false, floors: [], units: [], clocks: [] } });
     await expect(wiz(page, '[data-connect-empty]')).toBeVisible();
     await wiz(page, '[data-connect-manual]').click();
     await expect(page.locator(`${PAGE} [data-add-dialog]`)).toHaveAttribute('open', '');
@@ -152,6 +152,24 @@ test.describe('connecting several meters', () => {
     await expect(page.locator(`${PAGE} [data-add-meter]`)).toHaveCount(0);
   });
 
+  test('meters connected earlier get their reading clock only after a yes, and what changes is shown first', async ({ page }) => {
+    const st = await open(page, { found: { ...demoFound(8), clocks: demoClocks(3) } });
+    await expect(wiz(page, '[data-connect-clocks]')).toContainText('מונים קיימים שאפשר להשלים להם שעון קריאה: 3');
+    await wiz(page, '[data-connect-clocks-open]').click();
+    await expect(wiz(page, '[data-connect-row]')).toHaveCount(3);
+    await expect(wiz(page, '[data-connect-row]').nth(0)).toContainText('בלי שינוי במצב');
+    await expect(wiz(page, '[data-connect-row]').nth(1)).toContainText('יופיע כלא מדווח');
+    await wiz(page, '[data-connect-back]').click();
+    expect(st.calls.filter((c) => c.path === 'connect/clocks')).toEqual([]);
+    await wiz(page, '[data-connect-clocks-open]').click();
+    await wiz(page, '[data-connect-clocks-save]').click();
+    await expect(wiz(page, '[data-connect-clocks-done]')).toHaveAttribute('data-connect-clocks-done', '3');
+    expect(st.calls.filter((c) => c.path === 'connect/clocks').map((c) => c.body)).toEqual([{ meter_ids: ['k1', 'k2', 'k3'] }]);
+    await wiz(page, '[data-connect-back]').click();
+    await expect(wiz(page, '[data-connect-row]').first()).toBeVisible();
+    await expect(wiz(page, '[data-connect-clocks]')).toHaveCount(0);
+  });
+
   test('the place and the main mark can be changed later from the meter card', async ({ page }) => {
     const st = await open(page, {}, '/infra/electricity/meters?meter=m1');
     const card = `${PAGE} elec-meter-card`;
@@ -169,8 +187,11 @@ test.describe('connecting several meters', () => {
     test(`107 meters and names at the edge fit without scrolling: ${size}`, async ({ page }) => {
       test.setTimeout(180_000);
       await page.setViewportSize({ width, height });
-      const st = await open(page, { found: demoFound(107, true) });
+      const st = await open(page, { found: { ...demoFound(107, true), clocks: demoClocks(40, true) } });
       await fits(page, `${size}: choose`);
+      await wiz(page, '[data-connect-clocks-open]').click();
+      await fits(page, `${size}: the reading clock of 40 meters`);
+      await wiz(page, '[data-connect-back]').click();
       const per = await wiz(page, '[data-connect-row]').count();
       expect(per, 'rows on a page').toBeGreaterThanOrEqual(size === 'phone' ? 3 : 5);
       await wiz(page, '[data-connect-all]').click();

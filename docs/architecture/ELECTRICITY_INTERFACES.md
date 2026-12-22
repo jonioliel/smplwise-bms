@@ -299,10 +299,11 @@ already an active or paused meter), `meter_in_use` 409 (`details.accounts`), `me
 
 | Method | Path | Permission | Request | Response |
 |---|---|---|---|---|
-| GET | `/energy/connect` | energy.manage | - | `{items: [FoundMeter], truncated, floors, units}` |
+| GET | `/energy/connect` | energy.manage | - | `{items: [FoundMeter], truncated, floors, units, clocks: [{meter_id, name, read_at, state, state_after}]}` |
 | GET | `/energy/connect/places` | energy.manage | - | `{floors, units}` |
 | POST | `/energy/connect/check` | energy.manage | `{items: [ConnectItem]}` (1..200) | `{items: [ConnectCheck]}`; nothing is written |
 | POST | `/energy/connect` | energy.manage | `{items: [ConnectItem]}` (1..200) | `{items: [{ref, status: 'created'\|'exists'\|'failed', meter_id, problem}], created, existing, failed}` |
+| POST | `/energy/connect/clocks` | energy.manage | `{meter_ids: [string]}` (1..500) | `{items: [{meter_id, status: 'completed'\|'skipped'}], completed}`; the reading clock of meters connected earlier |
 | GET | `/energy/measurements?meter_ids=a,b` | energy.view | - (no ids = every active and paused meter; up to 500) | `{connected, fresh_for_seconds, not_reporting_after_seconds, items: [MeterMeasurements]}`; each meter with its `state` as in the list, each value `ok`, `late`, `stale` or `missing` |
 
 `ConnectItem`: `{ref, medium, name, floor_id?, unit_id?, ratio?, main?, sensors?, accept_no_reading?, seen?}`. A meter is saved whole or not at

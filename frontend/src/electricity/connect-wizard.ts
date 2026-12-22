@@ -10,14 +10,14 @@ import '../components/sw-pager';
 import '../components/sw-state-panel';
 import '../components/sw-steps';
 import { describeError } from '../api/client';
-import { checkConnect, foundMeters, saveConnect, type ConnectCheck, type ConnectResults, type FoundMeter, type FoundMeters } from '../api/electricity-connect';
+import { addClocks, checkConnect, foundMeters, saveConnect, type ClockMeter, type ConnectCheck, type ConnectResults, type FoundMeter, type FoundMeters } from '../api/electricity-connect';
 import { checkedOf } from '../components/sw-checkbox-logic';
 import { SkinController } from '../design/skin';
 import { RowFit } from '../incidents/row-fit';
 import { tr } from '../i18n/msg/electricity';
 import { approve, byTrouble, draftOf, failedRefs, inFilter, isPending, itemOf, kindOf, matches, nameErrors, pageRows, pagesOf, ratioOf, type Draft, type FoundFilter } from './connect-logic';
 import { checkText, closedText, doubtText, measuresText, placeGroups, placeKeyText, problemText, type PlaceGroup } from './connect-words';
-import { fmtKwh } from './format';
+import { fmtDateTime, fmtKwh } from './format';
 import { elecCss } from './styles';
 
 const STEPS = [tr('בחירה'), tr('שם ומיקום'), tr('בדיקה וחיבור')];
@@ -52,6 +52,9 @@ export class ElecConnectWizard extends LitElement {
   @state() private busy = false;
   @state() private actionError = '';
   @state() private result: ConnectResults | null = null;
+  /** The side view of the first step: meters connected earlier that can get their reading clock; `clocksDone` = how many just got it. */
+  @state() private clocksOpen = false;
+  @state() private clocksDone = 0;
   @state() private phone = false;
   /** The height the list got in the last layout (what is left after the lines around it): the page is guessed from it. */
   private boxH = 340;
@@ -86,6 +89,19 @@ export class ElecConnectWizard extends LitElement {
         gap: var(--sw-s-3);
         block-size: min(calc(var(--sw-s-10) * 19), calc(100dvh - var(--sw-s-10) * 4.75));
         min-inline-size: 0;
+      }
+      .pick {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--sw-s-1) var(--sw-s-4);
+      }
+      .clk {
+        display: flex;
+        align-items: center;
+        gap: var(--sw-s-2);
+        color: var(--sw-text-2);
       }
       .bar {
         display: flex;
@@ -141,6 +157,10 @@ export class ElecConnectWizard extends LitElement {
       }
       .s2 .r {
         grid-template-columns: minmax(0, 1.5fr) calc(var(--sw-s-10) * 3.75) calc(var(--sw-s-10) * 2.75) minmax(0, 1.2fr);
+        min-block-size: calc(var(--sw-s-8) + var(--sw-s-6));
+      }
+      .sc .r {
+        grid-template-columns: minmax(0, 1fr) auto;
         min-block-size: calc(var(--sw-s-8) + var(--sw-s-6));
       }
       .two {
@@ -446,6 +466,32 @@ export class ElecConnectWizard extends LitElement {
     }
   }
 
+  private showClocks(on: boolean) {
+    this.clocksOpen = on;
+    this.clocksDone = 0;
+    this.actionError = '';
+    this.page = 1;
+    this.fit.reset();
+  }
+
+  private async saveClocks() {
+    const data = this.data as FoundMeters;
+    if (this.busy || !data.clocks.length) return;
+    this.busy = true;
+    this.actionError = '';
+    try {
+      this.clocksDone = await addClocks(data.clocks.map((c) => c.meter_id));
+      this.data = { ...data, clocks: [] };
+      this.page = 1;
+      this.fit.reset();
+      this.fire('connected');
+    } catch (err) {
+      this.actionError = describeError(err);
+    } finally {
+      this.busy = false;
+    }
+  }
+
   /** Another try for what did not go in: the meters that failed, and the ones the check held back. */
   private retry() {
     const res = this.result as ConnectResults;
@@ -483,10 +529,28 @@ export class ElecConnectWizard extends LitElement {
         <sw-field type="search" data-connect-search placeholder=${tr('חיפוש לפי שם, דגם או אזור')} .value=${this.q} @input=${(e: Event) => { this.q = (e.target as HTMLInputElement).value; this.page = 1; }}></sw-field>
         ${this.filterChip('new', tr('אפשר לחבר'))}${this.filterChip('doubt', tr('כדאי לבדוק'))}${this.filterChip('connected', tr('כבר מחוברים'))}${this.filterChip('blocked', tr('לא זמינים'))}
       </div>
-      ${open.length ? html`<sw-checkbox data-connect-all label=${this.q || this.filter !== 'new' ? tr('לבחור את כל {n} המונים ברשימה', { n: open.length }) : tr('לבחור את כל {n} המונים', { n: open.length })}
+      ${open.length || this.data?.clocks.length ? html`<div class="pick">${open.length ? html`<sw-checkbox data-connect-all label=${this.q || this.filter !== 'new' ? tr('לבחור את כל {n} המונים ברשימה', { n: open.length }) : tr('לבחור את כל {n} המונים', { n: open.length })}
         ?checked=${on === open.length} ?indeterminate=${on > 0 && on < open.length} @change=${(e: Event) => this.toggle(open, checkedOf(e))}></sw-checkbox>` : nothing}
+        ${this.data?.clocks.length ? html`<div class="clk" data-connect-clocks><span>${tr('מונים קיימים שאפשר להשלים להם שעון קריאה: {n}', { n: this.data.clocks.length })}</span>
+          <sw-button size="sm" data-connect-clocks-open @click=${() => this.showClocks(true)}>${tr('פרטים')}</sw-button></div>` : nothing}</div>` : nothing}
       ${this.list('s0', rows, (m) => this.chooseRow(m), this.q ? tr('לא נמצא מונה מתאים לחיפוש') : tr('אין כאן מונים'),
         html`<span data-connect-count>${this.picked.size === 1 ? tr('נבחר מונה אחד') : this.picked.size ? tr('נבחרו {n} מונים', { n: this.picked.size }) : ''}</span>`)}`;
+  }
+
+  private renderClocks(): TemplateResult {
+    if (this.clocksDone) {
+      return html`<div class="done" data-connect-clocks-done=${this.clocksDone}><div class="alert ok" role="status"><div class="grow">${this.clocksDone === 1 ? tr('שעון הקריאה הושלם למונה אחד.') : tr('שעון הקריאה הושלם ל-{n} מונים.', { n: this.clocksDone })}</div></div></div>`;
+    }
+    return html`<div class="alert info"><div class="grow">${tr('שעון הקריאה אומר מתי המונה נקרא באמת. אחרי ההשלמה, מונה שלא נקרא זמן רב יופיע כלא מדווח, גם אם הערך האחרון שלו עדיין מוצג. קריאות, צריכה וחיובים לא משתנים.')}</div></div>
+      ${this.list('sc', this.data?.clocks ?? [], (c) => this.clockRow(c), tr('אין כאן מונים'), this.actionError ? html`<span class="msg" role="alert" data-connect-error>${this.actionError}</span>` : nothing)}`;
+  }
+
+  private clockRow(c: ClockMeter): TemplateResult {
+    const text = c.state_after === c.state ? tr('בלי שינוי במצב') : tr('יופיע כלא מדווח');
+    return html`<div class="r" data-connect-row=${c.meter_id}>
+      <div class="two"><div class="t1" title=${c.name}>${c.name}</div><div class="t2">${tr('נקרא לאחרונה: {when}', { when: fmtDateTime(c.read_at) })}</div></div>
+      <div class="say"><span class="chip ${c.state_after === c.state ? 'c-mut' : 'c-warn'}">${text}</span></div>
+    </div>`;
   }
 
   private chooseRow(m: FoundMeter): TemplateResult {
@@ -608,6 +672,7 @@ export class ElecConnectWizard extends LitElement {
     if (!this.data?.items.length) {
       return html`<sw-state-panel icon="bolt" state="empty" heading=${tr('לא נמצאו מונים')} hint=${tr('מונה מופיע כאן אחרי שהמכשיר שלו מחובר ומדווח צריכה. אפשר גם לבחור חיישן ידנית.')} data-connect-empty></sw-state-panel>`;
     }
+    if (this.clocksOpen) return this.renderClocks();
     return this.step === 0 ? this.renderChoose() : this.step === 1 ? this.renderPlace() : this.renderCheck();
   }
 
@@ -622,6 +687,11 @@ export class ElecConnectWizard extends LitElement {
       return html`${left ? html`<sw-button slot="footer" data-connect-retry @click=${() => this.retry()}>${left === 1 ? tr('ניסיון נוסף למונה שנשאר') : tr('ניסיון נוסף ל-{n} שנשארו', { n: left })}</sw-button>` : nothing}
         <sw-button slot="footer" variant="primary" data-connect-done @click=${() => this.fire('close')}>${tr('סיום')}</sw-button>`;
     }
+    if (this.clocksOpen) {
+      const n = this.data?.clocks.length ?? 0;
+      return html`${n ? html`<sw-button slot="footer" variant="primary" data-connect-clocks-save ?disabled=${this.busy} @click=${() => void this.saveClocks()}>${this.busy ? tr('שומר…') : n === 1 ? tr('השלמה למונה אחד') : tr('השלמה ל-{n} מונים', { n })}</sw-button>` : nothing}
+        <sw-button slot="footer" data-connect-back ?disabled=${this.busy} @click=${() => this.showClocks(false)}>${tr('חזרה')}</sw-button>`;
+    }
     if (this.step === 0) return html`<sw-button slot="footer" variant="primary" data-connect-next ?disabled=${!this.picked.size} @click=${() => this.go(1)}>${tr('המשך')}</sw-button>${manual}${cancel}`;
     if (this.step === 1) {
       const errors = this.errors();
@@ -633,9 +703,9 @@ export class ElecConnectWizard extends LitElement {
   }
 
   render() {
-    const steps = this.phase === 'ready' && !!this.data?.items.length && !this.result;
-    return html`<sw-dialog open xl heading=${tr('חיבור מונים')} subheading=${steps && this.phone ? tr('שלב {n} מתוך 3: {name}', { n: this.step + 1, name: STEPS[this.step] }) : ''} ?locked=${this.busy} data-connect-dialog @close=${(e: Event) => { e.stopPropagation(); this.fire('close'); }}>
-      <div class="cw" data-connect-step=${this.result ? 'done' : this.step + 1}>
+    const steps = this.phase === 'ready' && !!this.data?.items.length && !this.result && !this.clocksOpen;
+    return html`<sw-dialog open xl heading=${this.clocksOpen ? tr('השלמת שעון קריאה') : tr('חיבור מונים')} subheading=${steps && this.phone ? tr('שלב {n} מתוך 3: {name}', { n: this.step + 1, name: STEPS[this.step] }) : ''} ?locked=${this.busy} data-connect-dialog @close=${(e: Event) => { e.stopPropagation(); this.fire('close'); }}>
+      <div class="cw" data-connect-step=${this.clocksOpen ? 'clocks' : this.result ? 'done' : this.step + 1}>
         ${steps && !this.phone ? html`<sw-steps .steps=${STEPS} .current=${this.step}></sw-steps>` : nothing}
         ${this.renderBody()}
       </div>
