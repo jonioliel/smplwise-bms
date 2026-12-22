@@ -38,7 +38,7 @@ interface Gate {
   calls: string[];
   bodies: Array<{ route: string; body: Record<string, unknown> }>;
 }
-const COMMITTEE = [{ id: 'r-jan', title: 'ועד בית - ינואר', amount_minor: 25000, currency: 'ILS', due_date: '2027-01-20', period: '2027-01', state: 'open', notice: null, unit: '23', building: 'מגדל האלה' }];
+const COMMITTEE = [{ id: 'r-jan', title: 'ועד בית - ינואר', amount_minor: 25000, currency: 'ILS', due_date: '2027-01-20', period: '2027-01', state: 'unpaid', notice: null, unit: '23', building: 'מגדל האלה' }];
 const newGate = (over: Partial<Gate> = {}): Gate => ({
   lang: 'he', bundle: BUNDLE!, bills: STORY, usage: USAGE, billsDown: false, gone: new Set(), charges: COMMITTEE, chargesOff: false, calls: [], bodies: [], ...over,
 });

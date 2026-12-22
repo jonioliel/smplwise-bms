@@ -1,0 +1,105 @@
+/**
+ * RESIDENT-BILLS-UI-2800: what the bills' screens decide, without the DOM (tests/unit-resident-bills-2800.spec.ts runs it in Node): which bills are
+ * to pay now, how a period and a quantity read, what two months may be compared, and which months are on no bill yet. No money is computed
+ * here: a total is written as the gate sent it.
+ */
+import type { BillRow, Bills, UsageKind } from './api';
+import { dateText, localeOf, type Lang } from './text';
+
+type Period = BillRow['period'];
+type Month = UsageKind['months'][number];
+export type Kind = BillRow['kind'];
+
+/** The day on this phone, as `YYYY-MM-DD`. */
+export function todayOf(now = new Date()): string {
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+}
+
+const lastOf = (month: string): string => {
+  const [y, m] = month.split('-').map(Number);
+  return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
+};
+
+/** A calendar day in the page's words. */
+export const dayText = (lang: Lang, day: string): string => dateText(lang, `${day}T12:00:00Z`);
+
+/** `2026-11` as "November 2026". */
+export function monthText(lang: Lang, month: string): string {
+  return new Intl.DateTimeFormat(localeOf(lang), { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-15T12:00:00Z`));
+}
+
+/** A bill's period: a month by its name, any other days by their dates. */
+export function periodText(lang: Lang, p: Period): string {
+  const month = p.start.slice(0, 7);
+  return p.start === `${month}-01` && p.end === lastOf(month) ? monthText(lang, month) : `${dayText(lang, p.start)} - ${dayText(lang, p.end)}`;
+}
+
+/** A decimal string in the page's digits, never with more places than `places`. */
+export function numText(lang: Lang, value: string | number, places = 2): string {
+  return new Intl.NumberFormat(localeOf(lang), { maximumFractionDigits: places }).format(Number(value));
+}
+
+/** The price of one unit, as exact as the bill writes it. */
+export function priceText(lang: Lang, value: string): string {
+  return new Intl.NumberFormat(localeOf(lang), { style: 'currency', currency: 'ILS', minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(Number(value));
+}
+
+/** Money of the gate ("412.60") in the minor units the page's money words take. */
+export const minorOf = (total: string): number => Math.round(Number(total) * 100);
+
+/** Still to pay as the resident sees it: whoever said "I paid" waits for an answer and is not asked again. */
+export const isDue = (b: BillRow): boolean => b.state === 'to_pay' && b.report?.state !== 'waiting';
+
+/** The bills to pay, the nearest day first (a bill without a day last). */
+export function dueOf(items: readonly BillRow[]): BillRow[] {
+  return items.filter(isDue).sort((a, b) => (a.due_on ?? '9').localeCompare(b.due_on ?? '9') || a.period.end.localeCompare(b.period.end));
+}
+
+/** The rows of the small card: what is to pay and what was corrected after a payment; when there is none of these, the newest bill of each kind. */
+export function cardRows(d: Bills, max = 3): BillRow[] {
+  const now = [...dueOf(d.items), ...d.items.filter((b) => b.state === 'corrected_after_payment')];
+  return now.length ? now.slice(0, max) : d.items.filter((b) => b.id === d.latest[b.kind]);
+}
+
+/** The units named on the answers, in the order they first appear. */
+export function placesOf(rows: readonly { place?: string | null }[]): string[] {
+  return [...new Set(rows.map((r) => r.place).filter((p): p is string => !!p))];
+}
+
+const whole = (m: Month): boolean => m.complete && m.quantity !== null && m.period.start === `${m.month}-01` && m.period.end === lastOf(m.month);
+
+/** How much more (above zero) or less than the month before; null unless both are whole months that were measured on every day. */
+export function changeOf(months: readonly Month[], i: number): number | null {
+  const now = months[i];
+  const before = months[i - 1];
+  if (!now || !before || !whole(now) || !whole(before)) return null;
+  const next = new Date(`${before.month}-15T12:00:00Z`);
+  next.setUTCMonth(next.getUTCMonth() + 1);
+  return next.toISOString().slice(0, 7) === now.month ? Number(now.quantity) - Number(before.quantity) : null;
+}
+
+/** Is the month still running (its days are counted until today)? */
+export const isRunning = (m: Month, today: string): boolean => m.month === today.slice(0, 7) && m.period.end < lastOf(m.month);
+
+/**
+ * The month is on no bill yet: the gate says so (`unbilled`), it still runs, or it begins after the last bill of its kind. A stay that is
+ * over says nothing by itself: a bill that crosses the day he left is not his to see, so only the gate's own word counts there.
+ */
+export function waitsForBill(d: Bills, kind: Kind, place: string | null | undefined, m: Month, today: string): boolean {
+  const same = (r: { kind: Kind; place?: string | null }) => r.kind === kind && (!place || !r.place || r.place === place);
+  if (d.unbilled.some((u) => same(u) && u.period.start <= m.period.end && u.period.end >= m.period.start)) return true;
+  if (d.until) return false;
+  const last = d.items.filter(same).reduce((end, b) => (b.period.end > end ? b.period.end : end), '');
+  return isRunning(m, today) || (last !== '' && m.period.start > last);
+}
+
+/** The chart's steps: 0 is nothing used, and anything used is at least one step tall. */
+export const STEPS = 50;
+export function stepOf(quantity: string | null, max: number): number {
+  const q = Number(quantity ?? 0);
+  return q > 0 && max > 0 ? Math.max(1, Math.round((q / max) * STEPS)) : 0;
+}
+
+/** The file's name: the bill's own number, in the characters every phone keeps. */
+export const fileName = (number: string): string => `bill-${number.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '')}.pdf`;

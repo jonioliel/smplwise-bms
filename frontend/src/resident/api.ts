@@ -16,7 +16,7 @@
  *    way names its device; another device: the request is not sent and the answer is `PERSON_CHANGED`.
  * Answers are `{"code": ...}`; the page words them (text.ts).
  */
-import type { ResidentMe } from '../api/generated/wire-tenants-resident';
+import type { ResidentBill, ResidentBillRow, ResidentBills, ResidentMe, ResidentUnbilled, ResidentUsageKind } from '../api/generated/wire-tenants-resident';
 import { apiBase } from './base';
 import { bridgeAnswer, type AppBridge } from './bridge';
 
@@ -49,6 +49,14 @@ interface SessionAnswer { session: string; expires_in: number; device_id?: strin
  * consent in the app) stays optional here: an older gate does not send it - see flow.consentMode. */
 export type Me = Omit<ResidentMe, 'consent_editable' | 'timeouts' | 'privacy_behalf'> & Partial<Pick<ResidentMe, 'consent_editable' | 'timeouts' | 'privacy_behalf'>>;
 export interface Device { id: string; kind: string; label: string; state: string; paired_at: string; last_seen_at: string | null; this: boolean }
+/** RESIDENT-BILLS-UI-2800: the gate's answers about bills (`bills`, `bills/{kind}/{id}`, `bills/usage`). Two keys the gate does not send yet are
+ * drawn only when they come: `place`, the unit a bill or a consumption is of, and `how_to_pay`, the management's own words. */
+interface Place { place?: string | null }
+export type BillRow = ResidentBillRow & Place;
+export type Bills = Omit<ResidentBills, 'items' | 'unbilled'> & { items: BillRow[]; unbilled: (ResidentUnbilled & Place)[]; how_to_pay?: string | null };
+export type Bill = Omit<ResidentBill, 'bill'> & { bill: BillRow };
+export type UsageKind = ResidentUsageKind & Place;
+export interface Usage { items: UsageKind[] }
 /** TENANTS-COMMITTEE-BUILDING-PICKER-2750: one building where this phone has a committee place (`me.committee.buildings`). */
 export type CommitteeBuilding = NonNullable<NonNullable<Me['committee']>['buildings']>[number];
 
