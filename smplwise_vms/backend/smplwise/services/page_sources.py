@@ -14,7 +14,8 @@ first one: with roles that differ in their choices only the route knows which pe
 
 CAMERA-DENY-REPORTS-2780: a deny on a camera (or on its floor, building or site) counts in such a list like a recorder choice that closes
 it. It counts for the permissions its role carries, as everywhere, and always for the camera list's own (LISTED): a camera that is not in a
-person's camera list is not named to him by a page that asks no camera permission. A system administrator is never narrowed.
+person's camera list is not named to him by a page that asks no camera permission. A page that is read with any of several permissions keeps
+the camera while one of those he holds is left on it. A system administrator is never narrowed.
 
 Nothing here grants anything, and everything here is a no-op for a person whom nothing narrows (his bindings are read, nothing more)."""
 from __future__ import annotations
@@ -80,7 +81,7 @@ class Sources:
     def require_camera(self, camera_id: str, *permissions: str) -> None:
         """The audited 403 for a camera closed to a person whose permission is held over the whole installation (the route asks
         `INSTALLATION`): `recorder_closed` by his recorder choice, `forbidden` by a deny."""
-        if camera_id in self.denied_cameras(*permissions, LISTED):
+        if camera_id in self.denied_cameras(*permissions):
             refuse_denied(self.conn, self.principal, camera_id, permissions[0])
         if camera_id in self.closed_by_choice(*permissions):
             refuse(self.conn, self.principal, "camera", camera_id, permissions[0])
@@ -106,22 +107,31 @@ class Sources:
         return frozenset(r["id"] for r in self.conn.execute("SELECT id FROM recorders").fetchall() if self.recorder(r["id"], *permissions))
 
     def denied_cameras(self, *permissions: str) -> frozenset[str]:
-        """The cameras a deny takes away for any of the permissions (`access.denied_cameras`; a camera that was deleted since included)."""
+        """The cameras a deny takes away from a page he reads with ANY of the permissions: not in his camera list, or denied for each of the
+        permissions he holds. A camera that was deleted since is included when the deny is on the camera itself."""
         if not self._denies:
             return frozenset()
-        from ..rbac import role_permissions
-        from .access import camera_scope
+        from ..rbac import INSTALLATION, authorize
 
-        for p in permissions:
-            if p not in self._denied:
-                own = {b["scope_id"] for b in self._denies if b["scope_type"] == "camera" and p in role_permissions(self.conn, b["role_id"])}
-                self._denied[p] = camera_scope(self.conn, self.principal, p, limited=False).denied | own
-        return frozenset().union(*(self._denied[p] for p in permissions))
+        out = self._denied_for(LISTED)
+        if permissions:
+            held = [p for p in permissions if authorize(self.conn, self.principal, p, INSTALLATION).allowed] if len(permissions) > 1 else []
+            out |= frozenset.intersection(*(self._denied_for(p) for p in held or permissions))
+        return out
+
+    def _denied_for(self, permission: str) -> frozenset[str]:
+        if permission not in self._denied:
+            from ..rbac import role_permissions
+            from .access import camera_scope
+
+            own = {b["scope_id"] for b in self._denies if b["scope_type"] == "camera" and permission in role_permissions(self.conn, b["role_id"])}
+            self._denied[permission] = camera_scope(self.conn, self.principal, permission, limited=False).denied | own
+        return self._denied[permission]
 
     def closed_cameras(self, *permissions: str) -> frozenset[str]:
-        """The cameras closed to the person in a list he reads with ANY of the permissions, by his recorder choice or by a deny (of one of
-        the permissions, or of the camera list); empty when nothing narrows him."""
-        return self.closed_by_choice(*permissions) | self.denied_cameras(*permissions, LISTED)
+        """The cameras closed to the person in a list he reads with ANY of the permissions, by his recorder choice or by a deny
+        (`denied_cameras`); empty when nothing narrows him."""
+        return self.closed_by_choice(*permissions) | self.denied_cameras(*permissions)
 
     def closed_by_choice(self, *permissions: str) -> frozenset[str]:
         """`closed_cameras` for the recorder choice alone; empty when nothing limits him."""
@@ -149,12 +159,12 @@ class Sources:
 
     def camera_named(self, camera_id: str | None, *permissions: str) -> bool:
         """May the NAME of a camera be shown where no camera permission is asked (a ticket's place, a cost line)? Closed when the choice
-        leaves no right at all on it, or when a deny takes the camera list or one of the page's own `permissions` away."""
+        leaves no right at all on it, or when a deny takes the camera list or the page's own `permissions` away (`denied_cameras`)."""
         if camera_id is None:
             return True
         if self.limited and not _camera_reached(self.conn, self.limits, camera_id):
             return False
-        return camera_id not in self.denied_cameras(*permissions, LISTED)
+        return camera_id not in self.denied_cameras(*permissions)
 
 
 def require_recorder(conn: sqlite3.Connection, principal: Any, recorder_id: str | None, *permissions: str) -> None:

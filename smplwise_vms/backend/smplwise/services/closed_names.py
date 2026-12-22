@@ -8,7 +8,8 @@ rows and leaves these out of them.
     closed.without(doc)   the document without what is about them
 
 Words: an id counts wherever it stands on its own (`smplwise_nvr-2_ch3_sub` names nvr-2); a name counts inside a longer text too, a name of
-one or two characters only as the whole text. A name a camera had before is not known here: a document that carries it beside the camera's
+one or two characters only as the whole text. The name of an open camera or recorder is its own: it counts neither when a closed one has
+the same name nor when a closed one's name is a part of it. A name a camera had before is not known here: a document that carries it beside the camera's
 id is left out as a whole, the way `without` reads "about"."""
 from __future__ import annotations
 
@@ -30,14 +31,16 @@ class ClosedNames:
     def __init__(self, conn: sqlite3.Connection, cameras: Iterable[str] = (), recorders: Iterable[str] = ()) -> None:
         cams, recs = set(cameras), set(recorders)
         names: set[str] = set()
+        opened: set[str] = set()
         ids = cams | recs
-        for r in conn.execute("SELECT id, recorder_id, channel, alias, name_source FROM cameras").fetchall() if cams else ():
+        for r in conn.execute("SELECT id, recorder_id, channel, alias, name_source FROM cameras").fetchall() if ids else ():
+            (names if r["id"] in cams else opened).update(str(n).strip() for n in (r["alias"], r["name_source"]) if n)
             if r["id"] in cams:
-                names |= {str(n).strip() for n in (r["alias"], r["name_source"]) if n}
                 ids.add(f"{r['recorder_id']}_ch{r['channel']}")  # its streams are named by the recorder and the channel
-        for r in conn.execute("SELECT id, name FROM recorders").fetchall() if recs else ():
-            if r["id"] in recs and r["name"]:
-                names.add(str(r["name"]).strip())
+        for r in conn.execute("SELECT id, name FROM recorders").fetchall() if ids else ():
+            (names if r["id"] in recs else opened).add(str(r["name"] or "").strip())
+        names -= opened | {""}
+        self._opened = _alone(o for o in opened if any(n in o for n in names))
         self._exact = frozenset(ids | names)
         self._ids = _alone(ids)
         self._words = _alone(ids | {n for n in names if len(n) > SHORT_NAME})
@@ -49,7 +52,10 @@ class ClosedNames:
         return self._ids is not None and value is not None and self._ids.search(str(value)) is not None
 
     def _said(self, text: str) -> bool:
-        return self._words is not None and (text.strip() in self._exact or self._words.search(text) is not None)
+        if self._words is None:
+            return False
+        rest = self._opened.sub(" ", text) if self._opened is not None and not self.is_source(text) else text
+        return text.strip() in self._exact or self._words.search(rest) is not None
 
     def said_in(self, value: Any) -> bool:
         if isinstance(value, str):

@@ -9,6 +9,8 @@ A page whose permission is held over the whole installation gives a person the c
 - a deny on a camera, or on its floor, building or site, counts like a recorder choice that closes the camera. It counts for the
   permissions its role carries, and always when it takes the camera list (`map.read`) away: a camera that is not in a person's camera
   list is not named to him by any of these pages;
+- a page that is read with any of several permissions keeps the camera while one of those he holds is left on it (the equipment register:
+  the report's permission or the settings'). A deny of one permission leaves the pages of the others as they were;
 - a list leaves the camera out, or says how many more there are and never which;
 - a save by somebody who was not shown a camera leaves everything about it as it is; naming a camera that is closed to him is refused;
 - a system administrator, and whoever has no deny and no recorder choice, reads exactly what he always read.
@@ -19,17 +21,18 @@ A page whose permission is held over the whole installation gives a person the c
   `camera_named(id, *permissions)`; `narrowed` (does anything narrow this person). `require_camera` answers `recorder_closed` for the
   choice and `forbidden` (reason `camera_denied`) for a deny; both are audited. For a person with neither, his bindings are read and nothing more.
 - `services/closed_names.py`: `ClosedNames` finds the ids, the stream names and the names of closed cameras and recorders inside a stored
-  text or document; `LogReader` reads the action log with it.
+  text or document (the name of an open camera is its own, also when a closed one has the same name or a part of it); `LogReader` reads the action log with it.
 
 | Page | What a person with a closed camera gets |
 |---|---|
-| Equipment register | the register without the camera; recording something for it is refused |
+| Equipment register | the register without the camera; recording something for it is refused. A serial number is given to whoever may edit that camera's row |
 | Hand-over report | the document without the camera: no card, no picture (none is fetched), no register line, no open issue about it |
 | Alarm rules | the scope without the camera, and `hidden_cameras`: how many more it has. The dry run of a stored rule covers them too, over the events he may read |
 | Emergency settings | the chosen cameras he may see, and `hidden`: how many more are chosen |
-| Preview of sharing a room | the camera's line, without its name and its id |
+| Preview of sharing a room | the line of a camera that is not in his camera list, without its name and its id |
 | Action log | every row, with its time, actor, action and decision. A row about a closed camera or recorder has no id and no details; another row loses only the details that name one. A search by the id of a closed one finds nothing |
-| Image health, recorder health, recording proof, recordings per camera, other people's exports, the delivery log | what they do for a recorder choice, for a deny too |
+| Image health | without the camera, unless he may watch it live: then he reads it like everybody who does |
+| Image health settings, recorder health, recording proof, recordings per camera, other people's exports, the delivery log | what they do for a recorder choice, for a deny too |
 
 ## The hand-over report
 
@@ -54,7 +57,8 @@ No migration and no new route.
 ## Tests
 
 - `tests/test_camera_deny_reports_2780.py`, committed before the code: every page of the table, the saves, both languages and both engines of
-  the document, a deny through a group and through the floor, one that has ended, a deny of live video alone, a custom role, a site
+  the document, a deny through a group and through the floor, one that has ended, a deny of one permission alone (what it leaves), an open camera that shares
+  a closed one's name, a custom role, a site
   administrator, a system administrator.
 - `tests/test_page_access_sweep_2770.py`: a person with a deny on the camera joins the sweep over every read route.
 - `tests/test_site_handover_2640.py`: the camera without a picture is now the one whose live video alone is denied.

@@ -34,9 +34,13 @@ PERMISSION = "system.configure"
 
 def _answer(conn: sqlite3.Connection, principal: Principal) -> dict[str, Any]:
     manage = authorize(conn, principal, PERMISSION, INSTALLATION).allowed
-    # PAGE-ACCESS-2770-SWEEP: a manager reads every camera but the ones closed to him by his recorder choice
-    closed = Sources(conn, principal).closed_cameras(PERMISSION) if manage else frozenset()
-    visible = visible_camera_ids(conn, principal, "video.live") if not manage else {c["id"] for c in cih.camera_choices(conn)} - closed if closed else None
+    # PAGE-ACCESS-2770-SWEEP: a manager reads every camera but the ones closed to him; one he watches live he reads as anybody who does
+    sources = Sources(conn, principal)
+    closed = sources.closed_cameras(PERMISSION) if manage else frozenset()
+    visible = visible_camera_ids(conn, principal, "video.live") if closed or not manage else None
+    if closed:
+        every = {c["id"] for c in cih.camera_choices(conn)}
+        visible = (every - closed) | ((every if visible is None else visible) - sources.denied_cameras())
     return {**cih.view(conn, visible), "can_manage": manage}
 
 

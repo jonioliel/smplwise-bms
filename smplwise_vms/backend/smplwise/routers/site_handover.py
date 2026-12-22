@@ -28,7 +28,7 @@ from ..auth import current_principal, current_principal_ro, get_conn, get_read_c
 from ..errors import ApiError
 from ..i18n import lang_of, t
 from ..rbac import INSTALLATION, Principal, authorize, require
-from ..services.page_sources import LISTED, Sources, refuse, refuse_denied
+from ..services.page_sources import Sources, refuse, refuse_denied
 from ..services import equipment_register as reg
 from ..services import site_handover as svc
 from ..wire import site_handover as W
@@ -55,23 +55,19 @@ def _require_reader(conn: sqlite3.Connection, principal: Principal) -> tuple[boo
     return gen, conf
 
 
-def _shown(conn: sqlite3.Connection, principal: Principal, permission: str) -> Any:
-    """Which devices of the register are open to the caller - his recorder choice (PAGE-ACCESS-2770-SWEEP) and the cameras a deny takes away
-    from him (`_denied`): (kind, id) -> bool."""
-    sources = Sources(conn, principal)
-    cams, recs = sources.closed_by_choice(permission) | _denied(sources), sources.closed_recorders(permission)
+READS = (svc.PERMISSION, svc.CONFIGURE)  # either of them reads the register
+
+
+def _shown(sources: Sources, permission: str, *reads: str) -> Any:
+    """Which devices of the register are open to the caller - by his recorder choice (PAGE-ACCESS-2770-SWEEP) for the permission, and by the
+    denies for `reads` (default: the permission): (kind, id) -> bool."""
+    cams, recs = sources.closed_by_choice(permission) | sources.denied_cameras(*(reads or (permission,))), sources.closed_recorders(permission)
     return lambda kind, device_id: device_id not in (cams if kind == "camera" else recs if kind == "recorder" else ())
 
 
-def _denied(sources: Sources) -> frozenset[str]:
-    """CAMERA-DENY-REPORTS-2780: the cameras a deny takes away from a reader of the register and the report (either page permission, or the
-    camera list's). The camera is left out of both, and the report says that it is partial."""
-    return sources.denied_cameras(svc.PERMISSION, svc.CONFIGURE, LISTED)
-
-
-def _left_out(conn: sqlite3.Connection, principal: Principal) -> frozenset[str]:
-    """`_denied`, the cameras Arx still has."""
-    denied = _denied(Sources(conn, principal))
+def _left_out(conn: sqlite3.Connection, sources: Sources, permission: str = svc.PERMISSION) -> frozenset[str]:
+    """CAMERA-DENY-REPORTS-2780: the cameras Arx has that a deny takes away from the report of this person; the report says that it is partial."""
+    denied = sources.denied_cameras(permission)
     return denied & svc.camera_ids(conn) if denied else denied
 
 
@@ -80,7 +76,7 @@ def _require_whole_site(conn: sqlite3.Connection, principal: Principal) -> None:
     person whose recorder choice closes any of it is refused (PAGE-ACCESS-2770-SWEEP; the rule of the recording certificate). A deny on a
     camera is not a choice of recorders: that reader gets the document without the camera, and the document says so."""
     sources = Sources(conn, principal)
-    recs, cams = sources.closed_recorders(svc.PERMISSION), sources.closed_by_choice(svc.PERMISSION) - _denied(sources)
+    recs, cams = sources.closed_recorders(svc.PERMISSION), sources.closed_by_choice(svc.PERMISSION) - sources.denied_cameras(svc.PERMISSION)
     if recs or cams:
         refuse(conn, principal, "recorder" if recs else "camera", min(recs or cams), svc.PERMISSION)
 
@@ -109,8 +105,10 @@ def summary(request: Request, principal: Principal = Depends(current_principal_r
     lang = lang_of(conn, principal)
     cams = svc.camera_counts(conn)
     ready = svc.readiness_block(conn, settings_of(request), lang)
-    devices, hidden = reg.devices(conn, lang), _left_out(conn, principal)
-    listed = [d for d in devices if d["kind"] != "camera" or d["device_id"] not in hidden]
+    sources = Sources(conn, principal)
+    devices, hidden = reg.devices(conn, lang), _left_out(conn, sources, svc.PERMISSION if gen else svc.CONFIGURE)
+    unlisted = sources.denied_cameras(*READS)
+    listed = [d for d in devices if d["kind"] != "camera" or d["device_id"] not in unlisted]
     days = svc.number(conn, "handover.warranty_notice_days")
     open_issues = len(svc.issues(conn, ready, lang, hidden)) if svc.flag(conn, "handover.include_issues") else 0
     return {
@@ -193,7 +191,7 @@ def handover_pdf(request: Request, copy: Literal["installer", "customer"] = "ins
     require(conn, principal, svc.PERMISSION, INSTALLATION)
     _require_whole_site(conn, principal)
     lang = lang or lang_of(conn, principal)
-    hidden = _left_out(conn, principal)
+    hidden = _left_out(conn, Sources(conn, principal))
     facts, pictures = _pictures(request, conn, principal, hidden)
     model = svc.build(conn, settings_of(request), lang=lang, copy=copy, now_ts=now_ts(), snapshots=facts, register_rows=reg.for_report(conn, lang), hidden=hidden)
     try:
@@ -216,8 +214,11 @@ def register_list(principal: Principal = Depends(current_principal_ro), conn: sq
     """The equipment register: every known recorder, camera and intercom station with what was recorded (the serial for an editor only)."""
     _gen, conf = _require_reader(conn, principal)
     lang = lang_of(conn, principal)
-    shown = _shown(conn, principal, svc.CONFIGURE if conf else svc.PERMISSION)
-    return {"devices": [d for d in reg.devices(conn, lang, with_serial=conf) if shown(d["kind"], d["device_id"])], "today": reg.today(conn).isoformat(),
+    sources = Sources(conn, principal)
+    shown = _shown(sources, svc.CONFIGURE if conf else svc.PERMISSION, *READS)
+    plain = sources.denied_cameras(svc.CONFIGURE) if conf else frozenset()  # the serial is an editor's, camera by camera
+    devices = [d for d in reg.devices(conn, lang, with_serial=conf) if shown(d["kind"], d["device_id"])]
+    return {"devices": [{**d, **dict.fromkeys(reg.SERIAL_KEYS)} if d["kind"] == "camera" and d["device_id"] in plain else d for d in devices], "today": reg.today(conn).isoformat(),
             "warranty_notice_days": svc.number(conn, "handover.warranty_notice_days"), "can_edit": conf}
 
 
@@ -226,8 +227,9 @@ def register_put(body: RegisterIn, request: Request, kind: Literal["camera", "re
                  principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """Record one device's install date, warranty end, supplier note and serial (all empty = forget it). Audited without the serial."""
     require(conn, principal, svc.CONFIGURE, INSTALLATION)
-    if not _shown(conn, principal, svc.CONFIGURE)(kind, device_id):
-        if kind == "camera" and device_id in _denied(Sources(conn, principal)):
+    sources = Sources(conn, principal)
+    if not _shown(sources, svc.CONFIGURE)(kind, device_id):
+        if kind == "camera" and device_id in sources.denied_cameras(svc.CONFIGURE):
             refuse_denied(conn, principal, device_id, svc.CONFIGURE, _rid(request))
         refuse(conn, principal, kind, device_id, svc.CONFIGURE, _rid(request))
     return reg.save(conn, principal, kind, device_id, body.model_dump(), _rid(request), lang_of(conn, principal))

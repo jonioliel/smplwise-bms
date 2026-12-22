@@ -299,7 +299,7 @@ def share_preview(zone_id: str, body: ShareIn, principal: Principal = Depends(cu
     plan = shared_spaces.public(_plan(conn, z, body))
     sources = Sources(conn, principal)  # PAGE-ACCESS-2770-SWEEP: a camera closed to him is listed without its name and its id (sharing it is refused)
     for a in (*plan["anchors"], *plan["members"]):
-        if a["resource_type"] == "camera" and not sources.camera_named(a["resource_id"], "map.edit"):
+        if a["resource_type"] == "camera" and not sources.camera_named(a["resource_id"]):
             a["resource_id"] = ""
             if "name" in a:
                 a["name"] = generic_name("camera", lang_of(conn, principal))

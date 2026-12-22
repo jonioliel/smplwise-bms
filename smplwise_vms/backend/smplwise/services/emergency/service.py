@@ -109,7 +109,7 @@ def _task_view(t: sqlite3.Row) -> dict[str, Any]:
     return {"id": t["id"], "title": t["title"], "kind": t["kind"], "category": t["category"], "due_date": t["due_date"], "elevator_id": t["elevator_id"]}
 
 
-PAGE_KEYS = (*access.VIEW_KEYS, *access.MANAGE_KEYS)  # CAMERA-DENY-REPORTS-2780: a deny of any of these on a camera takes it out of this page
+PAGE_KEYS = access.MANAGE_KEYS  # CAMERA-DENY-REPORTS-2780: the settings are read and saved with either; a deny of what he holds takes the camera out
 
 
 def get_config(conn: sqlite3.Connection, settings: Settings | None, viewer: Viewer) -> dict[str, Any]:
