@@ -46,7 +46,7 @@ saved-view list on the server, Arabic and Russian texts.
 **Pages that share one permission** (`TAB_PERMISSIONS`, `shell/nav.ts`) - a page choice can split them, a permission cannot:
 - `video.live`: camera wall, saved views, camera health (and the old `#/system/devices`).
 - `video.playback`: recordings, synchronised playback, history map.
-- `events.read`: events, incidents, search, review (review also by `analytics.read`).
+- `events.read`: events, incidents, search, review.
 - `map.read`: sites, floor map. `media.read`: screens, players, groups.
 - `devices.read`: building, synoptic map, elevators, temperature. `access.read`: every embedded WisKey tab and the intercom page.
 - `tickets.manage`: overview, board (and handlers). `reports.building`: building report, recording certificates.
