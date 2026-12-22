@@ -27,7 +27,6 @@ export interface BillsSaid extends Said {
 }
 export interface ResidentSaid extends Said {
   join?: string;
-  replace?: string;
 }
 export interface PreviewBody {
   door: 'electricity' | 'water' | 'residents';

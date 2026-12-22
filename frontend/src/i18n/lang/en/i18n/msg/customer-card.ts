@@ -149,7 +149,6 @@ export const en = {
   'יצירת הלקוח': 'Create customer',
   'לאיזה לקוח הוא שייך': 'Which customer is this person with?',
   'לקוח חדש במקומו': 'A new customer instead',
-  'הלקוח הקודם יסתיים יום לפני הכניסה, והחשבונות שלו נשארים אצלו.': 'The previous customer ends the day before, and keeps its own bills.',
 
   // is it the same customer
   'זהה': 'Same',
@@ -409,7 +408,6 @@ export const en = {
   'מספר לקוח הוא ספרות בלבד.': 'A customer number has digits only.',
   'מספר לקוח, כתובת והערות': 'Customer number, address and notes',
   'צריך לבחור יחידה, או "בלי יחידה".': 'Choose a unit, or "No unit".',
-  'צריך למלא "גר מתאריך": הלקוח הקודם מסתיים יום לפני כן.': 'Fill in "Lives here from": the previous customer ends the day before.',
   'שניהם נמצאים שם יחד': 'They are both there together',
   'תעריף': 'Tariff',
   'תעריף הבניין': 'Building tariff',
@@ -417,4 +415,7 @@ export const en = {
   'מחבר את הדיירים, היחידות וחשבונות החשמל והמים לכרטיס אחד, ומוסיף אליו קישורים במסכים הקיימים. אפשר לכבות בכל רגע: המסכים חוזרים להיות כמו קודם, והנתונים נשמרים.': 'Joins the residents, the units and the electricity and water accounts in one card, and adds links to it in the existing screens. It can be turned off at any time: the screens go back to what they were, and the data is kept.',
   'להתאמת הלקוחות הקיימים לדיירים': 'Match the existing customers to the residents',
   'להחלפת לקוח באחת היחידות, פותחים את היחידה.': 'To replace the customer of one of the units, open the unit.',
+  'הלקוח הקודם עוזב, והחשבונות שלו נשארים אצלו.': 'The previous customer leaves and keeps its own bills.',
+  'השם, הטלפון והתאריך שמילאתם עוברים למסך ההחלפה, ושם רושמים קריאת מונה וחשבון סיום.': 'The name, phone and date you filled in go on to the turnover, where the meter reading and the final bill are recorded.',
+  'המשך להחלפת לקוח': 'Continue to the turnover',
 };

@@ -56,11 +56,35 @@ export function rowsWire() {
   };
 }
 
+const channelOf = (p: Customer['contacts'][number]) => p.channel ?? (p.app ? 'app' : p.phone ? 'wa' : 'none');
+/** `GET /customers/{id}`. */
+export const cardWire = (c: Customer) => ({
+  ...headOf(c), holdings: c.holdings.map(holdingOf), elsewhere: false,
+  contacts: c.contacts.map((p) => ({ card_id: `${c.id}-${p.id}`, name: p.name, role: p.role === 'owner' ? 'owner' : c.kind === 'company' ? 'business' : 'tenant', unit_id: c.holdings[0]?.whole ? '' : (c.holdings[0]?.place ?? ''), left: false, sees_bills: p.bills })),
+});
+/** `GET /customers/{id}/parts`. */
+export const partsWire = (c: Customer) => ({
+  can: { details: true, places: true }, people: c.contacts.map((p) => ({ card_id: `${c.id}-${p.id}`, channel: channelOf(p) })),
+  bills: { ...owedOf(c), items: c.bills.filter((b) => b.utility !== 'house').map((b) => ({ id: b.id, utility: b.utility, account_id: 'a1', number: b.number, starts_on: b.from, ends_on: b.to, due_date: b.due || null, total: b.amount.toFixed(2), state: b.state })) },
+  use: useOf(c), meters: metersWire(c),
+  dues: c.bills.filter((b) => b.utility === 'house').map((b) => ({ id: b.id, charge_id: b.id, title: b.title ?? '', unit_id: '', label: '', due_date: b.due || b.to, amount_minor: Math.round(b.amount * 100), currency: 'ILS', state: b.state })),
+  inquiries: c.inquiries.filter((i) => i.kind === 'ticket').map((i) => ({ id: i.id, subject: i.title, state: i.open ? 'open' : 'closed', open: i.open, created_at: `${i.when}T08:00:00Z` })),
+});
+/** `GET /customers/suggestions`: the people the customers of the bills look like. */
+export const suggestionsWire = () => ({
+  items: CUSTOMERS.filter((c) => c.number && c.contacts.length && c.holdings.length && !c.holdings[0]?.whole).map((c, i) => {
+    const h = holdingOf(c.holdings[0] as Holding);
+    const reasons = [['phone', 'name', 'unit'], ['phone', 'unit'], ['unit']][i % 3] ?? [];
+    return { energy_customer_id: `e-${c.id}`, customer_number: c.number, name: c.name, unit_id: h.unit_id ?? '', label: h.label ?? '', kind: h.kind ?? '', floor_name: h.floor_name ?? '', building_id: 'b1', building_name: h.building_name,
+      card_ids: [`${h.unit_id}-0`], people: [c.contacts[0]?.name ?? ''], reasons, sure: reasons.length > 1 };
+  }),
+});
+
 /** `POST /customers/preview` for a new resident of a unit, as he was typed so far (services/customer_doors.py). */
-export function previewWire(unit: string, said: { replace?: string; accounts?: unknown[] }) {
+export function previewWire(unit: string, said: { accounts?: unknown[] }) {
   const u = unitById(unit);
   const { customer: c } = unitCustomer(unit, 'demo');
-  const opens = !c || !!said.replace;
+  const opens = !c;
   const meter = { id: `m-${unit}`, name: u ? meterName(u) : '', unit_id: unit, value: 9120, read_at: `${TODAY}T06:00:00Z` };
   return {
     makes: [...(opens ? ['customer'] : []), 'contact', ...(said.accounts?.length ? ['electricity_account'] : [])], more: false, can_contact: true, same: [],
