@@ -265,7 +265,25 @@ together a day costs 210.7 MB in 92,210 writes, with the readings of one moment 
 
 ## Tests
 
-@@TESTS@@
+Row, 22.12.2026, test runner: 111 tests passed, 0 failed (`test_meter_control_server_2780.py` 35, `test_meter_history_server_2780.py` 37,
+`test_meter_alerts_server_2780.py` 30, `test_meter_control_upgrade_2780.py` 9). The meters in them are simulated; nothing was run against real meters or an
+installed add-on.
+
+With the neighbours (electricity, bills, notifications, translations, backup, migrations, page access, wire models, water, health): 128 files, 2,478 tests, the
+last run of each file. 2,471 passed, 5 were skipped or are expected failures, 2 failed for the place they ran in:
+
+| file | on the runner | in a full checkout (workstation) |
+|---|---|---|
+| `test_no_ip_literals.py` | failed: the copy there is no git repository | passed |
+| `test_release_check.py` | failed: the copy there has no built UI | the sequence of the migrations is right; one test fails because `www` is older than the sources, as on every branch that changes the screens. The release build closes it |
+
+The electricity, bills, notifications and wire files ran before the migration got its final number; the migrations, the backup, the page access, the refusal texts
+and the row itself ran after it. `scripts/migration_downgrade_check.py --from v2.77.0`: PASS. `scripts/gen_wire_types.py --check`: no difference.
+
+**The same bill before and after.** A bill that was issued, its fingerprint and its stored rows are identical after there is a tree, a history, an alert and a
+deletion by age, and so are the counter readings. A new draft of the same period differs in one field, the random id every new draft gets.
+
+NOT_RUN: the full suite, `tsc`, the screens, a small computer, real meters.
 
 ## For the merge
 
