@@ -295,6 +295,10 @@ def part_w():
           and "joint = rg.joint_plan(" in sel and "smb, joint=joint)" in sel)
     check("W install map: the self-test goes to ~/gate2 next to the others",
           es.INSTALL_MAP.get("selftest_gate_shorter_2780.py") == ["gate2/selftest_gate_shorter_2780.py"])
+    lw = load("lw_shorter", HERE / "lint_spec_waits.py")
+    code = "test('t', async ({ page }) => {\n  await page.click('#a');\n  %s\n  const b = await page.locator('#b').boundingBox();\n});\n"
+    check("W the spec wait lint: quiet() and resized() are waits as settle() is; no wait at all is still a finding",
+          [len(lw.lint_text(code % w)) for w in ("await quiet(page, { cap: 400 });", "await resized(page, 390);", "await settle(page);", "const x = 1;")] == [0, 0, 0, 1])
     readme = (HERE / "README_GATE_FAST.md")
     if readme.is_file():
         txt = readme.read_text(encoding="utf-8")
