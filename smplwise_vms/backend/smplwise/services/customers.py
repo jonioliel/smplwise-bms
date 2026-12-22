@@ -1,5 +1,5 @@
 """CUSTOMER-CARD-2780: one customer behind the bills, the units he holds and the people in them (docs/changes/CUSTOMER-CARD-2780.md;
-tables: migration 0261, which says what each column means).
+tables: migration 0263, which says what each column means).
 
 Rules held here, on the caller's write transaction:
 * one copy of the details: a customer without an account keeps his own; once he has a billing customer (`energy_customers`) that row

@@ -53,7 +53,9 @@ invented customers (`00a` customers, `00b` the side sheet, `00c` residents of a 
 
 ## 2. The server base
 
-- **Migration 0261** (`customers`, `customer_holdings`, `customer_contacts`, `customer_not_same`); additive, no existing table changes.
+- **Migration 0263** (`customers`, `customer_holdings`, `customer_contacts`, `customer_not_same`); additive, no existing table changes. The numbers follow the order
+  of release (it was 0261 before the meters went first): on this branch alone 0261 and 0262 are missing, so the test of an unbroken sequence
+  (`test_migration_numbers_2750.py`) waits for the merge.
 - **`services/customers.py`**, `routers/customers.py`, `wire/customers.py`: `GET/POST /customers`, `GET/PATCH /customers/{id}`,
   `POST .../billing`, `POST/PATCH .../holdings`, `POST/DELETE .../contacts`, `GET/POST /customers/suggestions`.
 - **The customer number** comes with the first account: until then the customer has a row of his own and no number;
@@ -142,7 +144,7 @@ built: the file import through the same path, following a unit that is merged in
  "requires_hardware": false,
  "acceptance": ["A mockup outside the menu, lazy, from the product's components, with invented data: the customer card, the ways in, one creation form with two doors, the same-customer question, the first matching, the residents' app; desktop, tablet and phone; Hebrew and English; nothing cut", "The server base behind customers.enabled (off): one customer at a time in a place, one copy of the details, nothing linked without an answer, permissions of both sides, audit, erasure, backup"],
  "requirement_ids": ["R-CUSTOMER-CARD-2780-1", "R-CUSTOMER-CARD-2780-2"], "test_ids": ["AT-CUSTOMER-CARD-2780-1", "AT-CUSTOMER-CARD-2780-2"], "status": "REVIEW", "blocker": null,
- "priority": "P1", "deliverables": ["frontend/src/customer-card/*", "smplwise_vms/backend/smplwise/migrations/0261_customers.sql", "smplwise_vms/backend/smplwise/services/customers.py", "smplwise_vms/backend/smplwise/routers/customers.py", "docs/changes/CUSTOMER-CARD-2780.md"],
+ "priority": "P1", "deliverables": ["frontend/src/customer-card/*", "smplwise_vms/backend/smplwise/migrations/0263_customers.sql", "smplwise_vms/backend/smplwise/services/customers.py", "smplwise_vms/backend/smplwise/routers/customers.py", "docs/changes/CUSTOMER-CARD-2780.md"],
  "evidence": ["docs/design/evidence/CUSTOMER-CARD-2780/"],
  "owner": null, "commit": null, "actual_cost_usd": null}
 ```
