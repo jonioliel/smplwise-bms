@@ -74,7 +74,7 @@ const STILL_TEXT: Record<Exclude<IntercomCameraAccess, 'ready'> | 'offline', str
   offline: tr('העמדה אינה מחוברת - אין תמונה עדכנית'),
   unavailable: tr('אין תמונה מהמצלמה כרגע'),
   // STATION-AKUVOX-NO-ACCOUNT-2780: the card that really holds the account (screens/system-setup.ts renderWiskeyCard), not the platform's options
-  no_credentials: tr('לא הוגדר חשבון וידאו לעמדה. מגדירים בהגדרות › חיבורים › "מצלמות עמדות WisKey"'),
+  no_credentials: tr('לא הוגדר חשבון וידאו לעמדה. מגדירים בהגדרות ‹ חיבורים ‹ "מצלמות עמדות WisKey"'),
   no_host: tr('WisKey לא מסר את כתובת העמדה, ולכן אין ממנה תמונה'),
   no_media: tr('שרת המדיה לא הוגדר, ולכן אין תמונות מצלמה'),
   // AKUVOX-MEDIA-2700: the station's camera through the system's own camera (no host from WisKey)

@@ -94,7 +94,7 @@ test.describe('STATION-AKUVOX-NO-ACCOUNT-2780', () => {
     await boot(page, { capabilities: UNREAD, access: 'no_credentials', overview: true });
     const still = page.locator(`${OV} [data-wiskey-camera="${AKUVOX}"]`);
     await expect(still).toHaveAttribute('data-camera-state', 'no_credentials');
-    await expect(still).toContainText('הגדרות › חיבורים › "מצלמות עמדות WisKey"');
+    await expect(still).toContainText('הגדרות ‹ חיבורים ‹ "מצלמות עמדות WisKey"');
     const text = await page.locator(OV).evaluate((el) => (el.shadowRoot ?? el).textContent ?? '');
     expect(text).not.toMatch(/Add-on|Home Assistant/i);
     // the words fit the picture's box
