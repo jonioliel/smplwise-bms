@@ -3041,6 +3041,7 @@ export class SwApp extends LitElement {
     if (s[0] === 'styleguide' && s[1] === 'bubble' && BUBBLE_SCREENS_ENABLED) return html`<bubble-demo></bubble-demo>`; // Bubble foundation: the components' demo page (fixture)
     if (s[0] === 'styleguide') return html`<styleguide-screen></styleguide-screen>`;
     if (s[0] === 'screens') return html`<screens-index></screens-index>`;
+    if (s[0] === 'mockup' && s[1] === 'meter-control') return html`<meter-control-mockup></meter-control-mockup>`; // METER-CONTROL-2780: not in the menu
     if (s[0] === 'kiosk' && s[1] === 'synoptic') return html`<devices-synoptic wall></devices-synoptic>`; // 2.29.0: the wall screen of the synoptic map (a separate address, no shell)
     if (s[0] === 'kiosk') return html`<kiosk-wall></kiosk-wall>`;
     switch (r.mode) {

@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  ALL_VALUES, ALERT_KINDS, FRESH_S, alertsOf, childrenOf, fixed, gapOf, groupMeters, matches, neverCounted, num, pageLines, read, show, spread, stateOf, statsOf, summarize, ticksOf, tileGrid,
+  ALL_VALUES, ALERT_KINDS, FRESH_S, alertsOf, childrenOf, fixed, gapOf, groupMeters, matches, neverCounted, num, pageLines, read, show, showLoad, spread, stateOf, statsOf, summarize, ticksOf, tileGrid,
   type ControlMeter, type Reading,
 } from '../src/meter-control/model';
 import { FLOORS, METERS, NOW, daysOf, historyOf } from '../src/meter-control/fixtures';
@@ -121,6 +121,9 @@ test('search, numbers, ticks and statistics', () => {
   expect(matches(['דירה 12', 'משפחת אלון', null], 'אלון 12')).toBe(true);
   expect(matches(['לוח דירות א׳'], 'דירות א')).toBe(true);
   expect(matches(['דירה 12'], 'חנות')).toBe(false);
+  // a value nobody read is a dash in every writer of numbers: Intl would write null as 0
+  for (const s of [fixed(null, 1), show('current', null), show('power_factor', null), showLoad(null)]) expect(s).toBe('–');
+  expect(show('current', 0)).toBe('0.0');
   expect(show('power_factor', -0.864)).toBe('0.86');
   expect(show('reactive_power', -1.401)).toBe('\u22121.40');
   expect(fixed(-0.001, 2), 'no minus zero').toBe('0.00');
@@ -139,7 +142,7 @@ test('the history ends at the value on the screen, and a silent meter has a gap,
   expect(h.at(-1)?.v).toBeNull();
   expect(h[0]?.v).not.toBeNull();
   expect(daysOf(main, 14).length).toBe(14);
-  expect(daysOf(silent, 14).at(-1)?.partial).toBe(true);
+  expect(daysOf(silent, 14).at(-1), 'the day it fell silent in is not known').toMatchObject({ kwh: null, partial: true });
 });
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src');

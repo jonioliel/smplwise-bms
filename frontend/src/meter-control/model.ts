@@ -1,0 +1,286 @@
+/**
+ * METER-CONTROL-2780 (MOCKUP): the rules of the meter control screen, with no DOM. The shape follows the coming server read
+ * (`GET /energy/measurements`, METERS-EASY-CONNECT-2780): one entry per meter, every value with its state, its reason and the time it was
+ * read. A fresh 0 is 0; a missing or an old value is never drawn as 0.
+ *
+ * What is computed here (and marked as computed on the screen): the spread between phases, the difference between a meter and the sum of the
+ * meters under it, and a day's use (the difference of two counter readings).
+ */
+export type ValueKey = 'power' | 'reactive_power' | 'apparent_power' | 'power_factor' | 'voltage' | 'current' | 'frequency' | 'energy_import' | 'energy_export';
+/** '' = the whole meter, '1' '2' '3' = a phase. */
+export type Slot = '' | '1' | '2' | '3';
+export const PHASES: readonly Slot[] = ['1', '2', '3'];
+export type Reason = 'communication_error' | 'old_reading';
+export interface Reading {
+  value: number | null;
+  state: 'ok' | 'missing' | 'stale';
+  reason: Reason | null;
+  readAt: number | null;
+  /** The last value that was read, when the current one is missing or old. */
+  last: number | null;
+}
+export type Role = 'main' | 'board' | 'unit' | 'shared';
+export interface ControlMeter {
+  id: string;
+  name: string;
+  model: string;
+  role: Role;
+  /** The meter that feeds this one (null = the main meter). */
+  parent: string | null;
+  floor: string;
+  /** The area of the floor (a key of the fixture's area words). */
+  area: string;
+  /** The word of the unit's type ("shop", "hotel room" ...): free text of the building, not a fixed list. */
+  type: string;
+  customer: string | null;
+  /** The address of the meter on its gateway. */
+  address: number;
+  gateway: number;
+  powerReadAt: number | null;
+  detailReadAt: number | null;
+  values: Readonly<Record<string, Reading>>;
+  /** Computed: today's and yesterday's use, and the month's (kWh); null = not enough readings. */
+  today: number | null;
+  yesterday: number | null;
+  month: number | null;
+}
+
+/** The 25 values of a three-phase meter: 7 of the whole meter and 6 of every phase. */
+const TOTAL_KEYS: readonly ValueKey[] = ['power', 'reactive_power', 'apparent_power', 'power_factor', 'frequency', 'energy_import', 'energy_export'];
+export const PHASE_KEYS: readonly ValueKey[] = ['voltage', 'current', 'power', 'reactive_power', 'apparent_power', 'power_factor'];
+export const ALL_VALUES: readonly { key: ValueKey; slot: Slot }[] = [
+  ...TOTAL_KEYS.map((key) => ({ key, slot: '' as Slot })),
+  ...PHASES.flatMap((slot) => PHASE_KEYS.map((key) => ({ key, slot }))),
+];
+
+/** The common reading interval; a reading older than four of them is "no value now". */
+export const INTERVAL_S = 300;
+export const FRESH_S = 4 * INTERVAL_S;
+
+/** The limits of the alerts (a starting point; the owner sets them later). */
+export const LIMITS = { nominal: 230, voltPct: 10, spreadPct: 40, spreadMinA: 5, pf: 0.92, pfMinKva: 2, gapPct: 5 } as const;
+export const VOLT_LOW = LIMITS.nominal * (1 - LIMITS.voltPct / 100);
+export const VOLT_HIGH = LIMITS.nominal * (1 + LIMITS.voltPct / 100);
+
+const NONE: Reading = { value: null, state: 'missing', reason: null, readAt: null, last: null };
+export const valueId = (key: ValueKey, slot: Slot = ''): string => `${key}:${slot}`;
+export const read = (m: ControlMeter, key: ValueKey, slot: Slot = ''): Reading => m.values[valueId(key, slot)] ?? NONE;
+export const num = (m: ControlMeter, key: ValueKey, slot: Slot = ''): number | null => read(m, key, slot).value;
+
+/** The largest distance of a phase from the mean of the three, in percent of the mean; null without three values or with a mean of 0. */
+export function spread(m: ControlMeter, key: 'voltage' | 'current'): number | null {
+  const v = PHASES.map((s) => num(m, key, s));
+  if (v.some((x) => x === null)) return null;
+  const n = v as number[];
+  const mean = n.reduce((a, b) => a + b, 0) / n.length;
+  if (mean <= 0) return null;
+  return (Math.max(...n.map((x) => Math.abs(x - mean))) / mean) * 100;
+}
+
+const answers = (m: ControlMeter): boolean => read(m, 'power').state === 'ok';
+/** The counter never moved and nothing flows now: the wiring is worth a look. */
+export const neverCounted = (m: ControlMeter): boolean => answers(m) && num(m, 'energy_import') === 0 && num(m, 'power') === 0;
+
+export type AlertKind = 'silent' | 'voltage' | 'spread' | 'pf' | 'gap' | 'never';
+/** In order of weight; the first three groups need a person today, a meter that never counted is a check for the next visit. */
+export const ALERT_KINDS: readonly AlertKind[] = ['silent', 'voltage', 'spread', 'pf', 'gap', 'never'];
+export interface MeterAlert {
+  kind: AlertKind;
+  meter: ControlMeter;
+  /** The measured (or computed) value and the phase it belongs to. */
+  value: number | null;
+  slot: Slot;
+  /** Since when (ms); null = since the meter was added. */
+  since: number | null;
+  /** A difference: how many of the meters under it have no value now (their load is in the difference). */
+  missing: number;
+}
+
+export interface Gap {
+  /** The meter's own load, the sum of the meters under it that answer, and the difference (kW). */
+  own: number;
+  sum: number;
+  gap: number;
+  pct: number;
+  /** Meters under it without a value now: the difference holds their load too. */
+  missing: number;
+  count: number;
+}
+export const childrenOf = (m: ControlMeter, all: readonly ControlMeter[]): ControlMeter[] => all.filter((x) => x.parent === m.id);
+/** The load of a meter against the meters under it; null when it does not answer or feeds no meter. */
+export function gapOf(m: ControlMeter, all: readonly ControlMeter[]): Gap | null {
+  const kids = childrenOf(m, all);
+  const own = num(m, 'power');
+  if (!kids.length || own === null) return null;
+  const vals = kids.map((k) => num(k, 'power'));
+  const sum = vals.reduce<number>((a, v) => a + (v ?? 0), 0);
+  return { own, sum, gap: own - sum, pct: own > 0 ? ((own - sum) / own) * 100 : 0, missing: vals.filter((v) => v === null).length, count: kids.length };
+}
+
+/** Every alert of a meter, the heaviest first. `since` comes from the caller (the sample data; later the server). */
+export function alertsOf(m: ControlMeter, all: readonly ControlMeter[], since: (id: string, kind: AlertKind) => number | null = () => null): MeterAlert[] {
+  const out: MeterAlert[] = [];
+  const add = (kind: AlertKind, value: number | null, slot: Slot = '', missing = 0) => out.push({ kind, meter: m, value, slot, since: since(m.id, kind), missing });
+  if (!answers(m)) {
+    add('silent', null);
+    return out;
+  }
+  if (neverCounted(m)) {
+    add('never', 0);
+    return out;
+  }
+  const volts = PHASES.map((slot) => ({ slot, v: num(m, 'voltage', slot) })).filter((x): x is { slot: Slot; v: number } => x.v !== null && (x.v < VOLT_LOW || x.v > VOLT_HIGH));
+  const worst = volts.sort((a, b) => Math.abs(b.v - LIMITS.nominal) - Math.abs(a.v - LIMITS.nominal))[0];
+  if (worst) add('voltage', worst.v, worst.slot);
+  const amps = PHASES.map((s) => num(m, 'current', s) ?? 0);
+  const sp = spread(m, 'current');
+  if (sp !== null && sp > LIMITS.spreadPct && Math.max(...amps) >= LIMITS.spreadMinA) add('spread', sp);
+  const pf = num(m, 'power_factor');
+  if (pf !== null && Math.abs(pf) < LIMITS.pf && (num(m, 'apparent_power') ?? 0) >= LIMITS.pfMinKva) add('pf', Math.abs(pf));
+  const g = gapOf(m, all);
+  // under zero: the meters under it show more than the board does - a wrong wiring or a wrong place in the tree
+  if (g && Math.abs(g.pct) > LIMITS.gapPct) add('gap', g.pct, '', g.missing);
+  return out;
+}
+
+export type MeterState = 'ok' | 'alert' | 'never' | 'silent';
+export function stateOf(alerts: readonly MeterAlert[]): MeterState {
+  const k = alerts[0]?.kind;
+  return k === 'silent' ? 'silent' : k === 'never' ? 'never' : k ? 'alert' : 'ok';
+}
+
+interface Summary {
+  /** The load and the use of the main meter: the sum of all the meters would count a board and its meters twice. */
+  load: number | null;
+  today: number | null;
+  yesterday: number | null;
+  total: number;
+  answering: number;
+  /** Meters with an alert that is not "never counted", and the meters that never counted. */
+  faulty: number;
+  never: number;
+}
+export function summarize(meters: readonly ControlMeter[], alerts: readonly MeterAlert[]): Summary {
+  const main = meters.find((m) => m.role === 'main');
+  const ids = (never: boolean) => new Set(alerts.filter((a) => (a.kind === 'never') === never).map((a) => a.meter.id)).size;
+  return { load: main ? num(main, 'power') : null, today: main?.today ?? null, yesterday: main?.yesterday ?? null, total: meters.length, answering: meters.filter(answers).length, faulty: ids(false), never: ids(true) };
+}
+
+export type GroupBy = 'floor' | 'type' | 'board';
+export interface MeterGroup {
+  id: string;
+  label: string;
+  meters: ControlMeter[];
+}
+/** The list in groups, in the order `order` gives (a group the order does not name goes last, in the order it was met). */
+export function groupMeters(meters: readonly ControlMeter[], keyOf: (m: ControlMeter) => string, label: (id: string) => string, order: readonly string[] = []): MeterGroup[] {
+  const by = new Map<string, ControlMeter[]>();
+  for (const m of meters) by.set(keyOf(m), [...(by.get(keyOf(m)) ?? []), m]);
+  const rank = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length);
+  return [...by.entries()].sort((a, b) => rank(a[0]) - rank(b[0])).map(([id, list]) => ({ id, label: label(id), meters: list }));
+}
+
+type Line = { kind: 'head'; id: string; label: string; count: number; more: boolean } | { kind: 'meter'; meter: ControlMeter };
+/** The groups cut into pages of `per` lines: a page that starts inside a group repeats its heading, and no page ends on a heading. */
+export function pageLines(groups: readonly MeterGroup[], per: number): Line[][] {
+  const size = Math.max(2, Math.floor(per));
+  const pages: Line[][] = [];
+  let page: Line[] = [];
+  const flush = () => {
+    if (page.length) pages.push(page);
+    page = [];
+  };
+  for (const g of groups) {
+    let more = false;
+    let i = 0;
+    while (i < g.meters.length) {
+      if (page.length >= size - 1) flush();
+      page.push({ kind: 'head', id: g.id, label: g.label, count: g.meters.length, more });
+      while (i < g.meters.length && page.length < size) {
+        page.push({ kind: 'meter', meter: g.meters[i] as ControlMeter });
+        i += 1;
+      }
+      more = true;
+    }
+  }
+  flush();
+  return pages;
+}
+
+const norm = (s: string) => s.toLowerCase().replace(/["'\u05f3\u05f4]/g, '').replace(/\s+/g, ' ').trim();
+/** Every word of the query is in the meter's words (its name, unit, customer, floor or board). */
+export function matches(words: readonly (string | null)[], query: string): boolean {
+  const hay = norm(words.filter(Boolean).join(' '));
+  return norm(query).split(' ').every((w) => hay.includes(w));
+}
+
+/** Columns and rows that show `n` equal tiles in a `w` x `h` box: the widest tiles that still fit, never below the least size.
+ * `per` = tiles of one page (all of them when they fit). */
+export function tileGrid(n: number, w: number, h: number, minW: number, minH: number, maxH = minH * 2): { cols: number; rows: number; per: number } {
+  const maxCols = Math.max(1, Math.floor(w / minW));
+  const maxRows = Math.max(1, Math.floor(h / minH));
+  for (let cols = Math.min(maxCols, Math.max(1, Math.ceil(n / maxRows))); cols <= maxCols; cols += 1) {
+    const rows = Math.ceil(n / cols);
+    if (rows <= maxRows && h / rows <= maxH) return { cols, rows, per: n };
+  }
+  const cols = Math.min(maxCols, Math.max(1, Math.ceil(n / maxRows)));
+  return { cols, rows: Math.min(maxRows, Math.ceil(n / cols)), per: Math.min(n, cols * maxRows) };
+}
+
+// ---- numbers ------------------------------------------------------------------------------------------------------------------------------
+const DIGITS: Record<ValueKey, number> = { power: 2, reactive_power: 2, apparent_power: 2, power_factor: 2, voltage: 1, current: 1, frequency: 2, energy_import: 1, energy_export: 1 };
+export const UNITS: Record<ValueKey, string> = { power: 'kW', reactive_power: 'kvar', apparent_power: 'kVA', power_factor: '', voltage: 'V', current: 'A', frequency: 'Hz', energy_import: 'kWh', energy_export: 'kWh' };
+const NF = new Map<number, Intl.NumberFormat>();
+/** A number with its digits; no number is a dash. `Intl` writes null as 0, and a value nobody read must never look like a 0. */
+export function fixed(v: number | null, digits: number): string {
+  if (v === null) return '–';
+  let f = NF.get(digits);
+  if (!f) NF.set(digits, (f = new Intl.NumberFormat('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })));
+  // a value that rounds to zero carries no sign, and the minus is the real minus sign
+  const s = f.format(Math.abs(v));
+  return v < 0 && Number(s.replace(/,/g, '')) !== 0 ? `\u2212${s}` : s;
+}
+/** The number of a value as the screen writes it. The power factor is written without its sign: the sign says "capacitive", not "less". */
+export const show = (key: ValueKey, v: number | null): string => fixed(key === 'power_factor' && v !== null ? Math.abs(v) : v, DIGITS[key]);
+/** Three figures or so: 24,550 · 186.4 · 24.6 · 1.13. */
+export const showLoad = (v: number | null): string => fixed(v, v === null || Math.abs(v) >= 1000 ? 0 : Math.abs(v) >= 10 ? 1 : 2);
+
+export interface Pt {
+  t: number;
+  v: number | null;
+  lo?: number;
+  hi?: number;
+}
+interface Stats {
+  min: { t: number; v: number };
+  max: { t: number; v: number };
+  avg: number;
+}
+/** The least, the greatest and the mean of a series (the least and the greatest of its spans when it has them). */
+export function statsOf(points: readonly Pt[]): Stats | null {
+  let min: Stats['min'] | null = null;
+  let max: Stats['max'] | null = null;
+  let sum = 0;
+  let n = 0;
+  for (const p of points) {
+    if (p.v === null) continue;
+    const lo = p.lo ?? p.v;
+    const hi = p.hi ?? p.v;
+    if (!min || lo < min.v) min = { t: p.t, v: lo };
+    if (!max || hi > max.v) max = { t: p.t, v: hi };
+    sum += p.v;
+    n += 1;
+  }
+  return min && max ? { min, max, avg: sum / n } : null;
+}
+
+/** Round ticks that cover lo..hi (about `want` of them). */
+export function ticksOf(lo: number, hi: number, want = 4): number[] {
+  const span = hi - lo || Math.abs(hi) || 1;
+  const raw = span / want;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((k) => k * mag).find((s) => s >= raw) ?? raw;
+  const out: number[] = [];
+  for (let v = Math.floor(lo / step) * step; v <= hi + step * 0.999; v += step) out.push(Number(v.toFixed(6)));
+  return out;
+}
