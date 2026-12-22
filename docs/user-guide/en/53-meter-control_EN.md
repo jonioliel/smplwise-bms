@@ -39,7 +39,7 @@ A negative power factor is capacitive. It is not an alert, and the check looks a
 
 ## Setting: which meter feeds which (`energy.manage`)
 
-Settings > Infrastructure > **Which meter feeds which**.
+Settings > System and infrastructure > Infrastructure > **Which meter feeds which**.
 
 1. For every meter choose the meter that feeds it. A meter fed by the electricity company is "Main supply".
 2. The system suggests a place by name, floor and unit type, and says what the suggestion rests on. **A suggestion is never saved by itself:** accept them one by one or all
@@ -52,7 +52,7 @@ Without this setting the rest of the screen works, and the diagram offers to set
 
 ## Setting: when an alert opens, and whether a message is sent (`energy.manage`)
 
-Settings > Infrastructure > **Meter alerts**.
+Settings > System and infrastructure > Infrastructure > **Meter alerts**.
 
 | Alert | When | Default |
 |---|---|---|
@@ -85,11 +85,16 @@ The row of the views and the row of the parts of a meter follow Settings > Gener
 
 Harmonics, voltage angles, waveforms and the 15-minute peak demand. The connection to the meters does not read them.
 
+## Going back to version 2.77
+
+Version 2.77 has no mark of a main meter, so its totals count it once more, together with the meters it feeds.
+
 ## When something looks wrong
 
 | On the screen | What to check |
 |---|---|
 | "This meter has no live values" | Only the energy counter is connected. The add meters wizard connects the other values |
 | "No history was collected yet" | The charts begin when version 2.78 is installed |
+| A dash instead of a total, and "There are several main meters" | Several meters are marked as main and nobody set which feeds which. After they are arranged in **Which meter feeds which** the total is shown |
 | A large board difference | A meter that was not placed, or a consumer without a meter. When the sum is "partial", a meter under the board was not read |
 | "No connection to the infrastructure now" | The values are the last ones received, with their time |
