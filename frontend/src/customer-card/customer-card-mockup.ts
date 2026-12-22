@@ -52,8 +52,8 @@ export class CustomerCardMockup extends LitElement {
   private doors = doorsOf('demo');
   private start: DoorStart = {};
   @state() private step = 1;
-  @state() private decided: ReadonlySet<string> = new Set();
   @state() private turnover = false;
+  @state() private decided: ReadonlySet<string> = new Set();
   private readonly toaster = new ToastController(this, { ms: 3000 });
   private ro?: ResizeObserver;
   private readonly onHash = () => this.readRoute();

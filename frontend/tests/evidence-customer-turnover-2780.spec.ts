@@ -46,14 +46,19 @@ for (const [lang, scheme] of LOOKS) {
       await gotoApp(page, at(TURNOVER, scheme));
       await expect(page.locator('[data-stage=choose]')).toBeVisible();
     };
+    // a phone scrolls: its picture of a step starts at the top
+    const top = () => page.locator('.stage').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    const phone = info.project.name === 'mobile';
     await open('preview');
     await fill(page);
+    if (phone) await top();
     await shot('1-choose');
     await look(page);
     await shot('2-preview');
     await open('missing');
     await fill(page);
     await look(page);
+    if (phone) await page.locator('[data-waits]').click();
     await shot('3-missing');
     if (process.env.SW_STEPS === '3') return void expect(tall).toEqual([]);
     await page.locator('[data-accept]').click();

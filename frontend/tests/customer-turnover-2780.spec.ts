@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { gotoApp } from './helpers/app-ready';
 import { codesOf } from './customer-turnover-contract';
-import { TURNOVER, TODAY, installTurnoverMock, type TurnoverMock } from './customer-turnover-mock';
+import { TURNOVER, TODAY, installTurnoverMock, turnoverFrom, type TurnoverMock } from './customer-turnover-mock';
 import { ADMIN } from './page-access-fixtures';
 import { at } from './page-access-mock';
 import type { TurnoverSaveAsk } from '../src/api/customer-turnover';
@@ -14,14 +14,14 @@ import type { Turnover, TurnoverIssue, TurnoverPreview } from '../src/api/genera
 const stage = (page: Page, name: string) => page.locator(`[data-stage=${name}]`);
 const approve = (page: Page) => page.locator('[data-approve]');
 
-async function open(page: Page, state: DemoState = 'preview', more: { set?: (m: TurnoverMock) => void; lang?: 'he' | 'en'; phase?: string; person?: Parameters<typeof installTurnoverMock>[2] } = {}) {
+async function open(page: Page, state: DemoState = 'preview', more: { set?: (m: TurnoverMock) => void; lang?: 'he' | 'en'; phase?: string; address?: string; person?: Parameters<typeof installTurnoverMock>[2] } = {}) {
   const mock = await installTurnoverMock(page, state, { lang: more.lang ?? 'he', ...more.person });
   more.set?.(mock);
   await page.addInitScript(() => {
     (window as unknown as { made: unknown[] }).made = [];
     window.addEventListener('done', (e) => (window as unknown as { made: unknown[] }).made.push((e as CustomEvent).detail));
   });
-  await gotoApp(page, at(TURNOVER));
+  await gotoApp(page, at(more.address ?? TURNOVER));
   if (more.phase !== '') await expect(stage(page, more.phase ?? 'choose')).toBeVisible();
   return mock;
 }
@@ -80,6 +80,22 @@ test.describe('the action', () => {
     await expect(page.locator('[data-undone]')).toContainText('נועה ברקת');
     const made = await page.evaluate(() => (window as unknown as { made: { kind: string }[] }).made.map((x) => x.kind));
     expect(made).toEqual(['saved', 'undone']);
+  });
+
+  test('what another form typed is there, is sent, and goes back untouched when nothing was saved', async ({ page }) => {
+    const m = await open(page, 'preview', { address: turnoverFrom({ name: 'עומר דגן', phone: '050-555-0186', starts: '2026-12-18' }) });
+    await expect(page.locator('[data-field=name]')).toHaveValue('עומר דגן');
+    await expect(page.locator('[data-field=phone]')).toHaveValue('050-555-0186');
+    await expect(page.locator('[data-field=starts]')).toHaveValue('2026-12-18');
+    await expect(page.locator('[data-field=ends]'), 'the day before').toHaveValue('2026-12-17');
+    await page.locator('[data-field=ends]').fill('2026-12-15');
+    await expect(page.locator('[data-field=starts]'), 'a day that was typed does not follow').toHaveValue('2026-12-18');
+    await look(page);
+    expect(lastBody(m, 'preview')).toEqual({ holding_id: 'h412', ends_on: '2026-12-15', starts_on: '2026-12-18', next: { name: 'עומר דגן', kind: 'person', phone: '050-555-0186', contacts: [] } });
+    await page.locator('[data-back]').click();
+    await page.locator('[data-shut]').click();
+    await expect(page.locator('customer-turnover-dialog sw-dialog[data-phase]')).toHaveCount(0);
+    expect(await page.evaluate(() => (window as unknown as { made: unknown[] }).made), 'closing tells of nothing done').toEqual([]);
   });
 
   test('a double press on the preview key approves nothing', async ({ page }) => {
@@ -327,6 +343,22 @@ test.describe('what is missing can be filled', () => {
     await expect.poll(() => calls(m, 'preview').length).toBe(2);
     expect(lastBody<{ next: { name: string } }>(m, 'preview').next.name, 'the choices stayed').toBe('עומר דגן');
   });
+});
+
+test('on a phone each step starts at its top, and the way to what is missing stands beside the locked key', async ({ page }, info) => {
+  test.skip(info.project.name !== 'mobile', 'a wide screen shows it all');
+  await open(page, 'missing');
+  await fill(page);
+  await look(page);
+  await expect(page.locator('[data-over]'), 'the first thing of the step').toBeInViewport({ ratio: 1 });
+  await expect(page.locator('[data-accept]')).not.toBeInViewport();
+  const way = page.locator('[data-waits]');
+  await expect(way).toContainText('חסרים 2 דברים');
+  await way.click();
+  await expect(page.locator('[data-accept]')).toBeInViewport({ ratio: 1 });
+  await page.locator('[data-accept]').click();
+  await expect(way).toHaveCount(0);
+  await expect(approve(page)).toBeEnabled();
 });
 
 test.describe('the states', () => {

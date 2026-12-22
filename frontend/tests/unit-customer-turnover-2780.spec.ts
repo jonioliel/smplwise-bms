@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { CustomerHolding } from '../src/api/generated/wire-customers';
 import type { TurnoverPreview } from '../src/api/generated/wire-customer-turnover';
 import {
-  askOf, choosesAccounts, chosenAccounts, emptyDays, fixOfBlocker, freshChoice, hasLeft, idsOfSame, mayApprove, missingOf, pageOf, problemsOf, stayOf, textsOf, turnoverOf, withAccount, withLeaving, type Choice,
+  askOf, choosesAccounts, chosenAccounts, emptyDays, fixOfBlocker, freshChoice, hasLeft, idsOfSame, mayApprove, missingOf, pageOf, problemsOf, saidStart, stayOf, textsOf, turnoverOf, withAccount, withLeaving, type Choice,
 } from '../src/customer-card/turnover-logic';
 import { demoTurnovers } from '../src/customer-card/turnover-demo';
 import { askExample, codesOf, previewExample, saveExample, turnoverExample, undoneExample } from './customer-turnover-contract';
@@ -23,6 +23,15 @@ test('the form opens on yesterday and today, with no empty day between them', ()
   expect(emptyDays(c)).toBeNull();
   expect(freshChoice('2026-03-01').endsOn).toBe('2026-02-28');
   expect(freshChoice(TODAY, '2026-12-10').endsOn, 'who left before keeps the known day').toBe('2026-12-10');
+});
+
+test('what another form already typed about who enters is there when the form opens', () => {
+  const c = freshChoice(TODAY, null, { name: ' עומר דגן ', phone: '050-555-0186', startsOn: '2026-12-18', kind: 'company' });
+  expect([c.name, c.phone, c.kind, c.who]).toEqual(['עומר דגן', '050-555-0186', 'company', 'new']);
+  expect([c.endsOn, c.startsOn], 'the last day is the one before').toEqual(['2026-12-17', '2026-12-18']);
+  expect(freshChoice(TODAY, '2026-12-10', { startsOn: '2026-12-18' }).endsOn, 'a day the server knows is not moved').toBe('2026-12-10');
+  for (const start of [{}, { name: '', phone: '', startsOn: '' }, { startsOn: '18/12/2026' }]) expect(freshChoice(TODAY, null, start)).toEqual(freshChoice(TODAY));
+  expect([saidStart(null), saidStart({ startsOn: '2026-12-18' })]).toEqual(['', '2026-12-18']);
 });
 
 test('the empty days are counted with both ends, over a month and over a clock change', () => {
@@ -139,6 +148,14 @@ function shape(value: unknown, at = ''): string[] {
   if (value === null || typeof value !== 'object') return [];
   return Object.entries(value).flatMap(([k, v]) => [`${at}.${k}`, ...shape(v, `${at}.${k}`)]);
 }
+
+test('in the design preview a final bill that ends at the last report counts only until it', async () => {
+  const ask = askOf(choice({ endsOn: '2026-12-15', startsOn: '2026-12-18' }), 'h412', false);
+  const [whole, short] = await Promise.all((['preview', 'missing'] as const).map(async (s) => (await demoTurnovers(s).preview('c2', ask)).accounts[0]));
+  const end = (a: typeof whole) => Number(a?.meters[0]?.closing?.value);
+  expect(Number(whole?.final?.quantity) - Number(short?.final?.quantity)).toBeCloseTo(end(whole) - end(short), 3);
+  expect(Number(short?.final?.total)).toBeCloseTo((Number(whole?.final?.total) * Number(short?.final?.quantity)) / Number(whole?.final?.quantity), 2);
+});
 
 test('the examples of the design preview have the shape of the contract', async () => {
   const demo = demoTurnovers('missing');
