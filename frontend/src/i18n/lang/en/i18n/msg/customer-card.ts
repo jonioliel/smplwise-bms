@@ -384,6 +384,7 @@ export const en = {
   'דווח כשולם': 'Reported as paid',
   'פטור': 'Exempt',
   'עד {to}': 'Until {to}',
+  'להחלפת לקוח פותחים יחידה': 'To replace, open a unit',
   '{meter}, עד {date}': '{meter}, until {date}',
   'יום הכניסה לא נרשם': 'Start date not recorded',
   '"{meter}" כבר נמצא בחשבון {account}.': '"{meter}" is already in the account {account}.',

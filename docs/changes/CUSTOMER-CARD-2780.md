@@ -95,11 +95,12 @@ invented customers (`00a` customers, `00b` the side sheet, `00c` residents of a 
   and `door-source.ts`. "Is it the same customer?" is asked around every save that can make a second customer, the account wizard included.
 - **"Late"** is only by a stored due date; a bill without one is "to pay". Committee charges are read-only, for the days he held the
   place, and only for whoever may see the payments of that building. Inquiries are of his contacts, or of the unit while he held it.
-- **Replacing the customer of a unit** is CUSTOMER-TURNOVER-2780. The key is shown once `customer-card/turnover-dialog.ts` is in the build
-  (`turnover.ts`), to whoever manages the residents, the accounts and the bills: in the card with one unit, else from the unit. The form of a
+- **Replacing the customer of a unit** is CUSTOMER-TURNOVER-2780 (server) and CUSTOMER-TURNOVER-UI-2780 (the window, fetched when it is opened,
+  `turnover.ts`). Its key is for whoever manages the residents, the accounts and the bills: in the card with one unit, else from the unit, and
+  the title row of the units says so. The form of a
   new resident never ends a customer: "a new customer instead" opens the same dialog with the name, the phone and the date that were typed.
   Closing it returns to the form as it was; after it saved, the form says so and the resident's card is still to be created, unless he has one
-  in the unit already. While the dialog is not in the build the person can only join. The form of a new customer opens it too, with everything
+  in the unit already. The form of a new customer opens it too, with everything
   that was typed: the units of the floor that are taken on the chosen day carry the name of their customer (one `preview` of the whole floor), so
   nobody fills in a form that would be refused; after it saved, the card of whoever came in opens.
 - **A unit that several customers share** shows all of them, each with the way to his card and, for whoever may, his own key to replace him.
@@ -130,8 +131,8 @@ built: the file import through the same path, following a unit that is merged in
 - `smplwise_vms/backend/tests/test_customers_2780.py` (committed before the code: 31 of 32 failed).
 - `smplwise_vms/backend/tests/test_customer_parts_2780.py`: the bills, consumption, charges and inquiries of the card by permission and by days.
 - `frontend/tests/customer-card-off-2780.spec.ts`: with the switch off the customers, the wizard, the residents and the inquiries are as today.
-- `frontend/tests/customer-card-on-2780.spec.ts`: with it on the customers, the card, the form of before, the first matching, a new customer
-  a unit two customers share and the switch in the settings, on the real screens; the pictures of them with `SW_EVIDENCE=1`. Three of its tests
+- `frontend/tests/customer-card-on-2780.spec.ts`: with it on the customers, the card, the form of before, the first matching, a new customer,
+  a taken unit and the way to the turnover and back, the days of each customer on one meter, a unit two customers share and the switch in the settings, on the real screens; the pictures of them with `SW_EVIDENCE=1`. Three of its tests
   were written red (server, `ff7436e81`: 7 failed, 2 passed) for what the standing check of the merged branch found missing against 2.77: the
   card after its form saved, the way back after a customer was removed, and the details in a row of the list on a phone.
 - `frontend/tests/unit-customer-card-2780.spec.ts`: the rules of `model.ts`, the names of places, the lazy mockup.

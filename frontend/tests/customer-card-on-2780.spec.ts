@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Locator, type Page } from '@playwright/test';
@@ -55,6 +55,8 @@ for (const look of LOOKS) {
       await expect(card.locator('[data-fit="units"] > *'), 'his places are all there, the one he left too').toHaveCount(4);
       await expect(card.locator('[data-part="units"] sw-pager'), 'and no pager is needed').toHaveCount(0);
     }
+    const hint = card.locator('[data-turnover-hint]');
+    if (!phone()) expect(await hint.evaluate((e) => e.scrollWidth - e.clientWidth), 'how to replace the customer of a unit is said in full, in the title row').toBeLessThanOrEqual(1);
     await shot(page, '01-card-company-real', look);
 
     await gotoApp(page, at('/infra/electricity/customers/e-c1?edit=1', look[1]));
@@ -200,10 +202,9 @@ for (const look of LOOKS) {
     const mock = await bills(page, look[0]);
     await gotoApp(page, at('/infra/electricity/customers/new', look[1]));
     const form = page.locator('customer-create-dialog');
-    if (phone()) {
-      await form.locator('[data-f="name"]').fill('תמר ניב');
-      await form.locator('[data-next]').click();
-    }
+    await form.locator('[data-f="name"]').fill('תמר ניב');
+    await form.locator('[data-f="phone"]').fill('050-555-0199');
+    if (phone()) await form.locator('[data-next]').click();
     const taken = form.locator('[data-held-unit="u412"]');
     await expect(taken).toContainText('נועה ברקת');
     await expect(taken).toHaveAttribute('title', /נועה ברקת/);
@@ -212,14 +213,31 @@ for (const look of LOOKS) {
     await expect(form.locator('[data-held]')).toContainText('נועה ברקת');
     await whole(page, form.locator('[data-new-customer-form]'));
     await shot(page, '06b-taken-unit', look);
-    if (!existsSync('src/customer-card/turnover-dialog.ts')) return; // the turnover's own screen comes with its row
     await expect(form.locator('[data-save], [data-next]'), 'the turnover saves, not this form').toHaveCount(0);
     await form.locator('[data-together]').click();
     await expect(form.locator('[data-to-turnover]'), 'both are there together: nobody is replaced').toHaveCount(0);
     await form.locator('[data-together]').click();
     await form.locator('[data-to-turnover]').click();
-    await expect(form.locator('customer-turnover-dialog [data-stage]')).toBeVisible();
+    const turnover = form.locator('customer-turnover-dialog');
+    await expect(turnover.locator('[data-stage]')).toBeVisible();
+    expect(await turnover.evaluate((e) => (e as unknown as { start: unknown }).start), 'what was typed goes with him').toMatchObject({ name: 'תמר ניב', phone: '050-555-0199' });
     expect(mock.writes).toEqual([]);
+
+    await turnover.evaluate((e) => e.dispatchEvent(new CustomEvent('close')));
+    await expect(form.locator('[data-to-turnover]'), 'closed without a turnover: the form is as it was left').toBeVisible();
+    await expect(form.locator('[data-held]')).toContainText('נועה ברקת');
+    if (phone()) await form.locator('.foot button').first().click();
+    await expect(form.locator('[data-f="name"]')).toHaveValue('תמר ניב');
+    await expect(form.locator('[data-f="phone"]')).toHaveValue('050-555-0199');
+    if (phone()) await form.locator('[data-next]').click();
+
+    await form.locator('[data-to-turnover]').click();
+    await turnover.evaluate((e) => {
+      e.dispatchEvent(new CustomEvent('done', { detail: { kind: 'saved', turnover: { next: { id: 'c3', name: '' } } }, bubbles: true, composed: true }));
+      e.dispatchEvent(new CustomEvent('close'));
+    });
+    await expect(form, 'after a turnover the form is done').toHaveCount(0);
+    await expect(page.locator('customer-card-view [data-customer="c3"]'), 'and the card of whoever came in is open').toBeVisible();
   });
 
   test(`on: a unit that two customers share shows both, each with the way to his card, ${name}`, async ({ page }) => {

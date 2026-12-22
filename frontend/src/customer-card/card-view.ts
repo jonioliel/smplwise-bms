@@ -103,8 +103,13 @@ export class CustomerCardView extends CustomerScreen {
   private units(c: Customer) {
     const rows = holdingsInOrder(c.holdings, this.today);
     const now = rows.filter((h) => isRunning(h, this.today)).length;
-    return html`${this.head('floor', tr('יחידות'), now ? String(now) : '', this.add(tr('יחידה'), 'card-add-unit'))}
-      ${this.can.turnover === 'unit' ? html`<p class="hintline" data-turnover-hint>${tr('להחלפת לקוח באחת היחידות, פותחים את היחידה.')}</p>` : nothing}
+    const hint = tr('להחלפת לקוח באחת היחידות, פותחים את היחידה.');
+    const says = this.can.turnover === 'unit';
+    const tall = this.layout === 'phone';
+    // on a wide card it stands in the title row, so it never takes the room of a unit
+    const short = says && !tall ? html`<small class="hint" data-turnover-hint title=${hint}>${tr('להחלפת לקוח פותחים יחידה')}</small>` : nothing;
+    return html`${this.head('floor', tr('יחידות'), now ? String(now) : '', html`${short}${this.add(tr('יחידה'), 'card-add-unit')}`)}
+      ${says && tall ? html`<p class="hintline" data-turnover-hint>${hint}</p>` : nothing}
       ${rows.length ? this.list('units', rows, (h: Holding) => {
         const on = isRunning(h, this.today);
         return this.row(h.href, html`<sw-icon name=${placeKindIcon(h.type)} size="18"></sw-icon>
