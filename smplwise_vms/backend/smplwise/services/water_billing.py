@@ -613,11 +613,12 @@ def _reading(v: Decimal | None) -> str | None:
 
 
 def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.Row, period: per.Period, *, origin: str = "manual",
-            replaces: sqlite3.Row | None = None, bill_id: str | None = None, now: dt.datetime | None = None) -> Computed:
+            replaces: sqlite3.Row | None = None, bill_id: str | None = None, now: dt.datetime | None = None, final: bool = False) -> Computed:
     """The draft snapshot of `account` for `period`: per price / VAT piece, the formula over the meters' measured m3, a water line and
     (when the sewage price is not 0) a sewage line, then VAT. Raises ApiError: formula_invalid / formula_negative / tariff_missing /
-    vat_missing. Reads only."""
+    vat_missing. Reads only. `final`: as in energy_billing.compute."""
     now = now or now_utc()
+    final = final or account_span.of(conn, KIND.name, account["id"]).ends_with(period)
     tz = account["timezone"]
     customer = conn.execute("SELECT * FROM energy_customers WHERE id = ?", (account["customer_id"],)).fetchone()
     tariff = conn.execute("SELECT * FROM water_tariffs WHERE id = ?", (account["tariff_id"],)).fetchone()
@@ -656,7 +657,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
         if sewage > 0:
             lines.append(_line(piece, "sewage", exact, sewage))
     totals = _totals(lines)
-    notes: list[dict[str, Any]] = []
+    notes: list[dict[str, Any]] = [eb.final_note(period.last_day)] if final else []
     meters_out: list[dict[str, Any]] = []
     stale = stale_after(conn)
     for mid in comp.meter_ids:
@@ -684,7 +685,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
         # I18N-SYSNOTES-2631: catalogue notes (`text_he` as before + `text_i18n`; energy_billing.bill_note), the sentences shared with
         # the electricity bill from there
         if known_to is None or known_to < w_end - stale:
-            notes.append(eb.not_reporting_note(mid, name, known_to, tz))
+            notes.append(eb.not_reporting_note(mid, name, known_to, tz, final))
         if any(eff == "allocation" for _a, _v, eff in manual):
             at = next(a for a, _v, eff in manual if eff == "allocation")
             notes.append(eb.manual_reading_note(mid, name, at, tz))
@@ -700,7 +701,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
     biz["logo"] = settings["logo"]
     snapshot = {
         "schema": SCHEMA, "medium": "water",
-        "doc": {"title_he": "חשבון צריכת מים ודרישת תשלום", "subtitle_he": "אינו חשבונית מס", "is_tax_invoice": False},
+        "doc": {"title_he": "חשבון סופי לצריכת מים ודרישת תשלום" if final else "חשבון צריכת מים ודרישת תשלום", "subtitle_he": "אינו חשבונית מס", "is_tax_invoice": False},
         "bill": {"id": bill_id, "number": None, "revision": (replaces["revision"] + 1) if replaces is not None else 1,
                  "replaces": {"bill_id": replaces["id"], "number": replaces["number"]} if replaces is not None else None,
                  "state": "draft", "origin": origin, "issue_date": None, "due_date": None,

@@ -918,9 +918,8 @@ def test_a_regular_bill_is_the_same_to_the_letter(w, water):
         assert "meter_not_reporting" in notes(silent) and "meter_not_reporting" not in notes(full)
         for name, bill in (("full", full), ("silent", silent)):
             snap = {k: v for k, v in bill["snapshot"].items() if k != "meta"}
-            text = json.dumps(snap, ensure_ascii=False, indent=1)
-            for i, known in enumerate((bill["id"], account["id"], w.old["billing"]["id"], snap["account"]["tariff"]["id"], w.water_meter)):
-                text = text.replace(known, f"id-{i}")
+            ids: dict[str, str] = {}  # the random ids, by the order they appear in
+            text = re.sub(r"\b[0-9a-f]{16}\b", lambda m: ids.setdefault(m.group(), f"id-{len(ids)}"), json.dumps(snap, ensure_ascii=False, indent=1))
             got[f"{'water' if base == WATER else 'energy'} {name}"] = text.split("\n")
     if os.environ.get("SW_REGULAR_BILL_GOLDEN_WRITE") == "1":
         GOLDEN.write_text(json.dumps(got, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
@@ -1069,13 +1068,13 @@ def test_a_resident_who_came_before_the_turnover_goes_with_the_next_customer(w):
     card = w.g.card("a5", ruth, "050-000-0105")
     now = w.ask("GET", f"{URL}/{w.old['id']}")
     assert ruth in [p["name"] for p in now["contacts"]]
-    before, change = w.state(), {"next": {"name": ruth, "phone": "050-000-0105", "contacts": [card["id"]]}, "accept": True}
+    before, change = w.state(), {"next": {"name": ruth, "phone": "050-000-0105", "contacts": [card["id"]]}, "leaving": [], "accept": True}
     done = w.save(**change)
     for url in (f"{URL}/{w.old['id']}", f"{URL}/{w.old['id']}/parts"):
         assert ruth not in json.dumps(w.ask("GET", url), ensure_ascii=False), url
     entered = next(c["id"] for c in w.ask("GET", URL)["items"] if c["name"] == ruth)
     assert [p["card_id"] for p in w.ask("GET", f"{URL}/{entered}")["contacts"]] == [card["id"]]
-    assert w.undo(done)["not_restored"] == [] and w.state() == before
+    assert codes(w.undo(done)["not_restored"]) == ["customer_number"] and w.state() == before
     with w.db.connection() as conn:
         conn.execute("UPDATE customer_contacts SET sees_bills = 1 WHERE card_id = ?", (card["id"],))
     w.save(**change)
