@@ -12,8 +12,8 @@ fetches the dialog when it is opened.
 |---|---|
 | `customerId` | who leaves |
 | `unitId` | the unit that passes on; the floor's id (or the holding's) when a whole floor is held |
-| `start` | optional `{name, phone, startsOn, kind}`: what another form already knows about who enters. Read once, when the dialog opens. With `startsOn` the last day is the day before it, unless the customer already left. An empty field keeps the usual start |
-| `done` | after a save `{kind: 'saved', turnover}` and after an undo `{kind: 'undone', id}`. The dialog stays open and shows the result, so the opener only reads its data again |
+| `start` | optional `{name, phone, startsOn, kind, taxId, email}`: what another form already knows about who enters. Read once, when the dialog opens. With `startsOn` the last day is the day before it, unless the customer already left. An empty field keeps the usual start |
+| `done` | after a save `{kind: 'saved', turnover}` and after an undo `{kind: 'undone', id}`. The dialog stays open and shows the result, so the opener only reads its data again. `turnover.next` is who entered (`{id, name}`), or null when it could not be found. A save is told once: when who entered is known, and at the latest when the dialog is closed |
 | `close` | the person is finished |
 
 Whoever does not hold both sides (`tenants.manage`, `energy.manage` and `energy.bills`) gets a sentence and no request is sent. The server
@@ -53,7 +53,8 @@ back to the choices, a missing one needs the confirmation.
 - A refusal of a resident card's rule (`tenants_...`) shows its text; the choices stay.
 - The second press of a double click on the preview key approves nothing.
 - The search among customers runs on the screen: no name is part of an address.
-- Nothing is cut and nothing scrolls on a desktop and a tablet (long lists turn pages); on a phone the dialog is the usual sheet.
+- Nothing scrolls on a desktop and a tablet (long lists turn pages); on a phone the dialog is the usual sheet. A name longer than its place is
+  shortened at its end, also when its direction is not the screen's, and has its whole text as a title.
 - No new tab row. The one dropdown (which place, when the customer does not hold this one) follows the tab settings.
 
 ## 4. Existing parts that were used, and two small additions

@@ -37,7 +37,8 @@ export const saidStart = (start: TurnoverStart | null): string => (start?.starts
 export function freshChoice(today: string, endedOn: string | null = null, start: TurnoverStart | null = null): Choice {
   const startsOn = saidStart(start) || today;
   return {
-    endsOn: endedOn ?? addDays(startsOn, -1), startsOn, who: 'new', kind: start?.kind ?? 'person', name: start?.name?.trim() ?? '', phone: start?.phone?.trim() ?? '', taxId: '', email: '',
+    endsOn: endedOn ?? addDays(startsOn, -1), startsOn, who: 'new', kind: start?.kind ?? 'person', name: start?.name?.trim() ?? '', phone: start?.phone?.trim() ?? '',
+    taxId: start?.taxId?.trim() ?? '', email: start?.email?.trim() ?? '',
     customerId: '', billingId: '', contacts: [], notSame: [], accounts: null, leaving: null,
   };
 }
