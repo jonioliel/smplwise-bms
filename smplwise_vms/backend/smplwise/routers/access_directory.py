@@ -12,7 +12,7 @@ from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..db import get_setting, permission_revision, unlocked
 from ..errors import ApiError
-from ..i18n import lang_of, localize, localize_for
+from ..i18n import lang_of, localize, localize_for, t
 from ..rbac import INSTALLATION, Principal, all_roles, authorize, require
 from ..services import access_directory_store as store
 from ..services import ha_client
