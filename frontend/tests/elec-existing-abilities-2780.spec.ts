@@ -83,7 +83,7 @@ class Ledger {
   }
 
   /** The water screens on the mocked answers of the server. */
-  async water(route: string, o: WaterMockOptions = {}, more?: (page: Page) => Promise<void>): Promise<void> {
+  async water(route: string, o: WaterMockOptions = {}, more?: (page: Page) => Promise<unknown>): Promise<void> {
     await this.page.unrouteAll({ behavior: 'ignoreErrors' });
     await installWaterMock(this.page, o);
     await more?.(this.page);
@@ -138,6 +138,7 @@ const test = base.extend<{ led: Ledger }>({
 });
 
 test.describe.configure({ timeout: 300_000 });
+test.use({ actionTimeout: 20_000 }); // a claim that cannot press its key fails alone, and the claims after it are still asked
 test.skip(process.env.SW_LIVE === '1', 'the demo building and mocked answers only');
 
 /** A control inside a drawer that may be below its fold: pressed as its own click, as the readings spec does. */
@@ -267,6 +268,7 @@ test('electricity: the list of the meters', async ({ page, led }) => {
     await page.keyboard.press('Escape');
     await expect(led.meters(), 'a placed meter is still found by its area').toHaveCount(2);
     await expect(led.meterRow(id)).toBeVisible();
+    await search.fill('');
   });
   await led.can('EM-06', async () => {
     if (await led.see('[data-area-tree]').isVisible()) {
@@ -994,9 +996,15 @@ if (CARD) {
     await led.still('EK-03', ON, async () => {
       await start(`${EL}/customers`);
       await led.see('[data-new-customer]').click();
-      await expect(field('customer_number')).toHaveValue('0005');
-      await field('name').fill('לקוח חדש');
-      await led.see('[data-customer-card] [data-save]').click();
+      const made = page.locator('[data-new-customer-form]'); // the form of the two doors, in the place of the form of today
+      const part = (name: string) => made.locator(`[data-f="${name}"]`);
+      for (const f of ['name', 'phone', 'tax_id', 'email']) await expect(part(f), f).toBeVisible();
+      await made.locator('[data-more]').click();
+      await expect(part('customer_number'), 'the next number is offered').toHaveValue('0005');
+      for (const f of ['address', 'notes']) await expect(part(f), f).toBeVisible();
+      await part('name').fill('לקוח חדש');
+      while (await made.locator('[data-next]').isVisible()) await made.locator('[data-next]').click(); // a phone asks in steps
+      await made.locator('[data-save]').click();
       await expect(rows).toHaveCount(5);
     });
     await led.still('EK-07', ON, async () => {
