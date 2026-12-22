@@ -120,7 +120,6 @@ def delete_custom_role(role_id: str, request: Request, principal: Principal = De
     if impact["bindings"]:
         raise ApiError(409, "role_in_use", "התפקיד עדיין משויך; בטל את השיוכים קודם.", details={"bindings": impact["bindings"], "users": impact["users"], "groups": impact["groups"]})
     store.delete_custom_role(conn, role_id, now_iso(), principal.user_id, principal.username)
-    conn.execute("DELETE FROM page_access WHERE subject_kind = 'role' AND subject_id = ?", (role_id,))  # PAGE-ACCESS-2770: its page choice goes with it
     rev = bump_permission_revision(conn)
     audit(conn, actor=principal, action="rbac.role.delete", decision="allowed", resource_type="role", resource_id=role_id, request_id=_rid(request), details={"name": r["name_he"], "revision": rev})
     return {"deleted": role_id, "revision": rev}

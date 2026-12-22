@@ -32,19 +32,23 @@ RECORDING_PAGES = {"#/investigate/playback", "#/investigate/playback/sync", "#/i
 HOW = "docs/changes/PAGE-ACCESS-2770-ROUTES.md says how to choose the pages"
 
 
-def app_routes(app) -> list[tuple[str, str]]:
-    """Every (method, template below /api/v1) of the application, WebSocket routes included (their method is GET, as the gates see it)."""
-    def walk(routes, base=""):
-        for r in routes:
-            inner = getattr(r, "original_router", None)  # FastAPI 0.141 includes a router lazily: its prefix is on the include context
-            if inner is not None:
-                yield from walk(inner.routes, base + (getattr(getattr(r, "include_context", None), "prefix", "") or ""))
-            elif isinstance(r, APIRoute):
-                yield from ((m, base + r.path) for m in set(r.methods or ()) - {"HEAD"})
-            elif isinstance(r, APIWebSocketRoute):
-                yield "GET", base + r.path
+def walk(routes, base=""):
+    """Every (path, route) of the application below /api/v1, WebSocket routes included."""
+    for r in routes:
+        inner = getattr(r, "original_router", None)  # FastAPI 0.141 includes a router lazily: its prefix is on the include context
+        if inner is not None:
+            yield from walk(inner.routes, base + (getattr(getattr(r, "include_context", None), "prefix", "") or ""))
+        elif isinstance(r, (APIRoute, APIWebSocketRoute)) and (base + r.path).startswith(API + "/"):
+            yield base + r.path, r
 
-    return sorted({(m, p[len(API):]) for m, p in walk(app.routes) if p.startswith(API + "/")})
+
+def methods_of(r) -> set[str]:
+    return set(r.methods or ()) - {"HEAD"} if isinstance(r, APIRoute) else {"GET"}  # a WebSocket route is GET, as the gates see it
+
+
+def app_routes(app) -> list[tuple[str, str]]:
+    """Every (method, template below /api/v1) of the application."""
+    return sorted({(m, p[len(API):]) for p, r in walk(app.routes) for m in methods_of(r)})
 
 
 def concrete(template: str, value: str = "x0") -> str:
@@ -56,14 +60,19 @@ def look(method: str, template: str):
 
 
 @pytest.fixture(scope="module")
-def routes(tmp_path_factory) -> list[tuple[str, str]]:
+def app(tmp_path_factory):
     from conftest import Settings
 
     tmp = tmp_path_factory.mktemp("page_routes")
     s = Settings(data_dir=tmp / "data", www_dir=None, in_addon=False, trusted_proxies=("172.30.32.2",), dev_user="joni", bootstrap_admin_username="joni",
                  nvr_host="nvr-placeholder.test", nvr_http_port=80, nvr_user=None, nvr_password=None, go2rtc_url=None, log_level="warning",
                  max_upload_bytes=5 * 1024 * 1024, max_pdf_pages=5, max_render_px=800, preview_px=300)
-    return app_routes(create_app(s))
+    return create_app(s)
+
+
+@pytest.fixture(scope="module")
+def routes(app) -> list[tuple[str, str]]:
+    return app_routes(app)
 
 
 # ---------------------------------------------------------------- the routes
@@ -229,9 +238,220 @@ def test_the_recordings_and_the_export_belong_to_their_pages_only():
     assert set(cat.owners["video.export"]) == {"#/investigate/exports"}
     home = cat.pages["#/home"]
     assert not {"video.playback", "video.export"} & {*home.needs, *home.also_needs, *home.uses}
-    for permission in ("rbac.assign", "rbac.roles.manage", "system.configure", "identity.local.manage", "users.ha_manage", "backup.manage"):
-        settings_only = [h for h in cat.owners[permission] if not h.startswith(("#/system/", "#/screens"))]
-        assert settings_only == [] or permission == "system.configure", f"{permission}: {settings_only}"
+
+
+# What only the system pages own, and the pages outside "system" whose own entry in shell/nav.ts asks for it.
+SETTINGS_ONLY = {"system.configure": {"#/security/alarm"}, "rbac.assign": set(), "rbac.roles.manage": set(), "audit.read": set(), "identity.local.manage": set(),
+                 "users.ha_manage": set(), "backup.manage": set(), "system.update": set(), "partner.manage": set(), "bridge.key.rotate": set()}
+
+
+def test_administration_belongs_to_the_system_pages_only():
+    """A shared window that offers an administrator's button does not make its page an owner: with the system pages closed the button is gone there too."""
+    cat = pr.catalogue()
+    for permission, asked in SETTINGS_ONLY.items():
+        outside = {h for h in cat.owners[permission] if not h.startswith("#/system/") and h != "#/screens"}
+        assert outside == asked, f"{permission} belongs to the system pages: {sorted(outside ^ asked)}"
+        assert all(permission in cat.pages[h].needs for h in asked), f"{permission}: only a page whose `needs` ask for it"
+
+
+# ---------------------------------------------------------------- the permissions of a page against what its routes really check
+
+# An action, an administration or sensitive data: written by hand, and only for the pages that offer it themselves.
+READS = frozenset("""access.admin.read access.events.read access.people.read access.read access.stations.read alarm.view calendar.view devices.read emergency.view energy.view
+    entity.state.read events.read generator.view identity.directory.read insights.read maintenance.view map.read media.browse media.read notices.view presence.building.view
+    presence.sensors.view reports.building reports.handover reports.shift schedule.view tenants.inbox tenants.inbox.committee tenants.payments.view tenants.view tickets.view
+    video.live wall.view water.view""".split())
+
+# A helper that hides the rows of ANOTHER area inside an answer. It asks for the permission; the page does not need it: with that area closed the rows are gone here too.
+INCIDENTAL = {
+    ("services.app_session._mfa_refused", "identity.directory.read"): "the second factor of the caller's own session",
+    ("services.factor_reset.signs_in_remotely", "identity.directory.read"): "the second factor of the caller's own session",
+    ("services.automation_scope.entity_ok", "alarm.view"): "the alarm panel among the devices of an automation",
+    ("services.schedule_view.is_visible", "alarm.view"): "the alarm panel among the devices of a schedule",
+    ("services.schedule_view.catalog_payload", "alarm.view"): "the alarm panel among the devices of a schedule",
+    ("services.schedule_view.media_reasons", "media.read"): "the media player among the devices of a schedule",
+    ("services.tickets.device_context.readable_entity", "alarm.view"): "the alarm panel as the device of a ticket",
+    ("routers.devices._visible_entities", "alarm.view"): "the alarm panel among the devices",
+    ("routers.devices.device_activity_feed", "alarm.view"): "the alarm panel among the devices",
+    ("routers.ha.ha_ws", "media.read"): "the media frames of the shared state channel",
+    ("routers.cameras.list_cameras", "video.live"): "the flag `can_view_live` of a camera row",
+    ("routers.search.search", "alarm.view"): "the hits of the global search are those of the open pages",
+    ("routers.search.search", "entity.state.read"): "the hits of the global search are those of the open pages",
+    ("routers.search.search", "video.live"): "the hits of the global search are those of the open pages",
+    ("services.partner.core.create_token", "devices.read"): "a token never carries more than its maker holds",
+    ("services.partner.core.create_token", "tickets.view"): "a token never carries more than its maker holds",
+    ("services.partner.core.rotate_token", "devices.read"): "a token never carries more than its maker holds",
+    ("services.partner.core.rotate_token", "tickets.view"): "a token never carries more than its maker holds",
+    ("services.home_interface.site_wide_reads", "energy.view"): "what a home interface policy would show of other areas",
+    ("services.home_interface.site_wide_reads", "water.view"): "what a home interface policy would show of other areas",
+    ("services.viewing_report_doc.detail", "video.live"): "the viewing section of the building report",
+    ("services.shared_spaces.station_visible", "access.read"): "an entry station as a member of a shared space",
+    ("services.page_access_admin.document", "video.live"): "how many cameras the chosen person's own location lets in, not the reader's",
+}
+
+# (page, permission): a line of another area on the page; without the permission the line is not shown.
+LEFT_OUT = {
+    ("#/system/infra", "events.read"): "the events section of the test report",
+    ("#/system/infra", "tickets.view"): "the tickets section of the test report",
+    ("#/system/access", "energy.view"): "the meters named beside an area",
+    ("#/tenants/inquiries", "devices.read"): "the device of a ticket opened from an inquiry",
+    **{(f"#/infra/generator/{tab}", "devices.read"): "the device of a maintenance task" for tab in ("live", "alerts", "charts", "history", "log")},
+    ("#/system/wizard", "events.read"): "the recorder's last events beside its cameras",
+    ("#/system/security/nvr", "events.read"): "the recorder's last events beside its cameras",
+}
+
+# Decided by the choice itself (decision 4), never by the routes of a page.
+RECORDINGS = {"video.playback", "video.export"}
+
+# Asked in a way the scan below does not follow: the reason, and where the check stands.
+NOT_SEEN = {
+    "access.release": "the older name of access.doors.open: services/door_authority.py honours it through the role expansion",
+    "analytics.review": "read from the table of services/frigate_control_svc.py",
+    "camera.ptz": "read from the table of services/frigate_control_svc.py",
+    "emergency.view": "asked by a method of `Viewer`, services/emergency/access.py",
+    "emergency.manage": "asked by a method of `Viewer`, services/emergency/access.py",
+}
+
+
+@pytest.fixture(scope="module")
+def checked(app) -> dict[tuple[str, str], dict[str, str]]:
+    """(method, template) -> the permissions its code can ask for, each with the function that names it (over-approximates, like tests/step_up_route_scan.py)."""
+    import ast
+    import inspect
+    import textwrap
+
+    from smplwise import auth
+    from step_up_route_scan import Scanner, _ours, _unwrap
+
+    known = all_permissions()
+    sc, memo = Scanner(known), {}
+    # asked on every request, whatever the route
+    everywhere = ("smplwise.rbac", "smplwise.auth", "smplwise.services.support_windows", "smplwise.services.factor_policy", "smplwise.services.page_access", "smplwise.services.page_routes")
+    shared = {"smplwise.services.home_interface.enforce", "smplwise.services.local_identity.factor_policy_required", "smplwise.services.partner.core.creator_gap",
+              "smplwise.services.local_identity.remote_principal"}
+
+    def table(v) -> set[str]:
+        if isinstance(v, dict):
+            v = [*v.values(), *v]
+        if not isinstance(v, (tuple, list, set, frozenset)) or len(v) > 40:
+            return set()
+        out = {x for x in v if isinstance(x, str)} | {y for x in v if isinstance(x, (tuple, list, set, frozenset)) for y in x if isinstance(y, str)}
+        return out & known if len(out & known) <= 8 else set()  # a longer one is a list of permissions, not a check
+
+    def scan(fn) -> dict[str, str]:
+        fn = _unwrap(fn)
+        if isinstance(fn, type):
+            fn = fn.__dict__.get("__init__")
+        if not inspect.isfunction(fn) or not _ours(fn) or fn.__module__ in everywhere or f"{fn.__module__}.{fn.__qualname__}" in shared:
+            return {}
+        if fn in memo:
+            return memo[fn]
+        memo[fn] = out = {}
+        try:
+            tree = ast.parse(textwrap.dedent(inspect.getsource(fn)))
+        except (OSError, TypeError, SyntaxError):
+            return out
+        names, glb, below = sc._local_imports(fn, tree), fn.__globals__, []
+        where = f"{fn.__module__.removeprefix('smplwise.')}.{fn.__qualname__}"
+
+        def value(v) -> None:
+            if isinstance(v, str):
+                if v in known:
+                    out.setdefault(v, where)
+            elif inspect.isfunction(v) or isinstance(v, type):
+                below.append(v)
+            else:
+                for p in table(v):
+                    out.setdefault(p, where)
+
+        for cell in fn.__closure__ or ():
+            try:
+                value(cell.cell_contents)
+            except ValueError:
+                continue
+        head = next((n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda))), None)
+        defaults = {id(y) for d in ([*head.args.defaults, *(k for k in head.args.kw_defaults if k)] if head else []) for y in ast.walk(d)}
+        for n in ast.walk(tree):
+            if id(n) in defaults:
+                continue  # the default of a parameter counts where the function is called without it
+            if isinstance(n, ast.Call):
+                called = _unwrap(sc._resolve(n.func, names, glb))
+                if inspect.isfunction(called) and _ours(called):
+                    given = {k.arg for k in n.keywords}
+                    for i, q in enumerate(inspect.signature(called).parameters.values()):
+                        if isinstance(q.default, str) and q.default in known and i >= len(n.args) and q.name not in given:
+                            out.setdefault(q.default, where)
+            if isinstance(n, ast.Constant) and isinstance(n.value, str):
+                value(n.value)
+            elif isinstance(n, (ast.Name, ast.Attribute)) and isinstance(n.ctx, ast.Load):
+                value(sc._resolve(n, names, glb))
+        for q in below:
+            for p, w in scan(q).items():
+                out.setdefault(p, w)
+        return out
+
+    out: dict[tuple[str, str], dict[str, str]] = {}
+    skip = {auth.current_principal, auth.current_principal_ro, auth._principal}
+    for path, r in walk(app.routes):
+        got = dict(scan(r.endpoint))
+        todo = list(r.dependant.dependencies)
+        while todo:
+            d = todo.pop()
+            if d.call is not None and d.call not in skip:
+                for p, w in scan(d.call).items():
+                    got.setdefault(p, w)
+                todo += d.dependencies
+        for m in methods_of(r):
+            out[(m, path[len(API):])] = got
+    return out
+
+
+def by_page(checked) -> dict[str, dict[str, tuple[str, str]]]:
+    """page -> permission -> (route, function) of the first route open to the page that asks for it."""
+    out: dict[str, dict[str, tuple[str, str]]] = {h: {} for h in pr.catalogue().pages}
+    for (m, p), got in sorted(checked.items()):
+        r = look(m, p)
+        for h in (r.pages if r is not None and not r.common else ()):
+            for permission, where in got.items():
+                if (where, permission) not in INCIDENTAL:
+                    out[h].setdefault(permission, (f"{m} {p}", where))
+    return out
+
+
+def test_a_page_keeps_every_read_its_own_routes_ask_for(checked):
+    """A person who has one page only keeps the permissions of that page. A read its routes ask for and the page does not name would empty the page."""
+    cat, bare = pr.catalogue(), []
+    for h, asked in by_page(checked).items():
+        page = cat.pages[h]
+        own = {*page.needs, *page.also_needs, *page.uses}
+        for permission, (route, where) in asked.items():
+            if permission in READS and permission not in own and (h, permission) not in LEFT_OUT:
+                bare.append(f"{h}: {permission} ({route}, in {where})")
+    assert bare == [], ("reads that a page's routes ask for and the page does not name. Add the permission to `uses` of the page in smplwise/page_catalogue.json; when the page does not "
+                        "need that route for its own content take the page out of the route's rule in smplwise/page_routes.json; when the answer only carries a row of another area add "
+                        f"the function to INCIDENTAL, or the page to LEFT_OUT, in this test. {HOW}.\n" + "\n".join(bare))
+
+
+def test_a_page_owns_only_what_one_of_its_routes_asks_for(checked):
+    """The other direction: a permission nobody asks for on the page keeps it alive for a person who should have lost it."""
+    cat, seen, idle = pr.catalogue(), by_page(checked), []
+    for h, page in cat.pages.items():
+        idle += [f"{h}: {p}" for p in page.uses if p not in seen[h] and p not in NOT_SEEN and p not in RECORDINGS]
+    assert idle == [], ("permissions in `uses` (smplwise/page_catalogue.json) that no route open to the page asks for: remove them there, add the page to the rule of the route that asks, "
+                        "or - when the check is built in a way the scan does not follow - add the permission to NOT_SEEN in this test:\n" + "\n".join(idle))
+
+
+def test_the_exceptions_are_still_needed(checked):
+    asked = {(w, p) for got in checked.values() for p, w in got.items()}
+    assert sorted(set(INCIDENTAL) - asked) == [], "INCIDENTAL names a function that no longer asks for the permission: remove it"
+    cat, seen = pr.catalogue(), by_page(checked)
+    assert sorted((h, p) for h, p in LEFT_OUT if p not in seen.get(h, {}) or p in {*cat.pages[h].needs, *cat.pages[h].also_needs, *cat.pages[h].uses}) == [], "LEFT_OUT: remove it"
+
+
+def test_the_wall_owns_the_live_picture_and_its_camera_list_only():
+    """The owner's example, "live cameras only": nothing of events, entry control, recordings or administration comes with the wall."""
+    page = pr.catalogue().pages["#/live/wall"]
+    assert {*page.needs, *page.also_needs, *page.uses} == {"video.live", "map.read", "wall.view"}
 
 
 # ---------------------------------------------------------------- the lookup
@@ -274,7 +494,7 @@ def test_a_parameter_never_escapes_the_rule_of_its_route(routes):
     fixed = {(m, p) for m, p in routes if "{" not in p}
     wrong = []
     for r in pr.entries():
-        if "{" in r.path or not r.common:
+        if "{" in r.path or not r.rule.common:
             continue
         for m, p in routes:
             if "{" not in p or p.count("/") != r.path.count("/"):
