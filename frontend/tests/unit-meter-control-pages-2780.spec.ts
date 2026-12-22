@@ -107,6 +107,11 @@ test.describe('the invented building', () => {
     await expect(page).toHaveURL(/view=alerts&kind=silent/);
     await open(page, 'accounts/a-s4');
     await page.locator('[data-meter-link="sh4"]').first().click();
+    // the name of the customer leads to the customer of the electricity pages, which every version has
+    await page.locator('elec-meter-page [data-meter-customer]').click();
+    await expect(page).toHaveURL(/electricity\/customers\/c-s4$/);
+    await expect(page.locator('[data-customer-card]')).toBeVisible();
+    await page.goBack();
     await expect(page.locator('elec-meter-page [data-meter-customer]')).toBeVisible();
     await page.locator('[data-meter-back]').click();
     await expect(page).toHaveURL(/accounts\/a-s4/);

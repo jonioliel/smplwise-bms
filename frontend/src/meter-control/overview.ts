@@ -482,6 +482,17 @@ export class McOverview extends LitElement {
       :host([layout='mid']) .load > div {
         max-inline-size: 8.5rem;
       }
+      /* a tablet held upright: the line of the day under its number, not in a strip beside it */
+      .band[data-tight] .load {
+        flex-direction: column;
+        gap: var(--sw-s-1);
+      }
+      :host([layout='mid']) .band[data-tight] .load > div {
+        max-inline-size: none;
+      }
+      .band[data-tight] mc-chart {
+        min-block-size: 4rem;
+      }
       :host([layout='phone']) .band {
         grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 0.85fr);
       }
@@ -650,7 +661,7 @@ export class McOverview extends LitElement {
     const to = now();
     // one cell for every meter, in the order of the building; a site of hundreds says the number alone
     const wall = this.meters.length <= 240;
-    return html`<section class="band" ?data-slim=${slim} aria-label=${mt('summary')} data-mc-band>
+    return html`<section class="band" ?data-tight=${this.layout === 'mid' && this.tight} ?data-slim=${slim} aria-label=${mt('summary')} data-mc-band>
       <div class="cell load"><div><span class="lbl">${mt('loadNow')}${s.computed && load !== null ? calc(phone) : nothing}</span>
           <span class="num big ${s.load === null && load !== null ? 'mut' : ''}">${load === null ? '–' : showLoad(load)}<span class="u">kW</span></span>
           ${phone ? nothing : html`<span class="sub">${say}</span>`}</div>
