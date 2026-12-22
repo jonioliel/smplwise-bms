@@ -95,6 +95,30 @@ def _safe(name: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", name).strip("_") or "file"
 
 
+def is_picture(path: Path) -> bool:
+    """A stored JPEG by its first bytes. Whatever else an imported file is, it is judged as footage (PAGE-ACCESS-2770-SWEEP)."""
+    with open(path, "rb") as fh:
+        return fh.read(3) == b"\xff\xd8\xff"
+
+
+def holds(path: Path) -> list[tuple[str | None, bool]] | None:
+    """What a ready ZIP carries, from the ZIP itself (the case may have changed since): for each item its camera (None = an imported item,
+    a note, or an event of no camera) and whether a RECORDING is in it. None = the ZIP cannot be read."""
+    out: list[tuple[str | None, bool]] = []
+    try:
+        with zipfile.ZipFile(path) as z:
+            for it in json.loads(z.read("manifest.json"))["items"]:
+                name = (it.get("file") or {}).get("path")
+                footage = False
+                if name:
+                    with z.open(name) as fh:
+                        footage = fh.read(3) != b"\xff\xd8\xff"
+                out.append((None if it.get("imported") else it.get("camera_id"), footage))
+    except Exception:  # noqa: BLE001 - a damaged archive: the caller asks for the whole installation
+        return None
+    return out
+
+
 def build(settings: Settings, conn: sqlite3.Connection, case: dict[str, Any], items: list[dict[str, Any]], actor: Any, tz_name: str,
           installation: str | None = None) -> dict[str, Any]:
     """Write the ZIP for `case` with the given (already scope-filtered) items. Returns the bundle descriptor."""

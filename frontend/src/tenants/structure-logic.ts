@@ -6,7 +6,7 @@
  */
 import type { TenantsEditorFloor, TenantsImportPreview, TenantsImportRow, TenantsStructurePlan, UnitKind, WizardInput } from '../api/tenants-structure';
 
-/** How many floors one page of the picture shows where it is not measured (the file import; the editor's picture: `floorPages`). */
+/** How many floors one page of the picture shows where it is not measured (the editor's and the file import's are: `floorPages`). */
 export const FLOORS_PER_PAGE = 10;
 /** The per-floor stepper's bound (the server's own bound is `limits.per_floor`). */
 export const STEPPER_MAX = 30;
@@ -107,6 +107,9 @@ export function pageOfFloor(rows: readonly { key: string }[], key: string, start
 /** The picture's floors divided into pages: the first floor of every page, and the height of the tallest page, px. `lines`: the most lines
  * of cells a floor shows, when one floor alone is higher than a page can be (a car park of 60 spaces on a phone); the rest is counted. */
 export interface FloorPages { starts: readonly number[]; tall: number; lines?: number }
+
+/** Every floor on one page: the loosest picture, drawn first and measured (`floorFitStep`). */
+export const ONE_PAGE: FloorPages = { starts: [0], tall: 0 };
 
 /**
  * TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760: the building's floors in pages of `room` px at most (`heights`: every floor's, from the
@@ -286,6 +289,9 @@ export interface FloorFitRead {
   /** the quick start is the panel shown, alone */
   wizard?: boolean;
 }
+
+/** Below 1024 px the panels stand one at a time with the steps (the screens' CSS); wider, side by side while they fit the height. */
+export const STEPS_MQ = '(max-width: 63.9375em)';
 
 /** The fewest rows the list keeps beside the card, and the fewest floors a page of the picture side by side with the other panels: below
  * that the step shows the list or the card, or the panels, one at a time instead. */

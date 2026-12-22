@@ -37,6 +37,7 @@ from ..rbac import INSTALLATION, Principal, require
 from ..services import camera_cards as cc
 from ..services import ha_camera_streams as hls
 from ..services import ha_client, ha_scope
+from ..services.page_sources import require_recorder
 from ..services.settings_store import setting_value
 from ._common import rid as _rid
 from ..test_reset import register_reset
@@ -91,6 +92,7 @@ def enable_ha_live(request: Request, entity_id: str = Path(..., pattern=cc.HA_CA
     the layout permission (`system.configure`) is not enough, so someone who only arranges screens cannot turn a camera's
     credentials into a stream. The source is read through the bridge and written to go2rtc; the answer never carries it."""
     require(conn, principal, "sources.configure", INSTALLATION)
+    require_recorder(conn, principal, None, "sources.configure")
     if not cc.entity_visible(conn, principal, entity_id):
         raise not_found("המצלמה לא נמצאה.")
     return hls.enable(conn, settings_of(request), principal, entity_id, _rid(request))
@@ -100,6 +102,7 @@ def enable_ha_live(request: Request, entity_id: str = Path(..., pattern=cc.HA_CA
 def disable_ha_live(request: Request, entity_id: str = Path(..., pattern=cc.HA_CAMERA_RE.pattern), principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """Stop showing the camera live: the opt-in is removed and its go2rtc stream deleted (`sources.configure`, like enabling)."""
     require(conn, principal, "sources.configure", INSTALLATION)
+    require_recorder(conn, principal, None, "sources.configure")
     return hls.disable(conn, settings_of(request), principal, entity_id, _rid(request))
 
 
@@ -109,6 +112,7 @@ def still(request: Request, entity_id: str = Query(..., pattern=cc.HA_CAMERA_RE.
     scope exists for it) and devices.read on the entity; a camera that IS an NVR channel is served by
     `GET /cameras/{id}/snapshot.jpg` under its own camera scope, never here (409)."""
     require(conn, principal, cc.LIVE, INSTALLATION)
+    require_recorder(conn, principal, None, cc.LIVE)  # PAGE-ACCESS-2770-SWEEP: the line of the cameras without a recorder
     if not cc.entity_visible(conn, principal, entity_id) or cc._entity(conn, entity_id) is None:
         raise not_found("המצלמה לא נמצאה.")
     if entity_id in cc.link_ha_cameras(conn):

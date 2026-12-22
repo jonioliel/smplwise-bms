@@ -444,6 +444,7 @@ export const en = {
     'Manifest: clips 2/3 · notes 2 · requested/actual ranges · timezone Asia/Jerusalem · pipeline v0.1 · sha256 for every file. A hash proves a match with the kept file, not authenticity since the camera. "Cameras suggested for investigation" only: no claim that it is the same person.',
 
   // ---- investigate-event-detail.ts (one event)
+  'אין לך הרשאה לצפות בהקלטה': 'You have no permission to watch the recording',
   'התראה מהמקליט': 'Recorder alert',
   'נגזר מקובץ הקלטה': 'Inferred from a recording file',
   'מערכת': 'System',

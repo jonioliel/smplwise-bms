@@ -19,6 +19,10 @@
 import { alarmConfig, alarmPanels } from './alarm';
 import { subscribeHa } from './ha';
 import { canAnywhere, can, isApi } from './session';
+import { anyPageOpen } from '../shell/page-gate';
+
+/** PAGE-ACCESS-2770: the pages the answer is for. With none of them open nothing is asked and nothing is watched (the gate hides the tabs anyway). */
+const wanted = () => anyPageOpen('#/home', '#/security/alarm', '#/system/security/alarm', '#/system/security/manage');
 
 const TTL_POSITIVE_MS = 10 * 60_000;
 const TTL_NEGATIVE_MS = 60_000;
@@ -43,7 +47,7 @@ function set(v: boolean | null, keepMs = v === false ? TTL_NEGATIVE_MS : TTL_POS
   if (v === true) {
     stopWatch?.();
     stopWatch = null;
-  } else if (!stopWatch && isApi() && (canAnywhere('alarm.view') || can('system.configure'))) {
+  } else if (!stopWatch && isApi() && wanted() && (canAnywhere('alarm.view') || can('system.configure'))) {
     stopWatch = subscribeHa((m) => {
       if (m.type === 'structure_changed' || (m.type === 'ha_sync_state' && m.connected) || (m.type === 'entity_state_changed' && String(m.entity?.entity_id ?? '').startsWith('alarm_control_panel.'))) {
         void refreshAlarmPresence(true);
@@ -81,6 +85,7 @@ export function refreshAlarmPresence(force = false, minGapMs = 0): Promise<void>
   if (inflight) return inflight;
   const age = Date.now() - checkedAt;
   if (present !== null && (force ? age < minGapMs : age < ttl)) return Promise.resolve();
+  if (!wanted()) return Promise.resolve();
   const view = canAnywhere('alarm.view');
   const configure = can('system.configure');
   if (!view && !configure) {

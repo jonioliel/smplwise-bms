@@ -19,7 +19,7 @@ function columns(compact: boolean): TableColumn<BillSummary>[] {
     {
       key: 'number',
       label: tr('מספר'),
-      render: (b) => html`<a class="t1" href=${href.bill(b.id)} @click=${noClick}>${b.number ? html`<span class="num">${b.number}</span>` : html`<span class="mut">${tr('טיוטה')}</span>`}</a>`,
+      render: (b) => html`<a data-content class="t1" href=${href.bill(b.id)} @click=${noClick}>${b.number ? html`<span class="num">${b.number}</span>` : html`<span class="mut">${tr('טיוטה')}</span>`}</a>`,
     },
     ...(compact
       ? []
@@ -39,7 +39,7 @@ export function billsTable(list: BillSummary[], o: { phone: boolean; compact?: b
   if (o.phone) {
     return html`<div class="list" data-elec-bills>
       ${list.map(
-        (b) => html`<a class="li" href=${href.bill(b.id)} data-bill-row=${b.id} data-bill-state=${b.state}>
+        (b) => html`<a data-content class="li" href=${href.bill(b.id)} data-bill-row=${b.id} data-bill-state=${b.state}>
           <div class="grow"><div class="t1">${b.number ? html`<span class="num">${b.number}</span>` : tr('טיוטה')} · ${b.account_name}</div><div class="t2">${fmtRange(b.period.from, b.period.to)} · <span class="num">${f2(b.kwh)}</span> ${tr('קוט״ש')}</div></div>
           <div style="text-align:end"><b class="num">${ilsOr(b.total)}</b><div style="margin-block-start:4px">${billChip(b.state)}</div></div>
         </a>`,

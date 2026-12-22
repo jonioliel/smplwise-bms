@@ -6,6 +6,7 @@ import type { RouteState } from '../router';
 import { hot } from '../i18n/handover'; // SITE-HANDOVER-2640: the handover row's label
 import { vrt } from '../i18n/viewing-report'; // VIEWING-REPORT-2640: the viewing report row's label
 import { tenantsAreaLabel } from '../tenants/shell'; // TENANTS-CORE-2690
+import { addressOpen } from '../shell/page-gate';
 
 /**
  * SET-polish (2026-10-10): the index of the settings - every destination an administrator can reach under הגדרות, grouped the
@@ -210,13 +211,20 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
 ];
 // i18n-keep-end
 
+/** PAGE-ACCESS-2770: a row of two pages ("מוכנות ומסירה") whose first page is closed leads to the open one. */
+function openRow(e: SettingsEntry, g: SettingsGroup): SettingsEntry {
+  const other = e.alsoTabs && !addressOpen(e.href) ? g.entries.find((x) => x !== e && e.alsoTabs?.includes(x.tab)) : undefined;
+  return other ? (Object.create(e, { href: { value: other.href, enumerable: true } }) as SettingsEntry) : e; // the label stays a getter
+}
+
 /** The groups with only the entries whose top-level tab this user is offered (the shell's own rule). */
 export function visibleGroups(api: boolean, can?: (permission: string, installationOnly?: boolean) => boolean): SettingsGroup[] {
   const tabs = new Set(visibleTabs(AREA_TABS.system, api, can).map((t) => t.id));
   const security = tabs.has('security') ? new Set(visibleTabs(SECURITY_SETTINGS_TABS, api, can).map((t) => t.id)) : new Set<string>();
   return SETTINGS_GROUPS.map((g) => ({
     ...g,
-    entries: g.entries.filter((e) => (tabs.has(e.tab) || (e.alsoTabs ?? []).some((t) => tabs.has(t))) && (e.tab !== 'security' || !e.sub || security.has(e.href.split('/').pop() ?? ''))),
+    entries: g.entries.filter((e) => (tabs.has(e.tab) || (e.alsoTabs ?? []).some((t) => tabs.has(t))) && (e.tab !== 'security' || !e.sub || security.has(e.href.split('/').pop() ?? '')))
+      .map((e) => openRow(e, g)).filter((e) => addressOpen(e.href)), // PAGE-ACCESS-2770: no row of a closed page
   })).filter((g) => g.entries.length);
 }
 

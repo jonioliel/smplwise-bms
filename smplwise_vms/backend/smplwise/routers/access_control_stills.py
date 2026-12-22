@@ -20,6 +20,7 @@ from ..errors import ApiError
 from ..rbac import Principal
 from ..services import go2rtc as g2, intercom_authority as ia, intercom_sync
 from ..services import station_camera_source as scs
+from ..services.page_sources import require_recorder
 from .access_control_base import MAX_STATION_ID, READ, _reader_ro, log
 from ..services.settings_store import setting_value
 from ..error_text import tpl
@@ -72,6 +73,7 @@ def camera_snapshot(
     station = next((s for s in overview.get("stations", []) if s["id"] == station_id), None)
     if station is None or not ia.Authority(conn, principal).station(READ, station_id):  # CR-036 S3: off the chain = not found
         raise ApiError(404, "intercom_station_not_found", "העמדה לא נמצאה ב־WisKey.")
+    require_recorder(conn, principal, None, "video.live")  # PAGE-ACCESS-2770-SWEEP: the line of the cameras without a recorder
     if not station.get("camera_entity"):
         raise ApiError(404, "intercom_no_camera", tpl("לעמדה {name} אין מצלמה ב־WisKey.", name=station['name']))
     from ..services import wiskey_auto_install as wai

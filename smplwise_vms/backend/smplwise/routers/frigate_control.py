@@ -25,6 +25,7 @@ from ..services import frigate_control_store as store
 from ..services import frigate_control_svc as svc
 from ..services.access import camera_allowed, require_camera
 from ..services.recorders import frigate_control as fc
+from ..services.page_sources import Sources, require_recorder
 from ..services.recorders import frigate_io
 from ..services.recorders.frigate import FrigateAdapter
 from .frigate import _camera_row
@@ -38,10 +39,13 @@ def _adapter(conn: sqlite3.Connection, request: Request, rid: str) -> FrigateAda
     return frigate_io.adapter_for(conn, settings_of(request), rid)
 
 
-def _may_see(conn: sqlite3.Connection, principal: Principal) -> None:
-    """The control screens' read gate: the recorder administrator, or anyone holding one of the control permissions somewhere."""
+def _may_see(conn: sqlite3.Connection, principal: Principal, recorder_id: str | None = None) -> None:
+    """The control screens' read gate: the recorder administrator, or anyone holding one of the control permissions somewhere.
+    `recorder_id`: the answer is about the recorder itself, so it must be open to the caller (PAGE-ACCESS-2770-SWEEP)."""
     have = set(permissions_anywhere(conn, principal))
     if PERMISSION in have or have & svc.CONTROL_PERMISSIONS:
+        if recorder_id is not None:
+            require_recorder(conn, principal, recorder_id, PERMISSION, *sorted(svc.CONTROL_PERMISSIONS))
         return
     require(conn, principal, PERMISSION, INSTALLATION)  # the audited 403
 
@@ -96,7 +100,7 @@ class RevertIn(BaseModel):
 def get_policy(recorder_id: str, request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """Which write classes are on for this recorder, which need a confirmation per action, and whether PTZ is released."""
     _adapter(conn, request, recorder_id)
-    _may_see(conn, principal)
+    _may_see(conn, principal, recorder_id)
     pol = svc.policy(conn, recorder_id)
     return {"recorder_id": recorder_id, "classes": [{"class": c, "enabled": pol[c], "per_action": c in svc.PER_ACTION, "permission": svc.PERMISSION[c],
                                                    "available": c != "ptz" or svc.PTZ_RELEASED,
@@ -109,6 +113,7 @@ def get_policy(recorder_id: str, request: Request, principal: Principal = Depend
 def put_policy(recorder_id: str, body: PolicyIn, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """Switch write classes on or off for the recorder (system.configure). All off by default; `ptz` cannot be switched on while unreleased."""
     require(conn, principal, PERMISSION, INSTALLATION)
+    require_recorder(conn, principal, recorder_id, PERMISSION)
     _adapter(conn, request, recorder_id)
     after = svc.set_policy(conn, principal, recorder_id, body.classes, _rid(request))
     return {"recorder_id": recorder_id, "policy": after}
@@ -159,7 +164,7 @@ def set_feature(recorder_id: str, camera_id: str, feature: str, body: SwitchIn, 
 @router.get("/frigate/{recorder_id}/profiles")
 def profiles(recorder_id: str, request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     _adapter(conn, request, recorder_id)
-    _may_see(conn, principal)
+    _may_see(conn, principal, recorder_id)
     a = _adapter(conn, request, recorder_id)
     state = svc.profile_view(a)
     pol = svc.policy(conn, recorder_id)
@@ -172,6 +177,7 @@ def put_profile(recorder_id: str, body: ProfileIn, request: Request, principal: 
     """Switch Frigate's active profile (per-action: `confirm: true`; Frigate clears its runtime toggles on a switch). `profile: null` = none."""
     a = _adapter(conn, request, recorder_id)
     require(conn, principal, svc.PERMISSION["profile"], INSTALLATION)
+    require_recorder(conn, principal, recorder_id, svc.PERMISSION["profile"])
     return {"recorder_id": recorder_id, **svc.set_profile(conn, principal, a, body.profile, confirm=body.confirm, request_id=_rid(request))}
 
 
@@ -179,6 +185,7 @@ def put_profile(recorder_id: str, body: ProfileIn, request: Request, principal: 
 def put_rules(recorder_id: str, body: RulesIn, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """Which profile an alarm state suggests (system.configure). A mapping only: nothing is switched by it."""
     require(conn, principal, PERMISSION, INSTALLATION)
+    require_recorder(conn, principal, recorder_id, PERMISSION)
     _adapter(conn, request, recorder_id)
     return {"recorder_id": recorder_id, "rules": svc.set_rules(conn, principal, recorder_id, body.rules, _rid(request))}
 
@@ -188,7 +195,7 @@ def profile_suggestion(recorder_id: str, request: Request, alarm_state: str = Qu
                        conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """The profile the stored mapping suggests for an alarm state (null when none). Read only: applying it is `PUT .../profile`."""
     _adapter(conn, request, recorder_id)
-    _may_see(conn, principal)
+    _may_see(conn, principal, recorder_id)
     return {"recorder_id": recorder_id, "alarm_state": alarm_state, "profile": svc.rules(conn, recorder_id).get(alarm_state)}
 
 
@@ -248,7 +255,8 @@ def list_changes(recorder_id: str, request: Request, limit: int = Query(50, ge=1
     _may_see(conn, principal)
     # security review 2.2.0 L9: the installation-wide rows (profile switches: no camera) only for the recorder
     # administrator or a holder of the profile permission - not for anyone with some control permission somewhere
-    installation_ok = any(authorize(conn, principal, p, INSTALLATION).allowed for p in (PERMISSION, svc.PERMISSION["profile"]))
+    installation_ok = any(authorize(conn, principal, p, INSTALLATION).allowed for p in (PERMISSION, svc.PERMISSION["profile"])) \
+        and Sources(conn, principal).recorder(recorder_id, PERMISSION, svc.PERMISSION["profile"])
     rows = svc.changes(conn, recorder_id, limit=limit, camera_ok=lambda cid: camera_allowed(conn, principal, cid, "video.live"), installation_ok=installation_ok)
     return {"recorder_id": recorder_id, "changes": rows}
 

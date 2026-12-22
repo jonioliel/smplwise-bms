@@ -53,9 +53,10 @@ def camera_names_by_source_ref(conn: sqlite3.Connection, recorder_id: str) -> Ro
 
 # ---------------------------------------------------------------- review items
 
-def scope_clause(sc: Any) -> tuple[str, list[Any]]:
+def scope_clause(sc: Any, recorder_id: str) -> tuple[str, list[Any]]:
     """The caller's `events.read` row scope (services.access.row_scope, already checked to grant something) as an `AND (...)` fragment
-    over `camera_id` with its arguments: "" for everything, " AND 0" for a scope that matches no row."""
+    over `camera_id` with its arguments: "" for everything, " AND 0" for a scope that matches no row. A review without a camera needs
+    this recorder open in the caller's recorder choice (PAGE-ACCESS-2770-SWEEP)."""
     if sc.everything:
         return "", []
     parts, args = [], []
@@ -65,7 +66,7 @@ def scope_clause(sc: Any) -> tuple[str, list[Any]]:
         ids = sorted(sc.cameras.ids)
         parts.append(f"camera_id IN ({','.join('?' * len(ids))})")
         args += ids
-    if sc.camera_less:
+    if sc.allows_row(None, recorder_id):
         parts.append("camera_id IS NULL")
     if not parts:
         return " AND 0", []

@@ -14,7 +14,7 @@
  * Everything else is pure helpers; the screens only render. Times are UTC ISO strings, shown in the site's zone by the screens. */
 import { ApiError, apiUrl, get, path, post, query, resourceUrl } from './client';
 import { isPendingRestart } from './closed-errors';
-import { isApi } from './session';
+import { canReadNvrConfig, isApi } from './session';
 import type { Camera } from './types';
 import { he } from '../i18n/he';
 import { counted } from '../i18n/core';
@@ -173,6 +173,7 @@ const missing = (e: unknown) => e instanceof ApiError && (e.status === 404 || e.
 
 /** The enabled Frigate recorders; an older server without the route, or a caller who may not read recorders, has none. */
 async function frigateRecorders(): Promise<WireRecorder[]> {
+  if (isApi() && !canReadNvrConfig()) return []; // the server refuses the list to anybody else (routers/recorders.py READ_PERMISSIONS)
   return memoised('recorders', async () => {
     try {
       return (await get<Wire.FrigateRecorderList>('frigate/recorders')).recorders.filter((r) => r.enabled);

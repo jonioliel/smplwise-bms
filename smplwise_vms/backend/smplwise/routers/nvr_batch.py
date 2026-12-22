@@ -29,6 +29,7 @@ from ..mode import ensure_nvr
 from ..rbac import INSTALLATION, Principal, require
 from ..remote_channel import is_remote
 from ..services import nvr_batch, nvr_encoding_batch, nvr_verify
+from ..services.page_sources import Sources, require_recorder
 from ._common import raw_body as _raw_body, rid as _rid
 from .nvr_write import json_body
 
@@ -98,12 +99,21 @@ def create_batch(request: Request, principal: Principal = Depends(_gate_ro), raw
     return JSONResponse(status_code=202, content=body)
 
 
+def _require_batch_recorder(conn: sqlite3.Connection, principal: Principal, batch_id: str) -> None:
+    """A batch is a recorder's (PAGE-ACCESS-2770-SWEEP): its counts, its settings and its stop follow the caller's recorder choice; the
+    cameras of its items keep their own scope. An unknown batch keeps its 404."""
+    meta = nvr_batch._meta(conn, batch_id)
+    if meta is not None:
+        require_recorder(conn, principal, meta.get("recorder_id"), PERMISSION)
+
+
 @router.get("/nvr/stream-batches")
 def list_batches(active: bool = Query(default=False), principal: Principal = Depends(current_principal_ro),
                  conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """CR-020 S2C: the running batches (?active=1, the screen resumes after a reload) or the latest ones; nvr.configure."""
     require(conn, principal, PERMISSION, INSTALLATION)  # review finding 3: read connection, no recovery, no device read
-    return nvr_batch.list_batches(conn, active)
+    sources = Sources(conn, principal)
+    return nvr_batch.list_batches(conn, active, lambda rid: sources.recorder(rid, PERMISSION))
 
 
 @router.get("/nvr/stream-batches/{batch_id}")
@@ -112,6 +122,7 @@ def get_batch(batch_id: str = BATCH_ID, offset: int = Query(default=0, ge=0, le=
               conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """CR-020 S2C: one batch's state, counts and a page of its items (by index); nvr.configure, items filtered by camera scope."""
     require(conn, principal, PERMISSION, INSTALLATION)  # review finding 3: polled every 1.5 s - never the write lock
+    _require_batch_recorder(conn, principal, batch_id)
     return nvr_batch.batch_status(conn, principal, batch_id, offset=offset, limit=limit)
 
 
@@ -121,6 +132,7 @@ def stop_batch(request: Request, batch_id: str = BATCH_ID, principal: Principal 
     """CR-020 S2C: stop after the camera in progress (the rest not attempted); a gone or hung runner is abandoned at once;
     no confirm, idempotent; nvr.configure."""
     require(conn, principal, PERMISSION, INSTALLATION)
+    _require_batch_recorder(conn, principal, batch_id)
     return nvr_batch.stop_batch(request.app.state.db, conn, principal, batch_id, request_id=_rid(request))
 
 
@@ -138,6 +150,7 @@ def rollback_batch(request: Request, batch_id: str, principal: Principal = Depen
     if not isinstance(body, dict) or body.get("confirm") is not True:
         raise nvr_batch.refuse(conn, principal, ApiError(422, "confirm_required", "יש לאשר את הביטול."), _rid(request), kind="rollback",
                                source_batch_id=batch_id) from None
+    _require_batch_recorder(conn, principal, batch_id)
     settings = settings_of(request)
     ensure_nvr(settings)
     out = nvr_batch.create_rollback_batch(conn, request.app.state.db, settings, principal, batch_id, request_id=_rid(request))
@@ -191,6 +204,7 @@ def verify_batch(request: Request, batch_id: str, principal: Principal = Depends
         raise ApiError(404, "not_found", "השינוי המרובה לא נמצא.")
     if is_remote(request):  # an encoding batch is a local-channel feature (its start / undo are local only)
         raise ApiError(404, "not_found", "Not found")
+    _require_batch_recorder(conn, principal, batch_id)
     settings = settings_of(request)
     ensure_nvr(settings)
     out = nvr_verify.start_recheck(conn, request.app.state.db, settings, principal, batch_id, request_id=_rid(request))

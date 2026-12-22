@@ -23,10 +23,11 @@ import { liveWaits } from '../api/live-waits';
 import { KIOSK_START_GAP_MS, StillBusts, clampPage, keyPageStep, kioskRotateS, pageCount, pageLiveCap, pageSlice, rotationArmed, stepPage, swipeStep, viewRetryMs, wallTileFit, wallTransport } from './wall-paging';
 import { filterActive, filterFromParams, filterParams, filterWallCameras, resolveArea, type WallFilter } from './wall-filter';
 import type { CameraRoomRef } from '../api/generated/wire-cameras';
-import { listViews } from '../api/views';
+import { listViews, wallHref } from '../api/views';
 import { effectiveLiveCap, snapshotRefreshMs } from '../api/live-budget';
 import { DisplayShortage } from './wall-shortage';
 import { remoteVideo } from '../api/video-policy';
+import { addressOpen } from '../shell/page-gate';
 
 /** Saved view = the URL: #/kiosk/all?cameras=a,b,c&cols=3&rows=2&rotate=30 (seconds per page; 0 = no rotation).
  * CAMWALL-SCALE-2590 (owner 08.12): or by reference - `view=<id>` (a saved view: its cameras and layout come from the server),
@@ -990,7 +991,7 @@ export class KioskWall extends LitElement {
         <div class="end">
           ${api && this.health ? this.renderHealth(this.health) : nothing}
           <span class="clock" data-kiosk-clock><b>${this.clock.time || '—'}</b><span>${this.clock.date}</span></span>
-          <a class="exit" href="#/live/wall" data-kiosk-exit title=${tr('חזרה למערכת (משתמש קיוסק בלבד נשאר כאן)')}>${tr('יציאה')}</a>
+          <a class="exit" href=${addressOpen('#/live/wall') || !this.view.view ? '#/live/wall' : wallHref({ id: this.view.view })} data-kiosk-exit title=${tr('חזרה למערכת (משתמש קיוסק בלבד נשאר כאן)')}>${tr('יציאה')}</a>
         </div>
       </header>
       ${api && this.savedMissing ? html`<div class="overlay" data-kiosk-view-missing><span class="mark"><sw-icon name="warning" size=${28}></sw-icon></span><b>${tr('התצוגה השמורה לא נמצאה')}</b><span>${tr('ייתכן שנמחקה, או שאינה משותפת איתך.')}</span></div>` : nothing}

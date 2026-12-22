@@ -20,8 +20,13 @@ def camera_exists(conn: sqlite3.Connection, camera_id: str) -> bool:
     return conn.execute("SELECT 1 FROM cameras WHERE id = ?", (camera_id,)).fetchone() is not None
 
 
-def visible_views(conn: sqlite3.Connection, user_id: str) -> Rows:
-    """The caller's own live views plus every shared one: shared first, then by name (case-insensitive)."""
+def visible_views(conn: sqlite3.Connection, user_id: str, assigned: frozenset[str] | None = None) -> Rows:
+    """The caller's own live views plus every shared one: shared first, then by name (case-insensitive). `assigned` (PAGE-ACCESS-2770): the
+    views the caller is limited to - his own and these, whether shared or not."""
+    if assigned is not None:
+        marks = ",".join("?" * len(assigned)) or "NULL"
+        return conn.execute(f"SELECT * FROM saved_views WHERE deleted_at IS NULL AND (owner_user_id = ? OR id IN ({marks})) ORDER BY shared DESC, name COLLATE NOCASE",
+                            (user_id, *sorted(assigned))).fetchall()
     return conn.execute("SELECT * FROM saved_views WHERE deleted_at IS NULL AND (shared = 1 OR owner_user_id = ?) ORDER BY shared DESC, name COLLATE NOCASE", (user_id,)).fetchall()
 
 

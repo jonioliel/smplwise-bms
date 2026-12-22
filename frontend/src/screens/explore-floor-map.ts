@@ -93,6 +93,7 @@ import { argKey, argsToSend } from './map-action-args';
 import { bulkBusyKind, bulkItemFailed, bulkResultOf, bulkThrownOutcome } from './map-room-bulk';
 import { physicalOutcome } from '../api/physical-outcome';
 import { doorFailure, doorOfRecord, type DoorResult } from '../api/door-result'; // DOOR-RESULT-2630
+import { PLAYBACK, canOpen } from '../shell/can-open';
 
 /** Hebrew names for enum choices the adapters offer (T040). */
 const ARG_CHOICE_HE: Record<string, string> = { off: tr('כבוי'), heat: tr('חימום'), cool: tr('קירור'), heat_cool: tr('חימום/קירור'), auto: tr('אוטומטי'), dry: tr('ייבוש'), fan_only: tr('מאוורר בלבד') };
@@ -3251,7 +3252,7 @@ export class ExploreFloorMap extends LitElement {
         ? html`<div class="off" data-recorder-off><div><sw-icon name="offline" size=${22}></sw-icon><div>${tr('ה־NVR של המצלמה מושבת')}</div></div></div>`
         : st === 'offline'
         ? html`<div class="off"><div><sw-icon name="offline" size=${22}></sw-icon><div>${standalone ? STANDALONE_OFFLINE_TILE : t('camera.offlineReason')}</div></div></div>`
-        : html`<sw-camera-tile name="" state=${st === 'live' ? 'live' : 'unknown'} scene=${scene} poster=${cam ? snapshotUrl(cam.id, cam.live_kind === 'still' ? undefined : Date.now()) : ''} .stillRefresh=${cam?.live_kind === 'still' && st === 'live' ? cam.still_refresh_s ?? 10 : 0} ?live=${canLive && !!this.liveTransport} .cameraId=${canLive ? cam.id : ''} transport=${this.liveTransport ?? 'auto'} data-live=${canLive ? '1' : '0'} @click=${() => cam && navigate(`/live/cameras/${cam.id}`)}></sw-camera-tile>`}
+        : html`<sw-camera-tile name="" state=${st === 'live' ? 'live' : 'unknown'} scene=${scene} poster=${cam ? snapshotUrl(cam.id, cam.live_kind === 'still' ? undefined : Date.now()) : ''} .stillRefresh=${cam?.live_kind === 'still' && st === 'live' ? cam.still_refresh_s ?? 10 : 0} ?live=${canLive && !!this.liveTransport} .cameraId=${canLive ? cam.id : ''} transport=${this.liveTransport ?? 'auto'} data-live=${canLive ? '1' : '0'} @click=${() => cam && canOpen('#/live/cameras/c') && navigate(`/live/cameras/${cam.id}`)}></sw-camera-tile>`}
       <div class="statusrow"><sw-badge kind=${st}></sw-badge><span data-where>${where}</span></div>
       <dl class="meta">
         ${standalone
@@ -3281,7 +3282,7 @@ export class ExploreFloorMap extends LitElement {
       const canView = cam ? cam.state === 'live' || cam.state === 'stale' : false;
       footer = cam
         ? html`<sw-button variant="primary" size="sm" icon="expand" ?disabled=${!canView} @click=${() => navigate(`/live/cameras/${cam.id}`)}>${tr('צפייה חיה')}</sw-button>
-            <sw-button size="sm" icon="history" ?disabled=${cam.state === 'forbidden'} @click=${() => navigate('/investigate/playback')}>${t('camera.recordings')}</sw-button>
+            ${canOpen(PLAYBACK) ? html`<sw-button size="sm" icon="history" ?disabled=${cam.state === 'forbidden'} @click=${() => navigate('/investigate/playback')}>${t('camera.recordings')}</sw-button>` : nothing}
             <sw-button variant="ghost" size="sm" iconOnly icon="pin" label=${this.pinned ? t('camera.unpin') : t('camera.pin')} @click=${() => (this.pinned = !this.pinned)}></sw-button>`
         : html`<sw-button variant="primary" size="sm" ?disabled=${!ent!.controllable || this.screenState === 'stale'}>${t('entity.control')}</sw-button><sw-button variant="ghost" size="sm">${t('entity.openInHa')}</sw-button>`;
     } else {
@@ -3291,8 +3292,8 @@ export class ExploreFloorMap extends LitElement {
       sub = `${b.buildingName} · ${b.floorName}`;
       body = a.resource_type === 'camera' ? this.apiCameraBody(a, b.floorName) : this.apiEntityBody(a, b.floorName);
       footer = html`${a.resource_type === 'camera'
-          ? html`<sw-button variant="primary" size="sm" icon="expand" ?disabled=${cameraState(a) === 'offline' || a.camera?.recorder_enabled === false} @click=${() => a.camera && navigate(`/live/cameras/${a.camera.id}`)}>${tr('צפייה מלאה')}</sw-button>
-            ${this.standaloneIds.has(a.resource_id) || isStandaloneRow(a.camera) ? nothing /* NVRLESS-CAMERAS-2411: no recordings for a camera without a recorder */ : html`<sw-button size="sm" icon="history" ?disabled=${!a.camera || a.camera.recorder_enabled === false} @click=${() => a.camera && navigate('/investigate/playback', { camera: a.camera.id })}>${t('camera.recordings')}</sw-button>`}`
+          ? html`${canOpen('#/live/cameras/c') ? html`<sw-button variant="primary" size="sm" icon="expand" ?disabled=${cameraState(a) === 'offline' || a.camera?.recorder_enabled === false} @click=${() => a.camera && navigate(`/live/cameras/${a.camera.id}`)}>${tr('צפייה מלאה')}</sw-button>` : nothing}
+            ${this.standaloneIds.has(a.resource_id) || isStandaloneRow(a.camera) || !canOpen(PLAYBACK) ? nothing /* NVRLESS-CAMERAS-2411: no recordings for a camera without a recorder */ : html`<sw-button size="sm" icon="history" ?disabled=${!a.camera || a.camera.recorder_enabled === false} @click=${() => a.camera && navigate('/investigate/playback', { camera: a.camera.id })}>${t('camera.recordings')}</sw-button>`}`
           : nothing}
         ${mapTicketsOn() ? html`<sw-button variant="ghost" size="sm" icon="plus" data-map-ticket @click=${() => (this.ticketFor = { pick: { element: { floor_id: a.floor_id || b.floorId, kind: 'anchor', id: a.id } }, name: entityName(a), floorName: b.floorName, entityId: a.resource_type === 'ha_entity' ? a.resource_id : undefined })}>${mapCreateLabel()}</sw-button>` : nothing}
         ${mayOpenHere(incidentsModuleOn()) ? html`<sw-button variant="ghost" size="sm" icon="warning" data-map-incident ?disabled=${this.incidentBusy} @click=${() => void this.openIncidentHere(a.id)}>${incText('openHere')}</sw-button>` : nothing}
@@ -3519,7 +3520,7 @@ export class ExploreFloorMap extends LitElement {
   private renderStage() {
     const b = this.bundle;
     if (this.loadError) return html`<div class="cover"><sw-state-panel state="error" hint=${this.loadError} actionLabel=${t('states.retry')} @action=${() => this.load()}></sw-state-panel></div>`;
-    if (this.noFloors) return html`<div class="cover"><sw-state-panel icon="map" state="empty" heading=${tr('עדיין אין קומות')} hint=${tr('צור אתר, מבנה וקומה ואז ייבא תוכנית קומה.')}><div style="margin-block-start:10px"><sw-button variant="primary" icon="building" @click=${() => navigate('/explore/sites')}>${tr('לאתרים ומבנים')}</sw-button></div></sw-state-panel></div>`;
+    if (this.noFloors) return html`<div class="cover"><sw-state-panel icon="map" state="empty" heading=${tr('עדיין אין קומות')} hint=${tr('צור אתר, מבנה וקומה ואז ייבא תוכנית קומה.')}><div style="margin-block-start:10px">${canOpen('#/explore/sites') ? html`<sw-button variant="primary" icon="building" @click=${() => navigate('/explore/sites')}>${tr('לאתרים ומבנים')}</sw-button>` : nothing}</div></sw-state-panel></div>`;
     if (!b) return html`<div class="cover"><sw-state-panel state="loading"></sw-state-panel></div>`;
     switch (this.screenState) {
       case 'loading':
@@ -3536,7 +3537,7 @@ export class ExploreFloorMap extends LitElement {
         <sw-state-panel icon="map" state="empty" heading=${t('floor.noPlan')} hint=${this.phone.restricted('structure') ? tr('העלאת תוכנית זמינה במחשב.') : b.permissions.import ? t('floor.noPlanHint') : tr('עורך המפות של הקומה יכול להעלות תוכנית.')}>
           <div style="display:flex;gap:8px;margin-block-start:10px;justify-content:center;flex-wrap:wrap">
             ${b.permissions.import && !this.phone.restricted('structure') ? html`<sw-button variant="primary" icon="upload" @click=${() => navigate(`/explore/floors/${b.floorId}/import`)}>${t('floor.uploadPlan')}</sw-button>` : nothing}
-            <sw-button icon="list" @click=${() => navigate('/live/wall')}>${t('floor.listView')}</sw-button>
+            ${canOpen('#/live/wall') ? html`<sw-button icon="list" @click=${() => navigate('/live/wall')}>${t('floor.listView')}</sw-button>` : nothing}
           </div>
         </sw-state-panel>
       </div>`;
@@ -3624,8 +3625,8 @@ export class ExploreFloorMap extends LitElement {
     return html`
       <sw-page flush wide class="fpage" data-head heading=${title}>
         ${this.embedded ? nothing : html`<div class="crumbs" slot="crumbs">
-            <a href="#/explore/sites">${b?.siteName ?? tr('אתרים')}</a><sw-icon name="chevron" size=${11}></sw-icon>
-            <a href="#/explore/buildings/${b?.source === 'api' ? apiFloor?.building_id ?? 'bld-a' : 'bld-a'}/floors">${b?.buildingName ?? ''}</a><sw-icon name="chevron" size=${11}></sw-icon>
+            <a data-content href="#/explore/sites">${b?.siteName ?? tr('אתרים')}</a><sw-icon name="chevron" size=${11}></sw-icon>
+            <a data-content href="#/explore/buildings/${b?.source === 'api' ? apiFloor?.building_id ?? 'bld-a' : 'bld-a'}/floors">${b?.buildingName ?? ''}</a><sw-icon name="chevron" size=${11}></sw-icon>
             <span>${b?.floorName ?? ''}</span>
           </div>`}
         <div class="tools" slot="actions" data-tools>

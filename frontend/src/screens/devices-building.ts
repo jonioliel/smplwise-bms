@@ -107,6 +107,7 @@ import { srOnlyStyles } from '../styles/fragments';
 // longer imports this module for five small helpers); they stay exported from here for any older importer.
 import { alarmTone, findArea as areaById, FIT_MIN_WIDTH, fitStep, jsonClone, REFRESH_WINDOW_MS, ReloadThrottle, routeDevicePush, scrollParentOf, STRUCTURE_FLASH_MS, withConnected, type FitLevel } from './devices-shared';
 import { tr } from '../i18n/msg/devices';
+import { canOpen } from '../shell/can-open';
 export { alarmTone, FIT_MIN_WIDTH, REFRESH_WINDOW_MS, scrollParentOf, STRUCTURE_FLASH_MS };
 
 /** Owner notes 2026-09-30: the home route's edit mode is entered by the address (`#/devices/building?edit=1`, from the
@@ -2630,7 +2631,7 @@ export class DevicesBuilding extends LitElement {
           ? nothing
           : area
             ? html`<button type="button" class="abtn" data-alert-open @click=${() => this.openArea(area)}>${hs('openArea')}</button>`
-            : canAnywhere('alarm.view') || !isApi()
+            : canOpen('#/security/alarm')
               ? html`<button type="button" class="abtn" data-alert-security @click=${() => (location.hash = '#/security/alarm')}>${hs('toSecurity')}</button>`
               : nothing}
           <button type="button" class="abtn" data-alert-ack aria-label=${hs('ack')} @click=${() => (this.acked = [...this.acked, key])}>${hs('ack')}</button></span></div>`;

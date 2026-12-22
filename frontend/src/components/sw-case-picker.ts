@@ -7,6 +7,7 @@ import { navigate } from '../router';
 import { describeError } from '../api/client';
 import { addCaseItem, createCase, listCases, type Case, type NewCaseItem } from '../api/cases';
 import { tr } from '../i18n/msg/components';
+import { canOpen } from '../shell/can-open';
 
 /**
  * "הוסף לתיק" (T049): pick an open case, or create one, and add an event, a recording clip or a note to it.
@@ -134,7 +135,7 @@ export class SwCasePicker extends LitElement {
               </div>`}
       ${this.done
         ? html`<sw-button slot="footer" variant="ghost" @click=${() => this.close()}>${tr('סגור')}</sw-button>
-            <sw-button slot="footer" variant="primary" icon="case" data-case-open @click=${() => { const id = this.done?.id ?? ''; this.close(); navigate(`/investigate/cases/${id}`); }}>${tr('פתח את התיק')}</sw-button>`
+            ${canOpen('#/investigate/cases') ? html`<sw-button slot="footer" variant="primary" icon="case" data-case-open @click=${() => { const id = this.done?.id ?? ''; this.close(); navigate(`/investigate/cases/${id}`); }}>${tr('פתח את התיק')}</sw-button>` : nothing}`
         : html`<sw-button slot="footer" variant="ghost" @click=${() => this.close()}>${tr('ביטול')}</sw-button>
             <sw-button slot="footer" variant="primary" icon="plus" data-case-confirm ?disabled=${this.busy || this.loading || !this.canManage} @click=${() => this.confirm()}>${tr('הוסף')}</sw-button>`}
     </sw-dialog>`;

@@ -47,6 +47,7 @@ import { bubbleChrome } from '../styles/bubble-chrome';
 import { settingsStyles } from '../styles/settings';
 import { tr } from '../i18n/msg/system-b';
 import { confirmWord, confirmWordMatches } from '../i18n/confirm-words';
+import { canOpen } from '../shell/can-open';
 
 /** The technical name of each class as the settings page shows it (a settings screen keeps the exact names). */
 const CLASS_DOMAIN: Record<ScheduleClass, string> = {
@@ -556,7 +557,7 @@ export class SystemSchedules extends LitElement {
       <sw-table class="set-matrix" bare static-rows keep-columns data-sched-roles-table rowKey="role" .columns=${cols as unknown as TableColumn[]} .rows=${ROLE_ROWS as unknown as Record<string, unknown>[]}
         .rowAttrs=${(r: Record<string, unknown>) => ({ 'data-sched-role': String(r.role) })}></sw-table>
       <p class="muted rolesnote">${tr('ברירות המחדל. ניהול תזמונים ותזמון פעולות רגישות (אזעקה, צופרים, מנעולים, דלתות ושערים) ניתנים במפורש לכל משתמש או תפקיד, בהיקף שבחרתם.')}</p>
-      <sw-button size="sm" data-open-access @click=${() => navigate('/system/access')}>${tr('משתמשים והרשאות')}</sw-button>
+      ${canOpen('#/system/access') ? html`<sw-button size="sm" data-open-access @click=${() => navigate('/system/access')}>${tr('משתמשים והרשאות')}</sw-button>` : nothing}
     </sw-card>`;
   }
 

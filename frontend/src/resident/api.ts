@@ -11,7 +11,9 @@
  *    again passes its own id and reuses it, so a write whose answer was lost is stored once;
  *  - one session exchange at a time: the gate rotates the device credential on every exchange, so parallel callers share one;
  *  - TENANTS-ANSWERS-A-2690 (owner Q57): no request waits for ever - the page waits the gate's own wait for a body (from the building's
- *    face and from `me`) plus `ANSWER_GRACE_MS`, then stops and answers `timeout` (worded "the network is slow, try again").
+ *    face and from `me`) plus `ANSWER_GRACE_MS`, then stops and answers `timeout` (worded "the network is slow, try again");
+ *  - RESIDENT-SAME-PERSON-2780: a request goes only with a session of the device it was made for (`authed`). A session renewed on the
+ *    way names its device; another device: the request is not sent and the answer is `PERSON_CHANGED`.
  * Answers are `{"code": ...}`; the page words them (text.ts).
  */
 import type { ResidentMe } from '../api/generated/wire-tenants-resident';
@@ -41,7 +43,7 @@ export interface BuildingFace {
 }
 interface PairStart { attempt: string; expires_in: number; resend_in: number }
 interface PairVerify { device_id: string; state: string; kind: string }
-interface SessionAnswer { session: string; expires_in: number }
+interface SessionAnswer { session: string; expires_in: number; device_id?: string }
 /** The gate's answer to `me`, as generated from its model (RELEASE-2690-TRAIN: a type import only - erased at build, so the page's bundle
  * still holds src/resident files alone; tsc compares the page with the gate). `consent_editable` (whether the resident may change the
  * consent in the app) stays optional here: an older gate does not send it - see flow.consentMode. */
@@ -104,6 +106,8 @@ export function timeoutsOf(v: unknown): Timeouts | null {
   return out;
 }
 const fail = <T>(failure: Failure): Result<T> => ({ ok: false, failure });
+/** RESIDENT-SAME-PERSON-2780: this browser's session is of another device than the one the request was made for; it was not sent. */
+export const PERSON_CHANGED = 'person_changed';
 
 /** The longest wait a 429 may ask for that the client waits out and sends once more: two requests of one device at once, the gate
  * refuses the later one before reading it and asks for a second. A longer wait, or a second 429, is the answer the page words. */
@@ -150,7 +154,10 @@ interface ClientOptions {
 export class GateClient {
   private readonly base: string;
   private readonly opts: ClientOptions;
-  private session: { value: string; until: number } | null = null;
+  private session: { value: string; until: number; device?: string } | null = null;
+  /** RESIDENT-SAME-PERSON-2780: the device the gate named last - whom a request is for when its caller does not say */
+  private device?: string;
+  private naming: Promise<Result<Me>> | null = null;
   private opening: Promise<Result<SessionAnswer>> | null = null;
   private waits: Timeouts = DEFAULT_TIMEOUTS;
 
@@ -289,7 +296,7 @@ export class GateClient {
     if (r.ok) {
       if (typeof r.value.session !== 'string' || !r.value.session) return fail(failureOf(401, { code: 'session_required' }));
       const ttl = typeof r.value.expires_in === 'number' ? r.value.expires_in : 900;
-      this.session = { value: r.value.session, until: this.now() + Math.max(30, ttl - 30) * 1000 };
+      this.session = { value: r.value.session, until: this.now() + Math.max(30, ttl - 30) * 1000, device: r.value.device_id };
     }
     return r;
   }
@@ -301,6 +308,7 @@ export class GateClient {
   /** Sign-out or an ended device: nothing of the session stays in memory, and the app drops what it holds. */
   forget(): void {
     this.session = null;
+    this.device = undefined;
     try {
       this.opts.bridge?.forget();
     } catch {
@@ -308,19 +316,32 @@ export class GateClient {
     }
   }
 
-  private async authed<T>(method: string, path: string, body?: unknown, bytes = false, committee?: string): Promise<Result<T>> {
+  /** RESIDENT-SAME-PERSON-2780: `of` is the device the request is for: the one its caller draws for, else the one the gate named last,
+   * taken before anything is waited for. Every sending, the repeat too, goes only with a session of that device. The residents' app hands
+   * the page a session without its device: `me` names it first. `null`: the question who is here (`me`), which is for whoever is. */
+  private async authed<T>(method: string, path: string, body?: unknown, bytes = false, committee?: string, of?: string | null): Promise<Result<T>> {
+    let want = of ?? this.device;
     for (let round = 0; round < 2; round += 1) {
       if (!this.session || this.session.until <= this.now()) {
         const s = await this.openSession();
         if (!s.ok) return fail(s.failure);
       }
-      const used = this.session?.value;
+      if (of !== null && want && this.session && !this.session.device) {
+        const who = await (this.naming ??= this.me().finally(() => { this.naming = null; }));
+        if (!who.ok) return fail(who.failure);
+      }
+      const used = this.session;
       if (!used) return fail(failureOf(401, { code: 'session_required' }));
-      const r = await this.call<T>(method, path, { body, session: used, bytes, committee });
+      if (of !== null) {
+        want ??= this.device = used.device;
+        if (want !== used.device) return fail(failureOf(401, { code: used.device ? PERSON_CHANGED : 'session_required' }));
+      }
+      const r = await this.call<T>(method, path, { body, session: used.value, bytes, committee });
       if (!r.ok && r.failure.status === 401 && round === 0) {
-        if (this.session?.value === used) this.session = null; // only the refused value: a sibling may have opened a newer one
+        if (this.session === used) this.session = null; // only the refused one: a sibling may have opened a newer one
         continue;
       }
+      if (of === null && r.ok && this.session === used) this.device = used.device = (r.value as Me).device?.id;
       return r;
     }
     return fail(failureOf(401, { code: 'session_required' }));
@@ -328,16 +349,16 @@ export class GateClient {
 
   /** A write with its client request id. A section that keeps its own id for a retry (an outbox item written offline) passes it in
    * the body and it is kept, so a write whose answer was lost is stored once; any other write gets a fresh id here. */
-  private write<T>(method: string, path: string, body: Record<string, unknown> = {}, committee?: string): Promise<Result<T>> {
+  private write<T>(method: string, path: string, body: Record<string, unknown> = {}, committee?: string, of?: string): Promise<Result<T>> {
     const own = body.client_request_id;
     const id = typeof own === 'string' && REQUEST_ID_RE.test(own) ? own : this.opts.newId ? this.opts.newId() : randomId();
-    return this.authed<T>(method, path, { ...body, client_request_id: id }, false, committee);
+    return this.authed<T>(method, path, { ...body, client_request_id: id }, false, committee, of);
   }
 
   // ---------------------------------------------------------------- the resident's own routes (session)
 
   me(): Promise<Result<Me>> {
-    return this.authed<Me>('GET', 'me');
+    return this.authed<Me>('GET', 'me', undefined, false, undefined, null);
   }
 
   devices(): Promise<Result<{ devices: Device[] }>> {
@@ -357,33 +378,36 @@ export class GateClient {
     return this.write('DELETE', `devices/${id}`);
   }
 
-  async signout(): Promise<Result<{ ok: boolean }>> {
-    const r = await this.write<{ ok: boolean }>('POST', 'signout');
-    if (r.ok || r.failure.status === 401) this.forget();
+  /** Ends the device `of` (RESIDENT-SAME-PERSON-2780) and no other: when the browser or the app holds another one by now, that one stays. */
+  async signout(of?: string): Promise<Result<{ ok: boolean }>> {
+    const r = await this.write<{ ok: boolean }>('POST', 'signout', {}, undefined, of);
+    if (!r.ok && r.failure.code === PERSON_CHANGED) this.session = null;
+    else if (r.ok || r.failure.status === 401) this.forget();
     return r;
   }
 
   // ---------------------------------------------------------------- for the sections of later rows (registry.ts)
 
   /** A read of a section's own gate route, e.g. `messages` (row MSG). Throws on a path that is not a plain relative gate path.
-   * `building`: committee mode's picked building, named on a committee route only (TENANTS-COMMITTEE-BUILDING-PICKER-2750). */
-  async get<T>(path: string, building?: string): Promise<Result<T>> {
+   * `building`: committee mode's picked building, named on a committee route only (TENANTS-COMMITTEE-BUILDING-PICKER-2750).
+   * `of`, here and below: the device the page is drawn for (`authed`). */
+  async get<T>(path: string, building?: string, of?: string): Promise<Result<T>> {
     if (!SECTION_PATH.test(path)) throw new Error('not a gate path');
-    return this.authed<T>('GET', path, undefined, false, committeeOf(path, building));
+    return this.authed<T>('GET', path, undefined, false, committeeOf(path, building), of);
   }
 
   /** TENANTS-COMMITTEE-PHOTOS-PHONE-2750: a picture of a section's own gate route (committee mode's photo of a conversation), as bytes:
    * an <img> cannot carry the session header, so the section draws the bytes from an object URL it makes and revokes itself. The same
    * door as `get` - a plain relative gate path, the session header, no cookie, no cache, no redirect. */
-  async image(path: string, building?: string): Promise<Result<Blob>> {
+  async image(path: string, building?: string, of?: string): Promise<Result<Blob>> {
     if (!SECTION_PATH.test(path)) throw new Error('not a gate path');
-    return this.authed<Blob>('GET', path, undefined, true, committeeOf(path, building));
+    return this.authed<Blob>('GET', path, undefined, true, committeeOf(path, building), of);
   }
 
   /** A write of a section's own gate route; the request id is added here unless the body carries a valid one of its own (kept). */
-  async send<T>(method: 'POST' | 'PUT' | 'DELETE', path: string, body: Record<string, unknown> = {}, building?: string): Promise<Result<T>> {
+  async send<T>(method: 'POST' | 'PUT' | 'DELETE', path: string, body: Record<string, unknown> = {}, building?: string, of?: string): Promise<Result<T>> {
     if (!SECTION_PATH.test(path)) throw new Error('not a gate path');
-    return this.write<T>(method, path, body, committeeOf(path, building));
+    return this.write<T>(method, path, body, committeeOf(path, building), of);
   }
 }
 

@@ -42,7 +42,7 @@ test.describe('idle warm-up of the common screens', () => {
 
   test('the shell starts it once the first screen is ready and reads the setting', () => {
     const app = src('shell/sw-app.ts');
-    expect(app).toMatch(/if \(this\.hasAttribute\('data-shell-ready'\)\) warmCommonScreens\(\);/);
+    expect(app).toMatch(/if \(this\.hasAttribute\('data-shell-ready'\) && !pagesLimited\(\)\) warmCommonScreens\(\);/);
     expect(app).toMatch(/setScreenWarmup\(ps\['server\.startup_warmup'\]\)/);
   });
 });

@@ -256,13 +256,13 @@ def temperature(conn: sqlite3.Connection, lo: int, hi: int) -> dict[str, Any]:
     return {"units": out, "alarms": sum(x["alarms"] for x in out), "out_min": sum(x["out_min"] for x in out)}
 
 
-def cameras(conn: sqlite3.Connection, lo: int, hi: int, hidden: frozenset[str] = frozenset()) -> dict[str, Any]:
+def cameras(conn: sqlite3.Connection, lo: int, hi: int, hidden: frozenset[str] = frozenset(), hidden_recorders: frozenset[str] = frozenset()) -> dict[str, Any]:
     """The month's camera and recorder faults: how many, how long, and of which device. REPORT-UPTIME-2650: an outage is read as the
     availability section reads it (extra.disconnections) - the first recorder's told by `nvr.offline` too, and once however many alerts told
     it; every other alert of a camera or a recorder (a disk, a clock, a picture) is a fault of its own.
     REPORT-MORE-2670 (REPORTS-SCOPE-2660 question 2): the faults of the cameras in `hidden` (a deny takes them away from the reader) are left
     out - no row, no name, not in a count - and `hidden` says how many cameras are not shown; a reader with no camera left does not get the
-    section (`not_permitted`). A recorder is not a camera: its faults stay."""
+    section (`not_permitted`). A recorder is not a camera: its faults stay, unless the recorder itself is in `hidden_recorders`."""
     a, b = ic.iso(lo), ic.iso(hi)
     names = {r["id"]: (r["alias"] or r["name_source"] or f"#{r['channel']}") for r in conn.execute("SELECT id, alias, name_source, channel FROM cameras").fetchall()}
     enabled = {r["id"] for r in conn.execute("SELECT id FROM cameras WHERE enabled = 1").fetchall()}
@@ -272,12 +272,14 @@ def cameras(conn: sqlite3.Connection, lo: int, hi: int, hidden: frozenset[str] =
     own, silent, _, _ = extra.disconnections(conn, lo, hi)  # a recorder's faults are all its rows (review R1-1 spares its cameras only)
     left_out |= hidden & set(own)
     faults = [(names.get(cid), y - x) for cid, found in own.items() if cid not in hidden for x, y in ic.merge(found)]
-    faults += [(None, y - x) for found in silent.values() for x, y in ic.merge(found)]
+    faults += [(None, y - x) for rid, found in silent.items() if rid not in hidden_recorders for x, y in ic.merge(found)]
     for r in conn.execute(f"""SELECT subject_kind, subject_id, first_at, resolved_at FROM notifications
                               WHERE (source LIKE 'camera.%' OR source LIKE 'recorder.%') AND source NOT IN ({','.join('?' * len(extra.DISCONNECTED))})
                               AND first_at < ? AND (resolved_at IS NULL OR resolved_at >= ?)""", (*extra.DISCONNECTED, b, a)).fetchall():
         if r["subject_kind"] == "camera" and (r["subject_id"] or "") in hidden:
             left_out.add(r["subject_id"])
+            continue
+        if r["subject_kind"] != "camera" and (r["subject_id"] or "") in hidden_recorders:
             continue
         faults.append((names.get(r["subject_id"] or "") if r["subject_kind"] == "camera" else None,
                        _clip(ic.ts_of(r["first_at"]), ic.ts_of(r["resolved_at"]) if r["resolved_at"] else None, lo, hi)))
@@ -308,14 +310,16 @@ def recording(conn: sqlite3.Connection, month: str, now_ts: float, hidden: froze
 
 def build(conn: sqlite3.Connection, principal: Any, sections: list[str], month: str | None, lang: str, now_ts: float, *,
           allowed: Callable[[str], str | None], store: Any = None, generator_parts: tuple[bool, bool] = (True, True),
-          water_store: Any = None, hidden_cameras: frozenset[str] = frozenset(), hidden_event_cameras: frozenset[str] = frozenset()) -> dict[str, Any]:
+          water_store: Any = None, hidden_cameras: frozenset[str] = frozenset(), hidden_event_cameras: frozenset[str] = frozenset(),
+          hidden_recorders: frozenset[str] = frozenset(), hidden_incidents: frozenset[str] = frozenset()) -> dict[str, Any]:
     """The report model. `allowed(section)` returns None when the caller may have the section, else the reason it is omitted
     (`not_permitted`, `module_off`, `switch_off`) - decided by the route (permissions) so this module only reads data.
     MONTHLY-REPORT-EMAIL-2650: a section with nothing measured in the month is omitted too (`no_data`, building_report_extra.has_data; the
     recording proof without one checked night: `no_night`), never printed as an empty table; `site` carries the cover's building name and the installer's name (white label on).
     REPORTS-SCOPE-2660: `hidden_cameras` (insights_access.build_args) = the cameras a deny takes away from the reader; the recording section
     leaves them out (`recording`). REPORT-MORE-2670: `hidden_event_cameras` - the same for the cameras and availability sections, by a deny of
-    their own permission (`events.read`) or of the report's - leaves them out of those two (`cameras`, building_report_extra.uptime)."""
+    their own permission (`events.read`) or of the report's - leaves them out of those two (`cameras`, building_report_extra.uptime).
+    PAGE-ACCESS-2770-SWEEP: `hidden_recorders` / `hidden_incidents` - the same for the recorders and the live incidents his choice closes."""
     lang = lang if lang in LABELS else "he"
     tz = ic.site_zone(conn)
     mo, lo, hi = month_bounds(month, tz, now_ts)
@@ -331,10 +335,10 @@ def build(conn: sqlite3.Connection, principal: Any, sections: list[str], month: 
         "generator": lambda: generator(conn, lo, hi, generator_parts),
         "temperature": lambda: temperature(conn, lo, hi),
         "doors": lambda: _doors(conn, lo, hi),
-        "incidents": lambda: extra.incidents(conn, lo, hi),
-        "cameras": lambda: cameras(conn, lo, hi, hidden_event_cameras),  # REPORT-MORE-2670: insights_access.build_args
+        "incidents": lambda: extra.incidents(conn, lo, hi, hidden_incidents),
+        "cameras": lambda: cameras(conn, lo, hi, hidden_event_cameras, hidden_recorders),  # REPORT-MORE-2670: insights_access.build_args
         "recording": lambda: recording(conn, mo, now_ts, hidden_cameras),  # REPORTS-SCOPE-2660: insights_access.build_args
-        "uptime": lambda: extra.uptime(conn, lo, hi, now_ts, hidden_event_cameras),
+        "uptime": lambda: extra.uptime(conn, lo, hi, now_ts, hidden_event_cameras, hidden_recorders),
         "waste": lambda: _waste(conn, store, lo, hi),
     }
     for s in wanted:

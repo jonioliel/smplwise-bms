@@ -35,7 +35,8 @@ from ..services import notify_email as email_svc
 from ..services import notify_policy as policies
 from ..services import notify_settings as nsettings
 from ..services import push as push_svc
-from ..services.notify_visibility import MANAGE, Reach
+from ..services.notify_visibility import MANAGE, Reach, source_named
+from ..services.page_sources import Sources
 from ..services.timeutil import iso_utc, parse_utc
 from ._common import rid as _rid
 from ..services.settings_store import setting_value
@@ -440,6 +441,15 @@ def all_deliveries(principal: Principal = Depends(current_principal_ro), conn: s
         except ValueError:
             raise field_error("since חייב להיות זמן UTC.", ["since"], legacy={"field": "since"}) from None
     rows = store.all_deliveries(conn, status, channel, since, limit)
+    sources = Sources(conn, principal)
+    if sources.limited:  # PAGE-ACCESS-2770-SWEEP: a row carries the title of its notification - the camera's or the recorder's name
+        shown: dict[str, bool] = {}
+        for r in rows:
+            nid = r["notification_id"]
+            if nid not in shown:
+                n = store.notification(conn, nid)
+                shown[nid] = n is None or source_named(conn, sources, notify._row_note(n))
+        rows = [r for r in rows if shown[r["notification_id"]]]
     return {"deliveries": [_delivery(conn, r) for r in rows]}
 
 

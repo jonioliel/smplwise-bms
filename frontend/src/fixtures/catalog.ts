@@ -185,7 +185,7 @@ export const demoRoles = [
   { id: 'operator', name: 'מפעיל', allowed: 'צפייה, Playback, סקירת אירועים וסימון טיפול', denied: 'עריכת מפות, תפקידים, ייצוא, פעולות פיזיות' },
   { id: 'editor', name: 'עורך מפות ותצוגות', allowed: 'צפייה, יבוא/עריכה/פרסום מפות, מיקומים ותצוגות', denied: 'Playback, ייצוא, משתמשים, סודות, שליטה' },
   { id: 'site_admin', name: 'מנהל אתר / מבנה / קומה', allowed: 'מפעיל + עורך, הגדרות תוכן מקומיות', denied: 'הגדרות מערכת, תפקידים, סודות, כתיבה ל־NVR' },
-  { id: 'system_admin', name: 'מנהל מערכת', allowed: 'הגדרות מוצר, מקורות, מדיניות, קבוצות ושיוכים', denied: 'ניהול HA, שליטה פיזית, ייצוא ראיות ללא grant' },
+  { id: 'system_admin', name: 'מנהל מערכת', allowed: 'הגדרות מוצר, מקורות, מדיניות, קבוצות ושיוכים', denied: 'ניהול מערכת הבית, שליטה פיזית, ייצוא ראיות ללא הרשאה' },
 ];
 
 export const demoAudit = [
@@ -193,9 +193,9 @@ export const demoAudit = [
   { time: '10:18', user: 'דנה', action: 'פרסום תוכנית', resource: 'מבנה א · קומה 2', decision: 'הותר', role: 'עורך מפות · קומה 2' },
   { time: '10:11', user: 'דנה', action: 'עריכת תוכנית', resource: 'מבנה א · קומה 3', decision: 'נחסם: מחוץ להיקף', role: 'עורך מפות · קומה 2' },
   { time: '09:55', user: 'יוסי', action: 'ייצוא קטע', resource: 'לובי 09:10–09:20', decision: 'נחסם: אין הרשאת ייצוא', role: 'מנהל מבנה · מבנה א' },
-  { time: '09:43', user: 'codex', action: 'כניסה דרך Ingress', resource: '—', decision: 'הותר, ללא שיוך', role: '—' },
-  { time: '09:30', user: 'יוני', action: 'הפעלת תאורה', resource: 'light.lobby', decision: 'הותר (HA אישר)', role: 'מנהל מערכת' },
-  { time: '08:12', user: 'מערכת', action: 'סנכרון משתמשים', resource: 'HA bridge', decision: '5 משתמשים, 0 שינויים', role: '—' },
+  { time: '09:43', user: 'codex', action: 'כניסה למערכת', resource: '—', decision: 'הותר, ללא שיוך', role: '—' },
+  { time: '09:30', user: 'יוני', action: 'הפעלת תאורה', resource: 'light.lobby', decision: 'הותר', role: 'מנהל מערכת' },
+  { time: '08:12', user: 'מערכת', action: 'סנכרון משתמשים', resource: 'גשר Arx', decision: '5 משתמשים, 0 שינויים', role: '—' },
 ];
 
 export const demoJobs = [

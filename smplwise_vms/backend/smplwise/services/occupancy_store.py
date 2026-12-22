@@ -7,7 +7,7 @@ import sqlite3
 
 def area_camera_rows(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     """Each zone-count area with the camera feeding it (None when the camera is not known)."""
-    return conn.execute("SELECT m.area_id, c.id AS camera_id FROM zone_count_map m LEFT JOIN cameras c ON c.recorder_id = m.recorder_id AND c.source_ref = m.camera_key").fetchall()
+    return conn.execute("SELECT m.area_id, m.recorder_id, c.id AS camera_id FROM zone_count_map m LEFT JOIN cameras c ON c.recorder_id = m.recorder_id AND c.source_ref = m.camera_key").fetchall()
 
 
 def area_name_rows(conn: sqlite3.Connection) -> list[sqlite3.Row]:

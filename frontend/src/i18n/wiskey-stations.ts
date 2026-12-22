@@ -44,7 +44,7 @@ const he = {
   sync: { synced: 'מסונכרן', pending: 'ממתין לסנכרון', syncing: 'מסנכרן', error: 'שגיאת סנכרון', offline: 'לא מחובר', unknown: 'לא ידוע' },
   seen: { prefix: 'נראה', now: 'עכשיו', minute: 'לפני דקה', minutes: 'לפני {n} דק׳', hour: 'לפני שעה', hours: 'לפני {n} שעות', yesterday: 'אתמול {t}', never: 'טרם נראה' },
   agoShort: { seconds: '{n} שנ׳', minutes: '{n} דק׳', hours: '{n} שעות', days: '{n} ימים' },
-  still: { tag: 'צילום', none: 'ללא מצלמה', offline: 'אין תמונה', failed: 'אין תמונה כרגע', alt: 'מצלמה · {name}' },
+  still: { tag: 'צילום', none: 'ללא מצלמה', offline: 'אין תמונה', failed: 'אין תמונה כרגע', loading: 'טוען תמונה…', retry: 'נסה שוב', alt: 'מצלמה · {name}' },
   call: {
     ringing: 'שיחה נכנסת',
     inCall: 'בשיחה',

@@ -12,7 +12,8 @@ import '../components/sw-scene';
 import '../components/sw-camera-tile';
 import { demoEvents, demoHealth, demoScene, demoSites, demoWall, eventTypeLabel } from '../fixtures/catalog';
 import { navigate } from '../router';
-import { cap, isApi, session, webrtcServer } from '../api/session';
+import { can, cap, isApi, session, webrtcServer } from '../api/session';
+import { pageOpen } from '../shell/page-gate';
 import { WEBRTC_REQUIRED_SHORT, WEBRTC_REQUIRED_TEXT, WEBRTC_SETTINGS_HREF, isStandaloneRow } from '../api/camera-visibility';
 import { ApiError, get } from '../api/client';
 import { listCameras } from '../api/maps';
@@ -141,8 +142,9 @@ export class LiveOverview extends LitElement {
   }
 
   private async loadStorage() {
+    if (isApi() && !(can('system.configure') && pageOpen('#/system/storage'))) return; // the server refuses it to anybody else: the card is simply absent
     try {
-      this.storage = await getStorage(); // 403 for non-admins: the card is simply absent
+      this.storage = await getStorage();
     } catch {
       this.storage = null;
     }

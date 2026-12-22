@@ -120,7 +120,7 @@ _ROOMS: dict[str, tuple[tuple[str, str, int | None, tuple[int, ...]], ...]] = {
     "retail": (("checkout", "כניסה וקופות", 0, (1, 2, 3)), ("sales", "אולם מכירות", 0, (4, 8)), ("stock", "מחסן ורציף", 1, (5, 6)),
                ("parking", "חניה", None, (7,))),
 }
-_TABLES_COPIED = ("users", "groups", "group_members", "bindings", "custom_roles")
+_TABLES_COPIED = ("users", "groups", "group_members", "bindings", "custom_roles", "page_access")
 _SETTING_PREFIXES = ("ui.", "time.", "readiness.", "bootstrap_state")
 
 
