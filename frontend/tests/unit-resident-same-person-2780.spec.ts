@@ -372,7 +372,7 @@ test.describe('RESIDENT-SAME-PERSON-2780 the page says it, and goes on as the pe
     gate.held = [];
     const p = await opened(gate);
     const tabs = p.root.querySelectorAll('nav [data-tab]').map((b) => b.getAttribute('data-tab')!);
-    expect(tabs).toEqual(expect.arrayContaining(['home', 'messages', 'inquiries', 'payments', 'settings']));
+    expect(tabs).toEqual(expect.arrayContaining(['home', 'inquiries', 'payments', 'settings'])); // the messages are a card of home
     for (const t of tabs) await press(p, `nav [data-tab="${t}"]`);
     const asked = [...new Set(gate.as(A))];
     expect(asked).toEqual(expect.arrayContaining(['GET messages', 'GET inquiries', 'GET charges']));
@@ -420,11 +420,11 @@ test.describe('RESIDENT-SAME-PERSON-2780 the page says it, and goes on as the pe
     await press(p, '[data-action="signout"]');
     await press(p, '[data-action="signout-confirm"]');
     p.gate.lostAfterPairing = true;
-    const phone = p.$('#res-phone')!;
+    const phone = p.$('[id="res-phone"]')!;
     phone.value = '050-000-0000';
     p.$('form')!.dispatch('submit');
     await settle();
-    const box = p.$('#res-code')!;
+    const box = p.$('[id="res-code"]')!;
     box.value = '123456';
     box.dispatch('input');
     await settle();
@@ -714,8 +714,10 @@ test.describe('RESIDENT-SAME-PERSON-2780 the guard over every request of the pag
     const used = [...src.matchAll(/env\.api\.(\w+)/g)].map((m) => m[1]);
     expect(used.length).toBeGreaterThan(8);
     expect(used.filter((n) => !known.includes(n)), 'a new request of the frame').toEqual([]);
-    const awaited = [...src.matchAll(/= await this\.env\.api\.(\w+)\([^;]*;([\s\S]{0,140})/g)];
-    expect(awaited.length).toBeGreaterThanOrEqual(7);
+    // (the sign-out's answer is about the marks of its own device, whoever is on the page: they are kept by the device, tested above)
+    const awaited = [...src.matchAll(/= await this\.env\.api\.(\w+)\([^;]*;([\s\S]{0,140})/g)].filter((m) => m[1] !== 'signout');
+    expect(awaited.map((m) => m[1]).sort()).toEqual(['building', 'me', 'me', 'openSession', 'openSession', 'pairStart', 'pairVerify']);
+    expect(used.filter((n) => !['useTimeouts', 'signout'].includes(n)), 'each request of the frame is waited for in this one form').toHaveLength(awaited.length);
     for (const m of awaited) expect(m[2], `${m[1]}: no use of the answer before the check`).toMatch(/^(?:\s*this\.(?:busy|typed) = [^;]+;)*\s*if \(gen !== this\.generation\) return;/);
   });
 
