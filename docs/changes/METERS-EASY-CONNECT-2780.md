@@ -1,6 +1,6 @@
 # METERS-EASY-CONNECT-2780 - connecting many meters in one action
 
-Row `METERS-EASY-CONNECT-2780`, version 2.78. Branch `pilot/METERS-EASY-CONNECT-2780` on `pilot/PAGE-ACCESS-2770`. Migration `0262`.
+Row `METERS-EASY-CONNECT-2780`, version 2.78. Branch `pilot/METERS-EASY-CONNECT-2780` on `pilot/PAGE-ACCESS-2770`. Migration `0261`.
 
 The owner has sites with tens of meters behind one gateway and wants them in the product without adding each by hand. The product now finds
 the meters among the devices it already mirrors, proposes a name, a place and whether each is a main meter, shows the reading each gives
@@ -187,8 +187,11 @@ NOT_RUN so far (waiting for the test server):
 
 ## Migration and rollback
 
-`0262_meters_easy_connect.sql` adds columns with defaults and one table; existing meters read exactly as before. `0261` belongs to
-`CUSTOMER-CARD-2780`, so on this branch alone there is a gap in the numbers until both are merged. The table is part of the backup.
+`0261_meters_easy_connect.sql` adds columns with defaults and one table; existing meters read exactly as before. The table is part of the backup.
+
+The numbers of the round follow the order in which its rows are released, with no gap (a restore compares the highest number). This row is the
+first, so its migration, 0262 on the branch until 22.12, is 0261. It is guarded: a database that ran the branch under the earlier number, or
+that recorded 261 for another row's file, gets what is missing at start-up. Such a database keeps 262 recorded.
 
 Rollback: an older version ignores the columns and the table. A meter with a ratio other than 1 would then be read on its secondary scale again:
 pause those meters before going back.
