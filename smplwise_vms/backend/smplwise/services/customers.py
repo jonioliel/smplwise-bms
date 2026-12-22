@@ -129,10 +129,19 @@ class Reach:
         return not c["energy_customer_id"] and any(self.building(h["building_id"]) and self.viewer.sees_phones(h["building_id"])
                                                    for h in holdings(self.conn, c["id"]))
 
+    def _detail_places(self, c: Mapping[str, Any]) -> set[str]:
+        """The buildings whose tenants manager keeps his details: none for a customer of the bills."""
+        return {h["building_id"] for h in holdings(self.conn, c["id"])} if not c["energy_customer_id"] else set()
+
+    def may_edit_details(self, c: Mapping[str, Any]) -> bool:
+        """As `edits_details`, only asked: the identity number of a person is shown to whoever may change it."""
+        places = self._detail_places(c)
+        return self.bills_edit or bool(places) and self.tenants and all(self.viewer.holds(TENANTS_MANAGE, b) for b in places)
+
     def edits_details(self, c: Mapping[str, Any]) -> None:
         if self.bills_edit:
             return
-        places = {h["building_id"] for h in holdings(self.conn, c["id"])} if not c["energy_customer_id"] else set()
+        places = self._detail_places(c)
         if not places:
             require(self.conn, self.principal, "energy.manage", INSTALLATION)
         for building_id in sorted(places):
@@ -167,7 +176,7 @@ def contacts(conn: sqlite3.Connection, customer_id: str) -> list[dict[str, Any]]
 def _head(reach: Reach, c: Mapping[str, Any]) -> dict[str, Any]:
     out = {"id": c["id"], "kind": c["kind"], "name": c["name"], "revision": c["revision"], "billing": None}
     if reach.sees_details(c):
-        out |= {k: c[k] for k in DETAILS if k != "name"}
+        out |= {k: c[k] for k in DETAILS if k != "name" and (k != "tax_id" or c["kind"] != "person" or reach.may_edit_details(c))}
     if c["energy_customer_id"] and reach.bills_view:
         out["billing"] = {"id": c["energy_customer_id"], "customer_number": c["customer_number"], "closed": bool(c["billing_closed"])}
     return out
