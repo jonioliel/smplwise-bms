@@ -488,10 +488,10 @@ const NAV_MC: Record<Lang4, Record<NavMcKey, string>> = {
     alerts: 'Alerts',
     now: 'Now',
     charts: 'Charts',
-    use: 'Consumption',
+    use: 'Usage',
     readings: 'Readings and calibration',
     readingsShort: 'Readings',
-    manage: 'Management',
+    manage: 'Manage',
   },
   ar: {
     tab: 'مراقبة العدادات',

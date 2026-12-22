@@ -54,7 +54,6 @@ export class ElecSettingsMeterTree extends LitElement {
         max-inline-size: 60rem;
       }
       .top,
-      .bulk,
       .foot {
         display: flex;
         flex-wrap: wrap;
@@ -122,12 +121,6 @@ export class ElecSettingsMeterTree extends LitElement {
         color: var(--sw-warning-text);
         font-weight: var(--sw-fw-semibold);
         font-size: var(--sw-fs-sm);
-      }
-      .bulk {
-        margin-block-end: var(--sw-s-3);
-        padding: var(--sw-s-2) var(--sw-s-3);
-        border-radius: var(--sw-r-md);
-        background: var(--sw-surface-2);
       }
       .foot {
         margin-block-start: var(--sw-s-3);
@@ -276,14 +269,16 @@ export class ElecSettingsMeterTree extends LitElement {
       <div class="top"><input type="search" placeholder=${mt('search')} aria-label=${mt('search')} .value=${q} @input=${(e: Event) => { this.q = (e.target as HTMLInputElement).value; this.page = 1; }} />
         <sw-segmented size="sm" label=${mt('treeTitle')} .value=${this.only} .options=${[{ value: 'all', label: `${mt('all')} (${data.items.length})` }, { value: 'left', label: `${mt('notPlacedShort')} (${left})` }]}
           @change=${(e: CustomEvent<SegmentedChange>) => { this.only = e.detail.value as 'all' | 'left'; this.page = 1; }}></sw-segmented></div>
-      ${this.many ? html`<div class="bulk" data-tree-bulk><b>${!picked.length ? mt('pickSome') : picked.length === 1 ? mt('pickedOne') : mt('pickedN', { n: picked.length })}</b>${picked.length ? html`<span>${mt('fedBy')}</span>
-          <sw-dropdown label=${mt('fedBy')} placeholder=${mt('notChosen')} .items=${this.options(picked, true)} .value=${''} @change=${(e: CustomEvent<{ id: string }>) => { this.feed(picked, e.detail.id); this.picked = new Set(); }}></sw-dropdown>` : nothing}
-          <span class="sp"></span><button class="btn sm ghost" type="button" data-tree-many-done @click=${() => { this.many = false; this.picked = new Set(); }}>${mt('pickDone')}</button></div>` : nothing}
       <div class="rows">${here.length ? here.map((r, i) => html`${i === firstLeft && this.only === 'all' && !q ? html`<div class="left">${mt('notPlacedYet')}</div>` : nothing}${this.row(r, offers, editable)}`) : html`<sw-state-panel compact state="empty" icon="check" heading=${mt(q ? 'nothingFound' : 'allPlaced')}></sw-state-panel>`}</div>
       ${this.note?.bad ? html`<div class="alert err" role="alert" data-save-error style="margin-block-start:var(--sw-s-3)">${this.note.text}</div>` : nothing}
-      <div class="foot">${changes ? html`<span class="mut" data-tree-changes>${changes === 1 ? mt('changesOne') : mt('changesN', { n: changes })}</span>` : nothing}${this.note && !this.note.bad ? html`<span class="ok" role="status" data-saved>${this.note.text}</span>` : nothing}
+      <div class="foot" ?data-tree-bulk=${this.many}>${this.many
+          ? html`<b>${!picked.length ? mt('pickSome') : picked.length === 1 ? mt('pickedOne') : mt('pickedN', { n: picked.length })}</b>${picked.length ? html`<span>${mt('fedBy')}</span>
+            <sw-dropdown label=${mt('fedBy')} placeholder=${mt('notChosen')} .items=${this.options(picked, true)} .value=${''} @change=${(e: CustomEvent<{ id: string }>) => { this.feed(picked, e.detail.id); this.picked = new Set(); }}></sw-dropdown>` : nothing}`
+          : html`${changes ? html`<span class="mut" data-tree-changes>${changes === 1 ? mt('changesOne') : mt('changesN', { n: changes })}</span>` : nothing}${this.note && !this.note.bad ? html`<span class="ok" role="status" data-saved>${this.note.text}</span>` : nothing}`}
         ${pages > 1 ? html`<sw-pager .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.page = e.detail.page)}></sw-pager>` : html`<span class="sp"></span>`}
-        ${editable ? html`${changes ? html`<sw-button variant="ghost" ?disabled=${this.saving} @click=${() => { this.draft = new Map(); this.note = null; }}>${mt('undo')}</sw-button>` : nothing}
+        ${this.many
+          ? html`<sw-button data-tree-many-done @click=${() => { this.many = false; this.picked = new Set(); }}>${mt('pickDone')}</sw-button>`
+          : editable ? html`${changes ? html`<sw-button variant="ghost" ?disabled=${this.saving} @click=${() => { this.draft = new Map(); this.note = null; }}>${mt('undo')}</sw-button>` : nothing}
           <sw-button variant="primary" data-tree-save ?disabled=${!changes || this.saving} @click=${() => void this.save()}>${mt('save')}</sw-button>` : nothing}</div>
     </div>`;
   }
