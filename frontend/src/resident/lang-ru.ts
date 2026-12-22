@@ -143,6 +143,7 @@ const RU: Readonly<Record<string, string>> = {
   'Waiting to be sent': 'Ждёт отправки',
   'Several inquiries are already waiting to be sent. Try again when the connection returns.': 'Несколько обращений уже ждут отправки. Попробуйте снова, когда появится связь.',
   'Sending did not work. Try again.': 'Не удалось отправить. Попробуйте ещё раз.',
+  'Not sent, and this browser does not keep the text. Leave this page open and try again.': 'Не отправлено, и этот браузер не сохраняет текст. Оставьте страницу открытой и попробуйте снова.',
   'We could not load your inquiries.': 'Не удалось загрузить обращения.',
   'Showing what this phone saved.': 'Показано то, что сохранено на телефоне.',
   'The inquiry is closed. You can open a new one.': 'Обращение закрыто. Можно создать новое.',

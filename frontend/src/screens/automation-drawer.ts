@@ -15,6 +15,7 @@ import {
   type VersionRow,
 } from '../api/automations';
 import { commandId } from '../api/request-id';
+import { ReadBack } from '../components/read-back';
 import { runNote } from './run-note';
 import { addressAction, areaLine, fieldDefaults, missingFields, type FieldChoice, cardChips, confirmLine, deletedText, floorLine, keepText, offersEnableNow, runRows, whenText, type DrawerView } from './automations-logic';
 import type { TrashRow } from '../api/automations';
@@ -378,6 +379,8 @@ export class AutomationDrawer extends LitElement {
       this.runs = null;
       this.versions = null;
       this.trace = null;
+      this.enabling = null; // the row "sent, but not confirmed" belongs to the item it was sent for
+      this.back.forget();
       if (this.trash) void this.loadTrash();
       else if (this.itemId) void this.load();
     } else if (!this.open && this.loadedKey) {
@@ -417,6 +420,20 @@ export class AutomationDrawer extends LitElement {
       else { this.phase = 'error'; this.errorText = f.message; }
     }
   }
+
+  /** TRUE-RESULTS-2780: "turned on" is said when the automation reads as on. `enabling` = the one sent (the item shown, or one restored from the trash). */
+  private enabling: { id: string; on: boolean } | null = null;
+  private readonly back = new ReadBack(this, async () => {
+    const e = this.enabling;
+    if (!e) return '';
+    try {
+      e.on = (await autoApi().get('automation', e.id)).enabled === true;
+    } catch (err) {
+      return mapAutomationError(err).message;
+    }
+    if (this.enabling === e) this.back.landed();
+    return '';
+  });
 
   private async loadChoices(any: boolean) {
     if (!any) return;
@@ -655,9 +672,13 @@ export class AutomationDrawer extends LitElement {
     try {
       await toggleAutomation(it.id, true, { confirm: confirmed || undefined });
       this.enableOffer = null;
-      this.say(tr('"{name}" הופעל', { name: it.name }));
       this.fire('changed', { id: it.id });
-      if (this.item?.id === it.id) void this.load(true);
+      const sent = { id: it.id, on: false };
+      this.enabling = sent;
+      await this.back.confirm(() => {
+        this.say(tr('"{name}" הופעל', { name: it.name }));
+        if (this.item?.id === it.id) void this.load(true);
+      }, () => sent.on);
     } catch (err) {
       if (needsConfirmation(err) && !confirmed) this.confirm = 'enable';
       else this.failed(err);
@@ -750,7 +771,7 @@ export class AutomationDrawer extends LitElement {
     const chips = cardChips(it, { sensitiveWarning: this.status?.ui.sensitive_warning !== false });
     const targets = it.targets.filter((t, i, a) => a.findIndex((x) => x.entity_id === t.entity_id) === i);
     return html`<div class="stack" data-drawer-detail>
-      ${this.banners(it)}
+      ${this.back.note()}${this.banners(it)}
       ${it.sentence ? html`<div class="sentence" data-drawer-sentence>${aIcon('bolt')}<div>${it.sentence}${it.description ? html`<small>${it.description}</small>` : nothing}</div></div>` : nothing}
       ${chips.length || it.mode ? html`<div class="chips">${it.mode ? html`<span class="chip" data-chip="mode">${MODE_CHIP[it.mode]}</span>` : nothing}${chips.filter((c) => c.id !== 'read_only').map((c) => html`<span class=${`chip ${c.id === 'sensitive' ? 'sens' : c.tone === 'bad' ? 'bad' : c.tone === 'warn' ? 'warn' : ''}`} data-chip=${c.id}>${aIcon(c.id === 'sensitive' ? 'shield' : c.id === 'locked' ? 'lock' : 'warning')}${c.label}</span>`)}</div>` : nothing}
       ${isScript && d.fields?.some((f) => f.selector.kind !== 'locked')
@@ -866,7 +887,7 @@ export class AutomationDrawer extends LitElement {
 
   render() {
     if (this.trash) {
-      return html`<sw-drawer modal .open=${this.open} heading=${tr('סל המחזור')} @close=${this.close}>${this.enableOffer ? html`<div class="stack">${this.enableOfferBanner()}${this.trashView()}</div>` : this.trashView()}${this.enableDialog()}<div class="foot2" slot="footer"><button type="button" class="btn" @click=${this.close}>${tr('סגירה')}</button>${(this.trashRows ?? []).filter((t) => t.can_restore).length > 1 ? html`<button type="button" class="btn" data-trash-restore-all ?disabled=${this.busy} @click=${() => void this.restoreAllRows()}>${aIcon('restore')}${tr('שחזר הכל')}</button>` : nothing}</div></sw-drawer>`;
+      return html`<sw-drawer modal .open=${this.open} heading=${tr('סל המחזור')} @close=${this.close}>${this.enableOffer || this.back.shown ? html`<div class="stack">${this.back.note()}${this.enableOffer ? this.enableOfferBanner() : nothing}${this.trashView()}</div>` : this.trashView()}${this.enableDialog()}<div class="foot2" slot="footer"><button type="button" class="btn" @click=${this.close}>${tr('סגירה')}</button>${(this.trashRows ?? []).filter((t) => t.can_restore).length > 1 ? html`<button type="button" class="btn" data-trash-restore-all ?disabled=${this.busy} @click=${() => void this.restoreAllRows()}>${aIcon('restore')}${tr('שחזר הכל')}</button>` : nothing}</div></sw-drawer>`;
     }
     const it = this.item;
     const sub = this.view;

@@ -13,6 +13,7 @@ import '../components/sw-card';
 import '../components/sw-badge';
 import '../components/sw-button';
 import '../components/sw-tabs';
+import { ReadBack } from '../components/read-back';
 import '../components/sw-drawer';
 import '../components/sw-field';
 import '../components/sw-steps';
@@ -522,7 +523,8 @@ export class SystemAccess extends LitElement {
     return can('identity.directory.read') || !isApi() ? html`<sw-button size="sm" variant="ghost" icon="layers" data-page-access @click=${() => navigate(`/system/access/pages/${kind}/${encodeURIComponent(id)}`)}>${pt('title')}</sw-button>` : nothing;
   }
 
-  private async load() {
+  /** '' when everything was read, else why not (TRUE-RESULTS-2780: `back` announces a change only with the state that proves it). */
+  private async load(): Promise<string> {
     this.error = '';
     void this.loadPageMarks();
     try {
@@ -539,12 +541,22 @@ export class SystemAccess extends LitElement {
       // a site admin previews only inside their own scopes: start on the first one they hold
       const opts = this.scopeOptions;
       if (opts.length && !opts.some((s) => `${s.type}:${s.id}` === this.previewScope)) this.previewScope = `${opts[0].type}:${opts[0].id}`;
+      this.back.landed();
     } catch (err) {
       const msg = describeError(err);
       this.error = msg;
       this.forbidden = /403|הרשאה|forbidden/i.test(msg) && !this.directory;
     }
+    return this.error;
   }
+
+  /** TRUE-RESULTS-2780: "remote access was turned on" is said when the directory shows it; `remoteFor` = whose switch it was. */
+  private readonly back = new ReadBack(this, async () => {
+    const failed = await this.load();
+    this.error = ''; // the row says it
+    return failed;
+  });
+  private remoteFor = '';
 
   private async loadAudit() {
     try {
@@ -884,8 +896,9 @@ export class SystemAccess extends LitElement {
     this.remoteOff = null;
     try {
       const r = await setRemoteAccess(userId, enabled);
-      this.flash(enabled ? tr('הגישה מרחוק הופעלה') : r.sessions_ended ? `${tr('הגישה מרחוק כובתה')} · ${tr('{n} כניסות נסגרו', { n: r.sessions_ended })}` : tr('הגישה מרחוק כובתה'));
-      await this.load();
+      const done = enabled ? tr('הגישה מרחוק הופעלה') : r.sessions_ended ? `${tr('הגישה מרחוק כובתה')} · ${tr('{n} כניסות נסגרו', { n: r.sessions_ended })}` : tr('הגישה מרחוק כובתה');
+      this.remoteFor = userId;
+      await this.back.confirm(() => this.flash(done), () => this.directory?.users.find((u) => u.id === userId)?.remote_access === enabled);
     } catch (err) {
       this.error = describeError(err);
       await this.load();
@@ -945,7 +958,8 @@ export class SystemAccess extends LitElement {
                             <sw-button size="sm" variant="danger" data-remote-off-confirm ?disabled=${this.busy} @click=${() => void this.toggleRemote(u.id, false)}>${tr('כבה וסגור')}</sw-button>
                             <sw-button size="sm" variant="ghost" @click=${() => (this.remoteOff = null)}>${tr('ביטול')}</sw-button>
                           </div>`
-                        : nothing}</dd>`}
+                        : nothing}
+                      ${this.remoteFor === u.id ? this.back.note() : nothing}</dd>`}
                     ${!dir.delegated && can('system.configure') ? html`<dt>${t('secondFactor.adminLabel')}</dt><dd data-second-factor-user><sw-user-factors .userId=${u.id}></sw-user-factors></dd>` : nothing}
                     ${!dir.delegated && can('system.configure') ? html`<dt>${t('secondFactor.overrideLabel')}</dt><dd data-second-factor-policy-user><sw-second-factor-policy kind="user" .subjectId=${u.id}></sw-second-factor-policy></dd>` : nothing}
                     ${!dir.delegated && can('system.configure') ? html`<dt>${tr('אזעקה')}</dt><dd data-alarm-user-policy><system-alarm-user .userId=${u.id} ?canEdit=${!this.busy}></system-alarm-user></dd>` : nothing}
@@ -1305,6 +1319,7 @@ export class SystemAccess extends LitElement {
         <sw-tabs data-access-tabs .variant=${this.tabsMode.props('').variant} ?adaptive=${this.tabsMode.props('').adaptive} dd-style=${this.tabsMode.ddStyle} dd-size=${this.tabsMode.ddSize} dd-ring=${this.tabsMode.ddRing} dd-panel=${this.tabsMode.ddPanel} group-label=${tr('הרשאות')} .items=${tabs} .active=${this.tab} @change=${(e: CustomEvent<{ id: string }>) => this.setTab(e.detail.id)}></sw-tabs>
         <div class="notice"><sw-icon name="shield" size=${14}></sw-icon>${tr('שיוך כאן אינו משנה דבר במערכת הבית: לא קבוצות, לא דגל מנהל, לא סיסמאות.')} ${can('users.ha_manage') ? tr('משתמש חדש נוצר בלשונית "משתמשי מערכת הבית" (תמיד כמשתמש רגיל) או במסך של מערכת הבית.') : tr('אין "הוספת משתמש" — משתמשים נוצרים במערכת הבית בלבד.')}</div>
         ${this.message || this.error ? html`<div class="bar">${this.message ? html`<span class="msg ok" role="status"><sw-icon name="check" size=${13}></sw-icon>${this.message}</span>` : nothing}${this.error ? html`<span class="msg err" role="alert"><sw-icon name="warning" size=${13}></sw-icon>${this.error}</span>` : nothing}</div>` : nothing}
+        ${this.tab === 'users' && this.selected === this.remoteFor && !this.wizard ? nothing : this.back.note() /* the open person's drawer has it */}
         ${this.tab === 'users' ? this.renderUsersApi() : this.tab === 'groups' ? this.renderGroupsApi() : this.tab === 'roles' ? this.renderRolesApi() : this.tab === 'effective' ? this.renderEffectiveApi() : this.tab === 'doors' ? html`<sw-door-grants data-door-grants></sw-door-grants>` : this.tab === 'ha-users' ? html`<sw-ha-users data-ha-users-tab></sw-ha-users>` : this.tab === 'home' ? html`<sw-home-admin data-home-admin-tab></sw-home-admin>` : this.tab === 'factor' ? html`<sw-factor-policy-admin data-factor-policy-tab ?canEdit=${can('system.configure')}></sw-factor-policy-admin>` : this.tab === 'local' ? html`<system-local-users data-local-users-tab .roles=${localRoles(this.roles.roles)} .scopes=${this.scopeOptions}></system-local-users>` : this.renderAuditApi()}
       </sw-page>
     `;

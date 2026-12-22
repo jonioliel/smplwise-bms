@@ -11,6 +11,7 @@ import '../components/sw-field';
 import '../components/sw-toggle';
 import '../components/sw-icon';
 import '../components/sw-state-panel';
+import { ReadBack } from '../components/read-back';
 import { isApi, nvrLess, onRemote, LOCAL_ONLY_GENERIC } from '../api/session';
 import { getSettings, listSessions, listStreams, patchSettings, type AndroidDownloadStatus, type MediaStream, type ProductSettings } from '../api/media';
 import { invalidateSettings } from '../api/prefs';
@@ -858,12 +859,23 @@ export class SystemDiagnostics extends LitElement {
     }
   }
 
-  private async loadHa(regenerate = false) {
-    if (!isApi()) return;
+  /** TRUE-RESULTS-2780: what the installation did is said when the bridge's state reads so. */
+  private readonly back = new ReadBack(this, async () => {
+    const failed = await this.loadHa();
+    if (failed) this.setError('ha', ''); // the row says it
+    return failed;
+  });
+
+  /** '' when the bridge's state was read, else why not (a pairing code that was not read is this tab's own message, not a reason here). */
+  private async loadHa(regenerate = false): Promise<string> {
+    if (!isApi()) return '';
     this.setError('ha', '');
     this.setLoadFailed('ha', '');
+    let read = false;
     try {
       this.ha = await haStatus();
+      read = true;
+      this.back.landed();
       if (this.canEdit && !onRemote()) this.pairing = await bridgePairing(regenerate);
       if (regenerate) {
         this.regenArmed = false;
@@ -875,7 +887,9 @@ export class SystemDiagnostics extends LitElement {
       const text = describeError(err);
       this.setError('ha', text);
       this.setLoadFailed('ha', text);
+      return read ? '' : text;
     }
+    return '';
   }
 
   private async copyCode() {
@@ -896,9 +910,10 @@ export class SystemDiagnostics extends LitElement {
     try {
       const st = await installBridge();
       const text = st.state === 'installed_pending' ? tr('האינטגרציה הועתקה ל־Home Assistant; הפעל מחדש את Home Assistant ואשר את הגשר שהתגלה.') : st.state === 'active' ? tr('האינטגרציה פעילה.') : st.state === 'not_available' ? tr('תיקיית ההגדרות של Home Assistant אינה נגישה ל־Add-on.') : tr('מצב: {state}', { state: st.state });
-      this.toaster.show(text, { ms: 0 });
-      await this.loadHa();
-      this.flash(text, 6000);
+      await this.back.confirm(() => {
+        this.toaster.show(text, { ms: 0 });
+        this.flash(text, 6000);
+      }, () => this.ha?.integration?.state === st.state);
     } catch (err) {
       this.setError('ha', describeError(err));
     } finally {
@@ -955,7 +970,7 @@ export class SystemDiagnostics extends LitElement {
       </sw-card>
       <sw-card heading=${tr('גשר Arx (אינטגרציה ב־Home Assistant)')} subheading=${tr('פעולות על ישויות רצות רק דרך הגשר, בזהות המשתמש, לפי ההרשאות של Home Assistant')}>
         ${h
-          ? html`${this.renderIntegration(h)}<div class="row"><span class="lbl">${tr('צימוד')}<span class="muted">${h.bridge.paired ? tr('מצומד מאז {fmtTime}', { fmtTime: fmtTime(h.bridge.paired_at) }) : tr('לא מצומד — פעולות HA ייחסמו עד להתקנת הגשר')}</span></span><sw-badge kind=${h.bridge.paired ? 'live' : 'stale'} label=${h.bridge.paired ? tr('מצומד') : tr('לא מצומד')}></sw-badge></div>
+          ? html`${this.back.note()}${this.renderIntegration(h)}<div class="row"><span class="lbl">${tr('צימוד')}<span class="muted">${h.bridge.paired ? tr('מצומד מאז {fmtTime}', { fmtTime: fmtTime(h.bridge.paired_at) }) : tr('לא מצומד — פעולות HA ייחסמו עד להתקנת הגשר')}</span></span><sw-badge kind=${h.bridge.paired ? 'live' : 'stale'} label=${h.bridge.paired ? tr('מצומד') : tr('לא מצומד')}></sw-badge></div>
             <div class="row"><span class="lbl">${tr('ספריית משתמשי HA')}<span class="muted">${tr('{directory_users} משתמשים · עודכן {fmtTime}', { directory_users: h.bridge.directory_users, fmtTime: fmtTime(h.bridge.last_directory_at) })}</span></span><sw-badge kind=${h.bridge.directory_users ? 'recorded' : 'unknown'}></sw-badge></div>`
           : nothing}
         ${p

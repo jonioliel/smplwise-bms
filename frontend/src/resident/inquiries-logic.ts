@@ -54,6 +54,7 @@ export const W = {
   waiting: { he: 'ממתין לשליחה', en: 'Waiting to be sent' },
   outboxFull: { he: 'יש כבר כמה פניות שממתינות לשליחה. נסו שוב כשהחיבור יחזור.', en: 'Several inquiries are already waiting to be sent. Try again when the connection returns.' },
   failed: { he: 'השליחה לא הצליחה. נסו שוב.', en: 'Sending did not work. Try again.' },
+  notSent: { he: 'לא נשלח, והדפדפן הזה לא שומר את הטקסט. השאירו את הדף פתוח ונסו שוב.', en: 'Not sent, and this browser does not keep the text. Leave this page open and try again.' },
   loadFailed: { he: 'לא הצלחנו לטעון את הפניות.', en: 'We could not load your inquiries.' },
   offlineCopy: { he: 'מוצג מה שנשמר בטלפון.', en: 'Showing what this phone saved.' },
   closedNote: { he: 'הפנייה סגורה. אפשר לפתוח פנייה חדשה.', en: 'The inquiry is closed. You can open a new one.' },

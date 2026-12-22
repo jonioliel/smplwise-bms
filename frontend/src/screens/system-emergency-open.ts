@@ -1,10 +1,11 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
+import { ReadBack } from '../components/read-back';
 import '../components/sw-card';
 import '../components/sw-button';
 import '../components/sw-toggle';
-import { describeError } from '../api/client';
+import { ApiError, describeError } from '../api/client';
 import { getEmergencySettings, putEmergencySettings, type EmergencySettings } from '../api/door-windows';
 import { dwt, type DwtKey } from '../i18n/door-windows';
 import { settingsStyles } from '../styles/settings';
@@ -17,6 +18,8 @@ const SWITCHES = [
   ['doors.emergency.grant.by_security_manager', 'sGrantManager'] as const,
   ['doors.emergency.retry_open.by_holders', 'sRetryHolders'] as const,
 ];
+/** The server may answer a number asked as "06" with 6. */
+const same = (a: string | undefined, b: string): boolean => a === b || (/^\d+$/.test(b) && Number(a) === Number(b));
 const KEYS: string[] = [...HOURS.map((h) => h[0]), ...SWITCHES.map((s) => s[0])];
 
 /**
@@ -51,16 +54,27 @@ export class SwEmergencyOpenSettings extends LitElement {
     void this.load();
   }
 
-  private async load(): Promise<void> {
+  /** '' when the settings were read, else why not. What was typed since the last save stays; a card on the screen stays when a later read fails. */
+  private async load(): Promise<string> {
     try {
       const s = (await getEmergencySettings()).settings as EmergencySettings;
       const cur = Object.fromEntries(KEYS.map((k) => [k, String((s as unknown as Record<string, unknown>)[k] ?? '')]));
+      const was = this.sent ?? this.saved;
+      const typed = was ? Object.fromEntries(Object.entries(this.edit).filter(([k, v]) => v !== was[k])) : {};
       this.saved = cur;
-      this.edit = { ...cur };
-    } catch {
-      this.saved = null; // not allowed (or no backend): the card is simply absent
+      this.back.landed();
+      // the server still has the state of before: the asked values stay in their fields until a read shows them
+      this.edit = this.sent ? { ...this.edit } : { ...cur, ...typed };
+      return '';
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 403) this.saved = null; // not allowed: the card is simply absent (as with no answer at all yet)
+      return describeError(err);
     }
   }
+
+  /** TRUE-RESULTS-2780: "saved" is said when the settings show what was asked; `sent` = the fields as they were sent, while that is not read. */
+  private readonly back = new ReadBack(this, () => this.load());
+  private sent: Record<string, string> | null = null;
 
   private async save(): Promise<void> {
     if (!this.saved) return;
@@ -69,10 +83,14 @@ export class SwEmergencyOpenSettings extends LitElement {
     this.busy = true;
     this.error = '';
     this.done = false;
+    const sent = { ...this.edit };
     try {
       await putEmergencySettings(changes);
-      await this.load();
-      this.done = true;
+      this.sent = sent;
+      await this.back.confirm(() => {
+        this.sent = null;
+        this.done = true;
+      }, () => Object.entries(changes).every(([k, v]) => same(this.saved?.[k], v)));
     } catch (err) {
       this.error = describeError(err);
     } finally {
@@ -94,6 +112,7 @@ export class SwEmergencyOpenSettings extends LitElement {
           @change=${(e: CustomEvent<{ checked: boolean }>) => { this.edit = { ...this.edit, [k]: e.detail.checked ? 'on' : 'off' }; this.done = false; }}></sw-toggle></div>`)}
       <div class="bar"><sw-button variant="primary" data-eo-save ?disabled=${this.busy || !dirty || !valid} @click=${() => void this.save()}>${dwt('sSave')}</sw-button>
         ${this.done ? html`<span>${dwt('saved')}</span>` : nothing}${this.error ? html`<span class="err" role="alert">${this.error}</span>` : nothing}</div>
+      ${this.back.note()}
     </sw-card>`;
   }
 }
