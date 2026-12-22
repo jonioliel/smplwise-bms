@@ -138,6 +138,22 @@ test('an event without the recordings: no button leads to them, and no clip is a
   expect(mock.log.filter((l) => /playback|recordings/.test(l))).toEqual([]);
 });
 
+test('a case without the recordings: no picture is asked out of them', async ({ page }) => {
+  const item = { id: 'i1', kind: 'clip', camera_id: 'cam-1', camera_name: 'כניסה ראשית', from_at: '2026-12-22T07:30:00Z', to_at: '2026-12-22T07:31:00Z', created_at: '2026-12-22T07:40:00Z', note: '', preservation: 'none' };
+  const one = { id: 'k1', number: 1, title: 'חניון', status: 'open', description: '', created_at: '2026-12-22T07:40:00Z', updated_at: '2026-12-22T07:40:00Z', items: [item], notes: [], audit: [] };
+  const without = OPERATOR.filter((p) => p !== 'video.playback' && p !== 'video.export');
+  const asked: string[] = [];
+  page.on('request', (r) => { if (/\/frame\?/.test(r.url())) asked.push(r.url()); });
+  const mock = await installPageAccessMock(page, { person: guard(['#/investigate/cases', '#/investigate/events'], {}, without), extra: { 'cases/k1': one } });
+  await gotoApp(page, at('/investigate/cases/k1'));
+  await expect(page.locator('investigate-case-detail [data-case-item]')).toBeVisible();
+  expect(asked).toEqual([]);
+  mock.change({ permissions: OPERATOR, page_access: null });
+  await page.reload();
+  await expect(page.locator('investigate-case-detail [data-case-item]')).toBeVisible();
+  await expect.poll(() => asked.length, 'with the recordings the picture is there').toBeGreaterThan(0);
+});
+
 test('an event with them keeps its buttons', async ({ page }) => {
   await installPageAccessMock(page, { person: { permissions: OPERATOR }, extra: { 'events/e1': CAM } });
   await gotoApp(page, at('/investigate/events/e1'));

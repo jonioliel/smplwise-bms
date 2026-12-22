@@ -35,7 +35,7 @@ import { tr } from '../i18n/msg/investigate';
 import { confirmDialog } from '../components/confirm-dialog';
 import { errLineStyles, ltrStyles, okLineStyles } from '../styles/fragments';
 import '../evidence-links/card'; // EVIDENCE-LINK-2680: hand the file over by a temporary, protected link
-import { PLAYBACK, canOpen } from '../shell/can-open';
+import { PLAYBACK, canOpen, mayPlay } from '../shell/can-open';
 
 const STATUS_KIND: Record<CaseStatus, StateKind> = { open: 'stale', in_review: 'recorded', closed: 'neutral' };
 const PRES_KIND: Record<Preservation, StateKind> = { preserved: 'recorded', preserving: 'partial', nvr_only: 'stale', missing: 'error', unknown: 'unknown', not_in_bundle: 'neutral', none: 'neutral' };
@@ -1010,7 +1010,7 @@ export class InvestigateCaseDetail extends LitElement {
           ? html`<div class="thumb"><sw-icon name=${it.file_path ? 'case' : 'bookmark'} size=${18}></sw-icon></div>`
           : it.kind === 'event' && it.event?.thumbnail === 'ready' && it.event_id
           ? html`<img class="thumb" src=${thumbnailUrl(it.event_id)} alt="" />`
-          : it.camera_id && at
+          : it.camera_id && at && mayPlay() // a picture out of the recording: none for a person without the recordings
             ? html`<img class="thumb" src=${frameUrl(it.camera_id, at)} alt="" @error=${(e: Event) => ((e.target as HTMLElement).style.visibility = 'hidden')} />`
             : html`<div class="thumb"></div>`;
     const o = it.origin;

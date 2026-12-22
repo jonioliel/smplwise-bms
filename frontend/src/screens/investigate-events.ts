@@ -931,7 +931,7 @@ export class InvestigateEvents extends LitElement {
   private rowPreviewTimer = 0;
 
   private hoverStart(ev: VmsEvent, e: { clientX: number; clientY: number; pointerType?: string }) {
-    if (!ev.camera_id || e.pointerType === 'touch') return;
+    if (!ev.camera_id || e.pointerType === 'touch' || !mayPlay()) return; // the three pictures come out of the recording
     window.clearTimeout(this.rowPreviewTimer);
     const x = e.clientX;
     const y = e.clientY;
