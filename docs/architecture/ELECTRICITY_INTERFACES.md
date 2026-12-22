@@ -44,9 +44,9 @@ below. The provider never writes.
 | `status` | TEXT | `'active'`, `'paused'`, `'retired'` |
 | `status_reason` | TEXT NULL | `'manual'`, `'unit_changed'`, `'source_missing'`, null |
 | `max_kw` | REAL | plausibility cap for the jump rule (default 100) |
-| `ratio` | REAL | 0262: the current-transformer ratio every reading is multiplied by when it is taken (default 1). For a meter that counts on the secondary side only |
-| `is_main` | INTEGER | 0262: 1 = a main or feeder meter; the meters behind it are counted by it too, so a sum never takes both |
-| `floor_id`, `unit_id` | TEXT NULL | 0262: the place, `floors.id` and `tenant_units.id`. NULL unit = a shared meter, a normal state |
+| `ratio` | REAL | 0261: the current-transformer ratio every reading is multiplied by when it is taken (default 1). For a meter that counts on the secondary side only |
+| `is_main` | INTEGER | 0261: 1 = a main or feeder meter; the meters behind it are counted by it too, so a sum never takes both |
+| `floor_id`, `unit_id` | TEXT NULL | 0261: the place, `floors.id` and `tenant_units.id`. NULL unit = a shared meter, a normal state |
 | `revision` | INTEGER | optimistic concurrency, starts at 1 |
 | `created_at`, `created_by`, `updated_at`, `retired_at` | TEXT | UTC ISO |
 
@@ -56,7 +56,7 @@ One row per counter life: `id`, `meter_id`, `started_at`, `ended_at` (NULL = cur
 `end_reading_wh`, `reason` (`'first'`, `'replaced'`, `'source_changed'`), `source_ref` (the entity of that epoch), `note`,
 `created_by`. Bills show both segments of a replaced meter from this table (via `EnergyReadingsProvider.epochs`).
 
-### 1.3 `energy_meter_sensors` (main DB, 0262)
+### 1.3 `energy_meter_sensors` (main DB, 0261)
 
 The other measurements of a meter: `(meter_id, role, slot)` -> `source_ref`. `role`: `power`, `reactive_power`, `apparent_power`,
 `power_factor`, `voltage`, `current`, `frequency`, `energy_import`, `energy_export`, `tariff`, `diagnostics` (the sensor that tells when the
@@ -375,7 +375,7 @@ daily ≈ 20 MB. Typical sites (10-30 meters) need tens of MB.
   read-only from a temp copy and must carry the expected schema version; anything else in it is ignored.
 
 ## Change log
-- 2026-12-22 (METERS-EASY-CONNECT-2780): migration `0262_meters_easy_connect.sql`, sections 1.3 and 3.6, transformer ratio, main meters, the place
+- 2026-12-22 (METERS-EASY-CONNECT-2780): migration `0261_meters_easy_connect.sql`, sections 1.3 and 3.6, transformer ratio, main meters, the place
   of a meter, freshness by the meter's own reading time.
 - 2026-10-05 (EL6, `pilot/EL6-manual-reading`): manual readings and calibration - migration `0058_energy_manual_readings.sql`, the
   routes above, `Meter.calibration`, the provider applies the calibration (2.6), reading flag 512 `manual_reading`, billing bills

@@ -9,7 +9,7 @@
 --   energy_meter_sensors  the other measurements of the same meter: power, voltage, current ... of the whole meter or of a phase, the
 --                       time-of-use registers and the sensor that tells when the meter was last read. slot: '' = the whole meter;
 --                       1 2 3 n = a phase; 12 23 31 = between phases; for a tariff register, its name.
--- Number 0262: 0261 belongs to CUSTOMER-CARD-2780 of the same round.
+-- Guarded: db.GUARDED_MIGRATIONS (the number was set by the order of release).
 -- Backup: energy_meter_sensors travels with the electricity tables (services/energy_backup.MAIN_TABLES).
 -- Rollback: an older version ignores the columns and the table. NOTE: it then reads a meter with a ratio on its secondary scale again.
 
