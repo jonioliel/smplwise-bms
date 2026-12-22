@@ -180,6 +180,24 @@ test.describe('connecting several meters', () => {
     await expect(page.locator(`${card} [data-meter-spot]`)).toHaveText('משרד 14 · קומה 1');
     await expect(page.locator(`${card} [data-meter-main]`)).toBeVisible();
     expect(st.calls.find((c) => c.method === 'PATCH')?.body).toEqual({ revision: 1, floor_id: 'fl1', unit_id: 'un14', main: true });
+    // the area of its device stays on the card and in the search
+    await expect(page.locator(`${card} [data-meter-area]`)).toHaveText('חדר חשמל');
+    await page.keyboard.press('Escape');
+    await expect(page.locator(card)).toHaveCount(0);
+    for (const text of ['חדר חשמל', 'משרד 14']) {
+      await page.locator(`${PAGE} [data-meters-search]`).fill(text);
+      await expect(page.locator(`${PAGE} [data-meter="m1"]`)).toBeVisible();
+    }
+  });
+
+  test('a sensor is chosen by hand one click after the wizard opened, at every size', async ({ page }) => {
+    for (const [, width, height] of SIZES) {
+      await page.setViewportSize({ width, height });
+      await open(page, {}, '/infra/electricity/meters');
+      await page.locator(`${PAGE} [data-add-meter]`).first().click();
+      await wiz(page, '[data-connect-manual]').click();
+      await expect(page.locator(`${PAGE} [data-picker-search]`)).toBeVisible();
+    }
   });
 
   // break-ui: the most meters one gateway has, long and unbreakable names, a huge reading, no reading
