@@ -423,6 +423,12 @@ export class TenantsResidents extends LitElement {
     this.editorOpen = true;
   }
 
+  /** CUSTOMER-CARD-2780: another customer came into a unit. */
+  private turned(unitId: string) {
+    void this.refreshBuilding();
+    void this.pickUnit(unitId, { step: false });
+  }
+
   private async onSaved(card: TenantCardDetail) {
     const created = !this.editorCard;
     this.editorOpen = false;
@@ -668,7 +674,7 @@ export class TenantsResidents extends LitElement {
         <span class="tag ${limit && phones >= limit ? 'warn' : ''}" data-unit-phones title=${limit && phones >= limit ? tr('הדירה הגיעה למגבלת המספרים') : tr('מספרי טלפון שונים בדירה, מתוך המגבלה של הבניין')}>${tr('{used}/{limit} מספרים', { used: phones, limit })}</span>
         ${this.opensFiles() ? html`<a class="pill mini" data-open-unit-file href=${fileHref('unit', u.id)} title=${tr('תיק הדירה')}><sw-icon name="case" size="15"></sw-icon><span class="lb">${tr('תיק הדירה')}</span></a>` : nothing}
         ${manage ? html`<button type="button" class="pill mini" data-add-to-unit @click=${() => this.openEditor(null)}><sw-icon name="plus" size="15"></sw-icon><span class="lb">${tr('דייר לדירה')}</span></button>` : nothing}</h2>
-      ${customersOn() ? html`<customer-unit-strip unitId=${u.id} .hrefOf=${residentCardHref} ?manages=${manage} @customer-turned=${() => { void this.refreshBuilding(); void this.pickUnit(u.id, { step: false }); }}></customer-unit-strip>` : nothing}
+      ${customersOn() ? html`<customer-unit-strip unitId=${u.id} .hrefOf=${residentCardHref} ?manages=${manage} @customer-turned=${() => this.turned(u.id)}></customer-unit-strip>` : nothing}
       ${this.unitError ? html`<sw-state-panel state="error" compact heading=${tr('הדירה לא נטענה')} hint=${this.unitError} actionLabel=${tr('לנסות שוב')} @action=${() => void this.pickUnit(u.id, { step: false })}></sw-state-panel>`
         : !this.unitCards ? html`<sw-state-panel state="loading" compact></sw-state-panel>`
         : !cards.length ? html`<div class="well" data-empty-unit><div class="tx"><b>${u.kind === 'vacant' ? tr('היחידה מסומנת כפנויה') : tr('הדירה ריקה')}</b>
@@ -804,7 +810,7 @@ export class TenantsResidents extends LitElement {
       <tenants-resident-editor .open=${this.editorOpen} .card=${this.editorCard} unitId=${this.editorCard?.unit_id ?? this.unitId}
         unitName=${unit ? tr('{unit} {label} · {building}', { unit: this.unitWord(), label: unit.label, building: b?.name ?? '' }) : ''}
         .unitPhones=${reachMap(o?.units).get(this.editorCard?.unit_id ?? this.unitId)?.phones ?? 0} .limit=${o?.limits.phones_per_unit ?? 0}
-        @close=${() => (this.editorOpen = false)} @saved=${(e: CustomEvent<{ card: TenantCardDetail }>) => void this.onSaved(e.detail.card)}></tenants-resident-editor>
+        @close=${() => (this.editorOpen = false)} @saved=${(e: CustomEvent<{ card: TenantCardDetail }>) => void this.onSaved(e.detail.card)} @customer-turned=${() => this.turned(this.unitId)}></tenants-resident-editor>
       ${this.filtersDialog()}
       ${this.moveDialog()}
       ${this.unitDialog()}`;

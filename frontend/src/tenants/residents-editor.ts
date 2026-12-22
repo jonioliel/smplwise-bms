@@ -20,6 +20,7 @@ import { tr } from '../i18n/msg/tenants-residents';
 import { customersOn } from '../customer-card/switch'; // CUSTOMER-CARD-2780: the customer behind a new card, while its switch is on
 import { savingCustomer } from '../customer-card/doors';
 import type { CustomerOfCard } from '../customer-card/card-customer';
+import { turnoverDialog, turnoverNext } from '../customer-card/turnover';
 
 type FieldName = 'name' | 'phone' | 'lives_until' | 'note';
 // i18n-keep: each language is named in its own language (as in the language switch)
@@ -48,6 +49,9 @@ export class TenantsResidentEditor extends LitElement {
   @state() private refusal: Refusal | null = null;
   @state() private failure = '';
   @state() private busy = false;
+  /** CUSTOMER-CARD-2780: the customer of the unit another one comes in place of; the form then goes on in the turnover. */
+  @state() private turns = '';
+  @state() private turning = false;
 
   static styles = [residentsCss, css`
     :host { display: contents; }
@@ -82,6 +86,8 @@ export class TenantsResidentEditor extends LitElement {
       this.refusal = null;
       this.failure = '';
       this.busy = false;
+      this.turns = '';
+      this.turning = false;
       if (!this.card && customersOn()) void import('../customer-card/card-customer');
     }
   }
@@ -175,6 +181,11 @@ export class TenantsResidentEditor extends LitElement {
     if (!this.open) return nothing;
     const creating = !this.card;
     const f = this.form;
+    if (this.turning)
+      return turnoverDialog({
+        open: true, unitId: this.unitId, customerId: this.turns, start: { name: f.name, phone: f.phone, startsOn: f.lives_from, kind: f.role === 'business' ? 'company' : 'person' },
+        close: () => this.close(), done: () => this.dispatchEvent(new CustomEvent('customer-turned', { bubbles: true, composed: true })),
+      });
     const u = this.usage;
     const hadPhone = !creating && (!!this.card?.phone_masked || !!this.card?.phone_shown);
     const roles: DropdownItem[] = ROLES.map((r) => ({ id: r, label: ROLE_TEXT()[r] }));
@@ -219,13 +230,15 @@ export class TenantsResidentEditor extends LitElement {
           <textarea data-f="note" rows="2" maxlength=${NOTE_MAX + 50} .value=${f.note} @input=${(e: Event) => this.set({ note: (e.target as HTMLTextAreaElement).value })}></textarea>
           ${this.field('note')}
         </sw-field>
-        ${creating && customersOn() ? html`<customer-of-card class="full" .unitId=${this.unitId} place=${this.unitName} who=${f.name} phone=${f.phone} from=${f.lives_from} ?company=${f.role === 'business'}></customer-of-card>` : nothing}
+        ${creating && customersOn() ? html`<customer-of-card class="full" .unitId=${this.unitId} place=${this.unitName} who=${f.name} phone=${f.phone} from=${f.lives_from} ?company=${f.role === 'business'}
+          @turns=${(e: CustomEvent<{ customerId: string }>) => (this.turns = e.detail.customerId)}></customer-of-card>` : nothing}
         ${general ? html`<div class="full note-box bad" role="alert" data-refusal=${this.refusal?.key ?? ''}>${general}</div>` : nothing}
         ${this.failure ? html`<div class="full note-box bad" role="alert" data-failure>${this.failure}</div>` : nothing}
       </div>
       <div class="foot" slot="footer">
         <button type="button" class="pill" @click=${() => this.close()} ?disabled=${this.busy}>${tr('ביטול')}</button>
-        <button type="button" class="pill primary" data-save ?disabled=${this.busy} @click=${() => this.save()}><sw-icon name="check" size="16"></sw-icon>${creating ? tr('יצירת הכרטיס') : tr('שמירה')}</button>
+        ${this.turns ? turnoverNext(() => (this.turning = true))
+          : html`<button type="button" class="pill primary" data-save ?disabled=${this.busy} @click=${() => this.save()}><sw-icon name="check" size="16"></sw-icon>${creating ? tr('יצירת הכרטיס') : tr('שמירה')}</button>`}
       </div>
     </sw-dialog>`;
   }

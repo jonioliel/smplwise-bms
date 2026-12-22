@@ -57,10 +57,10 @@ export function rowsWire() {
 }
 
 /** `POST /customers/preview` for a new resident of a unit, as he was typed so far (services/customer_doors.py). */
-export function previewWire(unit: string, said: { replace?: string; accounts?: unknown[] }) {
+export function previewWire(unit: string, said: { accounts?: unknown[] }) {
   const u = unitById(unit);
   const { customer: c } = unitCustomer(unit, 'demo');
-  const opens = !c || !!said.replace;
+  const opens = !c;
   const meter = { id: `m-${unit}`, name: u ? meterName(u) : '', unit_id: unit, value: 9120, read_at: `${TODAY}T06:00:00Z` };
   return {
     makes: [...(opens ? ['customer'] : []), 'contact', ...(said.accounts?.length ? ['electricity_account'] : [])], more: false, can_contact: true, same: [],

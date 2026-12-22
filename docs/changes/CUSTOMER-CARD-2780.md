@@ -85,7 +85,7 @@ invented customers (`00a` customers, `00b` the side sheet, `00c` residents of a 
 | `#/infra/electricity/customers/new`, `#/infra/water/customers/new` | the form of a new customer: who, where, whoever is registered there, an account on the meters of the place |
 | `#/infra/electricity/accounts/new?customer=<billing customer id>` | the wizard starts with that customer |
 | `#/tenants/residents` | the unit's customer over its residents; the customer's name in the list of units; `?building=&unit=&card=` opens a place; `.../customer/<customer id>` is the card |
-| the form of a new resident | every field of today, and the customer behind him: joining, a new one in his place, or a first one |
+| the form of a new resident | every field of today, and the customer behind him: joining the one of the unit, or a first one; another customer in his place goes on in the turnover |
 | `#/tenants/inquiries?inquiry=<id>` | opens one inquiry |
 | the residents settings | the switch, for whoever may configure the system |
 
@@ -94,7 +94,9 @@ invented customers (`00a` customers, `00b` the side sheet, `00c` residents of a 
 - **"Late"** is only by a stored due date; a bill without one is "to pay". Committee charges are read-only, for the days he held the
   place, and only for whoever may see the payments of that building. Inquiries are of his contacts, or of the unit while he held it.
 - **Replacing the customer of a unit** is CUSTOMER-TURNOVER-2780. The key is shown once `customer-card/turnover-dialog.ts` is in the build
-  (`turnover.ts`), to whoever manages the residents, the accounts and the bills: in the card with one unit, else from the unit.
+  (`turnover.ts`), to whoever manages the residents, the accounts and the bills: in the card with one unit, else from the unit. The form of a
+  new resident never ends a customer: "a new customer instead" opens the same dialog with the name, the phone and the date that were typed, and
+  while the dialog is not in the build the person can only join.
 - **Tab rows** (the parts of the card on a tablet, the groups of the matching) follow the tab settings of the system.
 - **`unit_name`** (UNIT-TYPES-2780): `placeText()` in `customer-card/words.ts` is the one place to take it from.
 
