@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Self-test of GATE-SHORTER-2780 step 1 (docs/changes/GATE-SHORTER-2780.md): the Playwright slot cap keeps the memory the recycled
-backend shards were MEASURED to hold together, not the sum of their separate peaks - and the live memory guard still counts every shard
-at its own peak. FAKE data only: no runner, no gate, no process is started, no /proc is read. Runs on the runner and on the PC:
+"""Self-test of GATE-SHORTER-2780 (docs/changes/GATE-SHORTER-2780.md): the Playwright slot cap keeps the memory the recycled backend
+shards were MEASURED to hold together, not the sum of their separate peaks - and the live memory guard still counts every shard at its
+own peak. And the checks that cost seconds are run first. FAKE data only: no runner, no gate, no process is started, no /proc is read. Runs on the runner and on the PC:
 
   python3 scripts/gate/selftest_gate_shorter_2780.py   -> one OK / BROKEN line per case, last line "SELFTEST PASSED", exit 0 (1 = broken)
 
@@ -12,6 +12,8 @@ Part J  the joint reservation: read from the recorded reports (recycled runs of 
 Part C  the cap over the run: the profile the plan uses, the live cap, and the way back when the shards hold more than ever recorded.
 Part G  the live guard: the growth it counts does not change with the joint reservation; with a free slot under the higher cap it
         still holds a job while the memory is short and lets it start when the memory is back.
+Part E  early: the unit specs that only read the source tree run before everything else and stop the gate (the 2.77 gate found two of them
+        red after 195 minutes); the pixel jobs start first in the pool, and a picture that differs is reported when its file ends.
 Part W  wiring: main(), both planners, the install map, README and the change note.
 """
 import contextlib
@@ -283,6 +285,103 @@ def part_g(rg, rg_off):
           5000 - (6007 - 4500) - 1000 >= rg.MEM_FLOOR_MB > 5000 - (7008 - 4500) - 1000)
 
 
+# --------------------------------------------------------------------------------------- Part E: the checks that cost seconds first
+SCAN = "import fs from 'node:fs';\nimport { test, expect } from '@playwright/test';\ntest('no key without its English', () => { expect(fs.readdirSync('src')).toBeTruthy(); });\n"
+PAGE = "import fs from 'node:fs';\nimport { test } from '@playwright/test';\ntest('t', async ({ page }) => { fs.readdirSync('src'); await page.goto('/'); });\n"
+PLAIN = "import { test } from '@playwright/test';\ntest('t', async ({ page }) => { await page.goto('/'); });\n"
+PIXEL = "import { test, expect } from '@playwright/test';\ntest('pixel-stable: a', async ({ page }) => { await expect(page).toHaveScreenshot('a.png'); });\n"
+
+
+def fake_frontend():
+    fe = TMP / "wt" / "frontend"
+    (fe / "tests").mkdir(parents=True, exist_ok=True)
+    for name, text in {"unit-scan-a.spec.ts": SCAN, "unit-scan-b.spec.ts": SCAN.replace("fs.readdirSync('src')", "String('git ls-files')"),
+                       "unit-scan-slow.spec.ts": SCAN, "unit-with-page.spec.ts": PAGE, "evidence-scan.spec.ts": SCAN,
+                       "layout-noscroll-1.spec.ts": PLAIN, "layout-other.spec.ts": PLAIN, "pixel-a.spec.ts": PIXEL}.items():
+        (fe / "tests" / name).write_text(text, encoding="utf-8")
+    snap = fe / "tests" / "pixel-a.spec.ts-snapshots"
+    snap.mkdir(exist_ok=True)
+    (snap / "a-desktop-linux.png").write_bytes(b"png")
+    return fe
+
+
+def run_pool_of(rg, fe, red):
+    """run_frontend_v2 with every outside call replaced: [the spec files of each round, in order], the exit message (or None)."""
+    rounds, notes = [], []
+    rg.start_vite, rg.reap, rg.free_port = (lambda *a, **k: (None, True)), (lambda *a, **k: None), (lambda: 1)
+    rg.list_tests = lambda *a, **k: (None, "not read here")
+    rg.left = lambda: 999.0
+    rg.STATE["sha"], rg.TAG, rg.BR = "eee5555", "pilot-E", "pilot/E"
+    rg.ITEMS.clear(); rg.COUNTS.clear(); rg.EARLY.clear()
+
+    def run_pw(fe_, specs, projects, url, logd, label, **k):
+        return [{"file": s, "line": 3, "project": projects[0], "title": "t", "status": "unexpected" if s in red else "expected", "error": "differs"} for s in specs], 0, False
+
+    def settle(cat, rows, rc, to, fe_, logd, url, env, label):
+        for r in rows:
+            if r["status"] == "unexpected":
+                rg.item(cat, rg.ident_of(r), "FAIL", r["error"])
+
+    def run_pool(jobs, slots, runner, cap=None, order=None, **k):
+        rounds.append([(j["label"], list(j["names"])) for j in (order or jobs)])
+        return {j["label"]: (runner(j), 0, 1) for j in (order or jobs)}
+
+    rg.run_pw, rg.settle, rg.run_pool = run_pw, settle, run_pool
+    end, out = None, ""
+    try:
+        _, out = quiet(rg.run_frontend_v2, fe.parent, fe, TMP / "logs", rg.classify(fe, "L"), None)
+    except SystemExit as e:
+        end = str(e)
+    return rounds, end, out
+
+
+def part_e():
+    fe = fake_frontend()
+    (TMP / "logs").mkdir(exist_ok=True)
+    rg = engine("e")
+    cls = rg.classify(fe, "L")
+    costs = {"unit-scan-a.spec.ts": 4.0, "unit-scan-b.spec.ts": 2.4, "unit-scan-slow.spec.ts": 400.0}
+    st = rg.pick_static(cls, costs)
+    check("E the static specs: unit specs that read the source tree and use no page, cheap by the recorded cost", sorted(st) == ["unit-scan-a.spec.ts", "unit-scan-b.spec.ts"], sorted(st))
+    check("E a new one nobody timed is in too", "unit-scan-slow.spec.ts" in rg.pick_static(cls, {}))
+    os.environ["GATE_EARLY_STATIC"] = "0"
+    check("E GATE_EARLY_STATIC=0: they run in the pool as before", rg.pick_static(cls, costs) == {})
+    del os.environ["GATE_EARLY_STATIC"]
+    js = rg.plan_early_jobs(cls, st, costs, "early_static_")
+    check("E one short job, not wider than four workers", [j["names"] for j in js] == [sorted(st)] and js[0]["label"].startswith("early_static_") and js[0]["workers"] <= 4, js)
+
+    rg.prior_costs = lambda: dict(costs)
+    rounds, end, _ = run_pool_of(rg, fe, ())
+    flat = [[n for _, names in r for n in names] for r in rounds]
+    check("E three rounds: static, layout, the pool", len(flat) == 3 and sorted(flat[0]) == sorted(st) and flat[1] == ["layout-noscroll-1.spec.ts"] and end is None, (flat, end))
+    check("E nothing is lost and nothing runs twice (a pixel file has its own pixel run next to its other tests)",
+          sorted(sum(flat, [])) == sorted(list(cls["rest"]) + cls["pixel"]), flat)
+    check("E the pixel job starts first in the pool", rounds[-1][0][0].startswith("pixel"), rounds[-1])
+    check("E the report says what the static round did", rg.EARLY["static"]["failures"] == 0 and rg.EARLY["static"]["specs"] == sorted(st) and rg.EARLY["specs"] == ["layout-noscroll-1.spec.ts"], rg.EARLY)
+
+    rounds, end, _ = run_pool_of(rg, fe, ("unit-scan-b.spec.ts", "layout-noscroll-1.spec.ts"))
+    rep = rg.RES / "gate_pilot-E_eee5555.early.md"
+    check("E a red static spec stops the gate before the layout stage and the pool", len(rounds) == 1 and "early" in (end or "") and rg.EARLY["stopped"] is True, (len(rounds), end))
+    check("E ... and is named in the early report", rep.is_file() and "unit-scan-b.spec.ts:3" in rep.read_text(encoding="utf-8"))
+    rounds, end, _ = run_pool_of(rg, fe, ("layout-noscroll-1.spec.ts",))
+    check("E a red layout spec still stops the gate after the second round", len(rounds) == 2 and "early layout stage failed" in (end or ""), (len(rounds), end))
+
+    rounds, end, out = run_pool_of(rg, fe, ("pixel-a.spec.ts",))
+    note = rg.RES / "gate_pilot-E_eee5555.early_pixel.md"
+    check("E a picture that differs is reported when its file ends, before the retry; the gate goes on",
+          end is None and len(rounds) == 3 and "pixel-a.spec.ts" in out and note.is_file() and "pixel-a.spec.ts:3" in note.read_text(encoding="utf-8"), out[-300:])
+    check("E ... and the note is never read as a gate report", any(x in note.name for x in rg.BASELINE_REF_SKIP))
+    off = engine("eoff", GATE_PIXEL_FIRST="0")
+    check("E GATE_PIXEL_FIRST=0: the old start order", [bool(j.get("first")) for j in off.pixel_jobs(["pixel-a.spec.ts"], 1500)] == [False]
+          and [bool(j.get("first")) for j in rg.pixel_jobs(["pixel-a.spec.ts"], 1500)] == [True])
+
+    real = HERE.parent.parent / "frontend"
+    if (real / "tests").is_dir():
+        got = rg.pick_static(rg.classify(real, "L"), {})
+        want = {"unit-i18n-en-ratchet-2490.spec.ts", "unit-no-native-dialogs.spec.ts"}
+        check("E this tree: the two static specs that were red in the 2.77 gate run first", want <= set(got), sorted(got)[:60])
+
+
 # ------------------------------------------------------------------------------------------------------------ Part W: wiring
 def part_w():
     src = (HERE / "release_gate.py").read_text(encoding="utf-8")
@@ -315,6 +414,10 @@ def main():
         part_g(engine("g"), engine("goff", GATE_MEM_JOINT="0"))
     except (AttributeError, TypeError, KeyError) as e:   # the base engine has none of it: say so, end red
         check(f"the engine has the joint reservation ({type(e).__name__}: {e})", False)
+    try:
+        part_e()
+    except (AttributeError, TypeError, KeyError, IndexError) as e:   # an engine without the static round: say so, end red
+        check(f"the engine runs the static specs first ({type(e).__name__}: {e})", False)
     part_w()
     print(f"\n{len(BAD)} broken" if BAD else "\nSELFTEST PASSED")
     return 1 if BAD else 0
