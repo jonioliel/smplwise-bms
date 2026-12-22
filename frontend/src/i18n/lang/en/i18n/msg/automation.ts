@@ -545,6 +545,7 @@ export const en = {
   'כולל {names} – כמו בשליטה ידנית.': 'Includes {names} – as in manual control.',
   'כולל פעולה רגישה – כמו בשליטה ידנית.': 'Includes a sensitive action – as in manual control.',
   'כולל פעולה מתקדמת שהשפעתה אינה ידועה.': 'Includes an advanced action with an unknown effect.',
+  'תשתית המערכת אינה זמינה כרגע.': 'The platform is unavailable right now.',
   'תשתית המערכת אינה זמינה כרגע. מוצג המידע האחרון שנטען.': 'The platform is unavailable right now. Showing the last information loaded.',
   'המידע אינו עדכני. הרענון האחרון נכשל.': 'The information is out of date. The last refresh failed.',
   'עריכה אינה זמינה כרגע': 'Editing is unavailable right now',

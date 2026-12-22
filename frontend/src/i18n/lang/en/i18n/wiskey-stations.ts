@@ -39,7 +39,7 @@ export const en = {
   sync: { synced: 'Synced', pending: 'Waiting to sync', syncing: 'Syncing', error: 'Sync error', offline: 'Offline', unknown: 'Unknown' },
   seen: { prefix: 'Seen', now: 'now', minute: 'a minute ago', minutes: '{n} min ago', hour: 'an hour ago', hours: '{n} hours ago', yesterday: 'yesterday {t}', never: 'not seen yet' },
   agoShort: { seconds: '{n} s', minutes: '{n} min', hours: '{n} h', days: '{n} d' },
-  still: { tag: 'Still', none: 'No camera', offline: 'No picture', failed: 'No picture right now', alt: 'Camera · {name}' },
+  still: { tag: 'Still', none: 'No camera', offline: 'No picture', failed: 'No picture right now', loading: 'Loading picture…', retry: 'Try again', alt: 'Camera · {name}' },
   call: {
     ringing: 'Incoming call',
     inCall: 'In a call',

@@ -189,10 +189,10 @@ class AccessControlReadsStationStation(ExactModel):
     lock_enabled: bool
     locks: list[AccessControlReadsStationStationLock]
     has_camera: bool
-    camera_entity: str
-    last_seen: str
-    zone: AccessControlReadsStationsStationZone
-    technical: AccessControlReadsStationStationTechnical
+    camera_entity: str | None
+    last_seen: str | None
+    zone: AccessControlReadsStationsStationZone | None
+    technical: AccessControlReadsStationStationTechnical | None
     errors: Any
 
 
@@ -300,10 +300,10 @@ class AccessControlReadsStatusStationsStation(ExactModel):
     locks: list[dict[str, Any]]
     has_camera: bool
     camera_entity: str | None
-    last_seen: str
+    last_seen: str | None
     zone: AccessControlReadsStationsStationZone | None
-    technical: AccessControlReadsStationsStationTechnical
-    errors: AccessControlReadsStationsStationErrors
+    technical: AccessControlReadsStationsStationTechnical | None
+    errors: AccessControlReadsStationsStationErrors | None
 
 
 class AccessControlReadsStatusStations(ExactModel):

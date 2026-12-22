@@ -1,5 +1,43 @@
 # Changelog — SmplWise Arx add-on
 
+## 2.77.0 (pilot) - 2026-12-22 - Page access: which pages and which recorders a person or a role may open, held by the server and not only by the menu; a picture or live video on the station cards of both entry screens; Tenant Relations (off by default): the public fingerprint of the resident app's signing key
+
+תקציר: מנהל המערכת בוחר לכל משתמש או תפקיד אילו דפים פתוחים לו, אילו מקליטים, ומה מותר בכל מקליט: צפייה חיה, הקלטות וייצוא. דף שנסגר לא מופיע בתפריט, בחיפוש או בקישורים, וגם השרת לא עונה עליו. מי שלא נבחרה לו גישה ממשיך בדיוק כמו קודם. במסכי הכניסה אפשר לבחור תמונה או וידאו חי, לכל העמדות יחד או לכל עמדה בנפרד.
+
+Summary: the system administrator chooses for a user or a role which pages are open, which recorders, and what each recorder allows: live video, recordings and export. A closed page is not in the menu, the search or a link, and the server does not answer for it either. A person nothing was chosen for goes on exactly as before. On the entry screens the station cards show a picture or live video, for all the stations together or for each one.
+
+### נוסף - Added
+- גישה לדפים (הגדרות, משתמשים והרשאות): לכל משתמש ולכל תפקיד בוחרים "כל הדפים לפי ההרשאות", "רק הדפים שנבחרו" או "הכול חוץ מהדפים שנבחרו". סימון פירושו תמיד "פתוח למשתמש". בחירה של משתמש גוברת על בחירה של התפקיד שלו, ובוחרים גם את דף הבית. - Page access (Settings, users and permissions): for every user and role, "all pages by permission", "only the chosen pages" or "everything except the chosen pages". A tick always means "open to the user". A user's own choice wins over his role's, and the home page is chosen too.
+- גישה למקליטים: לכל מקליט בוחרים צפייה חיה, הקלטות וייצוא. מקליט חדש נשאר סגור למי שיש לו רשימה, עד שמחליטים. "בלי הקלטות" סוגר גם ייצוא, קישורים וקטע קצר מתוך אירוע. - Recorder access: live video, recordings and export for each recorder. A new recorder stays closed to a person with a list until somebody decides. "Without recordings" closes exports, links and a short clip from an event too.
+- גישה לתצוגות שמורות: אפשר לפתוח למשתמש רק תצוגה שמורה אחת או יותר, והוא רואה רק את המצלמות שבהן. - Saved views: a person can be given one saved view or more, and sees only the cameras in them.
+- "הצגה כמשתמש": ליד הבחירה רואים את התפריט ואת דף הבית כפי שהמשתמש יראה אותם. - "Show as the user": the menu and the home page as the person will see them, beside the choice.
+- דף שנבחר בלי ההרשאה שהוא צריך מסומן, וכפתור "הוספת הרשאה" מוסיף אותה. שום הרשאה לא נוספת לבד. - A page chosen without the permission it needs is marked, and "add permission" adds it. No permission is added by itself.
+- מסכי הכניסה (עמדות ודלתות, מרכז הכניסה): בחירה בין תמונה לווידאו חי לכל העמדות, ומקש על כל כרטיס לעמדה אחת. הבחירה נשמרת למשתמש בדפדפן הזה, וברירת המחדל היא תמונה. - Entry screens (stations and doors, the entry center): a picture or live video for all the stations, and a key on every card for one of them. The choice is kept for the user in this browser; the default is a picture.
+
+### תוקן - Fixed
+- מרכז הכניסה: כרטיס של עמדה כבר לא מציג ריבוע אפור עם המילה "צילום". בזמן הטעינה כתוב "טוען תמונה…", ותמונה שלא נטענה מנסה שוב לבד. - The entry center: a station's card no longer shows a grey square labelled "picture". It says "loading" while it waits, and a picture that did not load is asked for again by itself.
+- מרכז הכניסה: שם העמדה יורד לשורה שנייה לפני שהוא נחתך, ו"מצלמה בלבד" מופיע רק בעמדה שיש לה מצלמה. - The entry center: a station's name takes a second line before it is cut, and "camera only" stands only on a station that has a camera.
+- אירועים מנוהלים והשוואת גרסאות של תוכנית קומה: הרשימה, הסיכום והשמות הולכים לפי המצלמות הפתוחות לאדם. - Managed incidents and the comparison of floor plan versions: the lists, the counts and the names follow the cameras that are open to the person.
+- דף הדיירים (קשרי דיירים): כל פעולה יוצאת רק בשם האדם שהדף מצויר בשבילו. אם הייתה בדפדפן כניסה חדשה, הדף אומר זאת, לא שולח את מה שעוד לא נשלח, ומבקש להמשיך. - The residents' page (Tenant Relations): an action goes only in the name of the person the page is drawn for. After a new sign-in in the browser the page says so, sends nothing that was not sent yet, and asks to go on.
+- הודעות תוצאה: בחמישה מסכים (משתמשי Arx, מדיניות אימות דו־שלבי, מדיניות התוכן, התראות בדפדפן וניהול הבית) ההודעה מוצגת רק אחרי שהמצב החדש נקרא. אם הקריאה נכשלה כתוב "נשלח, אבל המצב לא אומת", עם "נסה שוב". - Result messages: on five screens (Arx users, the two-step policy, the content policy, browser notifications and home management) a result is announced only once the new state was read. When the read failed the screen says "Sent, but the state is not confirmed", with "Try again".
+- ערכי תזמון לוועד בטלפון (קשרי דיירים): המסך שלפני השליחה מציג את שם הבניין למי שחבר בכמה בניינים, ותמונת הבניין בייבוא מקובץ נכנסת בגובה המסך. - Schedule values on the committee's phone (Tenant Relations): the step before sending names the building for a member of several, and the building picture of the file import fits the height of the screen.
+- משתמשים והרשאות: הרשאה מוצגת בשמה בשפת המשתמש, ולא בקוד. - Users and permissions: a permission is shown by its name in the user's language, not by its code.
+- אוטומציות בהתקנה חדשה: לפני הסנכרון הראשון המסך אומר "עוד לא סונכרן", ולא "אין אוטומציות". - Automations on a new installation: before the first sync the screen says "Not synced yet", not that there are none.
+
+### שופר - Improved
+- אפליקציית הדיירים (קשרי דיירים): טביעת האצבע הציבורית של מפתח החתימה רשומה במוצר, כך שהמערכת מזהה חבילה שלא נחתמה בו. עדיין לא פורסמה חבילה. - The residents' app (Tenant Relations): the public fingerprint of its signing key is recorded in the product, so a package signed with another key is recognised. No package is published yet.
+
+### שינוי בממשק השרת - API change
+- פירוט הממשק באנגלית (מזהים טכניים). - API details in English (technical identifiers).
+- New: `GET /api/v1/access/page-access`, and `GET`, `PUT`, `DELETE` of `/api/v1/access/page-access/{kind}/{id}`, `POST /api/v1/access/page-access/{kind}/{id}/permissions` (`kind` is `user` or `role`). `GET /api/v1/me` carries `page_access`.
+- To a person with a choice, every API route follows the pages it serves: 403 `page_closed`; a recorder that is closed to him: 403 `recorder_closed`. A route without a rule is refused to him. A person without a choice, and a system administrator, get the same answers as before.
+- `cases.manage` and `rules.manage` joined the permissions a custom role can carry.
+- Answers that may be empty before the first sync are declared so (`GET /api/v1/automations`, `/automations/status`, `/automations/catalog`, the access control diagnostics, stations, visits and the building presence). No field was added or removed.
+
+### התקנה - Install
+- מיגרציה 0260 (טבלה חדשה אחת, בלי שינוי בנתונים קיימים). אין עדכון גשר; הפעלה מחדש של התוסף בהתקנה מספיקה. - Migration 0260 (one new table, no change to existing data). No bridge update; restarting the add-on on install is enough.
+- חזרה ל־2.76.0: לשחזר את הגיבוי "auto-pre-upgrade" שההערה שלו היא "before upgrade 2.76.0 -> 2.77.0", ולא את החדש ביותר. **2.76.0 לא מכירה את הגבלות הדפים והמקליטים, ולכן מי שהוגבל רואה שם שוב את כל מה שההרשאות שלו פותחות.** - Going back to 2.76.0: restore the "auto-pre-upgrade" backup whose note is "before upgrade 2.76.0 -> 2.77.0", not the newest one. **2.76.0 does not know the page and recorder limits, so a person who was limited sees there again everything his permissions open.**
+
 ## 2.76.0 (pilot) - 2026-12-22 - Tenant Relations (off by default): the residents' page redraws only what changed and leaves nothing of the previous person on the screen, a confirmation when a wider range reaches a schedule with a relay, a fresh read of the schedule after every change the committee made, the committee's schedule values by the building that was picked, a building picture and a quick start that fit the height of the screen; one rule for what the support document counts
 
 תקציר: גרסת ייצוב למודול קשרי הדיירים (כבוי כברירת מחדל). דף הדיירים מצייר מחדש רק את מה שהשתנה, כך שלחיצה, טקסט שמוקלד ושלב אישור פתוח לא הולכים לאיבוד כשמגיעה תשובה מהשרת, וכשהאדם בדף מתחלף שום דבר מהקודם לא נשאר על המסך. בערכי התזמון לוועד, הרחבת הטווח של תזמון שמפעיל ממסר מבקשת אישור מפורש שנרשם, אחרי כל שינוי שנענה המערכת קוראת שוב את התזמון ורק אז קובעת אם השינוי בוצע, וחבר ועד בכמה בניינים רואה בטלפון את הערכים של הבניין שבחר בלבד. תמונת הבניין במסך מבנה הבניין מתחלקת לעמודים לפי הגובה שיש לה, וההתחלה המהירה נכנסת במסך בלי גלילה. מסמך התמיכה סופר במצב הכללי שלו רק בדיקות שהוא גם מציג.

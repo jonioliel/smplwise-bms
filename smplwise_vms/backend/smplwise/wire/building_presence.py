@@ -13,8 +13,8 @@ UNMODELLED: frozenset[str] = frozenset()
 
 
 class BuildingPresenceBuildingSnapshotRoom(ExactModel):
-    area_id: str
-    name: str
+    area_id: str | None  # null: the tagged sensors that stand in no room, listed last
+    name: str | None
     floor: Any
     status: str
     sensors: Num
@@ -24,9 +24,9 @@ class BuildingPresenceBuildingSnapshotRoom(ExactModel):
 class BuildingPresenceBuildingSnapshotSensor(ExactModel):
     entity_id: str
     name: str
-    area_id: str
+    area_id: str | None
     status: str
-    since: str
+    since: str | None
 
 
 class BuildingPresenceBuildingSnapshot(ExactModel):
@@ -71,11 +71,11 @@ class BuildingPresenceAreaPresenceLine(ExactModel):
 class BuildingPresenceBuildingSensorsSensor(ExactModel):
     entity_id: str
     name: str
-    area_id: str
-    area_name: str
-    device_class: str
+    area_id: str | None
+    area_name: str | None
+    device_class: str | None
     tagged: bool
-    state: str
+    state: str | None
 
 
 class BuildingPresenceBuildingSensorsRoom(ExactModel):
@@ -95,9 +95,9 @@ class BuildingPresenceSetBuildingSensorsSensor(ExactModel):
     name: str
     area_id: str | None
     area_name: str | None
-    device_class: str
+    device_class: str | None
     tagged: bool
-    state: str
+    state: str | None
 
 
 class BuildingPresenceSetBuildingSensors(ExactModel):
@@ -115,11 +115,11 @@ class BuildingPresenceSetBuildingSettings(ExactModel):
 class BuildingPresenceSetBuildingSensorRoomSensor(ExactModel):
     entity_id: str
     name: str
-    area_id: str
-    area_name: str
-    device_class: str
+    area_id: str | None
+    area_name: str | None
+    device_class: str | None
     tagged: bool
-    state: str
+    state: str | None
     placed: bool = None
 
 

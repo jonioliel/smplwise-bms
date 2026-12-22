@@ -2,6 +2,7 @@ import type { Page, Route, WebSocketRoute } from '@playwright/test';
 import type { PageAccessBody, PageAccessDocument } from '../src/api/page-access';
 import type { PageLimits } from '../src/shell/page-gate';
 import { ADMIN, markOf, sampleDocs, word, type Lang } from './page-access-fixtures';
+import { permissionLabels } from './helpers/permission-labels';
 
 /**
  * PAGE-ACCESS-2770: a backend made up for the browser specs. `/access/page-access` behaves as the contract says (revision, 409, the
@@ -144,7 +145,7 @@ export async function installPageAccessMock(page: Page, opts: { person?: Person;
     }
     if (p === 'cameras') return json(route, { cameras: [] });
     if (p === 'identity/users') return json(route, { users, directory: { paired: true, last_directory_at: AT, users: users.length }, revision: 12, can_assign: true, delegated: false, assign_scopes: [], assignable_roles: [], remote_policy: 'flag' });
-    if (p === 'access/roles') return json(route, { roles: roles.map((r) => ({ ...r, sensitive_included: [], sensitive_missing: [] })), labels: {}, sensitive: [], system_permissions: [], delegable_roles: [], can_manage_roles: true, delegated: false });
+    if (p === 'access/roles') return json(route, { roles: roles.map((r) => ({ ...r, sensitive_included: [], sensitive_missing: [] })), labels: permissionLabels(lang), sensitive: [], system_permissions: [], delegable_roles: [], can_manage_roles: true, delegated: false });
     if (p === 'access/groups') return json(route, { groups: [], can_manage: true, delegated: false });
     if (p === 'sites') return json(route, { sites: [], can_create_site: false });
     if (p === 'access/page-access' || p.startsWith('access/page-access/')) return pageAccess(route, req.method(), p.slice('access/page-access/'.length));

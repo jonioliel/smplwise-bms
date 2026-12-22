@@ -740,10 +740,10 @@ export interface AccessControlReadsStationStation {
   lock_enabled: boolean;
   locks: AccessControlReadsStationStationLock[];
   has_camera: boolean;
-  camera_entity: string;
-  last_seen: string;
-  zone: AccessControlReadsStationsStationZone;
-  technical: AccessControlReadsStationStationTechnical;
+  camera_entity: string | null;
+  last_seen: string | null;
+  zone: AccessControlReadsStationsStationZone | null;
+  technical: AccessControlReadsStationStationTechnical | null;
   errors: unknown;
 }
 
@@ -881,10 +881,10 @@ export interface AccessControlReadsStatusStationsStation {
   locks: Record<string, unknown>[];
   has_camera: boolean;
   camera_entity: string | null;
-  last_seen: string;
+  last_seen: string | null;
   zone: AccessControlReadsStationsStationZone | null;
-  technical: AccessControlReadsStationsStationTechnical;
-  errors: AccessControlReadsStationsStationErrors;
+  technical: AccessControlReadsStationsStationTechnical | null;
+  errors: AccessControlReadsStationsStationErrors | null;
 }
 
 /** Per-station sync counts (pending people, operations by state, revocations, card / PIN removals, deletions) and their totals - over the stations the caller sees on the status page only. */

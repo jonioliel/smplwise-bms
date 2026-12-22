@@ -1366,4 +1366,8 @@ export const en = {
   'מגבלות': 'Limits',
   'יש שינויים שלא נשמרו': 'There are unsaved changes',
   'אתחול אוטומטי כשהמצלמה מנותקת': 'Automatic restart when the camera is disconnected',
+  // SCREEN-FIXES-2780: an action whose state could not be read back (components/read-back.ts); 'נסה שוב' and 'בודק…' are already above
+  'הפעולה נשלחה, אבל המצב לא אומת': 'Sent, but the state is not confirmed',
+  'הנתונים לא נטענו מחדש, ולכן ייתכן שמוצג כאן המצב שלפני הפעולה.': 'The data did not load again, so this may still show the state from before.',
+  'השרת עדיין מציג את המצב הקודם.': 'The server still shows the previous state.',
 };
