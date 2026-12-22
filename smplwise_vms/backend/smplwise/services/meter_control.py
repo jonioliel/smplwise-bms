@@ -71,22 +71,6 @@ def role_of(r: sqlite3.Row, tree: meter_tree.Tree) -> str:
     return "unit" if r["place_unit_id"] else "shared"
 
 
-def tops(rows: Sequence[sqlite3.Row], tree: meter_tree.Tree) -> tuple[str | None, list[str]]:
-    """The meters whose sum is the load of all of them, and what they are: `main` meters, or simply the `meters` nothing feeds. No meter is
-    counted twice: a board is never added to the meter that feeds it."""
-    here = {r["id"] for r in rows}
-    if tree.configured and any(r["id"] in tree.parent for r in rows):
-        top = [r for r in rows if r["id"] in tree.parent and tree.above(r["id"]) not in here]
-        source = "main" if all(r["is_main"] or tree.children.get(r["id"]) for r in top) else "meters"
-    else:
-        mains = [r for r in rows if r["is_main"]]
-        top = mains if len(mains) == 1 else [r for r in rows if not r["is_main"]] or mains
-        source = "main" if len(mains) == 1 else "meters"
-    if source == "meters":
-        top = [r for r in top if r["status"] == "active"]
-    return (source, [r["id"] for r in top]) if top else (None, [])
-
-
 def _facts(conn: sqlite3.Connection) -> dict[str, tuple[str | None, int | None]]:
     """{meter: (its model, its address on the gateway)}."""
     out: dict[str, tuple[str | None, int | None]] = {}
@@ -126,17 +110,18 @@ def _sum_line(line: Mapping[str, Mapping[int, float]], ids: Sequence[str], b: in
     return sum(known) if known and (len(known) == len(got) or not every) else None
 
 
-def _summary(p: EnergyProvider, store: mh.MeasureStore | None, scope: Scope, tree: meter_tree.Tree, shown: Mapping[str, ma.Shown], values: Mapping[str, Mapping[str, Any]],
+def _summary(p: EnergyProvider, store: mh.MeasureStore | None, scope: Scope, tree: meter_tree.Tree, homes: Mapping[str, str], shown: Mapping[str, ma.Shown], values: Mapping[str, Mapping[str, Any]],
              now: float) -> dict[str, Any]:
-    source, ids = tops(scope.rows, tree)
+    source, ids = meter_tree.tops(scope.rows, tree, homes)
+    several = source == meter_tree.SEVERAL
     if source == "meters":
         ids = [i for i in ids if ("power", None) in shown[i].has]
-    if not ids or not any(("power", None) in s.has for s in shown.values()):
+    if several or not ids or not any(("power", None) in s.has for s in shown.values()):
         source, ids = None, []
     out: dict[str, Any] = {"source": source, "meter_ids": ids, "power_kw": None, "power_reason": None, "power_read_at": None, "missing": 0, "yesterday_kw": None, "peak_kw": None,
                            "peak_at": None, "today_kwh": None, "yesterday_kwh": None}
     if source is None:
-        return {**out, "power_reason": "no_power"}
+        return {**out, "power_reason": meter_tree.SEVERAL if several and any(("power", None) in s.has for s in shown.values()) else "no_power"}
     known = [i for i in ids if shown[i].power is not None]
     out["missing"] = len(ids) - len(known)
     if source == "main" and any(("power", None) not in shown[i].has for i in ids):
@@ -197,7 +182,7 @@ def page(conn: sqlite3.Connection, principal: Principal, p: EnergyProvider, stor
     return {"now": _iso(now), "connected": connected, "reason": reason,
             "tree": {"configured": tree.configured, "revision": tree.revision, "not_placed": sum(1 for i in scope.ids if i not in tree.parent)},
             "limits": limits.out(), "customers_visible": names,
-            "summary": {**_summary(p, store, scope, tree, shown, used, now),
+            "summary": {**_summary(p, store, scope, tree, meter_tree.buildings_of(conn), shown, used, now),
                         "meters": {"total": len(state), "reporting": state.count("reporting"), "not_reporting": state.count("not_reporting"), "paused": state.count("paused")},
                         "alerts": ma.counts(alerts)},
             "meters": meters, "alerts": alerts, **scope.extra}

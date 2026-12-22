@@ -19,9 +19,9 @@ import logging
 import os
 import sqlite3
 import threading
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 from zoneinfo import ZoneInfo
 
 from ..db import Database, now_iso
@@ -42,6 +42,7 @@ SAME_READ_S = 60               # the power and the details of one round of the g
 ROLL_HOURS = 48                # hours summed up in one transaction while catching up
 PRUNE_BATCH = 20_000
 MAX_SPAN_S = 800 * 86400
+ASIDE_MAX = 3                  # damaged files that are kept beside the history; with this many the history waits for somebody to look
 
 # (measurement, slot) -> its column; the scale of a measurement -> its digits
 COLUMNS: dict[tuple[str, str | None], str] = {
@@ -150,23 +151,37 @@ def _need(conn: sqlite3.Connection, ids: dict[str, int], ext: str) -> int:
     return ids[ext]
 
 
+def _damaged(exc: BaseException) -> bool:
+    """The file itself is broken - not busy, not read-only, no full disk."""
+    return isinstance(exc, sqlite3.DatabaseError) and (getattr(exc, "sqlite_errorcode", None) or 0) & 0xFF in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB)
+
+
 _SUM_UP = ", ".join(f"MIN({c}), CAST(ROUND(AVG({c})) AS INTEGER), MAX({c})" for c in COLS)
 
 
 class MeasureStore:
     def __init__(self, path: Path):
         self.path = Path(path)
+        self.damaged = False  # found while it was read or written: store_for puts the file aside
         self.db = MeasureDatabase(self.path)
         self.db.migrate()
 
     @contextlib.contextmanager
+    def _watched(self) -> Iterator[None]:
+        try:
+            yield
+        except sqlite3.DatabaseError as exc:
+            self.damaged = self.damaged or _damaged(exc)
+            raise
+
+    @contextlib.contextmanager
     def _write(self, label: str, durable: bool = False) -> Iterator[sqlite3.Connection]:
-        with self.db.connection(label=f"measure.{label}", durable=durable) as conn:
+        with self._watched(), self.db.connection(label=f"measure.{label}", durable=durable) as conn:
             yield conn
 
     @contextlib.contextmanager
     def _read(self, label: str) -> Iterator[sqlite3.Connection]:
-        with self.db.connection(mode="read", label=f"measure.{label}") as conn:
+        with self._watched(), self.db.connection(mode="read", label=f"measure.{label}") as conn:
             yield conn
 
     # ---------------------------------------------------------------- writing
@@ -343,7 +358,7 @@ class MeasureStore:
                 for table, first, second, cols in (("detail", "ts", "m", COLS), ("hours", "h", "m", ("n", *HOUR_COLS))):
                     if replace:
                         conn.executemany(f"DELETE FROM {table} WHERE m = ?", [(m,) for m in new.values()])
-                    rows = src.execute(f"SELECT {second}, {first}, {', '.join(cols)} FROM {table} ORDER BY {first}, {second}")
+                    rows = _archived(src, f"SELECT {second}, {first}, {', '.join(cols)} FROM {table} ORDER BY {first}, {second}")
                     sql = f"{verb} INTO {table}({second}, {first}, {', '.join(cols)}) VALUES ({', '.join('?' * (2 + len(cols)))})"
                     before = conn.total_changes
                     conn.executemany(sql, ((new[r[0]], *r[1:]) for r in rows if r[0] in new))
@@ -351,6 +366,14 @@ class MeasureStore:
                 if done is not None:  # what the archive did not sum up yet is summed up here
                     conn.execute("INSERT INTO meta(key, value) VALUES ('hours_done', ?) ON CONFLICT(key) DO UPDATE SET value = MIN(value, excluded.value)", (int(done[0]),))
         return counts
+
+
+def _archived(src: sqlite3.Connection, sql: str) -> Iterator[sqlite3.Row]:
+    """The rows of an archived file. What is wrong with it is never taken for a fault of the file they are written to."""
+    try:
+        yield from src.execute(sql)
+    except sqlite3.DatabaseError as exc:
+        raise ValueError("not a measurements file") from exc
 
 
 # ---------------------------------------------------------------- the line of a chart
@@ -447,25 +470,78 @@ def lines(store: MeasureStore, exts: Sequence[str], key: str, slots: Sequence[st
 
 _STORES: dict[str, MeasureStore] = {}
 _STORES_LOCK = threading.Lock()
+_TOLD: set[str] = set()  # the files that could not be opened and were spoken of in the log
+T = TypeVar("T")
 
 
 def _key(path: Path) -> str:
     return os.path.normcase(str(Path(path).resolve()))
 
 
+def _put_aside(path: Path) -> None:
+    """Rename a damaged file, with its log, so a new history can begin. It is never deleted here: at most ASIDE_MAX are kept, and then the
+    damaged file stays where it is and there is no history until somebody removes some."""
+    kept = [p for p in path.parent.glob(f"{path.name}.damaged-*") if not p.name.endswith(("-wal", "-shm"))]
+    if len(kept) >= ASIDE_MAX:
+        raise sqlite3.DatabaseError(f"the file is damaged, and {len(kept)} damaged ones are kept beside it already")
+    name = f"{path.name}.damaged-{dt.datetime.now(dt.timezone.utc):%Y%m%d-%H%M%S-%f}"
+    for suffix in ("", "-wal", "-shm"):
+        if (part := path.with_name(path.name + suffix)).exists():
+            part.rename(path.with_name(name + suffix))
+    log.warning("the history of the electricity meters was damaged; it was renamed to %s and a new one begins (bills do not use it)", name)
+
+
 def store_for(settings: Any) -> MeasureStore:
-    """The history of an installation (`<data_dir>/measure.db`), made on first use."""
+    """The history of an installation (`<data_dir>/measure.db`), made on first use. A damaged file is put aside and a new one begins."""
     path = Path(settings.data_dir) / FILE_NAME
     with _STORES_LOCK:
         store = _STORES.get(_key(path))
-        if store is None or not path.exists():
-            store = _STORES[_key(path)] = MeasureStore(path)
+        if store is not None and not store.damaged and path.exists():
+            return store
+        if store is not None:
+            store.db.close_pool()
+            if store.damaged and path.exists():
+                _put_aside(path)
+        try:
+            store = MeasureStore(path)
+        except sqlite3.DatabaseError as exc:
+            if not _damaged(exc):
+                raise
+            _put_aside(path)
+            store = MeasureStore(path)
+        _STORES[_key(path)] = store
         return store
 
 
 def existing(settings: Any) -> MeasureStore | None:
-    """The same, or None while nothing was ever stored: a read never makes the file."""
-    return store_for(settings) if (Path(settings.data_dir) / FILE_NAME).exists() else None
+    """The same, or None while nothing was ever stored (a read never makes the file) or while the file cannot be opened."""
+    return opened(settings) if (Path(settings.data_dir) / FILE_NAME).exists() else None
+
+
+def opened(settings: Any) -> MeasureStore | None:
+    """`store_for`, or None while the file cannot be opened: charts are missing then, and nothing else stops. That is said once in the log."""
+    path = Path(settings.data_dir) / FILE_NAME
+    try:
+        store = store_for(settings)
+    except (sqlite3.Error, OSError):
+        if _key(path) not in _TOLD:
+            _TOLD.add(_key(path))
+            log.warning("the history of the electricity meters cannot be opened; there are no charts until it can", exc_info=True)
+        return None
+    _TOLD.discard(_key(path))
+    return store
+
+
+def asked(settings: Any, read: Callable[[MeasureStore | None], T]) -> T:
+    """`read` with the history of the installation. When the file turns out to be damaged while it is read, it is put aside and `read` is
+    asked once more, with what is there then."""
+    store = existing(settings)
+    try:
+        return read(store)
+    except sqlite3.DatabaseError:
+        if store is None or not store.damaged:
+            raise
+        return read(existing(settings))
 
 
 def forget_store(path: Path) -> None:
@@ -478,6 +554,7 @@ def _reset_for_tests() -> None:
     """Test seam: the module as a freshly started process has it (smplwise.test_reset; product code never calls it)."""
     with _STORES_LOCK:
         _STORES.clear()
+        _TOLD.clear()
 
 
-register_reset(__name__, ("_STORES",), _reset_for_tests)
+register_reset(__name__, ("_STORES", "_TOLD"), _reset_for_tests)

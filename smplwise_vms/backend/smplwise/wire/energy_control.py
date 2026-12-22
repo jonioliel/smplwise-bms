@@ -146,12 +146,13 @@ class ControlMeterCounts(WireModel):
 class ControlSummary(WireModel):
     """The building now. `source`: `main` = read from the main meter(s); `meters` = the sum of the meters nothing feeds, because no one main meter
     is known; null = nothing measures power. `meter_ids` = those meters. `power_kw` null with `power_reason` when one of the main meters has no
-    value now; a sum of meters says in `missing` how many have none. `yesterday_kw` = the same quarter hour yesterday, `peak` = the last 24
+    value now; a sum of meters says in `missing` how many have none. `several_mains`: meters marked as main that the tree does not put above or
+    beside one another - no sum is right, and everything here is null until the tree says it. `yesterday_kw` = the same quarter hour yesterday, `peak` = the last 24
     hours. `today_kwh`, `yesterday_kwh` = since midnight, and yesterday until this hour, of the same meters."""
     source: Literal["main", "meters"] | None
     meter_ids: list[str]
     power_kw: float | None
-    power_reason: Literal["no_power", "not_reporting"] | None
+    power_reason: Literal["no_power", "not_reporting", "several_mains"] | None
     power_read_at: str | None
     missing: int
     yesterday_kw: float | None

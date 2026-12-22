@@ -65,14 +65,16 @@ def put_tree(request: Request, principal: Principal = Depends(_manager), raw: by
 def get_control(request: Request, building: str | None = Query(None, max_length=120), principal: Principal = Depends(_viewer),
                 conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """The building now, what each meter feeds and whose it is, and the alerts that stand (energy.view)."""
-    return mc.page(conn, principal, _provider(request, conn), mh.existing(settings_of(request)), building)
+    p = _provider(request, conn)
+    return mh.asked(settings_of(request), lambda store: mc.page(conn, principal, p, store, building))
 
 
 @router.get("/energy/control/lines", **wire(W.PowerLines))
 def get_lines(request: Request, hours: int = Query(24, ge=24, le=48, multiple_of=24), building: str | None = Query(None, max_length=120), principal: Principal = Depends(_viewer),
               conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """The load of every meter by quarter hour; 48 hours = yesterday's line as well (energy.view)."""
-    return mc.lines(conn, principal, mh.existing(settings_of(request)), building, hours, time.time())
+    now = time.time()
+    return mh.asked(settings_of(request), lambda store: mc.lines(conn, principal, store, building, hours, now))
 
 
 @router.get("/energy/control/history", **wire(W.MeterHistory))
@@ -81,7 +83,8 @@ def get_history(request: Request, meter_ids: str = Query(min_length=1, max_lengt
                 frm: str | None = Query(None, alias="from", max_length=40), to: str | None = Query(None, max_length=40), principal: Principal = Depends(_viewer),
                 conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """One measurement of up to four meters over an hour, a day, a week or a month, or between two instants (energy.view)."""
-    return mc.history(conn, mh.existing(settings_of(request)), _provider(request, conn).tz, meter_ids=meter_ids, key=key, slots=slots, span=span, frm=frm, to=to, now=time.time())
+    tz, now = _provider(request, conn).tz, time.time()
+    return mh.asked(settings_of(request), lambda store: mc.history(conn, store, tz, meter_ids=meter_ids, key=key, slots=slots, span=span, frm=frm, to=to, now=now))
 
 
 @router.get("/energy/control/alerts", **wire(W.MeterAlertList))

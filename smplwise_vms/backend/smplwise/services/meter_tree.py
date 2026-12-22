@@ -79,6 +79,42 @@ def load(conn: sqlite3.Connection, living: Sequence[str]) -> Tree:
     return tree
 
 
+# ---------------------------------------------------------------- the meters whose sum is the building
+
+SEVERAL = "several_mains"
+
+
+def buildings_of(conn: sqlite3.Connection) -> dict[str, str]:
+    """{meter: the building of the floor that was chosen for it}, for the meters somebody placed."""
+    return {r[0]: r[1] for r in conn.execute("SELECT m.id, f.building_id FROM energy_meters m JOIN floors f ON f.id = m.floor_id AND f.deleted_at IS NULL")}
+
+
+def tops(rows: Sequence[sqlite3.Row], tree: Tree, homes: Mapping[str, str], *, paused: bool = False) -> tuple[str | None, list[str]]:
+    """The meters whose sum is what all of `rows` (id, is_main, status) take together, and what they are: `main` meters, or simply the
+    `meters` nothing feeds. No meter is counted twice: a board is never added to the meter that feeds it.
+
+    With a tree these are the meters at its top; a meter that feeds others is in it even when nobody placed the meter itself. Meters marked
+    as main that the tree says nothing of may feed one another or stand side by side, and nobody knows which: more than one of a building,
+    or one beside a main that is in the tree, gives (SEVERAL, []) and no sum. Mains of different buildings are added. `paused`: a paused
+    meter counts too (what was used in a month, as against the load now)."""
+    here = {r["id"] for r in rows}
+    said = {r["id"] for r in rows if tree.configured and (r["id"] in tree.parent or tree.children.get(r["id"]))}
+    top = [r for r in rows if r["id"] in said and tree.above(r["id"]) not in here]
+    loose = [r for r in rows if r["is_main"] and r["id"] not in said]
+    if loose:
+        mains = [r for r in top if r["is_main"]] + loose
+        where = [homes.get(r["id"]) for r in mains]
+        if len(mains) > 1 and (None in where or len(set(where)) < len(mains)):
+            return SEVERAL, []
+        top = mains if len(mains) == len(loose) else top + loose
+    elif not top:
+        top = list(rows)
+    source = "main" if all(r["is_main"] or tree.children.get(r["id"]) for r in top) else "meters"
+    if source == "meters" and not paused:
+        top = [r for r in top if r["status"] == "active"]
+    return (source, [r["id"] for r in top]) if top else (None, [])
+
+
 # ---------------------------------------------------------------- the proposal
 
 _THE_MAIN = re.compile(r"(?<!\w)(?:ה?ראשי(?:ת)?|main)(?!\w)")

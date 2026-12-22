@@ -154,14 +154,15 @@ export interface ControlMeterCounts {
 /**
  * The building now. `source`: `main` = read from the main meter(s); `meters` = the sum of the meters nothing feeds, because no one main meter
  * is known; null = nothing measures power. `meter_ids` = those meters. `power_kw` null with `power_reason` when one of the main meters has no
- * value now; a sum of meters says in `missing` how many have none. `yesterday_kw` = the same quarter hour yesterday, `peak` = the last 24
+ * value now; a sum of meters says in `missing` how many have none. `several_mains`: meters marked as main that the tree does not put above or
+ * beside one another - no sum is right, and everything here is null until the tree says it. `yesterday_kw` = the same quarter hour yesterday, `peak` = the last 24
  * hours. `today_kwh`, `yesterday_kwh` = since midnight, and yesterday until this hour, of the same meters.
  */
 export interface ControlSummary {
   source: "main" | "meters" | null;
   meter_ids: string[];
   power_kw: number | null;
-  power_reason: "no_power" | "not_reporting" | null;
+  power_reason: "no_power" | "not_reporting" | "several_mains" | null;
   power_read_at: string | null;
   missing: number;
   yesterday_kw: number | null;

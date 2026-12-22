@@ -73,7 +73,9 @@ it feeds none or has no value now. `alerts` = the kinds that stand on the meter;
 
 `summary.source`: `main` = the total is read from the main meter (or from several main meters that nothing feeds); `meters` = there is no one main meter,
 so it is the sum of the meters that nothing feeds. `power_kw` is null when a main meter has no value now (`power_reason: "not_reporting"`) and when nothing
-measures power (`"no_power"`). In a sum of meters, `missing` says how many have no value now.
+measures power (`"no_power"`). In a sum of meters, `missing` says how many have no value now. `"several_mains"` (added 22.12, after the review): more than one
+meter of a building is marked as main and the tree does not say how they stand to one another. Then `source` and every number of the building are null,
+`meter_ids` is empty, and the page asks for the tree. The meters themselves are answered as always.
 
 ```json control
 {"now": "2026-12-22T12:36:20Z", "connected": true, "reason": null,
@@ -214,8 +216,15 @@ the alerts always. Only a person with `energy.view` can get one, whoever is chos
 - **Alerts.** `energy_meter_alerts` in the main database. An alert begins at the first reading out of the limits, once that lasted
   `energy.alert_start_minutes` between readings, and ends at the first good one, once that lasted `energy.alert_end_minutes`. After a restart the count begins
   again; alerts that stand go on standing.
-- **The building.** One main meter, or the meters at the top of the saved tree, give the load of the building. With neither, it is the sum of the
-  meters that are not marked as main. A board is never added to the meter that feeds it.
+- **The building.** One main meter, or the meters at the top of the saved tree, give the load of the building. With neither, it is the sum of all the
+  meters. A board is never added to the meter that feeds it. A meter that feeds others is in the tree also when nobody placed the meter itself. Several
+  meters marked as main in one building that the tree says nothing of give no sum (`power_reason: "several_mains"`), and so does one beside a main that is
+  in the tree: nobody knows which feeds which. Mains of different buildings, by the floor chosen for them, are added.
+- **The monthly report of the building** sums by the same rule (`meter_tree.tops`): the main meter and the meters behind it are not added together. Without a
+  mark and without a tree the report is what it was, to the last field. A month from the main meter is not compared with a month without it.
+- **A damaged `measure.db`** stops nothing: it is renamed to `measure.db.damaged-<time>`, said once in the log, and a new history begins. It is never deleted;
+  with three of them beside it no new one is begun and there are no charts until somebody removes some. The pages, the alerts, the hourly cleaning and the
+  backup go on in every case.
 - **The proposal** of the tree is computed on every read from the main marks, the names and the places. It is never stored and used in no number.
 
 ## Measured
