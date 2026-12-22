@@ -59,6 +59,7 @@ HOUR_COLS = tuple(f"{c}_{x}" for c in COLS for x in ("lo", "av", "hi"))
 DETAIL_ROW_BYTES = 60
 HOUR_ROW_BYTES = 170
 READS_PER_DAY = 288
+COUNT_UP_TO = 20_000_000      # a bigger file is not read from end to end to say how many rows it holds
 
 
 def estimate(meters: int, detail_days: int, summary_months: int) -> dict[str, int]:
@@ -296,6 +297,17 @@ class MeasureStore:
     def counts(self) -> dict[str, int]:
         with self._read("counts") as conn:
             return {t: int(conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]) for t in ("detail", "hours")}
+
+    def held(self) -> dict[str, int]:
+        """The same for the settings page: counted in a small file, worked out from the first and the last hour of each meter and the size
+        in a big one (counting half a gigabyte takes seconds on a small computer)."""
+        if self.file_bytes() < COUNT_UP_TO:
+            return self.counts()
+        with self._read("held") as conn:
+            hours = int(conn.execute("""SELECT COALESCE(SUM(last - first + 1), 0) FROM (SELECT (SELECT MIN(h) FROM hours WHERE m = meter_id) AS first,
+                                        (SELECT MAX(h) FROM hours WHERE m = meter_id) AS last FROM meter_map)""").fetchone()[0])
+            pages, free, size = (int(conn.execute(f"PRAGMA {p}").fetchone()[0]) for p in ("page_count", "freelist_count", "page_size"))
+        return {"detail": max(0, ((pages - free) * size - hours * HOUR_ROW_BYTES) // DETAIL_ROW_BYTES), "hours": hours}
 
     def file_bytes(self) -> int:
         total = 0

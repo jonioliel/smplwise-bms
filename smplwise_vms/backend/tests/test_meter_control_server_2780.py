@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from conftest import as_user, bind
 from meter_control_world import API, CONTROL, ENERGY, TREE, World, iso, rows, unit
-from test_meters_easy_connect_2780 import KWH, connect, device, pick, w  # noqa: F401 - the fixture
+from test_meters_easy_connect_2780 import KWH, connect, device, pick, turn_on, w  # noqa: F401 - the fixture
 
 from smplwise.services import ha_sync, page_routes
 from smplwise.wire import energy_control as W
@@ -26,6 +26,7 @@ def world(w, monkeypatch):  # noqa: F811
 
 def building(world: World) -> None:
     """A main meter, the shops' board, the flats' board, two shops, a flat and a lift that nobody measures the power of."""
+    turn_on(world.w, "tenants.enabled")
     f2, f3 = world.ids["floor2"], world.ids["floor3"]
     shop, flat = unit(world.w, f2, "3"), unit(world.w, f3, "7")
     with world.db.connection() as conn:
@@ -73,14 +74,14 @@ def test_a_tree_somebody_else_saved_is_not_written_over(world):
     building(world)
     world.tree({1: None, 2: 1})
     r = world.c.put(TREE, json={"revision": 0, "items": [{"meter_id": world.meter[2], "parent_id": None}]})
-    assert (r.status_code, r.json()["error"]["code"], r.json()["error"]["details"]["current_revision"]) == (409, "revision_conflict", 1)
+    assert (r.status_code, r.json()["code"], r.json()["details"]["current_revision"]) == (409, "revision_conflict", 1)
     assert world.of(2)["parent_id"] == world.meter[1]
 
 
 @pytest.mark.parametrize("feeds, code", [({2: 2}, "tree_self"), ({1: 2, 2: 1}, "tree_cycle"), ({1: 5, 2: 1, 4: 2, 5: 4}, "tree_cycle")])
 def test_a_meter_never_feeds_itself(world, feeds, code):
     building(world)
-    err = world.tree(feeds, expect=422)["error"]
+    err = world.tree(feeds, expect=422)
     assert err["code"] == code and set(err["details"]["meter_ids"]) == {world.meter[n] for n in feeds}
     assert world.get(TREE)["revision"] == 0, "nothing of a refused tree is saved"
 
@@ -88,14 +89,14 @@ def test_a_meter_never_feeds_itself(world, feeds, code):
 def test_a_circle_that_only_the_stored_part_closes_is_refused_too(world):
     building(world)
     world.tree({2: 1, 4: 2})
-    assert world.tree({1: 4}, expect=422)["error"]["code"] == "tree_cycle"
+    assert world.tree({1: 4}, expect=422)["code"] == "tree_cycle"
 
 
 def test_a_meter_that_is_not_there_is_refused(world):
     building(world)
     for item in ({"meter_id": "nope", "parent_id": None}, {"meter_id": world.meter[2], "parent_id": "nope"}):
         r = world.c.put(TREE, json={"revision": 0, "items": [item]})
-        assert (r.status_code, r.json()["error"]["code"], r.json()["error"]["details"]["meter_ids"]) == (422, "tree_meter_missing", ["nope"])
+        assert (r.status_code, r.json()["code"], r.json()["details"]["meter_ids"]) == (422, "tree_meter_missing", ["nope"])
     twice = [{"meter_id": world.meter[2], "parent_id": None}, {"meter_id": world.meter[2], "parent_id": world.meter[1]}]
     assert world.c.put(TREE, json={"revision": 0, "items": twice}).status_code == 422
 

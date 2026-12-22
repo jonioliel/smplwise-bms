@@ -569,7 +569,7 @@ def _settings_out(request: Request, conn: sqlite3.Connection, principal: Princip
     n_meters = mstore.live_meter_count(conn)
     est = es.estimate(n_meters, int(vals["energy.raw_retention_days"]), int(vals["energy.interval_retention_months"]), int(vals["energy.bill_retention_years"]))
     history = mh.existing(settings_of(request))  # METER-CONTROL-SERVER-2780
-    kept = history.counts() if history else {"detail": 0, "hours": 0}
+    kept = history.held() if history else {"detail": 0, "hours": 0}
     taken = mh.estimate(n_meters, int(vals["energy.measure_detail_days"]), int(vals["energy.measure_summary_months"]))
     est = {**est, **taken, "total_bytes": est["total_bytes"] + sum(taken.values())}
     storage = {"energy_db_bytes": store.file_bytes(), "measure_db_bytes": history.file_bytes() if history else 0, "classes": {
