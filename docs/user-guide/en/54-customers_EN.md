@@ -53,7 +53,7 @@ much is to pay, the electricity and water usage, and how many inquiries are open
 
 | Part | What it shows | What you can do |
 |---|---|---|
-| "Units" | Every place and since when. A place they left is marked "Ended" | "Unit": add another place |
+| "Units" | Every place and since when. A place they left is marked "Ended". Under a unit that passed on: "Turnover of" and its date | "Unit": add another place. In the turnover row: "Undo the turnover" and "Choose the next customer" (`55-customer-turnover_EN.md`) |
 | "Contacts" | Who is registered in their units and how to reach them: "In the app", "WhatsApp only" or "No contact channel" | "Contact": choose who is a contact and who "Receives bills" |
 | "Bills and payments" | Electricity and water bills, and charges of the building committee. "To pay", "Late" or "Paid" | Open a bill. With no bill at all: "Open an electricity account" |
 | "Usage" | A chart for each meter: "24 hours", "30 days" or "12 months" | "Full consumption" |
@@ -173,7 +173,8 @@ side only sees that side only.
 
 | What | Permission |
 |---|---|
-| The list of customers in electricity | `energy.bills` |
+| The list of customers in electricity | `energy.bills` or `energy.manage` |
+| The list of customers in water | `water.bills` or `water.manage` |
 | The card of a customer | `energy.view` or `energy.bills`, or `tenants.view` in a building where they have a unit |
 | Electricity bills, water bills | `energy.bills`, `water.bills` |
 | Electricity usage, water usage | `energy.view`, `water.view` |
@@ -182,8 +183,9 @@ side only sees that side only.
 | Contacts | `tenants.view` in the building |
 | Committee charges, inquiries | The building's payments and inquiries permissions |
 
-The "Customers" tab opens in electricity only with `energy.bills`, and in water only with `water.bills`. Creating and matching from there
-therefore need them too.
+The "Customers" tab opens to whoever sees bills (`energy.bills` in electricity, `water.bills` in water), and also to whoever manages them
+(`energy.manage`, `water.manage`). Someone who manages without seeing amounts creates and matches customers, and no amount is shown to them.
+While the "Customer card" switch is off, the tab opens only to whoever sees bills, as it always did.
 
 | Action | Permission |
 |---|---|
@@ -195,13 +197,20 @@ therefore need them too.
 | Adding a unit | `energy.manage`, or `tenants.manage` in the building |
 | Choosing contacts | `tenants.manage` in the building |
 | Matching | `energy.manage`, and also `tenants.manage` in the building |
-| Replacing a customer, and undoing it | `tenants.manage` in the building, `energy.manage` and `energy.bills`. With a water account: also `water.manage` and `water.bills` |
+| Customer turnover, and undoing it | `tenants.manage` in the building, `energy.manage` and `energy.bills`. With a water account: also `water.manage` and `water.bills` |
 
 **Of the built-in roles** only the system administrator holds both sides. "Tenant Relations: management company" has no electricity or
 water permissions, and the site administrator has no residents permissions. Whoever has to match or replace customers needs both roles.
 
 When the screen says "Somebody you may not see could already be registered here.", ask someone who may see it before creating another
 customer.
+
+## Two fixes on the residents' screens
+
+They work also while the "Customer card" switch is off:
+
+- **A mixed building:** the "Residents and businesses" screen shows the whole number of the unit. It used to be cut.
+- **The resident form:** the fields "Role", "Message language" and "WhatsApp consent" now have a heading.
 
 ## Please note
 

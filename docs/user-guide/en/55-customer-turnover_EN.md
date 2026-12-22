@@ -13,11 +13,9 @@ residents and signing phones out one by one, you do **one action**:
 
 - Whoever leaves gets a final bill until their last day, and whoever enters is billed from their first day.
 - Before saving you see exactly what will happen. Until you approve, nothing changes.
-- It can be undone, as long as no bill of it was issued.
+- It can be undone also after the window was closed, from the card of whoever left, as long as no bill of it was issued.
 
 The bills, inquiries and usage of the customer who left stay on their own card. The one who enters does not see them.
-
-On the cards the button is called "Replace the customer". The window it opens is called "Customer turnover". It is the same action.
 
 ## Who may do it
 
@@ -29,8 +27,8 @@ You need both sides: `tenants.manage` in the building, `energy.manage` and `ener
 
 | From | How |
 |---|---|
-| The customer card, on a computer or a tablet | "Replace the customer" at the top of the card. Shown when the customer has one place only, and it is a unit |
-| Tenant Relations › Residents, in the unit | "Replace the customer" beside the unit's customer. This is also the way on a phone, and for a customer with several units |
+| The customer card, on a computer or a tablet | "Customer turnover" at the top of the card. Shown when the customer has one place only, and it is a unit |
+| Tenant Relations › Residents, in the unit | "Customer turnover" beside the unit's customer. This is also the way on a phone, and for a customer with several units |
 | The "New customer" form, when the unit you chose has one customer | "Continue to the turnover" |
 | The form of a new resident who replaces the previous customer | "A new customer instead", then "Continue to the turnover" |
 
@@ -71,15 +69,16 @@ Does the customer hold more places? Mark which accounts belong to this one. The 
 "Approve the turnover", or "Approve the leaving" when the unit stays empty. Everything is saved together, or nothing is. If somebody
 changed something meanwhile, the screen asks you to look again before saving.
 
-### Step 4: check before you close the window
+### Step 4: check the drafts
 
-After "The turnover was saved." you see the drafts, each with its period and sum, and "Undo the turnover". **Check the figures now, inside
-the window.** The link "Open draft" closes the window, and in this version there is no way back to it (see "Undo" below).
+After "The turnover was saved." you see the drafts, each with its period and sum, and "Undo the turnover". Check the
+figures, or press "Open draft" and check it on the bills screen. Closed the window? The turnover stays on the cards of both customers, see
+"After the window was closed" below.
 
 ### Step 5: issue the final bill
 
-The draft waits on the bills screen. It is not sent by itself: a person checks it and issues it. **Once a bill of the turnover was issued,
-the turnover cannot be undone.**
+The draft waits on the bills screen. It is not sent by itself: a person checks it and issues it. **While a bill of the turnover is
+issued and not cancelled, the turnover cannot be undone.**
 
 ## When something stops it, or is missing
 
@@ -104,15 +103,30 @@ To avoid the case of a paid bill, record the turnover before the bill of the las
 | The meter did not report until the end of the day | Go on, and the final bill ends at the last report. Or wait for the meter to report |
 | A resident who belongs to no customer | "Link to the leaving customer" or "Link to the next customer". Without it their phone stays connected to the unit |
 | More than a year without a bill | The final bill covers the last period only. The days before it need bills of their own |
-| The turnover was recorded late, and the first period of whoever enters is already over | After saving, press "Create a draft" beside the days that have no bill |
+| The turnover was recorded late, and the first period of whoever enters is already over | After saving, press "Create a draft" beside the days that have no bill. You can also do it later, from the card of whoever entered |
 
 ## The unit stays empty
 
 Choose "Unit stays empty", then "Approve the leaving". Whoever leaves gets a final bill, no account is opened, and consumption is not
 billed until somebody enters.
 
-When somebody enters: create a new customer in the unit, as in any vacant unit (`54-customers_EN.md`). If the meter is free, the form offers
-to open an account on it. If you already know who enters, press "Choose the next customer" in the result window at once.
+When somebody enters, open the card of whoever left. Under the unit it says "Nobody was chosen to enter yet.", with **"Choose the next
+customer"**: the same meters and the same price pass to whoever enters. If you already know who enters, the same button is in the result
+window at once.
+
+You can also create a new customer in the unit, as in any vacant unit (`54-customers_EN.md`). If the meter is free, the form offers to open
+an account on it.
+
+## After the window was closed
+
+On the customer card, in "Units", the row **"Turnover of"** with its date stands under the unit:
+
+| On which card | What the row has |
+|---|---|
+| Of whoever left | "Undo the turnover" as long as it is possible, and the reason when it is not. For a unit that stayed empty also "Choose the next customer" |
+| Of whoever entered | The date, and that the undo is done from the card of whoever left, without their name. When some days have no bill, also "Create a draft" |
+
+On a phone the row is inside "Units". A unit that passed on several times shows its last turnover.
 
 ## A whole floor, and a shared unit
 
@@ -123,7 +137,7 @@ to open an account on it. If you already know who enters, press "Choose the next
 
 ## Undo
 
-1. In the result window press **"Undo the turnover"** and confirm.
+1. In the result window, or on the card of whoever left under the unit, press **"Undo the turnover"** and confirm.
 2. The drafts and the new accounts are deleted, and the place goes back to the leaving customer. A draft that was replaced comes back.
 
 **What does not come back** (the screen also says so before you approve):
@@ -134,12 +148,10 @@ to open an account on it. If you already know who enters, press "Choose the next
 
 **When it cannot be undone:**
 
-- When a bill of the turnover was issued. Cancelling that bill on the bills screen does not bring the undo back; from here you correct by hand.
+- When a bill of the turnover is issued. Cancel it on the bills screen, and then the turnover can be undone. The cancelled bill stays in the
+  list with its number.
 - When the place or one of the accounts changed since.
 - From the card of whoever entered. The undo belongs to the card of the customer who left.
-
-> **A limit of this version:** once the result window is closed, no screen leads back to it. "Replace the customer" always opens whoever is
-> in the unit now, not whoever left. So decide about an undo **before** you close the window, and before you press "Open draft".
 
 ## Please note
 
