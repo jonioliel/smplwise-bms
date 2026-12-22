@@ -8,7 +8,7 @@ import type { UnitCustomer } from '../api/generated/wire-customer-parts';
 import { residentsCss } from '../tenants/residents-styles';
 import { tr } from '../i18n/msg/customer-card';
 import { meterHref } from './routes';
-import { day, money, monthText, whole } from './words';
+import { day, money, monthBrief, whole } from './words';
 
 /**
  * CUSTOMER-CARD-2780 `<customer-unit-strip>`: the customer of a unit, over the residents of that unit (tenants/tenants-residents.ts) - who he is,
@@ -39,6 +39,11 @@ export class CustomerUnitStrip extends LitElement {
     .nm small { display: block; font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
     .nm b { display: block; font-size: var(--sw-fs-md); color: var(--sw-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     dl { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--sw-s-10) * 2), 1fr)); gap: var(--sw-s-2); margin: 0; }
+    /* a meter has a free name: a line of its own, and a second one when it is long */
+    .of-meter { grid-column: 1 / -1; display: flex; align-items: baseline; gap: var(--sw-s-2); min-inline-size: 0; }
+    .of-meter dt { flex: none; }
+    .of-meter dd { min-inline-size: 0; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+    .who sw-avatar { background: var(--sw-surface); border-radius: 50%; }
     dt { font-size: var(--sw-fs-sm); color: var(--sw-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     dd { margin: 0; font-weight: var(--sw-fw-semibold); color: var(--sw-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     dd.late { color: var(--sw-danger-text); }
@@ -124,12 +129,12 @@ export class CustomerUnitStrip extends LitElement {
     return html`<dl>
       ${d.bills ? html`<div><dt>${d.bills.late ? tr('לתשלום, חלק באיחור') : tr('לתשלום')}</dt><dd class=${d.bills.late ? 'late' : ''} data-owed><bdi>${money(d.bills.to_pay)}</bdi></dd></div>
         <div><dt>${tr('חשבונות פתוחים')}</dt><dd>${d.bills.open}</dd></div>` : nothing}
-      ${power ? html`<div><dt>${tr('חשמל, {month}', { month: monthText(power.ends_on) })}</dt><dd>${whole(power.amount)} ${tr('קוט״ש')}</dd></div>` : nothing}
-      ${meter ? html`<div><dt>${d.meters.length > 1 ? tr('מונים, {n}', { n: d.meters.length }) : tr('מונה')}</dt><dd><a class="link" data-meter href=${meterHref(meter, c?.billing?.id)} title=${tr('לדף המונה "{meter}"', { meter: meter.name })}>${meter.name}</a></dd></div>` : nothing}
+      ${power ? html`<div><dt>${tr('חשמל, {month}', { month: monthBrief(power.ends_on) })}</dt><dd>${whole(power.amount)} ${tr('קוט״ש')}</dd></div>` : nothing}
+      ${meter ? html`<div class="of-meter"><dt>${d.meters.length > 1 ? tr('מונים, {n}', { n: d.meters.length }) : tr('מונה')}</dt><dd><a class="link" data-meter href=${meterHref(meter, c?.billing?.id)} title=${tr('לדף המונה "{meter}"', { meter: meter.name })}>${meter.name}</a></dd></div>` : nothing}
     </dl>`;
   }
 
-  private before(d: UnitCustomer) {
+  private earlier(d: UnitCustomer) {
     const b = d.before;
     return b ? html`<p class="before" data-before title=${b.name}>${b.starts_on ? tr('לפני כן: {name}, {from} עד {to}', { name: b.name, from: day(b.starts_on), to: day(b.ends_on) }) : tr('לפני כן: {name}, עד {to}', { name: b.name, to: day(b.ends_on) })}</p>` : nothing;
   }
@@ -140,14 +145,14 @@ export class CustomerUnitStrip extends LitElement {
       <button type="button" class="pill mini" @click=${() => void this.load()}>${tr('לנסות שוב')}</button></div>`;
     if (!d) return html`<div class="well" aria-busy="true"><div class="tx"><small>${tr('טוען את הלקוח של היחידה')}</small></div></div>`;
     const c = d.customer;
-    if (!c) return html`<div class="well" data-no-customer><sw-icon name="user" size="16"></sw-icon><div class="tx"><small>${tr('אין לקוח ביחידה הזו')}</small></div></div>${this.before(d)}`;
+    if (!c) return html`<div class="well" data-no-customer><sw-icon name="user" size="16"></sw-icon><div class="tx"><small>${tr('אין לקוח ביחידה הזו')}</small></div></div>${this.earlier(d)}`;
     const icon = c.kind === 'company' ? 'building' : 'user';
     if (this.tight) return html`<a class="well line" href=${this.hrefOf(c.id)} data-customer=${c.id} title=${tr('לכרטיס הלקוח של {name}', { name: c.name })}><sw-icon name=${icon} size="18"></sw-icon>
       <div class="tx"><b>${c.name}</b></div>${d.bills ? html`<span class="sum ${d.bills.late ? 'late' : ''}">${tr('לתשלום {sum}', { sum: money(d.bills.to_pay) })}</span>` : nothing}<sw-icon name="chevron" size="16"></sw-icon></a>`;
     return html`<section class="who" data-customer=${c.id} aria-label=${tr('הלקוח של היחידה')}>
         ${c.kind === 'company' ? html`<span class="face" aria-hidden="true"><sw-icon name="building" size="20"></sw-icon></span>` : html`<sw-avatar decorative name=${c.name} size="40"></sw-avatar>`}
         <div class="nm"><small>${c.billing ? tr('הלקוח של היחידה · לקוח {n}', { n: c.billing.customer_number }) : tr('הלקוח של היחידה')}</small><b title=${c.name}>${c.name}</b></div>
-        <a class="pill" href=${this.hrefOf(c.id)}>${tr('לכרטיס הלקוח')}</a>${this.figures(d)}</section>${this.before(d)}`;
+        <a class="pill" href=${this.hrefOf(c.id)}>${tr('לכרטיס הלקוח')}</a>${this.figures(d)}</section>${this.earlier(d)}`;
   }
 }
 

@@ -40,3 +40,11 @@ export function unitWire(id: string) {
     before: last ? { id: CUSTOMERS.find((x) => x.name === last.name)?.id ?? 'left', name: last.name, starts_on: last.from, ends_on: last.until } : null,
   };
 }
+
+/** `GET /customers/overview`: every customer with the places he holds today. */
+export const rowsWire = () => ({
+  items: CUSTOMERS.map((c) => ({
+    id: c.id, energy_customer_id: c.number ? `e-${c.id}` : null, kind: c.kind, name: c.name, bills: owedOf(c),
+    places: c.holdings.filter((h) => isRunning(h, TODAY)).map((h) => { const x = holdingOf(h); return { unit_id: x.unit_id, floor_id: x.floor_id, label: x.label, kind: x.kind, floor_name: x.floor_name, building_name: x.building_name }; }),
+  })),
+});

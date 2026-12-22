@@ -48,4 +48,6 @@ export const reasonText = (r: Reason): string => (r === 'phone' ? tr('אותו �
 const NAMES = [tr('ינואר'), tr('פברואר'), tr('מרץ'), tr('אפריל'), tr('מאי'), tr('יוני'), tr('יולי'), tr('אוגוסט'), tr('ספטמבר'), tr('אוקטובר'), tr('נובמבר'), tr('דצמבר')];
 /** `2026-11-30` or `2026-11` -> "נובמבר 2026". */
 export const monthText = (iso: string): string => `${NAMES[Number(iso.slice(5, 7)) - 1] ?? ''} ${iso.slice(0, 4)}`;
+/** The month alone while it is of this year: for a narrow label. */
+export const monthBrief = (iso: string): string => (iso.slice(0, 4) === String(new Date().getFullYear()) ? (NAMES[Number(iso.slice(5, 7)) - 1] ?? '') : monthText(iso));
 export const monthLetter = (iso: string): string => String(Number(iso.slice(5, 7)));

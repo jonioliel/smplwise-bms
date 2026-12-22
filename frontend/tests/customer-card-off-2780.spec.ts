@@ -63,6 +63,8 @@ test('off: the residents of a unit have no customer over them, and the card has 
   await expect(screen.locator('[data-tenants-unit="u412"]'), 'an address opens no unit, as today').toHaveCount(0);
   if (test.info().project.name === 'mobile') await screen.locator('sw-segmented.steps').getByText('הבניין').click();
   await screen.locator('tenants-residents-picture button.u[data-unit="u412"]').click();
+  await expect(screen.locator('[data-unit-row]').first(), 'the list of units keeps its general heading').toBeAttached();
+  await expect(screen.locator('[data-unit-customer]')).toHaveCount(0);
   await expect(screen.locator('[data-tenants-unit="u412"]')).toBeAttached();
   await expect(page.locator(NEW)).toHaveCount(0);
   await gotoApp(page, at('/tenants/residents/customer/k1'));

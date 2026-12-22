@@ -1,6 +1,6 @@
 import type { Page, Route } from '@playwright/test';
 import { FLOORS, BUILDING, peopleOf, reachOf } from '../src/customer-card/fixtures';
-import { unitWire } from './customer-card-wire';
+import { rowsWire, unitWire } from './customer-card-wire';
 import { installGeneratorMock } from './generator-mocks';
 
 // CUSTOMER-CARD-2780: the residents screen of the real app on the invented customers, with the customer card's switch off or on.
@@ -12,9 +12,11 @@ const cardsOf = (unit: string) => peopleOf(unit, 'demo').map((c, i) => ({
   app: { state: c.app ? 'paired' : 'none', link_sent_at: null, devices: c.app ? 1 : 0 },
 }));
 
-export async function residents(page: Page, customers: boolean) {
+export async function residents(page: Page, customers: boolean, lang: 'he' | 'en' = 'he') {
   await installGeneratorMock(page, { perms: ['tenants.view', 'tenants.manage', 'tenants.reveal', 'notices.view'], count: 0, modules: { tickets: false, notices: true, tenants: true, tenants_kind: 'mixed', customers } as unknown as { tickets: boolean } });
+  if (lang === 'en') await page.route('**/api/v1/me/prefs', (route) => json(route, { prefs: { 'ui.lang': 'en' }, stored: ['ui.lang'] }));
   await page.route('**/api/v1/customers/units/**', (route) => json(route, unitWire(new URL(route.request().url()).pathname.split('/').pop() ?? '')));
+  await page.route('**/api/v1/customers/overview', (route) => json(route, rowsWire()));
   const units = FLOORS.flatMap((f) => f.units);
   const cards = units.reduce((n, u) => n + u.cards, 0);
   const by = (r: string) => [...reachOf('demo').values()].filter((u) => u.reach === r).reduce((n, u) => n + u.cards, 0);
