@@ -20,7 +20,7 @@ from ..errors import forbidden, validation
 from ..i18n import localize_for
 from ..mode import installation_mode
 from ..rbac import INSTALLATION, Principal, bindings_of, effective_permissions, has_any_binding, permissions_anywhere, permissions_fingerprint
-from ..services import brand_assets, revocation
+from ..services import brand_assets, page_access, revocation
 from ..services import me_store as store
 from ..services import user_events, user_prefs
 from ..wire import me as W
@@ -158,6 +158,7 @@ def me(request: Request, principal: Principal = Depends(current_principal_ro), c
         "permission_revision": permission_revision(conn),
         "permissions_fingerprint": fingerprint,
         "permissions_changed": bool(known) and known != fingerprint,
+        "page_access": page_access.me_block(conn, principal),  # PAGE-ACCESS-2770: the pages an administrator left open; None = not limited
         "bootstrap_state": get_setting(conn, "bootstrap_state", "pending"),
         # NVR-less mode (mode.py): `ha_only` hides the NVR areas in the shell; every route still checks permissions itself
         "mode": installation_mode(settings_of(request)),

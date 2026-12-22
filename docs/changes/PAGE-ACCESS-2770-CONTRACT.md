@@ -88,13 +88,14 @@ def enforce(conn, principal, path, request_id=None, *, root_path="", method="GET
 ## API
 
 All under `/access/page-access`. Writing for a user needs full authority (`rbac_admin.full_authority`); for a role `rbac.roles.manage` at
-the installation. A person who is limited himself cannot write (403 `page_access_limited_actor`), and nobody writes his own choice.
+the installation. A person who is limited himself cannot write (403 `page_access_limited_actor`), nobody writes his own choice (403 `page_access_own`), and a
+system administrator cannot carry one (409 `page_access_admin`).
 Both writes pass the step-up gate like every permission change. `kind` is `user` or `role`.
 
 `GET /access/page-access` ->
 
 ```json
-{"subjects": [{"kind": "user", "id": "u1", "mode": "only", "open": 5, "recorders": "list"}], "revision": 12}
+{"subjects": [{"kind": "user", "id": "u1", "mode": "only", "open": 5, "recordings": false, "views": 0, "recorders": "list", "limited": true}], "revision": 12}
 ```
 
 `GET /access/page-access/{kind}/{id}` ->
@@ -116,11 +117,14 @@ Both writes pass the step-up gate like every permission change. `kind` is `user`
 `in_place` counts the cameras the subject's location lets in, before the recorder limit.
 
 `PUT /access/page-access/{kind}/{id}` with `{"access": {...}, "recorders": {...}, "revision": 12}` -> the GET document.
-409 `stale_revision` when somebody else changed it; 422 for an unknown page, view or recorder, a home page that is not open, or `only` with no page.
+409 `stale_revision` when somebody else changed it; 422 for an unknown page, view or recorder, a home page that is not open, or `only` with no page (`details.fields`: `access.open`,
+`access.home`, `access.views`, `recorders.each`). `revision` is 0 when there is no row.
 `DELETE` the same path -> the GET document without a row (back to the role, or to the permissions).
 `POST /access/page-access/{kind}/{id}/permissions` with `{"pages": ["#/investigate/events"]}` -> `{"added": ["events.read"], "document": {...}}`.
 For a user: a custom role of his own ("page permissions") bound where his roles are bound; for a custom role: added to the role;
-for a built-in role 409 `builtin_role`. The pages must already be open in the saved choice, so nothing but them opens.
+for a built-in role 409 `builtin_role`. The saved choice must be `only` and hold the pages (the one mode where a page can be chosen without its permission), so nothing but them
+opens. 409 `page_not_open`, `nothing_missing`, `system_page` (only a system administrator holds it), `whole_installation_needed` (the page asks
+over the whole installation and the person is bound to a part of it: nothing is widened silently), `no_place`.
 
 `GET /me` gains `page_access`: `null` when the person is not limited, otherwise
 
@@ -128,7 +132,8 @@ for a built-in role 409 `builtin_role`. The pages must already be open in the sa
 {"open": ["#/live/wall"], "home": "#/live/wall", "recordings": false, "views": ["v1"], "sources_limited": true}
 ```
 
-`open` holds canonical hrefs that are open by the choice and by permission. `permissions_any`, `permissions_installation` and
+`open` holds canonical hrefs that are open by the choice and by permission; it is `null` when every page is open by permission (a choice that
+sets only a home page, saved views or recorders). `views` is `null` when the person is not limited to saved views. `permissions_any`, `permissions_installation` and
 `permissions_fingerprint` already reflect the choice, so `/me/ws` announces a change at once.
 
 Errors: 403 `page_closed` (`details.pages`), 403 `recorder_closed` (`details.recorder_id`).
