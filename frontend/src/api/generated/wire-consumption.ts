@@ -3,6 +3,32 @@
 // sent as null instead); `unknown` is a value the backend passes through as stored. Code review 07:F8 step 2.
 /* eslint-disable */
 
+export interface AlertCounts {
+  silent: number;
+  voltage: number;
+  spread: number;
+  pf: number;
+  gap: number;
+  never: number;
+}
+
+/** The limits in force (settings `energy.alert_*`), with the two voltages they give. */
+export interface AlertLimits {
+  voltage_nominal: number;
+  voltage_pct: number;
+  voltage_low: number;
+  voltage_high: number;
+  spread_pct: number;
+  spread_min_a: number;
+  pf_min: number;
+  pf_min_kva: number;
+  gap_pct: number;
+  gap_min_kw: number;
+  start_after_minutes: number;
+  end_after_minutes: number;
+  silent_after_minutes: number;
+}
+
 /** The filter of one list: the choices and the chosen building (null = the whole site). */
 export interface BuildingFilter {
   buildings: BuildingFilterChoice[];
@@ -88,6 +114,70 @@ export interface ConnectUnit {
   label: string;
   kind: string;
   floor_id: string;
+}
+
+export interface ControlAccount {
+  id: string;
+  name: string;
+}
+
+export interface ControlCustomer {
+  id: string;
+  name: string;
+}
+
+/** What the page needs of a meter beyond `GET /energy/meters` (reading, today, month) and `GET /energy/measurements` (the values now). */
+export interface ControlMeter {
+  meter_id: string;
+  name: string;
+  role: "board" | "main" | "shared" | "unit";
+  parent_id: string | null;
+  placed: boolean;
+  feeds: number;
+  model: string | null;
+  address: number | null;
+  customer: ControlCustomer | null;
+  accounts: ControlAccount[];
+  yesterday_kwh: number | null;
+  gap: MeterGap | null;
+  alerts: ("gap" | "never" | "pf" | "silent" | "spread" | "voltage")[];
+  buildings?: string[] | null;
+}
+
+export interface ControlMeterCounts {
+  total: number;
+  reporting: number;
+  not_reporting: number;
+  paused: number;
+}
+
+/**
+ * The building now. `source`: `main` = read from the main meter(s); `meters` = the sum of the meters nothing feeds, because no one main meter
+ * is known; null = nothing measures power. `meter_ids` = those meters. `power_kw` null with `power_reason` when one of the main meters has no
+ * value now; a sum of meters says in `missing` how many have none. `yesterday_kw` = the same quarter hour yesterday, `peak` = the last 24
+ * hours. `today_kwh`, `yesterday_kwh` = since midnight, and yesterday until this hour, of the same meters.
+ */
+export interface ControlSummary {
+  source: "main" | "meters" | null;
+  meter_ids: string[];
+  power_kw: number | null;
+  power_reason: "no_power" | "not_reporting" | null;
+  power_read_at: string | null;
+  missing: number;
+  yesterday_kw: number | null;
+  peak_kw: number | null;
+  peak_at: string | null;
+  today_kwh: number | null;
+  yesterday_kwh: number | null;
+  meters: ControlMeterCounts;
+  alerts: AlertCounts;
+}
+
+/** `not_placed` = the meters nobody placed in the tree yet. */
+export interface ControlTree {
+  configured: boolean;
+  revision: number;
+  not_placed: number;
 }
 
 export interface EnergyAccount {
@@ -1062,11 +1152,119 @@ export interface FoundSensor {
   reason: string;
 }
 
+export interface HistoryExtreme {
+  t: number;
+  v: number;
+}
+
+/**
+ * One line. `t[i]` (epoch seconds, the start of the step) goes with `v[i]` (the mean), `lo[i]` and `hi[i]` (null when a point is one
+ * reading). `v` null = a gap: nothing was read. `reason`: why there is no line at all.
+ */
+export interface HistorySeries {
+  meter_id: string;
+  slot: string | null;
+  t: number[];
+  v: (number | null)[];
+  lo: (number | null)[] | null;
+  hi: (number | null)[] | null;
+  min: HistoryExtreme | null;
+  max: HistoryExtreme | null;
+  mean: number | null;
+  reason: "no_history" | "not_measured" | null;
+}
+
 export interface MeasurementList {
   connected: boolean;
   fresh_for_seconds: number;
   not_reporting_after_seconds: number;
   items: MeterMeasurements[];
+}
+
+/**
+ * One alert. `value` in the unit of the kind: V, % (spread, gap), 0..1 (pf); null for silent. `limit` = what it was held against when it
+ * began. `missing` (gap) = the meters under it without a value then: their load is in the difference. `ended_at` null = it stands.
+ */
+export interface MeterAlert {
+  id: string;
+  meter_id: string;
+  meter_name: string;
+  kind: "gap" | "never" | "pf" | "silent" | "spread" | "voltage";
+  slot: string | null;
+  value: number | null;
+  limit: number | null;
+  missing: number;
+  started_at: string;
+  ended_at: string | null;
+  end_reason: "back_to_normal" | "not_measured" | "paused" | "removed" | "silent" | null;
+}
+
+/** The alerts, the newest first. `next_before` = the `before` of the next page, null on the last one. `counts`: the standing alerts. */
+export interface MeterAlertList {
+  items: MeterAlert[];
+  counts: AlertCounts;
+  next_before: string | null;
+  building_filter?: BuildingFilter | null;
+}
+
+/**
+ * `reason`: why there is nothing to show (`no_meters`), or why no measurement can be shown (`no_measurements`: no meter gives more than its
+ * counter; `disconnected`: the infrastructure is not connected now). `customers_visible` false = names were left out of this answer.
+ */
+export interface MeterControl {
+  now: string;
+  connected: boolean;
+  reason: "disconnected" | "no_measurements" | "no_meters" | null;
+  tree: ControlTree;
+  limits: AlertLimits;
+  customers_visible: boolean;
+  summary: ControlSummary;
+  meters: ControlMeter[];
+  alerts: MeterAlert[];
+  building_filter?: BuildingFilter | null;
+}
+
+/**
+ * One meter in the tree. `parent_id`: the meter that feeds it (null = fed from outside, or not set yet: `placed`). When the stored
+ * parent was removed, its own parent stands here. `suggested_parent_id` is a proposal only; `suggestion` says what it rests on.
+ */
+export interface MeterFeed {
+  meter_id: string;
+  name: string;
+  status: "active" | "paused" | "retired";
+  main: boolean;
+  place: MeterPlace | null;
+  parent_id: string | null;
+  placed: boolean;
+  suggested_parent_id: string | null;
+  suggestion: "floor" | "main_name" | "only_main" | "shared" | "unit_kind" | null;
+}
+
+/**
+ * The load of a meter against the sum of the meters it feeds, now (kW). `missing` of the `count` meters have no value: their load is in
+ * the difference.
+ */
+export interface MeterGap {
+  own_kw: number;
+  sum_kw: number;
+  gap_kw: number;
+  gap_pct: number | null;
+  missing: number;
+  count: number;
+}
+
+/**
+ * The history of one measurement. `step_seconds` null = the readings themselves, at the time each was read. `kept_from`: nothing older is
+ * stored. The power factor is given by its size: a capacitive one is not below zero here.
+ */
+export interface MeterHistory {
+  key: "current" | "power" | "power_factor" | "voltage";
+  unit: string | null;
+  start: number;
+  end: number;
+  step_seconds: number | null;
+  kept_from: number | null;
+  items: HistorySeries[];
 }
 
 /** What the meter's reading sensor says; `none` = it has no such sensor. */
@@ -1098,6 +1296,15 @@ export interface MeterPlace {
   unit_kind: string | null;
 }
 
+/** The whole tree in one answer. `revision` goes back with the save. `configured`: at least one meter has a parent. */
+export interface MeterTree {
+  revision: number;
+  configured: boolean;
+  editable: boolean;
+  reason: "no_meters" | null;
+  items: MeterFeed[];
+}
+
 /** One measurement. `value` is null unless `state` is ok; 0 is a real reading. `last_value` only for an old reading. */
 export interface MeterValue {
   key: "apparent_power" | "current" | "energy_export" | "energy_import" | "frequency" | "power" | "power_factor" | "reactive_power" | "tariff" | "voltage";
@@ -1108,6 +1315,22 @@ export interface MeterValue {
   reason: string | null;
   read_at: string | null;
   last_value: number | null;
+}
+
+/** The mean power (kW) of each quarter hour, the oldest first; null = nothing was read in it. */
+export interface PowerLine {
+  meter_id: string;
+  values: (number | null)[];
+}
+
+/** The load of every meter: `values[i]` belongs to `start + i * step_seconds`. `reason`: no reading was stored yet. */
+export interface PowerLines {
+  start: number;
+  step_seconds: number;
+  unit: "kW";
+  reason: "no_history" | "no_meters" | null;
+  items: PowerLine[];
+  building_filter?: BuildingFilter | null;
 }
 
 export interface WaterAccount {
@@ -1798,6 +2021,12 @@ export interface WaterVatRate {
 
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */
 export interface ConsumptionRoutes {
+  "GET /api/v1/energy/meter-tree": MeterTree;
+  "PUT /api/v1/energy/meter-tree": MeterTree;
+  "GET /api/v1/energy/control": MeterControl;
+  "GET /api/v1/energy/control/lines": PowerLines;
+  "GET /api/v1/energy/control/history": MeterHistory;
+  "GET /api/v1/energy/control/alerts": MeterAlertList;
   "GET /api/v1/energy/connect": FoundMeters;
   "GET /api/v1/energy/connect/places": ConnectPlaces;
   "POST /api/v1/energy/connect/check": ConnectChecks;
