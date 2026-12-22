@@ -138,7 +138,7 @@ const he = {
   clearAsk: 'לבטל את הבחירה של {name}?',
   clearPermText: 'כל הדפים שההרשאות מתירות ייפתחו.',
   clearRoleText: 'התפקיד {role} יקבע שוב מה פתוח.',
-  clearTakes: 'הרשאות שנוספו מכאן יוסרו גם הן.',
+  clearTakes: 'גם הרשאות שנוספו מכאן יוסרו.',
   clearGo: 'לבטל את הבחירה',
   clearStay: 'להשאיר',
   byRole: 'התפקיד {role} קובע עכשיו מה פתוח.',

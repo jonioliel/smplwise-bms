@@ -147,7 +147,7 @@ test('back to the permissions: asked first, and then nothing is chosen any more'
   const s = screen(page);
   await s.locator('[data-clear]').click();
   const ask = page.locator('sw-confirm-dialog');
-  await expect(ask, 'what "add permission" gave goes with the choice').toContainText('הרשאות שנוספו מכאן יוסרו גם הן');
+  await expect(ask, 'what "add permission" gave goes with the choice').toContainText('גם הרשאות שנוספו מכאן יוסרו');
   await ask.getByRole('button', { name: 'להשאיר' }).click();
   expect(mock.log.filter((l) => l.startsWith('DELETE'))).toHaveLength(0);
   await s.locator('[data-clear]').click();
