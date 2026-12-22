@@ -508,6 +508,59 @@ test('electricity: what can be done to a meter', async ({ page, led }) => {
 
 // ---------------------------------------------------------------------------------------------------------------- accounts
 
+// A calibration or a reading that is saved twice would change the use of a meter and the bill of its customer. The answer of the server is held here, the
+// key is pressed again while it is on its way, and the requests are counted.
+test('electricity: one press is one request, for a reading and for a calibration', async ({ page, led }) => {
+  const saves = [
+    { id: 'EC-05', path: 'manual-readings', list: '[data-reading-list] [data-reading]', from: 2, open: '[data-reading-add]', key: '[data-reading-save]', fill: async () => {
+      await led.see('[data-reading-value]').fill('248950.5');
+      await expect(led.see('[data-reading-preview]')).toBeVisible();
+    } },
+    { id: 'EC-07', path: 'calibrations', list: '[data-cal-list] [data-cal]', from: 1, open: '[data-calibrate]', key: '[data-cal-save]', fill: async () => {
+      await led.see('[data-cal-factor]').fill('1.01');
+      await led.see('[data-cal-date]').fill('2026-10-06');
+      await press(page.locator('[data-cal-mode="offset"]').first());
+      await led.see('[data-cal-offset]').fill('0');
+      await expect(led.see('[data-cal-preview]:not([data-cal-preview="error"])')).toBeVisible();
+    } },
+  ];
+  for (const s of saves) {
+    await led.still(s.id, 'one press, one request', async () => {
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+      await installElectricityMock(page, { perms: PERMS.bills });
+      let sent = 0;
+      let answer = (): void => undefined;
+      const held = new Promise<void>((resolve) => (answer = resolve));
+      await page.route(new RegExp(`/energy/meters/m1/${s.path}$`), async (route) => {
+        const body = route.request().method() === 'POST' ? (route.request().postDataJSON() as { dry_run?: boolean }) : null;
+        if (body && !body.dry_run) {
+          sent += 1;
+          await held;
+        }
+        await route.fallback();
+      });
+      await led.go(`${EL}/meters?meter=m1`);
+      const list = led.see('[data-meter-card="m1"]').locator(s.list);
+      await expect(list).toHaveCount(s.from);
+      await press(led.see('[data-meter-card="m1"]').locator(s.open).first());
+      await s.fill();
+      const key = page.locator(s.key).first();
+      await key.evaluate((el) => {
+        (el as HTMLElement).click();
+        (el as HTMLElement).click();
+      });
+      await expect.poll(() => sent).toBe(1);
+      await expect(key.locator('button').first(), 'locked while it is being saved').toBeDisabled();
+      await press(key);
+      await page.waitForTimeout(500);
+      answer();
+      await expect(list).toHaveCount(s.from + 1);
+      await expect(page.locator(s.key)).toHaveCount(0);
+      expect(sent, 'requests of one save').toBe(1);
+    });
+  }
+});
+
 test('electricity: the list of the accounts', async ({ page, led }) => {
   const { phone } = led;
   const list = page.locator('[data-elec="accounts"]').first();
