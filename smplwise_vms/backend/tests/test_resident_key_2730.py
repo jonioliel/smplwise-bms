@@ -72,10 +72,11 @@ def _password(folder: Path) -> str:
 
 # ================================================================ making the key
 
-def test_create_makes_the_key_and_prints_only_the_public_fingerprint(tmp_path, rk, capsys):
+def test_create_makes_the_key_and_prints_only_the_public_fingerprint(tmp_path, rk, monkeypatch, capsys):
     from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.serialization import pkcs12
 
+    monkeypatch.setattr(rk, "recorded", lambda root=None: None)  # a version before the key was made
     folder = tmp_path / "keys"
     assert rk.main(["create", "--dir", str(folder)]) == 0
     shown = capsys.readouterr()
