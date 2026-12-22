@@ -14,7 +14,8 @@ from __future__ import annotations
 import datetime as dt
 import json
 import sqlite3
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from types import ModuleType
 from typing import Any
@@ -63,14 +64,17 @@ register("customer_turnover", {
                      "\"{name}\" did not report until the end of {day}. The final bill will end at its last report."),
     "unbilled_before": ("יותר משנה בלי חשבון ב\"{name}\". החשבון הסופי יכלול רק את התקופה האחרונה, ואת הימים שלפניה יש לחייב בנפרד.",
                         "More than a year without a bill on \"{name}\". The final bill covers the last period only; the days before it need bills of their own."),
-    "resident_unlinked": ("הכרטיס של {name} רשום במקום הזה ואינו שייך לאף לקוח, ולכן הטלפון יישאר מחובר. אפשר לשייך אותו קודם.",
-                          "The card of {name} is registered in this place and belongs to no customer, so the phone stays signed in. It can be linked first."),
+    "resident_unlinked": ("הטלפון של {name} יישאר מחובר למקום הזה, כי הכרטיס לא שייך לאף לקוח. אפשר לשייך את הכרטיס ללקוח שעוזב או ללקוח שנכנס לפני השמירה, או לאשר שהוא נשאר.",
+                          "The phone of {name} stays connected to this place, because the card belongs to no customer. Link the card to the customer who leaves or to the one who enters before saving, or confirm that it stays."),
     "phones_disconnected": ("הטלפונים של {name} ינותקו מהאפליקציה, וביטול לא יחבר אותם מחדש.", "The phones of {name} are signed out of the app, and an undo does not sign them in again."),
     "unit_left": ("הכרטיס של {name} יעבור ליחידה האחרת שלו, וביטול לא יחזיר אותו.", "The card of {name} moves to its other unit, and an undo does not move it back."),
+    "link_lost": ("הכרטיס של {name} לא צורף מחדש ליחידה. אפשר לצרף אותו בכרטיס הדייר.", "The card of {name} was not added to the unit again. It can be added on the resident's card."),
+    "card_refused": ("אי אפשר לעדכן את אחד מכרטיסי הדיירים במקום הזה, ולכן שום דבר לא נשמר.", "One of the resident cards in this place cannot be updated, so nothing was saved."),
     "customer_number": ("מספר לקוח שניתן לא חוזר אחורה.", "A customer number that was given is not taken back."),
     "draft_lost": ("הטיוטה של {days} לא נוצרה מחדש: {why}", "The draft of {days} was not made again: {why}"),
     "bill_issued": ("חשבון מההחלפה הזו כבר הופק.", "A bill of this turnover was already issued."),
     "changed_since": ("המקום או אחד החשבונות השתנו מאז ההחלפה.", "The place or one of the accounts changed since the turnover."),
+    "other_card": ("הביטול נעשה מהכרטיס של הלקוח שעזב.", "The undo is on the card of the customer who left."),
     "not_allowed": ("אין הרשאה לבטל את ההחלפה.", "There is no permission to undo the turnover."),
     "account_energy": ("חשמל - {place}", "Electricity - {place}"),
     "account_water": ("מים - {place}", "Water - {place}"),
@@ -488,12 +492,22 @@ def save(reach: Reach, settings: Any, customer_id: str, body: Mapping[str, Any],
         raise _refusal(reach, "turnover_blocked", "blocked", blockers=p.view["blockers"])
     if p.view["missing"] and not body["accept_missing"]:
         raise _refusal(reach, "turnover_missing", "missing", missing=p.view["missing"])
-    with customers._whole(conn):
+    with _whole(conn):
         record = _write(reach, p, body, request_id)
     audit(conn, actor=reach.principal, action="customers.turnover", decision="allowed", resource_type="customer", resource_id=customer_id, request_id=request_id,
           details={"turnover": record["id"], "holding": p.holding["id"], "ends_on": record["ends_on"], "starts_on": record["starts_on"], "next": record["to"],
                    "accounts": len(p.accounts), "accepted_missing": sorted({i["code"] for i in p.view["missing"]})})
     return _view(reach, record, customer_id)
+
+
+@contextmanager
+def _whole(conn: sqlite3.Connection) -> Iterator[None]:
+    """All of it or nothing, also when a rule of the residents' cards refuses one step."""
+    try:
+        with customers._whole(conn):
+            yield
+    except store.TenantsError as e:
+        raise conflict(e.code, t("customer_turnover.card_refused")) from None
 
 
 def _write(reach: Reach, p: _Plan, body: Mapping[str, Any], request_id: str | None) -> dict[str, Any]:
@@ -636,7 +650,10 @@ def _view(reach: Reach, record: Mapping[str, Any], customer_id: str) -> dict[str
             row = m.get_account_any(conn, a["new"])
             opened.append({"medium": a["m"], "account_id": a["new"], "name": row["name"], "first_period_start": row["first_period_start"]})
     may = _may(reach, building, {a["m"] for a in record["accounts"]})
-    why = _in_the_way(reach, record) if may else [_issue("not_allowed")]
+    if side == "entering":  # his card says nothing of the other side, so the undo is not here either
+        why = [_issue("other_card")]
+    else:
+        why = _in_the_way(reach, record) if may else [_issue("not_allowed")]
     return {"id": record["id"], "created_at": record["at"], "side": side, "customer": who if side == "leaving" else None,
             "next": who if side == "entering" else None, "place": _place(h) if h and (reach.bills_edit or reach.building(building)) else None,
             "ends_on": record["ends_on"], "starts_on": record["starts_on"], "finals": finals, "opened": opened,
@@ -695,7 +712,7 @@ def undo(reach: Reach, settings: Any, customer_id: str, turnover_id: str, reques
     if why:
         raise _refusal(reach, "turnover_kept", "kept", why=why)
     left = _stays(reach, record)
-    with customers._whole(conn):
+    with _whole(conn):
         left += _take_back(reach, settings, record, request_id)
     audit(conn, actor=reach.principal, action="customers.turnover.undo", decision="allowed", resource_type="customer", resource_id=customer_id,
           request_id=request_id, details={"turnover": record["id"], "holding": record["holding"], "next": record["to"]})
@@ -724,8 +741,12 @@ def _take_back(reach: Reach, settings: Any, record: Mapping[str, Any], request_i
         _take_back_next(reach, record, actor)
     for link in record["links"]:
         card = store.get_card(conn, link["card"])
-        if card is not None:
+        if card is None:
+            continue
+        try:
             card_units.add(conn, link["card"], card["revision"], link["unit"], lives_from=link["since"], actor=actor)
+        except store.TenantsError:  # the unit is full now, or its rules changed: the rest is taken back all the same
+            lost.append(_issue("link_lost", {"card_id": link["card"]}, name=card["name"]))
     c = reach.customer(record["from"])
     if record["ended_before"] != record["ends_on"]:
         customers.change_holding(reach, c, record["holding"], c["revision"], {"ends_on": record["ended_before"]})

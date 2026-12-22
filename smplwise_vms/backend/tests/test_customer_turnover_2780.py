@@ -264,6 +264,19 @@ def test_a_step_that_fails_leaves_nothing_behind(w, monkeypatch, step, error):
     assert w.dump() == before
 
 
+def test_a_card_that_cannot_be_updated_stops_all_of_it(w, monkeypatch):
+    """The residents' cards have rules of their own: a refusal there is told as one, and nothing is half saved."""
+    from smplwise.services.tenants import store
+
+    def refuse(*_a, **_k):
+        raise store.TenantsError("tenants_card_moved")
+
+    plan = w.preview()["plan"]
+    before = w.dump()
+    monkeypatch.setattr(store, "update_card", refuse)
+    assert w.save(plan=plan, expect=409)["code"] == "tenants_card_moved" and w.dump() == before
+
+
 def test_what_changed_since_the_preview_is_shown_again_first(w):
     plan = w.preview()["plan"]
     w.ask("PATCH", f"{API}/energy/accounts/{w.acc['id']}", {"base_revision": w.acc["revision"], "name": "שם אחר"})
@@ -610,6 +623,8 @@ def test_after_a_bill_was_issued_there_is_no_way_back(w):
 
 def test_a_bill_issued_to_who_entered_keeps_the_turnover_too(w):
     done = w.save()
+    mine = w.ask("GET", w.url(customer=w.next_card()))["items"][0]["undo"]
+    assert (mine["possible"], codes(mine["why"]), mine["permanent"]) == (False, ["other_card"], []), "his card says nothing of who left"
     w.issue(w.draft(w.accounts(w.next_card())[0]["id"], {"from": "2026-09-15", "to": "2026-09-16"}))
     assert codes(w.undo(done, expect=409)["details"]["why"]) == ["bill_issued"]
 
