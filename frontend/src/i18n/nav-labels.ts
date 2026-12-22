@@ -178,7 +178,7 @@ export const NAV_ANNOUNCE: Record<Lang4, Record<NavAnnounceKey, string>> = {
 };
 
 /** i18n/tab-sections.ts: the names and surfaces of the tab registry sections. */
-export type NavTstKey = 'areasLabel' | 'areasWhere' | 'devicesLabel' | 'devicesWhere' | 'securityLabel' | 'securityWhere' | 'securityLiveLabel' | 'securityLiveWhere' | 'securityInvestigateLabel' | 'securityInvestigateWhere' | 'exploreLabel' | 'exploreWhere' | 'multimediaLabel' | 'multimediaWhere' | 'wiskeyLabel' | 'wiskeyWhere' | 'infraLabel' | 'infraWhere' | 'infraElectricityLabel' | 'infraElectricityWhere' | 'infraGeneratorLabel' | 'infraGeneratorWhere' | 'infraWaterLabel' | 'infraWaterWhere' | 'ticketsWhere' | 'ticketsSectionLabel' | 'ticketsSectionWhere' | 'ticketsScopesLabel' | 'ticketsScopesWhere' | 'systemLabel' | 'systemWhere' | 'systemSecurityLabel' | 'systemSecurityWhere';
+export type NavTstKey = 'areasLabel' | 'areasWhere' | 'devicesLabel' | 'devicesWhere' | 'securityLabel' | 'securityWhere' | 'securityLiveLabel' | 'securityLiveWhere' | 'securityInvestigateLabel' | 'securityInvestigateWhere' | 'exploreLabel' | 'exploreWhere' | 'multimediaLabel' | 'multimediaWhere' | 'wiskeyLabel' | 'wiskeyWhere' | 'infraLabel' | 'infraWhere' | 'infraElectricityLabel' | 'infraElectricityWhere' | 'infraGeneratorLabel' | 'infraGeneratorWhere' | 'infraWaterLabel' | 'infraWaterWhere' | 'ticketsWhere' | 'ticketsSectionLabel' | 'ticketsSectionWhere' | 'ticketsScopesLabel' | 'ticketsScopesWhere' | 'customersCardLabel' | 'customersCardWhere' | 'customersMatchLabel' | 'customersMatchWhere' | 'customersPlaceLabel' | 'customersPlaceWhere' | 'systemLabel' | 'systemWhere' | 'systemSecurityLabel' | 'systemSecurityWhere';
 export const NAV_TST: Record<Lang4, Record<NavTstKey, string>> = {
   he: {
     // i18n-keep-start: the Hebrew side of a table whose English is beside it
@@ -211,6 +211,12 @@ export const NAV_TST: Record<Lang4, Record<NavTstKey, string>> = {
     ticketsSectionWhere: 'דפי {section}',
     ticketsScopesLabel: '{name} ‹ היקף הרשימה',
     ticketsScopesWhere: 'שלי · המחלקה · הכול ברשימת הבקשות',
+    customersCardLabel: 'כרטיס לקוח',
+    customersCardWhere: 'חלקי הכרטיס בטאבלט ובטלפון',
+    customersMatchLabel: 'התאמת לקוחות לדיירים',
+    customersMatchWhere: 'קבוצות ההתאמה',
+    customersPlaceLabel: 'דיירים ועסקים ‹ טלפון',
+    customersPlaceWhere: 'המעבר בין הבניין ליחידה',
     systemLabel: 'הגדרות',
     systemWhere: 'לשוניות ההגדרות',
     systemSecurityLabel: 'הגדרות ‹ אבטחה',
@@ -247,6 +253,12 @@ export const NAV_TST: Record<Lang4, Record<NavTstKey, string>> = {
     ticketsSectionWhere: 'The {section} pages',
     ticketsScopesLabel: '{name} › List scope',
     ticketsScopesWhere: 'Mine · Department · All on the request list',
+    customersCardLabel: 'Customer card',
+    customersCardWhere: 'The parts of the card on a tablet and a phone',
+    customersMatchLabel: 'Matching customers to residents',
+    customersMatchWhere: 'The groups of matches',
+    customersPlaceLabel: 'Residents and businesses › Phone',
+    customersPlaceWhere: 'The switch between the building and the unit',
     systemLabel: 'Settings',
     systemWhere: 'The settings tabs',
     systemSecurityLabel: 'Settings › Security',
@@ -282,6 +294,12 @@ export const NAV_TST: Record<Lang4, Record<NavTstKey, string>> = {
     ticketsSectionWhere: 'صفحات {section}',
     ticketsScopesLabel: '{name} ‹ نطاق القائمة',
     ticketsScopesWhere: 'طلباتي · القسم · الكل في قائمة الطلبات',
+    customersCardLabel: 'بطاقة العميل',
+    customersCardWhere: 'أقسام البطاقة على الجهاز اللوحي والهاتف',
+    customersMatchLabel: 'مطابقة العملاء مع السكان',
+    customersMatchWhere: 'مجموعات المطابقة',
+    customersPlaceLabel: 'السكان والأعمال ‹ الهاتف',
+    customersPlaceWhere: 'التبديل بين المبنى والوحدة',
     systemLabel: 'الإعدادات',
     systemWhere: 'علامات تبويب الإعدادات',
     systemSecurityLabel: 'الإعدادات ‹ الأمن',
@@ -317,6 +335,12 @@ export const NAV_TST: Record<Lang4, Record<NavTstKey, string>> = {
     ticketsSectionWhere: 'Страницы «{section}»',
     ticketsScopesLabel: '{name} › Охват списка',
     ticketsScopesWhere: 'Мои · Отдел · Все в списке заявок',
+    customersCardLabel: 'Карточка клиента',
+    customersCardWhere: 'Разделы карточки на планшете и телефоне',
+    customersMatchLabel: 'Сопоставление клиентов и жильцов',
+    customersMatchWhere: 'Группы совпадений',
+    customersPlaceLabel: 'Жильцы и компании › Телефон',
+    customersPlaceWhere: 'Переключение между зданием и помещением',
     systemLabel: 'Настройки',
     systemWhere: 'Вкладки настроек',
     systemSecurityLabel: 'Настройки › Безопасность',
