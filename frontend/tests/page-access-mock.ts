@@ -64,7 +64,7 @@ export async function installPageAccessMock(page: Page, opts: { person?: Person;
       const d = docs[key] as PageAccessDocument;
       change(d);
       d.own = true;
-      d.revision += 1;
+      d.revision = revision += 3;
       d.updated_by = word('noa', lang);
     },
     change(next) {
@@ -73,6 +73,7 @@ export async function installPageAccessMock(page: Page, opts: { person?: Person;
     },
   };
   const all = Object.values(docs);
+  let revision = 200; // one number for the installation: a save takes the next one, and it never comes back
   const users = all.filter((d) => d.subject.kind === 'user').map((d) => user(d.subject.id, d.subject.name, d.subject.roles[0]?.id ?? '', d.subject.roles[0]?.name ?? '', d.subject.roles[0]?.scope_name ?? '', d.subject.id === 'uri'));
   const roles = [...all.filter((d) => d.subject.kind === 'role').map((d) => ({ id: d.subject.id, name: d.subject.name, permissions: d.permissions_any, custom: d.subject.id === 'night', system_role: false })), { id: 'system_admin', name: word('system_admin', lang), permissions: ADMIN, custom: false, system_role: true }];
 
@@ -97,7 +98,7 @@ export async function installPageAccessMock(page: Page, opts: { person?: Person;
     }
     if (body.revision !== d.revision) return json(route, { code: 'stale_revision', user_message: 'הגישה שונתה בינתיים', details: {} }, 409);
     st.puts.push(copy(body));
-    Object.assign(d, { own: true, access: body.access, recorders: body.recorders, new_pages: [], new_recorders: [], revision: d.revision + 1, updated_by: word('uri', lang), updated_at: AT });
+    Object.assign(d, { own: true, access: body.access, recorders: body.recorders, new_pages: [], new_recorders: [], revision: (revision += 3), updated_by: word('uri', lang), updated_at: AT });
     return json(route, d);
   }
 
@@ -137,6 +138,10 @@ export async function installPageAccessMock(page: Page, opts: { person?: Person;
     if (p === 'alarm/panels' || p === 'alarm/config') return json(route, { panels: [] });
     if (p === 'devices/tree') return json(route, { floors: [], areas: [], unplaced: [], counts: {} });
     if (p === 'views') return json(route, { views: VIEWS(lang), can_share: false });
+    if (p.startsWith('views/') && req.method() === 'PUT') {
+      const v = { ...VIEWS(lang).find((x) => x.id === p.slice('views/'.length)), ...(req.postDataJSON() as object) };
+      return json(route, v);
+    }
     if (p === 'cameras') return json(route, { cameras: [] });
     if (p === 'identity/users') return json(route, { users, directory: { paired: true, last_directory_at: AT, users: users.length }, revision: 12, can_assign: true, delegated: false, assign_scopes: [], assignable_roles: [], remote_policy: 'flag' });
     if (p === 'access/roles') return json(route, { roles: roles.map((r) => ({ ...r, sensitive_included: [], sensitive_missing: [] })), labels: {}, sensitive: [], system_permissions: [], delegable_roles: [], can_manage_roles: true, delegated: false });

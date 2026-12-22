@@ -99,6 +99,25 @@ test('of the saved views he sees the ones he was given', async ({ page }) => {
   await expect(page.locator('live-views [data-view-new]'), 'a view he adds would not be one of his').toHaveCount(0);
 });
 
+test('a view that decides what others see: the refusal is said in the words of the server and the edit waits', async ({ page }) => {
+  const mock = await installPageAccessMock(page);
+  const text = 'התצוגה הזאת קובעת אילו מצלמות פתוחות למשתמשים מוגבלים. רק מי שקובע גישה לאחרים יכול להוסיף לה מצלמה.';
+  await gotoApp(page, at('/live/views'));
+  const views = page.locator('live-views');
+  await views.locator('[data-view="v_parking"] [data-view-edit]').click();
+  const dlg = views.locator('[data-view-dialog]');
+  await dlg.locator('[data-view-name]').fill('חניון תחתון');
+  await dlg.locator('[data-view-cols]').selectOption('3');
+  mock.failNext['PUT views/v_parking'] = { status: 403, code: 'view_limits', user_message: text };
+  await dlg.locator('[data-view-save]').click();
+  await expect(dlg.locator('[data-view-error]')).toHaveText(text);
+  await expect(dlg.locator('[data-view-name]')).toHaveValue('חניון תחתון');
+  await expect(dlg.locator('[data-view-cols]')).toHaveValue('3');
+  await dlg.locator('[data-view-save]').click();
+  await expect(dlg).toHaveCount(0);
+  expect(mock.log.filter((l) => l === 'PUT views/v_parking')).toHaveLength(2);
+});
+
 test('several views: each card keeps its way to the wall and to the kiosk', async ({ page }) => {
   await installPageAccessMock(page, { person: guard(['#/live/views'], { home: '#/live/views' }, VIEWER) });
   await gotoApp(page, at('/live/views'));
@@ -139,8 +158,10 @@ test('an event without the recordings: no button leads to them, and no clip is a
 });
 
 test('a case without the recordings: no picture is asked out of them', async ({ page }) => {
-  const item = { id: 'i1', kind: 'clip', camera_id: 'cam-1', camera_name: 'כניסה ראשית', from_at: '2026-12-22T07:30:00Z', to_at: '2026-12-22T07:31:00Z', created_at: '2026-12-22T07:40:00Z', note: '', preservation: 'none' };
-  const one = { id: 'k1', number: 1, title: 'חניון', status: 'open', description: '', created_at: '2026-12-22T07:40:00Z', updated_at: '2026-12-22T07:40:00Z', items: [item], notes: [], audit: [] };
+  const item = { id: 'i1', kind: 'clip', event_id: null, event: null, camera_id: 'cam-1', camera_name: 'כניסה ראשית', from_at: '2026-12-22T07:30:00Z', to_at: '2026-12-22T07:31:00Z',
+    created_at: '2026-12-22T07:40:00Z', note: '', preservation: 'none', file_path: null, imported: false, origin: null, coverage: null };
+  const one = { id: 'k1', title: 'חניון', status: 'open', description: '', tags: [], owner_user_id: 'dana', owner_username: 'dana', revision: 1, created_at: '2026-12-22T07:40:00Z', updated_at: '2026-12-22T07:40:00Z',
+    closed_at: null, origin: 'local', provenance: null, hidden_items: 0, can_manage: true, checked: false, counts: { items: 1, events: 0, clips: 1, notes: 0, snapshots: 0, preserved: 0 }, items: [item] };
   const without = OPERATOR.filter((p) => p !== 'video.playback' && p !== 'video.export');
   const asked: string[] = [];
   page.on('request', (r) => { if (/\/frame\?/.test(r.url())) asked.push(r.url()); });

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { gotoApp } from './helpers/app-ready';
-import { RECORDINGS } from './page-access-fixtures';
+import { RECORDINGS, VIEWER, pageDoc } from './page-access-fixtures';
 import { at, installPageAccessMock, type PageAccessMock } from './page-access-mock';
 
 // PAGE-ACCESS-2770: the page access screen (#/system/access/pages/<user|role>/<id>) against a made-up server that follows the contract:
@@ -40,14 +40,14 @@ test('a user opens by address, a page is closed and saved, and the answer of the
   await save(page).click();
   await expect(s.locator('[data-saved]')).toBeVisible();
   expect(mock.puts).toHaveLength(1);
-  expect(mock.puts[0]).toMatchObject({ revision: 4, access: { mode: 'only', home: '#/live/wall', open: ['#/devices/notices', '#/explore/floors/f0', '#/investigate/events', '#/investigate/playback', '#/live/views', '#/live/wall'] } });
+  expect(mock.puts[0]).toMatchObject({ revision: 41, access: { mode: 'only', home: '#/live/wall', open: ['#/devices/notices', '#/explore/floors/f0', '#/investigate/events', '#/investigate/playback', '#/live/views', '#/live/wall'] } });
   expect(mock.puts[0]?.recorders.each.parking).toEqual({ live: true, rec: false, exp: false });
   await expect(save(page)).toHaveAttribute('disabled', '');
   // the next save carries the new revision
   await (await row(page, '#/live')).click();
   await save(page).click();
   await expect.poll(() => mock.puts.length).toBe(2);
-  expect(mock.puts[1]?.revision).toBe(5);
+  expect(mock.puts[1]?.revision).toBe(203);
 });
 
 test('everything but recordings, in one press: the recording pages close and the recorders say so', async ({ page }) => {
@@ -88,7 +88,7 @@ test('somebody else saved in between: his version is shown, the choice made here
   await expect(note).toContainText('תחליף');
   await save(page).click();
   await expect.poll(() => mock.puts.length).toBe(1);
-  expect(mock.puts[0]?.revision).toBe(5);
+  expect(mock.puts[0]?.revision).toBe(203);
   expect(mock.puts[0]?.access.open).not.toContain('#/live');
   await expect(note).toHaveCount(0);
 });
@@ -147,6 +147,7 @@ test('back to the permissions: asked first, and then nothing is chosen any more'
   const s = screen(page);
   await s.locator('[data-clear]').click();
   const ask = page.locator('sw-confirm-dialog');
+  await expect(ask, 'what "add permission" gave goes with the choice').toContainText('הרשאות שנוספו מכאן יוסרו גם הן');
   await ask.getByRole('button', { name: 'להשאיר' }).click();
   expect(mock.log.filter((l) => l.startsWith('DELETE'))).toHaveLength(0);
   await s.locator('[data-clear]').click();
@@ -154,6 +155,14 @@ test('back to the permissions: asked first, and then nothing is chosen any more'
   await expect(mode(page, 0)).toHaveAttribute('aria-pressed', 'true');
   expect(mock.log).toContain('DELETE access/page-access/user/dana');
   await expect(s.locator('[data-clear]')).toHaveCount(0);
+});
+
+test('a role keeps the permissions that were added to it: its question does not promise otherwise', async ({ page }) => {
+  await open(page, 'role/night');
+  await screen(page).locator('[data-clear]').click();
+  const ask = page.locator('sw-confirm-dialog');
+  await expect(ask).toContainText('כל הדפים שההרשאות מתירות ייפתחו');
+  await expect(ask).not.toContainText('יוסרו');
 });
 
 test('a missing permission is added only when asked for, after what is on the screen was saved', async ({ page }) => {
@@ -182,6 +191,34 @@ test('a permission that cannot be added stays unadded, with the reason of the se
   await dlg.locator('[data-need-go]').click();
   await expect(dlg.locator('[role="alert"]')).toContainText('הדף דורש הרשאה בכל ההתקנה');
   expect(mock.added).toHaveLength(0);
+});
+
+for (const [code, text] of [['place_unclear', 'למשתמש יש תפקידים במקומות שונים, ולא ברור איפה להוסיף את ההרשאה.'], ['local_user_one_binding', 'משתמש מקומי מחזיק תפקיד אחד בלבד.']] as const)
+  test(`the refusal ${code} is said in the words of the server, and nothing is lost`, async ({ page }) => {
+    const mock = await open(page, 'user/dana');
+    const s = screen(page);
+    mock.failNext['POST access/page-access'] = { status: 409, code, user_message: text };
+    await s.locator('[data-need-add]').click();
+    const dlg = s.locator('[data-need-dialog]');
+    await dlg.locator('[data-need-go]').click();
+    await expect(dlg.locator('[role="alert"]')).toHaveText(text);
+    await dlg.locator('[slot="footer"]').first().click();
+    await expect(dlg).toBeHidden();
+    await expect(s.locator('[data-note="need"]'), 'the pages still wait for their permission').toBeVisible();
+    await expect(mode(page, 1)).toHaveAttribute('aria-pressed', 'true');
+  });
+
+test('a local user holds one role: no permission is added here, and the way on is said', async ({ page }) => {
+  const mock = await installPageAccessMock(page);
+  mock.docs['user/l_gal'] = pageDoc('user', 'l_gal', 'viewer', VIEWER, 'all', { access: { mode: 'only', open: ['#/live/wall', '#/investigate/events'], home: '#/live/wall' } });
+  await gotoApp(page, at('/system/access/pages/user/l_gal'));
+  const s = screen(page);
+  await s.locator('[data-need-add]').click();
+  const dlg = s.locator('[data-need-dialog]');
+  await expect(dlg).toContainText('משתמש Arx מחזיק תפקיד אחד');
+  await expect(dlg).toContainText('תפקיד שכולל את ההרשאה');
+  await expect(dlg).not.toContainText('תפקיד מובנה');
+  await expect(dlg.locator('[data-need-go]')).toHaveCount(0);
 });
 
 test('the saved views are the choice of the administrator, from the list of the server', async ({ page }) => {

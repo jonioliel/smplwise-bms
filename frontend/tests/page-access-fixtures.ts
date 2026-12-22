@@ -50,8 +50,9 @@ export function pageDoc(kind: 'user' | 'role', id: string, role: string, permiss
     permissions_any: [...permissions], permissions_installation: place === 'a' ? [] : [...permissions],
     sources: [...RECORDERS.map((r) => ({ id: r.id, name: word(r.id, lang), model: r.model, cameras: r.cameras, in_place: inPlace[r.id] ?? 0 })), { id: 'other', name: null, model: null, cameras: 9, in_place: inPlace.other ?? 0 }],
     views: VIEWS.map((v) => ({ ...v, name: word(v.id, lang), shared: true })),
-    revision: own ? 4 : 0, updated_at: own ? '2026-12-21T08:30:00Z' : null, updated_by: own ? word('uri', lang) : null,
-    can_edit: !admin, can_add_permission: !admin && (kind === 'user' || !['viewer', 'operator'].includes(id)),
+    // the installation's permission revision of the save: it never repeats, 0 = no choice
+    revision: own ? 41 : 0, updated_at: own ? '2026-12-21T08:30:00Z' : null, updated_by: own ? word('uri', lang) : null,
+    can_edit: !admin, can_add_permission: !admin && (kind === 'user' ? !id.startsWith('l_') : !['viewer', 'operator'].includes(id)),
     ...rest,
   };
 }

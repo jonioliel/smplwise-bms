@@ -22,6 +22,9 @@ test.beforeEach(() => {
 });
 test.afterAll(() => {
   applyPageLimits(null);
+  applyInfraWater(false); // one worker runs many files: the module flags go back to their defaults
+  applyInfraGenerator(false);
+  applyInfraMeters(true);
 });
 
 test('nobody limited: every address answers and no link is hidden', () => {
