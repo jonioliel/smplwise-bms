@@ -30,7 +30,7 @@ import {
 } from './turnover-logic';
 import { turnoverCss } from './turnover-styles';
 import { accountHref, adviceText, amount, autoText, billHref, billState, day, emptyText, mediumIcon, mediumText, money, personText, placeLine, readingText, span } from './turnover-words';
-import { placeText } from './words';
+import { own, placeText } from './words';
 
 type Phase = 'loading' | 'error' | 'forbidden' | 'nowhere' | 'choose' | 'preview' | 'saved' | 'undone';
 /** What was done, for whoever opened the dialog. It stays open and shows the result; `close` follows when the person is finished. */
@@ -389,7 +389,7 @@ export class CustomerTurnoverDialog extends LitElement {
       <div class="well"><sw-avatar decorative name=${card?.name ?? ''} size="34"></sw-avatar><div class="tx"><b title=${card?.name ?? ''}>${card?.name}</b>
         <small>${[card?.billing ? tr('לקוח {n}', { n: card.billing.customer_number }) : '', stay?.starts_on ? tr('מחזיק במקום מ־{date}', { date: day(stay.starts_on) }) : ''].filter(Boolean).join(' · ')}</small></div></div>
       ${stay && !stay.unit_id ? html`<div class="note-box calm" data-whole><sw-icon name="floor" size="16"></sw-icon><span>${tr('מתחלפת כל הקומה, על כל היחידות שבה.')}</span></div>` : nothing}
-      ${this.others.length ? html`<div class="note-box calm" data-others><sw-icon name="users" size="16"></sw-icon><span>${tr('מתחלף כאן רק הלקוח {name}. ביחידה נשארים גם: {names}.', { name: card?.name ?? '', names: this.others.map((o) => o.name).join(', ') })}</span></div>` : nothing}
+      ${this.others.length ? html`<div class="note-box calm" data-others><sw-icon name="users" size="16"></sw-icon><span>${tr('מתחלף כאן רק הלקוח {name}. ביחידה נשארים גם: {names}.', { name: own(card?.name ?? ''), names: this.others.map((o) => own(o.name)).join(', ') })}</span></div>` : nothing}
       <div class="pairf">${this.input(tr('היום האחרון'), c.endsOn, (v) => this.set({ endsOn: v }), { name: 'ends', type: 'date', ltr: true, max: addDays(turnovers().today(), -1), off: this.left, error: bad('end') ? tr('בחרו תאריך.') : '' })}
         ${c.who === 'none' ? nothing : this.input(tr('היום הראשון של הלקוח הבא'), c.startsOn, (v) => { this.startTouched = true; this.set({ startsOn: v }); }, { name: 'starts', type: 'date', ltr: true, min: c.endsOn ? addDays(c.endsOn, 1) : '', error: bad('start') ? tr('בחרו תאריך.') : bad('order') ? tr('היום הראשון חייב להיות אחרי היום האחרון.') : '' })}</div>
       ${this.left && this.done && !this.done.starts_on ? html`<div class="note-box calm" data-left><sw-icon name="info" size="16"></sw-icon><span>${tr('המקום פנוי מ־{date}. נשאר לבחור מי נכנס.', { date: day(addDays(c.endsOn, 1)) })}</span><button type="button" class="pill mini" data-made @click=${() => (this.phase = 'saved')}>${tr('מה נעשה')}</button></div>`
@@ -570,14 +570,14 @@ export class CustomerTurnoverDialog extends LitElement {
     const said = this.byHand.length ? [] : (this.view?.missing ?? []).filter((m) => m.code === 'first_bill_by_hand');
     return html`${this.byHand.map((o) => {
       const bill = this.made[o.account_id];
-      return html`<div class="issue" data-by-hand=${o.account_id}><sw-icon name=${mediumIcon(o.medium)} size="18"></sw-icon><div class="say"><p>${tr('אין עדיין חשבון לימים {span}: {name}.', { span: o.by_hand ? span(o.by_hand) : '', name: o.name })}</p></div>
+      return html`<div class="issue" data-by-hand=${o.account_id}><sw-icon name=${mediumIcon(o.medium)} size="18"></sw-icon><div class="say"><p>${tr('אין עדיין חשבון לימים {span}: {name}.', { span: o.by_hand ? span(o.by_hand) : '', name: own(o.name) })}</p></div>
         <div class="keys">${bill ? html`<a class="pill mini" data-hand-bill href=${billHref(o.medium, bill)} @click=${() => this.shut()}>${tr('לטיוטה')}</a>` : html`<button type="button" class="pill mini" data-make-bill ?disabled=${!!this.busy} @click=${() => void this.makeBill(o)}>${tr('יצירת טיוטה')}</button>`}</div></div>`;
     })}${said.map((m) => html`<div class="issue" data-by-hand-said><sw-icon name="warning" size="18"></sw-icon><div class="say"><p>${m.text}</p></div></div>`)}`;
   }
 
   private over() {
     const lost = textsOf(this.undone?.not_restored ?? []);
-    return html`<div class="note-box good" role="status" data-undone><sw-icon name="check" size="16"></sw-icon><span>${tr('ההחלפה בוטלה, והמקום חזר ל{name}.', { name: this.card?.name ?? '' })}</span></div>
+    return html`<div class="note-box good" role="status" data-undone><sw-icon name="check" size="16"></sw-icon><span>${tr('ההחלפה בוטלה, והמקום חזר ל{name}.', { name: own(this.card?.name ?? '') })}</span></div>
       ${lost.length ? html`<div class="hd"><h3>${tr('מה לא חזר')}</h3></div><div class="rows">${lost.map((x) => html`<div class="note-box"><sw-icon name="warning" size="16"></sw-icon><span>${x}</span></div>`)}</div>` : nothing}`;
   }
 

@@ -467,7 +467,7 @@ test.describe('the states', () => {
       const holders = x.source.holders.bind(x.source);
       x.source.holders = async (unit) => [{ id: 'c9', kind: 'person', name: 'רועי אשכול', revision: 1, billing: null }, ...(await holders(unit))];
     } });
-    await expect(page.locator('[data-others]')).toHaveText('מתחלף כאן רק הלקוח נועה ברקת. ביחידה נשארים גם: רועי אשכול.');
+    await expect(page.locator('[data-others]')).toHaveText('מתחלף כאן רק הלקוח \u2068נועה ברקת\u2069. ביחידה נשארים גם: \u2068רועי אשכול\u2069.');
   });
 
   test('one customer in the unit: nothing is said about others, also when they cannot be read', async ({ page }) => {
