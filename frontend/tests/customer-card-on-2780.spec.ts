@@ -76,7 +76,8 @@ for (const look of LOOKS) {
     await expect(match.locator('[data-pair]').first()).toBeVisible();
     await whole(page, match);
     await shot(page, '08-match-real', look);
-    await match.locator('[data-pair] [data-same]').first().click();
+    if (phone()) await match.locator('[data-pair] button').first().click();
+    await match.locator('[data-same]').click();
     await expect.poll(() => mock.writes.length).toBe(1);
     expect(mock.writes[0]?.line).toBe('POST customers/suggestions');
     expect(mock.writes[0]?.body.items).toEqual([expect.objectContaining({ same: true, energy_customer_id: expect.stringMatching(/^e-/), unit_id: expect.any(String) })]);
@@ -107,6 +108,7 @@ for (const look of LOOKS) {
     await expect(strip.locator('[data-customer]')).toHaveCount(2);
     for (const id of ['c2', 'c4']) await expect(strip.locator(`a[href="#/tenants/residents/customer/${id}"]`), id).toBeVisible();
     await whole(page, strip);
+    expect(await strip.locator('[data-before]').evaluateAll((all) => all.every((p) => p.scrollHeight <= p.clientHeight + 1)), 'who was there before is a whole line').toBe(true);
     await shot(page, '03b-two-customers', look);
   });
 

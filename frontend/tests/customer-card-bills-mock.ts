@@ -49,7 +49,7 @@ export async function bills(page: Page, lang: 'he' | 'en' = 'he', customers = tr
     out.writes.push({ line: `${req.method()} ${new URL(req.url()).pathname.replace(/^.*\/api\/v1\//, '')}`, body });
     return body;
   };
-  await page.route('**/api/v1/energy/customers', (route) => {
+  await page.route(/\/api\/v1\/energy\/customers(\?|$)/, (route) => {
     if (route.request().method() === 'GET') return json(route, { items: numbered.map(billing) });
     write(route);
     return json(route, { ...billing(numbered[0] as Customer), customer: { id: numbered[0]?.id } });
