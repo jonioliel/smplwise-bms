@@ -73,6 +73,7 @@ GOLDEN = [
     ("services.access_tokens:prune_uses", ("db",), "remote token uses prune janitor failed", False),  # LOWS-BACKEND-2550 (CORE-11)
     ("services.ha_user_auth:flush_refusal_summaries", ("db",), "refusal summaries janitor failed", False),
     ("services.ha_history:prune_db", ("db",), "ha history prune janitor failed", False),
+    ("services.ha_history:meters_janitor", ("db",), "ha history meters janitor failed", False),  # HISTORY-SIZE-2790
     ("services.device_activity:prune_db", ("db",), "device activity prune janitor failed", False),
     ("services.push:prune", ("db",), "push prune janitor failed", False),
     ("services.incidents:prune_db", ("db",), "incidents janitor failed", False),
