@@ -230,6 +230,9 @@ test('electricity: the list of the meters', async ({ page, led }) => {
       await expect(page.locator('[data-view="cards"]').filter({ visible: true })).toHaveCount(0); // a phone has one list, nothing to choose
       return;
     }
+    const look = await led.see('[data-view="table"]').evaluate((el) => ({ line: getComputedStyle(el).borderTopWidth, round: parseFloat(getComputedStyle(el).borderTopLeftRadius) }));
+    expect(look.line, 'the switch has the look of the module, not of a bare button').toBe('0px');
+    expect(look.round).toBeGreaterThan(8);
     await led.see('[data-view="cards"]').click();
     await expect(led.all('[data-meters-cards] [data-meter]')).toHaveCount(12);
     await led.go(`${EL}/meters`);
@@ -1052,6 +1055,8 @@ if (CARD) {
     await led.still('EN-04', `${ON}: from the card to the page of a meter, and back`, async () => {
       await start(`${EL}/customers/c2`);
       await expect(led.see('customer-card-view [data-customer="k2"]')).toBeVisible();
+      // a wide card shows the meters at once, a narrow one behind a row; either comes with the second answer of the server
+      await expect(led.see('customer-card-view [data-meters] button, customer-card-view [data-open="use"]')).toBeVisible();
       if (!(await led.see('customer-card-view [data-meters] button').isVisible())) await led.see('customer-card-view [data-open="use"]').click();
       await led.see('customer-card-view [data-meters] button').click();
       await expect(page).toHaveURL(/electricity\/control\?meter=m5&from=customer%3Ac2/);
