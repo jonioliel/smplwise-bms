@@ -117,11 +117,11 @@ def _revision(w, unit_id: str) -> int:
 @pytest.fixture()
 def old(settings, monkeypatch, tmp_path):
     """The gate world on the schema of the release before this row, with a storage unit that has an area, a vacant unit, an extra unit
-    of a card and a payment demand (rows in every table that points at the units table)."""
+    of a card and a payment demand (rows in every table that points at the units table). UNIT-TYPES-2780: today's code writes the units
+    on today's schema; the same rows are then copied to a database of the older schema, without the columns later releases added."""
     from smplwise.services.tenants import card_units, store
     from smplwise.services.tenants.activity import SYSTEM
 
-    monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", _before(tmp_path))
     world = build_gate(settings, monkeypatch)
     with world.db.connection() as conn:
         world.ids["s1"] = store.create_unit(conn, floor_id=world.ids["floor3"], label="מחסן 1", kind="storage", actor=SYSTEM)["id"]
@@ -132,7 +132,28 @@ def old(settings, monkeypatch, tmp_path):
         card_units.add(conn, card["id"], card["revision"], world.ids["s1"], actor=SYSTEM)
     set_today(monkeypatch, "2027-03-01")
     create(world, kind_amounts={"apartment": 30000, "storage": 9000}, split="kind", amount_minor=None)
+    monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", _before(tmp_path))
+    older = dbmod.Database(tmp_path / "older.db")
+    older.migrate()
+    _copy_rows(settings.db_path, tmp_path / "older.db")
+    world.db = older
     return world
+
+
+def _copy_rows(source: Path, target: Path) -> None:
+    """The site tree and the residents' tables of `source`, in the columns `target` has."""
+    conn = sqlite3.connect(target)
+    try:
+        conn.execute("ATTACH DATABASE ? AS now", (str(source),))
+        names = [r[0] for r in conn.execute("SELECT name FROM main.sqlite_master WHERE type = 'table' AND (name LIKE 'tenant%' OR name IN ('sites', 'buildings', 'floors'))")]
+        for t in names:
+            has = {r[1] for r in conn.execute(f"PRAGMA now.table_info({t})")}
+            cols = ", ".join(r[1] for r in conn.execute(f"PRAGMA main.table_info({t})") if r[1] in has)
+            conn.execute(f"INSERT OR IGNORE INTO main.{t}({cols}) SELECT {cols} FROM now.{t}")
+        conn.commit()
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+    finally:
+        conn.close()
 
 
 def test_before_the_migration_the_database_refuses_parking(old):
@@ -250,7 +271,7 @@ def test_the_import_reads_the_parking_words_and_creates_parking_units(w):
     lv = _level(w, "floor3")
     p = _preview(w, [f"{lv},ח1,חניה", f"{lv},ח2,חנייה", f"{lv},P3,Parking", f"{lv},P4,parking space", f"{lv},ח5,מקום חניה", f"{lv},X6,castle"])
     rows = {r["unit"]: r for r in p["rows"]}
-    assert rows["X6"]["errors"] == ["kind_invalid"], "an unknown word is still refused"
+    assert rows["X6"]["errors"] == ["kind_unknown"], "an unknown word waits for an answer (UNIT-TYPES-2780) and is not saved without one"
     assert all(rows[u]["errors"] == [] for u in ("ח1", "ח2", "P3", "P4", "ח5"))
     assert {u["label"]: u["kind"] for u in p["units_new"]} == {"ח1": "parking", "ח2": "parking", "P3": "parking", "P4": "parking", "ח5": "parking"}
     _apply(w, p["plan_id"])

@@ -14,7 +14,7 @@ import { nameOf } from './helpers/unit-types';
 // Invented sample data only.
 
 const u = (id: string, floor: string, label: string, kind: 'apartment' | 'vacant' = 'apartment') =>
-  ({ id, floor_id: floor, label, kind, type: kind === 'vacant' ? null : kind, unit_name: nameOf(kind === 'vacant' ? null : kind, label), entrance: '', sort_order: 0, cards: 0, state: 'empty' as const, revision: 1 });
+  ({ id, floor_id: floor, label, kind, entrance: '', sort_order: 0, cards: 0, state: 'empty' as const, revision: 1, type: 'apartment', unit_name: nameOf('apartment', label) });
 const STRUCT: TenantsStructure = {
   building_id: 'b1', revision: 'r1',
   floors: [

@@ -25,7 +25,7 @@ from smplwise import db as dbmod
 ROOT = Path(__file__).resolve().parents[3]
 PKG = ROOT / "smplwise_vms" / "backend" / "smplwise"
 REAL = dbmod.MIGRATIONS_DIR
-MIGRATION = "0263_tenants_unit_types.sql"
+MIGRATION = "0264_tenants_unit_types.sql"
 LAST_276 = 259  # the last migration of the released 2.76.0
 LANGS = ("he", "en", "ar", "ru")
 

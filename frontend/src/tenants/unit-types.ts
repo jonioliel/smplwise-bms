@@ -56,7 +56,7 @@ export class TenantsUnitTypes extends LitElement {
     .row { display: flex; align-items: center; gap: var(--sw-s-3); padding-block: var(--sw-s-1); min-block-size: calc(var(--sw-s-10) + var(--sw-s-1)); border-block-start: thin solid var(--sw-border); min-inline-size: 0; box-sizing: border-box; }
     .ic { flex: none; display: grid; place-items: center; inline-size: var(--sw-s-8); block-size: var(--sw-s-8); border-radius: var(--sw-r-md); background: var(--sw-surface-3); color: var(--sw-text-2); }
     .tx { flex: 1; display: grid; min-inline-size: 0; }
-    .tx b { font-size: var(--sw-fs-base); color: var(--sw-heading); font-weight: var(--sw-fw-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tx b { justify-self: start; max-inline-size: 100%; font-size: var(--sw-fs-base); color: var(--sw-heading); font-weight: var(--sw-fw-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .tx small { font-size: var(--sw-fs-xs); color: var(--sw-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .n { flex: none; font-size: var(--sw-fs-sm); color: var(--sw-text-2); font-variant-numeric: tabular-nums; }
     .acts { flex: none; display: flex; justify-content: flex-end; gap: var(--sw-s-1); min-inline-size: calc(var(--sw-ctl-h-sm) * 2 + var(--sw-s-1)); }

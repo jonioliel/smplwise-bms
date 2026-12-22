@@ -4,7 +4,7 @@
 |---|---|
 | Owner's request | 2026-12-22, approved: a mixed building needs its units called what they are - apartment, shop, floor, storeroom, parking or any other name, for example a hotel room with its number |
 | Branch | `pilot/UNIT-TYPES-2780`, cut from `origin/pilot/PAGE-ACCESS-2770`; the base of 2.78 is the published 2.77.0, `release/2770-all` (97669d080, merged into the branch) |
-| Migration | **0263** `0263_tenants_unit_types.sql` (0261 CUSTOMER-CARD-2780, 0262 METERS-EASY-CONNECT-2780; the number closes up at the merge) |
+| Migration | **0264** `0264_tenants_unit_types.sql` (numbered by the order the rows go out: 0261 METERS-EASY-CONNECT-2780, 0262 METER-CONTROL-SERVER-2780, 0263 the customers) |
 | Builds on | TENANTS-CORE-2690, TENANTS-STRUCT-2690, TENANTS-UNIT-KIND-PARKING-2740, PAGE-ACCESS-2770 |
 
 ## 1. The rule
@@ -65,7 +65,7 @@ Changed: unit answers carry `type` and `unit_name`; `POST /tenants/units` and `P
 accepted); the wizard's exceptions take `type`; the import preview takes `kind_map` and answers `unknown_kinds`; the exported file of a unit is
 `unit-file.csv`.
 
-## 3. Migration 0263
+## 3. Migration 0264
 
 Two tables (`tenant_unit_types`, `tenant_unit_type_defaults`) and one column (`tenant_units.type_key`). One update: in a building whose
 `site.kind` is commercial, units of kind `apartment` take the built-in type `unit`, because those buildings have always read "unit 12". Nothing
@@ -89,8 +89,8 @@ else in any existing row changes. Both tables are in the backup list.
 
 ## 6. For the merge
 
-* **0263 may change its number.** While 0261 and 0262 are not merged, the checks that the numbers are contiguous fail on this branch alone. The
-  number is in the file name, in `GUARDED_MIGRATIONS` (`db.py`) and in `MIGRATION` at the top of `tests/test_unit_types_2780.py`.
+* **Pending the merge: the checks that the numbers are contiguous.** 0261 to 0263 belong to other rows, so those checks fail on this branch
+  alone (section 5) and pass once the three are merged. The rule is unchanged. Should the number move again, it is in the file name, in `GUARDED_MIGRATIONS` (`db.py`) and in `MIGRATION` at the top of `tests/test_unit_types_2780.py`.
 * Generated files (`frontend/src/api/generated/`, `contracts/API_INVENTORY.md`): resolve by running `scripts/gen_wire_types.py` and
   `scripts/api_inventory.py` on the merged tree.
 * The built folders (`smplwise_vms/www*`) are not part of the branch.
@@ -116,7 +116,7 @@ else in any existing row changes. Both tables are in the backup list.
  "screens": ["#/system/tenants?group=types", "#/tenants/structure"], "owner_role": "fullstack", "requires_hardware": false,
  "acceptance": ["Types are added, renamed, translated and removed without a release; each behaves like a base kind", "Every screen, message, export and the residents' app shows the unit's own type and number; a test fails on a fixed word", "A default type per building and floor; the type of many units changes at once, all or nothing", "An import with an unknown type offers to map it or to create it", "Existing units of a 2.76 database keep their behaviour and their name"],
  "requirement_ids": ["R-UNIT-TYPES-2780-1"], "test_ids": ["AT-UNIT-TYPES-2780-1"], "status": "REVIEW", "blocker": null, "priority": "P1",
- "deliverables": ["smplwise_vms/backend/smplwise/services/tenants/unit_types.py", "smplwise_vms/backend/smplwise/services/tenants/gate_unit_names.py", "smplwise_vms/backend/smplwise/migrations/0263_tenants_unit_types.sql", "frontend/src/tenants/unit-types.ts", "frontend/src/tenants/structure-types.ts", "docs/changes/UNIT-TYPES-2780.md"],
+ "deliverables": ["smplwise_vms/backend/smplwise/services/tenants/unit_types.py", "smplwise_vms/backend/smplwise/services/tenants/gate_unit_names.py", "smplwise_vms/backend/smplwise/migrations/0264_tenants_unit_types.sql", "frontend/src/tenants/unit-types.ts", "frontend/src/tenants/structure-types.ts", "docs/changes/UNIT-TYPES-2780.md"],
  "evidence": ["2026-12-22: built red-first on pilot/UNIT-TYPES-2780; results and NOT_RUN in docs/changes/UNIT-TYPES-2780.md section 5; pictures in docs/design/evidence/UNIT-TYPES-2780/"],
  "owner": null, "commit": null, "actual_cost_usd": null}
 ```

@@ -33,10 +33,9 @@ from .tenants_structure import _actor, _building, _editor, _invalid, _may_edit, 
 router = APIRouter(route_class=ModuleFirstRoute)
 
 
-def _list(v: Viewer) -> dict[str, Any]:
-    everywhere = v.holds_installation(CONFIGURE)
-    seen = None if everywhere else [b["id"] for b in v.buildings_with(VIEW)]
-    return unit_types.view(v.conn, building_ids=seen, can_manage=everywhere)
+def _saved(conn: sqlite3.Connection, key: str, moved: int = 0) -> dict[str, Any]:
+    """The list after a write: its caller manages the types (the route's require() decided it), so every building's units are counted."""
+    return {**unit_types.view(conn, building_ids=None, can_manage=True), "key": key, "moved": moved}
 
 
 @router.get("/tenants/unit-types", **wire(W.TenantUnitTypes))
@@ -45,7 +44,8 @@ def list_types(principal: Principal = Depends(current_principal_ro), conn: sqlit
     v = Viewer(conn, principal)
     if not (any(p.startswith("tenants.") for p in v.anywhere()) or v.holds_installation(SYSTEM_CONFIGURE)):
         require(conn, principal, VIEW, INSTALLATION)  # the audited 403
-    return _list(v)
+    everywhere = v.holds_installation(CONFIGURE)
+    return unit_types.view(conn, building_ids=None if everywhere else [b["id"] for b in v.buildings_with(VIEW)], can_manage=everywhere)
 
 
 class WordIn(BaseModel):
@@ -86,7 +86,7 @@ def add_type(request: Request, body: TypeIn, principal: Principal = Depends(curr
         raise _invalid(e) from e
     except store.TenantsError as e:
         raise _refusal(e) from e
-    return {**_list(Viewer(conn, principal)), "key": key, "moved": 0}
+    return _saved(conn, key)
 
 
 @router.patch("/tenants/unit-types/{key}", **wire(W.TenantUnitTypeSaved))
@@ -102,7 +102,7 @@ def change_type(request: Request, key: str, body: TypePatch, principal: Principa
         raise _invalid(e) from e
     except store.TenantsError as e:
         raise _refusal(e) from e
-    return {**_list(Viewer(conn, principal)), "key": key, "moved": 0}
+    return _saved(conn, key)
 
 
 @router.delete("/tenants/unit-types/{key}", **wire(W.TenantUnitTypeSaved))
@@ -116,7 +116,7 @@ def remove_type(request: Request, key: str, revision: int = Query(..., ge=0), re
         raise _invalid(e) from e
     except store.TenantsError as e:
         raise _refusal(e) from e
-    return {**_list(Viewer(conn, principal)), "key": key, "moved": moved}
+    return _saved(conn, key, moved)
 
 
 class DefaultsIn(BaseModel):

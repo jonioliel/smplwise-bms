@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Route } from '@playwright/test';
+import { test, expect, type Locator, type Page, type Route } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -82,9 +82,9 @@ class Mock {
   /** The import: two words nobody knows until `kind_map` (or a new type of that name) answers them. */
   preview(map: Record<string, string>) {
     const known = (w: string) => map[w] ?? this.types.find((t) => t.one.he === w)?.key ?? null;
-    const row = (n: number, unit: string, word: string, type: string | null) => ({ row: n, floor: '4', unit, name: '', phone_masked: null, role: null, warnings: [], creates: type ? ['unit'] : [],
+    const row = (n: number, unit: string, type: string | null) => ({ row: n, floor: '4', unit, name: '', phone_masked: null, role: null, warnings: [], creates: type ? ['unit'] : [],
       action: type ? 'create' : 'error', errors: type ? [] : ['kind_unknown'], ...(type ? { type } : {}) });
-    const rows = [row(2, '401', 'דירה', 'apartment'), row(3, '402', 'קליניקה', known('קליניקה')), row(4, '403', 'קליניקה', known('קליניקה')), row(5, '404', 'חנויות קטנות', known('חנויות קטנות'))];
+    const rows = [row(2, '401', 'apartment'), row(3, '402', known('קליניקה')), row(4, '403', known('קליניקה')), row(5, '404', known('חנויות קטנות'))];
     const good = rows.filter((r) => !r.errors.length);
     return named({
       plan_id: `imp-${this.calls.length}`, expires_in: 1800, building_id: 'b1', file: { kind: 'csv', rows: 4, sheet: null },
@@ -205,6 +205,16 @@ async function openTypes(page: Page) {
   await expect(settings(page).locator('[data-type-row]').first()).toBeVisible({ timeout: 30_000 });
   return settings(page);
 }
+/** The row of a type, on whichever page of the list it stands (a low screen shows fewer rows). */
+async function typeRow(s: Locator, key: string): Promise<Locator> {
+  const row = s.locator(`[data-type-row="${key}"]`);
+  const pager = s.locator('[data-types-pager]');
+  await expect(s.locator('[data-type-row]').first()).toBeVisible();
+  while ((await pager.count()) && (await pager.locator('[data-pager-prev]').isEnabled())) await pager.locator('[data-pager-prev]').click();
+  while (!(await row.count()) && (await pager.count()) && (await pager.locator('[data-pager-next]').isEnabled())) await pager.locator('[data-pager-next]').click();
+  await expect(row).toHaveCount(1);
+  return row;
+}
 const writes = (mock: Mock) => mock.calls.map((c) => [c.method, c.path.replace('tenants/', ''), c.body]);
 
 test.describe('UNIT-TYPES-2780 the structure editor', () => {
@@ -226,11 +236,13 @@ test.describe('UNIT-TYPES-2780 the structure editor', () => {
     const card = s.locator('[data-cell-edit="202"]');
     await expect(card.locator('select[data-unit-type]')).toHaveValue('room');
     await expect(card.locator('select[data-unit-type] option')).toHaveCount(9);
-    await expect(s.locator('[data-cell="202"]').first()).toContainText('חדר 202');
+    // a phone opens the card in the list's place: its name stands in the card's title
+    const name = s.locator('[data-unit-list] [data-cell="202"], [data-unit-title]').first();
+    await expect(name).toContainText('חדר 202');
     await noScroll(page, 'the unit card');
     await shot(page, info.project.name, '02-structure-unit');
     await card.locator('select[data-unit-type]').selectOption('t_clinic');
-    await expect(s.locator('[data-cell="202"]').first()).toContainText('קליניקה 202');
+    await expect(name).toContainText('קליניקה 202');
     await card.locator('[data-vacant]').click();
     await expect(card.locator('[data-vacant]')).toHaveAttribute('aria-pressed', 'true');
     await expect(card.locator('select[data-unit-type]')).toHaveValue('t_clinic'); // a vacant unit keeps its type
@@ -303,12 +315,11 @@ test.describe('UNIT-TYPES-2780 the types in the settings', () => {
   test('add a type, rename a built-in one and give it its name back, remove one with a replacement', async ({ page }, info) => {
     const mock = await install(page);
     const s = await openTypes(page);
-    await expect(s.locator('[data-type-row]')).toHaveCount(9);
-    await expect(s.locator('[data-type-row="t_clinic"]')).toContainText('קליניקה · קליניקות');
-    await expect(s.locator('[data-type-row="t_clinic"]')).toContainText('מתנהג כמו משרד');
-    await expect(s.locator('[data-type-row="shop"] [data-type-remove]')).toHaveCount(0); // a built-in type is never removed
     await noScroll(page, 'the types');
     await shot(page, info.project.name, '07-types-list');
+    await expect(await typeRow(s, 't_clinic')).toContainText('קליניקה · קליניקות');
+    await expect(await typeRow(s, 't_clinic')).toContainText('מתנהג כמו משרד');
+    await expect((await typeRow(s, 'shop')).locator('[data-type-remove]')).toHaveCount(0); // a built-in type is never removed
 
     await s.locator('[data-type-add]').click();
     const dlg = s.locator('[data-type-dialog]');
@@ -326,19 +337,19 @@ test.describe('UNIT-TYPES-2780 the types in the settings', () => {
     await expect(s.locator('[data-types-note]')).toHaveText('הסוג נשמר');
     expect(mock.calls[0].body).toMatchObject({ name: 'בית קפה', plural: 'בתי קפה', base: 'shop', icon: 'cup', names: { en: { one: 'Cafe', many: '' } } });
 
-    await s.locator('[data-type-row="shop"] [data-type-edit]').click();
+    await (await typeRow(s, 'shop')).locator('[data-type-edit]').click();
     await expect(dlg.locator('select[data-f="base"]')).toHaveCount(0); // what a built-in type behaves like never changes
     await dlg.locator('input[data-f="name"]').fill('בוטיק');
     await dlg.locator('[data-type-save]').click();
-    await expect(s.locator('[data-type-row="shop"]')).toContainText('בוטיק');
-    await s.locator('[data-type-row="shop"] [data-type-edit]').click();
+    await expect(await typeRow(s, 'shop')).toContainText('בוטיק');
+    await (await typeRow(s, 'shop')).locator('[data-type-edit]').click();
     await dlg.locator('[data-type-original]').click();
     await dlg.locator('[data-type-save]').click();
-    await expect(s.locator('[data-type-row="shop"]')).toContainText('חנות');
+    await expect(await typeRow(s, 'shop')).toContainText('חנות');
 
     mock.floors[1].units[0].type = 't_clinic';
     await page.reload();
-    await s.locator('[data-type-row="t_clinic"] [data-type-remove]').click();
+    await (await typeRow(s, 't_clinic')).locator('[data-type-remove]').click();
     const drop = s.locator('[data-type-drop]');
     await expect(drop).toContainText('הסוג נמצא בשימוש: יחידה אחת');
     await expect(drop.locator('[data-type-drop-yes]')).toHaveAttribute('disabled', '');
@@ -369,7 +380,7 @@ test.describe('UNIT-TYPES-2780 extreme data', () => {
     await expect(s.locator('[data-types-pager]')).toBeVisible();
     await noScroll(page, '30 types');
     await shot(page, info.project.name, '10-extreme-types');
-    await s.locator('[data-type-row="t_long"] [data-type-edit]').click();
+    await (await typeRow(s, 't_long')).locator('[data-type-edit]').click();
     await noScroll(page, 'the dialog of a long name');
     await shot(page, info.project.name, '11-extreme-dialog');
 
