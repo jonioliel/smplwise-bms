@@ -74,7 +74,9 @@ test.describe('TENANTS-COMMITTEE-BUILDING-PICKER-2750 the picked building on eve
     expect(c).toMatch(/function named\(\): string \| undefined \{\s*return picked \|\| undefined;\s*\}/);
     expect(c).not.toMatch(/\bctx\.saved\b|localStorage|sessionStorage|indexedDB/);
     // the entry passes the building through, as given
-    expect(code('app.ts')).toMatch(/get: \(p, b\) => api\.get\(p, b\), send: \(m, p, body, b\) => api\.send\(m, p, body, b\), image: \(p, b\) => api\.image\(p, b\)/);
+    expect(code('app.ts')).toMatch(
+      /get: \(p, b\) => ask\(\(\) => api\.get\(p, b, id\)\), send: \(m, p, body, b\) => ask\(\(\) => api\.send\(m, p, body, b, id\)\), image: \(p, b\) => ask\(\(\) => api\.image\(p, b, id\)\)/, // RESIDENT-SAME-PERSON-2780: with its device
+    );
     expect(code('registry.ts')).toMatch(/get<T>\(path: string, building\?: string\): Promise<Result<T>>;/);
   });
 

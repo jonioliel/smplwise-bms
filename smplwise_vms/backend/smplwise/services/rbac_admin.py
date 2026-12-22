@@ -30,7 +30,7 @@ from .timeutil import parse_utc
 
 PERMISSION_LABELS: dict[str, str] = {
     "map.read": "צפייה במפה",
-    "entity.state.read": "מצב ישויות HA",
+    "entity.state.read": "מצב ההתקנים",
     # devices.read (CR-007 slice 1): the read-only "חשמל והתקנים" area - HA floors → areas → per-domain cards with live
     # counts. Granted like map.read (viewer and above, not kiosk); a floor-scoped binding narrows it to the entities
     # placed on those floors exactly as entity.state.read does in routers/ha.py. Control is a separate permission
@@ -97,7 +97,7 @@ PERMISSION_LABELS: dict[str, str] = {
     "cases.manage": "תיקי חקירה: צפייה, יצירה ועריכה",
     "rules.manage": "חוקי התראה: צפייה, יצירה ועריכה",
     "cases.share": "תיקי חקירה: מסירת תיק לגורם חיצוני בקישור מוגן",
-    "ha.entity.control": "שליטה בישויות HA",
+    "ha.entity.control": "שליטה בהתקנים",
     "audio.talk": "דיבור דו־כיווני",
     "camera.ptz": "שליטת PTZ",
     # NN5 F2 (Frigate control, docs/changes/CR-029-FRIGATE-PROVIDER.md): the only permissions that write to a Frigate recorder. Every one is checked on the
@@ -223,7 +223,7 @@ PERMISSION_LABELS: dict[str, str] = {
     "nvr.system.reboot": "NVR: הפעלה מחדש",
     # CAMERA-REBOOT-2407 (owner decision 2026-11-07): reboot ONE camera through its NVR channel; sensitive, camera-scoped.
     "nvr.camera.reboot": "NVR: הפעלה מחדש של מצלמה",
-    "rules.ha_notify": "חוקים: התראה דרך Home Assistant (notify)",
+    "rules.ha_notify": "חוקים: התראה דרך מערכת הבית",
     # access.read is granted broadly in roles.json (viewer and above, not kiosk) on purpose: a product decision mirroring
     # map.read's own breadth, recorded as a deviation in docs/changes/CR-005-ACCESS-CONTROL-INTEGRATION.md (T054). Since
     # CR-036 it covers the stations of the entry center only (online, ringing, doors, camera stills): no person data - B0

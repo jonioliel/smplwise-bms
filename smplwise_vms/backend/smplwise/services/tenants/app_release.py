@@ -59,7 +59,7 @@ MIN_SDK = 24  # Android 7: the first version that verifies the v2 block (securit
 # The owner's release certificate of the residents' app (SHA-256 of the DER certificate, lower-case hex). None until the key exists and
 # the Android row's first release records its fingerprint here; while it is None nothing is offered (`no_pin`, fail closed). Tests set
 # their own value.
-RESIDENT_CERT_SHA256: str | None = None
+RESIDENT_CERT_SHA256: str | None = "a44e63fc1a1d3e3d30eb9fd53b0bc24850ceba609922f615e82cbf9d7b2ecfa2"
 DEBUG_SUBJECT_CN = "Android Debug"
 
 SIDECAR_FIELDS = frozenset({"applicationId", "versionCode", "versionName", "sha256", "signing", "certSha256"})

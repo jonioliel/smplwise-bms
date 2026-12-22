@@ -425,6 +425,9 @@ docs/security/TENANTS_RESIDENT_GATE.md section 9). Change note: `docs/changes/TE
   `-PresidentFirstRelease=true`. It prints the certificate's SHA-256, which the server pins
   (`services/tenants/app_release.RESIDENT_CERT_SHA256`): without that pin the site offers no package at all. The key is
   created once by the owner and kept offline, never in the repository.
+  `scripts/resident_key.py` makes, checks, backs up and records it, and `scripts/resident_package.py` builds, verifies and places
+  the signed package (TENANTS-RESIDENT-KEY-2730; the owner's guide: `docs/ops/RESIDENT_KEY_HE.md`); with the fingerprint recorded
+  first, the first-release flag is not needed.
 - **Dependencies.** The splash-screen and biometric libraries are the operator app's only (`operatorImplementation`): the
   residents' package asks for no biometric or fingerprint permission (check: `aapt dump permissions`).
 - **Screen privacy.** The recent-apps list shows no picture of the app (Android 13+ hides the thumbnail; below that the
