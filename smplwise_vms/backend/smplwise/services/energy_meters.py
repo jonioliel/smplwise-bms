@@ -197,7 +197,7 @@ def _live_devices(conn: sqlite3.Connection) -> set[str]:
 # ---------------------------------------------------------------- registry
 
 COLUMNS = ("m.id, m.source_kind, m.source_ref, m.display_name, m.unit, m.unit_factor, m.area_id, m.status, m.status_reason, m.max_kw, m.revision, m.created_at, m.created_by, m.updated_at, m.retired_at, "
-           "m.ratio, m.is_main, m.floor_id AS place_floor_id, m.unit_id AS place_unit_id")  # METERS-EASY-CONNECT-2780 (0262)
+           "m.ratio, m.is_main, m.floor_id AS place_floor_id, m.unit_id AS place_unit_id")  # METERS-EASY-CONNECT-2780 (0261)
 AREA_SQL = f"""SELECT {COLUMNS}, e.device_id AS device_id, {DEVICE_NAME_SQL} AS device_name, COALESCE(e.name, e.original_name) AS entity_name,
                       COALESCE(a.name, e.area_name) AS area_name, COALESCE(m.area_id, e.area_id) AS eff_area_id,
                       CASE WHEN a.area_id IS NOT NULL THEN a.floor_id ELSE e.ha_floor_id END AS floor_id,
