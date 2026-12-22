@@ -8,8 +8,8 @@ import { settle } from './helpers/settle';
 import { installMfaMock } from './mfa-screens-mocks';
 
 // SMALL-FINDINGS-2780, on the REAL build against a mocked backend, Hebrew and English, on a computer, a tablet and a phone:
-//  1. the one-line state row (<sw-state-panel compact>): its tile keeps its own width whatever the words beside it are (the loading tile is a
-//     circle, not an oval), and the heading and the hint start on the same line - the shorter of the two is not centred over the other;
+//  1. the one-line state row (<sw-state-panel compact>): its tile keeps its own width whatever the words beside it are (the loading circle is
+//     not an oval), and the heading and the hint start on the same line - the shorter of the two is not centred over the other;
 //  2. the three steps of the tenants file import: every step's word stands inside its own key, on one line (360 px wide too).
 // Invented data only.
 //   SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/evidence-small-findings-2780.spec.ts --workers=1
