@@ -40,6 +40,17 @@ export interface PreviewBody {
 
 export const previewCustomer = (body: PreviewBody): Promise<CustomerPreview> => post<CustomerPreview>('customers/preview', body);
 
+const plain = (name: string): string => name.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+/** Whether somebody of this name already has a resident card in the unit. When it cannot be known the answer is no: the save itself refuses a double. */
+export async function residentThere(unitId: string, name: string): Promise<boolean> {
+  try {
+    const { people } = await previewCustomer({ door: 'residents', name, unit_id: unitId, customer: {} });
+    return people.some((p) => p.unit_id === unitId && plain(p.name) === plain(name));
+  } catch {
+    return false;
+  }
+}
+
 /** Whom an answer names: a customer, a customer of the bills nobody linked yet, or a resident of no customer. */
 export const sameId = (s: CustomerSame): string => s.id ?? s.energy_customer_id ?? s.card_id ?? '';
 

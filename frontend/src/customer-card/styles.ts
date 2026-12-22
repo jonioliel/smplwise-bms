@@ -39,6 +39,8 @@ export const customerCss = css`
   .fit > .grow { flex: 1; }
   .well { min-block-size: calc(var(--sw-s-10) + var(--sw-s-1h)); box-sizing: border-box; }
   .well sw-icon { flex: none; color: var(--sw-text-3); }
+  /* the second line of a row has dates: it takes another line and is never cut (the lists measure their tallest row) */
+  .fit .well .tx small { white-space: normal; overflow-wrap: anywhere; }
   a.well { color: inherit; text-decoration: none; }
   a.well:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); outline-offset: calc(-1 * var(--sw-focus-w)); }
   .well.past { background: transparent; border: thin dashed var(--sw-border-strong); }

@@ -9,7 +9,7 @@ import { residentsCss } from '../tenants/residents-styles';
 import { tr } from '../i18n/msg/customer-card';
 import { meterHref } from './routes';
 import { canTurnover, turnoverDialog, turnoverIcon, turnoverKey } from './turnover';
-import { day, money, monthBrief, whole } from './words';
+import { day, money, monthBrief, own, whole } from './words';
 
 /** The other customers of a unit that several share (`together`). */
 type Also = { also?: readonly CustomerHead[] };
@@ -57,12 +57,13 @@ export class CustomerUnitStrip extends LitElement {
     dd { margin: 0; font-weight: var(--sw-fw-semibold); color: var(--sw-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     dd.late { color: var(--sw-danger-text); }
     a.link { color: var(--sw-accent-text); font-weight: var(--sw-fw-semibold); text-decoration: none; }
-    .before { margin: 0; font-size: var(--sw-fs-sm); color: var(--sw-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .before { flex: none; margin: 0; font-size: var(--sw-fs-sm); color: var(--sw-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     :host { gap: var(--sw-s-1h); }
     .line { background: var(--sw-accent-soft); color: inherit; text-decoration: none; padding-block: var(--sw-s-1h); }
     .line sw-icon { flex: none; color: var(--sw-accent-text); }
     .lines { display: flex; flex-wrap: wrap; gap: var(--sw-s-1h); min-inline-size: 0; }
-    .one { display: flex; align-items: center; gap: var(--sw-s-1h); flex: 1 1 calc(50% - var(--sw-s-1h)); min-inline-size: 0; }
+    .one { display: flex; align-items: center; gap: var(--sw-s-1h); flex: none; min-inline-size: 0; }
+    .lines .one { flex: 1 1 calc(50% - var(--sw-s-1h)); }
     .one .line { flex: 1; min-inline-size: 0; }
     .swap { flex: none; }
     .line .sum { flex: none; font-weight: var(--sw-fw-semibold); color: var(--sw-heading); }
@@ -150,7 +151,7 @@ export class CustomerUnitStrip extends LitElement {
 
   private earlier(d: UnitCustomer) {
     const b = d.before;
-    return b ? html`<p class="before" data-before title=${b.name}>${b.starts_on ? tr('לפני כן: {name}, {from} עד {to}', { name: b.name, from: day(b.starts_on), to: day(b.ends_on) }) : tr('לפני כן: {name}, עד {to}', { name: b.name, to: day(b.ends_on) })}</p>` : nothing;
+    return b ? html`<p class="before" data-before title=${b.name}>${b.starts_on ? tr('לפני כן: {name}, {from} עד {to}', { name: own(b.name), from: day(b.starts_on), to: day(b.ends_on) }) : tr('לפני כן: {name}, עד {to}', { name: own(b.name), to: day(b.ends_on) })}</p>` : nothing;
   }
 
   render() {

@@ -12,7 +12,7 @@ import { CustomerScreen } from './base';
 import { BUILDING, floorOf, floorsOf, meterName, peopleIn, placeIcon, reachOf, unitById, unitCustomer, unitName } from './fixtures';
 import { lastUse, toPay, unpaid, type Contact } from './model';
 import { customerCss } from './styles';
-import { money, numberText, reachText, roleText, spanText, whole } from './words';
+import { money, numberText, own, reachText, roleText, spanText, whole } from './words';
 
 /**
  * CUSTOMER-CARD-2780 `<customer-place-view>`: the way to the customer from the building - the residents screen's tree and picture, and the
@@ -134,7 +134,7 @@ export class CustomerPlaceView extends CustomerScreen {
         : html`<div class="none grow"><sw-icon name=${placeIcon(unit?.typeKey ?? '')} size="24"></sw-icon><span>${tr('אין כאן לקוח כרגע. לקוח חדש ייפתח יחד עם איש הקשר הראשון שלו.')}</span>
           <button type="button" class="pill primary" @click=${() => this.say('new-person', { unit: this.unit })}><sw-icon name="plus" size="16"></sw-icon>${tr('לקוח חדש כאן')}</button></div>
           ${unit ? html`<div class="note-box calm"><sw-icon name="bolt" size="16"></sw-icon><span>${tr('מונה "{meter}" מותקן כאן. אפשר לפתוח עליו חשבון חשמל באותו טופס.', { meter: meterName(unit) })}</span>${this.meter('', meterName(unit))}</div>` : nothing}`}
-      ${before[0] ? html`<div class="note-box calm" data-before><sw-icon name="history" size="16"></sw-icon><span>${tr('לפני כן: {name}, {span}. זה כרטיס נפרד, והלקוח הנוכחי לא רואה אותו.', { name: before[0].name, span: spanText(before[0]) })}</span></div>` : nothing}
+      ${before[0] ? html`<div class="note-box calm" data-before><sw-icon name="history" size="16"></sw-icon><span>${tr('לפני כן: {name}, {span}. זה כרטיס נפרד, והלקוח הנוכחי לא רואה אותו.', { name: own(before[0].name), span: spanText(before[0]) })}</span></div>` : nothing}
     </section>`;
   }
 

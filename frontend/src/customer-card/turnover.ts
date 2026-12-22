@@ -23,7 +23,7 @@ export const turnoverIcon = (name: string, press: () => void) => html`<button ty
 export const turnoverNext = (press: () => void) => html`<button type="button" class="pill primary" data-to-turnover @click=${press}><sw-icon name="users" size="16"></sw-icon>${tr('המשך להחלפת לקוח')}</button>`;
 
 /** Back in that form: the unit has its new customer, and the person still has no card. */
-export const turnoverDone = () => html`<div class="full note-box calm" role="status" data-turned><sw-icon name="check" size="16"></sw-icon><span>${tr('הלקוח של היחידה הוחלף. נשאר ליצור את כרטיס הדייר.')}</span></div>`;
+export const turnoverDone = () => html`<div class="full note-box saved" role="status" data-turned><sw-icon name="check" size="16"></sw-icon><span>${tr('ההחלפה נשמרה. נשאר ליצור את כרטיס הדייר.')}</span></div>`;
 
 /** What was typed in another form about whoever comes in, so that it is not typed twice. `startsOn` is a day (YYYY-MM-DD) or ''. */
 export interface TurnoverStart {

@@ -2,8 +2,8 @@
 
 Status: **approved for development by the owner on 2026-12-22; behind a switch that is off** (`customers.enabled`). While it is off every
 screen is the screen of today: no new entry, no new request, no row filled in by the upgrade. Two things change also with the switch off:
-the number of residents of a unit is no longer cut in a mixed building, and the WhatsApp consent of a resident card has its title (see the
-CHANGELOG lines).
+the number of residents of a unit is no longer cut in a mixed building, and three choices in the form of a resident card have their titles (see
+the CHANGELOG lines).
 
 Owner, 2026-12-22: the electricity accounts, the residents' app and the residents' management are about the same people; everything
 about one customer - apartment, unit or rented floor - must be seen together, and a customer created on either side exists on both.
@@ -80,7 +80,7 @@ invented customers (`00a` customers, `00b` the side sheet, `00c` residents of a 
 | Screen | What is added |
 |---|---|
 | `#/infra/electricity/customers` | every customer of the bills with his place and what he owes, customers without an account, the way to the matching |
-| `#/infra/electricity/customers/<billing customer id>`, `.../card/<customer id>` without an account | the customer card; `?edit=1` opens the form of before over it, with every field and action it had |
+| `#/infra/electricity/customers/<billing customer id>`, `.../card/<customer id>` without an account | the customer card; `?edit=1` opens the form of before over it, with every field and action it had: what it saves is on the card at once, and removing the customer goes back to the list |
 | `#/infra/electricity/customers/match` | the first matching of the customers that exist |
 | `#/infra/electricity/customers/new`, `#/infra/water/customers/new` | the form of a new customer: who, where, whoever is registered there, an account on the meters of the place |
 | `#/infra/electricity/accounts/new?customer=<billing customer id>` | the wizard starts with that customer |
@@ -95,8 +95,12 @@ invented customers (`00a` customers, `00b` the side sheet, `00c` residents of a 
   place, and only for whoever may see the payments of that building. Inquiries are of his contacts, or of the unit while he held it.
 - **Replacing the customer of a unit** is CUSTOMER-TURNOVER-2780. The key is shown once `customer-card/turnover-dialog.ts` is in the build
   (`turnover.ts`), to whoever manages the residents, the accounts and the bills: in the card with one unit, else from the unit. The form of a
-  new resident never ends a customer: "a new customer instead" opens the same dialog with the name, the phone and the date that were typed, and
-  while the dialog is not in the build the person can only join.
+  new resident never ends a customer: "a new customer instead" opens the same dialog with the name, the phone and the date that were typed.
+  Closing it returns to the form as it was; after it saved, the form says so and the resident's card is still to be created, unless he has one
+  in the unit already. While the dialog is not in the build the person can only join.
+- **A unit that several customers share** shows all of them, each with the way to his card and, for whoever may, his own key to replace him.
+- **Permissions of the pages**: the inquiries on the card are a line of another area (`LEFT_OUT` in `test_page_routes_2770.py`); the customers
+  pages ask for no new permission.
 - **Tab rows** (the parts of the card on a tablet, the groups of the matching) follow the tab settings of the system.
 - **`unit_name`** (UNIT-TYPES-2780): `placeText()` in `customer-card/words.ts` is the one place to take it from.
 
@@ -111,7 +115,9 @@ built: the file import through the same path, following a unit that is merged in
 - `smplwise_vms/backend/tests/test_customer_parts_2780.py`: the bills, consumption, charges and inquiries of the card by permission and by days.
 - `frontend/tests/customer-card-off-2780.spec.ts`: with the switch off the customers, the wizard, the residents and the inquiries are as today.
 - `frontend/tests/customer-card-on-2780.spec.ts`: with it on the customers, the card, the form of before, the first matching, a new customer
-  and the switch in the settings, on the real screens; the pictures of them with `SW_EVIDENCE=1`.
+  a unit two customers share and the switch in the settings, on the real screens; the pictures of them with `SW_EVIDENCE=1`. Three of its tests
+  were written red (server, `ff7436e81`: 7 failed, 2 passed) for what the standing check of the merged branch found missing against 2.77: the
+  card after its form saved, the way back after a customer was removed, and the details in a row of the list on a phone.
 - `frontend/tests/unit-customer-card-2780.spec.ts`: the rules of `model.ts`, the names of places, the lazy mockup.
 - `frontend/tests/evidence-customer-card-mockup-2780.spec.ts` (`SW_EVIDENCE=1`): the pictures of `docs/design/evidence/CUSTOMER-CARD-2780/`
   and, on each of them, that nothing is cut; demo, worst-case and empty data. `evidence-customer-card-today-2780.spec.ts`: the real
@@ -123,7 +129,7 @@ built: the file import through the same path, following a unit that is merged in
 - כרטיס לקוח (כבוי כברירת מחדל): כל מה שקשור ללקוח אחד במקום אחד, היחידות שלו, אנשי הקשר, החשבונות, הצריכה והפניות, עם קישורים מהחשמל, מהמים וממסך הדיירים. לקוח חדש מהחשבונות או מהדיירים נשמר פעם אחת ומופיע בשני הצדדים. ההפעלה היא בהגדרות קשרי הדיירים, וכיבוי מחזיר את המסכים של קודם בלי לאבד נתונים. - Customer card (off by default): everything about one customer in one place - the units, contacts, bills, consumption and inquiries, with links from the electricity, the water and the residents screens. A customer made from the bills or from the residents is saved once and is on both sides. It is turned on in the Tenant Relations settings; turning it off brings the previous screens back and loses no data.
 
 ### תוקן - Fixed
-- כרטיס דייר, עריכה ויצירה (קשרי דיירים): לבחירה "לא ידוע / הסכים / סירב" יש עכשיו כותרת, "הסכמה לוואטסאפ". - The form of a resident card (Tenant Relations): the choice "Unknown / Agreed / Declined" now has its title, "WhatsApp consent".
+- כרטיס דייר, עריכה ויצירה (קשרי דיירים): לשלוש בחירות יש עכשיו כותרת: "תפקיד", "שפת ההודעות" ו"הסכמה לוואטסאפ". - The form of a resident card (Tenant Relations): three choices now have their titles: "Role", "Message language" and "WhatsApp consent".
 - דיירים ועסקים, רשימת היחידות של הקומה (קשרי דיירים): בבניין מעורב מספר הדיירים והעסקים ביחידה מוצג ראשון ותמיד נראה. קודם הכותרת נחתכה, ודווקא המספר נעלם. - Residents, the list of a floor's units (Tenant Relations): in a mixed building the number of residents and businesses of a unit comes first and is always shown. Before, the heading was cut and the number was the part that disappeared.
 
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)

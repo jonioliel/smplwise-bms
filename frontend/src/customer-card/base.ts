@@ -21,6 +21,8 @@ export abstract class CustomerScreen extends LitElement {
   @state() private rooms: Readonly<Record<string, number>> = {};
   @state() private pages: Readonly<Record<string, number>> = {};
   protected readonly tabsMode = new TabsModeController(this, 'area');
+  /** The tallest row a list has drawn in this width: rows of different heights never leave the last one cut. */
+  private readonly tallest = new Map<string, { width: number; height: number }>();
   private ro?: ResizeObserver;
   private stopTabs?: () => void;
 
@@ -44,12 +46,16 @@ export abstract class CustomerScreen extends LitElement {
   private measure() {
     const next: Record<string, number> = { ...this.rooms };
     for (const box of this.renderRoot.querySelectorAll<HTMLElement>('[data-fit]')) {
-      const row = box.firstElementChild as HTMLElement | null;
-      if (!row?.offsetHeight || !box.clientHeight) continue;
+      const id = box.dataset['fit'] ?? '';
+      const drawn = Math.max(0, ...[...box.children].map((row) => (row as HTMLElement).offsetHeight));
+      if (!drawn || !box.clientHeight) continue;
+      const was = this.tallest.get(id);
+      const height = was?.width === box.clientWidth ? Math.max(was.height, drawn) : drawn;
+      this.tallest.set(id, { width: box.clientWidth, height });
       const look = getComputedStyle(box);
       const gap = Number.parseFloat(look.rowGap) || 0;
       const across = look.display === 'grid' ? look.gridTemplateColumns.split(' ').length : 1;
-      next[box.dataset['fit'] ?? ''] = across * Math.max(1, Math.floor((box.clientHeight + gap) / (row.offsetHeight + gap)));
+      next[id] = across * Math.max(1, Math.floor((box.clientHeight + gap) / (height + gap)));
     }
     if (Object.entries(next).some(([k, v]) => this.rooms[k] !== v)) this.rooms = next;
   }
