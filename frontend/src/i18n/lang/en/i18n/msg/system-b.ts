@@ -1018,6 +1018,7 @@ export const en = {
   'גרור את {name}': 'Drag {name}',
   'ידית גרירה': 'drag handle',
   'הדרך חזרה לעורך הזה: אי אפשר להסתיר': 'The way back to this editor: it cannot be hidden',
+  'המסך לא עובד בלי הלשונית הזו: אי אפשר להסתיר': 'The screen does not work without this tab: it cannot be hidden',
   'הזז למעלה: {name}': 'Move up: {name}',
   'הזז למטה: {name}': 'Move down: {name}',
   'הצגת {name}': 'Show {name}',

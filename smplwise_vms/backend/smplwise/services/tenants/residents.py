@@ -228,6 +228,11 @@ def _seen_channel(channel: str, mgmt: bool) -> str:
     return "none" if channel == "wa" and not mgmt else channel
 
 
+def channel_for(card: dict[str, Any], devices: int, mgmt: bool) -> str:
+    """`channel_of` as this caller may read it."""
+    return _seen_channel(channel_of(card, devices), mgmt)
+
+
 def _seen_status(status: str, mgmt: bool) -> str:
     """`incoming` / `leaving` tell the dates: for a caller who does not manage the building a live card reads `current`."""
     return "current" if status in ("incoming", "leaving") and not mgmt else status

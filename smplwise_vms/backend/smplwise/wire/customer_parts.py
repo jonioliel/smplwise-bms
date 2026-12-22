@@ -1,0 +1,136 @@
+"""Response models of routers/customer_parts.py (CUSTOMER-CARD-2780): what other modules keep about a customer. A part is null when its module
+is off or the caller may not open the screen it comes from."""
+from __future__ import annotations
+
+from . import ExactModel
+from .customers import CustomerHead, CustomerHolding
+
+NO_JSON: frozenset[str] = frozenset()
+UNMODELLED: frozenset[str] = frozenset()
+
+
+class CustomerOwed(ExactModel):
+    """What waits for payment in electricity and water. `late`: how many of the open ones passed the due date stored on them."""
+    to_pay: str
+    open: int
+    late: int
+
+
+class CustomerBill(ExactModel):
+    """One bill of the bills screens. `utility`: power / water; `state`: open / late / paid; the last day is included."""
+    id: str
+    utility: str
+    account_id: str
+    number: str
+    starts_on: str
+    ends_on: str
+    due_date: str | None
+    total: str
+    state: str
+
+
+class CustomerBills(CustomerOwed):
+    items: list[CustomerBill]
+
+
+class CustomerUsed(ExactModel):
+    """The consumption printed on his last bill (kWh or cubic metres)."""
+    ends_on: str
+    amount: str
+
+
+class CustomerUse(ExactModel):
+    power: CustomerUsed | None
+    water: CustomerUsed | None
+
+
+class CustomerMeter(ExactModel):
+    id: str
+    utility: str
+    name: str
+
+
+class CustomerDue(ExactModel):
+    """A charge of the building (the house committee) on a unit he held on its due date. `state`: unpaid / late / reported / paid / exempt."""
+    id: str
+    charge_id: str
+    title: str
+    unit_id: str
+    label: str
+    due_date: str
+    amount_minor: int
+    currency: str
+    state: str
+
+
+class CustomerInquiry(ExactModel):
+    id: str
+    subject: str
+    state: str
+    open: bool
+    created_at: str
+
+
+class CustomerReached(ExactModel):
+    """How one of his people is reached: `app` / `wa` / `none`, as the residents screen says it to this caller."""
+    card_id: str
+    channel: str
+
+
+class CustomerCan(ExactModel):
+    """What this caller may change: his details; his units and his people (each change is checked again on its own)."""
+    details: bool
+    places: bool
+
+
+class CustomerParts(ExactModel):
+    can: CustomerCan
+    people: list[CustomerReached]
+    bills: CustomerBills | None
+    use: CustomerUse
+    meters: list[CustomerMeter]
+    dues: list[CustomerDue] | None
+    inquiries: list[CustomerInquiry] | None
+
+
+class CustomerBefore(ExactModel):
+    """Who held the unit before."""
+    id: str
+    name: str
+    starts_on: str | None
+    ends_on: str
+
+
+class UnitCustomer(ExactModel):
+    """The customer of a unit today, in short. `also`: the others who hold it at the same time (`others`: how many)."""
+    customer: CustomerHead | None
+    holding: CustomerHolding | None
+    others: int
+    also: list[CustomerHead]
+    bills: CustomerOwed | None
+    use: CustomerUse
+    meters: list[CustomerMeter]
+    before: CustomerBefore | None
+
+
+class CustomerPlace(ExactModel):
+    unit_id: str | None
+    floor_id: str | None
+    label: str | None
+    kind: str | None
+    floor_name: str | None
+    building_name: str | None
+
+
+class CustomerRow(ExactModel):
+    """One line of the customers list. `id` null: a billing customer that was not matched to a unit yet."""
+    id: str | None
+    energy_customer_id: str | None
+    kind: str | None
+    name: str
+    places: list[CustomerPlace]
+    bills: CustomerOwed | None
+
+
+class CustomerRows(ExactModel):
+    items: list[CustomerRow]

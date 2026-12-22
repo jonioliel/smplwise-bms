@@ -16,6 +16,7 @@ import { clearPairChip, publishPairChip, type PairChip } from '../shell/tab-pair
 import { infraPagesAsChip, infraPagesChip } from '../shell/infra-pages';
 import { SkinController } from '../design/skin';
 import { bubbleChrome } from '../styles/bubble-chrome';
+import { customersOn } from '../customer-card/switch';
 import { tr } from '../i18n/msg/screens';
 
 // Every screen file of the module registers itself: `screens/electricity/page-*.ts` (pages) and `settings-*.ts` (settings sections). A file added by
@@ -113,6 +114,19 @@ export class InfraElectricity extends LitElement {
         flex-direction: column;
       }
     }
+    /* CUSTOMER-CARD-2780: with the customer card on, the customers page fits the room it has (its cards come by pages) */
+    .body[data-fill] {
+      flex: 1 1 auto;
+      min-block-size: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .body[data-fill] > * {
+      flex: 1 1 0;
+      contain: size;
+      display: flex;
+      flex-direction: column;
+    }
   `, bubbleChrome];
 
   /** METER-CONTROL-2780: what the meters say now, for the pages of the area (meter-control/start.ts), once for this screen. */
@@ -183,7 +197,7 @@ export class InfraElectricity extends LitElement {
     const row = asChip ? nothing : html`<sw-tabs .items=${items} .active=${page} .variant=${tabStyleOf('infra.electricity')} data-infra-pages></sw-tabs>`;
     // UXFIX-NAV-295 / AUDIT30-E2: the page's one h1 is sw-page's heading, the navigation label of the area
     const heading = INFRA_TABS.find((x) => x.id === 'electricity')?.label ?? tr('מוני חשמל');
-    return html`<sw-page heading=${heading} data-infra-page="electricity">${this.mockupMark}${row === nothing ? nothing : html`<div class="rows" data-elec-shell>${row}</div>`}<div class="body" data-page=${page}>${body}</div></sw-page>`;
+    return html`<sw-page heading=${heading} data-infra-page="electricity">${this.mockupMark}${row === nothing ? nothing : html`<div class="rows" data-elec-shell>${row}</div>`}<div class="body" data-page=${page} ?data-fill=${page === 'customers' && customersOn()}>${body}</div></sw-page>`;
   }
 
   protected updated() {

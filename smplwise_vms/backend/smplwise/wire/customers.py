@@ -1,0 +1,109 @@
+"""Response models of routers/customers.py (CUSTOMER-CARD-2780): one customer behind the bills, his places and his people.
+
+CUSTOMER-TWO-DOORS-2780 (docs/changes/CUSTOMER-TWO-DOORS-2780.md section 1): one creation form, three routes. `CustomerDone` is the
+`customer` key of their answers (`POST /energy/customers`, `POST /infra/water/customers`, `POST /tenants/cards`), absent while the customers
+are off. What the form shows before it saves: wire/customer_doors.py."""
+from __future__ import annotations
+
+from typing import Literal
+
+from . import ExactModel
+
+NO_JSON: frozenset[str] = frozenset()
+UNMODELLED: frozenset[str] = frozenset()
+
+
+class CustomerBilling(ExactModel):
+    """The billing customer (electricity and water). None on a customer without an account yet, and for a caller without `energy.view`."""
+    id: str
+    customer_number: str
+    closed: bool
+
+
+class CustomerHead(ExactModel):
+    """One customer. The contact details are absent for a caller who may not see them."""
+    id: str
+    kind: str
+    name: str
+    revision: int
+    billing: CustomerBilling | None
+    phone: str = ""
+    email: str = ""
+    tax_id: str = ""
+    address: str = ""
+
+
+class CustomerHolding(ExactModel):
+    """One place he holds or held: a unit, or a whole floor (`unit_id` null). Local calendar days, both ends included."""
+    id: str
+    unit_id: str | None
+    floor_id: str | None
+    label: str | None
+    kind: str | None
+    floor_name: str | None
+    building_id: str | None
+    building_name: str | None
+    starts_on: str | None
+    ends_on: str | None
+    running: bool
+    together: bool
+
+
+class CustomerContact(ExactModel):
+    card_id: str
+    name: str
+    role: str
+    unit_id: str
+    left: bool
+    sees_bills: bool
+
+
+class CustomerCard(CustomerHead):
+    """`elsewhere`: he also has places or people this caller may not see."""
+    holdings: list[CustomerHolding]
+    contacts: list[CustomerContact]
+    elsewhere: bool
+
+
+class CustomerList(ExactModel):
+    items: list[CustomerHead]
+
+
+class CustomerSuggestion(ExactModel):
+    """A billing customer that looks like the people of a unit. `reasons`: phone / name / unit; `sure`: two of them agree."""
+    energy_customer_id: str
+    customer_number: str
+    name: str
+    unit_id: str
+    label: str
+    kind: str
+    floor_name: str
+    building_id: str
+    building_name: str
+    card_ids: list[str]
+    people: list[str]
+    reasons: list[str]
+    sure: bool
+
+
+class CustomerSuggestions(ExactModel):
+    items: list[CustomerSuggestion]
+
+
+class CustomerAnswers(ExactModel):
+    linked: int
+    refused: int
+
+
+# ---------------------------------------------------------------- CUSTOMER-TWO-DOORS-2780: one creation form, two doors
+
+# What one press makes, in the order the form names it: a customer, a place for a customer who is known already, a new contact (a resident
+# card), a link to a resident who is registered already, an account of each medium.
+Made = Literal["customer", "place", "contact", "resident", "electricity_account", "water_account"]
+
+
+class CustomerDone(CustomerCard):
+    """What one save did on the customer's side: the customer as this caller sees him. `did`: `created` (a new customer), `known` (somebody
+    answered "the same customer") or `joined` (the person became a contact of the unit's customer)."""
+    did: Literal["created", "known", "joined"]
+    made: list[Made]

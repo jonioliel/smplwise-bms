@@ -53,6 +53,7 @@ from typing import Any
 from ...db import now_iso
 from ...i18n import Msg, register, t
 from ...test_reset import register_reset
+from .. import customers
 from ..delayed_worker import DelayedWorker
 from . import activity, card_units, gate_devices, gate_number_watch, registry, retention, store, wa
 from . import gate_privacy_data as pd
@@ -890,6 +891,7 @@ def purge_card(conn: sqlite3.Connection, card_id: str, *, why: str, keep_request
     if c is None or c["removed_at"] is None or c["purged_at"] is not None:
         return 0
     stamp = now_iso()
+    customers.forget_card(conn, c)  # CUSTOMER-CARD-2780: he leaves the customer he belonged to; before his name and number are cleared
     conn.execute(f"UPDATE tenant_cards SET {_CLEARED}, purged_at = ?, updated_at = ?, revision = revision + 1 WHERE id = ?", (stamp, stamp, card_id))
     _forget_number(conn, c["phone_key"])
     conn.execute("DELETE FROM tenant_payment_reports WHERE card_id = ?", (card_id,))  # with the note of "I paid" (ANSWERS-B Q14)

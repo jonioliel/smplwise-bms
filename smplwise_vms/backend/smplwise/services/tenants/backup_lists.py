@@ -36,6 +36,8 @@ from typing import Any
 PROJECT: tuple[str, ...] = (
     "tenant_units", "tenant_cards", "tenant_activity",  # migration 0243 (CORE)
     "tenant_card_units",  # TENANTS-MULTI-UNIT (0252): the extra units of a card, restored with the cards
+    # CUSTOMER-CARD-2780 (0263): the customers with their places and people, the parents first; a purge replayed after a restore clears them
+    "customers", "customer_holdings", "customer_contacts", "customer_not_same",
     "tenant_link_sends",  # row LINK (0248): who was sent the app link, with the outcome (the card's history)
     "tenant_message_templates", "tenant_messages", "tenant_message_recipients",  # row MSG (0245)
     "tenant_inquiries", "tenant_inquiry_messages", "tenant_inquiry_files", "tenant_inquiry_canned",  # row INBOX (0246)
