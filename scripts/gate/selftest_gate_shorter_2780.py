@@ -291,7 +291,8 @@ def part_w():
     main_part = src[src.index("procs, nbackend, extra[\"backend_shards\"] = backend_start_v2("):]
     check("W main(): the joint reservation is set from the shards of the run, the live guard's SHARD_MB stays each shard's own",
           "SHARD_JOINT.update(joint_of(bsh))" in main_part and 'SHARD_MB[x["shard"]], SHARD_WALL[x["shard"]] = mb,' in main_part and "pool_mb=" in main_part)
-    check("W both planners plan with it (release_gate --plan, gate2_select.estimate)", src.count("joint=joint_plan(") == 1 and "joint=rg.joint_plan(" in sel)
+    check("W both planners plan with it (release_gate --plan, gate2_select.estimate)", "joint = joint_plan(" in src and "smb, joint=joint)" in src
+          and "joint = rg.joint_plan(" in sel and "smb, joint=joint)" in sel)
     check("W install map: the self-test goes to ~/gate2 next to the others",
           es.INSTALL_MAP.get("selftest_gate_shorter_2780.py") == ["gate2/selftest_gate_shorter_2780.py"])
     readme = (HERE / "README_GATE_FAST.md")

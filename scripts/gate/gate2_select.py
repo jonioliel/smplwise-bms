@@ -827,7 +827,8 @@ def estimate(root: Path, sel: dict | None, costs: dict, slots: int = 12, shards:
         # the seed's seconds -> the engine's (the calibration's unit); the shard-count search (rg.shards_fit) is in the engine's already
         smb = rg.shard_reservations(walls, [names[0] if a else False for names, _, a in pl], be_full or None, chunks=chunks,
                                     scale=rg.cost_scale(be_full))
-        pp = rg.planned_pool(jobs, s, rg.cap_profile(mem_budget, walls, s, rg.PLAN_SHARD_HEAD_S, smb))
+        joint = rg.joint_plan([a for _, a in parts], [bool(c) for c in chunks], sum(len(names) for names, _, a in pl if not a))   # GATE-SHORTER-2780
+        pp = rg.planned_pool(jobs, s, rg.cap_profile(mem_budget, walls, s, rg.PLAN_SHARD_HEAD_S, smb, joint=joint))
         pp["shards"] = len(walls)
         pp["shard_mb"] = [mb for (_, a), mb in zip(parts, smb) if not a]
         pp["heavy_mb"] = [mb for (_, a), mb in zip(parts, smb) if a]

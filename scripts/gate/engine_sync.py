@@ -80,6 +80,7 @@ INSTALL_MAP: dict[str, list[str]] = {
     # GATE-BACKEND-RECYCLE / GATE-MEM-RECAL: the recycled backend shards and the calibrated memory model (reads its neighbours)
     "selftest_gate_recycle.py": ["gate2/selftest_gate_recycle.py"],
     "selftest_gate_pool_chunks.py": ["gate2/selftest_gate_pool_chunks.py"],   # GATE-POOL-CHUNKS: wide Playwright jobs in chunks
+    "selftest_gate_shorter_2780.py": ["gate2/selftest_gate_shorter_2780.py"],   # GATE-SHORTER-2780: the cap keeps what the shards hold together
 }
 
 # what a release gate checks: (repo path, installed path, strict). STRICT = the engine a release gate runs.
