@@ -17,6 +17,10 @@ import {
 import { CONSENT_TEXT, ROLE_TEXT } from './residents-words';
 import { residentsCss } from './residents-styles';
 import { tr } from '../i18n/msg/tenants-residents';
+import { customersOn } from '../customer-card/switch'; // CUSTOMER-CARD-2780: the customer behind a new card, while its switch is on
+import { residentThere, savingCustomer } from '../customer-card/doors';
+import type { CustomerOfCard } from '../customer-card/card-customer';
+import { turnoverDialog, turnoverDone, turnoverNext, type TurnoverEnd } from '../customer-card/turnover';
 
 type FieldName = 'name' | 'phone' | 'lives_until' | 'note';
 // i18n-keep: each language is named in its own language (as in the language switch)
@@ -45,13 +49,21 @@ export class TenantsResidentEditor extends LitElement {
   @state() private refusal: Refusal | null = null;
   @state() private failure = '';
   @state() private busy = false;
+  /** CUSTOMER-CARD-2780: the customer of the unit another one comes in place of; the form then goes on in the turnover. */
+  @state() private turns = '';
+  @state() private turning = false;
+  /** The customer of the unit was replaced from this form; the resident's card is still to be saved. */
+  @state() private turned = false;
 
   static styles = [residentsCss, css`
     :host { display: contents; }
     .full { grid-column: 1 / -1; }
     .usage { display: flex; align-items: center; gap: var(--sw-s-2); font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
     .note-box { display: flex; gap: var(--sw-s-2); align-items: flex-start; padding: var(--sw-s-2) var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-warning-soft); color: var(--sw-warning-text); font-size: var(--sw-fs-sm); }
+    .note-box.saved { background: var(--sw-success-soft); color: var(--sw-success-text); }
     .note-box.bad { background: var(--sw-danger-soft); color: var(--sw-danger-text); }
+    .named { display: flex; flex-direction: column; gap: var(--sw-s-1); min-inline-size: 0; }
+    .named .cap { font-size: var(--sw-fs-xs); color: var(--sw-text-2); font-weight: var(--sw-fw-medium); }
     .err { color: var(--sw-danger-text); font-size: var(--sw-fs-sm); }
     .foot { display: flex; justify-content: flex-end; gap: var(--sw-s-2); inline-size: 100%; }
     textarea { resize: none; }
@@ -62,6 +74,10 @@ export class TenantsResidentEditor extends LitElement {
     @media (max-width: 56.1875em) { /* 899px */
       .form { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sw-s-2) var(--sw-s-3); }
       .form > :not(sw-field[data-date]) { grid-column: 1 / -1; }
+      /* the titles stand beside their keys, so that the form is not taller */
+      .named { flex-direction: row; align-items: center; gap: var(--sw-s-3); }
+      .named .cap { flex: none; max-inline-size: 40%; }
+      .named :is(sw-segmented, sw-dropdown) { flex: 1; min-inline-size: 0; }
       sw-field[data-date]::part(hint) { display: none; }
     }
   `];
@@ -73,6 +89,10 @@ export class TenantsResidentEditor extends LitElement {
       this.refusal = null;
       this.failure = '';
       this.busy = false;
+      this.turns = '';
+      this.turning = false;
+      this.turned = false;
+      if (!this.card && customersOn()) void import('../customer-card/card-customer');
     }
   }
 
@@ -89,6 +109,20 @@ export class TenantsResidentEditor extends LitElement {
 
   private close() {
     this.dispatchEvent(new CustomEvent('close'));
+  }
+
+  /** Back from the turnover with everything that was typed. Who came in still gets his own card here, unless he has one in this unit already. */
+  private async fromTurnover(end: TurnoverEnd) {
+    this.turning = false;
+    this.turns = '';
+    if (!end) return;
+    this.turned = end === 'saved';
+    this.dispatchEvent(new CustomEvent('customer-turned', { bubbles: true, composed: true }));
+    if (!this.turned) return;
+    this.busy = true; // nothing is saved from here before it is known who lives there now
+    const there = await residentThere(this.unitId, this.form.name);
+    this.busy = false;
+    if (there) this.close();
   }
 
   private get usage() {
@@ -110,7 +144,11 @@ export class TenantsResidentEditor extends LitElement {
     try {
       let card: TenantCardDetail;
       if (!this.card) {
-        card = (await createCard(createBody(this.unitId, this.form, true))).card;
+        const body = createBody(this.unitId, this.form, true);
+        const customer = this.renderRoot.querySelector<CustomerOfCard>('customer-of-card')?.said();
+        const made = await savingCustomer({ name: this.form.name, phone: this.form.phone, place: this.unitName }, (answers) => createCard(customer ? { ...body, customer: { ...customer, ...answers } } : body));
+        if (!made) return; // the question was closed: nothing was saved, the form stays
+        card = made.card;
       } else {
         const body = patchBody(this.card, this.form);
         if (!body) {
@@ -161,6 +199,11 @@ export class TenantsResidentEditor extends LitElement {
     if (!this.open) return nothing;
     const creating = !this.card;
     const f = this.form;
+    if (this.turning)
+      return turnoverDialog({
+        unitId: this.unitId, customerId: this.turns, start: { name: f.name, phone: f.phone, startsOn: f.lives_from, kind: f.role === 'business' ? 'company' : 'person' },
+        close: (end) => void this.fromTurnover(end),
+      });
     const u = this.usage;
     const hadPhone = !creating && (!!this.card?.phone_masked || !!this.card?.phone_shown);
     const roles: DropdownItem[] = ROLES.map((r) => ({ id: r, label: ROLE_TEXT()[r] }));
@@ -170,13 +213,16 @@ export class TenantsResidentEditor extends LitElement {
     const fromHint = f.lives_from ? tr('הדייר רואה תשלומים מהחודש הזה.') : tr('ריק: תשלומים מחודש יצירת הכרטיס.');
     return html`<sw-dialog open wide heading=${creating ? tr('כרטיס דייר חדש') : tr('עריכת כרטיס דייר')} subheading=${this.unitName} ?locked=${this.busy} @close=${() => this.close()}>
       <div class="form" data-tenants-editor>
+        ${this.turned ? turnoverDone() : nothing}
         <sw-field class="full" label=${tr('שם')}>
           <input data-f="name" .value=${f.name} maxlength=${NAME_MAX + 20} autocomplete="off" @input=${(e: Event) => this.set({ name: (e.target as HTMLInputElement).value })} />
           ${this.field('name')}
         </sw-field>
-        <sw-dropdown block label=${tr('תפקיד')} .items=${roles} .value=${f.role} data-f="role" @change=${(e: CustomEvent<{ id: string }>) => this.set({ role: e.detail.id as CardForm['role'] })}></sw-dropdown>
-        <sw-segmented label=${tr('שפת ההודעות')} .options=${LANG_OPTIONS} .value=${f.lang}
-          @change=${(e: CustomEvent<{ value: string }>) => this.set({ lang: e.detail.value as CardForm['lang'] })}></sw-segmented>
+        <div class="named"><span class="cap" aria-hidden="true">${tr('תפקיד')}</span>
+          <sw-dropdown block label=${tr('תפקיד')} .items=${roles} .value=${f.role} data-f="role" @change=${(e: CustomEvent<{ id: string }>) => this.set({ role: e.detail.id as CardForm['role'] })}></sw-dropdown></div>
+        <div class="named"><span class="cap" aria-hidden="true">${tr('שפת ההודעות')}</span>
+          <sw-segmented label=${tr('שפת ההודעות')} .options=${LANG_OPTIONS} .value=${f.lang}
+            @change=${(e: CustomEvent<{ value: string }>) => this.set({ lang: e.detail.value as CardForm['lang'] })}></sw-segmented></div>
         <sw-field class="full" label=${hadPhone ? tr('מספר טלפון חדש') : tr('מספר טלפון')} hint=${hadPhone ? tr('השאירו ריק כדי לשמור את המספר הקיים ({m}).', { m: this.card?.phone_masked ?? '' }) : ''}>
           <input data-f="phone" dir="ltr" inputmode="tel" autocomplete="off" .value=${f.phone} ?disabled=${f.clearPhone} @input=${(e: Event) => this.set({ phone: (e.target as HTMLInputElement).value })} />
           ${this.field('phone')}
@@ -191,8 +237,9 @@ export class TenantsResidentEditor extends LitElement {
         ${phoneChangeWarning(creating, f) ? html`<div class="full note-box" role="status" data-phone-change>
           <sw-icon name="warning" size="16"></sw-icon><span>${tr('שינוי המספר מנתק את כל הטלפונים שצומדו לכרטיס ומאפס את ההסכמה לוואטסאפ. הדייר יתחבר מחדש עם המספר החדש.')}${opensNumberWatch(creating, f)
             ? html` <span data-watch-note>${tr('שינוי מספר פותח 7 ימי השגחה על בקשות פרטיות.')}</span>` : nothing}</span></div>` : nothing}
-        <sw-segmented class="full" label=${tr('הסכמה לוואטסאפ')} .options=${consents} .value=${f.wa_consent} data-f="consent"
-          @change=${(e: CustomEvent<{ value: string }>) => this.set({ wa_consent: e.detail.value as CardForm['wa_consent'] })}></sw-segmented>
+        <div class="full named"><span class="cap" aria-hidden="true">${tr('הסכמה לוואטסאפ')}</span>
+          <sw-segmented label=${tr('הסכמה לוואטסאפ')} .options=${consents} .value=${f.wa_consent} data-f="consent"
+            @change=${(e: CustomEvent<{ value: string }>) => this.set({ wa_consent: e.detail.value as CardForm['wa_consent'] })}></sw-segmented></div>
         <sw-field label=${tr('גר מתאריך')} data-date data-from-hint=${f.lives_from ? 'set' : 'empty'} hint=${fromHint}>
           <input data-f="from" type="date" lang=${dateInputLang()} title=${fromHint} .value=${f.lives_from} @input=${(e: Event) => this.set({ lives_from: (e.target as HTMLInputElement).value })} />
         </sw-field>
@@ -204,12 +251,15 @@ export class TenantsResidentEditor extends LitElement {
           <textarea data-f="note" rows="2" maxlength=${NOTE_MAX + 50} .value=${f.note} @input=${(e: Event) => this.set({ note: (e.target as HTMLTextAreaElement).value })}></textarea>
           ${this.field('note')}
         </sw-field>
+        ${creating && customersOn() ? html`<customer-of-card class="full" .unitId=${this.unitId} place=${this.unitName} who=${f.name} phone=${f.phone} from=${f.lives_from} ?company=${f.role === 'business'}
+          @turns=${(e: CustomEvent<{ customerId: string }>) => (this.turns = e.detail.customerId)}></customer-of-card>` : nothing}
         ${general ? html`<div class="full note-box bad" role="alert" data-refusal=${this.refusal?.key ?? ''}>${general}</div>` : nothing}
         ${this.failure ? html`<div class="full note-box bad" role="alert" data-failure>${this.failure}</div>` : nothing}
       </div>
       <div class="foot" slot="footer">
-        <button type="button" class="pill" @click=${() => this.close()} ?disabled=${this.busy}>${tr('ביטול')}</button>
-        <button type="button" class="pill primary" data-save ?disabled=${this.busy} @click=${() => this.save()}><sw-icon name="check" size="16"></sw-icon>${creating ? tr('יצירת הכרטיס') : tr('שמירה')}</button>
+        <button type="button" class="pill" @click=${() => this.close()} ?disabled=${this.busy}>${this.turned ? tr('סגירה') : tr('ביטול')}</button>
+        ${this.turns ? turnoverNext(() => (this.turning = true))
+          : html`<button type="button" class="pill primary" data-save ?disabled=${this.busy} @click=${() => this.save()}><sw-icon name="check" size="16"></sw-icon>${creating ? tr('יצירת הכרטיס') : tr('שמירה')}</button>`}
       </div>
     </sw-dialog>`;
   }

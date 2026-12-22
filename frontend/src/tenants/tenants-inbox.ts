@@ -8,6 +8,8 @@ import '../components/sw-dialog';
 import '../components/sw-pager';
 import type { SegmentedChange } from '../components/sw-segmented';
 import { ApiError, describeError } from '../api/client';
+import { customersOn } from '../customer-card/switch';
+import { parseRoute } from '../router';
 import {
   cannedReplies, closeInquiry, createCannedReply, deleteCannedReply, updateCannedReply, inquiriesPage, inquiryDetail, inquiryPhotoStorage, inquiryPhotoUrl, inquiryToTicket, purgeInquiryPhotos,
   replyInquiry, ticketDepartments,
@@ -121,6 +123,8 @@ export class TenantsInbox extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     void this.load();
+    const asked = customersOn() && parseRoute().params.get('inquiry'); // CUSTOMER-CARD-2780: the inquiry an address names (from the customer's card)
+    if (asked) void this.open(asked);
     void this.loadCanned();
     void this.loadStorage();
   }

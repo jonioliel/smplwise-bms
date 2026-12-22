@@ -15,6 +15,8 @@ interface ChipChoiceOption<V extends string = string> {
   icon?: TemplateResult;
   /** CR-CMP2-TABS-2460: a count after the label (a small figure on a soft wash of the chip's ink, part `count`). */
   count?: number;
+  /** CUSTOMER-CARD-2780: a quieter word after the label (who is there already), cut when it is long: the whole of it belongs in `title`. */
+  note?: string;
 }
 
 export interface ChipChoiceChange<V extends string = string> {
@@ -154,6 +156,18 @@ export class SwChipChoice<V extends string = string> extends LitElement {
       font-variant-numeric: tabular-nums;
       line-height: 1;
     }
+    .nt {
+      min-inline-size: 0;
+      max-inline-size: var(--sw-chipc-note-w, 9em);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: var(--sw-fs-sm);
+      color: var(--sw-text-2);
+    }
+    button[aria-pressed='true'] .nt {
+      color: inherit;
+    }
     /* under a finger a chip is 44 px tall by default. CMP2-POLISH-2480 (owner N48): a host may keep its chip at its own height there
        (--sw-chipc-touch-h, e.g. the events centre's 28 px) - the hit area stays 44 px tall, an invisible ::after centred on the chip
        (the styles/focus-policy.ts .sw-hit rule) */
@@ -217,7 +231,7 @@ export class SwChipChoice<V extends string = string> extends LitElement {
       ${this.options.map((o) => {
         const on = this.on(o);
         return html`<button type="button" part=${on ? 'chip chip-on' : 'chip'} aria-pressed=${on ? 'true' : 'false'}
-          ?disabled=${this.disabled || !!o.disabled} title=${o.title || nothing} @click=${() => this.press(o)}>${o.icon ? html`<span class="ic" part="icon" aria-hidden="true">${o.icon}</span>` : nothing}${o.label}${o.count !== undefined ? html`<small class="n" part="count">${o.count}</small>` : nothing}</button>`;
+          ?disabled=${this.disabled || !!o.disabled} title=${o.title || nothing} @click=${() => this.press(o)}>${o.icon ? html`<span class="ic" part="icon" aria-hidden="true">${o.icon}</span>` : nothing}${o.label}${o.count !== undefined ? html`<small class="n" part="count">${o.count}</small>` : nothing}${o.note ? html`<span class="nt" part="note"><bdi>${o.note}</bdi></span>` : nothing}</button>`;
       })}
     </div>`;
   }

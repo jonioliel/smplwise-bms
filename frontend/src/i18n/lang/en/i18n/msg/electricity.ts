@@ -658,4 +658,7 @@ export const en = {
   'בדקתי את הקריאה, להחליף בכל זאת': 'I checked the reading, replace anyway',
   'אפשר לבטל את הקריאה הסופית תוך {h} שעות ברשימת הקריאות הידניות, כל עוד לא הופק חיוב.': 'The final reading can be undone within {h} hours in the manual readings list, as long as no bill was issued.',
   'בדיקה לפני החלפה': 'Check before replacing',
+  'כל הלקוחות': 'All customers',
+  'הלקוח עוד לא מקושר ליחידה.': 'This customer is not linked to a unit yet.',
+  'למסך ההתאמה': 'Go to matching',
 };

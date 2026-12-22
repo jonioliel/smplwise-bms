@@ -1,5 +1,11 @@
-"""Response models of routers/customers.py (CUSTOMER-CARD-2780): one customer behind the bills, his places and his people."""
+"""Response models of routers/customers.py (CUSTOMER-CARD-2780): one customer behind the bills, his places and his people.
+
+CUSTOMER-TWO-DOORS-2780 (docs/changes/CUSTOMER-TWO-DOORS-2780.md section 1): one creation form, three routes. `CustomerDone` is the
+`customer` key of their answers (`POST /energy/customers`, `POST /infra/water/customers`, `POST /tenants/cards`), absent while the customers
+are off. What the form shows before it saves: wire/customer_doors.py."""
 from __future__ import annotations
+
+from typing import Literal
 
 from . import ExactModel
 
@@ -87,3 +93,17 @@ class CustomerSuggestions(ExactModel):
 class CustomerAnswers(ExactModel):
     linked: int
     refused: int
+
+
+# ---------------------------------------------------------------- CUSTOMER-TWO-DOORS-2780: one creation form, two doors
+
+# What one press makes, in the order the form names it: a customer, a place for a customer who is known already, a new contact (a resident
+# card), a link to a resident who is registered already, an account of each medium.
+Made = Literal["customer", "place", "contact", "resident", "electricity_account", "water_account"]
+
+
+class CustomerDone(CustomerCard):
+    """What one save did on the customer's side: the customer as this caller sees him. `did`: `created` (a new customer), `known` (somebody
+    answered "the same customer") or `joined` (the person became a contact of the unit's customer)."""
+    did: Literal["created", "known", "joined"]
+    made: list[Made]

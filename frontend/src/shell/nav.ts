@@ -14,6 +14,7 @@ import {
 } from '../i18n/nav-labels';
 import { navGeneratorPage, navRfqTitle } from '../i18n/nav-label-bridges'; // the two labels whose dictionaries (i18n/he.ts, tickets/rfq-text.ts) stay as they are
 import { tr } from '../i18n/msg/shell'; // I18N-EN-SWITCH-2438: the shell's own words (areas, sections, tabs written here)
+import { customersOn } from '../customer-card/switch';
 import { TENANTS_SETTINGS_HREF, TENANTS_SETTINGS_NEED, TENANTS_TABS, TENANTS_TAB_PERMISSIONS, tenantsAreaLabel, tenantsModuleOn } from '../tenants/shell'; // TENANTS-CORE-2690
 import { TENANTS_BOARD_HREF, tenantsBoardRedirect } from '../tenants/shell'; // TENANTS-BOARD-2690: the board tab's address and its redirects
 import { addressOpen, openPages, pageLimits, pagesLimited } from './page-gate'; // PAGE-ACCESS-2770: the pages an administrator left open to this person
@@ -588,7 +589,7 @@ export function onTabsConfig(listener: () => void): () => void {
 }
 
 /** Tabs that stay visible whatever `hidden` says: the way back to the tabs editor itself (הגדרות › כללי). */
-export const LOCKED_TABS: Record<string, readonly string[]> = { system: ['general'] };
+export const LOCKED_TABS: Record<string, readonly string[]> = { system: ['general'], 'customers.place': ['building', 'unit'] }; // CUSTOMER-CARD-2780: a phone shows one of the two, so both stay
 
 export function isSectionConfigured(section: string | null): boolean {
   const c = section ? TABS_CONFIG[section] : undefined;
@@ -851,6 +852,22 @@ export const INFRA_ELECTRICITY_PAGES: TabItem[] = [
 export const INFRA_MONEY_PAGES: readonly string[] = ['bills', 'customers'];
 // GENLOG092-295 (owner Q319): the run log is a registry page too, so the tab editor orders / hides it; the screen still shows it only while its switch is on
 export const INFRA_GENERATOR_PAGES: TabItem[] = (['live', 'alerts', 'charts', 'history', 'log'] as const).map((id) => ({ id, get label() { return navGeneratorPage(id); }, href: `#/infra/generator/${id}` }));
+/** CUSTOMER-CARD-2780: the rows inside the customer screens - configurable like every tab row (`ui.tabs`: order, hidden, look; a dropdown by
+ * the tabs mode). They navigate inside their screen, so an item has no address. Offered in the editor while the customer card is on. */
+export const CUSTOMER_CARD_PARTS: TabItem[] = [
+  { id: 'who', label: tr('יחידות ואנשים') },
+  { id: 'money', label: tr('חשבונות וצריכה') },
+  { id: 'service', label: tr('פניות') },
+];
+export const CUSTOMER_MATCH_GROUPS: TabItem[] = [
+  { id: 'sure', label: tr('בטוחות') },
+  { id: 'look', label: tr('לבדיקה') },
+  { id: 'none', label: tr('בלי התאמה') },
+];
+export const CUSTOMER_PLACE_VIEWS: TabItem[] = [
+  { id: 'building', label: tr('הבניין') },
+  { id: 'unit', label: tr('היחידה') },
+];
 /** CR-WATER78 sections 3 and 16: the water pages (level 2, `infra.water`). The money pages (חיובים, לקוחות) need water.bills, the settings
  * page water.manage or system.configure; the screen (screens/infra-water.ts) checks them again from the module's status. */
 export const INFRA_WATER_PAGES: TabItem[] = [
@@ -2138,6 +2155,9 @@ export const TAB_SECTIONS: TabSectionDef[] = [
   // RELEASE-2690-TRAIN (TABSET-293's rule, row TENANTS-CORE-2690's area): the category's tab row while the module is on; its card says
   // "The {name} tabs" like the tickets area, named by the site kind ("קשרי דיירים" / "פרסום")
   tabSection('tenants', () => tenantsAreaLabel(), () => tst('ticketsWhere', { name: tenantsAreaLabel() }), () => plain(TENANTS_TABS), 1, { available: () => tenantsModuleOn() }),
+  tabSection('customers.card', () => tst('customersCardLabel'), () => tst('customersCardWhere'), () => plain(CUSTOMER_CARD_PARTS), 2, { available: customersOn }),
+  tabSection('customers.match', () => tst('customersMatchLabel'), () => tst('customersMatchWhere'), () => plain(CUSTOMER_MATCH_GROUPS), 2, { available: customersOn }),
+  tabSection('customers.place', () => tst('customersPlaceLabel'), () => tst('customersPlaceWhere'), () => plain(CUSTOMER_PLACE_VIEWS), 2, { available: customersOn }),
   tabSection('system', () => tst('systemLabel'), () => tst('systemWhere'), () => plain(AREA_TABS.system), 1),
   tabSection('system.security', () => tst('systemSecurityLabel'), () => tst('systemSecurityWhere'), () => plain(SECURITY_SETTINGS_TABS), 2),
 ];
@@ -2179,6 +2199,9 @@ export function sectionIdOf(items: readonly TabItem[]): string | null {
     [TICKETS_VENDORS_PAGES, 'tickets.vendors'],
     [TICKETS_SCOPE_TABS, 'tickets.scopes'], // SERVICEIA3-295: the list's scope segment
     [TENANTS_TABS, 'tenants'], // RELEASE-2690-TRAIN: the Tenant Relations category's row
+    [CUSTOMER_CARD_PARTS, 'customers.card'], // CUSTOMER-CARD-2780
+    [CUSTOMER_MATCH_GROUPS, 'customers.match'],
+    [CUSTOMER_PLACE_VIEWS, 'customers.place'],
     [AREA_TABS.system, 'system'],
     [SECURITY_SETTINGS_TABS, 'system.security'],
   ]);
