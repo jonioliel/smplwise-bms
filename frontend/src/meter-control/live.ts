@@ -19,6 +19,8 @@ export interface MeterLive {
   /** The load of a meter now, and the title of its column. */
   power(meterId: string): TemplateResult | typeof nothing;
   readonly powerTitle: string;
+  /** The meter that feeds a meter: null at the top of the tree, undefined when nobody said. */
+  feeder(meterId: string): string | null | undefined;
   /** The meters of a customer, each with its state, its load and a link to its page. */
   customer(customerId: string): TemplateResult | null;
 }

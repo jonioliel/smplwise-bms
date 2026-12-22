@@ -3,12 +3,12 @@
  * electricity area - each page through its own real code (the meters list, the meter's card, an account's status, what was measured now).
  * The pages themselves are in unit-meter-control-pages-2780.spec.ts.
  */
-import { expect, test } from '@playwright/test';
+import { expect, test as base } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  ALL_VALUES, ALERT_KINDS, childrenOf, fixed, groupMeters, isLate, isLive, isOld, lookOf, matches, near, num, pageLines, phasesOf, read, readingsOf, show, showLoad, shown, spread, statsOf, ticksOf, tileGrid,
+  ALL_VALUES, ALERT_KINDS, childrenOf, fixed, groupMeters, isLate, isLive, isOld, lookOf, matches, near, num, pageLines, phasesOf, read, readingsOf, show, showLoad, shown, spread, statsOf, ticksOf, tileGrid, timesOf, feederOf,
   type ControlMeter, type Reading,
 } from '../src/meter-control/model';
 import { DEFAULT_LIMITS, alertsOf, clockState, gapOf, neverCounted } from '../src/meter-control/rules';
@@ -22,7 +22,7 @@ import { ApiError } from '../src/api/client';
 import { FLOORS, INSTALLED, NOW, counterAt, dayOf, historyAnswer, historyOf, linesNow, measurementsNow, nextDay, usedIn } from '../src/meter-control/fixtures';
 import { useBuilding } from '../src/meter-control/building';
 import { controlOf, loadControl } from '../src/meter-control/data';
-import { buildAreaTree, getMeter, listMeters, meterSeries, summarize, withoutMain } from '../src/api/electricity-meters';
+import { buildAreaTree, getMeter, listMeters, meterSeries, summarize, totalParts, withoutMain, type Meter } from '../src/api/electricity-meters';
 import { getReadingLog } from '../src/api/electricity-readings';
 import { elec } from '../src/api/electricity-billing';
 
@@ -34,9 +34,19 @@ const meter = (id: string, values: Record<string, Reading>, more: Partial<Contro
 });
 const kinds = (m: ControlMeter, all: ControlMeter[] = [m]) => alertsOf(m, all).map((a) => a.kind);
 
+/** The invented building replaces the demo data and stops the clock for the whole process: a worker of its own, so no other file reads this building. */
+const test = base.extend<object, { building: true }>({
+  building: [
+    // eslint-disable-next-line no-empty-pattern
+    async ({}, use) => {
+      useBuilding();
+      await use(true);
+    },
+    { scope: 'worker', auto: true },
+  ],
+});
 // the first reading of the building works out a year of days for 107 meters
 test.setTimeout(90_000);
-test.beforeAll(() => useBuilding());
 
 // ---- one building on every page
 test('the meters page, the control page, the meter page and what was measured show one reading of every meter', async () => {
@@ -62,6 +72,57 @@ test('the totals of the two pages are one sum: the main meters stay out of the u
   expect(control.meters.filter((m) => m.role === 'main' || m.role === 'board').map((m) => m.id)).toEqual(list.filter((m) => m.main).map((m) => m.id));
   expect(control.meters.filter((m) => m.role === 'main').length).toBe(1);
   expect(buildAreaTree([...control.list])).toEqual(buildAreaTree([...list]));
+});
+
+test('a total: empty without one number, and no total for several main meters nobody placed', () => {
+  const at = (building: string) => ({ floor_id: 'f', floor_name: 'f', building_id: building, building_name: building, unit_id: null, unit_label: null, unit_kind: null });
+  const m = (id: string, today: number | null, main = false, building = 'b1') => ({ id, name: id, main, place: at(building), today_kwh: today, month_kwh: today, status: 'reporting' }) as unknown as Meter;
+  // nobody has a number: empty, never 0; one 0 is a 0
+  expect(summarize([m('a', null), m('b', null)])).toMatchObject({ today_kwh: null, month_kwh: null, several_mains: false, total: 2 });
+  expect(summarize([m('a', 0), m('b', null)])).toMatchObject({ today_kwh: 0, month_kwh: 0 });
+  expect(summarize([])).toMatchObject({ today_kwh: null, several_mains: false, total: 0 });
+  // 300 that feeds 180 and 120: 600 was said before
+  const three = [m('top', 300, true), m('left', 180, true), m('right', 120, true)];
+  expect(summarize(three)).toMatchObject({ today_kwh: null, month_kwh: null, several_mains: true, reporting: 3 });
+  expect(summarize([...three, m('flat', 5)])).toMatchObject({ today_kwh: null, several_mains: true });
+  const tree: Record<string, string | null> = { top: null, left: 'top', right: 'top' };
+  expect(summarize(three, (id) => tree[id])).toMatchObject({ today_kwh: 300, several_mains: false });
+  // through a meter that is not in the list, and two at the top of the tree
+  expect(totalParts([three[0]!, three[1]!], (id) => ({ top: null, left: 'mid', mid: 'top' })[id])?.map((x) => x.id)).toEqual(['top']);
+  expect(summarize(three, () => null).today_kwh).toBe(600);
+  // one of them is not placed
+  expect(totalParts(three, (id) => ({ top: null, left: 'top' })[id])).toBeNull();
+  // two buildings, a main meter in each
+  expect(summarize([m('a', 10, true), m('b', 20, true, 'b2')])).toMatchObject({ today_kwh: 30, several_mains: false });
+  // a circle does not hang the page
+  expect(totalParts(three, (id) => ({ top: 'left', left: 'top', right: 'top' })[id])).toEqual([]);
+});
+
+test('who feeds a meter: a meter that feeds others is a top until it is placed itself', () => {
+  const feeder = feederOf([meter('top', {}, { placed: false }), meter('a', {}, { parent: 'top' }), meter('b', {}, { placed: false }), meter('c', {})]);
+  expect(['top', 'a', 'b', 'c', 'nobody'].map(feeder)).toEqual([null, 'top', undefined, null, undefined]);
+});
+
+test('the hours under a chart: at every hour it is opened, at every width, and on the days the clock changes', () => {
+  const HOUR = 3_600_000;
+  const label = (t: number) => new Date(t).getHours();
+  const days: [string, number, number, number][] = [['an ordinary day', 2026, 11, 22], ['spring, 23 hours', 2026, 2, 27], ['autumn, 25 hours', 2026, 9, 25]];
+  for (const [name, y, mo, d] of days) for (const width of [250, 330, 500, 800]) for (let h = 0; h < 24; h += 1) {
+    const to = new Date(y, mo, d, h, 20).getTime();
+    const from = to - 24 * HOUR;
+    const got = timesOf(from, to, width);
+    const every = [1, 2, 3, 6, 12].find((k) => 24 / k <= Math.floor(width / 58)) ?? 12;
+    const at = `${name}, ${width} px, opened at ${h}:20`;
+    // every hour of the clock that the step names, once, inside the chart
+    const hours = Array.from({ length: 25 }, (_, i) => new Date(from).setMinutes(0, 0, 0) + i * HOUR).filter((t) => t >= from && t <= to && label(t) % every === 0);
+    expect(got, at).toEqual(hours);
+    expect(got.length, at).toBeGreaterThanOrEqual(Math.floor(24 / every) - 1);
+    expect(got.length * 58, at).toBeLessThanOrEqual(width + 58);
+  }
+  const to = new Date(2026, 11, 22, 14, 36).getTime();
+  expect(timesOf(to - HOUR, to, 500).map((t) => new Date(t).getMinutes())).toEqual([40, 50, 0, 10, 20, 30]);
+  const week = timesOf(to - 7 * 24 * HOUR, to, 500);
+  expect([week.length, week.every((t) => label(t) === 0)]).toEqual([7, true]);
 });
 
 test('an account counts the use its meters show: the period so far, the readings and the parts', async () => {
