@@ -7,7 +7,7 @@
 --                        and kind. value_num and limit_num: what was measured when it began and what it was held against. missing: for the
 --                        difference between a meter and the meters it feeds, how many of those had no value.
 -- The measurements themselves are not here: they are in a file of their own, measure.db (migrations_measure/M001_core.sql).
--- Number 0264: 0261 is CUSTOMER-CARD-2780 and 0262 METERS-EASY-CONNECT-2780 of the same round.
+-- Number 0262: the order of release (0261 is METERS-EASY-CONNECT-2780); it was 0264 on its branch until that was set. Guarded in db.py.
 -- Backup: both tables travel with the electricity tables (services/energy_backup.MAIN_TABLES).
 -- Rollback: an older version ignores both tables.
 

@@ -323,9 +323,9 @@ example of every answer is in `docs/changes/METER-CONTROL-SERVER-2780.md`, the m
 
 | Module | What it knows |
 |---|---|
-| `services/meter_tree.py` | which meter feeds which (`energy_meter_feeds`, 0264), and what to propose for a meter nobody placed |
+| `services/meter_tree.py` | which meter feeds which (`energy_meter_feeds`, 0262), and what to propose for a meter nobody placed |
 | `services/meter_history.py` | the only code that opens `measure.db`: the readings of power, voltage, current and power factor, their hours, the lines of a chart |
-| `services/meter_alerts.py` | the alerts (`energy_meter_alerts`, 0264): when each kind begins and ends, and the messages |
+| `services/meter_alerts.py` | the alerts (`energy_meter_alerts`, 0262): when each kind begins and ends, and the messages |
 | `services/meter_watch.py` | the look every five minutes, after the counters of that minute, in the thread of `energy_sampler`; the retention |
 | `services/meter_control.py` | the reads of the page: the part of each meter, its load against the meters it feeds, the load of the building |
 
@@ -401,7 +401,7 @@ months x HOUR_ROW_BYTES), the two constants measured (`services/meter_history.py
   (`energy/measure.db`) is in the archive with the same setting as `energy.db`, and is restored the same way.
 
 ## Change log
-- 2026-12-22 (METER-CONTROL-SERVER-2780): migration `0264_meter_control.sql`, the file `measure.db`, section 3.7, settings `energy.measure_*` and
+- 2026-12-22 (METER-CONTROL-SERVER-2780): migration `0262_meter_control.sql`, the file `measure.db`, section 3.7, settings `energy.measure_*` and
   `energy.alert_*`, notification sources `meters.*`.
 - 2026-12-22 (METERS-EASY-CONNECT-2780): migration `0261_meters_easy_connect.sql`, sections 1.3 and 3.6, transformer ratio, main meters, the place
   of a meter, freshness by the meter's own reading time.
