@@ -20,7 +20,7 @@ import { bubbleChrome } from '../../styles/bubble-chrome';
 
 /** The answer "nothing feeds it": a main meter, fed from the street. */
 const TOP = '_top';
-const PER = 14;
+const PER = 13;
 
 /**
  * Settings, electricity, "which meter feeds which" (METER-CONTROL-2780): every meter under the one that feeds it. The server proposes a place by the main
@@ -73,7 +73,7 @@ export class ElecSettingsMeterTree extends LitElement {
         grid-template-columns: auto minmax(0, 1fr) auto minmax(12rem, 17rem);
         align-items: center;
         gap: var(--sw-s-3);
-        min-block-size: 3rem;
+        min-block-size: 2.5rem;
         padding: var(--sw-s-1) var(--sw-s-2);
         border-block-start: 1px solid var(--sw-border);
       }
@@ -87,7 +87,9 @@ export class ElecSettingsMeterTree extends LitElement {
         accent-color: var(--sw-accent);
       }
       .who {
-        display: grid;
+        display: flex;
+        align-items: baseline;
+        gap: var(--sw-s-2);
         min-inline-size: 0;
         /* the branch of the tree: a line per level, so who is under whom is read down the page */
         padding-inline-start: calc(var(--d) * 1.4rem);

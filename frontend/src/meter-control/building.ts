@@ -184,6 +184,7 @@ export function useBuilding({ placed = true }: { placed?: boolean } = {}): void 
   demoControlBuilding({
     now: () => NOW, measured: measurementsNow, lines: linesNow, history: historyAnswer, since: sinceOf,
     tree: placed ? Object.fromEntries(specs().map((s) => [s.id, s.parent])) : {},
+    offers: Object.fromEntries(specs().map((s) => [s.id, s.parent])),
     facts: (id) => {
       const i = specs().findIndex((s) => s.id === id);
       return { model: specs()[i]?.model ?? null, address: i < 0 ? null : i + 1, yesterday_kwh: usedYesterdayByNow(id) };

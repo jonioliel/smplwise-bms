@@ -21,6 +21,8 @@ export interface ControlBuilding {
   history(ask: HistoryAsk): Wire.MeterHistory;
   /** What feeds what, by meter (null = fed from outside); a meter it does not name was not placed yet. */
   tree: Readonly<Record<string, string | null>>;
+  /** What it offers for a meter nobody placed; without it the offer is made from the floors. */
+  offers?: Readonly<Record<string, string | null>>;
   facts(id: string): { model: string | null; address: number | null; yesterday_kwh: number | null };
   since(id: string, kind: AlertKind): number | null;
 }
@@ -134,7 +136,9 @@ async function answer(): Promise<{ b: ControlBuilding; list: Meter[]; parents: M
 }
 
 /** A proposal for a meter nobody placed: by its unit, its floor or the one main meter, as the server words it. */
-function propose(m: Meter, list: readonly Meter[]): Pick<Wire.MeterFeed, 'suggested_parent_id' | 'suggestion'> {
+function propose(m: Meter, list: readonly Meter[], offers: ControlBuilding['offers']): Pick<Wire.MeterFeed, 'suggested_parent_id' | 'suggestion'> {
+  const offer = offers?.[m.id];
+  if (offer) return { suggested_parent_id: offer, suggestion: m.main ? 'main_name' : m.place?.unit_id ? 'unit_kind' : 'shared' };
   const mains = list.filter((x) => x.main && x.id !== m.id);
   const top = mains[0];
   if (!top || m === list.find((x) => x.main)) return { suggested_parent_id: null, suggestion: null };
@@ -143,10 +147,10 @@ function propose(m: Meter, list: readonly Meter[]): Pick<Wire.MeterFeed, 'sugges
   return here ? { suggested_parent_id: here.id, suggestion: 'floor' } : { suggested_parent_id: top.id, suggestion: mains.length === 1 ? 'only_main' : spotOf(m).id?.startsWith('shared') ? 'shared' : 'floor' };
 }
 async function treeNow(): Promise<MeterTree> {
-  const { list, parents } = await answer();
+  const { b, list, parents } = await answer();
   return {
     revision, configured: parents.size > 0, editable: energyAccess().manage, reason: list.length ? null : 'no_meters',
-    items: list.map((m) => ({ meter_id: m.id, name: m.name, status: m.status === 'paused' ? 'paused' : 'active', main: !!m.main, place: m.place ?? null, parent_id: parents.get(m.id) ?? null, placed: parents.has(m.id), ...(parents.has(m.id) ? { suggested_parent_id: null, suggestion: null } : propose(m, list)) })),
+    items: list.map((m) => ({ meter_id: m.id, name: m.name, status: m.status === 'paused' ? 'paused' : 'active', main: !!m.main, place: m.place ?? null, parent_id: parents.get(m.id) ?? null, placed: parents.has(m.id), ...(parents.has(m.id) ? { suggested_parent_id: null, suggestion: null } : propose(m, list, b.offers)) })),
   };
 }
 
