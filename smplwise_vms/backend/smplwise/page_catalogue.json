@@ -86,7 +86,7 @@
   {"href": "#/system/transit", "also": [], "area": "system", "tags": [], "needs": ["system.configure", "notices.boards"], "installation_only": true, "uses": []},
   {"href": "#/system/access", "also": [], "area": "system", "tags": [], "needs": ["rbac.assign", "rbac.roles.manage", "identity.directory.read"], "installation_only": false, "uses": ["audit.read", "devices.read", "identity.local.manage", "map.read", "system.configure", "users.ha_manage"]},
   {"href": "#/system/audit", "also": [], "area": "system", "tags": [], "needs": ["audit.read"], "installation_only": false, "uses": ["system.configure"]},
-  {"href": "#/system/notifications", "also": [], "area": "system", "tags": [], "needs": [], "installation_only": false, "uses": ["notify.manage", "system.configure"]},
+  {"href": "#/system/notifications", "also": [], "area": "system", "tags": [], "needs": [], "installation_only": false, "uses": ["identity.directory.read", "notify.manage", "system.configure"]},
   {"href": "#/system/schedules", "also": [], "area": "system", "tags": [], "needs": ["system.configure"], "installation_only": true, "uses": ["schedule.manage", "schedule.view"]},
   {"href": "#/system/automations", "also": [], "area": "system", "tags": [], "needs": ["system.configure"], "installation_only": true, "uses": ["scenario.admin"]},
   {"href": "#/system/messaging-accounts", "also": [], "area": "system", "tags": [], "needs": ["system.configure", "messaging.accounts.manage"], "installation_only": true, "uses": []},
