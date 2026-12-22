@@ -68,6 +68,7 @@ export const en = {
     forbiddenHint: 'Your user has no permission to view this content. Ask the system administrator for an assignment.',
     stale: 'The data is not up to date',
     staleHint: 'The connection to the platform was lost. The last state received is shown.',
+    notShown: 'Not shown',
     partial: 'Some of the data is missing',
     offline: 'Not connected',
     unknown: 'Unknown',

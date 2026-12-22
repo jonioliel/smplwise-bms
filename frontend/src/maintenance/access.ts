@@ -10,6 +10,7 @@
 import { isApi, onSession } from '../api/session';
 import { maintApi, type ModuleState, type RoundView } from '../api/maintenance';
 import { applyMaintenanceOn } from '../shell/nav';
+import { anyPageOpen } from '../shell/page-gate';
 
 export interface MaintAccess {
   /** null = not asked yet */
@@ -61,6 +62,10 @@ let inflight: Promise<MaintAccess> | null = null;
 export function refreshMaintenance(): Promise<MaintAccess> {
   if (!isApi()) {
     publish({ ...OFF });
+    return Promise.resolve(current);
+  }
+  if (!anyPageOpen('#/infra/generator/*', '#/infra/elevators', '#/tickets/mine', '#/tickets/department', '#/tickets/all', '#/tickets/board', '#/tickets/maintenance/ledger', '#/system/infra')) {
+    publish({ ...OFF }); // PAGE-ACCESS-2770: none of the pages that show it is open to this person
     return Promise.resolve(current);
   }
   // the catch sits AFTER accessOf so nothing it throws can leave `inflight` stuck (every later refresh would reuse a rejected promise)

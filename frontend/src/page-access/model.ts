@@ -1,6 +1,6 @@
 /**
- * PAGE-ACCESS-2770 (MOCKUP for the owner's approval - no server, no storage): the page tree and the access rule behind the "page access"
- * card. Pure logic, no element: tests/unit-page-access-2770.spec.ts pins it.
+ * PAGE-ACCESS-2770: the page tree and the access rule behind the "page access" screen. Pure logic, no element:
+ * tests/unit-page-access-2770.spec.ts pins it. The server keeps the same list in page_catalogue.json (a unit test compares the two).
  *
  * The tree is DERIVED from the navigation itself (shell/nav.ts and the settings index), never written by hand: a tab added to one of
  * those arrays appears here by itself. Only the pages that have an address and no tab (the home interface, casting, two settings pages)
@@ -15,8 +15,8 @@ import type { TabItem } from '../components/sw-tabs';
 import {
   AREA_TABS, AUTOMATIONS_HREF, CALENDARS_HREF, DOOR_WINDOWS_HREF, INFRA_ELECTRICITY_PAGES, INFRA_GENERATOR_PAGES, INFRA_MONEY_PAGES, INFRA_TABS, INFRA_WATER_MANAGE_PAGES,
   INFRA_WATER_MONEY_PAGES, INFRA_WATER_PAGES, NAV_A, NOTICES_AREA, NOTICES_HREF, SCHEDULES_HREF, SECTION_TABS, SECURITY_SECTIONS, SECURITY_SETTINGS_TABS, TAB_PERMISSIONS, TENANTS_AREA,
-  TICKETS_MAINTENANCE_PAGES, TICKETS_REPORTS_PAGES, TICKETS_REQUESTS_PAGES, TICKETS_SCOPE_TABS, TICKETS_TABS, TICKETS_VENDORS_PAGES, WISKEY_SCHEDULES_LABEL, WISKEY_TABS,
-  isWiskeyHref, tabAllowed, type Can,
+  TICKETS_MAINTENANCE_PAGES, TICKETS_REPORTS_PAGES, TICKETS_REQUESTS_PAGES, TICKETS_SCOPE_TABS, TICKETS_TABS, TICKETS_VENDORS_PAGES, WISKEY_PAGES, WISKEY_SCHEDULES_LABEL,
+  isWiskeyHref, tabPermitted, type Can,
 } from '../shell/nav';
 import { SETTINGS_GROUPS } from '../screens/system-index';
 import { TENANTS_BOARD_HREF, TENANTS_TABS } from '../tenants/shell';
@@ -67,7 +67,7 @@ function groupsOf(area: string): PageGroup[] {
     case 'multimedia':
       return [group('multimedia', '', [...nodes(AREA_TABS.multimedia), node(CAST_HREF, pt('p_cast'))])];
     case 'wiskey': {
-      const own = nodes(WISKEY_TABS);
+      const own = nodes(WISKEY_PAGES);
       const more = [node(WISKEY_SCHEDULES_PAGE, WISKEY_SCHEDULES_LABEL), node(DOOR_WINDOWS_HREF, navDwt('tab'))].filter((p) => !own.some((o) => o.href === p.href));
       return [group('wiskey', '', [...own, ...more])];
     }
@@ -135,12 +135,17 @@ function subNeed(href: string): readonly string[] {
 }
 /** The permissions a page asks for (any one of them); empty: every signed-in user. */
 export const needOf = (href: string): readonly string[] => TAB_PERMISSIONS[href] ?? subNeed(href);
-/** May the holder of `can` open the page today (before any page choice)? */
+/** May the holder of `can` open the page today (before any page choice)? The permission alone: the signed-in administrator's own choice
+ * never enters the card of somebody else. */
 export function permitted(href: string, can: Can): boolean {
-  if (TAB_PERMISSIONS[href] || isWiskeyHref(href)) return tabAllowed(href, can);
+  if (TAB_PERMISSIONS[href] || isWiskeyHref(href)) return tabPermitted(href, can);
   const need = subNeed(href);
   return !need.length || need.some((p) => can(p, false));
 }
+
+/** What gives access to others. The server takes these from a person whose choice limits him, so a page that needs them never opens for him. */
+const GRANTING = ['rbac.assign', 'rbac.roles.manage'];
+export const grantsAccess = (href: string): boolean => needOf(href).some((p) => GRANTING.includes(p));
 
 /** The pages of the recordings: what "everything but recordings" closes. */
 export const RECORDING_PAGES: readonly string[] = ['#/investigate/playback', '#/investigate/playback/sync', '#/investigate/floors/f0/history', '#/investigate/exports'];

@@ -187,6 +187,11 @@ export class SwStatePanel extends LitElement {
       background: var(--sw-forbidden-soft);
       color: var(--sw-forbidden);
     }
+    :host([not-shown]) {
+      min-block-size: 0;
+      padding: var(--sw-s-3);
+      color: var(--sw-text-3);
+    }
     :host([state='stale']) .icon,
     :host([state='partial']) .icon {
       background: var(--sw-stale-soft);
@@ -247,7 +252,17 @@ export class SwStatePanel extends LitElement {
     }
   `;
 
+  /** PAGE-ACCESS-2770: the part belongs to a page an administrator closed to this person (api/client.ts gives the words): no fault, no retry. */
+  private get notShown(): boolean {
+    return this.state === 'error' && this.hint === t('states.notShown');
+  }
+
+  protected updated(): void {
+    this.toggleAttribute('not-shown', this.notShown);
+  }
+
   render() {
+    if (this.notShown) return html`<div class="text" role="status"><p>${this.hint}</p></div>`;
     // A screen that only kept the message of a refused request still gets the lock: every 403 the backend writes
     // says "אין הרשאה…" (rbac.forbidden), so for such a hint the error preset yields to the forbidden one and the
     // retry button goes away - a viewer used to see "משהו השתבש · נסה שוב" on the events centre (0.1.80).

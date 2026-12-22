@@ -97,7 +97,7 @@ const valueOf = (u: TempUnit, stale: boolean): string => `${fmt1(stale ? u.value
 const hrefOf = (u: TempUnit) => `${TEMPERATURE_HREF}?unit=${encodeURIComponent(u.id)}`;
 
 function row(h: TemperatureWidgetHost, u: TempUnit): TemplateResult {
-  return html`<a class="tw-row" href=${hrefOf(u)} data-look=${lookOf(u, h.stale)} data-home-temp=${u.id} aria-disabled=${String(h.editing)} tabindex=${h.editing ? -1 : 0}>
+  return html`<a data-content class="tw-row" href=${hrefOf(u)} data-look=${lookOf(u, h.stale)} data-home-temp=${u.id} aria-disabled=${String(h.editing)} tabindex=${h.editing ? -1 : 0}>
     <i aria-hidden="true"></i><span class="nm">${u.name}</span><span class="vv">${valueOf(u, h.stale)}</span><small>${tt(STATUS_KEY[h.stale ? 'unknown' : u.status])}</small></a>`;
 }
 
@@ -123,7 +123,7 @@ function combined(h: TemperatureWidgetHost, it: WidgetItem, extra: Record<string
 function cardsBody(h: TemperatureWidgetHost, it: WidgetItem): TemplateResult {
   const v = temperatureView(h.units, h.cfg, h.stale);
   if (!v.items.length) return html`<div class="tw-cards"><div class="tw-card"><span class="none">${h.cfg.filter === 'alerts' && v.included.length ? tt('wNoAlerts') : tt('wAllHidden')}</span></div></div>`;
-  return html`<div class="tw-cards" role="list">${v.items.map((u) => html`<a class="tw-card" role="listitem" href=${hrefOf(u)} data-look=${lookOf(u, h.stale)} data-home-temp-card=${u.id}
+  return html`<div class="tw-cards" role="list">${v.items.map((u) => html`<a data-content class="tw-card" role="listitem" href=${hrefOf(u)} data-look=${lookOf(u, h.stale)} data-home-temp-card=${u.id}
     aria-disabled=${String(h.editing)} tabindex=${h.editing ? -1 : 0}><b>${u.name}</b><span class="vv">${valueOf(u, h.stale)}</span>
     ${it.size !== 's' ? html`<small>${tt(STATUS_KEY[h.stale ? 'unknown' : u.status])}</small>` : nothing}</a>`)}</div>`;
 }

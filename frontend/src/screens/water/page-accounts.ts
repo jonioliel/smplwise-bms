@@ -504,7 +504,7 @@ export class WaterAccountsPage extends LitElement {
  * `no-focus-rows`; a click anywhere on the row opens the bill too), dates and figures as LTR isolates, the state chip in the shared tones.
  * Row hook `data-bill-row`. */
 const billColumns = (): TableColumn<BillSummary>[] => [
-  { key: 'number', label: wt('colNumber'), render: (b) => html`<a class="t1" href=${`#/infra/water/bills/${b.id}`} @click=${(e: Event) => e.stopPropagation()}><span class="num">${b.number ?? wt('tBillDrafts')}</span></a>` },
+  { key: 'number', label: wt('colNumber'), render: (b) => html`<a data-content class="t1" href=${`#/infra/water/bills/${b.id}`} @click=${(e: Event) => e.stopPropagation()}><span class="num">${b.number ?? wt('tBillDrafts')}</span></a>` },
   { key: 'customer', label: wt('colCustomer'), render: (b) => b.customer.name ?? '-' },
   { key: 'account', label: wt('colAccount'), render: (b) => b.account_name },
   { key: 'period', label: wt('colPeriod'), render: (b) => html`<span class="num">${range(b.period)}</span>` },
@@ -519,7 +519,7 @@ export function billsTable(list: BillSummary[], phone: boolean): TemplateResult 
   const go = (b: BillSummary) => navigate(`/infra/water/bills/${b.id}`);
   return html`<sw-table class="t card flush ${phone ? '' : 'desk-only'}" data-bill-table no-focus-rows .columns=${billColumns() as unknown as TableColumn[]} .rows=${list as unknown as Record<string, unknown>[]}
       .rowAttrs=${(r: Record<string, unknown>) => ({ 'data-bill-row': String(r.id) })} @row-select=${(e: CustomEvent<{ row: Record<string, unknown> }>) => go(e.detail.row as unknown as BillSummary)}></sw-table>
-    ${phone ? nothing : html`<div class="list phone-only" style="flex-direction:column" data-bill-rows>${list.map((b) => html`<a class="li" href=${`#/infra/water/bills/${b.id}`} data-bill-row=${b.id}>
+    ${phone ? nothing : html`<div class="list phone-only" style="flex-direction:column" data-bill-rows>${list.map((b) => html`<a data-content class="li" href=${`#/infra/water/bills/${b.id}`} data-bill-row=${b.id}>
       <div class="grow"><div class="t1"><span class="num">${b.number ?? wt('tBillDrafts')}</span> · ${b.customer.name ?? ''}</div><div class="t2">${b.account_name} · <span class="num">${range(b.period)}</span> · <span class="num">${fmtM3(b.m3)}</span> ${wt('m3')}</div></div>
       <div class="rowend">${billChipW(b)}<div class="t2 num">${b.total !== undefined ? fmtIls(b.total) : ''}</div></div></a>`)}</div>`}`;
 }

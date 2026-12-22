@@ -123,6 +123,9 @@ export const SYNC_LABEL: Record<DirectoryUser['sync_status'], string> = {
 
 export const ACTION_LABEL: Record<string, string> = {
   'rbac.bind': tr('שיוך תפקיד'),
+  'page_access.save': tr('שמירת גישה לדפים'), // PAGE-ACCESS-2770
+  'page_access.clear': tr('ביטול הבחירה בגישה לדפים'),
+  'page_access.refused': tr('כניסה לדף סגור נדחתה'),
   'rbac.unbind': tr('ביטול שיוך'),
   'rbac.group_create': tr('יצירת קבוצה'),
   'rbac.group_members': tr('שינוי חברי קבוצה'),

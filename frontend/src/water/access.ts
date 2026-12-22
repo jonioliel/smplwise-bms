@@ -13,6 +13,7 @@
 import { get } from '../api/client';
 import { isApi, onSession } from '../api/session';
 import { applyInfraWater } from '../shell/nav';
+import { anyPageOpen } from '../shell/page-gate';
 import type * as Wire from '../api/generated/wire-consumption';
 
 /** GET infra/water/status: the backend's response model (generated, code review 07:F8 step 2). */
@@ -94,6 +95,10 @@ export function refreshWaterVisibility(): Promise<WaterAccess> {
   if (!isApi()) {
     applyInfraWater(false); // the static demo's navigation shows the default tabs only (nav.ts), the screen still renders on a deep link
     return Promise.resolve(DEMO);
+  }
+  if (!anyPageOpen('#/home', '#/infra/water/*')) {
+    set({ ...BLANK, loaded: true }); // PAGE-ACCESS-2770: none of the pages that show it is open to this person
+    return Promise.resolve(current);
   }
   pending ??= get<WaterStatus>('infra/water/status')
     .then((s) => {

@@ -101,7 +101,7 @@ export class MaintLogPage extends LitElement {
     return [
       { key: 'at', label: mt('colWhen'), render: (r) => html`<span class="num">${fmtInstant(r.at)}</span>` },
       { key: 'event', label: mt('colEvent'), kind: 'status', render: (r) => html`<span class="chip" data-tone=${TONE[r.event]}>${mt(`evt_${r.event}` as MtKey)}</span>` },
-      { key: 'title', label: mt('colTaskName'), render: (r) => html`<a class="t1" part="task" href=${`#/tickets/maintenance?task=${encodeURIComponent(r.task_id)}`}>${r.title}</a><span class="t2">${kindText(r.task_kind)}</span>` },
+      { key: 'title', label: mt('colTaskName'), render: (r) => html`<a data-content class="t1" part="task" href=${`#/tickets/maintenance?task=${encodeURIComponent(r.task_id)}`}>${r.title}</a><span class="t2">${kindText(r.task_kind)}</span>` },
       { key: 'due', label: mt('colDueDate'), render: (r) => (r.due_date ? html`<span class="num">${fmtDate(r.due_date)}</span>` : dash) },
       { key: 'detail', label: '', render: (r) => this.detailCell(r) },
     ];
@@ -118,7 +118,7 @@ export class MaintLogPage extends LitElement {
 
   private card(r: LogRow) {
     return html`<div class="c" data-maint-log-card=${r.id} data-look=${LOOK[r.event]}>
-      <div class="r1"><a class="t1 task" href=${`#/tickets/maintenance?task=${encodeURIComponent(r.task_id)}`}>${r.title}</a><span class="mut num">${fmtInstant(r.at)}</span></div>
+      <div class="r1"><a data-content class="t1 task" href=${`#/tickets/maintenance?task=${encodeURIComponent(r.task_id)}`}>${r.title}</a><span class="mut num">${fmtInstant(r.at)}</span></div>
       <div class="evt" data-look=${LOOK[r.event]}><span class="dot" aria-hidden="true"></span>${mt(`evt_${r.event}` as MtKey)}${r.due_date ? html`<span class="mut"> · ${fmtDate(r.due_date)}</span>` : nothing}</div>
     </div>`;
   }

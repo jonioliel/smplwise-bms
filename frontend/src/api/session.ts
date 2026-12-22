@@ -13,6 +13,7 @@ import { openReconnectingSocket, wsUrl, type SocketEnv } from './reconnecting-so
 import { syncNativeSession, type NativeSignOutReason } from '../arx/native-app';
 import { setBrandView } from '../design/brand-logo';
 import { tr } from '../i18n/msg/api-core';
+import { applyPageLimits } from '../shell/page-gate';
 
 export type SessionMode = 'loading' | 'api' | 'demo' | 'unauthenticated' | 'no_access';
 
@@ -41,6 +42,7 @@ function nativeReasonOf401(code: string | undefined): NativeSignOutReason {
 function set(next: Omit<Session, 'capabilities'>, reason: NativeSignOutReason = 'unknown') {
   const retrying = next.mode === 'loading' && !!next.retrying;
   session = { mode: next.mode, me: next.me, error: next.error, capabilities: retrying ? NO_CAPABILITIES : resolveCapabilities(next.me), ...(retrying ? { retrying: true } : {}) };
+  applyPageLimits(next.mode === 'api' ? next.me?.page_access : null); // PAGE-ACCESS-2770: before anybody hears of the session: the navigation reads it
   // MOBILE214: a hint to the native app (it verifies the identity itself); only a verified, allowed session counts as signed in
   if (next.mode === 'api' && next.me) syncNativeSession(next.me.user.id);
   else if (next.mode === 'unauthenticated') syncNativeSession(null, undefined, reason);

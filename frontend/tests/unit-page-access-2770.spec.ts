@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as nav from '../src/shell/nav';
@@ -8,9 +8,10 @@ import {
   RECORDING_PAGES, VIEWS_PAGE, WALL_PAGE, allPages, applyTemplate, chosen, flow, needOf, pageAreas, permitted, recordingsClosed, search, setRight, templateOf, tick, withPages,
   type PageAccess, type PageGroup,
 } from '../src/page-access/model';
-import { NEW_PAGES, SUBJECTS, canOf, subjectOf } from '../src/page-access/fixtures';
+import { canOf, draftOf } from '../src/page-access/draft';
+import { sampleDocs } from './page-access-fixtures';
 
-// PAGE-ACCESS-2770 (mockup): the page tree follows the navigation, and the rule of the page choice. No page of the app is opened here.
+// PAGE-ACCESS-2770: the page tree follows the navigation, and the rule of the page choice. No page of the app is opened here.
 //   npx playwright test -c playwright.unit.config.ts tests/unit-page-access-2770.spec.ts --workers=1
 
 const areas = pageAreas();
@@ -82,20 +83,16 @@ test('the three templates, recognised until something is changed by hand', () =>
 });
 
 test('the choice only narrows: a viewer chosen for the events and the recordings still lacks their permissions', () => {
-  const dana = subjectOf('dana');
+  const docs = sampleDocs();
+  const dana = docs['user/dana']!;
   const can = canOf(dana);
-  const missing = pages.filter((p) => dana.access.open.has(p.href) && !permitted(p.href, can)).map((p) => p.href);
+  const access = draftOf(dana).access;
+  const missing = pages.filter((p) => access.open.has(p.href) && !permitted(p.href, can)).map((p) => p.href);
   expect(missing.sort()).toEqual(['#/investigate/events', '#/investigate/playback']);
   expect(needOf('#/investigate/events')).toEqual(['events.read']);
   expect(needOf('#/investigate/playback')).toEqual(['video.playback']);
-  expect(recordingsClosed(dana.access), 'her recording page is chosen: the recorder lines keep their recordings').toBe(false);
-  const uri = subjectOf('uri');
-  expect(pages.filter((p) => !permitted(p.href, canOf(uri)))).toEqual([]);
-});
-
-test('the sample data names real pages only', () => {
-  for (const h of NEW_PAGES) expect(known.has(h), h).toBe(true);
-  for (const s of SUBJECTS) for (const h of [...s.access.open, ...s.access.closed]) expect(known.has(h), `${s.id} ${h}`).toBe(true);
+  expect(recordingsClosed(access), 'her recording page is chosen: the recorder lines keep their recordings').toBe(false);
+  expect(pages.filter((p) => !permitted(p.href, canOf(docs['user/uri']!)))).toEqual([]);
 });
 
 test('the list flows down columns without a scroll: nothing lost, no column too long, no heading alone at its end', () => {
@@ -134,10 +131,11 @@ test('an export brings the recordings and leaves with them', () => {
 });
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src');
-test('the mockup is fetched only when its address is opened, and the menu does not name it', () => {
+test('the screen is fetched only when its address is opened, and no invented data ships with it', () => {
   const read = (f: string) => readFileSync(path.join(SRC, f), 'utf8');
-  expect(read('shell/lazy-screens.ts')).toContain("'page-access-mockup': () => import('../page-access/page-access-mockup')");
-  expect(read('shell/sw-app.ts')).not.toMatch(/import[^\n]*page-access/);
-  expect(read('shell/nav.ts')).not.toContain('page-access');
-  expect(read('screens/system-index.ts')).not.toContain('page-access');
+  expect(read('shell/lazy-screens.ts')).toContain("'page-access-screen': () => import('../page-access/page-access-screen')");
+  expect(read('shell/sw-app.ts')).not.toMatch(/import[^\n]*page-access\//);
+  expect(read('shell/sw-app.ts')).not.toContain('page-access-mockup');
+  expect(existsSync(path.join(SRC, 'page-access/fixtures.ts'))).toBe(false);
+  expect(read('i18n/page-access.ts')).not.toMatch(/דנה|הדמיה/);
 });

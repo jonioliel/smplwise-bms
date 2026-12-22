@@ -23,6 +23,7 @@ import { noticesCss } from '../notices/styles';
 import { NOTICES_SETTINGS_HREF } from '../shell/nav';
 import { devicesNoticesCss } from './devices-notices-css';
 import { liftRef, liftedReset } from '../components/top-layer';
+import { canOpen } from '../shell/can-open';
 
 /**
  * CR-NOTICE106 section 9: ראשי › לוח הודעות (#/devices/notices). Readers see the active notices of their audience (a read sheet marks
@@ -125,7 +126,7 @@ export class DevicesNotices extends LitElement {
   render() {
     if (this.off) {
       return html`<sw-page heading=${nt('title')}><sw-state-panel icon="offline" data-notices-state="off" state="empty" heading=${nt('off')} hint=${nt('offHint')}
-        actionLabel=${nt('toSettings')} @action=${() => (location.hash = NOTICES_SETTINGS_HREF)}></sw-state-panel></sw-page>`;
+        actionLabel=${canOpen(NOTICES_SETTINGS_HREF) ? nt('toSettings') : ''} @action=${() => (location.hash = NOTICES_SETTINGS_HREF)}></sw-state-panel></sw-page>`;
     }
     if (this.forbidden) return html`<sw-page heading=${nt('title')}><sw-state-panel state="forbidden" heading=${nt('forbidden')}></sw-state-panel></sw-page>`;
     if (this.error) {

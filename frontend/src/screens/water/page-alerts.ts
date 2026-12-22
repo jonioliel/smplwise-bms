@@ -24,6 +24,7 @@ import { SkinController } from '../../design/skin';
 import { bubbleChrome } from '../../styles/bubble-chrome';
 import { PollController } from '../../components/poll-controller';
 import { ToastController } from '../../components/toast-controller';
+import { canOpen } from '../../shell/can-open';
 
 const POLL_MS = 60_000;
 /** UTIL-FOLLOWUPS-2580 (review CU2-27 b): rows per server page of the log; the older-alerts key reads the next one. The poll re-reads what is
@@ -297,7 +298,7 @@ export class WaterAlertsPage extends LitElement {
       <span class="sp"></span>
       ${pager}
       <sw-button icon="download" data-csv ?disabled=${!rows.length} @click=${() => this.exportCsv(rows)}>${wt('csv')}</sw-button>
-      ${this.access.manage || this.access.configure ? html`<sw-button data-leak-rules @click=${() => navigate('/infra/water/settings', { set: 'alerts' })}>${wt('leakRules')}</sw-button>` : nothing}
+      ${(this.access.manage || this.access.configure) && canOpen('#/infra/water/settings') ? html`<sw-button data-leak-rules @click=${() => navigate('/infra/water/settings', { set: 'alerts' })}>${wt('leakRules')}</sw-button>` : nothing}
     </div>`;
     const tiles = html`<div class="tiles" data-tiles>
       <div class="tile"><div class="k">${wt('tOpen')}</div><div class="v ${s?.open ? 'alarm' : ''}"><span class="num" data-t-open>${s?.open ?? 0}</span></div></div>

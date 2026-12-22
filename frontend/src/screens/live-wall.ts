@@ -55,6 +55,7 @@ import { EVENT_LABEL, listEvents, thumbnailUrl, type VmsEvent } from '../api/eve
 import { isoZ } from '../api/day-format';
 import { WALL_PAGE_LIMIT, WIDE_MIN, defaultDensity, defaultFocus, densityKeyId, densityKeys, densityPageSize, eventMarkMinutes, flagSetting, floorBands, floorGroups, floorPages, floorsPerOf, floorsPerPage, focusKey, focusShape, FOCUS_PHONE, FOCUS_STEPS, freshMarks, listRowsFit, parseDensity, pickFocus, treeUseful, wallArrivalForm, wallMaxOf, wallModeOf, wallTreeRows, type FloorsPer, type WallMode } from './wall-layout';
 import { rememberOrigin, returnPage } from './wall-context';
+import { PLAYBACK, canOpen } from '../shell/can-open';
 
 /** The wall's quality choice of THIS device (`sub` = רגילה, `main` = גבוהה); unset = follow the installation setting.
  * CR-FE-NITS-2442 (06:STORE-1): was named WALL_QUALITY_KEY, the name map/wall-plan-mode.ts gives ANOTHER key (the wall plan's 3D
@@ -2019,13 +2020,13 @@ export class LiveWall extends LitElement {
     const cams = enabled ? wallCameras(enabled) : enabled; // "לא להציג" cameras are out of the wall grid, its stream budget and its footer count
     const hiddenCount = enabled && cams ? enabled.length - cams.length : 0;
     if (this.error) return html`<sw-state-panel state="error" hint=${this.error} actionLabel=${tr('נסה שוב')} @action=${() => this.load()}></sw-state-panel>`;
-    if (this.savedView && this.viewMissing) return html`<sw-state-panel icon="camera" state="empty" heading=${tr('התצוגה השמורה לא נמצאה')} hint=${tr('ייתכן שנמחקה, או שאינה משותפת איתך.')} actionLabel=${tr('כל המצלמות')} data-wall-view-missing @action=${() => navigate('/live/wall')}></sw-state-panel>`;
+    if (this.savedView && this.viewMissing) return html`<sw-state-panel icon="camera" state="empty" heading=${tr('התצוגה השמורה לא נמצאה')} hint=${tr('ייתכן שנמחקה, או שאינה משותפת איתך.')} actionLabel=${canOpen('#/live/wall') ? tr('כל המצלמות') : ''} data-wall-view-missing @action=${() => navigate('/live/wall')}></sw-state-panel>`;
     if (!cams || !enabled || (this.savedView && !this.viewCams)) return html`<sw-state-panel state="loading"></sw-state-panel>`;
     if (!cams.length && filterActive(this.filter) && this.cams?.length) return html`<sw-state-panel icon="camera" state="empty" heading=${tr('אין מצלמות שמתאימות לסינון')} actionLabel=${tr('נקה סינון')} data-wall-filter-empty @action=${() => this.clearFilter()}></sw-state-panel>`;
     if (!cams.length && hiddenCount) return html`<sw-state-panel icon="camera" state="empty" heading=${tr('כל המצלמות מוסתרות בקיר')} data-wall-all-hidden></sw-state-panel>`; // the arrangement dialog (user menu) brings them back
-    if (!cams.length) return html`<sw-state-panel icon="camera" state="empty" heading=${tr('אין מצלמות זמינות')} hint=${tr('המצלמות מתגלות אוטומטית מהמקליט בהפעלה ובכל 10 דקות. אם הרשימה ריקה: בדקו את פרטי המקליט בהגדרות ‹ חיבורים, או הריצו סנכרון ידני; ייתכן גם שאין לך הרשאה למצלמות.')}><div style="margin-block-start:10px"><sw-button @click=${() => navigate('/system/devices')}>${tr('למצלמות')}</sw-button></div></sw-state-panel>`;
+    if (!cams.length) return html`<sw-state-panel icon="camera" state="empty" heading=${tr('אין מצלמות זמינות')} hint=${tr('המצלמות מתגלות אוטומטית מהמקליט בהפעלה ובכל 10 דקות. אם הרשימה ריקה: בדקו את פרטי המקליט בהגדרות ‹ חיבורים, או הריצו סנכרון ידני; ייתכן גם שאין לך הרשאה למצלמות.')}><div style="margin-block-start:10px">${canOpen('#/system/devices') ? html`<sw-button @click=${() => navigate('/system/devices')}>${tr('למצלמות')}</sw-button>` : nothing}</div></sw-state-panel>`;
     // NVRLESS-CAMERAS-2411 (owner, 08.11): no video server - a clear notice instead of a wall of broken players
-    if (!webrtcServer()) return html`<sw-state-panel icon="camera" state="empty" heading=${WEBRTC_REQUIRED_SHORT} hint=${WEBRTC_REQUIRED_TEXT} actionLabel=${WEBRTC_SETTINGS_LABEL} data-webrtc-required @action=${() => (window.location.hash = WEBRTC_SETTINGS_HREF)}></sw-state-panel>`;
+    if (!webrtcServer()) return html`<sw-state-panel icon="camera" state="empty" heading=${WEBRTC_REQUIRED_SHORT} hint=${WEBRTC_REQUIRED_TEXT} actionLabel=${canOpen(WEBRTC_SETTINGS_HREF) ? WEBRTC_SETTINGS_LABEL : ''} data-webrtc-required @action=${() => (window.location.hash = WEBRTC_SETTINGS_HREF)}></sw-state-panel>`;
     const wanted = this.picked;
     // a selection from the map or a saved view is an explicit choice: it still shows a camera hidden in the wall
     const pool = this.filteredPool() ?? [];
@@ -2334,7 +2335,7 @@ export class LiveWall extends LitElement {
       { key: 'ev', label: tr('אירוע אחרון'), card: 'meta', render: (r) => { const e = last.get(r.cam.id); return e ? `${EVENT_LABEL[e.type] ?? EVENT_LABEL.other} · ${clock(e.occurred_at)}` : '—'; } },
       { key: 'act', label: '', kind: 'actions', hideBelow: 'phone', render: (r) => html`<span class="rowact">
           <sw-button variant="ghost" size="sm" iconOnly icon="play" label=${tr('צפייה חיה')} data-wall-list-live=${r.cam.id} @click=${(e: Event) => { stop(e); this.openCamera(r.cam.id); }}></sw-button>
-          <sw-button variant="ghost" size="sm" iconOnly icon="history" label=${tr('הקלטות')} @click=${(e: Event) => { stop(e); navigate('/investigate/playback', { camera: r.cam.id }); }}></sw-button>
+          ${canOpen(PLAYBACK) ? html`<sw-button variant="ghost" size="sm" iconOnly icon="history" label=${tr('הקלטות')} @click=${(e: Event) => { stop(e); navigate('/investigate/playback', { camera: r.cam.id }); }}></sw-button>` : nothing}
         </span>` },
     ];
     return html`<div class="listroom" data-wall-room data-wall-list style=${`block-size:${Math.max(0, this.box.h)}px`}>
@@ -2765,7 +2766,7 @@ export class LiveWall extends LitElement {
             <hr />
             <button type="button" class="mrow" data-open-kiosk @click=${() => { close(); this.openKiosk(); }}><span><sw-icon name="screen" size=${16}></sw-icon>${tr('קיוסק בלשונית חדשה')}</span><sw-icon name="chevron" size=${14}></sw-icon></button>
             ${this.canArrange ? go('grip', tr('סידור הקיר'), 'arrange', () => this.openSettings()) : nothing}
-            ${api ? go('bookmark', tr('תצוגות שמורות'), 'views', () => navigate('/live/views')) : nothing}
+            ${api && canOpen('#/live/views') ? go('bookmark', tr('תצוגות שמורות'), 'views', () => navigate('/live/views')) : nothing}
             <hr />
             ${this.techNote()}
           </div>`

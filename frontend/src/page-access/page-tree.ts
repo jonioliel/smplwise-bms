@@ -12,7 +12,7 @@ import { flow, pagesOf, search, tick, type Cell, type PageArea, type PageGroup }
 export interface RowState {
   on: boolean;
   locked: boolean;
-  tag?: 'need' | 'new' | 'off' | 'shut';
+  tag?: 'need' | 'grant' | 'new' | 'off' | 'shut';
 }
 
 export interface PagesToggle {
@@ -20,10 +20,10 @@ export interface PagesToggle {
   open: boolean;
 }
 
-const TAG_WORD = { need: 'tagNeed', new: 'tagNew', off: 'tagOff', shut: 'tagShut' } as const;
+const TAG_WORD = { need: 'tagNeed', grant: 'tagGrant', new: 'tagNew', off: 'tagOff', shut: 'tagShut' } as const;
 
 /**
- * PAGE-ACCESS-2770 (mockup): the page tree of the "page access" card - the areas at the start side, the pages of the chosen area beside
+ * PAGE-ACCESS-2770: the page tree of the "page access" card - the areas at the start side, the pages of the chosen area beside
  * them, flowing down columns. A control screen never scrolls: the columns that fit the room are one sheet, the rest are the next sheets
  * (`sw-pager`). On a narrow host (a phone) the areas are a grid of their own and a press opens the area's pages in their place.
  * The search box heads the areas. The host owns every state; this element reports `pages-toggle` ({hrefs, open}), `area-change` ({id})
@@ -35,6 +35,8 @@ export class PageAccessTree extends LitElement {
   @property({ attribute: false }) rowOf: (href: string) => RowState = () => ({ on: false, locked: true });
   @property() area = '';
   @property() query = '';
+  /** The host draws the search box itself (a low room: in the head of the card). */
+  @property({ type: Boolean }) noSearch = false;
   @state() private narrow = false;
   @state() private rows = 0;
   @state() private cols = 1;
@@ -46,19 +48,19 @@ export class PageAccessTree extends LitElement {
       display: flex;
       flex-direction: column;
       min-block-size: 0;
-      --row: 36px;
+      --row: var(--sw-ctl-h-lg);
       --tree-gap: var(--sw-s-4);
     }
     @media (pointer: coarse) {
       :host {
-        --row: 44px;
+        --row: var(--sw-touch-desktop);
       }
     }
     .two {
       flex: 1 1 0;
       min-block-size: 0;
       display: grid;
-      grid-template-columns: minmax(200px, 250px) minmax(0, 1fr);
+      grid-template-columns: minmax(calc(var(--sw-s-10) * 5), calc(var(--sw-s-10) * 6.25)) minmax(0, 1fr);
       gap: var(--tree-gap);
     }
     .side {
@@ -85,19 +87,24 @@ export class PageAccessTree extends LitElement {
     .areas {
       display: flex;
       flex-direction: column;
-      gap: 2px;
+      gap: min(0.25vh, calc(var(--sw-s-1) / 2));
       padding: var(--sw-s-1);
       border-radius: var(--sw-r-md);
       background: var(--sw-well, var(--sw-surface-2));
       min-block-size: 0;
-      overflow: hidden;
+      overflow: hidden auto; /* no scroll at the sizes we lay out for; in a lower window every area can still be reached */
+    }
+    @media (max-height: 740px) {
+      .areas {
+        padding-block: var(--pa-line);
+      }
     }
     .arow {
       display: flex;
       align-items: center;
       gap: var(--sw-s-2);
       flex: 0 1 var(--row);
-      min-block-size: 28px;
+      min-block-size: var(--sw-s-6);
       padding-inline: var(--sw-s-2);
       border-radius: var(--sw-r-sm);
       transition: background var(--sw-t-hover) var(--sw-ease-color);
@@ -129,7 +136,7 @@ export class PageAccessTree extends LitElement {
     }
     .arow button:focus-visible {
       outline: var(--sw-focus-w) solid var(--sw-focus);
-      outline-offset: 2px;
+      outline-offset: calc(var(--sw-s-1) / 2);
       border-radius: var(--sw-r-2xs);
     }
     @media (hover: hover) and (pointer: fine) {
@@ -159,7 +166,7 @@ export class PageAccessTree extends LitElement {
     .agrid {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
-      grid-auto-rows: 48px;
+      grid-auto-rows: minmax(var(--sw-ctl-h-lg), calc(var(--sw-s-6) * 2)); /* a low phone: lower tiles, all of them in the room */
       gap: var(--sw-s-2);
       min-block-size: 0;
       overflow: hidden;
@@ -170,10 +177,10 @@ export class PageAccessTree extends LitElement {
       flex-direction: column;
       align-items: flex-start;
       justify-content: center;
-      gap: 1px;
+      gap: var(--pa-line);
       min-inline-size: 0;
-      padding-inline: 10px;
-      border: 1px solid var(--sw-border);
+      padding-inline: var(--sw-s-2);
+      border: var(--pa-line) solid var(--sw-border);
       border-radius: var(--sw-r-sm);
       background: var(--sw-surface-solid);
       font: inherit;
@@ -192,7 +199,7 @@ export class PageAccessTree extends LitElement {
     }
     .atile:focus-visible {
       outline: var(--sw-focus-w) solid var(--sw-focus);
-      outline-offset: 2px;
+      outline-offset: calc(var(--sw-s-1) / 2);
     }
     /* the pages */
     .pages {
@@ -205,7 +212,7 @@ export class PageAccessTree extends LitElement {
       display: flex;
       align-items: center;
       gap: var(--sw-s-2);
-      min-block-size: 44px;
+      min-block-size: var(--sw-touch-desktop);
       flex: none;
     }
     .phead b {
@@ -229,12 +236,13 @@ export class PageAccessTree extends LitElement {
       min-inline-size: 0;
     }
     .cell {
+      box-sizing: border-box;
       display: flex;
       align-items: center;
       gap: var(--sw-s-2);
       block-size: var(--row);
       min-inline-size: 0;
-      border-block-end: 1px solid var(--sw-border);
+      border-block-end: var(--pa-line) solid var(--sw-border);
     }
     .cell.head {
       border-block-end-color: var(--sw-border-strong);
@@ -267,8 +275,8 @@ export class PageAccessTree extends LitElement {
       flex: none;
       display: inline-flex;
       align-items: center;
-      gap: 4px;
-      padding: 1px 8px;
+      gap: var(--sw-s-1);
+      padding: var(--pa-line) var(--sw-s-2);
       border-radius: var(--sw-r-pill);
       font-size: var(--sw-fs-xs);
       line-height: 1.5;
@@ -276,7 +284,7 @@ export class PageAccessTree extends LitElement {
     }
     /* "a permission is missing" is a small mark on the row: the notice above the tree says it in words */
     .tag.icon {
-      padding: 2px 6px;
+      padding: calc(var(--sw-s-1) / 2) var(--sw-s-1h);
     }
     .tag.need {
       background: var(--sw-warning-soft);
@@ -290,6 +298,7 @@ export class PageAccessTree extends LitElement {
       background: var(--sw-danger-soft);
       color: var(--sw-danger-text);
     }
+    .tag.grant,
     .tag.off {
       background: var(--sw-surface-3);
       color: var(--sw-text-3);
@@ -304,7 +313,7 @@ export class PageAccessTree extends LitElement {
       display: flex;
       align-items: center;
       justify-content: flex-end;
-      min-block-size: 32px;
+      min-block-size: var(--sw-s-8);
       padding-block-start: var(--sw-s-2);
     }
   `;
@@ -394,8 +403,8 @@ export class PageAccessTree extends LitElement {
     const r = this.rowOf(c.page.href);
     return html`<div class="cell" data-page=${c.page.href} title=${c.page.label}>
       <sw-checkbox label=${c.page.label} ?checked=${r.on} ?disabled=${r.locked} @change=${(e: CustomEvent<{ checked: boolean }>) => this.fire([c.page.href], e.detail.checked)}></sw-checkbox>
-      ${r.tag === 'need'
-        ? html`<span class="tag need icon" role="img" aria-label=${pt('tagNeed')} title=${pt('tagNeed')}><sw-icon name="warning" size=${13}></sw-icon></span>`
+      ${r.tag === 'need' || r.tag === 'grant'
+        ? html`<span class="tag ${r.tag} icon" role="img" aria-label=${pt(TAG_WORD[r.tag])} title=${pt(TAG_WORD[r.tag])}><sw-icon name=${r.tag === 'need' ? 'warning' : 'lock'} size=${13}></sw-icon></span>`
         : r.tag && !this.groupOff(c.page.href)
         ? html`<span class="tag ${r.tag}">${pt(TAG_WORD[r.tag])}</span>`
         : nothing}
@@ -453,7 +462,7 @@ export class PageAccessTree extends LitElement {
       return html`${this.renderSearch()}${searching || this.area ? this.renderPages() : html`<div class="agrid" role="list" aria-label=${pt('areas')}>${this.areas.map((a) => this.areaRow(a))}</div>`}`;
     }
     return html`<div class="two">
-      <div class="side">${this.renderSearch()}<nav class="areas" aria-label=${pt('areas')}>${this.areas.map((a) => this.areaRow(a))}</nav></div>
+      <div class="side">${this.noSearch ? nothing : this.renderSearch()}<nav class="areas" aria-label=${pt('areas')}>${this.areas.map((a) => this.areaRow(a))}</nav></div>
       ${this.renderPages()}
     </div>`;
   }

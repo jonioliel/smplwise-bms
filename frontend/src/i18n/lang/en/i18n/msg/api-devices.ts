@@ -297,4 +297,8 @@ export const en = {
   'לא ידוע אם הפתיחה בוצעה · בדקו במקום לפני שליחה חוזרת': 'Not known whether the open command was carried out · check on site before sending again',
   // REVIEW-FIXES-2631 (review 2630 M1): accepted, but the relay did not read back at rest - amber
   'פתיחה נשלחה · הפקודה התקבלה בעמדה, אך הממסר לא נקרא שוב במצב מנוחה · בדקו שהדלת נעולה': 'Open sent · the station accepted the command, but the relay did not read back at rest · check that the door is locked',
+  // PAGE-ACCESS-2770: the changes log
+  'שמירת גישה לדפים': 'Page access saved',
+  'ביטול הבחירה בגישה לדפים': 'Page access choice removed',
+  'כניסה לדף סגור נדחתה': 'Entry to a closed page refused',
 };

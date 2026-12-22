@@ -24,6 +24,7 @@ import './maint-drawer';
 import './view-manage';
 import './resident';
 import { ToastController } from '../components/toast-controller';
+import { canOpen } from '../shell/can-open';
 
 const TAB_LABEL: Record<CalView, string> = { cal: tr('יומן'), rooms: tr('חדרים לפי שעות'), approvals: tr('אישורים'), maint: tr('תחזוקה'), manage: tr('ניהול יומנים') };
 const TAB_SHORT: Record<CalView, string> = { cal: tr('יומן'), rooms: tr('חדרים'), approvals: tr('אישורים'), maint: tr('תחזוקה'), manage: tr('ניהול') };
@@ -207,7 +208,7 @@ export class CalendarsPage extends LitElement {
     const a = this.access;
     if (a.enabled === false && isApi()) {
       return html`<sw-page heading=${tr('יומנים')} wide><div class="center"><sw-state-panel icon="calendar" state="empty" data-cal-state="off" heading=${tr('מודול היומנים כבוי')}
-        hint=${a.can.configure ? tr('אפשר להפעיל אותו בהגדרות ‹ יומנים.') : tr('מנהל המערכת יכול להפעיל אותו.')} actionLabel=${a.can.configure ? tr('הפעלת מודול היומנים') : '' /* CAL-SWITCH-REACH-2321: leads to Settings › יומנים, the module's switch */}
+        hint=${a.can.configure ? tr('אפשר להפעיל אותו בהגדרות ‹ יומנים.') : tr('מנהל המערכת יכול להפעיל אותו.')} actionLabel=${a.can.configure && canOpen(CALENDARS_SETTINGS_HREF) ? tr('הפעלת מודול היומנים') : '' /* CAL-SWITCH-REACH-2321: leads to Settings › יומנים, the module's switch */}
         @action=${() => (location.hash = CALENDARS_SETTINGS_HREF)}></sw-state-panel></div></sw-page>`;
     }
     if (a.enabled && !a.can.view) return html`<sw-page heading=${tr('יומנים')} wide><div class="center"><sw-state-panel state="forbidden" data-cal-state="forbidden" heading=${tr('אין לך גישה ליומנים')}></sw-state-panel></div></sw-page>`;
