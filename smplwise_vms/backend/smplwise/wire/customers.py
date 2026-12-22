@@ -58,11 +58,35 @@ class CustomerContact(ExactModel):
     sees_bills: bool
 
 
+class CustomerMay(ExactModel):
+    """What this caller may put right on the card. `details`: the fields of his details; `gives_bills`: say who receives the bills;
+    `entry_day`: the first day of a stay; `separate`: the match with the bills was wrong."""
+    details: list[str]
+    gives_bills: bool
+    entry_day: bool
+    separate: bool
+
+
 class CustomerCard(CustomerHead):
-    """`elsewhere`: he also has places or people this caller may not see."""
+    """`elsewhere`: he also has places or people this caller may not see. `partial`: some parts are closed to this caller, about every
+    customer alike."""
     holdings: list[CustomerHolding]
     contacts: list[CustomerContact]
     elsewhere: bool
+    may: CustomerMay | None = None
+    partial: bool = False
+
+
+class CustomerBillsSide(ExactModel):
+    id: str
+    customer_number: str
+    name: str
+
+
+class CustomerSeparated(ExactModel):
+    """Two customers again: the one of the places and the people, and the one of the bills."""
+    customer: CustomerCard
+    billing: CustomerBillsSide
 
 
 class CustomerList(ExactModel):

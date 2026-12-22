@@ -1,0 +1,75 @@
+# CUSTOMER-FIXUPS-2790 - what was typed wrong about a customer can be put right
+
+Behind `customers.enabled` (off). Base: CUSTOMER-CARD-2780, CUSTOMER-TWO-DOORS-2780 and CUSTOMER-TURNOVER-2780. No migration.
+Rules: `services/customer_corrections.py`, `services/customers.py`. Tests: `tests/test_customer_corrections_2790.py`.
+
+## 1. The rules
+
+### 1.1 Two customers in one place
+
+"They are both there together" is said about the two who are there. After one of them left it lets in nobody else, and nobody back.
+
+- A new stay over another one is saved only when it says `together` itself (`POST /customers/{id}/holdings`, and `place.together` of the
+  creation form). Otherwise 409 `customer_unit_held`, or `customer_turnover_needed` from the creation form, as for any held place.
+- The days of a saved stay may change beside whoever it already had days with, when one of the two was marked.
+
+### 1.2 Who gives somebody the bills
+
+`sees_bills: true` on a contact asks for `energy.bills`, and for `water.bills` while the water is on: one mark opens both. Taking the mark
+away asks for nothing more than the contact itself. The table of the contacts is new in this version, so no installation has a mark
+that was given without this check.
+
+### 1.3 The days of a stay: `PATCH /customers/{id}/holdings/{holding_id}`
+
+Body: `revision`, `starts_on`, `ends_on`, `accounts` (see below). Once the installation has billing customers, `energy.manage` is asked for
+beside the place itself, for every customer: a refusal that came only for a customer with bills would tell who has them.
+
+| What | Answer |
+|---|---|
+| `ends_on` changes, and a meter counts there: one that stands in the place and does not rest, or an open account of his that may belong to it | 409 `customer_turnover_needed`, with the place and the stay the screen opens the turnover with |
+| `ends_on` changes, no meter | saved |
+| The day was recorded by a turnover | 409 `customer_day_by_turnover`: undo the turnover and record it again |
+| `starts_on` changes, and a bill was made for one of the days that move, to him or to whoever was there | 409 `customer_entry_billed`, `details.bills`: `medium`, `id`, `number`, `starts_on`, `ends_on`, `state` (`draft`, `issued`, `sent`, `paid`). `id` and `number` are null without the permission of the bills |
+| `starts_on` changes, and accounts nobody can place may have to move with it | 409 `customer_accounts_needed`, `details.accounts`: `medium`, `id`, `name`, `first_day`. The same request again with `accounts: [{medium, id}]`, those that belong to the place |
+| `starts_on` changes otherwise | saved, together with the first day of his accounts |
+
+Which accounts move:
+
+- a later day: every account of the place that began before it. When a bill was issued from an account that began with the stay the
+  correction is refused, also when that bill is of later days: the account cannot follow, and its history would open on the days of
+  whoever was there before;
+- an earlier day: the account that began with the old day. When a bill was already issued from it, it stays as it is, and the days that
+  were added are on no bill;
+- which place an account belongs to: where its meters stand (`services/meter_places.py`), else the only stay he had on its first day.
+
+### 1.4 It is not the same customer: `POST /customers/{id}/separate`
+
+Body: `revision`, `name` (whoever stays in the unit), `kind`. Asks for `energy.manage` and for managing the residents of every building
+he has a place or a person in. Answer: `customer` (the card as it is now) and `billing` (`id`, `customer_number`, `name`).
+
+He keeps the card, the places, the people and the inquiries. The billing customer is by itself again with its number, accounts, bills,
+readings and details. Nothing is deleted. The contacts stop receiving the bills, and the first matching does not propose the same two
+again. The log has ids only (`customers.separate`).
+
+Refused: 409 `customer_nothing_to_separate` (one side only), 409 `customer_separate_turnover` (he was part of a turnover with accounts;
+undo it first).
+
+### 1.5 What the residents' side sees
+
+Without a part in the bills, every customer looks alike: the telephone and the mail are shown (to whoever may see telephones in his
+building) and may be changed, whether or not he has bills. The tax number, the identity number and the billing address are not shown, of
+anybody. The name and the kind may be changed only while the installation has no billing customer. A billing customer that nobody matched
+is not seen.
+
+`GET /customers/{id}` has two more keys: `may` (`details`: the fields this caller may change; `gives_bills`, `entry_day`, `separate`) and
+`partial`, true for everybody without the bills side, about every customer, or when he also has parts elsewhere.
+
+### 1.6 A meter that nobody pays for
+
+The creation form offers a meter whose account was closed with a last day before the first day of the new customer.
+
+## 2. Limits
+
+- A turnover is undone only when nobody else entered the place since; also a customer who is to come later, marked as sharing.
+- Whoever has the water's permissions alone keeps the form of the water, and not the customer card.
+- An account of a medium that is turned off does not move with the first day.
