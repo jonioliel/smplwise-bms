@@ -32,7 +32,7 @@ from ..auth import conn_label, current_principal, current_principal_ro, get_conn
 from ..errors import ApiError, field_error, not_found
 from ..rbac import INSTALLATION, Principal, require
 from ..services import step_up
-from ..services.tenants import activity, card_units, privacy, store
+from ..services.tenants import activity, card_units, privacy, store, unit_types
 from ..services.tenants import settings_doc as sd
 from ..services.tenants import vocabulary  # TENANTS-BOARD-2690: the one reader of the site kind (the screens' words)
 from ..services.tenants.access import Viewer, live_buildings
@@ -112,10 +112,10 @@ def _invalid(e: FieldInvalid) -> ApiError:
 
 # ---------------------------------------------------------------- views
 
-def _unit_view(u: dict[str, Any], cards: int) -> dict[str, Any]:
+def _unit_view(u: dict[str, Any], cards: int, namer: unit_types.UnitNames) -> dict[str, Any]:
     state = "vacant" if u["kind"] == "vacant" else ("occupied" if cards else "empty")
     return {"id": u["id"], "floor_id": u["floor_id"], "label": u["label"], "kind": u["kind"], "entrance": u["entrance"], "sort_order": u["sort_order"],
-            "cards": cards, "state": state, "revision": u["revision"], "area_centi": u.get("area_centi")}
+            "cards": cards, "state": state, "revision": u["revision"], "area_centi": u.get("area_centi"), **unit_types.face(namer, u)}
 
 
 def _card_view(v: Viewer, c: dict[str, Any], devices: int, extras: dict[str, list[dict[str, Any]]] | None = None,
@@ -133,7 +133,7 @@ def _card_view(v: Viewer, c: dict[str, Any], devices: int, extras: dict[str, lis
             "wa_consent": c["wa_consent"] if mgmt else None, "app": {"state": state, "link_sent_at": c["link_sent_at"], "devices": devices},
             "lives_from": c["lives_from"] if mgmt else None, "lives_until": c["lives_until"] if mgmt else None, "lang": c["lang"] if mgmt else None,
             "revision": c["revision"], "extra_unit": extra_unit,
-            "extra_units": [{"unit_id": u["unit_id"], "label": u["label"], "floor_id": u["floor_id"], "lives_from": u["lives_from"] if mgmt else None}
+            "extra_units": [{"unit_id": u["unit_id"], "label": u["label"], "unit_name": u["name"], "floor_id": u["floor_id"], "lives_from": u["lives_from"] if mgmt else None}
                             for u in units]}
 
 
@@ -311,9 +311,9 @@ def structure(building_id: str, principal: Principal = Depends(current_principal
     v = Viewer(conn, principal)
     if building_id not in {b["id"] for b in live_buildings(conn)} or not v.holds(VIEW, building_id):
         raise _nf()
-    s = store.structure(conn, building_id)
+    s, namer = store.structure(conn, building_id), unit_types.names(conn)
     return {"building_id": building_id, "revision": s["revision"],
-            "floors": [{"id": f["id"], "name": f["name"], "level": f["level"], "units": [_unit_view(u, u["cards"]) for u in f["units"]]} for f in s["floors"]]}
+            "floors": [{"id": f["id"], "name": f["name"], "level": f["level"], "units": [_unit_view(u, u["cards"], namer) for u in f["units"]]} for f in s["floors"]]}
 
 
 # ---------------------------------------------------------------- cards
@@ -327,7 +327,7 @@ def unit_cards(unit_id: str, principal: Principal = Depends(current_principal_ro
     linked = card_units.linked_cards(conn, unit_id)
     devices = device_counts(conn, [c["id"] for c in cards + linked])
     extras = card_units.extra_units(conn, [c["id"] for c in cards + linked])
-    return {"unit": _unit_view(u, len(cards) + len(linked)),
+    return {"unit": _unit_view(u, len(cards) + len(linked), unit_types.names(conn)),
             "cards": [_card_view(v, c, devices[c["id"]], extras) for c in cards] + [_card_view(v, c, devices[c["id"]], extras, True) for c in linked]}
 
 

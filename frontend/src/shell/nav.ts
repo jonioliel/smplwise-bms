@@ -14,7 +14,7 @@ import {
 } from '../i18n/nav-labels';
 import { navGeneratorPage, navRfqTitle } from '../i18n/nav-label-bridges'; // the two labels whose dictionaries (i18n/he.ts, tickets/rfq-text.ts) stay as they are
 import { tr } from '../i18n/msg/shell'; // I18N-EN-SWITCH-2438: the shell's own words (areas, sections, tabs written here)
-import { TENANTS_SETTINGS_HREF, TENANTS_SETTINGS_NEED, TENANTS_TABS, TENANTS_TAB_PERMISSIONS, tenantsAreaLabel, tenantsModuleOn } from '../tenants/shell'; // TENANTS-CORE-2690
+import { TENANTS_SETTINGS_HREF, TENANTS_SETTINGS_NEED, TENANTS_STRUCTURE_PAGES, TENANTS_TABS, TENANTS_TAB_PERMISSIONS, tenantsAreaLabel, tenantsModuleOn } from '../tenants/shell'; // TENANTS-CORE-2690
 import { TENANTS_BOARD_HREF, tenantsBoardRedirect } from '../tenants/shell'; // TENANTS-BOARD-2690: the board tab's address and its redirects
 import { addressOpen, openPages, pageLimits, pagesLimited } from './page-gate'; // PAGE-ACCESS-2770: the pages an administrator left open to this person
 
@@ -2138,6 +2138,8 @@ export const TAB_SECTIONS: TabSectionDef[] = [
   // RELEASE-2690-TRAIN (TABSET-293's rule, row TENANTS-CORE-2690's area): the category's tab row while the module is on; its card says
   // "The {name} tabs" like the tickets area, named by the site kind ("קשרי דיירים" / "פרסום")
   tabSection('tenants', () => tenantsAreaLabel(), () => tst('ticketsWhere', { name: tenantsAreaLabel() }), () => plain(TENANTS_TABS), 1, { available: () => tenantsModuleOn() }),
+  // UNIT-TYPES-2780: the pages of the structure editor (editing, types, import) - a level-2 row like every other inner bar
+  tabSection('tenants.structure', () => tst('tenantsStructureLabel', { name: tenantsAreaLabel() }), () => tst('tenantsStructureWhere'), () => plain(TENANTS_STRUCTURE_PAGES), 2, { available: () => tenantsModuleOn() }),
   tabSection('system', () => tst('systemLabel'), () => tst('systemWhere'), () => plain(AREA_TABS.system), 1),
   tabSection('system.security', () => tst('systemSecurityLabel'), () => tst('systemSecurityWhere'), () => plain(SECURITY_SETTINGS_TABS), 2),
 ];
@@ -2179,6 +2181,7 @@ export function sectionIdOf(items: readonly TabItem[]): string | null {
     [TICKETS_VENDORS_PAGES, 'tickets.vendors'],
     [TICKETS_SCOPE_TABS, 'tickets.scopes'], // SERVICEIA3-295: the list's scope segment
     [TENANTS_TABS, 'tenants'], // RELEASE-2690-TRAIN: the Tenant Relations category's row
+    [TENANTS_STRUCTURE_PAGES, 'tenants.structure'], // UNIT-TYPES-2780
     [AREA_TABS.system, 'system'],
     [SECURITY_SETTINGS_TABS, 'system.security'],
   ]);

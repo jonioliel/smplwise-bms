@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
 import '../components/sw-state-panel';
 import '../components/sw-segmented';
 import '../components/sw-field';
@@ -13,10 +14,18 @@ import { importApply, importPreview, importTemplate, type TenantsImportPreview, 
 import { ONE_PAGE, STEPS_MQ, errorRowsCsv, errorsFileName, fitRestarts, floorFitStep, importRows, looseFit, type FitRestart, type FloorFit, type FloorFitRead } from './structure-logic';
 import { scrollParentOf } from '../screens/devices-shared';
 import { docLang, docLangRaw } from '../i18n/core';
-import { sw, tw, twAny, type SiteKind, type TsKey } from '../i18n/tenants-structure';
+import type { TenantUnitTypes, UnitBase } from '../api/tenants-unit-types';
+import { addUnitType } from '../api/tenants-unit-types';
+import { BASES, newTypeForm, typeInput, typeWord, unanswered } from './unit-types-logic';
+import { sw, tw, twAny, unitsW, type SiteKind, type TsKey } from '../i18n/tenants-structure';
+import { inLang, unitName } from '../i18n/unit-name';
 
 /** The file's rows page inside their panel (a control screen never scrolls): the most rows a page shows; a low screen shows fewer. */
 const ROWS_PER_PAGE = 6;
+/** UNIT-TYPES-2780: the type words waiting for an answer, a page of them; the two answers that are no type */
+const WORDS_PER_PAGE = 2;
+const LEAVE = '-skip';
+const CREATE = '-new';
 type Step = 'file' | 'building' | 'will';
 
 /**
@@ -26,6 +35,8 @@ type Step = 'file' | 'building' | 'will';
  * import will leave it (new floors and units marked new), and what saving creates, with the one save button and the rows with errors
  * as a file to fix and import again. A preview the building no longer matches is refused by the server; the screen reads the same
  * file again and says so. Numbers are masked here as everywhere. Fires `imported` ({ structure }) after a save.
+ * UNIT-TYPES-2780: a type word nobody knows is a question, not a refusal: the summary asks about each word once - a type, "vacant", a new
+ * type with that name (whoever may add types), or without its rows - and reads the same file again with the answers. Saving waits for them.
  * TENANTS-IMPORT-TEMPLATE-2740: before a file is chosen, the guidance line points to the template and two buttons download it (Excel
  * and CSV, in the screen's language): every column the import reads and one sample row, written by the server from the importer's own
  * column names.
@@ -39,6 +50,12 @@ export class TenantsImport extends LitElement {
   @property({ attribute: false }) view: TenantsStructureEditor | null = null;
   @property({ attribute: 'building-name' }) buildingName = '';
   @property() kind: SiteKind = 'residential';
+  @property({ attribute: false }) types: TenantUnitTypes | null = null;
+  /** UNIT-TYPES-2780: the answers so far ({word: a type or `vacant`}), the words whose rows stay out, the word a type is being made for */
+  @state() private kinds: Readonly<Record<string, string>> = {};
+  @state() private left: ReadonlySet<string> = new Set();
+  @state() private making: { word: string; base: UnitBase } | null = null;
+  @state() private wordPage = 0;
   @state() private file: File | null = null;
   @state() private preview: TenantsImportPreview | null = null;
   @state() private busy = false;
@@ -97,6 +114,15 @@ export class TenantsImport extends LitElement {
     .note { margin: 0; font-size: var(--sw-fs-sm); color: var(--sw-text); }
     .grow { flex: 1; }
     .pager { display: flex; align-items: center; justify-content: space-between; font-size: var(--sw-fs-xs); color: var(--sw-text-3); }
+    /* UNIT-TYPES-2780: the type words waiting for an answer */
+    .ask { display: grid; gap: var(--sw-s-2); padding: var(--sw-s-2) var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-warning-soft); min-inline-size: 0; }
+    .ask h4 { margin: 0; font-size: var(--sw-fs-sm); color: var(--sw-heading); font-weight: var(--sw-fw-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .word { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: var(--sw-s-2); align-items: center; }
+    .word .tx { display: grid; min-inline-size: 0; }
+    .word .tx b { font-size: var(--sw-fs-sm); color: var(--sw-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .word .tx small { font-size: var(--sw-fs-xs); color: var(--sw-text-2); }
+    .word sw-field::part(label) { display: none; }
+    .keys { display: flex; flex-wrap: wrap; gap: var(--sw-s-2); }
     .pick { display: grid; gap: var(--sw-s-2); justify-items: start; }
     .tpl { display: flex; flex-wrap: wrap; gap: var(--sw-s-2); }
     input[type='file'] { display: none; }
@@ -222,7 +248,7 @@ export class TenantsImport extends LitElement {
   }
 
   private t(key: TsKey, vars?: Record<string, string | number>) {
-    return tw(key, this.kind, vars);
+    return tw(key, this.kind, { units: unitsW([...(this.view?.floors.flatMap((f) => f.units) ?? []), ...(this.preview?.units_new ?? [])], this.kind), ...vars });
   }
 
   private floorWord = '';
@@ -231,8 +257,15 @@ export class TenantsImport extends LitElement {
     return this.floorWord || this.t('floorNameDefault', { n: '' }).trim();
   }
 
-  private async read(file: File) {
+  /** Read the file; `keep`: the same file again, with the answers about its type words. */
+  private async read(file: File, keep = false) {
     if (!this.view) return;
+    if (!keep) {
+      this.kinds = {};
+      this.left = new Set();
+      this.wordPage = 0;
+    }
+    this.making = null;
     this.file = file;
     this.busy = true;
     this.error = '';
@@ -240,7 +273,7 @@ export class TenantsImport extends LitElement {
     this.preview = null;
     this.from = 0;
     try {
-      this.preview = await importPreview(this.view.building_id, file, this.word);
+      this.preview = await importPreview(this.view.building_id, file, this.word, this.kinds);
       this.step = this.worked = 'will';
     } catch (err) {
       this.error = describeError(err);
@@ -264,10 +297,47 @@ export class TenantsImport extends LitElement {
       const code = err instanceof ApiError ? err.code : '';
       if (code === 'tenants_import_stale' || code === 'tenants_import_gone') {
         this.busy = false;
-        await this.read(file);
+        await this.read(file, true);
         this.note = this.t('imp.stale');
         return;
       }
+      this.error = describeError(err);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /** UNIT-TYPES-2780: an answer about a word of the type column. A type or `vacant`: the file is read again with it. */
+  private answer(word: string, value: string) {
+    this.making = null;
+    if (value === CREATE) {
+      this.making = { word, base: 'apartment' };
+      return;
+    }
+    const kinds = { ...this.kinds };
+    const left = new Set(this.left);
+    delete kinds[word];
+    left.delete(word);
+    if (value === LEAVE) left.add(word);
+    else if (value) kinds[word] = value;
+    const again = JSON.stringify(kinds) !== JSON.stringify(this.kinds);
+    this.kinds = kinds;
+    this.left = left;
+    if (again && this.file) return this.read(this.file, true);
+  }
+
+  /** A new type with the word's own name; its rows take it. */
+  private async make() {
+    const m = this.making;
+    if (!m || this.busy) return;
+    this.busy = true;
+    this.error = '';
+    try {
+      const saved = await addUnitType({ ...typeInput(newTypeForm(m.word)), base: m.base });
+      this.dispatchEvent(new CustomEvent('types', { detail: { types: saved }, bubbles: true, composed: true }));
+      this.busy = false;
+      await this.answer(m.word, saved.key);
+    } catch (err) {
       this.error = describeError(err);
     } finally {
       this.busy = false;
@@ -291,19 +361,17 @@ export class TenantsImport extends LitElement {
   private downloadErrors() {
     const p = this.preview;
     if (!p) return;
-    const unitW = sw('unit', this.kind);
-    const csv = errorRowsCsv(p.rows, ['#', this.t('col.floor'), unitW, this.t('col.name'), this.t('act.error')], (c) => twAny(`e.${c}`, this.kind));
+    const csv = errorRowsCsv(p.rows, ['#', this.t('col.floor'), sw('unit', this.kind), this.t('col.name'), this.t('act.error')], (c) => twAny(`e.${c}`, this.kind));
     saveBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), errorsFileName(this.t('errorsFile'), this.buildingName));
   }
 
   private rowLine(r: TenantsImportRow) {
-    const unitW = sw('unit', this.kind);
     const person = [r.name, r.phone_masked ?? (r.name ? this.t('noPhone') : ''), r.role ? twAny(`role.${r.role}`, this.kind) : ''].filter(Boolean).join(' · ');
     const tag = r.errors.length ? { tone: 'bad', text: twAny(`e.${r.errors[0]}`, this.kind) }
       : r.action === 'create' ? { tone: 'acc', text: r.creates.map((c) => this.t(`cr.${c}`)).join(' + ') }
         : r.action === 'update' ? { tone: '', text: this.t('act.update') } : { tone: 'ok', text: this.t('act.unchanged') };
     return html`<div class="row" data-import-row=${r.row} data-action=${r.action}><span class="no">${r.row}</span>
-      <div class="tx"><b dir="auto">${this.t('rowPlace', { floor: r.floor || '—', unit: unitW, label: r.unit || '—' })}</b>${person ? html`<small>${person}</small>` : nothing}${r.depends_on?.length ? html`<small data-import-depends>${r.depends_on.map((d) => this.t('rowDepends', { label: d.unit, row: d.row })).join(' · ')}</small>` : nothing}</div>
+      <div class="tx"><b dir="auto">${this.t('rowPlace', { floor: r.floor || '—', unit: unitName(r) || r.unit || '—' })}</b>${person ? html`<small>${person}</small>` : nothing}${r.depends_on?.length ? html`<small data-import-depends>${r.depends_on.map((d) => this.t('rowDepends', { unit: unitName(d), row: d.row })).join(' · ')}</small>` : nothing}</div>
       <span class="tag" data-tone=${tag.tone} title=${r.warnings.map((w) => twAny(`w.${w}`, this.kind)).join(' · ')}>${tag.text}</span></div>`;
   }
 
@@ -341,11 +409,45 @@ export class TenantsImport extends LitElement {
     </section>`;
   }
 
+  /** UNIT-TYPES-2780: the words of the type column that are no type: what each means here. */
+  private wordsBox(p: TenantsImportPreview) {
+    const words = p.unknown_kinds ?? [];
+    if (!words.length) return nothing;
+    const pages = Math.ceil(words.length / WORDS_PER_PAGE);
+    const page = Math.min(this.wordPage, pages - 1);
+    const types = this.types?.types ?? [];
+    const m = this.making;
+    if (m) {
+      const name = this.t('uk.createTitle', { word: m.word });
+      return html`<div class="ask" role="group" aria-label=${name} data-word-make><h4>${name}</h4>
+        <sw-field inline label=${this.t('uk.like')}><select data-word-base ?disabled=${this.busy} @change=${(e: Event) => (this.making = { ...m, base: (e.target as HTMLSelectElement).value as UnitBase })}>
+          ${BASES.map((b) => html`<option value=${b} ?selected=${b === m.base}>${typeWord(types, b)}</option>`)}</select></sw-field>
+        <div class="keys"><sw-button size="sm" variant="primary" ?disabled=${this.busy} data-word-make-yes @click=${() => void this.make()}>${this.t('uk.create.do')}</sw-button>
+          <sw-button size="sm" variant="ghost" @click=${() => (this.making = null)}>${this.t('cancel')}</sw-button></div></div>`;
+    }
+    return html`<div class="ask" role="group" aria-label=${this.t('uk.title')} data-import-words><h4>${this.t('uk.title')}</h4>
+      <p class="hint">${this.t('uk.hint')}</p>
+      ${words.slice(page * WORDS_PER_PAGE, page * WORDS_PER_PAGE + WORDS_PER_PAGE).map((w) => {
+        const now = this.left.has(w.word) ? LEAVE : w.type ?? '';
+        const hint = w.suggestion && !now ? w.suggestion : '';
+        const opt = (value: string, text: string) => html`<option value=${value} ?selected=${value === now}>${text}</option>`;
+        return html`<div class="word" data-word=${w.word}><div class="tx"><b dir="auto" title=${w.word}>${w.word}</b><small>${w.rows === 1 ? this.t('uk.row') : this.t('uk.rows', { n: w.rows })}</small></div>
+          <sw-field label=${this.t('uk.choose')}><select data-word-type aria-label=${`${w.word}: ${this.t('uk.choose')}`} ?disabled=${this.busy} .value=${live(now)} @change=${(e: Event) => void this.answer(w.word, (e.target as HTMLSelectElement).value)}>
+            ${opt('', this.t('uk.choose'))}
+            ${hint ? opt(hint, this.t('uk.maybe', { type: typeWord(types, hint) })) : nothing}
+            ${this.types?.can_manage ? opt(CREATE, this.t('uk.create')) : nothing}
+            ${types.filter((x) => x.key !== hint).map((x) => opt(x.key, inLang(x.one)))}
+            ${opt('vacant', this.t('uk.vacant'))}${opt(LEAVE, this.t('uk.skip'))}</select></sw-field></div>`;
+      })}
+      ${pages > 1 ? html`<div class="pager" data-word-pager><sw-button size="sm" variant="ghost" icon="chevronUp" iconOnly label=${this.t('uk.prev')} ?disabled=${page === 0} @click=${() => (this.wordPage = page - 1)}></sw-button>
+        <span>${page + 1} / ${pages}</span><sw-button size="sm" variant="ghost" icon="chevronDown" iconOnly label=${this.t('uk.next')} ?disabled=${page >= pages - 1} @click=${() => (this.wordPage = page + 1)}></sw-button></div>` : nothing}</div>`;
+  }
+
   private willPanel() {
     const p = this.preview;
     const items = p ? [
       { n: p.totals.floors_new, t: this.t('imp.floorsNew'), s: this.t('imp.floorsNewHint'), tone: 'acc', key: 'floors' },
-      { n: p.totals.units_new, t: this.t('imp.unitsNew'), s: p.units_new.slice(0, 4).map((u) => u.label).join(', '), tone: 'acc', key: 'units' },
+      { n: p.totals.units_new, t: this.t('imp.unitsNew'), s: p.units_new.slice(0, 4).map((u) => unitName(u)).join(', '), tone: 'acc', key: 'units' },
       { n: p.totals.cards_new, t: this.t('imp.cardsNew'), s: this.t('imp.cardsNewHint'), tone: 'ok', key: 'cards' },
       { n: p.totals.cards_updated, t: this.t('imp.cardsUpdated'), s: this.t('imp.cardsUpdatedHint'), tone: '', key: 'updated' },
       { n: p.totals.links ?? 0, t: this.t('imp.links'), s: this.t('imp.linksHint'), tone: '', key: 'links' },
@@ -355,17 +457,19 @@ export class TenantsImport extends LitElement {
     ].filter((x) => x.n > 0 || x.key === 'errors' || x.key === 'cards') : [];
     const nothingToSave = !!p && p.totals.floors_new + p.totals.units_new + p.totals.cards_new + p.totals.cards_updated + (p.totals.links ?? 0) + (p.totals.areas ?? 0) === 0;
     const allowed = !!p && p.can_apply;
+    const waits = unanswered(p, this.left).length > 0;
     return html`<section class="panel" data-step="will" ?data-on=${this.step === 'will'} ?data-close=${this.fit.parts} data-import-summary>
       <h3>${this.t('imp.will')}</h3>
       ${p ? html`<div class="list">${items.map((x) => html`<div class="will" data-tone=${x.tone} data-will=${x.key}><b class="n">${x.n}</b>
           <div class="tx"><b>${x.t}</b>${x.s ? html`<small dir="auto">${x.s}</small>` : nothing}</div></div>`)}</div>`
         : html`<p class="hint">${this.t('imp.empty')}</p>`}
+      ${p ? this.wordsBox(p) : nothing}
       ${this.note ? html`<p class="note" role="status" data-import-note>${this.note}</p>` : nothing}
       ${p && this.error ? html`<p class="note" role="alert" data-import-error>${this.error}</p>` : nothing}
       <div class="grow"></div>
       <p class="who">${this.t('imp.who')}</p>
       ${p && !allowed && !nothingToSave ? html`<p class="hint" data-import-no-right>${this.t('imp.noRight')}</p>` : nothing}
-      <div class="foot"><sw-button variant="primary" ?disabled=${!p || this.busy || nothingToSave || !allowed} data-import-save @click=${() => void this.save()}>
+      <div class="foot"><sw-button variant="primary" ?disabled=${!p || this.busy || nothingToSave || !allowed || waits} data-import-save @click=${() => void this.save()}>
         ${nothingToSave ? this.t('imp.saveNothing') : this.t('imp.save')}</sw-button>
       ${p && p.totals.errors ? html`<sw-button icon="download" ?disabled=${this.busy} data-import-errors @click=${() => this.downloadErrors()}>${this.t('imp.downloadErrors')}</sw-button>` : nothing}</div>
     </section>`;
@@ -382,7 +486,7 @@ export class TenantsImport extends LitElement {
         ${this.filePanel()}
         <section class="panel" data-step="building" ?data-on=${this.step === 'building'} data-import-building>
           <h3><span class="t">${this.buildingName}</span><small>${this.t('picTitle', { n, floors: rows.length })}</small></h3>
-          <tenants-structure-picture .rows=${rows} .pages=${this.fit.pages ?? ONE_PAGE} kind=${this.kind} .interactive=${false} label=${this.buildingName}></tenants-structure-picture>
+          <tenants-structure-picture .rows=${rows} .types=${this.types?.types ?? []} .pages=${this.fit.pages ?? ONE_PAGE} kind=${this.kind} .interactive=${false} label=${this.buildingName}></tenants-structure-picture>
         </section>
         ${this.willPanel()}
       </div>`;

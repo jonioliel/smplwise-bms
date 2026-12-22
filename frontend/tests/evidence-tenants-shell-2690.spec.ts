@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { installGeneratorMock, url } from './generator-mocks';
 import type { TenantCardList, TenantsSettings, TenantsStructure, TenantsSummary } from '../src/api/tenants';
 import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
+import { named } from './helpers/unit-types';
 
 // TENANTS-CORE-2690: the category shell of Tenant Relations on the REAL build against mocked routes (fake buildings and names only) -
 // module off: the rail is as before (the notice board entry, no category); module on: the category stands in the board's place, opens
@@ -12,7 +13,8 @@ import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 // the settings page (the switch, a building's override, one save with the revision). Nothing scrolls sideways on desktop, tablet and phone.
 //   SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/evidence-tenants-shell-2690.spec.ts --workers=2
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../test-results/tenants-core-2690');
-const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+// UNIT-TYPES-2780: every unit of an answer carries its type and its name, as the server sends them
+const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(named(body)) });
 const NOW = '2026-12-15T08:00:00Z';
 const PERMS = ['tenants.view', 'tenants.manage', 'tenants.configure', 'system.configure', 'notices.view'];
 type Kind = 'residential' | 'commercial';

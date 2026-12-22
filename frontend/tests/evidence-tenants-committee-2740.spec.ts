@@ -11,6 +11,7 @@ import type {
 } from '../src/api/generated/wire-tenants-committee';
 import type { TenantResidentRow } from '../src/api/generated/wire-tenants-residents';
 import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
+import { named } from './helpers/unit-types';
 
 // TENANTS-COMMITTEE-SCREEN-2740 evidence (docs/changes/TENANTS-COMMITTEE-SCREEN-2740.md; design docs/changes/CR-TENANTS-1B-2740.md
 // section 9): the "committee and permissions" tab on the REAL build against mocked routes - invented buildings and names only. Three
@@ -22,7 +23,8 @@ import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 //   npm run build && npx playwright test tests/evidence-tenants-committee-2740.spec.ts --workers=2
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(HERE, '../../docs/design/evidence/TENANTS-COMMITTEE-SCREEN-2740');
-const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+// UNIT-TYPES-2780: every unit of an answer carries its type and its name, as the server sends them
+const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(named(body)) });
 const NOW = '2026-12-18T08:00:00Z';
 const PERMS = ['tenants.view', 'tenants.manage', 'tenants.configure', 'tenants.committee.manage', 'tenants.committee.approve', 'notices.view'];
 

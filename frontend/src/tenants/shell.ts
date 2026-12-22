@@ -20,6 +20,7 @@
  * tab is BOARD's (its address, redirects and the vocabulary of its screen).
  */
 import type { TabItem } from '../components/sw-tabs';
+import { tst } from '../i18n/tab-sections';
 import { tenantsKindOf, tenantsWord, type TenantsKind, type TenantsWord } from '../i18n/tenants';
 
 export type TenantsSectionId = 'messages' | 'residents' | 'structure' | 'inquiries' | 'payments' | 'privacy' | 'committee' | 'board'; // TENANTS-STRUCT-2690: + structure; TENANTS-PRIVACY-2690: + privacy; TENANTS-COMMITTEE-SCREEN-2740: + committee
@@ -28,6 +29,8 @@ export type TenantsSectionId = 'messages' | 'residents' | 'structure' | 'inquiri
  * `#/devices/notices`, redirects here while the module is on; this one redirects there while it is off - tenantsBoardRedirect). */
 export const TENANTS_BOARD_HREF = '#/tenants/board';
 export const TENANTS_SETTINGS_HREF = '#/system/tenants';
+/** UNIT-TYPES-2780: the settings page opened on the unit types. */
+export const TYPES_SETTINGS_HREF = `${TENANTS_SETTINGS_HREF}?group=types`;
 export const tenantsHref = (id: TenantsSectionId): string => `#/tenants/${id}`;
 
 interface SectionDef {
@@ -100,6 +103,13 @@ export const tenantsAreaLabel = (kind: TenantsKind = KIND): string => tenantsWor
  * screen is the notice board's own (shell/sw-app.ts draws <devices-notices> for #/tenants/board exactly as at its own address). */
 export const TENANTS_TABS: TabItem[] = TENANTS_SECTIONS.filter((s) => s.id === 'board' || TENANTS_SCREENS[s.id as Exclude<TenantsSectionId, 'board'>])
   .map((s) => ({ id: s.id, get label() { return tenantsWord(WORD[s.id], KIND); }, href: tenantsHref(s.id) }));
+
+/** UNIT-TYPES-2780: the pages of the structure editor (`tenants.structure` in the tabs editor). They have no address of their own. */
+export const TENANTS_STRUCTURE_PAGES: TabItem[] = [
+  { id: 'edit', get label() { return tst('tenantsStructureEdit'); } },
+  { id: 'types', get label() { return tst('tenantsStructureTypes'); } },
+  { id: 'import', get label() { return tst('tenantsStructureImport'); } },
+];
 
 /** The permissions of each tab's address (shell/nav.ts TAB_PERMISSIONS); the board needs none (as today). */
 export const TENANTS_TAB_PERMISSIONS: Readonly<Record<string, readonly string[]>> = Object.fromEntries(

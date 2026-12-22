@@ -24,6 +24,7 @@ from ...i18n import Msg, register, t
 from . import activity
 from .activity import Actor
 from .gate_card_units import extra_units  # the one reader of the links, shared with the gate (routers read it through here)
+from .gate_unit_names import names
 from .model import FieldInvalid, date_or_none
 
 EXTRA_UNITS_MAX = 20
@@ -115,7 +116,7 @@ def _check_target(conn: sqlite3.Connection, card: dict[str, Any], unit: dict[str
     if unit["building_id"] != card["building_id"]:
         raise _err("tenants_unit_other_building")
     if unit["kind"] == "vacant":
-        raise _err("tenants_unit_vacant", unit=unit["label"])
+        raise _err("tenants_unit_vacant", unit=unit["label"], unit_name=names(conn).of(unit))
     held = [r[0] for r in conn.execute("SELECT unit_id FROM tenant_card_units WHERE card_id = ?", (card["id"],))]
     if unit["id"] in held:
         raise _err("tenants_unit_linked")
@@ -196,9 +197,11 @@ def relink_unit(conn: sqlite3.Connection, unit_id: str, target: dict[str, Any], 
             store.check_phone_rules(conn, target, r["phone_key"], exclude_card=r["card_id"])
         except store.TenantsError as e:
             if e.code == "tenants_phone_taken":
-                raise store.TenantsError("tenants_move_phone_taken", 409, {"card": r["card_id"], "name": r["name"], "unit": target["label"]}) from e
+                raise store.TenantsError("tenants_move_phone_taken", 409, {"card": r["card_id"], "name": r["name"], "unit": target["label"],
+                                                                                "unit_name": names(conn).of(target)}) from e
             if e.code == "tenants_phone_limit":
-                raise store.TenantsError("tenants_move_phone_limit", 409, {"limit": e.details.get("limit"), "unit": target["label"]}) from e
+                raise store.TenantsError("tenants_move_phone_limit", 409, {"limit": e.details.get("limit"), "unit": target["label"],
+                                                                                "unit_name": names(conn).of(target)}) from e
             raise
         # TENANTS-MOVE-START-DATE-2730: the person arrives in the target today - its rows of the people who lived there before are not theirs
         since = max(r["lives_from"] or "", today(conn))

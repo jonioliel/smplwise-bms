@@ -15,10 +15,10 @@ export function floorsPage(floors: readonly TenantFloor[], page: number, size = 
   return { rows: top.slice(p * size, p * size + size), page: p, pages };
 }
 
-export type SettingGroup = 'general' | 'pairing' | 'messages' | 'payments' | 'committee' | 'privacy' | 'app' | 'page' | 'gate';
+export type SettingGroup = 'general' | 'pairing' | 'messages' | 'payments' | 'committee' | 'privacy' | 'app' | 'page' | 'gate' | 'types';
 /** The settings page's groups, in the change request's table order (section 6); TENANTS-ANSWERS-A-2690 added the resident page and
- * invitation group and the gate's limits and timeouts. */
-export const SETTING_GROUPS: readonly SettingGroup[] = ['general', 'pairing', 'messages', 'payments', 'committee', 'privacy', 'app', 'page', 'gate'];
+ * invitation group and the gate's limits and timeouts, UNIT-TYPES-2780 the unit types (their own list, tenants/unit-types.ts). */
+export const SETTING_GROUPS: readonly SettingGroup[] = ['general', 'types', 'pairing', 'messages', 'payments', 'committee', 'privacy', 'app', 'page', 'gate'];
 
 /** The group of a setting key. */
 export function groupOf(key: string): SettingGroup {

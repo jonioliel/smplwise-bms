@@ -144,9 +144,9 @@ export class TenantsResidentEditor extends LitElement {
   private refusalText(r: Refusal): string {
     switch (r.key) {
       case 'phone_taken': return tr('המספר הזה כבר רשום בכרטיס אחר באותו בניין.');
-      case 'phone_limit': return tr('בדירה כבר {n} מספרי טלפון - זו המגבלה של הבניין. הסירו מספר מכרטיס אחר או בקשו מההנהלה להעלות את המגבלה.', { n: r.limit ?? this.limit });
+      case 'phone_limit': return tr('ביחידה כבר {n} מספרי טלפון - זו המגבלה של הבניין. הסירו מספר מכרטיס אחר או בקשו מההנהלה להעלות את המגבלה.', { n: r.limit ?? this.limit });
       case 'card_moved': return tr('הכרטיס השתנה בינתיים בידי מישהו אחר. סגרו ופתחו שוב כדי לערוך את הגרסה העדכנית.');
-      case 'unit_moved': return tr('הדירה השתנתה בינתיים. סגרו ונסו שוב.');
+      case 'unit_moved': return tr('היחידה השתנתה בינתיים. סגרו ונסו שוב.');
       case 'invalid': return tr('יש ערך לא תקין בטופס.');
       default: return '';
     }
@@ -183,7 +183,7 @@ export class TenantsResidentEditor extends LitElement {
         </sw-field>
         <div class="full usage" data-phone-usage>
           <sw-icon name="phone" size="15"></sw-icon>
-          <span>${tr('מספרים בדירה: {used} מתוך {limit}', { used: u.used, limit: this.limit })}</span>
+          <span>${tr('מספרים ביחידה: {used} מתוך {limit}', { used: u.used, limit: this.limit })}</span>
           <span class="sp"></span>
           ${hadPhone ? html`<button type="button" class="pill mini ${f.clearPhone ? '' : 'danger'}" data-clear-phone aria-pressed=${f.clearPhone ? 'true' : 'false'}
             @click=${() => this.set({ clearPhone: !f.clearPhone, phone: '' })}>${f.clearPhone ? tr('ביטול ההסרה') : tr('הסרת המספר')}</button>` : nothing}

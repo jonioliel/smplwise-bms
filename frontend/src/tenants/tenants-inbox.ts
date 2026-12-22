@@ -19,6 +19,7 @@ import { tenantsWord } from '../i18n/tenants';
 import { ti } from '../i18n/tenants-inbox';
 import { uiLocale } from '../i18n/locale';
 import { tenantsKind } from './shell';
+import { unitName } from '../i18n/unit-name';
 
 /** Rows of the inbox on one page, and messages of the conversation shown at once (control screens never scroll: both page). */
 const PAGE = 7;
@@ -284,7 +285,7 @@ export class TenantsInbox extends LitElement {
     const d = this.detail;
     if (!d) return;
     const first = d.messages.find((m) => m.author_kind === 'resident');
-    this.ticket = { department_id: '', category_id: '', title: d.inquiry.subject, description: first?.body ?? '', place_text: `${d.inquiry.building} · ${d.inquiry.unit}` };
+    this.ticket = { department_id: '', category_id: '', title: d.inquiry.subject, description: first?.body ?? '', place_text: `${d.inquiry.building} · ${unitName(d.inquiry)}` };
     this.ticketOpen = true;
     this.departments = null;
     try {
@@ -358,7 +359,7 @@ export class TenantsInbox extends LitElement {
   }
 
   private place(q: TenantInquiry) {
-    return ti('row', { building: q.building, unit: tenantsWord('unit', tenantsKind()), label: q.unit });
+    return ti('row', { building: q.building, unit: unitName(q) });
   }
 
   private row(q: TenantInquiry) {
