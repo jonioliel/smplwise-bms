@@ -109,10 +109,15 @@ def _task_view(t: sqlite3.Row) -> dict[str, Any]:
     return {"id": t["id"], "title": t["title"], "kind": t["kind"], "category": t["category"], "due_date": t["due_date"], "elevator_id": t["elevator_id"]}
 
 
+PAGE_KEYS = (*access.VIEW_KEYS, *access.MANAGE_KEYS)  # CAMERA-DENY-REPORTS-2780: a deny of any of these on a camera takes it out of this page
+
+
 def get_config(conn: sqlite3.Connection, settings: Settings | None, viewer: Viewer) -> dict[str, Any]:
     from ..page_sources import Sources
 
     sources = Sources(conn, viewer.principal)  # PAGE-ACCESS-2770-SWEEP: only the cameras left open to him are offered and named
+    chosen = engine.emergency_camera_ids(conn)
+    selected = [c for c in chosen if sources.camera_named(c, *PAGE_KEYS)]
     mviewer = maccess.Viewer(conn, viewer.principal)
     tasks = [t for t in conn.execute("SELECT * FROM maint_tasks WHERE deleted_at IS NULL AND active = 1 ORDER BY title").fetchall() if maccess.visible(mviewer, t)] if maccess.module_on(conn) else []
     bound = {s: [_task_view(t) for t in tasks if t["emergency_slot"] == s] for s in model.SLOTS}
@@ -127,7 +132,7 @@ def get_config(conn: sqlite3.Connection, settings: Settings | None, viewer: View
     return {"revision": config_revision(conn), "slots": bound, "suggestions": suggestions, "not_applicable": _jload(conn, access.SLOTS_NOTE, {}),
             "thresholds": {"effective": eff, "defaults": model.default_thresholds(), "overrides": stored if isinstance(stored, dict) else {},
                            "ranges": {k: [v[1], v[2]] for k, v in model.THRESHOLDS.items()}},
-            "cameras": {"selected": [c for c in engine.emergency_camera_ids(conn) if sources.camera_named(c)], "choices": [{"id": c["id"], "name": c["alias"] or c["name_source"] or f"ערוץ {c['channel']}", "recorder": c["rec"]} for c in cams if sources.camera_named(c["id"])]},
+            "cameras": {"selected": selected, **({"hidden": len(chosen) - len(selected)} if len(selected) < len(chosen) else {}), "choices": [{"id": c["id"], "name": c["alias"] or c["name_source"] or f"ערוץ {c['channel']}", "recorder": c["rec"]} for c in cams if sources.camera_named(c["id"], *PAGE_KEYS)]},
             "history_keep_days": int(eff["history_keep_days"])}
 
 
@@ -162,9 +167,9 @@ def put_config(conn: sqlite3.Connection, settings: Settings | None, viewer: View
             from ..page_sources import Sources
 
             sources = Sources(conn, viewer.principal)
-            if any(i not in known or not sources.camera_named(i) for i in ids):
+            if any(i not in known or not sources.camera_named(i, *PAGE_KEYS) for i in ids):
                 raise ApiError(404, "camera_not_found", "מצלמה לא נמצאה.")
-            hidden = [c for c in engine.emergency_camera_ids(conn) if not sources.camera_named(c)]  # not shown to him, so not dropped by his save
+            hidden = [c for c in engine.emergency_camera_ids(conn) if not sources.camera_named(c, *PAGE_KEYS)]  # not shown to him, so not dropped by his save
             _jsave(conn, access.CAMERAS_KEY, sorted({*ids, *hidden}))
             changed.append("cameras")
         if body.get("bindings") is not None:

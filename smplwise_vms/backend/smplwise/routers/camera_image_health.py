@@ -96,6 +96,7 @@ def reference(camera_id: str, request: Request, body: dict[str, Any] = Body(...)
     action = body.get("action") if isinstance(body, dict) else None
     if action not in ("set", "clear"):
         raise field_error("פעולה לא מוכרת.", ["action"], legacy={"field": "action"})
+    Sources(conn, principal).require_camera(camera_id, PERMISSION)
     if store.camera_row(conn, camera_id) is None:
         raise not_found("המצלמה לא נמצאה.")
     if action == "set":

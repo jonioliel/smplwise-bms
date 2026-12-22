@@ -104,7 +104,7 @@ def source_named(conn: sqlite3.Connection, sources: Sources, n: dict[str, Any]) 
     recorder is open to him (a person limited to saved views reaches no recorder's own rows)."""
     camera = n["origin"].get("camera_id") or (n["subject_id"] if n.get("subject_kind") == "camera" else None)
     rid = None if camera else note_recorder(conn, n)
-    return sources.camera_named(camera) and (rid is None or sources.recorder(rid, MANAGE))
+    return sources.camera_named(camera, MANAGE) and (rid is None or sources.recorder(rid, MANAGE))
 
 
 def note_recorder(conn: sqlite3.Connection, n: dict[str, Any]) -> str | None:
