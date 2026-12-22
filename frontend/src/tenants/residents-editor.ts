@@ -55,6 +55,8 @@ export class TenantsResidentEditor extends LitElement {
     .usage { display: flex; align-items: center; gap: var(--sw-s-2); font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
     .note-box { display: flex; gap: var(--sw-s-2); align-items: flex-start; padding: var(--sw-s-2) var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-warning-soft); color: var(--sw-warning-text); font-size: var(--sw-fs-sm); }
     .note-box.bad { background: var(--sw-danger-soft); color: var(--sw-danger-text); }
+    .named { display: flex; flex-direction: column; gap: var(--sw-s-1); min-inline-size: 0; }
+    .named .cap { font-size: var(--sw-fs-xs); color: var(--sw-text-2); font-weight: var(--sw-fw-medium); }
     .err { color: var(--sw-danger-text); font-size: var(--sw-fs-sm); }
     .foot { display: flex; justify-content: flex-end; gap: var(--sw-s-2); inline-size: 100%; }
     textarea { resize: none; }
@@ -65,6 +67,10 @@ export class TenantsResidentEditor extends LitElement {
     @media (max-width: 56.1875em) { /* 899px */
       .form { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sw-s-2) var(--sw-s-3); }
       .form > :not(sw-field[data-date]) { grid-column: 1 / -1; }
+      /* the title of the consent stands beside its keys, so that the form is not one row taller */
+      .named { flex-direction: row; align-items: center; gap: var(--sw-s-3); }
+      .named .cap { flex: none; max-inline-size: 40%; }
+      .named sw-segmented { flex: 1; min-inline-size: 0; }
       sw-field[data-date]::part(hint) { display: none; }
     }
   `];
@@ -199,8 +205,9 @@ export class TenantsResidentEditor extends LitElement {
         ${phoneChangeWarning(creating, f) ? html`<div class="full note-box" role="status" data-phone-change>
           <sw-icon name="warning" size="16"></sw-icon><span>${tr('שינוי המספר מנתק את כל הטלפונים שצומדו לכרטיס ומאפס את ההסכמה לוואטסאפ. הדייר יתחבר מחדש עם המספר החדש.')}${opensNumberWatch(creating, f)
             ? html` <span data-watch-note>${tr('שינוי מספר פותח 7 ימי השגחה על בקשות פרטיות.')}</span>` : nothing}</span></div>` : nothing}
-        <sw-segmented class="full" label=${tr('הסכמה לוואטסאפ')} .options=${consents} .value=${f.wa_consent} data-f="consent"
-          @change=${(e: CustomEvent<{ value: string }>) => this.set({ wa_consent: e.detail.value as CardForm['wa_consent'] })}></sw-segmented>
+        <div class="full named"><span class="cap" aria-hidden="true">${tr('הסכמה לוואטסאפ')}</span>
+          <sw-segmented label=${tr('הסכמה לוואטסאפ')} .options=${consents} .value=${f.wa_consent} data-f="consent"
+            @change=${(e: CustomEvent<{ value: string }>) => this.set({ wa_consent: e.detail.value as CardForm['wa_consent'] })}></sw-segmented></div>
         <sw-field label=${tr('גר מתאריך')} data-date data-from-hint=${f.lives_from ? 'set' : 'empty'} hint=${fromHint}>
           <input data-f="from" type="date" lang=${dateInputLang()} title=${fromHint} .value=${f.lives_from} @input=${(e: Event) => this.set({ lives_from: (e.target as HTMLInputElement).value })} />
         </sw-field>
