@@ -526,6 +526,13 @@ def test_clearing_takes_back_what_the_button_gave(fresh):
     assert holders(role) == {"dev-eli"} and role in roles()
 
 
+def test_every_page_can_be_given_its_permission():
+    """The button works for every page that is not the system administrator's own: a custom role can hold what the page asks for."""
+    from smplwise.services import rbac_admin
+
+    assert sorted(h for h, p in page_routes.catalogue().pages.items() for x in (*p.needs[:1], *p.also_needs) if x not in rbac_admin.PERMISSION_LABELS) == []
+
+
 def test_add_permission_never_guesses_a_place(fresh):
     """The missing permission has nothing to do with any role he holds, and his roles stand in two places: nothing is written, he is told."""
     w, c = fresh, fresh["c"]
@@ -547,7 +554,7 @@ def test_add_permission_never_guesses_a_place(fresh):
 def test_a_camera_that_leaves_an_assigned_view_is_closed_at_once(fresh):
     from smplwise.services import revocation
 
-    w, c, cams = fresh, fresh["c"], fresh["cams"]
+    c, cams = fresh["c"], fresh["cams"]
     v = c.post("/api/v1/views", json={"name": "לובי", "cameras": [cams["cam2"], cams["cam3"]], "shared": True}).json()["id"]
     assert _put(c, "dev-dana", {"views": [v]}).status_code == 200
     live = f"/api/v1/media/live/{cams['cam3']}"
