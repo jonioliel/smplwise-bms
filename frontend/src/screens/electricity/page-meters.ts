@@ -13,6 +13,7 @@ import { addMeters, buildAreaTree, listMeters, meterBuildingFilter, spotOf, spot
 import { alsoNote, shows } from '../../components/building-filter-logic';
 import { energyAccess, onEnergyAccess, type EnergyAccess } from '../../electricity/access';
 import { fmtInt, fmtKwh, fmtTime } from '../../electricity/format';
+import { href } from '../../electricity/elec-routes';
 import { checkMeterName, meterNames, meterSearchText } from '../../electricity/meter-name';
 import { elecCss } from '../../electricity/styles';
 import { STATUS_CLASS, STATUS_LABEL } from '../../electricity/meter-card';
@@ -232,13 +233,15 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
   }
 
   protected renderTiles() {
-    const s = summarize(this.scoped());
+    const said = meterLive();
+    const s = summarize(this.scoped(), said?.feeder);
+    const none = (text: string) => html`<div class="mut">${text}</div>`;
     return html`<div class="tiles" data-tiles>
-      <div class="tile"><div class="k">${tr('היום')}</div><div class="v"><span class="num">${fmtInt(s.today_kwh)}</span><span class="u">${tr('קוט״ש')}</span></div></div>
-      <div class="tile"><div class="k">${tr('מתחילת החודש')}</div><div class="v"><span class="num" data-month>${this.meters.some((m) => m.month_kwh != null) ? fmtInt(s.month_kwh) : '-'}</span><span class="u">${tr('קוט״ש')}</span></div></div>
+      <div class="tile"><div class="k">${tr('היום')}</div><div class="v"><span class="num" data-today>${fmtInt(s.today_kwh)}</span><span class="u">${tr('קוט״ש')}</span></div>${s.today_kwh === null && s.total && !s.several_mains ? none(tr('אין נתון להיום')) : nothing}</div>
+      <div class="tile"><div class="k">${tr('מתחילת החודש')}</div><div class="v"><span class="num" data-month>${fmtInt(s.month_kwh)}</span><span class="u">${tr('קוט״ש')}</span></div>${s.month_kwh === null && s.total && !s.several_mains ? none(tr('אין נתון לחודש הזה')) : nothing}</div>
       <div class="tile"><div class="k">${tr('מדווחים')}</div><div class="v"><span class="num" data-count="reporting">${s.reporting}</span><span class="u">${tr('מתוך {n}', { n: s.total })}</span></div></div>
       <div class="tile" ?data-warn=${s.stale > 0} style=${meterLive() ? 'position:relative' : nothing}><div class="k">${tr('לא מדווחים')}</div><div class="v" style=${s.stale ? 'color:var(--sw-warning-text)' : ''}><span class="num" data-count="stale">${s.stale}</span></div>${s.stale ? meterLive()?.silentTile() : nothing}</div>
-    </div>`;
+    </div>${s.several_mains && said ? html`<div class="row mut" style="flex-wrap:wrap" role="status" data-several-mains><sw-icon name="route" size="16"></sw-icon><span>${tr('יש כמה מונים ראשיים. כדי להציג סכום, סדרו מי מזין את מי')}</span>${this.access.manage ? html`<a class="lnk" href=${href.settings('meter-tree')}>${tr('סידור המונים')}</a>` : nothing}</div>` : nothing}`;
   }
 
   /** The sensor's name under the device's name, only when it differs. */

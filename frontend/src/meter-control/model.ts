@@ -274,6 +274,39 @@ export function ticksOf(lo: number, hi: number, want = 4): number[] {
   return out;
 }
 
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+/** The moments a chart names under itself, as many as `plotW` has room for: hours of the clock up to two days, the beginning of days over that. It walks
+ * hour by hour and picks by the clock, so a chart that begins at any hour, or on a day the clock changes, keeps its hours. */
+export function timesOf(from: number, to: number, plotW: number): number[] {
+  const span = to - from;
+  const room = Math.max(2, Math.floor(plotW / 58));
+  const out: number[] = [];
+  if (span <= 2 * DAY) {
+    const step = [HOUR / 6, HOUR / 2, HOUR, 2 * HOUR, 3 * HOUR, 6 * HOUR, 12 * HOUR].find((s) => span / s <= room) ?? 12 * HOUR;
+    const every = Math.max(1, step / HOUR);
+    for (let t = new Date(from).setMinutes(0, 0, 0); t <= to; t += Math.min(step, HOUR)) if (t >= from && new Date(t).getHours() % every === 0) out.push(t);
+    return out;
+  }
+  const step = [1, 2, 3, 5, 7, 10].find((d) => span / (d * DAY) <= room) ?? 10;
+  const d = new Date(to);
+  for (let i = 0; i < span / DAY; i += step) {
+    const t = new Date(d.getFullYear(), d.getMonth(), d.getDate() - i).getTime();
+    if (t >= from) out.unshift(t);
+  }
+  return out;
+}
+
+/** Which meter feeds a meter, as the tree says: null at the top, undefined when nobody placed it. One that feeds others is a top until it is placed itself. */
+export function feederOf(meters: readonly ControlMeter[]): (id: string) => string | null | undefined {
+  const by = new Map(meters.map((m) => [m.id, m]));
+  const feeds = new Set(meters.map((m) => m.parent));
+  return (id) => {
+    const m = by.get(id);
+    return m && (m.parent ?? (m.placed || feeds.has(id) ? null : undefined));
+  };
+}
+
 /** The point of a line at a moment: the lines of several meters may be read at different moments, so the nearest one within a step stands. */
 export function near(points: readonly Pt[], t: number): Pt | undefined {
   const [first, last] = [points[0], points.at(-1)];

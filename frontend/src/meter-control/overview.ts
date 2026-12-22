@@ -11,8 +11,9 @@ import type { SegmentedChange } from '../components/sw-segmented';
 import type { TableColumn } from '../components/sw-table';
 import type { PlaceRow } from '../screens/wiskey-stations-logic';
 import { mt, type MeterControlKey } from '../i18n/meter-control';
-import { buildAreaTree, summarize, withoutMain, type Meter } from '../api/electricity-meters';
+import { buildAreaTree, summarize, totalParts, type Meter } from '../api/electricity-meters';
 import { clock } from './chart';
+import { href } from '../electricity/elec-routes';
 import { STATUS_CLASS, STATUS_LABEL } from '../electricity/meter-card';
 import { toneOf } from '../electricity/table-tones';
 import { fmtInt, fmtKwh } from '../electricity/format';
@@ -20,7 +21,7 @@ import './chart';
 import { typesOf, type Control } from './data';
 import { dayLine, peakOf, type Lines } from './lines';
 import {
-  ALERT_KINDS, PHASES, UNITS, fixed, groupMeters, isLate, isLive, isOld, lookOf, matches, num, pageLines, read, show, showLoad, shown, spread, stands, tileGrid,
+  ALERT_KINDS, PHASES, UNITS, feederOf, fixed, groupMeters, isLate, isLive, isOld, lookOf, matches, num, pageLines, read, show, showLoad, shown, spread, stands, tileGrid,
   type ControlMeter, type GroupBy, type Look, type MeterAlert, type MeterGroup, type ValueKey,
 } from './model';
 import { ALERT_ICON, BoxController, GROUPS, alertName, alertsText, calc, controlHref, go, meterHref, partSilent, readText, rem, sayState, sinceText, spark, stateChip, unitOf, val, whyNot, type Group } from './parts';
@@ -44,6 +45,7 @@ export class McOverview extends LitElement {
   @property({ attribute: false }) lines: Lines | null = null;
   @property({ attribute: false }) params: URLSearchParams = new URLSearchParams();
   @property() layout: 'wide' | 'mid' | 'phone' = 'wide';
+  @property({ type: Boolean }) canManage = false;
   @state() private page = 1;
   @state() private rowH = 37;
   @state() private headH = 37;
@@ -98,6 +100,18 @@ export class McOverview extends LitElement {
       }
       .cell + .cell {
         border-inline-start: thin solid var(--sw-border);
+      }
+      .mains {
+        grid-column: 1 / -1;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--sw-s-1) var(--sw-s-2);
+        margin: 0;
+        padding: var(--sw-s-2) var(--sw-s-4);
+        border-block-start: thin solid var(--sw-border);
+        color: var(--sw-text-2);
+        font-size: var(--sw-fs-sm);
       }
       .lbl {
         display: flex;
@@ -625,7 +639,9 @@ export class McOverview extends LitElement {
     const here = this.meters.filter((m) => this.inPlace(m, place));
     const ids = new Set(here.map((m) => m.id));
     const src = this.source.filter((m) => ids.has(m.id));
-    const counted = new Set(withoutMain(src).map((m) => m.id));
+    const feeder = feederOf(this.meters);
+    const total = totalParts(src, feeder);
+    const counted = new Set(total?.map((m) => m.id));
     const parts = here.filter((m) => counted.has(m.id));
     const both = parts.filter((m) => m.today !== null && m.yesterday !== null);
     const sum = (list: readonly ControlMeter[], f: (m: ControlMeter) => number | null) => {
@@ -634,19 +650,22 @@ export class McOverview extends LitElement {
     };
     const s = this.data?.summary;
     const whole = place === 'all' && !!s;
+    // several main meters and nobody said which feeds which: no load, no peak and no line of the day
+    const mains = whole ? (s.power_reason as string | null) === 'several_mains' : !total;
+    const counts = summarize(src, feeder);
     const under = (m: ControlMeter): boolean => {
       const up = parts.find((x) => x.id === m.parent);
       return !!up && isLive(up);
     };
-    const top = whole ? here.filter((m) => s.meter_ids.includes(m.id)) : parts.filter((m) => !under(m));
+    const top = mains ? [] : whole ? here.filter((m) => s.meter_ids.includes(m.id)) : parts.filter((m) => !under(m));
     const line = dayLine(this.lines, top.map((m) => m.id));
     // one main meter whose reading is on its way: its last value stands, with its hour
     const one = top.length === 1 ? top[0] : undefined;
     const last = one && stands(read(one, 'power')) ? read(one, 'power') : null;
     return {
-      computed: whole ? s.source === 'meters' : top.length > 1, list: here, counts: summarize(src), load: whole ? s.power_kw : sum(top, (m) => num(m, 'power')), last, today: sum(both, (m) => m.today), before: sum(both, (m) => m.yesterday),
-      silent: whole ? s.missing : top.filter((m) => m.status !== 'paused' && num(m, 'power') === null).length, measured: top.some(isLive), line, prev: dayLine(this.lines, top.map((m) => m.id), true),
-      peak: whole && s.peak_kw !== null && s.peak_at ? { v: s.peak_kw, t: Date.parse(s.peak_at) } : peakOf(line),
+      mains, computed: whole ? s.source === 'meters' : top.length > 1, list: here, counts: mains ? { ...counts, today_kwh: null } : counts, load: mains ? null : whole ? s.power_kw : sum(top, (m) => num(m, 'power')), last, today: sum(both, (m) => m.today), before: sum(both, (m) => m.yesterday),
+      silent: mains ? 0 : whole ? s.missing : top.filter((m) => m.status !== 'paused' && num(m, 'power') === null).length, measured: top.some(isLive), line, prev: dayLine(this.lines, top.map((m) => m.id), true),
+      peak: mains ? null : whole && s.peak_kw !== null && s.peak_at ? { v: s.peak_kw, t: Date.parse(s.peak_at) } : peakOf(line),
     };
   }
 
@@ -659,7 +678,7 @@ export class McOverview extends LitElement {
     const reporting = html`<span class="big ${phone ? '' : 'mid'}"><span class="num">${s.counts.reporting}</span><span class="u">${phone ? `/ ${s.counts.total}` : mt('outOf', { n: s.counts.total })}</span></span>`;
     const slim = this.q.dense && !phone;
     const load = s.load ?? s.last?.last ?? null;
-    const say = !s.measured ? mt('noPower') : s.load === null && s.last ? whyNot({ ...s.last, last: null }, 'power') : s.silent ? partSilent(s.silent) : s.peak ? mt('peakAt', { v: showLoad(s.peak.v), time: clock(s.peak.t) }) : '';
+    const say = s.mains ? '' : !s.measured ? mt('noPower') : s.load === null && s.last ? whyNot({ ...s.last, last: null }, 'power') : s.silent ? partSilent(s.silent) : s.peak ? mt('peakAt', { v: showLoad(s.peak.v), time: clock(s.peak.t) }) : '';
     const to = now();
     // one cell for every meter, in the order of the building; a site of hundreds says the number alone
     const wall = this.meters.length <= 240;
@@ -670,13 +689,15 @@ export class McOverview extends LitElement {
         ${phone ? nothing : s.line.some((p) => p.v !== null) ? html`<mc-chart small zero label=${mt('load24')} unit="kW" digits="1" .from=${to - 86_400_000} .to=${to}
           .lines=${[{ id: 'now', name: mt('today'), tone: 1 as const, points: s.line }, { id: 'prev', name: mt('yesterday'), tone: 'soft' as const, points: s.prev }]}></mc-chart>` : html`<span class="sub none">${s.measured && this.lines ? mt('noHistory') : ''}</span>`}</div>
       <div class="cell"><span class="lbl">${mt('useToday')}</span>
-        <span class="big ${phone ? '' : 'mid'}"><span class="num">${fmtInt(s.counts.today_kwh)}</span><span class="u">${mt('kwh')}</span></span>
+        <span class="big ${phone ? '' : 'mid'}"><span class="num">${s.counts.today_kwh === null ? '–' : fmtInt(s.counts.today_kwh)}</span><span class="u">${mt('kwh')}</span></span>
+        ${s.counts.today_kwh === null && !s.mains && !s.counts.several_mains ? html`<span class="sub">${mt('noToday')}</span>` : nothing}
         ${phone || diff === null ? nothing : html`<div class="pair"><i style="inline-size:${((s.today ?? 0) / max) * 100}%"></i><i class="prev" style="inline-size:${((s.before ?? 0) / max) * 100}%"></i>${slim ? nothing : html`<span>${diff ? mt(diff > 0 ? 'moreThan' : 'lessThan', { n: Math.abs(diff) }) : mt('sameAs')}</span>`}</div>`}</div>
       ${phone ? html`<div class="cell"><span class="lbl">${mt('answering')}</span>${reporting}</div>`
         : html`<div class="cell"><span class="lbl">${mt('answering')}</span>${reporting}
           ${slim || !wall ? html`<span class="sub">${this.updatedAt()}</span>` : html`<div class="wall" role="group" aria-label=${mt('wall')} style=${this.meters.length > 108 ? 'grid-template-columns:repeat(30,minmax(0,1fr))' : nothing}>${this.meters.map((m) => html`<a href=${meterHref(m.id)} data-s=${this.st(m)} ?data-off=${!this.inPlace(m, this.q.place)} title=${`${m.name}: ${sayState(m, this.alerts.get(m.id) ?? [])}`} aria-label=${m.name} tabindex="-1"></a>`)}</div>`}</div>
         <div class="cell"><span class="lbl">${mt('alerts')}</span>
           ${kinds.length ? html`<ul class="kinds">${kinds.map(({ k, n }) => html`<li><a class=${k} href=${controlHref({ view: 'alerts', kind: k })}><sw-icon name=${ALERT_ICON[k]} size="15"></sw-icon><span class="cut" title=${alertName(k)}>${alertName(k)}</span><b>${n}</b></a></li>`)}</ul>` : html`<span class="sub">${mt('noAlerts')}</span>`}</div>`}
+      ${s.mains || s.counts.several_mains ? html`<p class="mains" role="status" data-mc-mains><sw-icon name="route" size="16"></sw-icon><span>${mt('severalMains')}</span>${this.canManage ? html`<a class="linkbtn" href=${href.settings('meter-tree')}>${mt('setTree')}</a>` : nothing}</p>` : nothing}
     </section>`;
   }
   /** When the server last answered: the page says it instead of promising a pace. */

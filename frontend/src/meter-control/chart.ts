@@ -2,7 +2,7 @@ import { LitElement, html, css, svg, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { mt } from '../i18n/meter-control';
 import { seriesCss } from './styles';
-import { fixed, near, statsOf, ticksOf, type Pt } from './model';
+import { fixed, near, statsOf, ticksOf, timesOf, type Pt } from './model';
 
 export type Tone = 1 | 2 | 3 | 4 | 'soft';
 export interface ChartLine {
@@ -19,8 +19,7 @@ interface ChartRef {
 const p2 = (n: number) => String(n).padStart(2, '0');
 export const clock = (t: number): string => `${p2(new Date(t).getHours())}:${p2(new Date(t).getMinutes())}`;
 export const dayMonth = (t: number): string => `${new Date(t).getDate()}.${new Date(t).getMonth() + 1}`;
-const HOUR = 3_600_000;
-const DAY = 24 * HOUR;
+const TWO_DAYS = 172_800_000;
 
 /**
  * METER-CONTROL-2780: a line chart over time. Time runs left to right in both languages (as the generator's charts and every
@@ -200,27 +199,6 @@ export class McChart extends LitElement {
     super.disconnectedCallback();
   }
 
-  private timeTicks(plotW: number): { t: number; text: string }[] {
-    const span = this.to - this.from;
-    const room = Math.max(2, Math.floor(plotW / 58));
-    const out: { t: number; text: string }[] = [];
-    if (span <= 2 * DAY) {
-      const step = [HOUR / 6, HOUR / 2, HOUR, 2 * HOUR, 3 * HOUR, 6 * HOUR, 12 * HOUR].find((s) => span / s <= room) ?? 12 * HOUR;
-      const start = new Date(this.from);
-      start.setMinutes(0, 0, 0);
-      for (let t = start.getTime(); t <= this.to; t += step) if (t >= this.from && new Date(t).getHours() % Math.max(1, step / HOUR) === 0) out.push({ t, text: clock(t) });
-      return out;
-    }
-    const step = [1, 2, 3, 5, 7, 10].find((d) => span / (d * DAY) <= room) ?? 10;
-    const d = new Date(this.to);
-    d.setHours(0, 0, 0, 0);
-    for (let i = 0; i < span / DAY; i += step) {
-      const t = new Date(d.getFullYear(), d.getMonth(), d.getDate() - i).getTime();
-      if (t >= this.from) out.unshift({ t, text: dayMonth(t) });
-    }
-    return out;
-  }
-
   /** The line the pointer walks on: the one with the most readings. */
   private get base(): readonly Pt[] {
     return this.lines.reduce<readonly Pt[]>((a, l) => (l.points.length > a.length ? l.points : a), []);
@@ -290,7 +268,7 @@ export class McChart extends LitElement {
         @pointerleave=${() => (this.hot = -1)} @blur=${() => (this.hot = -1)} @keydown=${(e: KeyboardEvent) => this.onKey(e)}>
         <defs><pattern id="none" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.6" height="7" fill="var(--sw-border-strong)"></rect></pattern></defs>
         ${ticks.map((t, i) => svg`<line class="grid" x1=${left} x2=${left + plotW} y1=${Y(t)} y2=${Y(t)}></line><text x=${left - 8} y=${Y(t) + 4} text-anchor="end">${tickText[i]}</text>`)}
-        ${this.timeTicks(plotW).map((t) => svg`<text x=${Math.min(left + plotW - 14, Math.max(left + 14, X(t.t)))} y=${H - 4} text-anchor="middle">${t.text}</text>`)}
+        ${timesOf(this.from, this.to, plotW).map((t) => svg`<text x=${Math.min(left + plotW - 14, Math.max(left + 14, X(t)))} y=${H - 4} text-anchor="middle">${this.to - this.from <= TWO_DAYS ? clock(t) : dayMonth(t)}</text>`)}
         ${gaps.map((g) => svg`<rect x=${X(g.from)} y=${top} width=${Math.max(2, X(g.to) - X(g.from))} height=${plotH} fill="url(#none)"></rect>${X(g.to) - X(g.from) > 90 ? svg`<text class="name halo" x=${(X(g.from) + X(g.to)) / 2} y=${top + plotH / 2} text-anchor="middle">${mt('noReads')}</text>` : nothing}`)}
         ${[...this.lines].reverse().map((l) => svg`<g class=${l.tone === 'soft' ? 'soft' : `t${l.tone}`}>
           ${runs(l.points).map((r) => svg`${this.band && l.tone !== 'soft' && r[0]?.lo !== undefined ? svg`<path class="wash" d=${`${path(r, (p) => p.hi ?? (p.v as number))}${back(r, (p) => p.lo ?? (p.v as number))}Z`}></path>` : nothing}

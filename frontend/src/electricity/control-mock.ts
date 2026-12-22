@@ -5,7 +5,7 @@
  * meters measure, their history and their tree.
  */
 import { ApiError } from '../api/client';
-import { listMeters, spotOf, withoutMain, type Meter } from '../api/electricity-meters';
+import { listMeters, spotOf, totalParts, type Meter } from '../api/electricity-meters';
 import { elec } from '../api/electricity-billing';
 import type { ControlAdapter, HistoryAsk, LimitKey, LimitSettings, MeterControl, MeterTree } from '../api/electricity-control';
 import type * as Wire from '../api/generated/wire-consumption';
@@ -107,8 +107,9 @@ async function answer(): Promise<{ b: ControlBuilding; list: Meter[]; parents: M
       gap: gap && { own_kw: gap.own, sum_kw: gap.sum, gap_kw: gap.gap, gap_pct: gap.pct, missing: gap.missing, count: gap.count }, alerts: alerts.filter((a) => a.meter_id === m.id).map((a) => a.kind),
     };
   });
-  const tops = meters.filter((m) => m.role === 'main');
-  const top = tops.length ? tops : meters.filter((m) => !m.parent_id);
+  const parts = totalParts(list, (id) => (parents.has(id) || judged.some((x) => x.parent === id) ? parentOf(id) : undefined));
+  const tops = parts ? meters.filter((m) => m.role === 'main') : [];
+  const top = !parts ? [] : tops.length ? tops : meters.filter((m) => !m.parent_id && parts.some((p) => p.id === m.meter_id));
   const load = (id: string): number | null => num(judged.find((j) => j.id === id) ?? { values: {} }, 'power');
   const live = judged.some((j) => Object.keys(j.values).some((k) => k.startsWith('power')));
   const missing = live ? top.filter((m) => load(m.meter_id) === null).length : 0;
@@ -118,16 +119,15 @@ async function answer(): Promise<{ b: ControlBuilding; list: Meter[]; parents: M
   const day = Array.from({ length: (lines[0]?.values.length ?? 0) / 2 }, (_, i) => sum(lines.map((l) => l.values[i + l.values.length / 2] ?? null)));
   const peak = day.reduce<number>((best, v, i) => ((v ?? -1) > (day[best] ?? -1) ? i : best), 0);
   const half = (lines[0]?.values.length ?? 0) / 2;
-  const parts = withoutMain(list);
   const count = (s: Meter['status']): number => list.filter((m) => m.status === s).length;
   return {
     b, list, parents,
     said: {
       now: iso(b.now()), connected: true, reason: !list.length ? 'no_meters' : live ? null : 'no_measurements', tree: { configured: parents.size > 0, revision, not_placed: list.filter((m) => !parents.has(m.id)).length }, limits: limit, customers_visible: bills || manage,
       summary: {
-        source: list.length ? (tops.length ? 'main' : 'meters') : null, meter_ids: top.map((m) => m.meter_id), power_kw: power, power_reason: power !== null ? null : live ? 'not_reporting' : 'no_power',
+        source: list.length && parts ? (tops.length ? 'main' : 'meters') : null, meter_ids: top.map((m) => m.meter_id), power_kw: power, power_reason: (power !== null ? null : !parts ? 'several_mains' : live ? 'not_reporting' : 'no_power') as Wire.ControlSummary['power_reason'],
         power_read_at: tops.length === 1 ? (got.get(tops[0]?.meter_id ?? '')?.link.power_read_at ?? null) : null, missing, yesterday_kw: sum(lines.map((l) => l.values.at(half - 1) ?? null)), peak_kw: day.length ? (day[peak] ?? null) : null, peak_at: day.length ? iso((start + (peak + half) * step_seconds) * 1000) : null,
-        today_kwh: sum(parts.map((m) => m.today_kwh)), yesterday_kwh: sum(parts.map((m) => b.facts(m.id).yesterday_kwh)), meters: { total: list.length, reporting: count('reporting'), not_reporting: count('stale'), paused: count('paused') },
+        today_kwh: sum((parts ?? []).map((m) => m.today_kwh)), yesterday_kwh: sum((parts ?? []).map((m) => b.facts(m.id).yesterday_kwh)), meters: { total: list.length, reporting: count('reporting'), not_reporting: count('stale'), paused: count('paused') },
         alerts: Object.fromEntries(ALERT_KINDS.map((k) => [k, alerts.filter((a) => a.kind === k).length])) as unknown as Wire.AlertCounts,
       },
       meters, alerts,
