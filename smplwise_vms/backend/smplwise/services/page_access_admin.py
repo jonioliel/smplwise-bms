@@ -302,20 +302,27 @@ def _write_role(conn: sqlite3.Connection, actor: Principal, role_id: str, name: 
 
 
 # Where a missing permission may stand. A camera permission follows the cameras the person watches already (the first of the anchors he holds);
-# any other one follows the roles of its own family. Never a wider place than that, and never a guess (`place_unclear`).
+# any other one follows the roles of its own family. Never a wider place than that, never longer than the role it follows (a temporary role ends,
+# and what was added beside it ends with it), and never a guess (`place_unclear`).
+Places = dict[tuple[str, str], str | None]  # place -> until when (None = no end)
 CAMERA_FAMILIES = frozenset({"video", "events", "map", "camera", "nvr", "cases", "analytics", "rules"})
 CAMERA_ANCHORS = ("video.live", "video.playback", "events.read", "map.read")
 
 
-def _place_of(conn: sqlite3.Connection, own: list[sqlite3.Row], permission: str) -> frozenset[tuple[str, str]] | None:
-    def places(test: Any) -> frozenset[tuple[str, str]]:
-        return frozenset((b["scope_type"], b["scope_id"]) for b in own if test(role_permissions(conn, b["role_id"])))
+def _place_of(conn: sqlite3.Connection, own: list[sqlite3.Row], permission: str) -> Places | None:
+    def places(test: Any) -> Places:
+        out: Places = {}
+        for b in own:
+            if test(role_permissions(conn, b["role_id"])):
+                at, until = (b["scope_type"], b["scope_id"]), b["expires_at"]
+                out[at] = until if at not in out else max(out[at], until) if out[at] and until else None
+        return out
 
     family = permission.split(".")[0]
     if family in CAMERA_FAMILIES:
-        found = next((f for f in (places(lambda held, a=anchor: a in held) for anchor in CAMERA_ANCHORS) if f), frozenset())
+        found = next((f for f in (places(lambda held, a=anchor: a in held) for anchor in CAMERA_ANCHORS) if f), {})
         if INSTALLATION in found:
-            return frozenset({INSTALLATION})  # he watches every camera already
+            return {INSTALLATION: found[INSTALLATION]}  # he watches every camera already
         if found:
             return found
     found = places(lambda held: any(p.split(".")[0] == family for p in held)) or places(lambda held: True)
@@ -351,28 +358,35 @@ def _give_user(conn: sqlite3.Connection, actor: Principal, uid: str, row: sqlite
         raise ApiError(409, "no_place", t("page_access.no_place"))
     held = set(perms) | set(role_permissions(conn, old) if old else ())
     # one role stands on one set of places: every permission of it must belong there, those a former press added included
-    wanted = {_place_of(conn, own, p) for p in held}
-    places = next(iter(wanted)) if len(wanted) == 1 else None
-    if whole and (places is None or INSTALLATION not in places):
+    wanted = [_place_of(conn, own, p) for p in sorted(held)]
+    places: Places = {}
+    if None not in wanted and len({frozenset(w) for w in wanted}) == 1:
+        places = {at: min((w[at] for w in wanted if w[at]), default=None) for at in wanted[0]}
+    if whole and INSTALLATION not in places:
         raise ApiError(409, "whole_installation_needed", t("page_access.whole_only"))
     bound = {(b["scope_type"], b["scope_id"]) for b in mine}
-    if places is not None and held - STATION_PERMISSIONS:
-        places = frozenset(s for s in places if s[0] != STATION)  # a station carries door permissions only (rbac.STATION_PERMISSIONS)
-    if not places or (INSTALLATION not in places and bound - places):
+    if held - STATION_PERMISSIONS:
+        places = {at: until for at, until in places.items() if at[0] != STATION}  # a station carries door permissions only (rbac.STATION_PERMISSIONS)
+    if not places or (INSTALLATION not in places and bound - set(places)):
         raise ApiError(409, "place_unclear", t("page_access.place_unclear"))
     with _all_or_nothing(conn):
         if old and _only_his(conn, old, uid):
             r = roles_store.live_custom_role(conn, old)
             _write_role(conn, actor, old, r["name_he"], r["description"], held, 0, request)
             extra = old
+            for b in mine:  # the role it follows ends at another time by now
+                at = (b["scope_type"], b["scope_id"])
+                if at in places and places[at] != b["expires_at"]:
+                    rbac_admin.revoke_one(conn, actor, request, b)
+                    bound.discard(at)
         else:
             extra = _new_role(conn, actor, uid, held, request)
             conn.execute("UPDATE page_access SET extra_role_id = ? WHERE subject_kind = 'user' AND subject_id = ?", (extra, uid))
             for b in mine:  # somebody else holds the former role by now: it stays as it is, and is his no longer
                 rbac_admin.revoke_one(conn, actor, request, b)
             bound = set()
-        for scope in sorted(places - bound):
-            body = rbac_admin.BindingBody(subject_kind="user", subject_id=uid, role_id=extra, scope_type=scope[0], scope_id=scope[1])
+        for scope in sorted(set(places) - bound):
+            body = rbac_admin.BindingBody(subject_kind="user", subject_id=uid, role_id=extra, scope_type=scope[0], scope_id=scope[1], expires_at=places[scope])
             rbac_admin.validate_binding(conn, actor, body, request)
             rbac_admin.insert_binding(conn, actor, request, body, extra_audit={"by": "page_access"})
 
