@@ -135,8 +135,10 @@ test.describe('STATION-AKUVOX-NO-ACCOUNT-2780', () => {
         const name2 = head.querySelector<HTMLElement>('.title b')!;
         head.append(b2);
         name2.style.setProperty('-webkit-line-clamp', '2');
+        home.style.setProperty('margin-block-end', '0');
         const before = head.getBoundingClientRect().height;
         name2.style.removeProperty('-webkit-line-clamp');
+        home.style.removeProperty('margin-block-end');
         home.insertBefore(b2, at);
         return { now, before };
       });
