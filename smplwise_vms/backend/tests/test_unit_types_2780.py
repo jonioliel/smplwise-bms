@@ -425,7 +425,7 @@ def test_a_row_that_names_another_type_for_an_existing_unit_still_leaves_it_as_i
 
 def test_payments_by_kind_charge_a_room_as_an_apartment_and_a_leased_floor_as_an_office(w):
     room, floor = add_unit(w, label="304", type="room"), add_unit(w, "floor3", label="5", type="floor")
-    c = create(w, split="kind", amount_minor=None, kind_amounts={"apartment": 20000, "office": 70000})
+    c = create(w, split="kind", amount_minor=None, kind_amounts={"apartment": 20000, "office": 70000})["charge"]
     d = detail(w, c["id"])
     r, f = row_of(d, room["id"]), row_of(d, floor["id"])
     assert (r["amount_minor"], r["unit_kind"], r["unit_type"], r["unit_name"]["he"]) == (20000, "apartment", "room", "חדר 304")
@@ -457,8 +457,9 @@ def test_every_operator_answer_that_names_a_unit_carries_its_name(w):
         return out
 
     for path in (f"/tenants/buildings/{b}/structure", f"/tenants/buildings/{b}/structure/editor", f"/tenants/units/{w.ids['a5']}/cards",
-                 f"/tenants/buildings/{b}/residents", f"/tenants/cards/{card}/file", f"/tenants/units/{w.ids['a5']}/file"):
+                 f"/tenants/cards/{card}/file", f"/tenants/units/{w.ids['a5']}/file"):
         assert name in named(ok(call(w, "get", path))), path
+    assert name in named(ok(call(w, "post", f"/tenants/buildings/{b}/cards/search", {}))), "the residents list"
 
 
 def test_the_residents_app_names_the_unit_by_its_own_type(w):
@@ -594,7 +595,7 @@ def test_the_page_map_names_every_route_of_the_types(w):
                                ("POST", "/tenants/unit-types", "#/system/tenants"), ("PATCH", "/tenants/unit-types/shop", "#/system/tenants"),
                                ("DELETE", "/tenants/unit-types/shop", "#/system/tenants"), ("POST", "/tenants/units/type", "#/tenants/structure"),
                                ("PUT", "/tenants/buildings/b/unit-type-defaults", "#/tenants/structure")):
-        rule = page_routes.rule_for(method, f"{page_routes.API_PREFIX}{path}")
+        rule = page_routes.rule_for(f"{page_routes.API_PREFIX}{path}", method=method)
         assert rule is not None and not rule.common and page in rule.pages, (method, path, rule)
 
 
