@@ -22,6 +22,9 @@ Summary: a new screen, "Meter control", shows every electricity meter of the bui
 
 ### תוקן - Fixed
 - מונה שמדווח במיליוואט־שעה (mWh) כבר לא נקרא כמגה־וואט־שעה (MWh): הוא נדחה בחיבור, עם הסיבה. - A meter that reports in milliwatt-hours (mWh) is no longer read as megawatt-hours (MWh): it is refused when it is connected, with the reason.
+- תשובת שמירה במערכת שעוד לא רצה בה פעולה ראשונה: המסך מקבל תשובה מסודרת, וזמן שעוד לא היה מוצג כריק. כך גם מצב המפתח של הגשר בכל שלב של החלפתו. - Saving on a system where a first run has not happened yet: the screen gets a proper answer, and a time that has not come is empty. The same holds for the state of the bridge key at every step of its rotation.
+- הודעת סנכרון המשתמשים מוצגת בשפת המשתמש, בלי שם של פקודה פנימית. - The message of the user sync is shown in the user's language, without the name of an internal command.
+- ייבוא מקובץ (קשרי דיירים) בטלפון: שמות השלבים נכנסים לתוך הלחצנים, בעברית ובאנגלית. - Import from a file (Tenant Relations) on a phone: the names of the steps fit inside their keys, in Hebrew and in English.
 
 ### שינוי בממשק השרת - API change
 - פירוט הממשק באנגלית (מזהים טכניים). - API details in English (technical identifiers).
