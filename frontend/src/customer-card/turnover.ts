@@ -43,12 +43,13 @@ interface Done {
 
 /**
  * The dialog over a unit and the customer who leaves it. It stays open with its result after it saved, so whoever opened it reads again only
- * when it closes: a unit or a customer that changed under it would start it over. `next`: the customer who came in ('' when nobody did).
+ * when it closes: a unit or a customer that changed under it would start it over. `unitId`: a unit, a floor, or one stay of the customer (the id
+ * of his holding). `at: 'undo'`: a turnover that was made before, on the question before its undo. `next`: the customer who came in ('' when nobody did).
  */
-export function turnoverDialog(o: { unitId: string; customerId: string; start?: TurnoverStart; close: (end: TurnoverEnd, next: string) => void }) {
+export function turnoverDialog(o: { unitId: string; customerId: string; start?: TurnoverStart; at?: 'undo' | ''; close: (end: TurnoverEnd, next: string) => void }) {
   if (!o.unitId || !o.customerId) return nothing;
   void import('./turnover-dialog');
-  return html`<customer-turnover-dialog .unitId=${o.unitId} .customerId=${o.customerId} .start=${o.start ?? null} .open=${true}
+  return html`<customer-turnover-dialog .unitId=${o.unitId} .customerId=${o.customerId} .start=${o.start ?? null} .at=${o.at ?? ''} .open=${true}
     @done=${(e: CustomEvent<Done | undefined>) => { e.stopPropagation(); if (e.currentTarget) ends.set(e.currentTarget, { end: e.detail?.kind ?? 'saved', next: e.detail?.turnover?.next?.id ?? '' }); }}
     @close=${(e: Event) => { const did = e.currentTarget ? ends.get(e.currentTarget) : undefined; o.close(did?.end ?? '', did?.next ?? ''); }}></customer-turnover-dialog>`;
 }

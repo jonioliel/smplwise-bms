@@ -44,11 +44,11 @@ def audience_unit_ids(conn: Any, building_id: str, rule: dict[str, Any], default
 
 
 def audience_unit_rows(conn: Any, building_id: str, rule: dict[str, Any], default_kinds: Sequence[str]) -> Rows:
-    """audience_unit_ids with what prices each unit and what the preview shows (TENANTS-PAY-BY-SIZE-2730): id, label, kind, area_centi,
+    """audience_unit_ids with what prices each unit and what the preview shows (TENANTS-PAY-BY-SIZE-2730): id, label, kind, type_key, area_centi,
     floor_id, floor_name. No kind at all (a demand by kind with no amount) is no unit."""
     if not rule.get("units") and not (rule.get("kinds") or default_kinds):
         return []
-    sql = ("SELECT u.id, u.label, u.kind, u.area_centi, u.floor_id, f.name AS floor_name FROM tenant_units u JOIN floors f ON f.id = u.floor_id "
+    sql = ("SELECT u.id, u.label, u.kind, u.type_key, u.area_centi, u.floor_id, f.name AS floor_name FROM tenant_units u JOIN floors f ON f.id = u.floor_id "
            "WHERE f.building_id = ? AND u.deleted_at IS NULL AND f.deleted_at IS NULL")
     args: list[Any] = [building_id]
     if rule.get("units"):

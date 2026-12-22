@@ -19,14 +19,19 @@ import { billCellChip } from './elec-ui';
 import '../components/sw-table';
 import type { TableColumn } from '../components/sw-table';
 import { NO_VALUE, customerName, f0or, f2, f2or, f4, fmtDate, periodLabel, readingText } from './elec-format';
-import { go, href, route } from './elec-routes';
+import { href } from './elec-routes';
+import { INFRA_ELECTRICITY_ACCOUNT_PARTS } from '../shell/nav';
+import { TabRowController } from '../shell/tab-row';
 import { hasComparison } from './elec-chart-data';
+import { LiveTouches, meterLive } from '../meter-control/live';
 import { tr } from '../i18n/msg/electricity';
 
 type Tab = 'status' | 'history' | 'bills';
 
 @customElement('elec-account-page')
 export class ElecAccountPage extends ElecBase {
+  /** METER-CONTROL-2780: drawn again when what the meters say now changes. */
+  protected readonly live = new LiveTouches(this);
   @property() accountId = '';
   @property() tab: Tab = 'status';
   @state() private st: LoadState = 'loading';
@@ -38,6 +43,7 @@ export class ElecAccountPage extends ElecBase {
   @state() private bills: BillSummary[] = [];
   @state() private billsSt: LoadState = 'loading';
   @state() private createOpen = false;
+  private readonly tabRow = new TabRowController(this, 'area');
   @state() private flash = '';
   private loaded = '';
 
@@ -86,7 +92,6 @@ export class ElecAccountPage extends ElecBase {
   private head(perms: EnergyAccess) {
     const s = this.status;
     const a = s?.account;
-    const tabs: [Tab, string][] = [['status', tr('מצב')], ['history', tr('היסטוריה')], ...(perms.bills ? ([['bills', tr('חיובים')]] as [Tab, string][]) : [])];
     return html`<div class="row"><a class="btn ghost sm" href=${href.accounts()} data-back>${tr('→ חשבונות')}</a></div>
       <div class="row">
         <div><b class="h2" data-account-name>${a?.name ?? ''}</b>
@@ -95,9 +100,8 @@ export class ElecAccountPage extends ElecBase {
         ${perms.bills && a ? html`<sw-button variant="primary" data-create-bill @click=${() => (this.createOpen = true)}>${tr('הפקת חיוב')}</sw-button>` : nothing}
         ${perms.manage && a ? html`<a class="btn" data-edit-account href=${href.account(a.id, 'edit')}>${tr('עריכה')}</a>` : nothing}
       </div>
-      <div class="seg" style="align-self:flex-start" role="tablist" aria-label=${tr('חלקי החשבון')}>
-        ${tabs.map(([id, l]) => html`<button type="button" role="tab" data-tab=${id} aria-pressed=${this.tab === id} @click=${() => go(route.account(this.accountId, id === 'status' ? '' : id))}>${l}</button>`)}
-      </div>`;
+      ${this.tabRow.row({ section: 'infra.electricity.account', label: tr('חלקי החשבון'), at: this.tab,
+        items: INFRA_ELECTRICITY_ACCOUNT_PARTS.filter((t) => t.id !== 'bills' || perms.bills).map((t) => ({ ...t, href: href.account(this.accountId, t.id === 'status' ? '' : (t.id as 'history' | 'bills')), attrs: { 'data-tab': t.id } })) })}`;
   }
 
   render() {
@@ -120,7 +124,8 @@ export class ElecAccountPage extends ElecBase {
    * at the reading end), the total to bill in the foot row. */
   private meterColumns(s: AccountStatus, hasReadings: boolean): TableColumn<AccountStatus['rows'][number]>[] {
     return [
-      { key: 'name', label: tr('מונה'), render: (r) => html`<b>${r.name}</b>${r.stale ? html` <span class="chip" data-tone="warn">${tr('לא מדווח')}</span>` : nothing}`, foot: () => tr('סה״כ לחיוב') },
+      { key: 'name', label: tr('מונה'), render: (r) => html`${meterLive()?.name(r.meter_id, r.name, s.account.id) ?? html`<b>${r.name}</b>`}${r.stale ? html` <span class="chip" data-tone="warn">${tr('לא מדווח')}</span>` : nothing}`, foot: () => tr('סה״כ לחיוב') },
+      ...(meterLive()?.hasPower(s.rows.map((r) => r.meter_id)) ? [{ key: 'now', label: meterLive()?.powerTitle ?? '', kind: 'num' as const, render: (r: AccountStatus['rows'][number]) => meterLive()?.power(r.meter_id) ?? nothing }] : []),
       ...(hasReadings
         ? ([
             { key: 'start', label: tr('קריאה בתחילת התקופה'), kind: 'num', render: (r) => readingText(r.start) },
@@ -172,7 +177,7 @@ export class ElecAccountPage extends ElecBase {
       </div>
       <div class="card ${this.phone ? '' : 'flush'}"><div class="hd"><b class="h3">${tr('מונים בנוסחה')}</b><span class="sp"></span><span class="mut">${s.account.formula.sentence_he}</span></div>
         ${this.phone
-          ? html`<div class="list">${rows.map((r) => html`<div class="li"><div class="grow"><div class="t1">${r.name}${r.factor ? html` <span class="mut">(${r.factor})</span>` : nothing}</div><div class="t2">${hasReadings && r.start !== null ? html`${n(f2(r.start))} ${tr('←')} ${n(readingText(r.end))}` : html`${n(f2(r.kwh))} ${tr('קוט״ש')}`}</div></div><b class="num">${f2(r.part)}</b></div>`)}</div>
+          ? html`<div class="list">${rows.map((r) => html`<div class="li"><div class="grow"><div class="t1">${meterLive()?.name(r.meter_id, r.name, s.account.id) ?? r.name}${r.factor ? html` <span class="mut">(${r.factor})</span>` : nothing}</div><div class="t2">${hasReadings && r.start !== null ? html`${n(f2(r.start))} ${tr('←')} ${n(readingText(r.end))}` : html`${n(f2(r.kwh))} ${tr('קוט״ש')}`}${meterLive()?.hasPower([r.meter_id]) ? html` · ${meterLive()?.power(r.meter_id)}` : nothing}</div></div><b class="num">${f2(r.part)}</b></div>`)}</div>
             <div class="row" style="margin-block-start:10px"><b>${tr('סה״כ לחיוב')}</b><span class="sp"></span><b class="num">${f2or(s.kwh)}</b></div>`
           : html`<sw-table bare static-rows class="t" data-elec-meters .columns=${this.meterColumns(s, hasReadings) as unknown as TableColumn[]} .rows=${rows as unknown as Record<string, unknown>[]}></sw-table>`}
       </div>`;

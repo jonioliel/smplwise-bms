@@ -59,6 +59,7 @@ class Entry:
     whatsapp: bool
     reason: str | None
     lang: str = "he"
+    unit_name: dict[str, str] | None = None  # UNIT-TYPES-2780: the unit as the screens call it
 
     @property
     def reach(self) -> str:
@@ -117,7 +118,7 @@ class Plan:
         otherwise every `people` list is empty."""
         groups = self._groups()
         return [{"reason": r, "n": len(groups[r]),
-                 "people": [{"card_id": e.card_id, "name": e.name, "unit": e.unit_label} for e in groups[r][:NAMES_PER_REASON]] if names else []}
+                 "people": [{"card_id": e.card_id, "name": e.name, "unit": e.unit_label, "unit_name": e.unit_name} for e in groups[r][:NAMES_PER_REASON]] if names else []}
                 for r in REASONS if r in groups]
 
 
@@ -185,7 +186,7 @@ def build(conn: sqlite3.Connection, building_id: str, cards: list[dict[str, Any]
         elif not app:
             reason = "whatsapp_off"
         entries.append(Entry(c["id"], c["unit_id"], c.get("unit_label") or "", c.get("name") or "", c.get("role") or "", app, ok,
-                             None if (app or ok) else reason, c.get("lang") or "he"))
+                             None if (app or ok) else reason, c.get("lang") or "he", c.get("unit_name")))
     plan = Plan(building_id, entries, boards_of_building(conn, building_id, site_boards=site_boards) if board else [], mode, mapped)
     est = wa.estimate(conn, plan.by_whatsapp, urgent=urgent)
     minutes = est.get("minutes")

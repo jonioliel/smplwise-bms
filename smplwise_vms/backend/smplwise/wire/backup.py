@@ -156,13 +156,13 @@ class BackupDrillRun(ExactModel):
 
 class BackupDrillScheduleSchedule(ExactModel):
     monthly: bool
-    next_due_at: str
+    next_due_at: str | None  # SMALL-FINDINGS-2780: null while the monthly drill is off, and when it is due now
     due_now: bool
 
 
 class BackupDrillSchedule(ExactModel):
     running: bool
-    last: BackupDrillStatusLast
+    last: BackupDrillStatusLast | None  # SMALL-FINDINGS-2780: null until the first drill
     last_offbox: Any
     history: list[BackupDrillStatusHistoryItem]
     schedule: BackupDrillScheduleSchedule

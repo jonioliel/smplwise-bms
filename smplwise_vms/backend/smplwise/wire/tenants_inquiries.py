@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import Literal
 
 from . import ExactModel
+from .tenants import UnitName
 
 # routes without a JSON body
 NO_JSON: frozenset[str] = frozenset({"GET /tenants/inquiries/{inquiry_id}/photos/{photo_id}"})
@@ -32,6 +33,7 @@ class TenantInquiry(ExactModel):
     building: str
     unit_id: str
     unit: str
+    unit_name: UnitName | None = None  # UNIT-TYPES-2780
     card_id: str
     card_name: str
     card_removed: bool

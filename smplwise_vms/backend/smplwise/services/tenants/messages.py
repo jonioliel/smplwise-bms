@@ -41,6 +41,7 @@ from ...db import new_id, now_iso
 from ...test_reset import register_reset
 from . import activity, registry, wa
 from .delivery import Plan
+from .gate_unit_names import add_names
 from .model import VIEW
 
 TITLE_MAX = 120
@@ -138,7 +139,7 @@ def recipients(conn: sqlite3.Connection, message_id: str) -> list[dict[str, Any]
         "SELECT r.*, COALESCE(c.name, '') AS name, COALESCE(u.label, '') AS unit_label FROM tenant_message_recipients r "
         "LEFT JOIN tenant_cards c ON c.id = r.card_id LEFT JOIN tenant_units u ON u.id = r.unit_id WHERE r.message_id = ? "
         "ORDER BY u.label, c.name, r.id", (message_id,)).fetchall()
-    return [dict(r) for r in rows]
+    return add_names(conn, [dict(r) for r in rows])
 
 
 def on_its_way(message_id: str) -> set[str]:

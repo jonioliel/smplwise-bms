@@ -9,16 +9,18 @@ import '../../components/sw-table';
 import type { TableColumn } from '../../components/sw-table';
 import '../../electricity/meter-picker';
 import '../../electricity/meter-card';
-import { addMeters, buildAreaTree, listMeters, meterBuildingFilter, summarize, type Meter } from '../../api/electricity-meters';
+import { addMeters, buildAreaTree, listMeters, meterBuildingFilter, spotOf, spotText, summarize, type Meter } from '../../api/electricity-meters';
 import { alsoNote, shows } from '../../components/building-filter-logic';
 import { energyAccess, onEnergyAccess, type EnergyAccess } from '../../electricity/access';
 import { fmtInt, fmtKwh, fmtTime } from '../../electricity/format';
+import { href } from '../../electricity/elec-routes';
 import { checkMeterName, meterNames, meterSearchText } from '../../electricity/meter-name';
 import { elecCss } from '../../electricity/styles';
 import { STATUS_CLASS, STATUS_LABEL } from '../../electricity/meter-card';
 import { toneOf } from '../../electricity/table-tones';
 import { bubbleChrome } from '../../styles/bubble-chrome';
 import { MetersPageBase, metersGridCss, metersResponsiveCss, type MetersFrameState, type MetersPageTexts } from '../meters-page-base';
+import { LiveTouches, liveSettled, meterLive } from '../../meter-control/live';
 import { tr } from '../../i18n/msg/screens';
 
 /** The words of the shared parts of the page (screens/meters-page-base.ts). */
@@ -39,13 +41,15 @@ const TEXTS: MetersPageTexts = {
 
 /**
  * תשתיות › מוני חשמל › מונים (CR-023, mockups "מונים: טבלה / כרטיסים / טעינה / ריק / שגיאה", "כרטיס מונה", "הוספת מונה"): the tiles, the floors and
- * areas tree (per-floor collapse) beside a table or cards of the meters, search, the meter card in a drawer (`?meter=<id>`), and the add-a-meter dialog
- * (`?add=1`) with the search by name and the kWh / kW verdicts. Meters carry no money: the screen needs only `energy.view`; `energy.manage` adds the
+ * areas tree (per-floor collapse) beside a table or cards of the meters, search, the meter card in a drawer (`?meter=<id>`), the wizard that connects
+ * several meters (`?connect=1`, electricity/connect-wizard.ts) and the dialog that adds a sensor chosen by hand (`?add=1`) with the search by name and the kWh / kW verdicts. Meters carry no money: the screen needs only `energy.view`; `energy.manage` adds the
  * add button and the card's actions. CR-DUP-METERS-2440: the page's frame, head row, areas tree, poll and filters are screens/meters-page-base.ts;
  * this file is the electricity adapter (the kWh tiles, table, cards and rows, the add dialog with the meter picker, and the meter card).
  */
 @customElement('elec-meters-page')
 export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
+  /** METER-CONTROL-2780: drawn again when what the meters say now changes. */
+  protected readonly live = new LiveTouches(this);
   @state() private picked: string[] = [];
   /** the friendly name typed for each picked sensor (pre-filled from the picker's suggestion) */
   @state() private pickedNames: Record<string, string> = {};
@@ -141,23 +145,28 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
 
   protected inArea(m: Meter, area: string): boolean {
     const floor = area.startsWith('floor:') ? area.slice(6) : '';
-    return floor ? (m.floor_id ?? m.floor_name ?? '_none') === floor : m.area_id === area;
+    return floor ? (m.floor_id ?? m.floor_name ?? '_none') === floor : spotOf(m).id === area;
   }
 
   protected matchesSearch(m: Meter, needle: string): boolean {
-    return meterSearchText(m).includes(needle) || (m.area_name ?? '').toLowerCase().includes(needle);
+    return meterSearchText(m).includes(needle) || spotText(m).includes(needle);
   }
 
   private flash(text: string) {
     this.toaster.show(text, { ms: 6000 });
   }
 
+  /** METERS-EASY-CONNECT-2780: the add button opens the wizard; one sensor chosen by hand (the dialog below) is a step aside from it. */
   protected openAdd() {
+    this.setParams({ connect: '1', add: null, meter: null });
+  }
+
+  private openManual() {
     this.picked = [];
     this.pickedNames = {};
     this.nameTouched = false;
     this.addErrors = [];
-    this.setParams({ add: '1', meter: null });
+    this.setParams({ add: '1', connect: null, meter: null });
   }
 
   private closeAdd() {
@@ -201,6 +210,11 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
     }
   }
 
+  /** METERS-EASY-CONNECT-2780: a main meter says so beside its name (it is not part of the totals above). */
+  private mainTag(m: Meter) {
+    return m.main ? html`<span class="mut" data-main> · ${tr('מונה ראשי')}</span>` : nothing;
+  }
+
   private statusChip(m: Meter) {
     return html`<span class="chip ${STATUS_CLASS[m.status]}" data-status=${m.status}>${STATUS_LABEL[m.status]}</span>`;
   }
@@ -219,13 +233,16 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
   }
 
   protected renderTiles() {
-    const s = summarize(this.scoped());
+    const s = summarize(this.scoped(), meterLive()?.feeder);
+    // several main meters: the tree is in an answer of its own, so until it comes nothing is said to be missing
+    const waits = s.several_mains && !liveSettled();
+    const why = (v: number | null, text: string) => (v !== null || !s.total || (s.several_mains && !waits) ? nothing : html`<div class="mut">${waits ? tr('טוען…') : text}</div>`);
     return html`<div class="tiles" data-tiles>
-      <div class="tile"><div class="k">${tr('היום')}</div><div class="v"><span class="num">${fmtInt(s.today_kwh)}</span><span class="u">${tr('קוט״ש')}</span></div></div>
-      <div class="tile"><div class="k">${tr('מתחילת החודש')}</div><div class="v"><span class="num" data-month>${this.meters.some((m) => m.month_kwh != null) ? fmtInt(s.month_kwh) : '-'}</span><span class="u">${tr('קוט״ש')}</span></div></div>
+      <div class="tile"><div class="k">${tr('היום')}</div><div class="v"><span class="num" data-today>${fmtInt(s.today_kwh)}</span><span class="u">${tr('קוט״ש')}</span></div>${why(s.today_kwh, tr('אין נתון להיום'))}</div>
+      <div class="tile"><div class="k">${tr('מתחילת החודש')}</div><div class="v"><span class="num" data-month>${fmtInt(s.month_kwh)}</span><span class="u">${tr('קוט״ש')}</span></div>${why(s.month_kwh, tr('אין נתון לחודש הזה'))}</div>
       <div class="tile"><div class="k">${tr('מדווחים')}</div><div class="v"><span class="num" data-count="reporting">${s.reporting}</span><span class="u">${tr('מתוך {n}', { n: s.total })}</span></div></div>
-      <div class="tile" ?data-warn=${s.stale > 0}><div class="k">${tr('לא מדווחים')}</div><div class="v" style=${s.stale ? 'color:var(--sw-warning-text)' : ''}><span class="num" data-count="stale">${s.stale}</span></div></div>
-    </div>`;
+      <div class="tile" ?data-warn=${s.stale > 0} style=${meterLive() ? 'position:relative' : nothing}><div class="k">${tr('לא מדווחים')}</div><div class="v" style=${s.stale ? 'color:var(--sw-warning-text)' : ''}><span class="num" data-count="stale">${s.stale}</span></div>${s.stale ? meterLive()?.silentTile() : nothing}</div>
+    </div>${s.several_mains && !waits ? html`<div class="row mut" style="flex-wrap:nowrap" role="status" data-several-mains><sw-icon name="route" size="16" style="flex:none"></sw-icon><span>${tr('יש כמה מונים ראשיים. כדי להציג סכום, סדרו מי מזין את מי')}${this.access.manage ? html` <a class="lnk" style="display:inline" href=${href.settings('meter-tree')}>${tr('סידור המונים')}</a>` : nothing}</span></div>` : nothing}`;
   }
 
   /** The sensor's name under the device's name, only when it differs. */
@@ -246,13 +263,13 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
         label: tr('שם'),
         kind: 'truncate',
         cellTitle: (m) => [meterNames(m).primary, meterNames(m).secondary].filter(Boolean).join(' - '),
-        render: (m) => html`<span class="t1">${meterNames(m).primary}</span>${this.entityLine(m, 't2')}`,
+        render: (m) => html`<span class="t1">${meterNames(m).primary}${this.mainTag(m)}</span>${this.entityLine(m, 't2')}`,
       },
-      { key: 'area', label: tr('אזור'), render: (m) => html`${m.area_name ?? '-'}${this.narrow ? nothing : html`<span class="mut"> · ${m.floor_name ?? ''}</span>`}${this.alsoTag(m)}` },
+      { key: 'area', label: tr('אזור'), render: (m) => html`${spotOf(m).name ?? '-'}${this.narrow ? nothing : html`<span class="mut"> · ${m.floor_name ?? ''}</span>`}${this.alsoTag(m)}` },
       { key: 'reading', label: tr('קריאה נוכחית (קוט״ש)'), kind: 'num', render: (m) => fmtKwh(m.reading_kwh) },
       { key: 'today', label: tr('היום'), kind: 'num', render: (m) => fmtKwh(m.today_kwh) },
       { key: 'month', label: tr('מתחילת החודש'), kind: 'num', render: (m) => fmtKwh(m.month_kwh) },
-      { key: 'status', label: tr('מצב'), kind: 'status', render: (m) => html`${this.statusCellChip(m)}${this.staleNote(m)}` },
+      { key: 'status', label: tr('מצב'), kind: 'status', render: (m) => html`${this.statusCellChip(m)}${this.staleNote(m)}${meterLive()?.mark(m.id)}` },
     ];
     if (showAcc && !this.narrow) cols.push({ key: 'accounts', label: tr('בחשבונות'), render: (m) => (m.accounts_count ? String(m.accounts_count) : html`<span class="mut">-</span>`) });
     return cols;
@@ -266,17 +283,17 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
 
   protected renderCards(list: Meter[]) {
     return html`<div class="cards desk-only" data-meters-cards>${list.map((m) => html`<div class="card mcard" role="button" tabindex="0" data-meter=${m.id} @click=${() => this.openMeter(m)} @keydown=${(e: KeyboardEvent) => this.onKey(e, m)}>
-      <div class="row"><b>${meterNames(m).primary}</b><span class="sp"></span>${this.statusChip(m)}</div>
+      <div class="row"><b>${meterNames(m).primary}${this.mainTag(m)}</b><span class="sp"></span>${this.statusChip(m)}${meterLive()?.mark(m.id)}</div>
       ${this.entityLine(m, 'mut')}
-      <div class="mut">${m.area_name ?? ''}${m.floor_name ? ` · ${m.floor_name}` : ''}${this.alsoTag(m)}</div>
+      <div class="mut">${spotOf(m).name ?? ''}${m.floor_name ? ` · ${m.floor_name}` : ''}${this.alsoTag(m)}</div>
       <div class="row" style="align-items:baseline"><span class="big num">${fmtKwh(m.today_kwh)}</span><span class="mut">${tr('קוט״ש היום')}</span><span class="sp"></span><span class="mut num">${fmtKwh(m.reading_kwh)}</span></div></div>`)}</div>`;
   }
 
   /** The phone's list (the same rows as the table, one line of context). */
   protected renderRows(list: Meter[]) {
     return html`<div class="list phone-only" style="flex-direction:column" data-meters-rows>${list.map((m) => html`<div class="li pick" role="button" tabindex="0" data-meter=${m.id} @click=${() => this.openMeter(m)} @keydown=${(e: KeyboardEvent) => this.onKey(e, m)}>
-      <div class="grow"><div class="t1">${meterNames(m).primary}</div>${this.entityLine(m, 't2')}<div class="t2">${m.area_name ?? ''}${this.alsoTag(m)} · ${tr('היום')} <span class="num">${fmtKwh(m.today_kwh)}</span> ${tr('קוט״ש')}</div></div>
-      <div style="text-align:end">${this.statusChip(m)}<div class="t2 num" style="margin-block-start:4px">${fmtKwh(m.reading_kwh)}</div></div></div>`)}</div>`;
+      <div class="grow"><div class="t1">${meterNames(m).primary}${this.mainTag(m)}</div>${this.entityLine(m, 't2')}<div class="t2">${spotOf(m).name ?? ''}${this.alsoTag(m)} · ${tr('היום')} <span class="num">${fmtKwh(m.today_kwh)}</span> ${tr('קוט״ש')}</div></div>
+      <div style="text-align:end">${this.statusChip(m)}<div class="t2 num" style="margin-block-start:4px">${fmtKwh(m.reading_kwh)}</div>${meterLive()?.mark(m.id)}</div></div>`)}</div>`;
   }
 
   private renderNames() {
@@ -293,9 +310,16 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
     </div>`;
   }
 
+  /** The wizard is a chunk of its own, fetched when it is opened. */
+  private renderConnect() {
+    if (this.params.get('connect') !== '1' || !this.access.manage) return nothing;
+    void import('../../electricity/connect-wizard');
+    return html`<elec-connect-wizard .taken=${this.meters.map((m) => m.name)} @connected=${() => void this.load(false)} @manual=${() => this.openManual()} @close=${() => this.setParams({ connect: null })}></elec-connect-wizard>`;
+  }
+
   protected renderAdd() {
     const open = this.params.get('add') === '1' && this.access.manage;
-    return html`<sw-dialog ?open=${open} wide heading=${tr('הוספת מונה')} data-add-dialog @close=${() => this.closeAdd()}>
+    return html`${this.renderConnect()}<sw-dialog ?open=${open} wide heading=${tr('הוספת מונה')} data-add-dialog @close=${() => this.closeAdd()}>
       ${open ? html`<elec-meter-picker mode="register" multi .selected=${this.picked} @change=${(e: CustomEvent<{ selected: string[]; names?: Record<string, string> }>) => this.onPick(e)}></elec-meter-picker>` : nothing}
       ${open && this.picked.length ? this.renderNames() : nothing}
       ${this.addErrors.length ? html`<div class="errs" data-add-errors>${this.addErrors.map((m) => html`<div class="alert err" role="alert">${m}</div>`)}</div>` : nothing}

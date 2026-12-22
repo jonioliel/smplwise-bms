@@ -2,7 +2,10 @@ import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { floorsPage, pageOfFloor, type FloorFitRead, type FloorPages, type PicFloor, type PicUnit } from './structure-logic';
-import { kindWord, sw, tw, type SiteKind } from '../i18n/tenants-structure';
+import type { TenantUnitType } from '../api/generated/wire-tenants-unit-types';
+import { wordsOfKind } from './unit-types-logic';
+import { tw, unitsW, type SiteKind } from '../i18n/tenants-structure';
+import { unitName } from '../i18n/unit-name';
 
 /** The building's picture sets the height of the screen: its panel is on screen, and nothing is left under its last line (panels side by
  * side are as tall as the tallest of them). */
@@ -34,6 +37,8 @@ const LONG_NAME = /\S{6}|.{14}/u;
 export class TenantsStructurePicture extends LitElement {
   @property({ attribute: false }) rows: readonly PicFloor[] = [];
   @property() kind: SiteKind = 'residential';
+  /** UNIT-TYPES-2780: the unit types, for the legend's words (a cell says its own type in its title: the unit's name) */
+  @property({ attribute: false }) types: readonly TenantUnitType[] = [];
   @property() current = '';
   @property() active = '';
   @property() label = '';
@@ -171,13 +176,13 @@ export class TenantsStructurePicture extends LitElement {
   }
 
   private cell(f: PicFloor, u: PicUnit) {
-    const what = kindWord(u.kind, this.kind);
-    const unitWord = sw('unit', this.kind);
+    const name = unitName(u);
+    const what = u.kind === 'vacant' ? ` · ${tw('k.vacant', this.kind)}` : '';
     const cards = u.cards ? ` · ${tw('cardsN', this.kind, { n: u.cards })}` : '';
     const mark = u.mark === 'new' ? ` · ${tw('lg.new', this.kind)}` : '';
     return html`<button type="button" class="u" data-unit=${u.key} data-label=${u.label} data-k=${u.kind} data-m=${u.mark || nothing} ?data-cards=${u.cards > 0}
       ?disabled=${!this.interactive} aria-current=${this.active === u.key ? 'true' : 'false'}
-      title=${`${unitWord} ${u.label} · ${what}${cards}${mark}`} aria-label=${`${unitWord} ${u.label}, ${f.name}, ${what}${cards}${mark}`}
+      title=${`${name}${what}${cards}${mark}`} aria-label=${`${name}, ${f.name}${what}${cards}${mark}`}
       @click=${() => this.dispatchEvent(new CustomEvent('unit-pick', { detail: { key: u.key, floor: f.key }, bubbles: true, composed: true }))}>${u.label}</button>`;
   }
 
@@ -200,9 +205,11 @@ export class TenantsStructurePicture extends LitElement {
   render() {
     const { rows, page, pages, from } = floorsPage(this.rows, this.page, this.pages?.starts);
     const total = this.rows.length;
-    const units = tw('noUnits', this.kind);
-    const kinds = new Set(this.rows.flatMap((f) => f.units.map((u) => u.kind)));
-    const marks = new Set(this.rows.flatMap((f) => f.units.map((u) => u.mark)));
+    const all = this.rows.flatMap((f) => f.units);
+    const units = tw('noUnits', this.kind, { units: unitsW(all, this.kind) });
+    const types = new Set(all.map((u) => u.type));
+    const kinds = new Set(all.map((u) => u.kind));
+    const marks = new Set(all.map((u) => u.mark));
     return html`<div class="b" role="group" aria-label=${this.label} ?data-long-names=${this.rows.some((f) => LONG_NAME.test(f.name))} data-structure-picture>
       ${pages > 1 ? html`<div class="pg" data-floors-pager>
         <button type="button" data-floors-up ?disabled=${page === 0} @click=${(e: Event) => void this.turn(page - 1, e)}>${tw('floorsUp', this.kind)}</button>
@@ -222,7 +229,8 @@ export class TenantsStructurePicture extends LitElement {
       <div class="legend" aria-hidden="true">
         ${marks.has('new') ? html`<span><i data-k="new"></i>${tw('lg.new', this.kind)}</span>` : nothing}
         ${marks.has('blocked') ? html`<span><i data-k="blocked"></i>${tw('lg.cards', this.kind)}</span>` : nothing}
-        ${(['shop', 'office', 'storage', 'parking', 'vacant'] as const).filter((k) => kinds.has(k)).map((k) => html`<span><i data-k=${k}></i>${tw(`lg.${k}`, this.kind)}</span>`)}
+        ${(['shop', 'office', 'storage', 'parking'] as const).filter((k) => kinds.has(k)).map((k) => html`<span><i data-k=${k}></i>${wordsOfKind(k, 'one', this.types, types).text}</span>`)}
+        ${kinds.has('vacant') ? html`<span><i data-k="vacant"></i>${tw('lg.vacant', this.kind)}</span>` : nothing}
       </div>
     </div>`;
   }

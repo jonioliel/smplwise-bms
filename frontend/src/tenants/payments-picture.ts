@@ -4,6 +4,7 @@ import type { TenantChargeFloor } from '../api/generated/wire-tenants-payments';
 import type { CellState } from './payments-logic';
 import { stateText } from './payments-words';
 import { tr } from '../i18n/msg/tenants-payments';
+import { unitName } from '../i18n/unit-name';
 
 /**
  * TENANTS-PAY-2690 `<tenants-payments-picture>`: the building picture read by payment state - floors from the roof down (the server's
@@ -71,7 +72,7 @@ export class TenantsPaymentsPicture extends LitElement {
           ${f.units.length
             ? f.units.map((u) => {
               const s = u.state as CellState;
-              const label = tr('{label}: {state}', { label: u.label, state: stateText(s) });
+              const label = tr('{label}: {state}', { label: unitName(u), state: stateText(s) });
               return html`<button type="button" class="u" data-unit=${u.id} data-s=${s} aria-current=${u.id === this.selected ? 'true' : 'false'} aria-label=${label} title=${label}
                 ?disabled=${s === 'none'} @click=${() => s !== 'none' && this.pick(u.id)}><span>${u.label}</span></button>`;
             })

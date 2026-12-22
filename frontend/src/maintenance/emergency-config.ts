@@ -224,7 +224,9 @@ export class EmergencySettingsPanel extends LitElement {
         if ((e.target as HTMLInputElement).checked) next.add(cam.id);
         else next.delete(cam.id);
         void this.put({ cameras: [...next] });
-      }}> ${cam.name} <span class="mut">${cam.recorder}</span></label>`)}</div></section>`;
+      }}> ${cam.name} <span class="mut">${cam.recorder}</span></label>`)}</div>${c.cameras.hidden
+      ? html`<p class="hint" data-emerg-cam-hidden>${c.cameras.hidden === 1 ? em('sCamerasHiddenOne') : em('sCamerasHidden', { n: c.cameras.hidden })}</p>`
+      : nothing}</section>`;
   }
 
   private notApplicable(c: EmergencyConfig) {

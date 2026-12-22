@@ -1,0 +1,839 @@
+[
+ [
+  "POST",
+  "meters",
+  201,
+  {
+   "id": "<id>",
+   "display_name": "plain",
+   "source_kind": "ha_entity",
+   "source_ref": "sensor.plain",
+   "unit": "kWh",
+   "device_id": null,
+   "device_name": null,
+   "entity_name": "Plain",
+   "area_id": null,
+   "area_name": null,
+   "floor_id": null,
+   "floor_name": null,
+   "status": "active",
+   "status_reason": null,
+   "max_kw": 100.0,
+   "revision": 1,
+   "created_at": "<time>",
+   "retired_at": null,
+   "state": "not_reporting",
+   "last_report_at": null,
+   "value_kwh": null,
+   "accounts_count": 0,
+   "calibration": null,
+   "epochs": [
+    {
+     "id": "<id>",
+     "started_at": "<time>",
+     "ended_at": null,
+     "start_reading_kwh": null,
+     "end_reading_kwh": null,
+     "start_reading_wh": null,
+     "end_reading_wh": null,
+     "reason": "first",
+     "note": null
+    }
+   ],
+   "used_in": [],
+   "warning": null
+  }
+ ],
+ [
+  "POST",
+  "manual-readings",
+  200,
+  {
+   "dry_run": true,
+   "reading": {
+    "id": null,
+    "read_at": "<time>",
+    "value_wh": 1003337,
+    "value_kwh": 1003.337,
+    "typed_value": "1003.337",
+    "typed_unit": "kWh",
+    "counter_kwh": 1003.337,
+    "system_kwh": 1001.0,
+    "system_exact": true,
+    "deviation_kwh": 2.337,
+    "effect": "record",
+    "effect_reason": "reported",
+    "message": "המונה דיווח בזמן הזה. הקריאה נשמרה להשוואה בלבד.",
+    "span_from": null,
+    "span_to": null,
+    "note": null,
+    "created_at": "<time>",
+    "created_by": "dev-joni",
+    "created_by_name": null,
+    "voided_at": null,
+    "voided_by": null,
+    "voided_by_name": null,
+    "void_reason": null,
+    "can_undo": true,
+    "undo_until": "<time>"
+   }
+  }
+ ],
+ [
+  "POST",
+  "manual-readings",
+  200,
+  {
+   "dry_run": false,
+   "reading": {
+    "id": "<id>",
+    "read_at": "<time>",
+    "value_wh": 1003337,
+    "value_kwh": 1003.337,
+    "typed_value": "1003.337",
+    "typed_unit": "kWh",
+    "counter_kwh": 1003.337,
+    "system_kwh": 1001.0,
+    "system_exact": true,
+    "deviation_kwh": 2.337,
+    "effect": "record",
+    "effect_reason": "reported",
+    "message": "המונה דיווח בזמן הזה. הקריאה נשמרה להשוואה בלבד.",
+    "span_from": null,
+    "span_to": null,
+    "note": null,
+    "created_at": "<time>",
+    "created_by": "dev-joni",
+    "created_by_name": "joni",
+    "voided_at": null,
+    "voided_by": null,
+    "voided_by_name": null,
+    "void_reason": null,
+    "can_undo": true,
+    "undo_until": "<time>"
+   },
+   "log": {
+    "meter_id": "<id>",
+    "items": [
+     {
+      "id": "<id>",
+      "read_at": "<time>",
+      "value_wh": 1003337,
+      "value_kwh": 1003.337,
+      "typed_value": "1003.337",
+      "typed_unit": "kWh",
+      "counter_kwh": 1003.337,
+      "system_kwh": 1001.0,
+      "system_exact": true,
+      "deviation_kwh": 2.337,
+      "effect": "record",
+      "effect_reason": "reported",
+      "message": "המונה דיווח בזמן הזה. הקריאה נשמרה להשוואה בלבד.",
+      "span_from": null,
+      "span_to": null,
+      "note": null,
+      "created_at": "<time>",
+      "created_by": "dev-joni",
+      "created_by_name": "joni",
+      "voided_at": null,
+      "voided_by": null,
+      "voided_by_name": null,
+      "void_reason": null,
+      "can_undo": true,
+      "undo_until": "<time>"
+     }
+    ],
+    "calibrations": [],
+    "calibration": {
+     "factor": "1.0",
+     "offset_kwh": 0.0,
+     "calibration_id": null,
+     "effective_date": null,
+     "identity": true
+    },
+    "suggestion": null,
+    "billed_until": null,
+    "first_calibration_date": null,
+    "undo_window_hours": 24,
+    "units": [
+     "kWh",
+     "Wh",
+     "MWh"
+    ]
+   }
+  }
+ ],
+ [
+  "POST",
+  "manual-readings",
+  200,
+  {
+   "dry_run": true,
+   "reading": {
+    "id": null,
+    "read_at": "<time>",
+    "value_wh": 990100,
+    "value_kwh": 990.1,
+    "typed_value": "0.9901",
+    "typed_unit": "MWh",
+    "counter_kwh": 990.1,
+    "system_kwh": null,
+    "system_exact": false,
+    "deviation_kwh": null,
+    "effect": "allocation",
+    "effect_reason": "head_gap",
+    "message": "הקריאה נקבעה כקריאת פתיחה לפני הקריאה הראשונה של המונה. הצריכה עד הקריאה הראשונה חולקה לפי זמן.",
+    "span_from": "<time>",
+    "span_to": "<time>",
+    "note": null,
+    "created_at": "<time>",
+    "created_by": "dev-joni",
+    "created_by_name": null,
+    "voided_at": null,
+    "voided_by": null,
+    "voided_by_name": null,
+    "void_reason": null,
+    "can_undo": true,
+    "undo_until": "<time>"
+   }
+  }
+ ],
+ [
+  "POST",
+  "calibrations",
+  200,
+  {
+   "dry_run": true,
+   "calibration": {
+    "id": null,
+    "effective_date": "<day>",
+    "effective_from": "<time>",
+    "factor": "1.02",
+    "offset_wh": -17683,
+    "offset_kwh": -17.683,
+    "anchor_reading_id": "<id>",
+    "note": null,
+    "in_force": false,
+    "created_at": "<time>",
+    "created_by": "dev-joni",
+    "created_by_name": null,
+    "voided_at": null,
+    "voided_by": null,
+    "voided_by_name": null,
+    "void_reason": null,
+    "can_undo": true,
+    "undo_until": "<time>"
+   }
+  }
+ ],
+ [
+  "POST",
+  "calibrations",
+  200,
+  {
+   "dry_run": false,
+   "calibration": {
+    "id": "<id>",
+    "effective_date": "<day>",
+    "effective_from": "<time>",
+    "factor": "1.02",
+    "offset_wh": -17683,
+    "offset_kwh": -17.683,
+    "anchor_reading_id": "<id>",
+    "note": null,
+    "in_force": false,
+    "created_at": "<time>",
+    "created_by": "dev-joni",
+    "created_by_name": "joni",
+    "voided_at": null,
+    "voided_by": null,
+    "voided_by_name": null,
+    "void_reason": null,
+    "can_undo": true,
+    "undo_until": "<time>"
+   },
+   "log": {
+    "meter_id": "<id>",
+    "items": [
+     {
+      "id": "<id>",
+      "read_at": "<time>",
+      "value_wh": 1003337,
+      "value_kwh": 1003.337,
+      "typed_value": "1003.337",
+      "typed_unit": "kWh",
+      "counter_kwh": 1003.337,
+      "system_kwh": 1003.337,
+      "system_exact": true,
+      "deviation_kwh": 0.0,
+      "effect": "record",
+      "effect_reason": "reported",
+      "message": "המונה דיווח בזמן הזה. הקריאה נשמרה להשוואה בלבד.",
+      "span_from": null,
+      "span_to": null,
+      "note": null,
+      "created_at": "<time>",
+      "created_by": "dev-joni",
+      "created_by_name": "joni",
+      "voided_at": null,
+      "voided_by": null,
+      "voided_by_name": null,
+      "void_reason": null,
+      "can_undo": true,
+      "undo_until": "<time>"
+     }
+    ],
+    "calibrations": [
+     {
+      "id": "<id>",
+      "effective_date": "<day>",
+      "effective_from": "<time>",
+      "factor": "1.02",
+      "offset_wh": -17683,
+      "offset_kwh": -17.683,
+      "anchor_reading_id": "<id>",
+      "note": null,
+      "in_force": true,
+      "created_at": "<time>",
+      "created_by": "dev-joni",
+      "created_by_name": "joni",
+      "voided_at": null,
+      "voided_by": null,
+      "voided_by_name": null,
+      "void_reason": null,
+      "can_undo": true,
+      "undo_until": "<time>"
+     }
+    ],
+    "calibration": {
+     "factor": "1.02",
+     "offset_kwh": -17.683,
+     "calibration_id": "<id>",
+     "effective_date": "<day>",
+     "identity": false
+    },
+    "suggestion": null,
+    "billed_until": null,
+    "first_calibration_date": null,
+    "undo_window_hours": 24,
+    "units": [
+     "kWh",
+     "Wh",
+     "MWh"
+    ]
+   }
+  }
+ ],
+ [
+  "POST",
+  "preview",
+  422,
+  {
+   "code": "reading_not_monotonic",
+   "user_message": "הקריאה נמוכה מקריאה ידנית קודמת של אותו מונה.",
+   "retryable": false,
+   "details": {
+    "fields": [
+     "value"
+    ],
+    "neighbour": {
+     "read_at": "<time>",
+     "value_kwh": 1003.337
+    }
+   }
+  }
+ ],
+ [
+  "POST",
+  "preview",
+  200,
+  {
+   "at": "<time>",
+   "final": null,
+   "warnings": [],
+   "needs_confirm": false,
+   "undo_window_hours": 24
+  }
+ ],
+ [
+  "POST",
+  "preview",
+  200,
+  {
+   "at": "<time>",
+   "final": {
+    "effect": "allocation",
+    "reason": "replacement_final",
+    "from": "<time>",
+    "to": "<time>",
+    "last_reading_kwh": 1003.337,
+    "added_kwh": 7.218,
+    "typical_daily_kwh": null,
+    "expected_kwh": null
+   },
+   "warnings": [],
+   "needs_confirm": false,
+   "undo_window_hours": 24
+  }
+ ],
+ [
+  "POST",
+  "replace",
+  200,
+  {
+   "id": "<id>",
+   "display_name": "plain",
+   "source_kind": "ha_entity",
+   "source_ref": "sensor.plain",
+   "unit": "kWh",
+   "device_id": null,
+   "device_name": null,
+   "entity_name": "Plain",
+   "area_id": null,
+   "area_name": null,
+   "floor_id": null,
+   "floor_name": null,
+   "status": "active",
+   "status_reason": null,
+   "max_kw": 100.0,
+   "revision": 2,
+   "created_at": "<time>",
+   "retired_at": null,
+   "state": "not_reporting",
+   "last_report_at": "<time>",
+   "value_kwh": 1003.337,
+   "accounts_count": 0,
+   "calibration": null,
+   "epochs": [
+    {
+     "id": "<id>",
+     "started_at": "<time>",
+     "ended_at": "<time>",
+     "start_reading_kwh": null,
+     "end_reading_kwh": 1010.555,
+     "start_reading_wh": null,
+     "end_reading_wh": 1010555,
+     "reason": "first",
+     "note": null
+    },
+    {
+     "id": "<id>",
+     "started_at": "<time>",
+     "ended_at": null,
+     "start_reading_kwh": 125.25,
+     "end_reading_kwh": null,
+     "start_reading_wh": 125250,
+     "end_reading_wh": null,
+     "reason": "replaced",
+     "note": "n"
+    }
+   ],
+   "used_in": []
+  }
+ ],
+ [
+  "GET",
+  "<meter>",
+  200,
+  {
+   "id": "<id>",
+   "display_name": "plain",
+   "source_kind": "ha_entity",
+   "source_ref": "sensor.plain",
+   "unit": "kWh",
+   "device_id": null,
+   "device_name": null,
+   "entity_name": "Plain",
+   "area_id": null,
+   "area_name": null,
+   "floor_id": null,
+   "floor_name": null,
+   "status": "active",
+   "status_reason": null,
+   "max_kw": 100.0,
+   "revision": 2,
+   "created_at": "<time>",
+   "retired_at": null,
+   "state": "not_reporting",
+   "last_report_at": "<time>",
+   "value_kwh": 126.25,
+   "accounts_count": 0,
+   "calibration": null,
+   "epochs": [
+    {
+     "id": "<id>",
+     "started_at": "<time>",
+     "ended_at": "<time>",
+     "start_reading_kwh": null,
+     "end_reading_kwh": 1010.555,
+     "start_reading_wh": null,
+     "end_reading_wh": 1010555,
+     "reason": "first",
+     "note": null
+    },
+    {
+     "id": "<id>",
+     "started_at": "<time>",
+     "ended_at": null,
+     "start_reading_kwh": 125.25,
+     "end_reading_kwh": null,
+     "start_reading_wh": 125250,
+     "end_reading_wh": null,
+     "reason": "replaced",
+     "note": "n"
+    }
+   ],
+   "used_in": []
+  }
+ ],
+ [
+  "GET",
+  "manual-readings",
+  200,
+  {
+   "meter_id": "<id>",
+   "items": [
+    {
+     "id": "<id>",
+     "read_at": "<time>",
+     "value_wh": 1010555,
+     "value_kwh": 1010.555,
+     "typed_value": "1010.555",
+     "typed_unit": "kWh",
+     "counter_kwh": 1008.076,
+     "system_kwh": 1003.337,
+     "system_exact": false,
+     "deviation_kwh": 7.218,
+     "effect": "allocation",
+     "effect_reason": "replacement_final",
+     "message": "הקריאה הסופית של המונה שהוחלף. הצריכה מהדיווח האחרון עד ההחלפה נוספה לפי זמן.",
+     "span_from": "<time>",
+     "span_to": "<time>",
+     "note": null,
+     "created_at": "<time>",
+     "created_by": "dev-joni",
+     "created_by_name": "joni",
+     "voided_at": null,
+     "voided_by": null,
+     "voided_by_name": null,
+     "void_reason": null,
+     "can_undo": true,
+     "undo_until": "<time>"
+    },
+    {
+     "id": "<id>",
+     "read_at": "<time>",
+     "value_wh": 1003337,
+     "value_kwh": 1003.337,
+     "typed_value": "1003.337",
+     "typed_unit": "kWh",
+     "counter_kwh": 1003.337,
+     "system_kwh": 1003.337,
+     "system_exact": true,
+     "deviation_kwh": 0.0,
+     "effect": "record",
+     "effect_reason": "reported",
+     "message": "המונה דיווח בזמן הזה. הקריאה נשמרה להשוואה בלבד.",
+     "span_from": null,
+     "span_to": null,
+     "note": null,
+     "created_at": "<time>",
+     "created_by": "dev-joni",
+     "created_by_name": "joni",
+     "voided_at": null,
+     "voided_by": null,
+     "voided_by_name": null,
+     "void_reason": null,
+     "can_undo": true,
+     "undo_until": "<time>"
+    }
+   ],
+   "calibrations": [
+    {
+     "id": "<id>",
+     "effective_date": "<day>",
+     "effective_from": "<time>",
+     "factor": "1.02",
+     "offset_wh": -17683,
+     "offset_kwh": -17.683,
+     "anchor_reading_id": "<id>",
+     "note": null,
+     "in_force": false,
+     "created_at": "<time>",
+     "created_by": "dev-joni",
+     "created_by_name": "joni",
+     "voided_at": null,
+     "voided_by": null,
+     "voided_by_name": null,
+     "void_reason": null,
+     "can_undo": true,
+     "undo_until": "<time>"
+    }
+   ],
+   "calibration": {
+    "factor": "1.0",
+    "offset_kwh": 0.0,
+    "calibration_id": null,
+    "effective_date": null,
+    "identity": true
+   },
+   "suggestion": null,
+   "billed_until": null,
+   "first_calibration_date": null,
+   "undo_window_hours": 24,
+   "units": [
+    "kWh",
+    "Wh",
+    "MWh"
+   ]
+  }
+ ],
+ [
+  "GET",
+  "meters",
+  200,
+  {
+   "items": [
+    {
+     "id": "<id>",
+     "display_name": "plain",
+     "source_kind": "ha_entity",
+     "source_ref": "sensor.plain",
+     "unit": "kWh",
+     "device_id": null,
+     "device_name": null,
+     "entity_name": "Plain",
+     "area_id": null,
+     "area_name": null,
+     "floor_id": null,
+     "floor_name": null,
+     "status": "active",
+     "status_reason": null,
+     "max_kw": 100.0,
+     "revision": 2,
+     "created_at": "<time>",
+     "retired_at": null,
+     "state": "not_reporting",
+     "last_report_at": "<time>",
+     "value_kwh": 126.25,
+     "accounts_count": 0,
+     "calibration": null
+    }
+   ],
+   "stale_after_minutes": 60
+  }
+ ],
+ [
+  "GET",
+  "consumption",
+  200,
+  {
+   "from": "<time>",
+   "to": "<time>",
+   "items": [
+    {
+     "meter_id": "<id>",
+     "wh": 9194,
+     "kwh": 9.194,
+     "coverage": "partial",
+     "covered_seconds": 2400,
+     "total_seconds": 10500,
+     "source": "intervals",
+     "last_report_at": "<time>",
+     "state": "not_reporting",
+     "events": [
+      {
+       "at": "<time>",
+       "kind": "replaced"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ [
+  "readings",
+  [
+   [
+    0,
+    1000000,
+    0
+   ],
+   [
+    60,
+    1000100,
+    0
+   ],
+   [
+    120,
+    1000200,
+    0
+   ],
+   [
+    180,
+    1000300,
+    0
+   ],
+   [
+    240,
+    1000400,
+    0
+   ],
+   [
+    300,
+    1000500,
+    0
+   ],
+   [
+    360,
+    1000600,
+    0
+   ],
+   [
+    420,
+    1000700,
+    0
+   ],
+   [
+    480,
+    1000800,
+    0
+   ],
+   [
+    540,
+    1000900,
+    0
+   ],
+   [
+    600,
+    1001000,
+    0
+   ],
+   [
+    1199,
+    1008076,
+    128
+   ],
+   [
+    1200,
+    125250,
+    128
+   ],
+   [
+    1260,
+    125300,
+    0
+   ],
+   [
+    1320,
+    125350,
+    0
+   ],
+   [
+    1380,
+    125400,
+    0
+   ],
+   [
+    1440,
+    125450,
+    0
+   ],
+   [
+    1500,
+    125500,
+    0
+   ],
+   [
+    1560,
+    125550,
+    0
+   ],
+   [
+    1620,
+    125600,
+    0
+   ],
+   [
+    1680,
+    125650,
+    0
+   ],
+   [
+    1740,
+    125700,
+    0
+   ],
+   [
+    1800,
+    125750,
+    0
+   ],
+   [
+    1860,
+    125800,
+    0
+   ],
+   [
+    1920,
+    125850,
+    0
+   ],
+   [
+    1980,
+    125900,
+    0
+   ],
+   [
+    2040,
+    125950,
+    0
+   ],
+   [
+    2100,
+    126000,
+    0
+   ],
+   [
+    2160,
+    126050,
+    0
+   ],
+   [
+    2220,
+    126100,
+    0
+   ],
+   [
+    2280,
+    126150,
+    0
+   ],
+   [
+    2340,
+    126200,
+    0
+   ],
+   [
+    2400,
+    126250,
+    0
+   ]
+  ]
+ ],
+ [
+  "epochs",
+  [
+   [
+    null,
+    1010555,
+    "first"
+   ],
+   [
+    125250,
+    null,
+    "replaced"
+   ]
+  ]
+ ]
+]

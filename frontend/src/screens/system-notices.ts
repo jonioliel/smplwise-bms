@@ -11,6 +11,7 @@ import { toggled } from '../components/sw-toggle';
 import '../components/sw-dialog';
 import '../components/sw-tabs';
 import '../components/sw-state-panel';
+import { ReadBack } from '../components/read-back';
 import '../components/sw-table';
 import '../components/sw-dropdown'; // MULTI-BUILDING-HOME-2500: the board's building
 import type { TableColumn } from '../components/sw-table';
@@ -123,6 +124,9 @@ export class SystemNotices extends LitElement {
   @property() boardId = '';
   @state() private s: SettingsResponse | null = null;
   @state() private boards: Board[] = [];
+  /** TRUE-RESULTS-2780: the list was read; without it "no boards yet" would be a guess, so the card says why it was not read (`boardsError`). */
+  @state() private boardsRead = false;
+  @state() private boardsError = '';
   @state() private error = '';
   @state() private forbidden = false;
   @state() private toast = '';
@@ -196,18 +200,57 @@ export class SystemNotices extends LitElement {
     }
   }
 
-  private async loadBoards(): Promise<void> {
+  /** '' when the boards were read, else why not. A list that is on the screen stays there when a later read fails (TRUE-RESULTS-2780). */
+  private async loadBoards(): Promise<string> {
+    this.boardsError = '';
     if (!this.s?.settings.enabled || !this.s.can.boards) {
       this.boards = [];
-      return;
+      this.boardsRead = false;
+      this.back.landed();
+      return '';
     }
     try {
       const r = await listBoards();
       this.boards = r.boards;
       this.bldChoices = r.buildings ?? []; // MULTI-BUILDING-HOME-2500 (Q68): only on a multi-building site
-    } catch {
-      this.boards = [];
+      this.boardsRead = true;
+      this.back.landed();
+      return '';
+    } catch (e) {
+      const why = describeError(e);
+      if (!this.boardsRead) this.boardsError = why;
+      return why;
     }
+  }
+
+  /** TRUE-RESULTS-2780: a change of a board or of the module is said when the boards were read with it. */
+  private readonly back = new ReadBack(this, async () => {
+    const failed = await this.loadBoards();
+    this.boardsError = ''; // the row says it
+    return failed;
+  });
+  /** A written notice (the compose dialog sent it): said when the lists that show it were read. */
+  private readonly published = new ReadBack(this, () => this.readNotices());
+
+  private async readNotices(): Promise<string> {
+    const boardId = this.detail?.board.id;
+    try {
+      this.notices = (await listNotices('all')).notices;
+      if (boardId) {
+        const fresh = await getBoard(boardId);
+        if (this.detail?.board.id === boardId) this.detail = fresh;
+      }
+    } catch (e) {
+      return describeError(e);
+    }
+    const failed = await this.loadBoards();
+    if (!failed) this.published.landed();
+    return failed;
+  }
+
+  /** The rows "sent, but not confirmed" of this screen, under the heading of the overview and of a board's page. */
+  private unverified() {
+    return html`${this.back.note()}${this.published.note()}`;
   }
 
   private async loadBoard(): Promise<void> {
@@ -268,20 +311,7 @@ export class SystemNotices extends LitElement {
 
   private async composed(e: CustomEvent<NoticeSavedDetail>): Promise<void> {
     this.compose = null;
-    this.say(e.detail.message);
-    try {
-      this.notices = (await listNotices('all')).notices;
-    } catch {
-      /* the list stays as it was */
-    }
-    if (this.detail) {
-      try {
-        this.detail = await getBoard(this.detail.board.id);
-      } catch (err) {
-        this.say(describeError(err));
-      }
-    }
-    void this.loadBoards();
+    await this.published.confirm(() => this.say(e.detail.message));
   }
 
   private composeDialog() {
@@ -295,12 +325,10 @@ export class SystemNotices extends LitElement {
     try {
       const r = await patchNoticesSettings(body);
       if (this.s) this.s = { ...this.s, settings: r.settings };
-      if ('enabled' in body) {
-        applyNoticesHidden(r.settings.enabled); // the navigation follows at once
-        await this.loadBoards();
-        void this.loadOptions();
-      }
-      this.say(msg);
+      if (!('enabled' in body)) return this.say(msg); // the answer holds the settings as saved
+      applyNoticesHidden(r.settings.enabled); // the navigation follows at once
+      void this.loadOptions();
+      await this.back.confirm(() => this.say(msg));
     } catch (e) {
       this.say(describeError(e));
     }
@@ -323,6 +351,7 @@ export class SystemNotices extends LitElement {
       <div class="top"><div><h1>${nt('setTitle')}</h1><p class="sub">${nt('setSub')}</p></div><span class="sp"></span>
         ${st.enabled && can.manage ? html`<div class="meta">${canOpen('#/devices/notices') ? html`<sw-button icon="inbox" data-all-notices @click=${() => (location.hash = NOTICES_HREF)}>${nt('allNotices')}</sw-button>` : nothing}
           <sw-button variant="primary" icon="plus" data-new-notice @click=${() => this.newNotice()}>${nt('newNotice')}</sw-button></div>` : nothing}</div>
+      ${this.unverified()}
       ${!st.enabled ? html`<sw-state-panel icon="offline" data-notices-state="off" state="empty" heading=${nt('off')} hint=${nt('offBody')}
           actionLabel=${can.configure ? nt('turnOn') : ''} @action=${() => this.patchSettings({ enabled: true })}></sw-state-panel>` : nothing}
       <div class="two">
@@ -336,10 +365,12 @@ export class SystemNotices extends LitElement {
       ${can.configure ? html`<notice-news-sources .sources=${st.news_sources} @ns-message=${(e: CustomEvent<string>) => this.say(e.detail)}
         @news-sources-change=${(e: CustomEvent<NewsSource[]>) => (this.s = { ...this.s!, settings: { ...this.s!.settings, news_sources: e.detail } })}></notice-news-sources>` : nothing}
       ${st.enabled && can.boards ? html`<div class="panel flush" data-boards-card>
-        <div class="toolbar"><h2>${nt('boardsCard')}</h2><span class="chip num">${nt('boardsCount', { n: this.boards.length, m: st.boards_max })}</span><span class="sp"></span>
+        <div class="toolbar"><h2>${nt('boardsCard')}</h2>${this.boardsRead ? html`<span class="chip num">${nt('boardsCount', { n: this.boards.length, m: st.boards_max })}</span>` : nothing}<span class="sp"></span>
           ${can.configure ? html`<label class="ck"><sw-toggle controlled size="sm" labelHidden in-label label=${nt('dRemote')} .checked=${st.boards_remote} @change=${(e: Event) => this.patchSettings({ boards_remote: toggled(e) })}></sw-toggle>${nt('dRemote')}</label>` : nothing}
           <sw-button variant="primary" icon="plus" data-new-board ?disabled=${this.boards.length >= st.boards_max} @click=${() => this.openCreate()}>${nt('newBoard')}</sw-button></div>
         ${this.boards.length ? html`<div class="scrollx">${this.boardsTable()}</div><div class="cards">${this.boards.map((b) => this.boardCard(b))}</div>`
+          : this.boardsError ? html`<sw-state-panel state="error" data-boards-error heading=${nt('boardsUnread')} hint=${this.boardsError} actionLabel=${nt('retry')} @action=${() => void this.loadBoards()}></sw-state-panel>`
+          : !this.boardsRead ? nothing
           : html`<sw-state-panel icon="wall" state="empty" heading=${nt('noBoards')} hint=${nt('boardsEmpty')} actionLabel=${nt('firstBoard')} @action=${() => this.openCreate()}></sw-state-panel>`}
       </div>` : nothing}
       ${st.enabled && can.boards ? this.tvDefaultsCard() : nothing}`;
@@ -511,12 +542,15 @@ export class SystemNotices extends LitElement {
     }
   }
 
+  private boardOf(id: string): Board | undefined {
+    return this.boards.find((b) => b.id === id);
+  }
+
   private async activate(b: Board): Promise<void> {
     try {
       await patchBoard(b.id, { enabled: true });
-      await this.loadBoards();
       if (this.detail?.board.id === b.id) this.detail = { ...this.detail, board: { ...this.detail.board, enabled: true } };
-      this.say(nt('saved'));
+      await this.back.confirm(() => this.say(nt('saved')), () => !!this.boardOf(b.id)?.enabled);
     } catch (e) {
       this.say(describeError(e));
     }
@@ -564,7 +598,7 @@ export class SystemNotices extends LitElement {
       const r = await createBoard({ name: c.name.trim(), slug: c.slug });
       this.creating = null;
       this.link = { board: r.board, token: r.token, rotated: false };
-      await this.loadBoards();
+      await this.back.confirm(() => undefined, () => !!this.boardOf(r.board.id));
     } catch (e) {
       this.creating = { ...c, err: describeError(e) };
     } finally {
@@ -611,6 +645,7 @@ export class SystemNotices extends LitElement {
           <sw-button icon="refresh" data-rotate @click=${() => (this.confirmRotate = { board: b, copy: false })}>${nt('newLink')}</sw-button>
           <sw-toggle controlled .checked=${b.enabled} label=${nt('boardEnabled')} @change=${(e: CustomEvent<{ checked: boolean }>) => this.saveBoard({ enabled: e.detail.checked })}></sw-toggle>
         </div></div>
+      ${this.unverified()}
       <sw-tabs .items=${tabs} active=${this.tab} panel="board-panel" @change=${(e: CustomEvent<{ id: string }>) => (this.tab = e.detail.id as BoardTab)}></sw-tabs>
       <div class="stack" id="board-panel">${this.tab === 'general' ? this.generalTab() : this.tab === 'display' ? this.displayTab() : this.noticesTab()}</div>`;
   }
@@ -889,15 +924,15 @@ export class SystemNotices extends LitElement {
       this.detail = { ...this.detail, board: r.board };
       // SCR-46: edits typed while the save was on its way stay (and stay unsaved); a save that did not carry the display (a switch)
       // never drops the display edits waiting for "save"
-      if (this.draft !== sent || (body.display === undefined && this.dirty)) {
-        this.say(nt('saved'));
-        void this.loadBoards();
-        return;
+      if (this.draft !== sent || (body.display === undefined && this.dirty)) this.dirty = true; // still to be saved
+      else {
+        this.draft = structuredClone(r.board.display ?? this.draft) as Display;
+        this.dirty = false;
       }
-      this.draft = structuredClone(r.board.display ?? this.draft) as Display;
-      this.dirty = false;
-      this.say(nt('saved'));
-      void this.loadBoards();
+      await this.back.confirm(() => this.say(nt('saved')), () => {
+        const b = this.boardOf(boardId);
+        return !!b && b.name === r.board.name && b.enabled === r.board.enabled;
+      });
     } catch (e) {
       this.say(describeError(e));
     }
@@ -944,10 +979,11 @@ export class SystemNotices extends LitElement {
     if (!this.detail || this.sending) return;
     this.sending = true;
     try {
-      await deleteBoard(this.detail.board.id);
+      const { id } = this.detail.board;
+      await deleteBoard(id);
       this.confirmDelete = false;
       location.hash = NOTICES_SETTINGS_HREF;
-      await this.loadBoards();
+      await this.back.confirm(() => undefined, () => !this.boardOf(id));
     } catch (e) {
       this.say(describeError(e));
     } finally {

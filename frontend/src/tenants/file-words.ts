@@ -15,7 +15,7 @@ export const PART_TEXT = (): Record<PartId, string> => ({
 export const WHO_TEXT = (): Record<Who, string> => ({ all: tr('הכול'), resident: tr('הדייר'), management: tr('הנהלה'), system: tr('המערכת') });
 
 export const ACTION_TEXT = (): Record<string, string> => ({
-  'card.created': tr('כרטיס הדייר נפתח'), 'card.updated': tr('עדכון פרטים'), 'card.moved': tr('העברה לדירה אחרת'), 'card.removed': tr('הכרטיס הוסר'),
+  'card.created': tr('כרטיס הדייר נפתח'), 'card.updated': tr('עדכון פרטים'), 'card.moved': tr('העברה ליחידה אחרת'), 'card.removed': tr('הכרטיס הוסר'),
   'card.purged': tr('הפרטים נמחקו'), 'unit.created': tr('היחידה נוצרה'), 'unit.updated': tr('עדכון היחידה'), 'unit.removed': tr('היחידה הוסרה'),
   'unit.merged': tr('היחידה מוזגה'), 'pair.started': tr('בקשת קוד התחברות'), 'pair.completed': tr('טלפון צומד'), 'pair.failed': tr('ניסיון צימוד נכשל'),
   'pair.resumed': tr('הצימוד שוחרר'), 'device.revoked': tr('צימוד הסתיים'), 'device.signed_out': tr('יציאה מהאפליקציה'), 'device.approved': tr('טלפון אושר'),
@@ -38,7 +38,8 @@ export const STATE_TEXT = (): Record<string, string> => ({
 
 const FIELD_TEXT = (): Record<string, string> => ({
   name: tr('שם'), role: tr('תפקיד'), phone: tr('טלפון'), lang: tr('שפה'), lives_from: tr('מגורים מ־'), lives_until: tr('מגורים עד'), note: tr('הערה'),
-  marketing_consent: tr('הסכמה לפרסום'), wa_consent: tr('הסכמה לוואטסאפ'), from_unit: tr('מדירה'), to_unit: tr('לדירה'),
+  marketing_consent: tr('הסכמה לפרסום'), wa_consent: tr('הסכמה לוואטסאפ'), from_unit: tr('מיחידה'), to_unit: tr('ליחידה'),
+  type: tr('סוג'), kind: tr('סוג'), label: tr('מספר או שם'), entrance: tr('כניסה'), // UNIT-TYPES-2780: what a unit's row says changed
 });
 
 export const MEANS_TEXT = (): Record<string, string> => ({

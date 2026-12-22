@@ -163,6 +163,8 @@ export class ElecMeterReadings extends LitElement {
 export class ElecReadingDialogs extends LitElement {
   readonly bubbleSkin = new SkinController(this);
   @property() meterId = '';
+  /** The transformer ratio of the meter: with one, a reading is typed as the face of the meter shows it. */
+  @property({ type: Number }) ratio = 1;
   @property({ attribute: false }) log: ReadingLog | null = null;
   @property() kind: ReadingsDialog = '';
   @property() targetId = '';
@@ -390,6 +392,7 @@ export class ElecReadingDialogs extends LitElement {
     if (!p) return nothing;
     return html`<div class="pv" data-reading-preview=${p.effect_reason}>
       <dl class="kv">
+        ${p.ratio == null ? nothing : html`<dt>${tr('אחרי יחס {ratio}', { ratio: p.ratio })}</dt><dd data-reading-primary><span class="num">${fmtReading(p.value_kwh)}</span> ${tr('קוט״ש')}</dd>`}
         <dt>${tr('המערכת באותו זמן')}</dt><dd>${p.system_kwh == null ? tr('אין ערך') : html`<span class="num">${fmtReading(p.system_kwh)}</span> ${tr('קוט״ש')}`}</dd>
         ${p.deviation_kwh == null ? nothing : html`<dt>${tr('הפרש')}</dt><dd><span class="num ltr">${fmtSigned(p.deviation_kwh)}</span> ${tr('קוט״ש')}</dd>`}
       </dl>
@@ -414,6 +417,7 @@ export class ElecReadingDialogs extends LitElement {
           <div class="inp ${this.fieldErrors.value ? 'err' : ''}"><input id="rv" data-reading-value inputmode="decimal" autocomplete="off" dir="ltr" .value=${this.value} @input=${(e: Event) => set('value', (e.target as HTMLInputElement).value)} />
             <select data-reading-unit aria-label=${tr('יחידה')} @change=${(e: Event) => { this.unit = (e.target as HTMLSelectElement).value as ReadingUnit; this.schedule(); }}>
               ${UNITS.map((u) => html`<option value=${u.id} ?selected=${u.id === this.unit}>${u.label}</option>`)}</select></div>
+          ${this.ratio === 1 ? nothing : html`<div class="hint" data-reading-face>${tr('כמו שכתוב על המונה')}</div>`}
           ${this.fieldMsg('value')}</div>
         <div class="fld wide"><label for="rn">${tr('הערה (לא חובה)')}</label><div class="inp"><input id="rn" data-reading-note maxlength="500" .value=${this.note} @input=${(e: Event) => set('note', (e.target as HTMLInputElement).value)} /></div></div>
         <div class="wide">${this.readingPreview()}</div>

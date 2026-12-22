@@ -55,6 +55,7 @@ export const en = {
   readinessLink: 'To the readiness screen',
   readinessCardLink: 'Handover report (PDF) and equipment register ›',
   disabledNote: '{n} disabled cameras will not be in the document.',
+  partialNote: 'The document will be partial: some items of the site are not open to you. The document says so too.',
   navRow: 'Readiness and handover',
   tabReadiness: 'Installation readiness',
   tabReadinessShort: 'Readiness',

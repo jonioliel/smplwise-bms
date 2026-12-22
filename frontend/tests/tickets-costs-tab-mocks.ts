@@ -239,6 +239,10 @@ export async function installCostsTabMock(page: Page, scenario: Scenario = 'quot
       asg.quote_mode = String(body?.mode ?? 'optional');
       return json(route, block());
     }
+    if (sub === 'costs/requirement' && method === 'POST') {
+      asg.cost_claim = String(body?.mode ?? 'optional');
+      return json(route, costs());
+    }
     const cd = /^costs\/([\w-]+)\/(approve|reject|adjust)$/.exec(sub);
     if (cd && method === 'POST' && claims[0]) {
       const c = claims[0];

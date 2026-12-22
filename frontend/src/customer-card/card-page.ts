@@ -5,20 +5,24 @@ import '../components/sw-state-panel';
 import './card-changes';
 import './card-view';
 import { ApiError, describeError } from '../api/client';
+import { turnovers } from '../api/customer-turnover';
 import { customerCard, customerParts, openBilling } from '../api/customers';
+import type { Turnover } from '../api/generated/wire-customer-turnover';
 import type { CustomerCard } from '../api/generated/wire-customers';
 import type { CustomerParts } from '../api/generated/wire-customer-parts';
 import { energyAccess } from '../electricity/access';
 import { canTurnover, turnoverDialog } from './turnover';
 import { href } from '../electricity/elec-routes';
 import { residentsCss } from '../tenants/residents-styles';
-import { waterZone } from '../water/access';
+import { waterAccess, waterZone } from '../water/access';
 import { zonedDayKey } from '../water/zone-time';
 import { tr } from '../i18n/msg/customer-card';
 import type { Layout } from './base';
 import type { CardChange } from './card-changes';
 import type { Customer } from './model';
+import { billHref } from './routes';
 import { customerFrom } from './source';
+import type { TurnStep } from './turned-row';
 
 /**
  * CUSTOMER-CARD-2780 `<customer-card-page>`: one customer's card in the product, by the customer's own id - in the customers page of the
@@ -42,9 +46,14 @@ export class CustomerCardPage extends LitElement {
   @state() private change: CardChange = '';
   /** The unit whose customer is being replaced, as it was when the dialog opened. */
   @state() private turning = '';
+  /** The window opens on the question before the undo of a turnover that was made before. */
+  private undoing = false;
+  /** CUSTOMERS-2790: the places of his that passed on. Without the answer the card is as it was. */
+  @state() private turns: readonly Turnover[] = [];
   @state() private error = '';
   @state() private gone = false;
   @state() private problem = '';
+  private billing = false;
   private seq = 0;
   private ro?: ResizeObserver;
 
@@ -73,6 +82,7 @@ export class CustomerCardPage extends LitElement {
     if (changed.has('customerId')) {
       this.card = this.parts = this.customer = null;
       this.turning = '';
+      this.turns = [];
       void this.load();
     } else if (changed.has('version')) void this.load();
   }
@@ -83,11 +93,12 @@ export class CustomerCardPage extends LitElement {
     this.gone = false;
     if (!this.customerId) return;
     try {
-      const [c, parts] = await Promise.all([card ?? customerCard(this.customerId), customerParts(this.customerId)]);
+      const [c, parts, turns] = await Promise.all([card ?? customerCard(this.customerId), customerParts(this.customerId), turnovers().list(this.customerId).catch(() => [])]);
       if (mine !== this.seq) return;
       const first = !this.card;
       this.card = c;
       this.parts = parts;
+      this.turns = turns;
       this.customer = customerFrom(c, parts);
       if (this.add === 'unit' && first && parts.can.places) this.change = 'unit';
     } catch (e) {
@@ -117,6 +128,28 @@ export class CustomerCardPage extends LitElement {
     }
   }
 
+  /** What goes on from a place that passed on: the same window on that stay, or the draft for days that no run will bill. */
+  private async turned(s: TurnStep) {
+    if (s.do !== 'bill') {
+      this.undoing = s.do === 'undo';
+      this.turning = s.turnover.place?.holding_id ?? '';
+      return;
+    }
+    const { account_id: id, medium, by_hand: days } = s.account;
+    if (!days || this.billing) return;
+    this.billing = true;
+    this.problem = '';
+    try {
+      const bill = await turnovers().bill({ medium, id }, days);
+      window.location.hash = billHref({ id: bill.id, utility: medium });
+    } catch (e) {
+      this.problem = describeError(e);
+      void this.load();
+    } finally {
+      this.billing = false;
+    }
+  }
+
   render() {
     const back = this.back ? html`<a class="pill back" href=${this.back} data-back><sw-icon name="chevronBack" size="16"></sw-icon>${this.backLabel || tr('חזרה לדיירים')}</a>` : nothing;
     if (this.gone) return html`${back}<sw-state-panel state="empty" icon="user" heading=${tr('הלקוח לא נמצא')} hint=${tr('ייתכן שנמחק, או שאין לכם הרשאה לראות אותו.')}></sw-state-panel>`;
@@ -129,13 +162,14 @@ export class CustomerCardPage extends LitElement {
     const can = {
       edit: this.card.billing && !this.card.billing.closed ? energy.bills || this.parts.can.details : this.parts.can.details, places: this.parts.can.places,
       account: energy.manage && !this.card.billing?.closed,
+      turned: { next: canTurnover(this.parts.can.places), bill: (medium: 'energy' | 'water') => (medium === 'water' ? waterAccess().manage : energy.manage) },
       turnover: !canTurnover(this.parts.can.places) || !now.length ? ('' as const) : unit ? ('here' as const) : ('unit' as const),
     };
     return html`${back}${this.problem ? html`<p class="err" role="alert">${this.problem}</p>` : nothing}
-      <customer-card-view .layout=${this.layout} .customer=${c} .can=${can} today=${zonedDayKey(new Date(), waterZone())} @card-edit=${() => this.edit()} @card-account=${() => void this.account()}
-        @card-turnover=${() => (this.turning = unit)} @card-add-unit=${() => (this.change = 'unit')} @card-add-person=${() => (this.change = 'people')}></customer-card-view>
+      <customer-card-view .layout=${this.layout} .customer=${c} .can=${can} .turns=${this.turns} today=${zonedDayKey(new Date(), waterZone())} @card-edit=${() => this.edit()} @card-account=${() => void this.account()}
+        @card-turnover=${() => { this.undoing = false; this.turning = unit; }} @card-turned=${(e: CustomEvent<TurnStep>) => void this.turned(e.detail)} @card-add-unit=${() => (this.change = 'unit')} @card-add-person=${() => (this.change = 'people')}></customer-card-view>
       <customer-card-changes .card=${this.card} .open=${this.change} ?tall=${this.layout === 'phone'} @close=${() => (this.change = '')} @changed=${(e: CustomEvent<{ card: CustomerCard }>) => void this.load(e.detail.card)}></customer-card-changes>
-      ${turnoverDialog({ unitId: this.turning, customerId: this.card.id, close: (end) => { this.turning = ''; if (end) void this.load(); } })}`;
+      ${turnoverDialog({ unitId: this.turning, customerId: this.card.id, at: this.undoing ? 'undo' : '', close: (end) => { this.turning = ''; if (end) void this.load(); } })}`;
   }
 }
 

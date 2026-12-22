@@ -38,7 +38,7 @@ from ..errors import ApiError, not_found
 from ..i18n import register, t
 from ..rbac import Principal, require
 from ..services import step_up
-from ..services.tenants import activity, store, vocabulary
+from ..services.tenants import activity, store, unit_types, vocabulary
 from ..services.tenants import export_cells
 from ..services.tenants import router_store as rstore
 from ..services.tenants import file as F
@@ -130,13 +130,14 @@ def card_file(card_id: str, principal: Principal = Depends(current_principal_ro)
     lvl = _level(v, b)
     card = {**_card_view(v, c, device_counts(conn, [c["id"]])[c["id"]]), **_place(conn, c["floor_id"])}
     unit = store.get_unit(conn, c["unit_id"]) or {}
-    card.update(unit_label=unit.get("label", ""), floor_id=c["floor_id"])
+    name = unit_types.unit_names(conn, [c["unit_id"]]).get(c["unit_id"])
+    card.update(unit_label=unit.get("label", ""), unit_name=name, floor_id=c["floor_id"])
     residents = rstore.live_card_count(conn, c["unit_id"])
     order = ("id", "unit_id", "name", "role", "phone_masked", "wa_consent", "app", "lives_from", "lives_until", "lang", "revision",
-             "unit_label", "floor_id", "floor_name", "building_id", "building_name")
+             "unit_label", "unit_name", "floor_id", "floor_name", "building_id", "building_name")
     return {"card": {k: card[k] for k in order}, "kind": vocabulary.site_kind(conn, b, doc=v.doc), "level": lvl,
             "parts": F.counts(v, s, F.parts_for(v, b, lvl)), "tickets_on": F.tickets_on(conn), "can": _can(v, b, lvl),
-            "unit": {"id": c["unit_id"], "label": unit.get("label", ""), "residents": residents}}
+            "unit": {"id": c["unit_id"], "label": unit.get("label", ""), "unit_name": name, "residents": residents}}
 
 
 def _csv(table: list[list[Any]], name: str, rows: int) -> Response:
@@ -230,7 +231,7 @@ def unit_file(unit_id: str, principal: Principal = Depends(current_principal_ro)
     devices = device_counts(conn, [c["id"] for c in cards])
     former = rstore.removed_card_count(conn, unit_id) if v.holds(MANAGE, b) else 0
     place = _place(conn, u["floor_id"])
-    return {"unit": {"id": u["id"], "label": u["label"], "kind": u["kind"], "floor_id": u["floor_id"], **place},
+    return {"unit": {"id": u["id"], "label": u["label"], "kind": u["kind"], "floor_id": u["floor_id"], **unit_types.face(unit_types.names(conn), u), **place},
             "kind": vocabulary.site_kind(conn, b, doc=v.doc), "level": lvl, "residents": [_card_view(v, c, devices[c["id"]]) for c in cards],
             "former": former, "parts": F.counts(v, s, F.parts_for(v, b, lvl)), "tickets_on": F.tickets_on(conn), "can": _can(v, b, lvl)}
 
@@ -241,7 +242,7 @@ def export_unit_file(request: Request, unit_id: str, lang: Literal["he", "en"] =
     """TENANTS-FILE-2690: the apartment file as CSV (logged first, like the resident file's)."""
     v = Viewer(conn, principal)
     _u, s = _unit_subject(v, unit_id)
-    return _export(request, v, s, lang, "apartment-file.csv")
+    return _export(request, v, s, lang, "unit-file.csv")
 
 
 @router.get("/tenants/units/{unit_id}/file/{part}", **wire(W.TenantFilePage))

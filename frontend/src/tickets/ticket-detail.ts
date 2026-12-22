@@ -2,6 +2,7 @@ import { LitElement, html, css, nothing, type PropertyValues, type TemplateResul
 import { leadReserveStyles } from '../styles/lead-reserve';
 import '../components/sw-state-panel';
 import '../components/sw-segmented';
+import { ReadBack } from '../components/read-back';
 import type { SegmentedChange } from '../components/sw-segmented';
 import './costs-tab'; // TKUI3: the Costs tab (its payment demand is slice 9's cost card, embedded)
 import { ct } from './cost-text';
@@ -450,6 +451,7 @@ export class TicketDetailView extends LitElement {
     if (changed.has('open') && !this.open && this.mode === 'drawer') this.loadedFor = ''; // a ticket opened again is read again
     if ((changed.has('ticketId') || changed.has('open')) && this.ticketId && (this.mode === 'page' || this.open) && this.loadedFor !== this.ticketId) {
       this.loadedFor = this.ticketId;
+      this.back.forget(); // the row belongs to the ticket it was sent for
       this.t = null;
       this.failed = '';
       this.gone = false;
@@ -468,12 +470,17 @@ export class TicketDetailView extends LitElement {
     }
   }
 
-  private async load(): Promise<void> {
+  /** TRUE-RESULTS-2780: "the owner was changed" is said when the ticket reads so; a ticket on the screen stays there when that read fails. */
+  private readonly back = new ReadBack(this, () => this.load());
+
+  /** '' when the ticket was read (or another one is open by now), else why not. */
+  private async load(): Promise<string> {
     const id = this.ticketId;
     try {
       const t = await ticketsApi().get(id);
-      if (id !== this.ticketId) return;
+      if (id !== this.ticketId) return '';
       this.t = t as Detail;
+      this.back.landed();
       if (this.assignContact && this.assignedFor !== id && t.can.assign) {
         this.assignedFor = id;
         this.openDialog({ kind: 'assign' });
@@ -482,10 +489,12 @@ export class TicketDetailView extends LitElement {
         this.dispatchEvent(new CustomEvent('assign-consumed', { detail: { id }, bubbles: true, composed: true }));
       }
       if (this.focusTimeline) void this.updateComplete.then(() => this.renderRoot.querySelector('#timeline')?.scrollIntoView({ block: 'start' }));
+      return '';
     } catch (e) {
-      if (id !== this.ticketId) return;
+      if (id !== this.ticketId) return '';
       if (e instanceof ApiError && e.status === 404) this.gone = true;
       else this.failed = describeError(e);
+      return describeError(e);
     }
   }
 
@@ -754,9 +763,12 @@ export class TicketDetailView extends LitElement {
     try {
       await ticketOwnerApi.change(t.id, plan);
       this.closeDialogOf(t.id);
-      await this.load();
-      if (this.t) this.dispatchEvent(new CustomEvent('ticket-changed', { detail: { ticket: this.t }, bubbles: true, composed: true }));
-      this.say(dwt('ownerSaved'));
+      if (!stillOn(t.id, this.ticketId)) return; // another ticket is on the screen: nothing of this one is said there
+      const owner = plan.user_id;
+      await this.back.confirm(() => {
+        this.dispatchEvent(new CustomEvent('ticket-changed', { detail: { ticket: this.t! }, bubbles: true, composed: true }));
+        this.say(dwt('ownerSaved'));
+      }, () => (this.t?.internal_owner?.id ?? null) === owner);
     } catch (e) {
       this.dlgError = describeError(e);
       if (e instanceof ApiError && e.status === 409 && e.code === 'ticket_stale') await this.load();
@@ -1251,7 +1263,7 @@ export class TicketDetailView extends LitElement {
         ${statusBlock(t, { role: m.role, now, busy: this.busy, primary: m.primary, quiet: m.quiet, onAction: this.onAction })}
         ${half ? nothing : drawerTabs(tabItems(t), this.tab, (id, focus) => this.selectTab(id, focus))}
       </div>` : nothing}
-      ${this.flashRow()}
+      ${this.flashRow()}${this.back.note()}
       ${!t ? this.stateBox() : half
         ? html`<div class="half" data-ticket-detail=${t.id} data-half-sheet>${nowSection(t, this.overviewCtx(t))}
             <button type="button" class="btn quiet" data-show-all @click=${() => (this.sheet = 'full')}>${tIcon('expand')}${dwt('showAll')}</button></div>`
@@ -1275,7 +1287,7 @@ export class TicketDetailView extends LitElement {
           ${this.moreButton()}
         </div>
       </div>
-      ${this.flashRow()}
+      ${this.flashRow()}${this.back.note()}
       <div class="glass hero">${statusBlock(t, { role: m.role, now: new Date(), busy: this.busy, primary: m.primary, quiet: m.quiet, onAction: this.onAction })}</div>
       <div class="glass tabcard">
         ${drawerTabs(tabItems(t), this.tab, (id, focus) => this.selectTab(id, focus))}

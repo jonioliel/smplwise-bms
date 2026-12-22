@@ -32,6 +32,7 @@ export interface StationCapabilities {
   event_types: string[] | null;
   capabilities: StationCapabilitySet;
   read_only: boolean;
+  unknown_as_before: boolean;
   health_source: "akuvox_diagnostics_sensor" | "hikvision_health_get" | null;
 }
 

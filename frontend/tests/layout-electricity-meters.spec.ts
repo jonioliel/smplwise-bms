@@ -37,6 +37,16 @@ interface Shot {
 }
 
 const P = 'sw-app elec-meters-page';
+const W = `${P} elec-connect-wizard`;
+const CONNECT = '/infra/electricity/meters?connect=1';
+async function connectStep(p: Page, step: 1 | 2) {
+  await p.locator(`${W} [data-connect-all]`).click();
+  await p.locator(`${W} [data-connect-next]`).click();
+  await p.waitForSelector(`${W} [data-connect-name]`, { timeout: 20_000 });
+  if (step === 1) return;
+  await p.locator(`${W} [data-connect-next]`).click();
+  await p.waitForSelector(`${W} [data-connect-summary]`, { timeout: 20_000 });
+}
 const SHOTS: Shot[] = [
   { name: 'meters-table', hash: '/infra/electricity/meters', wait: `${P} [data-state="ready"]` },
   { name: 'meters-cards', hash: '/infra/electricity/meters', wait: `${P} [data-state="ready"]`, then: async (p) => void (await p.locator(`${P} [data-view="cards"]`).evaluate((el) => (el as HTMLElement).click()).catch(() => undefined)) },
@@ -67,6 +77,10 @@ const SHOTS: Shot[] = [
     },
   },
   { name: 'meter-add', hash: '/infra/electricity/meters?add=1', wait: `${P} [data-add-dialog] [data-picker-list]` },
+  // METERS-EASY-CONNECT-2780: the three steps of connecting several meters (24 found; both kinds of notes on the rows)
+  { name: 'connect-choose', hash: CONNECT, wait: `${W} [data-connect-row]` },
+  { name: 'connect-place', hash: CONNECT, wait: `${W} [data-connect-row]`, then: (p) => connectStep(p, 1) },
+  { name: 'connect-check', hash: CONNECT, wait: `${W} [data-connect-row]`, then: (p) => connectStep(p, 2) },
   { name: 'retention', hash: '/system/infra/retention', wait: 'sw-app system-infra elec-settings-retention [data-state="ready"]', perms: PERMS.admin },
 ];
 
