@@ -47749,5 +47749,126 @@
     "owner": null,
     "commit": "8eafb4bee",
     "actual_cost_usd": null
+  },
+  {
+    "id": "SMALL-FINDINGS-2780",
+    "title": "Five small faults: the bridge key's times, save answers on an empty installation, the user list message, a permission that does not exist, the import steps",
+    "epic": "PLATFORM",
+    "phase": "V2",
+    "dependencies": [
+      "ACCESS-NAMES-AUTOMATIONS-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The state of the bridge key answers at every step of a rotation, and after one that stopped before it was published; No write route that declares its answer answers 500 on an empty installation, as installed and with every module on; The user list message names no command and follows the reader's language; Every permission of the page catalogue is one a role can hold; Every step of the file import stands inside its key at 360 px, in Hebrew and in English"
+    ],
+    "requirement_ids": [
+      "R-SMALL-FINDINGS-2780-1"
+    ],
+    "test_ids": [
+      "AT-SMALL-FINDINGS-2780-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/wire/bridge_key.py",
+      "smplwise_vms/backend/smplwise/wire/access_control_*.py",
+      "smplwise_vms/backend/smplwise/services/rbac_admin_text.py",
+      "frontend/src/tenants/tenants-import.ts",
+      "docs/changes/SMALL-FINDINGS-2780.md"
+    ],
+    "evidence": [
+      "docs/design/evidence/SMALL-FINDINGS-2780/"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SMALL-FINDINGS-ROW-2790",
+    "title": "The compact state row: the tile keeps its size, the heading and the hint start together",
+    "epic": "PLATFORM",
+    "phase": "V2",
+    "dependencies": [
+      "SMALL-FINDINGS-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The tile of the compact state row keeps 34 x 34 px and its heading and hint start together, on a computer, a tablet and a phone; The pixel pictures that hold the row are refreshed on the runner and each one was looked at"
+    ],
+    "requirement_ids": [
+      "R-SMALL-FINDINGS-ROW-2790-1"
+    ],
+    "test_ids": [
+      "AT-SMALL-FINDINGS-ROW-2790-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/components/sw-state-panel.ts",
+      "frontend/tests/evidence-small-findings-2780.spec.ts"
+    ],
+    "evidence": [],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2780-TRAIN",
+    "title": "Release train 2.78.0: every electricity meter on one screen, many meters connected in one action, and fixes",
+    "epic": "RELEASE",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "The boarding branches merge onto 2.77.0 as published (v2.77.0, 97669d080); the generated files are regenerated, never hand-merged; two migrations, 0261 and 0262; the UI is rebuilt with the bundle budget enforced; a full runner gate is green (or its failures are fixed and a targeted re-run is green); the train document lists what boarded, what did not and what was not run"
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2780-TRAIN-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2780-TRAIN-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "release/2780-all, docs/changes/RELEASE-2780-TRAIN.md, the 2.78.0 release commit, tag and add-on branch"
+    ],
+    "evidence": [
+      "2026-12-22: Registered with the train's registry commit; assembled under docs/changes/RELEASE-2780-TRAIN.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

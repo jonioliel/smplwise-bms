@@ -21079,5 +21079,53 @@
     "test_ids": [
       "AT-ACCESS-NAMES-AUTOMATIONS-2780-1"
     ]
+  },
+  {
+    "id": "R-SMALL-FINDINGS-2780-1",
+    "title": "Five small faults: the bridge key's times, save answers on an empty installation, the user list message, a permission that does not exist, the import steps",
+    "statement": "The state of the bridge key answers at every step of a rotation, and after one that stopped before it was published; No write route that declares its answer answers 500 on an empty installation, as installed and with every module on; The user list message names no command and follows the reader's language; Every permission of the page catalogue is one a role can hold; Every step of the file import stands inside its key at 360 px, in Hebrew and in English",
+    "task_ids": [
+      "SMALL-FINDINGS-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P3",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SMALL-FINDINGS-2780-1"
+    ]
+  },
+  {
+    "id": "R-SMALL-FINDINGS-ROW-2790-1",
+    "title": "The compact state row: the tile keeps its size, the heading and the hint start together",
+    "statement": "The tile of the compact state row keeps 34 x 34 px and its heading and hint start together, on a computer, a tablet and a phone; The pixel pictures that hold the row are refreshed on the runner and each one was looked at",
+    "task_ids": [
+      "SMALL-FINDINGS-ROW-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P3",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SMALL-FINDINGS-ROW-2790-1"
+    ]
+  },
+  {
+    "id": "R-RELEASE-2780-TRAIN-1",
+    "title": "Release train 2.78.0: every electricity meter on one screen, many meters connected in one action, and fixes",
+    "statement": "The boarding branches merge onto 2.77.0 as published (v2.77.0, 97669d080); the generated files are regenerated, never hand-merged; two migrations, 0261 and 0262; the UI is rebuilt with the bundle budget enforced; a full runner gate is green (or its failures are fixed and a targeted re-run is green); the train document lists what boarded, what did not and what was not run",
+    "task_ids": [
+      "RELEASE-2780-TRAIN"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RELEASE-2780-TRAIN-1"
+    ]
   }
 ]

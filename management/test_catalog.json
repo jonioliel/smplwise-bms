@@ -32860,5 +32860,79 @@
       "docs/changes/RELEASE-2770-TRAIN.md section 6; tag v2.77.0"
     ],
     "executed_at": "2026-12-22"
+  },
+  {
+    "id": "AT-SMALL-FINDINGS-2780-1",
+    "requirement_ids": [
+      "R-SMALL-FINDINGS-2780-1"
+    ],
+    "task_ids": [
+      "SMALL-FINDINGS-2780"
+    ],
+    "title": "The bridge key answers at every step of a rotation, saves answer on an empty installation, and the import steps keep their words",
+    "kind": "integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd smplwise_vms/backend && python -m pytest -o addopts= tests/test_small_findings_2780.py tests/test_fresh_install_writes_2780.py tests/test_page_routes_2770.py",
+      "cd frontend && npx playwright test tests/evidence-small-findings-2780.spec.ts --workers=1"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-22 with the 2.78 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-SMALL-FINDINGS-ROW-2790-1",
+    "requirement_ids": [
+      "R-SMALL-FINDINGS-ROW-2790-1"
+    ],
+    "task_ids": [
+      "SMALL-FINDINGS-ROW-2790"
+    ],
+    "title": "The compact state row keeps its tile and starts its words together, in Hebrew and English",
+    "kind": "integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/evidence-small-findings-2780.spec.ts --workers=1",
+      "The pixel specs that hold the row, on the runner"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-22 with the 2.78 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-RELEASE-2780-TRAIN-1",
+    "requirement_ids": [
+      "R-RELEASE-2780-TRAIN-1"
+    ],
+    "task_ids": [
+      "RELEASE-2780-TRAIN"
+    ],
+    "title": "Release train 2.78.0: every electricity meter on one screen, many meters connected in one action, and fixes",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The boarding branches merge onto 2.77.0 as published (v2.77.0, 97669d080); the generated files are regenerated, never hand-merged; two migrations, 0261 and 0262; the UI is rebuilt with the bundle budget enforced; a full runner gate is green (or its failures are fixed and a targeted re-run is green); the train document lists what boarded, what did not and what was not run",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-22 with the 2.78 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]
