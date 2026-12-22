@@ -442,6 +442,7 @@ export class PageAccessScreen extends LitElement {
       inline-size: 156px; /* beside the title: the longest name in the list never pushes it to a row of its own */
     }
     /* a very low phone (under about 740 px): the tiles keep a height a finger can press, the rows above them scroll and save stays in view */
+    :host([data-layout='phone'][data-short]) .main > .pv,
     :host([data-layout='phone'][data-short]) .main > .main {
       overflow-y: auto;
       overscroll-behavior: contain;
@@ -451,6 +452,9 @@ export class PageAccessScreen extends LitElement {
     }
     :host([data-layout='phone'][data-short]) .main > page-access-recorders {
       flex: 1 0 300px;
+    }
+    :host([data-layout='phone'][data-short]) .pv page-access-frame {
+      flex: 1 0 280px;
     }
     /* long words with two buttons: the buttons take the next line */
     :host([data-layout='phone']) .note {
@@ -998,7 +1002,7 @@ export class PageAccessScreen extends LitElement {
     const a = this.shown.access;
     const phone = this.layout === 'phone';
     const lock = this.locked;
-    const short = phone || this.layout === 'mid';
+    const short = this.layout !== 'wide' || this.low; // the short words: the mode and the home page stay on one row
     const modes: { value: AccessMode; label: string }[] = (['perm', 'only', 'except'] as const).map((m) => ({ value: m, label: pt(short ? (`m_${m}_s` as PageAccessKey) : (`m_${m}` as PageAccessKey)) }));
     const open = this.openAreas();
     const openPages = open.flatMap(pagesOf);

@@ -47,7 +47,7 @@ const broken = (page: Page) => page.evaluate(() => {
   for (const el of host.shadowRoot?.querySelectorAll('page-access-tree, page-access-recorders') ?? [])
     for (const x of el.shadowRoot?.querySelectorAll<HTMLElement>('.agrid, .areas, .grid, .room') ?? []) if (x.scrollHeight - x.clientHeight > 1) out.push(`cut off: ${x.className} ${x.scrollHeight - x.clientHeight}`);
   // a phone lower than the layout: the rows above the save bar scroll, so only what stands in that window counts
-  const part = host.shadowRoot?.querySelector<HTMLElement>('.main > .main');
+  const part = host.shadowRoot?.querySelector<HTMLElement>('.main > .main, .main > .pv');
   const port = part && getComputedStyle(part).overflowY === 'auto' ? part.getBoundingClientRect() : null;
   const inPort = (el: Element): boolean => !!part && (part.contains(el) || (el.getRootNode() instanceof ShadowRoot && part.contains((el.getRootNode() as ShadowRoot).host)));
   const rect = (el: Element): DOMRect => {
