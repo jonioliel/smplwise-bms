@@ -130,12 +130,12 @@ class Reach:
     def sees_details(self, c: Mapping[str, Any]) -> bool:
         if self.bills_contact:
             return True
-        return not c["energy_customer_id"] and any(self.building(h["building_id"]) and self.viewer.sees_phones(h["building_id"])
-                                                   for h in holdings(self.conn, c["id"]))
+        return not _of_the_bills(c) and any(self.building(h["building_id"]) and self.viewer.sees_phones(h["building_id"])
+                                            for h in holdings(self.conn, c["id"]))
 
     def _detail_places(self, c: Mapping[str, Any]) -> set[str]:
         """The buildings whose tenants manager keeps his details: none for a customer of the bills."""
-        return {h["building_id"] for h in holdings(self.conn, c["id"])} if not c["energy_customer_id"] else set()
+        return {h["building_id"] for h in holdings(self.conn, c["id"])} if not _of_the_bills(c) else set()
 
     def may_edit_details(self, c: Mapping[str, Any]) -> bool:
         """As `edits_details`, only asked: the identity number of a person is shown to whoever may change it."""
@@ -154,8 +154,14 @@ class Reach:
 
 # ---------------------------------------------------------------- reading
 
+def _of_the_bills(c: Mapping[str, Any]) -> bool:
+    """His details are the bills' side's, also after a restore that lost his billing customer (services/customer_restore)."""
+    return bool(c["energy_customer_id"] or c["bills_lost_at"])
+
+
 # the details of a customer with a billing customer are that row's (also after it was closed: its name stays with the bills)
-_SQL = ("SELECT c.id, c.kind, c.energy_customer_id, c.revision + COALESCE(e.revision, 0) AS revision, e.customer_number, "
+# (`e.id`, not the column: a billing customer whose row is not there is no billing customer)
+_SQL = ("SELECT c.id, c.kind, e.id AS energy_customer_id, c.bills_lost_at, c.revision + COALESCE(e.revision, 0) AS revision, e.customer_number, "
         "e.deleted_at IS NOT NULL AS billing_closed, " + ", ".join(f"COALESCE(e.{k}, c.{k}) AS {k}" for k in DETAILS)
         + " FROM customers c LEFT JOIN energy_customers e ON e.id = c.energy_customer_id")
 
@@ -362,7 +368,7 @@ def _link_billing(reach: Reach, customer_id: str, energy_customer_id: str) -> No
     eb.get_customer(reach.conn, energy_customer_id)  # 404 for one that is not there or was closed
     if reach.conn.execute("SELECT 1 FROM customers WHERE energy_customer_id = ?", (energy_customer_id,)).fetchone():
         raise conflict("customer_billing_taken", msg("billing_taken"))
-    reach.conn.execute(f"UPDATE customers SET energy_customer_id = ?, {', '.join(f'{k} = ?' for k in DETAILS)} WHERE id = ?",
+    reach.conn.execute(f"UPDATE customers SET energy_customer_id = ?, bills_lost_at = NULL, {', '.join(f'{k} = ?' for k in DETAILS)} WHERE id = ?",
                        (energy_customer_id, *("" for _ in DETAILS), customer_id))
 
 

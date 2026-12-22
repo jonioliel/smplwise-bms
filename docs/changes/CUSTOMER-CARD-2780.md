@@ -76,6 +76,14 @@ invented customers (`00a` customers, `00b` the side sheet, `00c` residents of a 
 - **Privacy**: a purged resident leaves his customer; a private customer without a number goes with his last resident. The details of a
   billing customer stay with the bills.
 - **Backup**: the four tables travel with the residents' tables; an older archive keeps the current rows.
+- **A backup from before the customers, restored over customers that exist** (`services/customer_restore.py`, two calls in
+  `backup.restore`): the billing customers, the units and the residents are then the archive's. What a customer points at and is not there
+  any more is taken off - the billing customer, a stay in a unit or floor, a contact, an answer of the matching - with one audit row,
+  `customers.restore.after`, that holds four counts and nothing else. His name and details, which lived in the billing customer, stay with
+  him; they stay the bills' side's, so the building's manager is not shown what he was not shown before. The card says that the bills are
+  not in the backup that was restored and offers the matching (`bills_lost` of `/parts`, `customers.bills_lost_at`), until he has a billing
+  customer again. An inquiry is linked through its resident and its unit, so nothing of it is stored on the customer. A turnover and the days
+  of an account are settings, and come back or go with the archive's settings.
 
 ## 3. The product (switch on)
 

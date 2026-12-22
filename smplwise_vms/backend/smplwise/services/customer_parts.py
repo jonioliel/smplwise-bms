@@ -173,7 +173,7 @@ def parts(reach: Reach, customer_id: str) -> dict[str, Any]:
     held, people, eid = svc.holdings(reach.conn, customer_id), svc.contacts(reach.conn, customer_id), c["energy_customer_id"]
     here = {x["building_id"] for x in (*held, *people) if x["building_id"]}
     return {"can": {"details": reach.may_edit_details(c), "places": reach.bills_edit or any(reach.tenants and reach.viewer.holds(residents.MANAGE, b) for b in here)},
-            "people": _people(reach, people), "bills": _bills(reach, eid, today), "use": _use(reach, eid), "meters": _meters(reach, eid, held, today), "dues": _dues(reach, held, today),
+            "people": _people(reach, people), "bills": _bills(reach, eid, today), "bills_lost": reach.bills_view and eid is None and c["bills_lost_at"] is not None, "use": _use(reach, eid), "meters": _meters(reach, eid, held, today), "dues": _dues(reach, held, today),
             "inquiries": _inquiries(reach, held, people)}
 
 

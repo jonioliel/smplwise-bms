@@ -432,4 +432,6 @@ export const en = {
   'הלקוח הנוכחי: {name}': 'Current customer: {name}',
   'הצריכה של המונה "{meter}"': 'The consumption of meter "{meter}"',
   'לצריכה המלאה': 'Full consumption',
+  'חשבונות הלקוח לא נמצאים בגיבוי ששוחזר.': 'The customer\'s bills are not in the backup that was restored.',
+  'התאמה מחדש': 'Match again',
 };
