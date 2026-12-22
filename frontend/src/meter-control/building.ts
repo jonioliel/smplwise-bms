@@ -171,6 +171,7 @@ function found(): ReturnType<typeof demoFound> {
       ...specs().map((s, i) => item(s.id, s.name, s.floor, s.unit ? `un-${s.id}` : null, counterAt(s.id), s.role === 'main' || s.role === 'board', at[i]?.link as (typeof like)['link'], true)),
     ],
     truncated: false, floors, units,
+    clocks: specs().flatMap((s) => (s.old ? [{ meter_id: s.id, name: s.name, read_at: iso(s.old), state: 'reporting' as const, state_after: 'not_reporting' as const }] : [])),
   };
 }
 

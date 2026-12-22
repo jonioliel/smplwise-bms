@@ -787,4 +787,15 @@ export const en = {
   'טוען…': 'Loading…',
   'מונה בלי יחידה הוא משותף, למשל מעלית או תאורת מדרגות.': 'A meter without a unit is shared, such as a lift or the stairs lighting.',
   'מונה ראשי: מודד גם את המונים שאחריו ולא נספר בסך הכול': 'Main meter: also measures the meters behind it and is not part of the total',
+  'מונים קיימים שאפשר להשלים להם שעון קריאה: {n}': 'Existing meters that can get a reading clock: {n}',
+  'השלמת שעון קריאה': 'Adding the reading clock',
+  'שעון הקריאה אומר מתי המונה נקרא באמת. אחרי ההשלמה, מונה שלא נקרא זמן רב יופיע כלא מדווח, גם אם הערך האחרון שלו עדיין מוצג. קריאות, צריכה וחיובים לא משתנים.':
+    'The reading clock tells when the meter was really read. After this, a meter that was not read for a long time is shown as not reporting, even if its last value is still displayed. Readings, consumption and bills do not change.',
+  'נקרא לאחרונה: {when}': 'Last read: {when}',
+  'בלי שינוי במצב': 'No change in status',
+  'יופיע כלא מדווח': 'Will show as not reporting',
+  'השלמה למונה אחד': 'Add to one meter',
+  'השלמה ל-{n} מונים': 'Add to {n} meters',
+  'שעון הקריאה הושלם למונה אחד.': 'The reading clock was added to one meter.',
+  'שעון הקריאה הושלם ל-{n} מונים.': 'The reading clock was added to {n} meters.',
 };

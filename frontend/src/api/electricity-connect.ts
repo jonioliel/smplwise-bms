@@ -15,6 +15,7 @@ export type FoundMeters = Wire.FoundMeters;
 export type ConnectPlaces = Wire.ConnectPlaces;
 export type ConnectCheck = Wire.ConnectCheck;
 export type ConnectResults = Wire.ConnectResults;
+export type ClockMeter = Wire.ClockMeter;
 export type MeterPlace = Wire.MeterPlace;
 export type LinkState = Wire.MeterLink['state'];
 
@@ -37,6 +38,8 @@ export interface ConnectAdapter {
   places(): Promise<ConnectPlaces>;
   check(items: ConnectItem[]): Promise<ConnectCheck[]>;
   save(items: ConnectItem[]): Promise<ConnectResults>;
+  /** Meters connected earlier get the reading clock of their device; answers how many got it. */
+  addClocks(meterIds: string[]): Promise<number>;
 }
 
 /** The most meters the server takes in one request (routers/energy_connect.MAX_ITEMS); a larger site goes in a few. */
@@ -51,6 +54,11 @@ const http: ConnectAdapter = {
     return out;
   },
   save: (items) => savedInParts(partsOf(items, MOST), (part) => post<ConnectResults>('energy/connect', { items: part })),
+  addClocks: async (meterIds) => {
+    let n = 0;
+    for (const part of partsOf(meterIds, MOST)) n += (await post<Wire.ClockResults>('energy/connect/clocks', { meter_ids: part })).completed;
+    return n;
+  },
 };
 
 const fixtures = lazy(() => import('../electricity/connect-mock'));
@@ -62,3 +70,4 @@ export const foundMeters = () => connectApi().found();
 export const connectPlaces = () => connectApi().places();
 export const checkConnect = (items: ConnectItem[]) => connectApi().check(items);
 export const saveConnect = (items: ConnectItem[]) => connectApi().save(items);
+export const addClocks = (meterIds: string[]) => connectApi().addClocks(meterIds);
