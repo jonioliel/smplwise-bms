@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CUSTOMERS, FLOORS, TODAY, customerOf, floorsOf, metersOf, peopleIn, peopleOf, placeIcon, proposalsOf, reachOf, unitById, unitCustomer, unitName } from '../src/customer-card/fixtures';
-import { billsInOrder, billsSeenBy, holdingsInOrder, isRunning, isSure, lastUse, phoneDigits, plainName, sameCustomers, toPay, useSeenBy, type Bill } from '../src/customer-card/model';
+import { askedOf, billsInOrder, lastDay, billsSeenBy, holdingsInOrder, isRunning, isSure, lastUse, phoneDigits, plainName, sameCustomers, toPay, useSeenBy, type Bill } from '../src/customer-card/model';
 import { reachText, taxText, whereText } from '../src/customer-card/words';
 import { ICON_PATHS } from '../src/components/icon-paths';
 import { treePageOf, treeRows } from '../src/tenants/residents-logic';
@@ -20,6 +20,29 @@ import { meterHref, meterUseHref } from '../src/customer-card/routes';
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src');
 const bill = (id: string, from: string, to: string, amount = 100, state: Bill['state'] = 'open', due = '2027-01-15'): Bill => ({ id, utility: 'power', number: id, from, to, due, amount, state });
+
+test('a meter is asked only for the days on which it counted for the customer', () => {
+  const zone = 'Asia/Jerusalem';
+  const now = new Date('2026-12-22T10:00:00Z');
+  const asked = (m: { from?: string; until?: string }, days: number) => {
+    const r = askedOf(m, days, now, zone);
+    return [r.from.toISOString(), r.to.toISOString()];
+  };
+  expect(asked({}, 1), 'without days of his own: the last day until now').toEqual(['2026-12-21T10:00:00.000Z', now.toISOString()]);
+  expect(asked({ from: '2022-06-01', until: '2026-02-28' }, 1), 'whoever left: his last day, to its midnight where the building is').toEqual(['2026-02-27T22:00:00.000Z', '2026-02-28T22:00:00.000Z']);
+  expect(asked({ from: '2026-03-01' }, 365), 'and whoever came after him starts at that same midnight').toEqual(['2026-02-28T22:00:00.000Z', now.toISOString()]);
+  expect(asked({ from: '2026-06-10', until: '2026-07-04' }, 365), 'both ends in summer time').toEqual(['2026-06-09T21:00:00.000Z', '2026-07-04T21:00:00.000Z']);
+  expect(asked({ from: '2026-03-01', until: '2027-01-31' }, 1)[1], 'a last day still to come is not asked ahead of time').toBe(now.toISOString());
+  expect(asked({ from: '2027-01-01' }, 30), 'before his first day there is nothing to ask').toEqual([now.toISOString(), now.toISOString()]);
+});
+
+test('a customer has a last day only when he left every place he had', () => {
+  const h = (from: string, until: string | null) => ({ id: from, type: 'apartment', place: 'u', what: '', from, until }) as unknown as Parameters<typeof lastDay>[0][number];
+  expect(lastDay([h('2022-06-01', '2026-02-28'), h('2023-01-01', '2024-01-31')], TODAY)).toBe('2026-02-28');
+  expect(lastDay([h('2022-06-01', '2026-02-28'), h('2026-03-01', null)], TODAY), 'he moved to another place').toBe('');
+  expect(lastDay([h('2022-06-01', TODAY)], TODAY), 'his last day is still his').toBe('');
+  expect(lastDay([], TODAY), 'a customer without a unit did not leave one').toBe('');
+});
 
 test('a new resident never sees a bill of whoever was there before', () => {
   const bills = [bill('old', '2026-01-01', '2026-01-31'), bill('across', '2026-02-15', '2026-03-14'), bill('first', '2026-03-01', '2026-03-31'), bill('last', '2026-11-01', '2026-11-30')];

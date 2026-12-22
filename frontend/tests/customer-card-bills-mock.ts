@@ -1,7 +1,7 @@
 import { expect, type Page, type Route } from '@playwright/test';
 import { BUILDING, CUSTOMERS, FLOORS } from '../src/customer-card/fixtures';
 import type { Customer } from '../src/customer-card/model';
-import { cardWire, heldWire, partsWire, previewWire, rowsWire, suggestionsWire } from './customer-card-wire';
+import { LEFT, LEFT_ON, cardWire, heldWire, partsWire, previewWire, rowsWire, suggestionsWire } from './customer-card-wire';
 import { ADMIN } from './page-access-fixtures';
 import { installPageAccessMock } from './page-access-mock';
 
@@ -18,7 +18,8 @@ const series = (c: Customer, step: string, from: string, to: string) => {
   const hour = 3_600_000;
   for (let t = Date.parse(from); t < Date.parse(to); t += step === '1d' ? 24 * hour : hour) {
     const month = new Date(t).toISOString().slice(5, 7);
-    const value = c.power.find((m) => m.month.endsWith(`-${month}`))?.value;
+    const who = c.id === 'c2' && t < Date.parse(`${LEFT_ON}T22:00:00Z`) ? LEFT : c; // the meter counted for whoever was there before
+    const value = who.power.find((m) => m.month.endsWith(`-${month}`))?.value;
     if (value) items.push({ start: new Date(t).toISOString(), kwh: Math.round((value / 30 / (step === '1d' ? 1 : 24)) * 100) / 100 });
   }
   return { items };
@@ -27,6 +28,8 @@ const series = (c: Customer, step: string, from: string, to: string) => {
 export interface BillsMock {
   /** What was written, in order: the method, the path and the body. */
   writes: { line: string; body: Record<string, unknown> }[];
+  /** The periods that were asked of a meter. */
+  reads: { from: string; to: string }[];
   /** The details of a customer change, as if they were saved elsewhere: everything that names him answers with them from now on. */
   change: (id: string, to: Partial<ReturnType<typeof billing>>) => void;
 }
@@ -39,13 +42,13 @@ export async function bills(page: Page, lang: 'he' | 'en' = 'he', customers = tr
     'energy/customers/next-number': { customer_number: '1090' },
     ...Object.fromEntries([...kept].map(([id, c]) => [`energy/customers/${id}`, c])),
     'customers/overview': rowsWire(), 'customers/suggestions': suggestionsWire(),
-    ...Object.fromEntries(CUSTOMERS.flatMap((c) => [[`customers/${c.id}`, cardWire(c)], [`customers/${c.id}/parts`, partsWire(c)]])),
+    ...Object.fromEntries([...CUSTOMERS, LEFT].flatMap((c) => [[`customers/${c.id}`, cardWire(c)], [`customers/${c.id}/parts`, partsWire(c)]])),
     'tenants/summary': { kind: 'mixed', buildings: [{ id: 'b1', name: BUILDING, site_id: 's1', site_name: BUILDING, kind: 'mixed', floors: FLOORS.length, units: 0, cards: 0, committee: false, can_manage: true, sees_phones: true }], can: { view: true, manage: true } },
     'tenants/buildings/b1/structure': { building_id: 'b1', revision: 'r1', floors: FLOORS },
     'tenants/settings': { revision: 1, switches: { enabled: true, gate_enabled: false, gate_prefix: 'home', gate_browser: false }, values: { 'site.kind': 'mixed' }, buildings: {},
       schema: [{ key: 'site.kind', default: 'mixed', type: 'choice', who: 'sys', per_building: true, choices: ['residential', 'commercial', 'mixed'] }], can: { mgmt: true, sys: true, mgmt_buildings: ['b1'] }, places: [{ id: 'b1', name: BUILDING, site_name: BUILDING }] },
   };
-  const out: BillsMock = { writes: [], change: (id, to) => {
+  const out: BillsMock = { writes: [], reads: [], change: (id, to) => {
     const c = kept.get(id);
     if (!c) return;
     Object.assign(c, to, { revision: c.revision + 1 });
@@ -84,6 +87,7 @@ export async function bills(page: Page, lang: 'he' | 'en' = 'he', customers = tr
   await page.route('**/api/v1/energy/meters/*/series*', (route) => {
     const url = new URL(route.request().url());
     const c = CUSTOMERS.find((x) => url.pathname.includes(`/m-${x.id}-`));
+    out.reads.push({ from: url.searchParams.get('from') ?? '', to: url.searchParams.get('to') ?? '' });
     return json(route, c ? series(c, url.searchParams.get('step') ?? '1d', url.searchParams.get('from') ?? '', url.searchParams.get('to') ?? '') : { items: [] });
   });
   await page.route('**/api/v1/customers/preview', (route) => {
