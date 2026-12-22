@@ -4,12 +4,14 @@ it was given. The day is 10 December 2026, noon. Every name, number and address 
 
     A-5: "פז אלון" until 30.9 (customer `before`), then דנה from 1.10 (customer `dana`) with her partner אורי, who is not marked
     A-9: אלי (customer `eli`), the neighbour
-    meters: m1 of A-5 and m2 of A-9, both 1 kWh an hour since 1.7"""
+    meters: m1 of A-5 and m2 of A-9, both 1 kWh an hour since 1.7
+    water (only after `turn_water_on`): a meter of A-5 and one of A-9, both 50 litres an hour since 1.10"""
 from __future__ import annotations
 
 import datetime as dt
 from dataclasses import dataclass, field
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from energy_billing_world import FakeReadings, utc
 from tenants_gate_world import API, PHONE_A, PHONE_B, Gate, build_gate, crid, set_switch
@@ -19,6 +21,7 @@ PHONE_PARTNER = "050-000-0104"
 PHONE_BEFORE = "050-000-0105"
 DANA, ELI, PARTNER, BEFORE = "דנה לוי", "אלי מזרחי", "אורי לוי", "פז אלון"
 TAX_ID = "000000018"  # invented; must never leave the server towards a resident
+WATER = "/infra/water"
 SEP, OCT, NOV = ("2026-09-01", "2026-09-30"), ("2026-10-01", "2026-10-31"), ("2026-11-01", "2026-11-30")
 
 
@@ -31,6 +34,7 @@ class World:
     accounts: dict[str, dict[str, Any]] = field(default_factory=dict)
     tariff: str = ""
     phones: dict[str, dict[str, Any]] = field(default_factory=dict)
+    waters: dict[str, dict[str, Any]] = field(default_factory=dict)  # name -> the water account
 
     # ------------------------------------------------------------ the operator's side
     def api(self, method: str, path: str, body: dict | None = None, expect: int = 200, headers: dict | None = None) -> Any:
@@ -57,6 +61,40 @@ class World:
                      {"client_request_id": crid(), "period": {"from": period[0], "to": period[1]}}, 201)
         if issue:
             b = self.api("POST", f"/energy/bills/{b['id']}/issue", {"row_version": b["row_version"], "client_request_id": crid()})
+        return b
+
+    def turn_water_on(self, monkeypatch) -> None:
+        """The water module with a meter and an account of each of the two customers, over the real store (tests/test_water_billing_s3.py)."""
+        from smplwise.services import energy_store as st
+        from smplwise.services import ha_sync
+        from smplwise.services import water_billing as wb
+        from smplwise.services import water_meters as wm
+
+        monkeypatch.setattr(wb, "now_utc", lambda: NOW)
+        wb.set_now(NOW.timestamp())
+        names = {DANA: "sensor.water_five", ELI: "sensor.water_nine"}
+        with self.g.db.connection() as conn:
+            for eid in names.values():
+                ha_sync.upsert_state(conn, {"entity_id": eid, "state": "1000", "attributes": {
+                    "friendly_name": f"מד מים {eid[-4:]}", "unit_of_measurement": "L", "device_class": "water", "state_class": "total_increasing"}})
+        self.api("PUT", f"{WATER}/settings", {"water.enabled": True})
+        tariff = self.api("POST", f"{WATER}/tariffs", {"name": "מים וביוב", "water_price": "10.20", "sewage_price": "5.10", "effective_from": "2026-01-01"}, 201)
+        meters = {name: self.api("POST", f"{WATER}/meters", {"source_ref": ref, **({"kind": "sub"} if name == ELI else {})}, 201)["id"]
+                  for name, ref in names.items()}
+        start = utc(2026, 9, 30, 21)
+        hours = int((NOW - start).total_seconds() // 3600)
+        wm.store_for(self.g.settings).apply([st.Sample(mid, int(start.timestamp()) + h * 3600, 1_000_000 + h * 50_000, 20000.0)
+                                             for h in range(hours + 1) for mid in meters.values()], ZoneInfo("Asia/Jerusalem"))
+        for name, mid in meters.items():
+            self.waters[name] = self.api("POST", f"{WATER}/accounts", {
+                "name": f"מים {name}", "customer_id": self.customers[name]["billing"]["id"], "tariff_id": tariff["id"], "formula": {"ast": {"m": mid}},
+                "first_period_start": "2026-10-01", "auto_mode": "off"}, 201)
+
+    def water_bill(self, name: str, period: tuple[str, str], *, issue: bool = True) -> dict[str, Any]:
+        b = self.api("POST", f"{WATER}/accounts/{self.waters[name]['id']}/bills",
+                     {"client_request_id": crid(), "period": {"from": period[0], "to": period[1]}}, 201)
+        if issue:
+            b = self.api("POST", f"{WATER}/bills/{b['id']}/issue", {"row_version": b["row_version"], "client_request_id": crid()})
         return b
 
     def mark(self, customer: str, card: str, sees: bool = True) -> None:
@@ -137,11 +175,13 @@ def build(settings, monkeypatch) -> World:
 
 def close() -> None:
     from smplwise.services import energy_billing_pdf as pdfseam
+    from smplwise.services import water_billing
     from smplwise.services.energy_billing_provider import set_provider
 
     set_provider(None)
     pdfseam.set_renderer(None)
+    water_billing.reset()
 
 
-__all__ = ["BEFORE", "DANA", "ELI", "NOV", "NOW", "OCT", "PARTNER", "PHONE_A", "PHONE_B", "PHONE_BEFORE", "PHONE_PARTNER", "SEP", "TAX_ID", "World", "build",
+__all__ = ["BEFORE", "DANA", "ELI", "NOV", "NOW", "OCT", "PARTNER", "PHONE_A", "PHONE_B", "PHONE_BEFORE", "PHONE_PARTNER", "SEP", "TAX_ID", "WATER", "World", "build",
            "close"]

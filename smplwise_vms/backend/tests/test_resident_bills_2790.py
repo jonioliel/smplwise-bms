@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 
 import pytest
-from resident_bills_world import BEFORE, DANA, ELI, NOV, OCT, PARTNER, PHONE_A, PHONE_B, PHONE_PARTNER, SEP, TAX_ID, build, close
+from resident_bills_world import BEFORE, DANA, ELI, NOV, OCT, PARTNER, PHONE_A, PHONE_B, PHONE_PARTNER, SEP, TAX_ID, WATER, build, close
 from tenants_gate_world import API, crid, set_switch
 
 from smplwise.wire import resident_bills as RW
@@ -310,10 +310,86 @@ def test_with_two_places_a_month_is_counted_only_while_he_held_both(w):
     assert [(m["month"], m["quantity"]) for m in months][:2] == [("2026-10", "745.00"), ("2026-11", None)] and months[2]["quantity"]
 
 
+def test_an_account_that_was_closed_long_ago_does_not_make_the_later_months_partial(w):
+    """An account of his that ended before the month says nothing about it; two accounts one after the other make one whole month."""
+    old = w.accounts[DANA]["id"]
+    w.sql("UPDATE energy_accounts SET deleted_at = '2026-10-15T09:00:00Z' WHERE id = ?", old)
+    w.account(DANA, "מונה 5", "2026-10-16", w.customers[DANA]["billing"]["id"])
+    w.sign_in(DANA, PHONE_A)
+    months = w.get(DANA, "/usage")["items"][0]["months"]
+    assert [(m["month"], m["quantity"], m["complete"]) for m in months][:2] == [("2026-10", "745.00", True), ("2026-11", "720.00", True)]
+
+
 def test_a_month_without_readings_is_not_zero(w):
     w.readings.m["m1"].readings.clear()
     w.sign_in(DANA, PHONE_A)
     assert [(m["quantity"], m["complete"]) for m in w.get(DANA, "/usage")["items"][0]["months"]] == [(None, False)] * 3
+
+
+# ---------------------------------------------------------------- water
+
+def test_water_bills_stand_beside_the_electricity_bills(w, monkeypatch):
+    w.turn_water_on(monkeypatch)
+    power = w.bill(DANA, OCT)
+    bill, his = w.water_bill(DANA, NOV), w.water_bill(ELI, NOV)
+    draft = w.water_bill(DANA, OCT, issue=False)
+    w.sign_in(DANA, PHONE_A)
+    got = w.get(DANA)
+    assert TW.ResidentBills.model_validate(got).model_dump(mode="json") == got
+    assert [(b["kind"], b["id"]) for b in got["items"]] == [("water", bill["id"]), ("electricity", power["id"])]
+    assert got["latest"] == {"electricity": power["id"], "water": bill["id"]}
+    assert (got["items"][0]["quantity"], got["items"][0]["unit"], got["items"][0]["total"]) == ("36.000", "m3", "649.95")
+    one = w.get(DANA, f"/water/{bill['id']}")
+    assert TW.ResidentBill.model_validate(one).model_dump(mode="json") == one
+    assert [(ln["what"], ln["quantity"], ln["unit_price"], ln["amount"], ln["total"]) for ln in one["lines"]] == [
+        ("water", "36.000", "10.2000", "367.20", "433.30"), ("sewage", "36.000", "5.1000", "183.60", "216.65")]
+    for other in (his, draft):
+        assert ask_all(w, DANA, other["id"], "water") == nothing_there(w, DANA)
+    assert ask_all(w, DANA, bill["id"], "electricity") == nothing_there(w, DANA)
+
+
+def test_water_consumption_by_month(w, monkeypatch):
+    w.turn_water_on(monkeypatch)
+    w.since(DANA, "2026-10-12")
+    w.water_bill(DANA, NOV)
+    w.sign_in(DANA, PHONE_A)
+    power, water = w.get(DANA, "/usage")["items"]
+    assert (power["kind"], water["kind"], water["unit"]) == ("electricity", "water", "m3")
+    assert [(m["month"], m["quantity"], m["complete"]) for m in water["months"]][:2] == [("2026-10", "24.050", True), ("2026-11", "36.000", True)]
+
+
+def test_a_water_bill_is_reported_paid_like_an_electricity_bill(w, monkeypatch):
+    w.turn_water_on(monkeypatch)
+    bill = w.water_bill(DANA, NOV)
+    w.sign_in(DANA, PHONE_A)
+    assert w.report(DANA, bill["id"], "water").json()["bill"]["report"]["state"] == "waiting"
+    assert [(r["kind"], r["bill_id"]) for r in w.api("GET", "/resident-bills/reports")["items"]] == [("water", bill["id"])]
+    w.api("POST", f"{WATER}/bills/{bill['id']}/paid", {"at": "2026-12-09"})
+    assert w.get(DANA)["items"][0]["receipt"] == {"paid_on": "2026-12-09", "total": "649.95", "name": DANA, "means": "transfer"}
+    assert w.api("GET", "/resident-bills/reports")["items"] == []
+
+
+def test_a_water_bill_has_the_same_file_as_an_electricity_bill(w, monkeypatch):
+    """One mechanism (services/energy_billing_pdf.py) draws both."""
+    w.turn_water_on(monkeypatch)
+    bill = w.water_bill(DANA, NOV)
+    w.sign_in(DANA, PHONE_A)
+    assert w.get(DANA)["items"][0]["file"] is True
+    r = w.get(DANA, f"/water/{bill['id']}/file")
+    assert r.content.startswith(b"%PDF") and r.headers["content-type"] == "application/pdf"
+    assert w.drawn[-1]["totals"] == bill["snapshot"]["totals"] and TAX_ID not in json.dumps(w.drawn[-1])
+
+
+def test_water_bills_do_not_exist_while_the_water_module_is_off(w, monkeypatch):
+    w.turn_water_on(monkeypatch)
+    bill = w.water_bill(DANA, NOV)
+    w.sign_in(DANA, PHONE_A)
+    w.report(DANA, bill["id"], "water")
+    w.api("PUT", f"{WATER}/settings", {"water.enabled": False})
+    assert w.ids(DANA) == []
+    assert ask_all(w, DANA, bill["id"], "water") == nothing_there(w, DANA)
+    assert w.api("GET", "/resident-bills/reports")["items"] == []
+    w.api("POST", f"/resident-bills/water/{bill['id']}/decline", {}, 404)
 
 
 # ---------------------------------------------------------------- "I paid"
