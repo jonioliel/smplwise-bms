@@ -656,7 +656,7 @@ export class McOverview extends LitElement {
     const s = this.data?.summary;
     const whole = place === 'all' && !!s;
     // several main meters and nobody said which feeds which: no load, no peak and no line of the day
-    const mains = whole ? (s.power_reason as string | null) === 'several_mains' : !total;
+    const mains = whole ? s.power_reason === 'several_mains' : !total;
     const counts = summarize(src, feeder);
     const under = (m: ControlMeter): boolean => {
       const up = parts.find((x) => x.id === m.parent);
