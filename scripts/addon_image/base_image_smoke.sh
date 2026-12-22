@@ -23,7 +23,8 @@
 # then the cleanup (always, unless --keep).
 #
 # Usage (from a checkout of the row branch; the build context is <checkout>/smplwise_vms):
-#   bash scripts/addon_image/base_image_smoke.sh [--out DIR] [--keep]
+#   bash scripts/addon_image/base_image_smoke.sh [--out DIR] [--keep] [--beside-tests]     (--beside-tests: through the queue, beside the
+#   branches' own browser tests; never beside a gate or a WisKey run)
 #   bash scripts/addon_image/base_image_smoke.sh --cleanup-only [--out DIR]     (after a --keep run)
 # Output: DIR (default ~/work/alpine324-2750/out): report.txt, <step>.log, cache_{before,mine,after,final}.txt.
 # The last line is "BASE_IMAGE_SMOKE: PASS|FAIL - ...". Exit 0 PASS, 1 FAIL, 2 refused (usage, busy runner, no docker).
@@ -32,13 +33,15 @@ REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 ADDON="$REPO/smplwise_vms"
 OUT="$HOME/work/alpine324-2750/out"
 KEEP=0
+BESIDE=0
 CLEAN_ONLY=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --out) OUT="${2:-}"; shift 2 ;;
     --keep) KEEP=1; shift ;;
+    --beside-tests) BESIDE=1; shift ;;
     --cleanup-only) CLEAN_ONLY=1; shift ;;
-    *) echo "usage: $0 [--out DIR] [--keep] [--cleanup-only]"; exit 2 ;;
+    *) echo "usage: $0 [--out DIR] [--keep] [--beside-tests] [--cleanup-only]"; exit 2 ;;
   esac
 done
 ROW="BASE-IMAGE-ALPINE324-2750"
@@ -77,7 +80,7 @@ VER="$(sed -nE 's/^version:[[:space:]]*"([^"]+)".*/\1/p' "$ADDON/config.yaml" | 
 cleanup() {
   [ "$KEEP" = 1 ] && { log "== cleanup skipped (--keep): run again with --cleanup-only"; return; }
   log "== cleanup"
-  for i in "$TIMG" "$IMG"; do
+  for i in wt-base-image:suite "$TIMG" "$IMG"; do   # :suite = backend_suite_in_image.sh
     if docker image inspect "$i" > /dev/null 2>&1; then docker rmi "$i" >> "$OUT/cleanup.log" 2>&1 && log "   removed $i"; fi
   done
   if [ -f "$OUT/base_was_absent" ] && docker image inspect "$BASE" > /dev/null 2>&1; then
@@ -110,8 +113,8 @@ cleanup() {
 if [ "$CLEAN_ONLY" = 1 ]; then KEEP=0; cleanup; exit 0; fi
 : > "$REPORT"
 log "base image smoke ($ROW) - repo $(git -C "$REPO" rev-parse --short HEAD 2>/dev/null) - $(date -u +%Y-%m-%dT%H:%M:%SZ) - host $(uname -m)"
-if gate_active || pgrep -f "playwright" > /dev/null 2>&1 || pgrep -f "wkha" > /dev/null 2>&1; then
-  log "BASE_IMAGE_SMOKE: REFUSED - a release gate (running or pending), a Playwright run or a WisKey run is active on this host"; exit 2
+if gate_active || pgrep -f "wkha" > /dev/null 2>&1 || { [ "$BESIDE" = 0 ] && pgrep -f "playwright" > /dev/null 2>&1; }; then
+  log "BASE_IMAGE_SMOKE: REFUSED - a release gate (running or pending), a WisKey run or (without --beside-tests) a Playwright run is active on this host"; exit 2
 fi
 docker version > "$OUT/docker_version.log" 2>&1 || { log "BASE_IMAGE_SMOKE: REFUSED - docker does not answer"; exit 2; }
 disk_ok || { log "BASE_IMAGE_SMOKE: REFUSED - $(free_gb) GB free on the docker disk, $MIN_FREE_GB needed"; exit 2; }
