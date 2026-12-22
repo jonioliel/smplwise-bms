@@ -105,11 +105,21 @@ class ConnectPlaces(WireModel):
     units: list[ConnectUnit]
 
 
+class ClockMeter(WireModel):
+    """A meter connected earlier whose device says when it was read: what it says now, and what it will say once it knows."""
+    meter_id: str
+    name: str
+    read_at: str
+    state: MeterState
+    state_after: MeterState
+
+
 class FoundMeters(WireModel):
     items: list[FoundMeter]
     truncated: bool
     floors: list[ConnectFloor]
     units: list[ConnectUnit]
+    clocks: list[ClockMeter]
 
 
 # ---------------------------------------------------------------- the check and the save
@@ -147,6 +157,16 @@ class ConnectResults(WireModel):
     created: int
     existing: int
     failed: int
+
+
+class ClockResult(WireModel):
+    meter_id: str
+    status: Literal["completed", "skipped"]
+
+
+class ClockResults(WireModel):
+    items: list[ClockResult]
+    completed: int
 
 
 # ---------------------------------------------------------------- the measurements

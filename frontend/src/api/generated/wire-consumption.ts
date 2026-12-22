@@ -16,6 +16,25 @@ export interface BuildingFilterChoice {
   is_shared: boolean;
 }
 
+/** A meter connected earlier whose device says when it was read: what it says now, and what it will say once it knows. */
+export interface ClockMeter {
+  meter_id: string;
+  name: string;
+  read_at: string;
+  state: "not_reporting" | "paused" | "reporting" | "retired";
+  state_after: "not_reporting" | "paused" | "reporting" | "retired";
+}
+
+export interface ClockResult {
+  meter_id: string;
+  status: "completed" | "skipped";
+}
+
+export interface ClockResults {
+  items: ClockResult[];
+  completed: number;
+}
+
 /** What saving would do; `problems` empty = it can be saved. `value` is the reading after the transformer ratio, `raw` the sensor's own. */
 export interface ConnectCheck {
   ref: string;
@@ -1021,6 +1040,7 @@ export interface FoundMeters {
   truncated: boolean;
   floors: ConnectFloor[];
   units: ConnectUnit[];
+  clocks: ClockMeter[];
 }
 
 export interface FoundOther {
@@ -1782,6 +1802,7 @@ export interface ConsumptionRoutes {
   "GET /api/v1/energy/connect/places": ConnectPlaces;
   "POST /api/v1/energy/connect/check": ConnectChecks;
   "POST /api/v1/energy/connect": ConnectResults;
+  "POST /api/v1/energy/connect/clocks": ClockResults;
   "GET /api/v1/energy/measurements": MeasurementList;
   "GET /api/v1/energy/candidates": EnergyCandidateList;
   "GET /api/v1/energy/meters": EnergyMeterList;
