@@ -354,12 +354,12 @@ ROUTERS: tuple[Mount | Load | Step, ...] = (
     Mount("tenants_payments", "tenants"),  # TENANTS-PAY-2690: payment demands, the state of every unit, the treasurer's marks, the export
     Mount("tenants_file", "tenants"),  # TENANTS-FILE-2690: the resident file and the apartment file (six parts, paged; the logged reveal and export)
     Mount("tenants_privacy", "tenants"),  # TENANTS-PRIVACY-2690: residents' privacy requests (copy, erasure), erasure, the retention view
+    Mount("resident_bills", "customers"),  # RESIDENT-BILLS-2790: residents' "I paid" waiting for whoever keeps the bills (404 while off)
     Mount("tenants_committee", "tenants"),  # TENANTS-COMMITTEE-SCREEN-2740: committee membership, phone approval for committee mode, "recently done"
     Mount("tenants_committee_items", "tenants"),  # TENANTS-COMMITTEE-SCHEDULES-2740: schedule values exposed to the committee, approvals, undo
     Mount("customer_parts", "customers"),  # CUSTOMER-CARD-2780: his bills, charges and inquiries, the unit's customer, the list (before /customers/{id})
     Mount("customers", "customers"),  # CUSTOMER-CARD-2780: one customer behind the bills, the units and the residents (404 while off)
     Mount("customer_doors", "customers"),  # CUSTOMER-TWO-DOORS-2780: what the creation form shows before it saves, for both of its doors (404 while off)
-    Mount("resident_bills", "customers"),  # RESIDENT-BILLS-2790: residents' "I paid" waiting for whoever keeps the bills (404 while off)
     Mount("transit", "transit"),  # BUSTIMES-295: הגדרות › תחבורה ציבורית (stops, catalogue, health); the TV digest is a notices display route
     Mount("home_interface", "home"),  # HOME-SIMPLE-2420: the home interface (policy, rooms, favourites, wall panel exit)
     Mount("home_v3", "home"),  # HOME-V3-P1-2430: room wallpapers for everyone, the doors a guest may be given
