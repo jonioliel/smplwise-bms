@@ -190,8 +190,7 @@
       "customer",
       "resident",
       "electricity_account"
-     ],
-     "replaced": null
+     ]
     }
    }
   },
@@ -402,8 +401,7 @@
       "customer",
       "contact",
       "electricity_account"
-     ],
-     "replaced": null
+     ]
     }
    }
   },
@@ -515,8 +513,7 @@
       "customer",
       "contact",
       "electricity_account"
-     ],
-     "replaced": null
+     ]
     }
    }
   },
@@ -568,8 +565,7 @@
      "did": "created",
      "made": [
       "customer"
-     ],
-     "replaced": null
+     ]
     }
    }
   },
@@ -675,8 +671,7 @@
       "customer",
       "contact",
       "electricity_account"
-     ],
-     "replaced": null
+     ]
     }
    }
   },
@@ -703,6 +698,7 @@
       "kind": "person",
       "name": "Noa Bareket",
       "customer_number": "1067",
+      "holding_id": "h-5",
       "unit_id": "u-412",
       "floor_id": null,
       "starts_on": "2026-03-01",
@@ -730,7 +726,7 @@
   {
    "id": "residents-new-customer-instead",
    "picture": "10",
-   "title": "The second choice: a new customer instead. The one before him ends the day before `lives_from`, and his bills stay his",
+   "title": "The second choice: a new customer instead. Nothing is saved, and the screen opens the turnover with `details`",
    "request": "POST /api/v1/tenants/cards",
    "body": {
     "unit_id": "u-412",
@@ -742,81 +738,18 @@
      "replace": "c-67"
     }
    },
-   "status": 201,
+   "status": 409,
    "answer": {
-    "card": {
-     "id": "k-10",
+    "code": "customer_turnover_needed",
+    "user_message": "This unit already has a customer. Another one takes its place by a customer turnover.",
+    "retryable": false,
+    "correlation_id": "",
+    "details": {
      "unit_id": "u-412",
-     "name": "Omer Bareket",
-     "role": "tenant",
-     "phone_masked": "••• ••83",
-     "wa_consent": "unknown",
-     "app": {
-      "state": "none",
-      "link_sent_at": null,
-      "devices": 0
-     },
-     "lives_from": "2027-01-01",
-     "lives_until": null,
-     "lang": "he",
-     "revision": 1,
-     "extra_unit": false,
-     "extra_units": [],
-     "phone_confirmed": false,
-     "wa_consent_via": null,
-     "marketing_consent": "unknown",
-     "link_sent_count": 0,
-     "created_at": "2026-12-22T17:00:00Z",
-     "updated_at": "2026-12-22T17:00:00Z",
-     "building_id": "b-1",
-     "floor_id": "f-4",
-     "note": "",
-     "number_watch": null,
-     "pairing_blocked_until": null
-    },
-    "customer": {
-     "id": "c-80",
-     "kind": "person",
-     "name": "Omer Bareket",
-     "revision": 2,
-     "billing": null,
-     "phone": "050-555-0183",
-     "email": "",
-     "tax_id": "",
-     "address": "",
-     "holdings": [
-      {
-       "id": "h-6",
-       "unit_id": "u-412",
-       "floor_id": null,
-       "label": "412",
-       "kind": "apartment",
-       "floor_name": "Floor 4",
-       "building_id": "b-1",
-       "building_name": "Oak Tower",
-       "starts_on": "2027-01-01",
-       "ends_on": null,
-       "running": false,
-       "together": false
-      }
-     ],
-     "contacts": [
-      {
-       "card_id": "k-10",
-       "name": "Omer Bareket",
-       "role": "tenant",
-       "unit_id": "u-412",
-       "left": false,
-       "sees_bills": false
-      }
-     ],
-     "elsewhere": false,
-     "did": "created",
-     "made": [
-      "customer",
-      "contact"
-     ],
-     "replaced": "c-67"
+     "floor_id": null,
+     "customer_id": "c-67",
+     "holding_id": "h-5",
+     "held_by": "Noa Bareket"
     }
    }
   },
@@ -977,8 +910,7 @@
      "did": "known",
      "made": [
       "place"
-     ],
-     "replaced": null
+     ]
     }
    }
   },
@@ -1052,8 +984,7 @@
      "did": "created",
      "made": [
       "customer"
-     ],
-     "replaced": null
+     ]
     }
    }
   }
