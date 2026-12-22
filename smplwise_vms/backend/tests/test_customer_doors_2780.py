@@ -223,7 +223,7 @@ def test_a_shop_with_a_registered_resident_and_an_account(g):
     out = bill(g, "Ofek Studio", kind="company", place=at(g, "a5"), contacts=[dana], accounts=[{"medium": "electricity", "meter_ids": [mid], "name": "Shop 5"}],
                details={"phone": "050-555-0183", "tax_id": "510000183", "email": "hello@ofek-studio.example"})
     c = out["customer"]
-    assert (c["did"], c["made"], c["replaced"], c["kind"]) == ("created", ["customer", "resident", "electricity_account"], None, "company")
+    assert (c["did"], c["made"], c["kind"]) == ("created", ["customer", "resident", "electricity_account"], "company") and "replaced" not in c
     assert c["billing"] == {"id": out["id"], "customer_number": out["customer_number"], "closed": False} and out["account_count"] == 1
     assert [(h["unit_id"], h["starts_on"], h["ends_on"]) for h in c["holdings"]] == [(g.ids["a5"], FIRST, None)]
     assert [(p["card_id"], p["sees_bills"]) for p in c["contacts"]] == [(dana, False)]
