@@ -38,12 +38,16 @@ def w(own) -> dict[str, Any]:  # noqa: F811
     _apart(own)
     s, cam = own["settings"], own["cams"]["cam3"]
     with Database(s.db_path).connection() as conn:
-        _row(conn, "custom_roles", id="liveonly", name_he="שידור חי", permissions_json='["video.live"]', created_at=now_iso(), updated_at=now_iso())
+        _role(conn, "liveonly", "video.live")
     for user, role, denied in (("custom", "allp", "site_admin"), ("boss", "site_admin", "site_admin"), ("watch", "allp", "viewer"), ("root", "system_admin", "system_admin"), ("live", "allp", "liveonly")):
         own["c"].get(f"{API}/me", headers=as_user(user))
         _binding(s, user, role, "installation", "*")
         _binding(s, user, denied, "camera", cam, effect="deny")
     return own
+
+
+def _role(conn: Any, rid: str, *permissions: str) -> None:
+    _row(conn, "custom_roles", id=rid, name_he=rid, permissions_json=json.dumps(permissions), created_at=now_iso(), updated_at=now_iso())
 
 
 def _text(w: dict[str, Any], url: str, user: str) -> str:
@@ -99,6 +103,8 @@ def paper(w, monkeypatch):
         return b"%PDF-1.4 fake"
 
     monkeypatch.setattr(cam_router, "_fetch_snapshot", no_device)
+    with Database(w["settings"].db_path).connection() as conn:
+        set_setting(conn, "handover.snapshot_budget_s", "120")  # a slow machine still asks every camera
     hpdf.set_renderer(fake)
     yield got
     hpdf.set_renderer(None)
@@ -279,7 +285,9 @@ def test_the_preview_of_a_shared_room_lists_the_camera_without_its_name(tmp_path
     c, cams, url, body = r["c"], r["cams"], f"{API}/zones/{r['hall']}/share/preview", {"floor_id": r["f3"]}
     with Database(s.db_path).connection() as conn:
         conn.execute("UPDATE cameras SET alias = ? WHERE id = ?", (CAM_NAME, cams["camD"]))
-    for u, role, denied in (("gal", "editor", "viewer"), ("noa", "editor", "editor"), ("ela", "editor", None), ("root", "system_admin", "viewer")):
+    with Database(s.db_path).connection() as conn:
+        _role(conn, "mapedit", "map.edit")
+    for u, role, denied in (("gal", "editor", "viewer"), ("noa", "editor", "editor"), ("ela", "editor", None), ("dan", "editor", "mapedit"), ("root", "system_admin", "viewer")):
         c.get(f"{API}/me", headers=as_user(u))
         _binding(s, u, role, "installation", "*")
         if denied:
@@ -287,8 +295,8 @@ def test_the_preview_of_a_shared_room_lists_the_camera_without_its_name(tmp_path
     whole = c.post(url, json=body).json()
     mine = r["anchors"]["camD"]
     assert next(a for a in whole["anchors"] if a["anchor_id"] == mine)["name"] == CAM_NAME
-    for u in ("ela", "root"):
-        assert c.post(url, json=body, headers=as_user(u)).json() == whole, u
+    for u in ("ela", "root", "dan"):
+        assert c.post(url, json=body, headers=as_user(u)).json() == whole, (u, "the camera is in his camera list")
     for u in ("gal", "noa"):
         got = c.post(url, json=body, headers=as_user(u))
         assert got.status_code == 200 and CAM_NAME not in got.text and cams["camD"] not in got.text, (u, got.text)
@@ -394,6 +402,90 @@ def test_lists_that_name_cameras_leave_out_the_closed_one(w, user):
         assert r.status_code == 403 and r.json()["code"] == "forbidden" and CAM_NAME not in r.text, (url, r.text)
     assert _one(w, "SELECT alias FROM cameras WHERE id = ?", shut) == CAM_NAME
     assert c.get(f"{API}/cameras/{shut}/room", headers=as_user("root")).status_code == 200, "a system administrator administers every camera"
+
+
+# ---------------------------------------------------------------- what a deny leaves
+
+@pytest.fixture()
+def one_right(w):
+    """Every permission, and a deny on cam3 of ONE permission: the camera stays in his camera list."""
+    c, s, cam = w["c"], w["settings"], w["cams"]["cam3"]
+    from smplwise.services.emergency import access as ea
+
+    with Database(s.db_path).connection() as conn:
+        set_setting(conn, ea.FEATURE_KEY, "true")
+        for user, permission in (("noedit", "system.configure"), ("noreport", "reports.handover"), ("nomanage", "emergency.manage")):
+            _role(conn, f"only-{user}", permission)
+    for user in ("noedit", "noreport", "nomanage"):
+        c.get(f"{API}/me", headers=as_user(user))
+        _binding(s, user, "allp", "installation", "*")
+        _binding(s, user, f"only-{user}", "camera", cam, effect="deny")
+    assert c.put(f"{API}/emergency-readiness/config", json={"cameras": [cam]}).status_code == 200
+    return w
+
+
+def test_a_deny_of_one_permission_leaves_the_pages_of_the_others(one_right):
+    w = one_right
+    c, cam = w["c"], w["cams"]["cam3"]
+    _log(w)
+    log = "/audit?prefix=t2780.&limit=100"
+    pages = {"/equipment-register", "/rules", "/emergency-readiness/config", "/camera-image-health", "/camera-image-health/settings", "/recording-proof/settings", "/recorder-health/settings",
+             "/storage/recordings-by-camera", "/notify/deliveries", log}
+    away = {"noedit": {"/camera-image-health/settings", "/recording-proof/settings", "/recorder-health/settings", "/storage/recordings-by-camera"}, "noreport": set(), "nomanage": set(), "live": set()}
+    for u, lost in away.items():
+        for url in sorted(pages):
+            assert _marks(w, _text(w, url, "free")), url
+            assert (not _marks(w, _text(w, url, u))) is (url in lost), (u, url)
+    for u in ("noreport", "nomanage", "live"):
+        assert _json(w, log, u) == _json(w, log, "free") and _json(w, "/equipment-register", u) == _json(w, "/equipment-register", "free"), u
+        for tail in ("source", "room"):
+            assert c.get(f"{API}/cameras/{cam}/{tail}", headers=as_user(u)).status_code == c.get(f"{API}/cameras/{cam}/{tail}", headers=as_user("free")).status_code, (u, tail)
+        r = c.put(f"{API}/emergency-readiness/config", json={"cameras": [cam, w["cams"]["cam2"]]}, headers=as_user(u))
+        assert r.status_code == 200 and "hidden" not in r.json()["cameras"], (u, r.text)
+
+
+def test_the_register_is_read_with_either_permission_and_written_with_its_own(one_right, paper):
+    w = one_right
+    c, cam, open_ = w["c"], w["cams"]["cam3"], w["cams"]["cam2"]
+    for x in (cam, open_):
+        assert c.put(f"{API}/equipment-register/camera/{x}", json={"supplier_note": "INV-77", "serial": f"SN-{x[:6]}"}).status_code == 200
+    rows = {d["device_id"]: d for d in _json(w, "/equipment-register", "noedit")["devices"]}
+    assert rows[cam]["supplier_note"] == "INV-77" and rows[cam]["serial"] is None and rows[open_]["serial"] == f"SN-{open_[:6]}", "a serial is shown to whoever may edit that camera's row"
+    assert c.put(f"{API}/equipment-register/camera/{cam}", json={"supplier_note": "x"}, headers=as_user("noedit")).status_code == 403
+    assert c.put(f"{API}/equipment-register/camera/{cam}", json={"supplier_note": "INV-78"}, headers=as_user("noreport")).status_code == 200
+    whole = _document(w, paper, "free", "he")[0]
+    assert _document(w, paper, "noedit", "he")[0]["cameras"] == whole["cameras"] and "partial" not in _json(w, "/reports/handover", "noedit")
+    model, _html = _document(w, paper, "noreport", "he")
+    assert model["partial"] is True and cam not in {x["id"] for x in model["cameras"]}
+    got = _json(w, "/reports/handover", "noreport")
+    assert got["partial"] is True and got["equipment"] == _json(w, "/reports/handover", "free")["equipment"], "the register is whole, the document is not"
+
+
+def test_an_open_camera_keeps_a_name_that_a_closed_one_shares(w, paper):
+    """The name of an open camera is its own: neither a longer name nor the very same one takes a row or an issue about it away."""
+    from smplwise.services.closed_names import ClosedNames
+
+    cams, now, longer = w["cams"], now_iso(), f"{CAM_NAME} 2"
+    with Database(w["settings"].db_path).connection() as conn:
+        conn.execute("UPDATE cameras SET alias = ? WHERE id = ?", (longer, cams["cam2"]))
+        _row(conn, "notifications", id="n-open", source="rules", category="system", severity="alert", subject_kind="camera", subject_id=cams["cam2"], title=longer, dedupe_key="n-open", first_at=now,
+             last_at=now, origin_json=json.dumps({"camera_id": cams["cam2"]}), created_at=now)
+        for cid, details in ((cams["cam2"], {"alias": longer, "note": f"{longer} הוזזה"}), (cams["cam_free"], {"alias": CAM_NAME}), (cams["cam3"], {"alias": CAM_NAME}), (None, {"note": f"{longer}, {CAM_NAME}", "n": 1})):
+            _row(conn, "audit_log", at=now, action="t2781.x", resource_type="camera" if cid else "note", resource_id=cid, decision="allowed", details_json=json.dumps(details, ensure_ascii=False))
+    url = "/audit?prefix=t2781.&limit=10"
+    for u in ("apart", "watch"):
+        mixed, closed, _same, mine = _json(w, url, u)["rows"]
+        assert mine["resource_id"] == cams["cam2"] and mine["details"] == {"alias": longer, "note": f"{longer} הוזזה"}, u
+        assert closed["resource_id"] is None and closed["details"] == {} and mixed["details"] == {"n": 1}, u
+        issues = json.dumps(_document(w, paper, u, "he")[0]["issues"], ensure_ascii=False)
+        assert longer in issues and CAM_NAME not in issues.replace(longer, ""), u
+    with Database(w["settings"].db_path).connection() as conn:
+        conn.execute("UPDATE cameras SET alias = ? WHERE id = ?", (CAM_NAME, cams["cam_free"]))
+        same = ClosedNames(conn, {cams["cam3"]})
+        assert not same.said_in(CAM_NAME) and not same.said_in(longer) and same.said_in(cams["cam3"]) and same.is_source(cams["cam3"])
+    _mixed, closed, twin, _mine = _json(w, url, "apart")["rows"]
+    assert twin["resource_id"] == cams["cam_free"] and twin["details"] == {"alias": CAM_NAME}, "two cameras of one name: the open one keeps its row"
+    assert closed["resource_id"] is None and closed["details"] == {}, "the closed one is known by its id"
 
 
 def test_a_group_and_a_floor_carry_the_deny_and_an_ended_one_does_not(w):
