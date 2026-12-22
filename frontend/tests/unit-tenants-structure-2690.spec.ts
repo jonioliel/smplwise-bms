@@ -80,7 +80,7 @@ test('the plan tags say only what happens; a kind change is not counted twice wi
 });
 
 test('an import preview adds its new floors and units to the picture, marked new, and removes nothing', () => {
-  const rows = importRows(FLOORS, { floors_new: [{ level: 4, name: 'קומה 4' }], units_new: [{ level: 4, label: '41', kind: 'apartment' }, { level: 2, label: '2א', kind: 'shop' }] });
+  const rows = importRows(FLOORS, { floors_new: [{ level: 4, name: 'קומה 4' }], units_new: [{ level: 4, label: '41', kind: 'apartment', type: 'apartment', unit_name: nameOf('apartment', '41') }, { level: 2, label: '2א', kind: 'shop', type: 'shop', unit_name: nameOf('shop', '2א') }] });
   expect(rows.map((r) => [r.level, r.fresh])).toEqual([[4, true], [2, false], [1, false], [0, false]]);
   expect(rows[0].units.map((u) => [u.label, u.mark])).toEqual([['41', 'new']]);
   expect(rows[1].units.map((u) => [u.label, u.mark])).toEqual([['2', ''], ['3', ''], ['2א', 'new']]);

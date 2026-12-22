@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { installGeneratorMock, url } from './generator-mocks';
 import type { TenantCardList, TenantsSettings, TenantsStructure, TenantsSummary } from '../src/api/tenants';
 import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
-import { named } from './helpers/unit-types';
+import { nameOf, named } from './helpers/unit-types';
 
 // TENANTS-CORE-2690: the category shell of Tenant Relations on the REAL build against mocked routes (fake buildings and names only) -
 // module off: the rail is as before (the notice board entry, no category); module on: the category stands in the board's place, opens
@@ -20,7 +20,7 @@ const PERMS = ['tenants.view', 'tenants.manage', 'tenants.configure', 'system.co
 type Kind = 'residential' | 'commercial';
 
 const unit = (id: string, floor: string, label: string, cards: number, vacant = false) => ({
-  id, floor_id: floor, label, kind: vacant ? 'vacant' : 'apartment', entrance: '', sort_order: 0, cards, state: vacant ? 'vacant' : cards ? 'occupied' : 'empty', revision: 1,
+  id, floor_id: floor, label, kind: vacant ? 'vacant' : 'apartment', type: vacant ? null : 'apartment', unit_name: nameOf(vacant ? null : 'apartment', label), entrance: '', sort_order: 0, cards, state: vacant ? 'vacant' : cards ? 'occupied' : 'empty', revision: 1,
 }) as const;
 const STRUCTURE: TenantsStructure = {
   building_id: 'b1', revision: 'r1',
