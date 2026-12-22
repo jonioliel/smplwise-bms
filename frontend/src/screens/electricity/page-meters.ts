@@ -242,7 +242,7 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
       <div class="tile"><div class="k">${tr('מתחילת החודש')}</div><div class="v"><span class="num" data-month>${fmtInt(s.month_kwh)}</span><span class="u">${tr('קוט״ש')}</span></div>${why(s.month_kwh, tr('אין נתון לחודש הזה'))}</div>
       <div class="tile"><div class="k">${tr('מדווחים')}</div><div class="v"><span class="num" data-count="reporting">${s.reporting}</span><span class="u">${tr('מתוך {n}', { n: s.total })}</span></div></div>
       <div class="tile" ?data-warn=${s.stale > 0} style=${meterLive() ? 'position:relative' : nothing}><div class="k">${tr('לא מדווחים')}</div><div class="v" style=${s.stale ? 'color:var(--sw-warning-text)' : ''}><span class="num" data-count="stale">${s.stale}</span></div>${s.stale ? meterLive()?.silentTile() : nothing}</div>
-    </div>${s.several_mains && !waits ? html`<div class="row mut" style="flex-wrap:wrap" role="status" data-several-mains><sw-icon name="route" size="16"></sw-icon><span>${tr('יש כמה מונים ראשיים. כדי להציג סכום, סדרו מי מזין את מי')}</span>${this.access.manage ? html`<a class="lnk" href=${href.settings('meter-tree')}>${tr('סידור המונים')}</a>` : nothing}</div>` : nothing}`;
+    </div>${s.several_mains && !waits ? html`<div class="row mut" role="status" data-several-mains><sw-icon name="route" size="16" style="flex:none"></sw-icon><span>${tr('יש כמה מונים ראשיים. כדי להציג סכום, סדרו מי מזין את מי')}${this.access.manage ? html` <a class="lnk" style="display:inline" href=${href.settings('meter-tree')}>${tr('סידור המונים')}</a>` : nothing}</span></div>` : nothing}`;
   }
 
   /** The sensor's name under the device's name, only when it differs. */
