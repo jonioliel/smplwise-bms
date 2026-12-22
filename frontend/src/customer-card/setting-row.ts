@@ -19,7 +19,7 @@ export class CustomerCardSetting extends LitElement {
 
   static styles = css`
     :host { display: block; background: var(--sw-surface-solid, var(--sw-surface)); border: thin solid var(--sw-border); border-radius: var(--sw-r-lg); padding: var(--sw-s-3) var(--sw-s-5); box-shadow: var(--sw-shadow-1);
-      max-inline-size: 52rem; margin-block-start: var(--sw-s-3); box-sizing: border-box; }
+      max-inline-size: 52rem; margin-block-start: var(--sw-s-3); }
     .row { display: flex; align-items: center; gap: var(--sw-s-3); min-inline-size: 0; }
     .tx { flex: 1; min-inline-size: 0; }
     b { display: block; font-size: var(--sw-fs-base); color: var(--sw-heading); font-weight: var(--sw-fw-semibold); }

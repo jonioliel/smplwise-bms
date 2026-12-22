@@ -3,6 +3,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { bills } from './customer-card-bills-mock';
+import { customerOf } from '../src/customer-card/fixtures';
+import { residents } from './customer-card-residents-mock';
+import { headOf, unitWire } from './customer-card-wire';
 import { gotoApp } from './helpers/app-ready';
 import { at } from './page-access-mock';
 
@@ -73,7 +76,8 @@ for (const look of LOOKS) {
     await expect(match.locator('[data-pair]').first()).toBeVisible();
     await whole(page, match);
     await shot(page, '08-match-real', look);
-    await match.locator('[data-pair] [data-same]').first().click();
+    if (phone()) await match.locator('[data-pair] button').first().click();
+    await match.locator('[data-same]').click();
     await expect.poll(() => mock.writes.length).toBe(1);
     expect(mock.writes[0]?.line).toBe('POST customers/suggestions');
     expect(mock.writes[0]?.body.items).toEqual([expect.objectContaining({ same: true, energy_customer_id: expect.stringMatching(/^e-/), unit_id: expect.any(String) })]);
@@ -94,6 +98,18 @@ for (const look of LOOKS) {
     await form.locator('[data-save]').click();
     await expect.poll(() => mock.writes.map((w) => w.line)).toEqual(['POST energy/customers']);
     expect(mock.writes[0]?.body).toMatchObject({ name: 'תמר ניב', phone: '050-555-0199', customer: { place: { unit_ids: ['u407'] } } });
+  });
+
+  test(`on: a unit that two customers share shows both, each with the way to his card, ${name}`, async ({ page }) => {
+    await residents(page, true, look[0]);
+    await page.route('**/api/v1/customers/units/u412', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...unitWire('u412'), others: 1, also: [headOf(customerOf('c4', 'demo'))] }) }));
+    await gotoApp(page, at('/tenants/residents?building=b1&unit=u412', look[1]));
+    const strip = page.locator('sw-app tenants-residents customer-unit-strip');
+    await expect(strip.locator('[data-customer]')).toHaveCount(2);
+    for (const id of ['c2', 'c4']) await expect(strip.locator(`a[href="#/tenants/residents/customer/${id}"]`), id).toBeVisible();
+    await whole(page, strip);
+    expect(await strip.locator('[data-before]').evaluateAll((all) => all.every((p) => p.scrollHeight <= p.clientHeight + 1)), 'who was there before is a whole line').toBe(true);
+    await shot(page, '03b-two-customers', look);
   });
 
   test(`the switch in the settings: said what it does, saved when pressed, and the screens follow, ${name}`, async ({ page }) => {

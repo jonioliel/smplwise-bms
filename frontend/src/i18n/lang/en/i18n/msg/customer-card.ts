@@ -418,4 +418,8 @@ export const en = {
   'הלקוח הקודם עוזב, והחשבונות שלו נשארים אצלו.': 'The previous customer leaves and keeps its own bills.',
   'השם, הטלפון והתאריך שמילאתם עוברים למסך ההחלפה, ושם רושמים קריאת מונה וחשבון סיום.': 'The name, phone and date you filled in go on to the turnover, where the meter reading and the final bill are recorded.',
   'המשך להחלפת לקוח': 'Continue to the turnover',
+  'החלפת הלקוח {name}': 'Replace the customer {name}',
+  'ההחלפה נשמרה. נשאר ליצור את כרטיס הדייר.': 'The turnover is saved. The resident card is still to be created.',
+  'גם ביחידה הזו · לקוח {n}': 'Also in this unit · customer {n}',
+  'גם ביחידה הזו': 'Also in this unit',
 };

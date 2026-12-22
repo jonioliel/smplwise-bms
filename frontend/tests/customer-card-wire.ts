@@ -36,7 +36,7 @@ export function unitWire(id: string) {
   const last = before[0];
   const h = c?.holdings.find((x) => isRunning(x, TODAY) && (x.place === id || x.place === unitById(id)?.floor_id));
   return {
-    customer: c ? headOf(c) : null, holding: h ? holdingOf(h) : null, others: 0, bills: c ? owedOf(c) : null, use: c ? useOf(c) : { power: null, water: null }, meters: c ? metersWire(c) : [],
+    customer: c ? headOf(c) : null, holding: h ? holdingOf(h) : null, others: 0, also: [] as ReturnType<typeof headOf>[], bills: c ? owedOf(c) : null, use: c ? useOf(c) : { power: null, water: null }, meters: c ? metersWire(c) : [],
     before: last ? { id: CUSTOMERS.find((x) => x.name === last.name)?.id ?? 'left', name: last.name, starts_on: last.from, ends_on: last.until } : null,
   };
 }

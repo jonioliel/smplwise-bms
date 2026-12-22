@@ -303,6 +303,7 @@ LEFT_OUT = {
     ("#/tenants/inquiries", "devices.read"): "the device of a ticket opened from an inquiry",
     **{(f"#/infra/generator/{tab}", "devices.read"): "the device of a maintenance task" for tab in ("live", "alerts", "charts", "history", "log")},
     ("#/system/wizard", "events.read"): "the recorder's last events beside its cameras",
+    **{(f"#/infra/{medium}/customers", p): "the inquiries on a customer's card" for medium in ("electricity", "water") for p in ("tenants.inbox", "tenants.inbox.committee")},
     ("#/system/security/nvr", "events.read"): "the recorder's last events beside its cameras",
 }
 

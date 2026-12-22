@@ -4,12 +4,15 @@ import '../components/sw-avatar';
 import '../components/sw-icon';
 import { describeError } from '../api/client';
 import { unitCustomer } from '../api/customers';
-import type { UnitCustomer } from '../api/generated/wire-customer-parts';
+import type { CustomerHead, UnitCustomer } from '../api/generated/wire-customer-parts';
 import { residentsCss } from '../tenants/residents-styles';
 import { tr } from '../i18n/msg/customer-card';
 import { meterHref } from './routes';
-import { canTurnover, turnoverDialog, turnoverKey } from './turnover';
+import { canTurnover, turnoverDialog, turnoverIcon, turnoverKey } from './turnover';
 import { day, money, monthBrief, whole } from './words';
+
+/** The other customers of a unit that several share (`together`). */
+type Also = { also?: readonly CustomerHead[] };
 
 /**
  * CUSTOMER-CARD-2780 `<customer-unit-strip>`: the customer of a unit, over the residents of that unit (tenants/tenants-residents.ts) - who he is,
@@ -24,8 +27,9 @@ export class CustomerUnitStrip extends LitElement {
   @property({ type: Boolean, reflect: true }) tight = true;
   /** This person manages the residents of the building. */
   @property({ type: Boolean }) manages = false;
-  @state() private turning = false;
-  @state() private data: UnitCustomer | null = null;
+  /** The customer of the unit who is being replaced. */
+  @state() private turning = '';
+  @state() private data: (UnitCustomer & Also) | null = null;
   @state() private error = '';
   private seq = 0;
   private ro?: ResizeObserver;
@@ -53,14 +57,19 @@ export class CustomerUnitStrip extends LitElement {
     dd { margin: 0; font-weight: var(--sw-fw-semibold); color: var(--sw-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     dd.late { color: var(--sw-danger-text); }
     a.link { color: var(--sw-accent-text); font-weight: var(--sw-fw-semibold); text-decoration: none; }
-    .before { margin: 0; font-size: var(--sw-fs-sm); color: var(--sw-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .before { flex: none; margin: 0; font-size: var(--sw-fs-sm); color: var(--sw-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     :host { gap: var(--sw-s-1h); }
     .line { background: var(--sw-accent-soft); color: inherit; text-decoration: none; padding-block: var(--sw-s-1h); }
     .line sw-icon { flex: none; color: var(--sw-accent-text); }
+    .lines { display: flex; flex-wrap: wrap; gap: var(--sw-s-1h); min-inline-size: 0; }
+    .one { display: flex; align-items: center; gap: var(--sw-s-1h); flex: none; min-inline-size: 0; }
+    .lines .one { flex: 1 1 calc(50% - var(--sw-s-1h)); }
+    .one .line { flex: 1; min-inline-size: 0; }
+    .swap { flex: none; }
     .line .sum { flex: none; font-weight: var(--sw-fw-semibold); color: var(--sw-heading); }
     .line .sum.late { color: var(--sw-danger-text); }
     a.line:focus-visible { outline-offset: calc(-1 * var(--sw-focus-w)); }
-    @media (max-width: 56.1875em) { a.line, .who .pill { min-block-size: var(--sw-touch-desktop); box-sizing: border-box; } }
+    @media (max-width: 56.1875em) { a.line, .who .pill, .swap { min-block-size: var(--sw-touch-desktop); box-sizing: border-box; } }
   `];
 
   connectedCallback() {
@@ -93,7 +102,7 @@ export class CustomerUnitStrip extends LitElement {
     this.data = null;
     this.error = '';
     this.full = 0;
-    this.turning = false;
+    this.turning = '';
     if (!this.unitId) return;
     try {
       const data = await unitCustomer(this.unitId);
@@ -152,15 +161,28 @@ export class CustomerUnitStrip extends LitElement {
     if (!d) return html`<div class="well" aria-busy="true"><div class="tx"><small>${tr('טוען את הלקוח של היחידה')}</small></div></div>`;
     const c = d.customer;
     if (!c) return html`<div class="well" data-no-customer><sw-icon name="user" size="16"></sw-icon><div class="tx"><small>${tr('אין לקוח ביחידה הזו')}</small></div></div>${this.earlier(d)}`;
-    const icon = c.kind === 'company' ? 'building' : 'user';
-    if (this.tight) return html`<a class="well line" href=${this.hrefOf(c.id)} data-customer=${c.id} title=${tr('לכרטיס הלקוח של {name}', { name: c.name })}><sw-icon name=${icon} size="18"></sw-icon>
-      <div class="tx"><b>${c.name}</b></div>${d.bills ? html`<span class="sum ${d.bills.late ? 'late' : ''}">${tr('לתשלום {sum}', { sum: money(d.bills.to_pay) })}</span>` : nothing}<sw-icon name="chevron" size="16"></sw-icon></a>`;
-    return html`<section class="who" data-customer=${c.id} aria-label=${tr('הלקוח של היחידה')}>
+    const also = d.also ?? [];
+    return html`${this.tight ? html`<div class="lines">${this.line(c, also.length ? '' : 'sum')}${also.map((x) => this.line(x))}</div>`
+      : html`<section class="who" data-customer=${c.id} aria-label=${tr('הלקוח של היחידה')}>
         ${c.kind === 'company' ? html`<span class="face" aria-hidden="true"><sw-icon name="building" size="20"></sw-icon></span>` : html`<sw-avatar decorative name=${c.name} size="40"></sw-avatar>`}
         <div class="nm"><small>${c.billing ? tr('הלקוח של היחידה · לקוח {n}', { n: c.billing.customer_number }) : tr('הלקוח של היחידה')}</small><b title=${c.name}>${c.name}</b></div>
         <a class="pill" href=${this.hrefOf(c.id)}>${tr('לכרטיס הלקוח')}</a>${this.figures(d)}
-        ${canTurnover(this.manages) ? html`<div class="turn">${turnoverKey(() => (this.turning = true), true)}</div>` : nothing}</section>${this.earlier(d)}
-      ${turnoverDialog({ open: this.turning, unitId: this.unitId, customerId: c.id, close: () => (this.turning = false), done: () => { void this.load(); this.dispatchEvent(new CustomEvent('customer-turned', { bubbles: true, composed: true })); } })}`;
+        ${canTurnover(this.manages) ? html`<div class="turn">${turnoverKey(() => (this.turning = c.id), true)}</div>` : nothing}</section>${also.map((x) => this.line(x, 'also'))}${this.earlier(d)}`}
+      ${turnoverDialog({ unitId: this.unitId, customerId: this.turning, close: (end) => {
+        this.turning = '';
+        if (!end) return;
+        void this.load();
+        this.dispatchEvent(new CustomEvent('customer-turned', { bubbles: true, composed: true }));
+      } })}`;
+  }
+
+  /** A customer in one line: the way to his card, what he owes when he is the only one, and replacing him. */
+  private line(c: CustomerHead, show: '' | 'sum' | 'also' = '') {
+    const bills = show === 'sum' ? this.data?.bills : null;
+    return html`<div class="one"><a class="well line" href=${this.hrefOf(c.id)} data-customer=${c.id} title=${tr('לכרטיס הלקוח של {name}', { name: c.name })}><sw-icon name=${c.kind === 'company' ? 'building' : 'user'} size="18"></sw-icon>
+      <div class="tx"><b>${c.name}</b>${show === 'also' ? html`<small>${c.billing ? tr('גם ביחידה הזו · לקוח {n}', { n: c.billing.customer_number }) : tr('גם ביחידה הזו')}</small>` : nothing}</div>
+      ${bills ? html`<span class="sum ${bills.late ? 'late' : ''}">${tr('לתשלום {sum}', { sum: money(bills.to_pay) })}</span>` : nothing}<sw-icon name="chevron" size="16"></sw-icon></a>
+      ${canTurnover(this.manages) ? turnoverIcon(c.name, () => (this.turning = c.id)) : nothing}</div>`;
   }
 }
 
