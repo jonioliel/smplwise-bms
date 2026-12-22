@@ -1,16 +1,31 @@
 /** CUSTOMER-CARD-2780: the shared words and figures of the customer card's screens. */
 import { fmtDate, f2 } from '../electricity/elec-format';
 import { tr } from '../i18n/msg/customer-card';
+import { ROLE_TEXT } from '../tenants/residents-words';
 import type { IconName } from '../components/sw-icon';
-import type { Bill, BillState, ContactRole, Customer, Holding, Inquiry, Period, Reason, Utility } from './model';
+import type { Bill, BillState, Contact, ContactRole, Customer, Holding, Inquiry, Period, Reason, Utility } from './model';
 
-export const money = (x: number): string => `${f2(x)} ₪`;
-export const whole = (x: number): string => new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(x);
+export const money = (x: number | string): string => `${f2(x)} ₪`;
+export const whole = (x: number | string): string => new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(Number(x));
 export const day = (iso: string): string => fmtDate(iso);
 
-export const spanText = (p: Period): string => (p.until ? tr('{from} עד {to}', { from: day(p.from), to: day(p.until) }) : tr('מ־{from}', { from: day(p.from) }));
+export const spanText = (p: Period): string => (!p.from ? (p.until ? tr('עד {to}', { to: day(p.until) }) : tr('יום הכניסה לא נרשם')) : p.until ? tr('{from} עד {to}', { from: day(p.from), to: day(p.until) }) : tr('מ־{from}', { from: day(p.from) }));
 export const kindText = (c: Pick<Customer, 'kind'>): string => (c.kind === 'company' ? tr('עסק') : tr('אדם פרטי'));
 export const numberText = (c: Pick<Customer, 'number'>): string => (c.number ? tr('לקוח {n}', { n: c.number }) : tr('עוד בלי מספר לקוח'));
+const KIND_WORD: Record<string, string> = { apartment: tr('דירה'), shop: tr('חנות'), office: tr('משרד'), storage: tr('מחסן'), parking: tr('חניה') };
+/** The name of a place on the server's answer: the unit by what it is and its number, or the whole floor. The one place that says it. */
+export function placeText(h: { unit_id: string | null; label: string | null; kind: string | null; floor_name: string | null }): string {
+  if (!h.unit_id) return h.floor_name ?? tr('קומה');
+  const word = KIND_WORD[h.kind ?? ''] ?? tr('יחידה');
+  const label = h.label ?? '';
+  return label.startsWith(word) ? label : tr('{type} {n}', { type: word, n: label });
+}
+/** The icon of a place by its kind; a whole floor has its own. */
+const PLACE_ICONS: Record<string, IconName> = { apartment: 'home', shop: 'shop', room: 'bed', office: 'building', storage: 'box', parking: 'car', floor: 'floor' };
+export const placeKindIcon = (kind: string): IconName => PLACE_ICONS[kind] ?? 'door';
+/** The role on a resident card, as the residents' screen says it. */
+export const cardRoleText = (role: string): string => (ROLE_TEXT() as Record<string, string>)[role] ?? '';
+
 /** Where a customer is, in one line: every place by its own type and number, the fourth and on as a count. */
 export function whereText(list: readonly Holding[]): string {
   if (!list.length) return tr('לא משויך ליחידה');
@@ -20,13 +35,19 @@ export function whereText(list: readonly Holding[]): string {
 export const roleText = (r: ContactRole): string => (r === 'main' ? tr('איש קשר ראשי') : r === 'owner' ? tr('בעלים') : r === 'renter' ? tr('שוכר') : r === 'accounts' ? tr('הנהלת חשבונות') : tr('עובד'));
 export const utilityText = (u: Utility): string => (u === 'power' ? tr('חשמל') : u === 'water' ? tr('מים') : tr('ועד הבית'));
 export const utilityIcon = (u: Utility): IconName => (u === 'power' ? 'bolt' : u === 'water' ? 'drop' : 'building');
+/** The number of a business is on its bills; a private person's identity number is only in the form of whoever may edit him. */
+export const taxText = (c: Pick<Customer, 'kind' | 'taxId'>): string => (c.kind === 'company' && c.taxId ? tr('מספר עוסק {n}', { n: c.taxId }) : '');
+/** How one person is reached, in the words of the building picture. */
+export const reachText = (p: Pick<Contact, 'app' | 'phone' | 'channel'>): string => (p.app ? tr('באפליקציה') : p.phone || p.channel === 'wa' ? tr('וואטסאפ בלבד') : tr('ללא ערוץ קשר'));
 export const stateText = (s: BillState): string => (s === 'open' ? tr('לתשלום') : s === 'late' ? tr('באיחור') : tr('שולם'));
 export const stateTone = (s: BillState): string => (s === 'open' ? 'warn' : s === 'late' ? 'bad' : 'ok');
-export const billTitle = (b: Bill): string => `${utilityText(b.utility)} · ${monthText(b.to)}`;
+export const billTitle = (b: Bill): string => b.title || `${utilityText(b.utility)} · ${monthText(b.to)}`;
 export const inquiryIcon = (i: Inquiry): IconName => (i.kind === 'ticket' ? 'ticket' : 'mail');
 export const reasonText = (r: Reason): string => (r === 'phone' ? tr('אותו טלפון') : r === 'tax' ? tr('אותו מספר עוסק') : r === 'name' ? tr('אותו שם') : tr('אותה יחידה'));
 
 const NAMES = [tr('ינואר'), tr('פברואר'), tr('מרץ'), tr('אפריל'), tr('מאי'), tr('יוני'), tr('יולי'), tr('אוגוסט'), tr('ספטמבר'), tr('אוקטובר'), tr('נובמבר'), tr('דצמבר')];
 /** `2026-11-30` or `2026-11` -> "נובמבר 2026". */
 export const monthText = (iso: string): string => `${NAMES[Number(iso.slice(5, 7)) - 1] ?? ''} ${iso.slice(0, 4)}`;
+/** The month alone while it is of this year: for a narrow label. */
+export const monthBrief = (iso: string): string => (iso.slice(0, 4) === String(new Date().getFullYear()) ? (NAMES[Number(iso.slice(5, 7)) - 1] ?? '') : monthText(iso));
 export const monthLetter = (iso: string): string => String(Number(iso.slice(5, 7)));

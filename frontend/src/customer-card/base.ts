@@ -2,6 +2,10 @@ import { LitElement, html, nothing, type TemplateResult } from 'lit';
 import { property, state } from 'lit/decorators.js';
 import '../components/sw-pager';
 import '../components/sw-icon';
+import '../components/sw-tabs';
+import type { TabItem } from '../components/sw-tabs';
+import { onTabsConfig, tabStyleOf } from '../shell/nav';
+import { TabsModeController } from '../shell/tabs-mode';
 import type { IconName } from '../components/sw-icon';
 import type { DataSet } from './fixtures';
 
@@ -16,16 +20,20 @@ export abstract class CustomerScreen extends LitElement {
   @property() data: DataSet = 'demo';
   @state() private rooms: Readonly<Record<string, number>> = {};
   @state() private pages: Readonly<Record<string, number>> = {};
+  protected readonly tabsMode = new TabsModeController(this, 'area');
   private ro?: ResizeObserver;
+  private stopTabs?: () => void;
 
   connectedCallback() {
     super.connectedCallback();
     this.ro = new ResizeObserver(() => this.measure());
     this.ro.observe(this);
+    this.stopTabs = onTabsConfig(() => this.requestUpdate());
   }
 
   disconnectedCallback() {
     this.ro?.disconnect();
+    this.stopTabs?.();
     super.disconnectedCallback();
   }
 
@@ -38,8 +46,10 @@ export abstract class CustomerScreen extends LitElement {
     for (const box of this.renderRoot.querySelectorAll<HTMLElement>('[data-fit]')) {
       const row = box.firstElementChild as HTMLElement | null;
       if (!row?.offsetHeight || !box.clientHeight) continue;
-      const gap = Number.parseFloat(getComputedStyle(box).rowGap) || 0;
-      next[box.dataset['fit'] ?? ''] = Math.max(1, Math.floor((box.clientHeight + gap) / (row.offsetHeight + gap)));
+      const look = getComputedStyle(box);
+      const gap = Number.parseFloat(look.rowGap) || 0;
+      const across = look.display === 'grid' ? look.gridTemplateColumns.split(' ').length : 1;
+      next[box.dataset['fit'] ?? ''] = across * Math.max(1, Math.floor((box.clientHeight + gap) / (row.offsetHeight + gap)));
     }
     if (Object.entries(next).some(([k, v]) => this.rooms[k] !== v)) this.rooms = next;
   }
@@ -55,6 +65,14 @@ export abstract class CustomerScreen extends LitElement {
     const page = Math.min(this.pages[id] ?? 1, count);
     return html`<div class="fit" data-fit=${id} role="list">${rows.slice((page - 1) * per, page * per).map(draw)}</div>
       ${count > 1 ? html`<sw-pager .page=${page} .pages=${count} @page-change=${(e: CustomEvent<{ page: number }>) => this.goTo(id, e.detail.page)}></sw-pager>` : nothing}`;
+  }
+
+  /** A row of parts, as every tab row of the product: its look, and tabs / hybrid / dropdown, come from the settings (`section` of `ui.tabs`; the
+   * caller gives the items already ordered by them). `panel` names the element the chosen part fills. */
+  protected partTabs(section: string, name: string, items: TabItem[], active: string, choose: (id: string) => void, panel = ''): TemplateResult {
+    const look = this.tabsMode.props(tabStyleOf(section));
+    return html`<sw-tabs class="turn" data-parts=${section} controlled .variant=${look.variant} ?adaptive=${look.adaptive} dd-style=${look.ddStyle} dd-size=${look.ddSize} dd-ring=${this.tabsMode.ddRing} dd-panel=${this.tabsMode.ddPanel}
+      ?tall=${this.layout === 'phone'} group-label=${name} .items=${items} .active=${active} .panel=${panel} @change=${(e: CustomEvent<{ id: string }>) => choose(e.detail.id)}></sw-tabs>`;
   }
 
   protected nothingHere(icon: IconName, text: string, action?: TemplateResult): TemplateResult {

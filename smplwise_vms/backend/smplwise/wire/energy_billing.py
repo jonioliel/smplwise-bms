@@ -12,6 +12,7 @@ from typing import Any, Literal
 from pydantic import Field
 
 from . import WireModel
+from .customers import CustomerDone
 
 PriceMode = Literal["ex_vat", "inc_vat"]
 BillState = Literal["draft", "issued", "sent", "paid", "void"]
@@ -113,6 +114,7 @@ class EnergyCustomer(WireModel):
     notes: str = None
     accounts: list[EnergyAccountRef] = None
     bills: list[EnergyBillSummary] = None
+    customer: CustomerDone = None  # CUSTOMER-TWO-DOORS-2780: on the creation only, while the customers are on
 
 
 class EnergyCustomerList(WireModel):

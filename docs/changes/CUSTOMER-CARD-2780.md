@@ -1,7 +1,9 @@
-# CUSTOMER-CARD-2780 - one customer behind the bills, the units and the residents (MOCKUP and SERVER BASE)
+# CUSTOMER-CARD-2780 - one customer behind the bills, the units and the residents
 
-Status: **mockup for the owner's approval; the server base is behind a switch that is off** (`customers.enabled`, no screen turns it on).
-Nothing changes for an installation: no menu entry, no new screen, no row is filled in by the upgrade.
+Status: **approved for development by the owner on 2026-12-22; behind a switch that is off** (`customers.enabled`). While it is off every
+screen is the screen of today: no new entry, no new request, no row filled in by the upgrade. Two things change also with the switch off:
+the number of residents of a unit is no longer cut in a mixed building, and the WhatsApp consent of a resident card has its title (see the
+CHANGELOG lines).
 
 Owner, 2026-12-22: the electricity accounts, the residents' app and the residents' management are about the same people; everything
 about one customer - apartment, unit or rented floor - must be seen together, and a customer created on either side exists on both.
@@ -11,7 +13,7 @@ the name of a unit's type is free (apartment, shop, floor, storage, parking, a h
 ## 1. The mockup
 
 `#/mockup/customer-card/<card|place|accounts|match|app>` (lazy chunk, one route line in `shell/sw-app.ts`, no menu entry), from the
-product's own components with invented data (`src/customer-card/fixtures.ts`). Query: `who`, `unit`, `part`, `dlg=bills|people|same`,
+product's own components with invented data (`src/customer-card/fixtures.ts`). Query: `who`, `unit`, `part`, `dlg=bills|same`,
 `where=one|some|floor|none`, `step`, `page=home|bill|receipt`, `data=demo|worst|empty`.
 
 1. **Customer card** (`card-view.ts`): what he holds and since when, bills, consumption, contacts, inquiries, entry. Wide: six panels;
@@ -25,6 +27,29 @@ product's own components with invented data (`src/customer-card/fixtures.ts`). Q
 6. **The residents' app** (`app-view.ts`): the last bill, the consumption and the receipt, inside the existing payments tab.
 
 A place is written as its own type and number everywhere. Because the type is free, no sentence assumes its grammatical gender.
+
+**How it joins the screens of today** (owner, 2026-12-22: combine the new with what exists; nothing that exists is lost or built twice):
+
+- *Electricity, customers*: the page of today with the same sheet (`electricity/styles.ts`), tabs, search, key and cards. Added to a
+  card: the unit and what is left to pay; added to the page: the filters "in debt" and "no unit", the matching key, and pages of cards
+  instead of a page that scrolls.
+- *The customer's side sheet of today* (name, number, tax number, address, phone, e-mail, notes, accounts, last bills, save, delete) stays
+  as the form behind "edit"; the card is the wider view around it.
+- *Residents*: the tree, the building picture and the people of a unit stay; above the people comes the unit's customer.
+- *Meters*: every meter of a customer or a unit is a link to the one page of that meter (the meter-control row). No live value, graph or
+  calibration is drawn here again.
+- *Unit types* (UNIT-TYPES-2780): the same words and the same icon for each type; a whole floor, a storage room and a parking space are
+  not a door. The eight lines of `components/icon-paths.ts` are that branch's own, so the two branches merge as one.
+
+**One source of the mockup's data**: `fixtures.ts` keeps the plan of the building and the customers with what they hold; who is in a unit,
+the colours of the picture, the counts of the tree, the vacancies and the proposals are all read from them
+(`unitCustomer`, `reachOf`, `floorsOf`, `proposalsOf`). The unit test goes over every unit and every holding.
+
+**A private identity number** is never on the card: it is only in the form of whoever may edit the customer. The number of a business is
+shown. The server does the same (`tax_id` is absent for a reader who may not edit a private customer).
+
+`frontend/tests/evidence-customer-card-today-2780.spec.ts` takes the "today" half of each pair from the real screens with the same
+invented customers (`00a` customers, `00b` the side sheet, `00c` residents of a unit); the other half is `05`, `01` and `03`.
 
 ## 2. The server base
 
@@ -50,18 +75,54 @@ A place is written as its own type and number everywhere. Because the type is fr
   billing customer stay with the bills.
 - **Backup**: the four tables travel with the residents' tables; an older archive keeps the current rows.
 
-## 3. Not built
+## 3. The product (switch on)
 
-The real screens, the two creation doors in the existing forms, the file import through the same path, the "open an account on the unit's
-meter" offer (needs the unit of a meter: METERS-EASY-CONNECT-2780), bills and consumption in the residents' app, inquiries and entry
-on the card, following a unit that is merged into another, Arabic and Russian texts.
+| Screen | What is added |
+|---|---|
+| `#/infra/electricity/customers` | every customer of the bills with his place and what he owes, customers without an account, the way to the matching |
+| `#/infra/electricity/customers/<billing customer id>`, `.../card/<customer id>` without an account | the customer card; `?edit=1` opens the form of before over it, with every field and action it had |
+| `#/infra/electricity/customers/match` | the first matching of the customers that exist |
+| `#/infra/electricity/customers/new`, `#/infra/water/customers/new` | the form of a new customer: who, where, whoever is registered there, an account on the meters of the place |
+| `#/infra/electricity/accounts/new?customer=<billing customer id>` | the wizard starts with that customer |
+| `#/tenants/residents` | the unit's customer over its residents; the customer's name in the list of units; `?building=&unit=&card=` opens a place; `.../customer/<customer id>` is the card |
+| the form of a new resident | every field of today, and the customer behind him: joining the one of the unit, or a first one; another customer in his place goes on in the turnover |
+| `#/tenants/inquiries?inquiry=<id>` | opens one inquiry |
+| the residents settings | the switch, for whoever may configure the system |
 
-## 4. Tests
+- **The contract of the two doors** is `docs/changes/CUSTOMER-TWO-DOORS-2780.md`; the screens use it only through `customer-card/doors.ts`
+  and `door-source.ts`. "Is it the same customer?" is asked around every save that can make a second customer, the account wizard included.
+- **"Late"** is only by a stored due date; a bill without one is "to pay". Committee charges are read-only, for the days he held the
+  place, and only for whoever may see the payments of that building. Inquiries are of his contacts, or of the unit while he held it.
+- **Replacing the customer of a unit** is CUSTOMER-TURNOVER-2780. The key is shown once `customer-card/turnover-dialog.ts` is in the build
+  (`turnover.ts`), to whoever manages the residents, the accounts and the bills: in the card with one unit, else from the unit. The form of a
+  new resident never ends a customer: "a new customer instead" opens the same dialog with the name, the phone and the date that were typed, and
+  while the dialog is not in the build the person can only join.
+- **Tab rows** (the parts of the card on a tablet, the groups of the matching) follow the tab settings of the system.
+- **`unit_name`** (UNIT-TYPES-2780): `placeText()` in `customer-card/words.ts` is the one place to take it from.
+
+## 4. Not built
+
+In 2.78 there is no entry (access) part and no messages part in the card; what a resident sees in the residents' app is 2.79. Also not
+built: the file import through the same path, following a unit that is merged into another, Arabic and Russian texts.
+
+## 5. Tests
 
 - `smplwise_vms/backend/tests/test_customers_2780.py` (committed before the code: 31 of 32 failed).
+- `smplwise_vms/backend/tests/test_customer_parts_2780.py`: the bills, consumption, charges and inquiries of the card by permission and by days.
+- `frontend/tests/customer-card-off-2780.spec.ts`: with the switch off the customers, the wizard, the residents and the inquiries are as today.
 - `frontend/tests/unit-customer-card-2780.spec.ts`: the rules of `model.ts`, the names of places, the lazy mockup.
 - `frontend/tests/evidence-customer-card-mockup-2780.spec.ts` (`SW_EVIDENCE=1`): the pictures of `docs/design/evidence/CUSTOMER-CARD-2780/`
-  and, on each of them, that nothing is cut; demo, worst-case and empty data.
+  and, on each of them, that nothing is cut; demo, worst-case and empty data. `evidence-customer-card-today-2780.spec.ts`: the real
+  screens, today and with the switch on, with the same customers and the same figures.
+
+## CHANGELOG lines (for the release)
+
+### חדש - Added
+- כרטיס לקוח (כבוי כברירת מחדל): כל מה שקשור ללקוח אחד במקום אחד, היחידות שלו, אנשי הקשר, החשבונות, הצריכה והפניות, עם קישורים מהחשמל, מהמים וממסך הדיירים. לקוח חדש מהחשבונות או מהדיירים נשמר פעם אחת ומופיע בשני הצדדים. ההפעלה היא בהגדרות קשרי הדיירים, וכיבוי מחזיר את המסכים של קודם בלי לאבד נתונים. - Customer card (off by default): everything about one customer in one place - the units, contacts, bills, consumption and inquiries, with links from the electricity, the water and the residents screens. A customer made from the bills or from the residents is saved once and is on both sides. It is turned on in the Tenant Relations settings; turning it off brings the previous screens back and loses no data.
+
+### תוקן - Fixed
+- כרטיס דייר, עריכה ויצירה (קשרי דיירים): לבחירה "לא ידוע / הסכים / סירב" יש עכשיו כותרת, "הסכמה לוואטסאפ". - The form of a resident card (Tenant Relations): the choice "Unknown / Agreed / Declined" now has its title, "WhatsApp consent".
+- דיירים ועסקים, רשימת היחידות של הקומה (קשרי דיירים): בבניין מעורב מספר הדיירים והעסקים ביחידה מוצג ראשון ותמיד נראה. קודם הכותרת נחתכה, ודווקא המספר נעלם. - Residents, the list of a floor's units (Tenant Relations): in a mixed building the number of residents and businesses of a unit comes first and is always shown. Before, the heading was cut and the number was the part that disappeared.
 
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)
 

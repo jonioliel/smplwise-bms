@@ -8,6 +8,7 @@ from typing import Any, Literal
 from pydantic import Field
 
 from . import ExactModel
+from .customers import CustomerDone
 
 # routes without a JSON body
 NO_JSON: frozenset[str] = frozenset()
@@ -225,6 +226,7 @@ class TenantCardList(ExactModel):
 class TenantCardAnswer(ExactModel):
     """A card write or read: the card as this caller sees it."""
     card: TenantCardDetail
+    customer: CustomerDone = None  # CUSTOMER-TWO-DOORS-2780: on the creation only, while the customers are on
 
 
 class TenantCardRemoved(ExactModel):

@@ -113,6 +113,10 @@ class Reach:
         if not self.bills_edit:
             self.edits(building_id)
 
+    def edits_bills(self) -> None:
+        """A billing customer is linked or opened (services/customer_doors.Door: also by whoever keeps the water's customers)."""
+        require(self.conn, self.principal, "energy.manage", INSTALLATION)
+
     def customer(self, customer_id: str) -> dict[str, Any]:
         row = self.conn.execute(f"{_SQL} WHERE c.id = ?", (customer_id,)).fetchone()
         c = dict(row) if row else None
@@ -173,10 +177,16 @@ def contacts(conn: sqlite3.Connection, customer_id: str) -> list[dict[str, Any]]
         "WHERE k.customer_id = ? AND t.purged_at IS NULL ORDER BY k.rowid", (customer_id,)).fetchall()]
 
 
+def details(reach: Reach, c: Mapping[str, Any]) -> dict[str, Any]:
+    """His details beside the name, as far as this caller may see them. Only these are compared with what somebody typed: an answer
+    never says that a hidden one fits."""
+    if not reach.sees_details(c):
+        return {}
+    return {k: c[k] for k in DETAILS if k != "name" and (k != "tax_id" or c["kind"] != "person" or reach.may_edit_details(c))}
+
+
 def _head(reach: Reach, c: Mapping[str, Any]) -> dict[str, Any]:
-    out = {"id": c["id"], "kind": c["kind"], "name": c["name"], "revision": c["revision"], "billing": None}
-    if reach.sees_details(c):
-        out |= {k: c[k] for k in DETAILS if k != "name" and (k != "tax_id" or c["kind"] != "person" or reach.may_edit_details(c))}
+    out = {"id": c["id"], "kind": c["kind"], "name": c["name"], "revision": c["revision"], "billing": None, **details(reach, c)}
     if c["energy_customer_id"] and reach.bills_view:
         out["billing"] = {"id": c["energy_customer_id"], "customer_number": c["customer_number"], "closed": bool(c["billing_closed"])}
     return out
@@ -208,19 +218,24 @@ def listing(reach: Reach, q: str | None = None) -> list[dict[str, Any]]:
 
 # ---------------------------------------------------------------- the same customer, before he is saved twice
 
+def billing_details(reach: Reach, e: Mapping[str, Any]) -> dict[str, Any]:
+    """The same for a billing customer nobody linked yet: whether he is a person is not known, so his number is told as a person's."""
+    return {k: e[k] for k in DETAILS if k != "name" and (k != "tax_id" or reach.bills_edit)} if reach.bills_contact else {}
+
+
 def same_as(reach: Reach, typed: Mapping[str, Any], skip: Iterable[str] = ()) -> list[dict[str, Any]]:
     """The customers this caller may see who share a phone, a tax number or a name with what was typed - the surest first."""
     conn, skip, out = reach.conn, set(skip), []
     if reach.bills_view:
         for r in conn.execute("SELECT e.* FROM energy_customers e WHERE e.deleted_at IS NULL AND NOT EXISTS "
                               "(SELECT 1 FROM customers c WHERE c.energy_customer_id = e.id) ORDER BY e.customer_number").fetchall():
-            out.append((None, r["id"], dict(r), reach.bills_contact))
+            out.append((None, r["id"], {"name": r["name"], **(billing_details(reach, r))}))
     for r in conn.execute(f"{_SQL} ORDER BY c.rowid").fetchall():
         if reach.sees(r):
-            out.append((r["id"], r["energy_customer_id"], dict(r), reach.sees_details(r)))
+            out.append((r["id"], r["energy_customer_id"], {"name": r["name"], **details(reach, r)}))
     found = []
-    for cid, eid, row, details in out:
-        reasons = _reasons(typed, row if details else {"name": row["name"]})
+    for cid, eid, row in out:
+        reasons = _reasons(typed, row)
         if reasons and not {cid, eid} & skip:
             found.append({"id": cid, "energy_customer_id": eid if reach.bills_view else None, "name": row["name"], "reasons": reasons})
     order = {"tax": 4, "phone": 2, "name": 1}
@@ -250,16 +265,22 @@ def _fresh(c: Mapping[str, Any], revision: int) -> None:
         raise conflict("customer_moved", msg("moved"), current_revision=c["revision"])
 
 
+def overlapping(conn: sqlite3.Connection, h: Mapping[str, Any], own_id: str = "") -> list[dict[str, Any]]:
+    """The other stays in the same place in the same period: of the unit and of its whole floor, or of the floor and its units."""
+    unit = conn.execute("SELECT floor_id FROM tenant_units WHERE id = ?", (h["unit_id"],)).fetchone() if h["unit_id"] else None
+    where, args = ("(h.unit_id = ? OR h.floor_id = ?)", (h["unit_id"], unit["floor_id"])) if unit else ("f.id = ?", (h["floor_id"],))
+    return [dict(r) for r in conn.execute(
+        f"{_HOLDING_SQL} WHERE {where} AND h.id != ? AND (u.id IS NULL OR u.deleted_at IS NULL) "
+        "AND (h.ends_on IS NULL OR ? IS NULL OR h.ends_on >= ?) AND (h.starts_on IS NULL OR ? IS NULL OR h.starts_on <= ?) ORDER BY h.rowid",
+        (*args, own_id, h["starts_on"], h["starts_on"], h["ends_on"], h["ends_on"])).fetchall()]
+
+
 def _held(reach: Reach, h: Mapping[str, Any], own_id: str) -> None:
-    """Refuse a holding over another one of the same place and period."""
+    """Refuse a holding over another one of the same place and period. His own unit does not keep a customer from taking its whole floor."""
     if h["together"]:
         return
-    unit = reach.conn.execute("SELECT floor_id FROM tenant_units WHERE id = ?", (h["unit_id"],)).fetchone() if h["unit_id"] else None
-    where, args = ("(h.unit_id = ? OR h.floor_id = ?)", (h["unit_id"], unit["floor_id"])) if unit else ("f.id = ?", (h["floor_id"],))
-    row = reach.conn.execute(
-        f"{_HOLDING_SQL} WHERE {where} AND h.id != ? AND h.together = 0 AND (u.id IS NULL OR u.deleted_at IS NULL) "
-        "AND (h.ends_on IS NULL OR ? IS NULL OR h.ends_on >= ?) AND (h.starts_on IS NULL OR ? IS NULL OR h.starts_on <= ?) LIMIT 1",
-        (*args, own_id, h["starts_on"], h["starts_on"], h["ends_on"], h["ends_on"])).fetchone()
+    row = next((o for o in overlapping(reach.conn, h, own_id) if not o["together"]
+                and not (h["floor_id"] and o["unit_id"] and o["customer_id"] == h["customer_id"])), None)
     if row is not None:
         other = dict(reach.conn.execute(f"{_SQL} WHERE c.id = ?", (row["customer_id"],)).fetchone())
         raise conflict("customer_unit_held", msg("unit_held"), held_by=other["name"] if reach.sees(other) else None)
@@ -285,7 +306,7 @@ def add_holding(reach: Reach, customer_id: str, *, unit_id: str | None = None, f
     conn = reach.conn
     _may_hold(reach, unit_id, floor_id)
     _period(starts_on, ends_on)
-    h = {"unit_id": unit_id, "floor_id": floor_id, "starts_on": starts_on, "ends_on": ends_on, "together": together}
+    h = {"customer_id": customer_id, "unit_id": unit_id, "floor_id": floor_id, "starts_on": starts_on, "ends_on": ends_on, "together": together}
     _held(reach, h, "")
     hid, now = new_id(), now_iso()
     conn.execute("INSERT INTO customer_holdings(id, customer_id, unit_id, floor_id, starts_on, ends_on, together, created_at, updated_at) "
@@ -337,7 +358,7 @@ def remove_contact(reach: Reach, customer_id: str, card_id: str) -> None:
 
 def _link_billing(reach: Reach, customer_id: str, energy_customer_id: str) -> None:
     """The billing customer holds the details from now on; the copy here is emptied."""
-    require(reach.conn, reach.principal, "energy.manage", INSTALLATION)
+    reach.edits_bills()
     eb.get_customer(reach.conn, energy_customer_id)  # 404 for one that is not there or was closed
     if reach.conn.execute("SELECT 1 FROM customers WHERE energy_customer_id = ?", (energy_customer_id,)).fetchone():
         raise conflict("customer_billing_taken", msg("billing_taken"))

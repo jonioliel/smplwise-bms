@@ -4,7 +4,7 @@
  * customer's accounts and last bills, save and delete. Contact fields and the page itself need the bills permission; creating
  * and editing a customer needs the manage permission (the fields are read-only without it).
  */
-import { html, nothing } from 'lit';
+import { css, html, nothing } from 'lit';
 import '../components/sw-button';
 import { customElement, property, state } from 'lit/decorators.js';
 import { elec, elecErrorText, elecFieldErrors, type Customer } from '../api/electricity-billing';
@@ -14,8 +14,18 @@ import { elecCss } from './styles';
 import '../components/sw-sheet';
 import { billsTable } from './elec-bills-table';
 import { go, href, route } from './elec-routes';
+import { customersOn } from '../customer-card/switch'; // CUSTOMER-CARD-2780: the customer card, while its switch is on
+import { cardHref, matchHref } from '../customer-card/routes';
+import { customersOverview } from '../api/customers';
+import type { CustomerRow } from '../api/generated/wire-customer-parts';
+import type { ListRow } from '../customer-card/list-view';
+import { placesText } from '../customer-card/place-words';
+import { serverDoors, type Made } from '../customer-card/door-source';
 import { tr } from '../i18n/msg/electricity';
 import { blankCustomerForm as blank, customerField, customerFormOf, customerFormProblems, customerMatches, customerSaveBody, withNextNumber, type CustomerForm as Form } from '../components/customer-form';
+
+/** The addresses under the customers page that are not a customer of the bills. */
+const OWN = new Set(['card', 'match']);
 
 @customElement('elec-customers-page')
 export class ElecCustomersPage extends ElecBase {
@@ -32,14 +42,20 @@ export class ElecCustomersPage extends ElecBase {
   @state() private busy = false;
   @state() private error = '';
   @state() private confirmDel = false;
+  /** CUSTOMER-CARD-2780: every customer with his places and what he owes, by the server; null while the switch is off or it is not read yet. */
+  @state() private overview: CustomerRow[] | null = null;
   private shown = '';
   private numSeq = 0;
 
-  static styles = [elecCss];
+  static styles = [elecCss, css`
+    .linked { flex: 1; min-block-size: 0; }
+    .linked > customer-list-view, .linked > customer-card-page, .linked > customer-match-page { flex: 1 1 0; min-block-size: 0; }
+  `];
 
   connectedCallback() {
     super.connectedCallback();
     if (energyAccess().bills) void this.loadList();
+    if (customersOn()) void Promise.all([import('../customer-card/list-view'), import('../customer-card/card-page'), import('../customer-card/match-page'), import('../customer-card/create-dialog')]).then(() => this.requestUpdate());
   }
   willUpdate(ch: Map<string, unknown>) {
     if (!ch.has('segments')) return;
@@ -57,13 +73,13 @@ export class ElecCustomersPage extends ElecBase {
       this.form = blank();
       const my = ++this.numSeq; // FE5-05: a late answer must not overwrite a typed number or land in another customer's form
       void elec().nextCustomerNumber().then((no) => (this.form = withNextNumber(this.form, no, this.shown === 'new' && my === this.numSeq))).catch(() => undefined);
-    } else void this.loadCard(key);
+    } else if (!OWN.has(key)) void this.loadCard(key);
   }
 
-  private async loadList() {
-    this.st = 'loading';
+  private async loadList(quiet = false) {
+    if (!quiet) this.st = 'loading';
     try {
-      this.list = await elec().listCustomers();
+      [this.list, this.overview] = await Promise.all([elec().listCustomers(), customersOn() ? customersOverview().then((x) => x.items) : null]);
       this.st = this.list.length ? 'ready' : 'empty';
     } catch {
       this.st = 'error';
@@ -81,7 +97,7 @@ export class ElecCustomersPage extends ElecBase {
     }
   }
   private close() {
-    go(route.customers());
+    go(this.params.get('edit') === '1' && this.card ? route.customer(this.card.id) : route.customers());
   }
 
   private validate(): boolean {
@@ -151,6 +167,7 @@ export class ElecCustomersPage extends ElecBase {
           ${c ? html`<b class="h3">${tr('חשבונות')}</b>
             <div class="list" data-customer-accounts>${(c.accounts ?? []).map((a) => html`<a data-content class="li" href=${href.account(a.id)}><div class="grow"><div class="t1">${a.name}</div></div></a>`)}${c.accounts?.length ? nothing : html`<div class="mut">${tr('אין חשבונות ללקוח')}</div>`}</div>
             ${c.bills?.length ? html`<b class="h3">${tr('חיובים אחרונים')}</b>${billsTable(c.bills.slice(0, 4), { phone: true })}` : nothing}` : nothing}
+          ${c && perms.manage && customersOn() && this.overview?.some((r) => !r.id && r.energy_customer_id === c.id) ? html`<p class="mut" style="margin:0" data-to-match>${tr('הלקוח עוד לא מקושר ליחידה.')} <a href=${matchHref()}>${tr('למסך ההתאמה')}</a></p>` : nothing}
           ${this.error ? alertBox('err', this.error) : nothing}
           ${perms.manage ? html`<div class="row"><sw-button variant="primary" data-save ?disabled=${this.busy} @click=${() => void this.save()}>${tr('שמירה')}</sw-button><span class="sp"></span>${c ? html`<sw-button variant="danger" data-delete @click=${() => (this.confirmDel = true)}>${tr('מחיקת לקוח')}</sw-button>` : nothing}</div>` : nothing}`}
         <elec-dialog heading=${tr('מחיקת לקוח')} ?open=${this.confirmDel} data-dialog="delete-customer" @close=${() => (this.confirmDel = false)}>
@@ -162,8 +179,35 @@ export class ElecCustomersPage extends ElecBase {
       </sw-sheet>`;
   }
 
+  /** CUSTOMER-CARD-2780: the customers of the bills as they always were, each with his place and what he owes, and the customers who have no account yet. */
+  private rows(): ListRow[] {
+    const mine = new Map(this.list.map((c) => [c.id, c]));
+    return (this.overview ?? []).map((r) => {
+      const c = r.energy_customer_id ? mine.get(r.energy_customer_id) : undefined;
+      return { key: r.energy_customer_id ?? r.id ?? '', name: r.name, number: c?.customer_number ?? '', phone: c?.phone ?? '', email: c?.email ?? '', accounts: c ? c.account_count : null,
+        where: placesText(r.places), owes: r.bills ? Number(r.bills.to_pay) : null, late: !!r.bills?.late, href: cardHref(r.id ?? '', r.energy_customer_id) };
+    });
+  }
+  private linked() {
+    const [key, id] = this.segments;
+    const phone = this.phone;
+    const manage = energyAccess().manage;
+    if (key === 'match') return html`<customer-match-page back=${href.customers()} .numbers=${new Map(this.list.map((c) => [c.id, c.customer_number]))} @customers-changed=${() => void this.loadList(true)}></customer-match-page>`;
+    const own = key === 'card' ? id : this.overview?.find((r) => r.energy_customer_id === key)?.id;
+    const edit = this.params.get('edit') === '1';
+    if (own) return html`<customer-card-page customerId=${own} add=${this.params.get('add') ?? ''} back=${href.customers()} backLabel=${tr('כל הלקוחות')}></customer-card-page>${edit ? this.renderCard() : nothing}`;
+    const list = this.st === 'loading' ? skeleton(5) : this.st === 'error' ? stateBox('error', 'warning', tr('לא ניתן לטעון את הלקוחות'), { label: tr('נסה שוב'), run: () => void this.loadList() })
+      : html`<customer-list-view .layout=${phone ? 'phone' : 'wide'} .rows=${this.rows()} match=${manage ? matchHref() : ''} create=${manage ? `#${route.customers()}/new` : ''}></customer-list-view>`;
+    if (key === 'new' && manage) {
+      return html`${list}<customer-create-dialog open door="electricity" .source=${serverDoors} .layout=${phone ? 'phone' : 'wide'} @close=${() => go(route.customers())}
+        @saved=${(e: CustomEvent<{ made: Made }>) => { void this.loadList(true).then(() => go(route.customer(e.detail.made.id))); }}></customer-create-dialog>`;
+    }
+    return html`${list}${key && this.st !== 'loading' ? this.renderCard() : nothing}`; // one who was not matched yet: the form he always had
+  }
+
   render() {
     const perms = energyAccess();
+    if (perms.bills && customersOn()) return html`<div class="page linked" data-elec="customers" data-state=${this.st}>${this.linked()}</div>`;
     if (!perms.bills) return html`<div class="page" data-elec="customers" data-state="forbidden">${stateBox('forbidden', 'lock', tr('אין הרשאה ללקוחות'))}</div>`;
     const list = this.list.filter((c) => customerMatches(c, this.q));
     let body;
