@@ -19,7 +19,8 @@ from smplwise.services.bill_pdf import render_bill_pdf  # noqa: E402
 from smplwise.services.bill_pdf_html import build_html  # noqa: E402
 from smplwise.services.bill_pdf_model import BillSnapshot, BillSnapshotError  # noqa: E402
 
-FACTS = ("חשבון צריכת מים ודרישת תשלום", "2026-10-0007", "צריכת מים", "דמי ביוב", "1,036.000", "1,072.500", "36.500", "10.2000", "5.1000", "372.30",
+# the readings print by the rule of every bill: no trailing zero beyond the second place
+FACTS = ("חשבון צריכת מים ודרישת תשלום", "2026-10-0007", "צריכת מים", "דמי ביוב", "1,036.00", "1,072.50", "36.500", "10.2000", "5.1000", "372.30",
          "186.15", "558.45", "100.52", "658.97")
 
 
