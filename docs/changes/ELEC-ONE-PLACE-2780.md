@@ -259,6 +259,15 @@ columns that a narrow table leaves out.
 
 <!-- /moves -->
 
+**While the customer card is on (`customers.enabled`, off by default).** With the switch off nothing of the customers moves. With it on, each row EK-01 to
+EK-08 is claimed a second time, and one of them is made in another form:
+
+| Row | Today | With the customer card on | How it is reached from the same screen | Why |
+|---|---|---|---|---|
+| EK-03 | The form of a customer, opened by "new customer" | The form of the two doors, opened by the same "new customer" | `[data-new-customer]`; name, telephone, registration number and email are on it at once. **The next number, the address and the notes are there after one more press** (`[data-more]`) | A customer is created once, whether from the bills or from the residents, with his unit and his meters |
+
+The form of today stays for every existing customer: from his card by "edit" (one press), or straight from the list while he is not matched to a unit.
+
 ## 4. One place, not two
 
 The same spec, after the ledger:
