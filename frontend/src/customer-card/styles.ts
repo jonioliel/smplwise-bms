@@ -4,6 +4,8 @@ import { css } from 'lit';
 export const customerCss = css`
   :host { flex: 1; block-size: 100%; }
   .panel { animation: none; }
+  .panel.fill { flex: 1; }
+  .turn { flex: none; }
   .strip { flex-direction: row; align-items: center; gap: var(--sw-s-4); flex: none; }
   .strip .id { flex: 1; min-inline-size: 0; }
   .strip h2 {
@@ -20,8 +22,14 @@ export const customerCss = css`
   .acts { display: flex; gap: var(--sw-s-2); flex: none; }
 
   .kpi b { white-space: nowrap; }
+  :host([data-layout='mid']) .kpi b { font-size: var(--sw-fs-xl); }
   .kpi b small { font-size: var(--sw-fs-sm); font-weight: var(--sw-fw-medium); color: var(--sw-text-2); }
   .board { flex: 1; min-block-size: 0; display: grid; gap: var(--sw-s-3); grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); }
+  /* five parts: the consumption takes the room of two; fewer: no empty cell */
+  .board[data-parts='5'] [data-part='use'] { grid-column: span 2; }
+  .board[data-parts='4'], .board[data-parts='2'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .board[data-parts='3'], .board[data-parts='2'], .board[data-parts='1'] { grid-template-rows: minmax(0, 1fr); }
+  .board[data-parts='1'] { grid-template-columns: minmax(0, 1fr); }
   .board.two { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); }
   .board.one { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
   .panel > h2 sw-icon { color: var(--sw-text-3); flex: none; }
@@ -31,11 +39,14 @@ export const customerCss = css`
   .fit > .grow { flex: 1; }
   .well { min-block-size: calc(var(--sw-s-10) + var(--sw-s-1h)); box-sizing: border-box; }
   .well sw-icon { flex: none; color: var(--sw-text-3); }
+  a.well { color: inherit; text-decoration: none; }
+  a.well:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); outline-offset: calc(-1 * var(--sw-focus-w)); }
   .well.past { background: transparent; border: thin dashed var(--sw-border-strong); }
-  .well .sum { flex: none; font-weight: var(--sw-fw-semibold); color: var(--sw-heading); font-size: var(--sw-fs-base); }
+  .well .sum { flex: none; font-variant-numeric: tabular-nums; font-weight: var(--sw-fw-semibold); color: var(--sw-heading); font-size: var(--sw-fs-base); }
+  .well .sum + .tag { min-inline-size: 5.25em; box-sizing: border-box; justify-content: center; text-align: center; }
   .dim { color: var(--sw-text-3); font-size: var(--sw-fs-sm); margin: 0; }
-  .none { display: grid; place-content: center; justify-items: center; gap: var(--sw-s-2); text-align: center; color: var(--sw-text-2); font-size: var(--sw-fs-sm); }
-  .none sw-icon { color: var(--sw-text-3); }
+  .none { display: grid; place-content: center; justify-items: center; gap: var(--sw-s-2); text-align: center; color: var(--sw-text-2); font-size: var(--sw-fs-sm); text-wrap: balance; }
+  .none > sw-icon { color: var(--sw-text-3); }
   .panel sw-segmented { flex: none; }
   h2 sw-segmented { margin-block: calc(-1 * var(--sw-s-1)); }
 
@@ -43,6 +54,17 @@ export const customerCss = css`
   .hub .well { min-block-size: calc(var(--sw-s-6) * 2 + var(--sw-s-1)); background: var(--sw-surface); border: thin solid var(--sw-border); }
   .hub .well .sum { font-size: var(--sw-fs-md); }
   .back { align-self: flex-start; }
+
+  /* every meter leads to its one page (the live values, the graphs and the calibration are there and only there) */
+  .meters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sw-s-1) var(--sw-s-2); flex: none; min-inline-size: 0; }
+  .meter {
+    display: inline-flex; align-items: center; gap: var(--sw-s-1); max-inline-size: 100%; min-block-size: var(--sw-s-6); padding: 0; border: 0; background: none; font: inherit; font-size: var(--sw-fs-sm);
+    font-weight: var(--sw-fw-semibold); color: var(--sw-accent-text); cursor: pointer; text-align: start;
+  }
+  .meter > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .meter sw-icon { flex: none; }
+  .meter:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); outline-offset: var(--sw-focus-offset); border-radius: var(--sw-r-xs); }
+  :host([data-layout='phone']) .meter { min-block-size: var(--sw-ctl-h-lg); }
 
   .note-box { display: flex; gap: var(--sw-s-2); align-items: center; padding: var(--sw-s-2) var(--sw-s-3); border-radius: var(--sw-r-md); font-size: var(--sw-fs-sm); background: var(--sw-warning-soft); color: var(--sw-warning-text); }
   .note-box.calm { background: var(--sw-surface-3); color: var(--sw-text-2); }

@@ -20,6 +20,7 @@ const SHOTS: readonly [name: string, address: string][] = [
   ['05-accounts', 'accounts'],
   ['06-new-from-bills', 'accounts?dlg=bills'],
   ['07-new-whole-floor', 'accounts?dlg=bills&where=floor'],
+  ['07b-new-some-units', 'accounts?dlg=bills&where=some'],
   ['08-new-no-unit', 'accounts?dlg=bills&where=none'],
   ['09-new-from-residents', 'place?unit=u407&dlg=people'],
   ['10-second-person', 'place?dlg=people'],
@@ -31,7 +32,7 @@ const PHONE_ONLY: readonly [string, string][] = [
   ['01b-card-bills', 'card?part=bills'], ['01c-card-use', 'card?part=use'], ['06b-new-from-bills-where', 'accounts?dlg=bills&step=2'], ['06c-new-from-bills-meter', 'accounts?dlg=bills&step=3'], ['13b-app-bill', 'app?page=bill'], ['13c-app-receipt', 'app?page=receipt'],
 ];
 const HARD: readonly [string, string][] = [
-  ['w1-card', 'card?data=worst'], ['w2-place', 'place?data=worst&unit=u401'], ['w3-accounts', 'accounts?data=worst'], ['w4-new', 'accounts?data=worst&dlg=bills&where=some'], ['w5-second-person', 'place?data=worst&dlg=people&unit=u401'], ['w6-matching', 'match?data=worst'], ['w7-app', 'app?data=worst'],
+  ['w1-card', 'card?data=worst'], ['w2-place', 'place?data=worst'], ['w3-accounts', 'accounts?data=worst'], ['w4-new', 'accounts?data=worst&dlg=bills&where=some'], ['w5-second-person', 'place?data=worst&dlg=people&unit=u401'], ['w6-matching', 'match?data=worst'], ['w7-app', 'app?data=worst'],
   ['e1-card', 'card?data=empty'], ['e2-accounts', 'accounts?data=empty'], ['e3-matching', 'match?data=empty'], ['e4-app', 'app?data=empty'],
 ];
 
@@ -43,6 +44,8 @@ const cut = (page: Page) => page.evaluate(() => {
       if (el.shadowRoot) walk(el.shadowRoot);
       if (!el.matches('.panel, .fit, .room, .cols, .board, .split, .content, .device, .body, .frame, .box, .owner, .side')) continue;
       const name = `${el.tagName.toLowerCase()}.${el.className}`;
+      const first = el.matches('.fit') ? (el.firstElementChild as HTMLElement | null) : null;
+      if (first && el.clientHeight < first.offsetHeight) out.push(`${name}: a list with no room for one row`);
       if (el.clientHeight && el.scrollHeight > el.clientHeight + 2) out.push(`${name}: ${el.scrollHeight - el.clientHeight}px too tall`);
       if (el.clientWidth && el.scrollWidth > el.clientWidth + 2) out.push(`${name}: ${el.scrollWidth - el.clientWidth}px too wide`);
     }
@@ -60,9 +63,11 @@ for (const [lang, scheme] of [['he', 'light'], ['en', 'light'], ['he', 'dark']] 
       test.skip(scheme === 'dark' && /^[we]\d/.test(name), 'the hard data is looked at in the light');
       mkdirSync(OUT, { recursive: true });
       await installPageAccessMock(page, { lang });
-      await gotoApp(page, at(`/mockup/customer-card/${address}`, scheme));
+      // a phone asks where the customer is in the form's second step
+      await gotoApp(page, at(`/mockup/customer-card/${address}${phone && /^0[78]/.test(name) ? '&step=2' : ''}`, scheme));
       await expect(page.locator('customer-card-mockup')).toBeVisible();
       await page.waitForTimeout(500);
+      await expect(page.locator('[data-perf-probe]'), 'the drawing speed is measured once after the page opens').toHaveCount(0);
       await page.screenshot({ path: path.join(OUT, `${name}-${info.project.name}${lang === 'he' ? '' : `-${lang}`}${scheme === 'light' ? '' : '-dark'}.png`) });
       expect(await cut(page)).toEqual([]);
     });

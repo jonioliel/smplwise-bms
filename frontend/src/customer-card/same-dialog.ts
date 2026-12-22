@@ -28,13 +28,12 @@ export class CustomerSameDialog extends LitElement {
 
   static styles = [residentsCss, customerCss, css`
     :host { display: contents; }
-    table { inline-size: 100%; border-collapse: collapse; table-layout: fixed; }
-    th, td { padding: var(--sw-s-2) var(--sw-s-3); text-align: start; font-size: var(--sw-fs-base); font-weight: var(--sw-fw-regular); vertical-align: top; border-block-end: thin solid var(--sw-border); overflow-wrap: anywhere; }
-    thead th { color: var(--sw-text-2); font-size: var(--sw-fs-sm); font-weight: var(--sw-fw-semibold); }
-    tbody th { color: var(--sw-text-2); }
-    .f { inline-size: 24%; }
-    td b { font-weight: var(--sw-fw-semibold); color: var(--sw-heading); margin-inline-end: var(--sw-s-2); }
-    tr[data-same] td { background: var(--sw-success-soft); }
+    .rows > div { display: grid; grid-template-columns: 24% minmax(0, 1fr) minmax(0, 1fr); border-block-end: thin solid var(--sw-border); }
+    .rows > div > span { padding: var(--sw-s-2) var(--sw-s-3); font-size: var(--sw-fs-base); overflow-wrap: anywhere; min-inline-size: 0; }
+    .rows [role='columnheader'], .rows [role='rowheader'] { color: var(--sw-text-2); }
+    .rows [role='columnheader'] { font-size: var(--sw-fs-sm); font-weight: var(--sw-fw-semibold); }
+    .rows b { font-weight: var(--sw-fw-semibold); color: var(--sw-heading); margin-inline-end: var(--sw-s-2); }
+    .rows [data-same] [role='cell'] { background: var(--sw-success-soft); }
     .body { display: flex; flex-direction: column; gap: var(--sw-s-3); }
     .foot { inline-size: 100%; }
     .foot .pill { flex: 1; justify-content: center; }
@@ -42,7 +41,7 @@ export class CustomerSameDialog extends LitElement {
 
   private line(label: string, reason: Reason | null, typed: string, known: string, hit: SameHit<Customer>) {
     const same = !!reason && hit.reasons.includes(reason);
-    return html`<tr ?data-same=${same}><th scope="row">${label}</th><td><bdi>${typed || '-'}</bdi></td><td><b><bdi>${known || '-'}</bdi></b>${same ? html`<span class="tag ok"><sw-icon name="check" size="12"></sw-icon>${tr('זהה')}</span>` : nothing}</td></tr>`;
+    return html`<div role="row" ?data-same=${same}><span role="rowheader">${label}</span><span role="cell"><bdi>${typed || '-'}</bdi></span><span role="cell"><b><bdi>${known || '-'}</bdi></b>${same ? html`<span class="tag ok"><sw-icon name="check" size="12"></sw-icon>${tr('זהה')}</span>` : nothing}</span></div>`;
   }
 
   private answer(same: boolean) {
@@ -58,9 +57,9 @@ export class CustomerSameDialog extends LitElement {
       <div class="body" data-same-question>
         ${this.hits.length > 1 ? html`<sw-segmented block label=${tr('לקוחות דומים')} .options=${this.hits.slice(0, 3).map((h, i) => ({ value: String(i), label: numberText(h.customer) }))} .value=${String(this.at)}
           @change=${(e: CustomEvent<{ value: string }>) => (this.at = Number(e.detail.value))}></sw-segmented>` : nothing}
-        <table><thead><tr><th class="f"></th><th scope="col">${tr('מה שהקלדתם')}</th><th scope="col">${tr('הלקוח הקיים')}</th></tr></thead>
-          <tbody>${this.line(tr('שם'), 'name', this.typed.name, c.name, hit)}${this.line(tr('טלפון'), 'phone', this.typed.phone, c.phone, hit)}${this.line(tr('מספר עוסק'), 'tax', this.typed.taxId, c.taxId, hit)}
-            ${this.line(tr('איפה'), null, this.place, whereText(now), hit)}${this.line(tr('מספר לקוח'), null, '', c.number, hit)}</tbody></table>
+        <div class="rows" role="table" aria-label=${tr('זה אותו לקוח?')}><div role="row"><span></span><span role="columnheader">${tr('מה שהקלדתם')}</span><span role="columnheader">${tr('הלקוח הקיים')}</span></div>
+          ${this.line(tr('שם'), 'name', this.typed.name, c.name, hit)}${this.line(tr('טלפון'), 'phone', this.typed.phone, c.phone, hit)}${this.line(tr('מספר עוסק'), 'tax', this.typed.taxId, c.taxId, hit)}
+            ${this.line(tr('איפה'), null, this.place, whereText(now), hit)}${this.line(tr('מספר לקוח'), null, '', c.number, hit)}</div>
         ${this.place ? html`<div class="note-box calm"><sw-icon name="info" size="16"></sw-icon><span>${tr('אם זה אותו לקוח, הוא יקבל גם את {place} ולא ייווצר כרטיס שני.', { place: this.place })}</span></div>` : nothing}
       </div>
       <div class="foot" slot="footer"><button type="button" class="pill" data-other @click=${() => this.answer(false)}>${tr('לא, לקוח אחר')}</button>
