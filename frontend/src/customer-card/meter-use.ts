@@ -40,7 +40,7 @@ export function barsOf(range: MeterRange, points: readonly { t: string; v: numbe
 export class CustomerMeterUse extends LitElement {
   @property({ attribute: false }) meters: readonly MeterLink[] = [];
   @property({ type: Boolean }) tall = false;
-  @state() private id = '';
+  @state() private picked = '';
   @state() private range: MeterRange = 'months';
   @state() private bars: Bar[] | null = null;
   @state() private failed = false;
@@ -76,7 +76,7 @@ export class CustomerMeterUse extends LitElement {
   }
 
   private get meter(): MeterLink | undefined {
-    return this.meters.find((m) => m.id === this.id) ?? this.meters[0];
+    return this.meters.find((m) => m.id === this.picked) ?? this.meters[0];
   }
 
   protected willUpdate() {
@@ -119,7 +119,7 @@ export class CustomerMeterUse extends LitElement {
     const link = html`<a class="to" data-meter href=${m.href} title=${tr('לדף המונה "{meter}"', { meter: m.name })}><sw-icon name=${m.utility === 'water' ? 'drop' : 'bolt'} size="15"></sw-icon><span>${this.meters.length > 1 ? tr('לדף המונה') : m.name}</span></a>`;
     return html`<div class="top">
         ${this.meters.length > 1 ? html`<sw-dropdown ?tall=${this.tall} dd-style=${this.tabsMode.ddStyle} dd-size=${this.tabsMode.ddSize} dd-ring=${this.tabsMode.ddRing} dd-panel=${this.tabsMode.ddPanel} label=${tr('מונה')} .value=${m.id}
-          .items=${this.meters.map((x) => ({ id: x.id, label: x.name }))} @change=${(e: CustomEvent<{ id: string }>) => (this.id = e.detail.id)}></sw-dropdown>` : nothing}${link}<span class="sp"></span>
+          .items=${this.meters.map((x) => ({ id: x.id, label: x.name }))} @change=${(e: CustomEvent<{ id: string }>) => (this.picked = e.detail.id)}></sw-dropdown>` : nothing}${link}<span class="sp"></span>
         <sw-segmented size="sm" label=${tr('תקופה')} .options=${RANGES.map((r) => ({ value: r.value, label: r.label, attrs: { 'data-range': r.value } }))} .value=${this.range} @change=${(e: CustomEvent<{ value: string }>) => (this.range = e.detail.value as MeterRange)}></sw-segmented>
       </div><div class="plot">${this.plot(m)}</div>`;
   }

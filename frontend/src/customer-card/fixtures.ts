@@ -7,7 +7,7 @@ import type { TenantFloor, TenantUnit } from '../api/generated/wire-tenants';
 import type { TenantsResidentsUnit } from '../api/generated/wire-tenants-residents';
 import type { IconName } from '../components/sw-icon';
 import { tr } from '../i18n/msg/customer-card';
-import { isRunning, type AccessLine, type Bill, type Contact, type Customer, type Holding, type Inquiry, type MonthUse, type Reason } from './model';
+import { isSure, isRunning, type AccessLine, type Bill, type Contact, type Customer, type Holding, type Inquiry, type MonthUse, type Proposal, type Reason } from './model';
 
 export type DataSet = 'demo' | 'worst' | 'empty';
 export const TODAY = '2026-12-22';

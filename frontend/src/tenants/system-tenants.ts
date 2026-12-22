@@ -14,6 +14,7 @@ import { saveTenantsSettings, tenantsSettings, type TenantsSettingSpec, type Ten
 import { tenantsKindOf } from '../i18n/tenants';
 import { ts, tsAny, tsHas } from '../i18n/tenants-screens';
 import { applyTenants, tenantsAreaLabel } from './shell';
+import '../customer-card/setting-row'; // CUSTOMER-CARD-2780
 import { SETTING_GROUPS as GROUPS, groupOf, intValid, settingWarning, type SettingGroup as Group } from './logic';
 
 type SwitchName = 'enabled' | 'gate_enabled' | 'gate_prefix' | 'gate_browser';
@@ -287,6 +288,7 @@ export class SystemTenants extends LitElement {
           ${anyEditable ? html`<sw-button variant="primary" data-settings-save ?disabled=${!this.dirty() || !this.valid() || this.saving} @click=${() => void this.save()}>${ts('save')}</sw-button>` : nothing}
         </div>
       </div>
+      ${this.data.can.sys && !this.scope && this.group === 'general' ? html`<customer-card-setting></customer-card-setting>` : nothing}
     </sw-page>`;
   }
 }

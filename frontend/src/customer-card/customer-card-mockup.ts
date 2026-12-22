@@ -12,12 +12,13 @@ import './accounts-view';
 import './app-view';
 import './card-view';
 import './create-dialog';
-import type { Door, Where } from './create-dialog';
+import type { DoorStart, Where } from './create-dialog';
+import { TYPED, doorsOf, sameHits, startOf } from './door-fixture';
 import './match-view';
 import './place-view';
 import './same-dialog';
 import { TODAY, customerOf, customersOf, metersOf, proposalsOf, type DataSet } from './fixtures';
-import { sameCustomers, type Customer, type Person } from './model';
+import type { Customer } from './model';
 
 type View = 'card' | 'place' | 'accounts' | 'match' | 'app';
 type Dialog = '' | Door | 'same';
@@ -47,10 +48,11 @@ export class CustomerCardMockup extends LitElement {
   @state() private section = '';
   @state() private page = 'home';
   @state() private dialog: Dialog = '';
-  @state() private where: Where = 'one';
+  /** The creation form's answers, and what it starts with: kept, so a drawing does not start it again. */
+  private doors = doorsOf('demo');
+  private start: DoorStart = {};
   @state() private step = 1;
   @state() private decided: ReadonlySet<string> = new Set();
-  @state() private typed: Person & { place: string } = { name: tr('ענבר גלים דפוס'), phone: '+972-50-555-0142', taxId: '510000142', place: tr('חנות {n}', { n: 11 }) };
   private readonly toaster = new ToastController(this, { ms: 3000 });
   private ro?: ResizeObserver;
   private readonly onHash = () => this.readRoute();
@@ -90,8 +92,9 @@ export class CustomerCardMockup extends LitElement {
     this.unit = q('unit') || 'u412';
     this.section = q('part');
     this.page = q('page') || 'home';
-    this.dialog = oneOf<Dialog>(['', 'bills', 'people', 'same'], q('dlg'), '');
-    this.where = oneOf<Where>(['one', 'some', 'floor', 'none'], q('where'), 'one');
+    this.dialog = oneOf<Dialog>(['', 'bills', 'same'], q('dlg'), '');
+    this.doors = doorsOf(this.data);
+    this.start = startOf(this.data, oneOf<Where>(['one', 'some', 'floor', 'none'], q('where'), 'one'));
     this.step = Number(q('step')) || 1;
   }
 
@@ -106,7 +109,7 @@ export class CustomerCardMockup extends LitElement {
   private room() {
     const { layout, data } = this;
     if (this.view === 'card') return html`<customer-card-view .layout=${layout} .customer=${pictured(this.who, data)} today=${TODAY} .can=${{ edit: true, places: true, account: true }} .open=${this.section as never}></customer-card-view>`;
-    if (this.view === 'place') return html`<customer-place-view .layout=${layout} .data=${data} unit=${this.unit} @new-person=${(e: CustomEvent<{ unit: string }>) => { this.unit = e.detail.unit; this.dialog = 'people'; }}></customer-place-view>`;
+    if (this.view === 'place') return html`<customer-place-view .layout=${layout} .data=${data} unit=${this.unit} @new-person=${() => this.toaster.show(tr('כאן נפתח הטופס של דייר חדש.'))}></customer-place-view>`;
     if (this.view === 'accounts') return html`<customer-accounts-view .layout=${layout} .data=${data}></customer-accounts-view>`;
     if (this.view === 'match') return html`<customer-match-view .layout=${layout} .proposals=${proposalsOf(data).filter((p) => !this.decided.has(p.id))}></customer-match-view>`;
     return html`<customer-app-view .layout=${layout} .data=${data} .page=${this.page as never}></customer-app-view>`;
@@ -124,11 +127,10 @@ export class CustomerCardMockup extends LitElement {
         @match-card=${() => (this.dialog = 'bills')}
         @match-answer=${(e: CustomEvent<{ ids: string[]; same: boolean }>) => { this.decided = new Set([...this.decided, ...e.detail.ids]); if (e.detail.same) this.toaster.show(tr('קושרו {n} לקוחות.', { n: e.detail.ids.length })); }}>${this.room()}</div>
     </sw-page>
-    <customer-create-dialog .open=${this.dialog === 'bills' || this.dialog === 'people'} .door=${this.dialog === 'people' ? 'people' : 'bills'} .unit=${this.unit} .layout=${this.layout} .data=${this.data} .where=${this.where} .step=${this.step}
-      @close=${() => (this.dialog = '')} @saved=${() => { this.dialog = ''; this.toaster.show(tr('נשמר. הלקוח מופיע עכשיו בכל המסכים.')); }}
-      @same=${(e: CustomEvent<Person & { place: string }>) => { this.typed = e.detail; this.dialog = 'same'; }}></customer-create-dialog>
-    <customer-same-dialog .open=${this.dialog === 'same'} .layout=${this.layout} .typed=${this.typed} place=${this.typed.place} .hits=${sameCustomers(this.typed, customersOf('demo'))}
-      @close=${() => (this.dialog = '')} @answer=${(e: CustomEvent<{ same: boolean; id: string }>) => { this.dialog = ''; if (e.detail.same) this.open('card', { who: e.detail.id }); else this.toaster.show(tr('נוצר לקוח נפרד.')); }}></customer-same-dialog>
+    <customer-create-dialog .open=${this.dialog === 'bills'} .source=${this.doors} .start=${this.start} .layout=${this.layout} .step=${this.step} @close=${() => (this.dialog = '')}
+      @saved=${() => { this.dialog = ''; this.toaster.show(tr('נשמר. הלקוח מופיע עכשיו בכל המסכים.')); }}></customer-create-dialog>
+    <customer-same-dialog .open=${this.dialog === 'same'} .typed=${TYPED} .hits=${sameHits(TYPED)}
+      @close=${() => (this.dialog = '')} @answer=${(e: CustomEvent<{ id: string }>) => { this.dialog = ''; if (e.detail.id) this.open('card', { who: e.detail.id }); else this.toaster.show(tr('נוצר לקוח נפרד.')); }}></customer-same-dialog>
     ${this.toaster.visible ? html`<div class="toast" role="status"><sw-icon name="check" size="16"></sw-icon>${this.toaster.text}</div>` : nothing}`;
   }
 }
