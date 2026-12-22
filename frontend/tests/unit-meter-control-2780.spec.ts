@@ -120,6 +120,9 @@ test('the hours under a chart: at every hour it is opened, at every width, and o
     expect(got.length * 58, at).toBeLessThanOrEqual(width + 58);
   }
   const to = new Date(2026, 11, 22, 14, 36).getTime();
+  // the small chart of the summary on a tablet: two hours would stand on one another
+  expect(timesOf(to - 24 * HOUR, to, 72).map(label)).toEqual([0]);
+  expect(timesOf(to - 24 * HOUR, to, 100).map(label)).toEqual([0, 12]);
   expect(timesOf(to - HOUR, to, 500).map((t) => new Date(t).getMinutes())).toEqual([40, 50, 0, 10, 20, 30]);
   const week = timesOf(to - 7 * 24 * HOUR, to, 500);
   expect([week.length, week.every((t) => label(t) === 0)]).toEqual([7, true]);
