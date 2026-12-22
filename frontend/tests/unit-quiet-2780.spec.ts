@@ -82,6 +82,15 @@ test.describe('quiet(): the page is at rest', () => {
     expect(busy).toBeLessThan(4000);
   });
 
+  test('a call the page before left unanswered does not hold up the next page', async ({ page }) => {
+    watchRequests(page);
+    await open(page, "fetch('/never').catch(() => 0);");
+    await page.waitForTimeout(200);
+    await page.goto('about:blank');
+    await open(page);
+    expect(await took(() => quiet(page, { cap: 6000, still: 200 }))).toBeLessThan(3000);
+  });
+
   test('ready: a condition of the caller that is not met yet keeps it waiting', async ({ page }) => {
     await open(page, "setTimeout(() => document.body.setAttribute('data-ready', ''), 800);");
     await quiet(page, { cap: 8000, still: 200, ready: 'body[data-ready]' });
