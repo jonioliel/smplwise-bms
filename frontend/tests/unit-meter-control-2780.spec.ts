@@ -21,11 +21,12 @@ import { controlApi, notReady } from '../src/api/electricity-control';
 import { ApiError } from '../src/api/client';
 import { FLOORS, INSTALLED, NOW, counterAt, dayOf, historyAnswer, historyOf, linesNow, measurementsNow, nextDay, usedIn } from '../src/meter-control/fixtures';
 import { useBuilding } from '../src/meter-control/building';
-import { loadControl } from '../src/meter-control/data';
+import { controlOf, loadControl } from '../src/meter-control/data';
 import { buildAreaTree, getMeter, listMeters, meterSeries, summarize, withoutMain } from '../src/api/electricity-meters';
 import { getReadingLog } from '../src/api/electricity-readings';
 import { elec } from '../src/api/electricity-billing';
 
+const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src');
 const ok = (value: number): Reading => ({ value, state: 'ok', reason: null, readAt: 1, last: value });
 const meter = (id: string, values: Record<string, Reading>, more: Partial<ControlMeter> = {}): ControlMeter => ({
   id, name: id, status: 'reporting', model: 'm', role: 'unit', parent: null, placed: true, floor: 'f0', floorName: 'f0', spotId: 's', spot: 's', type: 'apartment', typeName: 'apartment', customer: null, customerId: null, whose: '', accounts: [], address: 1, powerReadAt: 1, detailReadAt: 1,
@@ -378,6 +379,26 @@ test('the limits of the settings are the limits the alerts are judged by', async
   await expect(api.saveLimits({ alert_pf_min_pct: 5 })).rejects.toMatchObject({ status: 422 });
 });
 
+test('the examples of the server contract draw a page: the values, the customer, the alert, and a building with no meters', () => {
+  const doc = readFileSync(path.resolve(SRC, '../../docs/changes/METER-CONTROL-SERVER-2780.md'), 'utf8');
+  const example = (name: string) => [...doc.matchAll(new RegExp('```json ' + name + '\\n([\\s\\S]*?)```', 'g'))].map((m) => JSON.parse(m[1] ?? '') as never);
+  const [full, empty] = example('control') as unknown as Parameters<typeof controlOf>[1][];
+  const row = (id: string, name: string) => ({ id, name, status: 'reporting', reading_kwh: 10, today_kwh: 1, month_kwh: 5, floor_id: 'f0', floor_name: 'Ground', accounts: [], accounts_count: 0, revision: 1, main: id === 'm-main', place: null }) as unknown as Parameters<typeof controlOf>[0][number];
+  const link = { state: 'ok', power_read_at: '2026-12-22T12:36:12Z', detail_read_at: '2026-12-22T12:36:12Z' };
+  const value = (v: number) => ({ key: 'power', slot: null, value: v, unit: 'kW', state: 'ok', reason: null, read_at: '2026-12-22T12:36:12Z', last_value: null });
+  const measuredNow = { connected: true, fresh_for_seconds: 1200, not_reporting_after_seconds: 3600, items: [['m-main', 186.4], ['m-shop3', 4.2]].map(([id, v]) => ({ meter_id: id, name: id, status: 'active', state: 'reporting', main: false, place: null, link, values: [value(v as number)] })) } as unknown as Parameters<typeof controlOf>[2];
+  const got = controlOf([row('m-main', 'Main meter'), row('m-shop3', 'Shop 3'), row('new', 'Connected a second ago')], full as Parameters<typeof controlOf>[1], measuredNow);
+  expect(got.meters.map((m) => [m.id, m.role, num(m, 'power'), m.customer, m.gap?.pct ?? null])).toEqual([['m-main', 'main', 186.4, null, 8.3], ['m-shop3', 'unit', 4.2, 'Example bakery', null]]);
+  expect(got.alerts.get('m-shop3')?.map((a) => [a.kind, a.slot, a.value, a.since])).toEqual([['voltage', '3', 204.6, Date.parse('2026-12-22T11:58:00Z')]]);
+  expect(got.limits.voltage_low).toBe(207);
+  const none = controlOf([], empty as Parameters<typeof controlOf>[1], { ...measuredNow, items: [] });
+  expect([none.reason, none.list, none.meters, none.summary.power_kw]).toEqual(['no_meters', [], [], null]);
+  const history = historyShown(example('history')[0] as never);
+  expect([history.series.length > 0, history.to > history.from]).toEqual([true, true]);
+  const lines = example('lines')[0] as unknown as Parameters<typeof dayLine>[0];
+  expect(dayLine(lines, lines?.items.map((l) => l.meter_id) ?? []).length).toBe(Math.floor((lines?.items[0]?.values.length ?? 0) / 2));
+});
+
 test('a server that does not have the page yet is told from a fault', () => {
   const err = (status: number) => new ApiError(status, { code: 'x', user_message: '', retryable: false, correlation_id: '', details: {} });
   expect([501, 500, 404].map((s) => notReady(err(s)))).toEqual([true, false, false]);
@@ -395,7 +416,6 @@ test('the history ends at the value on the screen, and a silent meter has a gap,
   }
 });
 
-const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src');
 test('the invented building is only in the development server; the product loads the page when it is opened', () => {
   const file = (f: string) => readFileSync(path.join(SRC, f), 'utf8');
   for (const f of ['shell/nav.ts', 'shell/sw-app.ts', 'shell/lazy-screens.ts', 'screens/system-index.ts']) expect(file(f), f).not.toMatch(/(from|import\()\s*'[^']*meter-control\//);
