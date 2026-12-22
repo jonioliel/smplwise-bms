@@ -398,6 +398,10 @@ def test_lists_that_name_cameras_leave_out_the_closed_one(w, user):
         assert c.request(method, API + url, headers=h).status_code == 403, url
     assert _one(w, "SELECT state FROM export_jobs WHERE id = 'x-free'") == "done"
     assert {d["notification_id"] for d in _json(w, "/notify/deliveries", user)["deliveries"]} == {"n-rec", "n-main"}
+    assert [m["id"] for m in _json(w, "/occupancy/mappings", "free")["items"]] == [m["id"] for m in _json(w, "/occupancy/mappings", "live")["items"]] == ["zshut"]
+    assert _json(w, "/occupancy/mappings", user)["items"] == [] and c.delete(f"{API}/occupancy/mappings/zshut", headers=h).status_code == 403
+    r = c.post(f"{API}/occupancy/mappings", json={"recorder_id": CLOSED, "camera_key": CAM_NAME, "frigate_zone": "z", "area_id": "a"}, headers=h)
+    assert r.status_code == 403 and [m["id"] for m in _json(w, "/occupancy/mappings", "free")["items"]] == ["zshut"], r.text
     for method, url, body in (("GET", f"/cameras/{shut}/source", None), ("GET", f"/cameras/{shut}/room", None), ("PUT", f"/cameras/{shut}/room", {"area_id": None}), ("PATCH", f"/cameras/{shut}", {"alias": "x"})):
         r = c.request(method, API + url, headers=h, **({"json": body} if body is not None else {}))
         assert r.status_code == 403 and r.json()["code"] == "forbidden" and CAM_NAME not in r.text, (url, r.text)

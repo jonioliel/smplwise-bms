@@ -111,7 +111,7 @@ def _seed(w: dict[str, Any]) -> dict[str, Any]:
 @pytest.fixture(scope="module")
 def world(tmp_path_factory) -> dict[str, Any]:
     w = _seed(_world(_settings(tmp_path_factory.mktemp("sweep"))))
-    _apart(w)
+    _apart(w, "floor", w["floor3"])
     return w
 
 
@@ -366,11 +366,13 @@ def test_readers_of_the_whole_installation(own, monkeypatch):
     assert {a["foreign_streams"] for a in got.values()} == {1}, "a closed recorder's stream is not counted as somebody else's"
 
 
-def _apart(w: dict[str, Any]) -> None:
-    """`apart`: every permission over the installation, and a deny on the camera cam3."""
+def _apart(w: dict[str, Any], scope: str = "camera", scope_id: str | None = None) -> None:
+    """`apart`: every permission over the installation, and a deny on the camera cam3 (or on a place of it)."""
     w["c"].get(f"{API}/me", headers=as_user("apart"))
     _binding(w["settings"], "apart", "allp", "installation", "*")
-    _binding(w["settings"], "apart", "allp", "camera", w["cams"]["cam3"], effect="deny")
+    _binding(w["settings"], "apart", "allp", scope, scope_id or w["cams"]["cam3"], effect="deny")
+    with Database(w["settings"].db_path).connection() as conn:
+        conn.execute("UPDATE cameras SET source_ref = ? WHERE id = ?", (CAM_NAME, w["cams"]["cam3"]))  # the camera of the zone mapping `zshut`
 
 
 def test_an_incident_follows_the_readers_cameras(own):
