@@ -57,6 +57,9 @@ ATTR_ALLOW = {
     "supported_color_modes",
     # CR-023: a `state_class: total` energy counter restarts when `last_reset` changes (services/energy_counter.py)
     "last_reset",
+    # METERS-EASY-CONNECT-2780: what the reading sensor of a meter says - the state of the link and when the power and the rest were
+    # last read. A constant value of a fresh reading is a reading; only these tell it from an old one (services/meter_discovery.link_of)
+    "poll_status", "last_priority_read", "last_detail_read", "energy_export_enabled",
     # CR-007 slice 2: what the devices-area controls offer (the modes an entity really has, its target range) and
     # the step an attribute confirmation must tolerate (a 3-speed fan lands on 33/67/100)
     "fan_modes", "min_temp", "max_temp", "target_temp_step", "percentage_step",

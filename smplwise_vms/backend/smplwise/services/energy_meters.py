@@ -59,6 +59,22 @@ def _attrs(row: Any) -> dict[str, Any]:
     return a if isinstance(a, dict) else {}
 
 
+def unit_of(unit: str | None) -> tuple[str, int] | None:
+    """(canonical unit, Wh per unit) of an energy unit in any letter case. METERS-EASY-CONNECT-2780: a milliwatt-hour (`mWh`, a battery
+    gauge) is not a megawatt-hour, although the two differ only by the case of a letter."""
+    text = (unit or "").strip()
+    return None if text.startswith("mW") else UNITS.get(text.lower())
+
+
+def _returned(row: Any) -> bool:
+    """A counter of energy given back to the grid. METERS-EASY-CONNECT-2780: a unique id that says the direction decides
+    (`...:energy_import` / `...:energy_export`); without one the names do."""
+    uid = str(row["unique_id"] or "") if "unique_id" in row.keys() else ""
+    if uid.endswith((":energy_import", ":energy_export")):
+        return uid.endswith("export")
+    return bool(RETURNED_RE.search(row["entity_id"] or "") or RETURNED_RE.search(str(row["name"] or "")))
+
+
 def judge(row: Any, *, same_device_meter: bool = False) -> Verdict:
     """The validation verdict of one mirror row (CR-023 section 5)."""
     domain = (row["domain"] or "").lower()
@@ -75,11 +91,11 @@ def judge(row: Any, *, same_device_meter: bool = False) -> Verdict:
         return rej("domain_rejected")
     if unit in POWER_UNITS or dclass in {"power", "apparent_power"}:
         return rej("power_unit")
-    if RETURNED_RE.search(row["entity_id"] or "") or RETURNED_RE.search(str(row["name"] or "")):
+    if _returned(row):
         return rej("returned_energy")
     if not unit:
         return rej("unit_missing")
-    if unit not in UNITS:
+    if unit_of(unit_raw) is None:
         return rej("unit_rejected")
     if dclass in REJECTED_CLASSES:
         return rej("device_class_rejected")
@@ -110,8 +126,9 @@ def judge(row: Any, *, same_device_meter: bool = False) -> Verdict:
     return Verdict("ok", "ok", "", canon, factor)
 
 
-def numeric_wh(state: Any, factor: int) -> int | None:
-    """The counter value in Wh, or None when the state is not a usable number (unavailable, text, negative, NaN)."""
+def numeric_wh(state: Any, factor: int, ratio: float = 1.0) -> int | None:
+    """The counter value in Wh, or None when the state is not a usable number (unavailable, text, negative, NaN). `ratio`: the
+    current-transformer ratio of a meter that counts on the secondary side."""
     if state is None:
         return None
     text = str(state).strip()
@@ -123,7 +140,7 @@ def numeric_wh(state: Any, factor: int) -> int | None:
         return None
     if v != v or v < 0 or v in (float("inf"),):
         return None
-    return int(round(v * factor))
+    return int(round(v * factor * ratio))
 
 
 # ---------------------------------------------------------------- candidates
@@ -144,7 +161,7 @@ def candidates(conn: sqlite3.Connection, q: str | None, area_id: str | None, inc
         where.append("e.area_id = ?")
         args.append(area_id)
     rows = conn.execute(
-        f"""SELECT e.entity_id, e.name, e.original_name, e.domain, e.device_class, e.unit, e.state, e.attributes_json, e.area_id, e.area_name, e.device_id,
+        f"""SELECT e.entity_id, e.unique_id, e.name, e.original_name, e.domain, e.device_class, e.unit, e.state, e.attributes_json, e.area_id, e.area_name, e.device_id,
                    e.ha_floor_id, e.ha_floor_name, {DEVICE_NAME_SQL} AS device_name
             FROM ha_entities e LEFT JOIN ha_devices d ON d.device_id = e.device_id AND d.removed_at IS NULL
             WHERE {' AND '.join(where)}
@@ -179,7 +196,8 @@ def _live_devices(conn: sqlite3.Connection) -> set[str]:
 
 # ---------------------------------------------------------------- registry
 
-COLUMNS = "m.id, m.source_kind, m.source_ref, m.display_name, m.unit, m.unit_factor, m.area_id, m.status, m.status_reason, m.max_kw, m.revision, m.created_at, m.created_by, m.updated_at, m.retired_at"
+COLUMNS = ("m.id, m.source_kind, m.source_ref, m.display_name, m.unit, m.unit_factor, m.area_id, m.status, m.status_reason, m.max_kw, m.revision, m.created_at, m.created_by, m.updated_at, m.retired_at, "
+           "m.ratio, m.is_main, m.floor_id AS place_floor_id, m.unit_id AS place_unit_id")  # METERS-EASY-CONNECT-2780 (0262)
 AREA_SQL = f"""SELECT {COLUMNS}, e.device_id AS device_id, {DEVICE_NAME_SQL} AS device_name, COALESCE(e.name, e.original_name) AS entity_name,
                       COALESCE(a.name, e.area_name) AS area_name, COALESCE(m.area_id, e.area_id) AS eff_area_id,
                       CASE WHEN a.area_id IS NOT NULL THEN a.floor_id ELSE e.ha_floor_id END AS floor_id,
@@ -235,7 +253,8 @@ def check_name_free(conn: sqlite3.Connection, name: str, exclude_id: str | None 
             raise conflict("meter_name_taken", NAME_TAKEN_MESSAGE, fields=["display_name"])
 
 
-def create(conn: sqlite3.Connection, *, source_ref: str, display_name: str | None, area_id: str | None, max_kw: float | None, actor: str | None) -> tuple[str, Verdict]:
+def create(conn: sqlite3.Connection, *, source_ref: str, display_name: str | None, area_id: str | None, max_kw: float | None, actor: str | None,
+           ratio: float = 1.0, is_main: bool = False, floor_id: str | None = None, unit_id: str | None = None) -> tuple[str, Verdict]:
     v = _check_source(conn, source_ref)
     row = _mirror(conn, source_ref)
     name = (display_name or "").strip() or (row["name"] if row is not None else "") or source_ref
@@ -243,9 +262,10 @@ def create(conn: sqlite3.Connection, *, source_ref: str, display_name: str | Non
     check_name_free(conn, name)
     mid, now = new_id(), now_iso()
     conn.execute(
-        """INSERT INTO energy_meters(id, source_kind, source_ref, display_name, unit, unit_factor, area_id, status, max_kw, revision, created_at, created_by, updated_at)
-           VALUES (?, 'ha_entity', ?, ?, ?, ?, ?, 'active', ?, 1, ?, ?, ?)""",
-        (mid, source_ref, name[:120], v.unit, v.unit_factor, area_id, float(max_kw) if max_kw else 100.0, now, actor, now),
+        """INSERT INTO energy_meters(id, source_kind, source_ref, display_name, unit, unit_factor, area_id, status, max_kw, revision, created_at, created_by, updated_at,
+                                     ratio, is_main, floor_id, unit_id)
+           VALUES (?, 'ha_entity', ?, ?, ?, ?, ?, 'active', ?, 1, ?, ?, ?, ?, ?, ?, ?)""",
+        (mid, source_ref, name[:120], v.unit, v.unit_factor, area_id, float(max_kw) if max_kw else 100.0, now, actor, now, float(ratio), int(is_main), floor_id, unit_id),
     )
     conn.execute("INSERT INTO energy_meter_epochs(id, meter_id, started_at, reason, source_ref, created_by, created_at) VALUES (?, ?, ?, 'first', ?, ?, ?)",
                  (new_id(), mid, now, source_ref, actor, now))
@@ -276,6 +296,11 @@ def update(conn: sqlite3.Connection, meter_id: str, revision: int, fields: dict[
         sets.append("area_id = ?"); args.append(fields["area_id"] or None); changed.append("area_id")
     if "max_kw" in fields and fields["max_kw"] is not None:
         sets.append("max_kw = ?"); args.append(float(fields["max_kw"])); changed.append("max_kw")
+    if "is_main" in fields and fields["is_main"] is not None and bool(fields["is_main"]) != bool(row["is_main"]):
+        sets.append("is_main = ?"); args.append(int(fields["is_main"])); changed.append("is_main")
+    if "floor_id" in fields and (fields["floor_id"], fields["unit_id"]) != (row["place_floor_id"], row["place_unit_id"]):  # the two together (meter_places.patch)
+        sets.append("floor_id = ?"); args.append(fields["floor_id"])
+        sets.append("unit_id = ?"); args.append(fields["unit_id"]); changed.append("place")
     if "status" in fields and fields["status"] is not None and fields["status"] != row["status"]:
         status = fields["status"]
         if status == "active":
@@ -327,9 +352,9 @@ def epochs(conn: sqlite3.Connection, meter_id: str) -> list[sqlite3.Row]:
 
 
 def replace(conn: sqlite3.Connection, meter_id: str, revision: int, *, at: str, final_wh: int | None, start_wh: int | None,
-            new_ref: str | None, note: str | None, actor: str | None) -> tuple[str, str]:
+            new_ref: str | None, note: str | None, actor: str | None, ratio: float | None = None) -> tuple[str, str]:
     """Close the current epoch and open a new one in the main DB (the store side is energy_store.start_epoch). Returns
-    (new epoch id, reason)."""
+    (new epoch id, reason). `ratio`: the current-transformer ratio of the new meter (None = as it was)."""
     row = require(conn, meter_id)
     _check_revision(row, revision)
     if row["status"] == "retired":
@@ -350,8 +375,8 @@ def replace(conn: sqlite3.Connection, meter_id: str, revision: int, *, at: str, 
     status, sreason = row["status"], row["status_reason"]
     if status == "paused" and sreason == "unit_changed":
         status, sreason = "active", None  # a new device with a valid unit resumes the meter
-    conn.execute("UPDATE energy_meters SET source_ref = ?, unit = ?, unit_factor = ?, status = ?, status_reason = ?, revision = revision + 1, updated_at = ? WHERE id = ?",
-                 (ref, unit, factor, status, sreason, now_iso(), meter_id))
+    conn.execute("UPDATE energy_meters SET source_ref = ?, unit = ?, unit_factor = ?, ratio = ?, status = ?, status_reason = ?, revision = revision + 1, updated_at = ? WHERE id = ?",
+                 (ref, unit, factor, float(ratio) if ratio else row["ratio"], status, sreason, now_iso(), meter_id))
     return eid, reason
 
 

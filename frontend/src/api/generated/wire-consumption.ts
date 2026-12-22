@@ -16,6 +16,61 @@ export interface BuildingFilterChoice {
   is_shared: boolean;
 }
 
+/** What saving would do; `problems` empty = it can be saved. `value` is the reading after the transformer ratio, `raw` the sensor's own. */
+export interface ConnectCheck {
+  ref: string;
+  ok: boolean;
+  problems: string[];
+  warnings: string[];
+  meter_id: string | null;
+  value: number | null;
+  unit: "kWh" | "m3";
+  raw: string | null;
+  raw_unit: string | null;
+  power_kw: number | null;
+  max_kw: number | null;
+  reported_at: string | null;
+  link: MeterLink;
+}
+
+export interface ConnectChecks {
+  items: ConnectCheck[];
+}
+
+export interface ConnectFloor {
+  id: string;
+  name: string;
+  building_id: string;
+  building_name: string;
+}
+
+/** The floors and the units a meter can be put on; no units for a caller who may not see them. */
+export interface ConnectPlaces {
+  floors: ConnectFloor[];
+  units: ConnectUnit[];
+}
+
+export interface ConnectResult {
+  ref: string;
+  status: "created" | "exists" | "failed";
+  meter_id: string | null;
+  problem: string | null;
+}
+
+export interface ConnectResults {
+  items: ConnectResult[];
+  created: number;
+  existing: number;
+  failed: number;
+}
+
+export interface ConnectUnit {
+  id: string;
+  label: string;
+  kind: string;
+  floor_id: string;
+}
+
 export interface EnergyAccount {
   id: string;
   name: string;
@@ -575,6 +630,9 @@ export interface EnergyMeter {
   epochs?: EnergyMeterEpoch[];
   used_in?: EnergyMeterUse[];
   warning?: string | null;
+  ratio: number;
+  main: boolean;
+  place: MeterPlace | null;
   buildings?: string[] | null;
 }
 
@@ -924,6 +982,110 @@ export interface EnergyVersionPlan {
   drafts: number;
   range_to: string | null;
   message_he: string;
+}
+
+export interface FoundCounter {
+  ref: string;
+  role: "energy_import" | "tariff" | "water";
+  slot: string | null;
+  confidence: "high" | "low" | "medium";
+  reason: string;
+  value: number | null;
+  unit: "kWh" | "m3";
+}
+
+export interface FoundMeter {
+  medium: "electricity" | "water";
+  name: string;
+  device_id: string | null;
+  model: string | null;
+  area_name: string | null;
+  confidence: "high" | "low" | "medium";
+  reasons: string[];
+  ratio_included: boolean;
+  main: boolean;
+  counter: FoundCounter;
+  sensors: FoundSensor[];
+  tariffs: FoundSensor[];
+  others: FoundOther[];
+  link: MeterLink;
+  place: FoundPlace | null;
+  place_from: "area" | "name" | null;
+  already_meter_id: string | null;
+  already_name: string | null;
+  blocked: "water_denied" | "water_off" | null;
+}
+
+export interface FoundMeters {
+  items: FoundMeter[];
+  truncated: boolean;
+  floors: ConnectFloor[];
+  units: ConnectUnit[];
+}
+
+export interface FoundOther {
+  ref: string;
+  name: string;
+  value: number | null;
+}
+
+export interface FoundPlace {
+  floor_id: string;
+  unit_id: string | null;
+}
+
+export interface FoundSensor {
+  ref: string;
+  role: "apparent_power" | "current" | "energy_export" | "energy_import" | "frequency" | "power" | "power_factor" | "reactive_power" | "tariff" | "voltage";
+  slot: string | null;
+  confidence: "high" | "low" | "medium";
+  reason: string;
+}
+
+export interface MeasurementList {
+  connected: boolean;
+  fresh_for_seconds: number;
+  items: MeterMeasurements[];
+}
+
+/** What the meter's reading sensor says; `none` = it has no such sensor. */
+export interface MeterLink {
+  state: "communication_error" | "format_detection_pending" | "identity_error" | "model_mismatch" | "none" | "ok" | "read_error" | "serial_mismatch" | "unknown" | "waiting";
+  power_read_at: string | null;
+  detail_read_at: string | null;
+}
+
+export interface MeterMeasurements {
+  meter_id: string;
+  name: string;
+  status: "active" | "paused" | "retired";
+  main: boolean;
+  place: MeterPlace | null;
+  link: MeterLink;
+  values: MeterValue[];
+}
+
+/** Where a meter stands. No unit = a shared meter, or a caller who may not see the units of the building. */
+export interface MeterPlace {
+  floor_id: string;
+  floor_name: string;
+  building_id: string;
+  building_name: string;
+  unit_id: string | null;
+  unit_label: string | null;
+  unit_kind: string | null;
+}
+
+/** One measurement. `value` is null unless `state` is ok; 0 is a real reading. `last_value` only for an old reading. */
+export interface MeterValue {
+  key: "apparent_power" | "current" | "energy_export" | "energy_import" | "frequency" | "power" | "power_factor" | "reactive_power" | "tariff" | "voltage";
+  slot: string | null;
+  value: number | null;
+  unit: string | null;
+  state: "missing" | "ok" | "stale";
+  reason: string | null;
+  read_at: string | null;
+  last_value: number | null;
 }
 
 export interface WaterAccount {
@@ -1336,6 +1498,7 @@ export interface WaterMeter {
   today: WaterDisplay | null;
   month_l: number | null;
   month: WaterDisplay | null;
+  place: MeterPlace | null;
   source_ref?: string;
   rules?: WaterMeterRules;
   epochs?: WaterEpoch[];
@@ -1613,6 +1776,11 @@ export interface WaterVatRate {
 
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */
 export interface ConsumptionRoutes {
+  "GET /api/v1/energy/connect": FoundMeters;
+  "GET /api/v1/energy/connect/places": ConnectPlaces;
+  "POST /api/v1/energy/connect/check": ConnectChecks;
+  "POST /api/v1/energy/connect": ConnectResults;
+  "GET /api/v1/energy/measurements": MeasurementList;
   "GET /api/v1/energy/candidates": EnergyCandidateList;
   "GET /api/v1/energy/meters": EnergyMeterList;
   "GET /api/v1/energy/meters/{meter_id}": EnergyMeter;
