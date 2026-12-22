@@ -150,6 +150,8 @@ NOT_ABOUT_A_PERSON: frozenset[str] = frozenset({
     # TENANTS-COMMITTEE-SCHEDULES-2740: a schedule value exposed to a building's committee (no person), and the committee's requests -
     # acts of the committee seat (a membership id, the values); the person's own part is the activity row of each request, on the card
     "tenant_committee_items", "tenant_committee_changes",
+    # UNIT-TYPES-2780: the installation's words for its units and the types new units take; a person's own unit is exported by its name
+    "tenant_unit_types", "tenant_unit_type_defaults",
 })
 NEVER_IN_A_COPY: frozenset[str] = frozenset({
     "phone_key", "public_key", "key_id", "attempt_hash", "code_hash", "current_hash", "previous_hash", "sibling_hash", "link_hash",
