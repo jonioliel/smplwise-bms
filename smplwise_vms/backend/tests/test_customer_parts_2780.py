@@ -155,7 +155,7 @@ def test_the_meters_of_his_accounts_lead_to_their_own_page(g, dana):  # noqa: F8
     for mid, name, status in (("m1", "מונה דירה 5", "active"), ("m2", "מונה ישן", "retired")):
         put(g, "energy_meters", id=mid, source_ref=f"sensor.{mid}", display_name=name, unit="kWh", unit_factor=1000, status=status, created_at=NOW, updated_at=NOW)
         put(g, "energy_account_meters", account_id="ac1", meter_id=mid)
-    assert parts(g, dana)["meters"] == [{"id": "m1", "utility": "power", "name": "מונה דירה 5"}]
+    assert parts(g, dana)["meters"] == [{"id": "m1", "utility": "power", "name": "מונה דירה 5", "starts_on": "2026-01-01", "ends_on": None}]
 
 
 # ---------------------------------------------------------------- whoever held the unit on that day

@@ -177,6 +177,21 @@ no longer be computed), `unit_left`, and `link_lost` (a resident's extra unit th
 - **Audit**: `customers.turnover` and `customers.turnover.undo`, one row for each of the two customers, with ids, dates and codes only. No row
   names the other customer; the id of the turnover joins the two, and it opens nothing by itself.
 
+- **The paper of the final bill** (electricity and water): its title says "final bill", its first note says until which day it charges, and
+  for a meter that went silent it says by which reading the account was closed, with the date, instead of promising a next bill. Hebrew
+  and English, like every note of a bill; the title is Hebrew, as on every bill. The words are decided when the bill is computed
+  (`compute(final=...)` in the action, and afterwards by the last day of the account), so a draft that is computed again and a correction
+  keep them, and the draft that comes back with an undo is a regular one. A regular bill did not change by a letter.
+- **The days of a meter on the customer card** (`GET /customers/{id}/parts`, `meters[].starts_on` / `ends_on`): the meter goes on counting
+  for the next customer. After a turnover these are the days of the account. Without one the meter begins with the account, or with the
+  stay it was opened in, and ends with the last stay once the customer holds no place and the account rests or the meter is on an open
+  account of somebody else. The strip of a unit (`GET /customers/units/{unit_id}`) has only the meters that count for him today. The chart
+  itself is read from the meter, so the screen asks for these days only.
+
+- **A resident of the next customer who was registered before the turnover.** A card made in a held unit joins the unit's customer
+  (CUSTOMER-TWO-DOORS-2780). When `next.contacts` names it, it moves to the next customer and is not on the card of who left any more; the
+  undo puts it back. A contact who was given the bills of who left keeps them, and stays on that card too.
+
 ## 4. Not built
 
 - The screen (the customer card's row).
@@ -188,8 +203,7 @@ no longer be computed), `unit_left`, and `link_lost` (a resident's extra unit th
 - Splitting a floor into units, or several units into a floor, while it passes on.
 - Offering the unit's own meters when he holds several places (needs the unit of a meter: METERS-EASY-CONNECT-2780); until then the
   person chooses the accounts.
-- A mark "final" on the paper, and other words there for a meter that did not report: the sentence about the next bill is the one of a
-  regular bill.
+- A file (PDF) of a water bill: the product has none yet, so the final water bill has its words on the screen only.
 - Water accounts while the water module is off: they are not part of the action.
 - Arabic and Russian texts.
 
@@ -199,6 +213,13 @@ no longer be computed), `unit_left`, and `link_lost` (a resident's extra unit th
 
 - electricity: 1 kWh an hour, 1 to 14 September = 14 x 24 = 336.00 kWh x 0.5000 = 168.00, with VAT 198.24;
 - water: 0.020 m3 an hour, the same days = 336 x 0.020 = 6.720 m3; water 67.20 + VAT 12.10, sewage 33.60 + VAT 6.05: 118.95.
+
+Run on the test server on 22 December 2026: this file on 79c585abe, 78 passed; 97 neighbouring files (bills, meters, customers,
+residents, backup, wire types, texts) 2662 passed, 5 skipped, 0 failed. About 74 of them ran on cbfd36525, which differs in one Hebrew
+sentence and in the recorded statements. Not run: the browser tests, the whole suite and the gate.
+
+`tests/fixtures/bill_ledger_b_sql_golden.json` was recorded again on purpose. The one difference is the read of
+`customers.account.<energy|water>.<id>` before a draft is written, inside the write transaction: 42 lines added, none removed or changed.
 
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)
 
