@@ -413,6 +413,13 @@ def test_the_ratio_multiplies_every_reading_also_over_a_gap_and_a_restart(w):
     assert w["c"].get(f"{ENERGY}/meters/{mid}").json()["value_kwh"] == 10.0
 
 
+def test_a_main_meter_connected_on_a_quiet_night_has_room_for_the_whole_building(w):
+    device(w, "d1", "A", {"a_energy": ("Energy", "5", KWH), "a_power": ("Power", "3", KW)})
+    device(w, "d2", "B", {"b_energy": ("Energy", "5", KWH), "b_power": ("Power", "3", KW)})
+    connect(w, [pick("sensor.a_energy", "main", main=True), pick("sensor.b_energy", "flat")])
+    assert {r["display_name"]: r["max_kw"] for r in rows(w, "SELECT display_name, max_kw FROM energy_meters")} == {"main": 1000, "flat": 100}
+
+
 def test_a_large_meter_gets_a_power_limit_that_does_not_hold_its_readings(w):
     """The default limit (100 kW) holds every reading of a 300 kW meter back; the limit of a connected meter follows its power and ratio."""
     device(w, "d1", "Big", {"big_energy": ("Energy", "1000", KWH), "big_power": ("Power", "300", KW)})
@@ -433,9 +440,10 @@ def test_a_large_meter_gets_a_power_limit_that_does_not_hold_its_readings(w):
 def test_a_replaced_counter_keeps_the_ratio_unless_the_new_meter_has_another(w):
     device(w, "d1", "A", {"a_energy": ("Energy", "1000", KWH)})
     mid = connect(w, [pick("sensor.a_energy", "א", ratio=20)])["items"][0]["meter_id"]
-    r = w["c"].post(f"{ENERGY}/meters/{mid}/replace", json={"revision": 1})
-    assert r.status_code == 200 and r.json()["ratio"] == 20.0
-    r = w["c"].post(f"{ENERGY}/meters/{mid}/replace", json={"revision": 2, "ratio": 40, "at": (dt.datetime.now(UTC) + dt.timedelta(seconds=5)).isoformat().replace("+00:00", "Z")})
+    later = lambda s: (dt.datetime.now(UTC) + dt.timedelta(seconds=s)).isoformat().replace("+00:00", "Z")  # a counter life is longer than nothing
+    r = w["c"].post(f"{ENERGY}/meters/{mid}/replace", json={"revision": 1, "at": later(5)})
+    assert r.status_code == 200 and r.json()["ratio"] == 20.0, r.text
+    r = w["c"].post(f"{ENERGY}/meters/{mid}/replace", json={"revision": 2, "ratio": 40, "at": later(10)})
     assert r.status_code == 200 and r.json()["ratio"] == 40.0, r.text
 
 
@@ -452,6 +460,25 @@ def test_a_unit_is_shown_and_taken_only_with_the_right_to_see_units(w):
     assert (mine["unit_id"], mine["unit_label"], mine["floor_id"]) == (u5, "5", w["ids"]["floor2"])
     theirs = w["c"].get(f"{ENERGY}/meters", headers=as_user("omer")).json()["items"][0]["place"]
     assert (theirs["unit_id"], theirs["unit_label"], theirs["floor_id"]) == (None, None, w["ids"]["floor2"])
+
+
+def test_who_sees_only_the_floor_does_not_take_a_meter_out_of_its_unit(w):
+    from automations_fixture import role
+
+    turn_on(w, "tenants.enabled")
+    floor, other = w["ids"]["floor2"], w["ids"]["floor3"]
+    u5 = unit(w, floor, "5")
+    device(w, "d1", "A", {"a_energy": ("Energy", "5", KWH)})
+    mid = connect(w, [pick("sensor.a_energy", "דירה 5", unit_id=u5)])["items"][0]["meter_id"]
+    bind(w["c"], w["settings"], "omer", role(w["c"], "meters only", ["energy.view", "energy.manage"]), "installation", "*")
+
+    def save(revision: int, **body) -> tuple:
+        r = w["c"].patch(f"{ENERGY}/meters/{mid}", json={"revision": revision, **body}, headers=as_user("omer"))
+        assert r.status_code == 200 and r.json()["place"]["unit_id"] is None, r.text  # and is never told which unit it was
+        return tuple(rows(w, "SELECT floor_id, unit_id, is_main FROM energy_meters")[0])
+
+    assert save(1, floor_id=floor, unit_id=None, main=True) == (floor, u5, 1)
+    assert save(2, floor_id=other, unit_id=None) == (other, None, 1)
 
 
 def test_with_the_tenants_module_off_there_are_floors_and_no_units(w):
