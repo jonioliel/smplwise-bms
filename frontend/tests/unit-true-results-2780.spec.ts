@@ -65,6 +65,8 @@ interface Case {
   tag: string;
   props?: Record<string, unknown>;
   start?: boolean;
+  /** how often `read` is asked before the action, the mock's own reading included (2 when not said) */
+  opens?: number;
   /** the read whose failure is the case (under api/v1/), and its answer for a state; without an answer the mock of `mocks` gives it */
   read: string;
   answer?: (on: boolean) => unknown;
@@ -121,13 +123,15 @@ const homeUsers = (users: unknown[]) => ({ users, can_manage: true, actor_ha_adm
   scopes: [{ type: 'installation', id: '*', name: 'כל ההתקנה' }], password: { min_length: 10, max_length: 128 }, limit: 50 });
 
 const LIMITS = { depth: 4, leaves: 20, actions: 3 };
-const LEAF = { signal: 'doors.open', op: 'is', value: true };
+const LEAF = { signal: 'doors.open', cmp: 'is_true' };
 const DEFINITION = { when: { op: 'and', items: [LEAF] }, actions: [{ type: 'set_flag', flag: 'flag_1', value: true }], options: {} };
 const scenario = (enabled: boolean) => ({ id: 's1', name: 'דלת פתוחה', description: '', enabled, version: 3, tested_version: 3, state: enabled ? 'ok' : 'off', state_reason: null, state_reason_text: '', last_eval_at: null, last_result: null,
-  last_fire_at: null, fires_today: 0, modules: ['doors'], warnings: [], redacted_leaves: [], definition: DEFINITION });
-const SCEN_OTHERS = { 'scenarios/signals': { signals: [{ key: 'doors.open', module: 'doors', name: 'דלת פתוחה', type: 'bool', ops: ['is'] }], limits: LIMITS, actions: [], flags: [] }, 'scenarios/s1': scenario(false),
-  'scenarios/choices': { departments: [], categories: [], people: [], flags: [], areas: [] } };
-const SCEN_STATUS = { enabled: true, kill_switch: false, can: { view: true, manage: true }, counts: { total: 1, enabled: 0 } };
+  last_fire_at: null, fires_today: 0, tickets_today: 0, owner: { id: 'u-admin', name: 'מנהל' }, service_identity: '', action_types: ['set_flag'], modules: ['doors'], warnings: [], redacted_leaves: [], definition: DEFINITION });
+const SCEN_OTHERS = { 'scenarios/signals': { signals: [{ id: 'doors.open', module: 'doors', module_label: 'דלתות', kind: 'bool', label: 'דלת פתוחה', label_en: 'Door open', unit: '', max_age_s: 60, subject: 'none', range: null,
+    default_margin: 0, default_debounce_s: 0, subjects: [] }], limits: LIMITS, actions: ['notify', 'set_flag'], tickets_on: false,
+    option_defaults: { cooldown_s: 60, clear_after_s: 0, for_s: 0, on_unknown: 'hold', unknown_grace_s: 60 }, option_ranges: {} }, 'scenarios/s1': scenario(false),
+  'scenarios/choices': { users: [], roles: [], departments: [] } };
+const SCEN_STATUS = { enabled: true, kill_switch: false, can: { view: true, manage: true, admin: true }, can_use: true, actions: { notify: true, create_service_request: false, set_flag: true }, tickets_on: false };
 
 const bridge = (on: boolean) => ({ configured: true, sync: { connected: true, ha_version: '2026.12', entities: 10, last_event_at: NOW, last_registry_at: NOW, last_snapshot_at: NOW, last_error: null },
   bridge: { paired: false, paired_at: null, directory_users: 0, last_directory_at: null, last_call_at: null, integration_version: null },
@@ -171,7 +175,7 @@ const CASES: Case[] = [
     done: 'system-notices .toast', words: 'נשמר', stays: '#bg-name', proves: true,
   },
   {
-    name: 'the notice boards module: turned on', tag: 'system-notices', read: 'notices/boards', answer: () => boards(), others: { ...NOTICE_OTHERS, 'notices/settings': settings(false) }, write: 'PATCH notices/settings', written: { settings: settings(true).settings },
+    name: 'the notice boards module: turned on', tag: 'system-notices', read: 'notices/boards', answer: () => boards(), others: { ...NOTICE_OTHERS, 'notices/settings': settings(false) }, opens: 1, write: 'PATCH notices/settings', written: { settings: settings(true).settings },
     ready: '[data-module-switch]', press: async (page) => page.locator('system-notices [data-module-switch]').click(),
     done: 'system-notices .toast', words: 'נשמר', stays: '[data-module-switch]', proves: false,
   },
@@ -215,7 +219,7 @@ const CASES: Case[] = [
     done: 'ticket-detail [data-flash="ok"]', words: 'האחראי בארגון עודכן', stays: '[data-ticket-detail]', proves: true,
   },
   {
-    name: 'a service request: the payment demand rule', tag: 'ticket-costs-tab', props: { ticket: { id: CID, number: 1044, title: 'דליפת מים', status: 'in_progress' } }, mocks: (page) => installCostsTabMock(page),
+    name: 'a service request: the payment demand rule', tag: 'ticket-costs-tab', props: { ticket: { id: CID, number: 1044, title: 'דליפת מים', status: 'in_progress', revision: 5, cost: { status: 'not_required', can_view: true, can_decide: true, can_set_requirement: true } } }, mocks: (page) => installCostsTabMock(page),
     read: `tickets/${CID}/costs`, write: `POST tickets/${CID}/costs/requirement`, ready: '[data-costs-tab]',
     press: async (page) => page.locator('ticket-costs-tab').evaluate((el) => {
       const c = el as unknown as { data: { external_assignments: unknown[] }; setClaimMode(a: unknown, m: string): Promise<void> };
@@ -282,16 +286,24 @@ async function open(page: Page, c: Case): Promise<Server> {
   await page.evaluate(([tag, props]) => {
     document.body.appendChild(Object.assign(document.createElement(tag as string), props));
   }, [c.tag, c.props ?? {}] as const);
-  await expect.poll(() => server.readCount).toBeGreaterThan(1);
+  if (c.tag === 'system-diagnostics') { // its tab reads when it is chosen
+    await page.locator(c.tag).evaluate((el) => {
+      const d = el as unknown as { tab: string; canEdit: boolean; loadHa(): Promise<unknown> };
+      d.tab = 'ha';
+      d.canEdit = true;
+      void d.loadHa();
+    });
+  }
+  await expect.poll(() => server.readCount).toBeGreaterThanOrEqual(c.opens ?? 2);
   if (c.tag === 'system-access') {
     await expect(page.locator('system-access sw-table')).toBeVisible();
     await set(page, c.tag, { selected: 'u-dan' });
+    await expect(page.locator('system-access [data-alarm-user-policy] .err')).toHaveText('not found'); // the alarm has no answer here, and says so
   }
   if (c.tag === 'system-devices') {
     await expect(page.locator('system-devices sw-table')).toBeVisible();
     await set(page, c.tag, { selected: 'cam-1' });
   }
-  if (c.tag === 'system-diagnostics') await set(page, c.tag, { tab: 'ha', canEdit: true });
   await expect(page.locator(`${c.tag} ${c.ready.split(', ')[0]}`).first()).toBeVisible();
   expect(errors).toEqual([]);
   return server;
@@ -319,6 +331,8 @@ for (const c of CASES) {
 
   test(`${c.name}: the second read is not answered - sent and not confirmed, what was on screen stays, and the key reads again without sending again`, async ({ page }) => {
     const server = await open(page, c);
+    const alerts = page.locator(`${c.tag} [role="alert"], ${c.tag} sw-state-panel[state="error"], ${c.tag} .err`);
+    const before = await alerts.count(); // a part of the screen that has no answer here says so from the start
     server.reads = 'down';
     await c.press(page);
     await expect.poll(() => server.writes.length).toBe(1);
@@ -327,7 +341,7 @@ for (const c of CASES) {
     await expect(row(page).locator('p')).toHaveText(`אין חיבור לשרת. ${UNREAD}`);
     await expect(row(page)).toBeInViewport();
     await expect(page.locator(c.stays.split(', ').map((s) => `${c.tag} ${s}`).join(', ')).first(), 'what was on screen stays').toBeVisible();
-    await expect(page.locator(`${c.tag} [role="alert"], ${c.tag} sw-state-panel[state="error"], ${c.tag} .err`), 'one message, not two').toHaveCount(0);
+    await expect(alerts, 'one message, not two').toHaveCount(before);
     if (process.env.SW_SHOTS) await page.screenshot({ path: path.join(process.env.SW_SHOTS, `${c.name.replace(/[^a-z]+/g, '-')}.png`) }); // a look at every screen by hand
     const reads = server.readCount;
     await again(page).click();
@@ -566,7 +580,7 @@ test.describe('the automations', () => {
       const store = (window as unknown as Win).T.store() as unknown as Store & { copy(k: string, id: string, b: unknown): Promise<{ item: { id: string; name: string } }> };
       const it = (await store.list({ limit: 500 })).items.find((x) => x.id === '1727700000002')!;
       const r = await store.copy('automation', it.id, { name: 'עותק לבדיקה', client_request_id: 'c1' });
-      const d = document.createElement('automation-drawer') as HTMLElement & Record<string, unknown>;
+      const d = document.createElement('automation-drawer') as HTMLElement;
       Object.assign(d, { kind: 'automation', itemId: r.item.id, open: true, enableOffer: r.item });
       document.body.replaceChildren(d);
       return r.item;

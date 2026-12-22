@@ -427,7 +427,7 @@ export class AutomationDrawer extends LitElement {
     const e = this.enabling;
     if (!e) return '';
     try {
-      e.on = (await autoApi().get('automation', e.id)).enabled === true;
+      e.on = ['on', 'running'].includes((await autoApi().get('automation', e.id)).state);
     } catch (err) {
       return mapAutomationError(err).message;
     }
