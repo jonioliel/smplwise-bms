@@ -141,6 +141,8 @@ function catalogueRow(cat) {
 // ---------------------------------------------------------------- part 1b: source-text tables
 // CR-I18N-COMBINED-B-2442: a file that reads two tables imports the second under an alias (`import { tr as trTime } from '../i18n/msg/time'`);
 // each call is counted for the table its own translator reads.
+/** The start of a line that is a comment from its beginning: `//`, `/*` or the ` * ` of a block. */
+const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*\s)/;
 const TR_CALL = /\b(\w+)\(\s*(['"`])((?:\\.|(?!\2)[^\\])*?)\2/g;
 function unescape(s) {
   return s.replace(/\\(['"`\\])/g, '$1').replace(/\\n/g, '\n');
@@ -158,6 +160,7 @@ function msgRows(catalogues) {
     if (!imp.length || rel(p).startsWith('i18n/msg/')) continue;
     for (const m of src.matchAll(TR_CALL)) {
       if (m[2] === '`' && m[3].includes('${')) continue;
+      if (COMMENT_LINE.test(src.slice(src.lastIndexOf('\n', m.index) + 1, m.index))) continue; // an example in a comment is not a text
       for (const i of imp) if (i.local === m[1]) used.get(i.name).add(unescape(m[3]));
     }
   }
