@@ -13,7 +13,7 @@ import sqlite3
 from dataclasses import dataclass, field
 from typing import Any, Iterable
 
-from ..rbac import INSTALLATION, Decision, Principal, _active_bindings, authorize, require, role_permissions
+from ..rbac import INSTALLATION, Decision, Evaluator, Principal, _active_bindings, authorize, require, role_permissions
 from . import page_access
 
 
@@ -164,8 +164,10 @@ class RowScope:
 def row_scope(conn: sqlite3.Connection, principal: Principal, permission: str) -> RowScope:
     from .page_sources import Sources  # late: page_sources reads this module's camera_scope
 
-    return RowScope(camera_scope(conn, principal, permission), authorize(conn, principal, permission, INSTALLATION).allowed,
-                    Sources(conn, principal).open_recorders(permission))
+    who = Evaluator(conn, principal)
+    wide = who.authorize(permission, INSTALLATION).allowed
+    # the bindings the decision has read say whether anybody is limited at all: a notification to many people asks no further statement each
+    return RowScope(camera_scope(conn, principal, permission), wide, Sources(conn, principal, who._bindings).open_recorders(permission) if wide else None)
 
 
 def camera_reach_for_placement(conn: sqlite3.Connection, principal: Principal) -> CameraScope:

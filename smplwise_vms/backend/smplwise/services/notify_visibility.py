@@ -221,7 +221,8 @@ class Reach:
         kind = n.get("subject_kind")
         sid = n.get("subject_id")
         if origin.get("events_scope"):
-            return self._events().allows_row(origin.get("camera_id"), None) and (bool(origin.get("camera_id")) or self._recorder(n, "events.read"))
+            sc, camera = self._events(), origin.get("camera_id")
+            return sc.allows_row(camera, None) and (bool(camera) or sc.recorders is None or sc.allows_recorder(note_recorder(self.conn, n)))
         if kind == "camera":
             return self._events().allows_row(sid, None)
         if kind == "entity":

@@ -15,7 +15,6 @@ first one: with roles that differ in their choices only the route knows which pe
 Nothing here grants anything, and everything here is a no-op for a person who is not limited (one indexed read)."""
 from __future__ import annotations
 
-import dataclasses
 import sqlite3
 import threading
 import time
@@ -31,11 +30,11 @@ STANDALONE = page_access.STANDALONE
 class Sources:
     """What of the recorders and cameras the choice leaves to one person. Built per request (or per re-check), never kept."""
 
-    def __init__(self, conn: sqlite3.Connection, principal: Any):
+    def __init__(self, conn: sqlite3.Connection, principal: Any, bindings: list[sqlite3.Row] | None = None):
+        """`bindings`: the person's active bindings when the caller has read them already (a loop over many people pays nothing more)."""
         self.conn = conn
         self.principal = principal
-        self.limits = page_access.limits(conn, principal)
-        self._whole: page_access.Limits | None = None
+        self.limits = page_access.limits(conn, principal, bindings)
         self._closed: dict[tuple[str, ...], frozenset[str]] = {}
 
     @property
@@ -43,24 +42,13 @@ class Sources:
         """Does the choice narrow recorders or cameras (a choice of pages or of a home page alone does not)?"""
         return self.limits is not None and any(c is not None and c.limits_cameras for c in self.limits.choices())
 
-    def _installation(self) -> page_access.Limits:
-        """The same limits over the roles bound at the WHOLE installation: a recorder is an installation-level thing, and a role held on
-        one floor, not narrowed by a choice, must not open a recorder that the installation-wide role closes."""
-        if self._whole is None:
-            from ..rbac import INSTALLATION, _active_bindings
-
-            assert self.limits is not None
-            held = frozenset(b["role_id"] for b in _active_bindings(self.conn, self.principal) if b["effect"] != "deny" and (b["scope_type"], b["scope_id"]) == INSTALLATION)
-            self._whole = dataclasses.replace(self.limits, held=held)
-        return self._whole
-
     def recorder(self, recorder_id: str | None, *permissions: str) -> bool:
         """May the person reach something of this recorder with ANY of the permissions? None / STANDALONE = the cameras without a
         recorder (Home Assistant, door stations). The permission itself is judged by the caller."""
         if not self.limited:
             return True
         holds = page_access._role_holds(self.conn)
-        return any(page_access._source_open(self._installation(), recorder_id, p, holds) for p in permissions)
+        return any(page_access._source_open(self.limits, recorder_id, p, holds) for p in permissions)
 
     def require_recorder(self, recorder_id: str | None, *permissions: str) -> None:
         """403 `recorder_closed`, audited under the first permission, for what belongs to a recorder that is closed to this person."""
