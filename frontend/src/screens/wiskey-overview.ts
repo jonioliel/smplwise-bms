@@ -896,7 +896,7 @@ export class WiskeyOverview extends LitElement {
     .stats {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(var(--sw-kpi-compact-col-min, 168px), 240px));
-      gap: 12px;
+      gap: var(--sw-s-3);
     }
     @media (max-width: 600px) {
       .stats {
@@ -918,7 +918,7 @@ export class WiskeyOverview extends LitElement {
     .side {
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: var(--sw-s-3);
       min-inline-size: 0;
     }
     .toolbar {
@@ -930,7 +930,7 @@ export class WiskeyOverview extends LitElement {
     .search {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: var(--sw-s-1h);
       padding-inline: 10px;
       min-block-size: 34px;
       border: 1px solid var(--sw-border-strong);
@@ -967,7 +967,7 @@ export class WiskeyOverview extends LitElement {
     }
     .filters {
       display: flex;
-      gap: 6px;
+      gap: var(--sw-s-1h);
       flex-wrap: wrap;
     }
     .count {
@@ -979,7 +979,7 @@ export class WiskeyOverview extends LitElement {
     .grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-      gap: 12px;
+      gap: var(--sw-s-3);
     }
     /* R5-SECURITY: a station card is the hero step of this screen (radius lg, shadow 2); a ringing one is a FILLED warning field,
        an offline one steps down a tone */
@@ -1061,7 +1061,7 @@ export class WiskeyOverview extends LitElement {
     .ring {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: var(--sw-s-1h);
       align-self: flex-start;
       padding: 4px 12px;
       border-radius: var(--sw-r-pill);
@@ -1143,7 +1143,7 @@ export class WiskeyOverview extends LitElement {
     .picture {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
+      gap: var(--sw-s-2);
       min-inline-size: 0;
     }
     .picture .why {
@@ -1168,7 +1168,7 @@ export class WiskeyOverview extends LitElement {
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 6px;
+      gap: var(--sw-s-1h);
       block-size: 100%;
       padding: 8px;
       text-align: center;
@@ -1195,7 +1195,7 @@ export class WiskeyOverview extends LitElement {
     .note {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: var(--sw-s-2);
       padding: 8px 12px;
       border-radius: var(--sw-r-md);
       font-size: var(--sw-fs-sm);
@@ -1220,14 +1220,14 @@ export class WiskeyOverview extends LitElement {
     .actions {
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: var(--sw-s-2);
       padding-block-start: 8px;
       border-block-start: 1px solid var(--sw-border);
     }
     .actions .row {
       display: flex;
       flex-wrap: wrap;
-      gap: 6px;
+      gap: var(--sw-s-1h);
     }
     .result {
       padding: 6px 10px;
