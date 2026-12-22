@@ -107,6 +107,7 @@ export class PageAccessScreen extends LitElement {
       block-size: 100%;
       overflow: hidden;
       --pa-gap: var(--sw-s-4);
+      --pa-line: 1px; /* the hairline of the whole screen: the tree and the recorder lines read it too */
     }
     sw-page {
       flex: 1;
@@ -117,7 +118,7 @@ export class PageAccessScreen extends LitElement {
       flex-direction: column;
     }
     .who {
-      min-inline-size: 220px;
+      min-inline-size: calc(var(--sw-s-10) * 5.5);
     }
     select {
       text-overflow: ellipsis;
@@ -129,7 +130,7 @@ export class PageAccessScreen extends LitElement {
       flex: 1;
       min-block-size: 0;
       display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(340px, 400px);
+      grid-template-columns: minmax(0, 1fr) minmax(calc(var(--sw-s-10) * 8.5), calc(var(--sw-s-10) * 10));
       gap: var(--pa-gap);
       padding-block-end: var(--sw-s-4);
     }
@@ -192,18 +193,18 @@ export class PageAccessScreen extends LitElement {
     .rolechip {
       display: grid;
       place-items: center;
-      inline-size: 32px;
-      block-size: 32px;
+      inline-size: var(--sw-s-8);
+      block-size: var(--sw-s-8);
       border-radius: 50%;
       background: var(--sw-accent-soft);
       color: var(--sw-accent-text);
       flex: none;
     }
     .hr {
-      block-size: 1px;
+      block-size: var(--pa-line);
       background: var(--sw-border);
       flex: none;
-      margin-inline: calc(-1 * var(--sw-card-pad, 18px));
+      margin-inline: calc(-1 * var(--sw-card-pad, var(--sw-s-4h)));
     }
     .row {
       display: flex;
@@ -227,16 +228,16 @@ export class PageAccessScreen extends LitElement {
       gap: var(--sw-s-2);
     }
     .home sw-field {
-      min-inline-size: 200px;
+      min-inline-size: calc(var(--sw-s-10) * 5);
     }
     .search {
       flex: none;
-      inline-size: 210px;
+      inline-size: calc(var(--sw-s-10) * 5.25);
     }
     .legend {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: var(--sw-s-1h);
       font-size: var(--sw-fs-xs);
       color: var(--sw-text-3);
       white-space: nowrap;
@@ -244,8 +245,8 @@ export class PageAccessScreen extends LitElement {
     .legend i {
       display: inline-grid;
       place-items: center;
-      inline-size: 14px;
-      block-size: 14px;
+      inline-size: var(--sw-s-3h);
+      block-size: var(--sw-s-3h);
       border-radius: var(--sw-r-2xs);
       background: var(--sw-accent);
       color: var(--sw-text-inverse);
@@ -260,9 +261,9 @@ export class PageAccessScreen extends LitElement {
       display: flex;
       align-items: center;
       gap: var(--sw-s-2) var(--sw-s-3);
-      min-block-size: 40px;
-      padding: 4px 6px 4px 12px;
-      padding-inline: 12px 6px;
+      min-block-size: var(--sw-s-10);
+      padding-block: var(--sw-s-1);
+      padding-inline: var(--sw-s-3) var(--sw-s-1h);
       border-radius: var(--sw-r-md);
       font-size: var(--sw-fs-sm);
       min-inline-size: 0;
@@ -301,14 +302,14 @@ export class PageAccessScreen extends LitElement {
       gap: var(--sw-s-2);
       flex: none;
       padding-block-start: var(--sw-s-3);
-      border-block-start: 1px solid var(--sw-border);
+      border-block-start: var(--pa-line) solid var(--sw-border);
     }
     .saved {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      min-block-size: 28px;
-      padding: 2px 12px;
+      gap: var(--sw-s-1h);
+      min-block-size: var(--sw-ctl-h-sm);
+      padding-inline: var(--sw-s-3);
       border-radius: var(--sw-r-pill);
       background: var(--sw-success-soft);
       color: var(--sw-success-text);
@@ -345,8 +346,8 @@ export class PageAccessScreen extends LitElement {
     dl.facts dt,
     dl.facts dd {
       margin: 0;
-      padding-block: 9px;
-      border-block-end: 1px solid var(--sw-border);
+      padding-block: var(--sw-s-2);
+      border-block-end: var(--pa-line) solid var(--sw-border);
     }
     dl.facts dt {
       color: var(--sw-text-3);
@@ -391,9 +392,9 @@ export class PageAccessScreen extends LitElement {
       display: flex;
       align-items: center;
       gap: var(--sw-s-2);
-      min-block-size: 48px;
-      padding: 6px 12px;
-      border: 1px solid var(--sw-border);
+      min-block-size: calc(var(--sw-s-6) * 2);
+      padding: var(--sw-s-1h) var(--sw-s-3);
+      border: var(--pa-line) solid var(--sw-border);
       border-radius: var(--sw-r-md);
       background: var(--sw-surface);
     }
@@ -418,9 +419,9 @@ export class PageAccessScreen extends LitElement {
     }
     .needlist {
       margin: 0;
-      padding-inline-start: 18px;
+      padding-inline-start: var(--sw-s-4h);
       display: grid;
-      gap: 4px;
+      gap: var(--sw-s-1);
       font-size: var(--sw-fs-base);
     }
     .state {
@@ -442,7 +443,7 @@ export class PageAccessScreen extends LitElement {
     }
     :host([data-layout='phone']) .who {
       min-inline-size: 0;
-      inline-size: 156px; /* beside the title: the longest name in the list never pushes it to a row of its own */
+      inline-size: calc(var(--sw-s-10) * 3.9); /* beside the title: the longest name in the list never pushes it to a row of its own */
     }
     /* a very low phone (under about 740 px): the tiles keep a height a finger can press, the rows above them scroll and save stays in view */
     :host([data-layout='phone'][data-short]) .main > .pv,
@@ -451,20 +452,20 @@ export class PageAccessScreen extends LitElement {
       overscroll-behavior: contain;
     }
     :host([data-layout='phone'][data-short]) .main > page-access-tree {
-      flex: 1 0 236px;
+      flex: 1 0 calc(var(--sw-s-10) * 5.9);
     }
     :host([data-layout='phone'][data-short]) .main > page-access-recorders {
-      flex: 1 0 300px;
+      flex: 1 0 calc(var(--sw-s-10) * 7.5);
     }
     :host([data-layout='phone'][data-short]) .pv page-access-frame {
-      flex: 1 0 280px;
+      flex: 1 0 calc(var(--sw-s-10) * 7);
     }
     /* long words with two buttons: the buttons take the next line */
     :host([data-layout='phone']) .note {
       flex-wrap: wrap;
     }
     :host([data-layout='phone']) .note .t {
-      flex-basis: 130px;
+      flex-basis: calc(var(--sw-s-10) * 3.25);
     }
     :host([data-layout='phone']) .note .acts {
       margin-inline-start: auto;

@@ -122,7 +122,7 @@ interface Wizard {
 }
 
 /** PAGE-ACCESS-2770: the mark of a choice. Inline: the users' table draws it inside its own shadow root. */
-const PAGE_MARK = 'display:inline-flex;align-items:center;gap:4px;margin-block-start:4px;padding:1px 8px;border-radius:var(--sw-radius-pill,999px);background:var(--sw-accent-soft);color:var(--sw-accent-text,var(--sw-accent));font-size:var(--sw-fs-xs);font-weight:var(--sw-fw-semibold)';
+const PAGE_MARK = 'display:inline-flex;align-items:center;gap:var(--sw-s-1);margin-block-start:var(--sw-s-1);padding:calc(var(--sw-s-1) / 4) var(--sw-s-2);border-radius:var(--sw-r-pill);background:var(--sw-accent-soft);color:var(--sw-accent-text);font-size:var(--sw-fs-xs);font-weight:var(--sw-fw-semibold)';
 
 /** SC24 — user roles & permissions (board 3 screen 20): identity from HA only; assignments live only inside SMPLWISE. */
 @customElement('system-access')

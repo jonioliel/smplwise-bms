@@ -943,20 +943,20 @@ export class SwApp extends LitElement {
     }
     /* PAGE-ACCESS-2770: the person in the corner (one open page, no menu) */
     .float button.loneme {
-      margin-inline-start: 2px;
+      margin-inline-start: calc(var(--sw-s-1) / 2);
     }
     :host([data-bare]) main {
       padding-block-end: env(safe-area-inset-bottom, 0px);
     }
     @media (max-width: 767px) {
       :host([data-bare][data-design='a'][data-top='page']:not([data-evpill])) {
-        --sw-float-reserve: 112px; /* the corner holds the person too */
+        --sw-float-reserve: calc(var(--sw-s-8) * 3.5); /* the corner holds the person too */
       }
     }
     .closedpage {
       display: grid;
       place-items: center;
-      padding: var(--sw-page-pad, 24px);
+      padding: var(--sw-page-pad, var(--sw-s-6));
     }
     .float button:focus-visible {
       outline: var(--sw-focus-w) solid var(--sw-focus);

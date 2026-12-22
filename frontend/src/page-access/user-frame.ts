@@ -39,6 +39,7 @@ export class PageAccessFrame extends LitElement {
       min-block-size: 0;
       min-inline-size: 0;
       --f-line: var(--sw-border);
+      --u: 1px; /* the frame is a miniature: one unit draws what the spacing scale has no step for */
     }
     .frame {
       flex: 1;
@@ -47,7 +48,7 @@ export class PageAccessFrame extends LitElement {
       display: grid;
       grid-template-columns: auto minmax(0, 1fr);
       grid-template-rows: minmax(0, 1fr);
-      border: 1px solid var(--sw-border-strong);
+      border: var(--u) solid var(--sw-border-strong);
       border-radius: var(--sw-r-lg);
       background: var(--sw-bg, var(--sw-surface-2));
       overflow: hidden;
@@ -56,8 +57,8 @@ export class PageAccessFrame extends LitElement {
     :host([shape='phone']) .frame {
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: minmax(0, 1fr) auto;
-      border-radius: 22px;
-      max-inline-size: 300px;
+      border-radius: var(--sw-r-2xl);
+      max-inline-size: calc(var(--u) * 300);
       margin-inline: auto;
       inline-size: 100%;
     }
@@ -69,10 +70,10 @@ export class PageAccessFrame extends LitElement {
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 4px;
-      padding: 8px 5px;
+      gap: var(--sw-s-1);
+      padding: var(--sw-s-2) calc(var(--u) * 5);
       background: var(--sw-rail-bg, var(--sw-surface));
-      border-inline-end: 1px solid var(--sw-rail-border, var(--f-line));
+      border-inline-end: var(--u) solid var(--sw-rail-border, var(--f-line));
       min-block-size: 0;
       overflow: hidden;
     }
@@ -81,15 +82,15 @@ export class PageAccessFrame extends LitElement {
       flex-direction: row;
       justify-content: space-around;
       border-inline-end: 0;
-      border-block-start: 1px solid var(--f-line);
-      padding: 6px 4px 8px;
+      border-block-start: var(--u) solid var(--f-line);
+      padding: var(--sw-s-1h) var(--sw-s-1) var(--sw-s-2);
     }
     .mark {
-      inline-size: 22px;
-      block-size: 22px;
-      border-radius: 7px;
+      inline-size: calc(var(--u) * 22);
+      block-size: calc(var(--u) * 22);
+      border-radius: calc(var(--u) * 7);
       background: var(--sw-accent);
-      margin-block-end: 6px;
+      margin-block-end: var(--sw-s-1h);
       flex: none;
     }
     :host([shape='phone']) .mark {
@@ -99,12 +100,12 @@ export class PageAccessFrame extends LitElement {
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 2px;
-      inline-size: 50px;
-      padding-block: 5px;
+      gap: calc(var(--u) * 2);
+      inline-size: calc(var(--u) * 50);
+      padding-block: calc(var(--u) * 5);
       border-radius: var(--sw-r-sm);
       color: var(--sw-rail-text, var(--sw-text-2));
-      font-size: 9.5px;
+      font-size: calc(var(--u) * 9.5);
       line-height: 1.1;
       text-align: center;
       flex: none;
@@ -118,11 +119,11 @@ export class PageAccessFrame extends LitElement {
     .item.more b {
       display: grid;
       place-items: center;
-      inline-size: 24px;
-      block-size: 20px;
+      inline-size: var(--sw-s-6);
+      block-size: var(--sw-s-5);
       border-radius: var(--sw-r-pill);
       background: var(--sw-surface-3);
-      font-size: 10px;
+      font-size: var(--sw-fs-2xs);
     }
     .item.on {
       background: var(--sw-rail-active-bg, var(--sw-accent-soft));
@@ -136,8 +137,8 @@ export class PageAccessFrame extends LitElement {
       display: none;
     }
     .me {
-      inline-size: 22px;
-      block-size: 22px;
+      inline-size: calc(var(--u) * 22);
+      block-size: calc(var(--u) * 22);
       border-radius: 50%;
       background: var(--sw-surface-3);
       flex: none;
@@ -148,8 +149,8 @@ export class PageAccessFrame extends LitElement {
     .body {
       display: flex;
       flex-direction: column;
-      gap: 8px;
-      padding: 10px;
+      gap: var(--sw-s-2);
+      padding: calc(var(--u) * 10);
       min-block-size: 0;
       min-inline-size: 0;
       overflow: hidden;
@@ -157,15 +158,15 @@ export class PageAccessFrame extends LitElement {
     .tabs {
       display: flex;
       align-items: center;
-      gap: 4px;
+      gap: var(--sw-s-1);
       min-inline-size: 0;
       overflow: hidden;
       flex: none;
     }
     .tab {
-      padding: 3px 9px;
+      padding: calc(var(--u) * 3) calc(var(--u) * 9);
       border-radius: var(--sw-r-pill);
-      font-size: 10.5px;
+      font-size: calc(var(--u) * 10.5);
       color: var(--sw-text-2);
       white-space: nowrap;
       flex: none;
@@ -182,19 +183,19 @@ export class PageAccessFrame extends LitElement {
     .title {
       display: flex;
       align-items: baseline;
-      gap: 6px;
+      gap: var(--sw-s-1h);
       flex: none;
       min-inline-size: 0;
     }
     .title b {
-      font-size: 13px;
+      font-size: var(--sw-fs-base);
       color: var(--sw-heading, var(--sw-text));
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
     .title span {
-      font-size: 10px;
+      font-size: var(--sw-fs-2xs);
       color: var(--sw-text-3);
       white-space: nowrap;
     }
@@ -204,21 +205,21 @@ export class PageAccessFrame extends LitElement {
       display: grid;
       grid-template-columns: repeat(var(--c, 3), minmax(0, 1fr));
       grid-auto-rows: minmax(0, 1fr);
-      gap: 5px;
+      gap: calc(var(--u) * 5);
     }
     .tile {
       position: relative;
-      border-radius: 6px;
+      border-radius: var(--sw-r-xs);
       overflow: hidden;
       min-block-size: 0;
-      background: #0f1624;
+      background: var(--sw-video-bg);
     }
     .tile sw-scene {
       position: absolute;
       inset: 0;
     }
     .vname {
-      font-size: 10.5px;
+      font-size: calc(var(--u) * 10.5);
       font-weight: var(--sw-fw-semibold);
       color: var(--sw-text-2);
       flex: none;
@@ -229,12 +230,12 @@ export class PageAccessFrame extends LitElement {
       display: grid;
       grid-template-columns: 2fr 1fr;
       grid-template-rows: 1fr 1fr;
-      gap: 6px;
+      gap: var(--sw-s-1h);
     }
     .blocks i {
-      border-radius: 8px;
+      border-radius: var(--sw-r-sm);
       background: var(--sw-surface-solid);
-      border: 1px solid var(--f-line);
+      border: var(--u) solid var(--f-line);
     }
     .blocks i:first-child {
       grid-row: span 2;
@@ -246,33 +247,33 @@ export class PageAccessFrame extends LitElement {
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 8px;
+      gap: var(--sw-s-2);
       text-align: center;
       color: var(--sw-text-2);
-      font-size: 12px;
-      padding: 12px;
+      font-size: var(--sw-fs-state);
+      padding: var(--sw-s-3);
     }
     .shutpane .ic {
       display: grid;
       place-items: center;
-      inline-size: 40px;
-      block-size: 40px;
+      inline-size: var(--sw-s-10);
+      block-size: var(--sw-s-10);
       border-radius: 50%;
       background: var(--sw-surface-3);
       color: var(--sw-text-2);
     }
     .shutpane b,
     .empty b {
-      font-size: 13px;
+      font-size: var(--sw-fs-base);
       color: var(--sw-heading, var(--sw-text));
     }
     .shutpane .btn {
-      margin-block-start: 4px;
-      padding: 5px 12px;
+      margin-block-start: var(--sw-s-1);
+      padding: calc(var(--u) * 5) var(--sw-s-3);
       border-radius: var(--sw-r-pill);
       background: var(--sw-accent);
       color: var(--sw-text-inverse);
-      font-size: 11px;
+      font-size: var(--sw-fs-xs);
       font-weight: var(--sw-fw-semibold);
     }
   `;

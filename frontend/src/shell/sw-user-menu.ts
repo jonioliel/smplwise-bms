@@ -159,9 +159,9 @@ export class SwUserMenu extends LitElement {
          from the first frame); the exit above still fades - the closed panel is inert (render) and the host takes no pointer */
       /* PAGE-ACCESS-2770: a person with one open page has no rail; his avatar is in the page's corner and the panel opens under it */
       :host([corner]) .panel {
-        inset-inline: auto 14px;
-        inset-block: calc(var(--sw-safe-top, 0px) + 54px) auto;
-        transform: translateY(-8px) scale(0.98);
+        inset-inline: auto var(--sw-s-3h);
+        inset-block: calc(var(--sw-safe-top, 0px) + var(--sw-s-10) + var(--sw-s-3h)) auto;
+        transform: translateY(calc(var(--sw-s-2) * -1)) scale(0.98);
         transform-origin: top left;
       }
       :host([open]) .panel {
@@ -202,8 +202,8 @@ export class SwUserMenu extends LitElement {
     header {
       display: flex;
       align-items: center;
-      gap: 12px;
-      padding: 12px 16px;
+      gap: var(--sw-s-3);
+      padding: var(--sw-s-3) var(--sw-s-4);
     }
     header sw-avatar {
       background: var(--sw-surface-3);
@@ -254,13 +254,13 @@ export class SwUserMenu extends LitElement {
     .pills {
       display: flex;
       flex-wrap: wrap;
-      gap: 6px;
+      gap: var(--sw-s-1h);
       padding: 0 16px 12px;
     }
     ul {
       list-style: none;
       margin: 0;
-      padding: 6px 8px;
+      padding: var(--sw-s-1h) var(--sw-s-2);
       border-block-start: 1px solid var(--sw-menu-border);
     }
     li > a,
@@ -271,7 +271,7 @@ export class SwUserMenu extends LitElement {
       box-sizing: border-box;
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: var(--sw-s-3);
       inline-size: 100%;
       min-block-size: 48px;
       padding: 6px 10px;
@@ -305,7 +305,7 @@ export class SwUserMenu extends LitElement {
     li.view {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: var(--sw-s-3);
       min-block-size: 48px;
       padding: 6px 10px;
       font-size: var(--sw-fs-md);
@@ -317,7 +317,7 @@ export class SwUserMenu extends LitElement {
        The label keeps its own width and the control moves to a second line, at the row's end; two options still share one line */
     li.view {
       flex-wrap: wrap;
-      row-gap: 6px;
+      row-gap: var(--sw-s-1h);
     }
     li.view .txt {
       flex: 1 1 auto;
@@ -375,7 +375,7 @@ export class SwUserMenu extends LitElement {
       border-radius: 50%;
       background: var(--sw-accent);
       flex: none;
-      margin-inline-end: 4px;
+      margin-inline-end: var(--sw-s-1);
     }
     li.alerts.hot .ic {
       background: var(--sw-danger-soft);

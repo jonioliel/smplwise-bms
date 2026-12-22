@@ -48,19 +48,19 @@ export class PageAccessTree extends LitElement {
       display: flex;
       flex-direction: column;
       min-block-size: 0;
-      --row: 36px;
+      --row: var(--sw-ctl-h-lg);
       --tree-gap: var(--sw-s-4);
     }
     @media (pointer: coarse) {
       :host {
-        --row: 44px;
+        --row: var(--sw-touch-desktop);
       }
     }
     .two {
       flex: 1 1 0;
       min-block-size: 0;
       display: grid;
-      grid-template-columns: minmax(200px, 250px) minmax(0, 1fr);
+      grid-template-columns: minmax(calc(var(--sw-s-10) * 5), calc(var(--sw-s-10) * 6.25)) minmax(0, 1fr);
       gap: var(--tree-gap);
     }
     .side {
@@ -87,7 +87,7 @@ export class PageAccessTree extends LitElement {
     .areas {
       display: flex;
       flex-direction: column;
-      gap: clamp(0px, 0.25vh, 2px);
+      gap: min(0.25vh, calc(var(--sw-s-1) / 2));
       padding: var(--sw-s-1);
       border-radius: var(--sw-r-md);
       background: var(--sw-well, var(--sw-surface-2));
@@ -96,7 +96,7 @@ export class PageAccessTree extends LitElement {
     }
     @media (max-height: 740px) {
       .areas {
-        padding-block: 1px;
+        padding-block: var(--pa-line);
       }
     }
     .arow {
@@ -104,7 +104,7 @@ export class PageAccessTree extends LitElement {
       align-items: center;
       gap: var(--sw-s-2);
       flex: 0 1 var(--row);
-      min-block-size: 24px;
+      min-block-size: var(--sw-s-6);
       padding-inline: var(--sw-s-2);
       border-radius: var(--sw-r-sm);
       transition: background var(--sw-t-hover) var(--sw-ease-color);
@@ -136,7 +136,7 @@ export class PageAccessTree extends LitElement {
     }
     .arow button:focus-visible {
       outline: var(--sw-focus-w) solid var(--sw-focus);
-      outline-offset: 2px;
+      outline-offset: calc(var(--sw-s-1) / 2);
       border-radius: var(--sw-r-2xs);
     }
     @media (hover: hover) and (pointer: fine) {
@@ -166,7 +166,7 @@ export class PageAccessTree extends LitElement {
     .agrid {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
-      grid-auto-rows: minmax(38px, 48px); /* a low phone: lower tiles, all of them in the room */
+      grid-auto-rows: minmax(var(--sw-ctl-h-lg), calc(var(--sw-s-6) * 2)); /* a low phone: lower tiles, all of them in the room */
       gap: var(--sw-s-2);
       min-block-size: 0;
       overflow: hidden;
@@ -177,10 +177,10 @@ export class PageAccessTree extends LitElement {
       flex-direction: column;
       align-items: flex-start;
       justify-content: center;
-      gap: 1px;
+      gap: var(--pa-line);
       min-inline-size: 0;
-      padding-inline: 10px;
-      border: 1px solid var(--sw-border);
+      padding-inline: var(--sw-s-2);
+      border: var(--pa-line) solid var(--sw-border);
       border-radius: var(--sw-r-sm);
       background: var(--sw-surface-solid);
       font: inherit;
@@ -199,7 +199,7 @@ export class PageAccessTree extends LitElement {
     }
     .atile:focus-visible {
       outline: var(--sw-focus-w) solid var(--sw-focus);
-      outline-offset: 2px;
+      outline-offset: calc(var(--sw-s-1) / 2);
     }
     /* the pages */
     .pages {
@@ -212,7 +212,7 @@ export class PageAccessTree extends LitElement {
       display: flex;
       align-items: center;
       gap: var(--sw-s-2);
-      min-block-size: 44px;
+      min-block-size: var(--sw-touch-desktop);
       flex: none;
     }
     .phead b {
@@ -242,7 +242,7 @@ export class PageAccessTree extends LitElement {
       gap: var(--sw-s-2);
       block-size: var(--row);
       min-inline-size: 0;
-      border-block-end: 1px solid var(--sw-border);
+      border-block-end: var(--pa-line) solid var(--sw-border);
     }
     .cell.head {
       border-block-end-color: var(--sw-border-strong);
@@ -275,8 +275,8 @@ export class PageAccessTree extends LitElement {
       flex: none;
       display: inline-flex;
       align-items: center;
-      gap: 4px;
-      padding: 1px 8px;
+      gap: var(--sw-s-1);
+      padding: var(--pa-line) var(--sw-s-2);
       border-radius: var(--sw-r-pill);
       font-size: var(--sw-fs-xs);
       line-height: 1.5;
@@ -284,7 +284,7 @@ export class PageAccessTree extends LitElement {
     }
     /* "a permission is missing" is a small mark on the row: the notice above the tree says it in words */
     .tag.icon {
-      padding: 2px 6px;
+      padding: calc(var(--sw-s-1) / 2) var(--sw-s-1h);
     }
     .tag.need {
       background: var(--sw-warning-soft);
@@ -313,7 +313,7 @@ export class PageAccessTree extends LitElement {
       display: flex;
       align-items: center;
       justify-content: flex-end;
-      min-block-size: 32px;
+      min-block-size: var(--sw-s-8);
       padding-block-start: var(--sw-s-2);
     }
   `;

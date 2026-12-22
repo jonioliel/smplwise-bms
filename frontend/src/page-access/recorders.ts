@@ -96,7 +96,7 @@ export class PageAccessRecorders extends LitElement {
     }
     .table {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(88px, auto) repeat(3, minmax(64px, 96px));
+      grid-template-columns: minmax(0, 1fr) minmax(calc(var(--sw-s-8) * 2.75), auto) repeat(3, minmax(calc(var(--sw-s-8) * 2), calc(var(--sw-s-8) * 3)));
       align-items: center;
       column-gap: var(--sw-s-3);
       min-inline-size: 0;
@@ -106,7 +106,7 @@ export class PageAccessRecorders extends LitElement {
       font-weight: var(--sw-fw-semibold);
       color: var(--sw-text-3);
       padding-block: var(--sw-s-2);
-      border-block-end: 1px solid var(--sw-border-strong);
+      border-block-end: var(--pa-line) solid var(--sw-border-strong);
     }
     .th.c,
     .c {
@@ -116,17 +116,17 @@ export class PageAccessRecorders extends LitElement {
       justify-content: center;
     }
     .td {
-      min-block-size: 56px;
+      min-block-size: calc(var(--sw-s-10) + var(--sw-s-4));
       display: flex;
       align-items: center;
-      border-block-end: 1px solid var(--sw-border);
+      border-block-end: var(--pa-line) solid var(--sw-border);
       min-inline-size: 0;
     }
     .name {
       flex-direction: column;
       align-items: flex-start;
       justify-content: center;
-      gap: 2px;
+      gap: calc(var(--sw-s-1) / 2);
     }
     .name b {
       font-size: var(--sw-fs-base);
@@ -138,8 +138,8 @@ export class PageAccessRecorders extends LitElement {
       max-inline-size: 100%;
     }
     .name .new {
-      margin-inline-start: 6px;
-      padding: 2px 8px;
+      margin-inline-start: var(--sw-s-1h);
+      padding: calc(var(--sw-s-1) / 2) var(--sw-s-2);
       border-radius: var(--sw-r-pill);
       background: var(--sw-accent-soft);
       color: var(--sw-accent-text);
@@ -165,7 +165,7 @@ export class PageAccessRecorders extends LitElement {
     }
     /* the line of every source: the one the recorder lines follow while "all recorders" is chosen */
     .allrow .td {
-      border-block-end: 1px solid var(--sw-border-strong);
+      border-block-end: var(--pa-line) solid var(--sw-border-strong);
     }
     .allrow .name b {
       color: var(--sw-accent-text);
@@ -180,7 +180,7 @@ export class PageAccessRecorders extends LitElement {
     }
     @media (max-width: 599px) {
       .table {
-        grid-template-columns: minmax(0, 1fr) repeat(3, 44px);
+        grid-template-columns: minmax(0, 1fr) repeat(3, var(--sw-touch-desktop));
         column-gap: var(--sw-s-2);
       }
       .seescol {
