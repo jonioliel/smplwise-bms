@@ -52,7 +52,7 @@ for (const look of LOOKS) {
     await whole(page, card);
     expect(await card.locator('.fit .well small').evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent?.trim())), 'no date of a row is cut').toEqual([]);
     if (!phone()) {
-      await expect(card.locator('[data-fit="units"] > *'), 'his three places are all there').toHaveCount(3);
+      await expect(card.locator('[data-fit="units"] > *'), 'his places are all there, the one he left too').toHaveCount(4);
       await expect(card.locator('[data-part="units"] sw-pager'), 'and no pager is needed').toHaveCount(0);
     }
     await shot(page, '01-card-company-real', look);
@@ -74,8 +74,45 @@ for (const look of LOOKS) {
     await whole(page, card);
     await shot(page, '01b-card-person-real', look);
     if (phone()) await card.locator('[data-open="use"]').click();
-    await expect(card.locator('customer-meter-use svg').first(), 'the consumption of his meter is in the card').toBeVisible();
+    else if (test.info().project.name === 'tablet') await card.getByRole('tab').nth(1).click();
+    await expect(card.locator('customer-meter-use svg.chart').first(), 'the consumption of his meter is in the card').toBeVisible();
+    expect(await card.locator('customer-meter-use svg.chart').evaluate((e) => (e as SVGSVGElement).getScreenCTM()?.a ?? 0), 'the labels of the chart at their real size').toBeGreaterThan(0.94);
     await expect(card.locator('customer-meter-use a[data-meter]'), 'and the whole of it is one press away').toHaveAttribute('href', /^#\/infra\/electricity\/control\?meter=m-c2-0&from=customer%3Ae-c2&part=use$/);
+  });
+
+  test(`on: each customer has the consumption of his own days, and whoever left has nothing of today, ${name}`, async ({ page }) => {
+    const mock = await bills(page, look[0]);
+    const card = page.locator('customer-card-view');
+    const use = card.locator('customer-meter-use');
+    const open = async (id: string) => {
+      mock.reads.length = 0;
+      await gotoApp(page, at(`/infra/electricity/customers/card/${id}`, look[1]));
+      if (phone()) await card.locator('[data-open="use"]').click();
+      else if (test.info().project.name === 'tablet') await card.getByRole('tab').nth(1).click();
+      await expect(use.locator('svg.chart').first()).toBeVisible();
+      for (const range of ['hours', 'days', 'months']) {
+        const asked = mock.reads.length;
+        await use.locator(`[data-range="${range}"]`).click();
+        await expect.poll(() => mock.reads.length).toBeGreaterThan(asked);
+      }
+      await expect(use.locator('svg.chart').first()).toBeVisible();
+    };
+    const turned = Date.parse('2026-02-28T22:00:00Z'); // the midnight between them, where the building is
+
+    await open('left');
+    expect(mock.reads.filter((r) => Date.parse(r.to) > turned), 'nothing after his last day is asked for').toEqual([]);
+    const words = await use.locator('svg.chart text:not(.val)').evaluateAll((all) => all.map((e) => e.getBoundingClientRect()).map((r) => [r.left, r.right] as const).sort((a, b) => a[0] - b[0]));
+    expect(words.length).toBeGreaterThan(3);
+    expect(words.filter((w, i) => i > 0 && w[0] < (words[i - 1]?.[1] ?? 0)), 'no month is written over the one beside it').toEqual([]);
+    await expect(use.locator('[data-until]')).toContainText(look[0] === 'he' ? 'עד 28.02.2026' : /2026/);
+    if (!phone()) await expect(card.locator('[data-since]'), 'and he is no customer of today').toContainText(look[0] === 'he' ? 'לקוח מ־01.06.2022 עד 28.02.2026' : /Customer from .+ to /);
+    await expect(use.locator('a[data-meter]'), 'no way to what the meter counts for somebody else').toHaveCount(0);
+    await whole(page, card);
+    await shot(page, '01c-card-left', look);
+
+    await open('c2');
+    expect(mock.reads.filter((r) => Date.parse(r.from) < turned), 'and nothing before the first day of who came after him').toEqual([]);
+    await expect(use.locator('a[data-meter]')).toBeVisible();
   });
 
   test(`on: what the form saves is on the card at once, from the electricity and from the residents, ${name}`, async ({ page }) => {
