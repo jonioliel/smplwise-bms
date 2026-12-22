@@ -506,8 +506,9 @@ test('the invented building is only in the development server; the product loads
   const file = (f: string) => readFileSync(path.join(SRC, f), 'utf8');
   for (const f of ['shell/nav.ts', 'shell/sw-app.ts', 'shell/lazy-screens.ts', 'screens/system-index.ts']) expect(file(f), f).not.toMatch(/(from|import\()\s*'[^']*meter-control\//);
   const screen = file('screens/infra-electricity.ts');
-  expect(screen.match(/'\.\.\/meter-control\/[a-z-]+'/g)?.sort()).toEqual(["'../meter-control/boot'", "'../meter-control/control-page'", "'../meter-control/start'"]);
-  expect(screen, 'none of the three is fetched with the screen').not.toMatch(/^import [^\n]*meter-control/m);
+  // live.ts comes with the screen anyway (page-meters.ts asks it); the screen tells it when no answer will come
+  expect(screen.match(/'\.\.\/meter-control\/[a-z-]+'/g)?.sort()).toEqual(["'../meter-control/boot'", "'../meter-control/control-page'", "'../meter-control/live'", "'../meter-control/start'"]);
+  expect(screen, 'none of the three is fetched with the screen').not.toMatch(/^import [^\n]*meter-control\/(?!live')/m);
   expect(screen).toMatch(/if \(import\.meta\.env\.DEV && MOCKUP[^\n]*import\('\.\.\/meter-control\/boot'\)/);
   // nothing the product loads reaches the building, its fixtures or its rules
   for (const f of ['control-page', 'start', 'store', 'data', 'overview', 'diagram', 'compare', 'alerts', 'meter-page', 'meter-now', 'parts', 'touches', 'lines', 'history', 'tree', 'chart', 'model']) expect(file(`meter-control/${f}.ts`), f).not.toMatch(/from '\.\/(fixtures|building|boot|rules)'/);
