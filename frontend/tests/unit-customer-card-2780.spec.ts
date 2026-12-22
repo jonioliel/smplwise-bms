@@ -10,6 +10,10 @@ import { ICON_PATHS } from '../src/components/icon-paths';
 import { treePageOf, treeRows } from '../src/tenants/residents-logic';
 import { CUSTOMER_CARD_PARTS, CUSTOMER_MATCH_GROUPS, CUSTOMER_PLACE_VIEWS, LOCKED_TABS, TAB_SECTIONS, applyTabsConfig, configureTabs, sectionIdOf, tabStyleOf } from '../src/shell/nav';
 import { applyCustomers } from '../src/customer-card/switch';
+import { ApiError } from '../src/api/client';
+import type { AccountOffer, CustomerSame } from '../src/api/generated/wire-customers';
+import { accountsOf, savingCustomer } from '../src/customer-card/doors';
+import { meterHref, meterUseHref } from '../src/customer-card/routes';
 
 // CUSTOMER-CARD-2780 (mockup): the rules of the customer card. No page of the app is opened here.
 //   npx playwright test -c playwright.unit.config.ts tests/unit-customer-card-2780.spec.ts --workers=1
@@ -196,4 +200,48 @@ test('the customer of each unit by name: one unit, a whole floor, and several cu
   expect(names.has('u2'), 'nobody there: the list keeps its general heading').toBe(false);
   expect(names.get('u4'), 'a whole floor is every unit of it').toBe('B');
   expect(names.get('u3'), 'the first, and how many more').toMatch(/^B.*1/);
+});
+
+const same = (id: string): CustomerSame => ({ id, energy_customer_id: null, card_id: null }) as unknown as CustomerSame;
+const refusal = (...hits: CustomerSame[]) => new ApiError(409, { code: 'customer_same', user_message: '', retryable: false, correlation_id: 'c', details: { same: hits } } as unknown as ConstructorParameters<typeof ApiError>[1]);
+
+test('"is it the same customer?" is asked before a second one is made, and closing it saves nothing', async () => {
+  const sent: unknown[] = [];
+  const save = (answers: unknown) => {
+    sent.push(answers);
+    if (sent.length === 1) return Promise.reject(refusal(same('c1')));
+    if (sent.length === 2) return Promise.reject(refusal(same('c1'), same('c2')));
+    return Promise.resolve('made');
+  };
+  expect(await savingCustomer({ name: 'x' }, save, () => Promise.resolve(''))).toBe('made');
+  expect(sent, 'each "no" is remembered once').toEqual([undefined, { not_same: ['c1'] }, { not_same: ['c1', 'c2'] }]);
+
+  sent.length = 0;
+  expect(await savingCustomer({ name: 'x' }, save, () => Promise.resolve(null)), 'closed').toBeNull();
+  expect(sent).toHaveLength(1);
+
+  sent.length = 0;
+  const yes = (answers: unknown) => { sent.push(answers); return sent.length === 1 ? Promise.reject(refusal(same('c1'))) : Promise.resolve('linked'); };
+  expect(await savingCustomer({ name: 'x' }, yes, () => Promise.resolve('c1'))).toBe('linked');
+  expect(sent[1]).toMatchObject({ same_as: 'c1' });
+
+  const other = new ApiError(409, { code: 'customer_unit_held', user_message: '', retryable: false, correlation_id: 'c' } as unknown as ConstructorParameters<typeof ApiError>[1]);
+  await expect(savingCustomer({ name: 'x' }, () => Promise.reject(other), () => Promise.resolve('')), 'any other refusal is shown, not asked about').rejects.toBe(other);
+});
+
+test('an account is opened only for a medium that was chosen, has a free meter and has a tariff', () => {
+  const offer = (medium: 'electricity' | 'water', meters: string[], tariff: string | null) =>
+    ({ medium, tariff_id: tariff, tariffs: [], left_out: [], meters: meters.map((id) => ({ id, name: id, unit_id: null, value: null, read_at: null })) }) as unknown as AccountOffer;
+  const offers = [offer('electricity', ['m1', 'm2'], 't1'), offer('water', ['w1'], null)];
+  expect(accountsOf(offers, new Set(['electricity', 'water']), {}, 'floor 5')).toEqual([{ medium: 'electricity', meter_ids: ['m1', 'm2'], tariff_id: 't1', name: 'floor 5' }]);
+  expect(accountsOf(offers, new Set(['water']), { water: 't9' }, '')).toEqual([{ medium: 'water', meter_ids: ['w1'], tariff_id: 't9' }]);
+  expect(accountsOf([offer('electricity', [], 't1')], new Set(['electricity']), {}, ''), 'no free meter').toEqual([]);
+});
+
+test('from a meter of the customer to its consumption, and back to him', () => {
+  const power = { id: 'm5', utility: 'power' };
+  const page = meterHref(power, 'e-c2');
+  expect(page).toBe('#/infra/electricity/control?meter=m5&from=customer%3Ae-c2');
+  expect(meterUseHref({ href: page, utility: 'power' })).toBe(`${page}&part=use`);
+  expect(meterUseHref({ href: meterHref({ id: 'w1', utility: 'water' }), utility: 'water' }), 'water has its own page').toBe('#/infra/water/meters?meter=w1');
 });
