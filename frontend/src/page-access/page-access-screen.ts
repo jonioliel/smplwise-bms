@@ -92,7 +92,7 @@ export class PageAccessScreen extends LitElement {
   private readonly toaster = new ToastController(this, { ms: 3000 });
   /** Little height (a small laptop, a tablet on its side): one notice at a time, the tree keeps its room. */
   @state() private short = false;
-  /** A tablet on its side: the search box moves beside the templates, so every area stays in the room. */
+  /** A low screen (a tablet on its side, a small laptop): the search box moves to the head of the card, so every area stays in the room. */
   @state() private low = false;
   private ro?: ResizeObserver;
   /** Counts the loads: an answer that comes after another one was asked for is dropped. */
@@ -227,7 +227,8 @@ export class PageAccessScreen extends LitElement {
       min-inline-size: 200px;
     }
     .search {
-      inline-size: min(260px, 100%);
+      flex: none;
+      inline-size: 210px;
     }
     .legend {
       display: inline-flex;
@@ -325,7 +326,8 @@ export class PageAccessScreen extends LitElement {
       aspect-ratio: 10 / 9;
     }
     :host([data-layout='mid']) .pv page-access-frame,
-    :host([data-layout='phone']) .pv page-access-frame {
+    :host([data-layout='phone']) .pv page-access-frame,
+    :host([data-low]) .pv page-access-frame {
       flex: 1 1 0;
       min-block-size: 0;
       aspect-ratio: auto;
@@ -440,21 +442,34 @@ export class PageAccessScreen extends LitElement {
       inline-size: 156px; /* beside the title: the longest name in the list never pushes it to a row of its own */
     }
     /* a very low phone (under about 740 px): the tiles keep a height a finger can press, the rows above them scroll and save stays in view */
-    :host([data-layout='phone'][data-short]) .main[data-pages] {
+    :host([data-layout='phone'][data-short]) .main > .main {
       overflow-y: auto;
       overscroll-behavior: contain;
     }
     :host([data-layout='phone'][data-short]) .main > page-access-tree {
       flex: 1 0 236px;
     }
+    :host([data-layout='phone'][data-short]) .main > page-access-recorders {
+      flex: 1 0 300px;
+    }
+    /* long words with two buttons: the buttons take the next line */
+    :host([data-layout='phone']) .note {
+      flex-wrap: wrap;
+    }
+    :host([data-layout='phone']) .note .t {
+      flex-basis: 130px;
+    }
+    :host([data-layout='phone']) .note .acts {
+      margin-inline-start: auto;
+    }
+    :host([data-layout='phone']) .vlist {
+      grid-template-columns: minmax(0, 1fr);
+    }
     :host([data-layout='phone']) .two {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: var(--sw-s-2);
       flex: none;
-    }
-    :host([data-layout='phone']) .search {
-      inline-size: 100%;
     }
   `;
 
@@ -469,8 +484,9 @@ export class PageAccessScreen extends LitElement {
       const next: Layout = w < 600 ? 'phone' : w < 1000 ? 'mid' : 'wide';
       const h = e?.contentRect.height ?? 900;
       this.short = h < 640;
-      this.low = next === 'mid' && h < 760;
+      this.low = next !== 'phone' && h < 760;
       this.toggleAttribute('data-short', this.short);
+      this.toggleAttribute('data-low', this.low);
       if (next !== this.layout) {
         this.layout = next;
         if (next === 'wide' && this.tab === 'preview') this.tab = 'pages';
@@ -877,7 +893,7 @@ export class PageAccessScreen extends LitElement {
     }
     const over = doc.subject.kind === 'user' && this.draft?.own ? this.deciding(doc) : '';
     if (over && !doc.subject.admin) out.push({ id: 'over-role', tone: 'info', icon: 'users', text: pt('overRole', { role: over }) });
-    return out.filter((n) => n.always || !inside).slice(0, this.layout === 'phone' || this.short ? 1 : 2); // the most urgent first: the next one comes when it is settled
+    return out.filter((n) => n.always || !inside).slice(0, this.layout === 'phone' || this.low ? 1 : 2); // the most urgent first: the next one comes when it is settled
   }
 
   /** Nobody may set his own access: the server says "may not", the signed-in name says why. */
@@ -966,7 +982,11 @@ export class PageAccessScreen extends LitElement {
     const role = [...new Set(s.roles.map((r) => r.name))].join(', ');
     const line = s.kind === 'role' ? pt('r_role') : [role || pt('noRole'), this.placeOf(doc)].filter(Boolean).join(' · ');
     return html`<div class="strip">${s.kind === 'role' ? html`<span class="rolechip"><sw-icon name="users" size=${16}></sw-icon></span>` : html`<sw-avatar name=${s.name} size=${36}></sw-avatar>`}
-      <div class="id"><b title=${s.name}>${s.name}</b><span title=${line}>${line}</span></div>${tabsEl}</div>`;
+      <div class="id"><b title=${s.name}>${s.name}</b><span title=${line}>${line}</span></div>
+      ${this.low && this.tab !== 'recorders' && !(this.tab === 'preview' && this.layout === 'mid')
+        ? html`<sw-field class="search" type="search" placeholder=${pt('search')} .value=${this.query} data-search
+            @input=${(e: Event) => (this.query = (e.target as HTMLInputElement).value)} @search-clear=${() => (this.query = '')}></sw-field>`
+        : nothing}${tabsEl}</div>`;
   }
 
   private renderNotes(notes: readonly Note[]): TemplateResult | typeof nothing {
@@ -1006,8 +1026,7 @@ export class PageAccessScreen extends LitElement {
         : phone
         ? html`${mode}<div class="two">${templates}${home}</div>${views}`
         : html`<div class="row">${mode}<div class="home push">${home}</div></div>
-            <div class="row">${templates}${views}${this.low ? html`<sw-field class="search push" type="search" placeholder=${pt('search')} .value=${this.query} data-search
-              @input=${(e: Event) => (this.query = (e.target as HTMLInputElement).value)} @search-clear=${() => (this.query = '')}></sw-field>` : nothing}</div>`}
+            <div class="row">${templates}${views}</div>`}
       ${this.renderNotes(this.notes('pages', inside))}
       <page-access-tree .areas=${this.areas} .rowOf=${(h: string) => this.rowOf(h)} area=${this.area} query=${this.query} ?noSearch=${this.low} data-tree
         @pages-toggle=${(e: CustomEvent<PagesToggle>) => this.toggle(e)} @area-change=${(e: CustomEvent<{ id: string }>) => (this.area = e.detail.id)}

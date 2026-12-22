@@ -46,7 +46,17 @@ const broken = (page: Page) => page.evaluate(() => {
   // what is cut off without a scroll cannot be reached at all
   for (const el of host.shadowRoot?.querySelectorAll('page-access-tree, page-access-recorders') ?? [])
     for (const x of el.shadowRoot?.querySelectorAll<HTMLElement>('.agrid, .areas, .grid, .room') ?? []) if (x.scrollHeight - x.clientHeight > 1) out.push(`cut off: ${x.className} ${x.scrollHeight - x.clientHeight}`);
-  const seen = all.filter(({ el }) => (el as HTMLElement).checkVisibility() && !el.closest('sw-dialog, sw-confirm-dialog')).map((x) => ({ ...x, r: x.el.getBoundingClientRect() })).filter((x) => x.r.width > 0);
+  // a phone lower than the layout: the rows above the save bar scroll, so only what stands in that window counts
+  const part = host.shadowRoot?.querySelector<HTMLElement>('.main > .main');
+  const port = part && getComputedStyle(part).overflowY === 'auto' ? part.getBoundingClientRect() : null;
+  const inPort = (el: Element): boolean => !!part && (part.contains(el) || (el.getRootNode() instanceof ShadowRoot && part.contains((el.getRootNode() as ShadowRoot).host)));
+  const rect = (el: Element): DOMRect => {
+    const r = el.getBoundingClientRect();
+    if (!port || !inPort(el)) return r;
+    const top = Math.max(r.top, port.top), bottom = Math.min(r.bottom, port.bottom);
+    return new DOMRect(r.left, top, bottom > top ? r.width : 0, Math.max(0, bottom - top));
+  };
+  const seen = all.filter(({ el }) => (el as HTMLElement).checkVisibility() && !el.closest('sw-dialog, sw-confirm-dialog')).map((x) => ({ ...x, r: rect(x.el) })).filter((x) => x.r.width > 0);
   for (const { name, r } of seen) if (r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.bottom > box.bottom + 1) out.push(`outside: ${name} ${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.right)},${Math.round(r.bottom)}`);
   const controls = seen.filter((x) => /^sw-(button|segmented|field|checkbox|chip-choice|pager)/.test(x.name));
   for (let i = 0; i < controls.length; i++)

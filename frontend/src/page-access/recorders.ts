@@ -73,10 +73,16 @@ export class PageAccessRecorders extends LitElement {
       flex: none;
       color: var(--sw-accent-text);
     }
+    .and span {
+      min-inline-size: 0;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow: hidden;
+    }
     .and b {
       font-weight: var(--sw-fw-semibold);
       color: var(--sw-text);
-      white-space: nowrap;
     }
     .note {
       display: flex;
@@ -262,7 +268,7 @@ export class PageAccessRecorders extends LitElement {
       <div class="top">
         <sw-segmented label=${pt('recMode')} .options=${[{ value: 'all', label: pt('recAll') }, { value: 'list', label: pt('recList') }]} value=${a.mode} ?disabled=${this.locked}
           @change=${(e: CustomEvent<SegmentedChange>) => this.setMode(e.detail.value as 'all' | 'list')}></sw-segmented>
-        <div class="and" data-rec-and><sw-icon name="info" size=${16}></sw-icon><span>${pt('recAnd')} <b>${this.place}</b></span></div>
+        <div class="and" data-rec-and><sw-icon name="info" size=${16}></sw-icon><span title=${this.place}>${pt('recAnd')} <b>${this.place}</b></span></div>
       </div>
       ${this.recordingsShut ? html`<div class="note" role="status" data-rec-shut><sw-icon name="lock" size=${15}></sw-icon>${pt('recShut')}</div>` : nothing}
       <div class="room"><div class="table" role="group" aria-label=${pt('recMode')}>

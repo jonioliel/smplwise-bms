@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { allPages, pageAreas } from '../src/page-access/model';
+import { addressOpen, applyPageLimits, type PageLimits } from '../src/shell/page-gate';
 
 // PAGE-ACCESS-2770: limited people on the REAL server (tests/support/page_access_server.py: an invented site, no device). Every page that is open to a
 // person is opened as he opens it: it shows something, no request of a plain load is refused, and what fails fails for an unlimited person of the same
@@ -17,10 +18,10 @@ interface Seen {
   closed: boolean;
 }
 
-async function as(page: Page, who: string): Promise<{ open: string[] | null; home: string; views: string[] | null } | null> {
+async function as(page: Page, who: string): Promise<PageLimits | null> {
   const base = new URL(test.info().project.use.baseURL ?? 'http://127.0.0.1:4173');
   await page.context().addCookies([{ name: 'sw_test_person', value: who, domain: base.hostname, path: '/' }]);
-  const me = (await (await page.request.get('/api/v1/me', { headers: { cookie: `sw_test_person=${who}` } })).json()) as { user: { username: string }; page_access: { open: string[] | null; home: string; views: string[] | null } | null };
+  const me = (await (await page.request.get('/api/v1/me', { headers: { cookie: `sw_test_person=${who}` } })).json()) as { user: { username: string }; page_access: PageLimits | null };
   expect(me.user.username).toBe(who);
   return me.page_access;
 }
@@ -61,6 +62,17 @@ async function visit(page: Page, href: string): Promise<Seen> {
 
 const EVERY = allPages(pageAreas()).map((p) => p.href);
 
+/** What stands under a page: one camera, one floor and its history, one event, one case. */
+async function details(page: Page): Promise<string[]> {
+  const get = async <T,>(at: string): Promise<T> => (await (await page.request.get(`/api/v1/${at}`, { headers: { cookie: 'sw_test_person=joni' } })).json()) as T;
+  const cams = await get<{ id: string; alias?: string; name?: string }[] | { items: { id: string }[] }>('cameras');
+  const cam = (Array.isArray(cams) ? cams : cams.items)[0]?.id;
+  const cases = await get<{ id: string }[] | { items: { id: string }[] }>('cases');
+  const one = (Array.isArray(cases) ? cases : cases.items)[0]?.id;
+  expect(cam && one).toBeTruthy();
+  return [`#/live/cameras/${cam}`, '#/investigate/events/e2', `#/investigate/cases/${one}`, `#/investigate/playback?camera=${cam}`];
+}
+
 for (const [who, like] of [['wall', 'freeviewer'], ['view', 'freeviewer'], ['player', 'free'], ['recorder', 'free'], ['norec', 'free']] as const) {
   test(`${who}: every open page shows something and nothing of a plain load is refused`, async ({ browser }) => {
     const mine = await (await browser.newContext()).newPage();
@@ -69,7 +81,9 @@ for (const [who, like] of [['wall', 'freeviewer'], ['view', 'freeviewer'], ['pla
     expect(limits).not.toBeNull();
     await as(his, like);
     const wrong: string[] = [];
-    const pages = limits?.open ?? EVERY;
+    const under = await details(mine);
+    applyPageLimits(limits);
+    const pages = [...(limits?.open ?? EVERY), ...under.filter((h) => addressOpen(h))];
     let shown = 0;
     for (const href of pages) {
       const seen = await visit(mine, href);

@@ -35,7 +35,7 @@ export class PageAccessTree extends LitElement {
   @property({ attribute: false }) rowOf: (href: string) => RowState = () => ({ on: false, locked: true });
   @property() area = '';
   @property() query = '';
-  /** The host draws the search box itself (a low room: beside the templates). */
+  /** The host draws the search box itself (a low room: in the head of the card). */
   @property({ type: Boolean }) noSearch = false;
   @state() private narrow = false;
   @state() private rows = 0;
@@ -92,7 +92,7 @@ export class PageAccessTree extends LitElement {
       border-radius: var(--sw-r-md);
       background: var(--sw-well, var(--sw-surface-2));
       min-block-size: 0;
-      overflow: hidden;
+      overflow: hidden auto; /* no scroll at the sizes we lay out for; in a lower window every area can still be reached */
     }
     .arow {
       display: flex;
@@ -231,6 +231,7 @@ export class PageAccessTree extends LitElement {
       min-inline-size: 0;
     }
     .cell {
+      box-sizing: border-box;
       display: flex;
       align-items: center;
       gap: var(--sw-s-2);

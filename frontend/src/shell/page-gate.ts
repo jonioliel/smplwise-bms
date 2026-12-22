@@ -159,6 +159,10 @@ const fits = (hash: string, path: string, at: string): boolean => (at.includes('
 /** Is the page itself (`x/*`: one of the pages under `x/`) open? */
 export const pageOpen = (owner: string): boolean => !OPEN || (owner.endsWith('/*') ? [...OPEN].some((h) => h.startsWith(owner.slice(0, -1))) : OPEN.has(owner));
 
+/** Is any of these pages open? For what the shell asks on behalf of an area (is its module on?): a person none of whose pages need the answer
+ * does not ask - the server refuses him, and nothing would be drawn from it. */
+export const anyPageOpen = (...owners: string[]): boolean => owners.some(pageOpen);
+
 /** The pages an address belongs to; null when it is no page at all (never closed). */
 export function pagesAt(address: string): Owners | null {
   const hash = hashOf(address);

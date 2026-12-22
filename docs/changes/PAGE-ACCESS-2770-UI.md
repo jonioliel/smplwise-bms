@@ -27,7 +27,7 @@ Marks (`GET /access/page-access`): "7 pages", "everything but recordings", "one 
 read of the marks does not touch the lists.
 
 Room: nothing on the screen scrolls. Recorders that do not fit are the next sheets (`sw-pager`); a low screen shows one notice at a time; a
-tablet on its side has the search box beside the templates; the tiles of a phone get lower. The one exception is a phone lower than about 740 px
+tablet on its side and a small laptop have the search box in the head of the card; the tiles of a phone get lower. The one exception is a phone lower than about 740 px
 (an old small phone): there the rows above the tiles scroll and save stays in view.
 
 Small additions to the mockup: a back button in the head, the clear button and the legend at the end of the foot, and the two versions note.
@@ -44,6 +44,8 @@ The "mockup only" chip, `#/mockup/page-access` and the invented data left the pr
   the person's home page. One open page: no rail, no bottom bar, no tabs, no search; the avatar moves to the corner. The wall display, the
   kiosk and the home interface are used only when their page is open. A change through `/me/ws` applies at once, on the page
   the person stands on too. A limited person's closed screens are not fetched in the background.
+- What the shell asks for an area on every load (is water, calendars or maintenance on?) is asked only when a page that shows it is open
+  (`anyPageOpen`): the walk on the real server found these three refused for a person with one page.
 - `shell/closed-links.ts`: one stylesheet adopted by every shadow root hides `<a href>` to a closed page. A link whose words are the row's
   content (`data-content`: a customer's name, a home widget's row) stays as plain text.
 - `shell/can-open.ts`: for buttons that move by script. `canOpen(PLAYBACK)` for "play the recording" in events, cases, incidents, the map, the
