@@ -230,6 +230,9 @@ test('electricity: the list of the meters', async ({ page, led }) => {
       await expect(page.locator('[data-view="cards"]').filter({ visible: true })).toHaveCount(0); // a phone has one list, nothing to choose
       return;
     }
+    const look = await led.see('[data-view="table"]').evaluate((el) => ({ line: getComputedStyle(el).borderTopWidth, round: parseFloat(getComputedStyle(el).borderTopLeftRadius) }));
+    expect(look.line, 'the switch has the look of the module, not of a bare button').toBe('0px');
+    expect(look.round).toBeGreaterThan(8);
     await led.see('[data-view="cards"]').click();
     await expect(led.all('[data-meters-cards] [data-meter]')).toHaveCount(12);
     await led.go(`${EL}/meters`);
