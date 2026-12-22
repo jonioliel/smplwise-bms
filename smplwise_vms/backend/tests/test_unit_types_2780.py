@@ -369,6 +369,30 @@ def test_many_units_change_their_type_together_or_not_at_all(w):
     assert many(w, [], type="shop").status_code == 422
 
 
+def test_a_change_of_many_units_reads_the_buildings_numbers_once_and_letters_fold_as_for_one_unit(w):
+    """The change runs inside one write: its time may not grow with units x units (2,000 units held the write lock for 6 seconds)."""
+    from smplwise.services.tenants import unit_types
+    from smplwise.services.tenants.activity import SYSTEM
+
+    ids = [add_unit(w, label=str(300 + i))["id"] for i in range(12)]
+
+    def reads(some: list[str], key: str) -> int:
+        seen: list[str] = []
+        with w.db.connection() as conn:
+            conn.set_trace_callback(seen.append)
+            try:
+                assert unit_types._retype(conn, unit_types.live_types(conn), some, key, None, SYSTEM, "many") == len(some)
+            finally:
+                conn.set_trace_callback(None)
+        return sum("f.building_id = " in q for q in seen)
+
+    assert reads(ids[:2], "room") == reads(ids, "shop") == 1
+    small, large = add_unit(w, label="12b", type="room")["id"], add_unit(w, label="12B", type="shop")["id"]
+    refused(many(w, [small], type="shop"), 409, "tenants_label_taken")
+    refused(many(w, [small, large], type="storage"), 409, "tenants_label_taken")
+    assert (db_unit(w, small)["type_key"], db_unit(w, large)["kind"]) == ("room", "shop")
+
+
 # ================================================================ the import
 
 def test_an_unknown_type_word_is_a_question_with_a_suggestion_and_never_a_refusal(w):
