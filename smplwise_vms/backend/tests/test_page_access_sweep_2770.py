@@ -27,6 +27,7 @@ from starlette.websockets import WebSocketDisconnect
 from test_page_access_2770 import EVENTS, FULL, RECORDINGS, SHUT, WALL, _choose, _first_recorder
 from test_page_routes_2770 import app_routes
 from test_rbac_camera_scope import _binding, _event, _settings, _world
+from test_tickets_map_element import s4  # noqa: F401
 
 from smplwise import rbac
 from smplwise.db import Database, bump_permission_revision, now_iso
@@ -507,6 +508,45 @@ def test_a_socket_of_a_closed_page_does_not_open(world, url):
         assert _ws_code(w["c"], API + url, as_user("norec")) == 4403
     finally:
         _choose(w["settings"], "user", "dev-norec", mode="except", closed=RECORDINGS)
+
+
+def test_a_service_request_gives_no_closed_camera_of_an_open_floor(s4):  # noqa: F811
+    """The whole floor is open to him, one camera on it is not: it cannot be attached (which answered its name and its place), and a
+    request that somebody else attached it to says "a camera" and not which one or where."""
+    now = now_iso()
+    with s4.db.connection() as conn:
+        for rid in ("nvr-1", CLOSED):
+            conn.execute("INSERT OR IGNORE INTO recorders(id, name, created_at) VALUES (?, ?, ?)", (rid, rid, now))
+        for ch, (cid, rid) in enumerate((("cam-lobby-1", "nvr-1"), ("cam-other-2", CLOSED)), 31):
+            _row(conn, "cameras", id=cid, recorder_id=rid, channel=ch, name_source=cid, created_at=now, updated_at=now)
+        doc = json.loads(conn.execute("SELECT doc_json FROM plan_geometry WHERE id = 'geo-1'").fetchone()[0])
+        for o in doc["objects"]:
+            if o["id"] == "obj-boiler-1":
+                o["anchor_ref"] = {"resource_type": "camera", "resource_id": "cam-other-2"}
+        conn.execute("UPDATE plan_geometry SET doc_json = ? WHERE id = 'geo-1'", (json.dumps(doc, ensure_ascii=False),))
+        perms = sorted({p for role in rbac.ROLES.values() for p in role})
+        _row(conn, "custom_roles", id="allp", name_he="הכול", permissions_json=json.dumps(perms), created_at=now, updated_at=now)
+        bump_permission_revision(conn)
+    for u in ("free", "shut"):
+        s4.c.get(f"{API}/me", headers=s4.h(u))
+        _binding(s4.w.settings, u, "allp", "installation", "*")
+    _choose(s4.w.settings, "user", "dev-shut", each={"nvr-1": FULL, CLOSED: SHUT, "other": {"live": True}})
+    t, _token = s4.sent(title="המצלמה לא מסתובבת")
+    url, f2 = f"{API}/tickets/{t['id']}/map-element", s4.map["f2"]
+    bodies = [{"resource": {"type": "camera", "id": "cam-other-2"}}, {"element": {"floor_id": f2, "kind": "anchor", "id": "a-other-cam-55"}},
+              {"element": {"floor_id": f2, "kind": "object", "id": "obj-boiler-1"}}]
+    for body in bodies:
+        r = s4.c.put(url, json=body, headers=s4.h("shut"))
+        assert r.status_code == 422 and r.json()["code"] == "element_not_found", (body, r.text)
+    assert s4.c.put(url, json={"resource": {"type": "camera", "id": "cam-lobby-1"}}, headers=s4.h("shut")).json()["element"]["name"] == "מצלמת לובי"
+    for i, body in enumerate(bodies):
+        mine = s4.c.put(url, json=body, headers=s4.h("free")).json()["element"]
+        assert mine["x_px"] and mine["name"] == ("דוד מים" if i == 2 else "מצלמה-סודית-אחרת")
+        got = s4.c.get(url, headers=s4.h("shut")).json()["element"]
+        assert got["name"] == ("דוד מים" if i == 2 else "מצלמה"), "an object keeps its own name, the closed camera has none"
+        assert not {"x_px", "y_px", "resource_id", "element_id"} & set(got), got
+        assert s4.c.get(f"{url}/vendor.svg", headers=s4.h("shut")).status_code == 404
+        assert s4.c.get(f"{url}/vendor.svg", headers=s4.h("free")).status_code == 200
 
 
 def _changed(settings: Any, user: str, **choice: Any) -> None:
