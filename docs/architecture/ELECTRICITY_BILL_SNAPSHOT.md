@@ -245,3 +245,14 @@ snapshot.
 - The screens do not read `text_i18n`: the bill's answer carries, outside the sealed snapshot, `notes[]` = `{code, text_he, text,
   meter_id?, at?}` with `text` in the reader's interface language (`ui.lang`); `GET /energy/accounts/{id}/status` gives its notes the same
   `text`. A renderer that ignores `text_i18n` still prints a correct bill.
+
+### The last bill of an account (CUSTOMER-TURNOVER-2780, electricity and water)
+
+When a unit passes to the next customer, the last bill of who leaves is told apart by its words only, and no key is added to the snapshot:
+
+- `doc.title_he` is "חשבון סופי לצריכת חשמל ודרישת תשלום" (water: "חשבון סופי לצריכת מים ודרישת תשלום");
+- the first note is `final_bill`, with the last day that is charged;
+- the note `meter_not_reporting` keeps its code, `meter_id` and `at`, and says by which reading the account was closed. There is no next bill.
+
+A regular bill is the same to the letter as before (`tests/fixtures/regular_bill_2780_golden.json`), and a bill that was issued keeps the
+words it was issued with.

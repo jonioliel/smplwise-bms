@@ -45,9 +45,13 @@ class CustomerUse(ExactModel):
 
 
 class CustomerMeter(ExactModel):
+    """The days the meter counted for him, both included; `ends_on` null: it still does. The meter goes on counting for the next customer, so
+    what it measured outside these days is not his. A meter that counted for him twice is there twice, with the same id."""
     id: str
     utility: str
     name: str
+    starts_on: str
+    ends_on: str | None
 
 
 class CustomerDue(ExactModel):

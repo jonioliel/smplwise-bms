@@ -391,7 +391,7 @@ def _final(conn: sqlite3.Connection, a: _Account, view: dict[str, Any], last: dt
         start = cycle_start
     a.period = per.Period(start, end)
     try:
-        a.comp = m.bills.compute(conn, m.provider, row, a.period, origin="auto")
+        a.comp = m.bills.compute(conn, m.provider, row, a.period, origin="auto", final=True)
     except ApiError as e:
         blockers.append(_issue("bill_failed", about, name=row["name"], why=e.user_message))
         a.period = None
@@ -532,7 +532,7 @@ def _write(reach: Reach, p: _Plan, body: Mapping[str, Any], request_id: str | No
     record: dict[str, Any] = {"id": new_id(), "n": 1 + max((r["n"] for r in _records(conn)), default=0), "at": now_iso(), "request": body["client_request_id"],
                               "from": p.customer["id"], "to": None, "holding": h["id"], "new_holding": None, "ends_on": p.last.isoformat(),
                               "starts_on": p.first.isoformat() if p.first else None, "ended_before": h["ends_on"], "next_made": False, "number_made": False,
-                              "accounts": [], "contacts": [], "started": [], "gone": [], "links": []}
+                              "accounts": [], "contacts": [], "started": [], "gone": [], "links": [], "moved": []}
     for a in p.accounts:
         record["accounts"].append(_close(conn, a, p, reach, request_id, tz))
     if not p.ended:
@@ -546,6 +546,8 @@ def _write(reach: Reach, p: _Plan, body: Mapping[str, Any], request_id: str | No
             if person["action"] == "start":
                 store.update_card(conn, person["card_id"], person["revision"], {"lives_from": p.first.isoformat()}, actor=actor)
                 record["started"].append(person["card_id"])
+            if person["side"] == "entering":
+                _move_contact(conn, person["card_id"], record)
     _keep(conn, record)
     return record
 
@@ -589,6 +591,15 @@ def _leave(conn: sqlite3.Connection, person: dict[str, Any], record: dict[str, A
         if person["home_to"]:
             store.move_card(conn, card_id, store.get_card(conn, card_id)["revision"], person["home_to"], actor=actor)  # type: ignore[index]
             record["gone"].append(card_id)
+
+
+def _move_contact(conn: sqlite3.Connection, card_id: str, record: dict[str, Any]) -> None:
+    """A card made in a held unit joins the unit's customer (customer_doors), so whoever was registered before the turnover is on the card of
+    who leaves. He goes with the next customer - unless somebody gave him these bills, which are then still his to see."""
+    row = conn.execute("SELECT created_at FROM customer_contacts WHERE customer_id = ? AND card_id = ? AND sees_bills = 0", (record["from"], card_id)).fetchone()
+    if row is not None:
+        conn.execute("DELETE FROM customer_contacts WHERE customer_id = ? AND card_id = ?", (record["from"], card_id))
+        record["moved"].append({"card": card_id, "since": row["created_at"]})
 
 
 def _enter(reach: Reach, p: _Plan, nxt: Mapping[str, Any], record: dict[str, Any], tz: str) -> None:
@@ -775,6 +786,9 @@ def _take_back(reach: Reach, settings: Any, record: Mapping[str, Any], request_i
         lost += _drafts_again(conn, m, a, reach, request_id)
     if record["to"]:
         _take_back_next(reach, record, actor)
+    for moved in record["moved"]:
+        conn.execute("INSERT OR IGNORE INTO customer_contacts(customer_id, card_id, sees_bills, created_at) SELECT ?, id, 0, ? FROM tenant_cards WHERE id = ?",
+                     (record["from"], moved["since"], moved["card"]))
     for link in record["links"]:
         card = store.get_card(conn, link["card"])
         if card is None:

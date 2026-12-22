@@ -881,8 +881,17 @@ def first_reading_note(mid: str, name: str, at: dt.datetime, tz: str) -> dict[st
     return bill_note("opening_first_reading", note("bill.opening_first_reading", name=name, at=_fmt_local(at, tz)), meter_id=mid, at=_iso(at))
 
 
-def not_reporting_note(mid: str, name: str, known_to: dt.datetime | None, tz: str) -> dict[str, Any]:
-    """The meter has not reported since `known_to` (None: never) - the usage after that is billed in the next bill (both bills)."""
+def final_note(last_day: dt.date) -> dict[str, Any]:
+    """The bill is the last one of its account (both bills)."""
+    return bill_note("final_bill", note("bill.final", day=_fmt_date(last_day)))
+
+
+def not_reporting_note(mid: str, name: str, known_to: dt.datetime | None, tz: str, final: bool = False) -> dict[str, Any]:
+    """The meter has not reported since `known_to` (None: never) - the usage after that is billed in the next bill (both bills). A final
+    bill has no next one: it says by which reading the account was closed."""
+    if final:
+        said = note("bill.final_last_reading", name=name, at=_fmt_local(known_to, tz)) if known_to else note("bill.final_no_reading", name=name)
+        return bill_note("meter_not_reporting", said, meter_id=mid, at=_iso(known_to))
     since = note("bill.since", at=_fmt_local(known_to, tz)) if known_to else note("bill.never")
     return bill_note("meter_not_reporting", note("bill.not_reporting", name=name, since=since), meter_id=mid, at=_iso(known_to))
 
@@ -915,10 +924,12 @@ def _opening_notes(mid: str, name: str, w: MeterWindow, start_kind: str, cons: D
 
 
 def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite3.Row, period: per.Period, *, origin: str = "manual",
-            replaces: sqlite3.Row | None = None, bill_id: str | None = None, now: dt.datetime | None = None) -> Computed:
+            replaces: sqlite3.Row | None = None, bill_id: str | None = None, now: dt.datetime | None = None, final: bool = False) -> Computed:
     """The draft snapshot of `account` for `period` (raises ApiError: formula_invalid / formula_negative / tariff_missing /
-    vat_missing). Reads only."""
+    vat_missing). Reads only. `final`: the account is about to be closed with this period (CUSTOMER-TURNOVER-2780); an account that was
+    closed is known by its own last day."""
     now = now or now_utc()
+    final = final or account_span.of(conn, KIND.name, account["id"]).ends_with(period)
     tz = account["timezone"]
     customer = conn.execute("SELECT * FROM energy_customers WHERE id = ?", (account["customer_id"],)).fetchone()
     tariff = conn.execute("SELECT * FROM energy_tariffs WHERE id = ?", (account["tariff_id"],)).fetchone()
@@ -962,7 +973,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
             lines.append(px.line(piece, kwh_exact))
     totals = px.totals(lines)
     # meters and notes
-    notes: list[dict[str, Any]] = []
+    notes: list[dict[str, Any]] = [final_note(period.last_day)] if final else []
     meters_out: list[dict[str, Any]] = []
     stale = stale_after(conn)
     for mid in comp.meter_ids:
@@ -997,7 +1008,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
         meters_out.append(entry)
         notes.extend(_opening_notes(mid, name, w, start_kind, cons, tz))
         if known_to is None or known_to < w_end - stale:
-            notes.append(not_reporting_note(mid, name, known_to, tz))
+            notes.append(not_reporting_note(mid, name, known_to, tz, final))
         for s in cals:
             day = _fmt_date(dt.date.fromisoformat(s.effective_date)) if s.effective_date else ""
             notes.append(bill_note("meter_calibrated", note("bill.calibrated", name=name, day=day, factor=str(s.factor)), meter_id=mid))
@@ -1028,7 +1039,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
     biz["logo"] = settings["logo"]
     snapshot = {
         "schema": SCHEMA,
-        "doc": {"title_he": "חשבון צריכת חשמל ודרישת תשלום", "subtitle_he": "אינו חשבונית מס", "is_tax_invoice": False},
+        "doc": {"title_he": "חשבון סופי לצריכת חשמל ודרישת תשלום" if final else "חשבון צריכת חשמל ודרישת תשלום", "subtitle_he": "אינו חשבונית מס", "is_tax_invoice": False},
         "bill": {
             "id": bill_id, "number": None, "revision": (replaces["revision"] + 1) if replaces is not None else 1,
             "replaces": {"bill_id": replaces["id"], "number": replaces["number"]} if replaces is not None else None,

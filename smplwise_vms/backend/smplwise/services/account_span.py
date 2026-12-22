@@ -33,6 +33,10 @@ class Span:
     first: dt.date | None = None
     last: dt.date | None = None
 
+    def ends_with(self, p: per.Period) -> bool:
+        """The bill of `p` is the last one of the account."""
+        return self.last == p.last_day
+
     def covers(self, p: per.Period) -> bool:
         return (self.first is None or p.start >= self.first) and (self.last is None or p.last_day <= self.last)
 

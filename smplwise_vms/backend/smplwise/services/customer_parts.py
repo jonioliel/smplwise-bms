@@ -4,6 +4,7 @@ read for his card, for the customers list and beside his unit. Nothing is writte
 * a bill is a row of the bills screens (electricity, and water while its module is on); a draft and a cancelled bill are left out, as they
   owe nothing. It is late only by the due date stored on it.
 * the consumption is the one printed on his last bill, never a sum of meters made here.
+* a meter has the days it counted for him: it goes on counting for the next customer, and that is not his (CUSTOMER-TURNOVER-2780).
 * a charge of the building and an inquiry belong to whoever held the unit on their day. When the start of a stay is unknown, its day is the
   day it was written down: a new tenant never gets what belongs to the one before him.
 * a part is None when its module is off or this caller may not open the screen it comes from. The customer himself: `customers.Reach`."""
@@ -16,8 +17,8 @@ from decimal import Decimal
 from typing import Any
 
 from ..errors import not_found
+from . import account_span, water_settings
 from . import customers as svc
-from . import water_settings
 from .customers import Reach
 from .tenants import gate_payments, inquiries, payments, residents
 
@@ -86,10 +87,41 @@ def _use(reach: Reach, eid: str | None) -> dict[str, dict[str, str] | None]:
     return out
 
 
-def _meters(reach: Reach, eid: str | None) -> list[dict[str, str]]:
-    return [{"id": m["id"], "utility": u, "name": m["display_name"]} for u in (_open(reach, "view") if eid else []) for m in reach.conn.execute(
-        "SELECT DISTINCT m.id, m.display_name FROM {0}_accounts a JOIN {0}_account_meters l ON l.account_id = a.id JOIN {0}_meters m ON m.id = l.meter_id "
-        "WHERE a.customer_id = ? AND a.deleted_at IS NULL AND m.status != 'retired' ORDER BY m.display_name, m.id".format(UTILITIES[u][0]), (eid,)).fetchall()]
+_METERS = ("SELECT m.id, m.display_name, a.id AS account_id, a.status, a.first_period_start, EXISTS (SELECT 1 FROM {0}_account_meters k JOIN {0}_accounts o "
+           "ON o.id = k.account_id WHERE k.meter_id = m.id AND o.customer_id != a.customer_id AND o.deleted_at IS NULL AND o.status = 'active') AS taken "
+           "FROM {0}_accounts a JOIN {0}_account_meters l ON l.account_id = a.id JOIN {0}_meters m ON m.id = l.meter_id "
+           "WHERE a.customer_id = ? AND a.deleted_at IS NULL AND m.status != 'retired' ORDER BY m.display_name, m.id")
+
+
+def _meters(reach: Reach, eid: str | None, held: list[dict[str, Any]], today: str) -> list[dict[str, Any]]:
+    """The meters of his accounts with the days each one counted for him; a meter of two accounts in the same days is one line."""
+    out: list[dict[str, Any]] = []
+    for u in _open(reach, "view") if eid else []:
+        module = UTILITIES[u][0]
+        rows = [(m, *_days_of(m, account_span.of(reach.conn, module, m["account_id"]), held, today)) for m in reach.conn.execute(_METERS.format(module), (eid,)).fetchall()]
+        for m, first, last in sorted(rows, key=lambda r: (r[0]["display_name"], r[0]["id"], r[1])):
+            before = out[-1] if out and (out[-1]["utility"], out[-1]["id"]) == (u, m["id"]) else None
+            if before and (before["ends_on"] is None or first <= before["ends_on"]):
+                before["ends_on"] = None if None in (before["ends_on"], last) else max(before["ends_on"], last)
+            else:
+                out.append({"id": m["id"], "utility": u, "name": m["display_name"], "starts_on": first, "ends_on": last})
+    return out
+
+
+def _days_of(account: Mapping[str, Any], span: account_span.Span, held: list[dict[str, Any]], today: str) -> tuple[str, str | None]:
+    """After a turnover the account knows its days. Without one it begins with its first day, or with the stay it was opened in; and it ends
+    with his last stay once he holds nothing, if the account rests or the meter is on an open account of somebody else. (Which place a meter
+    is in is not known here, so whoever still holds a place keeps his meters.)"""
+    first = account["first_period_start"]
+    if span.first:
+        first = span.first.isoformat()
+    else:
+        first = max((h["starts_on"] for h in held if h["starts_on"] and h["starts_on"] <= first and (h["ends_on"] is None or h["ends_on"] >= first)), default=first)
+    if span.last:
+        return first, span.last.isoformat()
+    gone = held and all(h["ends_on"] and h["ends_on"] < today for h in held)
+    left = max(h["ends_on"] for h in held) if gone else None
+    return first, left if left and left >= first and (account["status"] != "active" or account["taken"]) else None
 
 
 # ---------------------------------------------------------------- whoever held the unit on that day
@@ -144,12 +176,12 @@ def parts(reach: Reach, customer_id: str) -> dict[str, Any]:
     held, people, eid = svc.holdings(reach.conn, customer_id), svc.contacts(reach.conn, customer_id), c["energy_customer_id"]
     here = {x["building_id"] for x in (*held, *people) if x["building_id"]}
     return {"can": {"details": reach.may_edit_details(c), "places": reach.bills_edit or any(reach.tenants and reach.viewer.holds(residents.MANAGE, b) for b in here)},
-            "people": _people(reach, people), "bills": _bills(reach, eid, today), "use": _use(reach, eid), "meters": _meters(reach, eid), "dues": _dues(reach, held, today),
+            "people": _people(reach, people), "bills": _bills(reach, eid, today), "use": _use(reach, eid), "meters": _meters(reach, eid, held, today), "dues": _dues(reach, held, today),
             "inquiries": _inquiries(reach, held, people)}
 
 
 def unit(reach: Reach, unit_id: str) -> dict[str, Any]:
-    """The customer of a unit today, in short, and who held it before him."""
+    """The customer of a unit today, in short, and who held it before him. Of his meters only those that count for him today."""
     conn, today = reach.conn, svc._today(reach.conn)
     u = conn.execute("SELECT u.floor_id, f.building_id FROM tenant_units u JOIN floors f ON f.id = u.floor_id JOIN buildings b ON b.id = f.building_id "
                      "WHERE u.id = ? AND u.deleted_at IS NULL AND f.deleted_at IS NULL AND b.deleted_at IS NULL", (unit_id,)).fetchone()
@@ -161,10 +193,11 @@ def unit(reach: Reach, unit_id: str) -> dict[str, Any]:
     c = reach.customer(now[0]["customer_id"]) if now else None
     eid = c["energy_customer_id"] if c else None
     bills = _bills(reach, eid, today) if c else None
+    meters = [m for m in _meters(reach, eid, svc.holdings(conn, c["id"]), today) if m["ends_on"] is None or m["ends_on"] >= today] if c else []
     sharing = [reach.customer(i) for i in dict.fromkeys(h["customer_id"] for h in now[1:]) if i != now[0]["customer_id"]]
     return {"customer": svc._head(reach, c) if c else None, "holding": svc._holding_view(now[0], today) if now else None, "others": len(sharing),
             "also": [svc._head(reach, x) for x in sharing],
-            "bills": {k: bills[k] for k in ("to_pay", "open", "late")} if bills else None, "use": _use(reach, eid), "meters": _meters(reach, eid),
+            "bills": {k: bills[k] for k in ("to_pay", "open", "late")} if bills else None, "use": _use(reach, eid), "meters": meters,
             "before": {"id": before["customer_id"], "name": reach.customer(before["customer_id"])["name"], "starts_on": before["starts_on"], "ends_on": before["ends_on"]} if before else None}
 
 
