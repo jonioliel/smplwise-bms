@@ -55,7 +55,7 @@ import { canAnywhere } from '../api/session';
 import { WISKEY_UI } from '../shell/nav';
 import { pt } from '../i18n/access-parity';
 // STATION-CAPS-2600: only what the station supports is offered (the gate; `not_reported` keeps today's behaviour)
-import { blockedText, can, canDoor, capsRow, explains, isReadOnly, LEGACY_VIEW, type ActionWord, type CapsView, type Gate } from '../access-control/station-caps-logic';
+import { blockedText, can, canDoor, canStill, capsRow, explains, isReadOnly, LEGACY_VIEW, type ActionWord, type CapsView, type Gate } from '../access-control/station-caps-logic';
 import { sct } from '../i18n/station-caps';
 
 export interface Fetch<T> {
@@ -146,7 +146,7 @@ const bustOf = (v: ViewCtx, s: AccessStation): number => v.stillBust?.(s.id) ?? 
 
 function stillStateOf(v: ViewCtx, s: AccessStation): StillState {
   if (!s.camera_entity) return s.has_camera ? 'none' : 'nocam';
-  if (!can(capsOf(v), s.id, 'snapshot').allowed) return 'nocap'; // STATION-CAPS-2600: no picture is asked of a station that does not report one
+  if (!canStill(capsOf(v), s.id).allowed) return 'nocap'; // STATION-CAPS-2600: no picture is asked of a station that does not report one
   if (!v.media) return 'none';
   return v.failed[s.id] === bustOf(v, s) ? 'failed' : 'image';
 }
@@ -156,7 +156,7 @@ const stillSrc = (v: ViewCtx, s: AccessStation): string => intercomSnapshotUrl(s
 function noPicture(v: ViewCtx, s: AccessStation, st: StillState): TemplateResult {
   const t = v.text.still;
   if (st === 'nocap') {
-    const gate = can(capsOf(v), s.id, 'snapshot');
+    const gate = canStill(capsOf(v), s.id);
     return html`<div class="none" role="status" data-wk-cap-blocked="snapshot" data-reason=${gate.reason ?? ''} title=${blockedText('snapshot', gate)}><sw-icon name="camera" size=${20}></sw-icon><span>${t.none}</span></div>`;
   }
   const word = st === 'nocam' ? t.none : st === 'failed' ? t.failed : t.offline;
