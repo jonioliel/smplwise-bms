@@ -2,9 +2,9 @@
 
 ## State and next step
 
-- **State:** the inventory and the permanent spec are written on the code of 2.77; the runs are in section 6. Branch
-  `pilot/ELEC-ONE-PLACE-2780`, cut from `pilot/TRAIN-2770` at `41c165cc5`.
-- **Next step:** the same spec on the trial merge of the rows of 2.78 that touch these screens (`pilot/ELEC-MERGE-2780`).
+- **State:** the inventory and the permanent spec are green on 2.77.0 and on the merge of the meters alone (`pilot/ELEC-METERS-2780`); the runs are in
+  section 6. Branch `pilot/ELEC-ONE-PLACE-2780`, cut from `pilot/TRAIN-2770` at `41c165cc5`.
+- **Next step:** the same spec on the merge of all eight rows (`pilot/ELEC-MERGE-2780`).
 
 No migration, no new route, no permission changed. All data in the spec is invented; no site and no device was touched.
 
@@ -287,46 +287,72 @@ The same spec, after the ledger:
 The home page shows the bill and the water of a building from the same sources; it is not in the ledger, which holds the electricity and the
 water screens and their settings.
 
-## 5. The merge, once
+## 5. The merges, once
 
-`pilot/ELEC-MERGE-2780` holds the eight branches of 2.78 that change the electricity screens, on 2.77.0 as published. It is the base of the 2.78 train, so
-that each conflict is solved once. Merges only; no code of a branch is changed there except inside a conflict. A later commit of a branch is merged again.
+Two branches, both on 2.77.0 as published (`97669d080`), so that each conflict is solved once. Merges only; no code of a branch is changed there except
+inside a conflict, and the few lines that only the merge makes necessary (below). A later commit of a branch is merged again.
 
-| Order | Branch | Merged up to | Conflicts | What was kept |
-|---|---|---|---|---|
-| 0 | release/2770-all | `97669d080` | none | |
-| 1 | CUSTOMER-CARD-2780 | `18fdc9a91` | `shell/nav.ts`, `i18n/nav-labels.ts` (the tab rows) | All sections. Order: `infra.electricity`, `infra.electricity.control`, `infra.electricity.meter`, …, `tenants`, `tenants.structure`, `customers.card`, `customers.match`, `customers.place`, `system`. `customers.place` stays locked |
-| | | | `electricity/elec-customers.ts` | The imports of both: the live values of a meter, and the customer card |
-| | | | `screens/infra-electricity.ts` | Both: the mark of the mockup, and the body that fills the page while the customer card is on |
-| | | | `tenants/tenants-residents.ts` | The words of UNIT-TYPES-2780 ("unit", the name by its type) with the strip of the customer over the residents. A line of the list of units: the name of its customer; without one, the name of the unit by its type, and under it how many live there, the number first |
-| | | | `tenants/system-tenants.ts` | The imports of both |
-| | | | `i18n/lang/en/i18n/msg/electricity.ts` | Both lists of words |
-| | | | `tests/unit-tabs-config.spec.ts` | One list with every section |
-| | | | `scripts/gen_wire_types.py` | The three families `CustomerParts`, `Customers` (with `customer_doors`), `CustomerTurnover` |
-| 2 | CUSTOMER-TWO-DOORS-2780 | `ee08ac38e` | `routers/energy_billing.py`, `routers/tenants.py`, `scripts/gen_wire_types.py` | The imports of both |
-| 3 | CUSTOMER-TURNOVER-2780 | `d0b6fad40` | `routers/__init__.py`, `scripts/gen_wire_types.py` | Both routers, both families |
-| 4 | METERS-EASY-CONNECT-2780 | `ef79195fe` | `api/generated/wire-consumption.ts` | Generated again |
-| 5 | UNIT-TYPES-2780 | `a161a9965` | `db.py` (guarded migrations) | `0262` and `0263` |
-| | | | `shell/nav.ts` | The new name of `tenants.structure`, with the three sections of the customer after it |
-| 6 | METER-CONTROL-SERVER-2780 | `da6948c53` | `db.py` (guarded migrations) | `0262`, `0263`, `0264` |
-| | | | `api/generated/wire-consumption.ts` | Generated again |
-| 7 | METER-CONTROL-2780 | `7a7f37aac` | `tests/unit-tabs-config.spec.ts` | One list with every section |
-| | | | `electricity/elec-customers.ts` | `LiveTouches` and `meterLive` beside the imports of the customer card |
-| 8 | CUSTOMER-TURNOVER-UI-2780 | `bf95a188a` | `customer-card/customer-card-mockup.ts` | The creation form as the card has it now, with the dialog of the turnover beside it |
+- **`pilot/ELEC-METERS-2780`** - the meters alone, able to leave before the customer card: no customer card, no two doors, no turnover, no types of units.
+  Nothing in it leads to a page that is not there: the code it adds names no route, permission or word of those rows.
+- **`pilot/ELEC-MERGE-2780`** - all eight rows.
 
-Migrations: `0261_customers`, `0262_meters_easy_connect`, `0263_tenants_unit_types`, `0264_meter_control`, each number once. After the last merge
-`scripts/gen_wire_types.py` writes the generated types; a conflict in a generated file is never solved by hand.
+| Branch | In the meters alone, up to | In the full merge, up to |
+|---|---|---|
+| METERS-EASY-CONNECT-2780 | `d92cfd9be` | `d92cfd9be` |
+| METER-CONTROL-SERVER-2780 | `ac7fcc981` | `ac7fcc981` |
+| METER-CONTROL-2780 | `c42d02ac7` | `c42d02ac7` |
+| CUSTOMER-CARD-2780 | not in it | `c6192ee59` |
+| CUSTOMER-TWO-DOORS-2780 | not in it | `78dedda4e` |
+| CUSTOMER-TURNOVER-2780 | not in it | `2324c03af` |
+| CUSTOMER-TURNOVER-UI-2780 | not in it | `0cd370793` |
+| UNIT-TYPES-2780 | not in it | `7ca6b1eb5` |
+
+Migrations, by the order of release: `0261_meters_easy_connect`, `0262_meter_control`, `0263_customers`, `0264_tenants_unit_types`. Each row numbers its own
+file; a merge never renames one.
+
+**The meters alone.** Conflicts between METER-CONTROL-2780 and this row, all of them "both sides": `shell/nav.ts`, `i18n/nav-labels.ts`, `screens/system-infra.ts`
+and `tests/unit-tabs-config.spec.ts`. The sections stand in the order `infra.electricity`, `infra.electricity.control`, `infra.electricity.meter`,
+`infra.electricity.account`; the two settings of meter control (the tree and the alerts of the meters) are entries of `system.infra` as the others are.
+
+**The full merge.**
+
+| File | What was kept |
+|---|---|
+| `shell/nav.ts`, `i18n/nav-labels.ts` | All sections. After `tenants.structure`: `customers.card`, `customers.match`, `customers.place` (locked) |
+| `electricity/elec-customers.ts`, `screens/infra-electricity.ts` | Both: the live values of a meter, the mark of the mockup, and the customer card with the body that fills the page while it is on |
+| `tenants/tenants-residents.ts`, `tenants/system-tenants.ts` | The words of UNIT-TYPES-2780 with the strip of the customer over the residents. A line of the list of units: the name of its customer; without one, the name of the unit by its type, and under it how many live there, the number first |
+| `customer-card/customer-card-mockup.ts` | The creation form as the card has it now, with the dialog of the turnover beside it |
+| `i18n/lang/en.ts`, `i18n/lang/en/i18n/msg/electricity.ts` | Every table once; two rows had taken the same import name (`t183`), one is `t185` now |
+| `electricity/connect-mock.ts` | The invented floors and units with their words in `electricity/fixtures.ts` |
+| `routers/__init__.py`, `routers/energy_billing.py`, `routers/tenants.py` | The routers and the imports of both |
+| `db.py` | One list of guarded migrations with the numbers above |
+| `scripts/gen_wire_types.py`, `api/generated/*` | Every family (`CustomerParts`, `Customers`, `CustomerTurnover`, the meters). The generated files are written again after the last merge, never solved by hand |
+| `tests/unit-tabs-config.spec.ts`, `tests/unit-tabset-registry.spec.ts` | One list with every section |
+| `tests/evidence-tenants-shell-2690`, `unit-tenants-residents-2690`, `unit-tenants-structure-2690`, `customer-card/fixtures.ts` | The invented units carry the fields that UNIT-TYPES-2780 added (`type`, `unit_name`) |
 
 ## 6. Runs
 
-All on the test server, on a build of the commit named, `tests/elec-existing-abilities-2780.spec.ts` with `--fully-parallel --workers=3`.
+All on the test server, on a build of the commit named, `tests/elec-existing-abilities-2780.spec.ts` with `--fully-parallel --workers=3`. "Asked" is the
+number of the 123 abilities whose claim really ran (`LEDGER_OUT`), so a claim that a time limit cut off cannot hide.
 
 | What | Commit | Desktop | Tablet | Phone |
 |---|---|---|---|---|
 | 2.77.0 as published, no change to the product | `97669d080` (code), the spec of this branch | 21 passed | 20 passed, 1 skipped | 20 passed, 1 skipped |
+| The meters alone | `12cbb8d64` (product), the spec of `e154000fb` | 22 passed, asked 123, lost none | 21 passed, 1 skipped, asked 123, lost none | 21 passed, 1 skipped, asked 123, lost none |
+<!-- final -->
 
-The skipped test compares the ledger with this document and needs one project only. The first run on 2.77.0 failed in nine claims; each was a mistake of
-the spec (a rounded total read as two decimals, a shared table read from outside its tree, a file route that the mock did not answer), not a missing ability.
+The skipped test compares the ledger with this document and needs one project only.
+
+**What failed on the way, and why.**
+
+- On 2.77.0 nine claims of the first run; each was a mistake of the spec (a rounded total read as two decimals, a shared table read from outside its
+  tree, a file route that the mock did not answer), not a missing ability.
+- EC-07 on the tablet, twice, on the meters alone: two calibrations where the claim asked for one. The claim had counted the list before the log of the meter
+  arrived (0 instead of 1). It states the numbers now, and a second claim holds the answer of the server, presses the key three times and counts the
+  requests: one, with the key locked meanwhile; the same for a reading by hand. Five of five on a tablet.
+- The pictures of the merge showed the cards / table switch of the meters without its look: the tab rows of this row had taken its rules away. They are
+  back, and EM-03 asks for the look.
+- On the full merge (an earlier commit, desktop): EK-05 and EK-07 of the customer card, corrected in its branch, and EN-04, a mistake of the spec.
 
 ## 7. Register rows (for the lead; `management/*.json` is not edited on this branch)
 
