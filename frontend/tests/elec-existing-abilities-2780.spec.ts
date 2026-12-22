@@ -1055,10 +1055,11 @@ if (CARD) {
     await led.still('EN-04', `${ON}: from the card to the page of a meter, and back`, async () => {
       await start(`${EL}/customers/c2`);
       await expect(led.see('customer-card-view [data-customer="k2"]')).toBeVisible();
-      // a wide card shows the meters at once, a narrow one behind a row; either comes with the second answer of the server
-      await expect(led.see('customer-card-view [data-meters] button, customer-card-view [data-open="use"]')).toBeVisible();
-      if (!(await led.see('customer-card-view [data-meters] button').isVisible())) await led.see('customer-card-view [data-open="use"]').click();
-      await led.see('customer-card-view [data-meters] button').click();
+      // a wide card shows the power use at once, a narrow one behind a row; either comes with the second answer of the server
+      const meter = led.see('customer-meter-use a[data-meter]');
+      await expect(led.see('customer-meter-use a[data-meter], customer-card-view [data-open="use"]')).toBeVisible();
+      if (!(await meter.isVisible())) await led.see('customer-card-view [data-open="use"]').click();
+      await meter.click();
       await expect(page).toHaveURL(/electricity\/control\?meter=m5&from=customer%3Ac2/);
     });
   });
