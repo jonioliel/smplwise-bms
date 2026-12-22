@@ -569,6 +569,8 @@ export const en = {
   'האוטומציות עדיין לא הוגדרו': 'Automations are not set up yet',
   'אין עדיין סצנות': 'No scenes yet',
   'אין עדיין סקריפטים': 'No scripts yet',
+  'עוד לא סונכרן': 'Not synced yet',
+  'הרשימה תופיע כאן אחרי הסנכרון הראשון.': 'The list will appear here after the first sync.',
   'אין עדיין אוטומציות': 'No automations yet',
   'לא נמצאו סצנות': 'No scenes found',
   'לא נמצאו סקריפטים': 'No scripts found',

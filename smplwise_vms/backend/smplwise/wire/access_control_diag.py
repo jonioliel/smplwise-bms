@@ -137,9 +137,9 @@ class AccessControlDiagDiagScenarioStation(ExactModel):
 class AccessControlDiagDiagScenario(ExactModel):
     state: str
     last_error: Any
-    fetched_at: str
-    scenario: AccessControlDiagDiagScenarioScenario
-    station: AccessControlDiagDiagScenarioStation
+    fetched_at: str | None
+    scenario: AccessControlDiagDiagScenarioScenario | None
+    station: AccessControlDiagDiagScenarioStation | None
 
 
 class AccessControlDiagDiagCompareCompareLeft(ExactModel):
@@ -181,8 +181,8 @@ class AccessControlDiagDiagCompareCompare(ExactModel):
 class AccessControlDiagDiagCompare(ExactModel):
     state: str
     last_error: Any
-    fetched_at: str
-    compare: AccessControlDiagDiagCompareCompare
+    fetched_at: str | None
+    compare: AccessControlDiagDiagCompareCompare | None
 
 
 class AccessControlDiagDiagCompareDoorsDoorsRow(ExactModel):
@@ -206,8 +206,8 @@ class AccessControlDiagDiagCompareDoorsDoors(ExactModel):
 class AccessControlDiagDiagCompareDoors(ExactModel):
     state: str
     last_error: Any
-    fetched_at: str
-    doors: AccessControlDiagDiagCompareDoorsDoors
+    fetched_at: str | None
+    doors: AccessControlDiagDiagCompareDoorsDoors | None
 
 
 class AccessControlDiagDiagReviewsReviewsRecord(ExactModel):
@@ -245,12 +245,12 @@ class AccessControlDiagDiagReviewsReviews(ExactModel):
 class AccessControlDiagDiagReviews(ExactModel):
     state: str
     last_error: Any
-    fetched_at: str
-    reviews: AccessControlDiagDiagReviewsReviews
+    fetched_at: str | None
+    reviews: AccessControlDiagDiagReviewsReviews | None
 
 
 class AccessControlDiagDiagReviewPreviewDecide(ExactModel):
-    available: bool
+    available: bool | None
     reason: Any
     allowed: bool
 
@@ -258,8 +258,8 @@ class AccessControlDiagDiagReviewPreviewDecide(ExactModel):
 class AccessControlDiagDiagReviewPreview(ExactModel):
     state: str
     last_error: Any
-    fetched_at: str
-    preview: dict[str, Any]
+    fetched_at: str | None
+    preview: dict[str, Any] | None
     decide: AccessControlDiagDiagReviewPreviewDecide
 
 
