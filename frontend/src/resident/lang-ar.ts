@@ -143,7 +143,7 @@ const AR: Readonly<Record<string, string>> = {
   'Waiting to be sent': 'بانتظار الإرسال',
   'Several inquiries are already waiting to be sent. Try again when the connection returns.': 'توجد عدة طلبات بانتظار الإرسال. يُرجى المحاولة مرة أخرى عند عودة الاتصال.',
   'Sending did not work. Try again.': 'لم ينجح الإرسال. يُرجى المحاولة مرة أخرى.',
-  'Not sent, and this browser does not keep the text. Leave this page open and try again.': 'لم يُرسَل، وهذا المتصفح لا يحفظ النص. يُرجى إبقاء هذه الصفحة مفتوحة والمحاولة مرة أخرى.',
+  'Sending did not work. Leave this page open and try again.': 'لم ينجح الإرسال. يُرجى إبقاء هذه الصفحة مفتوحة والمحاولة مرة أخرى.',
   'We could not load your inquiries.': 'لم نتمكن من تحميل الطلبات.',
   'Showing what this phone saved.': 'يُعرض ما حُفظ على هذا الهاتف.',
   'The inquiry is closed. You can open a new one.': 'الطلب مغلق. يمكن فتح طلب جديد.',

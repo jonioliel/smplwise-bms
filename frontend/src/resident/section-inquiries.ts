@@ -130,7 +130,7 @@ function flush(ctx: SectionCtx, now = false): void {
     }
     void ctx.api.send<unknown>('POST', item.path, sendBody(item)).then((r: Result<unknown>) => {
       if (!live(ctx)) return;
-      const verdict = afterTry(r.ok ? { ok: true } : { ok: false, status: r.failure.status, offline: r.failure.offline });
+      const verdict = afterTry(r.ok ? { ok: true } : { ok: false, ...r.failure });
       if (verdict === 'keep') {
         flushing = false;
         if (!retryTimer) retryTimer = setTimeout(() => { retryTimer = null; ctx.rerender(); }, RETRY_MS + 250); // the next try draws itself
@@ -245,7 +245,7 @@ function newView(ctx: SectionCtx): HTMLElement {
       ctx.rerender();
       return;
     }
-    const item: OutboxItem = { id: requestId(), kind: 'create', path: 'inquiries', body: createBody(d, list), at: new Date().toISOString(), subject: d.subject.trim() };
+    const item: OutboxItem = { id: requestId(), kind: 'create', path: 'inquiries', body: createBody(d, list), subject: d.subject.trim() };
     submit(ctx, item, () => { draft = null; view = { kind: 'list' }; });
   } } });
   if ((list?.options.length ?? 0) > 1) {
@@ -305,7 +305,7 @@ function openView(ctx: SectionCtx, id: string): HTMLElement {
       ctx.rerender();
       return;
     }
-    const item: OutboxItem = { id: requestId(), kind: 'reply', path: `inquiries/${id}/reply`, body: { text }, at: new Date().toISOString(), inquiry: id };
+    const item: OutboxItem = { id: requestId(), kind: 'reply', path: `inquiries/${id}/reply`, body: { text }, inquiry: id };
     submit(ctx, item, () => { replyText = ''; });
   } } });
   const body = h('textarea', { class: 'field', attrs: { rows: 3, readonly: sending, maxlength: TEXT_MAX, 'data-field': 'reply' }, on: { input: (e) => { replyText = (e.target as HTMLTextAreaElement).value; } } });

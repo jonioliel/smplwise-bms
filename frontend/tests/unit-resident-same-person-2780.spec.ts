@@ -688,7 +688,7 @@ test.describe('TRUE-RESULTS-2780 an inquiry in a browser that keeps nothing', ()
       const p = await openFirst(undefined, storage());
       p.gate.offline = true;
       await writeInquiry(p, 'נורה בלובי');
-      expect(p.$('[role="alert"]')?.textContent).toBe('לא נשלח, והדפדפן הזה לא שומר את הטקסט. השאירו את הדף פתוח ונסו שוב.');
+      expect(p.$('[role="alert"]')?.textContent).toBe('השליחה לא הצליחה. השאירו את הדף פתוח ונסו שוב.');
       expect(p.$('[data-field="subject"]')!.value).toBe('נורה בלובי');
       p.gate.offline = false;
       p.$('form')!.dispatch('submit');
@@ -722,7 +722,7 @@ test.describe('TRUE-RESULTS-2780 an inquiry in a browser that keeps nothing', ()
     await press(p, '[data-action="inquiry-open"]');
     p.gate.offline = true;
     await reply(p, 'תודה רבה');
-    expect(p.$('form [role="alert"]')?.textContent).toContain('לא נשלח');
+    expect(p.$('form [role="alert"]')?.textContent).toContain('השאירו את הדף פתוח');
     expect(p.$('[data-field="reply"]')!.value).toBe('תודה רבה');
   });
 
