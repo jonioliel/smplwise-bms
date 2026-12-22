@@ -71,7 +71,8 @@ MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 # that ran its pilot records 271 with the four order-stamp columns: 0259 then runs without them (no duplicate column), and a database
 # that recorded 259 for another file gets them from the start-up guard (tests/test_migration_numbers_2750.py)
 # METERS-EASY-CONNECT-2780: 0262 (ratio, main and place of a meter, its measurements), beside 0261 of CUSTOMER-CARD-2780 in the same round
-GUARDED_MIGRATIONS = ("0036", "0037", "0232", "0233", "0234", "0235", "0237", "0238", "0239", "0241", "0254", "0255", "0256", "0259", "0262")
+# METER-CONTROL-SERVER-2780: 0264 (which meter feeds which, the alerts of the meters) of the same round
+GUARDED_MIGRATIONS = ("0036", "0037", "0232", "0233", "0234", "0235", "0237", "0238", "0239", "0241", "0254", "0255", "0256", "0259", "0262", "0264")
 # one `ALTER TABLE <t> ADD COLUMN <c> ...;` statement of a migration file (its table and column)
 _ADD_COLUMN = re.compile(r"^ALTER TABLE (\w+) ADD COLUMN (\w+)[^;]*;", re.M)
 # one `CREATE [UNIQUE] INDEX ...;` statement of a migration file

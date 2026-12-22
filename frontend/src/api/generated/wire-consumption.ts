@@ -935,6 +935,7 @@ export interface EnergyStatusMeter {
 
 export interface EnergyStorage {
   energy_db_bytes: number;
+  measure_db_bytes: number;
   classes: EnergyStorageClasses;
   estimate: EnergyStorageEstimate;
 }
@@ -949,6 +950,8 @@ export interface EnergyStorageClasses {
   intervals: EnergyStorageClass;
   daily: EnergyStorageClass;
   drafts: EnergyStorageClass;
+  measure_detail: EnergyStorageClass;
+  measure_summary: EnergyStorageClass;
 }
 
 export interface EnergyStorageEstimate {
@@ -956,6 +959,8 @@ export interface EnergyStorageEstimate {
   raw_bytes: number;
   intervals_bytes: number;
   daily_bytes: number;
+  measure_detail_bytes: number;
+  measure_summary_bytes: number;
   total_bytes: number;
 }
 

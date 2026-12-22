@@ -30,6 +30,7 @@ from ..services import energy_meters as meters
 from ..services import energy_meters_store as mstore
 from ..services import energy_settings as es
 from ..services import energy_store as st
+from ..services import meter_history as mh
 from ..services import meter_places as mp
 from ..services.energy_provider import EnergyProvider, coverage_of
 from ..services.timeutil import parse_utc
@@ -567,7 +568,13 @@ def _settings_out(request: Request, conn: sqlite3.Connection, principal: Princip
     counts = store.counts()
     n_meters = mstore.live_meter_count(conn)
     est = es.estimate(n_meters, int(vals["energy.raw_retention_days"]), int(vals["energy.interval_retention_months"]), int(vals["energy.bill_retention_years"]))
-    storage = {"energy_db_bytes": store.file_bytes(), "classes": {
+    history = mh.existing(settings_of(request))  # METER-CONTROL-SERVER-2780
+    kept = history.held() if history else {"detail": 0, "hours": 0}
+    taken = mh.estimate(n_meters, int(vals["energy.measure_detail_days"]), int(vals["energy.measure_summary_months"]))
+    est = {**est, **taken, "total_bytes": est["total_bytes"] + sum(taken.values())}
+    storage = {"energy_db_bytes": store.file_bytes(), "measure_db_bytes": history.file_bytes() if history else 0, "classes": {
+        "measure_detail": {"rows": kept["detail"], "bytes_estimate": kept["detail"] * mh.DETAIL_ROW_BYTES},
+        "measure_summary": {"rows": kept["hours"], "bytes_estimate": kept["hours"] * mh.HOUR_ROW_BYTES},
         "raw": {"rows": counts["readings"], "bytes_estimate": counts["readings"] * es.RAW_ROW_BYTES},
         "intervals": {"rows": counts["intervals"], "bytes_estimate": counts["intervals"] * es.INTERVAL_ROW_BYTES},
         "daily": {"rows": counts["daily"], "bytes_estimate": counts["daily"] * es.DAILY_ROW_BYTES},

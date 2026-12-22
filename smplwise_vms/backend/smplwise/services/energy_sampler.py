@@ -98,8 +98,21 @@ def tick(db: Database, settings: Settings, now: float | None = None, *, require_
     return {"samples": len(samples), "stored": sum(1 for v in result.values() if v.get("stored")), "paused": unit_changed}
 
 
+def beat(db: Database, settings: Settings, now: float | None = None) -> dict[str, Any]:
+    """One minute of the thread: the counters first, then the history and the alerts of the meters (METER-CONTROL-SERVER-2780). What goes
+    wrong with those never costs a counter reading."""
+    from . import meter_watch
+
+    out = tick(db, settings, now)
+    try:
+        meter_watch.tick(db, settings, now)
+    except Exception:  # noqa: BLE001 - the next look retries
+        log.warning("the look at the meters failed", exc_info=True)
+    return out
+
+
 class Sampler:
-    """The background thread: a tick at the start of every minute until stopped."""
+    """The background thread: a beat at the start of every minute until stopped."""
 
     def __init__(self) -> None:
         self.stop_evt = threading.Event()
@@ -120,7 +133,7 @@ class Sampler:
             if self.stop_evt.wait(wait):
                 return
             try:
-                self.last = tick(db, settings)
+                self.last = beat(db, settings)
             except Exception:  # noqa: BLE001 - the sampler never dies; the next minute retries
                 self.errors += 1
                 log.warning("energy sampler tick failed", exc_info=True)
@@ -191,6 +204,10 @@ def janitor(db: Database, settings: Settings, now: float | None = None) -> dict[
         return None
     _LAST["retention"] = t
     out = retention(db, settings, t)
+    if "skipped" not in out:
+        from . import meter_watch
+
+        out["measurements"] = meter_watch.retention(db, settings, t)  # METER-CONTROL-SERVER-2780: the history of the meters and their ended alerts
     try:
         with db.connection(mode="read", label="energy.janitor.tz") as conn:
             tz = site_zone(conn)

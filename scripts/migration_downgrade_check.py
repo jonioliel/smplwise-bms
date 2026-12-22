@@ -3,7 +3,7 @@
 
 Rolling an add-on back means OLDER code runs on the database the NEWER version migrated: `Database.migrate()` only applies the
 files it knows and never undoes one, so every migration the newer version added stays in place. This script lists, for two
-versions A -> B, the migrations B added (main database `migrations/` and the readings store `migrations_energy/`) and classifies
+versions A -> B, the migrations B added (main database `migrations/`, the readings store `migrations_energy/`, the measurements `migrations_measure/`) and classifies
 each one:
 
   compatible       older code runs on the newer schema unchanged: a new table / view / index, a new nullable or defaulted column,
@@ -48,7 +48,7 @@ from typing import Any, Protocol
 
 ROOT = Path(__file__).resolve().parents[1]
 PKG = "smplwise_vms/backend/smplwise"
-SETS = {"main": f"{PKG}/migrations", "energy": f"{PKG}/migrations_energy"}
+SETS = {"main": f"{PKG}/migrations", "energy": f"{PKG}/migrations_energy", "measure": f"{PKG}/migrations_measure"}
 NOTE_RE = re.compile(r"^[ \t]*--.*?\brollback\s*:\s*(.+)$", re.IGNORECASE | re.MULTILINE)  # a comment line; inline after other text too
 NOTE_MIN_CHARS = 20
 
