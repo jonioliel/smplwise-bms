@@ -45,6 +45,7 @@ export function billsCard(ctx: SectionCtx, tab = false): Node | null {
   const own = owner === here(ctx);
   const known = ctx.saved.read<boolean>(FEATURE) === true;
   if (!ctx.online && !(own && state === 'has')) {
+    owner = ''; // the next drawing with a connection asks by itself
     return known ? said(ctx, { he: 'חשבונות החשמל והמים מוצגים רק כשיש חיבור.', en: 'Electricity and water bills are shown only with a connection.' }) : null;
   }
   if (!own) ask(ctx);

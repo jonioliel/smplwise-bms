@@ -8,7 +8,7 @@
  * asks `live` first, and a sign-out empties it at once. Own rules in one constructable sheet (the page's sheet is in its first load).
  */
 import type { Bill, BillRow, Bills, Failure, Usage, UsageKind } from './api';
-import { cardRows, changeOf, dayText, dueOf, fileName, isDue, isRunning, minorOf, monthText, numText, periodText, placesOf, priceText, STEPS, stepOf, todayOf, waitsForBill, type Kind } from './bills-logic';
+import { cardRows, changeOf, dayText, dueOf, fileName, isDue, isRunning, minorOf, monthText, numText, periodText, placesOf, priceText, rangeText, STEPS, stepOf, todayOf, waitsForBill, type Kind } from './bills-logic';
 import { h, icon, ICONS, saveFile } from './dom';
 import { writeRefusal } from './flow';
 import type { SectionCtx } from './registry';
@@ -36,7 +36,13 @@ export const BILL_WORDS = {
   waiting: { he: 'דיווחתם ב־{date} ששילמתם. ממתין לאישור ההנהלה.', en: 'You reported a payment on {date}. Waiting for the management.' },
   declined: { he: 'ההנהלה לא אישרה את התשלום. אפשר לבדוק איתה, ואפשר לדווח שוב.', en: 'The management did not confirm the payment. You can ask them, and you can report it again.' },
   paidOn: { he: 'שולם ב־{date}', en: 'Paid on {date}' },
-  received: { he: 'התשלום התקבל ב־{date}. זהו אישור תשלום, לא חשבונית מס.', en: 'The payment was received on {date}. This confirms the payment; it is not a tax invoice.' },
+  received: { he: 'התשלום התקבל ב־{date}.', en: 'The payment was received on {date}.' },
+  receipt: { he: 'אישור תשלום', en: 'Payment confirmation' },
+  receiptNote: { he: 'זהו אישור על התשלום, לא חשבונית מס.', en: 'This confirms the payment; it is not a tax invoice.' },
+  payDay: { he: 'תאריך', en: 'Date' },
+  paySum: { he: 'סכום', en: 'Amount' },
+  payMeans: { he: 'אמצעי תשלום', en: 'Paid by' },
+  payName: { he: 'על שם', en: 'In the name of' },
   corrected: { he: 'תוקן אחרי ששולם', en: 'Corrected after it was paid' },
   changed: { he: 'שילמתם {was} ב־{date}. אחר כך החשבון תוקן, והסכום הנכון הוא {now}.', en: 'You paid {was} on {date}. The bill was corrected later, and the right amount is {now}.' },
   unchanged: { he: 'שילמתם {was} ב־{date}. אחר כך החשבון תוקן, והסכום לא השתנה.', en: 'You paid {was} on {date}. The bill was corrected later, and the amount did not change.' },
@@ -93,18 +99,20 @@ const FRESH_MS = 60_000;
 /* one part of the page: rows that open a bill, facts in two columns, and the months. A bar's height is a step (`data-h`), since the
    gate's CSP lets no element carry a style of its own */
 const CSS = `.bl-rows{display:flex;flex-direction:column}
-.bl-row{display:flex;align-items:center;gap:.75rem;inline-size:100%;min-block-size:3.75rem;padding:.625rem 0;border:0;border-block-start:var(--sw-hair) solid var(--sw-border);background:transparent;text-align:start;transition:opacity 120ms var(--sw-ease)}
+.bl-row{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem;inline-size:100%;min-block-size:3.75rem;padding:.625rem 0;border:0;border-block-start:var(--sw-hair) solid var(--sw-border);background:transparent;text-align:start;transition:opacity 120ms var(--sw-ease)}
 .bl-row:first-child{border-block-start:0}.bl-row:active{opacity:.6}
 .bl-ic{display:grid;place-items:center;flex:none;inline-size:2.5rem;block-size:2.5rem;border-radius:var(--sw-r-sm);background:var(--sw-accent-soft);color:var(--sw-accent-text)}
+.bl-row .grow{flex:1 1 7.5rem}
 .bl-row b{display:block;font-weight:650;line-height:1.3;overflow-wrap:anywhere}
 .bl-row small{font-size:.875rem;line-height:1.35;color:var(--sw-text-2)}
 .bl-row small.late{color:var(--sw-warning);font-weight:600}
-.bl-sum{flex:none;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.bl-sum{flex:none;margin-inline-start:auto;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .bl-row>.flip{inline-size:1.125rem;block-size:1.125rem;color:var(--sw-text-3)}
-.card .bl-big{font-size:2.125rem;font-weight:800;line-height:1.15;color:var(--sw-text);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.card .bl-big{font-size:min(2.125rem,10vw);font-weight:700;line-height:1.15;color:var(--sw-text);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.bl-big small{font-size:min(1.125rem,6vw);font-weight:650;color:var(--sw-text-2)}
 .card .bl-due{font-size:1rem}.card .bl-due.late{color:var(--sw-warning);font-weight:600}
 .bl-ok{color:var(--sw-success)}
-.bl-head{align-items:flex-start}.bl-head h2{overflow-wrap:anywhere}
+.bl-head{flex-wrap:wrap;align-items:flex-start}.bl-head .grow{flex:1 1 7rem;overflow-wrap:anywhere}
 [data-bills-head]:focus{outline:none}
 .bl-facts{list-style:none;margin:0;padding:0}
 .bl-facts li{display:flex;justify-content:space-between;align-items:baseline;gap:1rem;padding-block:.5625rem;border-block-start:var(--sw-hair) solid var(--sw-border);font-size:.9375rem}
@@ -114,17 +122,17 @@ const CSS = `.bl-rows{display:flex;flex-direction:column}
 .bl-foot{color:var(--sw-text-3);font-size:.875rem;text-align:center}
 .bl-how{white-space:pre-line;overflow-wrap:anywhere}
 .bl-bars{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,3rem);gap:.125rem;border-block-end:0}
-.bl-bar{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:.375rem;block-size:9rem;min-inline-size:0;padding:0;border:0;background:transparent;color:var(--sw-text-3);font-size:.75rem;font-variant-numeric:tabular-nums}
-.bl-bar i{inline-size:min(78%,1.625rem);border-radius:.25rem .25rem 0 0;background:var(--sw-accent);opacity:.5;transition:opacity 120ms var(--sw-ease)}
-.bl-bar i.wait{background:transparent;border:.125rem dashed var(--sw-accent);border-block-end-style:solid;opacity:.75}
-.bl-bar i.none{block-size:.1875rem;border:0;border-radius:0;background:var(--sw-border-strong);opacity:1}
-.bl-bar[aria-pressed='true']{color:var(--sw-text);font-weight:750}.bl-bar[aria-pressed='true'] i{opacity:1}
+.bl-bar{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:.375rem;block-size:9rem;min-inline-size:0;padding:0;border:0;background:transparent;color:var(--sw-text-3);font-size:min(.75rem,3.4vw);font-variant-numeric:tabular-nums}
+.bl-bar i{inline-size:min(78%,1.625rem);border-radius:.25rem .25rem 0 0;background:var(--sw-accent);opacity:.7;transition:opacity 120ms var(--sw-ease)}
+.bl-bar i.wait{background:transparent;border:.125rem dashed var(--sw-accent);border-block-end-style:solid}
+.bl-bar i.none{display:none}
+.bl-bar[aria-pressed='true']{color:var(--sw-text);font-weight:700}.bl-bar[aria-pressed='true'] i{opacity:1}
 .bl-key{display:flex;flex-wrap:wrap;gap:.375rem 1.125rem;color:var(--sw-text-2);font-size:.8125rem}
 .bl-key span{display:inline-flex;align-items:center;gap:.4375rem}
-.bl-key i{inline-size:.875rem;block-size:.875rem;border-radius:.1875rem;background:var(--sw-accent);opacity:.5}
-.bl-key i.wait{background:transparent;border:.125rem dashed var(--sw-accent);opacity:.75}
+.bl-key i{inline-size:.875rem;block-size:.875rem;border-radius:.1875rem;background:var(--sw-accent);opacity:.7}
+.bl-key i.wait{background:transparent;border:.125rem dashed var(--sw-accent)}
 @media (max-width:22.5em){.bl-row>.flip{display:none}.bl-row{gap:.5rem}}
-${Array.from({ length: STEPS + 1 }, (_, n) => `.bl-bar i[data-h='${n}']{block-size:${(n * 0.14).toFixed(2)}rem}`).join('')}`;
+${Array.from({ length: STEPS + 1 }, (_, n) => `.bl-bar i[data-h='${n}']{block-size:${(n * 0.14 || 0.125).toFixed(2)}rem}`).join('')}`;
 let sheet: CSSStyleSheet | null = null;
 
 function adopt(): void {
@@ -173,7 +181,8 @@ const live = (ctx: SectionCtx): boolean => ownerOf(ctx) === s.owner;
 const say = (ctx: SectionCtx, key: Key, vars: Record<string, string | number> = {}): string => fill(ctx.t(BILL_WORDS[key]), vars);
 const day = (ctx: SectionCtx, d: string): string => dayText(ctx.lang, d);
 const money = (ctx: SectionCtx, total: string): string => moneyOf(minorOf(total), 'ILS', ctx.lang);
-const amount = (ctx: SectionCtx, q: string | number, unit: 'kwh' | 'm3'): string => `${numText(ctx.lang, q, unit === 'kwh' ? 1 : 2)} ${say(ctx, unit)}`;
+const count = (ctx: SectionCtx, q: string | number, unit: 'kwh' | 'm3'): string => numText(ctx.lang, q, unit === 'kwh' ? 1 : 2);
+const amount = (ctx: SectionCtx, q: string | number, unit: 'kwh' | 'm3'): string => `${count(ctx, q, unit)} ${say(ctx, unit)}`;
 const why = (ctx: SectionCtx, f: Failure): string => {
   const w = writeRefusal(f);
   return text(ctx.lang, w.key, w.vars);
@@ -344,7 +353,7 @@ export function drawCard(ctx: SectionCtx, tab: boolean): Node | null {
   if (!d) return null;
   const rows = cardRows(d);
   return card('bills',
-    h('div', { class: 'card-head' }, h('h2', { class: 'grow' }, titleOf(ctx, d)), tag(ctx, d)),
+    h('div', { class: 'card-head bl-head' }, h('h2', { class: 'grow' }, titleOf(ctx, d)), tag(ctx, d)),
     rows.length ? h('div', { class: 'bl-rows' }, ...rows.map((b) => row(ctx, b, tab ? 'tab' : 'home'))) : h('p', null, say(ctx, 'noneBody')),
     ctx.online ? null : h('p', { class: 'hint' }, ctx.t(PAY_WORDS.offline)),
     h('div', { class: 'actions' },
@@ -373,7 +382,7 @@ function picker(ctx: SectionCtx, places: string[]): HTMLElement | null {
   if (places.length < 2) return null;
   const pick = (value: string | null, label: string) => h('button', { class: 'seg-btn', attrs: { type: 'button', 'aria-pressed': s.place === value ? 'true' : 'false', 'data-place': value ?? '' },
     on: { click: () => { s.place = value; s.shown = PAGE; ctx.rerender(); } } }, label);
-  return h('div', { class: 'seg wide', attrs: { role: 'group', 'aria-label': text(ctx.lang, 'unitPick'), 'data-key': 'places' } },
+  return h('div', { class: 'seg langs', attrs: { role: 'group', 'aria-label': text(ctx.lang, 'unitPick'), 'data-key': 'places' } },
     pick(null, say(ctx, 'allPlaces')), ...places.map((p) => pick(p, p)));
 }
 
@@ -420,6 +429,7 @@ function one(ctx: SectionCtx, view: View & { at: 'bill' }, d: Bills): (Node | nu
       s.said ? h('p', { class: s.said.ok ? 'note bl-ok' : 'refusal', attrs: { role: s.said.ok ? 'status' : 'alert', 'data-said': '' } }, s.said.words) : null,
       s.asking && b.can_report && ctx.online ? askMeans(ctx, b) : actions(ctx, b)),
     !settled && d.how_to_pay ? card('how', h('h2', null, say(ctx, 'howTo')), h('p', { class: 'bl-how' }, d.how_to_pay)) : null,
+    b.receipt ? receiptOf(ctx, b.receipt) : null,
     s.wrong ? trouble(ctx) : s.one ? details(ctx, s.one) : h('p', { class: 'hint' }, text(ctx.lang, 'loading')),
   ];
 }
@@ -463,12 +473,23 @@ function askMeans(ctx: SectionCtx, b: BillRow): HTMLElement {
       button('bill-paid-cancel', ctx.t(PAY_WORDS.cancel), () => { s.asking = false; ctx.rerender(); }, 'btn soft')));
 }
 
+const fact = (label: string, value: string, cls = ''): HTMLElement => h('li', { class: cls }, h('span', null, label), h('b', null, h('bdi', null, value)));
+
+/** What the management confirmed: when, how much, how, and in whose name. */
+function receiptOf(ctx: SectionCtx, r: NonNullable<BillRow['receipt']>): HTMLElement {
+  return card('receipt', h('h2', null, say(ctx, 'receipt')), h('ul', { class: 'bl-facts' },
+    fact(say(ctx, 'payDay'), day(ctx, r.paid_on)),
+    fact(say(ctx, 'paySum'), money(ctx, r.total)),
+    r.means ? fact(say(ctx, 'payMeans'), ctx.t(PAY_WORDS[r.means])) : null,
+    r.name ? fact(say(ctx, 'payName'), r.name) : null),
+  h('p', { class: 'hint' }, say(ctx, 'receiptNote')));
+}
+
 function details(ctx: SectionCtx, x: Bill): HTMLElement {
   const { bill: b, lines, readings } = x;
-  const fact = (label: string, value: string, cls = '') => h('li', { class: cls }, h('span', null, label), h('b', null, h('bdi', null, value)));
   const reading = (v: string | null) => (v === null ? say(ctx, 'readNone') : numText(ctx.lang, v, 3));
   return card('details', h('h2', null, say(ctx, 'details')), h('ul', { class: 'bl-facts' },
-    fact(say(ctx, 'period'), `${day(ctx, b.period.start)} - ${day(ctx, b.period.end)}`),
+    fact(say(ctx, 'period'), rangeText(ctx.lang, b.period)),
     ...readings.flatMap((r, i) => {
       const of = readings.length > 1 ? `${say(ctx, 'meter', { n: i + 1 })} · ` : '';
       return [fact(of + say(ctx, 'readBefore'), reading(r.start)), fact(of + say(ctx, 'readNow'), reading(r.end))];
@@ -477,7 +498,7 @@ function details(ctx: SectionCtx, x: Bill): HTMLElement {
     ...lines.map((l) => {
       const other = l.period.start !== b.period.start || l.period.end !== b.period.end;
       return h('li', null, h('span', null, [say(ctx, `${l.what}Line`), l.label].filter(Boolean).join(' · '),
-        h('small', null, `${numText(ctx.lang, l.quantity, 3)} × ${priceText(ctx.lang, l.unit_price)}${other ? ` · ${day(ctx, l.period.start)} - ${day(ctx, l.period.end)}` : ''}`)),
+        h('small', null, `${numText(ctx.lang, l.quantity, 3)} × ${priceText(ctx.lang, l.unit_price)}${other ? ` · ${rangeText(ctx.lang, l.period)}` : ''}`)),
       h('b', null, h('bdi', null, money(ctx, l.amount))));
     }),
     fact(say(ctx, 'net'), money(ctx, x.amount)),
@@ -513,11 +534,11 @@ function months(ctx: SectionCtx, d: Bills, k: UsageKind): HTMLElement {
   const max = Math.max(...k.months.map((x) => Number(x.quantity ?? 0)));
   const wait = k.months.map((x) => waitsForBill(d, k.kind, k.place, x, today));
   return card(`use-${key}`,
-    h('div', { class: 'card-head' }, icon(KIND_ICON[k.kind]), h('h2', { class: 'grow' }, [say(ctx, k.kind), k.place].filter(Boolean).join(' · ')),
+    h('div', { class: 'card-head bl-head' }, icon(KIND_ICON[k.kind]), h('h2', { class: 'grow' }, [say(ctx, k.kind), k.place].filter(Boolean).join(' · ')),
       wait[at] ? h('span', { class: 'tag' }, say(ctx, 'notBilled')) : null),
     h('div', { attrs: { 'aria-live': 'polite' } },
       h('p', null, monthText(ctx.lang, m.month)),
-      h('p', { class: 'bl-big' }, m.quantity === null ? say(ctx, 'noData') : h('bdi', null, amount(ctx, m.quantity, k.unit))),
+      h('p', { class: 'bl-big' }, m.quantity === null ? say(ctx, 'noData') : h('bdi', null, `${count(ctx, m.quantity, k.unit)} `, h('small', null, say(ctx, k.unit)))),
       h('p', null, saidOf(ctx, k, at, today))),
     h('div', { class: 'bl-bars', attrs: { role: 'group', 'aria-label': say(ctx, 'mine') } }, ...k.months.map((x, i) => h('button', {
       class: 'bl-bar', attrs: { type: 'button', 'data-month': x.month, 'data-key': x.month, 'aria-pressed': i === at ? 'true' : 'false',

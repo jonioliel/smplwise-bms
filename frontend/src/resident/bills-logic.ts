@@ -29,10 +29,18 @@ export function monthText(lang: Lang, month: string): string {
   return new Intl.DateTimeFormat(localeOf(lang), { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-15T12:00:00Z`));
 }
 
+/** From one day to another; the year once when it is the same one. */
+export function rangeText(lang: Lang, p: Period): string {
+  if (p.start === p.end) return dayText(lang, p.end);
+  const start = p.start.slice(0, 4) === p.end.slice(0, 4)
+    ? new Intl.DateTimeFormat(localeOf(lang), { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${p.start}T12:00:00Z`)) : dayText(lang, p.start);
+  return `${start} - ${dayText(lang, p.end)}`;
+}
+
 /** A bill's period: a month by its name, any other days by their dates. */
 export function periodText(lang: Lang, p: Period): string {
   const month = p.start.slice(0, 7);
-  return p.start === `${month}-01` && p.end === lastOf(month) ? monthText(lang, month) : `${dayText(lang, p.start)} - ${dayText(lang, p.end)}`;
+  return p.start === `${month}-01` && p.end === lastOf(month) ? monthText(lang, month) : rangeText(lang, p);
 }
 
 /** A decimal string in the page's digits, never with more places than `places`. */
