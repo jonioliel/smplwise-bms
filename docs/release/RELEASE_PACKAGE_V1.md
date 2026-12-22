@@ -11,7 +11,7 @@ consistency items below and prints the tag commands to run after approval.
 | Add-on | `smplwise_vms` (repository root `repository.yaml`, folder `smplwise_vms/`) |
 | Version at package time | see `smplwise_vms/config.yaml` (release_check prints it) |
 | Bridge integration | `smplwise_bridge` 0.2.1 (shipped inside the add-on, installed into HA's `custom_components/`) |
-| Image | Alpine 3.22 base, Python 3.12, dependencies from `smplwise_vms/backend/requirements.txt` (cryptography, ezdxf and the rest have musllinux wheels — verified from Windows with `pip download --platform musllinux_1_2_x86_64`) |
+| Image | Home Assistant `base-python:3.14-alpine3.24` (Alpine 3.24, CPython 3.14; Alpine 3.22 / Python 3.12 until BASE-IMAGE-ALPINE324-2750), dependencies from `smplwise_vms/backend/requirements.txt` with every version locked in `constraints.txt` (every pin has a musllinux wheel for the image's CPython on amd64 and aarch64 — `scripts/lock_python.py --verify-wheels`) |
 | Architectures | amd64, aarch64 (as declared in `config.yaml`) |
 | Build | Supervisor builds the image from the repository on install / update; no external registry |
 | Database migrations | `smplwise_vms/backend/smplwise/migrations/0001` … `0012` (applied in order at start-up; a pre-upgrade backup is written to `/data/backups/auto-pre-upgrade-*.zip` before a version step) |

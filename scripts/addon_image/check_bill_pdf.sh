@@ -54,7 +54,7 @@ sudo -n rm -rf "$WORK/nopdf"
 
 # --- 2. inside the image (sizes are taken; test tooling may now be added to the tree)
 step weasyprint_loads inimg python3 -c "import weasyprint, sys; from weasyprint import HTML; print('weasyprint', weasyprint.__version__, 'pages', len(HTML(string='<p>x</p>').render().pages), sys.version.split()[0])"
-step native_libraries inimg sh -c "cat /etc/alpine-release; apk info -v 2>/dev/null | grep -E '^(pango|harfbuzz|fribidi|cairo|fontconfig|freetype|poppler-utils|glib)-[0-9]'; ls /usr/share/fonts 2>&1 | head -3"
+step native_libraries inimg sh -c "cat /etc/alpine-release; apk info -v 2>/dev/null | grep -E '^(pango|harfbuzz|fribidi|cairo|fontconfig|freetype|poppler-utils|glib|ffmpeg|libssl3|libcrypto3|sqlite-libs|musl)-[0-9]'; ls /usr/share/fonts 2>&1 | head -3"
 step engine_self_check inimg sh -c "cd /app && python3 -c \"from smplwise.services import bill_pdf; s = bill_pdf.self_check(timeout_s=90); print(s); raise SystemExit(0 if s['active'] == 'weasyprint' else 1)\""
 sudo -n cp -r "$REPO/smplwise_vms/backend/tests" "$FULL/app/tests"
 sudo -n cp "$REPO/smplwise_vms/backend/pyproject.toml" "$FULL/app/pyproject.toml"
@@ -89,7 +89,8 @@ if [ "$ok" = 1 ] && grep -q '"active": *"weasyprint"' "$OUT/billing_settings.jso
 else log "   FAIL (see addon_server.log)"; FAIL=1; fi
 
 # --- 4. aarch64: every package must exist as a binary wheel for musllinux aarch64 (no emulation here, no compiler in the image)
-step aarch64_wheels inimg sh -c "pip download --no-cache-dir -q --only-binary=:all: --platform musllinux_1_2_aarch64 --platform musllinux_1_1_aarch64 --platform any --python-version 3.12 --implementation cp -r /app/requirements.txt -c /app/constraints.txt -d /tmp/wheels-aarch64 && ls /tmp/wheels-aarch64 | grep -E '^(weasyprint|fpdf2|uharfbuzz|cffi|fonttools|brotli|zopfli|pillow)' "
+# BASE-IMAGE-ALPINE324-2750: the wheels are asked for the image's own CPython (was a fixed 3.12)
+step aarch64_wheels inimg sh -c "pip download --no-cache-dir -q --only-binary=:all: --platform musllinux_1_2_aarch64 --platform musllinux_1_1_aarch64 --platform any --python-version \$(python3 -c 'import sys; print(\"%d.%d\" % sys.version_info[:2])') --implementation cp -r /app/requirements.txt -c /app/constraints.txt -d /tmp/wheels-aarch64 && ls /tmp/wheels-aarch64 | grep -E '^(weasyprint|fpdf2|uharfbuzz|cffi|fonttools|brotli|zopfli|pillow)' "
 
 log "== result: $([ "$FAIL" = 0 ] && echo ALL PASS || echo FAILURES)"
 sudo -n chown -R "$(id -u):$(id -g)" "$OUT"

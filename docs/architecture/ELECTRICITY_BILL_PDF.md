@@ -214,7 +214,8 @@ Previously listed changes and the manual Docker steps (still valid on a machine 
   x86_64 and aarch64 (spike: `pip download --only-binary=:all:`), so no compiler is needed in the image.
 
 NOT VERIFIED (no Docker on the runner; steps for the lead, on any machine with Docker buildx and QEMU, or in CI):
-1. Build both images: `docker buildx build --platform linux/amd64 -t arx-test:amd64 --build-arg BUILD_FROM=ghcr.io/home-assistant/amd64-base-python:3.12-alpine3.22 smplwise_vms`
+1. Build both images: `docker buildx build --platform linux/amd64 -t arx-test:amd64 --build-arg BUILD_FROM=ghcr.io/home-assistant/amd64-base-python:3.14-alpine3.24 smplwise_vms`
+   (the base of `smplwise_vms/build.yaml`; it was `3.12-alpine3.22` when the table above was measured - BASE-IMAGE-ALPINE324-2750)
    and the same for `linux/aarch64` (`--platform linux/arm64`, `aarch64-base-python`). Expect the pip step to download wheels only.
 2. Image growth: `docker image inspect --format '{{.Size}}' arx-test:<arch>` for the image at `main` and at `pilot/elec-pdf`; gate: growth <= 60 MB.
    Runner estimate (glibc wheels, `--no-compile`): WeasyPrint stack +41 MB, fpdf2 + uharfbuzz +6 MB, pango +1 MB, fonts 0.07 MB = about 48 MB;

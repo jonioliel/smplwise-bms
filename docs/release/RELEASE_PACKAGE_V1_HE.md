@@ -20,7 +20,7 @@ Source: docs/release/RELEASE_PACKAGE_V1.md @ af9ed7cf8fe1da688e5246115f004d39651
 | Add-on | `smplwise_vms` (שורש המאגר `repository.yaml`, תיקייה `smplwise_vms/`) |
 | גרסה בזמן החבילה | ראו `smplwise_vms/config.yaml` (`release_check` מדפיס אותה) |
 | אינטגרציית הגשר | `smplwise_bridge` 0.2.1 (נשלחת בתוך ה-add-on, מותקנת ל-`custom_components/` של HA) |
-| תמונה | בסיס Alpine 3.22, Python 3.12, תלויות מ-`smplwise_vms/backend/requirements.txt` (ל-cryptography, ezdxf ולשאר יש wheels ל-musllinux — אומת מ-Windows עם `pip download --platform musllinux_1_2_x86_64`) |
+| תמונה | בסיס Home Assistant `base-python:3.14-alpine3.24` (Alpine 3.24, CPython 3.14; עד BASE-IMAGE-ALPINE324-2750: Alpine 3.22 ו-Python 3.12), תלויות מ-`smplwise_vms/backend/requirements.txt` וכל גרסה נעולה ב-`constraints.txt` (לכל נעילה יש wheel ל-musllinux עבור ה-CPython של התמונה, amd64 ו-aarch64 — `scripts/lock_python.py --verify-wheels`) |
 | ארכיטקטורות | amd64, aarch64 (כפי שמוצהר ב-`config.yaml`) |
 | בנייה (Build) | ה-Supervisor בונה את התמונה מהמאגר בהתקנה / עדכון; אין registry חיצוני |
 | מיגרציות מסד נתונים | `smplwise_vms/backend/smplwise/migrations/0001` … `0012` (מוחלות בסדר בעלייה; גיבוי טרום-שדרוג נכתב ל-`/data/backups/auto-pre-upgrade-*.zip` לפני צעד גרסה) |
