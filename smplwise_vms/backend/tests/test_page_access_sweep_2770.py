@@ -190,7 +190,7 @@ def test_no_read_answer_names_a_closed_source(world, reads):
 # what is read a second later differs by itself: clocks, counters, "answered from the cache", who is asking
 VOLATILE = [(re.compile(p), r) for p, r in (
     (r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)", "T"), (r'"correlation_id": ?"\w+"', ""), (r"\d+\.\d{2,}", "F"), (r"dev-(?:free|full)", "U"), (r'"(?:free|full)"', "U"),
-    (r"\d+(?:\.\d+)? [GMT]B", "SIZE"), (r":\s?\d{8,}\b", ":N"), (r'"is_self": ?\w+', ""), (r'"cached": ?\w+,?', ""), (r'"server_time_ms": ?\d+', ""), (r'"uid": ?"b\d+"', ""))]
+    (r"\d+(?:\.\d+)? [GMT]B", "SIZE"), (r":\s?\d{8,}\b", ":N"), (r'"is_self": ?\w+', ""), (r'"cached": ?\w+,?', ""), (r'"generated_local": ?"[^"]*"', ""), (r'"server_time_ms": ?\d+', ""), (r'"uid": ?"b\d+"', ""))]
 COUNTERS = ("/health", "/system/performance", "/storage/local")  # the machine and the process now: connections, requests, free disk
 
 
