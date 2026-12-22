@@ -87,6 +87,11 @@ on the card, following a unit that is merged into another, Arabic and Russian te
   and, on each of them, that nothing is cut; demo, worst-case and empty data. `evidence-customer-card-today-2780.spec.ts`: the screens of
   today with the same customers.
 
+## CHANGELOG lines (for the release)
+
+### תוקן - Fixed
+- דיירים ועסקים, רשימת היחידות של הקומה (קשרי דיירים): בבניין מעורב מספר הדיירים והעסקים ביחידה מוצג ראשון ותמיד נראה. קודם הכותרת נחתכה, ודווקא המספר נעלם. - Residents, the list of a floor's units (Tenant Relations): in a mixed building the number of residents and businesses of a unit comes first and is always shown. Before, the heading was cut and the number was the part that disappeared.
+
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)
 
 `management/tasks.json`:
