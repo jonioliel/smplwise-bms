@@ -35,6 +35,7 @@ test.describe('electricity: the device name of a meter sensor', () => {
   test('picker rows: device name first, the sensor name under it, no device shows only the name, search matches the device', async ({ page }) => {
     await open(page);
     await page.locator(`${PAGE} [data-add-meter]`).first().click();
+    await page.locator(`${PAGE} elec-connect-wizard [data-connect-manual]`).click(); // METERS-EASY-CONNECT-2780: one sensor by hand, a step aside from the wizard
     const dlg = page.locator(`${PAGE} [data-add-dialog]`);
     const list = dlg.locator('[data-picker-list]');
     await expect(list.locator('[data-picker-item]')).toHaveCount(4);

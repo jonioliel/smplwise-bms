@@ -43,6 +43,7 @@ test.describe('electricity: naming a meter when it is created', () => {
   test('the name is pre-filled from the device, required, and sent with the create', async ({ page }) => {
     const mock = await open(page);
     await page.locator(`${PAGE} [data-add-meter]`).first().click();
+    await page.locator(`${PAGE} elec-connect-wizard [data-connect-manual]`).click(); // METERS-EASY-CONNECT-2780: one sensor by hand, a step aside from the wizard
     const dlg = page.locator(`${PAGE} [data-add-dialog]`);
     await dlg.locator('[data-picker-search]').fill('חדר כושר');
     await dlg.locator('[data-picker-item="sensor.gym_energy"]').click();

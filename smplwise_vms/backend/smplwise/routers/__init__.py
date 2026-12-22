@@ -245,6 +245,7 @@ ROUTERS: tuple[Mount | Load | Step, ...] = (
     Mount("temperature", "infra"),  # CR-INFRA-TEMPERATURE 2.9.1: טמפרטורות - units, history, alert log, routing (read-only)
     Mount("elevators", "infra"),  # CR-INFRA-ELEVATORS: מעליות - definitions, sensor mapping, derived live state (view only)
     Mount("generator", "generator"),  # CR-031: גנרטור - devices, live values, history, alerts, routing (view and alerts only)
+    Mount("energy_connect", "energy"),  # METERS-EASY-CONNECT-2780: meters found, several connected at once, every measurement of a meter
     Mount("energy_meters", "energy"),  # CR-023 P1: מוני חשמל - meters, readings, consumption, settings
     Mount("shift_handover", "reports"),  # SHIFT-HANDOVER-2640: the shift handover (write, acknowledge, history; on the summary's switch)
     Mount("shift_summary", "reports"),  # CR-SHIFT114: the shift / 24-hour summary (read-only; OFF by default)

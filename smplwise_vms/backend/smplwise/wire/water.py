@@ -9,6 +9,7 @@ from typing import Any, Literal
 from pydantic import Field
 
 from . import WireModel
+from .energy_connect import MeterPlace
 
 Coverage = Literal["full", "partial", "none"]
 MeterKind = Literal["main", "sub", "irrigation", "cooling", "pool", "other"]
@@ -113,6 +114,8 @@ class WaterMeter(WireModel):
     today: WaterDisplay | None
     month_l: float | None
     month: WaterDisplay | None
+    # METERS-EASY-CONNECT-2780: the place in the building
+    place: MeterPlace | None
     source_ref: str = None
     rules: WaterMeterRules = None
     epochs: list[WaterEpoch] = None
