@@ -79,6 +79,11 @@ test('every area with a tab row has a registry section, and every section row is
   expect(byId['infra.electricity.meter']).toEqual(['now', 'charts', 'use', 'readings', 'manage']);
   expect(byId['infra.generator']).toEqual(['live', 'alerts', 'charts', 'history', 'log']); // GENLOG092-295: the run log is a registry page (the screen shows it only while switched on)
   expect(byId['infra.water']).toEqual(['meters', 'usage', 'alerts', 'accounts', 'bills', 'customers', 'settings']); // CR-WATER78
+  // ELEC-ONE-PLACE-2780: the rows inside these pages, in the order they always had
+  expect(byId['infra.electricity.account']).toEqual(['status', 'history', 'bills']);
+  expect(byId['infra.water.account']).toEqual(['status', 'history', 'bills']);
+  expect(byId['infra.water.settings']).toEqual(['prices', 'alerts']);
+  expect(byId['system.infra']).toEqual(['prices', 'calendar', 'business', 'meter-tree', 'meter-alerts', 'retention', 'generator', 'elevators', 'temperature', 'insights', 'maintenance']);
   // SERVICEIA1-295: level 1 = the sections that have pages on this build; level 2 = the requests and vendors page rows
   expect(byId['tickets']).toEqual(['requests', 'maintenance', 'vendors', 'reports']); // release/2150: תחזוקה ובקרה has its page (CR-MAINT215)
   expect(byId['tenants.structure']).toEqual(['edit', 'types', 'import']);

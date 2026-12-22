@@ -1483,14 +1483,6 @@ test('one page of a meter and one card of a customer, from every screen that nam
   }
 });
 
-/** The rows of tabs that were on these screens before this row and are not in the tab settings, by their hook. Every other row must be there. */
-const UNREGISTERED: Record<string, string> = {
-  'data-tab': 'the parts of an electricity account (electricity/elec-account-page.ts)',
-  'data-acc-tabs': 'the parts of a water account (screens/water/page-accounts.ts)',
-  'data-set-nav': 'the water settings (screens/water/page-settings.ts)',
-  'data-infra-settings-tabs': 'the infrastructure settings (screens/system-infra.ts)',
-};
-
 test('every row of tabs is a section of the tab settings', async ({ page, led }) => {
   const rows = () =>
     page.evaluate(() => {
@@ -1512,12 +1504,10 @@ test('every row of tabs is a section of the tab settings', async ({ page, led })
       return out;
     });
   const sections = TAB_SECTIONS.filter((s) => s.id.startsWith('infra') || s.id.startsWith('system')).map((s) => ({ id: s.id, ids: s.tabs().map((t) => t.id) }));
-  const seen = new Set<string>();
   const missing: string[] = [];
   const read = async (route: string) => {
     for (const { hook, ids } of await rows()) {
-      if (hook in UNREGISTERED) seen.add(hook);
-      else if (!sections.some((s) => ids.length && ids.every((id) => s.ids.includes(id)))) missing.push(`${route}: ${hook} (${ids.join(', ')})`);
+      if (!sections.some((s) => ids.length && ids.every((id) => s.ids.includes(id)))) missing.push(`${route}: ${hook} (${ids.join(', ')})`);
     }
   };
   for (const [route, wait] of [['meters', '[data-elec="meters"][data-state="ready"]'], ...(INFRA_ELECTRICITY_PAGES.some((p) => p.id === 'control') ? [['control', '[data-infra-page="electricity"] .body > *']] : []),
@@ -1535,5 +1525,4 @@ test('every row of tabs is a section of the tab settings', async ({ page, led })
     await read(`water ${route}`);
   }
   expect(missing, 'rows of tabs that the tab settings do not know').toEqual([]);
-  expect([...seen].sort(), 'the known exceptions, no more and no less').toEqual(Object.keys(UNREGISTERED).sort());
 });

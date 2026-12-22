@@ -10,7 +10,7 @@ import { onTicketNames } from '../tickets/naming';
 // CR-NAV-LABELS-2436 (review 07:F3): every tab label below comes from i18n/nav-labels.ts (the labels only, in all their languages) - not
 // from the fifteen dictionaries that own the rest of each screen's words; tests/unit-nav-labels-2436.spec.ts keeps it so.
 import {
-  navAnnounce, navBt, navCt, navDwt, navHo, navIt, navIx, navMc, navMt, navOt, navPt, navTr, navTst as tst, navTt as tt, navXs, navXt, ticketsSectionLabel as sectionLabel,
+  navAnnounce, navBt, navCt, navDwt, navHo, navIr, navIt, navIx, navMc, navMt, navOt, navPt, navTr, navTst as tst, navTt as tt, navXs, navXt, ticketsSectionLabel as sectionLabel,
 } from '../i18n/nav-labels';
 import { navGeneratorPage, navRfqTitle } from '../i18n/nav-label-bridges'; // the two labels whose dictionaries (i18n/he.ts, tickets/rfq-text.ts) stay as they are
 import { tr } from '../i18n/msg/shell'; // I18N-EN-SWITCH-2438: the shell's own words (areas, sections, tabs written here)
@@ -570,12 +570,13 @@ export function applyTabsConfig(settings: Record<string, unknown> | null | undef
 }
 
 /** THE helper every tab row asks (the shell's area rows and sections, the settings sub-rows): the style of one section's
- * bar - its own override, else the installation's default for its hierarchy level, else the built-in default. `level`
+ * bar - its own override, else the look the section came with (`look`), else the installation's default for its hierarchy level, else the
+ * built-in default. `level`
  * comes from the registry (TAB_SECTIONS) unless a caller names it. */
 export function tabStyleOf(sectionId: string | null, level?: TabLevel): TabStyle {
   const lvl: TabLevel = level ?? TAB_SECTIONS.find((s) => s.id === sectionId)?.level ?? 1;
   const own = sectionId ? TABS_CONFIG[sectionId]?.style : undefined;
-  return own ?? TAB_STYLES[lvl === 1 ? 'level1' : 'level2'] ?? TAB_STYLE_DEFAULTS[lvl === 1 ? 'level1' : 'level2'];
+  return own ?? TAB_SECTIONS.find((s) => s.id === sectionId)?.look ?? TAB_STYLES[lvl === 1 ? 'level1' : 'level2'] ?? TAB_STYLE_DEFAULTS[lvl === 1 ? 'level1' : 'level2'];
 }
 
 export function tabsConfig(): TabsConfig {
@@ -874,6 +875,12 @@ export const CUSTOMER_PLACE_VIEWS: TabItem[] = [
   { id: 'building', label: tr('הבניין') },
   { id: 'unit', label: tr('היחידה') },
 ];
+/** ELEC-ONE-PLACE-2780: the rows inside the electricity and water pages and the infrastructure settings. An address belongs to its page, so an entry has none here. */
+const parts = (ids: readonly Parameters<typeof navIr>[0][]): TabItem[] => ids.map((id) => ({ id, get label() { return navIr(id); } }));
+export const INFRA_ELECTRICITY_ACCOUNT_PARTS: TabItem[] = parts(['status', 'history', 'bills']);
+export const INFRA_WATER_ACCOUNT_PARTS: TabItem[] = parts(['status', 'history', 'bills']);
+export const INFRA_WATER_SETTINGS_PARTS: TabItem[] = [{ id: 'prices', get label() { return navIr('waterPrices'); } }, { id: 'alerts', get label() { return navIr('waterAlerts'); } }];
+export const INFRA_SETTINGS_PARTS: TabItem[] = [...parts(['prices', 'calendar', 'business', 'meter-tree', 'meter-alerts', 'retention', 'generator', 'elevators', 'temperature', 'insights']), { id: 'maintenance', get label() { return navMt('section'); } }];
 /** CR-WATER78 sections 3 and 16: the water pages (level 2, `infra.water`). The money pages (חיובים, לקוחות) need water.bills, the settings
  * page water.manage or system.configure; the screen (screens/infra-water.ts) checks them again from the module's status. */
 export const INFRA_WATER_PAGES: TabItem[] = [
@@ -2123,6 +2130,8 @@ export interface TabSectionDef {
   /** TABSET-293: whether the editor lists the section right now (an optional area that is switched off is not listed; its stored
    * entry is kept untouched). Absent = always. */
   available?: () => boolean;
+  /** ELEC-ONE-PLACE-2780: a row that had a look of its own before it joined the settings keeps it until somebody chooses another. */
+  look?: TabStyle;
   /** TABSET-293: some of the section's tabs are offered only once the installation has something of their kind (multimedia players
    * and groups, the generator, elevators): the editor says so under the card. */
   offered?: boolean;
@@ -2131,7 +2140,7 @@ export interface TabSectionDef {
 const plain = (items: readonly { id: string; label: string; href?: string }[]): TabItem[] => items.map((i) => ({ id: i.id, label: i.label, href: i.href }));
 
 /** TABSET-293: one registry entry; label and where are read at render time (the document language, the tickets module's own name). */
-function tabSection(id: string, label: () => string, where: () => string, tabs: () => TabItem[], level: TabLevel, extra: Partial<Pick<TabSectionDef, 'bar' | 'available' | 'offered'>> = {}): TabSectionDef {
+function tabSection(id: string, label: () => string, where: () => string, tabs: () => TabItem[], level: TabLevel, extra: Partial<Pick<TabSectionDef, 'bar' | 'available' | 'offered' | 'look'>> = {}): TabSectionDef {
   return { id, get label() { return label(); }, get where() { return where(); }, tabs, level, ...extra };
 }
 
@@ -2152,8 +2161,11 @@ export const TAB_SECTIONS: TabSectionDef[] = [
   tabSection('infra.electricity', () => tst('infraElectricityLabel'), () => tst('infraElectricityWhere'), () => plain(INFRA_ELECTRICITY_PAGES), 2),
   tabSection('infra.electricity.control', () => tst('infraControlLabel'), () => tst('infraControlWhere'), () => plain(INFRA_CONTROL_VIEWS), 2), // METER-CONTROL-2780
   tabSection('infra.electricity.meter', () => tst('infraMeterLabel'), () => tst('infraMeterWhere'), () => plain(INFRA_METER_PARTS), 2),
+  tabSection('infra.electricity.account', () => tst('infraElectricityAccountLabel'), () => tst('infraElectricityAccountWhere'), () => plain(INFRA_ELECTRICITY_ACCOUNT_PARTS), 2, { look: 'pill' }), // ELEC-ONE-PLACE-2780
   tabSection('infra.generator', () => tst('infraGeneratorLabel'), () => tst('infraGeneratorWhere'), () => plain(INFRA_GENERATOR_PAGES), 2),
   tabSection('infra.water', () => tst('infraWaterLabel'), () => tst('infraWaterWhere'), () => plain(INFRA_WATER_PAGES), 2), // CR-WATER78
+  tabSection('infra.water.account', () => tst('infraWaterAccountLabel'), () => tst('infraWaterAccountWhere'), () => plain(INFRA_WATER_ACCOUNT_PARTS), 2, { look: 'pill' }), // ELEC-ONE-PLACE-2780: + the water settings
+  tabSection('infra.water.settings', () => tst('infraWaterSettingsLabel'), () => tst('infraWaterSettingsWhere'), () => plain(INFRA_WATER_SETTINGS_PARTS), 2, { look: 'pill' }),
   // SERVICEIA1-295: level 1 = the sections that have pages on this build; level 2 = the page rows of the sections with two pages or more
   tabSection('tickets', () => tt('area'), () => tst('ticketsWhere', { name: tt('area') }), () => plain(TICKETS_TABS.filter((t) => TICKETS_PAGE_ROWS[t.id as TicketsSection].length > 0)), 1, { available: () => ticketsModuleOn() }),
   ...TICKETS_CONFIGURABLE_SECTIONS.map((sec) => tabSection(`tickets.${sec}`, () => tst('ticketsSectionLabel', { name: tt('area'), section: sectionLabel(sec) }), () => tst('ticketsSectionWhere', { section: sectionLabel(sec) }),
@@ -2171,6 +2183,7 @@ export const TAB_SECTIONS: TabSectionDef[] = [
   tabSection('customers.place', () => tst('customersPlaceLabel'), () => tst('customersPlaceWhere'), () => plain(CUSTOMER_PLACE_VIEWS), 2, { available: customersOn }),
   tabSection('system', () => tst('systemLabel'), () => tst('systemWhere'), () => plain(AREA_TABS.system), 1),
   tabSection('system.security', () => tst('systemSecurityLabel'), () => tst('systemSecurityWhere'), () => plain(SECURITY_SETTINGS_TABS), 2),
+  tabSection('system.infra', () => tst('systemInfraLabel'), () => tst('systemInfraWhere'), () => plain(INFRA_SETTINGS_PARTS), 2, { look: 'pill' }), // ELEC-ONE-PLACE-2780
 ];
 
 /** The `ui.tabs` section of the tab row the shell draws under an area's head: in the security area the row is the current
@@ -2205,6 +2218,10 @@ export function sectionIdOf(items: readonly TabItem[]): string | null {
     [WISKEY_TABS, 'wiskey'],
     [MULTIMEDIA_TABS, 'multimedia'], // TABSET-293: the multimedia, infrastructure and tickets rows follow ui.tabs too
     [INFRA_TABS, 'infra'],
+    [INFRA_ELECTRICITY_ACCOUNT_PARTS, 'infra.electricity.account'], // ELEC-ONE-PLACE-2780
+    [INFRA_WATER_ACCOUNT_PARTS, 'infra.water.account'],
+    [INFRA_WATER_SETTINGS_PARTS, 'infra.water.settings'],
+    [INFRA_SETTINGS_PARTS, 'system.infra'],
     [TICKETS_TABS, 'tickets'],
     [TICKETS_REQUESTS_PAGES, 'tickets.requests'], // SERVICEIA1-295: the sections' page rows
     [TICKETS_VENDORS_PAGES, 'tickets.vendors'],

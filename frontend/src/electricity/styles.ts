@@ -466,42 +466,9 @@ export const elecCss = css`
   .form .wide {
     grid-column: 1 / -1;
   }
-  .seg {
-    display: inline-flex;
-    padding: 3px;
-    gap: 2px;
-    background: var(--sw-surface-3);
-    /* AUDIT30-E1: a pill track with pill thumbs (the shared sw-view-switch shape); the thumb is the small key (34 px in classic, on
-       the button scale and above the module's 32 px hit area) - it was 32 px with a radius of r-sm minus 2 (8 px), off the scale */
-    border-radius: var(--sw-r-pill);
-    max-inline-size: 100%;
-    flex-wrap: wrap;
-  }
-  .seg button {
-    padding: 0 12px;
-    border-radius: var(--sw-r-pill);
-    color: var(--sw-text-2);
-    cursor: pointer;
-    font: inherit;
-    font-size: var(--sw-fs-sm);
-    white-space: nowrap;
-    border: 0;
-    background: transparent;
-    min-block-size: var(--elec-key-sm);
-  }
-  .seg button[aria-pressed='true'] {
-    background: var(--sw-seg-key, var(--sw-surface-solid));
-    color: var(--sw-seg-key-ink, var(--sw-text));
-    font-weight: var(--sw-fw-semibold);
-    box-shadow: var(--sw-seg-thumb-shadow, var(--sw-shadow-1));
-  }
-  .seg button[disabled] {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
   /* CR-CMP2-SEGMENTED-B-2450 (owner N11): the segmented controls of the electricity and water pages are sw-segmented; these knobs keep
-     the module's key above (AUDIT30-E1: the pill track and pill thumbs, the small key height, 13 px labels, the chosen key semibold)
-     through its shadow root. The .seg rules stay for the account page's tab strip (a tablist). */
+     the module's key (AUDIT30-E1: the pill track and pill thumbs, the small key height, 13 px labels, the chosen key semibold)
+     through its shadow root. */
   sw-segmented {
     --sw-seg-radius: var(--sw-r-pill);
     --sw-seg-btn-radius: var(--sw-r-pill);
@@ -512,6 +479,10 @@ export const elecCss = css`
     --sw-seg-on-fw: var(--sw-fw-semibold);
     --sw-seg-on-bg: var(--sw-seg-key, var(--sw-surface-solid));
     --sw-seg-on-fg: var(--sw-seg-key-ink, var(--sw-text));
+  }
+  /* ELEC-ONE-PLACE-2780: a row of tabs of these pages (shell/tab-row.ts) keeps the same key */
+  sw-tabs[data-tab-row] {
+    --sw-tabs-key-h: var(--elec-key-sm);
   }
 
   /* chips */
@@ -1142,7 +1113,6 @@ export const elecCss = css`
 
   /* POLISH4-WP5 (emil-design-eng): the interactive primitives that had no answer to a touch. Press sinks them (transform only, the token
      duration - none under reduced motion), hover is for a pointer that hovers, the keyboard gets the product's ring. */
-  .seg button,
   .steps button,
   .preset,
   .tok,
@@ -1153,7 +1123,6 @@ export const elecCss = css`
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
   }
-  .seg button:active:not([disabled]),
   .steps button:active:not([disabled]),
   .preset:active,
   .tok:active,
@@ -1162,7 +1131,6 @@ export const elecCss = css`
   .menu button:active {
     transform: scale(var(--sw-press-scale));
   }
-  .seg button:focus-visible,
   .steps button:focus-visible,
   .preset:focus-visible,
   .tok:focus-visible,
@@ -1173,10 +1141,6 @@ export const elecCss = css`
     outline-offset: -2px;
   }
   @media (hover: hover) and (pointer: fine) {
-    .seg button:not([aria-pressed='true']):not([disabled]):hover {
-      color: var(--sw-text);
-      background: color-mix(in srgb, var(--sw-text) 6%, transparent);
-    }
     .steps button:not(.on):not([disabled]):hover {
       background: var(--sw-surface-2);
     }
@@ -1193,7 +1157,6 @@ export const elecCss = css`
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .seg button,
     .steps button,
     .preset,
     .tok,
@@ -1357,8 +1320,7 @@ export const elecCss = css`
   :host([data-skin='bubble']) .chip,
   :host([data-skin='bubble']) input,
   :host([data-skin='bubble']) select,
-  :host([data-skin='bubble']) .inp,
-  :host([data-skin='bubble']) .seg {
+  :host([data-skin='bubble']) .inp {
     border-radius: var(--sw-r-pill);
   }
   :host([data-skin='bubble']) textarea {
@@ -1380,14 +1342,6 @@ export const elecCss = css`
   }
   :host([data-skin='bubble']) .btn.ghost {
     background: transparent;
-  }
-  :host([data-skin='bubble']) .seg {
-    padding: 0;
-    gap: 2px;
-  }
-  :host([data-skin='bubble']) .seg button {
-    border-radius: var(--sw-r-pill);
-    min-inline-size: var(--elec-touch);
   }
   :host([data-skin='bubble']) sw-segmented {
     --sw-seg-pad: 0;

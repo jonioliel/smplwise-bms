@@ -572,8 +572,8 @@ export class SystemTabsConfig extends LitElement {
             <span class="lbl">${tr('סגנון סרגל')}<span class="muted">${tr('רמה {n}', { n: def.level })}</span></span>
             <span class="ctl">
               <sw-field><select data-style-section=${def.id} aria-label=${`${tr('סגנון סרגל')}: ${def.label}`} ?disabled=${!this.canEdit} @change=${(e: Event) => this.setSectionStyle(def, (e.target as HTMLSelectElement).value as TabStyle | '')}>
-                <option value="" ?selected=${own === ''}>${tr('לפי ברירת המחדל של הרמה')}</option>
-                ${(['pill', 'underline', 'underline-compact'] as TabStyle[]).map((s) => html`<option value=${s} ?selected=${own === s}>${STYLE_LABEL[s]}</option>`)}
+                <option value="" ?selected=${own === ''}>${def.look ? `${STYLE_LABEL[def.look]} ${tr('(ברירת מחדל)')}` : tr('לפי ברירת המחדל של הרמה')}</option>
+                ${(['pill', 'underline', 'underline-compact'] as TabStyle[]).filter((s) => s !== def.look).map((s) => html`<option value=${s} ?selected=${own === s}>${STYLE_LABEL[s]}</option>`)}
               </select></sw-field>
             </span>
           </div>`}

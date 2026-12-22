@@ -228,9 +228,6 @@ const he = {
   noAccounts: 'לא נמצאו חשבונות',
   loadAccountsError: 'לא ניתן לטעון את החשבונות',
   accounts: 'חשבונות',
-  tabStatus: 'מצב',
-  tabHistory: 'היסטוריה',
-  tabBills: 'חיובים',
   edit: 'עריכה',
   createBill: 'יצירת טיוטת חיוב',
   accDayOf: 'יום {d} מתוך {n}',
@@ -394,8 +391,6 @@ const he = {
   errEmail: 'כתובת דוא״ל לא תקינה',
   errCustNo: 'מספר לקוח הוא ספרות בלבד',
   // settings
-  sTariffs: 'תעריפי מים וביוב',
-  sAlerts: 'התראות והשהיה',
   sections: 'חלקי ההגדרות',
   usedBy: 'בשימוש ב-{n} חשבונות',
   newVersion: 'גרסה חדשה',
