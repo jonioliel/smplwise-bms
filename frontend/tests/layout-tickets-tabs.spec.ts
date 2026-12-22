@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { SKINS_UNDER_TEST as SKIN_IDS } from './helpers/frozen-skins';
 import { inPageCheck, summarize, type Finding } from './layout-guard';
-import { resized } from './helpers/quiet';
+import { quiet, resized, watchRequests } from './helpers/quiet';
 import { url } from './tickets-mocks';
 import { installConvMock, VID } from './tickets-conv-mocks';
 import { CID, installCostsTabMock, type Scenario } from './tickets-costs-tab-mocks';
@@ -87,6 +87,7 @@ test.describe('tickets drawer tabs layout guard', () => {
       const targets: Finding[] = [];
       const scrollFindings: string[] = [];
       let runs = 0;
+      watchRequests(page);
       for (const theme of THEMES) {
         for (const s of SCREENS) {
           await page.unrouteAll({ behavior: 'ignoreErrors' });
@@ -97,6 +98,7 @@ test.describe('tickets drawer tabs layout guard', () => {
           await page.waitForSelector(s.wait, { timeout: 20_000 });
           await page.evaluate((v) => v && document.documentElement.style.setProperty('--sw-touch-desktop', v), skin === 'bubble' ? '' : '32px');
           if (s.prep) await s.prep(page);
+          await quiet(page, { cap: 600, still: 100 }); // GATE-SHORTER-2780: the first width is measured on a page that is at rest too
           for (const w of WIDTHS) {
             await page.setViewportSize({ width: w, height: height(w) });
             await resized(page, w); // GATE-SHORTER-2780: at rest, not two frames and 60 ms

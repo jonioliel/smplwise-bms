@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { inPageCheck, summarize, type Finding } from './layout-guard';
-import { resized } from './helpers/quiet';
+import { quiet, resized, watchRequests } from './helpers/quiet';
 import { EL, open, type Ctl } from './electricity-ui';
 import { wizardTo } from './electricity-wizard-helpers';
 import { SKINS_UNDER_TEST as SKIN_IDS } from './helpers/frozen-skins';
@@ -81,6 +81,7 @@ test.describe('electricity layout guard', () => {
       page.on('pageerror', (e) => errors.push(e.message));
       const results: Finding[] = [];
       let runs = 0;
+      watchRequests(page);
       for (const theme of THEMES) {
         for (const s of SCREENS) {
           await page.setViewportSize({ width: 1440, height: 900 });
@@ -90,6 +91,7 @@ test.describe('electricity layout guard', () => {
           // the desktop touch dial: the guard asks 44 px by default (the bubble skin's look); the other skins keep their 32 px desktop controls
           await page.evaluate((v) => v && document.documentElement.style.setProperty('--sw-touch-desktop', v), skin === 'bubble' ? '' : '32px');
           if (s.prep) await s.prep(page);
+          await quiet(page, { cap: 600, still: 100 }); // GATE-SHORTER-2780: the first width is measured on a page that is at rest too
           for (const w of WIDTHS) {
             await page.setViewportSize({ width: w, height: height(w) });
             await resized(page, w); // GATE-SHORTER-2780: at rest, not two frames and 80 ms

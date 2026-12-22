@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { inPageCheck, summarize, type Finding } from './layout-guard';
-import { resized } from './helpers/quiet';
+import { quiet, resized, watchRequests } from './helpers/quiet';
 import { installAccessMock, NOW, SKINS, url, type MockOptions } from './access-control-mocks';
 
 // CR-036 S9: the layout guard (tests/layout-guard.ts) over the read-only schedules screen ("לוחות זמנים") - the door view with its week grid,
@@ -69,6 +69,7 @@ test.describe('schedules layout guard', () => {
           const p = await context.newPage();
           p.on('pageerror', (e) => errors.push(`${shot.name}: ${e.message}`));
           await p.emulateMedia({ reducedMotion: 'reduce' });
+          watchRequests(p);
           await p.addInitScript((v) => localStorage.setItem('sw.wiskey.schedules.view', v), shot.view ?? 'door');
           await installAccessMock(p, { ...(shot.opts ?? {}), settings: ON });
           await p.clock.setFixedTime(NOW);
@@ -77,6 +78,7 @@ test.describe('schedules layout guard', () => {
           await p.waitForSelector(shot.wait, { timeout: 30_000 });
           if (shot.then) await shot.then(p);
           await p.evaluate(() => document.fonts.ready);
+          await quiet(p, { cap: 600, still: 100 }); // GATE-SHORTER-2780: the first width is measured on a page that is at rest too
           // the open sheet is a phone's: it is swept at the phone widths only
           for (const w of shot.name === 'sheet' ? WIDTHS.filter((x) => x < 820) : WIDTHS) {
             await p.setViewportSize({ width: w, height: height(w) });

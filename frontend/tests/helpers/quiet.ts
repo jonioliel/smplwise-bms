@@ -5,7 +5,8 @@ import type { Page, Request } from '@playwright/test';
  * slept 1.5-3.5 s after each of 15-65 routes although the screens were drawn after 0.3-0.8 s. quiet() returns when for `still` ms (and
  * three looks) nothing changed - the elements of the document and of every open shadow root, their boxes, their text and their finite
  * animations - and no call to the server began, was answered or is on its way (after watchRequests(page)), the selector `ready` (open
- * shadow roots are not searched) matches and the page has the width `width`. It never waits longer than `cap`: pass the sleep it
+ * shadow roots are not searched) matches and the page has the width `width`. The app's hidden speed probe (src/design/performance.ts) is
+ * not the page: it runs once at idle, moves all the time and removes itself. It never waits longer than `cap`: pass the sleep it
  * replaces, and a page is never measured later than it used to be.
  *
  * SW_QUIET_PROOF=1 proves the replacement: quiet() then also sleeps what is left of `cap` (the old wait) and throws when the page is not
@@ -24,7 +25,7 @@ export async function quiet(page: Page, { cap, still = 250, ready = '', width = 
     if (!rest) return; // the cap
     const net = answers.get(page);
     if (rest !== AGAIN && (!net || (net.waiting.size === 0 && net.events === seen))) { // no call began or was answered during the still time
-      if (process.env.SW_QUIET_PROOF) await prove(page, rest, end - Date.now(), cap);
+      if (process.env.SW_QUIET_PROOF) await prove(page, end - Date.now(), cap);
       return;
     }
     await sleep(Math.min(50, Math.max(0, end - Date.now())));
@@ -37,10 +38,30 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** One look per frame: for a resize of a page that is at rest already (it replaces 60-150 ms). */
 export const resized = (page: Page, width: number, cap = 150): Promise<void> => quiet(page, { cap, still: 32, width });
 
-async function prove(page: Page, rest: string, left: number, cap: number): Promise<void> {
+async function prove(page: Page, left: number, cap: number): Promise<void> {
+  const before = await page.evaluate(everyBox);
   await sleep(Math.max(0, left));
-  const now = await page.evaluate(atRest, { left: 0, still: 0, ready: '', width: 0 });
-  if (now !== rest) throw new Error(`quiet: the page changed again within the ${cap} ms of the sleep it replaces: ${page.url()} (${rest} -> ${now})`);
+  const now = await page.evaluate(everyBox);
+  const [was, is] = [new Set(before), new Set(now)];
+  const other = [...before.filter((x) => !is.has(x)).map((x) => `- ${x}`), ...now.filter((x) => !was.has(x)).map((x) => `+ ${x}`)];
+  if (other.length) throw new Error(`quiet: the page changed again within the ${cap} ms of the sleep it replaces: ${page.url()}\n${other.slice(0, 12).join('\n')}`);
+}
+
+/** Runs inside the page: every element that has an area, with its box and its own text (the proof mode names what changed). */
+function everyBox(): string[] {
+  const out: string[] = [];
+  const walk = (root: Document | ShadowRoot, host: string) => {
+    for (const el of root.querySelectorAll('*')) {
+      if (root === document && el.closest('[data-perf-probe]')) continue;
+      const r = el.getBoundingClientRect();
+      if (el.shadowRoot) walk(el.shadowRoot, `${el.localName} > `);
+      if (!r.width || !r.height) continue; // nothing of it is seen
+      const text = [...el.childNodes].map((c) => (c.nodeType === 3 ? (c.nodeValue ?? '').trim() : '')).join('');
+      out.push(`${host}${el.localName}.${el.getAttribute('class') ?? ''} ${[r.x, r.y, r.width, r.height].map((v) => Math.round(v * 4) / 4).join(' ')} ${text}`);
+    }
+  };
+  walk(document, '');
+  return out;
 }
 
 const answers = new WeakMap<Page, { waiting: Set<Request>; events: number }>();
@@ -64,7 +85,7 @@ export function watchRequests(page: Page): void {
   page.on('requestfailed', over);
 }
 
-/** Runs inside the page: what it looked like once it was at rest for `still` ms, '' when `left` ms ran out first (left 0: one look). */
+/** Runs inside the page: what it looked like once it was at rest for `still` ms, '' when `left` ms ran out first. */
 async function atRest({ left, still, ready, width }: { left: number; still: number; ready: string; width: number }): Promise<string> {
   const look = (): string => {
     let n = 0;
@@ -76,6 +97,7 @@ async function atRest({ left, still, ready, width }: { left: number; still: numb
     const walk = (root: Document | ShadowRoot) => {
       for (const a of root.getAnimations()) if (a.playState === 'running' && Number.isFinite(Number(a.effect?.getComputedTiming().endTime))) moving += 1;
       for (const el of root.querySelectorAll('*')) {
+        if (root === document && el.closest('[data-perf-probe]')) continue;
         n += 1;
         const r = el.getBoundingClientRect();
         mix(r.x);
@@ -89,21 +111,25 @@ async function atRest({ left, still, ready, width }: { left: number; still: numb
     walk(document);
     return `${n}:${h}${moving ? ` moving ${moving}` : ''}`;
   };
-  if (left <= 0) return look();
   const next = () => (still < 100 ? new Promise((r) => requestAnimationFrame(r)) : new Promise((r) => setTimeout(r, 50)));
   const t0 = performance.now();
   let last = look();
-  let since = performance.now();
-  let same = 0; // looks in a row that saw the same: a page that got no processor time was looked at once, however long it took
+  let at = performance.now();
+  // the time between two looks counts for at most `step`: a page that got no processor time was not at rest, it was not looked at
+  const step = still < 100 ? 20 : 60;
+  let rested = 0;
+  let same = 0;
   for (;;) {
     await next();
     const now = look();
     const t = performance.now();
+    rested += Math.min(t - at, step);
+    at = t;
     if (now !== last || now.includes('moving')) {
       last = now;
-      since = t;
+      rested = 0;
       same = 0;
-    } else if (++same >= 3 && t - since >= still && (!ready || document.querySelector(ready)) && (!width || innerWidth === width)) return now;
+    } else if (++same >= 3 && rested >= still && (!ready || document.querySelector(ready)) && (!width || innerWidth === width)) return now;
     if (t - t0 >= left) return '';
   }
 }
