@@ -4,8 +4,8 @@
 
 | | |
 |---|---|
-| Branch | `pilot/RESIDENT-BILLS-2790`, from `pilot/CUSTOMER-CARD-2780` `467e6b4cd` (merged at `dbdc7a327`); target version 2.79 |
-| Commits | contract `cd1e20cd4`; red tests `4ce5d7f30`; code `f43e74fdf`; red tests of water and its file `574ef3e6d`, code `01e0c8d19`; one place in two contracts `aafd2f449`; a corrected paid bill and unbilled days: red tests `45b4ebc72`, code `46cc6823d` |
+| Branch | `pilot/RESIDENT-BILLS-2790`, from `pilot/CUSTOMER-CARD-2780`, last merged at `e72a7ffa4` (its `431c552f0`); target version 2.79 |
+| Commits | contract `cd1e20cd4`; red tests `4ce5d7f30`; code `f43e74fdf`; red tests of water and its file `574ef3e6d`, code `01e0c8d19`; one place in two contracts `aafd2f449`; a corrected paid bill and unbilled days: red tests `45b4ebc72`, code `46cc6823d`; readings, what was paid, the last day: red tests `f243ea6ad`, code `f16967807`; the mount beside the residents' requests `6dd2969ec` |
 | Status | server only, off by default. The residents' page is a proposal (section "The screen") |
 | Data | no migration: a report is an event of the bill's own log |
 | Next step | the screen's row, as a part of its own beside the page's entry |
@@ -31,8 +31,8 @@
    the account and the meters.
 9. **The log says who opened a bill** and its file, once a day for a person and a bill, by ids only.
 10. **A bill corrected after it was paid is not a bill to pay.** The ledger cancels the paid bill and issues the correction without the
-    payment, so `state` says `corrected_after_payment`: no due date, nothing to report. It holds for a correction of a correction, and only
-    for a payment of the same customer. The management's paid mark on the correction ends it.
+    payment, so `state` says `corrected_after_payment`: no due date, nothing to report, and `corrected` says what was paid and when. It
+    holds for a correction of a correction, and only for a payment of the same customer. The management's paid mark on the correction ends it.
 11. **The first days of a new resident that wait for a bill are told** (`unbilled`): periods that were over when his account was opened, which
     the automatic run never makes, until a bill of them is issued. Only whole periods inside his own stay, only of an active account that
     begins within 62 days of the entry (an older customer may have been billed outside the system), and without a word on why.
@@ -44,8 +44,8 @@ On the residents' gate (`services/tenants/gate_bills.py`), models in `wire/tenan
 
 | Route | Answer |
 |---|---|
-| `GET /api/bills` | `ResidentBills`: `since` (the first day of the stay), the bills newest first (at most 120, `more`), the latest id of each kind, the days that wait for a bill (`unbilled`) |
-| `GET /api/bills/{kind}/{id}` | `ResidentBill`: the bill, its lines, before VAT, VAT |
+| `GET /api/bills` | `ResidentBills`: `since` (the first day of the stay), `until` (its last day, once it is over), the bills newest first (at most 120, `more`), the latest id of each kind, the days that wait for a bill (`unbilled`) |
+| `GET /api/bills/{kind}/{id}` | `ResidentBill`: the bill, its lines, the first and last reading of each meter (without its name), before VAT, VAT |
 | `GET /api/bills/{kind}/{id}/file` | the PDF. 409 `file_unavailable` / `file_failed`, 429 `rate_limited` |
 | `GET /api/bills/usage` | `ResidentUsage`: 13 calendar months at most, each with the days it covers and whether every day was measured |
 | `POST /api/bills/{kind}/{id}/report` | `{client_request_id, means?}` -> `ResidentBillReported`: the bill as it is now |
@@ -82,7 +82,10 @@ is `POST /energy/bills/{id}/paid` or `POST /infra/water/bills/{id}/paid`, as tod
 6. **The payment of a corrected bill is not carried over, and there is no credit.** The app only avoids asking for the money twice. The full
    solution (a credit note, and the payment moved to the correction) changes the ledger and waits for the owner's decision. Until then the
    file of the correction still prints its full amount and its due date.
-7. A report that waited on a bill does not follow it into a correction: the corrected bill is to pay again, and may be reported again.
+7. No answer names the place of a bill, a meter or a day without a bill, for the reason of limit 3. Where a meter stands comes with
+   METERS-EASY-CONNECT-2780.
+8. There is no setting that says how to pay: only the general footer note of the bill, which the file prints.
+9. A report that waited on a bill does not follow it into a correction: the corrected bill is to pay again, and may be reported again.
 
 ## The screen (a proposal, not built)
 
@@ -124,7 +127,27 @@ The page's entry has 384 B left of its 45,056 (`unit-resident-2690.spec.ts`), so
 
 * `smplwise_vms/backend/tests/test_resident_bills_2790.py` (world: `resident_bills_world.py`), negative first.
 * `smplwise_vms/backend/tests/test_bill_pdf_water_2790.py`: the page and the file of a water bill, and that an electricity bill did not change.
-* Results on the test server (22.12): red `4ce5d7f30` 48 errors at the unknown setting; red `45b4ebc72` 15 failed, 53 passed; code `46cc6823d` 68 passed. Neighbours: after the merge.
+* Results, all on the test server on 22-23.12:
+
+| What | On | Result |
+|---|---|---|
+| red: the rules | `4ce5d7f30` | 48 errors at the setup, at the setting that did not exist |
+| red: water and its file | `574ef3e6d` | 6 failed, 5 passed |
+| red: a corrected paid bill, unbilled days | `45b4ebc72` | 15 failed, 53 passed |
+| red: readings, what was paid, the last day | `f243ea6ad` | 6 failed (the six tests that read the new fields) |
+| `test_resident_bills_2790`, `test_bill_pdf_water_2790` | `f16967807` | 77 passed |
+| the gate's attack tests | `f16967807` | 76 passed |
+| the gate | `e72a7ffa4` | 46 passed |
+| page routes, router SQL, wire ratchets, singletons | `6dd2969ec` | 205 passed |
+| page access sweep | `f16967807` | 30 passed |
+| tenants core, the resident's file; payments, committee | `57c53d9cc` | 70 and 65 passed |
+| billing, the bill ledger, water billing, time of use | `57c53d9cc` | 115 passed |
+| the bill's PDF, its pipeline, diagnostics, opening readings | `46cc6823d` | 119 passed, 1 skipped (add-on image only), 3 failed: the water file's expected text, corrected in `b341a161a` and green above |
+| customers, customer parts, two doors | `f16967807` | 114 passed, 1 failed: `test_only_a_stored_due_date_makes_a_bill_late` of CUSTOMER-CARD-2780 reads the server's UTC date and fails between midnight and 02:00; it passed at 23:14 |
+| types of the application; unit specs that read the changed words | `e72a7ffa4` | `tsc` clean; 115 passed |
+
+* Not run: the full gate, and anything in a browser (nothing of the page changed). When the turnover joins the base
+  (`customer_turnover.py`), run the first two files again.
 
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)
 
