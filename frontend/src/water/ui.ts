@@ -94,7 +94,7 @@ export interface Bar {
 
 /** The electricity meter card's bar chart (thin bars, the latest in the accent, a value on the latest and the highest), with the water
  * additions of the mockup: the night share at the foot, leak bars in the danger colour, the night window shaded. */
-export function waterBarChart(data: Bar[], ariaLabel: string, fmt: (v: number) => string = (v) => nf.format(v), width = 640, height = 170): TemplateResult {
+export function waterBarChart(data: Bar[], ariaLabel: string, fmt: (v: number) => string = (v) => nf.format(v), width = 640, height = 170, spaced = false): TemplateResult {
   // the drawing width: the measured width of the chart's box (one user unit = one CSS pixel, the labels at their real size), 640 by default
   const W = Math.max(320, Math.round(width));
   const H = Math.round(height); // the same for the height: a lower box draws lower bars, never smaller labels
@@ -103,7 +103,10 @@ export function waterBarChart(data: Bar[], ariaLabel: string, fmt: (v: number) =
   const max = Math.max(...data.map((d) => d.value), 1) * 1.15;
   const bw = (W - pad * 2) / data.length;
   const barW = Math.min(bw * 0.64, 24);
-  const labelEvery = Math.ceil(data.length / 12);
+  // `spaced`: on a narrow drawing only the labels that have room for themselves, counted back from the last one, which is always there
+  const wide = spaced ? Math.max(...data.map((d) => d.label.length)) * 6.5 + 6 : 0;
+  const labelEvery = Math.max(Math.ceil(data.length / 12), Math.ceil(wide / bw));
+  const labelled = (i: number): boolean => (spaced ? (data.length - 1 - i) % labelEvery === 0 : i % labelEvery === 0 || i === data.length - 1);
   const hi = data.reduce((m, d, i) => (d.value > data[m].value ? i : m), 0);
   const ltr = chartLtr(); // FE5-07: the oldest bar at the start side of the page (left in the English interface)
   return html`<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label=${ariaLabel} data-chart>
@@ -116,12 +119,12 @@ export function waterBarChart(data: Bar[], ariaLabel: string, fmt: (v: number) =
       const last = i === data.length - 1;
       if (d.gap) {
         return svg`<line class="gap" x1=${x} x2=${x + barW} y1=${H - 26} y2=${H - 26}><title>${d.title ?? `${d.label}: ${wt('noReading')}`}</title></line>
-          ${i % labelEvery === 0 || last ? svg`<text x=${x + barW / 2} y=${H - 6} text-anchor="middle">${d.label}</text>` : nothing}`;
+          ${labelled(i) ? svg`<text x=${x + barW / 2} y=${H - 6} text-anchor="middle">${d.label}</text>` : nothing}`;
       }
       const cls = d.leak ? 'bar leak' : last ? 'bar hi' : 'bar';
       return svg`<rect class=${cls} x=${x} y=${H - 22 - bh} width=${barW} height=${bh} rx="3"><title>${d.title ?? `${d.label}: ${fmt(d.value)}`}</title></rect>
         ${nh ? svg`<rect class=${d.leak ? 'bar leak' : 'bar night'} x=${x} y=${H - 22 - nh} width=${barW} height=${nh}><title>${d.title ?? `${d.label}: ${fmt(d.value)}`}</title></rect>` : nothing}
-        ${i % labelEvery === 0 || last ? svg`<text x=${x + barW / 2} y=${H - 6} text-anchor="middle">${d.label}</text>` : nothing}
+        ${labelled(i) ? svg`<text x=${x + barW / 2} y=${H - 6} text-anchor="middle">${d.label}</text>` : nothing}
         ${last || i === hi ? svg`<text x=${x + barW / 2} y=${H - 27 - bh} text-anchor="middle" class="val">${fmt(d.value)}</text>` : nothing}`;
     })}
   </svg>`;
