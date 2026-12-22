@@ -94,6 +94,25 @@ def test_each_part_needs_the_permission_of_its_own_screen(g, dana):  # noqa: F81
     assert committee["dues"] is None and committee["inquiries"] == []  # an inquiry to the management is not the committee's
 
 
+def test_his_people_are_reached_as_the_residents_screen_says(g, dana):  # noqa: F811
+    card = g.cards["דנה לוי"]["id"]
+    with g.db.connection() as conn:
+        conn.execute("UPDATE tenant_cards SET wa_consent = 'yes' WHERE id = ?", (card,))
+    assert parts(g, dana)["people"] == [{"card_id": card, "channel": "wa"}]
+    g.bind("kobi", "tenants_committee", "building", g.ids["building"])  # the consent is the management's
+    assert parts(g, dana, user="kobi")["people"] == [{"card_id": card, "channel": "none"}]
+    g.bind("bob", "tenants_manager", "building", g.ids["building_b"])
+    parts(g, dana, user="bob", expect=404)
+
+
+def test_the_card_says_what_its_reader_may_change(g, dana):  # noqa: F811
+    assert parts(g, dana)["can"] == {"details": True, "places": True}
+    g.bind("alona", "tenants_manager", "building", g.ids["building"])
+    assert parts(g, dana, user="alona")["can"] == {"details": False, "places": True}  # the details of a customer of the bills are kept with the bills
+    g.bind("kobi", "tenants_committee", "building", g.ids["building"])
+    assert parts(g, dana, user="kobi")["can"] == {"details": False, "places": False}
+
+
 def test_a_part_whose_module_is_off_is_not_there(g, dana):  # noqa: F811
     charge(g, "h1", "a5", day(3))
     inquiry(g, "i1", "דנה לוי", "a5", day(-2))
