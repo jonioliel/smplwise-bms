@@ -116,11 +116,16 @@ export interface TurnoverNext {
   opens_billing: boolean;
 }
 
+/**
+ * `by_hand`: days that were over when the turnover was told, and that are on no bill yet. The automatic run never makes them: the
+ * screen offers the existing new bill of this account with exactly these days.
+ */
 export interface TurnoverOpened {
   medium: "energy" | "water";
   account_id: string;
   name: string;
   first_period_start: string;
+  by_hand: TurnoverDays | null;
 }
 
 /** The account the next customer gets: the same meters, price and cycle, from his first day on. */

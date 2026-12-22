@@ -766,8 +766,39 @@ def test_a_turnover_told_late_says_which_bill_the_automatic_run_will_not_make(w)
     p = w.preview()
     assert [(i["code"], i["days"]) for i in p["missing"]] == [("first_bill_by_hand", {"from": "2026-09-15", "to": "2026-09-30", "days": 16})]
     assert w.save(expect=409)["code"] == "turnover_missing"
+    assert "15.09.2026" in p["missing"][0]["text"] and "30.09.2026" in p["missing"][0]["text"], "from which day to which"
     w.save(accept=True)
-    assert w.draft(w.accounts(w.next_card())[0]["id"], {"from": "2026-09-15", "to": "2026-09-30"})["snapshot"]["totals"]["kwh"] == "384.00", "16 x 24"
+    new = w.next_card()
+    waits = w.ask("GET", w.url(customer=new))["items"][0]["opened"][0]
+    assert waits["by_hand"] == p["missing"][0]["days"], "his card goes on saying it, with the account and the days of the new bill"
+    days = {k: waits["by_hand"][k] for k in ("from", "to")}
+    assert w.draft(waits["account_id"], days)["snapshot"]["totals"]["kwh"] == "384.00", "16 x 24"
+    assert w.ask("GET", w.url(customer=new))["items"][0]["opened"][0]["by_hand"] is None, "until the bill is there"
+
+
+def test_who_left_never_pays_for_the_days_after(w):
+    """Told on 6 October, when his whole September was billed already. The bill is cancelled first, and the final one ends on his last
+    day; a bill that was paid cannot be cancelled, so the place passes only after it."""
+    w.r.linear("m5", utc(2026, 9, 17, 10), utc(2026, 10, 6, 9), 2_141_000, 1000)
+    w.clock.at = utc(2026, 10, 6, 9)
+    bill = w.issue(w.draft(w.acc["id"], {"from": "2026-09-01", "to": "2026-09-30"}))
+    blocked = w.preview()["blockers"]
+    assert [(b["code"], b["bill_id"], b["days"]["to"]) for b in blocked] == [("billed_after", bill["id"], "2026-09-30")]
+    assert bill["number"] in blocked[0]["text"] and "14.09.2026" in blocked[0]["text"]
+    assert w.save(accept=True, expect=409)["code"] == "turnover_blocked"
+    paid = w.ask("POST", f"{API}/energy/bills/{bill['id']}/paid", {"row_version": bill["row_version"]})
+    stop = w.preview()["blockers"]
+    assert codes(stop) == ["paid_after"]
+    assert "01.10.2026" in stop[0]["text"] and "מחוץ למערכת" in stop[0]["text"], "what can be done now: from which day, and where the difference is settled"
+    w.ask("PUT", f"{API}/me/prefs", {"ui.lang": "en"})
+    english = w.preview()["blockers"][0]["text"]
+    assert "from 01.10.2026" in english and "outside the system" in english
+    assert w.preview(starts_on="2026-10-01")["blockers"] == [], "the day the sentence names"
+    with w.db.connection() as conn:
+        conn.execute("UPDATE energy_bills SET state = 'issued', paid_at = NULL WHERE id = ?", (bill["id"],))
+    w.ask("POST", f"{API}/energy/bills/{bill['id']}/void", {"row_version": paid["row_version"], "reason": "עזיבה באמצע החודש"})
+    final = w.save(accept=True)["finals"][0]
+    assert (final["period"]["to"], final["total"]) == ("2026-09-14", "198.24")
 
 
 def test_the_last_bill_is_not_cleaned_away_while_it_waits(w):

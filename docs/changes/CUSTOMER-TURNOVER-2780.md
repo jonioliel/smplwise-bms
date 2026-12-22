@@ -96,7 +96,8 @@ Answer:
 | `blockers` | |
 |---|---|
 | `day_not_over` | The last day has not ended yet, so there is no last reading. |
-| `billed_after` | An issued bill covers days after the last day. It never changes by itself: correct or cancel it, or choose another day. |
+| `billed_after` | An issued bill of who leaves (`bill_id`, `days`) covers days after the last day. A person cancels it (`POST .../bills/{id}/void`) and asks for a new preview; the days until the last day then go into the final bill. Or another day. A correction keeps the days of its bill, so it does not help here. |
+| `paid_after` | The same with a bill that was paid. A paid bill has no cancel, so the text names the first day the place can pass on, and says that the days after the last day are settled outside the system. There is no action beside it, only another day. |
 | `already_left` | He left on another day, or the next customer already entered here. |
 | `place_held` | Another customer holds the place from the first day on. |
 | `customer_same` | An existing customer looks like the new one (`same`): choose them, or send their id in `not_same`. |
@@ -111,7 +112,7 @@ Answer:
 | `no_closing_reading` / `no_opening_reading` | No reading around that midnight. `manual` says where a manual one goes. |
 | `not_reported` | The meter did not report until the last day ended: the final bill ends at its last report. |
 | `resident_unlinked` | One per resident card (`card_id`) in the place that belongs to no customer. The action does not touch it, so that phone stays connected to the place. The screen offers to link the card to the customer who leaves or enters (`POST /customers/{id}/contacts`, or `next.contacts`) and then a new preview; or the person confirms that it stays. |
-| `first_bill_by_hand` | The turnover is told late: `days` of who enters are over, and the automatic run never makes a period that ended before the account was there. Make that bill by hand after saving. |
+| `first_bill_by_hand` | The turnover is told late: `days` of who enters are over, and the automatic run never makes a period that ended before the account was there. After saving the new customer's card has them in `opened[].by_hand`, until they are on a bill: the screen offers the existing new bill of that account (`POST /energy/accounts/{id}/bills` or `POST /infra/water/accounts/{id}/bills`) with `period` = these days. |
 | `unbilled_before` | More than a year without a bill: the final draft covers the last cycle only, `days` are the others. |
 
 | `permanent` | |
@@ -179,6 +180,10 @@ no longer be computed), `unit_left`, and `link_lost` (a resident's extra unit th
 ## 4. Not built
 
 - The screen (the customer card's row).
+- **A credit for a bill that was paid** (a known limit of 2.78, in the management guide 11.7 too). Example: a customer left on 14 September,
+  paid the bill of the whole of September, and the turnover is told in October. The place can pass from 1 October only; the leaving
+  customer stays on the card until 30 September, the entering one gets no bill for 15 to 30 September, and what they owe each other for
+  these days is settled outside the system. A credit is a row of its own, because it changes the rules of issued bills.
 - A turnover in advance: the last day must be over, because the last reading is part of what the person approves.
 - Splitting a floor into units, or several units into a floor, while it passes on.
 - Offering the unit's own meters when he holds several places (needs the unit of a meter: METERS-EASY-CONNECT-2780); until then the

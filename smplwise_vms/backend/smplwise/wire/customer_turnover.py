@@ -177,10 +177,13 @@ class TurnoverBill(ExactModel):
 
 
 class TurnoverOpened(ExactModel):
+    """`by_hand`: days that were over when the turnover was told, and that are on no bill yet. The automatic run never makes them: the
+    screen offers the existing new bill of this account with exactly these days."""
     medium: Medium
     account_id: str
     name: str
     first_period_start: str
+    by_hand: TurnoverDays | None
 
 
 class TurnoverUndo(ExactModel):
