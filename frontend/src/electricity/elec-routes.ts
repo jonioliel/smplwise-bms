@@ -8,6 +8,9 @@ import { navigate } from '../router';
 const ELEC_ROOT = '/infra/electricity';
 const SETTINGS_ROOT = '/system/infra';
 
+/** The electricity sections of the settings (screens/system-infra.ts). */
+type ElecSettings = 'prices' | 'calendar' | 'business' | 'retention' | 'meter-tree' | 'meter-alerts';
+
 const p = (path: string): string => `#${path}`;
 export const route = {
   accounts: () => `${ELEC_ROOT}/accounts`,
@@ -20,7 +23,7 @@ export const route = {
   /** METER-CONTROL-2780: the one page of a meter. `from` = where its "back" goes: `meters`, `account:<id>`, `customer:<id>`; without it, the list of
    * meter control. `part` = now | charts | use | readings | manage; without it, the first one. */
   meter: (id: string, from = '', part = '') => `${ELEC_ROOT}/control?${new URLSearchParams({ meter: id, ...(from ? { from } : {}), ...(part ? { part } : {}) }).toString()}`,
-  settings: (section: 'prices' | 'calendar' | 'business' | 'retention') => `${SETTINGS_ROOT}/${section}`,
+  settings: (section: ElecSettings) => `${SETTINGS_ROOT}/${section}`,
 };
 /** hash links for <a href> */
 export const href = {
@@ -32,6 +35,6 @@ export const href = {
   customers: () => p(route.customers()),
   customer: (id: string) => p(route.customer(id)),
   meter: (id: string, from = '', part = '') => p(route.meter(id, from, part)),
-  settings: (section: 'prices' | 'calendar' | 'business' | 'retention') => p(route.settings(section)),
+  settings: (section: ElecSettings) => p(route.settings(section)),
 };
 export const go = (path: string): void => navigate(path);

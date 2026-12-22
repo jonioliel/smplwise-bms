@@ -8,6 +8,7 @@ import type { TabItem } from '../components/sw-tabs';
 import type { RouteState } from '../router';
 import { energyAccess, onEnergyAccess, type EnergyAccess } from '../electricity/access';
 import { tabStyleOf, INFRA_ELECTRICITY_PAGES, INFRA_MONEY_PAGES, INFRA_TABS, infraPageTabs } from '../shell/nav';
+import { describeError } from '../api/client';
 import { isApi } from '../api/session';
 import { navigate } from '../router';
 import { TabsModeController } from '../shell/tabs-mode';
@@ -41,9 +42,10 @@ export function pageOf(segments: readonly string[]): ElectricityPage {
   return electricityPages().find((p) => p.id === id)?.id ?? 'meters';
 }
 
-/** METER-CONTROL-2780: the owner's mockup of the meter control page (`?mockup=meters`) runs inside this screen, in the development server only; a
- * build of the product has neither this branch nor the files behind it. */
+/** METER-CONTROL-2780: the invented building of 107 meters (`?mockup=meters`), in the development server only; a build of the product has neither this
+ * branch nor the files behind it. */
 const MOCKUP = import.meta.env.DEV && /[?&]mockup=meters/.test(window.location.search);
+const BEFORE = MOCKUP && /[?&]mockup=meters-today/.test(window.location.search);
 
 /**
  * תשתיות › מוני חשמל: the sub-tab of the infrastructure area and its page row (מונים, חשבונות, חיובים, לקוחות). The shell owns the rows and the
@@ -113,10 +115,20 @@ export class InfraElectricity extends LitElement {
     }
   `, bubbleChrome];
 
+  /** METER-CONTROL-2780: what the meters say now, for the pages of the area (meter-control/start.ts), once for this screen. */
+  private touched = false;
+  private pageError = '';
+
   connectedCallback() {
     super.connectedCallback();
-    this.stop = onEnergyAccess((a) => (this.access = a));
-    if (import.meta.env.DEV && MOCKUP && !this.mockupMark) void import('../meter-control/boot').then((m) => m.startMockup(window.location.search)).then((mark) => (this.mockupMark = mark));
+    this.stop = onEnergyAccess((a) => {
+      this.access = a;
+      this.touch();
+    });
+    if (import.meta.env.DEV && MOCKUP && !this.mockupMark) void import('../meter-control/boot').then((m) => m.startMockup(window.location.search)).then((mark) => {
+      this.mockupMark = mark;
+      this.touch();
+    });
   }
 
   disconnectedCallback() {
@@ -124,6 +136,20 @@ export class InfraElectricity extends LitElement {
     clearPairChip(this);
     this.pagesChip = null;
     super.disconnectedCallback();
+  }
+
+  private touch(): void {
+    if (this.touched || BEFORE || (MOCKUP && !this.mockupMark) || !this.access.view) return;
+    this.touched = true;
+    void import('../meter-control/start').then((m) => new m.ControlTouches(this)).catch(() => (this.touched = false));
+  }
+  /** The meter control page comes when it is opened: the other pages of the area do not wait for it. */
+  private loadControl(): void {
+    this.pageError = '';
+    import('../meter-control/control-page').then(() => this.requestUpdate(), (err: unknown) => {
+      this.pageError = describeError(err);
+      this.requestUpdate();
+    });
   }
 
   private pages(): PageDef[] {
@@ -142,6 +168,9 @@ export class InfraElectricity extends LitElement {
     let body;
     if (!this.access.view || (def.money && !this.access.bills)) {
       body = html`<sw-state-panel state="forbidden" data-elec=${page} data-state="forbidden"></sw-state-panel>`;
+    } else if (page === 'control' && !customElements.get(def.tag)) {
+      if (!this.pageError) this.loadControl();
+      body = html`<sw-state-panel state=${this.pageError ? 'error' : 'loading'} hint=${this.pageError} data-elec=${page} data-state=${this.pageError ? 'error' : 'loading'} @action=${() => this.loadControl()}></sw-state-panel>`;
     } else if (!customElements.get(def.tag)) {
       body = html`<sw-state-panel icon="bolt" state="empty" heading=${tr('אין מסך')} data-elec=${page} data-state="empty"></sw-state-panel>`;
     } else {

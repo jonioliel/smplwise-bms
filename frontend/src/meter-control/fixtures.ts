@@ -1,5 +1,5 @@
 /**
- * METER-CONTROL-2780 (MOCKUP): an invented mixed building - a car park, shops, offices, homes, hotel rooms and the shared systems, 107 meters
+ * METER-CONTROL-2780, the invented building of the mockup and of the tests: a mixed building - a car park, shops, offices, homes, hotel rooms and the shared systems, 107 meters
  * under seven boards and one main meter. Every number is made up (a load curve of each kind of use and a seeded noise), and every name too.
  * The physics holds: S² = P² + Q², I = S / V on every phase, a board carries the meters under it and a small loss, the main meter carries the
  * boards - so the history, the diagram and the list always agree. The clock is fixed: the pictures of the mockup are the same every time.
@@ -8,7 +8,10 @@
  * accounts, the bills, the customers), so one number is the same wherever it is written.
  */
 import { mt, words, type MeterControlKey } from '../i18n/meter-control';
-import { ALL_VALUES, clockState, type AlertKind, type Measurements, type MeasuredValue, type Pt, type Role, type Slot, type ValueKey } from './model';
+import type * as Wire from '../api/generated/wire-consumption';
+import type { HistoryAsk } from '../api/electricity-control';
+import { ALL_VALUES, UNITS, type AlertKind, type Pt, type Range, type Role, type Slot, type ValueKey } from './model';
+import { clockState } from './rules';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -142,10 +145,9 @@ export const OFFICES = words('offices');
     if (!empty) home += 1;
     push({ id: `ap${i}`, ...named('apt', 'apartment', i), role: 'unit', parent: f <= 5 ? 'b_a' : 'b_b', floor: `f${f}`, type: 'apt', customer: empty ? null : `f${home}`, peak: empty ? 0 : 1.4 + hash(i * 17) * 4.2, curve: 'apt', share: even(i + 60), pf: hash(i) > 0.7 ? -0.94 : 0.96, model: 'BFM II', ...(i === 41 ? { down: { at: at(22, 40, -1), reason: 'communication_error' as const } } : {}), ...(i === 33 ? { odd: { slot: '1' as Slot, v: 254.3, at: at(11, 20) } } : {}) });
   }
-  for (let i = 1; i <= 10; i += 1) {
-    const name = mt('unit', { type: typeName('room'), n: 900 + i });
-    push({ id: `ro${i}`, name, unit: { label: name, kind: null }, role: 'unit', parent: 'b_hotel', floor: 'f9', type: 'room', customer: 'hotel', peak: i > 8 ? 0 : 1.1 + hash(i * 71) * 1.3, curve: 'room', share: even(i + 130), pf: 0.95, model: 'BFM II' });
-  }
+  // the hotel's rooms carry a kind of their own: a word the building gave, not one of the list
+  for (let i = 1; i <= 10; i += 1)
+    push({ id: `ro${i}`, ...named('room', typeName('room'), 900 + i), role: 'unit', parent: 'b_hotel', floor: 'f9', type: 'room', customer: 'hotel', peak: i > 8 ? 0 : 1.1 + hash(i * 71) * 1.3, curve: 'room', share: even(i + 130), pf: 0.95, model: 'BFM II' });
 
   const shared: [string, number, Curve, number, string][] = [
     ['chill1', 46, 'cool', 0.88, 'roof'], ['chill2', 0.001, 'cool', 0.9, 'roof'], ['air', 11.5, 'cool', 0.93, 'roof'], ['lift1', 6.2, 'lift', 0.94, 'roof'], ['lift2', 5.6, 'lift', 0.93, 'roof'],
@@ -336,24 +338,24 @@ const KEEP: Record<ValueKey, number> = { power: 3, reactive_power: 3, apparent_p
 
 const iso = (t: number): string => new Date(t).toISOString();
 /** What `GET /energy/measurements` answers for this building, now. */
-export function measurementsNow(): Measurements {
+export function measurementsNow(): Wire.MeasurementList {
   return {
-    ...CLOCK,
+    connected: true, ...CLOCK,
     items: SPECS.map((s, index) => {
       const detail = s.down?.at ?? detailAt(index);
       const quick = s.down?.at ?? (s.role === 'main' || s.role === 'board' ? NOW - 8000 - index * 1300 : detail);
       const k = SCALE.get(s.id) ?? 1;
-      const values = ALL_VALUES.map(({ key, slot }): MeasuredValue => {
+      const values = ALL_VALUES.map(({ key, slot }): Wire.MeterValue => {
         const read = s.old && !key.startsWith('energy') ? s.old : key === 'power' && slot === '' ? quick : detail;
         const raw = key === 'energy_import' ? counterAt(s.id) : key === 'energy_export' ? (s.seed % 5 === 0 && s.peak ? 0.2 : 0) : truth(s, key, slot, s.down?.at ?? s.old ?? NOW) * (/power$|current/.test(key) ? k : 1);
         const v = round(raw, KEEP[key]);
         const clock = clockState((NOW - read) / 1000, CLOCK);
         const state = clock === 'ok' ? 'ok' : clock === 'late' ? 'late' : s.down?.reason === 'communication_error' ? 'missing' : 'stale';
         const reason = state === 'ok' ? null : state === 'late' ? 'late_reading' : state === 'missing' ? 'communication_error' : 'old_reading';
-        return { role: key, slot: slot || null, value: state === 'ok' ? v : null, state, reason, read_at: iso(read), last_value: state === 'ok' ? null : v };
+        return { key, slot: slot || null, value: state === 'ok' ? v : null, unit: UNITS[key] || null, state, reason, read_at: iso(read), last_value: state === 'ok' ? null : v };
       });
       return {
-        meter_id: s.id, state: s.paused ? 'paused' : lastReport(s.id).silent ? 'not_reporting' : 'reporting',
+        meter_id: s.id, name: s.name, status: s.paused ? 'paused' : 'active', main: s.role === 'main' || s.role === 'board', place: null, state: s.paused ? 'paused' : lastReport(s.id).silent ? 'not_reporting' : 'reporting',
         link: { state: s.down?.reason === 'communication_error' ? 'communication_error' : 'ok', power_read_at: iso(s.old ?? quick), detail_read_at: iso(s.old ?? detail) }, values,
       };
     }),
@@ -372,29 +374,25 @@ export function sinceOf(id: string, kind: AlertKind): number | null {
   return null;
 }
 
-export type Range = 'hour' | 'day' | 'week' | 'month';
-export const RANGES: readonly Range[] = ['hour', 'day', 'week', 'month'];
+/** The steps of `GET /energy/control/history`: the readings of an hour, then quarters, hours and six hours. */
 const SPAN: Record<Range, { ms: number; bin: number; sub: number }> = {
   hour: { ms: HOUR, bin: 5 * MIN, sub: 1 },
   day: { ms: DAY, bin: 15 * MIN, sub: 3 },
-  week: { ms: 7 * DAY, bin: 2 * HOUR, sub: 6 },
-  month: { ms: 30 * DAY, bin: 8 * HOUR, sub: 8 },
+  week: { ms: 7 * DAY, bin: HOUR, sub: 4 },
+  month: { ms: 30 * DAY, bin: 6 * HOUR, sub: 6 },
 };
-/** The start and the end of a range, and whether its points carry a least and a greatest value. */
-export const spanOf = (range: Range): { from: number; to: number; band: boolean } => ({ from: NOW - SPAN[range].ms, to: NOW, band: SPAN[range].sub > 1 });
-
 const HISTORY = new Map<string, Pt[]>();
 
-/** The history of a measurement, oldest first; `shift` ms earlier for "the same hours yesterday". A silent meter has no points after it stopped. */
-export function historyOf(m: { id: string }, key: ValueKey, slot: Slot, range: Range, shift = 0): Pt[] {
+/** The history of a measurement, oldest first. A silent meter has no points after it stopped. */
+export function historyOf(m: { id: string }, key: ValueKey, slot: Slot, range: Range): Pt[] {
   const s = BY_ID.get(m.id);
   if (!s) return [];
   const k = SCALE.get(m.id);
-  const pts = pointsOf(s, key, slot, range, shift);
+  const pts = pointsOf(s, key, slot, range);
   return k && (key === 'power' || key === 'current') ? pts.map((p) => ({ t: p.t, v: p.v === null ? null : p.v * k, ...(p.lo === undefined ? {} : { lo: p.lo * k, hi: (p.hi ?? 0) * k }) })) : pts;
 }
-function pointsOf(s: Spec, key: ValueKey, slot: Slot, range: Range, shift: number): Pt[] {
-  const id = `${s.id}|${key}|${slot}|${range}|${shift}`;
+function pointsOf(s: Spec, key: ValueKey, slot: Slot, range: Range): Pt[] {
+  const id = `${s.id}|${key}|${slot}|${range}`;
   const hit = HISTORY.get(id);
   if (hit) return hit;
   const { ms, bin, sub } = SPAN[range];
@@ -406,7 +404,7 @@ function pointsOf(s: Spec, key: ValueKey, slot: Slot, range: Range, shift: numbe
       out.push({ t, v: null });
       continue;
     }
-    const v = truth(s, key, slot, t - shift);
+    const v = truth(s, key, slot, t);
     if (sub === 1) {
       out.push({ t, v: abs ? Math.abs(v) : v });
       continue;
@@ -415,7 +413,7 @@ function pointsOf(s: Spec, key: ValueKey, slot: Slot, range: Range, shift: numbe
     let hi = v;
     let sum = v;
     for (let i = 1; i < sub && !last; i += 1) {
-      const x = truth(s, key, slot, t - shift + (bin * i) / sub);
+      const x = truth(s, key, slot, t + (bin * i) / sub);
       lo = Math.min(lo, x);
       hi = Math.max(hi, x);
       sum += x;
@@ -425,6 +423,47 @@ function pointsOf(s: Spec, key: ValueKey, slot: Slot, range: Range, shift: numbe
   }
   HISTORY.set(id, out);
   return out;
+}
+
+/** What `GET /energy/control/history` answers for this building. */
+export function historyAnswer(ask: HistoryAsk): Wire.MeterHistory {
+  const sec = (t: number): number => Math.round(t / 1000);
+  const slots = ask.slots.length ? ask.slots : [''];
+  return {
+    key: ask.key, unit: UNITS[ask.key] || null, start: sec(NOW - SPAN[ask.range].ms), end: sec(NOW), step_seconds: ask.range === 'hour' ? null : SPAN[ask.range].bin / 1000, kept_from: sec(INSTALLED),
+    items: ask.meter_ids.flatMap((id) => slots.map((slot): Wire.HistorySeries => {
+      const pts = historyOf({ id }, ask.key, slot as Slot, ask.range).map((p) => ({ ...p, t: sec(p.t) }));
+      const read = pts.filter((p): p is Pt & { v: number } => p.v !== null);
+      const band = ask.range !== 'hour';
+      const base = { meter_id: id, slot: slot || null, t: pts.map((p) => p.t), v: pts.map((p) => p.v), lo: band ? pts.map((p) => p.lo ?? p.v) : null, hi: band ? pts.map((p) => p.hi ?? p.v) : null };
+      if (!read.length) return { ...base, min: null, max: null, mean: null, reason: 'no_history' };
+      const least = read.reduce((a, p) => ((p.lo ?? p.v) < (a.lo ?? a.v) ? p : a));
+      const most = read.reduce((a, p) => ((p.hi ?? p.v) > (a.hi ?? a.v) ? p : a));
+      return { ...base, min: { t: least.t, v: least.lo ?? least.v }, max: { t: most.t, v: most.hi ?? most.v }, mean: read.reduce((a, p) => a + p.v, 0) / read.length, reason: null };
+    })),
+  };
+}
+
+let quarters: Wire.PowerLines | null = null;
+/** What `GET /energy/control/lines?hours=48` answers for this building: the mean load of every quarter hour, yesterday and today. */
+export function linesNow(): Wire.PowerLines {
+  const step = 15 * MIN;
+  const last = NOW - (NOW % step);
+  const start = last - 191 * step;
+  return (quarters ??= {
+    start: start / 1000, step_seconds: step / 1000, unit: 'kW', reason: null,
+    items: SPECS.filter((s) => !s.paused).map((s) => ({
+      meter_id: s.id,
+      values: Array.from({ length: 192 }, (_, i) => {
+        const t = start + i * step;
+        if (t > (s.down?.at ?? s.old ?? NOW)) return null;
+        // the quarter that runs now holds what was read of it so far
+        const at = [t + 2 * MIN, t + 7 * MIN, t + 12 * MIN].filter((x) => x <= NOW);
+        const read = (at.length ? at : [t]).map((x) => truth(s, 'power', '', x));
+        return round((read.reduce((a, v) => a + v, 0) / read.length) * (SCALE.get(s.id) ?? 1), 3);
+      }),
+    })),
+  });
 }
 
 /** `data=worst`: the same building with the values that break a screen - long names, a shop with a phone-sized load beside a plant of megawatts,

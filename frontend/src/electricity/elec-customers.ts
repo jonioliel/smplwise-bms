@@ -14,12 +14,14 @@ import { elecCss } from './styles';
 import '../components/sw-sheet';
 import { billsTable } from './elec-bills-table';
 import { go, href, route } from './elec-routes';
-import { meterLive } from '../meter-control/live';
+import { LiveTouches, meterLive } from '../meter-control/live';
 import { tr } from '../i18n/msg/electricity';
 import { blankCustomerForm as blank, customerField, customerFormOf, customerFormProblems, customerMatches, customerSaveBody, withNextNumber, type CustomerForm as Form } from '../components/customer-form';
 
 @customElement('elec-customers-page')
 export class ElecCustomersPage extends ElecBase {
+  /** METER-CONTROL-2780: drawn again when what the meters say now changes. */
+  protected readonly live = new LiveTouches(this);
   /** the route segments after /customers: [] = the list, ['new'], [id] = the card */
   @property({ attribute: false }) segments: string[] = [];
   @property({ attribute: false }) params: URLSearchParams = new URLSearchParams();

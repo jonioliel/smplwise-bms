@@ -19,7 +19,7 @@ import { STATUS_CLASS, STATUS_LABEL } from '../../electricity/meter-card';
 import { toneOf } from '../../electricity/table-tones';
 import { bubbleChrome } from '../../styles/bubble-chrome';
 import { MetersPageBase, metersGridCss, metersResponsiveCss, type MetersFrameState, type MetersPageTexts } from '../meters-page-base';
-import { meterLive } from '../../meter-control/live';
+import { LiveTouches, meterLive } from '../../meter-control/live';
 import { tr } from '../../i18n/msg/screens';
 
 /** The words of the shared parts of the page (screens/meters-page-base.ts). */
@@ -47,6 +47,8 @@ const TEXTS: MetersPageTexts = {
  */
 @customElement('elec-meters-page')
 export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
+  /** METER-CONTROL-2780: drawn again when what the meters say now changes. */
+  protected readonly live = new LiveTouches(this);
   @state() private picked: string[] = [];
   /** the friendly name typed for each picked sensor (pre-filled from the picker's suggestion) */
   @state() private pickedNames: Record<string, string> = {};

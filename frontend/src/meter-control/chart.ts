@@ -2,7 +2,7 @@ import { LitElement, html, css, svg, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { mt } from '../i18n/meter-control';
 import { seriesCss } from './styles';
-import { fixed, statsOf, ticksOf, type Pt } from './model';
+import { fixed, near, statsOf, ticksOf, type Pt } from './model';
 
 export type Tone = 1 | 2 | 3 | 4 | 'soft';
 export interface ChartLine {
@@ -23,7 +23,7 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
 /**
- * METER-CONTROL-2780 (MOCKUP): a line chart over time. Time runs left to right in both languages (as the generator's charts and every
+ * METER-CONTROL-2780: a line chart over time. Time runs left to right in both languages (as the generator's charts and every
  * electricity instrument); a gap in the readings is a hatched gap, never a line and never a 0. `band` draws the least and the greatest value of
  * every span as a wash behind the mean. The pointer or the arrow keys move a cross line with the values of that moment; two lines or more carry
  * their names at their ends. The drawing takes the box it is given.
@@ -221,8 +221,12 @@ export class McChart extends LitElement {
     return out;
   }
 
+  /** The line the pointer walks on: the one with the most readings. */
+  private get base(): readonly Pt[] {
+    return this.lines.reduce<readonly Pt[]>((a, l) => (l.points.length > a.length ? l.points : a), []);
+  }
   private move(clientX: number, x0: number, plotW: number): void {
-    const pts = this.lines[0]?.points ?? [];
+    const pts = this.base;
     if (!pts.length) return;
     const at = this.from + ((clientX - this.getBoundingClientRect().left - x0) / plotW) * (this.to - this.from);
     let best = 0;
@@ -233,7 +237,7 @@ export class McChart extends LitElement {
   }
 
   private onKey(e: KeyboardEvent): void {
-    const n = this.lines[0]?.points.length ?? 0;
+    const n = this.base.length;
     const step = { ArrowLeft: -1, ArrowRight: 1, Home: -n, End: n }[e.key];
     if (step === undefined || !n) return;
     e.preventDefault();
@@ -276,10 +280,10 @@ export class McChart extends LitElement {
     const back = (r: readonly Pt[], f: (p: Pt) => number) => [...r].reverse().map((p) => `L${X(p.t).toFixed(1)} ${Y(f(p)).toFixed(1)}`).join('');
     // hatched only where no line has a reading; one silent meter among others just ends, at a dot on its last reading
     const live = this.lines.filter((l) => l.tone !== 'soft');
-    const gaps = this.gapsOf((first?.points ?? []).map((p, i) => ({ t: p.t, v: live.some((l) => l.points[i]?.v != null) ? 0 : null })));
+    const gaps = this.gapsOf(this.base.map((p) => ({ t: p.t, v: live.some((l) => near(l.points, p.t)?.v != null) ? 0 : null })));
     const ends = named && right > 20 ? this.endNames(Y, top, top + plotH) : [];
-    const hotPt = this.hot >= 0 ? first?.points[this.hot] : undefined;
-    const say = first && stats ? `${this.label}. ${mt('chartSay', { min: `${F(stats.min.v)} ${this.unit}`, max: `${F(stats.max.v)} ${this.unit}`, avg: `${F(stats.avg)} ${this.unit}` })}` : this.label;
+    const hotPt = this.hot >= 0 ? this.base[this.hot] : undefined;
+    const say = first && stats ? `${this.label}. ${mt('chartSay', { min: `${F(stats.min.v)} ${this.unit}`, max: `${F(stats.max.v)} ${this.unit}` })}` : this.label;
     return html`<div class="box">
       <svg viewBox="0 0 ${W} ${H}" role="img" tabindex="0" aria-label=${say} data-mc-chart
         @pointermove=${(e: PointerEvent) => this.move(e.clientX, left, plotW)} @pointerdown=${(e: PointerEvent) => this.move(e.clientX, left, plotW)}
@@ -297,7 +301,7 @@ export class McChart extends LitElement {
         ${this.marks && stats && stats.max.v - stats.min.v > 1e-6 ? svg`<g class="t1">${this.mark(X(stats.max.t), Y(stats.max.v), mt('maxAt', { v: F(stats.max.v) }), -9, left, plotW)}${this.mark(X(stats.min.t), Y(stats.min.v), mt('minAt', { v: F(stats.min.v) }), Y(stats.min.v) + 18 > top + plotH ? -9 : 16, left, plotW)}</g>` : nothing}
         ${ends.map((e) => svg`<g class="t${e.tone}">${Math.abs(e.y - e.at) > 3 ? svg`<path class="cross" d=${`M${left + plotW + 6} ${e.at}L${left + plotW + 13} ${e.y}`}></path>` : nothing}<text class="name" x=${left + plotW + 15} y=${e.y + 4}>${e.name.length > room ? `${e.name.slice(0, room - 1)}…` : e.name}</text></g>`)}
         ${hotPt ? svg`<line class="cross" x1=${X(hotPt.t)} x2=${X(hotPt.t)} y1=${top} y2=${top + plotH}></line>${this.lines.map((l) => {
-          const p = l.points[this.hot];
+          const p = near(l.points, hotPt.t);
           return p?.v == null ? nothing : svg`<g class=${l.tone === 'soft' ? 'soft' : `t${l.tone}`}><circle class="dot" r="4.5" cx=${X(p.t)} cy=${Y(p.v)}></circle></g>`;
         })}` : nothing}
       </svg>
@@ -349,7 +353,7 @@ export class McChart extends LitElement {
     return html`<div class="tip" role="status" style=${side} data-mc-tip>
       <b>${long ? `${dayMonth(p.t)} ` : ''}${clock(p.t)}</b>
       ${this.lines.map((l) => {
-        const q = l.points[this.hot];
+        const q = near(l.points, p.t);
         return html`<i class=${l.tone === 'soft' ? 'soft' : `t${l.tone}`}></i><span>${l.name}</span><strong>${q?.v == null ? mt('noRead') : `${F(q.v)} ${this.unit}`}</strong>
           ${this.band && this.lines.length === 1 && q?.lo !== undefined && q.hi !== undefined && q.hi - q.lo > 1e-6 ? html`<small>${mt('between', { a: F(q.lo), b: F(q.hi) })}</small>` : nothing}`;
       })}
@@ -357,107 +361,8 @@ export class McChart extends LitElement {
   }
 }
 
-interface Bar {
-  t: number;
-  v: number | null;
-  partial: boolean;
-}
-/** The use of the last days: one bar a day, today in the strong colour, a part of a day hatched, a day of 0 a line on the axis, a day
- * without readings a dash. */
-@customElement('mc-bars')
-export class McBars extends LitElement {
-  @property({ attribute: false }) bars: readonly Bar[] = [];
-  @property() unit = 'kWh';
-  @property() label = '';
-  @state() private w = 0;
-  @state() private h = 0;
-  @state() private hot = -1;
-  private ro?: ResizeObserver;
-
-  static styles = [McChart.styles[0] as typeof seriesCss, McChart.styles[1] as ReturnType<typeof css>, css`
-    .bar {
-      fill: color-mix(in oklab, var(--mc-1) 42%, var(--sw-surface-3));
-    }
-    .now {
-      fill: var(--mc-1);
-    }
-    .hit {
-      fill: transparent;
-    }
-    .hotbar .hit {
-      fill: var(--sw-hover-wash);
-    }
-  `];
-
-  connectedCallback() {
-    super.connectedCallback();
-    this.ro = new ResizeObserver(([e]) => {
-      this.w = Math.round(e?.contentRect.width ?? 0);
-      this.h = Math.round(e?.contentRect.height ?? 0);
-    });
-    this.ro.observe(this);
-  }
-  disconnectedCallback() {
-    this.ro?.disconnect();
-    super.disconnectedCallback();
-  }
-
-  private onKey(e: KeyboardEvent): void {
-    const n = this.bars.length;
-    const step = { ArrowLeft: -1, ArrowRight: 1, Home: -n, End: n }[e.key];
-    if (step === undefined || !n) return;
-    e.preventDefault();
-    this.hot = Math.min(n - 1, Math.max(0, (this.hot < 0 ? n - 1 : this.hot) + step));
-  }
-
-  render(): TemplateResult {
-    const { w: W, h: H } = this;
-    const n = this.bars.length;
-    if (W < 60 || H < 40 || !n) return html`<div class="box"></div>`;
-    const vals = this.bars.map((b) => b.v ?? 0);
-    const max = Math.max(...vals, 0);
-    const full = this.bars.filter((b) => !b.partial && b.v !== null);
-    const avg = full.length ? full.reduce((a, b) => a + (b.v ?? 0), 0) / full.length : 0;
-    const digits = max >= 100 ? 0 : 1;
-    const top = 18;
-    const bottom = 20;
-    const base = H - bottom;
-    const slot = W / n;
-    const bw = Math.min(24, slot * 0.66);
-    const Y = (v: number) => base - (max ? (v / max) * (base - top) : 0);
-    const every = Math.ceil(38 / slot);
-    const peak = vals.indexOf(max);
-    const hot = this.bars[this.hot];
-    const X = (i: number) => slot * i + slot / 2;
-    return html`<div class="box">
-      <svg viewBox="0 0 ${W} ${H}" role="img" tabindex="0" aria-label=${`${this.label}. ${mt('barsSay', { avg: `${fixed(avg, digits)} ${this.unit}`, max: `${fixed(max, digits)} ${this.unit}` })}`} data-mc-bars
-        @pointerleave=${() => (this.hot = -1)} @blur=${() => (this.hot = -1)} @keydown=${(e: KeyboardEvent) => this.onKey(e)}>
-        <defs><pattern id="part" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="var(--mc-1)" opacity="0.35"></rect><rect width="3" height="6" fill="var(--mc-1)"></rect></pattern></defs>
-        <line class="grid" x1="0" x2=${W} y1=${base} y2=${base}></line>
-        ${this.bars.map((b, i) => {
-          const y = Y(b.v ?? 0);
-          const x = X(i) - bw / 2;
-          const height = b.v ? Math.max(2, base - y) : 0;
-          const r = Math.min(4, height);
-          const shape = `M${x} ${base}V${base - height + r}Q${x} ${base - height} ${x + r} ${base - height}H${x + bw - r}Q${x + bw} ${base - height} ${x + bw} ${base - height + r}V${base}Z`;
-          return svg`<g class=${this.hot === i ? 'hotbar' : ''} @pointerenter=${() => (this.hot = i)} @pointerdown=${() => (this.hot = i)}>
-            <rect class="hit" x=${slot * i} y=${top - 10} width=${slot} height=${base - top + 10}></rect>
-            ${height ? svg`<path class=${i === n - 1 ? 'now' : 'bar'} fill=${b.partial ? 'url(#part)' : ''} style=${b.partial ? 'fill:url(#part)' : ''} d=${shape}></path>` : b.v === 0 ? svg`<rect class="bar" x=${x} y=${base - 2} width=${bw} height="2"></rect>` : svg`<text x=${X(i)} y=${base - 6} text-anchor="middle">–</text>`}
-            ${(n - 1 - i) % every === 0 ? svg`<text x=${X(i)} y=${H - 4} text-anchor="middle">${dayMonth(b.t)}</text>` : nothing}
-            ${i === peak && max > 0 ? svg`<text class="mark" x=${Math.min(W - 16, Math.max(16, X(i)))} y=${y - 5} text-anchor="middle">${fixed(b.v ?? 0, digits)}</text>` : nothing}
-          </g>`;
-        })}
-        ${avg > 0 ? svg`<line class="ref" x1="0" x2=${W} y1=${Y(avg)} y2=${Y(avg)}></line>` : nothing}
-      </svg>
-      ${hot ? html`<div class="tip" role="status" style=${X(this.hot) > W / 2 ? `right:${Math.round(W - X(this.hot) + slot / 2)}px` : `left:${Math.round(X(this.hot) + slot / 2)}px`}>
-        <b>${dayMonth(hot.t)}</b><strong style="grid-column:1/-1;text-align:start">${hot.v === null ? mt('noReads') : `${fixed(hot.v, 1)} ${this.unit}`}</strong>${hot.partial && hot.v !== null ? html`<small style="grid-column:1/-1">${mt('partDay')}</small>` : nothing}</div>` : nothing}
-    </div>`;
-  }
-}
-
 declare global {
   interface HTMLElementTagNameMap {
     'mc-chart': McChart;
-    'mc-bars': McBars;
   }
 }

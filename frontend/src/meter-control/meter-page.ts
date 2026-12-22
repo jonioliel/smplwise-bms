@@ -10,13 +10,14 @@ import { href } from '../electricity/elec-routes';
 import { mt } from '../i18n/meter-control';
 import { INFRA_METER_PARTS } from '../shell/nav';
 import './meter-now';
-import { typeName } from './fixtures';
-import { isLate, isOld, read, type ControlMeter, type MeterAlert } from './model';
+import type { Control } from './data';
+import type { Lines } from './lines';
+import { isLate, isLive, isOld, read, type ControlMeter, type MeterAlert } from './model';
 import { alertText, alertWhy, alertsText, go, meterHref, readText, whyNot } from './parts';
 import { TabRows, partsOf, type Layout } from './tabs';
 
 /**
- * METER-CONTROL-2780 (MOCKUP): the one page of a meter. It IS the meter card (`elec-meter-card`): the same reading, consumption chart, counter
+ * METER-CONTROL-2780: the one page of a meter. It IS the meter card (`elec-meter-card`): the same reading, consumption chart, counter
  * lives, manual readings, calibration, dialogs and actions, by the same code - with room, so what the card holds in a drawer stands beside the
  * values of now and their history (meter-now.ts). The first screen (now, charts, consumption) never scrolls; readings and management are a
  * document, like an account, and grow with what is in them.
@@ -24,16 +25,22 @@ import { TabRows, partsOf, type Layout } from './tabs';
 @customElement('elec-meter-page')
 export class ElecMeterPage extends ElecMeterCard {
   @property({ attribute: false }) meter: ControlMeter | null = null;
-  @property({ attribute: false }) meters: readonly ControlMeter[] = [];
-  @property({ attribute: false }) alerts: readonly MeterAlert[] = [];
+  @property({ attribute: false }) data: Control | null = null;
+  @property({ attribute: false }) lines: Lines | null = null;
   @property({ attribute: false }) params: URLSearchParams = new URLSearchParams();
   @property() layout: Layout = 'wide';
   /** Where "back" goes: the page the meter was opened from, else the list (null). */
   @property() back: string | null = null;
   private readonly rows = new TabRows(this);
+  private get meters(): readonly ControlMeter[] {
+    return this.data?.meters ?? [];
+  }
+  private get alerts(): readonly MeterAlert[] {
+    return this.data?.alerts.get(this.meter?.id ?? '') ?? [];
+  }
 
   static styles = [
-    ElecMeterCard.styles,
+    ...ElecMeterCard.styles,
     css`
       :host {
         display: flex;
@@ -224,10 +231,10 @@ export class ElecMeterPage extends ElecMeterCard {
     return html`<div class="top">
       <sw-button variant="ghost" icon="chevronBack" iconOnly data-meter-back label=${mt('backAll')} title=${mt('backAll')} @click=${() => (this.back ? (window.location.hash = this.back) : go(this, { meter: null, part: null, from: null }, true))}></sw-button>
       <div class="who"><h2><span class="cut" title=${d.name} data-meter-name>${d.name}</span><span class="chip ${STATUS_CLASS[d.status]}" data-meter-status=${d.status}>${STATUS_LABEL[d.status]}</span>${d.main && !phone ? html`<span class="chip c-acc nodot" data-meter-main>${mt('of_main')}</span>` : nothing}${alert && !phone ? html`<span class="chip c-warn">${alert}</span>` : nothing}</h2>
-        <p>${m.customer ? (bills && m.customerId ? html`<a class="link" href=${href.customer(m.customerId)} data-meter-customer title=${m.customer}><sw-icon name="user" size="14"></sw-icon><span class="cut">${m.customer}</span></a>` : html`<span class="cut" title=${m.customer}>${m.customer}</span>`) : html`<span class="mut">${m.accounts.length > 1 ? mt('sharedMeter') : m.role === 'unit' ? mt('noCustomer') : typeName(m.type)}</span>`}
+        <p>${m.customer ? (bills && m.customerId ? html`<a class="link" href=${href.customer(m.customerId)} data-meter-customer title=${m.customer}><sw-icon name="user" size="14"></sw-icon><span class="cut">${m.customer}</span></a>` : html`<span class="cut" title=${m.customer}>${m.customer}</span>`) : html`<span class="mut">${m.whose}</span>`}
           ${m.accounts.map((a) => html`<a class="link" href=${href.account(a.id)} data-meter-account=${a.id} title=${a.name}><sw-icon name="list" size="14"></sw-icon><span class="cut">${a.name}</span></a>`)}</p></div>
       <span class="push"></span>
-      ${phone ? nothing : html`<span class="readat" title=${mt('every')}>${d.status === 'paused' ? nothing : isLate(m) || isOld(m) ? readText(m, t) : mt('readAgo', { t: readText(m, t) })}</span>`}
+      ${phone ? nothing : html`<span class="readat">${d.status === 'paused' || !isLive(m) ? nothing : isLate(m) || isOld(m) ? readText(m, t) : mt('readAgo', { t: readText(m, t) })}</span>`}
       ${tabs}
       <div class="nav"><sw-button variant="ghost" icon="chevronBack" iconOnly label=${mt('prevMeter')} title=${step(-1)?.name ?? ''} @click=${() => go(this, { meter: step(-1)?.id ?? m.id })}></sw-button>
         <sw-button variant="ghost" icon="chevron" iconOnly label=${mt('nextMeter')} title=${step(1)?.name ?? ''} @click=${() => go(this, { meter: step(1)?.id ?? m.id })}></sw-button></div>
@@ -246,7 +253,7 @@ export class ElecMeterPage extends ElecMeterCard {
     const use = html`<div class="card pane" slot="use" data-meter-use>${this.renderUse()}
       <div class="figs">${([['counterNow', d.reading_kwh], ['today', d.today_kwh], ['month', d.month_kwh]] as const).map(([k, v]) => html`<span>${mt(k)} <b class="num" data-fig=${k}>${fmtKwh(v)}</b></span>`)}<span class="mut">${mt('kwh')}</span></div></div>`;
     if (parts.every((p) => p === 'use')) return use;
-    return html`<mc-meter-now class="live" layout=${this.layout} .parts=${parts} .meter=${m} .meters=${this.meters} .params=${this.params}>${parts.includes('use') ? use : nothing}</mc-meter-now>`;
+    return html`<mc-meter-now class="live" layout=${this.layout} .parts=${parts} .meter=${m} .data=${this.data} .lines=${this.lines} .params=${this.params}>${parts.includes('use') ? use : nothing}</mc-meter-now>`;
   }
 
   // ---- 4 readings and calibration, 5 management
@@ -254,8 +261,8 @@ export class ElecMeterPage extends ElecMeterCard {
     const board = this.meters.find((x) => x.id === m.parent);
     const readings = html`<div class="card pane" data-meter-readings>${this.renderReadings()}</div>`;
     const manage = html`<div class="card pane" data-meter-manage><h3>${INFRA_METER_PARTS.find((p) => p.id === 'manage')?.label}</h3>${this.renderFacts(d)}
-        <dl class="kv">${board ? html`<dt>${mt('feeds')}</dt><dd><a href=${meterHref(board.id)}>${board.name}</a> <span class="mut">${mt('treeBy')}</span></dd>` : nothing}
-          ${m.model ? html`<dt>${mt('model')}</dt><dd><span class="num">${m.model}</span></dd><dt>${mt('address')}</dt><dd>${mt('addressIs', { g: m.gateway, a: m.address })}</dd>` : nothing}</dl>
+        <dl class="kv">${board ? html`<dt>${mt('feeds')}</dt><dd><a href=${meterHref(board.id)}>${board.name}</a></dd>` : nothing}
+          ${m.model ? html`<dt>${mt('model')}</dt><dd><span class="num">${m.model}</span></dd>` : nothing}${m.address === null ? nothing : html`<dt>${mt('address')}</dt><dd><span class="num">${m.address}</span></dd>`}</dl>
         ${this.renderEpochs(d)}${this.renderManage(d)}</div>`;
     return html`<div class="care" data-meter-card=${d.id}>${parts.map((p) => (p === 'readings' ? readings : manage))}</div>`;
   }

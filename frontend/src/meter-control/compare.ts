@@ -7,9 +7,10 @@ import type { SegmentedChange } from '../components/sw-segmented';
 import { mt, type MeterControlKey } from '../i18n/meter-control';
 import './chart';
 import type { ChartLine, Tone } from './chart';
-import { FLOORS, RANGES, historyOf, spanOf, type Range } from './fixtures';
-import { UNITS, fixed, num, read, show, showLoad, statsOf, type ControlMeter, type Pt } from './model';
-import { calc, go, meterHref, val, vname, whyNot } from './parts';
+import type { Control } from './data';
+import { HistoryController } from './history';
+import { RANGES, UNITS, fixed, isLive, num, read, show, showLoad, type ControlMeter, type Pt, type Range, type Stats } from './model';
+import { calc, go, meterHref, noHistory, val, vname, whyNot } from './parts';
 import { cardLook, mcCss, seriesCss } from './styles';
 import { TabRows } from './tabs';
 
@@ -23,13 +24,14 @@ function ofPeak(pts: readonly Pt[]): Pt[] {
 }
 
 /**
- * METER-CONTROL-2780 (MOCKUP): up to four meters in one chart. A colour belongs to its meter's place in the choice and stays with it when
+ * METER-CONTROL-2780: up to four meters in one chart. A colour belongs to its meter's place in the choice and stays with it when
  * another is taken out. "Percent of the peak" puts a shop and a flat on one scale - to see when each is busy, not how much it takes.
  */
 @customElement('mc-compare')
 export class McCompare extends LitElement {
   private readonly rows = new TabRows(this);
-  @property({ attribute: false }) meters: readonly ControlMeter[] = [];
+  private readonly history = new HistoryController(this);
+  @property({ attribute: false }) data: Control | null = null;
   @property({ attribute: false }) params: URLSearchParams = new URLSearchParams();
   @property() layout: 'wide' | 'mid' | 'phone' = 'wide';
 
@@ -159,9 +161,15 @@ export class McCompare extends LitElement {
     `,
   ];
 
-  /** The chosen meters by slot; an empty slot keeps the colours of the others. */
+  private get meters(): readonly ControlMeter[] {
+    return this.data?.meters ?? [];
+  }
+  /** The chosen meters by slot; an empty slot keeps the colours of the others. Until something is chosen: the busiest units, so the first look is a
+   * comparison and not an empty page. */
   private get slots(): string[] {
-    const ids = (this.params.get('ids') ?? 'sh1,sh4,of101,ap12').split(',').slice(0, COMPARE_MAX);
+    const asked = this.params.get('ids');
+    const busiest = () => this.meters.filter((m) => m.role === 'unit' && num(m, 'power')).sort((a, b) => (num(b, 'power') ?? 0) - (num(a, 'power') ?? 0)).slice(0, 2).map((m) => m.id);
+    const ids = (asked === null ? busiest() : asked.split(',')).slice(0, COMPARE_MAX);
     return ids.map((id) => (this.meters.some((m) => m.id === id) ? id : ''));
   }
 
@@ -182,14 +190,15 @@ export class McCompare extends LitElement {
     const metric: Metric = this.params.get('metric') === 'power_factor' ? 'power_factor' : 'power';
     const pct = metric === 'power' && this.params.get('scale') === 'pct';
     const chosen = this.slots.map((id, i) => ({ m: this.meters.find((x) => x.id === id), tone: (i + 1) as Tone })).filter((x): x is { m: ControlMeter; tone: Tone } => !!x.m);
-    const span = spanOf(range);
+    const h = this.history.for({ meter_ids: chosen.map(({ m }) => m.id), key: metric, slots: [], range });
     const rows = chosen.map(({ m, tone }) => {
-      const pts = historyOf(m, metric, '', range);
-      return { m, tone, pts, s: statsOf(pts) };
+      const got = h.series.find((x) => x.meterId === m.id);
+      return { m, tone, pts: got?.points ?? [], s: got?.stats ?? null };
     });
     const lines: ChartLine[] = rows.map(({ m, tone, pts }) => ({ id: m.id, name: m.name, tone, points: pct ? ofPeak(pts) : pts }));
     const phone = this.layout === 'phone';
-    const items = [...FLOORS].reverse().flatMap((f) => this.meters.filter((m) => m.floor === f && !this.slots.includes(m.id)).map((m) => ({ id: m.id, label: m.name, group: m.floorName })));
+    // a meter with a counter alone has no line to compare
+    const items = [...new Set(this.meters.map((m) => m.floor))].flatMap((f) => this.meters.filter((m) => m.floor === f && isLive(m) && !this.slots.includes(m.id)).map((m) => ({ id: m.id, label: m.name, group: m.floorName })));
     return html`<div class="pick">
         ${chosen.map(({ m, tone }) => html`<span class="one"><i class="key t${tone}"></i><a class="cut" style="color:inherit;text-decoration:none" href=${meterHref(m.id)} title=${m.name}>${m.name}</a>
           <button type="button" aria-label=${mt('takeOut', { name: m.name })} title=${mt('takeOut', { name: m.name })} @click=${() => this.set(this.slots.map((id) => (id === m.id ? '' : id)))}><sw-icon name="close" size="14"></sw-icon></button></span>`)}
@@ -199,19 +208,19 @@ export class McCompare extends LitElement {
           @change=${(e: CustomEvent<SegmentedChange>) => go(this, e.detail.value === 'pct' ? { metric: null, scale: 'pct' } : { metric: e.detail.value === 'power' ? null : e.detail.value, scale: null })}></sw-segmented>
         <sw-segmented size="sm" label=${mt('range')} .value=${range} .options=${RANGES.map((r) => ({ value: r, label: mt(`r_${r}` as MeterControlKey) }))} @change=${(e: CustomEvent<SegmentedChange>) => go(this, { range: e.detail.value })}></sw-segmented></div>
       ${chosen.length ? html`<div class="box chart"><div class="head">${pct ? mt('pctPeak') : vname(metric)}<span class="u">${pct ? '%' : UNITS[metric]}</span>${pct ? calc() : nothing}</div>
-          <mc-chart ?zero=${metric === 'power'} label=${mt('compareSay')} .unit=${pct ? '%' : UNITS[metric]} .digits=${pct ? 0 : metric === 'power' ? 1 : 2} .from=${span.from} .to=${span.to} .lines=${lines}></mc-chart></div>
+          ${h.phase === 'ok' ? html`<mc-chart ?zero=${metric === 'power'} label=${mt('compareSay')} .unit=${pct ? '%' : UNITS[metric]} .digits=${pct ? 0 : metric === 'power' ? 1 : 2} .from=${h.from} .to=${h.to} .lines=${lines}></mc-chart>` : noHistory(h)}</div>
         <div class="box">${this.table(rows, metric, phone)}</div>`
         : html`<sw-state-panel state="empty" icon="activity" heading=${mt('pickMeters')} hint=${mt('pickHint', { n: COMPARE_MAX })}></sw-state-panel>`}`;
   }
 
-  private table(rows: readonly { m: ControlMeter; tone: Tone; s: ReturnType<typeof statsOf> }[], metric: Metric, phone: boolean): TemplateResult {
+  private table(rows: readonly { m: ControlMeter; tone: Tone; s: Stats | null }[], metric: Metric, phone: boolean): TemplateResult {
     const F = (v: number | undefined) => (v === undefined ? '–' : metric === 'power' ? showLoad(v) : fixed(v, 2));
     const E = (m: ControlMeter, v: number | null) => (v === null ? html`<span class="num mut" title=${whyNot(read(m, 'energy_import'), 'energy_import')}>–</span>` : html`<span class="num ${v === 0 ? 'zero' : ''}">${showLoad(v)}</span>`);
     const cols = phone ? ['now', 'max', 'today'] : ['now', 'min', 'avg', 'max', 'today', 'month'];
     return html`<div class="sum" role="table" aria-label=${mt('compareSay')} style="--n:${cols.length}">
       <div role="row"><span role="columnheader">${mt('meter')}</span>${cols.map((c) => html`<span role="columnheader">${mt(c as MeterControlKey)}${c === 'today' || c === 'month' ? html`<span class="u">${mt('kwh')}</span>` : UNITS[metric] && !phone ? html`<span class="u">${UNITS[metric]}</span>` : nothing}</span>`)}</div>
       ${rows.map(({ m, tone, s }) => html`<div role="row"><span role="rowheader"><i class="key t${tone}"></i><span class="cut" title=${m.name}>${m.name}</span>${phone ? nothing : html`<span class="cut mut" style="font-weight:400">${m.customer ?? ''}</span>`}</span>
-        ${cols.map((c) => html`<span role="cell">${c === 'now' ? (metric === 'power' ? (num(m, 'power') === null ? val(read(m, 'power'), 'power') : html`<b class="num">${showLoad(num(m, 'power'))}</b>`) : num(m, 'apparent_power') ? html`<b class="num">${show('power_factor', num(m, 'power_factor'))}</b>` : html`<span class="mut">–</span>`)
+        ${cols.map((c) => html`<span role="cell">${c === 'now' ? (metric === 'power' ? (num(m, 'power') === null ? val(read(m, 'power'), 'power') : html`<b class="num">${showLoad(num(m, 'power'))}</b>`) : num(m, 'power_factor') !== null && num(m, 'apparent_power') !== 0 ? html`<b class="num">${show('power_factor', num(m, 'power_factor'))}</b>` : html`<span class="mut">–</span>`)
           : c === 'today' ? E(m, m.today) : c === 'month' ? E(m, m.month) : html`<span class="num">${F(c === 'min' ? s?.min.v : c === 'max' ? s?.max.v : s?.avg)}</span>`}</span>`)}</div>`)}
     </div>`;
   }
