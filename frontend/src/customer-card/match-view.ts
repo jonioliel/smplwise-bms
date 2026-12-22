@@ -8,7 +8,7 @@ import { tr } from '../i18n/msg/customer-card';
 import { CustomerScreen } from './base';
 import type { Proposal } from './model';
 import { customerCss } from './styles';
-import { day, reasonText } from './words';
+import { day, own, reasonText } from './words';
 
 type Group = 'sure' | 'look' | 'none';
 const groupOf = (p: Proposal): Group => (!p.person ? 'none' : p.sure ? 'sure' : 'look');
@@ -86,9 +86,9 @@ export class CustomerMatchView extends CustomerScreen {
 
   private detail(p: Proposal) {
     return html`<ul class="facts">
-        ${p.person ? html`<li><sw-icon name="link" size="16"></sw-icon><span>${p.from ? tr('{customer} ו{person} יהיו לקוח אחד: {unit}, מ־{from}.', { customer: p.customer.name, person: p.person, unit: p.unit, from: day(p.from) }) : tr('{customer} ו{person} יהיו לקוח אחד: {unit}.', { customer: p.customer.name, person: p.person, unit: p.unit })}</span></li>
+        ${p.person ? html`<li><sw-icon name="link" size="16"></sw-icon><span>${p.from ? tr('{customer} ו{person} יהיו לקוח אחד: {unit}, מ־{from}.', { customer: own(p.customer.name), person: own(p.person), unit: own(p.unit), from: day(p.from) }) : tr('{customer} ו{person} יהיו לקוח אחד: {unit}.', { customer: own(p.customer.name), person: own(p.person), unit: own(p.unit) })}</span></li>
           <li><sw-icon name="list" size="16"></sw-icon><span>${p.bills ? tr('{n} חשבונות יופיעו בכרטיס הלקוח. שום חשבון לא משתנה.', { n: p.bills }) : tr('כל החשבונות שלו יופיעו בכרטיס הלקוח. שום חשבון לא משתנה.')}</span></li>
-          ${p.before ? html`<li><sw-icon name="lock" size="16"></sw-icon><span>${tr('לפני כן היה שם לקוח אחר: {name}. החשבונות והפניות שלו נשארים בכרטיס נפרד ולא יוצגו לדייר הנוכחי.', { name: p.before })}</span></li>` : nothing}
+          ${p.before ? html`<li><sw-icon name="lock" size="16"></sw-icon><span>${tr('לפני כן היה שם לקוח אחר: {name}. החשבונות והפניות שלו נשארים בכרטיס נפרד ולא יוצגו לדייר הנוכחי.', { name: own(p.before) })}</span></li>` : nothing}
           <li><sw-icon name="phone" size="16"></sw-icon><span>${tr('הדייר לא רואה חשבונות באפליקציה עד שתפעילו זאת.')}</span></li>`
           : html`<li><sw-icon name="search" size="16"></sw-icon><span>${tr('לא נמצא דייר עם אותו שם, טלפון או יחידה. אפשר לבחור יחידה, או להשאיר את הלקוח בלי יחידה.')}</span></li>`}
       </ul><span class="sp"></span>

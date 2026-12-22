@@ -69,6 +69,54 @@ for (const look of LOOKS) {
     await shot(page, '01b-card-person-real', look);
   });
 
+  test(`on: what the form saves is on the card at once, from the electricity and from the residents, ${name}`, async ({ page }) => {
+    const mock = await bills(page, look[0]);
+    const card = page.locator('customer-card-view');
+    const form = page.locator('[data-customer-card]');
+    for (const [from, to] of [['/infra/electricity/customers/e-c2', 'נועה ברקת לוי'], ['/tenants/residents/customer/c2', 'נועה ברקת שגב']] as const) {
+      await gotoApp(page, at(from, look[1]));
+      await card.locator('[data-edit]').click();
+      await expect(page).toHaveURL(/electricity\/customers\/e-c2\?edit=1/);
+      await form.locator('#f-name').fill(to);
+      await form.locator('[data-save]').click();
+      await expect.poll(() => mock.writes.at(-1)?.body.name).toBe(to);
+      await expect(card.locator('[data-customer]').first(), `opened from ${from}`).toContainText(to);
+    }
+  });
+
+  test(`on: removing a customer from his card goes back to the list, ${name}`, async ({ page }) => {
+    const mock = await bills(page, look[0]);
+    await gotoApp(page, at('/infra/electricity/customers/e-c2?edit=1', look[1]));
+    await page.locator('[data-customer-card] [data-delete]').click();
+    await page.locator('[data-dialog="delete-customer"] [data-confirm]').click();
+    await expect.poll(() => mock.writes.map((w) => w.line)).toEqual(['DELETE energy/customers/e-c2']);
+    await expect(page).toHaveURL(/#\/infra\/electricity\/customers$/);
+    await expect(page.locator('customer-list-view [data-customer-row]').first()).toBeVisible();
+    await expect(page.locator('customer-list-view [data-customer-row="e-c2"]')).toHaveCount(0);
+    await expect(page.locator('[data-customer-card]')).toHaveCount(0);
+  });
+
+  test(`on: a row of the list has the number, the phone, the email and the accounts, whole, ${name}`, async ({ page }) => {
+    const mock = await bills(page, look[0]);
+    mock.change('e-c1', { name: 'חברת הניהול והאחזקה של מגדלי האלה והסביבה בע״מ', email: 'bartholomew.fitzgerald@northwind-industries-holdings.example.com' });
+    if (phone()) await page.setViewportSize({ width: 360, height: 740 });
+    await gotoApp(page, at('/infra/electricity/customers', look[1]));
+    const row = page.locator('customer-list-view [data-customer-row="e-c1"]');
+    for (const text of [customerOf('c1', 'demo').number, customerOf('c1', 'demo').phone, look[0] === 'he' ? 'חשבונות' : 'Accounts', 'bartholomew.fitzgerald@']) await expect(row).toContainText(text);
+    if (phone()) {
+      const cut = await page.locator('customer-list-view').evaluate((list) => {
+        const box = list.shadowRoot?.querySelector('[data-fit]')?.getBoundingClientRect();
+        return [...(list.shadowRoot?.querySelectorAll<HTMLElement>('[data-customer-row], [data-customer-row] *') ?? [])].filter((e) => {
+          const at = e.getBoundingClientRect();
+          return e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline' || at.bottom > (box?.bottom ?? 0) + 1 || at.left < -1 || at.right > innerWidth + 1;
+        }).map((e) => `${e.className}: ${e.textContent?.trim().slice(0, 40)}`);
+      });
+      expect(cut, 'nothing of a row is cut at 360').toEqual([]);
+    }
+    await whole(page, page.locator('customer-list-view'));
+    await shot(page, '05b-customers-long', look);
+  });
+
   test(`on: the first matching, one yes is sent once, ${name}`, async ({ page }) => {
     const mock = await bills(page, look[0]);
     await gotoApp(page, at('/infra/electricity/customers/match', look[1]));

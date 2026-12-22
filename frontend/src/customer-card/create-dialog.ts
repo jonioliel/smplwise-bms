@@ -22,6 +22,7 @@ import { accountsOf, savingCustomer, type Ask, type BillsSaid, type Medium } fro
 import type { DoorFloor, DoorSource, Made } from './door-source';
 import { customerCss, formCss } from './styles';
 import { accountsList, madeTags } from './door-parts';
+import { own } from './words';
 
 export type Where = 'one' | 'some' | 'floor' | 'none';
 /** What the form is opened with. */
@@ -253,7 +254,7 @@ export class CustomerCreateDialog extends LitElement {
           : html`<sw-chip-choice ?multi=${this.where === 'some'} label=${tr('בחירת יחידה')} .options=${units.map((u) => ({ value: u.id, label: u.name }))} .value=${this.picked[0] ?? ''} .values=${this.picked}
               @change=${(e: CustomEvent<ChipChoiceChange>) => this.onUnit(e.detail)}></sw-chip-choice>`}
         ${p?.customers.length ? html`<div class="note-box" data-held><sw-icon name="history" size="16"></sw-icon><span>${p.customers.length > 1 ? tr('כאן רשומים כבר {n} לקוחות אחרים. כדי להחליף אותם פותחים את הכרטיס שלהם.', { n: p.customers.length })
-            : tr('ב{unit} רשום כבר לקוח אחר: {name}. כדי להחליף אותו פותחים את הכרטיס שלו.', { unit: nameOf(p.customers[0]?.unit_id ?? null), name: p.customers[0]?.name ?? '' })}</span></div>
+            : tr('ב{unit} רשום כבר לקוח אחר: {name}. כדי להחליף אותו פותחים את הכרטיס שלו.', { unit: nameOf(p.customers[0]?.unit_id ?? null), name: own(p.customers[0]?.name ?? '') })}</span></div>
           <sw-checkbox data-together label=${tr('שניהם נמצאים שם יחד')} .checked=${this.together} @change=${(e: Event) => { this.together = checkedOf(e); this.changed(); }}></sw-checkbox>` : nothing}
         ${p?.more ? html`<div class="note-box calm" data-more-there><sw-icon name="lock" size="16"></sw-icon><span>${tr('ייתכן שכבר רשום כאן מישהו שאין לכם הרשאה לראות.')}</span></div>` : nothing}
         ${(p?.people ?? []).filter((x) => !x.customer_ids.length).slice(0, 3).map((x) => {

@@ -11,6 +11,7 @@ import { accountsList, madeTags } from './door-parts';
 import { accountsOf, previewCustomer, type Medium, type PreviewBody, type ResidentSaid } from './doors';
 import { customerCss, formCss } from './styles';
 import { canTurnover } from './turnover';
+import { own } from './words';
 
 const PREVIEW_MS = 300;
 
@@ -125,7 +126,7 @@ export class CustomerOfCard extends LitElement {
         : here.map((c) => html`<div class="list"><h3>${tr('הלקוח של היחידה')}</h3><div class="well" data-joins=${c.id}><div class="tx"><b>${c.name}</b><small>${about(c)}</small></div></div></div>`)}
       ${p.more ? html`<div class="note-box calm" data-more-there><sw-icon name="lock" size="16"></sw-icon><span>${tr('ייתכן שכבר רשום כאן מישהו שאין לכם הרשאה לראות.')}</span></div>` : nothing}
       ${turns ? html`<div class="note-box calm" data-turns><sw-icon name="users" size="16"></sw-icon><span>${tr('השם, הטלפון והתאריך שמילאתם עוברים למסך ההחלפה, ושם רושמים קריאת מונה וחשבון סיום.')}</span></div>` : nothing}
-      ${others.map((x) => html`<sw-checkbox data-with=${x.card_id} label=${tr('גם {name} שייך ללקוח הזה', { name: x.name })} .checked=${!this.without.has(x.card_id)}
+      ${others.map((x) => html`<sw-checkbox data-with=${x.card_id} label=${tr('גם {name} שייך ללקוח הזה', { name: own(x.name) })} .checked=${!this.without.has(x.card_id)}
         @change=${(e: Event) => { const next = new Set(this.without); if (checkedOf(e)) next.delete(x.card_id); else next.add(x.card_id); this.without = next; this.changed(); }}></sw-checkbox>`)}
       ${accounts}${turns ? nothing : madeTags(p.makes)}`;
   }
