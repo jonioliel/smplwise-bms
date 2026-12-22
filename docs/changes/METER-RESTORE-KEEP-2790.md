@@ -35,8 +35,9 @@ Nothing is stored in a new way. An older version restores as it did.
 
 ## Tests
 
-`tests/test_meter_restore_keep_2790.py`, 23.12.2026, test runner: 8 passed, 0 failed. Before the correction 6 of the 8 failed (the two others hold what must not
-change: an archive that has the tree, and `merge`). The archives in it are written by the product and stripped to what 2.77 wrote.
+`tests/test_meter_restore_keep_2790.py`, 23.12.2026, test runner: 8 passed, 0 failed. Before the correction 5 of them failed for the fault; two hold what
+must not change (an archive that has the tree, and `merge`), and the one of the manual readings failed there for a mistake of its own, was corrected, and was not run
+again on the old code. The archives in it are written by the product and stripped to what 2.77 wrote.
 
 With it, every test file that restores a backup or is about one, the meter files of 2.78 and the wire models: 93 files, 2,133 tests on the runner: 2,130 passed, 3 are
 expected failures, 0 failed. Ten files failed in the first round because the copy there lacked the screens, the documents and the bridge; they passed when those were added.
