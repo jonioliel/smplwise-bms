@@ -750,11 +750,24 @@ def test_the_automatic_run_never_bills_who_left_again(w):
     from smplwise.services import energy_billing as eb
 
     w.save()
+    with w.db.connection() as conn:  # the row was written by the real clock, and the pass skips what ended before an account was there
+        conn.execute("UPDATE energy_accounts SET created_at = '2026-09-17T09:00:00Z'")
     w.r.linear("m5", utc(2026, 9, 17, 10), utc(2026, 10, 6, 9), 2_141_000, 1000)
     w.clock.at = utc(2026, 10, 6, 9)
     eb.auto_generate(w.db)
     made = {b["period"]["from"]: b["account_id"] for b in w.bills(w.next_card()) + w.bills(w.old) if b["state"] == "draft"}
     assert made == {"2026-09-01": w.acc["id"], "2026-09-15": w.accounts(w.next_card())[0]["id"]}
+
+
+def test_a_turnover_told_late_says_which_bill_the_automatic_run_will_not_make(w):
+    """In on 15 September and told on 6 October: the automatic run never makes a period that ended before the account was there."""
+    w.r.linear("m5", utc(2026, 9, 17, 10), utc(2026, 10, 6, 9), 2_141_000, 1000)
+    w.clock.at = utc(2026, 10, 6, 9)
+    p = w.preview()
+    assert [(i["code"], i["days"]) for i in p["missing"]] == [("first_bill_by_hand", {"from": "2026-09-15", "to": "2026-09-30", "days": 16})]
+    assert w.save(expect=409)["code"] == "turnover_missing"
+    w.save(accept=True)
+    assert w.draft(w.accounts(w.next_card())[0]["id"], {"from": "2026-09-15", "to": "2026-09-30"})["snapshot"]["totals"]["kwh"] == "384.00", "16 x 24"
 
 
 def test_the_last_bill_is_not_cleaned_away_while_it_waits(w):
@@ -872,14 +885,16 @@ def test_every_sentence_has_an_english_text_and_assumes_no_gender(w):
     assert len(texts) >= 15
     for key, t in texts.items():
         assert re.search(r"[A-Za-z]{3}", t["en"]) and not re.search(r"[\u0590-\u05ff]", t["en"]), key
-        assert not re.search(r"\b(he|she|his|her|him)\b", t["en"], re.I) and not re.search(r"(הדייר עזב|הדיירת|בחר |לחץ )", t["he"]), key
+        assert not re.search(r"\b(he|she|his|her|him)\b", t["en"], re.I) and not re.search(r"(הדייר עזב|הדיירת|\bבחר |\bלחץ )", t["he"]), key
 
 
 def test_a_reader_in_english_gets_english(w):
     w.ask("PUT", f"{API}/me/prefs", {"ui.lang": "en"})
     for p in (w.preview(starts_on="2026-09-18"), w.preview()):
-        texts = [i["text"] for i in p["blockers"] + p["missing"] + p["permanent"]]
-        assert texts and not re.search(r"[\u0590-\u05ff]", " ".join(texts))
+        texts = " ".join(i["text"] for i in p["blockers"] + p["missing"] + p["permanent"])
+        for name in (OLD, NEW, "מונה 5", "חשמל 5"):  # what people typed stays as they typed it
+            texts = texts.replace(name, "")
+        assert texts and not re.search(r"[\u0590-\u05ff]", texts)
 
 
 def test_the_examples_of_the_document_are_answers_of_the_models():
