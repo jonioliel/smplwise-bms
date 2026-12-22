@@ -456,7 +456,7 @@ test('electricity: what can be done to a meter', async ({ page, led }) => {
   });
   await led.can('EC-07', async () => {
     const card = await led.card('m1');
-    const before = await card.locator('[data-cal-list] [data-cal]').count();
+    await expect(card.locator('[data-cal-list] [data-cal]')).toHaveCount(1); // the one of the demo building; the log comes after the card
     await press(card.locator('[data-calibrate]').first());
     await led.see('[data-cal-factor]').fill('1.01');
     await led.see('[data-cal-date]').fill('2026-10-06');
@@ -464,7 +464,7 @@ test('electricity: what can be done to a meter', async ({ page, led }) => {
     await led.see('[data-cal-offset]').fill('0');
     await expect(led.see('[data-cal-preview]:not([data-cal-preview="error"])')).toBeVisible();
     await press(page.locator('[data-cal-save]').first());
-    await expect(led.see('[data-meter-card="m1"]').locator('[data-cal-list] [data-cal]')).toHaveCount(before + 1);
+    await expect(led.see('[data-meter-card="m1"]').locator('[data-cal-list] [data-cal]')).toHaveCount(2);
   });
   await led.can('EC-08', async () => {
     const card = await led.card('m3');
