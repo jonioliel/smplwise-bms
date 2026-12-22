@@ -1,0 +1,83 @@
+import { test, expect, type Page } from '@playwright/test';
+import { quiet, watchRequests } from './helpers/quiet';
+
+// GATE-SHORTER-2780 (docs/changes/GATE-SHORTER-2780.md): quiet() replaces the fixed sleeps of the slowest specs ("1.5 s after every route").
+// It must end soon on a page that is at rest, and must NOT end while the page still changes: while something moves or is added - in a
+// shadow root too - and while an answer of the server is on its way. It never waits longer than the sleep it replaces (cap).
+//   npx playwright test tests/unit-quiet-2780.spec.ts --project=desktop
+
+const ORIGIN = 'http://quiet.test/';
+
+async function open(page: Page, script = '') {
+  await page.route(`${ORIGIN}**`, async (route) => {
+    const p = new URL(route.request().url()).pathname;
+    if (p === '/slow') {
+      await new Promise((r) => setTimeout(r, 900));
+      return route.fulfill({ status: 200, contentType: 'text/plain', body: 'late' }).catch(() => undefined);
+    }
+    if (p === '/never') return;
+    return route.fulfill({ status: 200, contentType: 'text/html', body: `<!doctype html><meta charset="utf-8"><body><main id="m"><p>at rest</p></main><script>${script}</script>` });
+  });
+  await page.goto(ORIGIN);
+}
+
+const took = async (f: () => Promise<unknown>) => {
+  const t = Date.now();
+  await f();
+  return Date.now() - t;
+};
+
+test.describe('quiet(): the page is at rest', () => {
+  test.beforeEach(({}, info) => {
+    test.skip(/tablet|mobile/.test(info.project.name), 'no layout is measured: one project is enough');
+  });
+
+  test('a page at rest: it ends long before the cap, after the still time', async ({ page }) => {
+    await open(page);
+    const ms = await took(() => quiet(page, { cap: 5000, still: 200 }));
+    expect(ms).toBeGreaterThanOrEqual(200);
+    expect(ms).toBeLessThan(2500);
+  });
+
+  test('the page still changes: elements added, text that grows, a box that moves - it waits for the last change', async ({ page }) => {
+    for (const change of ["document.getElementById('m').append(document.createElement('i'))", "document.querySelector('p').textContent += 'x'", "document.querySelector('p').style.marginTop = n * 3 + 'px'"]) {
+      await open(page, `let n = 0; window.done = 0; const t = setInterval(() => { n++; ${change}; if (n === 9) { clearInterval(t); window.done = performance.now(); } }, 100);`);
+      await quiet(page, { cap: 8000, still: 250 });
+      expect(await page.evaluate(() => (window as unknown as { done: number }).done), change).toBeGreaterThan(0);
+    }
+  });
+
+  test('a change inside a shadow root counts', async ({ page }) => {
+    await open(
+      page,
+      `const h = document.createElement('x-box'); const r = h.attachShadow({ mode: 'open' }); r.innerHTML = '<div><b>0</b></div>'; document.body.append(h);
+       let n = 0; window.done = 0; const t = setInterval(() => { n++; r.querySelector('b').textContent = 'n'.repeat(n); if (n === 9) { clearInterval(t); window.done = 1; } }, 100);`,
+    );
+    await quiet(page, { cap: 8000, still: 250 });
+    expect(await page.evaluate(() => (window as unknown as { done: number }).done)).toBe(1);
+  });
+
+  test('an answer on its way keeps it waiting although nothing on the page moves', async ({ page }) => {
+    watchRequests(page);
+    await open(page, "window.got = ''; fetch('/slow').then((r) => r.text()).then((t) => { window.got = t; document.querySelector('p').textContent = t; });");
+    await quiet(page, { cap: 8000, still: 200 });
+    expect(await page.evaluate(() => (window as unknown as { got: string }).got)).toBe('late');
+  });
+
+  test('a request that is never answered and a page that never rests: it ends at the cap, as the sleep did', async ({ page }) => {
+    watchRequests(page);
+    await open(page, "fetch('/never').catch(() => 0);");
+    const hung = await took(() => quiet(page, { cap: 900, still: 200 }));
+    expect(hung).toBeGreaterThanOrEqual(850);
+    await open(page, "let n = 0; setInterval(() => { document.querySelector('p').textContent = 'n'.repeat(++n % 50); }, 40);");
+    const busy = await took(() => quiet(page, { cap: 900, still: 200 }));
+    expect(busy).toBeGreaterThanOrEqual(850);
+    expect(busy).toBeLessThan(4000);
+  });
+
+  test('ready: a condition of the caller that is not met yet keeps it waiting', async ({ page }) => {
+    await open(page, "setTimeout(() => document.body.setAttribute('data-ready', ''), 800);");
+    await quiet(page, { cap: 8000, still: 200, ready: 'body[data-ready]' });
+    expect(await page.evaluate(() => document.body.hasAttribute('data-ready'))).toBe(true);
+  });
+});
