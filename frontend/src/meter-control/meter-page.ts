@@ -14,7 +14,8 @@ import type { Control } from './data';
 import type { Lines } from './lines';
 import { isLate, isLive, isOld, read, type ControlMeter, type MeterAlert } from './model';
 import { alertText, alertWhy, alertsText, go, meterHref, readText, whyNot } from './parts';
-import { TabRows, partsOf, type Layout } from './tabs';
+import { partsOf, type Layout } from './tab-items';
+import { TabRows } from './tabs';
 
 /**
  * METER-CONTROL-2780: the one page of a meter. It IS the meter card (`elec-meter-card`): the same reading, consumption chart, counter

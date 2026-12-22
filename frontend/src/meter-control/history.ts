@@ -29,7 +29,7 @@ export interface History {
 
 const SPAN: Record<Range, number> = { hour: 3_600_000, day: 86_400_000, week: 604_800_000, month: 2_592_000_000 };
 
-export const seriesOf = (s: Wire.HistorySeries): Series => ({
+const seriesOf = (s: Wire.HistorySeries): Series => ({
   meterId: s.meter_id, slot: (s.slot ?? '') as Slot,
   points: s.t.map((t, i): Pt => {
     const [v, lo, hi] = [s.v[i] ?? null, s.lo?.[i] ?? null, s.hi?.[i] ?? null];

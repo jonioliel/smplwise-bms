@@ -6,6 +6,7 @@ import '../../components/sw-icon';
 import '../../components/sw-pager';
 import '../../components/sw-segmented';
 import '../../components/sw-state-panel';
+import { toggled } from '../../components/sw-toggle';
 import type { DropdownItem } from '../../components/sw-dropdown';
 import type { SegmentedChange } from '../../components/sw-segmented';
 import { ApiError, describeError } from '../../api/client';
@@ -70,7 +71,7 @@ export class ElecSettingsMeterTree extends LitElement {
       }
       .r {
         display: grid;
-        grid-template-columns: auto minmax(0, 1fr) auto minmax(12rem, 17rem);
+        grid-template-columns: minmax(0, 1fr) auto minmax(12rem, 17rem);
         align-items: center;
         gap: var(--sw-s-3);
         min-block-size: 2.5rem;
@@ -80,21 +81,11 @@ export class ElecSettingsMeterTree extends LitElement {
       .r[data-changed] {
         background: var(--sw-accent-soft);
       }
-      .r input[type='checkbox'] {
-        inline-size: 1.15rem;
-        block-size: 1.15rem;
-        margin: 0;
-        accent-color: var(--sw-accent);
-      }
       .who {
         display: flex;
-        align-items: baseline;
+        align-items: center;
         gap: var(--sw-s-2);
         min-inline-size: 0;
-        /* the branch of the tree: a line per level, so who is under whom is read down the page */
-        padding-inline-start: calc(var(--d) * 1.4rem);
-        border-inline-start: 0 solid transparent;
-        cursor: pointer;
       }
       .who b,
       .who small {
@@ -102,7 +93,12 @@ export class ElecSettingsMeterTree extends LitElement {
         text-overflow: ellipsis;
         white-space: nowrap;
       }
+      .who sw-toggle {
+        flex: none;
+      }
       .who b {
+        /* the branch of the tree: a step per level, so who is under whom is read down the page */
+        margin-inline-start: calc(var(--d) * 1.4rem);
         font-weight: var(--sw-fw-semibold);
         color: var(--sw-heading);
       }
@@ -143,11 +139,8 @@ export class ElecSettingsMeterTree extends LitElement {
       }
       @media (max-width: 767px) {
         .r {
-          grid-template-columns: auto minmax(0, 1fr);
+          grid-template-columns: minmax(0, 1fr);
           padding-block: var(--sw-s-2);
-        }
-        .r > :is(sw-dropdown, .sug, .gapcell) {
-          grid-column: 2;
         }
         .gapcell:empty {
           display: none;
@@ -250,8 +243,7 @@ export class ElecSettingsMeterTree extends LitElement {
     const where = [item.place?.floor_name, item.status === 'paused' ? mt('paused') : null].filter(Boolean).join(', ');
     const label = mt('feederOf', { name: item.name });
     return html`<div class="r" data-tree-row=${id} ?data-changed=${this.draft.has(id)}>
-      ${editable ? html`<input type="checkbox" id="c-${id}" aria-label=${item.name} .checked=${this.picked.has(id)} @change=${(e: Event) => this.pick(id, (e.target as HTMLInputElement).checked)} />` : html`<span></span>`}
-      <label class="who" for="c-${id}" style="--d:${this.q ? 0 : Math.min(depth, 5)}"><b title=${item.name}>${item.name}</b>${where ? html`<small>${where}</small>` : nothing}</label>
+      <label class="who" style="--d:${this.q ? 0 : Math.min(depth, 5)}">${editable ? html`<sw-toggle size="sm" labelHidden in-label label=${item.name} data-tree-pick .checked=${this.picked.has(id)} @change=${(e: Event) => this.pick(id, toggled(e))}></sw-toggle>` : nothing}<b title=${item.name}>${item.name}</b>${where ? html`<small>${where}</small>` : nothing}</label>
       ${offer === undefined || !editable ? html`<span class="gapcell"></span>` : html`<button class="btn sm sug" type="button" data-tree-offer title=${`${mt('takeOffer')}: ${offer ? this.nameOf(offer) : mt('fromOutside')}${item.suggestion ? ` (${mt(`sg_${item.suggestion}` as MeterControlKey)})` : ''}`} @click=${() => this.feed([id], offer ?? TOP)}>${mt('offer', { name: offer ? this.nameOf(offer) : mt('fromOutside') })}</button>`}
       ${editable ? html`<sw-dropdown block label=${label} placeholder=${mt('notChosen')} .items=${this.options([id], false)} .value=${placed ? (at ?? TOP) : ''} @change=${(e: CustomEvent<{ id: string }>) => this.feed([id], e.detail.id)}></sw-dropdown>` : html`<span>${placed ? (at ? this.nameOf(at) : mt('fromOutside')) : mt('notChosen')}</span>`}
     </div>`;

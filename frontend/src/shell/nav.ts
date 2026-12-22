@@ -819,7 +819,7 @@ export function kavarnitSegments(api: boolean, can?: Can): KavarnitSegments {
 // ---------------------------------------------------------------------------------------------
 /** CR-023: the infrastructure area ("תשתיות", #/infra/*) with its one sub-tab "מוני חשמל" (water and generators join later), and its settings tab. */
 export const INFRA_METERS_HREF = '#/infra/electricity/meters';
-const INFRA_CONTROL_HREF = '#/infra/electricity/control'; // METER-CONTROL-2780
+export const INFRA_CONTROL_HREF = '#/infra/electricity/control'; // METER-CONTROL-2780
 export const INFRA_SETTINGS_HREF = '#/system/infra';
 export const INFRA_GENERATOR_HREF = '#/infra/generator/live';
 /** CR-INFRA-ELEVATORS: the elevators' live list (devices.read; offered only once an elevator is defined). */
@@ -853,7 +853,7 @@ export const INFRA_ELECTRICITY_PAGES: TabItem[] = [
 ];
 /** METER-CONTROL-2780: the views of the meter control page (`infra.electricity.control`) and the parts of a meter's page (`infra.electricity.meter`), two more rows of
  * level 2. The page draws them with meter-control/tabs.ts: the configured order, hidden ones, style and presentation mode, like every row. */
-export const INFRA_CONTROL_VIEWS: TabItem[] = (['overview', 'diagram', 'compare', 'alerts'] as const).map((id) => ({ id, label: navMc(id), ...(id === 'overview' || id === 'diagram' ? { short: navMc(`${id}Short`) } : {}), href: `${INFRA_CONTROL_HREF}?view=${id}` }));
+export const INFRA_CONTROL_VIEWS: TabItem[] = (['overview', 'diagram', 'compare', 'alerts'] as const).map((id) => ({ id, label: navMc(id), ...(id === 'overview' || id === 'diagram' ? { short: navMc(`${id}Short`) } : {}) }));
 export const INFRA_METER_PARTS: TabItem[] = (['now', 'charts', 'use', 'readings', 'manage'] as const).map((id) => ({ id, label: navMc(id), ...(id === 'readings' ? { short: navMc('readingsShort') } : {}) }));
 /** The electricity pages that show money (energy.bills). */
 export const INFRA_MONEY_PAGES: readonly string[] = ['bills', 'customers'];

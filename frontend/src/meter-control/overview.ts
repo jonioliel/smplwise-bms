@@ -207,6 +207,7 @@ export class McOverview extends LitElement {
       }
       .kinds {
         display: grid;
+        grid-template-columns: minmax(0, 1fr);
         gap: 0.1rem;
         margin: 0;
         padding: 0;
@@ -290,6 +291,10 @@ export class McOverview extends LitElement {
         --sw-table-group-pad: 0.3rem 0.7rem;
         --sw-table-min: 0;
         --sw-table-fs: var(--sw-fs-md);
+      }
+      sw-table[data-tight] {
+        --sw-table-cell-pad: 0.44rem 0.4rem;
+        --sw-table-group-pad: 0.44rem 0.4rem;
       }
       .foot {
         flex: none;
@@ -463,7 +468,7 @@ export class McOverview extends LitElement {
       }
       /* ---- tablet and phone */
       :host([layout='mid']) .band {
-        grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1.1fr);
+        grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.3fr);
       }
       :host([layout='mid']) .cell {
         padding: var(--sw-s-3);
@@ -476,6 +481,17 @@ export class McOverview extends LitElement {
       }
       :host([layout='mid']) .load > div {
         max-inline-size: 8.5rem;
+      }
+      /* a tablet held upright: the line of the day under its number, not in a strip beside it */
+      .band[data-tight] .load {
+        flex-direction: column;
+        gap: var(--sw-s-1);
+      }
+      :host([layout='mid']) .band[data-tight] .load > div {
+        max-inline-size: none;
+      }
+      .band[data-tight] mc-chart {
+        min-block-size: 4rem;
       }
       :host([layout='phone']) .band {
         grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 0.85fr);
@@ -645,7 +661,7 @@ export class McOverview extends LitElement {
     const to = now();
     // one cell for every meter, in the order of the building; a site of hundreds says the number alone
     const wall = this.meters.length <= 240;
-    return html`<section class="band" ?data-slim=${slim} aria-label=${mt('summary')} data-mc-band>
+    return html`<section class="band" ?data-tight=${this.layout === 'mid' && this.tight} ?data-slim=${slim} aria-label=${mt('summary')} data-mc-band>
       <div class="cell load"><div><span class="lbl">${mt('loadNow')}${s.computed && load !== null ? calc(phone) : nothing}</span>
           <span class="num big ${s.load === null && load !== null ? 'mut' : ''}">${load === null ? '–' : showLoad(load)}<span class="u">kW</span></span>
           ${phone ? nothing : html`<span class="sub">${say}</span>`}</div>
@@ -658,7 +674,7 @@ export class McOverview extends LitElement {
         : html`<div class="cell"><span class="lbl">${mt('answering')}</span>${reporting}
           ${slim || !wall ? html`<span class="sub">${this.updatedAt()}</span>` : html`<div class="wall" role="group" aria-label=${mt('wall')} style=${this.meters.length > 108 ? 'grid-template-columns:repeat(30,minmax(0,1fr))' : nothing}>${this.meters.map((m) => html`<a href=${meterHref(m.id)} data-s=${this.st(m)} ?data-off=${!this.inPlace(m, this.q.place)} title=${`${m.name}: ${sayState(m, this.alerts.get(m.id) ?? [])}`} aria-label=${m.name} tabindex="-1"></a>`)}</div>`}</div>
         <div class="cell"><span class="lbl">${mt('alerts')}</span>
-          ${kinds.length ? html`<ul class="kinds">${kinds.map(({ k, n }) => html`<li><a class=${k} href=${controlHref({ view: 'alerts', kind: k })}><sw-icon name=${ALERT_ICON[k]} size="15"></sw-icon><span class="cut">${alertName(k)}</span><b>${n}</b></a></li>`)}</ul>` : html`<span class="sub">${mt('noAlerts')}</span>`}</div>`}
+          ${kinds.length ? html`<ul class="kinds">${kinds.map(({ k, n }) => html`<li><a class=${k} href=${controlHref({ view: 'alerts', kind: k })}><sw-icon name=${ALERT_ICON[k]} size="15"></sw-icon><span class="cut" title=${alertName(k)}>${alertName(k)}</span><b>${n}</b></a></li>`)}</ul>` : html`<span class="sub">${mt('noAlerts')}</span>`}</div>`}
     </section>`;
   }
   /** When the server last answered: the page says it instead of promising a pace. */
@@ -728,11 +744,14 @@ export class McOverview extends LitElement {
     return readText(m, this.q.values === 'power' ? m.powerReadAt : m.detailReadAt);
   }
 
+  private get tight(): boolean {
+    return this.box.w > 0 && this.box.w < 840;
+  }
   private columns(): TableColumn[] {
     const { values } = this.q;
     const wide = this.layout === 'wide';
-    // a tablet held upright has no room for the hour of the reading: it is written beside the state of a meter whose reading is not fresh
-    const tight = this.box.w > 0 && this.box.w < 840;
+    // a tablet held upright: the values stay, the little line of the day goes, and the hour of the reading is written only beside a meter whose reading is not fresh
+    const { tight } = this;
     const m = (r: Record<string, unknown>) => (r as Row).m;
     const v = (key: ValueKey, slot: '' | '1' | '2' | '3' = '', label = '') => ({ key: `${key}${slot}`, label: label || `${mt(`s_${key}` as MeterControlKey)}${UNITS[key] ? `, ${unitOf(key)}` : ''}`, kind: 'num' as const, render: (r: Record<string, unknown>) => val(read(m(r), key, slot), key) });
     const n = (id: string, label: string, f: (x: ControlMeter) => number | null, text: (x: number) => string, why: ValueKey) => ({
@@ -743,20 +762,22 @@ export class McOverview extends LitElement {
       },
     });
     const mid: TableColumn[] = values === 'power'
-      ? [v('power'), v('reactive_power'), v('apparent_power'), { key: 'spark', label: mt('last24'), width: tight ? '5rem' : '7rem', render: (r) => (isLive(m(r)) ? spark(dayLine(this.lines, [m(r).id]), tight ? 72 : 96) : nothing) }]
+      ? [v('power'), v('reactive_power'), v('apparent_power'), ...(tight ? [] : [{ key: 'spark', label: mt('last24'), width: '7rem', render: (r) => (isLive(m(r)) ? spark(dayLine(this.lines, [m(r).id])) : nothing) } satisfies TableColumn])]
       : values === 'phases'
         ? [...PHASES.map((s) => v('voltage', s, `L${s} V`)), ...PHASES.map((s) => v('current', s, `L${s} A`))]
         : values === 'energy'
           ? [n('reading', `${mt('counterNow')}, ${mt('kwh')}`, (x) => x.reading, fmtKwh, 'energy_import'), n('today', `${mt('today')}, ${mt('kwh')}`, (x) => x.today, fmtKwh, 'energy_import'), n('month', `${mt('month')}, ${mt('kwh')}`, (x) => x.month, fmtKwh, 'energy_import')]
-          : [{ key: 'pf', label: mt('v_power_factor'), kind: 'num', render: (r) => this.pf(m(r)) }, v('frequency'),
+          : [{ key: 'pf', label: mt('v_power_factor'), kind: 'num', render: (r) => this.pf(m(r)) },
+              // one supply, one frequency: the first value to go where there is no room
+              ...(tight ? [] : [v('frequency')]),
               n('sv', mt('spreadV'), (x) => spread(x, 'voltage'), (x) => `${fixed(x, 1)}%`, 'voltage'), n('sa', mt('spreadA'), (x) => (num(x, 'power') ? spread(x, 'current') : null), (x) => `${fixed(x, 0)}%`, 'current')];
     return [
-      { key: 'name', label: mt('meter'), card: 'title', cellTitle: (r) => [m(r).name, m(r).customer].filter(Boolean).join(', '), render: (r) => html`<a href=${meterHref(m(r).id)} style="display:block;max-inline-size:${wide ? '17rem' : values === 'energy' ? '10.5rem' : '12rem'};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit;text-decoration:none"><b style="font-weight:600">${m(r).name}</b>${m(r).customer ? html`<span style="color:var(--sw-text-3);margin-inline-start:0.6em">${m(r).customer}</span>` : nothing}</a>` },
+      { key: 'name', label: mt('meter'), card: 'title', cellTitle: (r) => [m(r).name, m(r).customer].filter(Boolean).join(', '), render: (r) => html`<a href=${meterHref(m(r).id)} style="display:block;max-inline-size:${wide ? '17rem' : tight ? '10rem' : values === 'energy' ? '10.5rem' : '12rem'};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit;text-decoration:none"><b style="font-weight:600">${m(r).name}</b>${m(r).customer ? html`<span style="color:var(--sw-text-3);margin-inline-start:0.6em">${m(r).customer}</span>` : nothing}</a>` },
       ...mid,
       { key: 'state', label: mt('state'), kind: 'status', render: (r) => {
         const alert = alertsText(this.alerts.get(m(r).id) ?? []);
         const s = m(r).status;
-        return html`<span style="display:inline-flex;align-items:center;gap:0.5em;white-space:nowrap"><span class="chip" data-tone=${toneOf(STATUS_CLASS[s])}>${STATUS_LABEL[s]}</span>${alert ? html`<span style="display:inline-flex;align-items:center;gap:0.3em;color:var(--sw-warning-text)"><sw-icon name="warning" size="14"></sw-icon>${alert}</span>` : nothing}${tight && (isLate(m(r)) || isOld(m(r))) ? html`<span style="color:var(--sw-text-3)">${this.when(m(r))}</span>` : nothing}</span>`;
+        return html`<span style="display:inline-flex;align-items:center;gap:0.5em;white-space:nowrap"><span class="chip" data-tone=${toneOf(STATUS_CLASS[s])}>${STATUS_LABEL[s]}</span>${alert ? html`<span style="display:inline-flex;align-items:center;gap:0.3em;color:var(--sw-warning-text)"><sw-icon name="warning" size="14"></sw-icon>${tight ? html`<span style="max-inline-size:8rem;overflow:hidden;text-overflow:ellipsis" title=${alert}>${alert}</span>` : alert}</span>` : nothing}${tight && (isLate(m(r)) || isOld(m(r))) ? html`<span style="color:var(--sw-text-3)">${this.when(m(r))}</span>` : nothing}</span>`;
       } },
       ...(tight ? [] : [{ key: 'read', label: mt('readAt'), kind: 'muted', render: (r) => html`<span style="white-space:nowrap" title=${isLate(m(r)) || isOld(m(r)) ? whyNot(read(m(r), 'power'), 'power') : nothing}>${this.when(m(r))}</span>` } satisfies TableColumn]),
     ];
@@ -771,10 +792,10 @@ export class McOverview extends LitElement {
     const pages = pageLines(this.groups(list), this.per());
     const lines = pages[Math.min(this.page, pages.length) - 1] ?? [];
     const rows = lines.map((l): Row => (l.kind === 'head' ? { id: `group:${l.id}`, m: list[0] as ControlMeter, head: { label: l.label, count: l.more ? mt('contd') : String(l.count) } } : { id: l.meter.id, m: l.meter }));
-    return html`<sw-table bare dense .columns=${this.columns()} .rows=${rows} .groupHeading=${(r: Record<string, unknown>) => {
+    return html`<sw-table bare ?dense=${!this.tight} .columns=${this.columns()} .rows=${rows} .groupHeading=${(r: Record<string, unknown>) => {
       const h = (r as Row).head;
       return h ? html`<b style="font-weight:600">${h.label}</b><span style="color:var(--sw-text-3);font-weight:400;margin-inline-start:0.6em">${h.count}</span>` : null;
-    }} @row-select=${(e: CustomEvent<{ id: string }>) => go(this, { meter: e.detail.id }, true)} data-mc-table></sw-table>`;
+    }} @row-select=${(e: CustomEvent<{ id: string }>) => go(this, { meter: e.detail.id }, true)} data-mc-table ?data-tight=${this.tight}></sw-table>`;
   }
 
   updated() {

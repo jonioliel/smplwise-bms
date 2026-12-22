@@ -5,7 +5,7 @@
  *   SW_UNIT_PAGES=1 SW_BASE_URL=http://127.0.0.1:5278/ npx playwright test -c playwright.unit.config.ts tests/unit-meter-control-tabs-2780.spec.ts
  */
 import { expect, test, type Page } from '@playwright/test';
-import { partOf, partsOf, viewsOf } from '../src/meter-control/tabs';
+import { partOf, partsOf, viewsOf } from '../src/meter-control/tab-items';
 import { href } from '../src/electricity/elec-routes';
 import { INFRA_ELECTRICITY_PAGES, TAB_SECTIONS, applyTabsConfig, infraPageTabs, tabStyleOf } from '../src/shell/nav';
 
@@ -151,7 +151,8 @@ for (const lang of ['he', 'en']) {
             if (menu) await expect(row.locator('.chip'), say).toHaveAttribute('aria-expanded', 'false');
             else await expect(entry, say).toHaveAttribute('aria-selected', 'true');
             const at = await page.evaluate(() => new URLSearchParams(location.hash.split('?')[1]).toString());
-            if (section === VIEWS) expect(at, say).toBe(`view=${['overview', 'diagram', 'compare', 'alerts'][i]}`);
+            // a menu says nothing when the entry it shows is chosen again, so the first address may stay bare
+            if (section === VIEWS) expect(menu && !i ? at || 'view=overview' : at, say).toBe(`view=${['overview', 'diagram', 'compare', 'alerts'][i]}`);
             else expect(at.startsWith('meter=sh1') && (i > 0) === at.includes('part='), `${say}: ${at}`).toBe(true);
             const document = section === PARTS && /part=(readings|manage)/.test(at);
             expect(await lost(page, document), `${say}, entry ${i + 1}`).toEqual([]);

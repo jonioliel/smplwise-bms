@@ -365,6 +365,10 @@ export class McDiagram extends LitElement {
   private get meters(): readonly ControlMeter[] {
     return this.data?.meters ?? [];
   }
+  /** The hover of a board: its own state and alert (the orange frame is that alone), and how many of the meters under it are to be checked. */
+  private sayBoard(b: ControlMeter, bad: number): string {
+    return `${b.name}: ${sayState(b, this.alerts.get(b.id) ?? [])}${bad ? `. ${mt(bad === 1 ? 'badUnder1' : 'badUnderN', { n: bad })}` : ''}`;
+  }
   private get alerts(): ReadonlyMap<string, readonly MeterAlert[]> {
     return this.data?.alerts ?? new Map();
   }
@@ -415,7 +419,7 @@ export class McDiagram extends LitElement {
         const kids = childrenOf(b, this.meters);
         const bad = kids.filter((k) => ['alert', 'silent'].includes(this.st(k))).length;
         return html`<div class="feed"><span class="wire ${v ? '' : 'off'}" style="--w:${this.weight(v, top)}"><small class="num">${share(v, top)}</small></span>
-          <button class="node" type="button" aria-pressed=${b === open} data-s=${this.st(b)} @click=${() => go(this, { board: b.id, direct: null })}><span class="nm cut" title=${b.name}>${b.name}</span>${this.load(b)}<small class="cut">${bad ? html`<span class="bad">${mt('badUnder', { n: bad })}</span>` : mt('metersN', { n: kids.length })}</small></button></div>`;
+          <button class="node" type="button" aria-pressed=${b === open} data-s=${this.st(b)} title=${this.sayBoard(b, bad)} @click=${() => go(this, { board: b.id, direct: null })}><span class="nm cut">${b.name}</span>${this.load(b)}<small class="cut">${bad ? html`<span class="bad">${mt('badUnder', { n: bad })}</span>` : mt('metersN', { n: kids.length })}</small></button></div>`;
       })}${grouped ? html`<div class="feed"><span class="wire off" style="--w:0.12rem"></span>
           <button class="node" type="button" aria-pressed=${open === head} @click=${() => go(this, { board: head.id, direct: '1' })}><span class="nm cut">${mt('others')}</span><b class="num">${leaves.length}</b><small class="cut">${mt('noBoard')}</small></button></div>`
         : leaves.map((k) => html`<div class="feed"><span class="wire ${num(k, 'power') ? '' : 'off'}" style="--w:${this.weight(num(k, 'power'), top)}"><small class="num">${share(num(k, 'power'), top)}</small></span>

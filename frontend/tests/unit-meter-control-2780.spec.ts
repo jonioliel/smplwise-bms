@@ -189,7 +189,7 @@ test('a fresh 0 is a value; a meter that never counted is told from one that is 
   const paused = meter('p', {}, { status: 'paused' });
   expect(kinds(quiet)).toEqual([]);
   expect(neverCounted(never)).toBe(true);
-  expect([quiet, never, gone, paused].map((m) => lookOf(m, alertsOf(m, [m])))).toEqual(['ok', 'never', 'silent', 'paused']);
+  expect([quiet, never, gone, paused].map((m) => lookOf(m, alertsOf(m, [m]).map((f) => ({ ...f, meter: m, since: null, until: null }))))).toEqual(['ok', 'never', 'silent', 'paused']);
 });
 
 test('voltage, phase spread and power factor alerts, and the loads too small to judge', () => {

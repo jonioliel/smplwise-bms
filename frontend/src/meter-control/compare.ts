@@ -135,6 +135,9 @@ export class McCompare extends LitElement {
         justify-content: flex-start;
         font-weight: var(--sw-fw-semibold);
       }
+      :host([layout='mid']) .sum {
+        grid-template-columns: minmax(0, 1.1fr) repeat(calc(var(--n) - 1), minmax(0, 1fr)) minmax(0, 1.5fr);
+      }
       .sum span[role='columnheader'] {
         min-block-size: 1.8rem;
         border: 0;
@@ -219,7 +222,7 @@ export class McCompare extends LitElement {
     const cols = phone ? ['now', 'max', 'today'] : ['now', 'min', 'avg', 'max', 'today', 'month'];
     return html`<div class="sum" role="table" aria-label=${mt('compareSay')} style="--n:${cols.length}">
       <div role="row"><span role="columnheader">${mt('meter')}</span>${cols.map((c) => html`<span role="columnheader">${mt(c as MeterControlKey)}${c === 'today' || c === 'month' ? html`<span class="u">${mt('kwh')}</span>` : UNITS[metric] && !phone ? html`<span class="u">${UNITS[metric]}</span>` : nothing}</span>`)}</div>
-      ${rows.map(({ m, tone, s }) => html`<div role="row"><span role="rowheader"><i class="key t${tone}"></i><span class="cut" title=${m.name}>${m.name}</span>${phone ? nothing : html`<span class="cut mut" style="font-weight:400">${m.customer ?? ''}</span>`}</span>
+      ${rows.map(({ m, tone, s }) => html`<div role="row"><span role="rowheader"><i class="key t${tone}"></i><span class="cut" title=${m.name}>${m.name}</span>${this.layout === 'wide' ? html`<span class="cut mut" style="font-weight:400">${m.customer ?? ''}</span>` : nothing}</span>
         ${cols.map((c) => html`<span role="cell">${c === 'now' ? (metric === 'power' ? (num(m, 'power') === null ? val(read(m, 'power'), 'power') : html`<b class="num">${showLoad(num(m, 'power'))}</b>`) : num(m, 'power_factor') !== null && num(m, 'apparent_power') !== 0 ? html`<b class="num">${show('power_factor', num(m, 'power_factor'))}</b>` : html`<span class="mut">–</span>`)
           : c === 'today' ? E(m, m.today) : c === 'month' ? E(m, m.month) : html`<span class="num">${F(c === 'min' ? s?.min.v : c === 'max' ? s?.max.v : s?.avg)}</span>`}</span>`)}</div>`)}
     </div>`;

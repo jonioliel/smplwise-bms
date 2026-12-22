@@ -203,7 +203,7 @@ export class McAlerts extends LitElement {
         line-height: 1.3;
       }
       :host([layout='mid']) .row {
-        grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.3fr) auto;
+        grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.9fr) auto;
       }
       :host([layout='phone']) {
         grid-template-columns: minmax(0, 1fr);
