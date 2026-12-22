@@ -68,6 +68,16 @@ register("customer_turnover", {
                         "More than a year without a bill on \"{name}\". The final bill covers the last period only; the days before it need bills of their own."),
     "first_bill_by_hand": ("הימים מ־{first} עד {last} של הלקוח שנכנס כבר הסתיימו, ולכן ההרצה האוטומטית לא תכין להם חשבון. אחרי השמירה צריך להכין אותו ידנית, ב\"{name}\" שבכרטיס של הלקוח שנכנס.",
                            "The days from {first} to {last} of the entering customer are already over, so the automatic run makes no bill for them. After saving, make it by hand, on \"{name}\" of the entering customer's card."),
+    "account_continues": ("ללקוח שנכנס כבר יש חשבון שסופר את אותו מונה, \"{name}\". החשבון הזה ימשיך מ־{day}, ולא ייפתח חשבון שני. אם לא איתו ממשיכים, אין לשמור: יש להשהות אותו ולבדוק שוב.",
+                          "The entering customer already has an account that counts the same meter, \"{name}\". This account goes on from {day}, and no second one is opened. If it is not the one to go on with, do not save: pause it and check again."),
+    "account_in_the_way": ("ללקוח שנכנס כבר יש חשבון שסופר את אותו מונה, \"{name}\", ואי אפשר להמשיך איתו מ־{day}. יש להשהות אותו, לבטל או למחוק את החיובים שלו מהיום הזה והלאה, ולבדוק שוב: ייפתח חשבון חדש.",
+                           "The entering customer already has an account that counts the same meter, \"{name}\", and it cannot go on from {day}. Pause it, cancel or delete its bills from that day on, and check again: a new account is opened."),
+    "counted_twice": ("\"{name}\" ו\"{other}\" סופרים את אותו מונה, והלקוח שנכנס היה מחויב פעמיים. יש להשהות את החשבון המיותר ולבדוק שוב.",
+                      "\"{name}\" and \"{other}\" count the same meter, and the entering customer would be charged twice. Pause the one that is not needed and check again."),
+    "account_paused": ("החשבון \"{name}\" מושהה. הוא ייסגר ב־{day}: הימים שעוד לא חויבו בו יישארו בלי חיוב, ולא ייפתח חשבון כזה ללקוח הבא. כדי לחייב, יש להפעיל אותו ולבדוק שוב.",
+                       "The account \"{name}\" is paused. It is closed on {day}: the days it did not bill yet stay without a bill, and no such account is opened for the next customer. To bill, activate it and check again."),
+    "draft_waits": ("הטיוטה של \"{name}\" לימים {first} עד {last} עוד לא הופקה. היא נשמרת גם אחרי ההחלפה, אבל רק אדם יכול להפיק אותה, וכדאי לעשות זאת עכשיו.",
+                    "The draft of \"{name}\" for {first} to {last} was not issued yet. It is kept after the turnover too, but only a person can issue it, and now is a good time."),
     "resident_unlinked": ("הטלפון של {name} יישאר מחובר למקום הזה, כי הכרטיס לא שייך לאף לקוח. אפשר לשייך את הכרטיס ללקוח שעוזב או ללקוח שנכנס לפני השמירה, או לאשר שהוא נשאר.",
                           "The phone of {name} stays connected to this place, because the card belongs to no customer. Link the card to the customer who leaves or to the one who enters before saving, or confirm that it stays."),
     "phones_disconnected": ("הטלפונים של {name} ינותקו מהאפליקציה, וביטול לא יחבר אותם מחדש.", "The phones of {name} are signed out of the app, and an undo does not sign them in again."),
@@ -126,6 +136,10 @@ class _Medium:
         row = self.bills.get_account(conn, account_id)
         self.bills.update_account(conn, self.provider, account_id, {"base_revision": row["revision"], "status": status}, tz)
 
+    def wake(self, conn: sqlite3.Connection, account_id: str) -> None:
+        """An undo gives back what was there, also what the rules of a new account refuse (account_span.refuse_second)."""
+        conn.execute(f"UPDATE {self.kind.accounts_table} SET status = 'active', revision = revision + 1, updated_at = ? WHERE id = ?", (now_iso(), account_id))
+
 
 def _media(conn: sqlite3.Connection, settings: Any) -> dict[str, _Medium]:
     out = {"energy": _Medium("energy", eb, readings.get_provider(conn, settings), "kWh", "reading_kwh", "/energy/meters/{}/manual-readings", eb.period_kwh)}
@@ -163,6 +177,12 @@ class _Account:
     bill_id: str | None = None  # a final draft that is there already
     drafts: list[sqlite3.Row] = field(default_factory=list)  # drafts past the last day: replaced
     opens: dict[str, Any] | None = None  # the body of the next customer's account
+    into: sqlite3.Row | None = None  # or the account the next customer has already, which goes on
+    paused: bool = False  # a person stopped it before: it is closed, and nothing is billed or opened from it
+    counts: dict[str, Any] = field(init=False)  # the meters it charges
+
+    def __post_init__(self) -> None:
+        self.counts = account_span.counts(self.row)
 
 
 @dataclass
@@ -225,16 +245,18 @@ def _plan(reach: Reach, settings: Any, customer_id: str, body: Mapping[str, Any]
     accounts, chosen, found = _choose(reach, c, h, held, media, body["accounts"], last, ended, today)
     blockers += found
     _allow(reach, h["building_id"], {a.medium.name for a in chosen})
-    nxt, about_next, same, found = _next(reach, c, h, body["next"], first, bool(chosen))
+    nxt, about_next, same, found = _next(reach, c, h, body["next"], first, any(not a.paused for a in chosen))
     blockers += found
     missing: list[dict[str, Any]] = []
     views = []
     for a in accounts:
-        view = {"medium": a.medium.name, "id": a.row["id"], "name": a.row["name"], "chosen": a in chosen, "final": None, "meters": [], "replaces": [],
-                "empty": None, "opens": None}
+        view = {"medium": a.medium.name, "id": a.row["id"], "name": a.row["name"], "chosen": a in chosen, "paused": a.paused, "final": None, "meters": [],
+                "replaces": [], "empty": None, "opens": None, "continues": None}
         if a in chosen:
-            _fill(conn, a, view, c, h, last, first, today, blockers, missing)
+            _fill(conn, a, view, c, h, last, first, today, _billing(reach, body["next"]), blockers, missing)
         views.append(view)
+    blockers += _twice([a for a in chosen if a.opens])
+    missing += _resting(chosen, last)
     people = _people(reach, customer_id, h, body, first)
     missing += _unlinked(conn, h, {p["card_id"] for p in people})
     if last < today and first is not None and first > last + dt.timedelta(days=1):
@@ -246,28 +268,32 @@ def _plan(reach: Reach, settings: Any, customer_id: str, body: Mapping[str, Any]
             "people": [{k: p[k] for k in ("card_id", "name", "unit_id", "unit_label", "side", "action")} for p in people], "same": same,
             "blockers": blockers, "missing": missing, "permanent": _permanent(people, bool(nxt and nxt["opens_billing"]))}
     state = {"view": view, "customer": c["revision"], "holding": [h["starts_on"], h["ends_on"], h["together"]], "next": about_next,
-             "accounts": [[a.row["id"], a.row["revision"], [[d["id"], d["row_version"]] for d in a.drafts], str(a.opens)] for a in accounts],
+             "accounts": [[a.row["id"], a.row["revision"], [[d["id"], d["row_version"]] for d in a.drafts], str(a.opens),
+                           [a.into["id"], a.into["revision"]] if a.into else None] for a in accounts],
              "cards": [[p["card_id"], p["revision"]] for p in people]}
     return _Plan(c, h, last, first, ended, chosen, people, {"plan": eb.sha256_of(state), "ready": not blockers and not missing, **view})
 
 
 def _choose(reach: Reach, c: Mapping[str, Any], h: Mapping[str, Any], held: list[dict[str, Any]], media: dict[str, _Medium], asked: list[dict[str, str]] | None,
             last: dt.date, ended: bool, today: dt.date) -> tuple[list[_Account], list[_Account], list[dict[str, Any]]]:
-    """(the open accounts of who leaves that this caller may see, the ones that pass on, what stands in the way). Who left earlier has
-    his accounts closed on his last day: those are the ones the next customer continues."""
+    """(the open accounts of who leaves that this caller may see, the ones that pass on, what stands in the way). A paused one is open too:
+    it could be activated later and bill the days of the next customer. Who left earlier has his accounts closed on his last day: those are
+    the ones the next customer continues, but for the ones that were paused already then."""
     conn, accounts = reach.conn, []
+    rested = {a["id"] for r in _records(conn) if r["holding"] == h["id"] for a in r["accounts"] if a["was"] == "paused"} if ended else set()
     for m in media.values() if c["energy_customer_id"] else ():
         for row in m.accounts(conn, c["energy_customer_id"]):
             closed = account_span.of(conn, m.name, row["id"]).last
-            if (closed is None and row["status"] == "active") or (ended and closed == last):
-                accounts.append(_Account(m, row))
+            if closed is None or (ended and closed == last and row["id"] not in rested):
+                accounts.append(_Account(m, row, paused=closed is None and row["status"] == "paused"))
     if asked is None:
         elsewhere = [o for o in held if o["id"] != h["id"] and (o["ends_on"] is None or _day(o["ends_on"]) >= today)]
         if accounts and elsewhere:
             return _seen(reach, accounts), [], [_issue("choose_accounts")]
         return accounts, list(accounts), []
     want = {(a["medium"], a["id"]) for a in asked}
-    chosen = [a for a in accounts if (a.medium.name, a.row["id"]) in want]
+    meters = {(a.medium.name, meter) for a in accounts if (a.medium.name, a.row["id"]) in want for meter in a.counts}
+    chosen = [a for a in accounts if (a.medium.name, a.row["id"]) in want or any((a.medium.name, meter) in meters for meter in a.counts)]  # a meter passes on whole
     unknown = want - {(a.medium.name, a.row["id"]) for a in accounts}
     return ([a for a in accounts if a in chosen or a in _seen(reach, accounts)], chosen,
             [_issue("account_taken", {"medium": m, "account_id": i}) for m, i in sorted(unknown)])
@@ -279,6 +305,46 @@ def _seen(reach: Reach, accounts: list[_Account]) -> list[_Account]:
 
 def _sees_medium(reach: Reach, medium: str) -> bool:
     return any(reach.viewer.holds_installation(f"{medium}.{a}") for a in ("view", "manage", "bills"))
+
+
+def _billing(reach: Reach, nxt: Mapping[str, Any] | None) -> str | None:
+    """The billing customer of who enters, when there is one already."""
+    if nxt is None:
+        return None
+    return reach.customer(nxt["customer_id"])["energy_customer_id"] if nxt["customer_id"] else nxt["energy_customer_id"]
+
+
+def _twice(accounts: list[_Account]) -> list[dict[str, Any]]:
+    """Two accounts of who leaves on one meter: the next customer would get both."""
+    return [_issue("counted_twice", {"medium": a.medium.name, "account_id": b.row["id"]}, name=a.row["name"], other=b.row["name"])
+            for i, a in enumerate(accounts) for b in accounts[i + 1:] if a.medium.name == b.medium.name and _shared(a.counts, b.row)]
+
+
+def _resting(chosen: list[_Account], last: dt.date) -> list[dict[str, Any]]:
+    """The paused accounts with a meter that no other account bills."""
+    billed = {(a.medium.name, meter) for a in chosen if not a.paused for meter in a.counts}
+    return [_issue("account_paused", {"medium": a.medium.name, "account_id": a.row["id"]}, name=a.row["name"], day=_he(last))
+            for a in chosen if a.paused and any((a.medium.name, meter) not in billed for meter in a.counts)]
+
+
+def _shared(counts: Mapping[str, Any], other: Mapping[str, Any]) -> bool:
+    """Whether the two together charge a meter more than once."""
+    theirs = account_span.counts(other)
+    return any(meter in theirs and times + theirs[meter] > 1 for meter, times in counts.items())
+
+
+def _goes_on(conn: sqlite3.Connection, a: _Account, billing: str | None, first: dt.date, about: dict[str, Any], blockers: list[dict[str, Any]]) -> bool:
+    """Whether the next customer has an account on these meters already, so that none is opened: the one that goes on (`a.into`), or one
+    that cannot, because it billed other days, counts other meters or is not the only one."""
+    m, day = a.medium, first.isoformat()
+    there = [b for b in m.accounts(conn, billing) if _shared(a.counts, b)] if billing else []
+    active = [b for b in there if b["status"] == "active"]
+    billed = {b["id"]: max((r["period_end"] for r in m.rows(conn, b["id"])), default="") for b in there}
+    if len(active) == 1 and account_span.counts(active[0]).items() >= a.counts.items() and (active[0]["first_period_start"] == day or not billed[active[0]["id"]]):
+        a.into = active.pop()
+    in_the_way = active + [b for b in there if b["status"] != "active" and billed[b["id"]] > day]
+    blockers += [_issue("account_in_the_way", {**about, "account_id": b["id"]}, name=b["name"], day=_he(first)) for b in in_the_way]
+    return a.into is not None or bool(in_the_way)
 
 
 def _next(reach: Reach, c: Mapping[str, Any], h: Mapping[str, Any], nxt: Mapping[str, Any] | None, first: dt.date | None, accounts: bool
@@ -309,11 +375,15 @@ def _next(reach: Reach, c: Mapping[str, Any], h: Mapping[str, Any], nxt: Mapping
 
 
 def _fill(conn: sqlite3.Connection, a: _Account, view: dict[str, Any], c: Mapping[str, Any], h: Mapping[str, Any], last: dt.date, first: dt.date | None,
-          today: dt.date, blockers: list[dict[str, Any]], missing: list[dict[str, Any]]) -> None:
-    """The final bill of one account, its readings, and the account the next customer gets."""
+          today: dt.date, billing: str | None, blockers: list[dict[str, Any]], missing: list[dict[str, Any]]) -> None:
+    """The final bill of one account, its readings, and the account the next customer gets or goes on with."""
     m, row, end = a.medium, a.row, last + dt.timedelta(days=1)
     about = {"medium": m.name, "account_id": row["id"]}
     snapshot = _final(conn, a, view, last, about, blockers, missing)
+    if a.paused:
+        first = None
+        if snapshot is None:
+            return
     meters = {x["meter_id"]: x for x in snapshot["meters"]} if snapshot else {}
     names = eb.meter_names(m.provider)
     ast = json.loads(row["formula_json"])
@@ -343,6 +413,16 @@ def _fill(conn: sqlite3.Connection, a: _Account, view: dict[str, Any], c: Mappin
         except fx.FormulaError:
             pass  # said below, where the next account is opened
         view["empty"] = {"period": _days(gap), "quantity": got[m.kind.quantity] if got.get("status") == "measured" else None, "unit": m.unit}
+    if _goes_on(conn, a, billing, first, about, blockers):
+        if a.into is not None:
+            b = {**dict(a.into), "first_period_start": first.isoformat()}
+            view["continues"] = {"account_id": b["id"], "name": b["name"], "first_period_start": b["first_period_start"], "auto_mode": b["auto_mode"]}
+            his = {**about, "account_id": b["id"]}
+            missing.append(_issue("account_continues", his, name=b["name"], day=_he(first)))
+            days = _by_hand(conn, m.kind, b)
+            if days:
+                missing.append(_issue("first_bill_by_hand", {**his, "days": days}, first=_he(days["from"]), last=_he(days["to"]), name=b["name"]))
+        return
     try:
         try:
             eb.formula_from_input(m.provider, {"ast": ast})
@@ -376,6 +456,11 @@ def _final(conn: sqlite3.Connection, a: _Account, view: dict[str, Any], last: dt
     a.drafts = [b for b in bills if b["state"] == "draft" and b["replaces_bill_id"] is None and _day(b["period_end"]) >= (end + dt.timedelta(days=1) if closed else end)]
     view["replaces"] = [{"bill_id": d["id"], "period": _days(_period(d)), "total": d["total"]} for d in a.drafts]
     kept = [b for b in bills if b not in a.drafts]
+    if not closed:  # an automatic draft was announced when it was made
+        missing += [_issue("draft_waits", {**about, "bill_id": b["id"], "days": _days(_period(b))}, name=row["name"], first=_he(b["period_start"]), last=_he(_period(b).last_day))
+                    for b in kept if b["state"] == "draft" and b["origin"] != "auto" and b["replaces_bill_id"] is None]
+    if a.paused and not a.drafts:
+        return None
     waiting = next((b for b in kept if closed and b["state"] == "draft" and _day(b["period_end"]) == end), None)
     if waiting is not None:  # he left before, and his last draft still waits
         a.bill_id = waiting["id"]
@@ -442,7 +527,7 @@ def _people(reach: Reach, customer_id: str, h: Mapping[str, Any], body: Mapping[
         base = {"card_id": card_id, "name": card["name"], "revision": card["revision"], "links": [], "home_to": None}
         if card_id in entering:
             starts = bool(here) and card_id not in his and card["lives_from"] is None and card["unit_id"] in units
-            out.append({**base, "unit_id": here[0] if here else card["unit_id"], "unit_label": units[here[0]] if here else card["unit_label"],
+            out.append({**base, "unit_id": here[0] if here else card["unit_id"], "unit_label": units[here[0]] if here else _label(conn, card["unit_id"]),
                         "side": "entering", "action": "start" if starts else "stay"})
             continue
         if not here:
@@ -455,6 +540,10 @@ def _people(reach: Reach, customer_id: str, h: Mapping[str, Any], body: Mapping[
             base |= {"links": [{"unit": u, "since": links[u]["lives_from"]} for u in here if u in links], "home_to": away[0] if home and away else None}
         out.append({**base, "unit_id": here[0], "unit_label": units[here[0]], "side": "leaving", "action": action})
     return out
+
+
+def _label(conn: sqlite3.Connection, unit_id: str) -> str:
+    return str(conn.execute("SELECT label FROM tenant_units WHERE id = ?", (unit_id,)).fetchone()["label"])
 
 
 def _unlinked(conn: sqlite3.Connection, h: Mapping[str, Any], known: set[str]) -> list[dict[str, Any]]:
@@ -561,7 +650,7 @@ def _zone(conn: sqlite3.Connection) -> str:
 def _close(conn: sqlite3.Connection, a: _Account, p: _Plan, reach: Reach, request_id: str | None, tz: str) -> dict[str, Any]:
     m, aid = a.medium, a.row["id"]
     before = account_span.of(conn, m.name, aid)
-    out: dict[str, Any] = {"m": m.name, "id": aid, "was": a.row["status"], "span": _dates(before), "bill": None, "days": None, "new": None,
+    out: dict[str, Any] = {"m": m.name, "id": aid, "was": a.row["status"], "span": _dates(before), "bill": None, "days": None, "new": None, "into": None,
                            "drafts": [{"from": d["period_start"], "to": d["period_end"], "origin": d["origin"]} for d in a.drafts]}
     for d in a.drafts:
         m.bills.delete_draft(conn, d["id"], d["row_version"], reach.principal, request_id)
@@ -605,7 +694,8 @@ def _move_contact(conn: sqlite3.Connection, card_id: str, record: dict[str, Any]
 def _enter(reach: Reach, p: _Plan, nxt: Mapping[str, Any], record: dict[str, Any], tz: str) -> None:
     conn, h = reach.conn, p.holding
     first = p.first.isoformat()  # type: ignore[union-attr]
-    stay = {"unit_id": h["unit_id"], "floor_id": h["floor_id"], "starts_on": first, "ends_on": None, "together": bool(h["together"])}
+    others = [o for o in customers.overlapping(conn, {**h, "starts_on": first, "ends_on": None}, h["id"]) if o["customer_id"] != nxt["customer_id"]]
+    stay = {"unit_id": h["unit_id"], "floor_id": h["floor_id"], "starts_on": first, "ends_on": None, "together": bool(others)}  # of who is there with him, not of who left
     if nxt["customer_id"]:
         cid = nxt["customer_id"]
         there = {k["card_id"] for k in customers.contacts(conn, cid)}
@@ -619,7 +709,7 @@ def _enter(reach: Reach, p: _Plan, nxt: Mapping[str, Any], record: dict[str, Any
         cid = customers.create(reach, {**details, "contacts": list(dict.fromkeys(nxt["contacts"])), "holdings": [stay]})
         record |= {"next_made": True, "contacts": list(dict.fromkeys(nxt["contacts"])), "new_holding": customers.holdings(conn, cid)[0]["id"]}
     record["to"] = cid
-    if not p.accounts:
+    if not any(a.opens or a.into for a in p.accounts):
         return
     c = reach.customer(cid)
     if not c["energy_customer_id"]:
@@ -627,8 +717,34 @@ def _enter(reach: Reach, p: _Plan, nxt: Mapping[str, Any], record: dict[str, Any
         record["number_made"] = True
         c = reach.customer(cid)
     for a, kept in zip(p.accounts, record["accounts"], strict=True):
-        kept["new"] = a.medium.bills.create_account(conn, a.medium.provider, reach.principal.user_id, {**(a.opens or {}), "customer_id": c["energy_customer_id"]}, tz)
-        account_span.write(conn, a.medium.name, kept["new"], Span(p.first, None))
+        if a.into:
+            kept["into"] = _go_on(conn, a.medium, a.into["id"], p.first, tz)  # type: ignore[arg-type]
+        elif a.opens:
+            kept["new"] = a.medium.bills.create_account(conn, a.medium.provider, reach.principal.user_id, {**a.opens, "customer_id": c["energy_customer_id"]}, tz)
+            account_span.write(conn, a.medium.name, kept["new"], Span(p.first, None))
+
+
+def _go_on(conn: sqlite3.Connection, m: _Medium, account_id: str, first: dt.date, tz: str) -> dict[str, Any]:
+    """The account the next customer had already is his from his first day on, like a new one. Returns what an undo needs."""
+    b = m.bills.get_account(conn, account_id)
+    out = {"id": account_id, "start": None, "span": _dates(account_span.of(conn, m.name, account_id)),
+           "issued": [r["id"] for r in m.rows(conn, account_id) if r["state"] != "draft"]}
+    account_span.write(conn, m.name, account_id, Span(first, None))
+    if b["first_period_start"] != first.isoformat():
+        out["start"] = b["first_period_start"]
+        m.bills.update_account(conn, m.provider, account_id, {"base_revision": b["revision"], "first_period_start": first}, tz)
+    return out
+
+
+def _go_back(conn: sqlite3.Connection, m: _Medium, into: Mapping[str, Any], reach: Reach, request_id: str | None, tz: str) -> None:
+    b = m.account(conn, into["id"])
+    if b is None:
+        return
+    account_span.write(conn, m.name, into["id"], Span(*(_day(d) if d else None for d in into["span"])))
+    if into["start"]:
+        for r in m.rows(conn, into["id"]):  # it had no bill before the turnover, so these drafts are of the days it gives back
+            m.bills.delete_draft(conn, r["id"], r["row_version"], reach.principal, request_id)
+        m.bills.update_account(conn, m.provider, into["id"], {"base_revision": b["revision"], "first_period_start": _day(into["start"])}, tz)
 
 
 # ================================================================ what was done
@@ -674,10 +790,11 @@ def _view(reach: Reach, record: Mapping[str, Any], customer_id: str) -> dict[str
             out = {"medium": a["m"], "account_id": a["id"], "bill_id": a["bill"], "period": _days(per.Period(*(_day(d) for d in a["days"]))),
                    "state": row["state"] if row else None}
             finals.append({**out, "total": row["total"]} if row and reach.viewer.holds_installation(f"{a['m']}.bills") else out)
-        if side == "entering" and a["new"]:
-            row = m.get_account_any(conn, a["new"])
-            opened.append({"medium": a["m"], "account_id": a["new"], "name": row["name"], "first_period_start": row["first_period_start"],
-                           "by_hand": _by_hand(conn, m.KIND, row)})
+        mine = a["new"] or (a["into"] or {}).get("id")
+        if side == "entering" and mine and mine not in [o["account_id"] for o in opened]:
+            row = m.get_account_any(conn, mine)
+            opened.append({"medium": a["m"], "account_id": mine, "name": row["name"], "first_period_start": row["first_period_start"],
+                           "existing": a["new"] is None, "by_hand": _by_hand(conn, m.KIND, row)})
     may = _may(reach, building, {a["m"] for a in record["accounts"]})
     if side == "entering":  # his card says nothing of the other side, so the undo is not here either
         why = [_issue("other_card")]
@@ -689,7 +806,7 @@ def _view(reach: Reach, record: Mapping[str, Any], customer_id: str) -> dict[str
             "undo": {"possible": not why, "why": why, "permanent": _stays(reach, record) if side == "leaving" and may else []}}
 
 
-def _by_hand(conn: sqlite3.Connection, kind: Any, account: sqlite3.Row) -> dict[str, Any] | None:
+def _by_hand(conn: sqlite3.Connection, kind: Any, account: Mapping[str, Any]) -> dict[str, Any] | None:
     """The first days that were over when the account was opened, and that are on no bill yet: the automatic run never makes them
     (bill_ledger.due_periods), so a person does, as one bill of these days."""
     if account["auto_mode"] == "off" or account["status"] != "active" or account["deleted_at"]:
@@ -727,11 +844,14 @@ def _in_the_way(reach: Reach, record: Mapping[str, Any]) -> list[dict[str, Any]]
     for a in record["accounts"]:
         kind = {"energy": eb, "water": wb}[a["m"]].KIND
         about = {"medium": a["m"], "account_id": a["id"]}
+        into = a["into"] or {"id": None, "issued": []}
+        mine = a["new"] or into["id"]
         rows = conn.execute(f"SELECT id FROM {kind.table} WHERE state NOT IN ('draft', 'void') AND (account_id = ? OR (account_id = ? AND period_start < ? AND period_end > ?))",
-                            (a["new"], a["id"], *(reversed(a["days"]) if a["days"] else ("", "")))).fetchall()
-        issued += [_issue("bill_issued", {**about, "bill_id": r["id"]}) for r in rows]
-        new = conn.execute(f"SELECT customer_id FROM {kind.accounts_table} WHERE id = ? AND deleted_at IS NULL", (a["new"],)).fetchone()
+                            (mine, a["id"], *(reversed(a["days"]) if a["days"] else ("", "")))).fetchall()
+        issued += [_issue("bill_issued", {**about, "bill_id": r["id"]}) for r in rows if r["id"] not in into["issued"]]
+        new = conn.execute(f"SELECT customer_id, first_period_start FROM {kind.accounts_table} WHERE id = ? AND deleted_at IS NULL", (mine,)).fetchone()
         changed |= new is not None and (entered is None or new["customer_id"] != entered["energy_customer_id"])
+        changed |= new is not None and into["id"] is not None and new["first_period_start"] != record["starts_on"]
         now = conn.execute(f"SELECT status, deleted_at FROM {kind.accounts_table} WHERE id = ?", (a["id"],)).fetchone()
         changed |= now is None or now["deleted_at"] is not None or now["status"] != "paused" or _dates(account_span.of(conn, a["m"], a["id"]))[1] != record["ends_on"]
     h = _holding(conn, record)
@@ -740,12 +860,20 @@ def _in_the_way(reach: Reach, record: Mapping[str, Any]) -> list[dict[str, Any]]
     if record["new_holding"]:
         new = conn.execute("SELECT starts_on, ends_on FROM customer_holdings WHERE id = ?", (record["new_holding"],)).fetchone()
         changed |= new is None or (new["starts_on"], new["ends_on"]) != (record["starts_on"], None)
+        changed |= h is not None and _joined(conn, h, record)
     elif h is not None:
         try:
             customers._held(reach, {**h, "ends_on": record["ended_before"]}, h["id"])
         except ApiError:
             changed = True
     return issued + ([_issue("changed_since")] if changed else [])
+
+
+def _joined(conn: sqlite3.Connection, h: Mapping[str, Any], record: Mapping[str, Any]) -> bool:
+    """Somebody else came to the place after the last day, and was never there together with who left."""
+    before = {o["id"] for o in customers.overlapping(conn, h, h["id"])}
+    return any(o["id"] not in before and o["customer_id"] not in (record["from"], record["to"])
+               for o in customers.overlapping(conn, {**h, "ends_on": record["ended_before"]}, h["id"]))
 
 
 def undo(reach: Reach, settings: Any, customer_id: str, turnover_id: str, request_id: str | None) -> dict[str, Any]:
@@ -782,8 +910,11 @@ def _take_back(reach: Reach, settings: Any, record: Mapping[str, Any], request_i
             m.bills.delete_draft(conn, final["id"], final["row_version"], reach.principal, request_id)
         account_span.write(conn, m.name, a["id"], Span(*(_day(d) if d else None for d in a["span"])))
         if a["was"] != "paused":
-            m.set_status(conn, a["id"], a["was"], tz)
+            m.wake(conn, a["id"])
         lost += _drafts_again(conn, m, a, reach, request_id)
+    for a in reversed(record["accounts"]):  # two accounts may have gone on in the same one
+        if a["into"]:
+            _go_back(conn, media[a["m"]], a["into"], reach, request_id, tz)
     if record["to"]:
         _take_back_next(reach, record, actor)
     for moved in record["moved"]:

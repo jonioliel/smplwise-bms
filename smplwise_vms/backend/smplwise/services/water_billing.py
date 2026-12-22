@@ -455,6 +455,7 @@ def create_account(conn: sqlite3.Connection, provider: WaterReadings, actor_id: 
     for k in ("name", "customer_id", "tariff_id", "formula_json", "period_months", "period_anchor_day", "first_period_start"):
         if k not in f:
             raise _err(422, "validation", "חסר שדה חובה.", fields=[k])
+    account_span.refuse_second(conn, KIND.name, None, f)  # CUSTOMER-TURNOVER-2780
     aid = new_id()
     now = now_iso()
     meters = f.pop("_meters")
@@ -481,6 +482,7 @@ def update_account(conn: sqlite3.Connection, provider: WaterReadings, aid: str, 
     meters = f.pop("_meters", None)
     bl.guard_cycle_change(KIND, conn, row, f)  # DATA-RULES-2540 (review D-01): a cycle change never leaves days unbilled
     account_span.refuse_change(conn, KIND.name, row, f)  # CUSTOMER-TURNOVER-2780
+    account_span.refuse_second(conn, KIND.name, row, f)
     if f:
         sets = ", ".join(f"{k} = ?" for k in f)
         conn.execute(f"UPDATE water_accounts SET {sets}, revision = revision + 1, updated_at = ? WHERE id = ?", (*f.values(), now_iso(), aid))
