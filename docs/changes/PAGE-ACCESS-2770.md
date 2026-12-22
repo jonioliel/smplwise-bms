@@ -1,6 +1,8 @@
 # PAGE-ACCESS-2770 - page access and recorder access per user (MOCKUP)
 
-Status: **mockup for the owner's approval**. Nothing is saved, nothing reaches the server, there is no migration and no menu entry.
+Status: **mockup, approved by the owner on 2026-12-22**. This document describes the mockup as it was approved. The real screen is in
+`PAGE-ACCESS-2770-UI.md` and the server in `PAGE-ACCESS-2770-CONTRACT.md`; `#/mockup/page-access` and its invented data left the product, and the model
+and the components stayed in `src/page-access/`.
 Development starts only after the owner approves it. Plan: `private/planning/page-access/PLAN_PAGE_ACCESS_2026-12-21_HE.md`
 (private), built on answer (a) to its four questions: the choice is set on a user and on a role and the user's wins; a blocked page is
 not shown at all; the detail level is the page (a tab); "without recordings" blocks every recording, a short clip from an event too.
