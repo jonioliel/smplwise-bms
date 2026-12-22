@@ -705,6 +705,52 @@ def test_a_meter_without_a_reading_clock_and_a_paused_one_keep_the_state_they_ha
     assert measurements(w)[0]["state"] == "paused" == w["c"].get(f"{ENERGY}/meters/{mid}").json()["state"]
 
 
+def by_hand(w, n: int, name: str, read: dt.datetime | None) -> str:
+    """A meter of the gateway that was connected before this version: in the registry, without its measurements and its reading clock."""
+    ref = modbus(w, n, name, detail_read=read.isoformat() if read else None, power_read=read.isoformat() if read else None)
+    r = w["c"].post(f"{ENERGY}/meters", json={"source_ref": ref, "display_name": name})
+    assert r.status_code == 201, r.text
+    return r.json()["id"]
+
+
+def test_the_reading_clock_of_an_existing_meter_is_offered_and_added_only_on_request(w):
+    now = dt.datetime.now(UTC).replace(second=0, microsecond=0)
+    fresh, old, never = by_hand(w, 1, "א", now - dt.timedelta(minutes=2)), by_hand(w, 2, "ב", now - dt.timedelta(minutes=90)), by_hand(w, 3, "ג", None)
+    device(w, "d9", "Plain", {"plain_energy": ("Energy", "5", KWH)})
+    plain = w["c"].post(f"{ENERGY}/meters", json={"source_ref": "sensor.plain_energy", "display_name": "ד"}).json()["id"]
+    tick(w, now)
+    before = (rows(w, "SELECT * FROM energy_meters ORDER BY id"), used_kwh(w, fresh, now - dt.timedelta(minutes=30), now))
+    offered = w["c"].get(CONNECT).json()["clocks"]
+    assert [(c["meter_id"], c["name"], c["state"], c["state_after"]) for c in offered] == [(fresh, "א", "reporting", "reporting"), (old, "ב", "reporting", "not_reporting")]
+    assert offered[1]["read_at"] == (now - dt.timedelta(minutes=90)).isoformat().replace("+00:00", "Z")
+    assert rows(w, "SELECT 1 FROM energy_meter_sensors") == [], "looking changes nothing"
+
+    r = w["c"].post(f"{CONNECT}/clocks", json={"meter_ids": [old, never, plain, "nope", old]})
+    assert r.status_code == 200, r.text
+    assert r.json() == {"items": [{"meter_id": old, "status": "completed"}, {"meter_id": never, "status": "skipped"}, {"meter_id": plain, "status": "skipped"},
+                                  {"meter_id": "nope", "status": "skipped"}], "completed": 1}
+    assert {x["meter_id"] for x in rows(w, "SELECT meter_id FROM energy_meter_sensors")} == {old}
+    states = {m["id"]: m["state"] for m in w["c"].get(f"{ENERGY}/meters").json()["items"]}
+    assert (states[old], states[fresh], states[plain]) == ("not_reporting", "reporting", "reporting")
+    assert len([m for m in measurements(w, old)][0]["values"]) == 25, "the measurements of its device stay"
+    assert [c["meter_id"] for c in w["c"].get(CONNECT).json()["clocks"]] == [fresh]
+    assert (rows(w, "SELECT * FROM energy_meters ORDER BY id"), used_kwh(w, fresh, now - dt.timedelta(minutes=30), now)) == before, "the registry and the consumption are not touched"
+    logged = rows(w, "SELECT action, decision, resource_id, details_json FROM audit_log WHERE action = 'energy.meter.update'")
+    assert [(a["decision"], a["resource_id"], json.loads(a["details_json"])["fields"]) for a in logged] == [("allowed", old, ["reading_clock"])]
+    again = w["c"].post(f"{CONNECT}/clocks", json={"meter_ids": [old]}).json()
+    assert again["completed"] == 0 and len(rows(w, "SELECT 1 FROM audit_log WHERE action = 'energy.meter.update'")) == 1, "a repeated call does nothing"
+
+
+def test_the_reading_clock_keeps_the_measurements_a_person_chose(w):
+    ref = modbus(w, 1, "א", detail_read=dt.datetime.now(UTC).isoformat())
+    mid = connect(w, [pick(ref, "א")])["items"][0]["meter_id"]
+    assert w["c"].get(CONNECT).json()["clocks"] == [], "a meter connected by the wizard has its clock"
+    with w["db"].connection() as conn:
+        conn.execute("DELETE FROM energy_meter_sensors WHERE role <> 'voltage'")
+    assert w["c"].post(f"{CONNECT}/clocks", json={"meter_ids": [mid]}).json()["completed"] == 1
+    assert {(r["role"]) for r in rows(w, "SELECT role FROM energy_meter_sensors")} == {"voltage", "diagnostics"}
+
+
 def test_a_returned_energy_that_was_switched_off_is_missing_and_not_zero(w, at_noon):
     connect(w, [pick(modbus(w, 1, "א"), "א")])
     with w["db"].connection() as conn:
@@ -842,7 +888,7 @@ def test_only_the_manager_of_the_meters_and_before_the_body_is_read(w):
         bind(w["c"], w["settings"], user, role, "installation", "*")
     for user in ("dana", "omer"):
         assert w["c"].get(CONNECT, headers=as_user(user)).status_code == 403
-        for path in (CONNECT, f"{CONNECT}/check"):
+        for path in (CONNECT, f"{CONNECT}/check", f"{CONNECT}/clocks"):
             r = w["c"].post(path, headers={**as_user(user), "content-type": "text/plain"}, content=b"{{{not json")
             assert r.status_code == 403
     assert rows(w, "SELECT 1 FROM energy_meters") == []
@@ -852,7 +898,7 @@ def test_only_the_manager_of_the_meters_and_before_the_body_is_read(w):
 def test_the_routes_belong_to_the_meters_page():
     from smplwise.services import page_routes as pr
 
-    for method, path in (("GET", "/energy/connect"), ("POST", "/energy/connect"), ("POST", "/energy/connect/check"), ("GET", "/energy/measurements")):
+    for method, path in (("GET", "/energy/connect"), ("POST", "/energy/connect"), ("POST", "/energy/connect/check"), ("POST", "/energy/connect/clocks"), ("GET", "/energy/measurements")):
         assert pr.rule_for(f"{API}{path}", method=method).pages == ("#/infra/electricity/meters",)
 
 
