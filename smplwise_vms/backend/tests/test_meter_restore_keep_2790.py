@@ -99,7 +99,7 @@ def test_a_meter_the_backup_does_not_have_leaves_no_hole_in_the_tree(world):
     assert dict(table(world, "energy_meter_feeds", "meter_id, parent_id")) == {m[1]: None, m[3]: m[1], m[4]: m[1]}, "what the board fed hangs off the meter above it"
     assert m[2] not in {r[0] for r in table(world, "energy_meter_sensors", "meter_id")}
     assert out["dependents_dropped"]["energy_meter_feeds"] == 1 and out["dependents_dropped"]["energy_meter_sensors"] > 0
-    assert world.control()["summary"]["power_kw"] == 20.0
+    assert world.control()["summary"]["power_kw"] == 1600.0  # 20 kW through a ratio of 80
 
 
 def test_a_meter_that_was_replaced_since_does_not_lend_its_ratio_and_sensors_to_the_old_one(world):
