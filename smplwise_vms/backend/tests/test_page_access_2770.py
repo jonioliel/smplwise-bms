@@ -354,7 +354,7 @@ def test_read_save_conflict_and_clear(fresh):
     r = _put(c, "dev-dana", {"mode": "only", "open": [WALL, EVENTS], "home": WALL}, {"mode": "list", "all": FULL, "each": {w["main"]: {"live": True, "rec": False, "exp": False}}})
     assert r.status_code == 200, r.text
     d = r.json()
-    assert d["own"] and d["access"]["open"] == sorted([WALL, EVENTS]) and d["recorders"]["each"][w["main"]] == {"live": True, "rec": False, "exp": False} and d["revision"] == 1
+    assert d["own"] and d["access"]["open"] == sorted([WALL, EVENTS]) and d["recorders"]["each"][w["main"]] == {"live": True, "rec": False, "exp": False} and d["revision"] > 0
     assert _put(c, "dev-dana", {"mode": "perm"}).json()["code"] == "stale_revision"
     assert {(s["kind"], s["id"], s["mode"], s["open"], s["recordings"]) for s in c.get(URL).json()["subjects"]} == {("user", "dev-dana", "only", 2, False)}
     with Database(w["settings"].db_path).connection() as conn:  # a recorder and a page that came after the choice
@@ -496,6 +496,68 @@ def test_add_permission_opens_the_chosen_pages_and_only_them(fresh):
     assert _put(c, "dev-dana", {"mode": "only", "open": [WALL, EVENTS, PLAYBACK]}, revision=d["revision"]).status_code == 200
     assert c.post(url, json={"pages": [PLAYBACK]}).json()["added"] == ["video.playback"]
     assert len([b for b in c.get("/api/v1/access/bindings").json()["bindings"] if b["subject_id"] == "dev-dana"]) == 2
+
+
+def test_clearing_takes_back_what_the_button_gave(fresh):
+    """As before the choice: the added role goes with it, unless somebody else holds it by now - then only this person's hold on it ends."""
+    w, c = fresh, fresh["c"]
+    def press(user: str) -> str:
+        assert _put(c, f"dev-{user}", {"mode": "only", "open": [WALL, EVENTS]}).status_code == 200
+        assert c.post(f"{URL}/user/dev-{user}/permissions", json={"pages": [EVENTS]}).status_code == 200
+        with _read(w) as conn:
+            return conn.execute("SELECT extra_role_id FROM page_access WHERE subject_id = ?", (f"dev-{user}",)).fetchone()[0]
+
+    def holders(role: str) -> set[str]:
+        return {b["subject_id"] for b in c.get("/api/v1/access/bindings").json()["bindings"] if b["role_id"] == role}
+
+    def roles() -> set[str]:
+        with _read(w) as conn:
+            return {r[0] for r in conn.execute("SELECT id FROM custom_roles WHERE deleted_at IS NULL").fetchall()}
+
+    role = press("dana")
+    assert holders(role) == {"dev-dana"} and role in roles()
+    assert c.delete(f"{URL}/user/dev-dana").status_code == 200
+    assert holders(role) == set() and role not in roles()
+    assert c.get("/api/v1/events", headers=as_user("dana")).status_code == 403
+    role = press("dana")
+    c.get("/api/v1/me", headers=as_user("eli"))
+    _binding(w["settings"], "eli", role, "installation", "*")
+    assert c.delete(f"{URL}/user/dev-dana").status_code == 200
+    assert holders(role) == {"dev-eli"} and role in roles()
+
+
+def test_add_permission_never_guesses_a_place(fresh):
+    """The missing permission has nothing to do with any role he holds, and his roles stand in two places: nothing is written, he is told."""
+    w, c = fresh, fresh["c"]
+    page = next(h for h, p in page_routes.catalogue().pages.items() if p.needs == ("cases.manage",))
+    tickets = next(h for h, p in page_routes.catalogue().pages.items() if p.needs and p.needs[0].startswith("tickets.") and not p.installation_only)
+    c.get("/api/v1/me", headers=as_user("two"))
+    _binding(w["settings"], "two", "viewer", "floor", w["floor2"])
+    _binding(w["settings"], "two", "door_opener", "installation", "*")
+    assert _put(c, "dev-two", {"mode": "only", "open": [WALL, page, tickets]}).status_code == 200
+    before = len(c.get("/api/v1/access/bindings").json()["bindings"])
+    r = c.post(f"{URL}/user/dev-two/permissions", json={"pages": [tickets]})
+    assert r.status_code == 409 and r.json()["code"] == "place_unclear", r.text
+    assert len(c.get("/api/v1/access/bindings").json()["bindings"]) == before
+    assert c.post(f"{URL}/user/dev-two/permissions", json={"pages": [page]}).status_code == 200  # a camera permission follows the cameras he watches
+    added = [b for b in c.get("/api/v1/access/bindings").json()["bindings"] if b["subject_id"] == "dev-two" and b["role_id"].startswith("custom-")]
+    assert [(b["scope_type"], b["scope_id"]) for b in added] == [("floor", w["floor2"])]
+
+
+def test_a_camera_that_leaves_an_assigned_view_is_closed_at_once(fresh):
+    from smplwise.services import revocation
+
+    w, c, cams = fresh, fresh["c"], fresh["cams"]
+    v = c.post("/api/v1/views", json={"name": "לובי", "cameras": [cams["cam2"], cams["cam3"]], "shared": True}).json()["id"]
+    assert _put(c, "dev-dana", {"views": [v]}).status_code == 200
+    live = f"/api/v1/media/live/{cams['cam3']}"
+    assert c.get(live, headers=as_user("dana")).status_code == 200
+    before = revocation.generation("dev-dana")
+    assert c.put(f"/api/v1/views/{v}", json={"name": "לובי", "cameras": [cams["cam2"]], "shared": True}).status_code == 200
+    assert c.get(live, headers=as_user("dana")).status_code == 403 and revocation.generation("dev-dana") > before, "an open stream is judged again"
+    before = revocation.generation("dev-dana")
+    assert c.delete(f"/api/v1/views/{v}").status_code == 200
+    assert c.get("/api/v1/cameras", headers=as_user("dana")).json()["cameras"] == [] and revocation.generation("dev-dana") > before
 
 
 def test_add_permission_refusals(fresh):

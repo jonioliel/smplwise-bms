@@ -32,7 +32,7 @@ from ..services import autosync, nvr, stream_codecs
 from ..services import cameras_store as store
 from ..services import default_names as dn
 from ..services.ttl_cache import TtlCache
-from ..services.access import camera_allowed, require_camera, visible_camera_ids
+from ..services.access import camera_scope, require_camera, visible_camera_ids
 from ..services.page_sources import Sources
 from ._common import rid as _rid
 from .anchors import camera_row
@@ -173,7 +173,8 @@ def list_cameras(request: Request, principal: Principal = Depends(current_princi
     if recorder_id:
         visible = [r for r in visible if r["recorder_id"] == recorder_id]
     recorder = store.recorder(conn, DEFAULT_RECORDER) if Sources(conn, principal).reaches_recorder(DEFAULT_RECORDER) else None
-    live_ok = {r["id"]: camera_allowed(conn, principal, r["id"], "video.live") for r in visible}
+    live = camera_scope(conn, principal, "video.live")  # one decision for the whole list, not one per camera
+    live_ok = {r["id"]: live.allows(r["id"]) for r in visible}
     multi = len(present) > 1
     from ..recorder_scope import is_disabled
 

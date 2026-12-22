@@ -154,7 +154,8 @@ def test_add_permission_to_one_person_gives_nothing_to_another(own):
     with _read(w) as conn:
         extra = conn.execute("SELECT extra_role_id FROM page_access WHERE subject_id = 'dev-dana'").fetchone()[0]
     _binding(w["settings"], "eli", extra, "installation", "*")
-    assert _put(c, "dev-dana", {"mode": "only", "open": [WALL, PLAYBACK, EXPORTS]}, revision=1).status_code == 200
+    now = c.get(f"{URL}/user/dev-dana").json()["revision"]
+    assert _put(c, "dev-dana", {"mode": "only", "open": [WALL, PLAYBACK, EXPORTS]}, revision=now).status_code == 200
     with _read(w) as conn:
         assert not camera_allowed(conn, _p("eli"), w["cams"]["cam2"], "video.export")
     r = c.post(f"{URL}/user/dev-dana/permissions", json={"pages": [EXPORTS]})
@@ -167,10 +168,11 @@ def test_add_permission_to_one_person_gives_nothing_to_another(own):
 def test_a_window_opened_before_a_clear_does_not_overwrite_the_new_choice(own):
     """The revision tells an old editor window that the choice changed. After a clear the numbers start again."""
     c, sid = own["c"], "dev-free"
-    assert _put(c, sid, {"mode": "only", "open": [WALL]}).status_code == 200  # revision 1: two windows are open on it
+    first = _put(c, sid, {"mode": "only", "open": [WALL]})  # two windows are open on this revision
+    assert first.status_code == 200
     assert c.delete(f"{URL}/user/{sid}").status_code == 200
     assert _put(c, sid, {"mode": "only", "open": [EVENTS]}).status_code == 200  # somebody else's new choice
-    r = _put(c, sid, {"mode": "perm"}, revision=1)  # the old window
+    r = _put(c, sid, {"mode": "perm"}, revision=first.json()["revision"])  # the old window
     assert r.status_code == 409, (r.status_code, "the old window opened everything again")
 
 
