@@ -56,6 +56,8 @@ export class CustomerTurnoverDialog extends LitElement {
   @property() customerId = '';
   @property() unitId = '';
   @property({ attribute: false }) start: TurnoverStart | null = null;
+  /** `undo`: opened from a card for a turnover that was made before, on the question before its undo. */
+  @property() at: 'undo' | '' = '';
   @property({ reflect: true, attribute: 'data-layout' }) layout: Layout = 'wide';
 
   @state() private phase: Phase = 'loading';
@@ -153,7 +155,8 @@ export class CustomerTurnoverDialog extends LitElement {
     this.choice = freshChoice(today, hasLeft(stay, today) ? stay.ends_on : null, this.start);
     this.startTouched = this.left || !!saidStart(this.start);
     this.done = made;
-    this.phase = made?.starts_on ? 'saved' : 'choose';
+    this.phase = made && (made.starts_on || this.at === 'undo') ? 'saved' : 'choose';
+    this.askUndo = this.at === 'undo' && !!made?.undo.possible;
     Object.assign(this, { residents: [], others: [], byHand: [], made: {} });
     if (made) void this.entered(made);
     if (stay.unit_id) {

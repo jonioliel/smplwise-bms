@@ -48,6 +48,11 @@ export const customerCss = css`
   .well.past { background: transparent; border: thin dashed var(--sw-border-strong); }
   .well .sum { flex: none; font-variant-numeric: tabular-nums; font-weight: var(--sw-fw-semibold); color: var(--sw-heading); font-size: var(--sw-fs-base); }
   .well .sum + .tag { min-inline-size: 5.25em; box-sizing: border-box; justify-content: center; text-align: center; }
+  /* a place that passed on, under its unit: the keys take a line of their own when the row is narrow */
+  .turned { flex-wrap: wrap; background: var(--sw-surface-3); }
+  .turned .tx { flex: 1 1 11em; }
+  .turned .keys { display: flex; flex-wrap: wrap; gap: var(--sw-s-1h); }
+  .turned .keys:empty { display: none; }
   .dim { color: var(--sw-text-3); font-size: var(--sw-fs-sm); margin: 0; }
   .none { display: grid; place-content: center; justify-items: center; gap: var(--sw-s-2); text-align: center; color: var(--sw-text-2); font-size: var(--sw-fs-sm); text-wrap: balance; }
   .none > sw-icon { color: var(--sw-text-3); }

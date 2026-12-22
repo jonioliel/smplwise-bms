@@ -96,6 +96,7 @@ export const en = {
   'לטיוטה': 'Open draft',
   'לחשבון': 'Open bill',
   'לא נוצר חשבון סופי.': 'No final bill was made.',
+  'החלפה מיום {date}': 'Turnover of {date}',
   'עוד לא נבחר מי נכנס.': 'Nobody was chosen to enter yet.',
   'בחירת הלקוח הבא': 'Choose the next customer',
   'החשבונות שנפתחו נמצאים בכרטיס של הלקוח שנכנס.': 'The opened accounts are on the card of the customer who entered.',
