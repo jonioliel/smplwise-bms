@@ -23,7 +23,7 @@ export class ElecAccountsPage extends ElecBase {
   render() {
     const [a, b] = this.segments;
     if (!a) return html`<elec-accounts-list></elec-accounts-list>`;
-    if (a === 'new') return html`<elec-account-wizard></elec-account-wizard>`;
+    if (a === 'new') return html`<elec-account-wizard .customerId=${this.params.get('customer') ?? ''}></elec-account-wizard>`;
     if (b === 'edit') return html`<elec-account-wizard .accountId=${a}></elec-account-wizard>`;
     const tab = b === 'history' || b === 'bills' ? b : 'status';
     return html`<elec-account-page .accountId=${a} .tab=${tab}></elec-account-page>`;

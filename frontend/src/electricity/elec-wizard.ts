@@ -50,6 +50,8 @@ const emptyCust = (): NewCust => ({ name: '', customer_number: '', tax_id: '', a
 export class ElecAccountWizard extends ElecBase {
   /** set: edit this account instead of creating one */
   @property() accountId = '';
+  /** CUSTOMER-CARD-2780: a new account for this customer (from his card): chosen in the customer step, as if picked there. */
+  @property() customerId = '';
   @state() private loadSt: 'loading' | 'ready' | 'error' = 'loading';
   @state() private step = 1;
   @state() private reached = 1;
@@ -123,6 +125,10 @@ export class ElecAccountWizard extends ElecBase {
       this.tf = { ...this.tf, mode: settings?.default_price_mode ?? 'ex_vat', from: elecToday() };
       this.firstStart = elecToday();
       if (tariffs.length === 1) this.tariffId = tariffs[0].id;
+      if (customers.some((c) => c.id === this.customerId)) {
+        this.existingId = this.customerId;
+        this.custMode = 'existing';
+      }
       if (this.edit) {
         const a = await b.getAccount(this.accountId);
         this.account = a;

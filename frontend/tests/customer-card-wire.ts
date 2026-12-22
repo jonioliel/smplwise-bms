@@ -1,0 +1,42 @@
+import { CUSTOMERS, TODAY, metersOf, unitById, unitCustomer, floorOf } from '../src/customer-card/fixtures';
+import { isRunning, lastUse, toPay, unpaid, type Customer, type Holding } from '../src/customer-card/model';
+
+// CUSTOMER-CARD-2780: the invented customers of the pictures as the server's answers (routers/customers.py, routers/customer_parts.py). The
+// figures are read from the one list of customers, so no two screens of a picture can differ.
+
+const LAST_DAY: Record<string, string> = { '02': '28', '04': '30', '06': '30', '09': '30', '11': '30' };
+const lastDay = (month: string) => `${month}-${LAST_DAY[month.slice(5)] ?? '31'}`;
+
+export const headOf = (c: Customer) => ({
+  id: c.id, kind: c.kind, name: c.name, revision: 1, phone: c.phone, email: c.email, address: '', tax_id: c.taxId,
+  billing: c.number ? { id: `e-${c.id}`, customer_number: c.number, closed: false } : null,
+});
+
+export const holdingOf = (h: Holding) => {
+  const u = unitById(h.place);
+  return { id: h.id, unit_id: h.whole ? null : h.place, floor_id: h.whole ? h.place : null, label: u?.label ?? null, kind: u?.kind ?? null, floor_name: h.whole ? h.what : (floorOf(h.place)?.name ?? null), building_id: 'b1',
+    building_name: 'מגדל האלה', starts_on: h.from, ends_on: h.until, running: isRunning(h, TODAY), together: false };
+};
+
+export const owedOf = (c: Customer) => {
+  const bills = c.bills.filter((b) => b.utility !== 'house');
+  return { to_pay: toPay(bills).toFixed(2), open: unpaid(bills).length, late: bills.filter((b) => b.state === 'late').length };
+};
+
+const usedOf = (list: Customer['power']) => {
+  const last = lastUse(list);
+  return last ? { ends_on: lastDay(last.month), amount: String(last.value) } : null;
+};
+export const useOf = (c: Customer) => ({ power: usedOf(c.power), water: usedOf(c.water) });
+export const metersWire = (c: Customer) => metersOf(c).slice(0, Math.max(1, c.accounts.power)).map((name, i) => ({ id: `m-${c.id}-${i}`, utility: 'power', name }));
+
+/** `GET /customers/units/{id}`. */
+export function unitWire(id: string) {
+  const { customer: c, before } = unitCustomer(id, 'demo');
+  const last = before[0];
+  const h = c?.holdings.find((x) => isRunning(x, TODAY) && (x.place === id || x.place === unitById(id)?.floor_id));
+  return {
+    customer: c ? headOf(c) : null, holding: h ? holdingOf(h) : null, others: 0, bills: c ? owedOf(c) : null, use: c ? useOf(c) : { power: null, water: null }, meters: c ? metersWire(c) : [],
+    before: last ? { id: CUSTOMERS.find((x) => x.name === last.name)?.id ?? 'left', name: last.name, starts_on: last.from, ends_on: last.until } : null,
+  };
+}

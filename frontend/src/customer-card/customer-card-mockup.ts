@@ -6,6 +6,7 @@ import '../components/sw-icon';
 import { ToastController } from '../components/toast-controller';
 import { navigate, parseRoute } from '../router';
 import { tr } from '../i18n/msg/customer-card';
+import { TabsModeController } from '../shell/tabs-mode';
 import type { Layout } from './base';
 import './accounts-view';
 import './app-view';
@@ -15,13 +16,18 @@ import type { Door, Where } from './create-dialog';
 import './match-view';
 import './place-view';
 import './same-dialog';
-import { customersOf, type DataSet } from './fixtures';
-import { sameCustomers, type Person } from './model';
+import { TODAY, customerOf, customersOf, metersOf, proposalsOf, type DataSet } from './fixtures';
+import { sameCustomers, type Customer, type Person } from './model';
 
 type View = 'card' | 'place' | 'accounts' | 'match' | 'app';
 type Dialog = '' | Door | 'same';
 const VIEWS: readonly View[] = ['card', 'place', 'accounts', 'match', 'app'];
 const DATA: readonly DataSet[] = ['demo', 'worst', 'empty'];
+/** An invented customer as the card draws one: the names of his meters (their pages are not in the mockup), and inquiries only. */
+const pictured = (id: string, data: DataSet): Customer => {
+  const c = customerOf(id, data);
+  return { ...c, inquiries: c.inquiries.filter((i) => i.kind === 'ticket'), meters: metersOf(c).map((name) => ({ id: '', utility: 'power', name, href: '' })) };
+};
 const oneOf = <T extends string>(list: readonly T[], value: string | null, other: T): T => list.find((x) => x === value) ?? other;
 
 /**
@@ -32,17 +38,19 @@ const oneOf = <T extends string>(list: readonly T[], value: string | null, other
  */
 @customElement('customer-card-mockup')
 export class CustomerCardMockup extends LitElement {
+  private readonly tabsMode = new TabsModeController(this, 'area');
   @state() private view: View = 'card';
   @state() private data: DataSet = 'demo';
   @state() private layout: Layout = 'wide';
   @state() private who = 'c1';
   @state() private unit = 'u412';
-  @state() private part = '';
+  @state() private section = '';
   @state() private page = 'home';
   @state() private dialog: Dialog = '';
   @state() private where: Where = 'one';
   @state() private step = 1;
-  @state() private typed: Person & { place: string } = { name: tr('ענבר גלים דפוס'), phone: '+972-50-555-0142', taxId: '510000142', place: tr('חנות {n}', { n: 12 }) };
+  @state() private decided: ReadonlySet<string> = new Set();
+  @state() private typed: Person & { place: string } = { name: tr('ענבר גלים דפוס'), phone: '+972-50-555-0142', taxId: '510000142', place: tr('חנות {n}', { n: 11 }) };
   private readonly toaster = new ToastController(this, { ms: 3000 });
   private ro?: ResizeObserver;
   private readonly onHash = () => this.readRoute();
@@ -80,7 +88,7 @@ export class CustomerCardMockup extends LitElement {
     this.data = oneOf(DATA, q('data'), 'demo');
     this.who = q('who') || 'c1';
     this.unit = q('unit') || 'u412';
-    this.part = q('part');
+    this.section = q('part');
     this.page = q('page') || 'home';
     this.dialog = oneOf<Dialog>(['', 'bills', 'people', 'same'], q('dlg'), '');
     this.where = oneOf<Where>(['one', 'some', 'floor', 'none'], q('where'), 'one');
@@ -91,16 +99,16 @@ export class CustomerCardMockup extends LitElement {
     navigate(`/mockup/customer-card/${view}`, this.data === 'demo' ? params : { ...params, data: this.data });
   }
 
-  private title(): string {
-    return this.view === 'card' ? tr('כרטיס לקוח') : this.view === 'place' ? tr('דיירים ועסקים') : this.view === 'accounts' ? tr('תשתיות') : this.view === 'match' ? tr('התאמת לקוחות לדיירים') : tr('אפליקציית הדיירים');
+  private heading(): string {
+    return this.view === 'card' ? tr('כרטיס לקוח') : this.view === 'place' ? tr('דיירים ועסקים') : this.view === 'accounts' ? tr('מוני חשמל') : this.view === 'match' ? tr('התאמת לקוחות לדיירים') : tr('אפליקציית הדיירים');
   }
 
   private room() {
     const { layout, data } = this;
-    if (this.view === 'card') return html`<customer-card-view .layout=${layout} .data=${data} who=${this.who} .part=${this.part as never}></customer-card-view>`;
+    if (this.view === 'card') return html`<customer-card-view .layout=${layout} .customer=${pictured(this.who, data)} today=${TODAY} .can=${{ edit: true, places: true, account: true }} .open=${this.section as never}></customer-card-view>`;
     if (this.view === 'place') return html`<customer-place-view .layout=${layout} .data=${data} unit=${this.unit} @new-person=${(e: CustomEvent<{ unit: string }>) => { this.unit = e.detail.unit; this.dialog = 'people'; }}></customer-place-view>`;
     if (this.view === 'accounts') return html`<customer-accounts-view .layout=${layout} .data=${data}></customer-accounts-view>`;
-    if (this.view === 'match') return html`<customer-match-view .layout=${layout} .data=${data}></customer-match-view>`;
+    if (this.view === 'match') return html`<customer-match-view .layout=${layout} .proposals=${proposalsOf(data).filter((p) => !this.decided.has(p.id))}></customer-match-view>`;
     return html`<customer-app-view .layout=${layout} .data=${data} .page=${this.page as never}></customer-app-view>`;
   }
 
@@ -108,11 +116,13 @@ export class CustomerCardMockup extends LitElement {
     const items = [
       { id: 'card', label: tr('כרטיס לקוח') }, { id: 'place', label: tr('כניסה מהבניין') }, { id: 'accounts', label: tr('כניסה מהחשבונות') }, { id: 'match', label: tr('התאמה ראשונה') }, { id: 'app', label: tr('מה הדייר רואה') },
     ];
-    return html`<sw-page heading=${this.title()} actions-inline>
+    return html`<sw-page heading=${this.heading()} actions-inline>
       <span slot="actions" class="demo" title=${tr('הדמיה בלבד, הנתונים בדויים')}><sw-icon name="info" size="13"></sw-icon>${this.layout === 'phone' ? tr('הדמיה') : tr('הדמיה בלבד, הנתונים בדויים')}</span>
-      ${this.layout === 'phone' ? nothing : html`<sw-dropdown slot="actions" dd-size="sm" label=${tr('מסך')} .items=${items} .value=${this.view} @change=${(e: CustomEvent<{ id: string }>) => this.open(e.detail.id as View)}></sw-dropdown>`}
+      ${this.layout === 'phone' ? nothing : html`<sw-dropdown slot="actions" dd-style=${this.tabsMode.ddStyle} dd-size=${this.tabsMode.ddSize} dd-ring=${this.tabsMode.ddRing} dd-panel=${this.tabsMode.ddPanel} label=${tr('מסך')} .items=${items} .value=${this.view} @change=${(e: CustomEvent<{ id: string }>) => this.open(e.detail.id as View)}></sw-dropdown>`}
       <div class="room" @open-card=${(e: CustomEvent<{ id: string }>) => this.open('card', { who: e.detail.id })} @open-match=${() => this.open('match')} @new-customer=${() => (this.dialog = 'bills')}
-        @unit-pick=${(e: CustomEvent<{ id: string }>) => (this.unit = e.detail.id)} @linked=${(e: CustomEvent<{ n: number }>) => this.toaster.show(tr('קושרו {n} לקוחות.', { n: e.detail.n }))}>${this.room()}</div>
+        @unit-pick=${(e: CustomEvent<{ id: string }>) => (this.unit = e.detail.id)} @open-meter=${(e: CustomEvent<{ meter: string }>) => this.toaster.show(e.detail.meter ? tr('כאן נפתח דף המונה "{meter}".', { meter: e.detail.meter }) : tr('כאן נפתחת רשימת המונים של הלקוח.'))}
+        @match-card=${() => (this.dialog = 'bills')}
+        @match-answer=${(e: CustomEvent<{ ids: string[]; same: boolean }>) => { this.decided = new Set([...this.decided, ...e.detail.ids]); if (e.detail.same) this.toaster.show(tr('קושרו {n} לקוחות.', { n: e.detail.ids.length })); }}>${this.room()}</div>
     </sw-page>
     <customer-create-dialog .open=${this.dialog === 'bills' || this.dialog === 'people'} .door=${this.dialog === 'people' ? 'people' : 'bills'} .unit=${this.unit} .layout=${this.layout} .data=${this.data} .where=${this.where} .step=${this.step}
       @close=${() => (this.dialog = '')} @saved=${() => { this.dialog = ''; this.toaster.show(tr('נשמר. הלקוח מופיע עכשיו בכל המסכים.')); }}

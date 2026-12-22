@@ -1,0 +1,158 @@
+import { LitElement, css, html, nothing } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import '../components/sw-avatar';
+import '../components/sw-icon';
+import { describeError } from '../api/client';
+import { unitCustomer } from '../api/customers';
+import type { UnitCustomer } from '../api/generated/wire-customer-parts';
+import { residentsCss } from '../tenants/residents-styles';
+import { tr } from '../i18n/msg/customer-card';
+import { meterHref } from './routes';
+import { day, money, monthText, whole } from './words';
+
+/**
+ * CUSTOMER-CARD-2780 `<customer-unit-strip>`: the customer of a unit, over the residents of that unit (tenants/tenants-residents.ts) - who he is,
+ * what he owes, his last consumption and his meter, the way to his card, and who held the unit before. It only adds: the residents and every
+ * action on them stay as they were. When the resident's card below would lose a row it gives way and shrinks to one line.
+ */
+@customElement('customer-unit-strip')
+export class CustomerUnitStrip extends LitElement {
+  @property() unitId = '';
+  /** Where a customer's card opens, by his id. */
+  @property({ attribute: false }) hrefOf: (id: string) => string = () => '';
+  @property({ type: Boolean, reflect: true }) tight = true;
+  @state() private data: UnitCustomer | null = null;
+  @state() private error = '';
+  private seq = 0;
+  private ro?: ResizeObserver;
+  private mo?: MutationObserver;
+  private frame = 0;
+  private seen: ShadowRoot | null = null;
+  /** The height it takes with everything in it, once it was drawn that way for this unit. */
+  private full = 0;
+
+  static styles = [residentsCss, css`
+    :host { flex: none; inline-size: auto; }
+    .who { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sw-s-2) var(--sw-s-3); padding: var(--sw-s-3) var(--sw-s-3h); border-radius: var(--sw-r-md); background: var(--sw-accent-soft); }
+    .face { display: grid; place-items: center; inline-size: var(--sw-s-10); block-size: var(--sw-s-10); border-radius: 50%; background: var(--sw-surface); color: var(--sw-accent-text); }
+    .nm { min-inline-size: 0; line-height: 1.3; }
+    .nm small { display: block; font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
+    .nm b { display: block; font-size: var(--sw-fs-md); color: var(--sw-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    dl { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--sw-s-10) * 2), 1fr)); gap: var(--sw-s-2); margin: 0; }
+    dt { font-size: var(--sw-fs-sm); color: var(--sw-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    dd { margin: 0; font-weight: var(--sw-fw-semibold); color: var(--sw-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    dd.late { color: var(--sw-danger-text); }
+    a.link { color: var(--sw-accent-text); font-weight: var(--sw-fw-semibold); text-decoration: none; }
+    .before { margin: 0; font-size: var(--sw-fs-sm); color: var(--sw-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    :host { gap: var(--sw-s-1h); }
+    .line { background: var(--sw-accent-soft); color: inherit; text-decoration: none; padding-block: var(--sw-s-1h); }
+    .line sw-icon { flex: none; color: var(--sw-accent-text); }
+    .line .sum { flex: none; font-weight: var(--sw-fw-semibold); color: var(--sw-heading); }
+    .line .sum.late { color: var(--sw-danger-text); }
+    a.line:focus-visible { outline-offset: calc(-1 * var(--sw-focus-w)); }
+    @media (max-width: 56.1875em) { a.line, .who .pill { min-block-size: var(--sw-touch-desktop); box-sizing: border-box; } }
+  `];
+
+  connectedCallback() {
+    super.connectedCallback();
+    this.ro = new ResizeObserver(() => this.plan());
+    this.mo = new MutationObserver(() => this.plan());
+    if (this.parentElement) {
+      this.ro.observe(this.parentElement);
+      this.mo.observe(this.parentElement, { childList: true, subtree: true });
+    }
+  }
+
+  disconnectedCallback() {
+    this.ro?.disconnect();
+    this.mo?.disconnect();
+    cancelAnimationFrame(this.frame);
+    super.disconnectedCallback();
+  }
+
+  protected willUpdate(changed: Map<string, unknown>) {
+    if (changed.has('unitId')) void this.load();
+  }
+
+  protected updated() {
+    this.plan();
+  }
+
+  private async load() {
+    const mine = ++this.seq;
+    this.data = null;
+    this.error = '';
+    this.full = 0;
+    if (!this.unitId) return;
+    try {
+      const data = await unitCustomer(this.unitId);
+      if (mine === this.seq) this.data = data;
+    } catch (e) {
+      if (mine === this.seq) this.error = describeError(e);
+    }
+  }
+
+  private plan() {
+    cancelAnimationFrame(this.frame);
+    this.frame = requestAnimationFrame(() => this.fit());
+  }
+
+  /** Everything, while the resident's card below keeps all its rows; else one line. */
+  private fit() {
+    const inside = this.parentElement?.querySelector('tenants-resident-card')?.shadowRoot ?? null;
+    if (inside && inside !== this.seen) this.mo?.observe(inside, { childList: true, subtree: true }); // his phones and dates come after his name
+    this.seen = inside;
+    const card = inside?.querySelector<HTMLElement>('.rcard');
+    if (!this.data?.customer || !this.offsetHeight) return;
+    if (!this.tight) this.full = this.offsetHeight;
+    if (!card) { // nobody lives there: everything; the residents are still being read: a line, so nothing jumps under a pointer
+      if (!this.parentElement?.querySelector('sw-state-panel[state="loading"]')) this.tight = false;
+      return;
+    }
+    const rows = [...card.children] as HTMLElement[];
+    const look = getComputedStyle(card);
+    const needs = rows.reduce((sum, r) => sum + Math.max(r.offsetHeight, r.scrollHeight), 0) + (Number.parseFloat(look.rowGap) || 0) * Math.max(0, rows.length - 1)
+      + (Number.parseFloat(look.paddingTop) || 0) * 2;
+    const room = card.clientHeight + this.offsetHeight - needs;
+    this.tight = !this.full ? false : room < this.full; // drawn whole once, to know what it takes
+  }
+
+  private figures(d: UnitCustomer) {
+    const meter = d.meters[0];
+    const c = d.customer;
+    const power = d.use.power;
+    return html`<dl>
+      ${d.bills ? html`<div><dt>${d.bills.late ? tr('לתשלום, חלק באיחור') : tr('לתשלום')}</dt><dd class=${d.bills.late ? 'late' : ''} data-owed><bdi>${money(d.bills.to_pay)}</bdi></dd></div>
+        <div><dt>${tr('חשבונות פתוחים')}</dt><dd>${d.bills.open}</dd></div>` : nothing}
+      ${power ? html`<div><dt>${tr('חשמל, {month}', { month: monthText(power.ends_on) })}</dt><dd>${whole(power.amount)} ${tr('קוט״ש')}</dd></div>` : nothing}
+      ${meter ? html`<div><dt>${d.meters.length > 1 ? tr('מונים, {n}', { n: d.meters.length }) : tr('מונה')}</dt><dd><a class="link" data-meter href=${meterHref(meter, c?.billing?.id)} title=${tr('לדף המונה "{meter}"', { meter: meter.name })}>${meter.name}</a></dd></div>` : nothing}
+    </dl>`;
+  }
+
+  private before(d: UnitCustomer) {
+    const b = d.before;
+    return b ? html`<p class="before" data-before title=${b.name}>${b.starts_on ? tr('לפני כן: {name}, {from} עד {to}', { name: b.name, from: day(b.starts_on), to: day(b.ends_on) }) : tr('לפני כן: {name}, עד {to}', { name: b.name, to: day(b.ends_on) })}</p>` : nothing;
+  }
+
+  render() {
+    const d = this.data;
+    if (this.error) return html`<div class="well" role="status"><sw-icon name="warning" size="16"></sw-icon><div class="tx"><small title=${this.error}>${tr('הלקוח של היחידה לא נטען')}</small></div>
+      <button type="button" class="pill mini" @click=${() => void this.load()}>${tr('לנסות שוב')}</button></div>`;
+    if (!d) return html`<div class="well" aria-busy="true"><div class="tx"><small>${tr('טוען את הלקוח של היחידה')}</small></div></div>`;
+    const c = d.customer;
+    if (!c) return html`<div class="well" data-no-customer><sw-icon name="user" size="16"></sw-icon><div class="tx"><small>${tr('אין לקוח ביחידה הזו')}</small></div></div>${this.before(d)}`;
+    const icon = c.kind === 'company' ? 'building' : 'user';
+    if (this.tight) return html`<a class="well line" href=${this.hrefOf(c.id)} data-customer=${c.id} title=${tr('לכרטיס הלקוח של {name}', { name: c.name })}><sw-icon name=${icon} size="18"></sw-icon>
+      <div class="tx"><b>${c.name}</b></div>${d.bills ? html`<span class="sum ${d.bills.late ? 'late' : ''}">${tr('לתשלום {sum}', { sum: money(d.bills.to_pay) })}</span>` : nothing}<sw-icon name="chevron" size="16"></sw-icon></a>`;
+    return html`<section class="who" data-customer=${c.id} aria-label=${tr('הלקוח של היחידה')}>
+        ${c.kind === 'company' ? html`<span class="face" aria-hidden="true"><sw-icon name="building" size="20"></sw-icon></span>` : html`<sw-avatar decorative name=${c.name} size="40"></sw-avatar>`}
+        <div class="nm"><small>${c.billing ? tr('הלקוח של היחידה · לקוח {n}', { n: c.billing.customer_number }) : tr('הלקוח של היחידה')}</small><b title=${c.name}>${c.name}</b></div>
+        <a class="pill" href=${this.hrefOf(c.id)}>${tr('לכרטיס הלקוח')}</a>${this.figures(d)}</section>${this.before(d)}`;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'customer-unit-strip': CustomerUnitStrip;
+  }
+}

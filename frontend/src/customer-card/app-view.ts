@@ -33,18 +33,19 @@ export class CustomerAppView extends CustomerScreen {
   static styles = [unsafeCSS(inPhone(tokensCss)), unsafeCSS(inPhone(pageCss)), css`
     :host { display: flex; flex-direction: column; gap: 0.75rem; flex: 1; block-size: 100%; min-block-size: 0; }
     .phones { flex: 1; min-block-size: 0; display: flex; justify-content: center; align-items: stretch; gap: clamp(0.75rem, 2.4vw, 3rem); }
-    .device { flex: 0 1 23rem; min-inline-size: 0; max-block-size: 48rem; margin-block: auto; block-size: 100%; border-radius: 2.25rem; overflow: hidden; border: 0.375rem solid #101826; box-shadow: var(--sw-shadow); min-block-size: 0; }
-    .device .frame { inline-size: 100%; block-size: 100%; min-block-size: 0; overflow: hidden; }
+    .device { flex: 0 1 23rem; padding: 0; gap: 0; min-inline-size: 0; max-block-size: 56rem; margin-block: auto; block-size: 100%; border-radius: 2.25rem; overflow: hidden; border: 0.375rem solid var(--sw-heading); box-shadow: var(--sw-shadow); min-block-size: 0; }
+    .device .frame { inline-size: 100%; block-size: 100%; min-block-size: 0; overflow: hidden; border: 0; box-shadow: none; }
     .device .content { overflow: hidden; min-block-size: 0; padding-block-end: 0.75rem; }
     .device .top { padding-block: 0.875rem 0.625rem; }
     :host([data-layout='phone']) .device { border: 0; border-radius: var(--sw-r-lg); flex: 1; }
-    :host([data-layout='mid']) .device { font-size: 0.875rem; }
     .amount { font-size: 2rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
     .rowl { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; font-size: 0.9375rem; color: var(--sw-text-2); }
     .rowl b { color: var(--sw-text); font-weight: 650; text-align: end; overflow-wrap: anywhere; min-inline-size: 0; }
     .lines { display: flex; flex-direction: column; gap: 0.5rem; }
-    customer-use-bars { block-size: 7.5rem; }
-    .card .btn { flex: 1 1 0; }
+    :host-context([dir='rtl']) .ic.flip { transform: scaleX(-1); }
+    .turn { flex: none; }
+    customer-use-bars { block-size: 6.75rem; }
+    .card .actions .btn { flex: 1 1 0; }
     .done { display: grid; justify-items: center; gap: 0.375rem; text-align: center; }
     .done .ok-ic { display: grid; place-items: center; inline-size: 3rem; block-size: 3rem; border-radius: 50%; background: var(--sw-success-soft); color: var(--sw-success); }
   `];
@@ -112,8 +113,8 @@ export class CustomerAppView extends CustomerScreen {
   }
 
   render() {
-    if (this.layout !== 'phone') return html`<div class="phones">${PAGES.map((p) => this.draw(p))}</div>`;
-    return html`<sw-segmented block label=${tr('מסך באפליקציה')} .options=${[{ value: 'home', label: tr('בית') }, { value: 'bill', label: tr('חשבון') }, { value: 'receipt', label: tr('קבלה') }]} .value=${this.page}
+    if (this.layout !== 'phone') return html`<div class="phones">${(this.layout === 'mid' ? PAGES.slice(0, 2) : PAGES).map((p) => this.draw(p))}</div>`;
+    return html`<sw-segmented class="turn" block label=${tr('מסך באפליקציה')} .options=${[{ value: 'home', label: tr('בית') }, { value: 'bill', label: tr('חשבון') }, { value: 'receipt', label: tr('קבלה') }]} .value=${this.page}
         @change=${(e: CustomEvent<{ value: string }>) => (this.page = e.detail.value as Page)}></sw-segmented><div class="phones">${this.draw(this.page)}</div>`;
   }
 }
