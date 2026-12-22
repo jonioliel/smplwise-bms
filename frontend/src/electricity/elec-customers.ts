@@ -19,7 +19,7 @@ import { customersOn } from '../customer-card/switch'; // CUSTOMER-CARD-2780: th
 import { cardHref, matchHref } from '../customer-card/routes';
 import { customersOverview } from '../api/customers';
 import type { CustomerRow } from '../api/generated/wire-customer-parts';
-import type { ListRow } from '../customer-card/list-view';
+import type { ListPlace, ListRow } from '../customer-card/list-view';
 import { placesText } from '../customer-card/place-words';
 import { serverDoors, type Made } from '../customer-card/door-source';
 import { tr } from '../i18n/msg/electricity';
@@ -49,6 +49,8 @@ export class ElecCustomersPage extends ElecBase {
   @state() private overview: CustomerRow[] | null = null;
   /** CUSTOMER-CARD-2780: how many times the form over a customer's card saved: the card under it reads again. */
   @state() private saves = 0;
+  /** CUSTOMER-CARD-2780: the list as it was left, for whoever comes back to it from a customer. */
+  private readonly listPlace: ListPlace = { show: 'all', query: '', page: 1 };
   private shown = '';
   private numSeq = 0;
 
@@ -215,7 +217,7 @@ export class ElecCustomersPage extends ElecBase {
     const edit = this.params.get('edit') === '1';
     if (own) return html`<customer-card-page customerId=${own} .version=${this.saves} add=${this.params.get('add') ?? ''} back=${href.customers()} backLabel=${tr('כל הלקוחות')}></customer-card-page>${edit ? this.renderCard() : nothing}`;
     const list = this.st === 'loading' ? skeleton(5) : this.st === 'error' ? stateBox('error', 'warning', tr('לא ניתן לטעון את הלקוחות'), { label: tr('נסה שוב'), run: () => void this.loadList() })
-      : html`<customer-list-view .layout=${phone ? 'phone' : 'wide'} .rows=${this.rows()} match=${manage ? matchHref() : ''} create=${manage ? `#${route.customers()}/new` : ''}></customer-list-view>`;
+      : html`<customer-list-view .layout=${phone ? 'phone' : 'wide'} .rows=${this.rows()} .kept=${this.listPlace} match=${manage ? matchHref() : ''} create=${manage ? `#${route.customers()}/new` : ''}></customer-list-view>`;
     if (key === 'new' && manage) {
       return html`${list}<customer-create-dialog open door="electricity" .source=${serverDoors} .layout=${phone ? 'phone' : 'wide'} @close=${() => go(route.customers())}
         @saved=${(e: CustomEvent<{ made: Made }>) => { void this.loadList(true).then(() => go(route.customer(e.detail.made.id))); }}

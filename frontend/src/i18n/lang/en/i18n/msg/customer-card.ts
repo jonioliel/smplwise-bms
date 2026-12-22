@@ -80,7 +80,9 @@ export const en = {
   'הסתיים': 'Ended',
   'אנשי קשר': 'Contacts',
   'איש קשר': 'Contact',
+  'איש קשר: {name}': 'Contact: {name}',
   'מקבל חשבונות': 'Receives bills',
+  'מקבל חשבונות: {name}': 'Receives bills: {name}',
   'באפליקציה': 'In the app',
   'אין עדיין אנשי קשר.': 'No contacts yet.',
   'חשבונות ותשלומים': 'Bills and payments',
@@ -430,4 +432,6 @@ export const en = {
   'הלקוח הנוכחי: {name}': 'Current customer: {name}',
   'הצריכה של המונה "{meter}"': 'The consumption of meter "{meter}"',
   'לצריכה המלאה': 'Full consumption',
+  'חשבונות הלקוח לא נמצאים בגיבוי ששוחזר.': 'The customer\'s bills are not in the backup that was restored.',
+  'התאמה מחדש': 'Match again',
 };

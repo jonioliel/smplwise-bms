@@ -138,6 +138,8 @@ export interface Customer {
   elsewhere?: boolean;
   /** What waits for payment in electricity and water, as the server counted it (without it: counted from `bills`). */
   owed?: { toPay: number; open: number; late: boolean };
+  /** A backup from before him was restored, and his bills are not in it. */
+  billsLost?: boolean;
   /** The parts this reader does not get: their module is off, or he may not open their screen. */
   without?: readonly CardPart[];
 }

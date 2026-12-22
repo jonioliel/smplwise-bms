@@ -28,6 +28,8 @@ export class CustomerMatchView extends CustomerScreen {
   @property() problem = '';
   @property() chosen = '';
   @state() private open = false;
+  /** The pairs that were answered, and where the first of them stood: the one that takes its place gets the focus. */
+  private answered: { ids: readonly string[]; at: number } | null = null;
 
   static styles = [residentsCss, customerCss, css`
     .split { flex: 1; min-block-size: 0; display: grid; gap: var(--sw-s-3); grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); }
@@ -50,6 +52,23 @@ export class CustomerMatchView extends CustomerScreen {
     .keys .primary { flex: 1; justify-content: center; }
   `];
 
+  private get followed(): boolean {
+    return !!this.answered && !this.proposals.some((p) => this.answered?.ids.includes(p.id));
+  }
+  protected willUpdate(changed: Map<string, unknown>) {
+    if (changed.has('problem') && this.problem) this.answered = null;
+    if (!this.answered || !this.followed) return;
+    const rows = this.rows(this.group);
+    this.chosen = rows[Math.min(this.answered.at, rows.length - 1)]?.id ?? '';
+  }
+  protected updated() {
+    super.updated();
+    if (!this.followed) return;
+    this.answered = null;
+    const keys = [...this.renderRoot.querySelectorAll<HTMLElement>('[data-pair] > .well')];
+    (keys.find((k) => k.parentElement?.dataset['pair'] === this.chosen) ?? keys[0] ?? this.renderRoot.querySelector<HTMLElement>('#pairs'))?.focus();
+  }
+
   private rows(g: Group): Proposal[] {
     return this.proposals.filter((p) => groupOf(p) === g);
   }
@@ -64,6 +83,7 @@ export class CustomerMatchView extends CustomerScreen {
   /** `same: false`: decided the other way - the pair leaves the list and nothing is linked. */
   private answer(ids: readonly string[], same: boolean) {
     this.open = false;
+    this.answered = { ids, at: this.rows(this.group).findIndex((p) => ids.includes(p.id)) };
     this.say('match-answer', { ids, same });
   }
   /** Nobody was found for him: a card of his own, with a unit chosen next or without one. */
@@ -117,7 +137,7 @@ export class CustomerMatchView extends CustomerScreen {
           ${!phone && chosen ? html`<section class="panel" data-detail=${chosen.id}><h2><span class="t">${tr('מה יקרה באישור')}</span></h2>${this.detail(chosen)}</section>` : nothing}
         </div>
         ${phone && chosen ? html`<sw-dialog .open=${this.open} heading=${tr('מה יקרה באישור')} @close=${() => (this.open = false)}>${this.detail(chosen)}</sw-dialog>` : nothing}`
-        : html`<section class="panel fill" id="pairs">${this.nothingHere('check', this.proposals.length ? tr('אין מה לאשר בקבוצה הזו.') : tr('כל הלקוחות כבר מקושרים.'))}</section>`}`;
+        : html`<section class="panel fill" id="pairs" tabindex="-1">${this.nothingHere('check', this.proposals.length ? tr('אין מה לאשר בקבוצה הזו.') : tr('כל הלקוחות כבר מקושרים.'))}</section>`}`;
   }
 }
 

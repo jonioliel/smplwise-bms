@@ -12,6 +12,7 @@ import { residentsCss } from '../tenants/residents-styles';
 import { tr } from '../i18n/msg/customer-card';
 import { CustomerScreen } from './base';
 import { billsInOrder, holdingsInOrder, isRunning, lastDay, lastUse, owedOf, unpaid, type Bill, type CardPart, type Contact, type Customer, type Holding, type Inquiry } from './model';
+import { matchHref } from './routes';
 import { customerCss } from './styles';
 import { lastTurns, turnedRow, type TurnCan } from './turned-row';
 import { turnoverKey } from './turnover';
@@ -26,6 +27,8 @@ export interface CardCan {
   edit: boolean;
   places: boolean;
   account: boolean;
+  /** He may be matched to a customer of the bills. */
+  match?: boolean;
   /** Another customer may come in his place: from here with one unit of his ('here'), else from the unit itself ('unit'), and the card says so. */
   turnover?: 'here' | 'unit' | '';
   /** What a place that passed on still lets him do. */
@@ -69,6 +72,20 @@ export class CustomerCardView extends CustomerScreen {
       </div></section>`;
   }
 
+  /** A part was opened or closed: whoever holds the card keeps it in the address (`card-part`). */
+  private show(p: Part | '') {
+    this.open = p;
+    this.say('card-part', { part: p });
+  }
+
+  /** On a phone what was pressed is gone after the press: the focus goes to what took its place. */
+  protected updated(changed?: Map<string, unknown>) {
+    super.updated();
+    const was = changed?.get('open');
+    if (this.layout !== 'phone' || was === undefined) return;
+    this.renderRoot.querySelector<HTMLElement>(this.open ? '[data-card-back]' : `[data-open="${String(was)}"]`)?.focus();
+  }
+
   private has(c: Customer, p: Part): boolean {
     return !c.without?.includes(p);
   }
@@ -86,7 +103,7 @@ export class CustomerCardView extends CustomerScreen {
     const kpi = (color: string, value: TemplateResult | string, label: string) => html`<div class="kpi" style="--c:${color}"><span class="dot"></span><div><b><bdi>${value}</bdi></b><span class="l">${label}</span></div></div>`;
     const money1 = late ? (house ? tr('חשמל ומים לתשלום, חלק באיחור') : tr('לתשלום, חלק באיחור')) : house ? tr('חשמל ומים לתשלום') : tr('לתשלום');
     const all = [
-      this.has(c, 'bills') && (!c.without || c.owed) ? kpi(late ? 'var(--sw-danger)' : toPay ? 'var(--sw-warning)' : 'var(--sw-success)', money(toPay), money1) : nothing,
+      this.has(c, 'bills') && (!c.without || c.owed) && !c.billsLost ? kpi(late ? 'var(--sw-danger)' : toPay ? 'var(--sw-warning)' : 'var(--sw-success)', money(toPay), money1) : nothing,
       this.has(c, 'use') ? kpi('var(--sw-accent)', power ? html`${whole(power.value)} <small>${tr('קוט״ש')}</small>` : '-', power ? tr('חשמל, {month}', { month: monthText(power.month) }) : tr('חשמל')) : nothing,
       this.has(c, 'use') && (water || !c.without) ? kpi('var(--sw-accent)', water ? html`${whole(water.value)} <small>${tr('מ״ק')}</small>` : '-', water ? tr('מים, {month}', { month: monthText(water.month) }) : tr('מים')) : nothing,
       this.has(c, 'inquiries') ? kpi(open ? 'var(--sw-warning)' : 'var(--sw-success)', String(open), tr('פניות פתוחות')) : nothing,
@@ -141,12 +158,15 @@ export class CustomerCardView extends CustomerScreen {
 
   private bills(c: Customer) {
     const open = unpaid(c.bills);
+    const lost = c.billsLost ? tr('חשבונות הלקוח לא נמצאים בגיבוי ששוחזר.') : '';
+    const again = lost && this.can.match ? html`<a class="pill" href=${matchHref()} data-match-again><sw-icon name="link" size="15"></sw-icon>${tr('התאמה מחדש')}</a>` : nothing;
     return html`${this.head('list', tr('חשבונות ותשלומים'), open.length ? tr('{n} לתשלום', { n: open.length }) : '')}
+      ${lost && c.bills.length ? html`<div class="note-box" data-bills-lost><span>${lost}</span>${again}</div>` : nothing}
       ${c.bills.length ? this.list('bills', billsInOrder(c.bills), (b: Bill) => this.row(b.href, html`<sw-icon name=${utilityIcon(b.utility)} size="18"></sw-icon>
         <div class="tx"><b title=${billTitle(b)}>${billTitle(b)}</b><small>${b.state !== 'paid' && b.due ? tr('לתשלום עד {date}', { date: day(b.due) }) : b.number ? tr('חשבון {n}', { n: b.number }) : b.utility === 'house' ? tr('ועד הבית') : monthText(b.to)}</small></div>
         <bdi class="sum num">${money(b.amount)}</bdi><span class="tag ${b.said ? '' : stateTone(b.state)}">${b.said ?? stateText(b.state)}</span>`))
-        : this.nothingHere('list', c.number ? tr('אין עדיין חשבונות.') : tr('אין חשבונות. מספר לקוח ייקבע כשייפתח החשבון הראשון.'),
-          this.can.account ? html`<button type="button" class="pill" data-open-account @click=${() => this.say('card-account')}><sw-icon name="bolt" size="15"></sw-icon>${tr('פתיחת חשבון חשמל')}</button>` : undefined)}`;
+        : this.nothingHere('list', lost || (c.number ? tr('אין עדיין חשבונות.') : tr('אין חשבונות. מספר לקוח ייקבע כשייפתח החשבון הראשון.')),
+          this.can.account || again !== nothing ? html`${again}${this.can.account ? html`<button type="button" class="pill" data-open-account @click=${() => this.say('card-account')}><sw-icon name="bolt" size="15"></sw-icon>${tr('פתיחת חשבון חשמל')}</button>` : nothing}` : undefined)}`;
   }
 
   /** The product's card shows the chart of the meters themselves; the invented customers have months only. */
@@ -197,12 +217,12 @@ export class CustomerCardView extends CustomerScreen {
     const open = c.inquiries.filter((i) => i.open).length;
     const { toPay, late } = owedOf(c);
     const now = c.holdings.filter((h) => isRunning(h, this.today));
-    const line = (p: Part, icon: IconName, title: string, text: string, side: TemplateResult | string = '', tone = '') => html`<button type="button" class="well" data-open=${p} @click=${() => (this.open = p)}>
+    const line = (p: Part, icon: IconName, title: string, text: string, side: TemplateResult | string = '', tone = '') => html`<button type="button" class="well" data-open=${p} @click=${() => this.show(p)}>
       <span class="face sm" aria-hidden="true"><sw-icon name=${icon} size="17"></sw-icon></span><div class="tx"><b>${title}</b><small title=${text}>${text}</small></div>
       ${side ? (tone ? html`<span class="tag ${tone}">${side}</span>` : html`<bdi class="sum">${side}</bdi>`) : nothing}<sw-icon name="chevron" size="16"></sw-icon></button>`;
     const parts: Record<Part, () => TemplateResult> = {
       units: () => line('units', 'floor', tr('יחידות'), whereText(now)),
-      bills: () => line('bills', 'list', tr('חשבונות ותשלומים'), late ? tr('יש חשבון באיחור') : unpaid(c.bills).length ? tr('{n} לתשלום', { n: unpaid(c.bills).length }) : tr('אין מה לשלם'), c.without && !c.owed ? '' : money(toPay)),
+      bills: () => line('bills', 'list', tr('חשבונות ותשלומים'), c.billsLost ? tr('חשבונות הלקוח לא נמצאים בגיבוי ששוחזר.') : late ? tr('יש חשבון באיחור') : unpaid(c.bills).length ? tr('{n} לתשלום', { n: unpaid(c.bills).length }) : tr('אין מה לשלם'), c.billsLost || (c.without && !c.owed) ? '' : money(toPay)),
       use: () => line('use', 'activity', tr('צריכה'), use ? monthText(use.month) : tr('אין קריאות'), use ? html`${whole(use.value)} ${tr('קוט״ש')}` : ''),
       people: () => line('people', 'users', tr('אנשי קשר'), c.contacts[0]?.name ?? tr('אין עדיין'), c.contacts.length ? String(c.contacts.length) : ''),
       inquiries: () => line('inquiries', 'ticket', tr('פניות'), c.inquiries[0]?.title ?? tr('אין פניות'), open ? tr('{n} פתוחות', { n: open }) : '', 'warn'),
@@ -215,9 +235,10 @@ export class CustomerCardView extends CustomerScreen {
     const c = this.customer;
     if (!c) return nothing;
     if (this.layout === 'phone') {
-      if (!this.open || !this.has(c, this.open)) return html`${this.strip(c)}${this.hub(c)}`;
-      return html`<button type="button" class="pill back" @click=${() => (this.open = '')}>${tr('חזרה לכרטיס')}</button>
-        <div class="board one">${this.panel(this.open, c)}</div>`;
+      const one = ALL.find((p) => p === this.open && this.has(c, p));
+      if (!one) return html`${this.strip(c)}${this.hub(c)}`;
+      return html`<button type="button" class="pill back" data-card-back @click=${() => this.show('')}>${tr('חזרה לכרטיס')}</button>
+        <div class="board one">${this.panel(one, c)}</div>`;
     }
     if (this.layout === 'wide') {
       const parts = ALL.filter((p) => this.has(c, p));
@@ -228,7 +249,7 @@ export class CustomerCardView extends CustomerScreen {
     const pair = (pairs.find((k) => part && PAIRS[k.id as Pair].includes(part)) ?? pairs[0])?.id as Pair | undefined;
     const shown = pair ? PAIRS[pair].filter((p) => this.has(c, p)) : [];
     return html`${this.strip(c)}${this.kpis(c)}
-      ${pairs.length > 1 ? this.partTabs('customers.card', tr('חלקי הכרטיס'), pairs, pair ?? '', (id) => (this.open = PAIRS[id as Pair].find((p) => this.has(c, p)) ?? ''), 'parts') : nothing}
+      ${pairs.length > 1 ? this.partTabs('customers.card', tr('חלקי הכרטיס'), pairs, pair ?? '', (id) => this.show(PAIRS[id as Pair].find((p) => this.has(c, p)) ?? ''), 'parts') : nothing}
       <div class="board ${shown.length > 1 ? 'two' : 'one'}" id="parts">${shown.map((p) => this.panel(p, c))}</div>`;
   }
 }

@@ -160,8 +160,9 @@ class Reach:
 
 
 def bills_in_use(conn: sqlite3.Connection) -> bool:
-    """Whether the installation has, or had, a billing customer. Before the first one the residents' side keeps the customers alone."""
-    return conn.execute("SELECT EXISTS (SELECT 1 FROM energy_customers)").fetchone()[0] == 1
+    """Whether the installation has, or had, a billing customer (also one that a restore lost). Before the first one the residents' side
+    keeps the customers alone."""
+    return conn.execute("SELECT EXISTS (SELECT 1 FROM energy_customers) OR EXISTS (SELECT 1 FROM customers WHERE bills_lost_at IS NOT NULL)").fetchone()[0] == 1
 
 
 def bill_permissions(conn: sqlite3.Connection) -> tuple[str, ...]:
@@ -172,7 +173,8 @@ def bill_permissions(conn: sqlite3.Connection) -> tuple[str, ...]:
 # ---------------------------------------------------------------- reading
 
 # the details of a customer with a billing customer are that row's (also after it was closed: its name stays with the bills)
-_SQL = ("SELECT c.id, c.kind, c.energy_customer_id, c.revision + COALESCE(e.revision, 0) AS revision, e.customer_number, "
+# (`e.id`, not the column: a billing customer whose row is not there is no billing customer)
+_SQL = ("SELECT c.id, c.kind, e.id AS energy_customer_id, c.bills_lost_at, c.revision + COALESCE(e.revision, 0) AS revision, e.customer_number, "
         "e.deleted_at IS NOT NULL AS billing_closed, " + ", ".join(f"COALESCE(e.{k}, c.{k}) AS {k}" for k in DETAILS)
         + " FROM customers c LEFT JOIN energy_customers e ON e.id = c.energy_customer_id")
 
@@ -403,7 +405,7 @@ def _link_billing(reach: Reach, customer_id: str, energy_customer_id: str) -> No
     eb.get_customer(reach.conn, energy_customer_id)  # 404 for one that is not there or was closed
     if reach.conn.execute("SELECT 1 FROM customers WHERE energy_customer_id = ?", (energy_customer_id,)).fetchone():
         raise conflict("customer_billing_taken", msg("billing_taken"))
-    reach.conn.execute(f"UPDATE customers SET energy_customer_id = ?, {', '.join(f'{k} = ?' for k in DETAILS)} WHERE id = ?",
+    reach.conn.execute(f"UPDATE customers SET energy_customer_id = ?, bills_lost_at = NULL, {', '.join(f'{k} = ?' for k in DETAILS)} WHERE id = ?",
                        (energy_customer_id, *("" for _ in DETAILS), customer_id))
 
 

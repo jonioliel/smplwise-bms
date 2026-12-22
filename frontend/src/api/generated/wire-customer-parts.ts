@@ -117,6 +117,7 @@ export interface CustomerParts {
   can: CustomerCan;
   people: CustomerReached[];
   bills: CustomerBills | null;
+  bills_lost: boolean;
   use: CustomerUse;
   meters: CustomerMeter[];
   dues: CustomerDue[] | null;
