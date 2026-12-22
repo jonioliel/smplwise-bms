@@ -357,6 +357,7 @@ ROUTERS: tuple[Mount | Load | Step, ...] = (
     Mount("tenants_committee", "tenants"),  # TENANTS-COMMITTEE-SCREEN-2740: committee membership, phone approval for committee mode, "recently done"
     Mount("tenants_committee_items", "tenants"),  # TENANTS-COMMITTEE-SCHEDULES-2740: schedule values exposed to the committee, approvals, undo
     Mount("customers", "customers"),  # CUSTOMER-CARD-2780: one customer behind the bills, the units and the residents (404 while off)
+    Mount("customer_turnover", "customers"),  # CUSTOMER-TURNOVER-2780: a unit passes from one customer to the next (preview, save, undo)
     Mount("transit", "transit"),  # BUSTIMES-295: הגדרות › תחבורה ציבורית (stops, catalogue, health); the TV digest is a notices display route
     Mount("home_interface", "home"),  # HOME-SIMPLE-2420: the home interface (policy, rooms, favourites, wall panel exit)
     Mount("home_v3", "home"),  # HOME-V3-P1-2430: room wallpapers for everyone, the doors a guest may be given
