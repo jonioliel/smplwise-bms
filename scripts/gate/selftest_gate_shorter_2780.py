@@ -394,6 +394,9 @@ def part_w():
           and "joint = rg.joint_plan(" in sel and "smb, joint=joint)" in sel)
     check("W install map: the self-test goes to ~/gate2 next to the others",
           es.INSTALL_MAP.get("selftest_gate_shorter_2780.py") == ["gate2/selftest_gate_shorter_2780.py"])
+    check("W install map: the early list goes to ~ (release_gate2.sh and the entry check copy it next to their engine); it was a hand copy",
+          es.INSTALL_MAP.get("gate_early_layout.json") == ["gate_early_layout.json"]
+          and all("gate_early_layout.json; do" in (HERE / f).read_text(encoding="utf-8") for f in ("release_gate2.sh", "branch_check.sh")))
     lw = load("lw_shorter", HERE / "lint_spec_waits.py")
     code = "test('t', async ({ page }) => {\n  await page.click('#a');\n  %s\n  const b = await page.locator('#b').boundingBox();\n});\n"
     check("W the spec wait lint: quiet() and resized() are waits as settle() is; no wait at all is still a finding",
