@@ -413,4 +413,5 @@ export const en = {
   'שניהם נמצאים שם יחד': 'They are both there together',
   'תעריף': 'Tariff',
   'תעריף הבניין': 'Building tariff',
+  'החלפת לקוח': 'Replace the customer',
 };

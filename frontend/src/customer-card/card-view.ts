@@ -12,6 +12,7 @@ import { tr } from '../i18n/msg/customer-card';
 import { CustomerScreen } from './base';
 import { billsInOrder, holdingsInOrder, isRunning, lastUse, owedOf, unpaid, type Bill, type CardPart, type Contact, type Customer, type Holding, type Inquiry } from './model';
 import { customerCss } from './styles';
+import { turnoverKey } from './turnover';
 import { billTitle, day, inquiryIcon, kindText, money, monthText, numberText, placeKindIcon, reachText, roleText, spanText, stateText, stateTone, taxText, utilityIcon, whereText, whole } from './words';
 
 type Part = CardPart;
@@ -23,6 +24,8 @@ export interface CardCan {
   edit: boolean;
   places: boolean;
   account: boolean;
+  /** Another customer may come in his place: only with one unit of his, else it is done from the unit. */
+  turnover?: boolean;
 }
 const NOTHING: CardCan = { edit: false, places: false, account: false };
 
@@ -53,6 +56,7 @@ export class CustomerCardView extends CustomerScreen {
         ${c.phone ? html`<span><sw-icon name="phone" size="15"></sw-icon><bdi dir="ltr">${c.phone}</bdi></span>` : nothing}
         ${c.email ? html`<span title=${c.email}><sw-icon name="mail" size="15"></sw-icon><bdi dir="ltr">${c.email}</bdi></span>` : nothing}</div>` : nothing}
       <div class="acts">
+        ${this.can.turnover && !phone ? turnoverKey(() => this.say('card-turnover')) : nothing}
         ${this.can.edit ? html`<button type="button" class="pill" data-edit aria-label=${tr('עריכת הלקוח')} @click=${() => this.say('card-edit')}><sw-icon name="edit" size="16"></sw-icon>${phone ? nothing : tr('עריכה')}</button>` : nothing}
       </div></section>`;
   }
