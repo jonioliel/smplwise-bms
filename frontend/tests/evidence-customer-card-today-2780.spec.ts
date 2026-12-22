@@ -132,7 +132,10 @@ for (const look of LOOKS) {
     const strip = after.locator('customer-unit-strip');
     await expect(strip.locator('[data-customer]')).toBeVisible();
     await page.waitForTimeout(400);
-    if (info.project.name !== 'mobile') await expect(after.locator('[data-unit-row] [data-unit-customer]').first()).toBeVisible(); // the list of units says who, not "residents and businesses"
+    const rows = after.locator('[data-unit-row]');
+    await expect(rows.first()).toBeAttached(); // a tablet and a phone show the list in another step
+    if (info.project.name === 'desktop') expect(await rows.locator('[data-unit-count]').count(), 'every unit with people says who its customer is').toBe(0);
+    expect(await strip.evaluate((el) => [...(el.shadowRoot?.querySelectorAll('dt, dd') ?? [])].filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.textContent)), 'nothing in the strip is cut').toEqual([]);
     expect(await figures(after), 'the same source, so the same numbers').toEqual(before.figures);
     expect((await cardOf(after)).text, 'the resident is shown whole, as today').toBe(before.card.text);
     if (!before.card.cut) expect((await cardOf(after)).cut, 'no row of the resident is lost').toBe(false);

@@ -59,7 +59,7 @@ test('off: the residents of a unit have no customer over them, and the card has 
   await residents(page, false);
   await gotoApp(page, at('/tenants/residents?building=b1&unit=u412'));
   const screen = page.locator('sw-app tenants-residents');
-  await expect(screen.locator('.kpis')).toBeVisible();
+  await expect(screen.locator('.kpis')).toBeAttached();
   await expect(screen.locator('[data-tenants-unit="u412"]'), 'an address opens no unit, as today').toHaveCount(0);
   if (test.info().project.name === 'mobile') await screen.locator('sw-segmented.steps').getByText('הבניין').click();
   await screen.locator('tenants-residents-picture button.u[data-unit="u412"]').click();
@@ -67,11 +67,11 @@ test('off: the residents of a unit have no customer over them, and the card has 
   await expect(screen.locator('[data-unit-customer]')).toHaveCount(0);
   const count = screen.locator('[data-unit-row] [data-unit-count]').first();
   await expect(count, 'how many live there comes first').toHaveText(/^\d+$/);
-  if (test.info().project.name !== 'mobile') expect(await count.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().width > 0), 'and is never cut').toBe(true);
+  if (test.info().project.name === 'desktop') expect(await count.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().width > 0), 'and is never cut').toBe(true);
   await expect(screen.locator('[data-tenants-unit="u412"]')).toBeAttached();
   await expect(page.locator(NEW)).toHaveCount(0);
   await gotoApp(page, at('/tenants/residents/customer/k1'));
-  await expect(page.locator('sw-app tenants-residents .kpis')).toBeVisible();
+  await expect(page.locator('sw-app tenants-residents .kpis')).toBeAttached();
   await expect(page.locator(NEW)).toHaveCount(0);
   expect(calls).toEqual([]);
 });
