@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 
 import pytest
-from resident_bills_world import BEFORE, DANA, ELI, NOV, OCT, PARTNER, PHONE_A, PHONE_B, PHONE_PARTNER, SEP, TAX_ID, WATER, build, close
+from resident_bills_world import BEFORE, DANA, ELI, NOV, OCT, PARTNER, PHONE_A, PHONE_B, PHONE_NEW, PHONE_PARTNER, SEP, TAX_ID, WATER, build, close
 from tenants_gate_world import API, crid, set_switch
 
 from smplwise.wire import resident_bills as RW
@@ -180,6 +180,30 @@ def test_a_number_that_was_just_changed_does_not_open_the_earlier_bills(w):
     assert ask_all(w, DANA, bill["id"]) == nothing_there(w, DANA)
     w.sql("UPDATE tenant_cards SET same_person_at = '2026-12-10T09:00:00Z' WHERE id = ?", w.g.cards[DANA]["id"])
     assert w.ids(DANA) == [bill["id"]], "another manager confirmed it is the same person"
+
+
+def test_a_new_number_on_the_card_is_not_marked_until_the_bills_keeper_marks_it(w):
+    """The mark was given to the person of the number that stood on the card."""
+    bill, card = w.bill(DANA, OCT), w.g.card_now(DANA)
+    w.mark(DANA, PARTNER)
+    noa = w.g.bind("noa", "tenants_manager")
+    w.api("PATCH", f"/tenants/cards/{card['id']}", {"revision": card["revision"], "phone": PHONE_NEW}, 200, noa)
+    w.sql("UPDATE tenant_cards SET phone_changed_at = '2026-11-01T08:00:00Z', phone_changed_us = NULL WHERE id = ?", card["id"])  # the week is over
+    w.sign_in(DANA, PHONE_NEW)
+    closed(w, DANA)
+    assert ask_all(w, DANA, bill["id"]) == nothing_there(w, DANA)
+    assert w.g.rows("SELECT sees_bills FROM customer_contacts WHERE card_id = ?", card["id"]) == [{"sees_bills": 0}], "still a contact"
+    w.sign_in(PARTNER, PHONE_PARTNER)
+    assert w.ids(PARTNER) == [bill["id"]], "nobody else's mark"
+    w.mark(DANA, DANA)
+    assert w.ids(DANA) == [bill["id"]]
+
+
+def test_other_changes_of_the_card_and_the_same_number_keep_the_mark(w):
+    bill, card = w.bill(DANA, OCT), w.g.card_now(DANA)
+    w.api("PATCH", f"/tenants/cards/{card['id']}", {"revision": card["revision"], "phone": PHONE_A.replace("-", ""), "note": "קומה שנייה"})
+    w.sign_in(DANA, PHONE_A)
+    assert w.ids(DANA) == [bill["id"]]
 
 
 # ---------------------------------------------------------------- what is sent

@@ -19,6 +19,7 @@ from tenants_gate_world import API, PHONE_A, PHONE_B, Gate, build_gate, crid, se
 NOW = utc(2026, 12, 10, 10)
 PHONE_PARTNER = "050-000-0104"
 PHONE_BEFORE = "050-000-0105"
+PHONE_NEW = "050-000-0106"
 DANA, ELI, PARTNER, BEFORE = "דנה לוי", "אלי מזרחי", "אורי לוי", "פז אלון"
 TAX_ID = "000000018"  # invented; must never leave the server towards a resident
 WATER = "/infra/water"
