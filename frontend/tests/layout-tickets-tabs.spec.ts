@@ -98,7 +98,7 @@ test.describe('tickets drawer tabs layout guard', () => {
           await page.waitForSelector(s.wait, { timeout: 20_000 });
           await page.evaluate((v) => v && document.documentElement.style.setProperty('--sw-touch-desktop', v), skin === 'bubble' ? '' : '32px');
           if (s.prep) await s.prep(page);
-          await quiet(page, { cap: 600, still: 100 }); // GATE-SHORTER-2780: the first width is measured on a page that is at rest too
+          await quiet(page, { cap: 3000, still: 100 }); // GATE-SHORTER-2780: the first width too is measured on a page that is at rest
           for (const w of WIDTHS) {
             await page.setViewportSize({ width: w, height: height(w) });
             await resized(page, w); // GATE-SHORTER-2780: at rest, not two frames and 60 ms

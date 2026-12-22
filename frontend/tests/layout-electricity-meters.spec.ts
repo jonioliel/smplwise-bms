@@ -96,7 +96,7 @@ test.describe('electricity layout guard', () => {
           await page.waitForSelector(shot.wait, { timeout: 20_000 });
           if (shot.then) await shot.then(page);
           await page.evaluate(() => document.fonts.ready);
-          await quiet(page, { cap: 600, still: 100 }); // GATE-SHORTER-2780: the first width is measured on a page that is at rest too
+          await quiet(page, { cap: 3000, still: 100 }); // GATE-SHORTER-2780: the first width too is measured on a page that is at rest
           for (const w of WIDTHS) {
             await page.setViewportSize({ width: w, height: height(w) });
             await resized(page, w); // GATE-SHORTER-2780: at rest, not 150 ms

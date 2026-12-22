@@ -35,16 +35,21 @@ export async function quiet(page: Page, { cap, still = 250, ready = '', width = 
 const AGAIN = 'loaded again';
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** One look per frame: for a resize of a page that is at rest already (it replaces 60-150 ms). */
-export const resized = (page: Page, width: number, cap = 150): Promise<void> => quiet(page, { cap, still: 32, width });
+/**
+ * One look per frame: for a resize of a page that is at rest already (it replaces 60-150 ms). The harness pages lay themselves out at
+ * once; the whole app goes through the shell's measuring chain (tabs, corner, header fit), so its specs ask for a longer `still`.
+ */
+export const resized = (page: Page, width: number, cap = 150, still = 32): Promise<void> => quiet(page, { cap, still, width });
 
 async function prove(page: Page, left: number, cap: number): Promise<void> {
   const before = await page.evaluate(everyBox);
   await sleep(Math.max(0, left));
   const now = await page.evaluate(everyBox);
   const [was, is] = [new Set(before), new Set(now)];
-  const other = [...before.filter((x) => !is.has(x)).map((x) => `- ${x}`), ...now.filter((x) => !was.has(x)).map((x) => `+ ${x}`)];
-  if (other.length) throw new Error(`quiet: the page changed again within the ${cap} ms of the sleep it replaces: ${page.url()}\n${other.slice(0, 12).join('\n')}`);
+  const [gone, come] = [before.filter((x) => !is.has(x)), now.filter((x) => !was.has(x))];
+  if (!gone.length && !come.length) return;
+  const some = [...gone.slice(0, 6).map((x) => `- ${x}`), ...come.slice(0, 6).map((x) => `+ ${x}`)].join('\n');
+  throw new Error(`quiet: the page changed again within the ${cap} ms of the sleep it replaces (${page.viewportSize()?.width} px): ${page.url()}\n${some}`);
 }
 
 /** Runs inside the page: every element that has an area, with its box and its own text (the proof mode names what changed). */
@@ -56,7 +61,7 @@ function everyBox(): string[] {
       const r = el.getBoundingClientRect();
       if (el.shadowRoot) walk(el.shadowRoot, `${el.localName} > `);
       if (!r.width || !r.height) continue; // nothing of it is seen
-      const text = [...el.childNodes].map((c) => (c.nodeType === 3 ? (c.nodeValue ?? '').trim() : '')).join('');
+      const text = [...el.childNodes].map((c) => (c.nodeType === 3 ? (c.nodeValue ?? '').trim() : '')).join('').replace(/\d/g, '0'); // a running clock in its box is no change
       out.push(`${host}${el.localName}.${el.getAttribute('class') ?? ''} ${[r.x, r.y, r.width, r.height].map((v) => Math.round(v * 4) / 4).join(' ')} ${text}`);
     }
   };

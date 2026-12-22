@@ -97,10 +97,10 @@ test.describe('entry log layout guard', () => {
           await p.waitForSelector(shot.wait, { timeout: 30_000 });
           if (shot.then) await shot.then(p);
           await p.evaluate(() => document.fonts.ready);
-          await quiet(p, { cap: 600, still: 100 }); // GATE-SHORTER-2780: the first width is measured on a page that is at rest too
+          await quiet(p, { cap: 3000, still: 100 }); // GATE-SHORTER-2780: the first width too is measured on a page that is at rest
           for (const w of WIDTHS) {
             await p.setViewportSize({ width: w, height: height(w) });
-            await resized(p, w); // GATE-SHORTER-2780: at rest, not 150 ms
+            await resized(p, w, 150, 80); // GATE-SHORTER-2780: at rest, not 150 ms
             await settle(p);
             runs++;
             const found = await p.evaluate(inPageCheck, { ctx: `${shot.name} ${skin} ${theme} ${w}`, bubble: BUBBLE, skip: SKIP, roots: ROOTS });

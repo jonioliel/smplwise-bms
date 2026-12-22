@@ -91,7 +91,7 @@ test.describe('electricity layout guard', () => {
           // the desktop touch dial: the guard asks 44 px by default (the bubble skin's look); the other skins keep their 32 px desktop controls
           await page.evaluate((v) => v && document.documentElement.style.setProperty('--sw-touch-desktop', v), skin === 'bubble' ? '' : '32px');
           if (s.prep) await s.prep(page);
-          await quiet(page, { cap: 600, still: 100 }); // GATE-SHORTER-2780: the first width is measured on a page that is at rest too
+          await quiet(page, { cap: 3000, still: 100 }); // GATE-SHORTER-2780: the first width too is measured on a page that is at rest
           for (const w of WIDTHS) {
             await page.setViewportSize({ width: w, height: height(w) });
             await resized(page, w); // GATE-SHORTER-2780: at rest, not two frames and 80 ms

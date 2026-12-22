@@ -96,7 +96,7 @@ test.describe('update and restart screens: the layout guard', () => {
       if (sc.act) await sc.act(page);
       for (const w of WIDTHS) {
         await page.setViewportSize({ width: w, height: height(w) });
-        await resized(page, w);
+        await resized(page, w, 150, 80);
         runs++;
         const found = await page.evaluate(inPageCheck, { ctx: `${sc.name} ${skin} ${scheme} ${w}`, bubble: BUBBLE, skip: SKIP, targetSkip: TARGET_SKIP, roots: ['system-update'] });
         // the desktop touch dial (44 px above 1100 px) belongs to the bubble skin; the settings screens of the other skins keep the 26-36 px desktop buttons
