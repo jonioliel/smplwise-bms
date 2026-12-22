@@ -30,6 +30,7 @@ from ..rbac import INSTALLATION, Principal, authorize, permissions_anywhere, req
 from ..services import default_names as dn
 from ..services import incident_procedures as procs
 from ..services import incidents as svc
+from ..services.page_sources import refuse
 from ..wire import incident_procedures as W
 from ..wire import wire
 from ._common import rid as _rid
@@ -162,6 +163,8 @@ def _incident(conn: sqlite3.Connection, principal: Principal, incident_id: str, 
     require(conn, principal, READ, svc.target_of(row))
     if permission != READ:
         require(conn, principal, permission, svc.target_of(row))
+    if row["id"] in svc.closed_sources(conn, principal):  # PAGE-ACCESS-2770-SWEEP: it started at a camera closed to him
+        refuse(conn, principal, "incident", row["id"], permission)
     if open_only and row["status"] != "open":
         raise ApiError(409, "incident_closed", "האירוע כבר נסגר.")
     return row

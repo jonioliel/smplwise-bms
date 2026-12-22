@@ -19,6 +19,7 @@ from ..errors import ApiError
 from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import occupancy_store as store
 from ..services import zone_counts as zc
+from ..services.page_sources import Sources, require_recorder
 from ._common import rid as _rid
 
 router = APIRouter()
@@ -53,7 +54,13 @@ class MappingIn(_Body):
 @router.get("/occupancy/settings")
 def get_settings(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     require(conn, principal, CONFIGURE, INSTALLATION)
-    return {**zc.settings_view(conn), "mappings": len(zc.mappings(conn))}
+    return {**zc.settings_view(conn), "mappings": len(_open_mappings(conn, principal))}
+
+
+def _open_mappings(conn: sqlite3.Connection, principal: Principal) -> list[dict[str, Any]]:
+    """PAGE-ACCESS-2770-SWEEP: the zone mappings of the recorders open to the caller."""
+    sources = Sources(conn, principal)
+    return [m for m in zc.mappings(conn) if sources.recorder(m["recorder_id"], CONFIGURE)]
 
 
 @router.put("/occupancy/settings")
@@ -69,12 +76,13 @@ def put_settings(request: Request, body: SettingsIn, principal: Principal = Depe
 @router.get("/occupancy/mappings")
 def list_mappings(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     require(conn, principal, CONFIGURE, INSTALLATION)
-    return {"items": zc.mappings(conn)}
+    return {"items": _open_mappings(conn, principal)}
 
 
 @router.post("/occupancy/mappings", status_code=201)
 def add_mapping(request: Request, body: MappingIn, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     require(conn, principal, CONFIGURE, INSTALLATION)
+    require_recorder(conn, principal, body.recorder_id, CONFIGURE)
     out = zc.add_mapping(conn, recorder_id=body.recorder_id, camera_key=body.camera_key, frigate_zone=body.frigate_zone, area_id=body.area_id, actor=principal.user_id)
     audit(conn, actor=principal, action="occupancy.mapping.add", decision="allowed", resource_type="occupancy_mapping", resource_id=out["id"], request_id=_rid(request),
           details={"area_id": body.area_id})
@@ -85,6 +93,9 @@ def add_mapping(request: Request, body: MappingIn, principal: Principal = Depend
 def delete_mapping(request: Request, mapping_id: str = Path(min_length=1, max_length=64), principal: Principal = Depends(current_principal),
                    conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     require(conn, principal, CONFIGURE, INSTALLATION)
+    recorder_id = zc.mapping_recorder(conn, mapping_id)
+    if recorder_id is not None:
+        require_recorder(conn, principal, recorder_id, CONFIGURE)
     row = zc.delete_mapping(conn, mapping_id)
     audit(conn, actor=principal, action="occupancy.mapping.delete", decision="allowed", resource_type="occupancy_mapping", resource_id=mapping_id, request_id=_rid(request),
           details={"area_id": row["area_id"]})
@@ -96,13 +107,17 @@ def delete_mapping(request: Request, mapping_id: str = Path(min_length=1, max_le
 def _visible_areas(conn: sqlite3.Connection, principal: Principal) -> dict[str, str | None]:
     """area id -> its name, for the areas whose every feeding camera the caller may see."""
     cams: dict[str, list[str | None]] = {}
+    sources = Sources(conn, principal)
+    closed: set[str] = set()
     for r in store.area_camera_rows(conn):
+        if r["camera_id"] is None and not sources.recorder(r["recorder_id"], VIEW):  # not imported yet: its recorder decides
+            closed.add(r["area_id"])
         cams.setdefault(r["area_id"], []).append(r["camera_id"])
     names = {r["area_id"]: r["name"] for r in store.area_name_rows(conn)}
     out: dict[str, str | None] = {}
     for area, ids in cams.items():
         ok = all(authorize(conn, principal, VIEW, ("camera", cid) if cid else INSTALLATION).allowed for cid in ids)
-        if ok:
+        if ok and area not in closed:
             out[area] = names.get(area)
     return out
 

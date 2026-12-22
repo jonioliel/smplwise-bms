@@ -115,8 +115,9 @@ def update_settings(conn: sqlite3.Connection, principal: Principal, changes: dic
 # ---------------------------------------------------------------- the checks
 
 class Ctx:
-    def __init__(self, conn: sqlite3.Connection, settings: Settings, now: dt.datetime) -> None:
+    def __init__(self, conn: sqlite3.Connection, settings: Settings, now: dt.datetime, closed: frozenset[str] = frozenset()) -> None:
         self.conn, self.settings, self.now = conn, settings, now
+        self.closed = closed  # the recorders whose names are left out of the facts (the reader's recorder choice); the score is the installation's
         self.t = {k: _num(conn, k) for k in SETTINGS if not k.startswith("readiness.weight.")}
 
     def ago(self, **kw: float) -> str:
@@ -296,6 +297,7 @@ def _doors_waiting(c: Ctx) -> dict[str, Any] | None:
 
 def check_integrations(c: Ctx) -> dict[str, Any]:
     from . import health_report
+    from .health_for_reader import closed_check
 
     try:
         report = health_report.build(c.settings, c.conn, probe=False)
@@ -314,7 +316,8 @@ def check_integrations(c: Ctx) -> dict[str, Any]:
     health_score = sum(1.0 if x["status"] == "ok" else 0.5 if x["status"] == "warn" else 0.0 for x in known)
     total = len(known) + (1 if doors else 0)
     f = (health_score + (0.5 if doors else 0.0)) / total if total else None
-    facts = [_fact(x["label"], x["status"], x["status"] == "ok") if x["status"] != "unknown" else _fact(x["label"], t("readiness.integrations.not_asked")) for x in wanted]
+    facts = [_fact(x["label"], x["status"], x["status"] == "ok") if x["status"] != "unknown" else _fact(x["label"], t("readiness.integrations.not_asked")) for x in wanted
+             if not closed_check(x, c.settings, c.closed)]
     if doors:
         facts.append(_fact(t("readiness.next.door_map"), doors["text"], False))
     summary = t("readiness.integrations.summary", ok=sum(1 for x in known if x['status'] == 'ok'), total=len(known)) if known else t("readiness.integrations.all_ok")
@@ -377,10 +380,10 @@ def level_of(conn: sqlite3.Connection, score: int) -> str:
     return "almost" if score >= _num(conn, "readiness.band_almost_min") else "building"
 
 
-def evaluate(conn: sqlite3.Connection, settings: Settings, now: dt.datetime | None = None) -> dict[str, Any]:
+def evaluate(conn: sqlite3.Connection, settings: Settings, now: dt.datetime | None = None, closed: frozenset[str] = frozenset()) -> dict[str, Any]:
     """The whole report, computed now. Pure read."""
     now = now or dt.datetime.now(UTC)
-    ctx = Ctx(conn, settings, now)
+    ctx = Ctx(conn, settings, now, closed)
     weights = {cid: _num(conn, f"readiness.weight.{cid}") for cid in CHECKS}
     checks: list[dict[str, Any]] = []
     for cid, (group, source, _w, critical, title) in CHECKS.items():

@@ -504,6 +504,7 @@ class Job:
     urgency: str = "normal"
     attempt: int = 0
     camera_id: str | None = None  # the alert's camera (None = camera-less): what reach is re-checked against on a retry
+    recorder_id: str | None = None  # a camera-less alert's recorder (PAGE-ACCESS-2770-SWEEP)
     notification_id: str | None = None  # CR-018: set for a notification delivery - reach is then re-checked through services/notify_visibility
     delivery_id: str | None = None  # the delivery-log row this attempt updates
     mode: str = "new"  # new | renotify | escalate | resolved
@@ -538,7 +539,7 @@ def plan(conn: sqlite3.Connection, notice: dict[str, Any], now: dt.datetime | No
             decisions[user_id] = "inactive"
             continue
         principal = Principal(user_id=u["id"], username=u["username"] or "", display_name=u["display_name"] or "", source="push")
-        if not row_scope(conn, principal, "events.read").allows_row(camera_id):
+        if not row_scope(conn, principal, "events.read").allows_row(camera_id, notice.get("recorder_id")):
             decisions[user_id] = "no_reach"
             STATS["refused"] += 1
             continue
@@ -555,7 +556,7 @@ def plan(conn: sqlite3.Connection, notice: dict[str, Any], now: dt.datetime | No
             continue
         decisions[user_id] = "send"
         for s in subs:
-            jobs.append(Job(s["id"], user_id, s["endpoint"], s["p256dh"], s["auth"], payload, "high" if critical else "normal", camera_id=camera_id))
+            jobs.append(Job(s["id"], user_id, s["endpoint"], s["p256dh"], s["auth"], payload, "high" if critical else "normal", camera_id=camera_id, recorder_id=notice.get("recorder_id")))
     return jobs, decisions
 
 
@@ -581,7 +582,7 @@ def still_allowed(conn: sqlite3.Connection, job: Job) -> Job | None:
         if n is None or (n["state"] == "resolved" and job.mode != "resolved") or (job.mode == "escalate" and n["state"] != "open") or not Reach(conn, principal).can_see(_row_note(n)):
             STATS["refused"] += 1
             return None
-    elif not row_scope(conn, principal, "events.read").allows_row(job.camera_id):
+    elif not row_scope(conn, principal, "events.read").allows_row(job.camera_id, job.recorder_id):
         STATS["refused"] += 1
         return None
     job.endpoint, job.p256dh, job.auth = s["endpoint"], s["p256dh"], s["auth"]

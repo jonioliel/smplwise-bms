@@ -22,7 +22,7 @@ from fastapi import APIRouter, Body, Depends, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..audit import audit
-from ..auth import resolve_principal, resolve_remote_first, settings_of, touch_user
+from ..auth import conn_label, resolve_principal, resolve_remote_first, settings_of, touch_user
 from ..db import get_setting, is_busy
 from ..errors import ApiError, forbidden, not_found
 from ..rbac import INSTALLATION, Principal, audited_refusal, authorize, note_grant, permissions_anywhere, require
@@ -161,6 +161,13 @@ def session_caller(request: Request) -> Caller:
     if token and svc.is_device_token(token):
         raise ApiError(401, "session_required", "הפעולה הזו דורשת כניסה למערכת, לא רישום מכשיר.")
     principal = resolve_remote_first(request) if is_remote(request) else resolve_principal(request, settings_of(request))
+    # PAGE-ACCESS-2770-SWEEP: this router resolves its caller by itself (no auth.shared_steps), so the page gate runs here: the people in the
+    # building and every phone of the installation are parts of pages. A device token is not a person at a screen and is not asked.
+    from ..services import page_access
+
+    with request.app.state.db.connection(mode="read", label=conn_label(request)) as conn:
+        page_access.enforce(conn, principal, request.scope.get("path") or "", _rid(request), root_path=request.scope.get("root_path") or "",
+                            method=request.scope.get("method") or "GET")
     return Caller(principal)
 
 

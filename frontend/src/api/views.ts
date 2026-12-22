@@ -2,6 +2,7 @@
  * kiosk. Personal views belong to their owner; shared views need rbac.assign and are visible to everyone. */
 import { del, get, path, post, put } from './client';
 import type * as Wire from './generated/wire-views';
+import { viewLimit } from '../shell/page-gate';
 
 /* The wire shapes are the backend's response models (smplwise_vms/backend/smplwise/wire/views.py), generated into
  * ./generated/wire-views.ts: a field the server renames or drops is a compile error here (code review 07:F8 step 2). */
@@ -16,7 +17,12 @@ export interface ViewBody {
   kiosk: boolean;
 }
 
-export const listViews = () => get<Wire.SavedViewList>('views');
+/** PAGE-ACCESS-2770: a person who was given certain saved views gets those only - in the list, on the wall and in the kiosk alike. */
+export const listViews = async (): Promise<Wire.SavedViewList> => {
+  const all = await get<Wire.SavedViewList>('views');
+  const only = viewLimit();
+  return only ? { ...all, views: all.views.filter((v) => only.includes(v.id)) } : all;
+};
 export const createView = (body: ViewBody) => post<SavedView>('views', body);
 export const updateView = (id: string, body: ViewBody) => put<SavedView>(path`views/${id}`, body);
 export const deleteView = (id: string) => del(path`views/${id}`);

@@ -5,6 +5,7 @@
 import { closedErrorText } from './closed-errors';
 import { wiskeyRefusalOf } from './wiskey-refusal';
 import { tr } from '../i18n/msg/api-core';
+import { t } from '../i18n/he';
 import type { ErrorEnvelope, FieldProblem } from './generated/wire-errors';
 import { noteDateHeader, serverNow } from './server-clock';
 
@@ -320,7 +321,9 @@ async function send(path: string, init: RequestInit, ms = 0): Promise<RawReply> 
 /** CR-API-BLOB-2436 (07:F16): the error body of a failed answer, normalised field by field. A body that carries a string `code` is
  * the server's error model (missing fields filled, extra keys kept); anything else - FastAPI's 422 `{detail}`, a proxy's HTML page,
  * an empty body - is the fallback `http_<status>` with the status text. */
-function errorBody(status: number, statusText: string, text: string): ApiErrorBody {
+// PAGE-ACCESS-2770: `read` - a read that belongs to a page closed to this person (403 `page_closed`) is no fault: the part that asked says
+// "not shown" (sw-state-panel draws those words as one quiet line). A press that is refused keeps the server's sentence.
+function errorBody(status: number, statusText: string, text: string, read = false): ApiErrorBody {
   let data: unknown = null;
   try {
     data = text ? JSON.parse(text) : null;
@@ -332,7 +335,7 @@ function errorBody(status: number, statusText: string, text: string): ApiErrorBo
     return {
       ...b,
       code: b.code as string,
-      user_message: typeof b.user_message === 'string' ? b.user_message : '',
+      user_message: read && b.code === 'page_closed' ? t('states.notShown') : typeof b.user_message === 'string' ? b.user_message : '',
       retryable: typeof b.retryable === 'boolean' ? b.retryable : false,
       correlation_id: typeof b.correlation_id === 'string' ? b.correlation_id : '',
       details: b.details && typeof b.details === 'object' ? b.details : {},
@@ -347,6 +350,8 @@ export function apiResponse(path: string, init: RequestInit = {}): Promise<Respo
   return fetchApi(path, init);
 }
 
+const isRead = (init: RequestInit): boolean => /^(GET|HEAD)$/i.test(init.method ?? 'GET');
+
 interface BlobReply {
   blob: Blob;
   headers: Headers;
@@ -356,7 +361,7 @@ interface BlobReply {
  * A failure is thrown as an ApiError built from the server's own error body. */
 export async function apiBlob(path: string, init: RequestInit = {}): Promise<BlobReply> {
   const res = await fetchApi(path, init);
-  if (!res.ok) throw new ApiError(res.status, errorBody(res.status, res.statusText, await res.text()));
+  if (!res.ok) throw new ApiError(res.status, errorBody(res.status, res.statusText, await res.text(), isRead(init)));
   return { blob: await res.blob(), headers: res.headers };
 }
 
@@ -406,7 +411,7 @@ export async function api<T>(path: string, init: RequestInit = {}, timeoutMs?: n
     res = await send(path, init, ms);
   }
   if (res.status === 204) return undefined as T;
-  if (!res.ok) throw new ApiError(res.status, errorBody(res.status, res.statusText, res.text));
+  if (!res.ok) throw new ApiError(res.status, errorBody(res.status, res.statusText, res.text, isRead(init)));
   const text = res.text;
   let data: unknown = null;
   try {

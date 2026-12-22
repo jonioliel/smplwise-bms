@@ -4,6 +4,7 @@ import './sw-button';
 import { isApi } from '../api/session';
 import { getProfilesAccess } from '../api/access-profiles';
 import { pft } from '../i18n/wiskey-profiles';
+import { canOpen } from '../shell/can-open';
 
 /** One answer per page load for every link on the page (the people screen and the Settings view may both show one). */
 let ACCESS: Promise<boolean> | null = null;
@@ -34,7 +35,7 @@ export class WkProfilesLink extends LitElement {
   }
 
   render() {
-    if (!this.shown) return nothing;
+    if (!this.shown || !canOpen('#/wiskey/profiles')) return nothing;
     return html`<sw-button variant=${this.variant} icon="users" data-pf-entry title=${pft('entryHint')} @click=${() => (window.location.hash = '#/wiskey/profiles')}>${pft('entry')}</sw-button>`;
   }
 

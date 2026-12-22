@@ -12,11 +12,12 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
 from ..audit import audit
-from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
+from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..db import new_id, now_iso
 from ..errors import ApiError, field_error, forbidden, not_found
 from ..i18n import t as _t
 from ..rbac import INSTALLATION, Principal, audited_refusal, authorize, require
+from ..services import page_access, page_access_admin
 from ..services import video_text  # noqa: F401 - `views.*` texts (FIX-VIDEO2-2570)
 from ..services import views_store as store
 from ..services.access import camera_allowed, visible_camera_ids
@@ -94,10 +95,11 @@ def _check_cameras(conn: sqlite3.Connection, principal: Principal, cameras: list
 
 @router.get("/views", **wire(SavedViewList))
 def list_views(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
-    """The caller's own views plus every shared view; cameras the caller may not watch are left out and counted."""
+    """The caller's own views plus every shared view; cameras the caller may not watch are left out and counted. PAGE-ACCESS-2770: a person
+    limited to saved views gets those views (shared or not) and his own, and no other shared one."""
     visible = visible_camera_ids(conn, principal, "video.live")
     names = _names(conn)
-    rows = store.visible_views(conn, principal.user_id)
+    rows = store.visible_views(conn, principal.user_id, page_access.assigned_views(conn, principal))
     return {
         "views": [_view_dict(r, visible, names) for r in rows],
         "can_share": _can_manage_shared(conn, principal),
@@ -142,10 +144,17 @@ def update_view(view_id: str, body: ViewBody, request: Request, principal: Princ
     if len(cameras) > MAX_CAMERAS:
         raise field_error(_t("views.too_many_with_hidden", hidden=len(hidden), max=MAX_CAMERAS), ["cameras"],
                           extra={"hidden_cameras": len(hidden), "max": MAX_CAMERAS})
+    limits = page_access_admin.limited_by_view(conn, view_id)
+    if limits and set(cameras) - set(stored) and not page_access_admin.may_set(conn, principal):  # PAGE-ACCESS-2770: its cameras are somebody's limit
+        raise audited_refusal(conn, principal, ApiError(403, "view_limits", str(_t("page_access.view_limits"))), action="views.edit", resource_type="view",
+                              resource_id=view_id, reason="view_limits", request_id=_rid(request))
     store.update_view(conn, view_id, body.name.strip(), json.dumps(cameras), body.cols, body.rows, int(body.shared), int(body.kiosk), now_iso())
     audit(conn, actor=principal, action="views.update", decision="allowed", resource_type="view", resource_id=view_id,
           request_id=_rid(request), details={"name": body.name.strip(), "cameras": len(cameras), "shared": body.shared, "kiosk": body.kiosk,
-                                             **({"kept_hidden": len(hidden)} if hidden else {})})
+                                             **({"kept_hidden": len(hidden)} if hidden else {}),
+                                             **({"limits": [f"{k}:{i}" for k, i in limits], "added": sorted(set(cameras) - set(stored)),
+                                                 "removed": sorted(set(stored) - set(cameras))} if limits else {})})
+    page_access_admin.view_changed(conn, settings_of(request), limits)
     return _view_dict(store.view(conn, view_id), visible, _names(conn))  # the editor sees what he may watch, the hidden ones counted
 
 
@@ -179,4 +188,5 @@ def delete_view(view_id: str, request: Request, principal: Principal = Depends(c
     store.delete_view(conn, view_id, now_iso(), now_iso())
     audit(conn, actor=principal, action="views.delete", decision="allowed", resource_type="view", resource_id=view_id,
           request_id=_rid(request), details={"name": row["name"]})
+    page_access_admin.view_changed(conn, settings_of(request), page_access_admin.limited_by_view(conn, view_id))
     return {"id": view_id, "deleted": True}

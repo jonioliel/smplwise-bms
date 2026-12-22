@@ -34,3 +34,7 @@ smplwise_vms/wiskey_bundled/CHECKSUMS.sha256 -text
 
 # WISKEY-RC4-2310: the delivered synthetic WisKey contract fixture is byte-exact (size + SHA-256 are checked by the test).
 smplwise_vms/backend/tests/fixtures/wiskey/*.json -text
+
+# TENANTS-RESIDENT-KEY-2730: the signed residents' app package, when a release carries one, is byte-exact (its SHA-256 is offered to the
+# phones and its signature covers it); its description file is written with LF.
+smplwise_vms/downloads/*.apk binary

@@ -128,8 +128,11 @@ def entity_visible(conn: sqlite3.Connection, principal: Principal, entity_id: st
 
 def can_still(conn: sqlite3.Connection, principal: Principal) -> bool:
     """A picture of a Home Assistant camera that is not an NVR channel has no camera scope to check it against: it needs
-    video.live installation-wide (no floor- or camera-scoped grant reaches it) besides seeing the entity."""
-    return authorize(conn, principal, LIVE, INSTALLATION).allowed
+    video.live installation-wide (no floor- or camera-scoped grant reaches it) besides seeing the entity. PAGE-ACCESS-2770-SWEEP: and
+    the recorder choice's line of the cameras without a recorder open for live video."""
+    from .page_sources import Sources
+
+    return authorize(conn, principal, LIVE, INSTALLATION).allowed and Sources(conn, principal).recorder(None, LIVE)
 
 
 def _live_reply(kind: str, cam: dict[str, Any], **extra: Any) -> dict[str, Any]:

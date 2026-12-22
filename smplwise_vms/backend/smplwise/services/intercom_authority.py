@@ -209,6 +209,18 @@ class Authority:
         except Exception:  # noqa: BLE001 - fail closed
             return False
 
+    def _grants(self, binding: dict[str, Any], permission: str) -> bool:
+        """Does this ALLOW binding give the permission? PAGE-ACCESS-2770: not when the page choice of the person or the role withdrew it."""
+        if binding.get("effect") != "allow" or not self._holds(binding, permission):
+            return False
+        try:
+            from . import page_access
+
+            limits = page_access.limits(self.conn, self.principal)
+            return limits is None or permission in limits.allowed(binding["role_id"], (permission,))
+        except Exception:  # noqa: BLE001 - fail closed
+            return False
+
     def unrestricted(self, permission: str) -> bool:
         """The permission covers EVERY station, present and future: allowed at the installation, and no deny binding of a
         role carrying it at any scope that can contain a station (a site, a building, a station). A conservative reading:
@@ -234,7 +246,7 @@ class Authority:
                 held = False
             else:
                 held = any(
-                    b.get("effect") == "allow" and b.get("scope_type") in COVERING_SCOPES and self._holds(b, permission)
+                    b.get("scope_type") in COVERING_SCOPES and self._grants(b, permission)
                     for b in self._active()
                 )
             self._anywhere[permission] = held

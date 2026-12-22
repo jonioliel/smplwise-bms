@@ -61,6 +61,7 @@ FAMILIES: dict[str, tuple[str, tuple[str, ...]]] = {
     "TicketsCosts": ("wire-tickets-costs.ts", ("tickets_costs",)),
     "Views": ("wire-views.ts", ("views",)),
     "AccessCustomRoles": ("wire-access-custom-roles.ts", ("access_custom_roles",)),
+    "PageAccess": ("wire-page-access.ts", ("page_access",)),  # PAGE-ACCESS-2770
     "Recorders": ("wire-recorders.ts", ("recorders",)),
     "Calendar": ("wire-calendar.ts", ("calendar",)),
     "Notifications": ("wire-notifications.ts", ("notifications",)),

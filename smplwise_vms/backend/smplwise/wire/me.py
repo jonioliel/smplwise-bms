@@ -101,6 +101,16 @@ class MeSupportWindowOpen(WireModel):
     remaining_s: int
 
 
+class MePageAccess(WireModel):
+    """What an administrator left open to this person (services/page_access.me_block). `open` None: every page by permission (the choice
+    sets only a home page, saved views or recorders); `views` None: not limited to saved views."""
+    open: list[str] | None
+    home: str
+    recordings: bool
+    views: list[str] | None
+    sources_limited: bool
+
+
 class Me(WireModel):
     connection_pending_restart: bool = None
     """CR-022 / CR-024: system.configure holders only."""
@@ -132,6 +142,7 @@ class Me(WireModel):
     permission_revision: int
     permissions_fingerprint: str
     permissions_changed: bool
+    page_access: MePageAccess | None  # PAGE-ACCESS-2770: None = every page by permission
     bootstrap_state: str
     mode: Literal["full", "ha_only"]
     capabilities: dict[str, Any]

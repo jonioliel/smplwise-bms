@@ -115,14 +115,17 @@ export const listAudit = (opts: { prefix?: string; actor?: string; resourceId?: 
 export const SYNC_LABEL: Record<DirectoryUser['sync_status'], string> = {
   verified: tr('מסונכרן'),
   stale: tr('סנכרון מיושן'),
-  removed: tr('מושבת / נמחק ב־HA'),
-  unavailable: tr('לא בספריית HA'),
+  removed: tr('מושבת / נמחק במערכת הבית'),
+  unavailable: tr('לא ברשימת מערכת הבית'),
   unknown: tr('טרם סונכרן'),
   dev: tr('משתמש פיתוח'),
 };
 
 export const ACTION_LABEL: Record<string, string> = {
   'rbac.bind': tr('שיוך תפקיד'),
+  'page_access.save': tr('שמירת גישה לדפים'), // PAGE-ACCESS-2770
+  'page_access.clear': tr('ביטול הבחירה בגישה לדפים'),
+  'page_access.refused': tr('כניסה לדף סגור נדחתה'),
   'rbac.unbind': tr('ביטול שיוך'),
   'rbac.group_create': tr('יצירת קבוצה'),
   'rbac.group_members': tr('שינוי חברי קבוצה'),
@@ -134,8 +137,8 @@ export const ACTION_LABEL: Record<string, string> = {
   'rbac.role.update': tr('עדכון תפקיד'),
   'rbac.role.delete': tr('מחיקת תפקיד'),
   'rbac.bootstrap_admin': tr('מנהל ראשון (bootstrap)'),
-  'identity.user_disabled': tr('משתמש הושבת (HA)'),
-  'identity.user_enabled': tr('משתמש הופעל (HA)'),
+  'identity.user_disabled': tr('משתמש הושבת במערכת הבית'),
+  'identity.user_enabled': tr('משתמש הופעל במערכת הבית'),
   'identity.sync': tr('סנכרון ספרייה'),
 };
 

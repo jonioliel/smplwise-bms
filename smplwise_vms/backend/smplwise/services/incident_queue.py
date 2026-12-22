@@ -36,11 +36,12 @@ def read(conn: sqlite3.Connection, principal: Principal) -> list[sqlite3.Row]:
     """Every open incident this reader may read, oldest first - nothing cut yet."""
     out: list[sqlite3.Row] = []
     allowed: dict[tuple[str, str], bool] = {}
+    closed = set(svc.closed_sources(conn, principal))  # PAGE-ACCESS-2770-SWEEP
     for r in conn.execute("SELECT * FROM incidents WHERE status = 'open' ORDER BY opened_at, rowid").fetchall():
         t = svc.target_of(r)
         if t not in allowed:
             allowed[t] = authorize(conn, principal, "events.read", t).allowed
-        if allowed[t]:
+        if allowed[t] and r["id"] not in closed:
             out.append(r)
     return out
 

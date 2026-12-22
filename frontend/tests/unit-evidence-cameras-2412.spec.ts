@@ -89,7 +89,7 @@ test('the camera screen: without the WebRTC server the notice wins, also over a 
 test('the "cameras without a recorder" rows wrap their actions instead of running off a phone screen', () => {
   const card = read('components/standalone-cameras-card.ts');
   expect(card).toMatch(/li \{\s*display: flex;\s*flex-wrap: wrap;/);
-  expect(card).toContain('<span class="acts"><sw-button size="sm" variant="ghost" icon="live"');
+  expect(card).toMatch(/<span class="acts">\$\{canOpen\('#\/live\/cameras\/c'\) \? html`<sw-button size="sm" variant="ghost" icon="live"/); // PAGE-ACCESS-2770: "view" only while the camera page is open
   expect(card).toMatch(/li \.acts \{[^}]*margin-inline-start: auto;/);
   expect(card).toMatch(/li \.name \{\s*flex: 1 1 8em;\s*min-inline-size: 7em;/);
 });

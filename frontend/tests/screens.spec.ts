@@ -85,7 +85,7 @@ test.describe('all screen skeletons', () => {
     await expect(page.getByRole('dialog', { name: 'דנה' })).toBeVisible();
     await page.getByRole('button', { name: 'שיוך תפקיד' }).click();
     // Slotted drawer content is light DOM of <sw-drawer>, not a descendant of the shadow <aside role=dialog>.
-    await expect(page.getByText('שום דבר לא נכתב ל־HA')).toBeVisible();
+    await expect(page.getByText('שום דבר לא נכתב למערכת הבית')).toBeVisible();
     await page.screenshot({ path: path.join(OUT, `sc24-assign-${testInfo.project.name}.png`) });
   });
 

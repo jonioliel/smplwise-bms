@@ -1412,8 +1412,13 @@ export class ExplorePlanEditor extends LitElement {
     this.error = '';
     try {
       await setRenderMode(this.bundle.planVersionId, mode);
-      this.stylized = null;
       await this.load();
+      if (this.error) {
+        // SCREEN-FIXES-2780: the map still shows the picture of before; the result stays on the screen, so its key can be pressed again
+        this.error = tr('{reason} הבחירה נשמרה, אבל המפה לא נטענה מחדש. אפשר ללחוץ שוב.', { reason: this.error });
+        return;
+      }
+      this.stylized = null;
       this.flash(mode === 'stylized' ? tr('המפה מציגה עכשיו את שפת Arx') : tr('המפה מציגה את תוכנית המקור'), 3000);
     } catch (err) {
       this.error = describeError(err);

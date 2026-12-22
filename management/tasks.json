@@ -43289,8 +43289,8 @@
     "test_ids": [
       "AT-TENANTS-RESIDENT-KEY-2730-1"
     ],
-    "status": "BACKLOG",
-    "blocker": null,
+    "status": "IN_PROGRESS",
+    "blocker": "two USB copies of the key, then the first package",
     "priority": "P2",
     "model_policy": {
       "implementation": "balanced",
@@ -43302,7 +43302,8 @@
       "A branch of its own, the download-page change, a documented key procedure, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-22: the key was made with the owner's approval, its public fingerprint recorded in the product; no package is published before two USB copies"
     ],
     "owner": null,
     "commit": null,
@@ -43744,10 +43745,11 @@
     ],
     "evidence": [
       "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
-      "2026-12-21: Built on pilot/GATE-ANCHOR-CHAIN-2760 (20c295b9f); docs/changes/GATE-SPEED-ANALYSIS-2720.md. Merged into pilot/TRAIN-2760 at 4d752b85d; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run."
+      "2026-12-21: Built on pilot/GATE-ANCHOR-CHAIN-2760 (20c295b9f); docs/changes/GATE-SPEED-ANALYSIS-2720.md. Merged into pilot/TRAIN-2760 at 4d752b85d; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run.",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
     ],
     "owner": null,
-    "commit": "20c295b9f",
+    "commit": "bd934e3ae",
     "actual_cost_usd": null
   },
   {
@@ -43783,10 +43785,11 @@
     ],
     "evidence": [
       "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
-      "2026-12-21: Built on pilot/OPS-GUIDE-UPDATE-2720 (2fc3f77df); docs/changes/OPS-GUIDE-UPDATE-2720.md. Merged into pilot/TRAIN-2760 at 3553755e2; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run."
+      "2026-12-21: Built on pilot/OPS-GUIDE-UPDATE-2720 (2fc3f77df); docs/changes/OPS-GUIDE-UPDATE-2720.md. Merged into pilot/TRAIN-2760 at 3553755e2; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run.",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
     ],
     "owner": null,
-    "commit": "2fc3f77df",
+    "commit": "bd934e3ae",
     "actual_cost_usd": null
   },
   {
@@ -46567,10 +46570,11 @@
     ],
     "evidence": [
       "2026-12-20: Registered from the independent review of the committee schedules chain (private review file of 2026-12-20): findings C2 (an answered edit that left a disabled schedule running is applied when the re-read fails), C3 (an ok answer is recorded applied without looking at the value) and I1, question 2a. Covers rows UNKNOWN, LEFT-ENABLED and RELAY-ACK. Required before the feature is switched on in a building",
-      "2026-12-21: Built on pilot/TENANTS-COMMITTEE-SCHEDULES-FRESH-READ-2750 (9c11450f5); docs/changes/TENANTS-COMMITTEE-SCHEDULES-FRESH-READ-2750.md. Cherry-picked into pilot/TRAIN-2760 as 7c89fee6b, 49d6a5262, ad4458e8d; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run."
+      "2026-12-21: Built on pilot/TENANTS-COMMITTEE-SCHEDULES-FRESH-READ-2750 (9c11450f5); docs/changes/TENANTS-COMMITTEE-SCHEDULES-FRESH-READ-2750.md. Cherry-picked into pilot/TRAIN-2760 as 7c89fee6b, 49d6a5262, ad4458e8d; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run.",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
     ],
     "owner": null,
-    "commit": "9c11450f5",
+    "commit": "bd934e3ae",
     "actual_cost_usd": null
   },
   {
@@ -46608,10 +46612,11 @@
     ],
     "evidence": [
       "2026-12-20: Registered from the independent review of the committee schedules chain (private review file of 2026-12-20): finding C4 (widening the bound of a relay item moves the responsibility to an administrator who never confirmed the relay), question 1a. Required before the feature is switched on in a building",
-      "2026-12-21: Built on pilot/TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750 (b2e6a4910); docs/changes/TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750.md. Cherry-picked into pilot/TRAIN-2760 as dc4df734b, d0acf35d1, bc0f68d3a, d0a95082e; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run."
+      "2026-12-21: Built on pilot/TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750 (b2e6a4910); docs/changes/TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750.md. Cherry-picked into pilot/TRAIN-2760 as dc4df734b, d0acf35d1, bc0f68d3a, d0a95082e; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run.",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
     ],
     "owner": null,
-    "commit": "b2e6a4910",
+    "commit": "bd934e3ae",
     "actual_cost_usd": null
   },
   {
@@ -46852,10 +46857,11 @@
     ],
     "evidence": [
       "2026-12-20: Registered from the TENANTS-COMMITTEE-MODE-REDRAW-2750 change note, question 2a and its known limit (the frame and the other tabs still draw the whole page). Target 2.76, not 2.75",
-      "2026-12-21: Built on pilot/RESIDENT-FRAME-REDRAW-2760 (937477d24); docs/changes/RESIDENT-FRAME-REDRAW-2760.md. Merged into pilot/TRAIN-2760 at 7f7337b37; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run."
+      "2026-12-21: Built on pilot/RESIDENT-FRAME-REDRAW-2760 (937477d24); docs/changes/RESIDENT-FRAME-REDRAW-2760.md. Merged into pilot/TRAIN-2760 at 7f7337b37; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run.",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
     ],
     "owner": null,
-    "commit": "937477d24",
+    "commit": "bd934e3ae",
     "actual_cost_usd": null
   },
   {
@@ -47048,10 +47054,11 @@
     ],
     "evidence": [
       "2026-12-21: Registered from docs/changes/RELEASE-2750-TRAIN.md question 1a (a consistency gap, not a security gap: each item's building is checked against the member's seats)",
-      "2026-12-21: Built on pilot/TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760 (7d12d2dab); docs/changes/TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760.md. Merged into pilot/TRAIN-2760 at 7996fceaf; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run."
+      "2026-12-21: Built on pilot/TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760 (7d12d2dab); docs/changes/TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760.md. Merged into pilot/TRAIN-2760 at 7996fceaf; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run.",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
     ],
     "owner": null,
-    "commit": "7d12d2dab",
+    "commit": "bd934e3ae",
     "actual_cost_usd": null
   },
   {
@@ -47089,10 +47096,11 @@
     ],
     "evidence": [
       "2026-12-21: Registered from docs/changes/RELEASE-2750-TRAIN.md question 2a (LOCAL_ONLY_CHECKS holds step_up_methods only)",
-      "2026-12-21: Built on pilot/HEALTH-SUPPORT-DOC-RULE-2760 (61f33d504); docs/changes/HEALTH-SUPPORT-DOC-RULE-2760.md. Merged into pilot/TRAIN-2760 at b2c592739; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run."
+      "2026-12-21: Built on pilot/HEALTH-SUPPORT-DOC-RULE-2760 (61f33d504); docs/changes/HEALTH-SUPPORT-DOC-RULE-2760.md. Merged into pilot/TRAIN-2760 at b2c592739; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run.",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
     ],
     "owner": null,
-    "commit": "61f33d504",
+    "commit": "bd934e3ae",
     "actual_cost_usd": null
   },
   {
@@ -47130,10 +47138,11 @@
     ],
     "evidence": [
       "2026-12-21: Registered from docs/changes/TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750.md question 4 (the building picture pages by count, not by height)",
-      "2026-12-21: Built on pilot/TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760 (c1939646c); docs/changes/TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760.md. Merged into pilot/TRAIN-2760 at 3a272448c; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run."
+      "2026-12-21: Built on pilot/TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760 (c1939646c); docs/changes/TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760.md. Merged into pilot/TRAIN-2760 at 3a272448c; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run.",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
     ],
     "owner": null,
-    "commit": "c1939646c",
+    "commit": "bd934e3ae",
     "actual_cost_usd": null
   },
   {
@@ -47171,10 +47180,11 @@
     ],
     "evidence": [
       "2026-12-21: Registered from docs/changes/TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750.md question 6a (measured: 8 px over at 1280x600, fits from 610 px)",
-      "2026-12-21: Built on pilot/TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760 (c1939646c); docs/changes/TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760.md. Merged into pilot/TRAIN-2760 at 3a272448c; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run."
+      "2026-12-21: Built on pilot/TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760 (c1939646c); docs/changes/TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760.md. Merged into pilot/TRAIN-2760 at 3a272448c; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run.",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
     ],
     "owner": null,
-    "commit": "c1939646c",
+    "commit": "bd934e3ae",
     "actual_cost_usd": null
   },
   {
@@ -47210,10 +47220,11 @@
     ],
     "evidence": [
       "2026-12-21: Registered from docs/changes/RELEASE-2750-TRAIN.md section 12 (4 flaky in the full run) and the targeted run after it (3 flaky, 0 failures)",
-      "2026-12-21: Built on pilot/GATE-FLAKY-2760 (f72211ed5); docs/changes/GATE-FLAKY-2760.md. Merged into pilot/TRAIN-2760 at 515ea8d0b; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run."
+      "2026-12-21: Built on pilot/GATE-FLAKY-2760 (f72211ed5); docs/changes/GATE-FLAKY-2760.md. Merged into pilot/TRAIN-2760 at 515ea8d0b; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run.",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
     ],
     "owner": null,
-    "commit": "f72211ed5",
+    "commit": "bd934e3ae",
     "actual_cost_usd": null
   },
   {
@@ -47288,10 +47299,11 @@
     ],
     "evidence": [
       "2026-12-21: Registered from the 2.75 gates of 2026-12-21: a targeted run after a green targeted run became a full one of 181 minutes, and that run was red for a planned job without tests",
-      "2026-12-21: Built on pilot/GATE-ANCHOR-CHAIN-2760 (20c295b9f); docs/changes/GATE-ANCHOR-CHAIN-2760.md. Merged into pilot/TRAIN-2760 at 4d752b85d; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run."
+      "2026-12-21: Built on pilot/GATE-ANCHOR-CHAIN-2760 (20c295b9f); docs/changes/GATE-ANCHOR-CHAIN-2760.md. Merged into pilot/TRAIN-2760 at 4d752b85d; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run.",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
     ],
     "owner": null,
-    "commit": "20c295b9f",
+    "commit": "bd934e3ae",
     "actual_cost_usd": null
   },
   {
@@ -47327,10 +47339,11 @@
     ],
     "evidence": [
       "2026-12-21: Registered from the review of 2.76 (findings 1, 2, 5, 6 and 7; findings 3, 4, 8 and 9 go to 2.77)",
-      "2026-12-21: Built on pilot/REVIEW-FIX-2760 (069f6c7c3); docs/changes/REVIEW-FIX-2760.md. Merged into pilot/TRAIN-2760 at cde93b188; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run."
+      "2026-12-21: Built on pilot/REVIEW-FIX-2760 (069f6c7c3); docs/changes/REVIEW-FIX-2760.md. Merged into pilot/TRAIN-2760 at cde93b188; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run.",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
     ],
     "owner": null,
-    "commit": "069f6c7c3",
+    "commit": "bd934e3ae",
     "actual_cost_usd": null
   },
   {
@@ -47352,7 +47365,7 @@
     "test_ids": [
       "AT-RELEASE-2760-TRAIN-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "DONE",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -47365,10 +47378,11 @@
       "release/2760-all, docs/changes/RELEASE-2760-TRAIN.md, the 2.76.0 release commit, tag and add-on branch"
     ],
     "evidence": [
-      "2026-12-21: Registered with the train's registry commit; assembled under docs/changes/RELEASE-2760-TRAIN.md"
+      "2026-12-21: Registered with the train's registry commit; assembled under docs/changes/RELEASE-2760-TRAIN.md",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bd934e3ae",
     "actual_cost_usd": null
   },
   {
@@ -47407,6 +47421,324 @@
     ],
     "owner": null,
     "commit": "60526a04c",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "PAGE-ACCESS-2770",
+    "title": "Page access and recorder access per user and role: the server (contract, storage, enforcement) and the approved mockup",
+    "epic": "ACCESS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The choice of a user or a role closes pages, routes, recorders and cameras on the server; it only narrows; a system administrator is never limited; a person without a choice gets what he had; Every permission and every API route is owned by a page or named as common"
+    ],
+    "requirement_ids": [
+      "R-PAGE-ACCESS-2770-1"
+    ],
+    "test_ids": [
+      "AT-PAGE-ACCESS-2770-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/page_catalogue.json",
+      "smplwise_vms/backend/smplwise/page_routes.json",
+      "smplwise_vms/backend/smplwise/services/page_access.py",
+      "docs/changes/PAGE-ACCESS-2770-CONTRACT.md"
+    ],
+    "evidence": [
+      "2026-12-22: the mockup approved by the owner and built the same day; an independent review closed; merged into the 2.77 train"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "PAGE-ACCESS-2770-SWEEP",
+    "title": "Page access: the recorder and camera choice holds everywhere on the server",
+    "epic": "ACCESS",
+    "phase": "V2",
+    "dependencies": [
+      "PAGE-ACCESS-2770"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "No read, write, socket, message, report or cached answer gives a limited person anything of a recorder that is closed to him or of a camera outside his views; a person without a choice gets exactly what he had"
+    ],
+    "requirement_ids": [
+      "R-PAGE-ACCESS-2770-2"
+    ],
+    "test_ids": [
+      "AT-PAGE-ACCESS-2770-SWEEP-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/page_sources.py",
+      "smplwise_vms/backend/smplwise/services/health_for_reader.py",
+      "docs/changes/PAGE-ACCESS-2770-SWEEP.md"
+    ],
+    "evidence": [
+      "2026-12-22: built on pilot/PAGE-ACCESS-2770-SWEEP; the results are in the agent's report"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "PAGE-ACCESS-2770-UI",
+    "title": "Page access: the settings screen, the marks and the shell that follows /me.page_access",
+    "epic": "ACCESS",
+    "phase": "V2",
+    "dependencies": [
+      "PAGE-ACCESS-2770"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The approved mockup works against the API: load, save, cancel, 409 without losing the choice, back to the role or the permissions, add a permission; A closed page is in no menu, search, link or shortcut; its address shows the no-access page and neither loads the screen nor calls its API; One open page has no menu; a change through /me/ws applies at once, on the page the person stands on too; Saved views and recordings follow the choice; no scroll on desktop, tablet and phone; Hebrew, English, light and dark"
+    ],
+    "requirement_ids": [
+      "R-PAGE-ACCESS-2770-UI-1"
+    ],
+    "test_ids": [
+      "AT-PAGE-ACCESS-2770-UI-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/page-access/*",
+      "frontend/src/shell/page-gate.ts",
+      "frontend/src/shell/can-open.ts",
+      "frontend/src/shell/closed-links.ts",
+      "docs/changes/PAGE-ACCESS-2770-UI.md"
+    ],
+    "evidence": [
+      "docs/design/evidence/PAGE-ACCESS-2770/"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "NUMBER-CHANGE-CLOCK-TEST-STATE-2770",
+    "title": "The number change clock test gives back the order stamps it moved",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The test leaves the order stamps as it found them; the tests after it do not depend on it"
+    ],
+    "requirement_ids": [
+      "R-NUMBER-CHANGE-CLOCK-TEST-STATE-2770-1"
+    ],
+    "test_ids": [
+      "AT-NUMBER-CHANGE-CLOCK-TEST-STATE-2770-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/tests/test_tenants_number_change_clock_2750.py",
+      "docs/changes/NUMBER-CHANGE-CLOCK-TEST-STATE-2770.md"
+    ],
+    "evidence": [
+      "docs/changes/NUMBER-CHANGE-CLOCK-TEST-STATE-2770.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2770-TRAIN",
+    "title": "Release train 2.77.0: page access and recorder access on the server and the screens, a picture or live video on the station cards, the resident key's public fingerprint",
+    "epic": "RELEASE",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "The boarding branches merge onto 2.76.0 as published (v2.76.0, 1c6492407); the generated files are regenerated, never hand-merged; one migration, 0260; the UI is rebuilt with the bundle budget enforced; a full runner gate is green (or its failures fixed and a targeted re-run is green); the train document lists every row, merge, conflict and NOT_RUN."
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2770-TRAIN-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2770-TRAIN-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "release/2770-all, docs/changes/RELEASE-2770-TRAIN.md, the 2.77.0 release commit, tag and add-on branch"
+    ],
+    "evidence": [
+      "2026-12-22: Registered with the train's registry commit; assembled under docs/changes/RELEASE-2770-TRAIN.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RESIDENT-SAME-PERSON-2780",
+    "title": "The residents' page: a request and its answer belong to one person",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A request goes only with a session of the device it was made for; an answer reaches only the person it was asked for; a new request without the two rules fails the spec"
+    ],
+    "requirement_ids": [
+      "R-RESIDENT-SAME-PERSON-2780-1"
+    ],
+    "test_ids": [
+      "AT-RESIDENT-SAME-PERSON-2780-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/RESIDENT-SAME-PERSON-2780.md"
+    ],
+    "evidence": [
+      "docs/changes/RESIDENT-SAME-PERSON-2780.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SCREEN-FIXES-2780",
+    "title": "Results announced with the state that proves them; the committee's review names the building; the file import fits its height",
+    "epic": "UI",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A result is announced only after the state it stands on was read, and a failed read says so with a key that only reads; the review before sending names the picked building; the import's picture fits the height"
+    ],
+    "requirement_ids": [
+      "R-SCREEN-FIXES-2780-1"
+    ],
+    "test_ids": [
+      "AT-SCREEN-FIXES-2780-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/SCREEN-FIXES-2780.md"
+    ],
+    "evidence": [
+      "docs/changes/SCREEN-FIXES-2780.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "ACCESS-NAMES-AUTOMATIONS-2780",
+    "title": "Names instead of codes on the users page, and answers that fit an installation before its first sync",
+    "epic": "ACCESS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A permission is shown by its name; every GET route answers on an empty installation without a 500; the automations screen says it was not synced yet"
+    ],
+    "requirement_ids": [
+      "R-ACCESS-NAMES-AUTOMATIONS-2780-1"
+    ],
+    "test_ids": [
+      "AT-ACCESS-NAMES-AUTOMATIONS-2780-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/ACCESS-NAMES-AUTOMATIONS-2780.md"
+    ],
+    "evidence": [
+      "docs/changes/ACCESS-NAMES-AUTOMATIONS-2780.md"
+    ],
+    "owner": null,
+    "commit": null,
     "actual_cost_usd": null
   }
 ]

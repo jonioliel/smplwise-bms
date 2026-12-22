@@ -9,6 +9,7 @@ import { serverNow } from '../api/server-clock';
 import { castSessions, type CastSession } from '../api/cast';
 import { canAnywhere, isApi } from '../api/session';
 import { isOpen } from '../screens/cast-logic';
+import { onPageLimits } from '../shell/page-gate';
 
 type Listener = () => void;
 
@@ -38,7 +39,14 @@ class CastStore {
     };
   }
 
+  private offLimits: (() => void) | null = null;
+
   private attach() {
+    // PAGE-ACCESS-2770: other pages may bring the push with them, or take it away
+    this.offLimits = onPageLimits(() => {
+      this.detach();
+      this.attach();
+    });
     if (!CastStore.eligible()) return;
     this.stopWs = subscribeHa((m) => {
       if (m.type === 'cast_sessions_changed') void this.refresh();
@@ -51,6 +59,8 @@ class CastStore {
   }
 
   private detach() {
+    this.offLimits?.();
+    this.offLimits = null;
     this.stopWs?.();
     this.stopWs = null;
     window.clearInterval(this.clock);

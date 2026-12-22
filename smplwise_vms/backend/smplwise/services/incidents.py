@@ -26,7 +26,7 @@ from typing import Any
 
 from ..audit import audit
 from ..db import get_setting, new_id, set_setting
-from ..rbac import INSTALLATION, STATION, Principal, authorize
+from ..rbac import INSTALLATION, STATION, Principal, _active_bindings, authorize
 from .correlation import OPEN_STATES, _inside, polygons_touch, tracked_kind
 from .timeutil import iso_utc, parse_utc
 
@@ -182,6 +182,56 @@ def may(conn: sqlite3.Connection, principal: Principal, permission: str, row: sq
     return authorize(conn, principal, permission, target_of(row)).allowed
 
 
+def _closed_to(conn: sqlite3.Connection, principal: Principal) -> tuple[frozenset[str], frozenset[str] | None]:
+    """PAGE-ACCESS-2770-SWEEP: (the cameras closed to the reader for events.read - by a deny on them or by his recorder choice -, the
+    recorders open to him, None = every one). Nothing beyond his bindings is read for a person with neither."""
+    from .access import camera_scope
+    from .page_sources import Sources
+
+    active = _active_bindings(conn, principal)
+    sources = Sources(conn, principal, active)
+    if not sources.limited and not any(b["effect"] == "deny" for b in active):
+        return frozenset(), None
+    return camera_scope(conn, principal, "events.read").denied, sources.open_recorders("events.read")
+
+
+def closed_sources(conn: sqlite3.Connection, principal: Principal) -> list[str]:
+    """PAGE-ACCESS-2770-SWEEP: the incidents that started at a camera, or from an event of a recorder, that is closed to the reader
+    (`_closed_to`): the title names it, and the event itself is not his to see. Read on top of the floor's permission by every reader of
+    incidents."""
+    denied, opened = _closed_to(conn, principal)
+    if not denied and opened is None:
+        return []
+    cams, recs = json.dumps(sorted(denied)), json.dumps(sorted(opened or ()))
+    return [r[0] for r in conn.execute(
+        "SELECT i.id FROM (SELECT id, source, source_ref, CASE WHEN json_valid(facts_json) THEN facts_json ELSE '{}' END AS facts FROM incidents) i "
+        "LEFT JOIN events e ON i.source = 'event' AND e.id = i.source_ref WHERE e.camera_id IN (SELECT value FROM json_each(?)) "
+        "OR (? AND e.camera_id IS NULL AND e.recorder_id IS NOT NULL AND e.recorder_id NOT IN (SELECT value FROM json_each(?))) "
+        "OR (json_extract(i.facts, '$.detector.kind') = 'camera' AND json_extract(i.facts, '$.detector.id') IN (SELECT value FROM json_each(?))) "
+        "OR EXISTS (SELECT 1 FROM json_each(i.facts, '$.cameras') c "
+        "WHERE json_extract(c.value, '$.relation') = 'source' AND json_extract(c.value, '$.camera_id') IN (SELECT value FROM json_each(?)))",
+        (cams, opened is not None, recs, cams, cams)).fetchall()]
+
+
+def _hide_closed_triggers(conn: sqlite3.Connection, principal: Principal, steps: list[dict[str, Any]]) -> None:
+    """A trigger added to an incident of an open place may come from a camera or a recorder closed to the reader: the step stays in the chain
+    and names nothing. An event that is gone cannot say what it named, so to a person something is closed to it names nothing either."""
+    added = [s for s in steps if s["kind"] == "event_added" and s["ref_id"] and s["ref_type"] in ("event", "manual")]
+    if not added:
+        return
+    denied, opened = _closed_to(conn, principal)
+    if not denied and opened is None:
+        return
+    for s in added:
+        if s["ref_type"] == "manual":  # opened at a marker: the camera (or the device) itself
+            hide = s["ref_id"] in denied
+        else:
+            e = conn.execute("SELECT camera_id, recorder_id FROM events WHERE id = ?", (s["ref_id"],)).fetchone()
+            hide = e is None or (e["camera_id"] in denied if e["camera_id"] else opened is not None and e["recorder_id"] is not None and e["recorder_id"] not in opened)
+        if hide:
+            s["text"] = s["ref_id"] = None
+
+
 # ---------------------------------------------------------------- the place: floor, zone, neighbours
 
 def _zones(conn: sqlite3.Connection, floor_id: str) -> list[tuple[str, list[dict[str, float]]]]:
@@ -317,14 +367,16 @@ def _actor_name(p: Principal | None) -> str | None:
     return p.display_name or p.username or None
 
 
-def _merge_target(conn: sqlite3.Connection, floor_id: str | None, window_s: int, now: dt.datetime) -> sqlite3.Row | None:
+def _merge_target(conn: sqlite3.Connection, floor_id: str | None, window_s: int, now: dt.datetime, actor: Principal | None = None) -> sqlite3.Row | None:
+    """The newest open incident of the floor inside the merge window. PAGE-ACCESS-2770-SWEEP: for a person, of those he may read - what he
+    opens never disappears into an incident that is closed to him."""
     # ALARM-PROCEDURE-2660: the stamps have one-second resolution; `rowid DESC` makes "the newest" the one inserted last inside a second
     if window_s <= 0:
         return None
     lo = _stamp(now - dt.timedelta(seconds=window_s))
-    if floor_id:
-        return conn.execute("SELECT * FROM incidents WHERE status = 'open' AND floor_id = ? AND last_trigger_at >= ? ORDER BY last_trigger_at DESC, rowid DESC LIMIT 1", (floor_id, lo)).fetchone()
-    return conn.execute("SELECT * FROM incidents WHERE status = 'open' AND floor_id IS NULL AND last_trigger_at >= ? ORDER BY last_trigger_at DESC, rowid DESC LIMIT 1", (lo,)).fetchone()
+    closed = json.dumps(closed_sources(conn, actor) if actor is not None else [])
+    where = "status = 'open' AND " + ("floor_id = ?" if floor_id else "floor_id IS NULL") + " AND last_trigger_at >= ? AND id NOT IN (SELECT value FROM json_each(?))"
+    return conn.execute(f"SELECT * FROM incidents WHERE {where} ORDER BY last_trigger_at DESC, rowid DESC LIMIT 1", (*([floor_id] if floor_id else []), lo, closed)).fetchone()
 
 
 def open_incident(conn: sqlite3.Connection, *, source: str, title: str, floor_id: str | None = None, x: float | None = None, y: float | None = None,
@@ -354,7 +406,7 @@ def open_incident(conn: sqlite3.Connection, *, source: str, title: str, floor_id
     who = _actor_name(actor)
     kind = "user" if actor is not None else "system"
     itype = incident_type or procs.type_for(source, event_type, event_raw_type)
-    merge = _merge_target(conn, floor_id, int(cfg["incident.merge_window_s"]), now)
+    merge = _merge_target(conn, floor_id, int(cfg["incident.merge_window_s"]), now, actor)
     procs_on = procs.procedures_on(conn)  # re-review RM2 / RL7: with the procedures off, the merge is exactly as before this feature
     if (merge is not None and procs_on and incident_type in procs.OWN_INCIDENT and (merge["incident_type"] or "general") != incident_type
             and procs.rank(incident_type) >= procs.rank(merge["incident_type"] or "general")):
@@ -445,6 +497,7 @@ def chain(conn: sqlite3.Connection, row: sqlite3.Row, principal: Principal, lang
         if s["kind"] == "closed" and row["classification"]:
             d["classification"] = row["classification"]
         steps.append(d)
+    _hide_closed_triggers(conn, principal, steps)
     steps += procs.log_steps(conn, row["id"], lang)
     pending: list[str] = []
     nid = row["notification_id"]
@@ -621,7 +674,9 @@ def scope_clause(conn: sqlite3.Connection, principal: Principal, status: str = "
     cap applies after it - the list (`visible`) and the shift summary's incidents section (SHIFT-SCOPE-LIMIT-2670). One
     authorize(events.read) per distinct floor the incidents of `status` name, at target_of (the floor, else the installation) - the
     decisions of before, taken per target instead of per row of a capped page. ("", []) = every one is readable (no clause: the statement
-    of before); None = none is."""
+    of before); None = none is. PAGE-ACCESS-2770-SWEEP: less the incidents of `closed_sources`."""
+    closed = closed_sources(conn, principal)
+    hide = "id NOT IN (SELECT value FROM json_each(?))"
     one = "" if status == "all" else " WHERE status = ?"
     floors: list[str] = []
     null_ok = refused = False
@@ -633,14 +688,16 @@ def scope_clause(conn: sqlite3.Connection, principal: Principal, status: str = "
         else:
             floors.append(r["floor_id"])
     if not refused:
-        return "", []
+        return (hide, [json.dumps(closed)]) if closed else ("", [])
     parts, args = [], []
     if floors:
         parts.append("floor_id IN (SELECT value FROM json_each(?))")  # one parameter, any number of floors
         args.append(json.dumps(floors))
     if null_ok:
         parts.append("floor_id IS NULL")
-    return ("(" + " OR ".join(parts) + ")", args) if parts else None
+    if not parts:
+        return None
+    return ("(" + " OR ".join(parts) + ")" + (f" AND {hide}" if closed else ""), args + ([json.dumps(closed)] if closed else []))
 
 
 def visible(conn: sqlite3.Connection, principal: Principal, *, status: str = "all", limit: int = 50) -> list[sqlite3.Row]:

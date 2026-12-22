@@ -472,14 +472,14 @@ function itemScreen(ctx: SectionCtx, home: () => void): (Node | null)[] {
   return [top, card, shown(ctx) ?? requestBlock(ctx, it), it.state === 'active' ? actions(ctx, it) : null, pager];
 }
 
-function reviewScreen(ctx: SectionCtx): (Node | null)[] {
+function reviewScreen(ctx: SectionCtx, whereLine: Node | null): (Node | null)[] {
   const it = data?.items[at];
   const back = (): void => { screen = 'item'; notice = null; ctx.rerender(); };
   if (!it || draft === null) { screen = 'item'; return [bar(ctx, say(ctx, 'review'), back), h('p', { class: 'hint' }, say(ctx, 'loading'))]; }
   const to = draft;
   const name = ctx.lang === 'en' && it.name_en ? it.name_en : it.name_he;
   const card = h('div', { class: 'card', attrs: { 'data-review': it.id } },
-    h('div', { class: 'card-head' }, icon(ICONS.clock), h('b', { class: 'cm-one' }, name)),
+    h('div', { class: 'card-head' }, icon(ICONS.clock), h('b', { class: 'cm-one' }, name)), whereLine,
     h('p', { class: 'cs-big', attrs: { 'data-from-to': `${it.value}-${to}` } }, say(ctx, 'fromTo', { from: valueText(it.kind, it.value, ctx.lang), to: valueText(it.kind, to, ctx.lang) })),
     h('p', { attrs: { 'data-approval': it.needs_approval ? 'waits' : 'now' } }, say(ctx, it.needs_approval ? 'waits' : 'now')),
     data && data.undo_hours ? h('p', null, say(ctx, 'undoFor', { n: data.undo_hours })) : null,
@@ -490,8 +490,9 @@ function reviewScreen(ctx: SectionCtx): (Node | null)[] {
 }
 
 /** The part's screens inside the committee tab (committee mode draws the section around them; `home` returns to the committee home;
- * `building`: the picked building). Another person or another building starts anew. */
-export function renderSchedules(ctx: SectionCtx, home: () => void, building?: string): (Node | null)[] {
+ * `building`: the picked building; `whereLine`: its line for the review, as on the committee's other reviews - null for a member of one
+ * building). Another person or another building starts anew. */
+export function renderSchedules(ctx: SectionCtx, home: () => void, building?: string, whereLine: Node | null = null): (Node | null)[] {
   adopt();
   const id = `${ctx.generation}:${ctx.me.device.id}:${building ?? ''}`;
   if (id !== owner) { owner = id; where = building; reset(); }
@@ -506,5 +507,5 @@ export function renderSchedules(ctx: SectionCtx, home: () => void, building?: st
   // coming back to the screen (from another tab of the page, or back online): the old screen is still in the document while
   // the new one is drawn, so a screen that is not there yet is one being entered - read again (review R3)
   else if (data && !loading && !document.querySelector('[data-screen="committee"][data-view="items"]')) fetchItems(ctx);
-  return screen === 'review' ? reviewScreen(ctx) : itemScreen(ctx, leave);
+  return screen === 'review' ? reviewScreen(ctx, whereLine) : itemScreen(ctx, leave);
 }

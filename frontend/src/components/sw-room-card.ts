@@ -7,6 +7,7 @@ import type { IconName } from './sw-icon';
 import type { HaActionSpec } from '../api/ha';
 import { snapshotUrl } from '../api/media';
 import { tr } from '../i18n/msg/components';
+import { canOpen, PLAYBACK } from '../shell/can-open';
 
 /**
  * PLAN3D-R28-UI-2433 (round 28 mockup, app/room.html): the room card. A tap on a room - its pill, its plate in the 3D, its polygon in
@@ -746,7 +747,7 @@ export class SwRoomCard extends LitElement {
       </div>
       <footer>
         ${m.areaHref ? html`<a class="pri" href=${m.areaHref} data-room-open-area>${tr('לעמוד החדר')}</a>` : nothing}
-        <button type="button" data-room-recordings ?disabled=${!m.cameras.length} @click=${() => m.cameras[0] && this.emit('room-card-recordings', { id: m.cameras[0].id })}><sw-icon name="history" size=${16}></sw-icon>${tr('הקלטות')}</button>
+        ${canOpen(PLAYBACK) ? html`<button type="button" data-room-recordings ?disabled=${!m.cameras.length} @click=${() => m.cameras[0] && this.emit('room-card-recordings', { id: m.cameras[0].id })}><sw-icon name="history" size=${16}></sw-icon>${tr('הקלטות')}</button>` : nothing}
       </footer>
     `;
   }

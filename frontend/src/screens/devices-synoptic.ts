@@ -28,6 +28,7 @@ import { floorScreenBuilding } from '../api/home-site';
 import { alarmFloors, floorLightsTarget, litPercent, onXsOptions, phoneBoardColumns, phoneColumns, phoneGridTemplate, phoneLightGauge, phoneSummaryParts, PHONE_DENSE_FLOORS, signalsOf, synBoardColumns, tempState, totalsOf, unassignedLights, xsFromParams, xsOptions, type FloorSignal, type SynColumn, type XsColumn, type XsOptions } from '../xsection/xs-model';
 import type { XtKey } from '../i18n/xsection';
 import { PollController } from '../components/poll-controller';
+import { canOpen } from '../shell/can-open';
 
 const REFRESH_MS = 30_000;
 const COL_LABEL: Record<SynColumn, XtKey> = { light: 'colLight', temp: 'colTemp', presence: 'colPresence', cameras: 'colCameras', doors: 'colDoors', alerts: 'colAlerts', fire: 'colFire' };
@@ -327,7 +328,7 @@ export class DevicesSynoptic extends LitElement {
       <span class="tx"><b>${ack ? xt('fireAcked', { who: ack.who }).split(' · ')[0] : xt('fireAlarm')} · ${bidi(f.name)}${rep.demo ? html`<span class="tag">${xt('fireDemo')}</span>` : nothing}</b>
         <span>${ack ? xt('fireAcked', { who: ack.who }) : xt('fireBarWhere', { zone: z.zone ?? '', device: z.device ?? '', time: z.time ?? '' })}</span></span>
       ${ack ? nothing : html`<sw-ack-button .mode=${o.ack} .allowed=${mayAck(o)} @acked=${() => acknowledgeFire(ackName())}></sw-ack-button>`}
-      <button class="lnk" @click=${() => navigate(`/explore/floors/${f.id}`)}>${xt('fireOpenFloor')}</button>
+      ${canOpen('#/explore/floors/f0') ? html`<button class="lnk" @click=${() => navigate(`/explore/floors/${f.id}`)}>${xt('fireOpenFloor')}</button>` : nothing}
     </div>`;
   }
 
@@ -393,7 +394,7 @@ export class DevicesSynoptic extends LitElement {
         ? html`<b>${bidi(sf.name)}</b><span class="grow">${matchLine(sf.match) ? `${matchLine(sf.match)!.text} · ` : ''}${sf.nodata ? xt('noSource') : this.detailText(sf, has)}</span>
           ${matchLine(sf.match)?.linked === false && this.canLink() ? html`<button class="lnk" data-syn-link=${sf.id} @click=${() => this.linkFloor(b, sf.id)}>${xt('matchFix')}</button>` : nothing}
           ${has('light') && this.lightsAllowed(sf) ? html`<sw-button size="sm" variant="ghost" icon="light" data-syn-lights-open=${sf.id} @click=${() => this.openLights(null, sf)}>${xt('floorLightsBtn')}</sw-button>` : nothing}
-          <sw-button size="sm" variant="ghost" icon="map" data-syn-open @click=${() => navigate(`/explore/floors/${sf.id}`)}>${xt('openMap')}</sw-button>`
+          ${canOpen('#/explore/floors/f0') ? html`<sw-button size="sm" variant="ghost" icon="map" data-syn-open @click=${() => navigate(`/explore/floors/${sf.id}`)}>${xt('openMap')}</sw-button>` : nothing}`
         : this.allLine(b, sigs)}${this.hiddenNote(hiddenEmpty)}</div>
     </section>`;
     const wide = !this.wall;
@@ -541,7 +542,7 @@ export class DevicesSynoptic extends LitElement {
       const lightsText = (lit: number | null, lights: number | null) => (lit === null || lights === null ? '' : ` · ${ltrNum(`${lit}/${lights}`)} ${xt('lightsOn')}`);
       const strip = sf
         ? html`<span class="tx"><b title=${sf.name}>${bidi(sf.name)}</b>${this.subLine(sf)}${pc.includes('light') ? lightsText(sf.lit, sf.lights) : ''}</span>
-            <sw-button size="sm" variant="primary" data-syn-open @click=${() => this.openFloor(sf)}>${xt('synOpenFloor')}</sw-button>`
+            ${canOpen('#/explore/floors/f0') ? html`<sw-button size="sm" variant="primary" data-syn-open @click=${() => this.openFloor(sf)}>${xt('synOpenFloor')}</sw-button>` : nothing}`
         : html`<span class="tx"><b>${xt('synAll')}</b>${xt('synFloorsN', { n: sigs.length })}${pc.includes('light') && t.litKnown ? lightsText(t.lit, t.lights) : ''}</span>
             ${sum.button ? html`<sw-button size="sm" variant="ghost" data-syn-details @click=${() => (this.info = true)}>${xt('synDetails')}</sw-button>` : nothing}`;
       body = html`<section class="card pboard pc" aria-label=${xt('synTitle')} data-syn-board data-syn-phone="section" data-sum=${o.syn_phone_summary} style="--slab:${slab}px">${head}${alarm}

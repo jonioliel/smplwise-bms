@@ -10,6 +10,11 @@ closures of dependency wrappers, the constructors of package classes) - and coll
 * `guards`: whether the code reaches an explicit `step_up.guard()` / `step_up.guard_action()` / `step_up.on_grant()` call (an
   authority that grants a gated change without require() calls the hook itself).
 
+A permission handed to a check that can only TAKE AWAY is no use of it (PAGE-ACCESS-2770-SWEEP): `services/page_sources` asks whether the
+person's own recorder choice closes a recorder or a camera for that permission, refuses or drops the row, and never grants - for a person
+without a choice it is a no-op. So the arguments of `require_recorder`, `recorder_settings` and of the methods of a `Sources` object are left
+out; an authorize() beside them in the same function still counts.
+
 A string constant counts when it is one of the permissions the scan is asked about, written literally or through a module-level
 name (`DISARM = "alarm.disarm"`). Only function bodies are scanned, never module-level tables. The scan over-approximates on purpose
 (a reference is not necessarily an authorisation): a route it flags is either gated explicitly or listed with a reason."""
@@ -61,6 +66,11 @@ class Scanner:
 
         self.require_fns = {rbac.require}
         self.guard_fns = {step_up.guard, step_up.guard_action, step_up.on_grant}
+        from smplwise.routers import recorders
+        from smplwise.services import page_sources
+
+        self.narrow_fns = {page_sources.require_recorder, page_sources.refuse, recorders.recorder_settings}
+        self.sources = page_sources.Sources
         self._memo: dict[Any, Summary] = {}
         self._busy: set[Any] = set()
 
@@ -112,6 +122,23 @@ class Scanner:
                 return getattr(base, node.attr, None)
         return None
 
+    def _narrows(self, tree: ast.AST, names: dict[str, Any], glb: dict[str, Any]) -> set[int]:
+        """The nodes inside the arguments of the checks that only take away (see the module's docstring)."""
+        def makes(node: Any) -> bool:
+            return isinstance(node, ast.Call) and self._resolve(node.func, names, glb) is self.sources
+
+        held = {t.id for n in ast.walk(tree) if isinstance(n, ast.Assign) and makes(n.value) for t in n.targets if isinstance(t, ast.Name)}
+        held |= {n.arg for n in ast.walk(tree) if isinstance(n, ast.arg) if n.annotation is not None and self._resolve(n.annotation, names, glb) is self.sources}
+        out: set[int] = set()
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            on = node.func.value if isinstance(node.func, ast.Attribute) else None
+            if makes(on) or (isinstance(on, ast.Name) and on.id in held) or self._resolve(node.func, names, glb) in self.narrow_fns:
+                for arg in [*node.args, *(k.value for k in node.keywords)]:
+                    out.update(id(n) for n in ast.walk(arg))
+        return out
+
     # ------------------------------------------------------------ scanning
 
     def summary(self, fn: Any) -> Summary:
@@ -154,6 +181,7 @@ class Scanner:
             params = []
         own = {p.name for p in params}
         in_require: set[int] = set()
+        narrowing = self._narrows(tree, names, glb)
 
         def into_require(arg: ast.AST) -> None:
             in_require.update(id(n) for n in ast.walk(arg))
@@ -206,7 +234,7 @@ class Scanner:
                     elif resolved not in self.require_fns:
                         out.merge(self.summary(resolved))
                     continue
-            if value in self.permissions:
+            if value in self.permissions and id(node) not in narrowing:
                 if id(node) in in_require:
                     out.hooked.add(value)
                 else:

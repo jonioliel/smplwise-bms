@@ -779,8 +779,10 @@ def _has_stream(caps_json: str | None) -> bool:
         return False
 
 
-def camera_step(conn: sqlite3.Connection, nvr_status: str) -> dict[str, Any]:
-    cams = conn.execute("SELECT id, channel, alias, name_source, enabled, status, capabilities_json FROM cameras ORDER BY sort_order, channel").fetchall()
+def camera_step(conn: sqlite3.Connection, nvr_status: str, skip: frozenset[str] = frozenset()) -> dict[str, Any]:
+    """`skip`: the cameras closed to one reader (services/health_for_reader.wizard)."""
+    cams = [r for r in conn.execute("SELECT id, channel, alias, name_source, enabled, status, capabilities_json FROM cameras ORDER BY sort_order, channel").fetchall()
+            if r["id"] not in skip]
     placed_rows = conn.execute(
         """SELECT DISTINCT a.resource_id, a.floor_id FROM map_anchors a JOIN floors f ON f.id = a.floor_id AND f.deleted_at IS NULL
            WHERE a.resource_type = 'camera' AND a.effective_to IS NULL""").fetchall()

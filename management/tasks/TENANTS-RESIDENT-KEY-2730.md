@@ -2,7 +2,7 @@
 
 > Generated card. Edit management/tasks.json, then run this script with --write.
 
-**Phase:** V2 | **Priority:** P2 | **Status:** BACKLOG
+**Phase:** V2 | **Priority:** P2 | **Status:** IN_PROGRESS
 
 **Owner role:** fullstack | **Hardware:** False
 
@@ -30,3 +30,6 @@
 
 ## Guardrails
 Read AGENTS.md and the linked master chapters. Inspect legacy code before replacement. No production configuration writes, physical commands, spending, or claims of passing unrun tests. Record commit, environment, commands and evidence.
+
+## Blocker
+two USB copies of the key, then the first package

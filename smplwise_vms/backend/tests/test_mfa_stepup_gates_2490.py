@@ -456,6 +456,8 @@ AFTER_REQUIRE: dict[str, str] = {
     # system.configure write); the answer it returns then leaves out the cameras a deny takes away (REPORTS-SCOPE-2660)
     "routers.recording_proof._answer": "the cameras a deny of system.configure / reports.building takes out of the answer, after the "
                                         "route's require(system.configure) (REPORTS-SCOPE-2660)",
+    "routers.site_handover.register_put": "whether the recorder choice closes this device to the caller, after the route's "
+                                          "require(system.configure) (PAGE-ACCESS-2770-SWEEP); it only refuses",
 }
 
 # routes that judge a door / alarm permission without opening or disarming anything now

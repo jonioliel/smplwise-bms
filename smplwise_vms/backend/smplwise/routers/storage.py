@@ -14,6 +14,7 @@ from ..rbac import INSTALLATION, Principal, require
 from ..services import bundle_import, db_usage, events_ingest, recordings_usage, storage
 from ..services import exports as ex
 from ..services import storage_store as store
+from ..services.page_sources import Sources
 from ._common import rid as _rid
 from ..wire import storage as W
 from ..wire import wire
@@ -27,13 +28,12 @@ def storage_report(request: Request, principal: Principal = Depends(current_prin
     """Disks, per-camera recording schedule, retention measured vs. estimated (with reasons) and the pilot's
     device limits. Cached ten minutes; `fresh=true` asks the NVR again. Nothing here writes to the device.
     `local` is the add-on's own disk, measured on every call (T050: imported evidence counts there per imported case).
-    CR-024: `recorder_id` picks the recorder (default the first); an unknown or removed recorder is 404."""
+    CR-024: `recorder_id` picks the recorder (default the first); an unknown or removed recorder is 404, one closed to the caller 403."""
+    from .recorders import recorder_settings
+
     require(conn, principal, "system.configure", INSTALLATION)
     settings = settings_of(request)
-    if recorder_id:
-        from .recorders import recorder_settings
-
-        recorder_settings(request, conn, recorder_id)
+    recorder_settings(request, conn, recorder_id, principal, "system.configure")
     out = {**storage.report(settings, conn, fresh=fresh, recorder_id=recorder_id), "local": bundle_import.local_usage(settings, conn)}
     return localize_for(conn, principal, out)  # I18N-SYSNOTES-2631: the limits' notes in the reader's language (the cached report is not changed)
 
@@ -99,4 +99,5 @@ def storage_recordings_by_camera(request: Request, principal: Principal = Depend
     """RECDB-CARD-2600: yesterday's recording files per camera from each Hikvision recorder's own file list (bytes measured from the
     file sizes the recorder reports; held space an estimate from the measured retention). Read-only; cached an hour."""
     require(conn, principal, "system.configure", INSTALLATION)
-    return recordings_usage.report(settings_of(request), conn, fresh=fresh)
+    closed = Sources(conn, principal).closed_cameras("system.configure")
+    return recordings_usage.without(recordings_usage.report(settings_of(request), conn, fresh=fresh), closed)

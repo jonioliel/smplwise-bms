@@ -6,8 +6,8 @@ export const en = {
   // api/access.ts
   'מסונכרן': 'Synced',
   'סנכרון מיושן': 'Sync out of date',
-  'מושבת / נמחק ב־HA': 'Disabled / deleted in HA',
-  'לא בספריית HA': 'Not in the HA directory',
+  'מושבת / נמחק במערכת הבית': 'Disabled / deleted in the home system',
+  'לא ברשימת מערכת הבית': 'Not in the home system\'s list',
   'טרם סונכרן': 'Not synced yet',
   'משתמש פיתוח': 'Development user',
   'שיוך תפקיד': 'Assign a role',
@@ -22,8 +22,8 @@ export const en = {
   'עדכון תפקיד': 'Role updated',
   'מחיקת תפקיד': 'Delete role',
   'מנהל ראשון (bootstrap)': 'First administrator (bootstrap)',
-  'משתמש הושבת (HA)': 'User disabled (HA)',
-  'משתמש הופעל (HA)': 'User enabled (HA)',
+  'משתמש הושבת במערכת הבית': 'User disabled in the home system',
+  'משתמש הופעל במערכת הבית': 'User enabled in the home system',
   'סנכרון ספרייה': 'Directory sync',
   // api/alarm.ts
   'דריכה מלאה': 'Arm away',
@@ -297,4 +297,8 @@ export const en = {
   'לא ידוע אם הפתיחה בוצעה · בדקו במקום לפני שליחה חוזרת': 'Not known whether the open command was carried out · check on site before sending again',
   // REVIEW-FIXES-2631 (review 2630 M1): accepted, but the relay did not read back at rest - amber
   'פתיחה נשלחה · הפקודה התקבלה בעמדה, אך הממסר לא נקרא שוב במצב מנוחה · בדקו שהדלת נעולה': 'Open sent · the station accepted the command, but the relay did not read back at rest · check that the door is locked',
+  // PAGE-ACCESS-2770: the changes log
+  'שמירת גישה לדפים': 'Page access saved',
+  'ביטול הבחירה בגישה לדפים': 'Page access choice removed',
+  'כניסה לדף סגור נדחתה': 'Entry to a closed page refused',
 };

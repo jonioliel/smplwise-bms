@@ -92,7 +92,7 @@ export const ELEVATOR_WIDGET_STYLES = [elevatorCss, css`
 
 function row(h: ElevatorsWidgetHost, x: ShownElevator, withAgo: boolean): TemplateResult {
   const ago = withAgo && x.chip.state !== 'unknown' ? agoText(x.e.since, h.now) : '';
-  return html`<a class="el-row" href=${ELEVATORS_HREF} data-home-elevator=${x.e.id} data-elevator-state=${x.chip.state} aria-disabled=${String(h.editing)} tabindex=${h.editing ? -1 : 0}>
+  return html`<a data-content class="el-row" href=${ELEVATORS_HREF} data-home-elevator=${x.e.id} data-elevator-state=${x.chip.state} aria-disabled=${String(h.editing)} tabindex=${h.editing ? -1 : 0}>
     ${doorIcon(x.chip, 18)}<span class="nm" title=${x.e.name}>${x.e.name}</span><span class="meta">${stateBadge(x.chip, true)}${ago ? html`<small>${ago}</small>` : nothing}</span></a>`;
 }
 
@@ -118,7 +118,7 @@ function cardsBody(h: ElevatorsWidgetHost, it: WidgetItem): TemplateResult {
   const v = widgetView(h.elevators, h.cfg, h.stale);
   const icon = it.size === 's' ? 26 : it.size === 'm' ? 34 : 44;
   if (!v.items.length) return html`<div class="el-cards"><div class="el-card"><span class="none">${h.cfg.filter === 'alerts' && v.included.length ? elt('noAlerts') : elt('allHidden')}</span></div></div>`;
-  return html`<div class="el-cards" role="list">${v.items.map((x) => html`<a class="el-card" role="listitem" href=${ELEVATORS_HREF} data-look=${x.chip.look} data-home-elevator-card=${x.e.id} data-elevator-state=${x.chip.state} aria-disabled=${String(h.editing)} tabindex=${h.editing ? -1 : 0}>
+  return html`<div class="el-cards" role="list">${v.items.map((x) => html`<a data-content class="el-card" role="listitem" href=${ELEVATORS_HREF} data-look=${x.chip.look} data-home-elevator-card=${x.e.id} data-elevator-state=${x.chip.state} aria-disabled=${String(h.editing)} tabindex=${h.editing ? -1 : 0}>
     ${doorIcon(x.chip, icon)}<span class="t"><b title=${x.e.name}>${x.e.name}</b>${stateBadge(x.chip, true)}${it.size === 'l' && x.chip.state !== 'unknown' && x.e.since ? html`<small>${agoText(x.e.since, h.now)}</small>` : nothing}</span></a>`)}</div>`;
 }
 

@@ -92,12 +92,12 @@ export class WkStationPicture extends LitElement {
     }
     :host([corner='end']) .tag {
       inset-inline-start: auto;
-      inset-inline-end: 8px;
-      inset-block-start: 8px;
+      inset-inline-end: var(--sw-s-2);
+      inset-block-start: var(--sw-s-2);
     }
     .tag .dot {
-      inline-size: 6px;
-      block-size: 6px;
+      inline-size: var(--sw-s-1h);
+      block-size: var(--sw-s-1h);
       border-radius: 50%;
       background: var(--sw-on-video-2);
     }
@@ -120,12 +120,12 @@ export class WkStationPicture extends LitElement {
     .key {
       position: absolute;
       z-index: 3;
-      inset-block-end: 8px;
-      inset-inline-end: 8px;
+      inset-block-end: var(--sw-s-2);
+      inset-inline-end: var(--sw-s-2);
       display: grid;
       place-items: center;
-      inline-size: 32px;
-      block-size: 32px;
+      inline-size: var(--sw-s-8);
+      block-size: var(--sw-s-8);
       padding: 0;
       border: 0;
       border-radius: 50%;
@@ -140,7 +140,7 @@ export class WkStationPicture extends LitElement {
     .key::after {
       content: '';
       position: absolute;
-      inset: -6px;
+      inset: calc(-1 * var(--sw-s-1h));
     }
     .key[aria-pressed='true'] {
       background: var(--sw-accent);
@@ -164,11 +164,11 @@ export class WkStationPicture extends LitElement {
     }
     @media (pointer: coarse) {
       .key {
-        inline-size: 36px;
-        block-size: 36px;
+        inline-size: calc(var(--sw-s-8) + var(--sw-s-1));
+        block-size: calc(var(--sw-s-8) + var(--sw-s-1));
       }
       .key::after {
-        inset: -4px;
+        inset: calc(-1 * var(--sw-s-1));
       }
     }
     @media (prefers-reduced-motion: reduce) {

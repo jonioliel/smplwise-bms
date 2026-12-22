@@ -9,6 +9,7 @@
 import { calendarsApi, type CalUi, type MenuPosition, type ModuleState } from '../api/calendars';
 import { isApi, onSession } from '../api/session';
 import { applyCalendarsNav } from '../shell/nav';
+import { anyPageOpen } from '../shell/page-gate';
 
 export interface CalAccess {
   /** null = not asked yet */
@@ -67,6 +68,10 @@ export function refreshCalendars(): Promise<CalAccess> {
       for (const l of listeners) l(a);
       return a;
     });
+  }
+  if (!anyPageOpen('#/home', '#/calendars/cal', '#/system/calendars', '#/system/calendar-sync')) {
+    publish({ ...OFF }); // PAGE-ACCESS-2770: none of the pages that show it is open to this person
+    return Promise.resolve(current);
   }
   inflight ??= calendarsApi().then((api) => api.module()).then((s) => accessOf(s)).catch(() => ({ ...OFF })).then((a) => {
     inflight = null;

@@ -202,7 +202,7 @@ export const stationsCss = css`
     inset: 0;
     display: grid;
     place-items: center;
-    padding-block-end: 36px;
+    padding-block-end: calc(var(--sw-s-8) + var(--sw-s-1));
     color: var(--sw-text-3);
     font-size: var(--sw-fs-xs);
     pointer-events: none;
@@ -219,11 +219,11 @@ export const stationsCss = css`
   }
   /* the card's own picture / live key sits in the bottom end corner: the name keeps clear of it */
   .media.has-key .scrim {
-    padding-inline-end: 52px;
+    padding-inline-end: calc(var(--sw-s-10) + var(--sw-s-3));
   }
   /* while live the player's own small status dot sits in the bottom start corner: the name stands above it */
   .media[data-picture-show='live'] .scrim {
-    padding-block-end: 24px;
+    padding-block-end: var(--sw-s-6);
   }
   /* STATION-LIVE-TOGGLE-2770: the common picture / live choice of the toolbar, and why it is off */
   .picture {
@@ -244,7 +244,7 @@ export const stationsCss = css`
     place-items: center;
     align-content: center;
     gap: var(--sw-s-1);
-    padding-block-end: 36px;
+    padding-block-end: calc(var(--sw-s-8) + var(--sw-s-1));
     color: var(--sw-text-3);
     font-size: var(--sw-fs-xs);
   }

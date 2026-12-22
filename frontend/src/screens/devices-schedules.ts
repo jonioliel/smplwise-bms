@@ -103,6 +103,7 @@ import { FrameCoalescer } from '../components/frame-coalescer';
 import { devicesSchedulesStyles } from './devices-schedules-css';
 import '../components/sw-toggle';
 import { switchPress } from '../components/sw-toggle';
+import { canOpen } from '../shell/can-open';
 
 const VIEW_KEY = 'sw.schedules.view';
 const FILTERS_KEY = 'sw.schedules.filters';
@@ -1064,7 +1065,7 @@ export class DevicesSchedules extends LitElement {
   }
 
   private renderBody(st: ReturnType<typeof screenState>) {
-    const settings = st.admin ? html`<button type="button" class="btn sm" data-open-settings @click=${() => navigate('/system/schedules')}>${aIcon('settings')}${tr('הגדרות התזמונים')}</button>` : undefined;
+    const settings = st.admin && canOpen('#/system/schedules') ? html`<button type="button" class="btn sm" data-open-settings @click=${() => navigate('/system/schedules')}>${aIcon('settings')}${tr('הגדרות התזמונים')}</button>` : undefined;
     switch (st.kind) {
       case 'loading':
         return this.skeleton();

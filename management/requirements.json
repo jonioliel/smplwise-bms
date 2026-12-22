@@ -20951,5 +20951,133 @@
     "test_ids": [
       "AT-STATION-LIVE-TOGGLE-2770-1"
     ]
+  },
+  {
+    "id": "R-PAGE-ACCESS-2770-1",
+    "title": "Page access and recorder access per user and role: the server (contract, storage, enforcement) and the approved mockup",
+    "statement": "The choice of a user or a role closes pages, routes, recorders and cameras on the server; it only narrows; a system administrator is never limited; a person without a choice gets what he had; Every permission and every API route is owned by a page or named as common",
+    "task_ids": [
+      "PAGE-ACCESS-2770"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PAGE-ACCESS-2770-1"
+    ]
+  },
+  {
+    "id": "R-PAGE-ACCESS-2770-2",
+    "title": "Page access: the recorder and camera choice holds everywhere on the server",
+    "statement": "No read, write, socket, message, report or cached answer gives a limited person anything of a recorder that is closed to him or of a camera outside his views; a person without a choice gets exactly what he had",
+    "task_ids": [
+      "PAGE-ACCESS-2770-SWEEP"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PAGE-ACCESS-2770-SWEEP-1"
+    ]
+  },
+  {
+    "id": "R-PAGE-ACCESS-2770-UI-1",
+    "title": "Page access: the settings screen, the marks and the shell that follows /me.page_access",
+    "statement": "The approved mockup works against the API: load, save, cancel, 409 without losing the choice, back to the role or the permissions, add a permission; A closed page is in no menu, search, link or shortcut; its address shows the no-access page and neither loads the screen nor calls its API; One open page has no menu; a change through /me/ws applies at once, on the page the person stands on too; Saved views and recordings follow the choice; no scroll on desktop, tablet and phone; Hebrew, English, light and dark",
+    "task_ids": [
+      "PAGE-ACCESS-2770-UI"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PAGE-ACCESS-2770-UI-1"
+    ]
+  },
+  {
+    "id": "R-NUMBER-CHANGE-CLOCK-TEST-STATE-2770-1",
+    "title": "The number change clock test gives back the order stamps it moved",
+    "statement": "The test leaves the order stamps as it found them; the tests after it do not depend on it",
+    "task_ids": [
+      "NUMBER-CHANGE-CLOCK-TEST-STATE-2770"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-NUMBER-CHANGE-CLOCK-TEST-STATE-2770-1"
+    ]
+  },
+  {
+    "id": "R-RELEASE-2770-TRAIN-1",
+    "title": "Release train 2.77.0: page access and recorder access on the server and the screens, a picture or live video on the station cards, the resident key's public fingerprint",
+    "statement": "The boarding branches merge onto 2.76.0 as published (v2.76.0, 1c6492407); the generated files are regenerated, never hand-merged; one migration, 0260; the UI is rebuilt with the bundle budget enforced; a full runner gate is green (or its failures fixed and a targeted re-run is green); the train document lists every row, merge, conflict and NOT_RUN.",
+    "task_ids": [
+      "RELEASE-2770-TRAIN"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RELEASE-2770-TRAIN-1"
+    ]
+  },
+  {
+    "id": "R-RESIDENT-SAME-PERSON-2780-1",
+    "title": "The residents' page: a request and its answer belong to one person",
+    "statement": "A request goes only with a session of the device it was made for; an answer reaches only the person it was asked for; a new request without the two rules fails the spec",
+    "task_ids": [
+      "RESIDENT-SAME-PERSON-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RESIDENT-SAME-PERSON-2780-1"
+    ]
+  },
+  {
+    "id": "R-SCREEN-FIXES-2780-1",
+    "title": "Results announced with the state that proves them; the committee's review names the building; the file import fits its height",
+    "statement": "A result is announced only after the state it stands on was read, and a failed read says so with a key that only reads; the review before sending names the picked building; the import's picture fits the height",
+    "task_ids": [
+      "SCREEN-FIXES-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SCREEN-FIXES-2780-1"
+    ]
+  },
+  {
+    "id": "R-ACCESS-NAMES-AUTOMATIONS-2780-1",
+    "title": "Names instead of codes on the users page, and answers that fit an installation before its first sync",
+    "statement": "A permission is shown by its name; every GET route answers on an empty installation without a 500; the automations screen says it was not synced yet",
+    "task_ids": [
+      "ACCESS-NAMES-AUTOMATIONS-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ACCESS-NAMES-AUTOMATIONS-2780-1"
+    ]
   }
 ]

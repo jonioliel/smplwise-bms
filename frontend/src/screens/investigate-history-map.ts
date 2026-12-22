@@ -62,6 +62,7 @@ import { tr } from '../i18n/msg/investigate';
 import '../components/sw-toggle';
 import { switchPress } from '../components/sw-toggle';
 import { live } from 'lit/directives/live.js';
+import { PLAYBACK, canOpen, mayUseCases } from '../shell/can-open';
 
 const NEAR_MIN = 10;
 /** The window choices of the time scrub's bar (minutes); the track below zooms through the same values. */
@@ -1466,15 +1467,15 @@ export class InvestigateHistoryMap extends LitElement {
           <dt>${tr('גרסת תוכנית')}</dt><dd data-history-plan-version data-history-mode=${b.history ?? 'live'}>${b.history === 'exact' && b.planPublishedAt ? html`${tr('בתוקף באותו זמן · פורסמה')} <span class="ltr">${this.fmtWhen(b.planPublishedAt)}</span>${b.planArchivedAt ? html` · ${tr('הוחלפה')} <span class="ltr">${this.fmtWhen(b.planArchivedAt)}</span>` : ''}` : b.historyFrom ? html`${tr('המפה הנוכחית · היסטוריית המפה מתחילה')} <span class="ltr">${this.fmtWhen(b.historyFrom)}</span>` : tr('המפה הנוכחית')}</dd>
         </dl>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-block-start:10px">
-          ${cam ? html`<sw-button variant="primary" size="sm" icon="history" @click=${() => navigate('/investigate/playback', { camera: cam.resource_id, t: tISO })}>${tr('נגן מכאן')}</sw-button>` : nothing}
+          ${cam && canOpen(PLAYBACK) ? html`<sw-button variant="primary" size="sm" icon="history" @click=${() => navigate('/investigate/playback', { camera: cam.resource_id, t: tISO })}>${tr('נגן מכאן')}</sw-button>` : nothing}
           ${x ? x.actions : nothing}
-          <sw-button size="sm" icon="case" data-add-to-case ?disabled=${!cam} title=${cam ? tr('קטע של המצלמה הנבחרת סביב הזמן שנבחר (15 שניות לפני, 45 אחרי)') : tr('בחר מצלמה במפה')} @click=${() => { if (cam) this.casePick = { kind: 'clip', camera_id: cam.resource_id, ...clipAround(this.instant) }; }}>${tr('הוסף לתיק')}</sw-button>
+          ${mayUseCases() ? html`<sw-button size="sm" icon="case" data-add-to-case ?disabled=${!cam} title=${cam ? tr('קטע של המצלמה הנבחרת סביב הזמן שנבחר (15 שניות לפני, 45 אחרי)') : tr('בחר מצלמה במפה')} @click=${() => { if (cam) this.casePick = { kind: 'clip', camera_id: cam.resource_id, ...clipAround(this.instant) }; }}>${tr('הוסף לתיק')}</sw-button>` : nothing}
         </div>
       </sw-card>
       <sw-case-picker .item=${this.casePick} subheading=${cam ? `${cam.camera?.name ?? cam.resource_id} · ${this.date} ${secondLabel(this.minute)}` : ''} @close=${() => (this.casePick = null)}></sw-case-picker>
       <sw-card heading=${tr('אירועים סביב הזמן')} subheading=${`${tr('±{n} דקות', { n: NEAR_MIN })} · ${tr('מצלמות הקומה')}`}>
         ${near.length
-          ? html`<div class="evl" data-history-events>${near.slice(0, 8).map((e) => html`<a class=${cam && e.camera_id === cam.resource_id ? 'hit' : ''} href=${`#/investigate/events/${e.id}`}><span>${EVENT_LABEL[e.type] ?? e.type} · ${e.camera_name ?? e.channel ?? ''}<div class="s">${e.confidence === 'inferred' ? tr('נגזר מהקלטה') : tr('התראה מהמקליט')}${e.acked_at ? ` · ${tr('טופל')}` : ''}</div></span><span class="ltr">${this.fmt(e.occurred_at)}</span></a>`)}</div>`
+          ? html`<div class="evl" data-history-events>${near.slice(0, 8).map((e) => html`<a data-content class=${cam && e.camera_id === cam.resource_id ? 'hit' : ''} href=${`#/investigate/events/${e.id}`}><span>${EVENT_LABEL[e.type] ?? e.type} · ${e.camera_name ?? e.channel ?? ''}<div class="s">${e.confidence === 'inferred' ? tr('נגזר מהקלטה') : tr('התראה מהמקליט')}${e.acked_at ? ` · ${tr('טופל')}` : ''}</div></span><span class="ltr">${this.fmt(e.occurred_at)}</span></a>`)}</div>`
           : html`<div class="note">${x?.eventsOff ?? tr('אין אירועים בחלון הזה.')}</div>`}
       </sw-card>`;
   }
@@ -1498,7 +1499,7 @@ export class InvestigateHistoryMap extends LitElement {
         <sw-button icon="cube" aria-pressed=${this.view3d} data-view-3d ?disabled=${!this.view3d && (!webglAvailable() || !this.hasScene || this.threeState === 'loading')}
           title=${!webglAvailable() ? WEBGL_UNAVAILABLE_HE : !this.hasScene ? tr('אין מבנה מפורסם בזמן הזה') : tr('מקש 3')} @click=${() => this.toggle3d()}>${this.view3d ? '2D' : '3D'}</sw-button>
         ${webglAvailable() ? nothing : html`<span class="note" data-3d-unavailable>${WEBGL_UNAVAILABLE_HE}</span>`}
-        <sw-button icon="live" data-back-live @click=${() => navigate(`/explore/floors/${b.floorId}`)}>${tr('חזרה למצב חי')}</sw-button>
+        ${canOpen('#/explore/floors/f0') ? html`<sw-button icon="live" data-back-live @click=${() => navigate(`/explore/floors/${b.floorId}`)}>${tr('חזרה למצב חי')}</sw-button>` : nothing}
       </div>
       <div class="bar"><sw-icon name="clock" size=${14}></sw-icon><span>${tr('מצב חקירה היסטורי — פעולות פיזיות אינן זמינות. מצב ללא היסטוריה מוצג כלא ידוע, לא כערך החי האחרון.')}</span>${this.loading ? html`<span class="note">${tr('טוען הקלטות ואירועים…')}</span>` : nothing}</div>
       <div class="layout">
@@ -2012,7 +2013,7 @@ export class InvestigateHistoryMap extends LitElement {
     const tISO = isoZ(this.instant);
     // the synchronized playback of the floor's cameras at the instant: the playback screen with its `extra` cameras (the
     // sync screen #/investigate/playback/sync reads no query parameters today); up to four cameras play together
-    const actions = html`<sw-button size="sm" icon="camera" data-history-all-cameras ?disabled=${!camIds.length} title=${camIds.length > 4 ? tr('ארבע המצלמות הראשונות של הקומה') : tr('כל מצלמות הקומה מהזמן שנבחר')}
+    const actions = !canOpen(PLAYBACK) ? nothing : html`<sw-button size="sm" icon="camera" data-history-all-cameras ?disabled=${!camIds.length} title=${camIds.length > 4 ? tr('ארבע המצלמות הראשונות של הקומה') : tr('כל מצלמות הקומה מהזמן שנבחר')}
       @click=${() => { if (camIds.length) navigate('/investigate/playback', { camera: camIds[0], t: tISO, ...(camIds.length > 1 ? { extra: camIds.slice(1, 4).join(',') } : {}) }); }}>${tr('כל מצלמות הקומה מכאן')}</sw-button>`;
     const eventsOff = status.events === 'not_permitted' ? tr('לא מורשה') : !this.switches.events ? tr('השכבה כבויה') : null;
     return { entities, rows, actions, eventsOff };
@@ -2059,7 +2060,7 @@ export class InvestigateHistoryMap extends LitElement {
           <sw-button icon="cube" aria-pressed=${this.view3d} data-view-3d ?disabled=${!this.view3d && (!webglAvailable() || !this.hasScene || this.threeState === 'loading')}
             title=${!webglAvailable() ? WEBGL_UNAVAILABLE_HE : !this.hasScene ? tr('אין מבנה מפורסם בזמן הזה') : tr('מקש 3')} @click=${() => this.toggle3d()}>${this.view3d ? '2D' : '3D'}</sw-button>
           ${webglAvailable() ? nothing : html`<span class="note" data-3d-unavailable>${WEBGL_UNAVAILABLE_HE}</span>`}
-          <sw-button icon="live" data-back-live title=${tr('חזרה למצב חי')} @click=${() => navigate(`/explore/floors/${b.floorId}`)}><span class="lbl">${tr('חזרה למצב חי')}</span></sw-button>
+          ${canOpen('#/explore/floors/f0') ? html`<sw-button icon="live" data-back-live title=${tr('חזרה למצב חי')} @click=${() => navigate(`/explore/floors/${b.floorId}`)}><span class="lbl">${tr('חזרה למצב חי')}</span></sw-button>` : nothing}
           <sw-button class="details-btn" icon="inbox" data-history-details title=${tr('פרטים')} aria-expanded=${this.detailsOpen ? 'true' : 'false'} @click=${() => (this.detailsOpen = !this.detailsOpen)}>${tr('פרטים')}</sw-button>
         </div>
       </div>

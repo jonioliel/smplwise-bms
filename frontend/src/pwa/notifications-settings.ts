@@ -34,6 +34,7 @@ import { tr } from '../i18n/msg/misc';
 import '../screens/presence-opt-out'; // WHOIN034-295: the person's own "do not show me on מי במבנה"
 import { errLineStyles, ltrStyles, okLineStyles } from '../styles/fragments';
 import { ToastController } from '../components/toast-controller';
+import { ReadBack } from '../components/read-back';
 
 const CATEGORIES: { id: PushCategory; label: string; detail: string }[] = [
   { id: 'alerts', label: tr('התראות מחוקים'), detail: tr('כל התראה שחוק ב"חוקים והתראות" מעלה: תנועה, חציית קו, אדם, רכב') },
@@ -160,12 +161,13 @@ export class ArxNotificationsSettings extends LitElement {
     void this.load();
   }
 
-  private async load() {
+  /** '' when the data was read, else why it was not. */
+  private async load(): Promise<string> {
     this.support = pushSupport();
     if (!isApi()) {
       this.prefs = this.draft = { categories: { alerts: true, doors: true, device_faults: true, system: true }, quiet: { enabled: false, from: '22:00', to: '07:00', allow_critical: true }, updated_at: null };
       this.loaded = true;
-      return;
+      return '';
     }
     try {
       const [subs, prefs] = await Promise.all([listSubscriptions(), this.devicesOnly ? Promise.resolve(null) : getPrefs()]);
@@ -178,12 +180,21 @@ export class ArxNotificationsSettings extends LitElement {
       this.thisHash = sub ? await endpointHash(sub.endpoint) : null;
       this.error = '';
       this.loadFailed = false;
+      this.back.landed();
     } catch (err) {
       this.error = describeError(err);
       this.loadFailed = !this.loaded || this.loadFailed;
     }
     this.loaded = true;
+    return this.error;
   }
+
+  /** SCREEN-FIXES-2780: what an action did to this device or the list is announced only with the list that proves it. */
+  private readonly back = new ReadBack(this, async () => {
+    const failed = await this.load();
+    this.error = '';
+    return failed;
+  });
 
   private get subscribedHere(): boolean {
     return !!this.thisHash && this.rows.some((r) => r.endpoint_hash === this.thisHash);
@@ -209,24 +220,21 @@ export class ArxNotificationsSettings extends LitElement {
   private enable() {
     return this.run(async () => {
       await subscribeThisDevice();
-      await this.load();
-      this.flash(tr('ההתראות הופעלו במכשיר הזה.'));
+      await this.back.confirm(() => this.flash(tr('ההתראות הופעלו במכשיר הזה.')), () => this.subscribedHere);
     });
   }
 
   private disable() {
     return this.run(async () => {
       await unsubscribeThisDevice(this.rows);
-      await this.load();
-      this.flash(tr('ההתראות כובו במכשיר הזה.'));
+      await this.back.confirm(() => this.flash(tr('ההתראות כובו במכשיר הזה.')), () => !this.subscribedHere);
     });
   }
 
   private removeRow(row: PushSubscriptionRow) {
     return this.run(async () => {
       await deleteSubscription(row.id);
-      await this.load();
-      this.flash(tr('המכשיר הוסר.'));
+      await this.back.confirm(() => this.flash(tr('המכשיר הוסר.')), () => !this.rows.some((r) => r.id === row.id));
     });
   }
 
@@ -256,8 +264,7 @@ export class ArxNotificationsSettings extends LitElement {
     this.rotateArmed = false;
     return this.run(async () => {
       const r = await rotateKey();
-      await this.load();
-      this.flash(tr('נוצר מפתח חדש; {n} הרשמות הוסרו. מכשירים שמאשרים התראות יירשמו מחדש בפתיחה הבאה של Arx.', { n: r.subscriptions_removed }));
+      await this.back.confirm(() => this.flash(tr('נוצר מפתח חדש; {n} הרשמות הוסרו. מכשירים שמאשרים התראות יירשמו מחדש בפתיחה הבאה של Arx.', { n: r.subscriptions_removed })));
     });
   }
 
@@ -307,6 +314,7 @@ export class ArxNotificationsSettings extends LitElement {
         ${this.message ? html`<span class="ok" data-push-message>${this.message}</span>` : nothing}
         ${this.error ? html`<span class="err" data-push-error>${this.error}</span>` : nothing}
       </div>
+      ${this.back.note()}
     </sw-card>`;
   }
 

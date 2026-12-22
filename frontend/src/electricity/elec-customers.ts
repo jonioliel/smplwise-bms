@@ -149,7 +149,7 @@ export class ElecCustomersPage extends ElecBase {
           <div class="form">${this.field('name', tr('שם הלקוח'), { wide: true })}${this.field('customer_number', tr('מספר לקוח'), { ltr: true })}${this.field('tax_id', tr('ח.פ. / ע.מ. (לא חובה)'), { ltr: true, ph: tr('לא חובה') })}
             ${this.field('address', tr('כתובת למשלוח החיוב'), { wide: true })}${this.field('phone', tr('טלפון'), { ltr: true })}${this.field('email', tr('דוא״ל'), { ltr: true })}${this.field('notes', tr('הערות'), { wide: true, ph: tr('לא חובה'), area: true })}</div>
           ${c ? html`<b class="h3">${tr('חשבונות')}</b>
-            <div class="list" data-customer-accounts>${(c.accounts ?? []).map((a) => html`<a class="li" href=${href.account(a.id)}><div class="grow"><div class="t1">${a.name}</div></div></a>`)}${c.accounts?.length ? nothing : html`<div class="mut">${tr('אין חשבונות ללקוח')}</div>`}</div>
+            <div class="list" data-customer-accounts>${(c.accounts ?? []).map((a) => html`<a data-content class="li" href=${href.account(a.id)}><div class="grow"><div class="t1">${a.name}</div></div></a>`)}${c.accounts?.length ? nothing : html`<div class="mut">${tr('אין חשבונות ללקוח')}</div>`}</div>
             ${c.bills?.length ? html`<b class="h3">${tr('חיובים אחרונים')}</b>${billsTable(c.bills.slice(0, 4), { phone: true })}` : nothing}` : nothing}
           ${this.error ? alertBox('err', this.error) : nothing}
           ${perms.manage ? html`<div class="row"><sw-button variant="primary" data-save ?disabled=${this.busy} @click=${() => void this.save()}>${tr('שמירה')}</sw-button><span class="sp"></span>${c ? html`<sw-button variant="danger" data-delete @click=${() => (this.confirmDel = true)}>${tr('מחיקת לקוח')}</sw-button>` : nothing}</div>` : nothing}`}

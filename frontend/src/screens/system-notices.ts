@@ -45,6 +45,7 @@ import { liftRef, liftedReset } from '../components/top-layer';
 import { dateInputLang } from '../api/day-format';
 import { counted } from '../i18n/core';
 import { activateKeydown } from '../components/a11y-keys'; // CR-A11Y-ROWS-2443 (D14): Enter / Space on a clickable row or card
+import { canOpen } from '../shell/can-open';
 
 type BoardTab = 'general' | 'display' | 'notices';
 type BoardDetail = Awaited<ReturnType<typeof getBoard>>;
@@ -320,7 +321,7 @@ export class SystemNotices extends LitElement {
     const can = s.can;
     return html`
       <div class="top"><div><h1>${nt('setTitle')}</h1><p class="sub">${nt('setSub')}</p></div><span class="sp"></span>
-        ${st.enabled && can.manage ? html`<div class="meta"><sw-button icon="inbox" data-all-notices @click=${() => (location.hash = NOTICES_HREF)}>${nt('allNotices')}</sw-button>
+        ${st.enabled && can.manage ? html`<div class="meta">${canOpen('#/devices/notices') ? html`<sw-button icon="inbox" data-all-notices @click=${() => (location.hash = NOTICES_HREF)}>${nt('allNotices')}</sw-button>` : nothing}
           <sw-button variant="primary" icon="plus" data-new-notice @click=${() => this.newNotice()}>${nt('newNotice')}</sw-button></div>` : nothing}</div>
       ${!st.enabled ? html`<sw-state-panel icon="offline" data-notices-state="off" state="empty" heading=${nt('off')} hint=${nt('offBody')}
           actionLabel=${can.configure ? nt('turnOn') : ''} @action=${() => this.patchSettings({ enabled: true })}></sw-state-panel>` : nothing}

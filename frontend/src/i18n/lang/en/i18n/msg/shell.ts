@@ -286,4 +286,7 @@ export const en = {
   'לרשימת תחילת העבודה': 'Open the getting-started list',
   'הסתר את רשימת תחילת העבודה': 'Hide the getting-started list',
   'תחילת עבודה': 'Getting started',
+  'הדף הזה לא פתוח לך': 'This page is not open to you',
+  'צריכים אותו? פנו למנהל המערכת.': 'Need it? Ask the system administrator.',
+  'לדף הבית שלי': 'To my home page',
 };

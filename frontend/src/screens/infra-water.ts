@@ -18,6 +18,7 @@ import { SkinController } from '../design/skin';
 import { bubbleChrome } from '../styles/bubble-chrome';
 import { wt } from '../water/i18n';
 import { openAlertCount, onOpenAlertCount } from '../api/water';
+import { canOpen } from '../shell/can-open';
 
 // Every page file of the module registers itself (`screens/water/page-*.ts`), as the electricity shell does.
 import.meta.glob('./water/page-*.ts', { eager: true });
@@ -136,7 +137,7 @@ export class InfraWater extends LitElement {
     if (!a.enabled) {
       // the stale deep link of a switched-off module (section 5.4): the switch lives in Settings › תשתיות › מים
       return html`<sw-state-panel state="stale" heading=${wt('offTitle')} hint=${wt('offHint')} data-water=${page} data-state="off">
-        ${a.manage || a.configure ? html`<sw-button size="sm" data-to-settings @click=${() => navigate(INFRA_SETTINGS_HREF.slice(1))}>${wt('toSettings')}</sw-button>` : nothing}
+        ${(a.manage || a.configure) && canOpen(INFRA_SETTINGS_HREF) ? html`<sw-button size="sm" data-to-settings @click=${() => navigate(INFRA_SETTINGS_HREF.slice(1))}>${wt('toSettings')}</sw-button>` : nothing}
       </sw-state-panel>`;
     }
     if (!pageAllowed(def, a)) return html`<sw-state-panel state="forbidden" data-water=${page} data-state="forbidden"></sw-state-panel>`;

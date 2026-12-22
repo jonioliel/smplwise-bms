@@ -15,7 +15,7 @@ import tempfile
 import threading
 import time
 import zipfile
-from typing import Any
+from typing import Any, Callable
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import FileResponse
@@ -44,7 +44,8 @@ from ..services.safe_paths import case_file  # BACKEND-SAFETY-2435: stored file 
 from ..services import signing
 from ..services import exports as ex
 from ..services import nvr, recordings
-from ..services.access import camera_allowed, require_camera, visible_camera_ids
+from ..services.access import camera_allowed, camera_scope, require_camera, visible_camera_ids
+from ..services.page_sources import Sources, require_recorder
 from ..services.events_ingest import row_to_event
 from ..services.timeutil import iso_utc, local_day_bounds, parse_utc, zone
 from ._common import rid as _rid
@@ -120,6 +121,54 @@ def _require_whole_case(conn: sqlite3.Connection, principal: Principal, request:
     audit(conn, actor=principal, action=action, decision="denied", resource_type="case", resource_id=case_id, reason="case_items_out_of_scope",
           request_id=_rid(request), details={"hidden_items": hidden})
     raise ApiError(403, "forbidden", CASE_HIDDEN_TEXT, details={"permission": "cases.manage", "reason": "case_items_out_of_scope", "hidden_items": hidden})
+
+
+def _open_recorder(conn: sqlite3.Connection, principal: Principal) -> Callable[[Any], bool]:
+    """PAGE-ACCESS-2770-SWEEP: the test for a camera-less event of the case: the recorder that sent it is open to the caller."""
+    sources = Sources(conn, principal)
+    return lambda rid: rid is None or sources.recorder(rid, "events.read")
+
+
+def _closed_footage(settings: Settings, conn: sqlite3.Connection, principal: Principal, case_id: str) -> set[str]:
+    """PAGE-ACCESS-2770-SWEEP: the items of the case whose RECORDING the caller may not play. Reading a case is `events.read`; a copy of the
+    footage in it is `video.playback` on its own camera, and an imported file that is not a picture (it belongs to no camera here) the same
+    permission over the installation. A time range without a copy and a picture are not footage."""
+    play = camera_scope(conn, principal, "video.playback")
+    if play.everything:
+        return set()
+    whole = authorize(conn, principal, "video.playback", INSTALLATION).allowed
+    out: set[str] = set()
+    for it in store.case_items(conn, case_id):
+        if it["origin_json"]:
+            p = None if whole or not it["file_path"] else case_file(settings.data_dir, it["file_path"])
+            if p is not None and p.is_file() and not bundle_svc.is_picture(p):
+                out.add(it["id"])
+        elif it["export_job_id"] and not (play.allows(it["camera_id"]) if it["camera_id"] else whole):
+            out.add(it["id"])
+    return out
+
+
+def _require_ready_bundle(conn: sqlite3.Connection, principal: Principal, path: pathlib.Path) -> None:
+    """A ready ZIP is one file that cannot be cut: the caller may read every camera whose items are in it and play every recording in it
+    (`_closed_footage`). Judged by what the ZIP holds, not by what the case holds today."""
+    scopes = {p: camera_scope(conn, principal, p) for p in ("events.read", "video.playback")}
+    if all(s.everything for s in scopes.values()):
+        return
+    held = bundle_svc.holds(path)
+    if held is None:  # a damaged ZIP: as a recording of no camera here
+        held = [(None, True)]
+    for permission, scope in scopes.items():
+        cams = {cam for cam, footage in held if footage or permission == "events.read"}
+        for cam in sorted(c for c in cams if c is not None and not scope.everything and not scope.allows(c)):
+            require_camera(conn, principal, cam, permission)
+    if (None, True) in held:
+        require(conn, principal, "video.playback", INSTALLATION)
+
+
+def _require_event_recorder(conn: sqlite3.Connection, principal: Principal, ev: Any) -> None:
+    """A device-level event (no camera) belongs to the recorder that sent it (PAGE-ACCESS-2770-SWEEP)."""
+    if not ev["camera_id"] and ev["recorder_id"]:
+        require_recorder(conn, principal, ev["recorder_id"], "events.read")
 
 
 def _get(conn: sqlite3.Connection, case_id: str) -> sqlite3.Row:
@@ -229,7 +278,8 @@ def _relation_word(s: dict[str, Any]) -> Any:
     return word if str(word) == label else label
 
 
-def _items(settings: Settings, conn: sqlite3.Connection, case_id: str, scope: set[str] | None, check: bool) -> tuple[list[dict[str, Any]], int]:
+def _items(settings: Settings, conn: sqlite3.Connection, case_id: str, scope: set[str] | None, check: bool,
+           recorder_ok: Callable[[Any], bool] = lambda _rid: True) -> tuple[list[dict[str, Any]], int]:
     rows = store.case_items(conn, case_id)
     cams = {r["id"]: r for r in store.cameras(conn)}
     tz_name = setting_value(conn, "time.zone")
@@ -251,9 +301,12 @@ def _items(settings: Settings, conn: sqlite3.Connection, case_id: str, scope: se
             # an imported item belongs to no camera here: only readers of every camera (installation scope) see it
             hidden += 1
             continue
+        ev = events.get(r["event_id"]) if r["event_id"] else None
+        if ev is not None and not ev["camera_id"] and not recorder_ok(ev.get("recorder_id")):
+            hidden += 1  # a device-level event of a recorder closed to the reader
+            continue
         cam = cams.get(r["camera_id"]) if r["camera_id"] else None
         preservation, export = _preservation(settings, conn, r, cam, tz_name, check)
-        ev = events.get(r["event_id"]) if r["event_id"] else None
         event = {k: ev.get(k) for k in ("type", "occurred_at", "ended_at", "severity", "confidence", "thumbnail", "acked_at", "source")} if ev else None
         if origin is not None and origin.get("event"):
             event = {**origin["event"], "thumbnail": None, "acked_at": None}
@@ -354,7 +407,11 @@ def get_case(case_id: str, request: Request, principal: Principal = Depends(curr
     settings = settings_of(request)
     scope = _read_scope(conn, principal)
     r = _get(conn, case_id)
-    items, hidden = _items(settings, conn, case_id, scope, check)
+    items, hidden = _items(settings, conn, case_id, scope, check, _open_recorder(conn, principal))
+    closed = _closed_footage(settings, conn, principal, case_id)
+    for i in items:
+        if i["id"] in closed:
+            i["file_url"] = None  # the item stays in the list; the recording behind it is refused (item_file)
     return localize_for(conn, principal, {**case_row(r, _counts(conn, [case_id])[case_id]), "items": items, "hidden_items": hidden, "can_manage": _can_manage(conn, principal),
                                           "checked": bool(check and _nvr_ready(settings))})
 
@@ -440,6 +497,7 @@ def add_item(case_id: str, body: ItemIn, request: Request, principal: Principal 
             raise not_found("האירוע לא נמצא.")
         if store.event_in_case(conn, case_id, ev["id"]):
             raise conflict("already_in_case", "האירוע כבר בתיק.")
+        _require_event_recorder(conn, principal, ev)
         camera_id, event_id = ev["camera_id"], ev["id"]
         t0 = parse_utc(ev["occurred_at"])
         t1 = parse_utc(ev["ended_at"]) if ev["ended_at"] else t0
@@ -518,6 +576,7 @@ def confirm_route(event_id: str, body: RouteConfirmIn, request: Request, princip
         require_camera(conn, principal, ev["camera_id"], "events.read")
     else:
         require(conn, principal, "events.read", INSTALLATION)
+        _require_event_recorder(conn, principal, row)
     _require_manage(conn, principal)
     allowed = visible_camera_ids(conn, principal, "events.read")
     route = correlation.suggest_route(conn, ev, window_s=body.window, camera_ids_allowed=allowed)
@@ -660,6 +719,7 @@ def item_file(case_id: str, item_id: str, request: Request, principal: Principal
     headers["Content-Security-Policy"] = "sandbox; default-src 'none'"
     if head.startswith(b"\xff\xd8\xff"):
         return FileResponse(p, media_type="image/jpeg", headers=headers)
+    require(conn, principal, "video.playback", INSTALLATION)  # not a picture: an imported recording, of no camera here (PAGE-ACCESS-2770-SWEEP)
     if head[4:8] == b"ftyp":
         return FileResponse(p, media_type="video/mp4", headers=headers, filename=p.name, content_disposition_type="inline")
     return FileResponse(p, media_type="application/octet-stream", headers=headers, filename=p.name)
@@ -672,7 +732,7 @@ def case_integrity(case_id: str, request: Request, principal: Principal = Depend
     scope = _read_scope(conn, principal)
     r = _get(conn, case_id)
     settings = settings_of(request)
-    items, hidden = _items(settings, conn, case_id, scope, False)
+    items, hidden = _items(settings, conn, case_id, scope, False, _open_recorder(conn, principal))
     todo = [(i["id"], i["kind"], i["file_path"], i["file_sha256"]) for i in items if i["file_path"] and i["file_sha256"]]
     wait = INTEGRITY_COOLDOWN_S - (time.monotonic() - _integrity_last.get(case_id, -1e9))
     if wait > 0:
@@ -715,7 +775,11 @@ def create_bundle(case_id: str, request: Request, principal: Principal = Depends
     settings = settings_of(request)
     scope = _read_scope(conn, principal)
     r = _get(conn, case_id)
-    items, hidden = _items(settings, conn, case_id, scope, False)
+    items, hidden = _items(settings, conn, case_id, scope, False, _open_recorder(conn, principal))
+    closed = _closed_footage(settings, conn, principal, case_id)  # recordings he may not play do not go into his ZIP; they are counted, never named
+    if closed:
+        kept = [i for i in items if i["id"] not in closed]
+        items, hidden = kept, hidden + len(items) - len(kept)
     case = case_row(r, _counts(conn, [case_id])[case_id])
     tz_name = setting_value(conn, "time.zone")
     iid = bundle_svc.installation_id(conn, create=True)  # names the producer in the manifest (T050 import)
@@ -750,11 +814,14 @@ def download_bundle(case_id: str, name: str, request: Request, principal: Princi
             require_camera(conn, principal, cam, "events.read")
         if store.has_imported_items(conn, case_id):
             require(conn, principal, "events.read", INSTALLATION)
+    for rid in store.camera_less_event_recorders(conn, case_id):
+        require_recorder(conn, principal, rid, "events.read")
     if not bundle_svc.re.fullmatch(r"case-[0-9a-f]{8}-\d{8}T\d{6}Z\.zip", name):
         raise not_found("החבילה לא נמצאה.")
     p = bundle_svc.bundles_dir(settings_of(request), case_id) / name
     if not p.is_file():
         raise not_found("החבילה לא נמצאה.")
+    _require_ready_bundle(conn, principal, p)  # PAGE-ACCESS-2770-SWEEP: the recordings inside it
     audit(conn, actor=principal, action="case.bundle.download", decision="allowed", resource_type="case", resource_id=case_id, request_id=_rid(request), details={"bundle": name})
     return FileResponse(p, media_type="application/zip", filename=name)
 

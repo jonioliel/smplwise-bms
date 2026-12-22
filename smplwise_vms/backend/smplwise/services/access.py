@@ -13,7 +13,8 @@ import sqlite3
 from dataclasses import dataclass, field
 from typing import Any, Iterable
 
-from ..rbac import INSTALLATION, Decision, Principal, _active_bindings, authorize, require, role_permissions
+from ..rbac import INSTALLATION, Decision, Evaluator, Principal, _active_bindings, authorize, require, role_permissions
+from . import page_access
 
 
 @dataclass(frozen=True)
@@ -67,12 +68,46 @@ def _chains(conn: sqlite3.Connection) -> dict[str, set[tuple[str, str]]]:
     return chains
 
 
-def camera_scope(conn: sqlite3.Connection, principal: Principal, permission: str) -> CameraScope:
+def _limited_scope(conn: sqlite3.Connection, lim: page_access.Limits, permission: str, bindings: list[sqlite3.Row]) -> CameraScope:
+    """PAGE-ACCESS-2770: `camera_scope` of a person whose allow bindings a page / recorder choice narrows. The decision for each camera is
+    rbac.Evaluator's own (a test compares them). A camera the choice closes is reported in `denied`, exactly like an explicit deny: every
+    reader that leaves out or refuses denied cameras (denied_cameras, the reports about every camera) then treats it the same way."""
+    deny = {(b["scope_type"], b["scope_id"]) for b in bindings if b["effect"] == "deny"}
+    allow: dict[page_access.Choice | None, set[tuple[str, str]]] = {}
+    for b in bindings:
+        if b["effect"] != "deny":
+            allow.setdefault(lim.choice(b["role_id"]), set()).add((b["scope_type"], b["scope_id"]))
+    if not deny and any(INSTALLATION in nodes and (c is None or (permission not in c.withdrawn and c.every_camera(permission))) for c, nodes in allow.items()):
+        return CameraScope(permission, True)
+    chains = _chains(conn)
+    recorder = {r["id"]: r["recorder_id"] for r in conn.execute("SELECT id, recorder_id FROM cameras").fetchall()}
+    in_views = {c: page_access.view_cameras(conn, c.views) for c in allow if c is not None and c.views}
+    ids: set[str] = set()
+    denied: set[str] = set()
+    for cid, chain in chains.items():
+        if chain & deny:
+            denied.add(cid)
+            continue
+        sources = [c for c, nodes in allow.items() if chain & nodes]
+        if any(c is None or (permission not in c.withdrawn and c.camera_open(recorder.get(cid), permission, not c.views or cid in in_views[c])) for c in sources):
+            ids.add(cid)
+        elif sources:
+            denied.add(cid)
+    return CameraScope(permission, False, frozenset(ids), frozenset(denied))
+
+
+def camera_scope(conn: sqlite3.Connection, principal: Principal, permission: str, *, limited: bool = True) -> CameraScope:
+    """`limited=False`: what the place and the roles alone let in, before the page and recorder choice (the editor of the choice counts
+    with it) - never for a decision."""
     from .active_users import is_disabled
 
     if is_disabled(conn, principal.user_id):  # CR-ADMIN-GATE-2438: authorize()'s rule - disabled on either side holds nothing
         return CameraScope(permission, False)
-    bindings = [b for b in _active_bindings(conn, principal) if permission in role_permissions(conn, b["role_id"])]
+    active = _active_bindings(conn, principal)
+    bindings = [b for b in active if permission in role_permissions(conn, b["role_id"])]
+    lim = page_access.limits(conn, principal, active) if limited else None
+    if lim is not None:
+        return _limited_scope(conn, lim, permission, bindings)
     allow = {(b["scope_type"], b["scope_id"]) for b in bindings if b["effect"] != "deny"}
     deny = {(b["scope_type"], b["scope_id"]) for b in bindings if b["effect"] == "deny"}
     if not deny and not allow:
@@ -101,24 +136,38 @@ def denied_cameras(conn: sqlite3.Connection, principal: Principal, *permissions:
 class RowScope:
     """Rows that may or may not name a camera (events, rule alerts): a camera row follows the camera scope, a
     camera-less row the installation-wide grant (an installation deny takes it away; a camera deny does not - security
-    review T055 M3)."""
+    review T055 M3).
+
+    PAGE-ACCESS-2770-SWEEP: a camera-less row that a RECORDER sent (its disk, its gap, its alarm input) also needs that recorder open in the
+    person's recorder choice. `recorders` = the ids left open, None = every one (the person is not limited). A row that names neither a
+    camera nor a recorder (a Home Assistant sensor) keeps the installation-wide rule."""
 
     cameras: CameraScope
     camera_less: bool
+    recorders: frozenset[str] | None = None
 
     @property
     def everything(self) -> bool:
-        return self.cameras.everything and self.camera_less
+        return self.cameras.everything and self.camera_less and self.recorders is None
 
-    def allows_row(self, camera_id: str | None) -> bool:
-        return self.cameras.allows(camera_id) if camera_id else self.camera_less
+    def allows_recorder(self, recorder_id: str | None) -> bool:
+        return self.recorders is None or recorder_id is None or recorder_id in self.recorders
+
+    def allows_row(self, camera_id: str | None, recorder_id: str | None) -> bool:
+        """`recorder_id` is the row's own (`events.recorder_id`) and has no default: a caller that does not know it must say so."""
+        return self.cameras.allows(camera_id) if camera_id else self.camera_less and self.allows_recorder(recorder_id)
 
     def any(self) -> bool:
         return self.camera_less or self.cameras.any()
 
 
 def row_scope(conn: sqlite3.Connection, principal: Principal, permission: str) -> RowScope:
-    return RowScope(camera_scope(conn, principal, permission), authorize(conn, principal, permission, INSTALLATION).allowed)
+    from .page_sources import Sources  # late: page_sources reads this module's camera_scope
+
+    who = Evaluator(conn, principal)
+    wide = who.authorize(permission, INSTALLATION).allowed
+    # the bindings the decision has read say whether anybody is limited at all: a notification to many people asks no further statement each
+    return RowScope(camera_scope(conn, principal, permission), wide, Sources(conn, principal, who._bindings).open_recorders(permission) if wide else None)
 
 
 def camera_reach_for_placement(conn: sqlite3.Connection, principal: Principal) -> CameraScope:

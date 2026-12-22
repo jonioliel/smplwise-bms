@@ -15,6 +15,7 @@ import { dayTimeText, isoZ } from './day-format';
 import { serverNow } from './server-clock'; // FIX-SERVER-CLOCK-2560 (FE-04): every entity action's expiry on the server's clock
 import { tr } from '../i18n/msg/api-devices';
 import type * as HaWire from './generated/wire-ha';
+import { anyPageOpen } from '../shell/page-gate';
 
 export interface HaActionArgSpec {
   name: string;
@@ -474,11 +475,19 @@ export type HaPush =
    * the client refetches `GET multimedia/cast/sessions` with its own permissions. */
   | { type: 'cast_sessions_changed'; reason: string };
 
+/** PAGE-ACCESS-2770: the pages the push belongs to (the server's page table, `/ha/ws`). What the shell itself listens to (a running cast, an alarm
+ * panel) needs no push for a person none of whose pages is one of these. */
+export const PUSH_PAGES = [
+  '#/devices/building', '#/devices/synoptic', '#/devices/schedules', '#/devices/automations', '#/home', '#/security/alarm', '#/explore/sites', '#/explore/floors/f0',
+  '#/multimedia/screens', '#/multimedia/players', '#/multimedia/groups', '#/multimedia/cast', '#/system/multimedia', '#/system/entities', '#/system/security/alarm', '#/system/security/manage',
+] as const;
+
 /** Subscribe to entity state pushes scoped to what the user may see; returns a stop function.
  * CR-SOCKETS-2439 (07:F6): the shared reconnecting socket (api/reconnecting-socket.ts) with this socket's HOMELIVE-295 timings kept
  * (SILENT_MS, CONNECT_MS, WATCHDOG_MS; back-off 2 s .. 30 s; no reconnect after 4401 / 4403) - now with a small jitter on the back-off
  * and a retry after a constructor that throws. `haPushLive()` counts the OPEN sockets as before. `env`: tests only. */
 export function subscribeHa(onMessage: (m: HaPush) => void, onSocket?: (connected: boolean) => void, env?: SocketEnv): () => void {
+  if (!anyPageOpen(...PUSH_PAGES)) return () => undefined; // PAGE-ACCESS-2770: the server refuses him this push
   let counted = false;
   const uncount = () => {
     if (!counted) return;

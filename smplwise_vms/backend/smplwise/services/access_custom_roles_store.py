@@ -45,6 +45,7 @@ def update_custom_role(conn: sqlite3.Connection, role_id: str, name_he: str, des
 def delete_custom_role(conn: sqlite3.Connection, role_id: str, deleted_at: str, updated_by: str, updated_by_username: str) -> None:
     """Soft delete (the revision does not move, as before)."""
     conn.execute("UPDATE custom_roles SET deleted_at = ?, updated_by = ?, updated_by_username = ? WHERE id = ?", (deleted_at, updated_by, updated_by_username, role_id))
+    conn.execute("DELETE FROM page_access WHERE subject_kind = 'role' AND subject_id = ?", (role_id,))  # PAGE-ACCESS-2770: its page choice goes with it
 
 
 def set_delegable(conn: sqlite3.Connection, role_id: str, delegable: int, updated_by: str, updated_by_username: str, updated_at: str) -> None:
