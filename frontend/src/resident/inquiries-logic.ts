@@ -142,6 +142,8 @@ export interface OutboxItem {
   /** the gate path relative to /<prefix>/api/ */
   path: string;
   body: Record<string, unknown>;
+  /** only on items a phone kept before 2.78; nobody reads it */
+  at?: string;
   /** for the list while it waits */
   subject?: string;
   inquiry?: string;
