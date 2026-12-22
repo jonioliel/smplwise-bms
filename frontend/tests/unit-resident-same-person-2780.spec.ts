@@ -62,6 +62,8 @@ class Gate {
   exchanges = 0;
   sent: Sent[] = [];
   offline = false;
+  /** this many writes are stored, and their answers are lost on the way */
+  lostAnswers = 0;
   /** who a code signs in, and whether the connection is lost right after it */
   pairs: Person = C;
   lostAfterPairing = false;
@@ -103,6 +105,10 @@ class Gate {
     if (route === 'POST signout') {
       for (const [s, p] of [...this.live]) if (p === who) this.live.delete(s);
       if (this.holds === who) this.holds = null;
+    }
+    if (init.method === 'POST' && this.lostAnswers > 0) {
+      this.lostAnswers -= 1;
+      throw new TypeError('Failed to fetch');
     }
     const answer = reply(200, (this.answers[route] ?? (() => ({ ok: true })))(who));
     if (this.held && init.method === 'GET' && route !== 'GET me') await new Promise<void>((go) => this.held!.push(go));
@@ -240,7 +246,7 @@ let restore: (() => void) | null = null;
 let pages = 0;
 test.afterEach(() => { restore?.(); restore = null; });
 
-function page(gate = new Gate(), storage = new FakeStorage()): Page {
+function page(gate = new Gate(), storage: FakeStorage | null = new FakeStorage()): Page {
   const m = installMiniDom();
   restore = m.restore;
   // a browser has one page for a module; here the sections' memory outlives a page: another person's drawing empties it for the next one
@@ -256,7 +262,7 @@ function page(gate = new Gate(), storage = new FakeStorage()): Page {
   const words = (): string => [root.textContent, ...root.querySelectorAll('input').map((i) => i.value), ...root.querySelectorAll('textarea').map((i) => i.value)].join('\n');
   return { doc: m.doc, gate, app, store, root, $: (s) => m.doc.querySelector(s), words };
 }
-async function opened(gate = new Gate(), storage = new FakeStorage()): Promise<Page> {
+async function opened(gate = new Gate(), storage: FakeStorage | null = new FakeStorage()): Promise<Page> {
   const p = page(gate, storage);
   void p.app.start();
   await settle();
@@ -630,6 +636,206 @@ test.describe('RESIDENT-SAME-PERSON-2780 rule 2: a late answer reaches nobody el
     expect(now.querySelector('[data-field="note"]')!.value).toBe('');
     expect(!!now.querySelector('[data-action="i-paid-confirm"][disabled]')).toBe(false);
     expect([a.asked, a.drawn]).toEqual([[], drawn]);
+  });
+});
+
+// ---------------------------------------------------------------- TRUE-RESULTS-2780: a browser that keeps nothing, and a tab that loads
+
+/** A browser whose storage refuses every write (blocked, or full). */
+class RefusingStorage extends FakeStorage {
+  override setItem(): void { throw new DOMException('refused', 'QuotaExceededError'); }
+}
+
+test.describe('TRUE-RESULTS-2780 an inquiry in a browser that keeps nothing', () => {
+  const conversationOf = (p: Person) => ({ inquiry: listOf(p).inquiries[0], messages: [] });
+  const posts = (p: Page) => p.gate.sent.filter((s) => s.route.startsWith('POST inquiries'));
+  const reply = async (p: Page, text: string): Promise<void> => {
+    const box = p.$('[data-field="reply"]')!;
+    box.value = text;
+    box.dispatch('input');
+    p.$('form')!.dispatch('submit');
+    await settle();
+  };
+  const openFirst = async (gate = new Gate(), storage: FakeStorage | null = null): Promise<Page> => {
+    gate.answers[`GET inquiries/q-${A.id}`] = conversationOf;
+    const p = await opened(gate, storage);
+    await press(p, 'nav [data-tab="inquiries"]');
+    return p;
+  };
+
+  for (const [name, storage] of [['no storage at all', () => null], ['a storage that refuses', () => new RefusingStorage()]] as const) {
+    test(`${name}: the inquiry is sent, once, and the list is read again`, async () => {
+      const p = await openFirst(undefined, storage());
+      const lists = p.gate.as(A).filter((r) => r === 'GET inquiries').length;
+      await writeInquiry(p, 'נורה בלובי');
+      expect(posts(p).map((s) => [s.as, s.body?.subject])).toEqual([[A.id, 'נורה בלובי']]);
+      expect(String(posts(p)[0].body?.client_request_id)).toMatch(/^[A-Za-z0-9-]{8,64}$/);
+      expect(!!p.$('[data-view="new"]'), 'the form is closed: it was sent').toBe(false);
+      expect(p.gate.as(A).filter((r) => r === 'GET inquiries').length).toBe(lists + 1);
+      expect(p.root.querySelectorAll('[role="alert"]')).toHaveLength(0);
+    });
+
+    test(`${name}: a reply is sent, once, and the conversation is read again`, async () => {
+      const p = await openFirst(undefined, storage());
+      await press(p, '[data-action="inquiry-open"]');
+      await reply(p, 'תודה רבה');
+      expect(posts(p).map((s) => [s.route, s.body?.text])).toEqual([[`POST inquiries/q-${A.id}/reply`, 'תודה רבה']]);
+      expect(p.$('[data-field="reply"]')!.value).toBe('');
+      expect(p.gate.as(A).filter((r) => r === `GET inquiries/q-${A.id}`)).toHaveLength(2);
+    });
+
+    test(`${name}: no connection - the page says it was not sent and is not kept, and the text stays; the next press sends it`, async () => {
+      const p = await openFirst(undefined, storage());
+      p.gate.offline = true;
+      await writeInquiry(p, 'נורה בלובי');
+      expect(p.$('[role="alert"]')?.textContent).toBe('לא נשלח, והדפדפן הזה לא שומר את הטקסט. השאירו את הדף פתוח ונסו שוב.');
+      expect(p.$('[data-field="subject"]')!.value).toBe('נורה בלובי');
+      p.gate.offline = false;
+      p.$('form')!.dispatch('submit');
+      await settle();
+      expect(posts(p).map((s) => s.body?.subject)).toEqual(['נורה בלובי']);
+      expect(!!p.$('[data-view="new"]')).toBe(false);
+    });
+  }
+
+  test('the answer was lost on the way: the next press sends the same request id, so the gate stores one inquiry; another text is another id', async () => {
+    const p = await openFirst();
+    p.gate.lostAnswers = 1;
+    await writeInquiry(p, 'נורה בלובי');
+    expect(!!p.$('[role="alert"]')).toBe(true);
+    p.gate.lostAnswers = 1;
+    p.$('form')!.dispatch('submit');
+    await settle();
+    const box = p.$('[data-field="subject"]')!;
+    box.value = 'נורה במדרגות';
+    box.dispatch('input');
+    p.$('form')!.dispatch('submit');
+    await settle();
+    const ids = posts(p).map((s) => s.body?.client_request_id);
+    expect(ids).toHaveLength(3);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[0]);
+  });
+
+  test('a reply that did not go says so beside its field, and stays in it', async () => {
+    const p = await openFirst();
+    await press(p, '[data-action="inquiry-open"]');
+    p.gate.offline = true;
+    await reply(p, 'תודה רבה');
+    expect(p.$('form [role="alert"]')?.textContent).toContain('לא נשלח');
+    expect(p.$('[data-field="reply"]')!.value).toBe('תודה רבה');
+  });
+
+  test('two presses while it is on its way send it once', async () => {
+    restore = installMiniDom().restore;
+    const a = bare(A, 1101);
+    a.ctx.saved.write = () => undefined;
+    draw('inquiries', a);
+    await answer(a, 'GET inquiries', ok(listOf(A)));
+    draw('inquiries', a).querySelector('[data-action="inquiry-new"]')!.click();
+    const form = draw('inquiries', a);
+    const box = form.querySelector('[data-field="subject"]')!;
+    box.value = 'נורה בלובי';
+    box.dispatch('input');
+    form.querySelector('form')!.dispatch('submit');
+    draw('inquiries', a).querySelector('form')!.dispatch('submit');
+    expect(a.asked.filter((c) => c.what === 'POST inquiries')).toHaveLength(1);
+    expect(draw('inquiries', a).querySelector('[data-field="subject"]')!.value, 'until the answer the text is on the screen').toBe('נורה בלובי');
+    await answer(a, 'POST inquiries', ok({ id: 'q9' }));
+    expect(!!draw('inquiries', a).querySelector('[data-view="new"]')).toBe(false);
+  });
+
+  test('somebody else signed in: nothing goes as them, and the page says there was a new sign-in', async () => {
+    const p = await openFirst();
+    otherTab(p);
+    await writeInquiry(p, `נושא ${A.words}`);
+    expect(posts(p)).toEqual([]);
+    expect(!!p.$('[data-screen="changed"]')).toBe(true);
+    await press(p, '[data-screen="changed"] button');
+    await press(p, 'nav [data-tab="inquiries"]');
+    nothingOf(p, A, 'the inquiries of the second person');
+    await writeInquiry(p, `נושא ${B.words}`);
+    expect(posts(p).map((s) => [s.as, s.body?.subject])).toEqual([[B.id, `נושא ${B.words}`]]);
+  });
+
+  test('a late answer of the previous person\'s inquiry changes nothing for the next one, and does not hold up theirs', async () => {
+    restore = installMiniDom().restore;
+    for (const late of [ok({ id: 'q9' }), no(503)]) {
+      const generation = 1110 + (late.ok ? 0 : 5);
+      const [a, b] = [bare(A, generation), bare(B, generation + 1)];
+      for (const x of [a, b]) x.ctx.saved.write = () => undefined;
+      const write = async (x: Bare, who: Person): Promise<void> => {
+        draw('inquiries', x);
+        await answer(x, 'GET inquiries', ok(listOf(who)));
+        draw('inquiries', x).querySelector('[data-action="inquiry-new"]')!.click();
+        const form = draw('inquiries', x);
+        const box = form.querySelector('[data-field="subject"]')!;
+        box.value = `נושא ${who.words}`;
+        box.dispatch('input');
+        form.querySelector('form')!.dispatch('submit');
+      };
+      await write(a, A);
+      await write(b, B);
+      expect(b.asked.filter((c) => c.what === 'POST inquiries')).toHaveLength(1);
+      const drawn = a.drawn;
+      await answer(a, 'POST inquiries', late);
+      const now = draw('inquiries', b);
+      expect(now.textContent).not.toContain(A.words);
+      expect(!!now.querySelector('[role="alert"]')).toBe(false);
+      expect(now.querySelector('[data-field="subject"]')!.value).toBe(`נושא ${B.words}`);
+      expect(a.drawn).toBe(drawn);
+    }
+  });
+});
+
+test.describe('TRUE-RESULTS-2780 the committee tab while its part is on its way', () => {
+  /** The tab's own file, fresh for each test (its part loads once for a page), with a small part in place of the real one. */
+  async function tab(fails: boolean): Promise<(b: Bare) => MiniElement> {
+    const { build } = await import('esbuild');
+    const out = await build({
+      stdin: { contents: "import './section-committee'; export { sections } from './registry';", resolveDir: RES, loader: 'ts' },
+      bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent',
+      plugins: [{ name: 'part', setup: (b) => {
+        b.onResolve({ filter: /committee-mode$/ }, () => ({ path: 'part', namespace: 'part' }));
+        b.onLoad({ filter: /.*/, namespace: 'part' }, () => ({ contents: fails ? "throw new Error('not loaded');"
+          : "export const renderCommittee = (ctx) => { const p = document.createElement('p'); p.append('הוועד של ' + ctx.me.device.id); return p; }; export const leaveCommittee = () => {}; export const committeeHeading = () => null;" }));
+      } }],
+    });
+    const m = { exports: {} as { sections(): { id: string; render(ctx: SectionCtx): unknown }[] } };
+    new Function('module', 'exports', out.outputFiles[0].text)(m, m.exports);
+    const own = m.exports.sections().find((s) => s.id === 'committee')!;
+    return (b) => own.render(b.ctx) as MiniElement;
+  }
+  test.beforeEach(() => { restore = installMiniDom().restore; });
+
+  test('the person changed meanwhile: the tab of the one who is here now is drawn when the part arrives', async () => {
+    const drawTab = await tab(false);
+    const [a, b] = [bare(A, 1), bare(B, 2)];
+    expect(drawTab(a).getAttribute('data-view')).toBe('loading');
+    expect(drawTab(b).getAttribute('data-view')).toBe('loading');
+    await settle();
+    expect([a.drawn, b.drawn], 'only the page that is on screen is asked to draw').toEqual([0, 1]);
+    expect(drawTab(b).textContent).toBe(`הוועד של ${B.id}`);
+  });
+
+  test('the person changed and the part did not come: the one who is here now gets the key to try again', async () => {
+    const drawTab = await tab(true);
+    const [a, b] = [bare(A, 1), bare(B, 2)];
+    drawTab(a);
+    drawTab(b);
+    await settle();
+    expect([a.drawn, b.drawn]).toEqual([0, 1]);
+    expect(!!drawTab(b).querySelector('[data-action="retry"]')).toBe(true);
+  });
+
+  test('one person: drawn once when the part arrives, as before', async () => {
+    const drawTab = await tab(false);
+    const a = bare(A, 1);
+    drawTab(a);
+    drawTab(a);
+    await settle();
+    expect(a.drawn).toBe(1);
+    expect(drawTab(a).textContent).toBe(`הוועד של ${A.id}`);
   });
 });
 
