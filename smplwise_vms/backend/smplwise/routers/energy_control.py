@@ -69,7 +69,7 @@ def get_control(request: Request, building: str | None = Query(None, max_length=
 
 
 @router.get("/energy/control/lines", **wire(W.PowerLines))
-def get_lines(request: Request, hours: Literal[24, 48] = Query(24), building: str | None = Query(None, max_length=120), principal: Principal = Depends(_viewer),
+def get_lines(request: Request, hours: int = Query(24, ge=24, le=48, multiple_of=24), building: str | None = Query(None, max_length=120), principal: Principal = Depends(_viewer),
               conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """The load of every meter by quarter hour; 48 hours = yesterday's line as well (energy.view)."""
     return mc.lines(conn, principal, mh.existing(settings_of(request)), building, hours, time.time())

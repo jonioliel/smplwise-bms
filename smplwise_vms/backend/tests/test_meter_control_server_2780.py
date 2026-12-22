@@ -240,7 +240,7 @@ def test_a_site_with_two_buildings_narrows_the_page(world):
     world.put(6, "חדר מדרגות", place={"floor_id": f})
     assert "building_filter" not in world.control(building=b2), "one building, or the switch is off: nothing changes"
     with world.db.connection() as conn:
-        conn.execute("INSERT INTO settings(key, value) VALUES ('home.multi_building.enabled', 'true') ON CONFLICT(key) DO UPDATE SET value = 'true'")
+        conn.execute("INSERT INTO settings(key, value) VALUES ('home.multi_building.enabled', 'on') ON CONFLICT(key) DO UPDATE SET value = 'on'")
     c = world.control(building=b2)
     assert c["building_filter"]["building"] == b2
     ids = {m["meter_id"] for m in c["meters"]}

@@ -55,7 +55,8 @@ UNITS: dict[str, str | None] = {"power": "kW", "voltage": "V", "current": "A", "
 COLS = tuple(COLUMNS.values())
 HOUR_COLS = tuple(f"{c}_{x}" for c in COLS for x in ("lo", "av", "hi"))
 
-# measured on 107 three-phase meters read every 5 minutes (docs/changes/METER-CONTROL-SERVER-2780.md, "Measured")
+# measured on 107 meters read every 5 minutes (docs/changes/METER-CONTROL-SERVER-2780.md, "Measured"), each with the 14 measurements a three-phase
+# meter usually gives: the power and the power factor of the whole meter, and the power, voltage, current and power factor of each phase
 DETAIL_ROW_BYTES = 60
 HOUR_ROW_BYTES = 170
 READS_PER_DAY = 288
@@ -63,7 +64,7 @@ COUNT_UP_TO = 20_000_000      # a bigger file is not read from end to end to say
 
 
 def estimate(meters: int, detail_days: int, summary_months: int) -> dict[str, int]:
-    """What the history of these meters takes when it is full: every meter with all the measurements of three phases."""
+    """What the history of these meters takes when it is full, for three-phase meters that give the 14 measurements above."""
     return {"measure_detail_bytes": meters * READS_PER_DAY * detail_days * DETAIL_ROW_BYTES,
             "measure_summary_bytes": int(meters * 24 * 30.44 * summary_months * HOUR_ROW_BYTES)}
 

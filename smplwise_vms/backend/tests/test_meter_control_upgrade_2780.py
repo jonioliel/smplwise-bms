@@ -55,6 +55,21 @@ def test_a_277_database_upgrades_and_keeps_every_row(settings, tmp_path, monkeyp
         assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
 
 
+def rows_of(db: dbmod.Database, bill_id: str) -> list[tuple]:
+    """The stored rows of a bill and of its events, as they are in the database."""
+    with db.connection(mode="read") as conn:
+        return [tuple(r) for sql in ("SELECT * FROM energy_bills WHERE id = ?", "SELECT * FROM energy_bill_events WHERE bill_id = ? ORDER BY rowid") for r in conn.execute(sql, (bill_id,))]
+
+
+def _differ(a: object, b: object, path: str = "") -> list[str]:
+    """Every place where two answers are not the same, by name: a difference must be seen, not only counted."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        return [d for k in sorted(a.keys() | b.keys()) for d in _differ(a.get(k, "<none>"), b.get(k, "<none>"), f"{path}.{k}")]
+    if isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
+        return [d for i, (x, y) in enumerate(zip(a, b)) for d in _differ(x, y, f"{path}[{i}]")]
+    return [] if a == b else [f"{path}: {a!r} -> {b!r}"]
+
+
 def test_the_bill_of_a_period_is_the_same_before_and_after(world, monkeypatch):
     c, settings, db, _store, mid, acc = world
 
@@ -68,6 +83,16 @@ def test_the_bill_of_a_period_is_the_same_before_and_after(world, monkeypatch):
             return [tuple(r) for t in ("readings", "intervals", "daily") for r in conn.execute(f"SELECT * FROM {t} ORDER BY 1, 2")]
 
     before, raw = bill(), counters()
+    again = bill()  # nothing happened between these two: only the id every new draft gets is another one
+    assert [d.split(":")[0] for d in _differ(before, again)] == [".snapshot.bill.id"] and before["snapshot"]["bill"].pop("id") != again["snapshot"]["bill"].pop("id")
+    assert before == again
+    other = c.post(f"{API}/accounts", json={"name": "חשבון שהונפק", "customer_id": acc["customer"]["id"], "formula": {"text": "[לוח ראשי]"}, "tariff_id": acc["tariff"]["id"],
+                                            "period_months": 1, "period_anchor_day": 1, "first_period_start": "2026-09-01", "auto_mode": "off"})
+    assert other.status_code == 201, other.text
+    draft = _draft(c, other.json()["id"])
+    assert c.post(f"{API}/bills/{draft['id']}/issue", json={"row_version": draft["row_version"], "client_request_id": rid()}).status_code == 200
+    sealed, stored = c.get(f"{API}/bills/{draft['id']}").json(), rows_of(db, draft["id"])
+    assert sealed["snapshot_sha256"] and stored
     assert before["kwh"] == "776.20"
 
     below = add_meter(db, "Below")
@@ -77,10 +102,13 @@ def test_the_bill_of_a_period_is_the_same_before_and_after(world, monkeypatch):
     now = dt.datetime(2026, 10, 2, 9, 0, tzinfo=dt.timezone.utc).timestamp()
     meter_history.store_for(settings).add([(mid, int(now) - 86400 * d, {"p": 5000 * d}) for d in range(1, 40)])
     monkeypatch.setattr(ha_sync.STATE, "connected", True)
-    meter_watch.run(db, settings, now)
+    assert meter_watch.run(db, settings, now)["began"] > 0, "something did happen between the two"
     meter_watch.retention(db, settings, now)
 
-    assert bill() == before and counters() == raw
+    after = bill()
+    del after["snapshot"]["bill"]["id"]
+    assert _differ(before, after) == [] and counters() == raw
+    assert _differ(sealed, c.get(f"{API}/bills/{draft['id']}").json()) == [] and rows_of(db, draft["id"]) == stored, "a bill that was issued is the same, to the last byte"
     issued = _draft(c, acc["id"])
     done = c.post(f"{API}/bills/{issued['id']}/issue", json={"row_version": issued["row_version"], "client_request_id": rid()})
     assert done.status_code == 200 and done.json()["kwh"] == before["kwh"] and done.json()["total"] == before["total"]
