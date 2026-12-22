@@ -157,6 +157,13 @@ export class SwUserMenu extends LitElement {
       }
       /* OVERLAY-FADE-2520: the entrance moves by transform only (no opacity in the open state's transition: the texts are at full contrast
          from the first frame); the exit above still fades - the closed panel is inert (render) and the host takes no pointer */
+      /* PAGE-ACCESS-2770: a person with one open page has no rail; his avatar is in the page's corner and the panel opens under it */
+      :host([corner]) .panel {
+        inset-inline: auto 14px;
+        inset-block: calc(var(--sw-safe-top, 0px) + 54px) auto;
+        transform: translateY(-8px) scale(0.98);
+        transform-origin: top left;
+      }
       :host([open]) .panel {
         opacity: 1;
         transform: none;

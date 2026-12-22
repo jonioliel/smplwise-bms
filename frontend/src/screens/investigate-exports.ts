@@ -19,6 +19,7 @@ import { INVESTIGATE_R5 } from './investigate-r5-css';
 import { PollController } from '../components/poll-controller';
 import { tr } from '../i18n/msg/investigate';
 import { ltrStyles } from '../styles/fragments';
+import { PLAYBACK, canOpen } from '../shell/can-open';
 
 const STATE_LABEL: Record<ExportJob['state'], string> = { queued: tr('ממתין'), running: tr('מוריד'), done: tr('הושלם'), partial: tr('חלקי'), failed: tr('נכשל'), cancelled: tr('בוטל'), interrupted: tr('הופסק'), paused_disk_full: tr('מושהה · אין מקום בדיסק') };
 const STATE_KIND: Record<ExportJob['state'], StateKind> = { queued: 'neutral', running: 'live', done: 'recorded', partial: 'partial', failed: 'error', cancelled: 'unknown', interrupted: 'stale', paused_disk_full: 'stale' };
@@ -358,7 +359,7 @@ export class InvestigateExports extends LitElement {
     if (this.forbidden && !this.jobs) return html`<sw-state-panel state="forbidden" hint=${tr('ייצוא והורדה דורשים הרשאת ייצוא וידאו.')}></sw-state-panel>`;
     if (this.error && !this.jobs) return html`<sw-state-panel state="error" hint=${this.error} actionLabel=${tr('נסה שוב')} @action=${() => this.load()}></sw-state-panel>`;
     if (!this.jobs) return html`<sw-state-panel state="loading"></sw-state-panel>`;
-    if (!this.jobs.length) return html`<sw-state-panel icon="download" state="empty" heading=${tr('אין עבודות ייצוא')} hint=${tr('פתח הקלטה, בחר טווח ולחץ ייצוא.')}><div style="margin-block-start:10px"><sw-button variant="primary" icon="history" @click=${() => navigate('/investigate/playback')}>${tr('להקלטות')}</sw-button></div></sw-state-panel>`;
+    if (!this.jobs.length) return html`<sw-state-panel icon="download" state="empty" heading=${tr('אין עבודות ייצוא')} hint=${tr('פתח הקלטה, בחר טווח ולחץ ייצוא.')}><div style="margin-block-start:10px">${canOpen(PLAYBACK) ? html`<sw-button variant="primary" icon="history" @click=${() => navigate('/investigate/playback')}>${tr('להקלטות')}</sw-button>` : nothing}</div></sw-state-panel>`;
     const active = this.jobs.filter((j) => ACTIVE.includes(j.state));
     const finished = this.jobs.filter((j) => !ACTIVE.includes(j.state));
     const attention = this.jobs.filter((j) => ATTENTION.includes(j.state)).length;
@@ -407,7 +408,7 @@ export class InvestigateExports extends LitElement {
     const api = isApi();
     return html`
       <sw-page heading=${tr('ייצוא והורדות')} subheading=${api ? tr('עבודות עמידות · ייצוא חלקי אינו מסומן כהצלחה מלאה') : tr('עבודות עמידות · ייצוא חלקי אינו מסומן כהצלחה מלאה · נתוני הדגמה')}>
-        <sw-button slot="actions" variant="primary" icon="download" @click=${() => navigate('/investigate/playback')}>${tr('ייצוא חדש')}</sw-button>
+        ${canOpen(PLAYBACK) ? html`<sw-button slot="actions" variant="primary" icon="download" @click=${() => navigate('/investigate/playback')}>${tr('ייצוא חדש')}</sw-button>` : nothing}
         ${api ? this.renderApi() : this.renderDemo()}
       </sw-page>
     `;

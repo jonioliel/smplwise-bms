@@ -23,6 +23,7 @@ import { bubbleChrome } from '../styles/bubble-chrome';
 import { syncDisconnectedText } from '../api/ha-sync-status';
 import { tr } from '../i18n/msg/media';
 import { ltrStyles } from '../styles/fragments';
+import { canOpen } from '../shell/can-open';
 
 interface Ent {
   id: string;
@@ -276,7 +277,7 @@ export class ExploreEntities extends LitElement {
       <div class="note">${tr('הקטלוג הוא שיקוף לקריאה בלבד של תשתית המערכת. הפעולות רצות בזהות המשתמש; שליטה מהמפה דורשת הרשאת ha.entity.control.')}</div>
       <div slot="footer">
         ${e.placements?.length
-          ? html`<sw-button variant="primary" icon="map" @click=${() => navigate(`/explore/floors/${e.placements![0].floor_id}`)}>${tr('הצג במפה')}</sw-button>`
+          ? html`${canOpen('#/explore/floors/f0') ? html`<sw-button variant="primary" icon="map" @click=${() => navigate(`/explore/floors/${e.placements![0].floor_id}`)}>${tr('הצג במפה')}</sw-button>` : nothing}`
           : phoneRestricted('structure') ? nothing /* placing on the map opens the plan editor: hidden on a phone with the structure option (owner decision 2026-09-30) */ : html`<sw-button variant="primary" icon="map" ?disabled=${!this.firstFloorId} title=${this.firstFloorId ? tr('פותח את עורך התוכנית עם הישות מוכנה להצבה') : tr('אין קומות עדיין')} @click=${() => this.firstFloorId && navigate(`/explore/floors/${this.firstFloorId}/edit`, { entity: e.entity_id })}>${tr('הצב במפה')}</sw-button>`}
       </div>
     </sw-drawer>`;

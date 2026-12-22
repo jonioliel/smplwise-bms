@@ -91,10 +91,18 @@ test('a person limited to one saved view opens on it, and another view is not hi
 });
 
 test('of the saved views he sees the ones he was given', async ({ page }) => {
+  await installPageAccessMock(page, { person: guard(['#/live/views', '#/live/wall'], { views: ['v_parking', 'v_night', 'v_gone'] }, VIEWER) });
+  await gotoApp(page, at('/live/views'));
+  await expect(page.locator('live-views [data-view]')).toHaveCount(2);
+  await expect(page.locator('live-views [data-view="v_parking"]')).toBeVisible();
+  await expect(page.locator('live-views [data-view="v_lobby"]')).toHaveCount(0);
+  await expect(page.locator('live-views [data-view-new]'), 'a view he adds would not be one of his').toHaveCount(0);
+});
+
+test('one view left of the ones he was given: it opens by itself', async ({ page }) => {
   await installPageAccessMock(page, { person: guard(['#/live/views', '#/live/wall'], { views: ['v_parking', 'v_gone'] }, VIEWER) });
   await gotoApp(page, at('/live/views'));
-  await expect(page.locator('live-views [data-view]')).toHaveCount(1);
-  await expect(page.locator('live-views [data-view="v_parking"]')).toBeVisible();
+  await expect(page).toHaveURL(/#\/live\/wall\?view=v_parking$/);
 });
 
 const CAM = { id: 'e1', source: 'alertstream', raw_type: 'linedetection', type: 'line', camera_id: 'cam-1', camera_name: 'כניסה ראשית', recorder_id: 'main', channel: 1, occurred_at: '2026-12-22T07:30:00Z', ended_at: null, received_at: '2026-12-22T07:30:00Z', state: 'inactive', count: 1,

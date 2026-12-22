@@ -7,10 +7,16 @@ import type { SceneKind } from '../components/sw-scene';
 import type { IconName } from '../components/sw-icon';
 import { pt } from '../i18n/page-access';
 import { VIEWS_PAGE, WALL_PAGE, pagesOf, type PageArea, type PageNode } from './model';
-import { SAVED_VIEWS, WALL_SCENES } from './fixtures';
+
+/** The drawing's camera tiles: never a real camera. */
+const SCENES: readonly SceneKind[] = ['entrance', 'lobby', 'corridor', 'parking', 'hall', 'driveway', 'warehouse', 'building', 'backyard'];
+export interface FrameView {
+  name: string;
+  cameras: number;
+}
 
 /**
- * PAGE-ACCESS-2770 (mockup): "show as the user" - a small drawing of the product as the chosen user would get it: the menu holds only the
+ * PAGE-ACCESS-2770: "show as the user" - a small drawing of the product as the chosen user would get it: the menu holds only the
  * areas with an open page, the tabs only the open pages of the home page's area, and the home page itself (the camera wall and the saved
  * views drawn with scene tiles, any other page as quiet blocks). One open page means no menu at all. `shape="phone"` puts the menu at the
  * bottom, as on a phone. `shut` draws the page a blocked address opens.
@@ -20,7 +26,8 @@ export class PageAccessFrame extends LitElement {
   /** The areas, each with only its OPEN pages (an area with none is left out by the host). */
   @property({ attribute: false }) areas: readonly PageArea[] = [];
   @property() home = '';
-  @property({ attribute: false }) views: readonly string[] = [];
+  /** The saved views the user gets, in order. */
+  @property({ attribute: false }) views: readonly FrameView[] = [];
   @property({ reflect: true }) shape: 'desk' | 'phone' = 'desk';
   @property({ type: Boolean, reflect: true }) shut = false;
   /** Cameras the user sees in all (the recorder and the place both allow). */
@@ -280,18 +287,17 @@ export class PageAccessFrame extends LitElement {
     return area && page ? { area, page } : null;
   }
 
-  private tiles(scenes: readonly SceneKind[], cols: number, max: number): TemplateResult {
-    return html`<div class="tiles" style=${`--c: ${cols}`}>${scenes.slice(0, max).map((k) => html`<div class="tile"><sw-scene kind=${k}></sw-scene></div>`)}</div>`;
+  private tiles(cols: number, n: number): TemplateResult {
+    return html`<div class="tiles" style=${`--c: ${cols}`}>${SCENES.slice(0, n).map((k) => html`<div class="tile"><sw-scene kind=${k}></sw-scene></div>`)}</div>`;
   }
 
   private content(page: PageNode): TemplateResult {
     const phone = this.shape === 'phone';
-    if (page.href === WALL_PAGE) return this.tiles(WALL_SCENES, phone ? 2 : 3, phone ? 6 : 9);
+    if (page.href === WALL_PAGE) return this.tiles(phone ? 2 : 3, Math.min(this.cameras, phone ? 6 : 9));
     if (page.href === VIEWS_PAGE) {
-      const picked = SAVED_VIEWS.filter((v) => !this.views.length || this.views.includes(v.id));
-      const first = picked[0];
+      const first = this.views[0];
       if (!first) return html`<div class="blocks"><i></i><i></i><i></i></div>`;
-      return html`<div class="vname">${pt(first.name)}${picked.length > 1 ? html` · ${pt('more', { n: picked.length - 1 })}` : nothing}</div>${this.tiles(first.scenes, 2, phone ? 4 : 6)}`;
+      return html`<div class="vname">${first.name}${this.views.length > 1 ? html` · ${pt('more', { n: this.views.length - 1 })}` : nothing}</div>${this.tiles(2, Math.min(first.cameras, phone ? 4 : 6))}`;
     }
     return html`<div class="blocks"><i></i><i></i><i></i></div>`;
   }

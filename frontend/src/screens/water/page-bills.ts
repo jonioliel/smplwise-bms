@@ -17,6 +17,7 @@ import { wt, type WtKey } from '../../water/i18n';
 import { SkinController } from '../../design/skin';
 import { bubbleChrome } from '../../styles/bubble-chrome';
 import { billChipW, billsTable } from './page-accounts';
+import { canOpen } from '../../shell/can-open';
 
 const BASE = '/infra/water/bills';
 const STATES: BillState[] = ['draft', 'issued', 'sent', 'paid', 'void'];
@@ -161,7 +162,7 @@ export class WaterBillsPage extends LitElement {
     if (this.st === 'loading') return html`<div class="page" data-water="bills" data-state="loading">${skeletonCard(7)}</div>`;
     if (this.st === 'error') return html`<div class="page" data-water="bills" data-state="error"><sw-state-panel state="error" heading=${wt('loadBillsError')} actionLabel=${wt('retry')} @action=${() => void this.loadList()}></sw-state-panel></div>`;
     if (!this.all.length) {
-      return html`<div class="page" data-water="bills" data-state="empty"><sw-state-panel icon="list" state="empty" heading=${wt('emptyBills')}><sw-button variant="primary" @click=${() => navigate('/infra/water/accounts')}>${wt('toAccounts')}</sw-button></sw-state-panel></div>`;
+      return html`<div class="page" data-water="bills" data-state="empty"><sw-state-panel icon="list" state="empty" heading=${wt('emptyBills')}>${canOpen('#/infra/water/accounts') ? html`<sw-button variant="primary" @click=${() => navigate('/infra/water/accounts')}>${wt('toAccounts')}</sw-button>` : nothing}</sw-state-panel></div>`;
     }
     const cnt = (s: BillState) => this.all.filter((b) => b.state === s).length;
     const q = this.q.trim();
@@ -234,7 +235,7 @@ export class WaterBillsPage extends LitElement {
     };
     const side = html`<div class="col">
       <div class="card"><div class="hd"><b>${wt('details')}</b></div><dl class="kv" data-bill-details>
-        <dt>${wt('colAccount')}</dt><dd><a class="lnk" href=${`#/infra/water/accounts/${b.account_id}`}>${b.account_name}</a></dd><dt>${wt('colCustomer')}</dt><dd>${b.customer.name ?? '-'}</dd>
+        <dt>${wt('colAccount')}</dt><dd><a data-content class="lnk" href=${`#/infra/water/accounts/${b.account_id}`}>${b.account_name}</a></dd><dt>${wt('colCustomer')}</dt><dd>${b.customer.name ?? '-'}</dd>
         <dt>${wt('pPeriod')}</dt><dd class="num">${range(b.period)}</dd><dt>${wt('colM3')}</dt><dd class="num">${fmtM3(b.m3)}</dd>
         ${b.sent ? html`<dt>${wt('sentOn')}</dt><dd><span class="num">${fmtDate(b.sent.at)}</span> · ${wt(HOW_KEY[b.sent.how as How] ?? 'howOther')}</dd>` : nothing}
         ${b.paid ? html`<dt>${wt('paidOn')}</dt><dd><span class="num">${fmtDate(b.paid.at)}</span>${b.paid.reference ? html` · <span class="num">${b.paid.reference}</span>` : nothing}</dd>` : nothing}

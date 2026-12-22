@@ -35,6 +35,7 @@ import { Latest } from '../api/latest';
 import { EVENTS_LIMIT, eventsRange, pushedAction, sevKind, ThumbPoller } from './investigate-events-logic';
 import { tr } from '../i18n/msg/investigate';
 import { ltrStyles } from '../styles/fragments';
+import { PLAYBACK, canOpen, mayPlay } from '../shell/can-open';
 
 /** EVENTS-POLISH-2331: a phone (the drawer is a full-screen modal sheet there) and a wide desktop (the drawer docks beside the list). */
 const NARROW = '(max-width: 767px)';
@@ -1469,8 +1470,8 @@ export class InvestigateEvents extends LitElement {
               </details>
               <div slot="footer" class="acts">
                 <sw-button variant="primary" size="sm" ?block=${this.narrow} icon="expand" data-review @click=${() => navigate(`/investigate/events/${ev.id}`)}>${tr('סקירה מלאה')}</sw-button>
-                ${ev.camera_id ? html`<sw-button size="sm" ?block=${this.narrow} icon="play" data-play @click=${() => this.play(ev)}>${this.player?.eventId === ev.id ? tr('עצור') : tr('נגן כאן')}</sw-button>
-                    <sw-button size="sm" ?block=${this.narrow} icon="history" data-to-recording @click=${() => navigate('/investigate/playback', { camera: ev.camera_id!, t: ev.occurred_at })}>${tr('להקלטה')}</sw-button>` : nothing}
+                ${ev.camera_id && mayPlay() ? html`<sw-button size="sm" ?block=${this.narrow} icon="play" data-play @click=${() => this.play(ev)}>${this.player?.eventId === ev.id ? tr('עצור') : tr('נגן כאן')}</sw-button>` : nothing}
+                ${ev.camera_id && canOpen(PLAYBACK) ? html`<sw-button size="sm" ?block=${this.narrow} icon="history" data-to-recording @click=${() => navigate('/investigate/playback', { camera: ev.camera_id!, t: ev.occurred_at })}>${tr('להקלטה')}</sw-button>` : nothing}
                 <sw-button variant="ghost" size="sm" ?block=${this.narrow} icon="check" data-ack ?disabled=${!!ev.acked_at || this.busy} @click=${() => this.ack(ev)}>${ev.acked_at ? tr('טופל') : tr('סמן טופל')}</sw-button>
                 ${this.renderKeys()}
               </div>

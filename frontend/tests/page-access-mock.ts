@@ -49,7 +49,7 @@ const user = (id: string, name: string, role: string, roleName: string, place: s
 });
 
 export const VIEWS = (lang: Lang = 'he') =>
-  ['v_lobby', 'v_parking'].map((id, i) => ({
+  ['v_lobby', 'v_parking', 'v_night'].map((id, i) => ({
     id, name: word(id, lang), cameras: [`cam-${i + 1}`, `cam-${i + 3}`], camera_names: [], hidden_cameras: 0, cols: 2, rows: 1, shared: true, kiosk: true, owner_user_id: 'uri', owner_username: 'uri', created_at: AT, updated_at: AT,
   }));
 

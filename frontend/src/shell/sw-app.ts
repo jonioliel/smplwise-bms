@@ -80,7 +80,8 @@ import { setupState } from '../api/setup';
 import { dismissHint, loadDismissal, onDismissal, resetDismissalFor } from '../api/setup-hint';
 import { dismissOnboarding, loadOnboardingDismissal, ONBOARDING_HREF, onboardingActive, onboardingLoaded, onOnboardingDismissed, onOnboardingEnabled, parseEnabled, resetOnboardingFor, setOnboardingEnabled } from '../api/onboarding';
 import { hintVisible, SETUP_HINT_TEXT, summarizeSetup, type SetupDismissal, type SetupSummary } from './setup-hint';
-import { AREA_TABS, NAV_A, areaOf, activeAreaTab, visibleTabs, visibleAreas, demoRedirect, legacyRedirect, isTicketsEntryAddress, liveOverviewTarget, applySnapshotHidden, applySchedulesHidden, applyAutomationsHidden, applyMultimediaHidden, applyTicketsHidden, applyNoticesHidden, applyAnnounceHidden, applySynopticHidden, areaDot, incidentsOpen, isHomeEditRoute, isHomeRoute, isMultimediaEditRoute, applyAlarmPresent, HIDDEN_HREFS, START_ROUTES, MAP_HREFS, WISKEY_TABS, applyWiskeyUi, applyWiskeyHidden, applyExternalPlacement, applyDoorWindowsTab, WISKEY_HIDDEN, wiskeyRoute, onWiskeyEmbedNav, applyCapabilities, SECTION_TABS, pageTargets, rememberSection, sectionOf, securityTarget, visibleSections, settingsEntry, landingTarget, applyTabsConfig, onTabsConfig, areaBadge, areaRowSection, infraEntryHref, isSectionConfigured, tabStyleOf, tabGroupOf, type LegacyAccess, tabAllowed, kavarnitSegments, type NavTabId, ticketsPageOf, ticketsPageTabs, ticketsSectionOf, ticketsSectionRowShown } from './nav';
+import { AREA_TABS, NAV_A, areaOf, activeAreaTab, visibleTabs, visibleAreas, demoRedirect, legacyRedirect, isTicketsEntryAddress, liveOverviewTarget, applySnapshotHidden, applySchedulesHidden, applyAutomationsHidden, applyMultimediaHidden, applyTicketsHidden, applyNoticesHidden, applyAnnounceHidden, applySynopticHidden, areaDot, incidentsOpen, isHomeEditRoute, isHomeRoute, isMultimediaEditRoute, applyAlarmPresent, HIDDEN_HREFS, START_ROUTES, MAP_HREFS, WISKEY_TABS, applyWiskeyUi, applyWiskeyHidden, applyExternalPlacement, applyDoorWindowsTab, WISKEY_HIDDEN, wiskeyRoute, onWiskeyEmbedNav, applyCapabilities, SECTION_TABS, pageTargets, rememberSection, sectionOf, securityTarget, visibleSections, settingsEntry, landingTarget, applyTabsConfig, onTabsConfig, areaBadge, areaRowSection, infraEntryHref, isSectionConfigured, tabStyleOf, tabGroupOf, type LegacyAccess, tabAllowed, kavarnitSegments, type NavTabId, ticketsPageOf, ticketsPageTabs, ticketsSectionOf, ticketsSectionRowShown, homeTarget, onePageOnly } from './nav';
+import { addressOpen, pageLimits, pagesLimited } from './page-gate'; // PAGE-ACCESS-2770: the pages an administrator left open to this person
 import { applyTenants, onTenants } from '../tenants/shell'; // TENANTS-CORE-2690: the Tenant Relations switch and site kind
 import { blockKind, routeMissing, sensorEventsOnly, type BlockKind } from './nav-capabilities';
 import { ddPlaceDeclined } from './dd-place-fit';
@@ -152,7 +153,7 @@ export class SwApp extends LitElement {
   @state() private setupDis: SetupDismissal | null = null;
   private get setupHint(): { done: number; total: number } | null {
     const s = this.setupSum;
-    return s && hintVisible(s, this.setupDis) ? { done: s.done, total: s.total } : null;
+    return s && hintVisible(s, this.setupDis) && addressOpen('#/system/wizard') ? { done: s.done, total: s.total } : null;
   }
   private stopSetupDismissal: (() => void) | null = null;
   /** DOCS-ONBOARDING-2530 (T071): the first-run getting-started checklist - the installation's switch (`onboarding.enabled`) and this
@@ -161,7 +162,7 @@ export class SwApp extends LitElement {
   @state() private onbHidden = false;
   private stopOnboarding: (() => void)[] = [];
   private get onboardingRow(): boolean {
-    return this.session.mode === 'api' && onboardingLoaded() && onboardingActive(this.onbOn, this.onbHidden, can('system.configure'));
+    return this.session.mode === 'api' && onboardingLoaded() && onboardingActive(this.onbOn, this.onbHidden, can('system.configure')) && addressOpen(ONBOARDING_HREF);
   }
   @state() private searchQ = '';
   @state() private searchResults: SearchResult[] = [];
@@ -939,6 +940,18 @@ export class SwApp extends LitElement {
     }
     .float button:active {
       background: var(--sw-surface-3);
+    }
+    /* PAGE-ACCESS-2770: the person in the corner (one open page, no menu) */
+    .float button.loneme {
+      margin-inline-start: 2px;
+    }
+    :host([data-bare]) main {
+      padding-block-end: env(safe-area-inset-bottom, 0px);
+    }
+    .closedpage {
+      display: grid;
+      place-items: center;
+      padding: var(--sw-page-pad, 24px);
     }
     .float button:focus-visible {
       outline: var(--sw-focus-w) solid var(--sw-focus);
@@ -2133,7 +2146,7 @@ export class SwApp extends LitElement {
       applyAnnounceHidden(s.mode === 'api' && !!s.me?.modules?.announce); // FIX2200: the הכרזות tab follows announce.enabled (OFF by default, the static demo too)
       wireCalendars(); // CALENDARS-UI-2310: the module asks GET /calendar/module on every session (OFF in the navigation until it answers)
       setTicketNames(s.me?.modules?.tickets_name);
-      startIncidents(s.mode === 'api' && !!s.me?.modules?.incidents); // CR-LIVEEVENT100: the open-incident pill / dots (OFF by default, the static demo too)
+      startIncidents(s.mode === 'api' && !!s.me?.modules?.incidents && addressOpen('#/investigate/incidents')); // CR-LIVEEVENT100: the open-incident pill / dots (OFF by default, the static demo too)
       startShift(s.mode === 'api' && !!s.me?.modules?.shift, canNav('reports.shift')); // SHIFT-HANDOVER-2640: the tab and its dot (OFF by default, never in the demo)
       setReadinessChip(s.mode === 'api' ? s.me?.readiness : null); // CR-READY96: the score chip on the settings entry (configure holders only)
       // TKFIX260 (review A F13): the setup-hint dismissal is one user's - a sign-out or another user on this tab starts clean
@@ -2337,6 +2350,9 @@ export class SwApp extends LitElement {
         this.railObs.observe(rail, { box: 'border-box' });
       } else this.style.removeProperty('--sw-rail-w');
     }
+    // PAGE-ACCESS-2770: no rail and no bottom bar: nothing beside or under the page to keep clear of
+    this.toggleAttribute('data-bare', !rail && this.bare);
+    if (this.hasAttribute('data-bare')) for (const v of ['--sw-rail-w', '--sw-bottomnav-h']) this.style.setProperty(v, '0px');
     // RELEASE-2439-TRAIN: a size change takes effect in this call, so the offset follows at once too - the observer alone delivers it
     // a frame later, and what is placed beside the rail (or reads it) in between saw the previous size's offset
     if (rail) this.measureRail(rail);
@@ -2414,7 +2430,7 @@ export class SwApp extends LitElement {
     // the bridge-key notice line's own chunk
     this.toggleAttribute('data-shell-ready', this.session.mode !== 'loading' && (this.session.mode !== 'api' || this.startResolved) && pendingScreens() === 0 && loadBridgeKeyBanner.state() !== 'loading' && loadSettingsChrome.state() !== 'loading');
     if (this.hasAttribute('data-shell-ready') && isHomeRoute(this.route)) warmHomeDrillDown();
-    if (this.hasAttribute('data-shell-ready')) warmCommonScreens(); // WARMUP-POLISH-2421: the common screens' chunks, idle, one at a time
+    if (this.hasAttribute('data-shell-ready') && !pagesLimited()) warmCommonScreens(); // WARMUP-POLISH-2421: the common screens' chunks, idle, one at a time; PAGE-ACCESS-2770: a limited person's closed screens are never fetched
     if (this.hasAttribute('data-shell-ready')) warmOverlays(); // PERF-2490: the device popup's chunk, idle
     this.syncSearchOutside();
     this.syncSysPopOutside();
@@ -2649,7 +2665,7 @@ export class SwApp extends LitElement {
    * of its own is never replaced) moves on to the getting-started checklist while it is on and this user has not hidden it. Once per tab
    * session, so "back" or a reload of the start screen stays where it is. */
   private async landOnOnboarding(target: string) {
-    if (!this.onbOn || this.session.mode !== 'api' || !can('system.configure') || this.embedded()) return;
+    if (!this.onbOn || this.session.mode !== 'api' || !can('system.configure') || this.embedded() || pageLimits()?.home || !addressOpen(ONBOARDING_HREF)) return; // PAGE-ACCESS-2770: the home page chosen for him comes first
     const hidden = await loadOnboardingDismissal();
     if (hidden || !this.onbOn || window.location.hash !== `#${target}`) return;
     try {
@@ -2725,7 +2741,7 @@ export class SwApp extends LitElement {
         void this.runSearch(q);
         return;
       }
-      this.searchResults = [...this.pageHits(q), ...r.results];
+      this.searchResults = [...this.pageHits(q), ...r.results.filter((x) => addressOpen(routeFor(x, this.route?.path)))]; // PAGE-ACCESS-2770: nothing that would open a closed page
       this.searchIndex = r.results.length ? 0 : -1;
       this.searchOpen = true;
     } catch {
@@ -2746,7 +2762,7 @@ export class SwApp extends LitElement {
   }
 
   private openSearch() {
-    if (this.gated || !this.searchEnabled() || this.route?.segments[0] === 'kiosk' || this.embedded()) return;
+    if (this.gated || this.bare || !this.searchEnabled() || this.route?.segments[0] === 'kiosk' || this.embedded()) return;
     this.searchPanel = true;
     if (this.searchQ.trim() && this.searchResults.length) this.searchOpen = true;
     void this.updateComplete.then(() => {
@@ -2872,7 +2888,7 @@ export class SwApp extends LitElement {
   }
 
   private enforceKiosk(route: RouteState): boolean {
-    if (!this.kioskOnly || route.segments[0] === 'kiosk') return false;
+    if (!this.kioskOnly || route.segments[0] === 'kiosk' || !addressOpen('#/kiosk/all')) return false; // PAGE-ACCESS-2770: with the wall closed, his open pages are his place
     window.location.replace('#/kiosk/all');
     return true;
   }
@@ -2899,11 +2915,12 @@ export class SwApp extends LitElement {
   /** Design A: the floating corner - the system status dot and the search button (the popover opens under them). */
   private renderFloat(editor = false) {
     const dot = this.renderSysDot();
-    const canSearch = !this.gated && this.searchEnabled();
+    const bare = this.bare;
+    const canSearch = !this.gated && !bare && this.searchEnabled();
     const brand = this.brandStripOn(editor);
-    if (dot === nothing && !canSearch && !brand) return nothing;
+    if (dot === nothing && !canSearch && !brand && !bare) return nothing;
     const open = this.searchOpen && !!this.searchQ.trim();
-    const incidents = incidentsOpen();
+    const incidents = addressOpen('#/investigate/incidents') ? incidentsOpen() : 0; // PAGE-ACCESS-2770
     const latest = incidentState().latest_id;
     const jumpTo = pendingJump(); // ALARM-PROCEDURE-2660 RM3: a held-back jump of this station - one tap goes
     // ALARM-FOLLOWUPS-2641: the pill's words are the shell's own (i18n/msg/shell.ts): it never waits for the incident dictionary's chunk.
@@ -2936,9 +2953,9 @@ export class SwApp extends LitElement {
           ${pill}
           ${this.session.mode === 'api' && !this.gated && this.session.me?.support_window_open ? html`<support-window-mark></support-window-mark>` : nothing}
           ${brand && !startSide ? companyLogos : nothing}
-          ${dot === nothing && !canSearch
+          ${dot === nothing && !canSearch && !bare
             ? nothing
-            : html`<div class="pillrow">${this.session.mode === 'api' && !this.gated ? html`<sw-cast-pill data-cast-slot ?remote=${onRemote()}></sw-cast-pill>` : nothing}${dot}${canSearch ? html`<button type="button" data-search-open aria-label=${t('app.search')} title=${t('app.search')} aria-haspopup="dialog" aria-expanded=${this.searchPanel ? 'true' : 'false'} @click=${() => (this.searchPanel ? this.closeSearchPanel(false) : this.openSearch())}><sw-icon name="search" size=${16}></sw-icon></button>` : nothing}</div>`}
+            : html`<div class="pillrow">${this.session.mode === 'api' && !this.gated ? html`<sw-cast-pill data-cast-slot ?remote=${onRemote()}></sw-cast-pill>` : nothing}${dot}${canSearch ? html`<button type="button" data-search-open aria-label=${t('app.search')} title=${t('app.search')} aria-haspopup="dialog" aria-expanded=${this.searchPanel ? 'true' : 'false'} @click=${() => (this.searchPanel ? this.closeSearchPanel(false) : this.openSearch())}><sw-icon name="search" size=${16}></sw-icon></button>` : nothing}${bare ? this.renderLoneMe() : nothing}</div>`}
           ${brand ? html`${bsep ? html`<span class="bsep" aria-hidden="true"></span>` : nothing}${slot === 'product' ? installerLogo : nothing}<sw-brand kind="product" decorative .h=${32} data-brand-product></sw-brand>` : nothing}
         </div>
         ${this.sysPop && !this.searchPanel ? this.renderSysPop() : nothing}
@@ -3010,6 +3027,7 @@ export class SwApp extends LitElement {
       queueMicrotask(() => window.location.replace(`#${moved}`));
       return html`<sw-state-panel state="loading"></sw-state-panel>`;
     }
+    if (this.pageClosed(r)) return this.renderClosed(); // PAGE-ACCESS-2770: before any screen is made (its chunk is not fetched, its routes are not asked)
     if (this.session.mode === 'api') { const gap = routeMissing(r); if (gap.length) return this.renderNvrLess(blockKind(gap)); }
     // Mobile options (owner 2026-09-30, הגדרות › כללי › אפשרויות נייד): a screen that creates, edits or deletes things is not
     // offered on a phone while its option is on. A UX guard, NOT a security boundary: the server still enforces every permission.
@@ -3018,7 +3036,6 @@ export class SwApp extends LitElement {
     if (s[0] === 'styleguide' && s[1] === 'bubble' && BUBBLE_SCREENS_ENABLED) return html`<bubble-demo></bubble-demo>`; // Bubble foundation: the components' demo page (fixture)
     if (s[0] === 'styleguide') return html`<styleguide-screen></styleguide-screen>`;
     if (s[0] === 'screens') return html`<screens-index></screens-index>`;
-    if (s[0] === 'mockup' && s[1] === 'page-access') return html`<page-access-mockup></page-access-mockup>`; // PAGE-ACCESS-2770: mockup for the owner (no menu entry)
     if (s[0] === 'kiosk' && s[1] === 'synoptic') return html`<devices-synoptic wall></devices-synoptic>`; // 2.29.0: the wall screen of the synoptic map (a separate address, no shell)
     if (s[0] === 'kiosk') return html`<kiosk-wall></kiosk-wall>`;
     switch (r.mode) {
@@ -3079,6 +3096,7 @@ export class SwApp extends LitElement {
         if (s[1] === 'messaging-accounts') return html`<system-messaging-accounts></system-messaging-accounts>`; // CR-038 S5a: ערוץ ההודעות
         if (s[1] === 'tickets') return html`<system-tickets></system-tickets>`; // CR-038: the tickets module (its label is the configured name, D33)
         if (s[1] === 'entities') return html`<explore-entities></explore-entities>`; // the device catalogue, formerly the map's "התקנים" tab (system.configure only: the screen checks it too)
+        if (s[1] === 'access' && s[2] === 'pages') return html`<page-access-screen .kind=${s[3] === 'role' ? 'role' : 'user'} .subjectId=${decodeSegment(s[4] ?? '')} .meId=${this.session.me?.user.id ?? ''}></page-access-screen>`; // PAGE-ACCESS-2770
         if (s[1] === 'access') return html`<system-access></system-access>`;
         if (s[1] === 'access-control') return html`<system-access-control .view=${s[2] ?? ''}></system-access-control>`; // הגדרות › בקרת כניסה (CR-036 S10, access.admin.read)
         if (s[1] === 'notifications') return html`<system-notifications .section=${r.params.get('section') ?? ''}></system-notifications>`; // CR-018: the administrator's eight sections; everyone else: the device registration
@@ -3242,6 +3260,23 @@ export class SwApp extends LitElement {
     return html`<sw-state-panel state="loading"></sw-state-panel>`;
   }
 
+  /** PAGE-ACCESS-2770: the address belongs to a page that is closed to this person (shell/page-gate.ts). */
+  private pageClosed(r = this.route): boolean {
+    return this.session.mode === 'api' && !!r && !addressOpen(`#${r.path}${r.params.toString() ? `?${r.params.toString()}` : ''}`);
+  }
+
+  /** What a closed address answers: the words of the page access screen's own preview, and the way to the person's home page. */
+  private renderClosed() {
+    const home = this.session.me?.interface?.home_only ? null : homeTarget(true, canNav, this.navOrder);
+    return html`<div class="closedpage" data-page-closed><sw-state-panel state="forbidden" icon="lock" heading=${tr('הדף הזה לא פתוח לך')} hint=${tr('צריכים אותו? פנו למנהל המערכת.')}
+      actionLabel=${home ? tr('לדף הבית שלי') : ''} @action=${() => (window.location.hash = home ?? '')}></sw-state-panel></div>`;
+  }
+
+  /** One open page needs no menu: no rail, no bottom bar, no tabs, no search; the person himself moves to the corner. */
+  private get bare(): boolean {
+    return !this.gated && onePageOnly(this.session.mode === 'api', canNav, this.navOrder);
+  }
+
   /** NVR-less mode: a URL of an NVR area (a bookmark, an old link, the Lovelace card) lands here instead of a screen that
    * would only fail. Inside the Lovelace card (embed=1) the card degrades to the map, its only view that needs no NVR. */
   private renderNvrLess(kind: BlockKind = 'no_nvr') {
@@ -3378,6 +3413,12 @@ export class SwApp extends LitElement {
     </button>`;
   }
 
+  /** PAGE-ACCESS-2770: the person without a rail or a bottom bar (one open page): the same avatar, in the corner's pill. */
+  private renderLoneMe() {
+    return html`<button type="button" class="loneme" data-lone-me aria-haspopup="dialog" aria-expanded=${this.menuOpen ? 'true' : 'false'} aria-label=${this.userLabel()} title=${this.userLabel()}
+      @click=${(e: Event) => (this.menuOpen ? this.closeMenu(false) : this.openMenu(e.currentTarget as HTMLElement))}><sw-avatar decorative name=${this.userName} size=${26}></sw-avatar></button>`;
+  }
+
   /** The status pills of the old phone top bar (demo data, the setup progress), now in the user menu's header on the
    * phone (sw-user-menu shows the slot there only). The system health is the corner dot on every width. */
   private renderMenuPills() {
@@ -3398,7 +3439,7 @@ export class SwApp extends LitElement {
    * Like every screen-level edit item (shell/screen-edit.ts) it is offered only on its own screen: the home (isHomeRoute),
    * not on the wall, the maps or an area (owner 2026-09-30). */
   private canEditHome(): boolean {
-    return !this.gated && isHomeRoute(this.route) && isApi() && can('system.configure') && !phoneRestricted('layout_editor') && visibleAreas(true, canNav, this.navOrder).some((a) => a.id === 'devices');
+    return !this.gated && isHomeRoute(this.route) && isApi() && can('system.configure') && !phoneRestricted('layout_editor') && addressOpen('#/devices/building') && visibleAreas(true, canNav, this.navOrder).some((a) => a.id === 'devices');
   }
 
   private renderUserMenu() {
@@ -3408,8 +3449,8 @@ export class SwApp extends LitElement {
     const badge = this.badge();
     return html`<sw-user-menu .open=${this.menuOpen} .name=${this.userName} .role=${this.userRole} .api=${api} .gated=${noTabs} .alerts=${badge.item ? badge.count : null}
         .notifyCenter=${!!this.notify.summary} .alertsHot=${badge.dot} @open-notifications=${() => this.openCenter()}
-        .settingsHref=${settings?.href ?? ''} .updateHref=${!this.gated && api && this.updateMark && can('system.update') ? UPDATE_HREF : ''} .restartHref=${!this.gated && api && this.restartMark && can('system.update') ? UPDATE_HREF : ''} .editHomeHref=${this.canEditHome() ? '#/devices/building?edit=1' : ''}
-        .homeHref=${!this.gated && api && this.session.me?.interface?.may_switch ? '#/home' : ''}
+        .settingsHref=${settings?.href ?? ''} .updateHref=${!this.gated && api && this.updateMark && tabAllowed(UPDATE_HREF, canNav) ? UPDATE_HREF : ''} .restartHref=${!this.gated && api && this.restartMark && tabAllowed(UPDATE_HREF, canNav) ? UPDATE_HREF : ''} .editHomeHref=${this.canEditHome() ? '#/devices/building?edit=1' : ''}
+        .homeHref=${!this.gated && api && this.session.me?.interface?.may_switch && addressOpen('#/home') ? '#/home' : ''} ?corner=${this.bare}
         .screenEdits=${this.gated ? [] : screenEdits().map((a) => ({ id: a.id, label: a.label, icon: a.icon ?? 'edit' }))}
         .screenViews=${this.gated ? [] : screenViews()}
         @screen-view=${(e: CustomEvent<{ id: string; value: string }>) => findScreenView(e.detail.id)?.set(e.detail.value)}
@@ -3438,18 +3479,19 @@ export class SwApp extends LitElement {
     // CR-010: in the security area the tab row shows the current SECTION's pages; the sections themselves are the
     // segmented control at the head of the page (renderSections) - on the phone, the sticky row above the tab row (CR-013)
     const section = area === 'security' ? sectionOf(this.route) : null;
-    const tabs = section ? visibleTabs(SECTION_TABS[section], api, canNav) : area && area !== 'security' ? visibleTabs(AREA_TABS[area], api, canNav) : [];
+    const bare = this.bare; // PAGE-ACCESS-2770: one open page - no menu at all
+    const tabs = bare ? [] : section ? visibleTabs(SECTION_TABS[section], api, canNav) : area && area !== 'security' ? visibleTabs(AREA_TABS[area], api, canNav) : [];
     // the plan editors' and the schedule editor's routes, and the home layout editor (`?edit=1`, CR-014): no tab row
     const editor = this.route?.segments[3] === 'edit' || this.route?.segments[3] === 'import' || isHomeEditRoute(this.route) || isMultimediaEditRoute(this.route) || (this.route?.mode === 'devices' && this.route.segments[1] === 'automations' && this.route.segments[this.route.segments.length - 1] === 'edit'); // CR-017: the builder (scripts/<id>/edit is one segment deeper)
     const areas = visibleAreas(api, canNav, this.navOrder);
-    const showSections = area === 'security' && !this.gated;
+    const showSections = area === 'security' && !this.gated && !bare;
     // 0.1.148: the look of this row (pill / underline / compact underline) is the installation's choice per hierarchy level,
     // overridable per section (הגדרות › כללי › לשוניות) - one helper for every row (nav.ts tabStyleOf)
     const rowStyle = tabStyleOf(areaRowSection(area, section));
     // 0.1.153: tabs (default) / hybrid / dropdown for this area's group (הגדרות › כללי › לשוניות; every width since 0.1.157, tabModeOf)
     const rowMode = this.rowModeProps(area, rowStyle);
     return html`
-      <nav class="rail" aria-label=${tr('ניווט ראשי')}>
+      ${bare ? nothing : html`<nav class="rail" aria-label=${tr('ניווט ראשי')}>
         <span class="brand-tile" aria-hidden="true" data-brand-tile ?data-demo=${this.session.me?.demo?.active === true}><sw-brand kind="product" mark decorative .h=${15} .maxw=${38} .previewSize=${'m'} .scheme=${this.skin === 'domus' || this.skin === 'crystal' ? 'dark' : 'auto'}></sw-brand></span>
         ${areas.map(
           (n) => html`<a class=${classMap({ item: true, a: true, active: area === n.id })} href=${n.href} title=${n.label} aria-label=${n.label} aria-current=${area === n.id ? 'page' : 'false'} data-nav=${n.id}>
@@ -3458,7 +3500,7 @@ export class SwApp extends LitElement {
         )}
         <div class="grow"></div>
         ${this.renderMe('rail')}
-      </nav>
+      </nav>`}
       ${this.renderFloat(editor)}
       ${this.renderSysBanner()}
       <main @scroll=${this.onMainScroll}>
@@ -3468,16 +3510,18 @@ export class SwApp extends LitElement {
         ${this.embedded() || this.gated || this.session.mode !== 'api' ? nothing : html`<nvr-restart-banner></nvr-restart-banner>`}
         ${this.renderBridgeKeyNotice(area, editor)}
         ${this.renderGate() || html`
-          ${this.renderChrome(section, tabs, editor, rowMode, rowStyle, showSections)}
+          ${bare ? nothing : this.renderChrome(section, tabs, editor, rowMode, rowStyle, showSections)}
           <div class="screen" ?data-settings=${this.settingsNav(area, editor)}>${this.settingsNav(area, editor) ? this.renderSettingsNav() : nothing}${this.session.mode === 'loading' ? nothing : this.renderScreen()}</div>`}
       </main>
-      ${this.skin === 'bubble'
+      ${bare
+        ? nothing
+        : this.skin === 'bubble'
         ? html`<nav class=${classMap({ bottom: true, dock: true, crowded: areas.length >= 6 })} aria-label=${tr('ניווט ראשי')} data-dock>
             <div class="stack">
               ${areas.map((n) => html`<a class=${classMap({ active: area === n.id })} href=${n.href} aria-label=${n.label} aria-current=${area === n.id ? 'page' : 'false'} data-nav=${n.id}><span class="ic"><sw-icon .name=${n.icon} size=${this.nav.pIcon}></sw-icon></span><span class="lbl">${n.label}</span>${this.areaCount(n.id)}</a>`)}
               ${this.renderMe('bottom')}
             </div>
-            <button type="button" class="fab" aria-label=${tr('בחירת אזור')} aria-haspopup="dialog" aria-expanded=${this.pickerOpen ? 'true' : 'false'} data-area-picker @click=${() => void this.openPicker()}><sw-icon name="home" size=${24}></sw-icon></button>
+            ${addressOpen('#/devices/building') ? html`<button type="button" class="fab" aria-label=${tr('בחירת אזור')} aria-haspopup="dialog" aria-expanded=${this.pickerOpen ? 'true' : 'false'} data-area-picker @click=${() => void this.openPicker()}><sw-icon name="home" size=${24}></sw-icon></button>` : nothing}
           </nav>
           ${this.renderPicker()}`
         : html`<nav class=${classMap({ bottom: true, crowded: areas.length >= 6 })} aria-label=${tr('ניווט ראשי')}>
@@ -3651,7 +3695,7 @@ export class SwApp extends LitElement {
   private settingsNav(area: ReturnType<typeof areaOf>, editor: boolean): boolean {
     if (area !== 'system' || editor || this.gated || (this.session.mode !== 'api' && this.session.mode !== 'demo')) return false;
     const s = this.route?.segments[1] ?? '';
-    if (s === 'wizard') return false;
+    if (s === 'wizard' || (s === 'access' && this.route?.segments[2] === 'pages') || this.pageClosed()) return false; // PAGE-ACCESS-2770: the page access screen takes the whole width; a closed page has no settings around it
     if (s === 'notifications' && !this.phone) return false;
     return true;
   }
@@ -3711,10 +3755,12 @@ export class SwApp extends LitElement {
   render() {
     // 2.29.0: the red fire-alarm bar sits over every screen (the wall display, the kiosk and the embed included); it draws nothing unless the option `fire_ui` is on and an alarm is reported
     const bar = html`<sw-fire-bar .home=${this.route?.mode === 'devices'}></sw-fire-bar>`;
-    if (this.wallMode()) return html`${bar}<sw-wall></sw-wall>`;
-    if (this.route?.segments[0] === 'kiosk') return html`${bar}<main style="block-size:100dvh">${this.session.retrying ? this.renderRetry() : this.renderScreen()}</main>`;
-    if (this.route?.segments[0] === 'home' && this.session.mode !== 'loading') return this.renderHome(bar);
-    if (this.embedded()) return html`${bar}<main class="embed" style="block-size:100dvh;overflow:auto">${this.session.retrying ? this.renderRetry() : this.renderScreen()}</main>`;
+    // PAGE-ACCESS-2770: the wall display belongs to the camera wall, the home interface to its own page; a person without them gets his open pages
+    if (addressOpen('#/live/wall') && this.wallMode()) return html`${bar}<sw-wall></sw-wall>`;
+    const waits = this.session.mode === 'loading' && !this.session.retrying; // who he is decides what may be drawn
+    if (this.route?.segments[0] === 'kiosk') return html`${bar}<main style="block-size:100dvh">${this.session.retrying ? this.renderRetry() : waits ? nothing : this.renderScreen()}</main>`;
+    if (this.route?.segments[0] === 'home' && this.session.mode !== 'loading' && !this.pageClosed()) return this.renderHome(bar);
+    if (this.embedded()) return html`${bar}<main class="embed" style="block-size:100dvh;overflow:auto">${this.session.retrying ? this.renderRetry() : waits ? nothing : this.renderScreen()}</main>`;
     return html`${bar}<sw-incoming-call></sw-incoming-call>${this.renderA()}`;
   }
 }

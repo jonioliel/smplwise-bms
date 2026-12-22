@@ -49,6 +49,7 @@ import { it as incText } from '../i18n/incidents';
 import { describeDeviceText, precisionLabel, rawCodeLabel, spanText } from '../i18n/event-codes';
 import { agoText } from './investigate-time';
 import { tr } from '../i18n/msg/investigate';
+import { HISTORY_MAP, PLAYBACK, canOpen, mayPlay } from '../shell/can-open';
 
 const SEVERITY_LABEL: Record<VmsEvent['severity'], string> = { info: tr('מידע'), alert: tr('התראה'), critical: tr('קריטי') };
 const SEVERITY_KIND: Record<VmsEvent['severity'], StateKind> = { info: 'neutral', alert: 'stale', critical: 'error' };
@@ -529,7 +530,7 @@ export class InvestigateEventDetail extends LitElement {
       void this.loadNearby(ev);
       void this.loadCorrelation(ev.id);
       void this.loadRoute(ev.id);
-      if (ev.camera_id) void this.play(ev);
+      if (ev.camera_id && mayPlay()) void this.play(ev);
       if (ev.thumbnail === 'pending') this.pollThumb(ev.id);
     } catch (err) {
       if (!current()) return;
@@ -601,7 +602,7 @@ export class InvestigateEventDetail extends LitElement {
         ? html`<div class="corr" data-route-list>${r.suggestions.map((s) => html`<div class="link route" data-route-item data-relation=${s.relation} data-camera=${s.camera_id}>
               <span class="rel"><input type="checkbox" aria-label=${tr('כלול את {name} במסלול', { name: s.name })} data-route-tick=${s.camera_id} .checked=${picks.has(s.camera_id)} @change=${(e: Event) => this.tickRoute(s.camera_id, (e.target as HTMLInputElement).checked)} />${s.via ? html`<sw-icon name=${s.via.kind === 'elevator' ? 'elevator' : 'stairs'} size=${14}></sw-icon>` : nothing}<sw-badge kind=${kind(s.relation)} label=${s.relation_label}></sw-badge></span>
               <span>${s.name}${s.zone ? html` · ${s.zone}` : nothing}${s.via ? html` · ${s.via.floor_name}` : nothing}<small>${s.activity_events ? tr('{n} אירועים בחלון', { n: s.activity_events }) : tr('ללא אירועים בחלון')} · ${tr('מרחק {n} יח׳ תוכנית', { n: Math.round(s.distance * 100) })}${s.via?.label ? ` · ${s.via.label}` : ''}</small></span>
-              <sw-button size="sm" icon="play" @click=${() => navigate('/investigate/playback', { camera: s.camera_id, t: s.playback_at })}>${tr('נגן')}</sw-button>
+              ${canOpen(PLAYBACK) ? html`<sw-button size="sm" icon="play" @click=${() => navigate('/investigate/playback', { camera: s.camera_id, t: s.playback_at })}>${tr('נגן')}</sw-button>` : nothing}
             </div>`)}</div>
           ${this.routeCases !== null
             ? html`<div class="routeconfirm" data-route-confirm>
@@ -776,7 +777,7 @@ export class InvestigateEventDetail extends LitElement {
             ${c.links.length
               ? html`<div class="corr" data-correlation-links>${c.links.map((l) => html`<div class="link" data-correlation-link data-certainty=${l.certainty}>
                     <span class="ltr num">${tr('{n} שנ׳', { n: `${l.delta_s > 0 ? '+' : ''}${l.delta_s}` })}</span>
-                    <span>${l.kind === 'camera' && l.event_id ? html`<a href=${`#/investigate/events/${l.event_id}`}>${l.label}</a>` : l.kind === 'sensor' && l.event_id ? html`<a href=${`#/investigate/events/${l.event_id}`}>${l.label}</a>` : l.label}<small>${l.note}</small></span>
+                    <span>${l.kind === 'camera' && l.event_id ? html`<a data-content href=${`#/investigate/events/${l.event_id}`}>${l.label}</a>` : l.kind === 'sensor' && l.event_id ? html`<a data-content href=${`#/investigate/events/${l.event_id}`}>${l.label}</a>` : l.label}<small>${l.note}</small></span>
                     <sw-badge kind=${CERTAINTY_KIND[l.certainty]} label=${CERTAINTY_LABEL[l.certainty]}></sw-badge>
                   </div>`)}</div>`
               : html`<div class="note" style="margin:0">${tr('לא נרשם דבר בחלון הזמן מהחיישנים, המנעולים והמצלמות שבסביבה.')}</div>`}
@@ -960,15 +961,15 @@ export class InvestigateEventDetail extends LitElement {
                 ? html`<sw-live-player .wsUrl=${playbackWsUrl(this.session)} mode="mse" .retry=${false}></sw-live-player>`
                 : ev.thumbnail === 'ready'
                   ? html`<img src=${thumbnailUrl(ev.id, this.thumbVersion)} alt=${tr('תמונת האירוע מההקלטה')} />`
-                  : html`<div class="hint">${!ev.camera_id ? tr('אירוע ללא מצלמה — אין וידאו') : this.playerError ? tr('ההקלטה לא נפתחה: {error}', { error: this.playerError }) : ev.thumbnail === 'unavailable' ? tr('אין הקלטה זמינה בזמן האירוע') : tr('פותח את ההקלטה…')}</div>`}
+                  : html`<div class="hint">${!ev.camera_id ? tr('אירוע ללא מצלמה — אין וידאו') : !mayPlay() ? tr('אין לך הרשאה לצפות בהקלטה') : this.playerError ? tr('ההקלטה לא נפתחה: {error}', { error: this.playerError }) : ev.thumbnail === 'unavailable' ? tr('אין הקלטה זמינה בזמן האירוע') : tr('פותח את ההקלטה…')}</div>`}
               <span class="chip"><sw-icon name="clock" size=${12}></sw-icon>${this.session ? tr('הקלטה') : ev.thumbnail === 'ready' && !this.session ? tr('תמונה מההקלטה') : tr('אירוע')}</span>
               <div class="caption">${camera}<small>${tr('זמן האירוע')} <span class="ltr">${this.fmt(ev.occurred_at)}</span>${this.session?.actual_start_at ? html` · ${tr('הנגן מתחיל')} <span class="ltr">${this.fmt(this.session.actual_start_at)}</span>${this.session.time_precision !== 'verified' ? ` (${this.session.time_precision === 'keyframe_limited' ? precisionLabel('keyframe_limited') : tr('משוער')})` : ''}` : nothing}</small></div>
             </div>
             <div class="bar">
               <span>${this.session ? tr('הנגן פותח את ההקלטה שתי שניות לפני זמן האירוע; זמן האירוע וזמן הפריים המנוגן מוצגים בנפרד.') : ev.playerHint ?? ''}</span>
               <span class="grow"></span>
-              ${ev.camera_id ? html`<sw-button size="sm" icon="history" @click=${() => navigate('/investigate/playback', { camera: ev.camera_id!, t: ev.occurred_at })}>${tr('הנגן המלא עם ציר הזמן')}</sw-button>` : nothing}
-              ${ev.camera_id ? html`<sw-button size="sm" variant="ghost" icon="play" @click=${() => (this.session ? this.stopPlayer() : this.play(ev))}>${this.session ? tr('עצור') : tr('נגן שוב')}</sw-button>` : nothing}
+              ${ev.camera_id && canOpen(PLAYBACK) ? html`<sw-button size="sm" icon="history" @click=${() => navigate('/investigate/playback', { camera: ev.camera_id!, t: ev.occurred_at })}>${tr('הנגן המלא עם ציר הזמן')}</sw-button>` : nothing}
+              ${ev.camera_id && mayPlay() ? html`<sw-button size="sm" variant="ghost" icon="play" @click=${() => (this.session ? this.stopPlayer() : this.play(ev))}>${this.session ? tr('עצור') : tr('נגן שוב')}</sw-button>` : nothing}
             </div>
           </div>
           <div class="side">
@@ -1007,8 +1008,8 @@ export class InvestigateEventDetail extends LitElement {
                   ${this.threeState === 'error' ? html`<div class="note err" data-3d-load-error>${tr('תלת-ממד לא נטען.')}</div>` : nothing}
                   ${this.view3d ? html`<div class="note" data-event-3d-note>${t('replay3d.eventNote')}</div>` : nothing}
                   <div style="display:flex;gap:8px;margin-block-start:10px;flex-wrap:wrap">
-                    <sw-button size="sm" icon="map" data-history-map @click=${() => navigate(`/investigate/floors/${loc.floor_id}`, { t: ev.occurred_at, camera: ev.camera_id ?? '' })}>${tr('המשך חקירה במפה')}</sw-button>
-                    <sw-button size="sm" variant="ghost" icon="live" @click=${() => navigate(`/explore/floors/${loc.floor_id}`)}>${tr('מפה חיה')}</sw-button>
+                    ${canOpen(HISTORY_MAP) ? html`<sw-button size="sm" icon="map" data-history-map @click=${() => navigate(`/investigate/floors/${loc.floor_id}`, { t: ev.occurred_at, camera: ev.camera_id ?? '' })}>${tr('המשך חקירה במפה')}</sw-button>` : nothing}
+                    ${canOpen('#/explore/floors/f0') ? html`<sw-button size="sm" variant="ghost" icon="live" @click=${() => navigate(`/explore/floors/${loc.floor_id}`)}>${tr('מפה חיה')}</sw-button>` : nothing}
                   </div>`
                 : loc
                   ? html`<div class="note">${tr('לקומה {floor} אין תוכנית מפורסמת עדיין.', { floor: loc.floor_name })}</div>`

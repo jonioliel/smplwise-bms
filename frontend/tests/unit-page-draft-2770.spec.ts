@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { PageAccessDocument, PageAccessMark } from '../src/api/page-access';
-import { bodyOf, canOf, draftOf, inherited, markText, sourceName, unsaved, type PageDraft } from '../src/page-access/draft';
+import { bodyOf, canOf, draftOf, fromRoles, inherited, markText, sourceName, unsaved, type PageDraft } from '../src/page-access/draft';
 import { VIEWS_PAGE, WALL_PAGE, allPages, applyTemplate, chosen, pageAreas, permitted, withPages } from '../src/page-access/model';
 import { applyPageLimits } from '../src/shell/page-gate';
 import { OPERATOR, RECORDINGS, VIEWER, pageDoc, sampleDocs } from './page-access-fixtures';
@@ -93,4 +93,29 @@ test('the sample data names real pages only', () => {
   for (const d of Object.values(docs)) for (const h of [...d.access.open, ...d.access.closed, ...d.new_pages]) expect(known.has(h), `${d.subject.id} ${h}`).toBe(true);
   expect(chosen(applyTemplate(draftOf(doc('user/michal')).access, 'view', ['v_lobby']), VIEWS_PAGE)).toBe(true);
   expect(VIEWER.length).toBeGreaterThan(5);
+});
+
+test('a personal choice starts from what the roles decide: one role as it stands, several as their union', () => {
+  const noa = doc('user/noa');
+  const role = (id: string, over: Partial<PageAccessDocument['access']>, rec: Partial<PageAccessDocument['recorders']> = {}): PageAccessDocument => {
+    const d = doc('role/night');
+    return { ...d, own: true, subject: { ...d.subject, id }, access: { ...d.access, mode: 'only', open: [], closed: [], home: '', views: [], ...over }, recorders: { ...d.recorders, mode: 'all', each: {}, ...rec } };
+  };
+  const has = (...ids: string[]): PageAccessDocument => ({ ...noa, own: false, subject: { ...noa.subject, roles: ids.map((id) => ({ id, name: id, scope_name: '', choice: true })) } });
+  const a = role('a', { mode: 'except', closed: [...RECORDINGS], home: WALL_PAGE });
+  const one = fromRoles(has('a'), [a]);
+  expect(one?.own).toBe(false);
+  expect(one?.access.mode, 'pages to come follow the same mode').toBe('except');
+  expect([...(one?.access.closed ?? [])].sort()).toEqual([...RECORDINGS].sort());
+  expect(one?.access.home).toBe(WALL_PAGE);
+
+  const src = noa.sources[0]?.id ?? '';
+  const none = { live: false, rec: false, exp: false };
+  const b = role('b', { open: [WALL_PAGE] }, { mode: 'list', all: none, each: { [src]: { live: true, rec: false, exp: false } } });
+  const c = role('c', { open: [VIEWS_PAGE], home: VIEWS_PAGE }, { mode: 'list', all: none, each: { [src]: { live: false, rec: true, exp: false } } });
+  const two = fromRoles(has('b', 'c'), [b, c]);
+  expect([...(two?.access.open ?? [])].sort()).toEqual([VIEWS_PAGE, WALL_PAGE].sort());
+  expect(two?.access.home).toBe(VIEWS_PAGE);
+  expect(two?.recorders.each[src]).toEqual({ live: true, rec: true, exp: false });
+  expect(fromRoles({ ...noa, subject: { ...noa.subject, roles: [] } }, []), 'no role decides').toBeNull();
 });

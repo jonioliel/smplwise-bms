@@ -66,7 +66,7 @@ export const NOTICES_WIDGET_STYLES = css`
 
 function row(h: NoticesWidgetHost, n: Notice, withText: boolean): TemplateResult {
   const first = withText ? n.body.split('\n')[0] : '';
-  return html`<a class="nt-row" href=${NOTICES_HREF} data-look=${SEV_LOOK[n.severity]} data-home-notice=${n.id} data-unread=${String(n.read === false)} aria-disabled=${String(h.editing)} tabindex=${h.editing ? -1 : 0}>
+  return html`<a data-content class="nt-row" href=${NOTICES_HREF} data-look=${SEV_LOOK[n.severity]} data-home-notice=${n.id} data-unread=${String(n.read === false)} aria-disabled=${String(h.editing)} tabindex=${h.editing ? -1 : 0}>
     <span class="sev" aria-hidden="true"></span><span class="tt"><b>${n.title}</b><span>${noticeSubline(n)}</span>${first ? html`<span>${first}</span>` : nothing}</span>
     ${n.read === false ? html`<span class="new" aria-label=${nt('widgetNew')}></span>` : nothing}</a>`;
 }

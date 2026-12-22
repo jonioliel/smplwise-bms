@@ -25,6 +25,7 @@ import { dateInputLang } from '../api/day-format';
 import { tr } from '../i18n/msg/system-a';
 import { vrt } from '../i18n/viewing-report';
 import { VIEWING_HREF } from '../api/viewing-report';
+import { canOpen } from '../shell/can-open';
 
 const columns: TableColumn[] = [
   { key: 'time', label: tr('זמן'), render: (r) => html`14.09.2026 ${String(r.time)}` },
@@ -188,7 +189,7 @@ export class SystemAudit extends LitElement {
     return html`
       <sw-page crumbs=${tr('הגדרות')} heading=${tr('יומן אודיט')} subheading=${tr('מי צפה, שינה, ייצא או שלח פעולה · משתמש, פעולה, החלטה, משאב, סיבה ומספר בקשה · אין סיסמאות או טוקנים ביומן')}>
         <span slot="actions">
-          <sw-button icon="eye" data-audit-viewing-report @click=${() => { window.location.hash = VIEWING_HREF; }}>${vrt('openReport')}</sw-button>
+          ${canOpen(VIEWING_HREF) ? html`<sw-button icon="eye" data-audit-viewing-report @click=${() => { window.location.hash = VIEWING_HREF; }}>${vrt('openReport')}</sw-button>` : nothing}
           <sw-button icon="download" ?disabled=${!rows?.length || this.loading} @click=${() => this.exportCsv()}>${tr('ייצוא CSV')}</sw-button>
         </span>
         <div class="filters" data-audit-filters>

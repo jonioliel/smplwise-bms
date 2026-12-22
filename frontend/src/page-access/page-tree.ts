@@ -23,7 +23,7 @@ export interface PagesToggle {
 const TAG_WORD = { need: 'tagNeed', new: 'tagNew', off: 'tagOff', shut: 'tagShut' } as const;
 
 /**
- * PAGE-ACCESS-2770 (mockup): the page tree of the "page access" card - the areas at the start side, the pages of the chosen area beside
+ * PAGE-ACCESS-2770: the page tree of the "page access" card - the areas at the start side, the pages of the chosen area beside
  * them, flowing down columns. A control screen never scrolls: the columns that fit the room are one sheet, the rest are the next sheets
  * (`sw-pager`). On a narrow host (a phone) the areas are a grid of their own and a press opens the area's pages in their place.
  * The search box heads the areas. The host owns every state; this element reports `pages-toggle` ({hrefs, open}), `area-change` ({id})

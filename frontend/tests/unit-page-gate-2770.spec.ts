@@ -53,7 +53,7 @@ const DETAIL: [string, string][] = [
   ['#/devices', '#/devices/building'], ['#/devices/areas/a1', '#/devices/building'], ['#/devices/building?edit=1', '#/devices/building'], ['#/devices/schedules/ab12cd/edit', '#/devices/schedules'],
   ['#/devices/automations/scripts/x/edit', '#/devices/automations'], ['#/devices/calendars/rooms', '#/calendars/cal'], ['#/calendars/manage/new', '#/calendars/cal'], ['#/devices/notices?n=1', '#/devices/notices'],
   ['#/infra/electricity/meters/m1', '#/infra/electricity/meters'], ['#/infra/water/bills/3', '#/infra/water/bills'], ['#/infra/generator/history/a1', '#/infra/generator/history'], ['#/infra/temperature/log', '#/infra/temperature'],
-  ['#/infra', '#/infra/generator/live'], ['#/infra/electricity', '#/infra/electricity/customers'], ['#/tickets/1b2c3d4e-0000-4000-8000-000000000001', '#/tickets/mine'], ['#/tickets', '#/tickets/department'],
+  ['#/infra', '#/infra/generator/live'], ['#/infra/electricity', '#/infra/electricity/customers'], ['#/tickets/1b2c3d4e00004000', '#/tickets/mine'], ['#/tickets', '#/tickets/department'],
   ['#/tickets/requests', '#/tickets/board'], ['#/tickets/maintenance/scan/abc', '#/tickets/maintenance/ledger'], ['#/tickets/reports/doors', '#/tickets/reports/building'], ['#/tickets/rfqs/new', '#/tickets/rfqs'],
   ['#/multimedia', '#/multimedia/screens'], ['#/system', '#/system/diagnostics'], ['#/system/diagnostics?tab=health', '#/system/diagnostics'], ['#/system/access/pages/user/u1', '#/system/access'],
   ['#/system/security', '#/system/security/nvr'], ['#/system/readiness?tab=handover', '#/system/handover'], ['#/system/notices/b1', '#/system/notices'], ['#/system/devices', '#/investigate/health'],
@@ -163,7 +163,10 @@ test('the entry addresses land on an open page', () => {
   expect(securityTarget(true, every)).toBe('#/live/views');
   applySnapshotHidden({ 'ui.security_snapshot': 'false' });
   expect(liveOverviewTarget(true, every)).toBe('#/live/views');
-  expect(legacyRedirect(parseRoute('#/explore/entities'), { api: true, ready: true, can: every })).toBe('/system/entities');
+  const entities = () => legacyRedirect(parseRoute('#/explore/entities'), { api: true, ready: true, can: every });
+  expect(entities(), 'the catalogue in the settings is closed: the map, as for whoever may not open it').toBe('/explore/floors/f0');
+  limit(['#/system/entities']);
+  expect(entities()).toBe('/system/entities');
 });
 
 test('one open page: no menu at all; two: a menu', () => {
@@ -192,7 +195,7 @@ test('the shared rule hides a link to a closed page, and keeps a link to an open
   for (const h of ['#/investigate/playback', '#/investigate/playback?camera=c', '#/investigate/events/1', '#/live', '#/live/views', '#/system/access', '#/system', '#/explore/floors/f0?camera=1', '#/tickets/mine?t=1', '#/infra/water/bills', '#/devices/building'])
     expect(hidden(h), h).toBe(true);
   for (const h of ['#/live/wall', '#/live/wall?cameras=a', '#/investigate/playback/sync?x=1', '#/system/storage', 'https://example.test/', '#']) expect(hidden(h), h).toBe(false);
-  expect(hidden('#/investigate/playbacks'), 'another word that only starts the same').toBe(false);
+  expect(hidden('#/livestock'), 'another word that only starts the same').toBe(false);
 });
 
 /** The selector list of the shared rule, read without a browser: `a[href='x']`, `a[href^='x']` and their `:not([href^='y'])`. */

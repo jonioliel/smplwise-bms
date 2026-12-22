@@ -80,6 +80,7 @@ import { demoSegments } from '../fixtures/catalog';
 import { readOrigin } from './wall-context';
 import { swipeStep } from './wall-paging';
 import { FRAME, backTarget, besideCameras, besideKind, cameraForm, cameraKeyStep, dayEvents, daySpans, phoneBesideRows, pictureBox, ownsArrowKeys, recordingTarget, sidePanelFit, stackedBeside, stackedReserve, stepOrder, stripFit, type CameraForm, type DayEvent } from './camera-frame';
+import { PLAYBACK, canOpen } from '../shell/can-open';
 
 /** characters a file name may not hold (the snapshot's name is the camera's); built from a string so the i18n scan reads the file */
 const FILE_UNSAFE = new RegExp('[\\\\/:*?\\x22<>|]+', 'g');
@@ -1363,7 +1364,7 @@ export class LiveCamera extends LitElement {
     ];
     const phone = this.phone.matches;
     return html`
-      ${o.recordings !== null
+      ${o.recordings !== null && canOpen(PLAYBACK)
         ? html`<sw-segmented slot="actions" class="tb" size="sm" data-camera-mode label=${tr('מצב צפייה')} .options=${modes} value="live"
             @change=${(e: CustomEvent<SegmentedChange>) => { if (e.detail.value === 'rec') navigate('/investigate/playback', o.recordings ? { camera: o.recordings } : undefined); }}></sw-segmented>`
         : nothing}
@@ -1405,7 +1406,7 @@ export class LiveCamera extends LitElement {
             <hr />
             ${this.menuGo('refresh', tr('רענון תמונה'), 'refresh', () => { this.posterBust = Date.now(); this.player?.reconnect(); }, false)}
             ${this.castShown ? html`<button type="button" class="mrow" data-cast-button data-camera-menu-item="cast" aria-haspopup="dialog" @click=${() => { close(); this.castOpen = true; }}><span><sw-icon name="cast" size=${16}></sw-icon>${heT('cast.button')}</span><sw-icon name="chevron" size=${14}></sw-icon></button>` : nothing}
-            ${floorId ? this.menuGo('map', tr('הצגה במפה'), 'map', () => navigate(`/explore/floors/${floorId}`)) : nothing}
+            ${floorId && canOpen('#/explore/floors/f0') ? this.menuGo('map', tr('הצגה במפה'), 'map', () => navigate(`/explore/floors/${floorId}`)) : nothing}
             ${mapTicketsOn() ? html`<button type="button" class="mrow" data-camera-ticket data-camera-menu-item="ticket" @click=${() => { close(); this.mapTicket = true; }}><span><sw-icon name="plus" size=${16}></sw-icon>${mapCreateLabel()}</span><sw-icon name="chevron" size=${14}></sw-icon></button>` : nothing}
             <hr />
             ${zoomable ? html`<p class="note" data-awake-note>${this.wake.supported ? tr('כל עוד הווידאו מנגן, המסך לא יכבה ולא יינעל.') : tr('הדפדפן הזה לא מאפשר להשאיר את המסך דלוק, ולכן הסימון אפור.')}</p>` : nothing}
@@ -1490,8 +1491,8 @@ export class LiveCamera extends LitElement {
       <span class="livemark" ?data-off=${off}><i></i>${off ? tr('מנותקת') : tr('חי')}</span>
       <span class="now" dir="ltr" data-camera-now>${`${String(Math.floor(nowMin / 60)).padStart(2, '0')}:${String(Math.floor(nowMin % 60)).padStart(2, '0')}`}</span>
       ${d && (d.hasRec || d.hasEvents)
-        ? html`<sw-timeline compact .segments=${d.spans} .events=${marks} .cursor=${nowMin} .limit=${nowMin} .windowMinutes=${1440} .viewStart=${0} .follow=${false} title=${tr('לחיצה פותחת את ההקלטה של אותה שעה')}
-            @seek=${(e: CustomEvent<{ minute: number }>) => { const t = recordingTarget(cam.id, d.date, e.detail.minute, d.tz, 'hour'); navigate(t.path, t.params); }}></sw-timeline>`
+        ? html`<sw-timeline compact .segments=${d.spans} .events=${marks} .cursor=${nowMin} .limit=${nowMin} .windowMinutes=${1440} .viewStart=${0} .follow=${false} title=${canOpen(PLAYBACK) ? tr('לחיצה פותחת את ההקלטה של אותה שעה') : nothing}
+            @seek=${(e: CustomEvent<{ minute: number }>) => { if (!canOpen(PLAYBACK)) return; const t = recordingTarget(cam.id, d.date, e.detail.minute, d.tz, 'hour'); navigate(t.path, t.params); }}></sw-timeline>`
         : html`<span class="tlnote">${d ? tr('אין נתוני הקלטה או אירועים ליום הזה.') : tr('קורא את היום של המצלמה…')}</span>`}
     </div>`;
   }
@@ -1524,7 +1525,7 @@ export class LiveCamera extends LitElement {
       ${d
         ? html`<div class="sidehead"><h2>${tr('אירועי המצלמה')}</h2><span class="hnote">${tr('היום')}</span></div>
             ${rows.length
-              ? html`<div class="evlist" data-camera-events>${rows.map((e) => html`<button type="button" class="evrow" data-camera-event=${e.id} @click=${() => { const t = recordingTarget(cam.id, d.date, e.minute, d.tz, 'event'); navigate(t.path, t.params); }}>
+              ? html`<div class="evlist" data-camera-events>${rows.map((e) => html`<button type="button" class="evrow" data-camera-event=${e.id} ?disabled=${!canOpen(PLAYBACK)} @click=${() => { const t = recordingTarget(cam.id, d.date, e.minute, d.tz, 'event'); navigate(t.path, t.params); }}>
                   <img alt="" loading="lazy" src=${thumbnailUrl(e.id)} @error=${(ev: Event) => ((ev.target as HTMLElement).style.visibility = 'hidden')} />
                   <span><span class="n">${EVENT_LABEL[e.type]}</span><span class="k" dir="ltr">${e.time}</span></span>
                 </button>`)}</div>`

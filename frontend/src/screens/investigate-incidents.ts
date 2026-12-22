@@ -54,6 +54,8 @@ import { refreshIncidents } from '../incidents/store';
 import { SkinController } from '../design/skin';
 import { tr } from '../i18n/msg/investigate';
 import { ToastController } from '../components/toast-controller';
+import { canOpen } from '../shell/can-open';
+import { addressOpen } from '../shell/page-gate';
 
 type Part = 'cams' | 'map' | 'doors' | 'chain';
 /** ALARM-STATS-2670: the views of the list page while the alarm procedure is on. */
@@ -516,7 +518,7 @@ export class InvestigateIncidents extends LitElement {
   /** A tap on a snapshot swaps it in: the lowest-ranked live tile becomes a snapshot (the live wall's rule: the budget never grows). */
   private swapIn(id: string) {
     if (this.live.has(id)) {
-      navigate(`/live/cameras/${id}`);
+      if (canOpen('#/live/cameras/c')) navigate(`/live/cameras/${id}`);
       return;
     }
     const order = this.tileCams.map((c) => c.camera_id);
@@ -796,7 +798,7 @@ export class InvestigateIncidents extends LitElement {
           ${d.can_case ? html`<sw-button icon="case" data-incident-case @click=${() => (this.casePick = this.caseItem())}><span class="only-desk">${it('addCase')}</span><span class="only-phone">${it('addCaseShort')}</span></sw-button>` : nothing}
           ${open && d.can_ack ? html`<sw-button variant="danger" data-incident-close @click=${() => this.openClose()}><span class="only-desk">${it('close')}</span><span class="only-phone">${it('closeShort')}</span></sw-button>` : nothing}
           ${d.can_configure ? html`<sw-button iconOnly icon="system" label=${it('settings')} title=${it('settings')} data-incident-settings-open @click=${() => (this.sheet = 'settings')}></sw-button>` : nothing}
-          <sw-button class="only-desk" variant="ghost" icon="list" data-incident-to-events @click=${() => navigate('/investigate/events')}>${it('toEvents')}</sw-button>
+          ${canOpen('#/investigate/events') ? html`<sw-button class="only-desk" variant="ghost" icon="list" data-incident-to-events @click=${() => navigate('/investigate/events')}>${it('toEvents')}</sw-button>` : nothing}
         </div>
       </div>
       <div class="ptabs" role="group" aria-label=${it('parts')} data-incident-parts>
@@ -1067,7 +1069,7 @@ export class InvestigateIncidents extends LitElement {
 /** The event page's entry (CR §3 T2): open a live incident from an event - only while the module is on and the caller holds events.ack
  * somewhere (the server checks it on the camera). Exported for the event page and the unit spec. */
 export function mayOpenFromEvent(moduleOn: boolean): boolean {
-  return moduleOn && (!isApi() || canAnywhere('events.ack'));
+  return moduleOn && (!isApi() || (canAnywhere('events.ack') && addressOpen('#/investigate/incidents'))); // PAGE-ACCESS-2770: it goes to the incident's page
 }
 
 declare global {

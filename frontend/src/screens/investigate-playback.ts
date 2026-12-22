@@ -51,6 +51,7 @@ import { t as vt } from '../i18n/he';
 import { tr } from '../i18n/msg/investigate';
 import { exportCoverageText } from './export-coverage';
 import { ltrStyles } from '../styles/fragments';
+import { canOpen } from '../shell/can-open';
 
 type Filter = 'all' | 'motion' | 'person' | 'vehicle' | 'door';
 const FINISHED = ['closed', 'expired', 'failed'];
@@ -1536,7 +1537,7 @@ export class InvestigatePlayback extends LitElement {
       </div>
       <div slot="footer" style="display:flex;gap:8px;justify-content:flex-end">
         ${job
-          ? html`<sw-button variant="primary" icon="download" @click=${() => navigate('/investigate/exports')}>${tr('מעקב והורדה')}</sw-button><sw-button @click=${() => (this.exportOpen = false)}>${tr('סגור')}</sw-button>`
+          ? html`${canOpen('#/investigate/exports') ? html`<sw-button variant="primary" icon="download" @click=${() => navigate('/investigate/exports')}>${tr('מעקב והורדה')}</sw-button>` : nothing}<sw-button @click=${() => (this.exportOpen = false)}>${tr('סגור')}</sw-button>`
           : html`<sw-button ?disabled=${this.exportBusy} @click=${() => this.runEstimate()}>${tr('חשב נפח')}</sw-button>
               <sw-button variant="primary" icon="download" ?disabled=${this.exportBusy} @click=${() => this.runExport()}>${tr('צור ייצוא')}</sw-button>
               <sw-button variant="ghost" @click=${() => (this.exportOpen = false)}>${tr('ביטול')}</sw-button>`}
@@ -1604,11 +1605,11 @@ export class InvestigatePlayback extends LitElement {
     return html`
       <div class="filters">
         ${this.rec ? html`<sw-chip icon="history">${tr('{n} מקטעים', { n: this.rec.segments.length })} · ${tr('{n} קבצים', { n: this.rec.matches })}</sw-chip>` : nothing}
-        ${this.dayEvents.length ? html`<sw-chip icon="bell" @click=${() => navigate('/investigate/events', { camera: this.cameraId, date: this.date })}>${tr('{n} אירועים', { n: this.dayEvents.length })}${this.dayEvents.every((e) => e.confidence === 'inferred') ? ` ${tr('(מהקלטות)')}` : ''}</sw-chip>` : nothing}
+        ${this.dayEvents.length ? html`<sw-chip icon="bell" @click=${() => canOpen('#/investigate/events') && navigate('/investigate/events', { camera: this.cameraId, date: this.date })}>${tr('{n} אירועים', { n: this.dayEvents.length })}${this.dayEvents.every((e) => e.confidence === 'inferred') ? ` ${tr('(מהקלטות)')}` : ''}</sw-chip>` : nothing}
         ${this.bookmarks.length
           ? html`<sw-chip icon="case" data-bookmarks-count title=${tr('סימניות מתיקי חקירה על ציר הזמן · Alt+לחיצה על הציר מוסיפה סימנייה')}>${tr('{n} סימניות', { n: this.bookmarks.length })}</sw-chip>`
           : html`<span class="session" data-bookmarks-hint>${tr('אין עדיין סימניות · "הוסף לתיק" מסמן את הרגע הנוכחי, או Alt+לחיצה על הציר מסמנת נקודה אחרת')}</span>`}
-        ${this.activeBookmark ? html`<sw-chip selected icon="case" data-bookmark-active @click=${() => navigate(`/investigate/cases/${this.activeBookmark!.case_id}`)}>${tr('תיק „{title}”', { title: this.activeBookmark.case_title })}${this.activeBookmark.note ? ` · ${this.activeBookmark.note}` : ''} · ${BOOKMARK_LABEL[this.activeBookmark.preservation]} · ${tr('פתח')}</sw-chip>` : nothing}
+        ${this.activeBookmark ? html`<sw-chip selected icon="case" data-bookmark-active @click=${() => canOpen('#/investigate/cases') && navigate(`/investigate/cases/${this.activeBookmark!.case_id}`)}>${tr('תיק „{title}”', { title: this.activeBookmark.case_title })}${this.activeBookmark.note ? ` · ${this.activeBookmark.note}` : ''} · ${BOOKMARK_LABEL[this.activeBookmark.preservation]} · ${tr('פתח')}</sw-chip>` : nothing}
         ${this.rec?.coverage === 'partial' ? html`<span class="warn">${tr('כיסוי חלקי:')} ${this.rec.note}</span>` : nothing}
         ${this.loadingRec ? html`<span class="session">${tr('מחפש הקלטות…')}</span>` : nothing}
         ${this.notice ? html`<span class="warn">${this.notice}</span>` : nothing}
