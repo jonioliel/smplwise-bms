@@ -38,6 +38,7 @@ _BIDI_CONTROLS = re.compile(r"[\u202a-\u202e\u2066-\u2069\ufeff￹-￻]")
 # 2026-12-0001, 2026-12-0001-2 (revision), 2026-12-0001/2 (running suffix), 2026-12-0001/2-2
 NUMBER_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{4,10}(?:/[0-9]{1,3})?(?:-[0-9]{1,3})?$")
 _COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+_SEALED_ID = re.compile(r"^[0-9a-f]{12}$")
 
 
 class BillSnapshotError(ValueError):
@@ -377,7 +378,7 @@ class BillSnapshot:
             replaces_number=replaces, notes=tuple(general),
             footer_note=clean_text(biz.get("footer_note"), MAX_NOTES_CHARS, multiline=True),
             previous_kwh=prev_kwh, history=points, same_period_last_year=ly,
-            snapshot_hash=hashlib.sha256(_canonical(raw)).hexdigest()[:12],
+            snapshot_hash=str(raw["sealed_id"]) if _SEALED_ID.match(str(raw.get("sealed_id") or "")) else sealed_id(raw),
             tou_bands=tou_bands, tou_daily=tou_daily)
 
 
@@ -409,6 +410,12 @@ def _tou_table(t: Mapping[str, Any]) -> tuple[tuple[str, ...], tuple[TouDay, ...
         rows.append(TouDay(to_date(d.get("date"), "tou.daily.date"), tuple(per_band.get(b) for b in order),
                            to_decimal(d.get("kwh"), "tou.daily.kwh"), clean_text(special.get("name_he"), 40)))
     return tuple(clean_text(names.get(b) or b, 40) for b in order), tuple(rows)
+
+
+def sealed_id(raw: Mapping[str, Any]) -> str:
+    """The short id in the footer: of the sealed bill. A copy that leaves something out of the sealed snapshot (RESIDENT-BILLS-2790: a
+    resident's file) carries the sealed one's id as `sealed_id`, so both print the same."""
+    return hashlib.sha256(_canonical(raw)).hexdigest()[:12]
 
 
 def _canonical(raw: Mapping[str, Any]) -> bytes:

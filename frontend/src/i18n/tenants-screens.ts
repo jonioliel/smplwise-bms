@@ -132,6 +132,7 @@ const he = {
   'c.inquiries.address.management': 'לניהול',
   'c.inquiries.address.committee': 'לוועד',
   'k.inquiries.photo': 'צירוף תמונה לפנייה',
+  'k.bills.enabled': 'חשבונות חשמל ומים לדיירים',
   'k.payments.enabled': 'לשונית תשלומים',
   'k.payments.paid_mark': 'סימון ששולם',
   'c.payments.paid_mark.report_then_approve': 'הדייר מדווח והגזבר מאשר',

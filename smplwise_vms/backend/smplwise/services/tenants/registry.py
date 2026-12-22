@@ -38,6 +38,7 @@ GATE_ROUTER_MODULES: tuple[str, ...] = (
     # TENANTS-COMMITTEE-SCREEN-2740 (CR-TENANTS-1B-2740 section 10.6): named now so rows MODE and SCHEDULES add only their own files
     "gate_committee",        # row TENANTS-COMMITTEE-MODE-2740: committee mode (inquiries to the committee, "I paid" approvals, a message)
     "gate_committee_items",  # row TENANTS-COMMITTEE-SCHEDULES-2740: the schedule values exposed to the committee (rows written only)
+    "gate_bills",      # row RESIDENT-BILLS-2790: my electricity and water bills, consumption by month, "I paid"
 )
 _PACKAGE = __name__.rsplit(".", 1)[0]
 

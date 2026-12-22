@@ -1005,17 +1005,7 @@ def bill_pdf(bid: str, request: Request, copy: bool = False, principal: Principa
     data_dir = settings_of(request).data_dir
     snap = json.loads(bill["snapshot_json"])
     watermark = "draft" if bill["state"] == "draft" else ("void" if bill["state"] == "void" else ("copy" if copy else None))
-    content: bytes | None = None
-    if watermark is None and bill["pdf_path"] and bill["pdf_sha256"]:
-        # CR-PATH-CONFINE-2438 (05:P2-13): the stored PDF only from energy/bills/ - a restored row naming another folder is
-        # treated like a missing file (the bill is rendered again from its snapshot)
-        stored_path = safe_paths.column_file(data_dir, "energy_bills", "pdf_path", bill)
-        try:
-            stored = stored_path.read_bytes() if stored_path is not None else None
-            if stored is not None and hashlib.sha256(stored).hexdigest() == bill["pdf_sha256"]:
-                content = stored
-        except OSError:
-            content = None
+    content = eb.stored_pdf(data_dir, bill) if watermark is None else None
     if content is None:
         limits.take_pdf(request.app, _user_key(principal))  # ELECBILL77: only a render is counted, never a stored file
         logo = eb.logo_bytes(conn, data_dir, ((snap.get("business") or {}).get("logo") or {}).get("sha256"))

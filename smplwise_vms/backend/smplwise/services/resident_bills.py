@@ -1,0 +1,400 @@
+"""RESIDENT-BILLS-2790 (docs/changes/RESIDENT-BILLS-2790.md): the bills and the consumption of one customer as a resident may see them.
+
+It computes no money: a bill is read as it was sealed (services/energy_billing.py, services/water_billing.py), consumption is those modules'
+own reading of a period, and "paid" is only ever their own mark. The rule of what is seen is one: `Stay` - the billing customer and the days
+of the stay - which the caller works out of the session's cards (services/tenants/gate_bills.py). Everything outside it does not exist here:
+`find` answers None for another customer's bill, a draft, a cancelled bill, a bill of days outside the stay and an id nobody has, alike.
+
+"I paid" is an event on the bill (`resident_reported`, `resident_report_declined` in the bill's own log): it changes no state. Neutral on
+purpose: no operator identity and no permission is known here, so the residents' gate may import it."""
+from __future__ import annotations
+
+import calendar
+import copy
+import datetime as dt
+import json
+import sqlite3
+import threading
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from decimal import Decimal
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+from ..db import get_setting
+from ..errors import conflict, not_found
+from ..i18n import register, t
+from . import bill_ledger as bl
+from . import bill_pdf_model
+from . import energy_billing as eb
+from . import energy_billing_pdf as pdfseam
+from . import energy_formula as fx
+from . import energy_periods as per
+from . import water_billing as wb
+from . import water_settings as ws
+from .energy_billing_provider import NullReadings, get_provider
+from .energy_limits import ScopedLimiter
+from .tenants import settings_doc as sd
+
+SWITCH = "bills.enabled"
+REPORTED, DECLINED = "resident_reported", "resident_report_declined"
+MEANS = ("cash", "cheque", "transfer", "app", "other")
+OPEN_STATES = ("issued", "sent")
+LIST_MAX = 120
+USAGE_MONTHS = 13  # this month and the twelve before it
+FILES_PER_DEVICE, FILES_TOTAL = 10, 30  # a minute
+USAGE_PER_DEVICE, USAGE_TOTAL = 20, 60
+DRAWING_MAX = 2  # files drawn for residents at the same moment
+FOREVER = "9999-12-31"
+
+register("resident_bills", {
+    "not_found": ("החיוב לא נמצא.", "The bill was not found."),
+    "not_waiting": ("אין בחיוב הזה דיווח תשלום שמחכה לתשובה.", "This bill has no payment report waiting for an answer."),
+})
+
+
+@dataclass(frozen=True)
+class Kind:
+    name: str  # what the page and the management say
+    unit: str
+    ledger: bl.BillKind
+    period: Callable[..., dict[str, Any]]  # the kind's own reading of one period
+
+    def file(self) -> bool:
+        return self.name == "electricity" and pdfseam.available()
+
+
+KINDS: dict[str, Kind] = {"electricity": Kind("electricity", "kwh", eb.KIND, eb.period_kwh), "water": Kind("water", "m3", wb.KIND, wb.period_m3)}
+
+Days = tuple[str, str]  # local calendar days, both included
+
+
+@dataclass(frozen=True)
+class Stay:
+    """One billing customer as one person may see him. `any_place`: the days he held a place of his; `every_place`: the days he held all of
+    them - an account does not say which place it measures, so only on those days are its readings surely his."""
+    customer_id: str
+    any_place: tuple[Days, ...]
+    every_place: tuple[Days, ...]
+    card_id: str = ""
+    unit_id: str = ""
+    building_id: str = ""
+
+
+class FileRefused(Exception):
+    """`file_unavailable`: this installation cannot make the file; `file_failed`: it did not work this time; `busy`: too many at once."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+# ---------------------------------------------------------------- the switch
+
+def enabled(conn: sqlite3.Connection) -> bool:
+    """Off until the installation turns it on, and only on top of the customer card (services/customers.py) and of the residents' module."""
+    return sd.module_on(conn) and get_setting(conn, "customers.enabled", "false") == "true" and bool(sd.effective(conn, SWITCH))
+
+
+def kinds_on(conn: sqlite3.Connection) -> list[Kind]:
+    return [k for k in KINDS.values() if k.name != "water" or ws.enabled(conn)]
+
+
+# ---------------------------------------------------------------- days
+
+def merged(days: Iterable[Days]) -> tuple[Days, ...]:
+    """The same days without overlaps, in order; a stay that goes on the day after another one ended is one stay."""
+    out: list[Days] = []
+    for start, end in sorted(d for d in days if d[0] <= d[1]):
+        if out and start <= _next(out[-1][1]):
+            out[-1] = (out[-1][0], max(out[-1][1], end))
+        else:
+            out.append((start, end))
+    return tuple(out)
+
+
+def common(a: Iterable[Days], b: Iterable[Days]) -> tuple[Days, ...]:
+    return merged((max(x[0], y[0]), min(x[1], y[1])) for x in a for y in b)
+
+
+def inside(days: Sequence[Days], start: str, end: str) -> bool:
+    return any(a <= start and end <= b for a, b in days)
+
+
+def _next(day: str) -> str:
+    return day if day >= FOREVER else (dt.date.fromisoformat(day) + dt.timedelta(days=1)).isoformat()
+
+
+def _last(end_exclusive: str) -> str:
+    return (dt.date.fromisoformat(end_exclusive) - dt.timedelta(days=1)).isoformat()
+
+
+# ---------------------------------------------------------------- the bills of a stay
+
+_ROW = ("id, account_id, customer_id, number, period_start, period_end, issue_date, due_date, total, state, paid_at, "
+        "json_extract(snapshot_json, '$.customer.name') AS customer_name")
+
+
+def _sees(stays: Sequence[Stay], row: Mapping[str, Any]) -> Stay | None:
+    if row["state"] not in eb.ISSUED_STATES or not row["number"]:
+        return None
+    start, end = row["period_start"], _last(row["period_end"])
+    return next((s for s in stays if s.customer_id == row["customer_id"] and inside(s.any_place, start, end)), None)
+
+
+def bills(conn: sqlite3.Connection, stays: Sequence[Stay]) -> dict[str, Any]:
+    """The bills of these stays, the newest period first, with the newest id of each kind."""
+    ids = sorted({s.customer_id for s in stays})
+    marks, states = ",".join("?" * len(ids)), ",".join("?" * len(eb.ISSUED_STATES))
+    found: list[tuple[Kind, dict[str, Any]]] = []
+    for kind in kinds_on(conn):
+        rows = conn.execute(f"SELECT {_ROW}, {kind.ledger.quantity} AS quantity FROM {kind.ledger.table} WHERE customer_id IN ({marks}) AND state IN ({states})",
+                            (*ids, *eb.ISSUED_STATES)).fetchall()
+        found += [(kind, dict(r)) for r in rows if _sees(stays, r)]
+    found.sort(key=lambda f: (f[1]["period_end"], f[1]["issue_date"], f[1]["number"]), reverse=True)
+    latest = {name: next((r["id"] for k, r in found if k.name == name), None) for name in KINDS}
+    shown = found[:LIST_MAX]
+    return {"since": min(s.any_place[0][0] for s in stays), "items": _views(conn, shown), "latest": latest, "more": len(found) > len(shown)}
+
+
+def find(conn: sqlite3.Connection, stays: Sequence[Stay], kind_name: str, bill_id: str) -> tuple[Kind, dict[str, Any], Stay] | None:
+    """The one door to a single bill."""
+    kind = next((k for k in kinds_on(conn) if k.name == kind_name), None)
+    row = conn.execute(f"SELECT {_ROW}, {kind.ledger.quantity} AS quantity FROM {kind.ledger.table} WHERE id = ?", (bill_id,)).fetchone() if kind else None
+    stay = _sees(stays, row) if row is not None else None
+    return (kind, dict(row), stay) if kind is not None and stay is not None else None
+
+
+def view(conn: sqlite3.Connection, kind: Kind, row: Mapping[str, Any]) -> dict[str, Any]:
+    return _views(conn, [(kind, row)])[0]
+
+
+def _views(conn: sqlite3.Connection, found: Sequence[tuple[Kind, Mapping[str, Any]]]) -> list[dict[str, Any]]:
+    said = {k.name: _reports(conn, k, [r["id"] for kk, r in found if kk is k]) for k in KINDS.values()}
+    can_file = {k.name: k.file() for k in KINDS.values()}
+    return [_view(kind, r, said[kind.name].get(r["id"]), can_file[kind.name]) for kind, r in found]
+
+
+def _view(kind: Kind, r: Mapping[str, Any], said: Mapping[str, Any] | None, can_file: bool) -> dict[str, Any]:
+    is_open, waiting = r["state"] in OPEN_STATES, said is not None and said["action"] == REPORTED
+    receipt = None
+    if r["state"] == "paid":
+        receipt = {"paid_on": str(r["paid_at"] or "")[:10], "total": r["total"], "name": r["customer_name"] or "", "means": said["means"] if said and waiting else None}
+    return {"kind": kind.name, "id": r["id"], "number": r["number"], "period": {"start": r["period_start"], "end": _last(r["period_end"])},
+            "issued_on": r["issue_date"], "due_on": r["due_date"], "quantity": r["quantity"], "unit": kind.unit, "total": r["total"],
+            "paid": r["state"] == "paid", "receipt": receipt,
+            "report": {"state": "waiting" if waiting else "declined", "on": said["on"]} if said and is_open else None,
+            "can_report": is_open and not waiting, "file": can_file}
+
+
+def detail(conn: sqlite3.Connection, kind: Kind, row: Mapping[str, Any]) -> dict[str, Any]:
+    """The bill with its lines, copied field by field from the sealed snapshot (what is not named here is not sent)."""
+    snap = _snapshot(conn, kind, row["id"])
+    qty = kind.ledger.quantity
+    lines = [{"what": ln.get("component") or "energy", "label": (ln.get("band") or {}).get("name_he"), "period": {"start": ln["from"], "end": ln["to"]},
+              "quantity": ln[qty], "unit_price": ln["unit_price_ex_vat"], "amount": ln["amount_ex_vat"], "vat": ln["vat_amount"], "total": ln["total"]}
+             for ln in snap["lines"]]
+    return {"bill": view(conn, kind, row), "lines": lines, "amount": snap["totals"]["amount_ex_vat"], "vat": snap["totals"]["vat_amount"]}
+
+
+def _snapshot(conn: sqlite3.Connection, kind: Kind, bill_id: str) -> dict[str, Any]:
+    return json.loads(bl.get_bill(kind.ledger, conn, bill_id)["snapshot_json"])
+
+
+# ---------------------------------------------------------------- the file
+
+def _for_resident(snap: dict[str, Any], stay: Stay) -> tuple[dict[str, Any], bool]:
+    """The sealed bill as a resident's file is drawn from it, and whether anything that is printed was left out: the chart keeps only
+    periods of the stay. The contact details are not printed on a bill and do not travel. The footer still names the sealed bill."""
+    mine = copy.deepcopy(snap)
+    for key in ("tax_id", "phone", "email"):
+        (mine.get("customer") or {}).pop(key, None)
+    hist = mine.get("history") or {}
+
+    def seen(p: Mapping[str, Any]) -> bool:
+        return inside(stay.any_place if p.get("source") == "bill" else stay.every_place, p["from"], p["to"])
+
+    before = [p for p in hist.get("previous") or [] if not seen(p)]
+    year = hist.get("same_period_last_year")
+    if before:
+        hist["previous"] = [p for p in hist["previous"] if seen(p)]
+    if year and not seen(year):
+        hist["same_period_last_year"] = None
+        before.append(year)
+    mine["sealed_id"] = bill_pdf_model.sealed_id(snap)
+    return mine, bool(before)
+
+
+class Drawing:
+    """The limits of what costs work, for one gate (like energy_limits.Guards): files and consumption a minute, files drawn at once."""
+
+    def __init__(self) -> None:
+        self.files = ScopedLimiter(FILES_PER_DEVICE, FILES_TOTAL)
+        self.usage = ScopedLimiter(USAGE_PER_DEVICE, USAGE_TOTAL)
+        self.slots = threading.BoundedSemaphore(DRAWING_MAX)
+
+
+_CREATE_LOCK = threading.Lock()
+
+
+def drawing(app: Any) -> Drawing:
+    with _CREATE_LOCK:
+        found = getattr(app.state, "resident_bills", None)
+        if found is None:
+            found = app.state.resident_bills = Drawing()
+        return found
+
+
+def file_source(conn: sqlite3.Connection, data_dir: Path, kind: Kind, row: Mapping[str, Any], stay: Stay) -> tuple[bytes | None, dict[str, Any], bytes | None]:
+    """What the file is made of, read on `conn` so that it is drawn without a connection: (the stored file when it may be sent as it is,
+    the snapshot to draw, the logo)."""
+    if not kind.file():
+        raise FileRefused("file_unavailable")
+    bill = bl.get_bill(kind.ledger, conn, row["id"])
+    mine, cut = _for_resident(json.loads(bill["snapshot_json"]), stay)
+    stored = None if cut else eb.stored_pdf(data_dir, bill)
+    logo = eb.logo_bytes(conn, data_dir, ((mine.get("business") or {}).get("logo") or {}).get("sha256")) if stored is None else None
+    return stored, mine, logo
+
+
+def draw(drawing: Drawing, snapshot: dict[str, Any], logo: bytes | None) -> bytes:
+    if not drawing.slots.acquire(blocking=False):
+        raise FileRefused("busy")
+    try:
+        return pdfseam.render(snapshot, logo=logo, watermark=None)
+    except pdfseam.PdfUnavailable:
+        raise FileRefused("file_unavailable") from None
+    except pdfseam.PdfFailed:
+        raise FileRefused("file_failed") from None
+    finally:
+        drawing.slots.release()
+
+
+# ---------------------------------------------------------------- consumption by month
+
+def usage(conn: sqlite3.Connection, data_dir: Path, stays: Sequence[Stay], today: str) -> list[dict[str, Any]]:
+    """Consumption by calendar month from the entry to the exit (or today), of the accounts in the customer's name."""
+    out = []
+    for kind in kinds_on(conn):
+        accounts = [(s, dict(a)) for s in stays for a in conn.execute(
+            f"SELECT * FROM {kind.ledger.accounts_table} WHERE customer_id = ? ORDER BY created_at, id", (s.customer_id,)).fetchall()]
+        if accounts:
+            readings = get_provider(conn) if kind.name == "electricity" else wb.provider_for(conn, SimpleNamespace(data_dir=data_dir))
+            out.append({"kind": kind.name, "unit": kind.unit, "months": _months(conn, kind, readings, stays, accounts, today)})
+    return out
+
+
+def _months(conn: sqlite3.Connection, kind: Kind, readings: Any, stays: Sequence[Stay], accounts: list[tuple[Stay, dict[str, Any]]], today: str) -> list[dict[str, Any]]:
+    names = eb.meter_names(readings)
+    formulas = {a["id"]: _formula(a, names) for _s, a in accounts}
+    out: list[dict[str, Any]] = []
+    for month in _calendar(today):
+        lived = merged(d for s in stays for d in common(s.any_place, [month]))
+        if not lived:
+            continue
+        got = [(s, d, *_quantity(conn, kind, readings, formulas[a["id"]], a, s, d))
+               for s, a in accounts for d in common(common(s.any_place, [month]), [_account_days(a)])]
+        known = [q for _s, _d, q, _whole in got if q is not None]
+        covered = all(inside(merged(d for by, d, _q, _whole in got if by is s), *day) for s in {id(s): s for s, _a in accounts}.values()
+                      for day in common(s.any_place, [month]))
+        out.append({"month": month[0][:7], "period": {"start": lived[0][0], "end": lived[-1][1]}, "quantity": str(sum(known)) if known else None,
+                    "complete": bool(got) and covered and all(whole for _s, _d, _q, whole in got)})
+    return out
+
+
+def _account_days(account: Mapping[str, Any]) -> Days:
+    """The days the account was open: from its first period until it was deleted."""
+    closed = per.local_date(eb._parse_iso(account["deleted_at"]), account["timezone"]).isoformat() if account["deleted_at"] else FOREVER
+    return account["first_period_start"], closed
+
+
+def _calendar(today: str) -> list[Days]:
+    """The last months, the oldest first; this one until today."""
+    day = dt.date.fromisoformat(today)
+    out: list[Days] = []
+    y, m = day.year, day.month
+    for _ in range(USAGE_MONTHS):
+        out.append((f"{y:04d}-{m:02d}-01", min(today, f"{y:04d}-{m:02d}-{calendar.monthrange(y, m)[1]:02d}")))
+        y, m = (y - 1, 12) if m == 1 else (y, m - 1)
+    return out[::-1]
+
+
+def _formula(account: Mapping[str, Any], names: Mapping[str, str]) -> Any:
+    try:
+        return fx.compile_formula(json.loads(account["formula_json"]), known=names.keys())
+    except (fx.FormulaError, ValueError):
+        return None
+
+
+def _quantity(conn: sqlite3.Connection, kind: Kind, readings: Any, formula: Any, account: Mapping[str, Any], stay: Stay, days: Days) -> tuple[Decimal | None, bool]:
+    """(what the account measured on these days, every day of them was measured)."""
+    if formula is None:
+        return None, False
+    start, end = days
+    period = per.Period(dt.date.fromisoformat(start), dt.date.fromisoformat(_next(end)))
+    got = kind.period(conn, readings if inside(stay.every_place, start, end) else NullReadings(), account, period, formula)
+    value = got[kind.ledger.quantity]
+    return (Decimal(value) if value is not None else None), value is not None and got["status"] == "measured"
+
+
+# ---------------------------------------------------------------- "I paid"
+
+def _reports(conn: sqlite3.Connection, kind: Kind, bill_ids: Sequence[str]) -> dict[str, dict[str, Any]]:
+    """{bill id: its last report or the answer to it}."""
+    out: dict[str, dict[str, Any]] = {}
+    zone = _zone(conn)
+    for i in range(0, len(bill_ids), 400):
+        chunk = bill_ids[i:i + 400]
+        for e in conn.execute(f"SELECT bill_id, action, at, details_json FROM {kind.ledger.events_table} WHERE action IN (?, ?) "
+                              f"AND bill_id IN ({','.join('?' * len(chunk))}) ORDER BY at, rowid", (REPORTED, DECLINED, *chunk)).fetchall():
+            said = json.loads(e["details_json"] or "{}")
+            means = said.get("means")
+            out[e["bill_id"]] = {"action": e["action"], "at": e["at"], "on": per.local_date(eb._parse_iso(e["at"]), zone).isoformat(),
+                                 "means": means if means in MEANS else None, "card": said.get("card") or ""}
+    return out
+
+
+def _zone(conn: sqlite3.Connection) -> str:
+    from .settings_store import setting_value
+
+    return setting_value(conn, "time.zone")
+
+
+def report(conn: sqlite3.Connection, kind: Kind, row: Mapping[str, Any], card_id: str, means: str | None) -> bool:
+    """"I paid" on a bill `find` gave, on the write connection. False when there is nothing to say: it is paid, or already waits."""
+    if row["state"] not in OPEN_STATES or _reports(conn, kind, [row["id"]]).get(row["id"], {}).get("action") == REPORTED:
+        return False
+    bl.event(kind.ledger, conn, row["id"], REPORTED, None, {"card": card_id, **({"means": means} if means else {})})
+    return True
+
+
+def waiting(conn: sqlite3.Connection, kinds: Iterable[Kind]) -> list[dict[str, Any]]:
+    """The reports nobody answered yet, the oldest first. Approving one is the bill's own paid mark, which ends the wait by itself."""
+    out = []
+    for kind in kinds:
+        rows = conn.execute(
+            f"SELECT b.id, b.number, b.period_start, b.period_end, b.total, b.due_date, b.row_version, b.snapshot_json FROM {kind.ledger.table} b "
+            f"WHERE b.state IN (?, ?) AND EXISTS (SELECT 1 FROM {kind.ledger.events_table} e WHERE e.bill_id = b.id AND e.action = ?)",
+            (*OPEN_STATES, REPORTED)).fetchall()
+        said = _reports(conn, kind, [r["id"] for r in rows])
+        for r in rows:
+            if said[r["id"]]["action"] == REPORTED:
+                customer = json.loads(r["snapshot_json"])["customer"]
+                out.append({"kind": kind.name, "bill_id": r["id"], "number": r["number"], "customer_number": customer["customer_number"],
+                            "customer_name": customer["name"], "period": {"start": r["period_start"], "end": _last(r["period_end"])}, "total": r["total"],
+                            "due_on": r["due_date"], "means": said[r["id"]]["means"], "reported_at": said[r["id"]]["at"], "row_version": r["row_version"]})
+    return sorted(out, key=lambda x: (x["reported_at"], x["number"]))
+
+
+def decline(conn: sqlite3.Connection, kind: Kind, bill_id: str, actor: Any, request_id: str | None) -> str:
+    """The money did not arrive: the bill stays as it is and may be reported again. Returns the card that reported."""
+    row = conn.execute(f"SELECT id, state FROM {kind.ledger.table} WHERE id = ?", (bill_id,)).fetchone()
+    if row is None:
+        raise not_found(t("resident_bills.not_found"))
+    said = _reports(conn, kind, [bill_id]).get(bill_id)
+    if row["state"] not in OPEN_STATES or said is None or said["action"] != REPORTED:
+        raise conflict("report_not_waiting", t("resident_bills.not_waiting"))
+    bl.event(kind.ledger, conn, bill_id, DECLINED, actor)
+    bl.audit(kind.ledger, conn, actor, "bill.report_declined", bill_id, request_id)
+    return str(said["card"])

@@ -26,7 +26,7 @@ export function groupOf(key: string): SettingGroup {
   if (head === 'site' || head === 'structure') return 'general';
   if (head === 'pairing') return 'pairing';
   if (head === 'messages' || head === 'inquiries') return 'messages';
-  if (head === 'payments') return 'payments';
+  if (head === 'payments' || head === 'bills') return 'payments';
   if (head === 'committee') return 'committee';
   if (head === 'privacy' || head === 'retention') return 'privacy';
   if (head === 'page' || head === 'invite') return 'page';

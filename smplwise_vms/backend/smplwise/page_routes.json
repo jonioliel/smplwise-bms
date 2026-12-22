@@ -462,6 +462,7 @@
   {"path": "/calendar/events", "pages": ["#/home", "#/calendars/cal"]},
   {"path": "/calendar/guests", "pages": ["#/calendars/cal", "#/system/calendars"]},
   {"path": "/customers", "pages": ["#/tenants/residents", "#/infra/electricity/customers", "#/infra/water/customers"]},
+  {"path": "/resident-bills", "pages": ["#/infra/electricity/bills", "#/infra/water/bills"]},
   {"path": "/tenants", "pages": ["#/tenants/residents"]},
   {"path": "/tenants/summary", "pages": ["#/tenants/messages", "#/tenants/residents", "#/tenants/structure", "#/tenants/inquiries", "#/tenants/payments", "#/tenants/privacy", "#/tenants/committee"]},
   {"path": "/tenants/settings", "pages": ["#/tenants/committee", "#/system/tenants"]},

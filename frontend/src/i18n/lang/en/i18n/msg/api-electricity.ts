@@ -54,6 +54,8 @@ export const en = {
   'סומן כנשלח {v}': 'Marked as sent {v}',
   'סומן כשולם, אסמכתה {reference}': 'Marked as paid, reference {reference}',
   'סומן כשולם': 'Marked as paid',
+  'הדייר דיווח ששילם': 'The resident reported a payment',
+  'דיווח הדייר נדחה': 'The resident\'s report was declined',
   'נוצרה טיוטה מתוקנת': 'A corrected draft was created',
   'בוטל: {reason}': 'Cancelled: {reason}',
   'קובץ ה-PDF נוצר': 'The PDF file was created',

@@ -37,6 +37,7 @@ from . import energy_periods as per
 from . import energy_pricing as px
 from . import energy_settings as es
 from . import energy_tou as tou
+from . import safe_paths
 from .energy_billing_provider import BillingReadings, get_provider
 from .energy_consumption import MeterWindow, data_until, meter_window
 from ..test_reset import register_reset
@@ -253,6 +254,19 @@ def logo_bytes(conn: sqlite3.Connection, data_dir: Path, sha: str | None) -> byt
     except OSError:
         return None
     return data if hashlib.sha256(data).hexdigest() == sha else None
+
+
+def stored_pdf(data_dir: Path, bill: sqlite3.Row) -> bytes | None:
+    """The stored PDF of an issued bill, as it was sealed; None when there is none, it is not the file that was stored, or the row names a
+    path outside energy/bills/ (CR-PATH-CONFINE-2438, 05:P2-13: treated like a missing file - the bill is drawn again from its snapshot)."""
+    if not bill["pdf_path"] or not bill["pdf_sha256"]:
+        return None
+    path = safe_paths.column_file(data_dir, "energy_bills", "pdf_path", bill)
+    try:
+        data = path.read_bytes() if path is not None else None
+    except OSError:
+        return None
+    return data if data is not None and hashlib.sha256(data).hexdigest() == bill["pdf_sha256"] else None
 
 
 # ====================================================================== customers

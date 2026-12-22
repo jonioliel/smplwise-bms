@@ -318,8 +318,11 @@ def _card_building(reach: Reach, card_id: str) -> str:
 
 
 def set_contact(reach: Reach, customer_id: str, card_id: str, sees_bills: bool | None = None) -> None:
-    """A resident card of the customer; again with `sees_bills` to change what he sees."""
+    """A resident card of the customer; again with `sees_bills` to change what he sees. RESIDENT-BILLS-2790: the mark opens the customer's
+    bills to that person, so turning it on asks for the bills permission too."""
     reach.edits(_card_building(reach, card_id))
+    if sees_bills and not reach.bills_contact:
+        require(reach.conn, reach.principal, "energy.bills", INSTALLATION)
     reach.conn.execute("INSERT INTO customer_contacts(customer_id, card_id, sees_bills, created_at) VALUES (?, ?, ?, ?) "
                        "ON CONFLICT(customer_id, card_id) DO UPDATE SET sees_bills = COALESCE(?, sees_bills)",
                        (customer_id, card_id, int(bool(sees_bills)), now_iso(), None if sees_bills is None else int(sees_bills)))

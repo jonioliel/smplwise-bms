@@ -22,6 +22,7 @@ export const ACTION_TEXT = (): Record<string, string> => ({
   'consent.changed': tr('שינוי הסכמה לוואטסאפ'), 'message.delivered': tr('הודעה התקבלה'), 'message.read': tr('הודעה נקראה'),
   'message.whatsapp': tr('הודעת וואטסאפ'), 'inquiry.opened': tr('פנייה חדשה'), 'inquiry.replied': tr('תשובה בפנייה'), 'inquiry.closed': tr('פנייה נסגרה'),
   'inquiry.to_ticket': tr('נפתחה קריאת שירות'), 'payment.reported': tr('דיווח תשלום'), 'payment.approved': tr('תשלום אושר'),
+  'bill.opened': tr('חשבון נפתח'), 'bill.file': tr('קובץ חשבון נפתח'), 'bill.reported': tr('דיווח על תשלום חשבון'), 'bill.report_declined': tr('דיווח תשלום נדחה'),
   'payment.exempt': tr('פטור מתשלום'), 'payment.reset': tr('תשלום הוחזר ללא שולם'), 'charge.created': tr('דרישת תשלום נפתחה'),
   'charge.closed': tr('דרישת תשלום נסגרה'), 'charge.deleted': tr('דרישת תשלום נמחקה'), 'link.sent': tr('קישור לאפליקציה נשלח'),
   'link.replaced': tr('קישור הבניין הוחלף'), 'reveal.phone': tr('הצגת מספר הטלפון'), 'reveal.code': tr('הצגת הקוד'), 'file.exported': tr('ייצוא התיק'),

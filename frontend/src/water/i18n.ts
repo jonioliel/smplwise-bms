@@ -362,6 +362,8 @@ const he = {
   evIssued: 'הונפק',
   evSent: 'סומן כנשלח',
   evPaid: 'סומן כשולם',
+  evReported: 'הדייר דיווח ששילם',
+  evDeclined: 'דיווח הדייר נדחה',
   evVoided: 'בוטל',
   evCorrected: 'נוצר תיקון',
   evDeleted: 'נמחק',

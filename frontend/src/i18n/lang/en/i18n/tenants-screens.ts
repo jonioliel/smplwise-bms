@@ -119,6 +119,7 @@ export const en = {
   'c.inquiries.address.management': 'Management',
   'c.inquiries.address.committee': 'Committee',
   'k.inquiries.photo': 'A photo with an inquiry',
+  'k.bills.enabled': 'Electricity and water bills for residents',
   'k.payments.enabled': 'Payments tab',
   'k.payments.paid_mark': 'Marking a payment as paid',
   'c.payments.paid_mark.report_then_approve': 'Resident reports, treasurer approves',
