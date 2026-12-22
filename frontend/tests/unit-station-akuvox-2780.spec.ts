@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { StationCapabilities, StationCapsReply } from '../src/api/station-capabilities';
-import { CAPABILITIES, blockedText, can, canCall, canDoor, canStill, capsNote, capsRow, capsView, type Capability } from '../src/access-control/station-caps-logic';
+import { CAPABILITIES, blockedText, can, canCall, canDoor, canStill, capsNoteAt, capsRow, capsView, type Capability } from '../src/access-control/station-caps-logic';
 import { heStationCapsText } from '../src/i18n/station-caps';
 
 // STATION-AKUVOX-NO-ACCOUNT-2780: only the actions a station really supports are offered. Node only, made-up stations.
@@ -37,7 +37,7 @@ test('a read-only station offers no action in any mode, and nothing says its act
   for (const v of [capsView(reply('unavailable', [station('ak', 'akuvox')], true)), capsView(reply('unavailable', [station('ak', 'akuvox')])), capsView(reply('not_reported', [station('ak', 'akuvox')])), capsView(reply('reported', [station('ak', 'akuvox', { video: 'supported' })]))]) {
     for (const c of ACTIONS) expect(can(v, 'ak', c).allowed, `${v.mode} ${c}`).toBe(false);
     expect(canCall(v, 'ak').allowed).toBe(false);
-    expect(capsNote(v, 'ak', T)).toBe('');
+    expect(capsNoteAt(v, 'ak', T)).toBe('');
   }
   const row = capsRow(capsView(reply('unavailable', [station('ak', 'akuvox')], true)), 'ak', T);
   expect(row).toMatchObject({ status: 'not_read', readOnly: true, note: T.row.readOnlyUnread });
@@ -45,7 +45,7 @@ test('a read-only station offers no action in any mode, and nothing says its act
   expect(row.note).not.toContain('כמו קודם');
   // its neighbour of another maker keeps the note and the actions
   const v = capsView(reply('unavailable', [station('ak', 'akuvox')], true));
-  expect(capsNote(v, 'hk', T)).toBe(T.unread.fallback);
+  expect(capsNoteAt(v, 'hk', T)).toBe(T.unread.fallback);
   expect(capsRow(v, 'hk', T).note).toBe(T.unread.fallback);
   expect(canDoor(v, 'hk', 1).allowed).toBe(true);
 });
@@ -55,7 +55,7 @@ test('a Hikvision station whose report says nothing about its actions keeps them
   for (const c of ACTIONS) expect(can(v, 'hk', c), c).toEqual({ allowed: true, reason: 'actions_not_reported' });
   expect(canDoor(v, 'hk', 1).allowed && canDoor(v, 'hk', 2).allowed).toBe(true);
   expect(capsRow(v, 'hk', T)).toMatchObject({ status: 'chips', note: T.unread.actions });
-  expect(capsNote(v, 'hk', T)).toBe(''); // the cards stay quiet
+  expect(capsNoteAt(v, 'hk', T)).toBe(''); // the cards stay quiet
   for (const c of ACTIONS) expect(can(v, 'strict', c), c).toEqual({ allowed: false, reason: 'unknown' });
   expect(capsRow(v, 'strict', T).note).toBe('');
 });

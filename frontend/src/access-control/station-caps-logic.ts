@@ -16,6 +16,10 @@
  * when WisKey reports more as supported (reason `phase_not_approved`); its call controls and announcements are not offered either
  * (`canCall`). Such a control is HIDDEN, never greyed and never explained in a line: door, people and cards, QR and calls are later
  * phases, each with the owner's approval. The backend refuses them as well (services/akuvox_readonly.py read_only_refusal).
+ *
+ * STATION-AKUVOX-NO-ACCOUNT-2780: a report may say nothing about a station's actions (every one `unknown`). The server marks such a station of
+ * a write-approved maker `unknown_as_before` while the administrator's switch keeps today's behaviour: its `unknown` actions are then
+ * offered as before (reason `actions_not_reported`) and only the station's details say so. Never at a read-only station.
  */
 import type { CapsMode, StationCapabilities, StationCapsReply } from '../api/station-capabilities';
 import { fill } from '../i18n/core';
@@ -35,7 +39,8 @@ export type GateReason =
   | 'unknown'
   | 'relay_count_unknown'
   | 'relay_missing'
-  | 'phase_not_approved';
+  | 'phase_not_approved'
+  | 'actions_not_reported';
 
 /** AKUVOX-READONLY-2610: the manufacturers Arx connects read only, and what such a station may offer (the backend's READ_ONLY_*). */
 const READ_ONLY_PROVIDERS: ReadonlySet<string> = new Set(['akuvox']);
@@ -95,13 +100,27 @@ export function can(view: CapsView, stationId: string, capability: Capability, i
   if (!st.schema_known) return { allowed: false, reason: 'schema_unknown' };
   const state = st.capabilities?.[capability]?.state ?? 'unknown';
   if (state === 'unsupported') return { allowed: false, reason: 'unsupported' };
-  if (state !== 'supported') return { allowed: false, reason: 'unknown' };
+  if (state !== 'supported') {
+    if (!st.unknown_as_before || readOnlyStation(st)) return { allowed: false, reason: 'unknown' };
+    // STATION-AKUVOX-NO-ACCOUNT-2780: nothing is reported of the actions - as before; a relay the report does not count is still not offered
+    if (capability === 'relays' && index !== undefined && typeof st.relay_count === 'number' && (index < 1 || index > st.relay_count)) return { allowed: false, reason: 'relay_missing' };
+    return { allowed: true, reason: 'actions_not_reported' };
+  }
   if (readOnlyStation(st) && !READ_ONLY_CAPABILITIES.has(capability)) return { allowed: false, reason: 'phase_not_approved' };
   if (capability === 'relays' && index !== undefined) {
     if (st.relay_count === null || st.relay_count === undefined) return { allowed: false, reason: 'relay_count_unknown' };
     if (index < 1 || index > st.relay_count) return { allowed: false, reason: 'relay_missing' };
   }
   return { allowed: true, reason: null };
+}
+
+/** STATION-AKUVOX-NO-ACCOUNT-2780: whether a still may be asked for. Arx takes it from the station's video stream, so a station that reports its
+ * video as supported has one even while its own still is not verified; a still reported as not supported is not asked for. */
+export function canStill(view: CapsView, stationId: string): Gate {
+  const still = can(view, stationId, 'snapshot');
+  if (still.allowed || still.reason !== 'unknown') return still;
+  const video = can(view, stationId, 'video');
+  return video.allowed ? video : still;
 }
 
 /** A door's release: the relays' control and the relay itself. */
@@ -129,6 +148,9 @@ export function capsNote(view: CapsView, text: StationCapsText = sct()): string 
   if (view.mode !== 'unavailable') return '';
   return view.fallback ? text.unread.fallback : text.unread.strict;
 }
+
+/** The same note at one station: '' at a station Arx connects read only - it offers no action, so nothing there is "as before". */
+export const capsNoteAt = (view: CapsView, stationId: string, text: StationCapsText = sct()): string => (isReadOnly(view, stationId) ? '' : capsNote(view, text));
 
 /** The reason alone (a button's tooltip). */
 export function reasonText(gate: Gate, text: StationCapsText = sct()): string {
@@ -180,8 +202,10 @@ interface CapsRow {
 export function capsRow(view: CapsView, stationId: string, text: StationCapsText = sct()): CapsRow {
   const r = text.row;
   const empty = { provider: null, checkedAt: null, relays: null, stale: false, chips: [] as Chip[], model: '', firmware: '', healthSource: '', readOnly: false };
-  if (view.mode === 'not_reported') return { ...empty, status: 'not_reported', note: r.notReported };
   const st = view.stations.get(stationId);
+  // STATION-AKUVOX-NO-ACCOUNT-2780: known to be read only although nothing was read - say what it offers, not that its actions are "as before"
+  if (view.mode !== 'reported' && readOnlyStation(st)) return { ...empty, status: 'not_read', readOnly: true, note: r.readOnlyUnread };
+  if (view.mode === 'not_reported') return { ...empty, status: 'not_reported', note: r.notReported };
   if (view.mode !== 'reported' || !st) return { ...empty, status: 'not_read', note: view.mode === 'reported' ? text.reasons.station_not_reported : capsNote(view, text) || r.notRead };
   const provider = st.provider_known && st.provider ? (text.providers as Record<string, string>)[st.provider] ?? st.provider : r.providerUnknown;
   const readOnly = readOnlyStation(st);
@@ -199,7 +223,7 @@ export function capsRow(view: CapsView, stationId: string, text: StationCapsText
     relays: readOnly ? null : st.relay_count,
     stale: view.stale,
     chips,
-    note: view.stale ? r.stale : '',
+    note: view.stale ? r.stale : st.unknown_as_before && !readOnly ? text.unread.actions : '',
     model: st.model ?? r.unknown,
     firmware: st.firmware ?? r.unknown,
     healthSource,
