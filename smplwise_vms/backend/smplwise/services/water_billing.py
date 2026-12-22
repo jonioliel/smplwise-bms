@@ -834,7 +834,7 @@ def account_history(conn: sqlite3.Connection, provider: WaterReadings, account: 
         return {"periods": []}
     rows: list[dict[str, Any]] = []
     started = [p for p in per.previous_like(ref, cycle, past) + [ref] if p.start <= today]
-    started = account_span.of(conn, KIND.name, account["id"]).clip(started)  # CUSTOMER-TURNOVER-2780
+    started = account_span.own(conn, KIND.name, account).clip(started)  # CUSTOMER-TURNOVER-2780
     sealed, shown = bl.period_bills(KIND, conn, account["id"], started)  # one read of the account's bills, not two per period (04:F26)
     for p in started:
         entry = period_m3(conn, provider, account, p, comp, sealed)
