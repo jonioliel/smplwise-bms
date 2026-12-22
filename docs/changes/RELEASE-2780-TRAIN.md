@@ -22,6 +22,7 @@ rebase, no force, no stash. No install, no site, meter or device contact.
 | 6 | METER-CONTROL-2780: its document and pictures, no code | `cf5c30379` | `ded5e30ce` |
 | 7 | METER-CONTROL-SERVER-2780: the ordinary meters of a building without a main meter join the sum of the whole site when another building has a main (36 files, 1,652 passed, 1 skipped, 0 failed; one building alone is the same to the last field) | `c0d0e7453` | `7321b51af` |
 | 8 | ELEC-ONE-PLACE-2780: longer waits in the check of the 123 abilities on a phone; the assertions are the same (21 passed, 1 skipped) | `f29cd1057` | `11f9ee4f4` |
+| 9 | ELEC-ONE-PLACE-2780: a board that feeds other meters is not added to them in the totals of the meters page, marked as a main meter or not; until the diagram is read the total is a dash | `eb24af522` | `08e254cde` |
 
 **Not in the train:** the customer rows (CUSTOMER-CARD, CUSTOMER-TWO-DOORS, CUSTOMER-TURNOVER and its screen, UNIT-TYPES) are 2.79; RESIDENT-BILLS is
 2.80; GATE-SHORTER-2780 (the gate engine is not replaced before this gate). Found on the way and open for 2.79: ANNOUNCE-TARGET-2790 (an announcement
@@ -50,7 +51,7 @@ places, an import in the routes of the meters and the document of the API, and b
 |---|---|---|
 | `tsc` of the tests (it holds the sources) | `a2c3bacea` | exit 0; after it only a word list, a document and pictures changed, and `tsc` of the app ran again in the build |
 | `eslint` on the 154 changed files of `src` and `tests` | `ded5e30ce` | exit 0 |
-| `npm run build:addon`, with the budgets | `ded5e30ce` | exit 0; 2,533 input files, stamp `aa090148bf0c` |
+| `npm run build:addon`, with the budgets | `ded5e30ce`; again at `08e254cde` after row 9 | exit 0; exit 0; 2,533 input files, stamp `` |
 | `scripts/count_forms_check.mjs` | `a2c3bacea`, then `ded5e30ce` | 10 findings in the texts of the meters ("1 phases"), then 0 in 53,843 texts; `ff4f167dc` |
 | `scripts/design_ratchet.py`, `scripts/gen_wire_types.py --check`, `scripts/project_status.py` | `ded5e30ce` | exit 0, 0, 0 |
 | `scripts/api_inventory.py` | `ded5e30ce` | 2,184 routes (2,172 in 2.77.0) |
