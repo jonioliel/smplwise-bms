@@ -1,6 +1,18 @@
 /**
  * Pure helpers of the roles screen (system-access.ts) - no DOM, unit-tested in Node (tests/unit-role-editor-legacy.spec.ts).
  */
+import { tr } from '../i18n/msg/system-a';
+
+/**
+ * ACCESS-NAMES-AUTOMATIONS-2780: the names of permissions as a list shows them, in the order given. The server names every permission it
+ * knows; a role kept from an older version may still hold one it does not - those are counted at the end, and their code is never shown.
+ */
+export function permissionNames(permissions: readonly string[], nameOf: (permission: string) => string | undefined): string[] {
+  const names = permissions.map(nameOf).filter((n): n is string => !!n);
+  const unnamed = permissions.length - names.length;
+  if (unnamed) names.push(unnamed === 1 ? tr('הרשאה נוספת ללא שם') : tr('{n} הרשאות נוספות ללא שם', { n: unnamed }));
+  return names;
+}
 
 /**
  * WXPERM (owner decision 2026-10-13): the sensitive permissions the custom-role editor offers. A legacy permission name (the

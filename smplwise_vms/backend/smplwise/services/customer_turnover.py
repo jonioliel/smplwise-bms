@@ -64,6 +64,8 @@ register("customer_turnover", {
                      "\"{name}\" did not report until the end of {day}. The final bill will end at its last report."),
     "unbilled_before": ("יותר משנה בלי חשבון ב\"{name}\". החשבון הסופי יכלול רק את התקופה האחרונה, ואת הימים שלפניה יש לחייב בנפרד.",
                         "More than a year without a bill on \"{name}\". The final bill covers the last period only; the days before it need bills of their own."),
+    "first_bill_by_hand": ("הימים {days} של הלקוח שנכנס כבר הסתיימו, ולכן לא תיווצר להם טיוטה אוטומטית ב\"{name}\". אחרי השמירה צריך להכין את החשבון הזה ידנית.",
+                           "The days {days} of the entering customer are already over, so \"{name}\" gets no automatic draft for them. Make this bill by hand after saving."),
     "resident_unlinked": ("הטלפון של {name} יישאר מחובר למקום הזה, כי הכרטיס לא שייך לאף לקוח. אפשר לשייך את הכרטיס ללקוח שעוזב או ללקוח שנכנס לפני השמירה, או לאשר שהוא נשאר.",
                           "The phone of {name} stays connected to this place, because the card belongs to no customer. Link the card to the customer who leaves or to the one who enters before saving, or confirm that it stays."),
     "phones_disconnected": ("הטלפונים של {name} ינותקו מהאפליקציה, וביטול לא יחבר אותם מחדש.", "The phones of {name} are signed out of the app, and an undo does not sign them in again."),
@@ -350,6 +352,10 @@ def _fill(conn: sqlite3.Connection, a: _Account, view: dict[str, Any], c: Mappin
         return
     a.opens = {"name": _account_name(m, row["name"], c["name"], h), "formula": {"ast": ast}, "tariff_id": row["tariff_id"], "first_period_start": first,
                **{k: row[k] for k in ("period_months", "period_anchor_day", "period_anchor_month", "timezone", "auto_mode")}}
+    over = per.regular_periods(eb.cycle_of({**dict(row), "first_period_start": first.isoformat()}), today)
+    if over and row["auto_mode"] != "off":  # bill_ledger.due_periods: never a period that ended before the account was there
+        days = per.Period(first, over[-1].end)
+        missing.append(_issue("first_bill_by_hand", {**about, "days": _days(days)}, days=f"{_he(days.start)} - {_he(days.last_day)}", name=a.opens["name"]))
     view["opens"] = {"name": a.opens["name"], "first_period_start": first.isoformat(), "tariff_name": tariff["name"], "auto_mode": row["auto_mode"]}
 
 
@@ -494,9 +500,7 @@ def save(reach: Reach, settings: Any, customer_id: str, body: Mapping[str, Any],
         raise _refusal(reach, "turnover_missing", "missing", missing=p.view["missing"])
     with _whole(conn):
         record = _write(reach, p, body, request_id)
-    audit(conn, actor=reach.principal, action="customers.turnover", decision="allowed", resource_type="customer", resource_id=customer_id, request_id=request_id,
-          details={"turnover": record["id"], "holding": p.holding["id"], "ends_on": record["ends_on"], "starts_on": record["starts_on"], "next": record["to"],
-                   "accounts": len(p.accounts), "accepted_missing": sorted({i["code"] for i in p.view["missing"]})})
+    _log(reach, "customers.turnover", record, request_id, accounts=len(p.accounts), accepted_missing=sorted({i["code"] for i in p.view["missing"]}))
     return _view(reach, record, customer_id)
 
 
@@ -508,6 +512,15 @@ def _whole(conn: sqlite3.Connection) -> Iterator[None]:
             yield
     except store.TenantsError as e:
         raise conflict(e.code, t("customer_turnover.card_refused")) from None
+
+
+def _log(reach: Reach, action: str, record: Mapping[str, Any], request_id: str | None, **more: Any) -> None:
+    """One row for each customer. Neither names the other: only the id of the turnover joins them, and it opens nothing by itself."""
+    for side, customer_id, holding, day in (("leaving", record["from"], record["holding"], record["ends_on"]),
+                                            ("entering", record["to"], record["new_holding"], record["starts_on"])):
+        if customer_id:
+            audit(reach.conn, actor=reach.principal, action=action, decision="allowed", resource_type="customer", resource_id=customer_id, request_id=request_id,
+                  details={"turnover": record["id"], "side": side, "holding": holding, "day": day, **more})
 
 
 def _write(reach: Reach, p: _Plan, body: Mapping[str, Any], request_id: str | None) -> dict[str, Any]:
@@ -636,6 +649,7 @@ def _view(reach: Reach, record: Mapping[str, Any], customer_id: str) -> dict[str
     c, h = reach.customer(customer_id), _holding(conn, record)
     building = h["building_id"] if h else None
     who = {"id": c["id"], "name": c["name"]}
+    place = _place({**h, "id": record["holding" if side == "leaving" else "new_holding"]}) if h and (reach.bills_edit or reach.building(building)) else None
     finals, opened = [], []
     for a in record["accounts"]:
         m = {"energy": eb, "water": wb}[a["m"]]
@@ -655,7 +669,7 @@ def _view(reach: Reach, record: Mapping[str, Any], customer_id: str) -> dict[str
     else:
         why = _in_the_way(reach, record) if may else [_issue("not_allowed")]
     return {"id": record["id"], "created_at": record["at"], "side": side, "customer": who if side == "leaving" else None,
-            "next": who if side == "entering" else None, "place": _place(h) if h and (reach.bills_edit or reach.building(building)) else None,
+            "next": who if side == "entering" else None, "place": place,
             "ends_on": record["ends_on"], "starts_on": record["starts_on"], "finals": finals, "opened": opened,
             "undo": {"possible": not why, "why": why, "permanent": _stays(reach, record) if side == "leaving" and may else []}}
 
@@ -714,8 +728,7 @@ def undo(reach: Reach, settings: Any, customer_id: str, turnover_id: str, reques
     left = _stays(reach, record)
     with _whole(conn):
         left += _take_back(reach, settings, record, request_id)
-    audit(conn, actor=reach.principal, action="customers.turnover.undo", decision="allowed", resource_type="customer", resource_id=customer_id,
-          request_id=request_id, details={"turnover": record["id"], "holding": record["holding"], "next": record["to"]})
+    _log(reach, "customers.turnover.undo", record, request_id)
     return {"id": record["id"], "not_restored": left}
 
 

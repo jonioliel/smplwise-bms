@@ -268,7 +268,8 @@ test.describe('CAMWALL-REDESIGN-2630 step 2: the camera screen', () => {
 
   test('"עוד": quality, transport, refresh, show on the map - and never "add camera"', async ({ page }, info) => {
     test.skip(info.project.name === 'mobile', 'the phone has its own test');
-    await mock(page, { perms: [...BASE_PERMS, 'sources.configure', 'system.configure'] });
+    // PAGE-ACCESS-2770: the map is offered to a person who may open it (`map.read`)
+    await mock(page, { perms: [...BASE_PERMS, 'map.read', 'sources.configure', 'system.configure'] });
     await openCamera(page);
     const menu = await openMore(page);
     await expect(menu.locator('sw-segmented[data-quality]')).toBeVisible();
@@ -279,6 +280,15 @@ test.describe('CAMWALL-REDESIGN-2630 step 2: the camera screen', () => {
     if (process.env.SW_SHOTS) await page.screenshot({ path: `${process.env.SW_SHOTS}/camera-2630-more-${info.project.name}.png` });
     await menu.locator('[data-camera-menu-item="map"]').click();
     await expect(page).toHaveURL(/#\/explore\/floors\/f2$/);
+  });
+
+  test('"עוד" of a person without the map does not offer it', async ({ page }, info) => {
+    test.skip(info.project.name === 'mobile', 'the phone has its own test');
+    await mock(page);
+    await openCamera(page);
+    const menu = await openMore(page);
+    await expect(menu.locator('[data-camera-menu-item="refresh"]')).toBeVisible();
+    await expect(menu.locator('[data-camera-menu-item="map"]')).toHaveCount(0);
   });
 
   test('the day timeline reads the camera\'s day once; an event row opens the recording just before it; live / recordings opens the camera\'s recordings', async ({ page }, info) => {

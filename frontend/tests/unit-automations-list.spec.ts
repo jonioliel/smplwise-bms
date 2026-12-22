@@ -7,7 +7,7 @@ import { resetAutomationsMock, type AutomationsMockStore } from '../src/api/auto
 import { visibleKinds, type AutomationsStatus, type Item, type ScriptDraft } from '../src/api/automations';
 import {
   BASE, CODE_VIEW_ROLES, NO_FILTERS, ROLE_ROWS, STATE_FILTERS, ATTR_DEFS, applyFilters, areaLine, banners, cardChips, confirmLine, countsOf, delegationLabel, deletedText, editPath,
-  fieldDefaults, filtersActive, filtersFromParams, filtersToParams, floorLine, floorOptions, groupScenes, hiddenScenes, itemPath, keepText, missingFields, moveTemplate, needsAttention, newButton,
+  fieldDefaults, filtersActive, filtersFromParams, filtersToParams, floorLine, floorOptions, groupScenes, hiddenScenes, itemPath, keepText, missingFields, moveTemplate, needsAttention, neverSynced, newButton,
   newPath, parseAutomationsRoute, runLine, runRows, sceneLine, screenKind, segmentOf, segmentOfKind, stateCounts, templateRows, toggleCodeRole, toggleHidden, trashPath, visibleAttrs, whenText, withValue,
 } from '../src/screens/automations-logic';
 
@@ -254,6 +254,20 @@ test.describe('banners and the screen state', () => {
     expect(banners({ ...status, available: 'ok', stale: true }, 'automation')[0]).toMatchObject({ id: 'stale', retry: true });
     const api = resetAutomationsMock({ available: 'config_api_unavailable' });
     expect(banners(await api.status(), 'automation').some((x) => x.text.includes('עריכה אינה זמינה'))).toBe(true);
+  });
+
+  test('ACCESS-NAMES-AUTOMATIONS-2780: before the first sync no strip speaks of information that was never loaded', async () => {
+    const { status } = await house();
+    const fresh: AutomationsStatus = { ...status, last_sync_at: null, stale: true };
+    expect(neverSynced(fresh)).toBe(true);
+    expect(neverSynced(status)).toBe(false);
+    expect(neverSynced(null)).toBe(false);
+    // "the last refresh failed" is not true of a home that was never read: the list says "not synced yet" itself
+    expect(banners(fresh, 'automation')).toEqual([]);
+    const off = banners({ ...fresh, available: 'ha_unavailable' }, 'automation');
+    expect(off.map((b) => [b.id, b.text, b.retry])).toEqual([['offline', 'תשתית המערכת אינה זמינה כרגע.', false]]);
+    // once it was read, the strips are the ones of before
+    expect(banners({ ...status, stale: true }, 'automation')[0]).toMatchObject({ id: 'stale', retry: true });
   });
 
   test('screenKind: loading, error, no permission, switched off, not configured, ready', async () => {

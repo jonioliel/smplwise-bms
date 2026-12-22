@@ -711,4 +711,6 @@ export const en = {
   // FIX-MH4-2572 (MH4-09): "import rooms" with a lost answer
   'לא ידוע אם החדרים נוספו (לא התקבלה תשובה). לחיצה נוספת על הייבוא לא תוסיף אותם פעמיים.':
     'It is not known whether the rooms were added (no answer arrived). Pressing import again will not add them twice.',
+  // SCREEN-FIXES-2780: the render mode was saved and the map could not be read again
+  '{reason} הבחירה נשמרה, אבל המפה לא נטענה מחדש. אפשר ללחוץ שוב.': '{reason} The choice was saved, but the map did not load again. You can press again.',
 };

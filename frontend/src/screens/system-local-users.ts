@@ -20,6 +20,7 @@ import type { FactorResetCheck } from '../api/second-factor';
 import { refused, renderResetConfirm, resetConfirmStyles, resetErrorText, typedMatches } from '../components/factor-reset-confirm';
 import { po } from '../i18n/passkey-only';
 import { confirmDialog } from '../components/confirm-dialog';
+import { ReadBack } from '../components/read-back';
 import type * as LocalWire from '../api/generated/wire-local-identity';
 import { tr } from '../i18n/msg/system-b';
 import { session } from '../api/session';
@@ -89,7 +90,7 @@ function ltr(text: string): string {
  * USR2: Settings › משתמשים והרשאות › משתמשי Arx - people who exist only in Arx. A system administrator creates them (exactly one role
  * at one scope; never system_admin), hands over the first-login link (shown ONCE), resets, disables, deletes and ends their sessions.
  * Administrative targets (a role with an administrative permission) get links only from the local channel - on the remote channel
- * those actions are hidden and the server refuses them anyway. The page may name Home Assistant (a settings screen).
+ * those actions are hidden and the server refuses them anyway. The page says "מערכת הבית", never the platform's name (its service identity card may).
  */
 @customElement('system-local-users')
 export class SystemLocalUsers extends LitElement {
@@ -323,15 +324,25 @@ export class SystemLocalUsers extends LitElement {
     super.disconnectedCallback();
   }
 
-  private async load() {
+  /** '' when the data was read, else why it was not. */
+  private async load(): Promise<string> {
     try {
       this.data = await get<LocalUsersReply>('/identity/local-users');
       if (!this.publicUrl) this.publicUrl = this.data.public_url ?? '';
       this.error = '';
+      this.back.landed();
     } catch (err) {
       this.error = describeError(err);
     }
+    return this.error;
   }
+
+  /** SCREEN-FIXES-2780: the switch's result is announced only with the state that proves it (a failed read is told in its row). */
+  private readonly back = new ReadBack(this, async () => {
+    const failed = await this.load();
+    this.error = '';
+    return failed;
+  });
 
   private async run(fn: () => Promise<void>) {
     this.busy = true;
@@ -496,8 +507,8 @@ export class SystemLocalUsers extends LitElement {
       this.done = '';
       this.link = null;
       this.sent = null;
-      await this.load(); // before the message: "turned on" never stands beside "Arx users are off" (GATE-FLAKY-2760)
-      this.switched = lit(to === 'on' ? 'switchedOn' : 'switchedOff');
+      // never "turned on" beside "Arx users are off": not before the tab has read its data again (GATE-FLAKY-2760), nor when it could not
+      await this.back.confirm(() => (this.switched = lit(to === 'on' ? 'switchedOn' : 'switchedOff')), () => this.data?.enabled === (to === 'on'));
     });
   }
 
@@ -912,6 +923,7 @@ export class SystemLocalUsers extends LitElement {
             : html` <span data-local-switch-readonly>${lit('offNotAdmin')}</span>`}</div>`
         : nothing}
       ${this.switched ? html`<div class="note" role="status" data-local-switched>${this.switched}</div>` : nothing}
+      ${this.back.note()}
       ${this.done ? html`<div class="note" role="status" data-local-done>${this.done}
           <sw-button variant="ghost" size="sm" @click=${() => (this.done = '')}>${lit('close')}</sw-button></div>` : nothing}
       ${d.can_manage ? html`<support-window-card></support-window-card>` : nothing}

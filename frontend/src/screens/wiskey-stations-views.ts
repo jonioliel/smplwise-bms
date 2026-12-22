@@ -14,6 +14,8 @@ import '../components/sw-icon';
 import '../components/wk-action-button';
 import '../components/wk-deep-links';
 import '../components/wk-station-maintenance'; // WISKEY-STATION-OPS-2390: the drawer's maintenance block (its own component)
+import '../components/wk-station-picture'; // STATION-LIVE-TOGGLE-2770: a card's live picture and its own picture / live key
+import type { PictureMode } from '../wiskey/station-picture';
 import type { TableColumn } from '../components/sw-table';
 import type { AccessStation, StationCodes, StationPrograms } from '../api/access-stations';
 import { callLogSection } from '../components/wk-call-history'; // WISKEY-INBOUND-CALLS-2382: the station's recent calls
@@ -86,6 +88,13 @@ export interface ViewCtx {
   /** Cache-buster of the stills (bumped every minute). */
   poster: number;
   failed: Readonly<Record<string, number>>;
+  /** STATION-LIVE-TOGGLE-2770: the station's still cache-buster now (the screen's round, or a newer one a retry proved), and whether its
+   * picture of that round is still on the way (a calm shimmer, never an empty box with a "still" tag). */
+  stillBust?(id: string): number;
+  stillLoading?(id: string): boolean;
+  stillLoad?(id: string, bust: number): void;
+  /** STATION-LIVE-TOGGLE-2770: the card's camera as a picture or live video (absent: the card as before). */
+  picture?(s: AccessStation): { button: boolean; show: 'live' | 'still' | 'none'; mark: '' | 'failed'; mode: PictureMode } | null;
   selected: string | null;
   detail: Readonly<Record<string, StationDetail>>;
   detailOpen: boolean;
@@ -133,14 +142,16 @@ const stop = (fn: () => void) => (e: Event) => {
 
 type StillState = 'nocam' | 'none' | 'image' | 'failed' | 'nocap';
 
+const bustOf = (v: ViewCtx, s: AccessStation): number => v.stillBust?.(s.id) ?? v.poster;
+
 function stillStateOf(v: ViewCtx, s: AccessStation): StillState {
   if (!s.camera_entity) return s.has_camera ? 'none' : 'nocam';
   if (!can(capsOf(v), s.id, 'snapshot').allowed) return 'nocap'; // STATION-CAPS-2600: no picture is asked of a station that does not report one
   if (!v.media) return 'none';
-  return v.failed[s.id] === v.poster ? 'failed' : 'image';
+  return v.failed[s.id] === bustOf(v, s) ? 'failed' : 'image';
 }
 
-const stillSrc = (v: ViewCtx, s: AccessStation): string => intercomSnapshotUrl(s.id, v.poster);
+const stillSrc = (v: ViewCtx, s: AccessStation): string => intercomSnapshotUrl(s.id, bustOf(v, s));
 
 function noPicture(v: ViewCtx, s: AccessStation, st: StillState): TemplateResult {
   const t = v.text.still;
@@ -163,11 +174,24 @@ function media(v: ViewCtx, s: AccessStation): TemplateResult {
   const t = v.text;
   const st = stillStateOf(v, s);
   const label = placeLabelOf(s.id, v.places);
-  const stamp = s.online ? `${t.still.tag} · ${stillTime(v.poster)}` : seenOf(v, s);
-  return html`<div class="media ${s.online ? '' : 'off'}" data-wk-still=${s.id} data-still-state=${st}>
+  const bust = bustOf(v, s);
+  const stamp = s.online ? `${t.still.tag} · ${stillTime(bust)}` : seenOf(v, s);
+  // STATION-LIVE-TOGGLE-2770: the still shimmers (with a word) until its first picture is here; the live layer draws its own tag
+  const loading = st === 'image' && !!v.stillLoading?.(s.id);
+  const pic = v.picture?.(s) ?? null;
+  const layer = !!pic && pic.show !== 'none';
+  const ownTag = !layer || (pic.show === 'still' && !pic.mark);
+  return html`<div class="media ${s.online ? '' : 'off'} ${loading ? 'loading' : ''} ${pic?.button ? 'has-key' : ''}" data-wk-still=${s.id} data-still-state=${st} data-picture-mode=${pic ? pic.mode : nothing} data-picture-show=${pic ? pic.show : nothing}>
     ${st === 'image'
-      ? html`<img src=${stillSrc(v, s)} alt=${fill(t.still.alt, { name: s.name })} decoding="async" @error=${() => v.stillError(s.id, v.poster)} /><span class="stamp"><bdi>${stamp}</bdi></span>`
+      ? html`<img src=${stillSrc(v, s)} alt=${fill(t.still.alt, { name: s.name })} decoding="async" @load=${() => v.stillLoad?.(s.id, bust)} @error=${() => v.stillError(s.id, bust)} />${loading
+          ? html`<span class="loadword" role="status">${t.still.loading}</span>`
+          : ownTag
+            ? html`<span class="stamp"><bdi>${stamp}</bdi></span>`
+            : nothing}`
       : noPicture(v, s, st)}
+    ${layer
+      ? html`<wk-station-picture .stationId=${s.id} .stationName=${s.name} .poster=${st === 'image' ? stillSrc(v, s) : ''} ?on=${pic.show === 'live'} ?button=${pic.button} .mode=${pic.mode} .mark=${pic.mark}></wk-station-picture>`
+      : nothing}
     ${callBadge(v, s)}
     <button type="button" class="open" data-wk-open=${s.id} aria-label=${s.name} @click=${() => v.open(s.id)}></button>
     <div class="scrim"><span class="name">${s.name}</span>${label ? html`<span class="place">${label}</span>` : nothing}</div>
@@ -176,7 +200,8 @@ function media(v: ViewCtx, s: AccessStation): TemplateResult {
 
 function thumb(v: ViewCtx, s: AccessStation): TemplateResult {
   const st = stillStateOf(v, s);
-  return html`<span class="thumb ${s.online ? '' : 'off'}" data-wk-thumb=${s.id}>${st === 'image' ? html`<img src=${stillSrc(v, s)} alt="" decoding="async" @error=${() => v.stillError(s.id, v.poster)} />` : html`<sw-icon name="camera" size=${18}></sw-icon>`}</span>`;
+  const bust = bustOf(v, s);
+  return html`<span class="thumb ${s.online ? '' : 'off'}" data-wk-thumb=${s.id}>${st === 'image' ? html`<img src=${stillSrc(v, s)} alt="" decoding="async" @load=${() => v.stillLoad?.(s.id, bust)} @error=${() => v.stillError(s.id, bust)} />` : html`<sw-icon name="camera" size=${18}></sw-icon>`}</span>`;
 }
 
 // ---------------------------------------------------------------- the call row, the door buttons, the outcome line
@@ -566,7 +591,7 @@ export function drawerBody(v0: ViewCtx, s: AccessStation): TemplateResult {
   const dial = v.rights.call && s.online && talkGate.allowed ? v.dialControl?.(s, active) : undefined;
   return html`
     ${own ?? html`<div class="live ${s.online ? '' : 'off'}" data-wk-live data-still-state=${st}>
-      ${st === 'image' ? html`<img src=${stillSrc(v, s)} alt=${fill(t.still.alt, { name: s.name })} decoding="async" @error=${() => v.stillError(s.id, v.poster)} />` : noPicture(v, s, st)}
+      ${st === 'image' ? html`<img src=${stillSrc(v, s)} alt=${fill(t.still.alt, { name: s.name })} decoding="async" @load=${() => v.stillLoad?.(s.id, bustOf(v, s))} @error=${() => v.stillError(s.id, bustOf(v, s))} />` : noPicture(v, s, st)}
       ${st === 'image' ? html`<span class="stamp"><bdi>${t.drawer.lastStill} · ${s.online ? stillTime(v.poster) : seenOf(v, s)}</bdi></span>` : nothing}
       <div class="ov"><span class="t"><sw-icon name="play" size=${16}></sw-icon>${t.drawer.liveClassic}</span><wk-action-button icon="window" href=${classicPanelHref()} data-wk-classic-link>${t.drawer.openClassic}</wk-action-button></div>
     </div>`}

@@ -111,6 +111,7 @@ Answer:
 | `no_closing_reading` / `no_opening_reading` | No reading around that midnight. `manual` says where a manual one goes. |
 | `not_reported` | The meter did not report until the last day ended: the final bill ends at its last report. |
 | `resident_unlinked` | One per resident card (`card_id`) in the place that belongs to no customer. The action does not touch it, so that phone stays connected to the place. The screen offers to link the card to the customer who leaves or enters (`POST /customers/{id}/contacts`, or `next.contacts`) and then a new preview; or the person confirms that it stays. |
+| `first_bill_by_hand` | The turnover is told late: `days` of who enters are over, and the automatic run never makes a period that ended before the account was there. Make that bill by hand after saving. |
 | `unbilled_before` | More than a year without a bill: the final draft covers the last cycle only, `days` are the others. |
 
 | `permanent` | |
@@ -172,7 +173,8 @@ no longer be computed), `unit_left`, and `link_lost` (a resident's extra unit th
   earlier start of the new one. An account that was never part of a turnover has no row, and nothing about it changes.
 - **What an undo needs** is one settings row per turnover: ids and dates, never a name. No migration.
 - **The account's name** is on the bills of the next customer, so a name that carries a name of who left is written anew from the place.
-- **Audit**: `customers.turnover` and `customers.turnover.undo`, with ids, dates and codes only.
+- **Audit**: `customers.turnover` and `customers.turnover.undo`, one row for each of the two customers, with ids, dates and codes only. No row
+  names the other customer; the id of the turnover joins the two, and it opens nothing by itself.
 
 ## 4. Not built
 
