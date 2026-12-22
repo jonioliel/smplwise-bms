@@ -326,7 +326,7 @@ export class McChart extends LitElement {
   }
 
   private tip(p: Pt, x: number, W: number, F: (v: number) => string): TemplateResult {
-    const long = this.to - this.from > 2 * DAY;
+    const long = this.to - this.from > TWO_DAYS;
     const side = x > W / 2 ? `right:${Math.round(W - x + 12)}px` : `left:${Math.round(x + 12)}px`;
     return html`<div class="tip" role="status" style=${side} data-mc-tip>
       <b>${long ? `${dayMonth(p.t)} ` : ''}${clock(p.t)}</b>
