@@ -97,3 +97,25 @@ for (const lang of ['he', 'en'] as const) {
     await expect(row).toHaveCount(0);
   });
 }
+
+// the plan editor says it in its own bar (the row has no room there): the demo floor, whose reload fails after the choice was saved
+test('the plan editor: "the map now shows" only when the map was read again; the result stays to press again', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'the behaviour does not depend on the size');
+  await page.route('**/api/v1/plan-versions/pv-1', (r) => json(r, { id: 'pv-1' }));
+  await page.goto('/?design=a#/explore/floors/f0/edit');
+  const ed = page.locator('explore-plan-editor');
+  await expect(ed.locator('.mapwrap')).toBeVisible({ timeout: 30_000 });
+  const use = (fails: boolean) => ed.evaluate(async (n, down) => {
+    const e = n as unknown as { bundle: Record<string, unknown>; busy: boolean; error: string; stylized: unknown; info: string; saveFirst: () => Promise<boolean>; load: () => Promise<void>;
+      useRender: (m: string) => Promise<void> };
+    e.bundle = { ...e.bundle, planVersionId: 'pv-1' };
+    e.busy = false;
+    e.stylized ??= { url: '' };
+    e.saveFirst = async () => true;
+    e.load = async () => { e.error = down ? 'אין חיבור לשרת.' : ''; };
+    await e.useRender('stylized');
+    return { error: e.error, info: e.info, result: !!e.stylized };
+  }, fails);
+  expect(await use(true)).toEqual({ error: 'אין חיבור לשרת. הבחירה נשמרה, אבל המפה לא נטענה מחדש. אפשר ללחוץ שוב.', info: '', result: true });
+  expect(await use(false)).toEqual({ error: '', info: 'המפה מציגה עכשיו את שפת Arx', result: false });
+});

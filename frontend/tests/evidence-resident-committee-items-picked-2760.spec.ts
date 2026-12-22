@@ -2,6 +2,7 @@ import { test, expect, type Page, type Route, type TestInfo } from '@playwright/
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { settle } from './helpers/settle';
 
 // TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760 evidence: a committee member of two buildings opens the schedule changes in the building
 // picked on the committee home - from the BUILT residents' bundle (npm run build:resident -> frontend/dist-resident, or
@@ -210,6 +211,7 @@ test.describe('TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760 the schedule changes
     await s.locator('[data-action="check"]').click();
     const where = s.locator('[data-review="i8"] [data-where="b2"]');
     await expect(where).toHaveText(`הבניין: ${long}`);
+    await settle(page);
     expect(await where.evaluate((el) => el.scrollWidth - el.clientWidth), 'the whole name is readable').toBeLessThanOrEqual(0);
     await fits(page, info, '6-review-long-names');
   });

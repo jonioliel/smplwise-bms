@@ -102,6 +102,7 @@ async function install(page: Page, lang: Lang, data: Data) {
 
 const importer = (page: Page) => page.locator('sw-app tenants-index tenants-structure tenants-import');
 const down = (page: Page) => importer(page).locator('[data-floors-down]');
+const up = (page: Page) => importer(page).locator('[data-floors-up]');
 
 /** The import as drawn once its layout has stood still for six frames: what overflows, the picture's page, the height kept for its floors,
  * where its page keys are, and what holds the focus. */
@@ -193,6 +194,7 @@ async function rowsAndSave(page: Page, key: string, data: Data) {
   }
   expect.soft(seen, `${key}: every row of the file is on one page`).toEqual(preview(data).rows.map((r) => String(r.row)));
   await step(page, 'will');
+  await settle(page);
   await expect.soft(imp.locator('[data-will]'), `${key}: every count of the summary`).toHaveCount(6);
   for (const sel of ['[data-will="errors"]', '[data-import-save]', '[data-import-errors]']) await expect.soft(imp.locator(sel), `${key} ${sel}: on the screen, whole`).toBeInViewport({ ratio: 0.99 });
   const cut = await imp.locator('[data-will] .tx b').evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
@@ -230,6 +232,8 @@ test.describe('SCREEN-FIXES-2780 the file import: the building picture pages by 
               await step(page, 'building');
               await read(page);
               await page.screenshot({ path: path.join(OUT, `${key}-building-${state}.png`) });
+              // the page shown stays when a file is read: back to the roof before the pages are read in turn
+              for (let i = 0; i < 45 && (await up(page).count()) && (await up(page).isEnabled()); i++) await up(page).click();
               const all = await pages(page, `${key}-${state}`, mobile);
               const n = b.n + (state === 'file' ? 1 : 0); // the file adds a floor on the roof
               expect.soft(all.flat(), `${key} ${state}: every floor is on one page, from the roof down`).toEqual(Array.from({ length: n }, (_, i) => n - 1 - i));

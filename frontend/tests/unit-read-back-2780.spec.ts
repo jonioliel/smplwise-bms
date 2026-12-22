@@ -68,7 +68,7 @@ const POLICY = (mode: string) => ({ policy: 'admins', mode, wall_exempt: true, l
   compliance: { policy: 'admins', users_total: 2, covered: 1, enrolled: 1, missing_count: 0, missing: [], exempt_count: 0, exempt: [], ha_mfa_seen: 0, legacy_required: 0 } });
 const PERSON = (guests: boolean) => ({ user_id: 'u-dan', username: 'dan', display_name: 'דן כהן', system_admin: false, admin: false, source: 'ingress', default_interface: 'full', may_switch: true,
   home_only: false, kiosk: false, kiosk_area_id: null, building_id: null, rooms: null, modules: ['lights'], configured: true, guests, can_invite: true });
-const HASH = '0f'.repeat(32);
+const HASH = '0f'.repeat(32); // a SHA-256; the server lists its first 32 characters
 
 const CASES: Case[] = [
   {
@@ -114,7 +114,7 @@ const CASES: Case[] = [
   },
   {
     name: 'push notifications: turned on on this device', tag: 'arx-notifications-settings', props: { devicesOnly: true }, read: 'push/subscriptions',
-    answer: (on) => ({ subscriptions: on ? [{ id: 's1', endpoint_host: 'push.example', endpoint_hash: HASH, user_agent: null, channel: 'local', created_at: '2026-12-22T08:00:00Z', last_seen_at: '2026-12-22T08:00:00Z', last_ok_at: null, failures: 0, last_error: null }] : [] }),
+    answer: (on) => ({ subscriptions: on ? [{ id: 's1', endpoint_host: 'push.example', endpoint_hash: HASH.slice(0, 32), user_agent: null, channel: 'local', created_at: '2026-12-22T08:00:00Z', last_seen_at: '2026-12-22T08:00:00Z', last_ok_at: null, failures: 0, last_error: null }] : [] }),
     others: { 'push/vapid-key': { public_key: 'BAAA' } },
     write: 'POST push/subscriptions',
     press: async (page) => page.locator('[data-push-enable]').click(),
