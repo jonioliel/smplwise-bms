@@ -29,16 +29,17 @@ const TYPED = 'canary-pass-2790';
 test.use({ serviceWorkers: 'block', viewport: { width: 1280, height: 900 } });
 test.describe.configure({ mode: 'parallel', timeout: 150_000 });
 
-let bundled: Promise<string> | null = null;
-const bundle = () => (bundled ??= build({
+// The plan editor is a bundle of its own: with it every other screen here would wait for the drawing library to be built.
+const SCREENS = {
+  editor: ['screens/explore-plan-editor'],
+  rest: ['components/nvr-connection-form', 'screens/access-external', 'screens/system-access', 'screens/system-ha-users'],
+};
+const bundled: Partial<Record<keyof typeof SCREENS, Promise<string>>> = {};
+const bundle = (of: keyof typeof SCREENS) => (bundled[of] ??= build({
   stdin: {
     contents: `import './design/boot';
 import { loadSession } from './api/session';
-import './components/nvr-connection-form';
-import './screens/access-external';
-import './screens/explore-plan-editor';
-import './screens/system-access';
-import './screens/system-ha-users';
+${SCREENS[of].map((f) => `import './${f}';`).join('\n')}
 const said = [];
 for (const name of ['nvr-connection-removed', 'nvr-connection-saved']) window.addEventListener(name, () => said.push(name));
 Object.assign(window, { T: { loadSession, said } });
@@ -194,9 +195,9 @@ async function page0(page: Page): Promise<string[]> {
   return errors;
 }
 
-async function start(page: Page): Promise<void> {
+async function start(page: Page, of: keyof typeof SCREENS = 'rest'): Promise<void> {
   await page.goto(`${ORIGIN}/`);
-  await page.addScriptTag({ content: await bundle(), type: 'module' });
+  await page.addScriptTag({ content: await bundle(of), type: 'module' });
   await page.waitForFunction(() => 'T' in window);
   await page.evaluate(async () => { await (window as unknown as { T: { loadSession(): Promise<unknown> } }).T.loadSession(); });
 }
@@ -227,7 +228,7 @@ async function open(page: Page, c: Case): Promise<Server> {
     if (req.method() === 'GET' && c.others && at in c.others) return route.fulfill(json(c.others[at]));
     return route.fallback();
   });
-  await start(page);
+  await start(page, c.tag === 'explore-plan-editor' ? 'editor' : 'rest');
   await mount(page, c.tag, c.props);
   await expect(page.locator(`${c.tag} ${c.ready}`).first()).toBeVisible();
   if (c.tag === 'explore-plan-editor') {
@@ -370,7 +371,7 @@ async function openGrant(page: Page, reads: { list: boolean; one: boolean }) {
     if (route.request().method() === 'POST') asked = true;
     return asked && route.request().method() === 'GET' && apiPath(route) === `access-grants/${GRANT}` && !reads.one ? route.abort('internetdisconnected') : route.fallback();
   });
-  await page.route('**/api/v1/access-grants', (route) => (asked && !reads.list ? route.abort('internetdisconnected') : route.fallback()));
+  await page.route((url) => url.pathname.endsWith('/api/v1/access-grants'), (route) => (asked && !reads.list ? route.abort('internetdisconnected') : route.fallback()));
   await start(page);
   await mount(page, 'access-external-screen');
   await expect(page.locator('access-external-screen .kpis').first()).toBeVisible();
