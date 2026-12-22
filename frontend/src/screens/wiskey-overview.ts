@@ -1065,6 +1065,8 @@ export class WiskeyOverview extends LitElement {
       flex-wrap: wrap;
       align-items: center;
       gap: 2px 8px;
+      /* the badge is 5 px taller than the text line it joined: that much goes into the space under the head, so the card keeps its height */
+      margin-block-end: -5px;
     }
     small,
     .muted {

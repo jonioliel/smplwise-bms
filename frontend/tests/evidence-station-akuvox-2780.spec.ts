@@ -64,9 +64,10 @@ async function overviewRoute(page: Page, m: StationsMock, access: string) {
   );
 }
 
-async function boot(page: Page, o: { capabilities: unknown; access?: string; overview?: boolean }) {
+async function boot(page: Page, o: { capabilities: unknown; access?: string; overview?: boolean; offline?: string }) {
   const mock = newMock({ settings: { 'access.ui.overview': 'smplwise' } });
   siteStations(mock);
+  if (o.offline) Object.assign(mock.stations.find((s) => s.id === o.offline)!, { online: false, last_seen: '2026-10-12T06:41:00Z' });
   await installStationsMock(page, mock);
   await installStationMediaMock(page, mock, newMediaMock({ mode: 'video' }));
   await overviewRoute(page, mock, o.access ?? 'ready');
@@ -105,7 +106,7 @@ test.describe('STATION-AKUVOX-NO-ACCOUNT-2780', () => {
   });
 
   test('entry center: the whole name is on the card and the page does not scroll for it', async ({ page }, info) => {
-    await boot(page, { capabilities: REPORTED, overview: true });
+    await boot(page, { capabilities: REPORTED, overview: true, offline: 'mgmt' }); // an offline station: the longest line under the name
     for (const [id, name] of Object.entries(NAMES)) {
       const b = door(page, id).locator('.title b');
       await expect(b).toHaveText(name);
@@ -125,7 +126,7 @@ test.describe('STATION-AKUVOX-NO-ACCOUNT-2780', () => {
       const [card, bb] = [(await door(page, id).boundingBox())!, (await badge.boundingBox())!];
       expect(bb.x).toBeGreaterThanOrEqual(card.x - 0.5);
       expect(bb.x + bb.width).toBeLessThanOrEqual(card.x + card.width + 0.5);
-      // the name costs the card no height: against the badge back in the name's row (two lines at most), the head is at most the badge's own 3 px taller
+      // the name costs the card no height: against the badge back in the name's row (two lines at most), the head does not grow
       const heads = await door(page, id).locator('.door-head').evaluate((head: HTMLElement) => {
         const now = head.getBoundingClientRect().height;
         const b2 = head.querySelector<HTMLElement>('sw-badge')!;
@@ -140,7 +141,7 @@ test.describe('STATION-AKUVOX-NO-ACCOUNT-2780', () => {
         return { now, before };
       });
       info.annotations.push({ type: 'head', description: `${info.project.name} ${id} ${JSON.stringify(heads)}` });
-      expect(heads.now, `${name}: the head grew`).toBeLessThanOrEqual(heads.before + 3);
+      expect(heads.now, `${name}: the head grew`).toBeLessThanOrEqual(heads.before + 3); // 0 px where the line fits; a wrapped line under the name may cost 2
     }
     const over = await page.evaluate(() => {
       const main = document.querySelector('sw-app')?.shadowRoot?.querySelector('main');
@@ -148,7 +149,7 @@ test.describe('STATION-AKUVOX-NO-ACCOUNT-2780', () => {
     });
     info.annotations.push({ type: 'overflow', description: `${info.project.name} ${JSON.stringify(over)}` });
     expect(over.x).toBeLessThanOrEqual(1);
-    await shot(page, info, 'entry-names');
+    await shot(page, info, 'entry-names', door(page, AKUVOX));
   });
 
   test('entry center: no announcement, call or door at the read-only station; its neighbours keep theirs', async ({ page }, info) => {
