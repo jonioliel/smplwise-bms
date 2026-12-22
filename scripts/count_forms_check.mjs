@@ -56,6 +56,8 @@ const ALLOW_SOURCE = {
   'generator/gen-live-page.ts: G.rows.hoursUnit': 'the run hours are written with one decimal ("2.0 שעות")',
   // RELEASE-2690-TRAIN: the Tenant Relations words are keyed by site kind ('unit.r', 'residentsCount.r'), so a key `r` now holds counted words
   'map/sw-plan-canvas.ts: a.r': 'an arc radius in pixels beside another (an SVG path), not a word',
+  // RELEASE-2780-TRAIN
+  'meter-control/chart.ts: e.at': 'the height in pixels of the line to a name (an SVG path), not a word',
   'map/sw-plan-canvas.ts: arc.r': 'an arc radius in pixels beside another (an SVG path), not a word',
   'tenants/tenants-structure.ts: x.label': 'the unit word before the unit\'s own label ("דירה 12"), not a count',
 };
