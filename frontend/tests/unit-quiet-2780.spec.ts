@@ -144,6 +144,9 @@ test.describe('quiet(): the page is at rest', () => {
       await quiet(page, { cap: 900, still: 200 });
       await open(page, "setTimeout(() => document.body.append('later'), 1200);");
       await expect(quiet(page, { cap: 2500, still: 200 })).rejects.toThrow('changed again');
+      // the app's own speed probe (src/design/performance.ts: hidden, moving, gone after a moment) is not a change of the screen
+      await open(page, "setTimeout(() => { const d = document.createElement('div'); d.setAttribute('data-perf-probe', ''); d.style.position = 'fixed'; d.innerHTML = '<div>x</div>'; document.body.append(d); }, 1200);");
+      await quiet(page, { cap: 2500, still: 200 });
     } finally {
       delete process.env.SW_QUIET_PROOF;
     }
