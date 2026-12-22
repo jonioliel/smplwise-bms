@@ -253,12 +253,9 @@ class EnergyProvider:
                 cov += int(r["covered_s"])
         return {"wh": cal.round_int(exact) if known else None, "covered_s": min(cov, max(0, b - a)), "total_s": max(0, b - a), "source": source}
 
-    def consumption_live(self, meter_id: str, start: int, end: int) -> int | None:
-        """Calibrated Wh of [start, end) from the quarter-hour buckets (the meters screen's today / month)."""
-        return self._calibrated(meter_id, start, end, None)["wh"]
-
     def consumption_live_many(self, asks: Iterable[tuple[str, int, int]]) -> list[int | None]:
-        """METER-READ-SPEED-2790: `consumption_live` of many (meter, start, end) in one read of the store, in the order they were asked."""
+        """Calibrated Wh of each (meter, start, end) from the quarter-hour buckets (today, yesterday and the month on the meters screens), in
+        the order they were asked and in one read of the store (METER-READ-SPEED-2790)."""
         with self.store.reading(tz=self.tz, interval_floor=None) as read:
             return [self._calibrated_by(read, m, a, b)["wh"] for m, a, b in asks]
 

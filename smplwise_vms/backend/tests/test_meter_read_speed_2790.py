@@ -221,10 +221,10 @@ def test_today_the_month_and_yesterday_are_the_same_for_every_meter(season):
             asks = [(mid, *w) for mid in m.values() for w in asked(now)]
             old = [before.calibrated(p.segments(mid), mid, a, b, None) for mid, a, b in asks]
             assert p.consumption_live_many(asks) == [r["wh"] for r in old], now
-            assert [p.consumption_live(*x) for x in asks] == [r["wh"] for r in old], now
+            assert [p.consumption_live_many([x])[0] for x in asks[::7]] == [r["wh"] for r in old[::7]], now
             known += sum(r["wh"] is not None for r in old)
             restored += sum("restored_days" in r for r in old)
-            assert p.consumption_live(m["never"], *asked(now)[1]) is None
+            assert p.consumption_live_many([(m["never"], *asked(now)[1])]) == [None]
         assert p.consumption_live_many([]) == []
     assert known > 500 and restored > 10, "the meters above must have something to compare"
 
@@ -254,6 +254,21 @@ def test_any_window_is_the_same_with_its_coverage_and_its_source(season):
                     assert new == full, (mid, x, y, floor)
                     seen.add((old[0] if isinstance(old, tuple) else old["source"], isinstance(old, dict) and "restored_days" in old))
     assert seen == {("refused", False), ("intervals", False), ("intervals", True), ("daily", False)}
+
+
+def test_the_counter_before_the_first_kept_reading_is_the_same(season):
+    """What an opening reading is measured against when the raw readings are gone (R6MT-02): the same sum, asked from inside the store."""
+    _db, store, m, a, z, _nows = season
+    before, rnd, some = Before(store), random.Random(9), 0
+    with store.db.connection(mode="read") as conn:
+        for ext in m.values():
+            mid = store._mid(conn, ext, create=False)
+            for _ in range(25 if mid is not None else 0):
+                x, y = sorted((rnd.randrange(ts(a) - 5 * 86400, ts(z)), rnd.randrange(ts(a), ts(z))))
+                wh = before.store(ext, x, y, None)["wh"]
+                assert store._counter_at(conn, mid, x, (y, 9_000_000), TZ) == 9_000_000 - (wh or 0), (ext, x, y)
+                some += bool(wh)
+    assert some > 100
 
 
 @pytest.mark.parametrize("zone_name", ["Asia/Beirut", "America/Havana", "Asia/Kathmandu", "Australia/Lord_Howe"])
@@ -300,7 +315,6 @@ def test_the_pages_say_the_same(page, monkeypatch):
     new = look()
     before = Before(store)
     monkeypatch.setattr(ep.EnergyProvider, "consumption_live_many", lambda p, asks: [before.calibrated(p.segments(i), i, a, b, None)["wh"] for i, a, b in asks])
-    monkeypatch.setattr(ep.EnergyProvider, "consumption_live", lambda p, i, a, b: before.calibrated(p.segments(i), i, a, b, None)["wh"])
     assert look() == new
     shown = {x["display_name"]: x for x in new[0]["items"]}
     assert shown["plain"]["today_kwh"] and shown["plain"]["month_kwh"] and shown["never"]["month_kwh"] is None and "retired" not in shown

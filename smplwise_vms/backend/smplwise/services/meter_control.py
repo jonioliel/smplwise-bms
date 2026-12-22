@@ -163,7 +163,8 @@ def page(conn: sqlite3.Connection, principal: Principal, p: EnergyProvider, stor
     facts, connected = _facts(conn), ha_sync.connected()
     today = local_date(int(now), p.tz)
     t0, y0 = day_bounds(today, p.tz)[0], day_bounds(today - dt.timedelta(days=1), p.tz)[0]
-    used = {i: {"today": p.consumption_live(i, t0, int(now)), "yesterday": p.consumption_live(i, y0, y0 + int(now) - t0)} for i in scope.ids}
+    wh = iter(p.consumption_live_many([(i, a, b) for i in scope.ids for a, b in ((t0, int(now)), (y0, y0 + int(now) - t0))]))
+    used = {i: {"today": next(wh), "yesterday": next(wh)} for i in scope.ids}
     alerts = ma.open_alerts(conn, set(scope.ids))
     kinds: dict[str, set[str]] = {}
     for a in alerts:

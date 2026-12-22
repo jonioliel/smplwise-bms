@@ -454,10 +454,7 @@ class EnergyStore:
     def _counter_at(self, conn: sqlite3.Connection, mid: int, at: int, nxt: tuple[int, int], tz: ZoneInfo | None) -> int:
         """R6MT-02: the counter value at `at` without raw readings - the oldest kept raw reading minus the energy the store holds between
         them (quarter-hour buckets prorated by time at the edge; restored daily totals of whole days without buckets)."""
-        first = at - at % BUCKET_S
-        rows = conn.execute("SELECT bucket, wh, covered_s FROM intervals WHERE meter_id = ? AND bucket >= ? AND bucket < ? ORDER BY bucket",
-                            (mid, first, nxt[0])).fetchall()
-        res = self._fill_restored_days(conn, mid, at, nxt[0], tz or ZoneInfo("UTC"), rows, self._sum_rows(rows, 0, at, nxt[0]))
+        res = self._fill_restored_days(conn, mid, at, nxt[0], tz or ZoneInfo("UTC"), self._from_intervals(conn, mid, at, nxt[0]))
         return nxt[1] - int(res["wh"] or 0)
 
     def _plan_manual(self, conn: sqlite3.Connection, mid: int | None, ts: int, raw_wh: int, *, max_kw: float, epoch_lo: int, epoch_hi: int | None,
