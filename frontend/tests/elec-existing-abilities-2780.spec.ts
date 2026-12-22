@@ -23,7 +23,7 @@ import { installWaterMock, type WaterMockOptions } from './wkwater-mocks';
 // limit has no line, so the file says how many of the abilities a run checked.
 
 type Ctl = { persona?: 'full' | 'view' | 'bills_only'; tou?: boolean; opening?: boolean; pdf_failed?: boolean };
-const expect = plain.configure({ timeout: 12_000 });
+const expect = plain.configure({ timeout: 20_000 });
 const EL = '/infra/electricity';
 const WT = '/infra/water';
 const MONEY = /₪/;
@@ -141,7 +141,7 @@ const test = base.extend<{ led: Ledger }>({
 });
 
 test.describe.configure({ timeout: 300_000 });
-test.use({ actionTimeout: 20_000 }); // a claim that cannot press its key fails alone, and the claims after it are still asked
+test.use({ actionTimeout: 40_000 }); // long, for a server that runs three gates at once: a claim that cannot press its key fails alone, and the claims after it are still asked
 test.skip(process.env.SW_LIVE === '1', 'the demo building and mocked answers only');
 
 /** A control inside a drawer that may be below its fold: pressed as its own click, as the readings spec does. */
@@ -1475,6 +1475,8 @@ test('one number: a meter, an account and a bill say the same on every screen', 
   if (!led.phone) {
     await led.open(`${EL}/meters`);
     await led.ready('meters');
+    // a dash until the answer about the tree came
+    for (const total of ['[data-today]', '[data-month]']) await expect(led.all(total).first(), total).toHaveText(/\d/);
     const rows = led.all('[data-meters-table] tbody [data-meter]').filter({ hasNot: page.locator('[data-main]') });
     expect.soft(await figures(led.all('[data-tiles] .tile .num').first()), 'today').toEqual([Math.round(sum(await figures(rows.locator('td[data-label="היום"]'))))]);
     expect.soft(await figures(led.all('[data-month]').first()), 'the month').toEqual([Math.round(sum(await figures(rows.locator('td[data-label="מתחילת החודש"]'))))]);
@@ -1552,7 +1554,7 @@ test('one page of a meter and one card of a customer, from every screen that nam
     const customers = (await hrefs('customers/')).filter((h) => !/\/customers\/new$/.test(h));
     expect.soft(customers.filter((h) => !/^#\/infra\/electricity\/customers\/[\w-]+$/.test(h)), `${route}: a customer opens at one address`).toEqual([]);
     // what the meters say now is read after the page, and its links come with it
-    if (control) await expect.poll(async () => (await hrefs('meter=')).length).toBeGreaterThan(0).catch(() => undefined);
+    if (control) await expect.poll(async () => (await hrefs('meter=')).length, { timeout: 25_000 }).toBeGreaterThan(0).catch(() => undefined);
     const meters = await hrefs('meter=');
     if (!control) {
       expect.soft(meters.filter((h) => !h.startsWith('#/infra/electricity/meters?')), `${route}: a meter opens at one address`).toEqual([]);
