@@ -898,8 +898,9 @@ def test_only_the_manager_of_the_meters_and_before_the_body_is_read(w):
 def test_the_routes_belong_to_the_meters_page():
     from smplwise.services import page_routes as pr
 
-    for method, path in (("GET", "/energy/connect"), ("POST", "/energy/connect"), ("POST", "/energy/connect/check"), ("POST", "/energy/connect/clocks"), ("GET", "/energy/measurements")):
+    for method, path in (("GET", "/energy/connect"), ("POST", "/energy/connect"), ("POST", "/energy/connect/check"), ("POST", "/energy/connect/clocks")):
         assert pr.rule_for(f"{API}{path}", method=method).pages == ("#/infra/electricity/meters",)
+    assert "#/infra/electricity/meters" in pr.rule_for(f"{API}/energy/measurements", method="GET").pages  # the page of meter control reads it too
 
 
 # ---------------------------------------------------------------- the schema
