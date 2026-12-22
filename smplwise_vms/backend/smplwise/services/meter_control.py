@@ -103,19 +103,20 @@ def _window(now: float, hours: int) -> tuple[int, int]:
     return end - hours * 3600, end
 
 
-def _sum_line(line: Mapping[str, Mapping[int, float]], ids: Sequence[str], b: int, *, every: bool) -> float | None:
-    """The load of some meters together in one quarter hour (W). `every`: only when each of them was read."""
-    got = [line.get(i, {}).get(b) for i in ids]
-    known = [v for v in got if v is not None]
-    return sum(known) if known and (len(known) == len(got) or not every) else None
+def _sum_line(line: Mapping[str, Mapping[int, float]], ids: Sequence[str], b: int, must: Sequence[str]) -> float | None:
+    """The load of some meters together in one quarter hour (W), when each of `must` was read."""
+    known = {i: v for i in ids if (v := line.get(i, {}).get(b)) is not None}
+    return sum(known.values()) if known and all(i in known for i in must) else None
 
 
 def _summary(p: EnergyProvider, store: mh.MeasureStore | None, scope: Scope, tree: meter_tree.Tree, homes: Mapping[str, str], shown: Mapping[str, ma.Shown], values: Mapping[str, Mapping[str, Any]],
              now: float) -> dict[str, Any]:
     source, ids = meter_tree.tops(scope.rows, tree, homes)
     several = source == meter_tree.SEVERAL
+    mains = {r["id"] for r in scope.rows if r["is_main"]}
     if source == "meters":
-        ids = [i for i in ids if ("power", None) in shown[i].has]
+        ids = [i for i in ids if i in mains or ("power", None) in shown[i].has]
+    must = [i for i in ids if source == "main" or i in mains]  # a main that is not read is never left out in silence: no sum then
     if several or not ids or not any(("power", None) in s.has for s in shown.values()):
         source, ids = None, []
     out: dict[str, Any] = {"source": source, "meter_ids": ids, "power_kw": None, "power_reason": None, "power_read_at": None, "missing": 0, "yesterday_kw": None, "peak_kw": None,
@@ -124,9 +125,9 @@ def _summary(p: EnergyProvider, store: mh.MeasureStore | None, scope: Scope, tre
         return {**out, "power_reason": meter_tree.SEVERAL if several and any(("power", None) in s.has for s in shown.values()) else "no_power"}
     known = [i for i in ids if shown[i].power is not None]
     out["missing"] = len(ids) - len(known)
-    if source == "main" and any(("power", None) not in shown[i].has for i in ids):
+    if any(("power", None) not in shown[i].has for i in must):
         out["power_reason"] = "no_power"
-    elif not known or (source == "main" and out["missing"]):
+    elif not known or any(i not in known for i in must):
         out["power_reason"] = "not_reporting"
     else:
         out["power_kw"] = round(sum(shown[i].value["power", None] for i in known), 3)
@@ -134,17 +135,15 @@ def _summary(p: EnergyProvider, store: mh.MeasureStore | None, scope: Scope, tre
     if store is not None:
         start, end = _window(now, 48)
         line, day = store.quarter_hours(start, end), 86400 // QUARTER_S
-        every = source == "main"
-        last_day = [(b, w) for b in range(day, 2 * day) if (w := _sum_line(line, ids, b, every=every)) is not None]
-        before = _sum_line(line, ids, day - 1, every=every)
+        last_day = [(b, w) for b in range(day, 2 * day) if (w := _sum_line(line, ids, b, must)) is not None]
+        before = _sum_line(line, ids, day - 1, must)
         out["yesterday_kw"] = None if before is None else round(before / 1000, 3)
         if last_day:
             b, w = max(last_day, key=lambda x: x[1])
             out.update(peak_kw=round(w / 1000, 3), peak_at=_iso(start + b * QUARTER_S))
     for name, part in (("today_kwh", "today"), ("yesterday_kwh", "yesterday")):
-        parts = [values[i][part] for i in ids]
-        have = [v for v in parts if v is not None]
-        if have and (source == "meters" or len(have) == len(parts)):
+        have = [v for i in ids if (v := values[i][part]) is not None]
+        if have and all(values[i][part] is not None for i in must):
             out[name] = _kwh(sum(have))
     return out
 
