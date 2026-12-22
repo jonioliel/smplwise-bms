@@ -442,9 +442,8 @@ def test_a_new_customer_instead_is_sent_to_the_turnover(g):
     r = look(g, "residents", name="Omer Niv", unit_id=g.ids["a6"], lives_from=FIRST, customer={"replace": old["id"]}, expect=409)
     assert (r["code"], r["details"]["holding_id"]) == ("customer_turnover_needed", stay), "the preview says it as well"
     assert person(g, "a6", "Omer Niv")["customer"]["did"] == "joined", "one more person of the same customer goes on as usual"
-    now = g.c.get(f"{API}/customers/{old['id']}").json()
-    r = g.c.patch(f"{API}/customers/{old['id']}/holdings/{stay}", json={"revision": now["revision"], "ends_on": "2026-12-31"})
-    assert r.status_code == 200, r.text
+    with g.db.connection() as conn:  # by hand it is refused in a place with a meter (tests/test_customer_corrections_2790.py)
+        conn.execute("UPDATE customer_holdings SET ends_on = '2026-12-31' WHERE id = ?", (stay,))
     for choice in ("replace", "join"):
         assert person(g, "a6", "Third", **{choice: old["id"]}, expect=409)["code"] == "customer_moved", "a screen from before he left"
 
@@ -584,7 +583,7 @@ def test_the_residents_side_is_not_told_about_bills(g):
     held = look(g, "residents", user="alona", name="Uri", unit_id=g.ids["a6"], lives_from=FIRST)
     assert [c["customer_number"] for c in held["customers"]] == [None] and held["accounts"] == []
     joined = person(g, "a6", "Uri", user="alona")["customer"]
-    assert joined["id"] == billed and joined["billing"] is None and "tax_id" not in joined and "phone" not in joined
+    assert joined["id"] == billed and joined["billing"] is None and not {"tax_id", "address"} & set(joined) and joined["phone"] == phone["phone"]
     base = saved(g)
     person(g, "a10", "Uri Tal", user="alona", accounts=[{"medium": "electricity", "meter_ids": [mid]}], expect=403)
     assert saved(g) == base

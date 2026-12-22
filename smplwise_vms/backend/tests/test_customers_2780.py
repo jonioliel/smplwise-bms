@@ -103,13 +103,13 @@ def test_the_bills_side_needs_its_own_permission(g):
     assert made["billing"]["customer_number"] == "0042" and made["phone"] == "050-555-0142"
     g.bind("alona", "tenants_manager", "building", g.ids["building"])
     seen = ask(g, "GET", f"/{made['id']}", user="alona")
-    assert seen["name"] == "ענבר דפוס" and seen["billing"] is None and "phone" not in seen and "tax_id" not in seen
-    # his details are the bills' details now: whoever may not edit those may not edit them here
+    assert seen["name"] == "ענבר דפוס" and seen["billing"] is None and seen["phone"] == "050-555-0142" and "tax_id" not in seen
+    # what is on the bills is changed with the permission of the bills (the telephone and the mail: tests/test_customer_corrections_2790.py)
     ask(g, "PATCH", f"/{made['id']}", {"revision": made["revision"], "name": "אחר"}, user="alona", expect=403)
     create(g, "עוד", user="alona", expect=403, energy_customer_id=e["id"], holdings=[unit(g, "a6")])
 
 
-def test_a_private_identity_number_is_only_for_whoever_may_edit_the_customer(g):
+def test_a_private_identity_number_is_only_for_whoever_keeps_the_bills(g):
     e = energy_customer(g, "0067", "נועה ברקת", phone="050-555-0171", tax_id="000000067")
     private = create(g, "נועה ברקת", energy_customer_id=e["id"], holdings=[unit(g, "a5")])
     firm = create(g, "ענבר דפוס", kind="company", tax_id="510000142", holdings=[unit(g, "a6")])
@@ -125,7 +125,7 @@ def test_a_private_identity_number_is_only_for_whoever_may_edit_the_customer(g):
     assert ask(g, "GET", f"/{firm['id']}", user="reader")["tax_id"] == "510000142", "the number of a business is on its bills"
     assert [c["name"] for c in ask(g, "GET", user="reader")["items"] if "tax_id" in c] == ["ענבר דפוס"]
     assert "tax_id" not in ask(g, "GET", f"/{plain['id']}", user="vera")
-    assert ask(g, "GET", f"/{plain['id']}", user="alona")["tax_id"] == "000000019", "she may edit him"
+    assert "tax_id" not in ask(g, "GET", f"/{plain['id']}", user="alona"), "nor does the residents' manager, of anybody"
 
 
 def test_a_reader_changes_nothing(g):
