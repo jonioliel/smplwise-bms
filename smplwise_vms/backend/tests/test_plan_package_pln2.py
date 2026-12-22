@@ -269,7 +269,7 @@ def test_the_dxf_size_is_bounded_on_export_and_on_import(levels_world, settings,
     c, ids, vid, other = levels_world
     pkg = c.post(f"/api/v1/plan-versions/{vid}/package", json={"dxf": True}).content
     size = len(_files(pkg)[pp.DXF_NAME])
-    monkeypatch.setattr(pp, "MAX_DXF_BYTES", size - 1)
+    monkeypatch.setattr(pp, "MAX_DXF_BYTES", size // 2)  # not size - 1: two exports of the same plan differ by a few bytes (the dates in the DXF)
     # import: refused on the declared size before it is hashed, and audited
     r = _preview(c, vid, pkg)
     assert r.status_code == 422 and r.json()["code"] == "package_file_too_large" and r.json()["details"]["path"] == pp.DXF_NAME

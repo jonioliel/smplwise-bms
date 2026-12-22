@@ -19,6 +19,7 @@ import { addHour, emptyDay, isGapDay, partialNote, type DayTotals } from '../../
 import { wt, wtLang } from '../../water/i18n';
 import { SkinController } from '../../design/skin';
 import { bubbleChrome } from '../../styles/bubble-chrome';
+import { canOpen } from '../../shell/can-open';
 
 type Range = 'today' | '7d' | '30d' | 'prev';
 const RANGE_KEY = { today: 'rToday', '7d': 'r7d', '30d': 'r30d', prev: 'rPrevMonth' } as const;
@@ -237,7 +238,7 @@ export class WaterUsagePage extends LitElement {
     }
     const c = this.data;
     if (!c.items.length) {
-      return html`<div data-water="usage" data-state="empty"><sw-state-panel icon="drop" state="empty" heading=${wt('emptyUsage')}>${this.access.manage ? html`<sw-button variant="primary" icon="plus" data-add-meter @click=${() => navigate('/infra/water/meters', { add: '1' })}>${wt('addMeter')}</sw-button>` : nothing}</sw-state-panel></div>`;
+      return html`<div data-water="usage" data-state="empty"><sw-state-panel icon="drop" state="empty" heading=${wt('emptyUsage')}>${this.access.manage && canOpen('#/infra/water/meters') ? html`<sw-button variant="primary" icon="plus" data-add-meter @click=${() => navigate('/infra/water/meters', { add: '1' })}>${wt('addMeter')}</sw-button>` : nothing}</sw-state-panel></div>`;
     }
     const b = rangeBounds(this.range);
     const total = c.total_litres;

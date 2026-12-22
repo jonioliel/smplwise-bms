@@ -524,6 +524,10 @@ def build(conn: sqlite3.Connection, principal: Principal, p: Period, area: str |
     inside = (iso_utc(start), iso_utc(hi))
     where = f"(floor_id IN ({','.join('?' * len([f for f in places if f]))})" + (" OR floor_id IS NULL)" if None in places else ")")
     args = [f for f in places if f]
+    closed = svc.closed_sources(conn, principal)
+    if closed:  # PAGE-ACCESS-2770-SWEEP: not counted and not named
+        where += " AND id NOT IN (SELECT value FROM json_each(?))"
+        args.append(json.dumps(closed))
     sql = statements(where)
     oldest = min((r[0] for r in (conn.execute(sql["first"], (st, *args)).fetchone() for st in ("open", "closed")) if r), default=None)
     classified = None

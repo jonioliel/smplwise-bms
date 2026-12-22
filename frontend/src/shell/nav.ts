@@ -16,6 +16,7 @@ import { navGeneratorPage, navRfqTitle } from '../i18n/nav-label-bridges'; // th
 import { tr } from '../i18n/msg/shell'; // I18N-EN-SWITCH-2438: the shell's own words (areas, sections, tabs written here)
 import { TENANTS_SETTINGS_HREF, TENANTS_SETTINGS_NEED, TENANTS_TABS, TENANTS_TAB_PERMISSIONS, tenantsAreaLabel, tenantsModuleOn } from '../tenants/shell'; // TENANTS-CORE-2690
 import { TENANTS_BOARD_HREF, tenantsBoardRedirect } from '../tenants/shell'; // TENANTS-BOARD-2690: the board tab's address and its redirects
+import { addressOpen, openPages, pageLimits, pagesLimited } from './page-gate'; // PAGE-ACCESS-2770: the pages an administrator left open to this person
 
 /** The WisKey area's tabs before (or without) a WisKey embed API handshake: the older panel's tabs. The first three are
  * the screens SMPLWISE built (CR-005 phase 1b and 2); each renders either that screen or WisKey's own Home Assistant
@@ -58,6 +59,9 @@ export function applyExternalPlacement(settings: Record<string, unknown> | null 
   return next;
 }
 WISKEY_TABS.push(externalTab(EXTERNAL_WISKEY_HREF)); // the default placement (access) until the settings say otherwise
+/** PAGE-ACCESS-2770: the area's pages as the page access catalogue names them - the built-in ones, whatever the panel's own catalogue or the
+ * placement of the shared identity screen says. */
+export const WISKEY_PAGES: readonly TabItem[] = [...STATIC_WISKEY_TABS, externalTab(EXTERNAL_WISKEY_HREF)];
 
 /** CR-039 DOORWIN-295: "חלונות פתיחה" (door windows + the emergency controls). The tab exists ONLY while a door feature is switched on
  * (`doors.ui.tab`, derived by the server from `doors.windows.enabled` / `doors.emergency.enabled`, both off by default) - so with the
@@ -864,21 +868,24 @@ export const INFRA_WATER_MANAGE_PAGES: readonly string[] = ['settings'];
 
 /** A screen's page row (`infra.electricity` / `infra.generator` / `infra.water`) shaped by `ui.tabs`: the configured order, the hidden pages left out
  * (never all of them), with a backend only - the static demo shows the defaults, like every other row. The caller passes only the pages
- * this user may open; the items keep their own shape (a count, a device query). */
+ * this user may open; the items keep their own shape (a count, a device query). PAGE-ACCESS-2770: a closed page leaves the row. */
 export function infraPageTabs<T extends { id: string }>(section: 'infra.electricity' | 'infra.generator' | 'infra.water', items: T[], api: boolean): T[] {
-  return api ? configureTabs(section, items) : items;
+  const open = pagesLimited() ? items.filter((p) => addressOpen(`#/${section.replace('.', '/')}/${p.id}`)) : items;
+  return api ? configureTabs(section, open) : items;
 }
 
 /** The page an infrastructure tab opens on: the first page of its configured row this user may open; while the row is not configured,
- * the built-in entry (null). Used for the area's tab row (`permittedTabs`) and the bare #/infra/electricity route. */
+ * the built-in entry (null). Used for the area's tab row (`permittedTabs`) and the bare #/infra/electricity route.
+ * PAGE-ACCESS-2770: for a person limited to some pages, the first page of the row that is open to him, configured or not. */
 export function infraEntryHref(tabId: string, can?: Can): string | null {
-  if (tabId === 'electricity' && isSectionConfigured('infra.electricity')) {
-    const pages = INFRA_ELECTRICITY_PAGES.filter((p) => !INFRA_MONEY_PAGES.includes(p.id) || !can || can('energy.bills'));
+  const own = (section: string) => isSectionConfigured(section) || pagesLimited();
+  if (tabId === 'electricity' && own('infra.electricity')) {
+    const pages = openTabs(INFRA_ELECTRICITY_PAGES).filter((p) => !INFRA_MONEY_PAGES.includes(p.id) || !can || can('energy.bills'));
     return configureTabs('infra.electricity', pages)[0]?.href ?? null;
   }
-  if (tabId === 'generator' && isSectionConfigured('infra.generator')) return configureTabs('infra.generator', INFRA_GENERATOR_PAGES.filter((p) => p.id !== 'log' || GENERATOR_LOG_ON))[0]?.href ?? null;
-  if (tabId === 'water' && isSectionConfigured('infra.water')) {
-    const pages = INFRA_WATER_PAGES.filter((p) => (!INFRA_WATER_MONEY_PAGES.includes(p.id) || !can || can('water.bills')) && (!INFRA_WATER_MANAGE_PAGES.includes(p.id) || !can || can('water.manage') || can('system.configure')));
+  if (tabId === 'generator' && own('infra.generator')) return configureTabs('infra.generator', openTabs(INFRA_GENERATOR_PAGES).filter((p) => p.id !== 'log' || GENERATOR_LOG_ON))[0]?.href ?? null;
+  if (tabId === 'water' && own('infra.water')) {
+    const pages = openTabs(INFRA_WATER_PAGES).filter((p) => (!INFRA_WATER_MONEY_PAGES.includes(p.id) || !can || can('water.bills')) && (!INFRA_WATER_MANAGE_PAGES.includes(p.id) || !can || can('water.manage') || can('system.configure')));
     return configureTabs('infra.water', pages)[0]?.href ?? null;
   }
   return null;
@@ -1368,7 +1375,7 @@ export function activeAreaTab(r: RouteState | null): string {
   switch (a) {
     case 'security': {
       const sec = sectionOf(r);
-      if (sec === 'live') return s[1] === 'views' ? 'views' : s[1] === 'wall' || s[1] === 'cameras' ? 'wall' : 'overview';
+      if (sec === 'live') return s[1] === 'views' ? 'views' : s[1] === 'wall' || s[1] === 'cameras' ? (addressOpen('#/live/wall') ? 'wall' : 'views') : 'overview'; // PAGE-ACCESS-2770: a saved view on the wall, for a person whose wall page is closed
       if (sec === 'investigate') return s[1] === 'floors' ? 'history' : s[1] === 'playback' ? (s[2] === 'sync' ? 'sync' : 'playback') : (s[1] ?? 'events');
       return sec === 'alarm' ? 'alarm' : '';
     }
@@ -1690,7 +1697,20 @@ const TAB_ALSO_NEEDS: Record<string, string[]> = {
 /** `installationOnly`: the permission must be held at installation scope, not at any scope. */
 export type Can = (permission: string, installationOnly?: boolean) => boolean;
 
+/** Tabs that stand for a row of pages of their own: offered while one page of the row is open. */
+const TAB_ROW_ADDRESS: Readonly<Record<string, string>> = { [INFRA_METERS_HREF]: '#/infra/electricity', [INFRA_WATER_HREF]: '#/infra/water', [INFRA_GENERATOR_HREF]: '#/infra/generator' };
+
+/** PAGE-ACCESS-2770: the tabs whose page is open to this person (everything while he is not limited). */
+const openTabs = (tabs: readonly TabItem[]): TabItem[] => tabs.filter((t) => addressOpen(t.href ?? ''));
+
+/** A tab this person may open: its page is open to him (shell/page-gate.ts) and he holds its permission. A tab that stands for a row of
+ * pages (the infrastructure screens, the alarm's settings) counts while one of them is open. */
 export function tabAllowed(href: string, can?: Can): boolean {
+  return (!can || addressOpen(TAB_ROW_ADDRESS[href] ?? href)) && tabPermitted(href, can);
+}
+
+/** The permission alone, whatever page choice the signed-in person carries (the page access card judges ANOTHER person). */
+export function tabPermitted(href: string, can?: Can): boolean {
   // every WisKey tab (the static ones and those built from the embed API catalog) needs access.read at installation scope
   const native = NATIVE_WISKEY_TABS[href];
   const isNative = !!native && WISKEY_UI[native.screen] === 'smplwise';
@@ -1765,6 +1785,25 @@ export function ticketsSectionTarget(section: string, api: boolean, can?: Can): 
   return own ?? visibleTabs(TICKETS_TABS, api, can)[0]?.href ?? TICKETS_MINE_HREF;
 }
 
+/** Is the page's part of the installation switched off or missing (whoever asks)? The fixed gates of the tab rows, by the page's address. */
+function switchedOff(href: string): boolean {
+  return HIDDEN_HREFS.has(href) || (WISKEY_HIDDEN && isWiskeyHref(href)) || capHiddenHref(href) || (ALARM_PRESENT === false && ALARM_HREFS.has(href)) || (INFRA_NO_METERS && href === INFRA_METERS_HREF)
+    || (INFRA_NO_GENERATOR && href === INFRA_GENERATOR_HREF) || (INFRA_NO_ELEVATORS && href === INFRA_ELEVATORS_HREF) || (INFRA_NO_TEMPERATURE && href === INFRA_TEMPERATURE_HREF)
+    || (INFRA_NO_WATER && href === INFRA_WATER_HREF) || insightHiddenHref(href) || (TICKETS_OFF && isTicketsAreaHref(href) && !isMaintenanceHref(href)) || (!MAINTENANCE_ON && isMaintenanceHref(href))
+    || (INCIDENTS_OFF && isIncidentsHref(href)) || (SHIFT_OFF && href === SHIFT_HREF);
+}
+
+/** PAGE-ACCESS-2770: the same for every page of the page access tree - a page of a row (the bills of the meters) follows its row, and the
+ * areas that are not in the fixed list (the calendars, Tenant Relations, external access at its other place) follow their own switch. */
+export function pageSwitchedOff(href: string): boolean {
+  const row = Object.entries(TAB_ROW_ADDRESS).find(([, at]) => href.startsWith(`${at}/`));
+  if (switchedOff(row ? row[0] : href)) return true;
+  if (href === CALENDARS_HREF) return !CALENDARS_ON;
+  if (href === EXTERNAL_TICKETS_HREF) return EXTERNAL_PLACEMENT === 'access';
+  if (href === EXTERNAL_WISKEY_HREF) return EXTERNAL_PLACEMENT === 'tickets';
+  return href.startsWith('#/tenants/') && !tenantsModuleOn();
+}
+
 function permittedTabs(source: TabItem[], api: boolean, can?: Can): TabItem[] {
   // 0.1.154: the "קברניט" tab (id `automations`) stands for two gates: it is offered while its schedules or its automations segment is, and it
   // opens on the first one offered (the schedules)
@@ -1778,7 +1817,7 @@ function permittedTabs(source: TabItem[], api: boolean, can?: Can): TabItem[] {
     const seg = kavarnitSegments(api, can);
     return seg.schedules || seg.automations ? [{ ...t, href: seg.schedules ? SCHEDULES_HREF : AUTOMATIONS_HREF }] : [];
   }) : source;
-  const shown = api ? items.filter((t) => !DEMO_ONLY_HREFS.has(t.href ?? '') && !HIDDEN_HREFS.has(t.href ?? '') && !(WISKEY_HIDDEN && isWiskeyHref(t.href ?? '')) && !capHiddenHref(t.href ?? '') && !(ALARM_PRESENT === false && ALARM_HREFS.has(t.href ?? '')) && !(INFRA_NO_METERS && t.href === INFRA_METERS_HREF) && !(INFRA_NO_GENERATOR && t.href === INFRA_GENERATOR_HREF) && !(INFRA_NO_ELEVATORS && t.href === INFRA_ELEVATORS_HREF) && !(INFRA_NO_TEMPERATURE && t.href === INFRA_TEMPERATURE_HREF) && !(INFRA_NO_WATER && t.href === INFRA_WATER_HREF) && !insightHiddenHref(t.href) && !(TICKETS_OFF && isTicketsAreaHref(t.href ?? '') && !isMaintenanceHref(t.href)) && !(!MAINTENANCE_ON && isMaintenanceHref(t.href)) && !(INCIDENTS_OFF && isIncidentsHref(t.href ?? '')) && !(SHIFT_OFF && t.href === SHIFT_HREF) && (t.href !== SECURITY_SETTINGS_HREF || visibleTabs(SECURITY_SETTINGS_TABS, api, can).length > 0) && tabAllowed(t.href ?? '', can)).map((t) => (API_LABELS[t.href ?? ''] ? { ...t, label: API_LABELS[t.href ?? ''] } : t)) : items.filter((t) => !NO_DEMO_HREFS.has(t.href ?? ''));
+  const shown = api ? items.filter((t) => !DEMO_ONLY_HREFS.has(t.href ?? '') && !switchedOff(t.href ?? '') && (t.href !== SECURITY_SETTINGS_HREF || visibleTabs(SECURITY_SETTINGS_TABS, api, can).length > 0) && tabAllowed(t.href ?? '', can)).map((t) => (API_LABELS[t.href ?? ''] ? { ...t, label: API_LABELS[t.href ?? ''] } : t)) : items.filter((t) => !NO_DEMO_HREFS.has(t.href ?? ''));
   // TABSET-293: an infrastructure tab opens on the first page of its configured page row (the owner's order is the default page);
   // decided after the gates above, which key on the built-in href
   if (!api || source !== INFRA_TABS) return shown;
@@ -1818,7 +1857,7 @@ export function visibleAreas(api: boolean, can?: Can, order: readonly string[] =
  * it on the rail (rail / both) - or, whatever the setting, for a tenant of the calendars only (owner answer 25: no home area, or a home
  * screen without devices.read, which shows him nothing). Not a movable tab. */
 function withCalendarsArea(list: AreaEntry[], tenant = false): AreaEntry[] {
-  if (!CALENDARS_ON) return list;
+  if (!CALENDARS_ON || !addressOpen(CALENDARS_HREF)) return list;
   const home = list.findIndex((n) => n.id === 'devices');
   if (CALENDARS_PLACEMENT === 'home_tab' && home >= 0 && !tenant) return list;
   return [...list.slice(0, home + 1), CALENDARS_AREA, ...list.slice(home + 1)];
@@ -1830,7 +1869,8 @@ export function withNoticesArea(list: AreaEntry[], rank: (id: string) => number 
   // TENANTS-CORE-2690: while Tenant Relations is on, its category stands here instead (shown while one of its tabs is visible to this user,
   // opening on the first: a notices-only user gets the board alone); off, nothing below differs from before
   const tenants = tenantsModuleOn() ? visibleTabs(TENANTS_TABS, api, can) : [];
-  if (!noticesModuleOn() && !tenants.length) return list;
+  const notices = noticesModuleOn() && (!api || addressOpen(NOTICES_HREF)); // PAGE-ACCESS-2770
+  if (!notices && !tenants.length) return list;
   const entry = tenantsModuleOn() ? (tenants.length ? { ...TENANTS_AREA, href: tenants[0].href ?? TENANTS_AREA.href } : null) : NOTICES_AREA;
   if (!entry) return list;
   const at = list.findIndex((n) => n.id === 'multimedia');
@@ -1858,13 +1898,29 @@ export function settingsEntry(api: boolean, can?: Can): AreaEntry | null {
 /** CR-013: where the app opens when the address names no screen - the start screen of the settings (ראשי by default)
  * when this user sees it, otherwise their first visible tab in their own order. */
 export function landingTarget(start: string, api: boolean, can: Can | undefined, order: readonly string[]): string {
+  // PAGE-ACCESS-2770: the home page an administrator chose for this person comes before the start screen of the installation
+  const home = api ? pageLimits()?.home : '';
+  if (home && addressOpen(home)) return home.replace(/^#/, '');
   const area = areaOf(parseRouteLite(start));
   const tabs = area ? visibleTabs(AREA_TABS[area], api, can) : [];
   // a start screen whose area the admin took out of the rail is not a landing place either (ui.tabs "areas")
   if (tabs.some((t) => t.href === `#${start}`) && (!api || visibleAreas(api, can, order).some((a) => a.id === area))) return start;
   const first = visibleAreas(api, can, order)[0];
-  if (!first) return start;
+  if (!first) return api && pagesLimited() ? (settingsEntry(api, can)?.href ?? openPages()[0] ?? start).replace(/^#/, '') : start;
   return (first.id === 'security' ? securityTarget(api, can) : first.href).replace(/^#/, '');
+}
+
+/** PAGE-ACCESS-2770: where "to my home page" leads a person whose address is closed to him; null = no page is open at all. */
+export function homeTarget(api: boolean, can: Can | undefined, order: readonly string[], start = '/live'): string | null {
+  return pagesLimited() && !openPages().length ? null : `#${landingTarget(start, api, can, order)}`;
+}
+
+/** PAGE-ACCESS-2770: one open page needs no menu - no rail, no bottom bar, no tab row. Only for a person limited to some pages; the pages
+ * of one screen (the meters' own row) count once, and the settings are a place of their own. */
+export function onePageOnly(api: boolean, can: Can | undefined, order: readonly string[]): boolean {
+  if (!api || !pagesLimited()) return false;
+  const places = visibleAreas(api, can, order).reduce((n, a) => n + Math.max(1, visibleTabs(AREA_TABS[a.id], api, can).length), 0);
+  return places + (settingsEntry(api, can) ? 1 : 0) <= 1;
 }
 
 /** A RouteState for a path, without the router's window dependency (nav.ts stays pure). */
@@ -1993,7 +2049,7 @@ export function legacyRedirect(r: RouteState | null, access?: LegacyAccess): str
   if (r.mode === 'explore' && s[1] === 'entities') {
     if (!access) return `${ENTITIES_SETTINGS_HREF.slice(1)}${q}`;
     if (!access.ready) return null;
-    return !access.api || access.can('system.configure', true) ? `${ENTITIES_SETTINGS_HREF.slice(1)}${q}` : '/explore/floors/f0';
+    return !access.api || (access.can('system.configure', true) && addressOpen(ENTITIES_SETTINGS_HREF)) ? `${ENTITIES_SETTINGS_HREF.slice(1)}${q}` : '/explore/floors/f0';
   }
   // SERVICEIA1-295: the service-management section entry addresses (#/tickets/requests|maintenance|vendors|reports) land on the section's
   // first page this user may open (permission-aware; nothing decided while the session loads); the query travels. Every page keeps its href.

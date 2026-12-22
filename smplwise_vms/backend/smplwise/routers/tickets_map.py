@@ -24,6 +24,7 @@ from ..auth import current_principal, current_principal_ro, get_conn, get_read_c
 from ..errors import ApiError, field_error
 from ..rbac import Principal
 from ..services.access import camera_scope, floor_reach
+from ..services.page_sources import Sources
 from ..services.tickets import access, map_element, model
 from ..services.tickets.access import Seen, Viewer, text
 from ._common import rid as _rid
@@ -56,11 +57,12 @@ def _can_edit(seen: Seen) -> bool:
     return (seen.manager or "creator" in seen.reasons) and seen.row["status"] not in model.FINAL
 
 
-def _sees_element(conn: sqlite3.Connection, principal: Principal, floor_id: str, etype: str, resource_id: str | None) -> bool:
-    """map.read reach of the floor: the whole floor, or (camera-scoped reach) this very camera."""
+def _sees_element(conn: sqlite3.Connection, principal: Principal, floor_id: str, etype: str, resource_id: str | None, camera_id: str | None) -> bool:
+    """map.read reach of the floor: the whole floor, or (camera-scoped reach) this very camera. PAGE-ACCESS-2770-SWEEP: a camera of an
+    open floor follows the reader's camera scope, and so does an object that stands on it (`camera_id`)."""
     reach = floor_reach(conn, principal, floor_id)
     if reach == "floor":
-        return True
+        return camera_id is None or camera_scope(conn, principal, "map.read").allows(camera_id)
     return reach == "cameras" and etype == "camera" and bool(resource_id) and camera_scope(conn, principal, "map.read").allows(resource_id)
 
 
@@ -70,9 +72,12 @@ def _answer(conn: sqlite3.Connection, viewer: Viewer, seen: Seen) -> dict[str, A
     if row is None:
         return {"ticket_id": seen.row["id"], "element": None, "can": can}
     el = map_element.live(conn, row)
-    sees = _sees_element(conn, viewer.principal, row["floor_id"], row["element_type"], row["resource_id"])
+    camera = row["resource_id"] if row["element_type"] == "camera" else None
+    sees = _sees_element(conn, viewer.principal, row["floor_id"], row["element_type"], row["resource_id"], camera or (el.camera_id if el else None))
+    named = camera is None or (Sources(conn, viewer.principal).camera_named(camera) and camera not in camera_scope(conn, viewer.principal, "map.read").denied)
     out: dict[str, Any] = {
-        "kind": row["element_kind"], "type": row["element_type"], "name": row["name_snapshot"], "floor_name": row["floor_snapshot"],
+        "kind": row["element_kind"], "type": row["element_type"], "name": row["name_snapshot"] if named else map_element.generic_name("camera"),
+        "floor_name": row["floor_snapshot"],
         "room_name": row["room_snapshot"], "attached_at": row["attached_at"], "present": el is not None,
         "vendor_image": el is not None and el.plan_version_id is not None,
     }
@@ -112,7 +117,7 @@ def put_element(body: AttachBody, request: Request, ticket_id: str = Path(..., p
     else:
         assert body.resource is not None
         el = map_element.find_resource(conn, body.resource.type, body.resource.id)
-    if el is None or not _sees_element(conn, principal, el.floor_id, el.type, el.resource_id):
+    if el is None or not _sees_element(conn, principal, el.floor_id, el.type, el.resource_id, el.camera_id):
         raise ApiError(422, "element_not_found", "הרכיב לא נמצא במפה הנוכחית.")
     row = map_element.attach(conn, ticket_id, el, principal.user_id)
     audit(conn, actor=principal, action="ticket.map_element.attach", decision="allowed", resource_type="ticket", resource_id=ticket_id, request_id=rid,
@@ -140,7 +145,8 @@ def vendor_preview(ticket_id: str = Path(..., pattern=ID), principal: Principal 
     viewer = Viewer(conn, principal)
     seen = access.require_visible(viewer, ticket_id)
     row = map_element.stored(conn, ticket_id)
-    if row is None or not _sees_element(conn, principal, row["floor_id"], row["element_type"], row["resource_id"]):
+    el = map_element.live(conn, row) if row is not None else None
+    if row is None or el is None or not _sees_element(conn, principal, row["floor_id"], row["element_type"], row["resource_id"], el.camera_id):
         raise ApiError(404, "no_map_image", "אין תמונת מפה לבקשה הזו.")
     svg = map_element.picture(conn, seen.row["id"])
     if svg is None:

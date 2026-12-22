@@ -593,6 +593,9 @@ async def wall_ws(websocket: WebSocket) -> None:
             if isinstance(msg, dict) and msg.get("type") == "hello" and isinstance(msg.get("payload"), dict):
                 wall.remember_hello(principal.user_id, msg["payload"])
 
+    from ..services.page_sources import SocketGate
+
+    gate = SocketGate(db, principal, websocket)  # PAGE-ACCESS-2770-SWEEP: the display's pages closed = its socket closes (4403, not a sign-out)
     listen = asyncio.create_task(reader())
     sent_sig = ""
     tick = 0
@@ -603,6 +606,9 @@ async def wall_ws(websocket: WebSocket) -> None:
         last_store = time.time()
         while not listen.done():
             await asyncio.sleep(WS_POLL_S)
+            if await gate.closed():
+                await websocket.close(code=4403)
+                return
             fresh, fresh_version = await run_in_threadpool(_state)
             if fresh == "revoked":
                 await send("revoked", {})

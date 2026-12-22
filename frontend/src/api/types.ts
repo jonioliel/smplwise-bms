@@ -10,7 +10,9 @@
  * callers: `connection_pending_restart` / `readiness` (system.configure), `presence_gate`, `local_identity` (an Arx-only identity).
  * `user.source` is the principal's source (`ingress`, `dev`, `remote`, `bearer`, `local` ...). */
 type MeWire = import('./generated/wire-me').Me;
-export type Me = Omit<MeWire, 'brand' | 'interface' | 'capabilities' | 'presence_gate' | 'remote' | 'modules' | 'demo' | 'wall'> & {
+export type Me = Omit<MeWire, 'brand' | 'interface' | 'capabilities' | 'presence_gate' | 'remote' | 'modules' | 'demo' | 'wall' | 'page_access'> & {
+  /** PAGE-ACCESS-2770: the pages an administrator left open to this person; null (or an older server) = not limited. */
+  page_access?: import('../shell/page-gate').PageLimits | null;
   brand: import('../design/brand-logo').BrandView;
   interface: import('../home/home-api').InterfacePolicy | null;
   capabilities: import('./capabilities').Capabilities;

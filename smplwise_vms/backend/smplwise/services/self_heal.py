@@ -1389,9 +1389,11 @@ def paused_recorders(conn: sqlite3.Connection, recorder_ids: list[str], clk: Clk
     return out
 
 
-def state_view(conn: sqlite3.Connection, settings: Settings, *, visible: Any, can_edit: bool, show_actor: bool) -> dict[str, Any]:
+def state_view(conn: sqlite3.Connection, settings: Settings, *, visible: Any, can_edit: bool, show_actor: bool, recorder_ok: Any = lambda _rid: True,
+               closed: frozenset[str] = frozenset()) -> dict[str, Any]:
     """GET /self-heal: the settings, what each recorder allows, the cameras the reader may see with their live state, the counts. Who
-    turned it on only for a caller with `system.configure` (`show_actor`)."""
+    turned it on only for a caller with `system.configure` (`show_actor`). `recorder_ok` / `closed`: the recorders and the cameras his
+    recorder choice leaves (PAGE-ACCESS-2770-SWEEP); an excluded camera he does not see stays excluded - the list is edited by adding and removing."""
     from .tickets import access as taccess, store as tstore
 
     cfg = read_settings(conn)
@@ -1415,11 +1417,12 @@ def state_view(conn: sqlite3.Connection, settings: Settings, *, visible: Any, ca
     values = {k: cfg[k] for k in ("enabled", *NUMS, "quiet_enabled", "quiet_start", "quiet_end", "excluded", "ticket_department_id")}
     if not can_edit:
         values["excluded"] = [i for i in values["excluded"] if visible(i)]
+    values["excluded"] = [i for i in values["excluded"] if i not in closed]
     clk = clock_now()
     return {"values": values, "ranges": ranges(), "enabled_by": cfg["enabled_by"] if show_actor else None,
             "enabled_at": cfg["enabled_at"], "can_edit": can_edit,
             "tickets": {"module_on": module_on, "departments": departments, "department_ok": dept_ok},
-            "recorders": recs, "cameras": cameras, "summary": summary(conn, clk), "offline_now": offline_now(conn, cfg, clk.now.timestamp()),
+            "recorders": [r for r in recs if recorder_ok(r["id"])], "cameras": cameras, "summary": summary(conn, clk), "offline_now": offline_now(conn, cfg, clk.now.timestamp()),
             "engine": {"running": bool(ENGINE.thread and ENGINE.thread.is_alive()), "last_run_at": STATS["last_run_at"]},
             "limits": {"mass_min": MASS_MIN, "mass_share": MASS_SHARE, "keep_days": KEEP_DAYS, "gap_s": GAP_S, "min_readings": MIN_READINGS,
                        "correlation_min": CORRELATION_MIN, "correlation_s": CORRELATION_S, "mass_handover_min": MASS_HANDOVER_S // 60}}

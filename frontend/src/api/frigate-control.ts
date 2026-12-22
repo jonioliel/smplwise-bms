@@ -11,6 +11,7 @@
  * Recording switches and the profile need `confirm: true` on every call (the server refuses with `confirmation_required` otherwise); the
  * screens ask first. Everything else is pure helpers so the unit tests pin the wording and the grouping. */
 import { apiUrl, get, patch, post, put } from './client';
+import { canReadNvrConfig, isApi } from './session';
 import { he } from '../i18n/he';
 
 export type WriteClass = 'analytics' | 'record' | 'profile' | 'review' | 'events' | 'ptz' | 'exports' | 'cases' | 'config';
@@ -258,6 +259,7 @@ export const typedMatches = (typed: string, name: string): boolean => typed.trim
 /** The recorders whose vendor is Frigate (ids only), read once per page load: the camera drawer asks it to know whether a camera is one of them. */
 let frigateIds: Promise<Set<string>> | null = null;
 export function frigateRecorderIds(): Promise<Set<string>> {
+  if (isApi() && !canReadNvrConfig()) return Promise.resolve(new Set()); // the server refuses the list to anybody else
   frigateIds ??= get<{ recorders: { id: string }[] }>('frigate/recorders').then((r) => new Set(r.recorders.map((x) => x.id))).catch(() => new Set<string>());
   return frigateIds;
 }

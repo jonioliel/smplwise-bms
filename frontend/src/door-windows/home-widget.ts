@@ -56,7 +56,7 @@ export const DOORS_WIDGET_STYLES = css`
 const rowText = (r: DoorsHomeRow): string => dwwt(r.key, { name: r.name, t: r.time });
 
 function row(h: DoorsWidgetHost, r: DoorsHomeRow): TemplateResult {
-  return html`<a class="dw-row" href=${DOORS_HOME_HREF} data-look=${r.look} data-home-door-row=${r.kind} aria-disabled=${String(h.editing)} tabindex=${h.editing ? -1 : 0}>
+  return html`<a data-content class="dw-row" href=${DOORS_HOME_HREF} data-look=${r.look} data-home-door-row=${r.kind} aria-disabled=${String(h.editing)} tabindex=${h.editing ? -1 : 0}>
     <span class="dw-dot" aria-hidden="true"></span><span class="nm">${rowText(r)}</span></a>`;
 }
 
@@ -67,7 +67,7 @@ export function renderDoors(h: DoorsWidgetHost, it: WidgetItem): TemplateResult 
   const emergency = v.emergencyEntry
     ? html`<button type="button" class="dw-em" data-home-door-emergency aria-label=${dwwt('emergencyAria')} ?disabled=${h.editing} @click=${() => h.openEmergency()}>${dwwt('emergency')}</button>`
     : nothing;
-  const line = html`<a class="dw-line" href=${DOORS_HOME_HREF} data-look=${v.look} data-home-doors-line=${v.headline.key} data-home-doors-incident=${String(!!v.incident)}
+  const line = html`<a data-content class="dw-line" href=${DOORS_HOME_HREF} data-look=${v.look} data-home-doors-line=${v.headline.key} data-home-doors-incident=${String(!!v.incident)}
     aria-disabled=${String(h.editing)} tabindex=${h.editing ? -1 : 0}><span class="dw-dot" aria-hidden="true"></span><b>${headline}</b></a>`;
   const shown = v.rows.filter((r) => !(v.headline.key === 'next' && r.kind === 'next')).slice(0, ROWS[it.size]);
   const rows = it.size !== 's' && shown.length ? html`<div class="lst" data-home-doors-list>${shown.map((r) => row(h, r))}</div>` : nothing;

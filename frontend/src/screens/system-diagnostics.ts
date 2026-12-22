@@ -67,6 +67,7 @@ import { loadOwnMode } from '../api/plan-quality';
 import { planViewPrefs, type SiteLocation } from '../api/plan-view';
 import { timeText } from '../api/day-format';
 import { ToastController } from '../components/toast-controller';
+import { canOpen } from '../shell/can-open';
 
 /** CR-008 D7: GET /health `video_codecs` - how many main / sub streams play over WebRTC (from the last discovery). */
 interface VideoCodecs {
@@ -950,7 +951,7 @@ export class SystemDiagnostics extends LitElement {
           : html`
             <div class="row"><span class="lbl">${tr('גישה ל־API של Home Assistant')}<span class="muted">${h.configured ? tr('דרך ה־Supervisor (homeassistant_api) או HA_URL בפיתוח') : tr('לא מוגדר — ה־Add-on לא קיבל SUPERVISOR_TOKEN')}</span></span><sw-badge kind=${h.configured ? 'live' : 'offline'}></sw-badge></div>
             <div class="row"><span class="lbl">${tr('סנכרון מצבים (WebSocket)')}<span class="muted">${s?.connected ? tr('מחובר · HA {v} · {entities} ישויות · אירוע אחרון {fmtTime}', { v: s.ha_version ?? '?', entities: s.entities, fmtTime: fmtTime(s.last_event_at) }) : tr('{syncDisconnectedText} · {v} חיבורים מחדש', { syncDisconnectedText: syncDisconnectedText(s?.last_error), v: s?.reconnects ?? 0 })}</span></span><sw-badge kind=${s?.connected ? 'live' : 'offline'}></sw-badge></div>
-            <div class="row"><span class="lbl">${tr('רישום ישויות (registry)')}<span class="muted">${tr('עודכן {fmtTime} · תמונת מצב {fmtTime2}', { fmtTime: fmtTime(s?.last_registry_at), fmtTime2: fmtTime(s?.last_snapshot_at) })}</span></span><sw-button size="sm" @click=${() => navigate('/system/entities')}>${tr('לקטלוג')}</sw-button></div>`}
+            <div class="row"><span class="lbl">${tr('רישום ישויות (registry)')}<span class="muted">${tr('עודכן {fmtTime} · תמונת מצב {fmtTime2}', { fmtTime: fmtTime(s?.last_registry_at), fmtTime2: fmtTime(s?.last_snapshot_at) })}</span></span>${canOpen('#/system/entities') ? html`<sw-button size="sm" @click=${() => navigate('/system/entities')}>${tr('לקטלוג')}</sw-button>` : nothing}</div>`}
       </sw-card>
       <sw-card heading=${tr('גשר Arx (אינטגרציה ב־Home Assistant)')} subheading=${tr('פעולות על ישויות רצות רק דרך הגשר, בזהות המשתמש, לפי ההרשאות של Home Assistant')}>
         ${h

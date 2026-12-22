@@ -5,5 +5,10 @@ from __future__ import annotations
 import sqlite3
 
 
+def camera_streams(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    """What names the live streams of every camera: its id, its recorder and its channel."""
+    return conn.execute("SELECT id, recorder_id, channel FROM cameras").fetchall()
+
+
 def camera(conn: sqlite3.Connection, camera_id: str) -> sqlite3.Row | None:
     return conn.execute("SELECT * FROM cameras WHERE id = ?", (camera_id,)).fetchone()

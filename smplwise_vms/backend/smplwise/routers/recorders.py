@@ -34,6 +34,7 @@ from ..recorder_scope import PRIMARY, next_id, settings_for, valid_id
 from ..services import autosync, confirm_words, connection_store, events_ingest, nvr, nvr_write_switch, recorder_live
 from ..services import default_names as dn
 from ..services import recorders_store as store
+from ..services.page_sources import Sources, require_recorder
 from ..services.recorders import registry
 from ..wire import recorders as W
 from ..wire import wire
@@ -65,13 +66,23 @@ class PatchIn(BaseModel):
     time_zone: str | None = Field(default=None, max_length=64)  # "" = back to the installation's zone
 
 
-def _may_read(conn: sqlite3.Connection, principal: Principal) -> None:
+def _may_read(conn: sqlite3.Connection, principal: Principal, recorder_id: str | None = None) -> None:
+    """Who may read the recorders; `recorder_id`: and this one (PAGE-ACCESS-2770-SWEEP: open in the caller's recorder choice)."""
     if any(authorize(conn, principal, p, INSTALLATION).allowed for p in READ_PERMISSIONS):
+        if recorder_id is not None:
+            require_recorder(conn, principal, recorder_id, *READ_PERMISSIONS)
         return
     require(conn, principal, PERMISSION, INSTALLATION)  # the audited 403
 
 
 _admin_ro = read_gate(lambda conn, principal: require(conn, principal, PERMISSION, INSTALLATION))
+
+
+def _admin_of(recorder_id: str, principal: Principal = Depends(_admin_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> Principal:
+    """`_admin_ro` for a route of ONE recorder (PAGE-ACCESS-2770-SWEEP): a recorder closed to the caller is refused like the permission -
+    before the body is parsed and before any device I/O."""
+    require_recorder(conn, principal, recorder_id, PERMISSION)
+    return principal
 
 
 def _row(conn: sqlite3.Connection, rid: str) -> sqlite3.Row | None:
@@ -90,10 +101,13 @@ def _known(conn: sqlite3.Connection, rid: str, *, include_removed: bool = False)
     return row
 
 
-def recorder_settings(request: Request, conn: sqlite3.Connection, recorder_id: str | None) -> Any:
+def recorder_settings(request: Request, conn: sqlite3.Connection, recorder_id: str | None, principal: Principal, *permissions: str) -> Any:
     """For an installation-level NVR route (`?recorder_id=`): the recorder's effective settings, 404 for an unknown or removed
-    recorder. Called AFTER the route's permission check (an unauthorised caller learns nothing about recorder ids)."""
+    recorder. Called AFTER the route's permission check (an unauthorised caller learns nothing about recorder ids).
+    PAGE-ACCESS-2770-SWEEP: `permissions` = what the route asked for; 403 `recorder_closed` when the caller's recorder choice closes this
+    recorder for all of them. Without an id the route is about the first recorder, and that one is judged."""
     rid = recorder_id or PRIMARY
+    require_recorder(conn, principal, rid, *permissions)
     if rid != PRIMARY:
         _known(conn, rid)
     return settings_for(settings_of(request), rid)
@@ -193,7 +207,9 @@ def list_recorders(request: Request, principal: Principal = Depends(current_prin
     """Every recorder of the installation with its status, camera counts and declared capabilities (removed ones on request)."""
     _may_read(conn, principal)
     admin = authorize(conn, principal, PERMISSION, INSTALLATION).allowed
-    items = [recorder_view(conn, request, rid, row, admin=admin) for rid, row in _ids(conn, include_removed and admin)]
+    sources = Sources(conn, principal)  # PAGE-ACCESS-2770-SWEEP: a recorder closed to the caller is not listed and not counted
+    items = [recorder_view(conn, request, rid, row, admin=admin) for rid, row in _ids(conn, include_removed and admin)
+             if sources.recorder(rid, *READ_PERMISSIONS)]
     settings = settings_of(request)
     return {"recorders": items, "count": sum(1 for r in items if not r["removed"]), "can_manage": admin,
             # CR-024: with no recorder left and history under the first id, the settings card adds a NEW recorder (never reuses it)
@@ -204,7 +220,7 @@ def list_recorders(request: Request, principal: Principal = Depends(current_prin
 @router.get("/recorders/{recorder_id}", **wire(W.Recorder))
 def get_recorder(recorder_id: str, request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """One recorder (status, cameras, capabilities; the connection detail for system.configure only)."""
-    _may_read(conn, principal)
+    _may_read(conn, principal, recorder_id)
     admin = authorize(conn, principal, PERMISSION, INSTALLATION).allowed
     row = _known(conn, recorder_id, include_removed=admin)
     return recorder_view(conn, request, recorder_id, row, admin=admin)
@@ -278,7 +294,7 @@ def add_recorder(request: Request, principal: Principal = Depends(_admin_ro), ra
 
 
 @router.patch("/recorders/{recorder_id}", **wire(W.RecorderUpdated))
-def update_recorder(recorder_id: str, request: Request, background: BackgroundTasks, principal: Principal = Depends(_admin_ro),
+def update_recorder(recorder_id: str, request: Request, background: BackgroundTasks, principal: Principal = Depends(_admin_of),
                     raw: bytes = Depends(nc._raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """Rename, reorder, set the recorder's time zone, enable / disable. Disable / enable apply AT ONCE (owner 2026-10-04): a
     disabled recorder is never contacted from this request on (no discovery, alert stream, live, playback or device call), its
@@ -321,7 +337,7 @@ def update_recorder(recorder_id: str, request: Request, background: BackgroundTa
 
 
 @router.delete("/recorders/{recorder_id}", **wire(W.RecorderRemoved))
-def remove_recorder(recorder_id: str, request: Request, background: BackgroundTasks, principal: Principal = Depends(_admin_ro),
+def remove_recorder(recorder_id: str, request: Request, background: BackgroundTasks, principal: Principal = Depends(_admin_of),
                     raw: bytes = Depends(nc._raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """Remove (typed "הסר" + `if_revision` of the connection): secrets cleared, the recorder marked removed, its cameras disabled
     and hidden; every history row kept. Restart required."""
@@ -345,12 +361,13 @@ def remove_recorder(recorder_id: str, request: Request, background: BackgroundTa
 def get_recorder_connection(recorder_id: str, request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """The recorder's stored connection (the shape of GET /nvr/connection; never the password)."""
     require(conn, principal, PERMISSION, INSTALLATION)
+    require_recorder(conn, principal, recorder_id, PERMISSION)
     _known(conn, recorder_id)
     return nc.connection_view(conn, request, recorder_id)
 
 
 @router.post("/recorders/{recorder_id}/connection/test", **wire(W.RecorderProbe))
-def test_recorder_connection(recorder_id: str, request: Request, principal: Principal = Depends(_admin_ro), raw: bytes = Depends(nc._raw_body),
+def test_recorder_connection(recorder_id: str, request: Request, principal: Principal = Depends(_admin_of), raw: bytes = Depends(nc._raw_body),
                              conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """A read-only test of a candidate connection for this recorder (CR-022 section 6.3 rules); one audit row, no other write."""
     require(conn, principal, PERMISSION, INSTALLATION)
@@ -359,7 +376,7 @@ def test_recorder_connection(recorder_id: str, request: Request, principal: Prin
 
 
 @router.get("/recorders/{recorder_id}/push-setup", **wire(W.RecorderPushSetup))
-def recorder_push_setup(recorder_id: str, request: Request, response: Response, principal: Principal = Depends(_admin_ro),
+def recorder_push_setup(recorder_id: str, request: Request, response: Response, principal: Principal = Depends(_admin_of),
                         conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """PROVISION-V2-2590: what to type into a Provision-ISR NVR's alarm-server page (address, port, the url path with this
     recorder's push token, heartbeat), whether it fits that form, and whether the add-on's push port is mapped. Read-only - nothing
@@ -371,7 +388,7 @@ def recorder_push_setup(recorder_id: str, request: Request, response: Response, 
     require(conn, principal, PERMISSION, INSTALLATION)
     require_system_admin(conn, principal, action=PUSH_SETUP_READ, text="רק מנהל מערכת יכול לצפות ביעד דחיפת ההתראות של המקליט.",
                          request_id=_rid(request), resource_type="recorder", resource_id=recorder_id, configure_checked=True)
-    settings = recorder_settings(request, conn, recorder_id)
+    settings = recorder_settings(request, conn, recorder_id, principal, PERMISSION)
     if settings.nvr_vendor != "provision_isr":
         raise ApiError(409, "nvr_not_supported", "הגדרת דחיפת התראות קיימת רק ל־NVR של Provision-ISR.", details={"op": "push_setup"})
     from ..services.recorders import provision_events as pe
@@ -391,7 +408,7 @@ class PushApplyIn(BaseModel):
 
 
 @router.post("/recorders/{recorder_id}/push-setup/apply", **wire(W.RecorderPushApplied))
-def apply_recorder_push_setup(recorder_id: str, request: Request, response: Response, principal: Principal = Depends(_admin_ro),
+def apply_recorder_push_setup(recorder_id: str, request: Request, response: Response, principal: Principal = Depends(_admin_of),
                               raw: bytes = Depends(nc._raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """NVR-PUSH-AUTOCONF-2620 (owner 10.12): "הגדר את המקליט אוטומטית" - Arx sets the Provision-ISR recorder's alarm server (address,
     port, the url path with the recorder's push token, a 30 s heartbeat) itself, instead of the installer typing the values
@@ -415,7 +432,7 @@ def apply_recorder_push_setup(recorder_id: str, request: Request, response: Resp
     body: PushApplyIn = nc._parse(request, raw, PushApplyIn)
     if body.confirm is not True:
         raise deny(ApiError(422, "confirm_required", "יש לאשר את הגדרת המקליט."), "confirm_required")
-    settings = recorder_settings(request, conn, recorder_id)
+    settings = recorder_settings(request, conn, recorder_id, principal, PERMISSION)
     if settings.nvr_vendor != "provision_isr":
         raise deny(ApiError(409, "nvr_not_supported", "הגדרת דחיפת התראות קיימת רק ל־NVR של Provision-ISR.", details={"op": "push_setup"}),
                    "nvr_not_supported")
@@ -448,7 +465,7 @@ def apply_recorder_push_setup(recorder_id: str, request: Request, response: Resp
 
 
 @router.put("/recorders/{recorder_id}/connection", **wire(W.RecorderConnectionSaved))
-def save_recorder_connection(recorder_id: str, request: Request, principal: Principal = Depends(_admin_ro), raw: bytes = Depends(nc._raw_body),
+def save_recorder_connection(recorder_id: str, request: Request, principal: Principal = Depends(_admin_of), raw: bytes = Depends(nc._raw_body),
                              conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """Test, then store this recorder's connection (if_revision required; a destination another recorder uses = 409 recorder_duplicate)."""
     require(conn, principal, PERMISSION, INSTALLATION)
@@ -491,13 +508,14 @@ def _writes_admin(conn: sqlite3.Connection, principal: Principal) -> None:
 def get_recorder_writes(recorder_id: str, request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """The switch "אפשר שינויי הגדרות ב־NVR" of one recorder (on / off, the vendor default, who changed it last and when)."""
     require(conn, principal, PERMISSION, INSTALLATION)
+    require_recorder(conn, principal, recorder_id, PERMISSION)
     _known(conn, recorder_id)
     vendor, extra = _running(conn, request, recorder_id)
     return {**nvr_write_switch.state(conn, recorder_id, vendor, extra), "can_change": authorize(conn, principal, "nvr.configure", INSTALLATION).allowed}
 
 
 @router.patch("/recorders/{recorder_id}/writes", **wire(W.RecorderWrites))
-def set_recorder_writes(recorder_id: str, request: Request, principal: Principal = Depends(_admin_ro), raw: bytes = Depends(nc._raw_body),
+def set_recorder_writes(recorder_id: str, request: Request, principal: Principal = Depends(_admin_of), raw: bytes = Depends(nc._raw_body),
                         conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """Turn the switch on (`confirm: true` required - the screen's dialog) or off (never confirmed: a safety action). Needs
     `system.configure` AND `nvr.configure`; applies at once, no restart; audited `nvr.writes.switch`. Local channel only."""
@@ -512,7 +530,7 @@ def set_recorder_writes(recorder_id: str, request: Request, principal: Principal
 @router.get("/recorders/{recorder_id}/health", **wire(W.RecorderHealth))
 def recorder_health(recorder_id: str, request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """A live, read-only check of one recorder (one deviceInfo GET, at most 4 s). Model, firmware and the outcome code only."""
-    _may_read(conn, principal)
+    _may_read(conn, principal, recorder_id)
     _known(conn, recorder_id)
     # security review L3: at most one device check per recorder every HEALTH_CACHE_S (a burst of requests is answered from cache)
     cache = _health_cache(request)

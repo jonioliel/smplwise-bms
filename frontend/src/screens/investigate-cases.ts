@@ -35,6 +35,7 @@ import { tr } from '../i18n/msg/investigate';
 import { confirmDialog } from '../components/confirm-dialog';
 import { errLineStyles, ltrStyles, okLineStyles } from '../styles/fragments';
 import '../evidence-links/card'; // EVIDENCE-LINK-2680: hand the file over by a temporary, protected link
+import { PLAYBACK, canOpen, mayPlay } from '../shell/can-open';
 
 const STATUS_KIND: Record<CaseStatus, StateKind> = { open: 'stale', in_review: 'recorded', closed: 'neutral' };
 const PRES_KIND: Record<Preservation, StateKind> = { preserved: 'recorded', preserving: 'partial', nvr_only: 'stale', missing: 'error', unknown: 'unknown', not_in_bundle: 'neutral', none: 'neutral' };
@@ -1009,7 +1010,7 @@ export class InvestigateCaseDetail extends LitElement {
           ? html`<div class="thumb"><sw-icon name=${it.file_path ? 'case' : 'bookmark'} size=${18}></sw-icon></div>`
           : it.kind === 'event' && it.event?.thumbnail === 'ready' && it.event_id
           ? html`<img class="thumb" src=${thumbnailUrl(it.event_id)} alt="" />`
-          : it.camera_id && at
+          : it.camera_id && at && mayPlay() // a picture out of the recording: none for a person without the recordings
             ? html`<img class="thumb" src=${frameUrl(it.camera_id, at)} alt="" @error=${(e: Event) => ((e.target as HTMLElement).style.visibility = 'hidden')} />`
             : html`<div class="thumb"></div>`;
     const o = it.origin;
@@ -1024,10 +1025,10 @@ export class InvestigateCaseDetail extends LitElement {
           : html`${it.added_by_username} · ${this.fmt(it.created_at)}${it.export?.error ? ` · ${tr('ייצוא: {error}', { error: it.export.error })}` : ''}${pres === 'missing' ? ` · ${tr('לא ניתן לשמר: ההקלטה כבר לא במקליט')}` : ''}`}</div>
       </div>
       <div class="acts">
-        ${it.camera_id && at && it.kind !== 'snapshot' ? html`<sw-button size="sm" icon="play" @click=${() => navigate('/investigate/playback', { camera: it.camera_id ?? '', t: at })}>${tr('נגן')}</sw-button>` : nothing}
+        ${it.camera_id && at && it.kind !== 'snapshot' ? html`${canOpen(PLAYBACK) ? html`<sw-button size="sm" icon="play" @click=${() => navigate('/investigate/playback', { camera: it.camera_id ?? '', t: at })}>${tr('נגן')}</sw-button>` : nothing}` : nothing}
         ${(it.kind === 'snapshot' || it.imported) && it.file_sha256 ? html`<span class="meta ltr" title="SHA-256">${it.file_sha256.slice(0, 12)}…</span>` : nothing}
         ${it.imported && it.file_path && it.kind !== 'snapshot' ? html`<a href=${caseItemFileUrl(d.id, it.id)} download data-item-file><sw-button size="sm" variant="ghost" icon="download">${tr('הורדה')}</sw-button></a>` : nothing}
-        ${it.event_id ? html`<sw-button size="sm" variant="ghost" icon="bell" @click=${() => navigate(`/investigate/events/${it.event_id}`)}>${tr('אירוע')}</sw-button>` : nothing}
+        ${it.event_id ? html`${canOpen('#/investigate/events') ? html`<sw-button size="sm" variant="ghost" icon="bell" @click=${() => navigate(`/investigate/events/${it.event_id}`)}>${tr('אירוע')}</sw-button>` : nothing}` : nothing}
         ${d.can_manage && it.kind !== 'note' && (pres === 'nvr_only' || pres === 'unknown') ? html`<sw-button size="sm" icon="download" data-item-preserve ?disabled=${this.busy} @click=${() => void this.run(() => preserveCaseItem(d.id, it.id).then(() => undefined), tr('עבודת שימור נוצרה; הפריט יסומן כשמור כשההעתקה תסתיים'))}>${tr('שמור עותק')}</sw-button>` : nothing}
         ${it.export?.download_ready ? html`<a href=${exportDownloadUrl(it.export.id)} download><sw-button size="sm" variant="ghost" icon="download">${tr('הורדה')}</sw-button></a>` : nothing}
         ${d.can_manage && !it.imported ? html`<sw-button size="sm" variant="ghost" iconOnly icon="close" label=${tr('הסר מהתיק')} data-item-remove ?disabled=${this.busy} @click=${() => void this.removeItem(d, it)}></sw-button>` : nothing}

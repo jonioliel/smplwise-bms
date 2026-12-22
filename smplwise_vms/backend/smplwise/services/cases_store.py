@@ -164,6 +164,12 @@ def own_item_cameras(conn: sqlite3.Connection, case_id: str) -> set[str]:
     return {r[0] for r in conn.execute("SELECT DISTINCT camera_id FROM case_items WHERE case_id = ? AND camera_id IS NOT NULL AND origin_json IS NULL", (case_id,)).fetchall()}
 
 
+def camera_less_event_recorders(conn: sqlite3.Connection, case_id: str) -> list[str]:
+    """PAGE-ACCESS-2770-SWEEP: the recorders whose device-level events (no camera) are items of the case."""
+    return [r[0] for r in conn.execute("SELECT DISTINCT e.recorder_id FROM case_items i JOIN events e ON e.id = i.event_id WHERE i.case_id = ? AND i.camera_id IS NULL "
+                                       "AND i.origin_json IS NULL AND e.recorder_id IS NOT NULL ORDER BY e.recorder_id", (case_id,)).fetchall()]
+
+
 def has_imported_items(conn: sqlite3.Connection, case_id: str) -> bool:
     return conn.execute("SELECT 1 FROM case_items WHERE case_id = ? AND origin_json IS NOT NULL LIMIT 1", (case_id,)).fetchone() is not None
 

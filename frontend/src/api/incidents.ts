@@ -9,6 +9,7 @@ import { isoZ } from './day-format';
 import { tr } from '../i18n/msg/api-video';
 import { it, PROC_CONTACT_KEY, PROC_TYPE_KEY, procStepKey } from '../i18n/incidents';
 import type { DemoQueueRow } from './incidents-demo';
+import { addressOpen } from '../shell/page-gate';
 
 type IncidentStatus = 'open' | 'closed';
 type IncidentSource = 'alarm' | 'event' | 'notification' | 'manual';
@@ -341,7 +342,7 @@ export async function incidentDoors(id: string): Promise<IncidentDoors> {
 /** The map's "open here" and the alarm screen's button (CR §3 T4 / T1): only while the module is on and the caller holds events.ack
  * somewhere (the server checks it at the floor). */
 export function mayOpenHere(moduleOn: boolean): boolean {
-  return moduleOn && (!isApi() || canAnywhere('events.ack'));
+  return moduleOn && (!isApi() || (canAnywhere('events.ack') && addressOpen('#/investigate/incidents'))); // PAGE-ACCESS-2770: it goes to the incident's page
 }
 
 export async function openIncident(body: { event_id?: string; anchor_id?: string; floor_id?: string; x?: number; y?: number; title?: string; alarm_panel?: string; incident_type?: IncidentType }): Promise<{ incident: IncidentDetail; merged: boolean }> {

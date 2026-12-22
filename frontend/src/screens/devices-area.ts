@@ -52,6 +52,7 @@ import { CamTrim, bandRange, camMode, firstRowPx, pageOf, pagedCameras, phoneSlo
 import { stepPage, swipeStep } from './wall-paging';
 import { tr } from '../i18n/msg/devices';
 import { FrameCoalescer } from '../components/frame-coalescer';
+import { canOpen } from '../shell/can-open';
 
 export { rowLabel };
 
@@ -1756,7 +1757,7 @@ export class DevicesArea extends LitElement {
         ${this.renderCamRange(camList.length)}
         ${this.bandCount > 1 && this.bandsOn() ? html`<sw-pager data-area-pager .page=${this.bandPage + 1} .pages=${this.bandCount} @page-change=${(e: CustomEvent<{ page: number }>) => this.goBand(e.detail.page)}></sw-pager>` : nothing}
         ${slots && slots.pages > 1 ? html`<sw-pager data-area-cam-pager .page=${slots.page + 1} .pages=${slots.pages} @page-change=${(e: CustomEvent<{ page: number }>) => this.goCamPage(e.detail.page - 1)}></sw-pager>` : nothing}
-        ${d.area.map ? html`<sw-button size="sm" variant="ghost" icon="map" data-show-on-map @click=${() => { location.hash = mapHrefForArea(d.area.map) ?? location.hash; }}>${tr('הצג על המפה')}</sw-button>` : nothing}
+        ${d.area.map && canOpen('#/explore/floors/f0') ? html`<sw-button size="sm" variant="ghost" icon="map" data-show-on-map @click=${() => { location.hash = mapHrefForArea(d.area.map) ?? location.hash; }}>${tr('הצג על המפה')}</sw-button>` : nothing}
         ${bulk ? html`<devices-bulk-menu scope="area" .targetId=${d.area.area_id} .targetName=${d.area.name} .counts=${d.counts} variant="popover" label=${tr('פעולות לאזור')} mapHref=${mapHrefForArea(d.area.map) ?? ''} data-bulk-area=${d.area.area_id}></devices-bulk-menu>` : nothing}
         ${d.counts.alarm && !bubble ? html`<sw-badge data-area-alarm kind=${alarmTone(d.counts.alarm)} label=${`${tr('אזעקה')}: ${ALARM_HE[d.counts.alarm] ?? d.counts.alarm}`}></sw-badge>` : nothing}
         ${bubble && connected ? nothing : html`<sw-badge data-devices-sync kind=${connected ? 'live' : 'stale'} label=${connected ? tr('מסונכרן') : tr('לא מסונכרן')}></sw-badge>`}

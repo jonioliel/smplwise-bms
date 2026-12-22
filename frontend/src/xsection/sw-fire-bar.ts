@@ -6,6 +6,7 @@ import { acknowledgeFire, fireAck, fireReport, floorName, onFire } from './fire-
 import { ACK_HOLD_MS, alarmFloors, mayAcknowledge, xsFromParams, xsOptions, onXsOptions, type XsOptions } from './xs-model';
 import { can, isApi, session } from '../api/session';
 import { navigate, parseRoute } from '../router';
+import { canOpen } from '../shell/can-open';
 
 /**
  * The acknowledge control of a fire alarm (owner decision 9 and 10): a long press of 1.2 seconds (default; a press then "Yes, received" and a single
@@ -136,7 +137,7 @@ button { user-select: none; -webkit-user-select: none; -webkit-touch-callout: no
         <span>${ack ? xt('fireAcked', { who: ack.who }) : where}</span></span>
       <span class="ac">
         ${ack ? nothing : html`<sw-ack-button .mode=${o.ack} .allowed=${mayAck(o)} @acked=${() => acknowledgeFire(ackName())}></sw-ack-button>`}
-        <button class="lnk" data-fire-open @click=${() => navigate(`/explore/floors/${id}`)}>${xi('map')}${xt('fireOpenFloor')}</button>
+        ${canOpen('#/explore/floors/f0') ? html`<button class="lnk" data-fire-open @click=${() => navigate(`/explore/floors/${id}`)}>${xi('map')}${xt('fireOpenFloor')}</button>` : nothing}
       </span>
     </div>`;
   }

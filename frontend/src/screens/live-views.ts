@@ -21,6 +21,8 @@ import type { Camera } from '../api/types';
 import { SkinController } from '../design/skin';
 import { bubbleChrome } from '../styles/bubble-chrome';
 import { tr } from '../i18n/msg/live';
+import { viewLimit } from '../shell/page-gate';
+import { replaceRoute } from '../router';
 
 const EMPTY: ViewBody = { name: '', cameras: [], cols: 2, rows: 2, shared: false, kiosk: false };
 
@@ -54,6 +56,10 @@ export class LiveViews extends LitElement {
   private async load() {
     try {
       const [v, c] = await Promise.all([listViews(), listCameras()]);
+      if (viewLimit() && v.views.length === 1 && this.isConnected) {
+        replaceRoute('/live/wall', new URLSearchParams({ view: v.views[0].id })); // PAGE-ACCESS-2770: the one view he was given is his page
+        return;
+      }
       this.views = v.views;
       this.canShare = v.can_share;
       this.canManageAll = v.can_manage_all;
@@ -156,7 +162,7 @@ export class LiveViews extends LitElement {
     const views = this.views;
     return html`
       <sw-page heading=${tr('תצוגות שמורות')} subheading=${tr('קבוצות מצלמות עם פריסה — אישיות או משותפות — לפתיחה בקיר החי או בקיוסק')}>
-        <sw-button slot="actions" variant="primary" icon="plus" data-view-new @click=${() => this.open()}>${tr('תצוגה חדשה')}</sw-button>
+        ${viewLimit() ? nothing /* PAGE-ACCESS-2770: a view he adds would not be one of his */ : html`<sw-button slot="actions" variant="primary" icon="plus" data-view-new @click=${() => this.open()}>${tr('תצוגה חדשה')}</sw-button>`}
         ${this.error ? html`<sw-state-panel state="error" heading=${tr('התצוגות לא נטענו')} hint=${this.error}></sw-state-panel>` : nothing}
         ${views === null
           ? html`<sw-state-panel state="loading" heading=${tr('טוען תצוגות…')}></sw-state-panel>`
@@ -183,7 +189,7 @@ export class LiveViews extends LitElement {
                   </sw-card>`,
                 )}
               </div>`
-            : html`<sw-state-panel icon="grid" state="empty" heading=${tr('אין עדיין תצוגות שמורות')} hint=${tr('צור תצוגה: שם, מצלמות ופריסה. תצוגה משותפת נראית לכל המשתמשים; קיוסק פותח אותה במסך קיר בלי פקדים.')}></sw-state-panel>`}
+            : html`<sw-state-panel icon="grid" state="empty" heading=${viewLimit() ? tr('התצוגה השמורה לא נמצאה') : tr('אין עדיין תצוגות שמורות')} hint=${viewLimit() ? tr('ייתכן שנמחקה, או שאינה משותפת איתך.') : tr('צור תצוגה: שם, מצלמות ופריסה. תצוגה משותפת נראית לכל המשתמשים; קיוסק פותח אותה במסך קיר בלי פקדים.')}></sw-state-panel>`}
         ${this.editing ? this.renderEditor() : nothing}
         ${this.confirmDelete
           ? html`<sw-dialog open heading=${tr('מחיקת תצוגה')} subheading=${this.confirmDelete.name} @close=${() => (this.confirmDelete = null)}>

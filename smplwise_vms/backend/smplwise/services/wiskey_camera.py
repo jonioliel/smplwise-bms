@@ -103,6 +103,10 @@ def camera_access(conn: sqlite3.Connection, settings: Settings, overview: dict[s
     stations = [s for s in (overview or {}).get("stations", []) if s.get("camera_entity")]
     if not stations:
         return {}
+    from .page_sources import Sources
+
+    if viewer is not None and not Sources(conn, viewer).recorder(None, "video.live"):  # PAGE-ACCESS-2770-SWEEP: its still is refused to him
+        return {s["id"]: "unavailable" for s in stations}
     overrides = {r["station_id"] for r in conn.execute("SELECT station_id FROM wiskey_station_credentials").fetchall()}
     default = default_configured(settings)
     bridge: str | None = None

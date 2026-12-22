@@ -49,6 +49,7 @@ from ..services import intercom_authority as ia
 from ..services import intercom_media as im
 from ..services import intercom_sync
 from ..services.leases import CameraLease
+from ..services.page_sources import SocketGate, Sources, require_recorder
 from ..services.relay import sanitize_upstream_frame
 from ..services.wiskey_listen_adapter import ReceiveDownlink
 from ._common import raw_body as _raw_body, rid as _rid
@@ -72,6 +73,12 @@ def _gate(permission: str):
         return ia.require_anywhere(conn, principal, permission, _rid(request))
 
     return dep
+
+
+def _video_open(auth: ia.Authority) -> bool:
+    """PAGE-ACCESS-2770-SWEEP: is the recorder choice's line of the cameras without a recorder open for live video? It closes a station's
+    video and its still picture alone - the door, the ring, the talk and the station's sound are not asked."""
+    return Sources(auth.conn, auth.principal).recorder(None, LIVE)
 
 
 def _served_station(settings: Settings, station_id: str) -> tuple[str, dict[str, Any] | None]:
@@ -110,6 +117,7 @@ def station_thumbnail(request: Request, auth: ia.Authority = Depends(_gate(READ)
 
     settings = settings_of(request)
     feed_state, station = _visible_station(settings, auth, station_id)
+    require_recorder(auth.conn, auth.principal, None, LIVE)
     if feed_state != "ready":
         raise ApiError(503, "intercom_unavailable", "Station data is not current.")
     if not station.get("online"):
@@ -160,7 +168,7 @@ def station_media(request: Request, auth: ia.Authority = Depends(_gate(READ)), s
         d = im.MEDIA.descriptor(im.provider_for(settings, auth.conn), auth.conn, settings, station)
     except im.Unavailable as exc:
         return {**body, "state": "unavailable", "reason": exc.code}
-    live_ok = auth.station(LIVE, station_id)
+    live_ok = auth.station(LIVE, station_id) and _video_open(auth)
     video = None
     if d.profiles:
         video = {
@@ -234,7 +242,7 @@ class StationLease(CameraLease):
     def allowed_now(self) -> bool:
         with self.db.connection(mode="read", label=f"lease station media {self.station_id}") as conn:
             auth = ia.Authority(conn, self.principal)
-            if not auth.station(READ, self.station_id) or not auth.station(LIVE, self.station_id) or im.media_mode(conn) == "off":
+            if not auth.station(READ, self.station_id) or not auth.station(LIVE, self.station_id) or not _video_open(auth) or im.media_mode(conn) == "off":
                 return False
             _state, station = _served_station(self.settings, self.station_id)
             if station is None:
@@ -269,6 +277,9 @@ async def station_live_ws(websocket: WebSocket, station_id: str, profile: str = 
             decision = authorize(conn, principal, LIVE, (ia.STATION_SCOPE, station_id))
             if not decision.allowed:
                 audit(conn, actor=principal, action=LIVE, decision="denied", resource_type="intercom_station", resource_id=station_id, reason=decision.reason, under=decision)
+                return None, "forbidden"
+            if not _video_open(auth):
+                audit(conn, actor=principal, action=LIVE, decision="denied", resource_type="intercom_station", resource_id=station_id, reason="recorder_closed", under=decision)
                 return None, "forbidden"
             if im.media_mode(conn) == "off":
                 return None, "off"
@@ -602,6 +613,7 @@ async def talk_ws(websocket: WebSocket, session_id: str) -> None:
         await websocket.close(code=4408)
         return
     lease = TalkLease(db, principal, t.station_id)
+    lease.gate = SocketGate(db, principal, websocket)  # PAGE-ACCESS-2770-SWEEP: the page choice; the recorder line "other" is about video only
     if not await run_in_threadpool(lease.allowed_now):
         if im.MEDIA.finish(t, "access_lost"):
             await run_in_threadpool(_write_end)

@@ -46,7 +46,9 @@ from ..services.camera_discovery import service as svc
 from ..wire import camera_discovery as W
 from ..wire import wire
 from ._common import raw_body as _raw_body, rid as _rid
-from .camera_sources import require_add_camera
+from ..services import cameras_store as store
+from ..services.page_sources import STANDALONE, Sources, require_recorder
+from .camera_sources import ADD_PERMISSIONS, require_add_camera
 
 router = APIRouter()
 PERMISSION = svc.PERMISSION
@@ -118,6 +120,21 @@ def _limited(request: Request, exc: ApiError) -> JSONResponse:
     return JSONResponse(status_code=429, content=exc.payload(_rid(request) or ""), headers={"Retry-After": str(wait)})
 
 
+def _shown(conn: sqlite3.Connection, principal: Principal, doc: Any) -> Any:
+    """PAGE-ACCESS-2770-SWEEP: a found device says which recorder or camera of ours it is (`known_ref`); that is left out when it is closed
+    to the caller - the device itself stays, marked known, so it is not offered for adding."""
+    sources = Sources(conn, principal)
+    if not sources.limited or not isinstance(doc, dict) or not doc.get("devices"):
+        return doc
+
+    def ref_open(ref: str) -> bool:
+        return ref != STANDALONE and sources.recorder(ref, PERMISSION) if known_recorder(ref) else sources.camera_named(ref)
+
+    recorders = {r["id"] for r in store.recorder_name_rows(conn)} | {STANDALONE}
+    known_recorder = recorders.__contains__
+    return {**doc, "devices": [{k: v for k, v in d.items() if k != "known_ref" or ref_open(str(v))} for d in doc["devices"]]}
+
+
 @router.get("/cameras/discovery/capabilities", **wire(W.DiscoveryCapabilities))
 def capabilities(request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> Any:
     """Whether a scan can run and with which range (the site network is read from the Supervisor, cached a minute)."""
@@ -149,7 +166,7 @@ def start_scan(request: Request, principal: Principal = Depends(_admin_ro), raw:
 @router.get("/cameras/discovery/scans/{scan_id}", **wire(W.ScanJob))
 def get_scan(scan_id: str, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> Any:
     """The scan: state, progress, counts and every device found so far."""
-    return svc.MANAGER.get(conn, principal, scan_id)
+    return _shown(conn, principal, svc.MANAGER.get(conn, principal, scan_id))
 
 
 @router.delete("/cameras/discovery/scans/{scan_id}", **wire(W.ScanCancelled))
@@ -165,8 +182,8 @@ def identify(scan_id: str, request: Request, principal: Principal = Depends(_adm
     database write lock (the service releases it)."""
     body: IdentifyIn = _parse(request, raw, IdentifyIn)
     try:
-        return svc.MANAGER.identify(conn, settings_of(request), principal, scan_id, device_ids=body.device_ids,
-                                    username=body.username, password=body.password, same_for_all=body.same_for_all, request_id=_rid(request))
+        return _shown(conn, principal, svc.MANAGER.identify(conn, settings_of(request), principal, scan_id, device_ids=body.device_ids,
+                                                             username=body.username, password=body.password, same_for_all=body.same_for_all, request_id=_rid(request)))
     except ApiError as exc:
         if exc.status == 429:
             return _limited(request, exc)
@@ -182,4 +199,5 @@ def add(scan_id: str, request: Request, principal: Principal = Depends(_adder_ro
     is required like for any camera without a recorder: 409 `webrtc_server_required` after the permission, before the body."""
     camera_sources.ensure_webrtc_server(settings_of(request))
     body: AddIn = _parse(request, raw, AddIn)
+    require_recorder(conn, principal, None, *ADD_PERMISSIONS)  # PAGE-ACCESS-2770-SWEEP: the line of the cameras without a recorder
     return svc.MANAGER.add(conn, settings_of(request), principal, scan_id, cameras=[c.model_dump() for c in body.cameras], request_id=_rid(request))

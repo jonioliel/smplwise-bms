@@ -89,7 +89,7 @@ function extraOf(x: GenHomeItem): string {
 
 function row(h: GeneratorsWidgetHost, x: GenHomeItem, withExtra: boolean): TemplateResult {
   const extra = withExtra ? extraOf(x) : '';
-  return html`<a class="gw-row" href=${x.href} data-home-generator=${x.id} data-generator-state=${x.state} data-look=${x.look} aria-disabled=${String(h.editing)} tabindex=${h.editing ? -1 : 0}>
+  return html`<a data-content class="gw-row" href=${x.href} data-home-generator=${x.id} data-generator-state=${x.state} data-look=${x.look} aria-disabled=${String(h.editing)} tabindex=${h.editing ? -1 : 0}>
     <span class="dot" aria-hidden="true"></span><span class="nm">${x.name}</span>${chip(x)}${extra ? html`<small>${extra}</small>` : nothing}</a>`;
 }
 
@@ -107,7 +107,7 @@ export function renderGenerators(h: GeneratorsWidgetHost, it: WidgetItem): Templ
   const href = multi ? GEN_HOME_HREF : top.href;
   const icon = it.size === 's' ? 34 : it.size === 'm' ? 40 : 46;
   const sub = multi ? (it.size === 's' ? summary : '') : it.size === 'l' ? extraOf(top) : '';
-  const big = html`<a class="gw-big" href=${href} data-home-generators-supply=${v.supply} data-supply-inferred=${String(v.supplyInferred)} aria-disabled=${String(h.editing)} tabindex=${h.editing ? -1 : 0}>
+  const big = html`<a data-content class="gw-big" href=${href} data-home-generators-supply=${v.supply} data-supply-inferred=${String(v.supplyInferred)} aria-disabled=${String(h.editing)} tabindex=${h.editing ? -1 : 0}>
     ${glyph(v.supply, icon)}<span class="t"><b data-home-generators-line>${supplyText}</b>${multi && it.size !== 's' ? nothing : html`<span>${chip(top)}</span>`}${sub ? html`<small>${sub}</small>` : nothing}</span></a>`;
   const extra = { tone: top.look };
   if (!multi) {

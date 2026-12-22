@@ -347,7 +347,7 @@ export class TicketsVendorAccounts extends LitElement {
               style="inline-size:18px;block-size:18px;margin:0" @click=${(e: Event) => e.stopPropagation()} @change=${(e: Event) => this.toggle(r.claim_id, (e.target as HTMLInputElement).checked)} /></label>`
           : nothing,
       }] : []),
-      { key: 'number', label: ct('vaColTicket'), render: (r) => r.ticket_id ? html`<a href=${`#/tickets/${r.ticket_id}`} data-va-link=${r.ticket_id} @click=${(e: Event) => e.stopPropagation()}>#${r.number ?? ''}</a>` : html`${r.number ? `#${r.number}` : ''}` },
+      { key: 'number', label: ct('vaColTicket'), render: (r) => r.ticket_id ? html`<a data-content href=${`#/tickets/${r.ticket_id}`} data-va-link=${r.ticket_id} @click=${(e: Event) => e.stopPropagation()}>#${r.number ?? ''}</a>` : html`${r.number ? `#${r.number}` : ''}` },
       { key: 'title', label: ct('vaColTitle'), render: (r) => r.title },
       { key: 'vendor', label: ct('vaVendor'), render: (r) => r.vendor || ct('noLabel') },
       { key: 'department', label: ct('vaDepartment'), render: (r) => r.department },

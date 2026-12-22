@@ -40,6 +40,7 @@ import { fireReport, onFire, setFireMock } from '../xsection/fire-store';
 import { floorLightsTarget, linksFold, listStep, nearFloors, onXsOptions, phonePlaceFor, signalsOf, xsFromParams, xsMetrics, xsOptions, type FloorSignal, type XsOptions } from '../xsection/xs-model';
 import { tr } from '../i18n/msg/media';
 import { moveFloor, moveGate, moveTargets, peopleOf, previewMove, recordsMoving, type MovePreview } from '../api/mb-safety';
+import { canOpen } from '../shell/can-open';
 
 /** MULTI-BUILDING-SAFETY-2500 (owner 22.11, Q62): 'move' = moving the floor to another building of the site, with the server's impact preview. */
 type MoveDialog = { kind: 'move'; floor: Floor; target: string; preview: MovePreview | null; ack: boolean };
@@ -942,7 +943,7 @@ export class ExploreFloors extends LitElement {
     if (!ctx) {
       return html`<sw-page heading=${tr('קומות')} subheading=${tr('אין עדיין אתרים ומבנים')}>
         <sw-state-panel icon="floor" state="empty" heading=${tr('עוד אין מבנים')} hint=${tr('צור אתר ומבנה כדי להוסיף קומות ותוכניות.')}>
-          <div style="margin-block-start:10px"><sw-button variant="primary" icon="plus" @click=${() => navigate('/explore/sites')}>${tr('לאתרים')}</sw-button></div>
+          <div style="margin-block-start:10px">${canOpen('#/explore/sites') ? html`<sw-button variant="primary" icon="plus" @click=${() => navigate('/explore/sites')}>${tr('לאתרים')}</sw-button>` : nothing}</div>
         </sw-state-panel>
       </sw-page>`;
     }

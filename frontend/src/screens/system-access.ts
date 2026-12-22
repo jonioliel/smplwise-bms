@@ -36,9 +36,12 @@ import { toggled } from '../components/sw-toggle';
 import { describeError } from '../api/client';
 import { confirmDialog } from '../components/confirm-dialog';
 import { TabsModeController } from '../shell/tabs-mode';
-import { parseRoute, replaceRoute } from '../router';
+import { navigate, parseRoute, replaceRoute } from '../router';
 import { settingsStyles } from '../styles/settings';
 import { loadTree, type CatalogTree } from '../api/catalog';
+import { listPageAccess, type PageAccessMark, type SubjectKind } from '../api/page-access'; // PAGE-ACCESS-2770: which pages a user or a role sees
+import { markText } from '../page-access/draft';
+import { pt } from '../i18n/page-access';
 import {
   ACTION_LABEL,
   SYNC_LABEL,
@@ -117,6 +120,9 @@ interface Wizard {
    * wizard just never offered it. */
   effect: 'allow' | 'deny';
 }
+
+/** PAGE-ACCESS-2770: the mark of a choice. Inline: the users' table draws it inside its own shadow root. */
+const PAGE_MARK = 'display:inline-flex;align-items:center;gap:var(--sw-s-1);margin-block-start:var(--sw-s-1);padding:calc(var(--sw-s-1) / 4) var(--sw-s-2);border-radius:var(--sw-r-pill);background:var(--sw-accent-soft);color:var(--sw-accent-text);font-size:var(--sw-fs-xs);font-weight:var(--sw-fw-semibold)';
 
 /** SC24 — user roles & permissions (board 3 screen 20): identity from HA only; assignments live only inside SMPLWISE. */
 @customElement('system-access')
@@ -334,6 +340,7 @@ export class SystemAccess extends LitElement {
     }
     .role .acts {
       display: flex;
+      flex-wrap: wrap;
       gap: 6px;
       margin-block-start: 10px;
     }
@@ -494,8 +501,30 @@ export class SystemAccess extends LitElement {
     replaceRoute('/system/access', id === 'users' ? undefined : new URLSearchParams({ tab: id }));
   }
 
+  /** PAGE-ACCESS-2770: the marks of the saved page choices, beside the lists; without them the screen works as before. */
+  @state() private pageMarks = new Map<string, PageAccessMark>();
+
+  private async loadPageMarks() {
+    try {
+      const r = await listPageAccess();
+      this.pageMarks = new Map(r.subjects.map((m) => [`${m.kind}:${m.id}`, m]));
+    } catch {
+      /* a delegated administrator, an older server: no marks */
+    }
+  }
+
+  private pageMark(kind: SubjectKind, id: string) {
+    const text = markText(this.pageMarks.get(`${kind}:${id}`));
+    return text ? html`<span style=${PAGE_MARK} data-page-mark=${id} title=${`${pt('title')}: ${text}`}><sw-icon name="layers" size=${12}></sw-icon>${text}</span>` : nothing;
+  }
+
+  private pageButton(kind: SubjectKind, id: string) {
+    return can('identity.directory.read') || !isApi() ? html`<sw-button size="sm" variant="ghost" icon="layers" data-page-access @click=${() => navigate(`/system/access/pages/${kind}/${encodeURIComponent(id)}`)}>${pt('title')}</sw-button>` : nothing;
+  }
+
   private async load() {
     this.error = '';
+    void this.loadPageMarks();
     try {
       // the catalogue tree only names scopes for older backends; a delegated administrator's scope picker comes from
       // the directory's assign_scopes, so a tree the caller may not read must not fail the whole screen
@@ -876,7 +905,7 @@ export class SystemAccess extends LitElement {
       ? []
       : [{ key: 'remote_access', label: tr('מרחוק'), render: (r) => { const u = r as unknown as DirectoryUser; const n = u.remote_sessions ?? 0; return html`<span data-remote-col style="font-size:var(--sw-fs-xs)">${u.remote_access_basis === 'admin_default' ? tr('ברירת מחדל (מנהל)') : u.remote_access ? tr('מופעלת') : tr('כבויה')}${n ? html` · <sw-badge kind="live" label=${n === 1 ? tr('מחובר') : tr('{n} חיבורים', { n })}></sw-badge>` : nothing}</span><div style="font-size:var(--sw-fs-xs);color:var(--sw-text-3)">${u.remote_last_sign_in ? tr('אחרונה {time}', { time: fmtWhen(u.remote_last_sign_in) }) : tr('טרם נכנס')}</div>`; } }];
     const allColumns: TableColumn[] = [
-      { key: 'name', label: tr('שם'), render: (r) => html`<div style="display:flex;align-items:center;gap:10px"><sw-avatar name=${String(r.name)} size=${30}></sw-avatar><div style="min-inline-size:0;white-space:normal;overflow-wrap:anywhere"><strong>${String(r.name)}</strong>${r.is_admin ? html` <sw-badge kind="neutral" label=${tr('מנהל HA · מידע בלבד')}></sw-badge>` : nothing}${r.is_self ? html` <sw-badge kind="recorded" label=${tr('אני')}></sw-badge>` : nothing}${secondaryIdentity(String(r.name), String(r.username ?? ''), String(r.id ?? '')) ? html`<div style="font-size:var(--sw-fs-xs);color:var(--sw-text-3);direction:ltr;text-align:start">${secondaryIdentity(String(r.name), String(r.username ?? ''), String(r.id ?? ''))}</div>` : nothing}</div></div>` },
+      { key: 'name', label: tr('שם'), render: (r) => html`<div style="display:flex;align-items:center;gap:10px"><sw-avatar name=${String(r.name)} size=${30}></sw-avatar><div style="min-inline-size:0;white-space:normal;overflow-wrap:anywhere"><strong>${String(r.name)}</strong>${r.is_admin ? html` <sw-badge kind="neutral" label=${tr('מנהל HA · מידע בלבד')}></sw-badge>` : nothing}${r.is_self ? html` <sw-badge kind="recorded" label=${tr('אני')}></sw-badge>` : nothing}${secondaryIdentity(String(r.name), String(r.username ?? ''), String(r.id ?? '')) ? html`<div style="font-size:var(--sw-fs-xs);color:var(--sw-text-3);direction:ltr;text-align:start">${secondaryIdentity(String(r.name), String(r.username ?? ''), String(r.id ?? ''))}</div>` : nothing}${this.pageMark('user', String(r.id))}</div></div>` },
       { key: 'bindings', label: tr('תפקיד · היקף'), render: (r) => { const bs = r.bindings as AccessBinding[]; return bs.length ? html`${bs.slice(0, 2).map((b) => html`<div style="font-size:var(--sw-fs-xs);white-space:normal;overflow-wrap:anywhere;min-inline-size:16ch"><strong>${b.role_name}</strong> · ${b.scope_name}${b.via_group ? ` (${tr('קבוצה')})` : ''}${b.effect === 'deny' ? html` <span data-binding-deny style="color:var(--sw-danger-text);font-weight:var(--sw-fw-semibold)">· ${tr('חסימה')}</span>` : nothing}</div>`)}${bs.length > 2 ? html`<div style="font-size:var(--sw-fs-xs);color:var(--sw-text-3)">+${bs.length - 2}</div>` : nothing}` : html`<span style="font-size:var(--sw-fs-xs);color:var(--sw-text-3)">${tr('ללא שיוך · אין גישה לתוכן')}</span>`; } },
       // BREAKUI-297: a user in many groups with long names kept the cell on one line and pushed the status column out of the card
       // (the table scrolled sideways at 1440 px): at most two lines, the full list as the tooltip
@@ -925,7 +954,8 @@ export class SystemAccess extends LitElement {
                 ${this.wizard
                   ? html`<sw-button variant="primary" size="sm" icon="check" data-wizard-save ?disabled=${this.busy} @click=${() => this.saveWizard()}>${tr('שמור שיוך')}</sw-button><sw-button variant="ghost" size="sm" @click=${() => (this.wizard = null)}>${tr('ביטול')}</sw-button>`
                   : html`${canAssign && !(dir.delegated && u.is_self) ? html`<sw-button variant="primary" size="sm" icon="plus" data-assign @click=${() => this.startWizard('user', u.id, u.name)}>${tr('שיוך תפקיד')}</sw-button>` : nothing}
-                    <sw-button variant="ghost" size="sm" icon="shield" data-user-effective @click=${() => { this.previewUser = u.id; this.selected = null; this.setTab('effective'); void this.runPreview(); }}>${tr('הרשאות אפקטיביות')}</sw-button>`}
+                    <sw-button variant="ghost" size="sm" icon="shield" data-user-effective @click=${() => { this.previewUser = u.id; this.selected = null; this.setTab('effective'); void this.runPreview(); }}>${tr('הרשאות אפקטיביות')}</sw-button>
+                    ${this.pageButton('user', u.id)}`}
               </div>
             </sw-drawer>`
           : nothing}
@@ -1171,7 +1201,7 @@ export class SystemAccess extends LitElement {
 
   private renderRolesApi() {
     const roles = this.roles!;
-    return html`<div class="roles">${roles.roles.map((r) => html`<sw-card class="role" data-role-card=${r.id}><h4><span class="ic"><sw-icon name=${r.custom ? 'user' : r.id === 'viewer' ? 'eye' : r.id === 'operator' ? 'play' : r.id === 'editor' ? 'edit' : r.id === 'site_admin' ? 'building' : r.id === 'kiosk' ? 'grid' : 'shield'} size=${14}></sw-icon></span>${r.name}${r.custom ? html` <sw-badge kind="recorded" label=${tr('מותאם')}></sw-badge>` : nothing}${r.system_role ? html` <sw-badge kind="neutral" label=${tr('הרשאות מערכת')}></sw-badge>` : nothing}${r.delegable ? html` <sw-badge kind="historic" label=${tr('ניתן להאצלה')}></sw-badge>` : nothing}</h4>${r.description ? html`<div class="desc">${r.description}</div>` : nothing}<div class="a">${tr('מותר:')} ${r.permissions.map((p) => this.label(p)).join(', ')}</div><div class="d">${tr('לא כלול אוטומטית:')} ${r.sensitive_missing.map((p) => this.label(p)).join(', ') || '—'}</div>${can('system.configure') ? html`<div class="pol" data-second-factor-policy-role>${t('secondFactor.overrideLabel')}<sw-second-factor-policy kind="role" .subjectId=${r.id}></sw-second-factor-policy></div>` : nothing}${r.custom && roles.can_manage_roles ? html`<div class="acts"><sw-button size="sm" data-role-edit @click=${() => this.openRole(r)}>${tr('עריכה')}</sw-button><sw-button size="sm" variant="ghost" icon="trash" data-role-delete @click=${() => (this.roleDelete = r)}>${tr('מחיקה')}</sw-button></div>` : nothing}</sw-card>`)}</div>
+    return html`<div class="roles">${roles.roles.map((r) => html`<sw-card class="role" data-role-card=${r.id}><h4><span class="ic"><sw-icon name=${r.custom ? 'user' : r.id === 'viewer' ? 'eye' : r.id === 'operator' ? 'play' : r.id === 'editor' ? 'edit' : r.id === 'site_admin' ? 'building' : r.id === 'kiosk' ? 'grid' : 'shield'} size=${14}></sw-icon></span>${r.name}${r.custom ? html` <sw-badge kind="recorded" label=${tr('מותאם')}></sw-badge>` : nothing}${r.system_role ? html` <sw-badge kind="neutral" label=${tr('הרשאות מערכת')}></sw-badge>` : nothing}${r.delegable ? html` <sw-badge kind="historic" label=${tr('ניתן להאצלה')}></sw-badge>` : nothing}</h4>${r.description ? html`<div class="desc">${r.description}</div>` : nothing}<div class="a">${tr('מותר:')} ${r.permissions.map((p) => this.label(p)).join(', ')}</div><div class="d">${tr('לא כלול אוטומטית:')} ${r.sensitive_missing.map((p) => this.label(p)).join(', ') || '—'}</div>${can('system.configure') ? html`<div class="pol" data-second-factor-policy-role>${t('secondFactor.overrideLabel')}<sw-second-factor-policy kind="role" .subjectId=${r.id}></sw-second-factor-policy></div>` : nothing}${this.pageMark('role', r.id)}<div class="acts">${r.custom && roles.can_manage_roles ? html`<sw-button size="sm" data-role-edit @click=${() => this.openRole(r)}>${tr('עריכה')}</sw-button><sw-button size="sm" variant="ghost" icon="trash" data-role-delete @click=${() => (this.roleDelete = r)}>${tr('מחיקה')}</sw-button>` : nothing}${this.pageButton('role', r.id)}</div></sw-card>`)}</div>
       ${roles.can_manage_roles
         ? html`<div style="margin-block-start:10px"><sw-button variant="primary" icon="plus" data-role-new @click=${() => this.openRole()}>${tr('תפקיד מותאם חדש')}</sw-button></div>
             <sw-card heading=${tr('האצלת שיוך תפקידים למנהלי אתר')} subheading=${tr('מנהל אתר משייך רק תפקידים מהרשימה הזו, רק הרשאות שהוא מחזיק בעצמו, רק בתוך ההיקף שלו, ולעולם לא לעצמו; קבוצה — רק כשכל השיוכים שלה בהיקף שלו')} style="margin-block-start:12px" data-delegation>

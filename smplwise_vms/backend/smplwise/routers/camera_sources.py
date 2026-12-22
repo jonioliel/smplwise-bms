@@ -28,6 +28,7 @@ from ..auth import current_principal, current_principal_ro, get_conn, get_read_c
 from ..errors import ApiError
 from ..rbac import INSTALLATION, Principal, require
 from ..services import camera_sources as svc
+from ..services.page_sources import Sources, require_recorder
 from ._common import raw_body as _raw_body, rid as _rid
 from .nvr_connection import _parse
 from ..wire import camera_sources as W
@@ -84,6 +85,7 @@ class StandaloneIn(BaseModel):
 def get_source(camera_id: str, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """The camera's video source (never an address: the masked form and `has_password`)."""
     require(conn, principal, PERMISSION, INSTALLATION)
+    Sources(conn, principal).require_camera(camera_id, PERMISSION)
     return svc.view(conn, svc._camera(conn, camera_id))
 
 
@@ -92,6 +94,7 @@ def put_source(camera_id: str, request: Request, principal: Principal = Depends(
                conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """Change the camera's video source (the recorder, or its own RTSP addresses)."""
     require(conn, principal, PERMISSION, INSTALLATION)
+    Sources(conn, principal).require_camera(camera_id, PERMISSION)
     body: SourceIn = _parse(request, raw, SourceIn)
     return svc.save(conn, settings_of(request), principal, camera_id, mode=body.mode, main_url=body.main_url, sub_url=body.sub_url,
                     if_revision=body.if_revision, area_id=body.area_id, request_id=_rid(request))
@@ -106,6 +109,8 @@ def test_source(request: Request, principal: Principal = Depends(_admin_ro), raw
     body: TestIn = _parse(request, raw, TestIn)
     if body.scan_id is not None or body.device_id is not None or body.profile_token is not None:
         return _test_discovered(request, conn, principal, body)
+    if body.camera_id is not None:
+        Sources(conn, principal).require_camera(body.camera_id, PERMISSION)
     return svc.test_stream(conn, settings_of(request), principal, url=body.url, camera_id=body.camera_id, profile=body.profile, request_id=_rid(request))
 
 
@@ -133,6 +138,7 @@ def create_standalone(request: Request, principal: Principal = Depends(_adder_ro
     """Add a camera without a recorder: live video and snapshots from its own RTSP addresses. Needs `system.configure` AND
     `sources.configure` (review 2630 L6)."""
     require_add_camera(conn, principal)
+    require_recorder(conn, principal, None, *ADD_PERMISSIONS)  # PAGE-ACCESS-2770-SWEEP: the line of the cameras without a recorder
     svc.ensure_webrtc_server(settings_of(request))  # NVRLESS-CAMERAS-2411: before any URL handling
     body: StandaloneIn = _parse(request, raw, StandaloneIn)
     return svc.create_standalone(conn, settings_of(request), principal, name=body.name, area_id=body.area_id, main_url=body.main_url, sub_url=body.sub_url,
@@ -146,4 +152,5 @@ def delete_standalone(camera_id: str, request: Request, principal: Principal = D
     require(conn, principal, PERMISSION, INSTALLATION)
     if not svc.CAMERA_ID_RE.fullmatch(camera_id or ""):
         raise ApiError(404, "not_found", svc.MSG["not_found"])
+    Sources(conn, principal).require_camera(camera_id, PERMISSION)
     return svc.delete_standalone(conn, settings_of(request), principal, camera_id, request_id=_rid(request))

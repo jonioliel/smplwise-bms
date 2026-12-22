@@ -23,6 +23,7 @@ import { cdt } from '../i18n/camera-discovery';
 import type { Camera } from '../api/types';
 import { cst } from '../i18n/camera-sources';
 import { sourceErrorText } from '../screens/camera-source-logic';
+import { canOpen } from '../shell/can-open';
 
 @customElement('standalone-cameras-card')
 export class StandaloneCamerasCard extends LitElement {
@@ -160,7 +161,7 @@ export class StandaloneCamerasCard extends LitElement {
           ? html`<ul>${this.cams.map((c) => html`<li data-standalone-camera=${c.id}>
               <sw-badge kind=${c.status === 'online' ? 'live' : c.status === 'offline' ? 'offline' : 'unknown'}></sw-badge>
               <span class="name">${c.name}</span>
-              <span class="acts"><sw-button size="sm" variant="ghost" icon="live" @click=${() => (window.location.hash = `#/live/cameras/${c.id}`)}>${cst('view')}</sw-button>
+              <span class="acts">${canOpen('#/live/cameras/c') ? html`<sw-button size="sm" variant="ghost" icon="live" @click=${() => (window.location.hash = `#/live/cameras/${c.id}`)}>${cst('view')}</sw-button>` : nothing}
               <sw-button size="sm" variant="ghost" icon="edit" data-standalone-edit @click=${() => (this.editing = c)}>${cst('edit')}</sw-button>
               <sw-button size="sm" variant="ghost" icon="close" data-standalone-remove @click=${() => { this.msg = ''; this.removing = c; }}>${cst('remove')}</sw-button></span>
             </li>`)}</ul>`

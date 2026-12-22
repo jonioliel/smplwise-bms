@@ -30,6 +30,8 @@
   "test_get_routes_read_conn.py": "router registry: every GET on the write connection is on the allow-list (CR-READCONN-A-2436)",
   "test_local_auth_inventory.py": "app.routes: the routes public on the local channel are exactly the reviewed set (CR-BE-GATES-2436)",
   "test_no_ip_literals.py": "git ls-files: no IP literal in any tracked file",
+  "test_page_access_sweep_2770.py": "router registry: every read route is asked by people with a closed recorder, every write route that names one refuses it, every WebSocket route builds a SocketGate (PAGE-ACCESS-2770-SWEEP)",
+  "test_page_routes_2770.py": "router registry: every API route answers to a rule of page_routes.json, every permission to a page (PAGE-ACCESS-2770)",
   "test_pdf_ligatures_2660.py": "package walk: no PDF engine forces a script on the shaping engine; every Hebrew page takes pdf_shaping.HEBREW (TEXTS-FLAKES-2660)",
   "test_plan_routes_unique.py": "router registry: no method + path is declared twice",
   "test_pwclean_295.py": "package walk: no module names a historical person-write command",
