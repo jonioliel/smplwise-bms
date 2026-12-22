@@ -32,6 +32,7 @@ from test_tickets_map_element import s4  # noqa: F401
 from smplwise import rbac
 from smplwise.db import Database, bump_permission_revision, now_iso
 from smplwise.rbac import Principal
+from smplwise.services import go2rtc as g2
 from smplwise.services import page_access as pa
 from smplwise.services import revocation
 from smplwise.services.access import row_scope
@@ -312,7 +313,7 @@ def test_settings_lists_keep_what_the_person_was_not_shown(own):
         assert set(rh.thresholds(conn)[rh.CONTINUOUS_KEY]) == {CLOSED, w["main"]}
 
 
-def test_readers_of_the_whole_installation(own):
+def test_readers_of_the_whole_installation(own, monkeypatch):
     """Cases, incidents, reports, exports: what the person holds over the installation stops at his recorders."""
     from smplwise.services import incidents as inc
 
@@ -331,13 +332,31 @@ def test_readers_of_the_whole_installation(own):
     for iid, u in (("x-free", "shut"), ("x-shut", "shut")):
         assert c.get(f"{API}/exports/{iid}/download", headers=as_user(u)).status_code == 403
     now = now_iso()
-    r = c.post(f"{API}/exports", json={"camera_id": shut, "from": now, "to": now}, headers=as_user("shut"))
-    assert r.status_code in (403, 422) and "x-" not in r.text
+    for url in ("/exports", "/exports/estimate"):
+        assert c.post(f"{API}{url}", json={"camera_id": shut, "from_at": now, "to_at": now}, headers=as_user("shut")).status_code == 403, url
+    assert c.post(f"{API}/playback/sessions", json={"camera_id": shut, "start_at": now}, headers=as_user("shut")).status_code == 403
+    assert c.post(f"{API}/playback/groups", json={"camera_ids": [w["cams"]["cam2"], shut], "start_at": now}, headers=as_user("shut")).status_code == 403
     assert c.get(f"{API}/reports/handover.pdf", headers=as_user("shut")).json()["code"] == "recorder_closed", "the hand-over document is one paper about everything"
     w["app"].state.settings = replace(w["app"].state.settings, go2rtc_url="http://go2rtc.test:1984")
     r = c.post(f"{API}/media/streams/sync?force=true", headers=as_user("shut"))
     assert r.status_code == 403 and r.json()["code"] == "recorder_closed", "writing every stream again cuts everybody who watches the closed recorder"
-    assert c.post(f"{API}/recorder-reboot", json={"camera_ids": [shut]}, headers=as_user("shut")).status_code in (403, 404, 405, 422)
+    with _read(w) as conn:
+        channel = {x["id"]: x["channel"] for x in conn.execute("SELECT id, channel FROM cameras").fetchall()}
+    names = {"shut": f"smplwise_{CLOSED}_ch{channel[shut]}_sub", "open": f"smplwise_{w['main']}_ch{channel[w['cams']['cam2']]}_sub", "foreign": "door_station"}
+
+    class Go2rtc:
+        def __init__(self, _settings: Any) -> None: ...
+
+        def list_streams(self) -> dict[str, Any]:
+            return {n: g2.StreamInfo(name=n, sources=["rtsp://cam.test/1"], online=True) for n in names.values()}
+
+        def info(self) -> dict[str, Any]:
+            return {"version": "1"}
+
+    monkeypatch.setattr(g2, "Go2rtc", Go2rtc)
+    got = {u: _json(w, "/media/streams", u) for u in ("free", "shut")}
+    assert {u: {s["name"] for s in a["streams"]} for u, a in got.items()} == {"free": {names["shut"], names["open"]}, "shut": {names["open"]}}
+    assert {a["foreign_streams"] for a in got.values()} == {1}, "a closed recorder's stream is not counted as somebody else's"
 
 
 def test_acknowledging_a_row_of_a_closed_recorder(own):
