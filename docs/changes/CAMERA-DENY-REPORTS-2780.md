@@ -39,7 +39,7 @@ A camera that is open to a person stays with him:
 | Preview of sharing a room | the line of a camera that is not in his camera list, without its name and its id |
 | Action log | every row, with its time, actor, action and decision. A row about a closed camera or recorder has no id and no details; another row loses only the details that name one. A search by the id of a closed one finds nothing |
 | Image health | without the camera, unless he may watch it live: then he reads it like everybody who does |
-| Image health settings, recorder health, recording proof, recordings per camera, other people's exports, the delivery log | what they do for a recorder choice, for a deny too |
+| Image health settings, recorder health, recording proof, recordings per camera, other people's exports, the delivery log, the zones of people counting | what they do for a recorder choice, for a deny too |
 
 ## The hand-over report
 
@@ -67,7 +67,7 @@ No migration and no new route.
   the document, a deny through a group and through the floor, one that has ended, a deny of one permission alone (what it leaves), an open camera that shares
   a closed one's name, a custom role, a site
   administrator, a system administrator.
-- `tests/test_page_access_sweep_2770.py`: a person with a deny on the camera joins the sweep over every read route.
+- `tests/test_page_access_sweep_2770.py`: a person with a deny on the camera's floor joins the sweep over every read route.
 - `tests/test_site_handover_2640.py`: the camera without a picture is now the one whose live video alone is denied.
 - `frontend/tests/evidence-camera-deny-reports-2780.spec.ts`: the three screens at three sizes, mocked answers.
 
