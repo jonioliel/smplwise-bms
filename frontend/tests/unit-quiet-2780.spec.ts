@@ -101,6 +101,13 @@ test.describe('quiet(): the page is at rest', () => {
     expect(await took(() => quiet(page, { cap: 6000, still: 200 }))).toBeLessThan(3000);
   });
 
+  test('a page that loads itself again while it is waited for is not at rest: the wait goes on in the new page', async ({ page }) => {
+    watchRequests(page);
+    await open(page, "if (sessionStorage.getItem('again')) window.second = 1; else setTimeout(() => { sessionStorage.setItem('again', '1'); location.reload(); }, 150);");
+    await quiet(page, { cap: 8000, still: 250 });
+    expect(await page.evaluate(() => (window as unknown as { second?: number }).second)).toBe(1);
+  });
+
   test('a page that got no processor time is not a page at rest: the still time counts only with three looks at it', async ({ page }) => {
     // the page works for 700 ms without a break and only then draws: the first look after it sees nothing new and 700 ms gone
     await open(page, "window.go = () => setTimeout(() => { const t = performance.now(); while (performance.now() - t < 700); setTimeout(() => { document.body.append('drawn'); window.done = 1; }, 60); }, 70);");
