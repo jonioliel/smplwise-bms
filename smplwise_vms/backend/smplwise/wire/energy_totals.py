@@ -1,0 +1,80 @@
+"""Response models of the sums of the electricity meters (services/meter_totals.py; docs/changes/METER-TOTALS-2790.md): one shape on every
+screen, so the same building shows the same number everywhere.
+
+Power is kW, energy kWh. A number nobody knows is null, never 0, and every sum says how many meters are missing from it."""
+from __future__ import annotations
+
+from typing import Literal
+
+from . import WireModel
+from .building_filter import BuildingFilter
+
+
+class EnergyTotal(WireModel):
+    """One period of some meters. `total` = the number a screen shows, and `of` = what it was made of: `main` = what the main meters measured
+    and the meters no main meter covers; `units` = the meters that feed no other meter, when there is no main meter or it has no number.
+
+    `main` = the main meters alone (null when one of them has no number). `units` = the known ones of the meters that feed no other. `gap` = `total`
+    minus `units`, only for `of` = `main`; it can be below zero, and what the `units_missing` meters used is in it. `missing` = the meters
+    that belong in `total` and have no number, a silent main meter among them; a paused meter is not counted. `behind` = the meters in
+    `total` that stopped reporting: their number ends at their last report."""
+    total: float | None
+    of: Literal["main", "units"] | None
+    main: float | None
+    units: float | None
+    gap: float | None
+    missing: int
+    units_missing: int
+    behind: int
+
+
+class EnergyTotals(WireModel):
+    """The sums of some meters: a site, a building or a chosen place. `reason`: `no_meters`; `several_mains` = main meters of one building
+    that the tree does not put above or beside one another, so nobody knows what they measured together, and `total` is the units.
+    `now` = the load (kW), null when no meter measures power. `today`, `month` = since midnight and since the first of the month (kWh), each by
+    what is known in it. `yesterday` = yesterday until this time of day, of the same meters that made `today`. `main_ids`, `unit_ids` = the
+    meters in use behind `main` and `units`."""
+    reason: Literal["no_meters", "several_mains"] | None
+    main_ids: list[str]
+    unit_ids: list[str]
+    now: EnergyTotal | None
+    today: EnergyTotal
+    yesterday: EnergyTotal
+    month: EnergyTotal
+
+
+class EnergyRangeTotal(EnergyTotal):
+    """The same, of the time that was asked for."""
+    start: str
+    end: str
+
+
+class EnergyTotalPoint(WireModel):
+    """One hour or one local day of the range, of the meters that made the `total` of the whole range."""
+    t: str
+    total: float | None
+    main: float | None
+    units: float | None
+    gap: float | None
+    missing: int
+
+
+class EnergyTotalArea(WireModel):
+    """What the units of one place used today: `id` as the meters page has it in its address (`unit:`, `shared:`, an area, `_none`). `name` is
+    the area's, `unit_kind` and `unit_label` name a unit. The places add up to `today.units`."""
+    id: str
+    name: str | None
+    floor_id: str | None
+    unit_kind: str | None
+    unit_label: str | None
+    today: float | None
+    missing: int
+
+
+class EnergyTotalsPage(EnergyTotals):
+    """`area` = the place that was asked for. `range` and `points` only when a time and a step were asked for."""
+    area: str | None
+    range: EnergyRangeTotal | None
+    points: list[EnergyTotalPoint] | None
+    areas: list[EnergyTotalArea]
+    building_filter: BuildingFilter | None = None
