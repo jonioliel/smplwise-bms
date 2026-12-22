@@ -283,6 +283,8 @@ export class TenantsStructure extends LitElement {
     /* a low phone, where the building chooser (a site of several buildings) or a dry run's box takes the height: the title goes without its
        line of explanation */
     @media (max-width: 30em) and (max-height: 44em) { .top[data-brief] .sub { display: none; } }
+    /* UNIT-TYPES-2780: a phone's row of pages stands on its own line; the line of explanation gives it the height, except on a tall phone */
+    @media (max-width: 30em) and (max-height: 54em) { .top[data-paged] .sub { display: none; } }
     @media (pointer: coarse) { .pill, .ucell, .uslot { min-block-size: var(--sw-touch); } }
   `;
 
@@ -569,6 +571,10 @@ export class TenantsStructure extends LitElement {
   }
   private t(key: TsKey, vars?: Record<string, string | number>) {
     return tw(key, this.kind, { units: unitsW(this.view?.floors.flatMap((f) => f.units) ?? [], this.kind), ...vars });
+  }
+  /** The same for what speaks of the chosen floor alone: a floor of apartments says apartments, whatever the garage below holds. */
+  private tf(key: TsKey) {
+    return this.t(key, { units: unitsW(this.floor?.units ?? [], this.kind) });
   }
   private get rows(): PicFloor[] {
     return this.plan ? planRows(this.plan) : storedRows(this.view?.floors ?? []);
@@ -1017,7 +1023,7 @@ export class TenantsStructure extends LitElement {
     return html`<section class="panel" data-step="floor" ?data-on=${this.step === 'floor'} data-structure-floor=${f.key} data-view=${view}>
       <h3><span>${f.name}</span><small>${this.t('floorCards', { n: cards })}</small><span class="sp"></span>
         ${edit ? this.stepper(f.units.length, 0, this.view!.limits.per_floor, (n) => (n > f.units.length ? void this.grow() : this.shrink(f)),
-          this.t('unitsOnFloor'), 'floor') : nothing}</h3>
+          this.tf('unitsOnFloor'), 'floor') : nothing}</h3>
       ${f.units.length ? this.unitList(shown, page, pages, f.units.length)
         : html`<p class="hint" data-structure-state="no-units">${this.t('noUnitsOnFloor')}</p>
           ${edit && f.removable && this.ask?.what !== 'floor' ? html`<div class="foot"><span class="sp"></span><sw-button size="sm" variant="ghost" icon="trash" ?disabled=${this.busy}
@@ -1052,7 +1058,7 @@ export class TenantsStructure extends LitElement {
    */
   private unitList(shown: PicUnit[], page: number, pages: number, total: number) {
     const per = this.perPage;
-    const list = html`<div class="ulist" role="group" aria-label=${this.t('unitsOnFloor')} data-unit-list>${shown.map((x) => html`<button type="button" class="ucell"
+    const list = html`<div class="ulist" role="group" aria-label=${this.tf('unitsOnFloor')} data-unit-list>${shown.map((x) => html`<button type="button" class="ucell"
         aria-current=${x.key === this.unitKey ? 'true' : 'false'} data-cell=${x.label} ?data-empty=${x.kind === 'vacant'} @click=${() => this.pickUnit(x.key)}>
         <b title=${unitName(x)}>${unitName(x)}</b>${x.cards ? html`<small>${this.t('cardsN', { n: x.cards })}</small>` : x.kind === 'vacant' ? html`<small>${this.t('k.vacant')}</small>` : nothing}</button>`)}${
       pages > 1 ? Array.from({ length: per - shown.length }, () => html`<span class="uslot" aria-hidden="true"></span>`) : nothing}</div>`;
@@ -1061,9 +1067,9 @@ export class TenantsStructure extends LitElement {
     // the wider screens' stand one above the other at the end, up and down (a key at either side took two cells' width of the tablet's
     // narrow column)
     const prev = (icon: 'chevronBack' | 'chevronUp') => html`<button type="button" class="pgkey" data-unit-prev ?disabled=${page === 0}
-      aria-label=${this.t('unitsPrev')} @click=${(e: Event) => void this.turn(page - 1, e)}><sw-icon name=${icon} size="18"></sw-icon></button>`;
+      aria-label=${this.tf('unitsPrev')} @click=${(e: Event) => void this.turn(page - 1, e)}><sw-icon name=${icon} size="18"></sw-icon></button>`;
     const next = (icon: 'chevron' | 'chevronDown') => html`<button type="button" class="pgkey" data-unit-next ?disabled=${page >= pages - 1}
-      aria-label=${this.t('unitsNext')} @click=${(e: Event) => void this.turn(page + 1, e)}><sw-icon name=${icon} size="18"></sw-icon></button>`;
+      aria-label=${this.tf('unitsNext')} @click=${(e: Event) => void this.turn(page + 1, e)}><sw-icon name=${icon} size="18"></sw-icon></button>`;
     const from = page * per + 1;
     const place = html`<span class="sr" role="status" data-unit-page>${this.t('unitsPage', { from, to: Math.min(total, from + per - 1), n: total })}</span>`;
     return this.phone ? html`<div class="paged" data-unit-pager>${prev('chevronBack')}${list}${next('chevron')}${place}</div>`
@@ -1107,7 +1113,7 @@ export class TenantsStructure extends LitElement {
     if (this.error && !this.summary) return html`<sw-state-panel state="error" heading=${this.t('loadError')} hint=${this.error} actionLabel=${this.t('retry')} @action=${() => void this.load()}></sw-state-panel>`;
     if (!this.summary) return html`<sw-state-panel state="loading"></sw-state-panel>`;
     if (!this.summary.buildings.length) return html`<sw-state-panel icon="building" state="empty" heading=${this.t('noBuildings')} hint=${this.t('noBuildingsHint')} data-structure-state="no-buildings"></sw-state-panel>`;
-    const head = html`<div class="top" ?data-brief=${this.summary.buildings.length > 1 || !!this.plan}><div class="t"><h2>${this.t('title')}</h2><p class="sub">${this.t('sub')}</p></div>${this.chooser()}
+    const head = html`<div class="top" ?data-brief=${this.summary.buildings.length > 1 || !!this.plan} ?data-paged=${this.pages.length > 1}><div class="t"><h2>${this.t('title')}</h2><p class="sub">${this.t('sub')}</p></div>${this.chooser()}
       ${this.pageRow()}</div>`;
     if (this.error) return html`${head}<sw-state-panel state="error" heading=${this.t('loadError')} hint=${this.error} actionLabel=${this.t('retry')} @action=${() => void this.load()}></sw-state-panel>`;
     if (!this.view) return html`${head}<sw-state-panel state="loading"></sw-state-panel>`;
