@@ -1,7 +1,7 @@
 /**
- * METER-CONTROL-2780 (mockup), in the pages themselves. `@unit-page-spec`: it runs against a server.
- *   the development server (the mockup):  SW_UNIT_PAGES=1 SW_BASE_URL=http://127.0.0.1:5278/ npx playwright test -c playwright.unit.config.ts tests/unit-meter-control-pages-2780.spec.ts
- *   a build of the product:               only the first test runs, and it says that the mockup's address changes nothing.
+ * METER-CONTROL-2780, in the pages themselves. `@unit-page-spec`: it runs against a server.
+ *   the development server (the invented building):  SW_UNIT_PAGES=1 SW_BASE_URL=http://127.0.0.1:5278/ npx playwright test -c playwright.unit.config.ts tests/unit-meter-control-pages-2780.spec.ts
+ *   a build of the product:               only the first test runs: the tab is there, and the mockup's address changes nothing.
  */
 import { expect, test, type Page } from '@playwright/test';
 
@@ -37,16 +37,21 @@ const inside = (page: Page, root: string, kept: string[]) =>
     return { marks: [...marks], words: [...words].filter(Boolean) };
   }, kept);
 
-test('a build of the product ignores the address of the mockup; the development server adds one tab', async ({ page }) => {
+test('the tab is in the product; the address of the mockup changes nothing in a build', async ({ page }) => {
   await open(page, 'meters');
   await expect(page.locator('[data-elec-meters], [data-tiles]').first()).toBeVisible();
-  await expect(page.locator(TAB).first()).toHaveCount((await isMockup(page)) ? 1 : 0);
+  const invented = await isMockup(page);
+  await expect(page.locator(TAB).first()).toHaveCount(1);
+  await open(page, 'control');
+  await expect(page.locator('elec-control-page')).toHaveAttribute('data-mc-ready', '');
+  // without a server and without the invented building: the demo's own meters, which have a counter and measure nothing else
+  await expect(page.locator('mc-overview').getByText('107').first()).toHaveCount(invented ? 1 : 0);
 });
 
-test.describe('the mockup', () => {
+test.describe('the invented building', () => {
   test.beforeEach(async ({ page }) => {
     await open(page, 'meters');
-    test.skip(!(await isMockup(page)), 'the mockup is in the development server only');
+    test.skip(!(await isMockup(page)), 'the invented building is in the development server only');
   });
 
   for (const id of ['main', 'sh1', 'sh4', 'sh5', 'ev8']) {
