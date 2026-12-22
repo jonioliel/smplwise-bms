@@ -1,0 +1,147 @@
+"""RESIDENT-BILLS-2790 test world: the residents' gate (tests/tenants_gate_world.py) with three customers behind it, their electricity bills
+from the billing API over a fake readings store (tests/energy_billing_world.py), one clock for all of it, and a PDF renderer that keeps what
+it was given. The day is 10 December 2026, noon. Every name, number and address is invented.
+
+    A-5: "פז אלון" until 30.9 (customer `before`), then דנה from 1.10 (customer `dana`) with her partner אורי, who is not marked
+    A-9: אלי (customer `eli`), the neighbour
+    meters: m1 of A-5 and m2 of A-9, both 1 kWh an hour since 1.7"""
+from __future__ import annotations
+
+import datetime as dt
+from dataclasses import dataclass, field
+from typing import Any
+
+from energy_billing_world import FakeReadings, utc
+from tenants_gate_world import API, PHONE_A, PHONE_B, Gate, build_gate, crid, set_switch
+
+NOW = utc(2026, 12, 10, 10)
+PHONE_PARTNER = "050-000-0104"
+PHONE_BEFORE = "050-000-0105"
+DANA, ELI, PARTNER, BEFORE = "דנה לוי", "אלי מזרחי", "אורי לוי", "פז אלון"
+TAX_ID = "000000018"  # invented; must never leave the server towards a resident
+SEP, OCT, NOV = ("2026-09-01", "2026-09-30"), ("2026-10-01", "2026-10-31"), ("2026-11-01", "2026-11-30")
+
+
+@dataclass
+class World:
+    g: Gate
+    readings: FakeReadings
+    drawn: list[dict[str, Any]] = field(default_factory=list)  # the snapshots the renderer was given
+    customers: dict[str, dict[str, Any]] = field(default_factory=dict)  # name -> the customer card
+    accounts: dict[str, dict[str, Any]] = field(default_factory=dict)
+    tariff: str = ""
+    phones: dict[str, dict[str, Any]] = field(default_factory=dict)
+
+    # ------------------------------------------------------------ the operator's side
+    def api(self, method: str, path: str, body: dict | None = None, expect: int = 200, headers: dict | None = None) -> Any:
+        r = self.g.c.request(method, API + path, json=body, headers=headers or {})
+        assert r.status_code == expect, f"{method} {path}: {r.status_code} {r.text}"
+        return r.json() if r.content else None
+
+    def account(self, name: str, meter: str, first: str, energy_id: str) -> dict[str, Any]:
+        self.accounts[name] = self.api("POST", "/energy/accounts", {
+            "name": f"חשמל {name}", "customer_id": energy_id, "formula": {"text": f"[{meter}]"}, "tariff_id": self.tariff, "period_months": 1,
+            "period_anchor_day": 1, "first_period_start": first, "auto_mode": "off"}, 201)
+        return self.accounts[name]
+
+    def customer(self, name: str, meter: str, first: str, holdings: list[dict[str, Any]], card: str | None = None) -> dict[str, Any]:
+        """A billing customer with an account, and the customer card that joins it to its places and its people (nobody is marked yet)."""
+        e = self.api("POST", "/energy/customers", {"name": name, "tax_id": TAX_ID, "notes": "הערה פנימית", "address": "רחוב הדוגמה 1"}, 201)
+        self.account(name, meter, first, e["id"])
+        self.customers[name] = self.api("POST", "/customers", {"name": name, "energy_customer_id": e["id"], "holdings": holdings,
+                                                               "contacts": [self.g.cards[card]["id"]] if card else []}, 201)
+        return self.customers[name]
+
+    def bill(self, name: str, period: tuple[str, str], *, issue: bool = True) -> dict[str, Any]:
+        b = self.api("POST", f"/energy/accounts/{self.accounts[name]['id']}/bills",
+                     {"client_request_id": crid(), "period": {"from": period[0], "to": period[1]}}, 201)
+        if issue:
+            b = self.api("POST", f"/energy/bills/{b['id']}/issue", {"row_version": b["row_version"], "client_request_id": crid()})
+        return b
+
+    def mark(self, customer: str, card: str, sees: bool = True) -> None:
+        self.api("POST", f"/customers/{self.customers[customer]['id']}/contacts", {"card_id": self.g.cards[card]["id"], "sees_bills": sees})
+
+    def since(self, card: str, day: str | None) -> None:
+        self.sql("UPDATE tenant_cards SET lives_from = ? WHERE id = ?", day, self.g.cards[card]["id"])
+
+    def holding(self, customer: str, **patch: str | None) -> None:
+        """The first holding of the customer, changed on the database: what the operator's screen writes, without its own rules."""
+        for k, v in patch.items():
+            self.sql(f"UPDATE customer_holdings SET {k} = ? WHERE id = ?", v, self.customers[customer]["holdings"][0]["id"])
+
+    def sql(self, statement: str, *args: Any) -> None:
+        with self.g.db.connection() as conn:
+            conn.execute(statement, args)
+
+    def switch(self, on: bool) -> None:
+        self.g.put_settings(values={"bills.enabled": on})
+
+    # ------------------------------------------------------------ the resident's side
+    def sign_in(self, card: str, phone: str) -> dict[str, Any]:
+        p = self.phones[card] = self.g.pair(phone, client=self.g.public(f"2001:db8:{0x90 + len(self.phones):x}::7"))
+        self.g.session(p)
+        return p
+
+    def get(self, card: str, path: str = "", expect: int = 200) -> Any:
+        r = self.g.get(self.phones[card], f"/api/bills{path}")
+        assert r.status_code == expect, f"{path}: {r.status_code} {r.content[:200]!r}"
+        return r.json() if r.headers.get("content-type", "").startswith("application/json") else r
+
+    def ids(self, card: str) -> list[str]:
+        return [b["id"] for b in self.get(card)["items"]]
+
+    def report(self, card: str, bill_id: str, kind: str = "electricity", *, means: str | None = "transfer", request: str | None = None):
+        body = {"client_request_id": request or crid(), **({"means": means} if means else {})}
+        return self.g.post(self.phones[card], f"/api/bills/{kind}/{bill_id}/report", body)
+
+
+def build(settings, monkeypatch) -> World:
+    from smplwise.services import energy_billing as eb
+    from smplwise.services import energy_billing_pdf as pdfseam
+    from smplwise.services.energy_billing_provider import set_provider
+    from smplwise.services.tenants import gate_payments
+
+    readings = FakeReadings()
+    for meter, name in (("m1", "מונה 5"), ("m2", "מונה 9")):
+        readings.add_meter(meter, name)
+        readings.linear(meter, utc(2026, 6, 30, 21), NOW, 1_000_000, 1000, dt.timedelta(hours=6))
+    set_provider(readings)
+    monkeypatch.setattr(eb, "now_utc", lambda: NOW)
+    monkeypatch.setattr(gate_payments, "_now", NOW.timestamp)
+    g = build_gate(settings, monkeypatch)
+    w = World(g, readings)
+
+    def draw(snapshot, *, logo=None, watermark=None) -> bytes:
+        w.drawn.append(snapshot)
+        return b"%PDF-1.7 " + str(snapshot["bill"]["number"]).encode() + b"\n%%EOF"
+
+    pdfseam.set_renderer(draw)
+    set_switch(g.db, "customers.enabled", True)
+    g.card("a5", PARTNER, PHONE_PARTNER)
+    w.api("POST", "/energy/vat-rates", {"effective_from": "2025-01-01", "rate_percent": "18"}, 201)
+    w.tariff = w.api("POST", "/energy/tariffs", {"name": "כללי", "price": "0.5000", "price_mode": "ex_vat", "effective_from": "2026-01-01"}, 201)["id"]
+    a5, a9 = g.ids["a5"], g.ids["a9"]
+    w.customer(BEFORE, "מונה 5", "2026-07-01", [{"unit_id": a5, "starts_on": "2026-01-01", "ends_on": "2026-09-30"}])
+    w.bill(BEFORE, SEP)
+    w.customer(DANA, "מונה 5", "2026-10-01", [{"unit_id": a5, "starts_on": "2026-10-01"}], DANA)
+    w.customer(ELI, "מונה 9", "2026-10-01", [{"unit_id": a9, "starts_on": "2026-10-01"}], ELI)
+    w.mark(DANA, DANA)
+    w.mark(ELI, ELI)
+    for name in (DANA, ELI, PARTNER):
+        w.since(name, "2026-10-01")
+    w.api("POST", f"/customers/{w.customers[DANA]['id']}/contacts", {"card_id": g.cards[PARTNER]["id"]})
+    w.switch(True)
+    return w
+
+
+def close() -> None:
+    from smplwise.services import energy_billing_pdf as pdfseam
+    from smplwise.services.energy_billing_provider import set_provider
+
+    set_provider(None)
+    pdfseam.set_renderer(None)
+
+
+__all__ = ["BEFORE", "DANA", "ELI", "NOV", "NOW", "OCT", "PARTNER", "PHONE_A", "PHONE_B", "PHONE_BEFORE", "PHONE_PARTNER", "SEP", "TAX_ID", "World", "build",
+           "close"]

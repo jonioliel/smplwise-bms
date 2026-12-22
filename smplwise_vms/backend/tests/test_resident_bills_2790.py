@@ -1,0 +1,464 @@
+"""RESIDENT-BILLS-2790 (docs/changes/RESIDENT-BILLS-2790.md): the bills and the consumption a resident is sent through the residents' gate.
+
+Negative first: the switch is off, a person who is not marked, another customer's bill, a bill of the days before the entry or after the
+exit, a draft, a cancelled bill - all of them get the bytes of an id that does not exist. Then what is sent (the bills of the stay, one
+bill, its file, the consumption by month), "I paid" and the management's answer, the limits and the log. World:
+tests/resident_bills_world.py; every name and number is invented."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+from resident_bills_world import BEFORE, DANA, ELI, NOV, OCT, PARTNER, PHONE_A, PHONE_B, PHONE_PARTNER, SEP, TAX_ID, build, close
+from tenants_gate_world import API, crid, set_switch
+
+from smplwise.wire import resident_bills as RW
+from smplwise.wire import tenants_resident as TW
+
+ROOT = Path(__file__).resolve().parents[3]
+NO_SUCH = "0123456789abcdef"
+
+
+@pytest.fixture()
+def w(settings, monkeypatch):
+    world = build(settings, monkeypatch)
+    yield world
+    close()
+
+
+def shape(r) -> tuple:
+    return r.status_code, r.content, sorted((k, v) for k, v in r.headers.items() if k != "date")
+
+
+def ask_all(w, card: str, bill_id: str, kind: str = "electricity") -> dict[str, tuple]:
+    """Every route that names a bill, as this person asks it."""
+    p, base = w.phones[card], f"/api/bills/{kind}/{bill_id}"
+    return {"bill": shape(w.g.get(p, base)), "file": shape(w.g.get(p, f"{base}/file")), "report": shape(w.report(card, bill_id, kind))}
+
+
+def nothing_there(w, card: str) -> dict[str, tuple]:
+    out = ask_all(w, card, NO_SUCH)
+    assert {s[0] for s in out.values()} == {404}
+    return out
+
+
+def closed(w, card: str) -> None:
+    """This person has no bills here at all: the two reads without an id say so too."""
+    for path in ("/api/bills", "/api/bills/usage"):
+        assert shape(w.g.get(w.phones[card], path)) == nothing_there(w, card)["bill"], path
+
+
+# ---------------------------------------------------------------- the contract
+
+def test_the_examples_are_the_models():
+    doc = json.loads((ROOT / "contracts" / "examples" / "resident-bills.example.json").read_text(encoding="utf-8"))
+    for name, value in doc.items():
+        if name != "comment":
+            model = getattr(TW, name, None) or getattr(RW, name)
+            assert model.model_validate(value).model_dump(mode="json") == value, name
+
+
+# ---------------------------------------------------------------- who sees nothing
+
+def test_a_new_installation_shows_no_bill_to_a_resident(w):
+    bill = w.bill(DANA, OCT)
+    w.switch(False)
+    w.sign_in(DANA, PHONE_A)
+    assert w.g.c.get(f"{API}/tenants/settings").json()["values"]["bills.enabled"] is False
+    closed(w, DANA)
+    assert ask_all(w, DANA, bill["id"]) == nothing_there(w, DANA)
+    w.switch(True)
+    assert w.ids(DANA) == [bill["id"]]
+    set_switch(w.g.db, "customers.enabled", False)
+    closed(w, DANA)
+
+
+def test_the_switch_is_off_until_it_is_turned_on_and_only_by_the_system_administrator(w):
+    from smplwise.services.tenants import settings_doc as sd
+
+    spec = sd.SCHEMA["bills.enabled"]
+    assert (spec.default, spec.who, spec.per_building) == (False, "sys", False)
+
+
+def test_a_person_who_is_not_marked_has_no_bills(w):
+    bill = w.bill(DANA, OCT)
+    w.sign_in(PARTNER, PHONE_PARTNER)
+    closed(w, PARTNER)
+    assert ask_all(w, PARTNER, bill["id"]) == nothing_there(w, PARTNER)
+    w.mark(DANA, PARTNER)
+    assert w.ids(PARTNER) == [bill["id"]]
+    w.mark(DANA, PARTNER, False)
+    closed(w, PARTNER)
+
+
+def test_a_neighbours_bill_does_not_exist(w):
+    mine, his = w.bill(DANA, OCT), w.bill(ELI, OCT)
+    w.sign_in(DANA, PHONE_A)
+    w.sign_in(ELI, PHONE_B)
+    assert (w.ids(DANA), w.ids(ELI)) == ([mine["id"]], [his["id"]])
+    assert ask_all(w, DANA, his["id"]) == nothing_there(w, DANA)
+    assert ask_all(w, ELI, mine["id"]) == nothing_there(w, ELI)
+    assert ask_all(w, DANA, mine["id"], "water") == nothing_there(w, DANA), "the kind is part of the name of a bill"
+
+
+def test_the_bills_of_who_lived_there_before_do_not_exist(w):
+    old = w.g.rows("SELECT id FROM energy_bills WHERE state = 'issued'")[0]["id"]
+    w.sign_in(DANA, PHONE_A)
+    assert w.ids(DANA) == []
+    assert ask_all(w, DANA, old) == nothing_there(w, DANA)
+
+
+def test_a_draft_and_a_cancelled_bill_do_not_exist(w):
+    draft, bill = w.bill(DANA, NOV, issue=False), w.bill(DANA, OCT)
+    w.sign_in(DANA, PHONE_A)
+    assert w.ids(DANA) == [bill["id"]]
+    assert ask_all(w, DANA, draft["id"]) == nothing_there(w, DANA)
+    now = w.api("GET", f"/energy/bills/{bill['id']}")
+    w.api("POST", f"/energy/bills/{bill['id']}/void", {"reason": "בדיקה", "row_version": now["row_version"]})
+    assert w.ids(DANA) == []
+    assert ask_all(w, DANA, bill["id"]) == nothing_there(w, DANA), "an old link"
+
+
+@pytest.mark.parametrize("card_from, starts_on, ends_on, seen", [
+    ("2026-10-01", "2026-10-01", None, ["nov", "oct"]),
+    ("2026-10-02", "2026-10-01", None, ["nov"]),  # he came a day later than the customer
+    ("2026-10-01", "2026-10-02", None, ["nov"]),  # the customer came a day after the period began
+    ("2026-01-01", "2026-10-01", None, ["nov", "oct"]),
+    ("2026-10-01", None, None, []),  # nobody said since when
+    ("2026-10-01", "2026-10-01", "2026-11-29", ["oct"]),  # left a day before the period ended
+    ("2026-10-01", "2026-10-01", "2026-11-30", ["nov", "oct"]),
+    ("2026-10-01", "2026-10-01", "2026-12-10", ["nov", "oct"]),  # leaves today
+    ("2026-12-01", "2026-10-01", None, []),
+])
+def test_only_a_bill_whose_whole_period_is_inside_the_stay(w, card_from, starts_on, ends_on, seen):
+    bills = {"oct": w.bill(DANA, OCT)["id"], "nov": w.bill(DANA, NOV)["id"]}
+    w.since(DANA, card_from)
+    w.holding(DANA, starts_on=starts_on, ends_on=ends_on)
+    w.sign_in(DANA, PHONE_A)
+    if starts_on is None:
+        closed(w, DANA)
+    else:
+        assert w.ids(DANA) == [bills[k] for k in seen]
+    for name, bill_id in bills.items():
+        if name not in seen:
+            assert ask_all(w, DANA, bill_id) == nothing_there(w, DANA), name
+
+
+def test_without_a_move_in_date_the_stay_begins_when_the_card_was_made(w):
+    w.bill(DANA, OCT)
+    w.since(DANA, None)
+    w.sql("UPDATE tenant_cards SET created_at = '2026-11-01T08:00:00Z' WHERE id = ?", w.g.cards[DANA]["id"])
+    nov = w.bill(DANA, NOV)
+    w.sign_in(DANA, PHONE_A)
+    assert w.ids(DANA) == [nov["id"]] and w.get(DANA)["since"] == "2026-11-01"
+
+
+def test_the_exit_written_on_the_card_ends_the_stay_too(w):
+    first = w.bill(DANA, OCT)
+    w.bill(DANA, NOV)
+    w.sql("UPDATE tenant_cards SET lives_until = '2026-11-20' WHERE id = ?", w.g.cards[DANA]["id"])
+    w.sign_in(DANA, PHONE_A)
+    assert w.ids(DANA) == [first["id"]]
+    assert w.get(DANA, "/usage")["items"][0]["months"][-1]["period"] == {"start": "2026-11-01", "end": "2026-11-20"}
+
+
+def test_whoever_left_and_whose_card_was_removed_is_signed_out(w):
+    bill = w.bill(DANA, OCT)
+    w.sign_in(DANA, PHONE_A)
+    assert w.ids(DANA) == [bill["id"]]
+    card = w.g.card_now(DANA)
+    w.api("DELETE", f"/tenants/cards/{card['id']}?revision={card['revision']}", None, 200)
+    for path in ("/api/bills", "/api/bills/usage", f"/api/bills/electricity/{bill['id']}", f"/api/bills/electricity/{bill['id']}/file"):
+        assert w.g.get(w.phones[DANA], path).status_code == 401, path
+
+
+def test_a_number_that_was_just_changed_does_not_open_the_earlier_bills(w):
+    bill = w.bill(DANA, OCT)
+    w.sql("UPDATE tenant_cards SET phone_changed_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), phone_changed_us = 1 WHERE id = ?", w.g.cards[DANA]["id"])
+    w.sign_in(DANA, PHONE_A)
+    assert ask_all(w, DANA, bill["id"]) == nothing_there(w, DANA)
+    w.sql("UPDATE tenant_cards SET same_person_at = '2026-12-10T09:00:00Z' WHERE id = ?", w.g.cards[DANA]["id"])
+    assert w.ids(DANA) == [bill["id"]], "another manager confirmed it is the same person"
+
+
+# ---------------------------------------------------------------- what is sent
+
+def test_the_bills_of_the_stay_the_newest_first(w):
+    first, second = w.bill(DANA, OCT), w.bill(DANA, NOV)
+    w.sign_in(DANA, PHONE_A)
+    got = w.get(DANA)
+    assert TW.ResidentBills.model_validate(got).model_dump(mode="json") == got
+    assert [b["id"] for b in got["items"]] == [second["id"], first["id"]] and got["since"] == "2026-10-01" and got["more"] is False
+    assert got["latest"] == {"electricity": second["id"], "water": None}
+    assert got["items"][0] == {
+        "kind": "electricity", "id": second["id"], "number": second["number"], "period": {"start": "2026-11-01", "end": "2026-11-30"}, "issued_on": "2026-12-10",
+        "due_on": second["due_date"], "quantity": "720.00", "unit": "kwh", "total": "424.80", "paid": False, "receipt": None, "report": None,
+        "can_report": True, "file": True}
+
+
+def test_one_bill_with_the_lines_it_adds_up_from(w):
+    bill = w.bill(DANA, NOV)
+    w.sign_in(DANA, PHONE_A)
+    got = w.get(DANA, f"/electricity/{bill['id']}")
+    assert TW.ResidentBill.model_validate(got).model_dump(mode="json") == got
+    assert got["lines"] == [{"what": "energy", "label": None, "period": {"start": "2026-11-01", "end": "2026-11-30"}, "quantity": "720.00",
+                             "unit_price": "0.5000", "amount": "360.00", "vat": "64.80", "total": "424.80"}]
+    assert (got["amount"], got["vat"], got["bill"]["total"]) == ("360.00", "64.80", "424.80")
+
+
+def test_nothing_of_the_office_is_in_any_answer(w):
+    bill = w.bill(DANA, NOV)
+    w.api("POST", f"/energy/bills/{bill['id']}/sent", {"how": "email", "note": "הערה על המשלוח"})
+    w.sign_in(DANA, PHONE_A)
+    w.report(DANA, bill["id"])
+    w.api("POST", f"/energy/bills/{bill['id']}/paid", {"at": "2026-12-09", "reference": "אסמכתה 77"})
+    everything = "".join(json.dumps(w.get(DANA, p), ensure_ascii=False) for p in ("", f"/electricity/{bill['id']}", "/usage"))
+    for word in (TAX_ID, "הערה", "אסמכתה", "joni", "issued_by", "customer_id", "account_id", w.accounts[DANA]["id"], "מונה 5"):
+        assert word not in everything, word
+
+
+def test_the_file_of_a_bill(w):
+    w.bill(DANA, OCT)
+    bill = w.bill(DANA, NOV)
+    w.sign_in(DANA, PHONE_A)
+    r = w.get(DANA, f"/electricity/{bill['id']}/file")
+    assert r.content.startswith(b"%PDF") and r.headers["content-type"] == "application/pdf" and "no-store" in r.headers["cache-control"]
+    drawn = w.drawn[-1]
+    assert TAX_ID not in json.dumps(drawn), "no identity number in what a resident's file is drawn from"
+    days = [p["from"] for p in [*drawn["history"]["previous"], drawn["history"]["same_period_last_year"]] if p]
+    assert days == ["2026-10-01"], "the chart begins with the stay"
+    assert drawn["totals"] == bill["snapshot"]["totals"] and drawn["lines"] == bill["snapshot"]["lines"], "the money is the sealed bill's"
+
+
+def test_a_file_drawn_for_a_resident_prints_the_id_of_the_sealed_bill(w):
+    """The short id in the footer is how the office and the resident know they hold the same bill."""
+    from smplwise.services.bill_pdf_model import BillSnapshot
+
+    bill = w.bill(DANA, OCT)
+    w.sign_in(DANA, PHONE_A)
+    w.get(DANA, f"/electricity/{bill['id']}/file")
+    assert w.drawn[-1]["history"]["previous"] == [], "the days before the stay are not in it"
+    assert BillSnapshot.from_billing_snapshot(w.drawn[-1]).snapshot_hash == BillSnapshot.from_billing_snapshot(bill["snapshot"]).snapshot_hash
+
+
+def test_a_file_that_cannot_be_made_is_a_refusal_not_a_failure_of_the_server(w):
+    from smplwise.services import energy_billing_pdf as pdfseam
+
+    bill = w.bill(DANA, OCT)
+    w.sign_in(DANA, PHONE_A)
+
+    def broken(snapshot, **_kw):
+        raise RuntimeError("no")
+
+    pdfseam.set_renderer(broken)
+    assert w.get(DANA, f"/electricity/{bill['id']}/file", 409) == {"code": "file_failed"}
+    pdfseam.set_renderer(pdfseam.UNAVAILABLE)
+    assert w.get(DANA, f"/electricity/{bill['id']}/file", 409) == {"code": "file_unavailable"}
+    assert w.get(DANA)["items"][0]["file"] is False, "the page offers no file it cannot give"
+
+
+def test_the_files_are_limited_for_one_phone_and_for_the_installation(w, monkeypatch):
+    from smplwise.services import resident_bills as rb
+
+    bill = w.bill(DANA, OCT)
+    w.sign_in(DANA, PHONE_A)
+    for _ in range(rb.FILES_PER_DEVICE):
+        w.get(DANA, f"/electricity/{bill['id']}/file")
+    r = w.g.get(w.phones[DANA], f"/api/bills/electricity/{bill['id']}/file")
+    assert r.status_code == 429 and r.json()["code"] == "rate_limited" and int(r.headers["retry-after"]) == r.json()["retry_after_s"] > 0
+    assert w.ids(DANA) == [bill["id"]], "the list itself is still there"
+
+
+def test_consumption_by_month_from_the_entry(w):
+    w.since(DANA, "2026-10-12")
+    w.bill(DANA, NOV)
+    w.sign_in(DANA, PHONE_A)
+    got = w.get(DANA, "/usage")
+    assert TW.ResidentUsage.model_validate(got).model_dump(mode="json") == got
+    assert [(k["kind"], k["unit"]) for k in got["items"]] == [("electricity", "kwh")]
+    months = got["items"][0]["months"]
+    assert [m["month"] for m in months] == ["2026-10", "2026-11", "2026-12"]
+    # 20 days of October, one of them with 25 hours; then the bill's own number; then until now
+    assert months[0] == {"month": "2026-10", "period": {"start": "2026-10-12", "end": "2026-10-31"}, "quantity": "481.00", "complete": True}
+    assert months[1] == {"month": "2026-11", "period": {"start": "2026-11-01", "end": "2026-11-30"}, "quantity": "720.00", "complete": True}
+    assert months[2]["period"] == {"start": "2026-12-01", "end": "2026-12-10"} and months[2]["complete"] is False
+    assert float(months[2]["quantity"]) == pytest.approx(228, abs=1)
+
+
+def test_consumption_ends_with_the_exit(w):
+    w.holding(DANA, ends_on="2026-11-15")
+    w.sign_in(DANA, PHONE_A)
+    months = w.get(DANA, "/usage")["items"][0]["months"]
+    assert [(m["month"], m["period"]["end"], m["quantity"]) for m in months] == [("2026-10", "2026-10-31", "745.00"), ("2026-11", "2026-11-15", "360.00")]
+
+
+def test_an_account_that_was_not_his_yet_is_not_counted(w):
+    """The customer holds the place since October; the account in his name began in November."""
+    w.sql("UPDATE energy_accounts SET first_period_start = '2026-11-01' WHERE id = ?", w.accounts[DANA]["id"])
+    w.sign_in(DANA, PHONE_A)
+    months = w.get(DANA, "/usage")["items"][0]["months"]
+    assert [(m["month"], m["quantity"]) for m in months][:2] == [("2026-10", None), ("2026-11", "720.00")]
+
+
+def test_with_two_places_a_month_is_counted_only_while_he_held_both(w):
+    """An account does not say which place it measures, so the days he held one of them only are told by the sealed bills alone."""
+    w.api("POST", f"/customers/{w.customers[DANA]['id']}/holdings", {"unit_id": w.g.ids["b1"], "starts_on": "2026-11-10"})
+    w.bill(DANA, OCT)
+    w.sign_in(DANA, PHONE_A)
+    months = w.get(DANA, "/usage")["items"][0]["months"]
+    assert [(m["month"], m["quantity"]) for m in months][:2] == [("2026-10", "745.00"), ("2026-11", None)] and months[2]["quantity"]
+
+
+def test_a_month_without_readings_is_not_zero(w):
+    w.readings.m["m1"].readings.clear()
+    w.sign_in(DANA, PHONE_A)
+    assert [(m["quantity"], m["complete"]) for m in w.get(DANA, "/usage")["items"][0]["months"]] == [(None, False)] * 3
+
+
+# ---------------------------------------------------------------- "I paid"
+
+def test_a_report_never_marks_a_bill_paid_and_the_receipt_waits_for_the_management(w):
+    bill = w.bill(DANA, OCT)
+    w.sign_in(DANA, PHONE_A)
+    r = w.report(DANA, bill["id"])
+    assert r.status_code == 200, r.text
+    got = r.json()["bill"]
+    assert TW.ResidentBillReported.model_validate(r.json()).model_dump(mode="json") == r.json()
+    assert (got["paid"], got["receipt"], got["can_report"], got["report"]["state"]) == (False, None, False, "waiting")
+    assert w.g.rows("SELECT state, paid_at FROM energy_bills WHERE id = ?", bill["id"]) == [{"state": "issued", "paid_at": None}]
+    w.api("POST", f"/energy/bills/{bill['id']}/paid", {"at": "2026-12-09", "reference": "אסמכתה 77"})
+    after = w.get(DANA)["items"][0]
+    assert after["receipt"] == {"paid_on": "2026-12-09", "total": bill["snapshot"]["totals"]["total"], "name": DANA, "means": "transfer"}
+    assert (after["paid"], after["report"], after["can_report"]) == (True, None, False)
+
+
+def test_a_bill_paid_without_a_report_has_a_receipt_that_does_not_guess_how(w):
+    bill = w.bill(DANA, OCT)
+    w.api("POST", f"/energy/bills/{bill['id']}/paid", {"at": "2026-12-09"})
+    w.sign_in(DANA, PHONE_A)
+    assert w.get(DANA)["items"][0]["receipt"]["means"] is None
+    r = w.report(DANA, bill["id"])
+    assert r.status_code == 200 and r.json()["bill"]["report"] is None, "a paid bill is answered as it is"
+    assert w.api("GET", "/resident-bills/reports")["items"] == []
+
+
+def test_the_same_report_twice_is_one_report(w):
+    bill = w.bill(DANA, OCT)
+    w.sign_in(DANA, PHONE_A)
+    rid = crid()
+    first, again = w.report(DANA, bill["id"], request=rid), w.report(DANA, bill["id"], request=rid)
+    assert first.json() == again.json() and again.headers["x-idempotent-replay"] == "1"
+    w.report(DANA, bill["id"])
+    assert len(w.g.rows("SELECT id FROM energy_bill_events WHERE bill_id = ? AND action = 'resident_reported'", bill["id"])) == 1
+
+
+@pytest.mark.parametrize("body", [{}, {"client_request_id": "x"}, {"client_request_id": crid(), "means": "gold"}, {"client_request_id": crid(), "note": "x"},
+                                  {"client_request_id": crid(), "means": 1}])
+def test_a_report_with_anything_else_in_it_is_refused(w, body):
+    bill = w.bill(DANA, OCT)
+    w.sign_in(DANA, PHONE_A)
+    assert w.g.post(w.phones[DANA], f"/api/bills/electricity/{bill['id']}/report", body).status_code == 422
+
+
+def test_the_management_sees_the_waiting_reports_and_may_decline_one(w):
+    bill = w.bill(DANA, OCT)
+    w.sign_in(DANA, PHONE_A)
+    w.report(DANA, bill["id"], means="cheque")
+    got = w.api("GET", "/resident-bills/reports")
+    assert RW.BillReports.model_validate(got).model_dump(mode="json") == got
+    (row,) = got["items"]
+    assert (row["kind"], row["bill_id"], row["customer_name"], row["means"], row["period"]) == ("electricity", bill["id"], DANA, "cheque",
+                                                                                               {"start": "2026-10-01", "end": "2026-10-31"})
+    assert w.api("POST", f"/resident-bills/electricity/{bill['id']}/decline", {})["items"] == []
+    mine = w.get(DANA)["items"][0]
+    assert mine["report"]["state"] == "declined" and mine["can_report"] and not mine["paid"]
+    assert w.report(DANA, bill["id"]).json()["bill"]["report"]["state"] == "waiting", "he may report it again"
+    w.api("POST", f"/resident-bills/electricity/{bill['id']}/decline", {})
+    w.api("POST", f"/resident-bills/electricity/{bill['id']}/decline", {}, 409)
+    w.api("POST", f"/resident-bills/electricity/{NO_SUCH}/decline", {}, 404)
+    w.api("POST", f"/resident-bills/gas/{bill['id']}/decline", {}, 422)
+
+
+def test_a_declined_report_is_not_the_means_of_a_later_payment(w):
+    bill = w.bill(DANA, OCT)
+    w.sign_in(DANA, PHONE_A)
+    w.report(DANA, bill["id"], means="cheque")
+    w.api("POST", f"/resident-bills/electricity/{bill['id']}/decline", {})
+    w.api("POST", f"/energy/bills/{bill['id']}/paid", {})
+    assert w.get(DANA)["items"][0]["receipt"]["means"] is None
+
+
+def test_only_whoever_keeps_the_bills_answers_a_report(w):
+    bill = w.bill(DANA, OCT)
+    w.sign_in(DANA, PHONE_A)
+    w.report(DANA, bill["id"])
+    tenants = w.g.bind("noa", "tenants_manager")
+    w.api("GET", "/resident-bills/reports", None, 403, tenants)
+    w.api("POST", f"/resident-bills/electricity/{bill['id']}/decline", {}, 403, tenants)
+    w.switch(False)
+    w.api("GET", "/resident-bills/reports", None, 404)
+    w.api("POST", f"/resident-bills/electricity/{bill['id']}/decline", {}, 404)
+
+
+def test_whoever_opens_the_bills_to_a_resident_keeps_the_bills_himself(w):
+    """Marking "receives bills" shows them to that person, so it asks for the bills permission too; closing it, and the rest of the contact,
+    stay with the building's tenants manager."""
+    noa, path = w.g.bind("noa", "tenants_manager"), f"/customers/{w.customers[DANA]['id']}/contacts"
+    card = w.g.cards[PARTNER]["id"]
+    w.api("POST", path, {"card_id": card, "sees_bills": True}, 403, noa)
+    w.api("POST", path, {"card_id": card}, 200, noa)
+    w.api("POST", path, {"card_id": w.g.cards[DANA]["id"], "sees_bills": False}, 200, noa)
+
+
+# ---------------------------------------------------------------- one person
+
+def test_an_answer_is_of_the_person_of_this_session(w):
+    """Two people on one browser, one after the other: the first one's session does not answer for the second, and the other way round."""
+    mine, his = w.bill(DANA, OCT), w.bill(ELI, OCT)
+    a, b = w.sign_in(DANA, PHONE_A), w.sign_in(ELI, PHONE_B)
+    assert [x["id"] for x in w.g.get(b, "/api/bills", session=a["session"]).json()["items"]] == [mine["id"]]
+    assert [x["id"] for x in w.g.get(a, "/api/bills", session=b["session"]).json()["items"]] == [his["id"]]
+    w.api("DELETE", f"/tenants/devices/{a['device_id']}")
+    assert w.g.get(b, "/api/bills", session=a["session"]).status_code == 401
+    assert w.ids(ELI) == [his["id"]]
+
+
+def test_the_report_of_one_partner_does_not_say_who_reported(w):
+    bill = w.bill(DANA, OCT)
+    w.mark(DANA, PARTNER)
+    w.sign_in(DANA, PHONE_A)
+    w.sign_in(PARTNER, PHONE_PARTNER)
+    w.report(PARTNER, bill["id"])
+    got = w.get(DANA)["items"][0]
+    assert set(got["report"]) == {"state", "on"} and got["report"]["state"] == "waiting"
+
+
+# ---------------------------------------------------------------- the log
+
+def test_who_opened_a_bill_is_in_the_log_once_a_day_without_a_word_of_it(w):
+    bill = w.bill(DANA, OCT)
+    w.sign_in(DANA, PHONE_A)
+    for _ in range(3):
+        w.get(DANA, f"/electricity/{bill['id']}")
+        w.get(DANA, f"/electricity/{bill['id']}/file")
+    w.report(DANA, bill["id"])
+    rows = w.g.rows("SELECT card_id, actor_kind, action, detail_json FROM tenant_activity WHERE action LIKE 'bill.%' ORDER BY id")
+    assert [r["action"] for r in rows] == ["bill.opened", "bill.file", "bill.reported"]
+    assert {(r["card_id"], r["actor_kind"]) for r in rows} == {(w.g.cards[DANA]["id"], "resident")}
+    assert json.loads(rows[0]["detail_json"]) == {"kind": "electricity", "bill": bill["id"]}
+    logged = {r["action"] for r in w.g.rows("SELECT action FROM audit_log WHERE action LIKE 'tenants.bill.%'")}
+    assert logged == {"tenants.bill.opened", "tenants.bill.file", "tenants.bill.reported"}
+
+
+def test_a_refused_request_leaves_no_row(w):
+    his = w.bill(ELI, OCT)
+    w.sign_in(DANA, PHONE_A)
+    ask_all(w, DANA, his["id"])
+    assert w.g.rows("SELECT id FROM tenant_activity WHERE action LIKE 'bill.%'") == []
+
+
+def test_the_seen_periods_of_the_bill_before_are_september(w):
+    """The world itself: the previous customer has an issued bill of the same meter, so the tests above have something to hide."""
+    (row,) = w.g.rows("SELECT period_start, state, customer_id FROM energy_bills")
+    assert (row["period_start"], row["state"]) == (SEP[0], "issued") and row["customer_id"] == w.customers[BEFORE]["billing"]["id"]
