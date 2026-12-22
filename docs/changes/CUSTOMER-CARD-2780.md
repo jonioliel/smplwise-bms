@@ -114,6 +114,13 @@ invented customers (`00a` customers, `00b` the side sheet, `00c` residents of a 
   has a row for each (`askedOf` in `customer-card/model.ts`).
 - **Initials** are those of the whole product (`components/avatar-initials.ts`); a business has the building. With the switch off the list
   keeps its two letters of today.
+- **The way back**: the part that is open on a phone, and the tab on a tablet, are in the address (`?part=`), so Back goes from a part to the
+  card and only then to the list, and whoever comes back from a bill is where he was. The list keeps its page, filter and search while a
+  customer is open, in the memory of the page and never in the address: what is typed there is a name.
+- **The focus** follows whoever works with a keyboard or a screen reader: from a part to the way back and again to its line, to the next
+  pair after a matching, to the step of the form on a phone (which says its number), and to the first field that stops a save, with the reason
+  beside it. Every box of the people of a customer is named after its person, and shows again what the server refused.
+- **Long figures**: an eight-figure amount takes room from its neighbours or goes to the next line; it is never cut and never hides a name.
 - **Tab rows** (the parts of the card on a tablet, the groups of the matching) follow the tab settings of the system.
 - **Hebrew kept on purpose** (`docs/i18n/EN_RATCHET.json`, `keptTotal` 953 -> 960, a raise to review): six names of the three new tab rows in
   `i18n/nav-labels.ts`, a table that holds the four languages side by side, and one matcher of a company's legal suffix in
@@ -135,6 +142,8 @@ built: the file import through the same path, following a unit that is merged in
   a taken unit and the way to the turnover and back, the days of each customer on one meter, a unit two customers share and the switch in the settings, on the real screens; the pictures of them with `SW_EVIDENCE=1`. Three of its tests
   were written red (server, `ff7436e81`: 7 failed, 2 passed) for what the standing check of the merged branch found missing against 2.77: the
   card after its form saved, the way back after a customer was removed, and the details in a row of the list on a phone.
+- `frontend/tests/customer-card-care-2780.spec.ts`: Back and the focus, the list as it was left, why a form does not save, the names of the
+  boxes, a refusal that is seen, an eight-figure amount at 360 and 768 pixels, and a customer with a one-letter name and nothing else.
 - `frontend/tests/unit-customer-card-2780.spec.ts`: the rules of `model.ts`, the names of places, the lazy mockup.
 - `frontend/tests/evidence-customer-card-mockup-2780.spec.ts` (`SW_EVIDENCE=1`): the pictures of `docs/design/evidence/CUSTOMER-CARD-2780/`
   and, on each of them, that nothing is cut; demo, worst-case and empty data. `evidence-customer-card-today-2780.spec.ts`: the real
