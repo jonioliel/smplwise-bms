@@ -1,4 +1,4 @@
-"""METER-CONTROL-SERVER-2780: the alerts of the electricity meters (`energy_meter_alerts`, migration 0264).
+"""METER-CONTROL-SERVER-2780: the alerts of the electricity meters (`energy_meter_alerts`, migration 0262).
 
 Every five minutes services/meter_watch.py hands over what every meter shows (services/meter_measurements.of_meters) and the tree
 (services/meter_tree.py). Six kinds: the meter is silent; a phase voltage is out of its limits; the phases carry very different currents;
