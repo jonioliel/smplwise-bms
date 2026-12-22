@@ -49,7 +49,7 @@ import { it as incText } from '../i18n/incidents';
 import { describeDeviceText, precisionLabel, rawCodeLabel, spanText } from '../i18n/event-codes';
 import { agoText } from './investigate-time';
 import { tr } from '../i18n/msg/investigate';
-import { HISTORY_MAP, PLAYBACK, canOpen, mayPlay } from '../shell/can-open';
+import { HISTORY_MAP, PLAYBACK, canOpen, mayPlay, mayUseCases } from '../shell/can-open';
 
 const SEVERITY_LABEL: Record<VmsEvent['severity'], string> = { info: tr('מידע'), alert: tr('התראה'), critical: tr('קריטי') };
 const SEVERITY_KIND: Record<VmsEvent['severity'], StateKind> = { info: 'neutral', alert: 'stale', critical: 'error' };
@@ -950,7 +950,7 @@ export class InvestigateEventDetail extends LitElement {
     return html`
       <sw-page heading=${`${label} · ${camera}`} subheading=${`${this.fmt(ev.occurred_at, true)}${ago ? ` · ${ago}` : ''} · ${eventSourceText(ev, SOURCE_LABEL)}`} crumbs=${`${tr('חקירה')} | ${tr('אירועים')} | ${label}`} wide>
         <sw-button slot="actions" variant=${acked ? 'ghost' : 'primary'} icon="check" data-ack ?disabled=${acked || this.busy} @click=${() => this.ack()}>${acked ? tr('טופל') : tr('סמן כטופל')}</sw-button>
-        <sw-button slot="actions" icon="case" data-add-to-case @click=${() => (this.casePick = { kind: 'event', event_id: ev.id })}>${tr('הוסף לתיק')}</sw-button>
+        ${mayUseCases() ? html`<sw-button slot="actions" icon="case" data-add-to-case @click=${() => (this.casePick = { kind: 'event', event_id: ev.id })}>${tr('הוסף לתיק')}</sw-button>` : nothing}
         ${mayOpenFromEvent(incidentsModuleOn()) ? html`<sw-button slot="actions" icon="warning" data-open-incident ?disabled=${this.busy} @click=${() => void this.openLive(ev.id)}>${incText('fromEvent')}</sw-button>` : nothing}
         <sw-button slot="actions" variant="ghost" icon="list" @click=${() => navigate('/investigate/events')}>${tr('למרכז האירועים')}</sw-button>
         ${this.error ? html`<div class="err" role="alert">${this.error}</div>` : nothing}

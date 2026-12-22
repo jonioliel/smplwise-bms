@@ -54,7 +54,7 @@ import { refreshIncidents } from '../incidents/store';
 import { SkinController } from '../design/skin';
 import { tr } from '../i18n/msg/investigate';
 import { ToastController } from '../components/toast-controller';
-import { canOpen } from '../shell/can-open';
+import { canOpen, mayUseCases } from '../shell/can-open';
 import { addressOpen } from '../shell/page-gate';
 
 type Part = 'cams' | 'map' | 'doors' | 'chain';
@@ -795,7 +795,7 @@ export class InvestigateIncidents extends LitElement {
         ${this.setting('incident.header_clock') ? this.renderClock() : nothing}
         <div class="meta">
           ${open && d.can_ack ? html`<sw-button variant="primary" icon="check" data-incident-ack ?disabled=${this.busy} @click=${() => void this.doAck()}>${it('ack')}</sw-button>` : nothing}
-          ${d.can_case ? html`<sw-button icon="case" data-incident-case @click=${() => (this.casePick = this.caseItem())}><span class="only-desk">${it('addCase')}</span><span class="only-phone">${it('addCaseShort')}</span></sw-button>` : nothing}
+          ${d.can_case && mayUseCases() ? html`<sw-button icon="case" data-incident-case @click=${() => (this.casePick = this.caseItem())}><span class="only-desk">${it('addCase')}</span><span class="only-phone">${it('addCaseShort')}</span></sw-button>` : nothing}
           ${open && d.can_ack ? html`<sw-button variant="danger" data-incident-close @click=${() => this.openClose()}><span class="only-desk">${it('close')}</span><span class="only-phone">${it('closeShort')}</span></sw-button>` : nothing}
           ${d.can_configure ? html`<sw-button iconOnly icon="system" label=${it('settings')} title=${it('settings')} data-incident-settings-open @click=${() => (this.sheet = 'settings')}></sw-button>` : nothing}
           ${canOpen('#/investigate/events') ? html`<sw-button class="only-desk" variant="ghost" icon="list" data-incident-to-events @click=${() => navigate('/investigate/events')}>${it('toEvents')}</sw-button>` : nothing}

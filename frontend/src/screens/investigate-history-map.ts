@@ -62,7 +62,7 @@ import { tr } from '../i18n/msg/investigate';
 import '../components/sw-toggle';
 import { switchPress } from '../components/sw-toggle';
 import { live } from 'lit/directives/live.js';
-import { PLAYBACK, canOpen } from '../shell/can-open';
+import { PLAYBACK, canOpen, mayUseCases } from '../shell/can-open';
 
 const NEAR_MIN = 10;
 /** The window choices of the time scrub's bar (minutes); the track below zooms through the same values. */
@@ -1469,7 +1469,7 @@ export class InvestigateHistoryMap extends LitElement {
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-block-start:10px">
           ${cam && canOpen(PLAYBACK) ? html`<sw-button variant="primary" size="sm" icon="history" @click=${() => navigate('/investigate/playback', { camera: cam.resource_id, t: tISO })}>${tr('נגן מכאן')}</sw-button>` : nothing}
           ${x ? x.actions : nothing}
-          <sw-button size="sm" icon="case" data-add-to-case ?disabled=${!cam} title=${cam ? tr('קטע של המצלמה הנבחרת סביב הזמן שנבחר (15 שניות לפני, 45 אחרי)') : tr('בחר מצלמה במפה')} @click=${() => { if (cam) this.casePick = { kind: 'clip', camera_id: cam.resource_id, ...clipAround(this.instant) }; }}>${tr('הוסף לתיק')}</sw-button>
+          ${mayUseCases() ? html`<sw-button size="sm" icon="case" data-add-to-case ?disabled=${!cam} title=${cam ? tr('קטע של המצלמה הנבחרת סביב הזמן שנבחר (15 שניות לפני, 45 אחרי)') : tr('בחר מצלמה במפה')} @click=${() => { if (cam) this.casePick = { kind: 'clip', camera_id: cam.resource_id, ...clipAround(this.instant) }; }}>${tr('הוסף לתיק')}</sw-button>` : nothing}
         </div>
       </sw-card>
       <sw-case-picker .item=${this.casePick} subheading=${cam ? `${cam.camera?.name ?? cam.resource_id} · ${this.date} ${secondLabel(this.minute)}` : ''} @close=${() => (this.casePick = null)}></sw-case-picker>

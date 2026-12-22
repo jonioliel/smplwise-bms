@@ -51,7 +51,7 @@ import { t as vt } from '../i18n/he';
 import { tr } from '../i18n/msg/investigate';
 import { exportCoverageText } from './export-coverage';
 import { ltrStyles } from '../styles/fragments';
-import { canOpen } from '../shell/can-open';
+import { EXPORTS, canOpen, mayUseCases } from '../shell/can-open';
 
 type Filter = 'all' | 'motion' | 'person' | 'vehicle' | 'door';
 const FINISHED = ['closed', 'expired', 'failed'];
@@ -916,7 +916,7 @@ export class InvestigatePlayback extends LitElement {
 
   /** Alt + click on the track bookmarks that instant: the case picker opens with a short clip around it. */
   private bookmarkAt(minute: number) {
-    if (!this.cameraId) return;
+    if (!this.cameraId || !mayUseCases()) return;
     this.casePick = { kind: 'clip', camera_id: this.cameraId, ...clipAround(instantInZone(this.date, minute, this.tz), 10, 20), note: tr('סימנייה') };
   }
 
@@ -1537,7 +1537,7 @@ export class InvestigatePlayback extends LitElement {
       </div>
       <div slot="footer" style="display:flex;gap:8px;justify-content:flex-end">
         ${job
-          ? html`${canOpen('#/investigate/exports') ? html`<sw-button variant="primary" icon="download" @click=${() => navigate('/investigate/exports')}>${tr('מעקב והורדה')}</sw-button>` : nothing}<sw-button @click=${() => (this.exportOpen = false)}>${tr('סגור')}</sw-button>`
+          ? html`${canOpen(EXPORTS) ? html`<sw-button variant="primary" icon="download" @click=${() => navigate('/investigate/exports')}>${tr('מעקב והורדה')}</sw-button>` : nothing}<sw-button @click=${() => (this.exportOpen = false)}>${tr('סגור')}</sw-button>`
           : html`<sw-button ?disabled=${this.exportBusy} @click=${() => this.runEstimate()}>${tr('חשב נפח')}</sw-button>
               <sw-button variant="primary" icon="download" ?disabled=${this.exportBusy} @click=${() => this.runExport()}>${tr('צור ייצוא')}</sw-button>
               <sw-button variant="ghost" @click=${() => (this.exportOpen = false)}>${tr('ביטול')}</sw-button>`}
@@ -1617,8 +1617,8 @@ export class InvestigatePlayback extends LitElement {
         ${this.renderFold()}
         ${this.error ? html`<span class="err">${this.error}</span>` : nothing}
         <span class="grow"></span>
-        <sw-button size="sm" icon="case" data-add-to-case title=${tr('סימנייה בנקודה הנוכחית · Alt+לחיצה על הציר מסמנת נקודה אחרת')} ?disabled=${!this.cameraId} @click=${() => (this.casePick = { kind: 'clip', camera_id: this.cameraId, ...clipAround(standingInstant(this.position, this.date, this.cursor, this.tz)) })}>${tr('הוסף לתיק')}</sw-button>
-        <sw-button size="sm" icon="download" ?disabled=${!this.rec?.segments.length} @click=${() => this.openExport()}>${tr('ייצוא')}</sw-button>
+        ${mayUseCases() ? html`<sw-button size="sm" icon="case" data-add-to-case title=${tr('סימנייה בנקודה הנוכחית · Alt+לחיצה על הציר מסמנת נקודה אחרת')} ?disabled=${!this.cameraId} @click=${() => (this.casePick = { kind: 'clip', camera_id: this.cameraId, ...clipAround(standingInstant(this.position, this.date, this.cursor, this.tz)) })}>${tr('הוסף לתיק')}</sw-button>` : nothing}
+        ${canOpen(EXPORTS) ? html`<sw-button size="sm" icon="download" data-export ?disabled=${!this.rec?.segments.length} @click=${() => this.openExport()}>${tr('ייצוא')}</sw-button>` : nothing}
         <a href="#/explore/floors/f0"><sw-button size="sm" icon="map">${tr('במפה')}</sw-button></a>
       </div>
       <div class="compare" data-compare data-picker=${this.tabsMode.ddPicker}>

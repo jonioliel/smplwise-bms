@@ -1,7 +1,8 @@
 import { LitElement, html, css, nothing, type TemplateResult } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
+import { customElement, property, state } from 'lit/decorators.js';
 import '../components/sw-checkbox';
 import '../components/sw-icon';
+import '../components/sw-pager';
 import '../components/sw-segmented';
 import type { SegmentedChange } from '../components/sw-segmented';
 import { pt } from '../i18n/page-access';
@@ -12,7 +13,7 @@ import { sourceName, sourceNote } from './draft';
 /**
  * PAGE-ACCESS-2770: access by recorder - all recorders, or a line for each; per line live, recordings and export. The cameras
  * that belong to no recorder stand on a line of their own. The count beside each line is what the user's LOCATION lets in from that
- * recorder: a camera shows only when both allow it. Reports `recorders-change` (the new RecorderAccess); the host owns the state.
+ * recorder: a camera shows only when both allow it. Lines the room cannot hold are the next sheets (`sw-pager`), never a scroll. Reports `recorders-change` (the new RecorderAccess); the host owns the state.
  */
 @customElement('page-access-recorders')
 export class PageAccessRecorders extends LitElement {
@@ -29,12 +30,30 @@ export class PageAccessRecorders extends LitElement {
   /** A system administrator: every right of every source. */
   @property({ type: Boolean }) everything = false;
 
+  /** The recorder lines one sheet holds (measured), and the sheet shown. */
+  @state() private fits = 100;
+  @state() private sheet = 1;
+  private ro?: ResizeObserver;
+
   static styles = css`
     :host {
       display: flex;
       flex-direction: column;
       gap: var(--sw-s-3);
       min-block-size: 0;
+    }
+    .room {
+      flex: 1 1 0;
+      min-block-size: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .foot {
+      flex: none;
+      display: flex;
+      justify-content: flex-end;
+      padding-block-start: var(--sw-s-2);
     }
     .top {
       display: flex;
@@ -167,6 +186,32 @@ export class PageAccessRecorders extends LitElement {
     }
   `;
 
+  protected firstUpdated(): void {
+    this.ro = new ResizeObserver(() => this.measure());
+    const room = this.renderRoot.querySelector('.room');
+    if (room) this.ro.observe(room);
+  }
+
+  disconnectedCallback(): void {
+    this.ro?.disconnect();
+    super.disconnectedCallback();
+  }
+
+  protected updated(): void {
+    this.measure();
+  }
+
+  /** How many lines fit: the room, less the headings, the line of every source, the gap before the last line and the pager. */
+  private measure(): void {
+    const room = this.renderRoot.querySelector<HTMLElement>('.room');
+    const line = this.renderRoot.querySelector<HTMLElement>('[data-recorder]')?.offsetHeight ?? 0;
+    if (!room || !line || !room.clientHeight) return;
+    const head = (this.renderRoot.querySelector<HTMLElement>('.th')?.offsetHeight ?? 0) + (this.renderRoot.querySelector<HTMLElement>('.allrow .td')?.offsetHeight ?? 0) + 14;
+    const holds = (h: number) => Math.max(1, Math.floor((h - head) / line));
+    const all = holds(room.clientHeight);
+    this.fits = this.sources.length <= all ? this.sources.length : holds(room.clientHeight - 52);
+  }
+
   private fire(next: RecorderAccess): void {
     this.dispatchEvent(new CustomEvent<RecorderAccess>('recorders-change', { detail: next, bubbles: true, composed: true }));
   }
@@ -207,8 +252,12 @@ export class PageAccessRecorders extends LitElement {
 
   render() {
     const a = this.access;
-    const recorders = this.sources.filter((s) => s.name !== null);
-    const others = this.sources.filter((s) => s.name === null);
+    const lines = [...this.sources.filter((s) => s.name !== null), ...this.sources.filter((s) => s.name === null)];
+    const sheets = Math.max(1, Math.ceil(lines.length / Math.max(1, this.fits)));
+    const at = Math.min(this.sheet, sheets);
+    const shown = lines.slice((at - 1) * this.fits, at * this.fits);
+    const recorders = shown.filter((s) => s.name !== null);
+    const others = shown.filter((s) => s.name === null);
     return html`
       <div class="top">
         <sw-segmented label=${pt('recMode')} .options=${[{ value: 'all', label: pt('recAll') }, { value: 'list', label: pt('recList') }]} value=${a.mode} ?disabled=${this.locked}
@@ -216,7 +265,7 @@ export class PageAccessRecorders extends LitElement {
         <div class="and" data-rec-and><sw-icon name="info" size=${16}></sw-icon><span>${pt('recAnd')} <b>${this.place}</b></span></div>
       </div>
       ${this.recordingsShut ? html`<div class="note" role="status" data-rec-shut><sw-icon name="lock" size=${15}></sw-icon>${pt('recShut')}</div>` : nothing}
-      <div class="table" role="group" aria-label=${pt('recMode')}>
+      <div class="room"><div class="table" role="group" aria-label=${pt('recMode')}>
         <div class="th">${pt('source')}</div><div class="th seescol">${pt('sees')}</div>
         ${RECORDER_RIGHTS.map((k) => html`<div class="th c">${pt(k)}</div>`)}
         ${a.mode === 'all'
@@ -226,6 +275,7 @@ export class PageAccessRecorders extends LitElement {
         ${others.length && recorders.length ? html`<div class="sep" aria-hidden="true"></div>` : nothing}
         ${others.map((s) => this.line(s))}
       </div>
+      ${sheets > 1 ? html`<div class="foot"><sw-pager .page=${at} .pages=${sheets} @page-change=${(e: CustomEvent<{ page: number }>) => (this.sheet = e.detail.page)}></sw-pager></div>` : nothing}</div>
     `;
   }
 }

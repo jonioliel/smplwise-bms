@@ -43,6 +43,9 @@ const broken = (page: Page) => page.evaluate(() => {
     for (const el of root.querySelectorAll('page-access-tree, page-access-recorders')) if (el.shadowRoot) walk(el.shadowRoot);
   };
   if (host.shadowRoot) walk(host.shadowRoot);
+  // what is cut off without a scroll cannot be reached at all
+  for (const el of host.shadowRoot?.querySelectorAll('page-access-tree, page-access-recorders') ?? [])
+    for (const x of el.shadowRoot?.querySelectorAll<HTMLElement>('.agrid, .areas, .grid, .room') ?? []) if (x.scrollHeight - x.clientHeight > 1) out.push(`cut off: ${x.className} ${x.scrollHeight - x.clientHeight}`);
   const seen = all.filter(({ el }) => (el as HTMLElement).checkVisibility() && !el.closest('sw-dialog, sw-confirm-dialog')).map((x) => ({ ...x, r: x.el.getBoundingClientRect() })).filter((x) => x.r.width > 0);
   for (const { name, r } of seen) if (r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.bottom > box.bottom + 1) out.push(`outside: ${name} ${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.right)},${Math.round(r.bottom)}`);
   const controls = seen.filter((x) => /^sw-(button|segmented|field|checkbox|chip-choice|pager)/.test(x.name));
@@ -56,8 +59,11 @@ const broken = (page: Page) => page.evaluate(() => {
 });
 
 async function check(page: Page, label: string): Promise<void> {
+  if (process.env.SW_EVIDENCE === '1') {
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `test-results/worst/${label}-${test.info().project.name}.png` });
+  }
   await expect.poll(() => broken(page), { message: label }).toEqual([]);
-  if (process.env.SW_EVIDENCE === '1') await page.screenshot({ path: `test-results/worst/${label}-${test.info().project.name}.png` });
 }
 
 for (const lang of ['he', 'en'] as const) {
@@ -88,19 +94,22 @@ for (const lang of ['he', 'en'] as const) {
   });
 }
 
-test('a narrow phone (320), the same data', async ({ page }) => {
-  test.skip(test.info().project.name !== 'mobile', 'one width');
-  await page.setViewportSize({ width: 320, height: 640 });
-  worst(await installPageAccessMock(page));
-  await gotoApp(page, at('/system/access/pages/user/dana'));
-  const s = screen(page);
-  await expect(s.locator('[data-card]')).toBeVisible();
-  await check(page, '320-pages');
-  for (const i of [1, 2]) {
-    await s.locator('[data-tabs] button').nth(i).click();
-    await check(page, `320-tab${i}`);
-  }
-});
+for (const [project, width, height] of [['desktop', 1366, 768], ['desktop', 1280, 720], ['tablet', 768, 1024], ['mobile', 375, 667], ['mobile', 360, 640], ['mobile', 320, 640]] as const) {
+  test(`the same data at ${width} x ${height}`, async ({ page }) => {
+    test.skip(test.info().project.name !== project, 'one project each');
+    await page.setViewportSize({ width, height });
+    worst(await installPageAccessMock(page));
+    await gotoApp(page, at('/system/access/pages/user/dana'));
+    const s = screen(page);
+    await expect(s.locator('[data-card]')).toBeVisible();
+    await check(page, `${width}-pages`);
+    const n = await s.locator('[data-tabs] button').count();
+    for (let i = 1; i < n; i++) {
+      await s.locator('[data-tabs] button').nth(i).click();
+      await check(page, `${width}-tab${i}`);
+    }
+  });
+}
 
 test('one of everything reads as one, and nothing at all has words of its own', async ({ page }) => {
   const mock = await installPageAccessMock(page);

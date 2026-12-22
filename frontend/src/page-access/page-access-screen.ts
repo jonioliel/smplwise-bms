@@ -90,6 +90,8 @@ export class PageAccessScreen extends LitElement {
   @state() private needError = '';
   private readonly areas: readonly PageArea[] = pageAreas();
   private readonly toaster = new ToastController(this, { ms: 3000 });
+  /** Little height (a small laptop, a tablet on its side): one notice at a time, the tree keeps its room. */
+  @state() private short = false;
   private ro?: ResizeObserver;
   /** Counts the loads: an answer that comes after another one was asked for is dropped. */
   private turn = 0;
@@ -137,6 +139,7 @@ export class PageAccessScreen extends LitElement {
       flex: none;
     }
     .main > page-access-tree,
+    .main > page-access-recorders,
     .main > .main {
       flex: 1 1 0;
     }
@@ -454,6 +457,7 @@ export class PageAccessScreen extends LitElement {
     this.ro = new ResizeObserver(([e]) => {
       const w = e?.contentRect.width ?? 1200;
       const next: Layout = w < 600 ? 'phone' : w < 1000 ? 'mid' : 'wide';
+      this.short = (e?.contentRect.height ?? 900) < 640;
       if (next !== this.layout) {
         this.layout = next;
         if (next === 'wide' && this.tab === 'preview') this.tab = 'pages';
@@ -851,7 +855,7 @@ export class PageAccessScreen extends LitElement {
     }
     const over = doc.subject.kind === 'user' && this.draft?.own ? this.deciding(doc) : '';
     if (over && !doc.subject.admin) out.push({ id: 'over-role', tone: 'info', icon: 'users', text: pt('overRole', { role: over }) });
-    return out.filter((n) => n.always || !inside).slice(0, this.layout === 'phone' ? 1 : 2);
+    return out.filter((n) => n.always || !inside).slice(0, this.layout === 'phone' || this.short ? 1 : 2); // the most urgent first: the next one comes when it is settled
   }
 
   /** Nobody may set his own access: the server says "may not", the signed-in name says why. */
@@ -997,7 +1001,6 @@ export class PageAccessScreen extends LitElement {
       <page-access-recorders .sources=${doc.sources} .fresh=${this.newRecorders()} place=${doc.subject.kind === 'role' ? pt('placeRole') : place ? pt('recPlace', { place }) : ''} .access=${admin ? { mode: 'all', all: FULL, each: {} } : d.recorders}
         ?locked=${this.locked} ?everything=${admin} ?recordingsShut=${!admin && recordingsClosed(d.access)}
         @recorders-change=${(e: CustomEvent<RecorderAccess>) => this.setRecorders(e.detail)}></page-access-recorders>
-      <span style="flex: 1"></span>
     </div>`;
   }
 

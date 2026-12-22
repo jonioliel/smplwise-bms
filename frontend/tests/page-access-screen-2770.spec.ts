@@ -22,7 +22,8 @@ async function open(page: Page, key: string, tab = ''): Promise<PageAccessMock> 
 async function row(page: Page, href: string, area = 'security') {
   const s = screen(page);
   const there = s.locator(`[data-page="${href}"]`);
-  if (!(await there.isVisible())) await s.locator(`[data-area="${area}"]${phone() ? '' : ' button'}`).click();
+  await expect(there.or(s.locator('[data-area]').first()).first()).toBeVisible();
+  if (!(await there.isVisible())) await s.locator(`[data-area="${area}"]${phone() ? '' : ' > button'}`).click();
   await expect(there).toBeVisible();
   return there.locator('sw-checkbox');
 }

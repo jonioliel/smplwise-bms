@@ -17,5 +17,8 @@ export function canOpen(address: string): boolean {
 /** The recordings: the pages a "play it" button leads to. */
 export const PLAYBACK = '#/investigate/playback';
 export const HISTORY_MAP = '#/investigate/floors/f0/history';
+export const EXPORTS = '#/investigate/exports';
+/** "Add to a case" from another screen belongs to the cases page. */
+export const mayUseCases = (): boolean => canOpen('#/investigate/cases');
 /** A clip played inside its own page (an event): "without recordings" closes it with the recording pages, and the permission leaves with them. */
 export const mayPlay = (): boolean => !isApi() || canAnywhere('video.playback');
