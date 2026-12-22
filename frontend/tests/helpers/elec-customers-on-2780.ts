@@ -15,6 +15,7 @@ type Billing = Awaited<ReturnType<typeof mockBackend.getCustomer>>;
 
 const PLACE = { unit_id: 'u204', floor_id: 'f2', label: '204', kind: 'office', floor_name: 'קומה 2', building_name: 'בניין הדוגמה' };
 const HOLDING = { id: 'h1', ...PLACE, building_id: 'b1', starts_on: '2026-01-01', ends_on: null, running: true, together: false };
+const BLANK: Body = { name: '', customer_number: '', address: '', phone: '', email: '', tax_id: '', notes: '' };
 const OWED = { to_pay: '0.00', open: 0, late: 0 };
 
 export async function installCustomersOn(page: Page, perms: string[], own: Record<string, string>): Promise<void> {
@@ -33,6 +34,7 @@ export async function installCustomersOn(page: Page, perms: string[], own: Recor
       const items = (await mockBackend.listCustomers()).map((c) => ({ id: own[c.id] ?? null, energy_customer_id: c.id, kind: own[c.id] ? 'company' : null, name: c.name, places: own[c.id] ? [PLACE] : [], bills: OWED }));
       return json(route, { items });
     }
+    if (id === 'preview') return json(route, { makes: ['customer'], more: false, can_contact: true, same: [], customers: [], people: [], accounts: [] });
     const billing = Object.keys(own).find((k) => own[k] === id);
     const c = billing ? await mockBackend.getCustomer(billing).catch(() => null) : null;
     if (!c) return refuse(route, 404, 'not_found', 'הלקוח לא נמצא');
@@ -46,7 +48,11 @@ export async function installCustomersOn(page: Page, perms: string[], own: Recor
     const id = new URL(req.url()).pathname.replace(/^.*\/energy\/customers\/?/, '');
     try {
       if (id === 'next-number') return await json(route, { customer_number: await mockBackend.nextCustomerNumber() });
-      if (!id && req.method() === 'POST') return await json(route, await mockBackend.createCustomer(req.postDataJSON() as Body), 201);
+      if (!id && req.method() === 'POST') {
+        const { customer, ...said } = req.postDataJSON() as Partial<Body> & { customer?: unknown }; // `customer`: where he is, by the form of the two doors
+        const c = await mockBackend.createCustomer({ ...BLANK, ...said });
+        return await json(route, customer ? { ...c, customer: null } : c, 201);
+      }
       if (!id) return await json(route, { items: await mockBackend.listCustomers() });
       if (req.method() === 'DELETE') {
         await mockBackend.deleteCustomer(id, 0);
@@ -66,6 +72,5 @@ export async function installCustomersOn(page: Page, perms: string[], own: Recor
 
 /** A customer without an account, put there as somebody else at the office would. */
 export async function anotherCustomer(name: string): Promise<string> {
-  const body = { name, customer_number: '', address: '', phone: '', email: '', tax_id: '', notes: '' } as Body;
-  return (await mockBackend.createCustomer(body)).id;
+  return (await mockBackend.createCustomer({ ...BLANK, name })).id;
 }
