@@ -216,6 +216,21 @@ Passed:
 | `home-perms-warn-2550`, `home-v3-followup-a` | `37688b78c` | server | 19 passed, 4 skipped |
 | the unit specs of the texts, the water, the electricity, the page access and the infrastructure pages | `37688b78c` | server | 177 passed, 1 skipped |
 | `tsc` on the sources; `unused-exports.mjs --enforce`; `design_ratchet.py` | `6e5f0338c` and the three exports taken back | server; server; PC | no error; OK; no count above the baseline |
+| 76 of the 80 server files the entry check of the branch picks, the others being in the rows above | `d92cfd9be` | server | 1,556 passed, 3 skipped, 1 failed: `test_db_gate::test_a_waiting_writer_...` measured 0.504 s against its limit of 0.5 s on a full machine |
+
+After the review (red: 9 of the first 13 cases of `test_meters_ratio_2780` failed on `d92cfd9be`), on `a584acd42`, all on the server:
+
+| Files | Result |
+| --- | --- |
+| `test_meters_ratio_2780` | 14 passed (on the PC: 13, before the last case was added) |
+| `test_meters_easy_connect_2780` (83), `test_page_routes_2770` (27) | 110 passed |
+| `test_energy_manual_readings`, `test_energy_api`, `test_energy_integration` | 38 passed |
+| `test_energy_store`, `test_util_a_electricity_2570`; the four wire files; `test_ha_sync_1000` with the two language and contract files | 18, 40 and 17 passed |
+| the migration files of the two rows above; the backup files | 106 and 77; 25 passed |
+| `meters-easy-connect-2780.spec.ts` (14) and `unit-meters-connect-2780.spec.ts` (13); the evidence | 27; 18 passed |
+| the meters screens; the unit specs | 31; 177 passed, 1 skipped |
+| `electricity-accounts`, `-readings`, `-bills`, `-tou`, `-wizard` | 58 passed, 1 failed: the loading state of the accounts list, a screen this row does not touch, was over before it was looked at |
+| `tsc` on the sources and the tests, `eslint` on the changed files | no error |
 
 The one skipped on the PC is `test_engine_self_check_reports_the_real_engine` (`test_energy_integration`): it needs the package `fpdf`, which this
 workstation does not have. It is about the PDF of a bill, not about meters. That run was stopped on purpose after its eleventh file, so it has
