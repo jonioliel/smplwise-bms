@@ -27,7 +27,7 @@ const CLOCK = { fresh_for_seconds: 4 * INTERVAL_S, not_reporting_after_seconds: 
 
 export const FLOORS: readonly string[] = ['p1', 'f0', 'f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'f8', 'f9', 'roof'];
 export const TYPES: readonly string[] = ['board', 'shop', 'office', 'apt', 'room', 'ev', 'store', 'shared'];
-export const BOARDS: readonly string[] = ['main', 'b_shop', 'b_office', 'b_a', 'b_b', 'b_hotel', 'b_park', 'b_shared'];
+const BOARDS: readonly string[] = ['main', 'b_shop', 'b_office', 'b_a', 'b_b', 'b_hotel', 'b_park', 'b_shared'];
 export const floorName = (id: string): string => (/^f[1-9]$/.test(id) ? mt('floorN', { n: Number(id.slice(1)) }) : mt(`fl_${id}` as MeterControlKey));
 export const typeName = (id: string): string => mt(`ty_${id}` as MeterControlKey);
 

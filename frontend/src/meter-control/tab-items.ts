@@ -28,7 +28,7 @@ const SCREENS: Record<Layout, readonly { parts: readonly string[]; name?: () => 
   mid: [{ parts: ['now'] }, { parts: ['charts', 'use'], name: () => mt('mid_charts') }, { parts: ['readings', 'manage'], name: () => mt('view_care') }],
   phone: INFRA_METER_PARTS.map((p) => ({ parts: [p.id] })),
 };
-export interface PartTab extends TabItem {
+interface PartTab extends TabItem {
   /** The parts this entry shows, in the configured order. */
   parts: string[];
 }

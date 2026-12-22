@@ -16,7 +16,7 @@ const WARN = 'display:inline-flex;align-items:center;gap:0.3em;color:var(--sw-wa
 
 export function touches(control: Control): MeterLive {
   const meter = (id: string): ControlMeter | undefined => control.meters.find((m) => m.id === id);
-  const alert = (id: string): string => alertsText(control.alerts.get(id) ?? []);
+  const alertOf = (id: string): string => alertsText(control.alerts.get(id) ?? []);
   const power = (id: string): TemplateResult | typeof nothing => {
     const m = meter(id);
     // a meter that is not in the answer (another building, just connected): nothing is said about it
@@ -29,7 +29,7 @@ export function touches(control: Control): MeterLive {
     powerTitle: mt('loadTitle'),
     power,
     mark(id) {
-      const text = alert(id);
+      const text = alertOf(id);
       return text ? html` <span data-meter-alert title=${mt('hasAlert', { name: text })} style=${WARN}><sw-icon name="warning" size="14"></sw-icon>${text}</span>` : null;
     },
     silentTile: () => html`<a href=${controlHref({ view: 'alerts', kind: 'silent' })} data-silent-alerts aria-label=${mt('alerts')} title=${mt('alerts')}
@@ -41,7 +41,7 @@ export function touches(control: Control): MeterLive {
       const mine = control.meters.filter((m) => m.customerId === customerId);
       if (!mine.length) return null;
       return html`<b class="h3">${mt('meters')}</b>
-        <div class="list" data-customer-meters>${mine.map((m) => html`<a class="li" data-content href=${meterHref(m.id, `customer:${customerId}`)}><div class="grow"><div class="t1">${m.name}</div><div class="t2">${[m.floorName, alert(m.id)].filter(Boolean).join(' · ')}</div></div>
+        <div class="list" data-customer-meters>${mine.map((m) => html`<a class="li" data-content href=${meterHref(m.id, `customer:${customerId}`)}><div class="grow"><div class="t1">${m.name}</div><div class="t2">${[m.floorName, alertOf(m.id)].filter(Boolean).join(' · ')}</div></div>
           ${m.status === 'reporting' ? html`<b>${power(m.id)}</b>` : html`<span class="chip ${STATUS_CLASS[m.status]}" data-tone=${toneOf(STATUS_CLASS[m.status])}>${STATUS_LABEL[m.status]}</span>`}</a>`)}</div>`;
     },
   };

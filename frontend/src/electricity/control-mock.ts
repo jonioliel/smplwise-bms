@@ -14,7 +14,7 @@ import { DEFAULT_LIMITS, alertsOf, gapOf, type Judged } from '../meter-control/r
 import { energyAccess } from './access';
 
 /** What a building brings to the demo. */
-export interface ControlBuilding {
+interface ControlBuilding {
   now(): number;
   measured(): Wire.MeasurementList;
   lines(): Wire.PowerLines;

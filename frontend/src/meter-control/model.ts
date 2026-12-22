@@ -84,7 +84,7 @@ export const ALL_VALUES: readonly { key: ValueKey; slot: Slot }[] = [
 export type Limits = Wire.AlertLimits;
 
 const NONE: Reading = { value: null, state: 'missing', reason: null, readAt: null, last: null };
-export const valueId = (key: ValueKey, slot: Slot = ''): string => `${key}:${slot}`;
+const valueId = (key: ValueKey, slot: Slot = ''): string => `${key}:${slot}`;
 type Values = Pick<ControlMeter, 'values'>;
 export const read = (m: Values, key: ValueKey, slot: Slot = ''): Reading => m.values[valueId(key, slot)] ?? NONE;
 export const num = (m: Values, key: ValueKey, slot: Slot = ''): number | null => read(m, key, slot).value;
