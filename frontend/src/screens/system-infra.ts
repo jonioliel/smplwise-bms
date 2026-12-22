@@ -16,6 +16,7 @@ import { insightsAccess } from '../insights/access';
 import '../temperature/temp-settings'; // CR-INFRA-TEMPERATURE 2.9.1: הגדרות › תשתיות › טמפרטורות
 import '../maintenance/settings'; // CR-MAINT215 slice 2: הגדרות › תשתיות › תחזוקה ובקרה
 import { mt } from '../i18n/maintenance';
+import { mt as meterText } from '../i18n/meter-control';
 import { tr } from '../i18n/msg/system-b';
 import { SkinController } from '../design/skin';
 import { bubbleChrome } from '../styles/bubble-chrome';
@@ -23,7 +24,7 @@ import { bubbleChrome } from '../styles/bubble-chrome';
 // the sections register themselves (`screens/electricity/settings-*.ts`); see docs/architecture/ELECTRICITY_UI_SHELL.md
 import.meta.glob('./electricity/{page,settings}-*.ts', { eager: true });
 
-type Section = 'insights' | 'prices' | 'calendar' | 'business' | 'retention' | 'generator' | 'elevators' | 'temperature' | 'maintenance';
+type Section = 'insights' | 'prices' | 'calendar' | 'business' | 'meter-tree' | 'meter-alerts' | 'retention' | 'generator' | 'elevators' | 'temperature' | 'maintenance';
 interface SectionDef {
   id: Section;
   label: string;
@@ -36,6 +37,9 @@ const SECTIONS: SectionDef[] = [
   // EL5: the holidays and eves of time-of-use tariffs
   { id: 'calendar', label: tr('ימים מיוחדים'), tag: 'elec-settings-calendar', allowed: (a) => a.manage },
   { id: 'business', label: tr('פרטי העסק'), tag: 'elec-settings-business', allowed: (a) => a.manage },
+  // METER-CONTROL-2780: which meter feeds which, and when a meter raises an alert (energy.manage)
+  { id: 'meter-tree', get label() { return meterText('treeTitle'); }, tag: 'elec-settings-meter-tree', allowed: (a) => a.manage },
+  { id: 'meter-alerts', get label() { return meterText('alertsTitle'); }, tag: 'elec-settings-meter-alerts', allowed: (a) => a.manage },
   { id: 'retention', label: tr('שמירת נתונים'), tag: 'elec-settings-retention', allowed: (a) => a.system || a.manage },
   // CR-031 GEN1: the generator's detection, sensor mapping, thresholds and alert routing (generator.manage)
   { id: 'generator', label: tr('גנרטור'), tag: 'gen-settings', allowed: (_a, g) => g.manage },

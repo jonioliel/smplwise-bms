@@ -72,7 +72,9 @@ test('every area with a tab row has a registry section, and every section row is
   const byId = Object.fromEntries(TAB_SECTIONS.map((s) => [s.id, ids(s.tabs())]));
   expect(byId['multimedia']).toEqual(ids(MULTIMEDIA_TABS));
   expect(byId['infra']).toEqual(ids(INFRA_TABS)); // a tab added to INFRA_TABS (temperature, 2.9.2) is listed by itself
-  expect(byId['infra.electricity']).toEqual(['meters', 'accounts', 'bills', 'customers']);
+  expect(byId['infra.electricity']).toEqual(['meters', 'control', 'accounts', 'bills', 'customers']); // METER-CONTROL-2780: + control, with its two rows below
+  expect(byId['infra.electricity.control']).toEqual(['overview', 'diagram', 'compare', 'alerts']);
+  expect(byId['infra.electricity.meter']).toEqual(['now', 'charts', 'use', 'readings', 'manage']);
   expect(byId['infra.generator']).toEqual(['live', 'alerts', 'charts', 'history', 'log']); // GENLOG092-295: the run log is a registry page (the screen shows it only while switched on)
   expect(byId['infra.water']).toEqual(['meters', 'usage', 'alerts', 'accounts', 'bills', 'customers', 'settings']); // CR-WATER78
   // SERVICEIA1-295: level 1 = the sections that have pages on this build; level 2 = the requests and vendors page rows
@@ -133,8 +135,8 @@ test('the infrastructure page rows: order and hidden pages, and the infrastructu
   expect(infraPageTabs('infra.electricity', pages, true)).toBe(pages); // nothing configured: the same list
   expect(infraEntryHref('electricity', ALL)).toBeNull();
   applyTabsConfig({ 'ui.tabs': { 'infra.electricity': { order: ['bills', 'accounts'], hidden: ['meters'] }, 'infra.generator': { order: ['charts'], hidden: [] } } });
-  expect(ids(infraPageTabs('infra.electricity', pages, true))).toEqual(['bills', 'accounts', 'customers']);
-  expect(ids(infraPageTabs('infra.electricity', pages, false))).toEqual(['meters', 'accounts', 'bills', 'customers']); // the demo
+  expect(ids(infraPageTabs('infra.electricity', pages, true))).toEqual(['bills', 'accounts', 'control', 'customers']);
+  expect(ids(infraPageTabs('infra.electricity', pages, false))).toEqual(['meters', 'control', 'accounts', 'bills', 'customers']); // the demo
   expect(ids(infraPageTabs('infra.generator', INFRA_GENERATOR_PAGES, true))).toEqual(['charts', 'live', 'alerts', 'history', 'log']);
   // the entry page: the first configured page this user may open (bills needs energy.bills)
   expect(infraEntryHref('electricity', ALL)).toBe('#/infra/electricity/bills');
