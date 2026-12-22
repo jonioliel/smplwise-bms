@@ -60,7 +60,7 @@ const ADAPTIVE_MAX_ITEMS = 3;
  * screen's icon); `fill` stretches the bar over its box with equal tabs (always, or on a phone). Knobs of the pill:
  * --sw-tabs-pill-bg / --sw-tabs-pill-on-bg (the wash), --sw-tabs-pill-fg (its ink off the chosen tab), --sw-tabs-pill-pad / --sw-tabs-pill-min-w (its size: `transparent`, 0, 0 make
  * it a plain figure, as a glass toolbar's neighbours show their counts); --sw-tabs-fs (the label size); --sw-tabs-key-h (the pill's
- * key, 28 px; the track is 6 px taller); --sw-tabs-key-pad (the key's side padding, 12 px); --sw-tabs-track-r / --sw-tabs-key-r (the corners of the track and of the key). A host with its own palette
+ * key, 28 px; the track is 6 px taller); --sw-tabs-key-pad (the key's side padding, 12 px); --sw-tabs-track-r / --sw-tabs-key-r (the corners of the track and of the key); --sw-tabs-on-fg (the chosen key's ink in light). A host with its own palette
  * (the glass screens, the remote) maps the tokens the pill and the skins read (--sw-surface-3, --sw-text-2, --sw-seg-key ...) on it.
  */
 @customElement('sw-tabs')
@@ -433,7 +433,7 @@ export class SwTabs extends LitElement {
        as the value of color is the inherited colour, so the hover ink of the button still reaches the label in light) */
     :host([data-variant='pill']) .on .lbl {
       background: var(--sw-seg-key, var(--sw-surface));
-      color: var(--sw-seg-key-ink, currentColor);
+      color: var(--sw-seg-key-ink, var(--sw-tabs-on-fg, currentColor));
       box-shadow: var(--sw-seg-thumb-shadow, var(--sw-shadow-1));
       font-weight: var(--sw-fw-semibold);
     }
