@@ -298,14 +298,14 @@ inside a conflict, and the few lines that only the merge makes necessary (below)
 
 | Branch | In the meters alone, up to | In the full merge, up to |
 |---|---|---|
-| METERS-EASY-CONNECT-2780 | `d92cfd9be` | `d92cfd9be` |
-| METER-CONTROL-SERVER-2780 | `ac7fcc981` | `ac7fcc981` |
-| METER-CONTROL-2780 | `c42d02ac7` | `c42d02ac7` |
-| CUSTOMER-CARD-2780 | not in it | `c6192ee59` |
+| METERS-EASY-CONNECT-2780 | `e8ccaa589` | `e8ccaa589` |
+| METER-CONTROL-SERVER-2780 | `0362e4c85` | `f370c791b` |
+| METER-CONTROL-2780 | `ff9cdf28a` | `ff9cdf28a` |
+| CUSTOMER-CARD-2780 | not in it | `8ce978e49` |
 | CUSTOMER-TWO-DOORS-2780 | not in it | `78dedda4e` |
-| CUSTOMER-TURNOVER-2780 | not in it | `2324c03af` |
-| CUSTOMER-TURNOVER-UI-2780 | not in it | `0cd370793` |
-| UNIT-TYPES-2780 | not in it | `7ca6b1eb5` |
+| CUSTOMER-TURNOVER-2780 | not in it | `f7f767624` |
+| CUSTOMER-TURNOVER-UI-2780 | not in it | `9afffd649` |
+| UNIT-TYPES-2780 | not in it | `5222a44b4` |
 
 Migrations, by the order of release: `0261_meters_easy_connect`, `0262_meter_control`, `0263_customers`, `0264_tenants_unit_types`. Each row numbers its own
 file; a merge never renames one.
@@ -313,6 +313,7 @@ file; a merge never renames one.
 **The meters alone.** Conflicts between METER-CONTROL-2780 and this row, all of them "both sides": `shell/nav.ts`, `i18n/nav-labels.ts`, `screens/system-infra.ts`
 and `tests/unit-tabs-config.spec.ts`. The sections stand in the order `infra.electricity`, `infra.electricity.control`, `infra.electricity.meter`,
 `infra.electricity.account`; the two settings of meter control (the tree and the alerts of the meters) are entries of `system.infra` as the others are.
+After the review two more, also "both sides": the imports of `routers/energy_meters.py` and the change log of `ELECTRICITY_INTERFACES.md`.
 
 **The full merge.**
 
@@ -339,7 +340,7 @@ number of the 123 abilities whose claim really ran (`LEDGER_OUT`), so a claim th
 |---|---|---|---|---|
 | 2.77.0 as published, no change to the product | `97669d080` (code), the spec of this branch | 21 passed | 20 passed, 1 skipped | 20 passed, 1 skipped |
 | The meters alone | `12cbb8d64` (product), the spec of `e154000fb` | 22 passed, asked 123, lost none | 21 passed, 1 skipped, asked 123, lost none | 21 passed, 1 skipped, asked 123, lost none |
-<!-- final -->
+| The meters alone, after the independent review | `062badbec` (product), the spec of `f29cd1057` on the phone | 22 passed, asked 123, lost none | 21 passed, 1 skipped, asked 123, lost none | 21 passed, 1 skipped, asked 123, lost none |
 
 The skipped test compares the ledger with this document and needs one project only.
 
@@ -350,9 +351,23 @@ The skipped test compares the ledger with this document and needs one project on
 - EC-07 on the tablet, twice, on the meters alone: two calibrations where the claim asked for one. The claim had counted the list before the log of the meter
   arrived (0 instead of 1). It states the numbers now, and a second claim holds the answer of the server, presses the key three times and counts the
   requests: one, with the key locked meanwhile; the same for a reading by hand. Five of five on a tablet.
+- After the review, the first run on the phone, with a load of 50 on the server: 19 passed, 2 failed for time (WK-01, and the link of a meter that comes with
+  a later answer). Each passed three of three alone; the waits are longer now (`f29cd1057`) and the whole size passed.
 - The pictures of the merge showed the cards / table switch of the meters without its look: the tab rows of this row had taken its rules away. They are
   back, and EM-03 asks for the look.
 - On the full merge (an earlier commit, desktop): EK-05 and EK-07 of the customer card, corrected in its branch, and EN-04, a mistake of the spec.
+
+**The other checks on `062badbec`.** Build, types (product and tests) and lint (92 files): no error. Server: page routes, page access and error texts 170 passed,
+1 skipped; migrations and their numbers 21; the meters (easy connect, ratio, control, history, alerts) 231; energy and bills 228 passed, 1 skipped. The wire types
+written again: no difference. `release_check.py`: one failure, the shipped UI bundle, which the release builds. The bills and accounts screens on a development
+server 20 passed.
+
+**Not closed there.** `unit-meter-control-pages-2780.spec.ts` on a development server: 3 of 12 out of time in one run and 4 of 12 in another, while the server was
+overloaded; its own branch reports 12 of 12 on the same product code. "RTL, no horizontal overflow" of the meters failed once in a shared run and passed three
+of three alone. Pixel baselines: NOT_RUN. The spec on the full merge after its last merges: NOT_RUN.
+
+**Pictures**, before and after with the same invented data, in three sizes: `docs/design/evidence/ELEC-ONE-PLACE-2780/` (`pair-01` to `pair-09` the
+demonstration building, `pair-10` to `pair-16` a building whose meters measure power).
 
 ## 7. Register rows (for the lead; `management/*.json` is not edited on this branch)
 
