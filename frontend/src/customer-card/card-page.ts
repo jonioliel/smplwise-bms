@@ -11,6 +11,7 @@ import type { CustomerParts } from '../api/generated/wire-customer-parts';
 import { energyAccess } from '../electricity/access';
 import { canTurnover, turnoverDialog } from './turnover';
 import { href } from '../electricity/elec-routes';
+import { onRouteChange, parseRoute, pushRoute, replaceRoute } from '../router';
 import { residentsCss } from '../tenants/residents-styles';
 import { waterZone } from '../water/access';
 import { zonedDayKey } from '../water/zone-time';
@@ -45,8 +46,14 @@ export class CustomerCardPage extends LitElement {
   @state() private error = '';
   @state() private gone = false;
   @state() private problem = '';
+  /** The part that is open on a phone, or the pair on a tablet. In the address (`?part=`): Back closes it, and whoever comes back from a
+   * bill is where he was. */
+  @state() private part = '';
+  /** The part was opened from this card, so the card is one step back. */
+  private opened = false;
   private seq = 0;
   private ro?: ResizeObserver;
+  private stopRoute?: () => void;
 
   static styles = [residentsCss, css`
     :host { flex: 1 1 0; contain: size; gap: var(--sw-s-2); }
@@ -62,10 +69,15 @@ export class CustomerCardPage extends LitElement {
       if (w) this.layout = w < 640 ? 'phone' : w < 1080 ? 'mid' : 'wide';
     });
     this.ro.observe(this);
+    this.stopRoute = onRouteChange(({ params }) => {
+      this.part = params.get('part') ?? '';
+      if (!this.part) this.opened = false;
+    });
   }
 
   disconnectedCallback() {
     this.ro?.disconnect();
+    this.stopRoute?.();
     super.disconnectedCallback();
   }
 
@@ -95,6 +107,19 @@ export class CustomerCardPage extends LitElement {
       if (e instanceof ApiError && e.status === 404) this.gone = true;
       else this.error = describeError(e);
     }
+  }
+
+  private onPart(part: string) {
+    if (!part && this.opened) {
+      window.history.back();
+      return;
+    }
+    const { path, params } = parseRoute();
+    if (part) params.set('part', part);
+    else params.delete('part');
+    this.opened = !!part && this.layout === 'phone';
+    if (this.opened) pushRoute(path, params);
+    else replaceRoute(path, params);
   }
 
   /** The details of a customer of the bills are kept in the form he always had (his number, notes, accounts, removing him). */
@@ -132,7 +157,7 @@ export class CustomerCardPage extends LitElement {
       turnover: !canTurnover(this.parts.can.places) || !now.length ? ('' as const) : unit ? ('here' as const) : ('unit' as const),
     };
     return html`${back}${this.problem ? html`<p class="err" role="alert">${this.problem}</p>` : nothing}
-      <customer-card-view .layout=${this.layout} .customer=${c} .can=${can} today=${zonedDayKey(new Date(), waterZone())} @card-edit=${() => this.edit()} @card-account=${() => void this.account()}
+      <customer-card-view .layout=${this.layout} .customer=${c} .can=${can} .open=${this.part} @card-part=${(e: CustomEvent<{ part: string }>) => this.onPart(e.detail.part)} today=${zonedDayKey(new Date(), waterZone())} @card-edit=${() => this.edit()} @card-account=${() => void this.account()}
         @card-turnover=${() => (this.turning = unit)} @card-add-unit=${() => (this.change = 'unit')} @card-add-person=${() => (this.change = 'people')}></customer-card-view>
       <customer-card-changes .card=${this.card} .open=${this.change} ?tall=${this.layout === 'phone'} @close=${() => (this.change = '')} @changed=${(e: CustomEvent<{ card: CustomerCard }>) => void this.load(e.detail.card)}></customer-card-changes>
       ${turnoverDialog({ unitId: this.turning, customerId: this.card.id, close: (end) => { this.turning = ''; if (end) void this.load(); } })}`;

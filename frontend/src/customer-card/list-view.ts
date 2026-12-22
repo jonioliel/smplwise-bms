@@ -30,6 +30,13 @@ export interface ListRow {
   href: string;
 }
 
+/** What the list was showing. Kept by its page while a customer is open, never in the address: what is typed in the search is a name. */
+export interface ListPlace {
+  show: Show;
+  query: string;
+  page: number;
+}
+
 /**
  * CUSTOMER-CARD-2780 `<customer-list-view>`: the customers page of the electricity (electricity/elec-customers.ts: the same search, key and
  * cards) with what the link adds to it - where each customer is, what is left to pay, who is not tied to a unit yet, and the matching. The
@@ -41,6 +48,7 @@ export class CustomerListView extends CustomerScreen {
   /** Addresses of the matching and of a new customer ('' : not for this reader). */
   @property() match = '';
   @property() create = '';
+  @property({ attribute: false }) kept?: ListPlace;
   @state() private show: Show = 'all';
   @state() private query = '';
 
@@ -52,9 +60,10 @@ export class CustomerListView extends CustomerScreen {
     :host([data-layout='wide']) .fit, :host([data-layout='mid']) .fit { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sw-s-3); align-content: start; }
     :host([data-layout='mid']) .fit { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .cust { padding-block: var(--sw-s-3); }
-    .cust .row { flex-wrap: nowrap; }
+    /* an amount that leaves no room for the name goes under it */
+    .cust .row { flex-wrap: wrap; }
     .cust .first { inline-size: 36px; block-size: 36px; justify-content: center; padding: 0; flex: none; }
-    .cust .who { flex: 1; min-inline-size: 0; }
+    .cust .who { flex: 1 1 6em; min-inline-size: 0; }
     .cust .rowlink { display: block; min-block-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .cust .mut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .cust .kv { margin-block-start: var(--sw-s-2); gap: var(--sw-s-1) var(--sw-s-3h); }
@@ -64,7 +73,7 @@ export class CustomerListView extends CustomerScreen {
     .cust .kv .mail { min-inline-size: 0; }
     .cust .kv .mail:not(:first-child) { font-weight: var(--sw-fw-regular); color: var(--sw-text-2); }
     .cust .kv .chip { padding-block: 0; min-block-size: 0; line-height: inherit; }
-    .cust .owes { flex: none; align-self: flex-start; font-weight: var(--sw-fw-bold); color: var(--sw-heading); font-variant-numeric: tabular-nums; }
+    .cust .owes { flex: none; align-self: flex-start; margin-inline-start: auto; font-weight: var(--sw-fw-bold); color: var(--sw-heading); font-variant-numeric: tabular-nums; }
     .cust .owes.late { color: var(--sw-danger-text); }
     :host([data-layout='phone']) .cust { padding: var(--sw-s-2) var(--sw-s-3); }
     :host([data-layout='phone']) .cust .owes { align-self: center; }
@@ -76,6 +85,18 @@ export class CustomerListView extends CustomerScreen {
     .more { display: flex; flex-wrap: wrap; gap: 0 var(--sw-s-3); margin-block-start: var(--sw-s-1); font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
     .more > * { min-inline-size: 0; overflow-wrap: anywhere; }
   `];
+
+  protected willUpdate(changed: Map<string, unknown>) {
+    if (!changed.has('kept') || !this.kept) return;
+    this.show = this.kept.show;
+    this.query = this.kept.query;
+    super.goTo('customers', this.kept.page);
+  }
+
+  protected goTo(id: string, page: number) {
+    super.goTo(id, page);
+    if (this.kept) Object.assign(this.kept, { show: this.show, query: this.query, page });
+  }
 
   private shown(): ListRow[] {
     const q = this.query.trim().toLowerCase();

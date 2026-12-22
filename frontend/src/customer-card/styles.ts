@@ -22,6 +22,10 @@ export const customerCss = css`
   .acts { display: flex; gap: var(--sw-s-2); flex: none; }
 
   .kpi b { white-space: nowrap; }
+  /* a figure is never cut: a long one takes the room of its neighbours, and only the words under it may be shortened */
+  .kpis { grid-template-columns: repeat(var(--n), minmax(min-content, 1fr)); }
+  .kpi > div { flex: 1; }
+  .kpi span.l { inline-size: 0; min-inline-size: 100%; }
   :host([data-layout='mid']) .kpi b { font-size: var(--sw-fs-xl); }
   .kpi b small { font-size: var(--sw-fs-sm); font-weight: var(--sw-fw-medium); color: var(--sw-text-2); }
   .board { flex: 1; min-block-size: 0; display: grid; gap: var(--sw-s-3); grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, 1.6fr) minmax(0, 1fr); }
@@ -48,6 +52,10 @@ export const customerCss = css`
   .well.past { background: transparent; border: thin dashed var(--sw-border-strong); }
   .well .sum { flex: none; font-variant-numeric: tabular-nums; font-weight: var(--sw-fw-semibold); color: var(--sw-heading); font-size: var(--sw-fs-base); }
   .well .sum + .tag { min-inline-size: 5.25em; box-sizing: border-box; justify-content: center; text-align: center; }
+  /* an amount that leaves no room for the name of the bill goes under it */
+  [data-part='bills'] .well { flex-wrap: wrap; }
+  [data-part='bills'] .well .tx { flex: 1 1 6em; }
+  [data-part='bills'] .well .sum { margin-inline-start: auto; }
   .dim { color: var(--sw-text-3); font-size: var(--sw-fs-sm); margin: 0; }
   .none { display: grid; place-content: center; justify-items: center; gap: var(--sw-s-2); text-align: center; color: var(--sw-text-2); font-size: var(--sw-fs-sm); text-wrap: balance; }
   .none > sw-icon { color: var(--sw-text-3); }
@@ -57,6 +65,7 @@ export const customerCss = css`
   /* the hub of a phone: every part of the card in one line each, with the figure that matters */
   .hub .well { min-block-size: calc(var(--sw-s-6) * 2 + var(--sw-s-1)); background: var(--sw-surface); border: thin solid var(--sw-border); }
   .hub .well .sum { font-size: var(--sw-fs-md); }
+  .hub .well .tx b { white-space: normal; }
   .back { align-self: flex-start; }
 
   /* every meter leads to its one page (the live values, the graphs and the calibration are there and only there) */
@@ -92,6 +101,7 @@ export const formCss = css`
   legend, h3 { padding: 0; margin: 0 0 var(--sw-s-1); font-size: var(--sw-fs-md); font-weight: 800; color: var(--sw-heading); }
   h3 { margin: 0; }
   .side { display: flex; flex-direction: column; gap: var(--sw-s-3); min-inline-size: 0; }
+  .step:focus { outline: none; }
   .pairf { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sw-s-3); align-items: start; }
   .choice { align-items: flex-start; }
   .choice .mark { inline-size: var(--sw-s-4h); block-size: var(--sw-s-4h); border-radius: 50%; border: var(--sw-focus-w) solid var(--sw-border-strong); flex: none; margin-block-start: 0.15em; box-sizing: border-box; }

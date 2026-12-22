@@ -62,6 +62,20 @@ export class CustomerCardView extends CustomerScreen {
       </div></section>`;
   }
 
+  /** A part was opened or closed: whoever holds the card keeps it in the address (`card-part`). */
+  private show(p: Part | '') {
+    this.open = p;
+    this.say('card-part', { part: p });
+  }
+
+  /** On a phone what was pressed is gone after the press: the focus goes to what took its place. */
+  protected updated(changed?: Map<string, unknown>) {
+    super.updated();
+    const was = changed?.get('open');
+    if (this.layout !== 'phone' || was === undefined) return;
+    this.renderRoot.querySelector<HTMLElement>(this.open ? '[data-card-back]' : `[data-open="${String(was)}"]`)?.focus();
+  }
+
   private has(c: Customer, p: Part): boolean {
     return !c.without?.includes(p);
   }
@@ -183,7 +197,7 @@ export class CustomerCardView extends CustomerScreen {
     const open = c.inquiries.filter((i) => i.open).length;
     const { toPay, late } = owedOf(c);
     const now = c.holdings.filter((h) => isRunning(h, this.today));
-    const line = (p: Part, icon: IconName, title: string, text: string, side: TemplateResult | string = '', tone = '') => html`<button type="button" class="well" data-open=${p} @click=${() => (this.open = p)}>
+    const line = (p: Part, icon: IconName, title: string, text: string, side: TemplateResult | string = '', tone = '') => html`<button type="button" class="well" data-open=${p} @click=${() => this.show(p)}>
       <span class="face sm" aria-hidden="true"><sw-icon name=${icon} size="17"></sw-icon></span><div class="tx"><b>${title}</b><small title=${text}>${text}</small></div>
       ${side ? (tone ? html`<span class="tag ${tone}">${side}</span>` : html`<bdi class="sum">${side}</bdi>`) : nothing}<sw-icon name="chevron" size="16"></sw-icon></button>`;
     const parts: Record<Part, () => TemplateResult> = {
@@ -201,9 +215,10 @@ export class CustomerCardView extends CustomerScreen {
     const c = this.customer;
     if (!c) return nothing;
     if (this.layout === 'phone') {
-      if (!this.open || !this.has(c, this.open)) return html`${this.strip(c)}${this.hub(c)}`;
-      return html`<button type="button" class="pill back" @click=${() => (this.open = '')}>${tr('חזרה לכרטיס')}</button>
-        <div class="board one">${this.panel(this.open, c)}</div>`;
+      const one = ALL.find((p) => p === this.open && this.has(c, p));
+      if (!one) return html`${this.strip(c)}${this.hub(c)}`;
+      return html`<button type="button" class="pill back" data-card-back @click=${() => this.show('')}>${tr('חזרה לכרטיס')}</button>
+        <div class="board one">${this.panel(one, c)}</div>`;
     }
     if (this.layout === 'wide') {
       const parts = ALL.filter((p) => this.has(c, p));
@@ -214,7 +229,7 @@ export class CustomerCardView extends CustomerScreen {
     const pair = (pairs.find((k) => part && PAIRS[k.id as Pair].includes(part)) ?? pairs[0])?.id as Pair | undefined;
     const shown = pair ? PAIRS[pair].filter((p) => this.has(c, p)) : [];
     return html`${this.strip(c)}${this.kpis(c)}
-      ${pairs.length > 1 ? this.partTabs('customers.card', tr('חלקי הכרטיס'), pairs, pair ?? '', (id) => (this.open = PAIRS[id as Pair].find((p) => this.has(c, p)) ?? ''), 'parts') : nothing}
+      ${pairs.length > 1 ? this.partTabs('customers.card', tr('חלקי הכרטיס'), pairs, pair ?? '', (id) => this.show(PAIRS[id as Pair].find((p) => this.has(c, p)) ?? ''), 'parts') : nothing}
       <div class="board ${shown.length > 1 ? 'two' : 'one'}" id="parts">${shown.map((p) => this.panel(p, c))}</div>`;
   }
 }
