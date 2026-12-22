@@ -71,6 +71,9 @@ export class McMeterNow extends LitElement {
         grid-template-rows: minmax(0, 1fr);
         gap: var(--sw-s-3);
       }
+      .lower[data-one] {
+        grid-template-columns: minmax(0, 1fr);
+      }
       section {
         display: flex;
         flex-direction: column;
@@ -334,6 +337,9 @@ export class McMeterNow extends LitElement {
         grid-template-columns: minmax(0, 1fr);
         grid-template-rows: minmax(0, 1.2fr) minmax(0, 1fr);
       }
+      :host([layout='mid']) .lower[data-one] {
+        grid-template-rows: minmax(0, 1fr);
+      }
       :host([layout='phone']) .lower {
         grid-template-columns: minmax(0, 1fr);
       }
@@ -395,7 +401,7 @@ export class McMeterNow extends LitElement {
     const phases = phasesOf(m);
     const [now, charts, use] = ['now', 'charts', 'use'].map((p) => this.parts.includes(p));
     return html`${!now ? nothing : live ? html`<div class="grid" ?data-two=${phases.length < 3}>${this.power(m)}${this.matrix(m, phases)}${this.layout === 'phone' || phases.length < 3 ? nothing : this.balance(m)}</div>` : this.none(m)}
-      ${charts || use ? html`<div class="lower">${!charts ? nothing : live ? this.history(m) : now ? nothing : this.none(m)}${use ? html`<slot name="use"></slot>` : nothing}</div>` : nothing}`;
+      ${charts || use ? html`<div class="lower" ?data-one=${!charts || !use || (now && !live)}>${!charts ? nothing : live ? this.history(m) : now ? nothing : this.none(m)}${use ? html`<slot name="use"></slot>` : nothing}</div>` : nothing}`;
   }
 
   /** A paused meter, or one connected without its live values: said, not drawn as zeros. */

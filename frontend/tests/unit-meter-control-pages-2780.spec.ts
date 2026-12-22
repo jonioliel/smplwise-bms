@@ -59,11 +59,13 @@ test.describe('the invented building', () => {
       await open(page, `meters?meter=${id}`);
       await expect(page.locator('elec-meter-card [data-epochs]')).toBeVisible();
       await expect(page.locator('elec-meter-card [data-chart]')).toBeVisible();
+      await expect(page.locator('elec-meter-card [data-calibrate]').first()).toBeAttached();
       const card = await inside(page, 'elec-meter-card', KEPT);
       await open(page, `control?meter=${id}`);
       await expect(page.locator('elec-meter-page [data-meter-use] [data-chart]')).toBeVisible();
       const now = await inside(page, 'elec-meter-page', KEPT);
       await open(page, `control?meter=${id}&part=readings`);
+      await expect(page.locator('elec-meter-page [data-calibrate]').first()).toBeAttached();
       const care = await inside(page, 'elec-meter-page', KEPT);
       expect(card.marks).toEqual(expect.arrayContaining(['meter-rename', 'meter-place', 'meter-replace', 'meter-pause', 'meter-remove', 'reading-add', 'calibrate', 'range', 'epochs']));
       expect(card.marks.filter((k) => !now.marks.includes(k) && !care.marks.includes(k)), 'marks that the page lacks').toEqual([]);
@@ -87,7 +89,7 @@ test.describe('the invented building', () => {
     for (const [hash, where] of [['meters?q=', 'elec-meters-page'], ['control', 'mc-overview'], ['accounts/a-s4', 'elec-accounts-page']] as const) {
       await page.evaluate((h) => { window.location.hash = `#/infra/electricity/${h}`; }, hash.replace('?q=', ''));
       if (where === 'mc-overview') await page.locator('mc-overview input').first().fill('הפינה');
-      await expect(page.locator(where).getByText('חנות הפינה').first()).toBeVisible();
+      await expect(page.locator(where).getByText('חנות הפינה').filter({ visible: true }).first()).toBeVisible();
     }
   });
 

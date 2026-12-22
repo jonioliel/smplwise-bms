@@ -63,7 +63,7 @@ export function controlOf(all: readonly Meter[], said: MeterControl, measured: W
       id: m.id, name: m.name, status: m.status, role: w.role, parent: w.parent_id, placed: w.placed, model: w.model ?? '', address: w.address, ...type,
       floor: m.floor_id ?? m.floor_name ?? '_none', floorName: m.floor_name ?? '', spotId: spot.id ?? '', spot: spot.name ?? '',
       customer: w.customer?.name ?? null, customerId: w.customer?.id ?? null, accounts: w.accounts,
-      whose: w.customer?.name ?? (w.accounts.length > 1 ? mt('sharedMeter') : w.role === 'unit' && said.customers_visible ? mt('noCustomer') : type.typeName),
+      whose: w.customer?.name ?? (w.accounts.length > 1 ? (w.accounts.length === 2 ? mt('inTwo') : mt('inMany', { n: w.accounts.length })) : w.role === 'unit' && said.customers_visible ? mt('noCustomer') : type.typeName),
       powerReadAt: ms(now?.link.power_read_at ?? null), detailReadAt: ms(now?.link.detail_read_at ?? null), values: now && m.status !== 'paused' ? readingsOf(now) : {},
       reading: m.reading_kwh, today: m.today_kwh, month: m.month_kwh, yesterday: w.yesterday_kwh,
       gap: w.gap && { own: w.gap.own_kw, sum: w.gap.sum_kw, gap: w.gap.gap_kw, pct: w.gap.gap_pct, missing: w.gap.missing, count: w.gap.count },

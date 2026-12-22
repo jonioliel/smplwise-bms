@@ -44,7 +44,7 @@ Settings > Infrastructure > **Which meter feeds which**.
 1. For every meter choose the meter that feeds it. A meter fed by the electricity company is "Main supply".
 2. The system suggests a place by name, floor and unit type, and says what the suggestion rests on. **A suggestion is never saved by itself:** accept them one by one or all
    at once, then save.
-3. Several meters can be marked and placed together.
+3. **Choose several meters** adds a switch to every row: mark the meters and place them together.
 4. All the changes are saved at once. A circle, in which meters feed each other, cannot be saved. If somebody else changed the setting meanwhile, the list is updated and your
    changes stay, to be saved again.
 
