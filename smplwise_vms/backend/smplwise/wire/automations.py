@@ -75,9 +75,9 @@ class AutomationsAutomationsStatusUi(ExactModel):
 
 class AutomationsAutomationsStatusAdmin(ExactModel):
     ha_version: str
-    bridge_version: str
+    bridge_version: str | None
     bridge_required: str
-    delegation_changed_at: str
+    delegation_changed_at: str | None
     caller_is_ha_admin: bool
     config_api: str
     authoring_block_reason: str | None
@@ -147,7 +147,7 @@ class AutomationsCatalog(ExactModel):
     scripts: list[AutomationsCatalogScript]
     floors: list[AutomationsAutomationsStatusScopeFloor]
     areas: list[AutomationsCatalogArea]
-    shabbat_sensor: str
+    shabbat_sensor: str | None
     allowed_actions: list[str]
     extension: AutomationsAutomationsStatusUiExt
 
@@ -407,7 +407,7 @@ class AutomationsItemsItem(ExactModel):
 class AutomationsItemsStatus(ExactModel):
     available: str
     stale: bool
-    last_sync_at: str
+    last_sync_at: str | None
 
 
 class AutomationsItems(ExactModel):

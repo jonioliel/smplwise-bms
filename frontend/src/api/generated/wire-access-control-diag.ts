@@ -6,8 +6,8 @@
 export interface AccessControlDiagDiagCompare {
   state: string;
   last_error: unknown;
-  fetched_at: string;
-  compare: AccessControlDiagDiagCompareCompare;
+  fetched_at: string | null;
+  compare: AccessControlDiagDiagCompareCompare | null;
 }
 
 export interface AccessControlDiagDiagCompareCompare {
@@ -49,8 +49,8 @@ export interface AccessControlDiagDiagCompareCompareSummary {
 export interface AccessControlDiagDiagCompareDoors {
   state: string;
   last_error: unknown;
-  fetched_at: string;
-  doors: AccessControlDiagDiagCompareDoorsDoors;
+  fetched_at: string | null;
+  doors: AccessControlDiagDiagCompareDoorsDoors | null;
 }
 
 export interface AccessControlDiagDiagCompareDoorsDoors {
@@ -299,13 +299,13 @@ export interface AccessControlDiagDiagReviewDecideReceipt {
 export interface AccessControlDiagDiagReviewPreview {
   state: string;
   last_error: unknown;
-  fetched_at: string;
-  preview: Record<string, unknown>;
+  fetched_at: string | null;
+  preview: Record<string, unknown> | null;
   decide: AccessControlDiagDiagReviewPreviewDecide;
 }
 
 export interface AccessControlDiagDiagReviewPreviewDecide {
-  available: boolean;
+  available: boolean | null;
   reason: unknown;
   allowed: boolean;
 }
@@ -313,8 +313,8 @@ export interface AccessControlDiagDiagReviewPreviewDecide {
 export interface AccessControlDiagDiagReviews {
   state: string;
   last_error: unknown;
-  fetched_at: string;
-  reviews: AccessControlDiagDiagReviewsReviews;
+  fetched_at: string | null;
+  reviews: AccessControlDiagDiagReviewsReviews | null;
 }
 
 export interface AccessControlDiagDiagReviewsReviews {
@@ -352,9 +352,9 @@ export interface AccessControlDiagDiagReviewsReviewsSummary {
 export interface AccessControlDiagDiagScenario {
   state: string;
   last_error: unknown;
-  fetched_at: string;
-  scenario: AccessControlDiagDiagScenarioScenario;
-  station: AccessControlDiagDiagScenarioStation;
+  fetched_at: string | null;
+  scenario: AccessControlDiagDiagScenarioScenario | null;
+  station: AccessControlDiagDiagScenarioStation | null;
 }
 
 export interface AccessControlDiagDiagScenarioScenario {

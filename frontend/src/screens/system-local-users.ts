@@ -90,7 +90,7 @@ function ltr(text: string): string {
  * USR2: Settings › משתמשים והרשאות › משתמשי Arx - people who exist only in Arx. A system administrator creates them (exactly one role
  * at one scope; never system_admin), hands over the first-login link (shown ONCE), resets, disables, deletes and ends their sessions.
  * Administrative targets (a role with an administrative permission) get links only from the local channel - on the remote channel
- * those actions are hidden and the server refuses them anyway. The page may name Home Assistant (a settings screen).
+ * those actions are hidden and the server refuses them anyway. The page says "מערכת הבית", never the platform's name (its service identity card may).
  */
 @customElement('system-local-users')
 export class SystemLocalUsers extends LitElement {
