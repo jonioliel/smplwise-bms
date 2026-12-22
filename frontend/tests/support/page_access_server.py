@@ -8,6 +8,8 @@ put a header on a WebSocket; it is read by this script only, never by the produc
 from __future__ import annotations
 
 import sys
+import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +22,7 @@ from test_rbac_camera_scope import _binding, _settings, _world  # noqa: E402
 
 from smplwise.db import Database, now_iso  # noqa: E402
 
+NO_MEDIA = "http://127.0.0.1:9"  # an installation with a media server that does not answer: the video pages open, no picture arrives
 FULL = {"live": True, "rec": True, "exp": True}
 SHUT = {"live": False, "rec": False, "exp": False}
 WALL, VIEWS, PLAYBACK = "#/live/wall", "#/live/views", "#/investigate/playback"
@@ -41,7 +44,7 @@ class AsPerson:
 
 def main(port: int, folder: Path) -> None:
     folder.mkdir(parents=True)  # a new one only: an existing folder is refused
-    w = _world(_settings(folder))
+    w = _world(_settings(folder, go2rtc_url=NO_MEDIA))
     c, settings, cams = w["c"], w["settings"], w["cams"]
     with Database(settings.db_path).connection() as conn:
         conn.execute("INSERT INTO recorders(id, name, created_at) VALUES ('nvr-2', 'Parking recorder', ?)", (now_iso(),))
@@ -56,8 +59,11 @@ def main(port: int, folder: Path) -> None:
     people: dict[str, tuple[str, dict[str, Any] | None, dict[str, Any]]] = {
         "free": ("operator", None, every),
         "freeviewer": ("viewer", None, every),
+        "freemanager": ("site_admin", None, every),
         "wall": ("viewer", {"mode": "only", "open": [WALL], "closed": [], "home": WALL, "views": []}, every),
         "view": ("viewer", {"mode": "only", "open": [VIEWS], "closed": [], "home": VIEWS, "views": [ids[0]]}, every),
+        "guard": ("operator", {"mode": "only", "open": [WALL], "closed": [], "home": WALL, "views": []}, every),
+        "manager": ("site_admin", {"mode": "except", "open": [], "closed": RECORDINGS, "home": "", "views": []}, every),
         "norec": ("operator", {"mode": "except", "open": [], "closed": RECORDINGS, "home": "", "views": []}, every),
         "recorder": ("operator", {"mode": "perm", "open": [], "closed": [], "home": "", "views": []}, {"mode": "list", "all": FULL, "each": {str(main_rec): FULL, "nvr-2": SHUT}}),
         "player": ("operator", {"mode": "only", "open": [PLAYBACK], "closed": [], "home": PLAYBACK, "views": []}, every),
@@ -68,8 +74,15 @@ def main(port: int, folder: Path) -> None:
         if access is not None:
             r = c.put(f"/api/v1/access/page-access/user/dev-{name}", json={"access": access, "recorders": recorders, "revision": 0})
             assert r.status_code == 200, r.text
+    server = uvicorn.Server(uvicorn.Config(AsPerson(w["app"]), host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=lambda: _say_ready(server), daemon=True).start()
+    server.run()
+
+
+def _say_ready(server: uvicorn.Server) -> None:
+    while not server.started:
+        time.sleep(0.05)
     print("ready", flush=True)
-    uvicorn.run(AsPerson(w["app"]), host="127.0.0.1", port=port, log_level="warning")
 
 
 if __name__ == "__main__":

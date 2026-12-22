@@ -50,13 +50,20 @@ async function visit(page: Page, href: string): Promise<Seen> {
   const on = (r: import('@playwright/test').Response) => {
     if (r.status() === 403) refused.push(`${r.request().method()} ${new URL(r.url()).pathname.replace('/api/v1/', '')}`);
   };
+  // a refused WebSocket is no response of the page: the browser says it in its console only
+  const onSocket = (m: import('@playwright/test').ConsoleMessage) => {
+    const at = /WebSocket connection to '([^']+)' failed.*403/.exec(m.text())?.[1];
+    if (at) refused.push(`WS ${new URL(at).pathname.replace('/api/v1/', '')}`);
+  };
   page.on('response', on);
+  page.on('console', onSocket);
   await page.goto(`/?t=${Math.random()}${href}`);
   await page.locator('sw-app[data-shell-ready]').waitFor({ state: 'attached', timeout: 30_000 });
   await page.waitForLoadState('networkidle', { timeout: 6_000 }).catch(() => undefined); // a screen that keeps asking (a live clock) never rests
   await page.waitForTimeout(400);
   const now = await look(page);
   page.off('response', on);
+  page.off('console', onSocket);
   return { refused: [...new Set(refused)], errors: now.errors, empty: now.chars < 3 && now.pictures < 2, closed: now.closed };
 }
 
@@ -71,7 +78,7 @@ async function details(page: Page): Promise<string[]> {
   return [`#/live/cameras/${cam}`, '#/investigate/events/e2', `#/investigate/cases/${one}`, `#/investigate/playback?camera=${cam}`];
 }
 
-for (const [who, like] of [['wall', 'freeviewer'], ['view', 'freeviewer'], ['player', 'free'], ['recorder', 'free'], ['norec', 'free']] as const) {
+for (const [who, like] of [['wall', 'freeviewer'], ['view', 'freeviewer'], ['player', 'free'], ['recorder', 'free'], ['norec', 'free'], ['guard', 'free'], ['manager', 'freemanager']] as const) {
   test(`${who}: every open page shows something and nothing of a plain load is refused`, async ({ browser }) => {
     const mine = await (await browser.newContext()).newPage();
     const his = await (await browser.newContext()).newPage();
@@ -79,6 +86,7 @@ for (const [who, like] of [['wall', 'freeviewer'], ['view', 'freeviewer'], ['pla
     expect(limits).not.toBeNull();
     await as(his, like);
     const wrong: string[] = [];
+    const everybody = new Set<string>(); // refused to the unlimited person of the role as well: a matter of his permissions
     const under = await details(mine);
     applyPageLimits(limits);
     const pages = [...(limits?.open ?? EVERY), ...under.filter((h) => addressOpen(h))];
@@ -94,12 +102,13 @@ for (const [who, like] of [['wall', 'freeviewer'], ['view', 'freeviewer'], ['pla
       const other = await visit(his, href); // what an unlimited person of the role meets too is not the choice's doing
       const refused = seen.refused.filter((r) => !other.refused.includes(r));
       const errors = seen.errors.filter((e) => !other.errors.includes(e));
+      for (const r of seen.refused) if (!refused.includes(r)) everybody.add(`${href}: ${r}`);
       if (refused.length) wrong.push(`${href}: refused ${refused.join(', ')}`);
       if (errors.length) wrong.push(`${href}: error ${errors.join(' | ')}`);
       if (seen.empty && !other.empty) wrong.push(`${href}: nothing on the page`);
     }
     test.info().annotations.push({ type: 'pages', description: `${who}: ${shown} of ${pages.length} opened` });
-    console.log(`${who}: ${shown} of ${pages.length} pages opened\n${wrong.join('\n')}`);
+    console.log(`${who}: ${shown} of ${pages.length} pages opened\n${wrong.join('\n')}\nrefused by the role itself:\n${[...everybody].join('\n')}`);
     expect(wrong).toEqual([]);
     expect(shown).toBeGreaterThan(0);
   });

@@ -3286,12 +3286,13 @@ export class SwApp extends LitElement {
    * would only fail. Inside the Lovelace card (embed=1) the card degrades to the map, its only view that needs no NVR. */
   private renderNvrLess(kind: BlockKind = 'no_nvr') {
     if (this.embedded()) return html`<explore-floor-map .floorId=${'f0'} .screenState=${'ready'}></explore-floor-map>`;
+    const toSetup = can('system.configure') && addressOpen('#/system/setup') ? tr('לחיבורים') : ''; // PAGE-ACCESS-2770: no way to a page that is not his
     // NN1: a recorder installation without its media server is not a supported installation (owner decision D2): say so, in operator words
-    if (kind === 'no_media') return html`<sw-page heading=${tr('וידאו אינו זמין')}><sw-state-panel icon="camera" data-capability-panel="no_media" state="empty" heading=${tr('האזור הזה דורש שרת מדיה')} hint=${UNSUPPORTED_NVR_WITHOUT_GO2RTC} actionLabel=${tr('לחיבורים')} @action=${() => (window.location.hash = '#/system/setup')}></sw-state-panel></sw-page>`;
+    if (kind === 'no_media') return html`<sw-page heading=${tr('וידאו אינו זמין')}><sw-state-panel icon="camera" data-capability-panel="no_media" state="empty" heading=${tr('האזור הזה דורש שרת מדיה')} hint=${UNSUPPORTED_NVR_WITHOUT_GO2RTC} actionLabel=${toSetup} @action=${() => (window.location.hash = '#/system/setup')}></sw-state-panel></sw-page>`;
     // CR-022: the NVR connection lives in Arx settings now (מערכת › חיבורים); only a holder of system.configure is offered the way there
     return html`<sw-page heading=${tr('מצב ללא NVR')}><sw-state-panel icon="camera" data-nvr-less data-capability-panel="no_nvr" state="empty" heading=${tr('האזור הזה דורש NVR')}
       hint=${nvrLessHint(this.session.capabilities.cameras_available)}
-      actionLabel=${can('system.configure') ? tr('לחיבורים') : ''} @action=${() => (window.location.hash = '#/system/setup')}></sw-state-panel></sw-page>`;
+      actionLabel=${toSetup} @action=${() => (window.location.hash = '#/system/setup')}></sw-state-panel></sw-page>`;
   }
 
   // ---- CR-013: the user (avatar) as the navigation's last item, its menu and the tab order ----

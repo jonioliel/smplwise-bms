@@ -35,6 +35,7 @@ import { cameraRebootState, cameraSchedules, cameraSmart, osdStatus, rebootCamer
 import '../components/sw-week-grid';
 import '../components/sw-dialog';
 import { can, canAnywhere, canReadNvrConfig, isApi, onRemote, webrtcServer } from '../api/session';
+import { anyPageOpen, pageOpen } from '../shell/page-gate';
 import { WEBRTC_REQUIRED_TEXT, WEBRTC_SETTINGS_HREF, WEBRTC_SETTINGS_LABEL, cameraPane } from '../api/camera-visibility';
 import { cameraCapabilities, cameraZones, snapshotUrl, type CameraCapabilities, type CameraZones, type ProductSettings, type Transport } from '../api/media';
 import { cachedVideoPolicy, setPersonalTransport } from '../api/video-transport';
@@ -90,6 +91,11 @@ const FILE_UNSAFE = new RegExp('[\\\\/:*?\\x22<>|]+', 'g');
  * (WebRTC → MSE), snapshot poster, transport override, fullscreen, audio only when the camera has it.
  * Without a backend: illustrated demo. Unsupported controls are hidden or explained, never simulated.
  */
+/** PAGE-ACCESS-2770: this screen has no page of its own - it opens from the wall, a view or the map. What it reads beyond the picture belongs to
+ * other pages (the server's page table), so it is read only for a person who has them: the camera's settings here. */
+const SETTINGS_PAGE = '#/system/security/cameras';
+const readsSettings = (): boolean => canReadNvrConfig() && pageOpen(SETTINGS_PAGE);
+
 @customElement('live-camera')
 export class LiveCamera extends LitElement {
   /** 0.1.157: the bubble skin's chrome keys on the host's data-skin (styles/bubble-chrome.ts). */
@@ -219,7 +225,7 @@ export class LiveCamera extends LitElement {
   }
 
   private async loadSource() {
-    if (!this.cam || !isApi() || !can('system.configure')) {
+    if (!this.cam || !isApi() || !can('system.configure') || !pageOpen('#/system/security/nvr')) {
       this.source = null;
       return;
     }
@@ -248,7 +254,7 @@ export class LiveCamera extends LitElement {
 
   private async loadSchedules() {
     if (!this.cam || !isApi()) return;
-    if (!canReadNvrConfig()) {
+    if (!readsSettings()) {
       // the NVR's schedules and smart rules are readable by administrators and NVR writers only (nvr_write._require_read):
       // asking anyway cost every other user two refused requests per camera (0.1.81)
       this.sched = null;
@@ -636,7 +642,7 @@ export class LiveCamera extends LitElement {
 
   private async loadOsd() {
     if (!this.cam || !isApi()) return;
-    if (!canReadNvrConfig()) {
+    if (!readsSettings()) {
       this.osd = null; // the OSD card is for NVR writers; nothing to read for anyone else
       return;
     }
@@ -710,7 +716,7 @@ export class LiveCamera extends LitElement {
   // ---------------------------------------------------------------- CAMERA-REBOOT-2407: restart this camera through the NVR
 
   private async loadReboot() {
-    if (!this.cam || !isApi() || !canReadNvrConfig()) {
+    if (!this.cam || !isApi() || !readsSettings()) {
       this.reboot = null; // the action is for NVR administrators; nothing to read for anyone else
       return;
     }
@@ -762,7 +768,7 @@ export class LiveCamera extends LitElement {
   }
 
   private async loadRecord() {
-    if (!this.cam || !isApi()) return;
+    if (!this.cam || !isApi() || !pageOpen('#/live')) return; // PAGE-ACCESS-2770: the manual recording belongs to the live overview
     const gen = this.camGen;
     let rec: RecordStatus | null;
     try {
@@ -1129,7 +1135,7 @@ export class LiveCamera extends LitElement {
         this.floors = list.floors ?? [];
         this.rooms = list.rooms ?? [];
         this.cam = list.cameras.find((c) => c.id === this.cameraId) ?? null;
-        this.canConfigure = list.can_sync;
+        this.canConfigure = list.can_sync && pageOpen(SETTINGS_PAGE);
         this.settings = settings;
         this.transport = effectiveTransport(settings);
         // CR-008 D7: a remote viewer starts on remote.default_profile (over WebRTC - the player's plan)
@@ -1235,8 +1241,9 @@ export class LiveCamera extends LitElement {
     if (!cam || !isApi() || cam.standalone || cam.id !== this.cameraId || document.hidden) return;
     const gen = this.camGen;
     const prev = this.day && this.day.camId === cam.id ? this.day : null;
-    const wantRec = !this.dayDenied.rec && (!prev || Date.now() - this.recReadAt >= 5 * 60_000);
-    const wantEv = !this.dayDenied.ev && canAnywhere('events.read');
+    const recordings = anyPageOpen('#/investigate/playback', '#/investigate/playback/sync', '#/investigate/floors/f0/history'); // the day is a read of the recordings (page table)
+    const wantRec = recordings && !this.dayDenied.rec && (!prev || Date.now() - this.recReadAt >= 5 * 60_000);
+    const wantEv = recordings && !this.dayDenied.ev && canAnywhere('events.read');
     const read = async (zone: string) => {
       const date = dateInZone(new Date(), zone);
       const [rec, ev] = await Promise.all([

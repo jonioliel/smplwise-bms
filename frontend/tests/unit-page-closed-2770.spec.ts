@@ -20,3 +20,33 @@ test('a refused read says "not shown", a refused press says why, another 403 sta
     Object.assign(g, before);
   }
 });
+
+test('the live push of the devices opens only for a person with a page it belongs to, and the list is the one of the server', async () => {
+  const { readFileSync } = await import('node:fs');
+  const table = JSON.parse(readFileSync(new URL('../../smplwise_vms/backend/smplwise/page_routes.json', import.meta.url), 'utf8')) as Record<string, unknown>;
+  const rules = Object.values(table).flat().filter((r): r is { path: string; pages: string[] } => !!r && typeof r === 'object' && 'pages' in r);
+  const { PUSH_PAGES, subscribeHa } = await import('../src/api/ha');
+  expect([...PUSH_PAGES].sort()).toEqual([...rules.find((r) => r.path === '/ha/ws')!.pages].sort());
+  const { applyPageLimits } = await import('../src/shell/page-gate');
+  let opened = 0;
+  const env: import('../src/api/reconnecting-socket').SocketEnv = {
+    now: () => 0, setTimeout: () => 0, clearTimeout: () => undefined, visible: () => true, onResume: () => () => undefined, random: () => 0.5,
+    create: () => { opened++; throw new Error('no socket here'); },
+  };
+  const g = globalThis as unknown as { document?: unknown; location?: unknown };
+  const before = { document: g.document, location: g.location };
+  g.document = { baseURI: 'http://127.0.0.1/' };
+  g.location = { protocol: 'http:' };
+  const limits = (open: string[]) => ({ open, home: '', recordings: false, views: null, sources_limited: false });
+  try {
+    applyPageLimits(limits(['#/live/wall']));
+    subscribeHa(() => undefined, undefined, env)();
+    expect(opened).toBe(0);
+    applyPageLimits(limits(['#/live/wall', '#/home']));
+    subscribeHa(() => undefined, undefined, env)();
+    expect(opened).toBe(1);
+  } finally {
+    applyPageLimits(null);
+    Object.assign(g, before);
+  }
+});

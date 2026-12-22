@@ -94,6 +94,11 @@ export class PageAccessTree extends LitElement {
       min-block-size: 0;
       overflow: hidden auto; /* no scroll at the sizes we lay out for; in a lower window every area can still be reached */
     }
+    @media (max-height: 740px) {
+      .areas {
+        padding-block: 1px;
+      }
+    }
     .arow {
       display: flex;
       align-items: center;
