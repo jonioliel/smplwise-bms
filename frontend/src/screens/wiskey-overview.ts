@@ -1061,12 +1061,14 @@ export class WiskeyOverview extends LitElement {
       font-size: var(--sw-fs-sm);
     }
     .title .sub {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 2px var(--sw-s-2);
-      /* the badge is 5 px taller than the text line it joined: that much goes into the space under the head, so the card keeps its height */
+      /* running text, not a flex row: a text that does not fit beside the badge (the last contact of an offline station) starts beside it and
+         wraps under it, instead of moving whole to a line of its own and making the card a line taller.
+         The badge is 5 px taller than the text line it joined: that much goes into the space under the head, so the card keeps its height */
       margin-block-end: -5px;
+    }
+    .title .sub sw-badge {
+      margin-inline-end: var(--sw-s-2);
+      vertical-align: middle;
     }
     small,
     .muted {
