@@ -20,7 +20,10 @@ from test_get_routes_read_conn import _concrete, _get_routes
 
 from smplwise.db import set_setting
 from smplwise.main import create_app
-from smplwise.services import building_presence, bulk_people, ha_client, ha_sync, intercom_sync, settings_store, wiskey_people_csv, zone_counts
+from smplwise.services import (
+    access_grants, access_station_permissions, access_visitors, building_presence, bulk_people, compliance_export, door_emergency, door_windows, ha_client, ha_sync,
+    intercom_sync, local_identity, settings_store, wiskey_people_csv, wiskey_schedule_execution, wiskey_visits, zone_counts,
+)
 from smplwise.services import intercom_authority as ia
 from smplwise.wire import access_control_reads as W
 
@@ -57,12 +60,17 @@ def _required_query(route) -> dict[str, object]:
     return {p.alias: _value(p.alias, p.field_info.annotation) for p in route.dependant.query_params if p.field_info.is_required()}
 
 
+# the switches a service keeps under its own key (off | on)
+SERVICE_SWITCHES = (access_grants.FLAG_KEY, access_station_permissions.FLAG_KEY, access_visitors.FLAG_KEY, bulk_people.FLAG_KEY, compliance_export.FLAG_KEY,
+                    door_emergency.ENABLED, door_windows.ENABLED, local_identity.FEATURE_KEY, wiskey_people_csv.FLAG_KEY, wiskey_schedule_execution.SWITCH_KEY,
+                    wiskey_visits.SWITCH_KEY, zone_counts.ENABLED)
+
+
 def _switch_every_module_on(app) -> None:
-    """Every on / off switch of an optional module: the settings store's own (`*.enabled`, `*_enabled`) and the few a service keeps itself."""
-    on = {k: "true" for k in settings_store.DEFAULTS if k.endswith((".enabled", "_enabled"))}
+    """Every on / off switch of an optional module: the settings store's own (`*.enabled`, `*_enabled`) and those a service keeps itself."""
+    on = {k: "on" if v in ("on", "off") else "true" for k, v in settings_store.DEFAULTS.items() if k.endswith((".enabled", "_enabled"))}
     assert len(on) > 10, on
-    on |= {"notices.enabled": "true", "presence.enabled": "true", "scenarios.enabled": "true", "ui.global_search": "all",
-           zone_counts.ENABLED: "on", bulk_people.FLAG_KEY: "on", wiskey_people_csv.FLAG_KEY: "on"}
+    on |= {"notices.enabled": "true", "presence.enabled": "true", "scenarios.enabled": "true", "ui.global_search": "all"} | dict.fromkeys(SERVICE_SWITCHES, "on")
     with app.state.db.connection() as conn:
         for key, value in on.items():
             set_setting(conn, key, value)
@@ -138,6 +146,19 @@ def test_a_station_that_never_answered_fits_every_station_answer(model):
     view = ia.view_station(_Admin(), {**intercom_sync._station(NEW_STATION), "technical": None})
     assert view is not None and view["last_seen"] is None and view["zone"] is None and view["technical"] is None
     assert model.model_validate(view).model_dump(exclude_unset=True) == view
+
+
+# ---------------------------------------------------------------- the visits of an entry system that has not answered yet
+
+
+@pytest.mark.parametrize("path,key", [("visits", "visits"), ("templates", "templates")])
+def test_the_visits_answer_before_the_entry_system_did(client, monkeypatch, path, key):
+    """The switch is on and the feature is known, but no read came back yet: the page is null and so is the time it was read."""
+    _switch_every_module_on(client.app)
+    monkeypatch.setattr(wiskey_visits, "feature_state", lambda api, feature: (True, None))
+    r = client.get(f"{API}/access/wiskey-visits/{path}")
+    assert r.status_code == 200, r.text
+    assert r.json()[key] is None and r.json()["fetched_at"] is None
 
 
 # ---------------------------------------------------------------- a presence sensor before its first state
