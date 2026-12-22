@@ -1,0 +1,59 @@
+import { css } from 'lit';
+
+/** CUSTOMER-CARD-2780: what the customer card's screens add to the residents' sheet (tenants/residents-styles.ts) - tokens only. */
+export const customerCss = css`
+  :host { flex: 1; block-size: 100%; }
+  .panel { animation: none; }
+  .strip { flex-direction: row; align-items: center; gap: var(--sw-s-4); flex: none; }
+  .strip .id { flex: 1; min-inline-size: 0; }
+  .strip h2 {
+    margin: 0; font-size: var(--sw-fs-xl); font-weight: 800; line-height: 1.25; color: var(--sw-heading); overflow-wrap: anywhere;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  }
+  .strip p { margin: var(--sw-s-1) 0 0; display: flex; flex-wrap: wrap; gap: var(--sw-s-1) var(--sw-s-3); color: var(--sw-text-2); font-size: var(--sw-fs-sm); }
+  .face { display: grid; place-items: center; inline-size: calc(var(--sw-s-6) * 2); block-size: calc(var(--sw-s-6) * 2); border-radius: 50%; background: var(--sw-accent-soft); color: var(--sw-accent-text); flex: none; }
+  .face.sm { inline-size: var(--sw-s-8); block-size: var(--sw-s-8); }
+  .reach { display: flex; flex-direction: column; gap: var(--sw-s-1); font-size: var(--sw-fs-sm); color: var(--sw-text-2); min-inline-size: 0; max-inline-size: 22em; }
+  .reach span { display: flex; align-items: center; gap: var(--sw-s-1h); min-inline-size: 0; }
+  .reach bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .reach sw-icon { flex: none; color: var(--sw-text-3); }
+  .acts { display: flex; gap: var(--sw-s-2); flex: none; }
+
+  .kpi b { white-space: nowrap; }
+  .kpi b small { font-size: var(--sw-fs-sm); font-weight: var(--sw-fw-medium); color: var(--sw-text-2); }
+  .board { flex: 1; min-block-size: 0; display: grid; gap: var(--sw-s-3); grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); }
+  .board.two { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); }
+  .board.one { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  .panel > h2 sw-icon { color: var(--sw-text-3); flex: none; }
+  .panel > h2 .t { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-inline-size: 0; }
+  .fit { flex: 1 1 0; min-block-size: 0; overflow: hidden; display: flex; flex-direction: column; gap: var(--sw-s-1h); }
+  .fit > * { flex: none; }
+  .fit > .grow { flex: 1; }
+  .well { min-block-size: calc(var(--sw-s-10) + var(--sw-s-1h)); box-sizing: border-box; }
+  .well sw-icon { flex: none; color: var(--sw-text-3); }
+  .well.past { background: transparent; border: thin dashed var(--sw-border-strong); }
+  .well .sum { flex: none; font-weight: var(--sw-fw-semibold); color: var(--sw-heading); font-size: var(--sw-fs-base); }
+  .dim { color: var(--sw-text-3); font-size: var(--sw-fs-sm); margin: 0; }
+  .none { display: grid; place-content: center; justify-items: center; gap: var(--sw-s-2); text-align: center; color: var(--sw-text-2); font-size: var(--sw-fs-sm); }
+  .none sw-icon { color: var(--sw-text-3); }
+  .panel sw-segmented { flex: none; }
+  h2 sw-segmented { margin-block: calc(-1 * var(--sw-s-1)); }
+
+  /* the hub of a phone: every part of the card in one line each, with the figure that matters */
+  .hub .well { min-block-size: calc(var(--sw-s-6) * 2 + var(--sw-s-1)); background: var(--sw-surface); border: thin solid var(--sw-border); }
+  .hub .well .sum { font-size: var(--sw-fs-md); }
+  .back { align-self: flex-start; }
+
+  .note-box { display: flex; gap: var(--sw-s-2); align-items: center; padding: var(--sw-s-2) var(--sw-s-3); border-radius: var(--sw-r-md); font-size: var(--sw-fs-sm); background: var(--sw-warning-soft); color: var(--sw-warning-text); }
+  .note-box.calm { background: var(--sw-surface-3); color: var(--sw-text-2); }
+  .note-box.good { background: var(--sw-success-soft); color: var(--sw-success-text); }
+  .note-box sw-icon { flex: none; }
+  .note-box > span { flex: 1; min-inline-size: 0; }
+
+  :host([data-layout='phone']) .pill { min-block-size: var(--sw-touch-desktop); }
+  :host([data-layout='phone']) .pill.mini { min-block-size: var(--sw-ctl-h-lg); }
+  :host([data-layout='phone']) .strip { gap: var(--sw-s-3); padding: var(--sw-s-3); }
+  :host([data-layout='phone']) .strip h2 { font-size: var(--sw-fs-lg); }
+  :host([data-layout='mid']) .kpis, :host([data-layout='wide']) .kpis { display: grid; }
+  :host([data-layout='phone']) .kpis { display: none; }
+`;
