@@ -73,10 +73,10 @@ export class TenantsResidentEditor extends LitElement {
     @media (max-width: 56.1875em) { /* 899px */
       .form { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sw-s-2) var(--sw-s-3); }
       .form > :not(sw-field[data-date]) { grid-column: 1 / -1; }
-      /* the title of the consent stands beside its keys, so that the form is not one row taller */
+      /* the titles stand beside their keys, so that the form is not taller */
       .named { flex-direction: row; align-items: center; gap: var(--sw-s-3); }
       .named .cap { flex: none; max-inline-size: 40%; }
-      .named sw-segmented { flex: 1; min-inline-size: 0; }
+      .named :is(sw-segmented, sw-dropdown) { flex: 1; min-inline-size: 0; }
       sw-field[data-date]::part(hint) { display: none; }
     }
   `];
@@ -207,9 +207,11 @@ export class TenantsResidentEditor extends LitElement {
           <input data-f="name" .value=${f.name} maxlength=${NAME_MAX + 20} autocomplete="off" @input=${(e: Event) => this.set({ name: (e.target as HTMLInputElement).value })} />
           ${this.field('name')}
         </sw-field>
-        <sw-dropdown block label=${tr('תפקיד')} .items=${roles} .value=${f.role} data-f="role" @change=${(e: CustomEvent<{ id: string }>) => this.set({ role: e.detail.id as CardForm['role'] })}></sw-dropdown>
-        <sw-segmented label=${tr('שפת ההודעות')} .options=${LANG_OPTIONS} .value=${f.lang}
-          @change=${(e: CustomEvent<{ value: string }>) => this.set({ lang: e.detail.value as CardForm['lang'] })}></sw-segmented>
+        <div class="named"><span class="cap" aria-hidden="true">${tr('תפקיד')}</span>
+          <sw-dropdown block label=${tr('תפקיד')} .items=${roles} .value=${f.role} data-f="role" @change=${(e: CustomEvent<{ id: string }>) => this.set({ role: e.detail.id as CardForm['role'] })}></sw-dropdown></div>
+        <div class="named"><span class="cap" aria-hidden="true">${tr('שפת ההודעות')}</span>
+          <sw-segmented label=${tr('שפת ההודעות')} .options=${LANG_OPTIONS} .value=${f.lang}
+            @change=${(e: CustomEvent<{ value: string }>) => this.set({ lang: e.detail.value as CardForm['lang'] })}></sw-segmented></div>
         <sw-field class="full" label=${hadPhone ? tr('מספר טלפון חדש') : tr('מספר טלפון')} hint=${hadPhone ? tr('השאירו ריק כדי לשמור את המספר הקיים ({m}).', { m: this.card?.phone_masked ?? '' }) : ''}>
           <input data-f="phone" dir="ltr" inputmode="tel" autocomplete="off" .value=${f.phone} ?disabled=${f.clearPhone} @input=${(e: Event) => this.set({ phone: (e.target as HTMLInputElement).value })} />
           ${this.field('phone')}

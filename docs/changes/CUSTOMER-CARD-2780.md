@@ -2,8 +2,8 @@
 
 Status: **approved for development by the owner on 2026-12-22; behind a switch that is off** (`customers.enabled`). While it is off every
 screen is the screen of today: no new entry, no new request, no row filled in by the upgrade. Two things change also with the switch off:
-the number of residents of a unit is no longer cut in a mixed building, and the WhatsApp consent of a resident card has its title (see the
-CHANGELOG lines).
+the number of residents of a unit is no longer cut in a mixed building, and three choices in the form of a resident card have their titles (see
+the CHANGELOG lines).
 
 Owner, 2026-12-22: the electricity accounts, the residents' app and the residents' management are about the same people; everything
 about one customer - apartment, unit or rented floor - must be seen together, and a customer created on either side exists on both.
@@ -123,7 +123,7 @@ built: the file import through the same path, following a unit that is merged in
 - כרטיס לקוח (כבוי כברירת מחדל): כל מה שקשור ללקוח אחד במקום אחד, היחידות שלו, אנשי הקשר, החשבונות, הצריכה והפניות, עם קישורים מהחשמל, מהמים וממסך הדיירים. לקוח חדש מהחשבונות או מהדיירים נשמר פעם אחת ומופיע בשני הצדדים. ההפעלה היא בהגדרות קשרי הדיירים, וכיבוי מחזיר את המסכים של קודם בלי לאבד נתונים. - Customer card (off by default): everything about one customer in one place - the units, contacts, bills, consumption and inquiries, with links from the electricity, the water and the residents screens. A customer made from the bills or from the residents is saved once and is on both sides. It is turned on in the Tenant Relations settings; turning it off brings the previous screens back and loses no data.
 
 ### תוקן - Fixed
-- כרטיס דייר, עריכה ויצירה (קשרי דיירים): לבחירה "לא ידוע / הסכים / סירב" יש עכשיו כותרת, "הסכמה לוואטסאפ". - The form of a resident card (Tenant Relations): the choice "Unknown / Agreed / Declined" now has its title, "WhatsApp consent".
+- כרטיס דייר, עריכה ויצירה (קשרי דיירים): לשלוש בחירות יש עכשיו כותרת: "תפקיד", "שפת ההודעות" ו"הסכמה לוואטסאפ". - The form of a resident card (Tenant Relations): three choices now have their titles: "Role", "Message language" and "WhatsApp consent".
 - דיירים ועסקים, רשימת היחידות של הקומה (קשרי דיירים): בבניין מעורב מספר הדיירים והעסקים ביחידה מוצג ראשון ותמיד נראה. קודם הכותרת נחתכה, ודווקא המספר נעלם. - Residents, the list of a floor's units (Tenant Relations): in a mixed building the number of residents and businesses of a unit comes first and is always shown. Before, the heading was cut and the number was the part that disappeared.
 
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)
