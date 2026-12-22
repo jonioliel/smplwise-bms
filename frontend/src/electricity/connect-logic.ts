@@ -4,7 +4,7 @@ import { checkMeterName } from './meter-name';
 /** METERS-EASY-CONNECT-2780: what the wizard decides, without a screen (tests/unit-meters-connect-2780.spec.ts). */
 
 /** A chosen place as a select's value: `u:<unit id>`, `f:<floor id>` (the whole floor = a shared meter) or '' (no place). */
-export type PlaceKey = string;
+type PlaceKey = string;
 
 export const placeKey = (p: { floor_id: string | null; unit_id: string | null } | null | undefined): PlaceKey => (p?.unit_id ? `u:${p.unit_id}` : p?.floor_id ? `f:${p.floor_id}` : '');
 
@@ -31,7 +31,7 @@ export interface Draft {
 
 export const draftOf = (m: FoundMeter): Draft => ({ name: m.name, place: '', main: false, ratio: '1', suggestPlace: placeKey(m.place), suggestMain: m.main });
 
-export const pendingPlace = (d: Draft): boolean => !!d.suggestPlace;
+const pendingPlace = (d: Draft): boolean => !!d.suggestPlace;
 export const isPending = (d: Draft): boolean => pendingPlace(d) || d.suggestMain;
 
 /** Take what was suggested for this meter. */
