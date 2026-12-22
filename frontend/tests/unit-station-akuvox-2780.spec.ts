@@ -23,7 +23,7 @@ function station(id: string, provider: 'akuvox' | 'hikvision', states: Partial<R
     checked_at: null,
     relay_count: null,
     event_types: null,
-    capabilities: Object.fromEntries(CAPABILITIES.map((c) => [c, { state: states[c] ?? 'unknown', source: null, requires_call: null }])) as StationCapabilities['capabilities'],
+    capabilities: Object.fromEntries(CAPABILITIES.map((c) => [c, { state: states[c] ?? 'unknown', source: null, requires_call: null }])) as unknown as StationCapabilities['capabilities'],
     read_only: provider === 'akuvox',
     unknown_as_before: false,
     health_source: null,
