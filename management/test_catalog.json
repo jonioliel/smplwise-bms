@@ -32643,12 +32643,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "Both entry screens (stations and doors, the entry center) offer a common picture / live video choice in their toolbar and a key on every camera card: the common choice switches every station and forgets the cards' own choices, a card's key switches that card only and wins until the next common press; the choice is kept per signed-in user and shared by the two screens; default picture. No camera: no key; a picture-only station stays a picture; access.station_media off: the common choice disabled with its reason (the setting's default unchanged); no video.live: no keys; a failed stream falls back to the picture with a small mark and is tried again after a minute. Live plays only in a card on screen in a visible tab, within the camera cards' live cap, never beside the drawer's own player; no new player, no server change. The entry center's still shows a loading state until its first picture, says so with 'try again' when it fails and asks again by itself; the name wraps to two lines; 'camera only' only with a camera. Red tests first.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-21 with the row; PC results in the change record; NOT_RUN on the runner.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-21 with the row; PC results in the change record; NOT_RUN on the runner. | 2026-12-22: PASS recorded from the full gate tr2770r1 at 41c165cc5 with the targeted run tr2770r2 at 8eafb4bee.",
+    "commit": "8eafb4bee",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2770-TRAIN.md section 6; tag v2.77.0"
+    ],
+    "executed_at": "2026-12-22"
   },
   {
     "id": "AT-PAGE-ACCESS-2770-1",
@@ -32667,12 +32669,14 @@
       "python -m pytest tests/test_page_access*.py tests/test_page_routes*.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-22.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-22. | 2026-12-22: PASS recorded from the full gate tr2770r1 at 41c165cc5 with the targeted run tr2770r2 at 8eafb4bee.",
+    "commit": "8eafb4bee",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2770-TRAIN.md section 6; tag v2.77.0"
+    ],
+    "executed_at": "2026-12-22"
   },
   {
     "id": "AT-PAGE-ACCESS-2770-SWEEP-1",
@@ -32691,12 +32695,14 @@
       "python -m pytest tests/test_page_access_sweep_2770.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-22.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-22. | 2026-12-22: PASS recorded from the full gate tr2770r1 at 41c165cc5 with the targeted run tr2770r2 at 8eafb4bee.",
+    "commit": "8eafb4bee",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2770-TRAIN.md section 6; tag v2.77.0"
+    ],
+    "executed_at": "2026-12-22"
   },
   {
     "id": "AT-PAGE-ACCESS-2770-UI-1",
@@ -32716,12 +32722,14 @@
       "npx playwright test tests/page-access-screen-2770.spec.ts tests/page-access-live-2770.spec.ts tests/page-access-worst-2770.spec.ts"
     ],
     "expected": "All tests pass on desktop, tablet and mobile",
-    "status": "NOT_RUN",
-    "notes": "Results of the branch are in the report of the agent; the lead records the run of the merged build.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Results of the branch are in the report of the agent; the lead records the run of the merged build. | 2026-12-22: PASS recorded from the full gate tr2770r1 at 41c165cc5 with the targeted run tr2770r2 at 8eafb4bee.",
+    "commit": "8eafb4bee",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2770-TRAIN.md section 6; tag v2.77.0"
+    ],
+    "executed_at": "2026-12-22"
   },
   {
     "id": "AT-NUMBER-CHANGE-CLOCK-TEST-STATE-2770-1",
@@ -32740,12 +32748,14 @@
       "python -m pytest tests/test_tenants_number_change_clock_2750.py"
     ],
     "expected": "The test leaves the order stamps as it found them; the tests after it do not depend on it",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-22 with the 2.77 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-22 with the 2.77 train. | 2026-12-22: PASS recorded from the full gate tr2770r1 at 41c165cc5 with the targeted run tr2770r2 at 8eafb4bee.",
+    "commit": "8eafb4bee",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2770-TRAIN.md section 6; tag v2.77.0"
+    ],
+    "executed_at": "2026-12-22"
   },
   {
     "id": "AT-RELEASE-2770-TRAIN-1",
@@ -32764,12 +32774,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The boarding branches merge onto 2.76.0 as published (v2.76.0, 1c6492407); the generated files are regenerated, never hand-merged; one migration, 0260; the UI is rebuilt with the bundle budget enforced; a full runner gate is green (or its failures fixed and a targeted re-run is green); the train document lists every row, merge, conflict and NOT_RUN.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-22 with the 2.77 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-22 with the 2.77 train. | 2026-12-22: PASS recorded from the full gate tr2770r1 at 41c165cc5 with the targeted run tr2770r2 at 8eafb4bee.",
+    "commit": "8eafb4bee",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2770-TRAIN.md section 6; tag v2.77.0"
+    ],
+    "executed_at": "2026-12-22"
   },
   {
     "id": "AT-RESIDENT-SAME-PERSON-2780-1",
@@ -32788,12 +32800,14 @@
       "npx playwright test -c playwright.unit.config.ts tests/unit-resident-same-person-2780.spec.ts"
     ],
     "expected": "A request goes only with a session of the device it was made for; an answer reaches only the person it was asked for; a new request without the two rules fails the spec",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-22 with the 2.77 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-22 with the 2.77 train. | 2026-12-22: PASS recorded from the full gate tr2770r1 at 41c165cc5 with the targeted run tr2770r2 at 8eafb4bee.",
+    "commit": "8eafb4bee",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2770-TRAIN.md section 6; tag v2.77.0"
+    ],
+    "executed_at": "2026-12-22"
   },
   {
     "id": "AT-SCREEN-FIXES-2780-1",
@@ -32812,12 +32826,14 @@
       "npx playwright test -c playwright.unit.config.ts tests/unit-read-back-2780.spec.ts"
     ],
     "expected": "A result is announced only after the state it stands on was read, and a failed read says so with a key that only reads; the review before sending names the picked building; the import's picture fits the height",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-22 with the 2.77 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-22 with the 2.77 train. | 2026-12-22: PASS recorded from the full gate tr2770r1 at 41c165cc5 with the targeted run tr2770r2 at 8eafb4bee.",
+    "commit": "8eafb4bee",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2770-TRAIN.md section 6; tag v2.77.0"
+    ],
+    "executed_at": "2026-12-22"
   },
   {
     "id": "AT-ACCESS-NAMES-AUTOMATIONS-2780-1",
@@ -32836,11 +32852,13 @@
       "python -m pytest tests/test_access_names_2780.py tests/test_fresh_install_gets_2780.py"
     ],
     "expected": "A permission is shown by its name; every GET route answers on an empty installation without a 500; the automations screen says it was not synced yet",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-22 with the 2.77 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-22 with the 2.77 train. | 2026-12-22: PASS recorded from the full gate tr2770r1 at 41c165cc5 with the targeted run tr2770r2 at 8eafb4bee.",
+    "commit": "8eafb4bee",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2770-TRAIN.md section 6; tag v2.77.0"
+    ],
+    "executed_at": "2026-12-22"
   }
 ]
