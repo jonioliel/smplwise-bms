@@ -33,7 +33,7 @@ registerSection({
   render(ctx) {
     if (part) return part.renderCommittee(ctx);
     if (!failed && !loading) load(ctx);
-    return h('section', { class: 'section', attrs: { 'data-screen': 'committee', 'data-view': 'loading' } }, failed
+    return h('section', { class: 'section', attrs: { 'data-screen': 'committee', 'data-view': 'loading', 'data-key': 'wait' } }, failed
       ? h('button', { class: 'btn soft', attrs: { type: 'button', 'data-action': 'retry' }, on: { click: () => { failed = false; load(ctx); } } },
         ctx.t({ he: 'לא נטען. לנסות שוב', en: 'Not loaded. Try again' }))
       : h('p', { class: 'hint' }, ctx.t({ he: 'טוען…', en: 'Loading…' })));

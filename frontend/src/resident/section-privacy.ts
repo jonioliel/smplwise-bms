@@ -228,7 +228,7 @@ function behalfMark(ctx: SectionCtx, req: PrivacyRequest | undefined): HTMLEleme
   const mark = h('p', { class: 'hint', attrs: { 'data-role': 'privacy-on-behalf', 'data-kind': req.kind } }, say(ctx, 'onBehalf'));
   if (req.state !== 'open') return mark;
   // re-review L4: a short confirmation, the page's own two-step control
-  const step = twoStep({ label: say(ctx, 'notMine'), confirm: say(ctx, 'notMineConfirm'), cancel: say(ctx, 'cancel'), action: 'privacy-not-mine', run: () => ask(ctx, req.kind, req.id) });
+  const step = twoStep({ label: say(ctx, 'notMine'), confirm: say(ctx, 'notMineConfirm'), cancel: say(ctx, 'cancel'), action: 'privacy-not-mine', key: req.id, run: () => ask(ctx, req.kind, req.id) });
   if (busy || !ctx.online) step.querySelectorAll('button').forEach((b) => b.setAttribute('disabled', ''));
   return h('div', { class: 'stack' }, mark, holdLine(ctx, req), step);
 }

@@ -24,6 +24,10 @@ threat model of the add-on itself).
 * The device credential is exchanged for a short **gate session**. A gate session can call the residents' routes and nothing else.
 * The management company sees the paired phones on the card and can end any of them at once. After sign-out or revoke the person
   pairs again the same way.
+* **On the screen** the person goes at once, before the gate is asked anything more: by a sign-out, when the gate says the device was
+  ended, and when `me` names another device (another tab of the browser signed another person in). The page starts a new generation, no
+  section keeps what it held, the number typed at the sign-in is cleared, and the next person's page is drawn anew, never patched over
+  the previous one's (RELEASE-2760-TRAIN, `frontend/tests/unit-resident-person-change-2760.spec.ts`).
 
 What a paired phone is **not**: it is not a principal of the product. It has no role, no scope, no binding, no platform account, no
 operator session, and there is no code path that turns it into one.
@@ -804,6 +808,15 @@ picked building that leaves the gate's list takes its screens with it: the next 
 internal id now reaches a member's phone, only for buildings where the phone has a place: it is not a capability (the gate compares it
 with the session's own cards only) and the page keeps it in memory only. `/api/me` reads the place once per building of the cards; the
 cost is bounded by the cards of one number.
+
+The committee's schedule values (`/api/c/items...`, `gate_committee_items.py`) follow the same rule since row
+TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760; before it they walked every card of the number, so the list held the values of all its
+buildings (each item was still checked against the member's seat in the item's own building). The four routes take the seat from the
+same function (`gate_committee.open_seat`), so the powers are that seat's: a member of two buildings who may change schedules in one of
+them only is the uniform not-found in the other (`test_a_member_of_two_buildings_changes_schedules_only_where_the_seat_may`). An item of
+another building is the uniform not-found, the same bytes as an item that does not exist, and nothing is recorded; the seat is asked
+before the body is read, and the write-once key names the building. The page sends the header on every request of that screen, starts it
+again for another building, and drops an answer of the previous one that lands late.
 
 **The page part.** Committee mode is a separate script loaded by a dynamic import only when a member opens the committee tab; a
 resident's phone never downloads it. It is static, public code with no data, served from the same assets path under the same name rule

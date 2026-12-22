@@ -15,14 +15,16 @@ const CONTENT_FROM = 10;
 const say = (ctx: SectionCtx, key: Key, vars?: Record<string, string | number>) => text(ctx.lang, key, vars);
 
 function card(name: string, ic: string, title: string, body: string, ...actions: HTMLElement[]): HTMLElement {
-  return h('section', { class: `card ${name}`, attrs: { 'data-card': name } },
+  return h('section', { class: `card ${name}`, attrs: { 'data-card': name, 'data-key': name } },
     h('div', { class: 'card-head' }, icon(ic), h('h2', null, title)),
     h('p', null, body),
     actions.length ? h('div', { class: 'actions' }, ...actions) : null);
 }
 
-/** A write from a card: while it runs the buttons wait; a failure is said in the card (the connection, the hourly limit, the server). */
-function act(ctx: SectionCtx, box: HTMLElement, run: () => Promise<Result<unknown>>): void {
+/** A write from a card: while it runs the buttons wait; a failure is said in the card (the connection, the hourly limit, the server).
+ * RESIDENT-FRAME-REDRAW-2760: the card is the one on the page, the pressed button's (a drawing in place keeps it). */
+function act(ctx: SectionCtx, e: Event, run: () => Promise<Result<unknown>>): void {
+  const box = (e.currentTarget as Element).closest('[data-card]') as HTMLElement;
   for (const b of Array.from(box.querySelectorAll('button'))) b.disabled = true;
   void run().then(async (r) => {
     if (r.ok) return ctx.refreshMe();
@@ -55,7 +57,7 @@ registerHomePart({
     if (!(ctx.me.new_devices > 0)) return null;
     const box = card('new-device', ICONS.phone, say(ctx, 'newDeviceTitle'), say(ctx, 'newDeviceBody'));
     const actions = h('div', { class: 'actions' },
-      h('button', { class: 'btn', attrs: { type: 'button', 'data-action': 'seen', disabled: !ctx.online }, on: { click: () => act(ctx, box, () => ctx.api.send('POST', 'devices/seen')) } }, say(ctx, 'newDeviceSeen')),
+      h('button', { class: 'btn', attrs: { type: 'button', 'data-action': 'seen', disabled: !ctx.online }, on: { click: (e) => act(ctx, e, () => ctx.api.send('POST', 'devices/seen')) } }, say(ctx, 'newDeviceSeen')),
       h('button', { class: 'btn soft', attrs: { type: 'button', 'data-action': 'show-phones' }, on: { click: () => { showPhonesNext(); ctx.go('settings'); } } }, say(ctx, 'phonesTitle')));
     box.append(actions);
     const hint = offlineHint(ctx);
@@ -71,7 +73,7 @@ registerHomePart({
   render: (ctx) => {
     if (!ctx.me.consent.asked || ctx.me.consent_editable === false) return null; // the gate says the building records consent itself
     const box = card('consent', ICONS.chat, say(ctx, 'consentTitle'), say(ctx, 'consentBody'));
-    const answer = (a: 'yes' | 'no') => () => act(ctx, box, () => ctx.api.send('POST', 'consent', { answer: a }));
+    const answer = (a: 'yes' | 'no') => (e: Event) => act(ctx, e, () => ctx.api.send('POST', 'consent', { answer: a }));
     box.append(h('div', { class: 'actions' },
       h('button', { class: 'btn', attrs: { type: 'button', 'data-action': 'consent-yes', disabled: !ctx.online }, on: { click: answer('yes') } }, say(ctx, 'consentYes')),
       h('button', { class: 'btn soft', attrs: { type: 'button', 'data-action': 'consent-no', disabled: !ctx.online }, on: { click: answer('no') } }, say(ctx, 'consentNo'))));

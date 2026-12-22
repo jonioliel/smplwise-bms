@@ -43730,7 +43730,7 @@
     "test_ids": [
       "AT-GATE-SPEED-ANALYSIS-2720-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -43743,10 +43743,12 @@
       "A document in docs/ with the measurements"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-21: Built on pilot/GATE-ANCHOR-CHAIN-2760 (20c295b9f); docs/changes/GATE-SPEED-ANALYSIS-2720.md. Merged into pilot/TRAIN-2760 at 4d752b85d; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run.",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bd934e3ae",
     "actual_cost_usd": null
   },
   {
@@ -43768,7 +43770,7 @@
     "test_ids": [
       "AT-OPS-GUIDE-UPDATE-2720-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -43781,10 +43783,12 @@
       "A private document"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-21: Built on pilot/OPS-GUIDE-UPDATE-2720 (2fc3f77df); docs/changes/OPS-GUIDE-UPDATE-2720.md. Merged into pilot/TRAIN-2760 at 3553755e2; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run.",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bd934e3ae",
     "actual_cost_usd": null
   },
   {
@@ -43923,7 +43927,7 @@
     "test_ids": [
       "AT-GATE-JOIN-CODE-EDGES-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -43937,10 +43941,11 @@
     ],
     "evidence": [
       "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
-      "2026-12-20: Built on pilot/GATE-JOIN-CODE-EDGES (756a0a856); targets 2.75, not 2.73"
+      "2026-12-20: Built on pilot/GATE-JOIN-CODE-EDGES (756a0a856); targets 2.75, not 2.73",
+      "2026-12-21: Released in 2.75.0 (tag v2.75.0). Its suites ran in the full gate tr2750r2 at 46908340f (178 min, release_gate2 --full): 8 failed (the spec lint x3, unit-date-format-module:55 at three sizes, test_mfa_stepup_gates_2490, test_tenants_unit_kind_parking_2740's migration test), 4 flaky, fixed by caea356d4 and the UI rebuilt in f28528167 (RELEASE-2750-TRAIN.md section 12); then in the targeted gate tr2750r5 at b23a74c6c (17 min, release_gate2 --after tr2750r2) PASS: 0 hard, 0 failed, 4 flaky; backend 5,711 passed, preview 3,480, dev 18, fixture 1, visual 72, pixel 7. Flaky: evidence-tenants-floor-fit-by-height-2750.spec.ts:236 (mobile, three times) and :414 (mobile): ENOENT, another Playwright process removed the shared test-results folder; each passed alone; fixed in GATE-FLAKY-2760, not on this train. The first start tr2750r1 at 46908340f was refused at once (engine drift) until the engine was installed from 46908340f. docs/changes/RELEASE-2750-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "b23a74c6c",
     "actual_cost_usd": null
   },
   {
@@ -44079,7 +44084,7 @@
     "test_ids": [
       "AT-GATE-POOL-CHUNKS-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -44092,10 +44097,11 @@
       "A branch of its own, the engine change, timing comparison, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-21: Released in 2.75.0 (tag v2.75.0). Its suites ran in the full gate tr2750r2 at 46908340f (178 min, release_gate2 --full): 8 failed (the spec lint x3, unit-date-format-module:55 at three sizes, test_mfa_stepup_gates_2490, test_tenants_unit_kind_parking_2740's migration test), 4 flaky, fixed by caea356d4 and the UI rebuilt in f28528167 (RELEASE-2750-TRAIN.md section 12); then in the targeted gate tr2750r5 at b23a74c6c (17 min, release_gate2 --after tr2750r2) PASS: 0 hard, 0 failed, 4 flaky; backend 5,711 passed, preview 3,480, dev 18, fixture 1, visual 72, pixel 7. Flaky: evidence-tenants-floor-fit-by-height-2750.spec.ts:236 (mobile, three times) and :414 (mobile): ENOENT, another Playwright process removed the shared test-results folder; each passed alone; fixed in GATE-FLAKY-2760, not on this train. The first start tr2750r1 at 46908340f was refused at once (engine drift) until the engine was installed from 46908340f. docs/changes/RELEASE-2750-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "b23a74c6c",
     "actual_cost_usd": null
   },
   {
@@ -44117,7 +44123,7 @@
     "test_ids": [
       "AT-GATE-BACKEND-RECYCLE-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -44130,10 +44136,11 @@
       "A branch of its own, the engine change, measurements, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-21: Released in 2.75.0 (tag v2.75.0). Its suites ran in the full gate tr2750r2 at 46908340f (178 min, release_gate2 --full): 8 failed (the spec lint x3, unit-date-format-module:55 at three sizes, test_mfa_stepup_gates_2490, test_tenants_unit_kind_parking_2740's migration test), 4 flaky, fixed by caea356d4 and the UI rebuilt in f28528167 (RELEASE-2750-TRAIN.md section 12); then in the targeted gate tr2750r5 at b23a74c6c (17 min, release_gate2 --after tr2750r2) PASS: 0 hard, 0 failed, 4 flaky; backend 5,711 passed, preview 3,480, dev 18, fixture 1, visual 72, pixel 7. Flaky: evidence-tenants-floor-fit-by-height-2750.spec.ts:236 (mobile, three times) and :414 (mobile): ENOENT, another Playwright process removed the shared test-results folder; each passed alone; fixed in GATE-FLAKY-2760, not on this train. The first start tr2750r1 at 46908340f was refused at once (engine drift) until the engine was installed from 46908340f. docs/changes/RELEASE-2750-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "b23a74c6c",
     "actual_cost_usd": null
   },
   {
@@ -44155,7 +44162,7 @@
     "test_ids": [
       "AT-GATE-MEM-RECAL-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -44168,10 +44175,11 @@
       "A branch of its own, the new estimates, the measurements, change note"
     ],
     "evidence": [
-      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started."
+      "2026-12-18: Registered as BACKLOG (registry commit for the 2.72-2.75 plan). Not started.",
+      "2026-12-21: Released in 2.75.0 (tag v2.75.0). Its suites ran in the full gate tr2750r2 at 46908340f (178 min, release_gate2 --full): 8 failed (the spec lint x3, unit-date-format-module:55 at three sizes, test_mfa_stepup_gates_2490, test_tenants_unit_kind_parking_2740's migration test), 4 flaky, fixed by caea356d4 and the UI rebuilt in f28528167 (RELEASE-2750-TRAIN.md section 12); then in the targeted gate tr2750r5 at b23a74c6c (17 min, release_gate2 --after tr2750r2) PASS: 0 hard, 0 failed, 4 flaky; backend 5,711 passed, preview 3,480, dev 18, fixture 1, visual 72, pixel 7. Flaky: evidence-tenants-floor-fit-by-height-2750.spec.ts:236 (mobile, three times) and :414 (mobile): ENOENT, another Playwright process removed the shared test-results folder; each passed alone; fixed in GATE-FLAKY-2760, not on this train. The first start tr2750r1 at 46908340f was refused at once (engine drift) until the engine was installed from 46908340f. docs/changes/RELEASE-2750-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "b23a74c6c",
     "actual_cost_usd": null
   },
   {
@@ -45178,7 +45186,7 @@
     "test_ids": [
       "AT-ESLINT-TESTS-2730-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -45191,10 +45199,11 @@
       "A branch of its own, the config change, fixes, change note"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG from DEVICES-ROLLBACK-4XX-2720 (eslint reported the spec as ignored)."
+      "2026-12-19: Registered as BACKLOG from DEVICES-ROLLBACK-4XX-2720 (eslint reported the spec as ignored).",
+      "2026-12-21: Released in 2.75.0 (tag v2.75.0). Its suites ran in the full gate tr2750r2 at 46908340f (178 min, release_gate2 --full): 8 failed (the spec lint x3, unit-date-format-module:55 at three sizes, test_mfa_stepup_gates_2490, test_tenants_unit_kind_parking_2740's migration test), 4 flaky, fixed by caea356d4 and the UI rebuilt in f28528167 (RELEASE-2750-TRAIN.md section 12); then in the targeted gate tr2750r5 at b23a74c6c (17 min, release_gate2 --after tr2750r2) PASS: 0 hard, 0 failed, 4 flaky; backend 5,711 passed, preview 3,480, dev 18, fixture 1, visual 72, pixel 7. Flaky: evidence-tenants-floor-fit-by-height-2750.spec.ts:236 (mobile, three times) and :414 (mobile): ENOENT, another Playwright process removed the shared test-results folder; each passed alone; fixed in GATE-FLAKY-2760, not on this train. The first start tr2750r1 at 46908340f was refused at once (engine drift) until the engine was installed from 46908340f. docs/changes/RELEASE-2750-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "b23a74c6c",
     "actual_cost_usd": null
   },
   {
@@ -45648,7 +45657,7 @@
     "test_ids": [
       "AT-TENANTS-GATE-PAIR-HOLD-ALERT-2750-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -45661,10 +45670,11 @@
       "Backend counter and health line, tests, change note"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG from TENANTS-GATE-PAIR-RESUME-2730 (question 4, answered a)."
+      "2026-12-19: Registered as BACKLOG from TENANTS-GATE-PAIR-RESUME-2730 (question 4, answered a).",
+      "2026-12-21: Released in 2.75.0 (tag v2.75.0). Its suites ran in the full gate tr2750r2 at 46908340f (178 min, release_gate2 --full): 8 failed (the spec lint x3, unit-date-format-module:55 at three sizes, test_mfa_stepup_gates_2490, test_tenants_unit_kind_parking_2740's migration test), 4 flaky, fixed by caea356d4 and the UI rebuilt in f28528167 (RELEASE-2750-TRAIN.md section 12); then in the targeted gate tr2750r5 at b23a74c6c (17 min, release_gate2 --after tr2750r2) PASS: 0 hard, 0 failed, 4 flaky; backend 5,711 passed, preview 3,480, dev 18, fixture 1, visual 72, pixel 7. Flaky: evidence-tenants-floor-fit-by-height-2750.spec.ts:236 (mobile, three times) and :414 (mobile): ENOENT, another Playwright process removed the shared test-results folder; each passed alone; fixed in GATE-FLAKY-2760, not on this train. The first start tr2750r1 at 46908340f was refused at once (engine drift) until the engine was installed from 46908340f. docs/changes/RELEASE-2750-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "b23a74c6c",
     "actual_cost_usd": null
   },
   {
@@ -45686,7 +45696,7 @@
     "test_ids": [
       "AT-TENANTS-NUMBER-CHANGE-CLOCK-2750-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -45699,10 +45709,11 @@
       "Backend change, migration if needed, tests, change note"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG from TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730 (the residual risk of the deterministic test fix)."
+      "2026-12-19: Registered as BACKLOG from TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730 (the residual risk of the deterministic test fix).",
+      "2026-12-21: Released in 2.75.0 (tag v2.75.0). Its suites ran in the full gate tr2750r2 at 46908340f (178 min, release_gate2 --full): 8 failed (the spec lint x3, unit-date-format-module:55 at three sizes, test_mfa_stepup_gates_2490, test_tenants_unit_kind_parking_2740's migration test), 4 flaky, fixed by caea356d4 and the UI rebuilt in f28528167 (RELEASE-2750-TRAIN.md section 12); then in the targeted gate tr2750r5 at b23a74c6c (17 min, release_gate2 --after tr2750r2) PASS: 0 hard, 0 failed, 4 flaky; backend 5,711 passed, preview 3,480, dev 18, fixture 1, visual 72, pixel 7. Flaky: evidence-tenants-floor-fit-by-height-2750.spec.ts:236 (mobile, three times) and :414 (mobile): ENOENT, another Playwright process removed the shared test-results folder; each passed alone; fixed in GATE-FLAKY-2760, not on this train. The first start tr2750r1 at 46908340f was refused at once (engine drift) until the engine was installed from 46908340f. docs/changes/RELEASE-2750-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "b23a74c6c",
     "actual_cost_usd": null
   },
   {
@@ -45762,7 +45773,7 @@
     "test_ids": [
       "AT-TENANTS-COMMITTEE-PHOTOS-PHONE-2750-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -45775,10 +45786,11 @@
       "Frontend change on the residents' page, unit and evidence specs, change note"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG from the security review of TENANTS-COMMITTEE-MODE-2740 (the photo route kept, its screen is the next stage)."
+      "2026-12-19: Registered as BACKLOG from the security review of TENANTS-COMMITTEE-MODE-2740 (the photo route kept, its screen is the next stage).",
+      "2026-12-21: Released in 2.75.0 (tag v2.75.0). Its suites ran in the full gate tr2750r2 at 46908340f (178 min, release_gate2 --full): 8 failed (the spec lint x3, unit-date-format-module:55 at three sizes, test_mfa_stepup_gates_2490, test_tenants_unit_kind_parking_2740's migration test), 4 flaky, fixed by caea356d4 and the UI rebuilt in f28528167 (RELEASE-2750-TRAIN.md section 12); then in the targeted gate tr2750r5 at b23a74c6c (17 min, release_gate2 --after tr2750r2) PASS: 0 hard, 0 failed, 4 flaky; backend 5,711 passed, preview 3,480, dev 18, fixture 1, visual 72, pixel 7. Flaky: evidence-tenants-floor-fit-by-height-2750.spec.ts:236 (mobile, three times) and :414 (mobile): ENOENT, another Playwright process removed the shared test-results folder; each passed alone; fixed in GATE-FLAKY-2760, not on this train. The first start tr2750r1 at 46908340f was refused at once (engine drift) until the engine was installed from 46908340f. docs/changes/RELEASE-2750-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "b23a74c6c",
     "actual_cost_usd": null
   },
   {
@@ -45800,7 +45812,7 @@
     "test_ids": [
       "AT-TENANTS-COMMITTEE-BUILDING-PICKER-2750-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -45813,10 +45825,11 @@
       "Backend and residents' page change, tests, change note"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG from the security review of TENANTS-COMMITTEE-MODE-2740 (question 4: only the first membership is reachable)."
+      "2026-12-19: Registered as BACKLOG from the security review of TENANTS-COMMITTEE-MODE-2740 (question 4: only the first membership is reachable).",
+      "2026-12-21: Released in 2.75.0 (tag v2.75.0). Its suites ran in the full gate tr2750r2 at 46908340f (178 min, release_gate2 --full): 8 failed (the spec lint x3, unit-date-format-module:55 at three sizes, test_mfa_stepup_gates_2490, test_tenants_unit_kind_parking_2740's migration test), 4 flaky, fixed by caea356d4 and the UI rebuilt in f28528167 (RELEASE-2750-TRAIN.md section 12); then in the targeted gate tr2750r5 at b23a74c6c (17 min, release_gate2 --after tr2750r2) PASS: 0 hard, 0 failed, 4 flaky; backend 5,711 passed, preview 3,480, dev 18, fixture 1, visual 72, pixel 7. Flaky: evidence-tenants-floor-fit-by-height-2750.spec.ts:236 (mobile, three times) and :414 (mobile): ENOENT, another Playwright process removed the shared test-results folder; each passed alone; fixed in GATE-FLAKY-2760, not on this train. The first start tr2750r1 at 46908340f was refused at once (engine drift) until the engine was installed from 46908340f. docs/changes/RELEASE-2750-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "b23a74c6c",
     "actual_cost_usd": null
   },
   {
@@ -45838,7 +45851,7 @@
     "test_ids": [
       "AT-TENANTS-STEPUP-NO-MFA-WARNING-2750-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -45851,10 +45864,11 @@
       "Backend health line, settings link, tests, change note"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG from the F6 recheck of TENANTS-COMMITTEE-STEPUP-2740 (residual risk R1, finding S4)."
+      "2026-12-19: Registered as BACKLOG from the F6 recheck of TENANTS-COMMITTEE-STEPUP-2740 (residual risk R1, finding S4).",
+      "2026-12-21: Released in 2.75.0 (tag v2.75.0). Its suites ran in the full gate tr2750r2 at 46908340f (178 min, release_gate2 --full): 8 failed (the spec lint x3, unit-date-format-module:55 at three sizes, test_mfa_stepup_gates_2490, test_tenants_unit_kind_parking_2740's migration test), 4 flaky, fixed by caea356d4 and the UI rebuilt in f28528167 (RELEASE-2750-TRAIN.md section 12); then in the targeted gate tr2750r5 at b23a74c6c (17 min, release_gate2 --after tr2750r2) PASS: 0 hard, 0 failed, 4 flaky; backend 5,711 passed, preview 3,480, dev 18, fixture 1, visual 72, pixel 7. Flaky: evidence-tenants-floor-fit-by-height-2750.spec.ts:236 (mobile, three times) and :414 (mobile): ENOENT, another Playwright process removed the shared test-results folder; each passed alone; fixed in GATE-FLAKY-2760, not on this train. The first start tr2750r1 at 46908340f was refused at once (engine drift) until the engine was installed from 46908340f. docs/changes/RELEASE-2750-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "b23a74c6c",
     "actual_cost_usd": null
   },
   {
@@ -45876,7 +45890,7 @@
     "test_ids": [
       "AT-TENANTS-COMMITTEE-SCHEDULES-UI-2750-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -45889,10 +45903,11 @@
       "Frontend board and phone screen, tests, change note, a security review"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG from TENANTS-COMMITTEE-SCHEDULES-2740 (question 8: the board and the phone screen are a follow-up row)."
+      "2026-12-19: Registered as BACKLOG from TENANTS-COMMITTEE-SCHEDULES-2740 (question 8: the board and the phone screen are a follow-up row).",
+      "2026-12-21: Released in 2.75.0 (tag v2.75.0). Its suites ran in the full gate tr2750r2 at 46908340f (178 min, release_gate2 --full): 8 failed (the spec lint x3, unit-date-format-module:55 at three sizes, test_mfa_stepup_gates_2490, test_tenants_unit_kind_parking_2740's migration test), 4 flaky, fixed by caea356d4 and the UI rebuilt in f28528167 (RELEASE-2750-TRAIN.md section 12); then in the targeted gate tr2750r5 at b23a74c6c (17 min, release_gate2 --after tr2750r2) PASS: 0 hard, 0 failed, 4 flaky; backend 5,711 passed, preview 3,480, dev 18, fixture 1, visual 72, pixel 7. Flaky: evidence-tenants-floor-fit-by-height-2750.spec.ts:236 (mobile, three times) and :414 (mobile): ENOENT, another Playwright process removed the shared test-results folder; each passed alone; fixed in GATE-FLAKY-2760, not on this train. The first start tr2750r1 at 46908340f was refused at once (engine drift) until the engine was installed from 46908340f. docs/changes/RELEASE-2750-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "b23a74c6c",
     "actual_cost_usd": null
   },
   {
@@ -45914,7 +45929,7 @@
     "test_ids": [
       "AT-TENANTS-RESIDENT-LANG-AR-RU-2750-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -45927,10 +45942,11 @@
       "Language packs, the language picker, ratchet and budget tests, evidence, change note"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG from the reserve list of the 18.12 plan (Arabic and Russian on the residents' page); the owner asked for more substantial progress."
+      "2026-12-19: Registered as BACKLOG from the reserve list of the 18.12 plan (Arabic and Russian on the residents' page); the owner asked for more substantial progress.",
+      "2026-12-21: Released in 2.75.0 (tag v2.75.0). Its suites ran in the full gate tr2750r2 at 46908340f (178 min, release_gate2 --full): 8 failed (the spec lint x3, unit-date-format-module:55 at three sizes, test_mfa_stepup_gates_2490, test_tenants_unit_kind_parking_2740's migration test), 4 flaky, fixed by caea356d4 and the UI rebuilt in f28528167 (RELEASE-2750-TRAIN.md section 12); then in the targeted gate tr2750r5 at b23a74c6c (17 min, release_gate2 --after tr2750r2) PASS: 0 hard, 0 failed, 4 flaky; backend 5,711 passed, preview 3,480, dev 18, fixture 1, visual 72, pixel 7. Flaky: evidence-tenants-floor-fit-by-height-2750.spec.ts:236 (mobile, three times) and :414 (mobile): ENOENT, another Playwright process removed the shared test-results folder; each passed alone; fixed in GATE-FLAKY-2760, not on this train. The first start tr2750r1 at 46908340f was refused at once (engine drift) until the engine was installed from 46908340f. docs/changes/RELEASE-2750-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "b23a74c6c",
     "actual_cost_usd": null
   },
   {
@@ -45952,7 +45968,7 @@
     "test_ids": [
       "AT-TENANTS-LOBBY-QR-2750-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -45965,10 +45981,11 @@
       "Backend PDF or print route, the screen button, tests, evidence, change note"
     ],
     "evidence": [
-      "2026-12-19: Registered as BACKLOG from the reserve list of the 18.12 plan (QR in the lobby)."
+      "2026-12-19: Registered as BACKLOG from the reserve list of the 18.12 plan (QR in the lobby).",
+      "2026-12-21: Released in 2.75.0 (tag v2.75.0). Its suites ran in the full gate tr2750r2 at 46908340f (178 min, release_gate2 --full): 8 failed (the spec lint x3, unit-date-format-module:55 at three sizes, test_mfa_stepup_gates_2490, test_tenants_unit_kind_parking_2740's migration test), 4 flaky, fixed by caea356d4 and the UI rebuilt in f28528167 (RELEASE-2750-TRAIN.md section 12); then in the targeted gate tr2750r5 at b23a74c6c (17 min, release_gate2 --after tr2750r2) PASS: 0 hard, 0 failed, 4 flaky; backend 5,711 passed, preview 3,480, dev 18, fixture 1, visual 72, pixel 7. Flaky: evidence-tenants-floor-fit-by-height-2750.spec.ts:236 (mobile, three times) and :414 (mobile): ENOENT, another Playwright process removed the shared test-results folder; each passed alone; fixed in GATE-FLAKY-2760, not on this train. The first start tr2750r1 at 46908340f was refused at once (engine drift) until the engine was installed from 46908340f. docs/changes/RELEASE-2750-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "b23a74c6c",
     "actual_cost_usd": null
   },
   {
@@ -45990,7 +46007,7 @@
     "test_ids": [
       "AT-TENANTS-EN-LAYOUT-PHONE-2750-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -46003,10 +46020,11 @@
       "frontend screens of the structure page, quick start and payment form; docs/changes/TENANTS-EN-LAYOUT-PHONE-2750.md"
     ],
     "evidence": [
-      "2026-12-20: Registered from the PARKING review (question 5a)"
+      "2026-12-20: Registered from the PARKING review (question 5a)",
+      "2026-12-21: Released in 2.75.0 (tag v2.75.0). Its suites ran in the full gate tr2750r2 at 46908340f (178 min, release_gate2 --full): 8 failed (the spec lint x3, unit-date-format-module:55 at three sizes, test_mfa_stepup_gates_2490, test_tenants_unit_kind_parking_2740's migration test), 4 flaky, fixed by caea356d4 and the UI rebuilt in f28528167 (RELEASE-2750-TRAIN.md section 12); then in the targeted gate tr2750r5 at b23a74c6c (17 min, release_gate2 --after tr2750r2) PASS: 0 hard, 0 failed, 4 flaky; backend 5,711 passed, preview 3,480, dev 18, fixture 1, visual 72, pixel 7. Flaky: evidence-tenants-floor-fit-by-height-2750.spec.ts:236 (mobile, three times) and :414 (mobile): ENOENT, another Playwright process removed the shared test-results folder; each passed alone; fixed in GATE-FLAKY-2760, not on this train. The first start tr2750r1 at 46908340f was refused at once (engine drift) until the engine was installed from 46908340f. docs/changes/RELEASE-2750-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "b23a74c6c",
     "actual_cost_usd": null
   },
   {
@@ -46068,7 +46086,7 @@
     "test_ids": [
       "AT-TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -46081,10 +46099,11 @@
       "the settle read in smplwise/services/committee_schedules.py and its test; docs/changes/TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750.md"
     ],
     "evidence": [
-      "2026-12-20: Registered from the SCHEDULES recheck finding R1"
+      "2026-12-20: Registered from the SCHEDULES recheck finding R1",
+      "2026-12-21: Released in 2.75.0 (tag v2.75.0). Its suites ran in the full gate tr2750r2 at 46908340f (178 min, release_gate2 --full): 8 failed (the spec lint x3, unit-date-format-module:55 at three sizes, test_mfa_stepup_gates_2490, test_tenants_unit_kind_parking_2740's migration test), 4 flaky, fixed by caea356d4 and the UI rebuilt in f28528167 (RELEASE-2750-TRAIN.md section 12); then in the targeted gate tr2750r5 at b23a74c6c (17 min, release_gate2 --after tr2750r2) PASS: 0 hard, 0 failed, 4 flaky; backend 5,711 passed, preview 3,480, dev 18, fixture 1, visual 72, pixel 7. Flaky: evidence-tenants-floor-fit-by-height-2750.spec.ts:236 (mobile, three times) and :414 (mobile): ENOENT, another Playwright process removed the shared test-results folder; each passed alone; fixed in GATE-FLAKY-2760, not on this train. The first start tr2750r1 at 46908340f was refused at once (engine drift) until the engine was installed from 46908340f. docs/changes/RELEASE-2750-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "b23a74c6c",
     "actual_cost_usd": null
   },
   {
@@ -46106,7 +46125,7 @@
     "test_ids": [
       "AT-GATE-WINDOWS-V6-48-2750-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -46119,10 +46138,11 @@
       "the per-network windows in smplwise/services/tenants/gate_app.py and their tests; docs/changes/GATE-WINDOWS-V6-48-2750.md"
     ],
     "evidence": [
-      "2026-12-20: Registered from GATE-JOIN-LINK-SHARE question 3a"
+      "2026-12-20: Registered from GATE-JOIN-LINK-SHARE question 3a",
+      "2026-12-21: Released in 2.75.0 (tag v2.75.0). Its suites ran in the full gate tr2750r2 at 46908340f (178 min, release_gate2 --full): 8 failed (the spec lint x3, unit-date-format-module:55 at three sizes, test_mfa_stepup_gates_2490, test_tenants_unit_kind_parking_2740's migration test), 4 flaky, fixed by caea356d4 and the UI rebuilt in f28528167 (RELEASE-2750-TRAIN.md section 12); then in the targeted gate tr2750r5 at b23a74c6c (17 min, release_gate2 --after tr2750r2) PASS: 0 hard, 0 failed, 4 flaky; backend 5,711 passed, preview 3,480, dev 18, fixture 1, visual 72, pixel 7. Flaky: evidence-tenants-floor-fit-by-height-2750.spec.ts:236 (mobile, three times) and :414 (mobile): ENOENT, another Playwright process removed the shared test-results folder; each passed alone; fixed in GATE-FLAKY-2760, not on this train. The first start tr2750r1 at 46908340f was refused at once (engine drift) until the engine was installed from 46908340f. docs/changes/RELEASE-2750-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "b23a74c6c",
     "actual_cost_usd": null
   },
   {
@@ -46144,7 +46164,7 @@
     "test_ids": [
       "AT-TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -46157,10 +46177,11 @@
       "the structure screen's floor step on the phone and its evidence spec; docs/changes/TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750.md"
     ],
     "evidence": [
-      "2026-12-20: Registered from TENANTS-EN-LAYOUT-PHONE-2750 question 3a (computed 22-69 px scroll from 5 apartments per floor)"
+      "2026-12-20: Registered from TENANTS-EN-LAYOUT-PHONE-2750 question 3a (computed 22-69 px scroll from 5 apartments per floor)",
+      "2026-12-21: Released in 2.75.0 (tag v2.75.0). Its suites ran in the full gate tr2750r2 at 46908340f (178 min, release_gate2 --full): 8 failed (the spec lint x3, unit-date-format-module:55 at three sizes, test_mfa_stepup_gates_2490, test_tenants_unit_kind_parking_2740's migration test), 4 flaky, fixed by caea356d4 and the UI rebuilt in f28528167 (RELEASE-2750-TRAIN.md section 12); then in the targeted gate tr2750r5 at b23a74c6c (17 min, release_gate2 --after tr2750r2) PASS: 0 hard, 0 failed, 4 flaky; backend 5,711 passed, preview 3,480, dev 18, fixture 1, visual 72, pixel 7. Flaky: evidence-tenants-floor-fit-by-height-2750.spec.ts:236 (mobile, three times) and :414 (mobile): ENOENT, another Playwright process removed the shared test-results folder; each passed alone; fixed in GATE-FLAKY-2760, not on this train. The first start tr2750r1 at 46908340f was refused at once (engine drift) until the engine was installed from 46908340f. docs/changes/RELEASE-2750-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "b23a74c6c",
     "actual_cost_usd": null
   },
   {
@@ -46182,7 +46203,7 @@
     "test_ids": [
       "AT-TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -46195,10 +46216,11 @@
       "the executor's answered path in smplwise/services/committee_schedules.py, the board and phone screen words, their tests; docs/changes/TENANTS-COMMITTEE-SCHEDULES-LEFT-ENABLED-2750.md"
     ],
     "evidence": [
-      "2026-12-20: Registered from TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750 question 1a"
+      "2026-12-20: Registered from TENANTS-COMMITTEE-SCHEDULES-UNKNOWN-2750 question 1a",
+      "2026-12-21: Released in 2.75.0 (tag v2.75.0). Its suites ran in the full gate tr2750r2 at 46908340f (178 min, release_gate2 --full): 8 failed (the spec lint x3, unit-date-format-module:55 at three sizes, test_mfa_stepup_gates_2490, test_tenants_unit_kind_parking_2740's migration test), 4 flaky, fixed by caea356d4 and the UI rebuilt in f28528167 (RELEASE-2750-TRAIN.md section 12); then in the targeted gate tr2750r5 at b23a74c6c (17 min, release_gate2 --after tr2750r2) PASS: 0 hard, 0 failed, 4 flaky; backend 5,711 passed, preview 3,480, dev 18, fixture 1, visual 72, pixel 7. Flaky: evidence-tenants-floor-fit-by-height-2750.spec.ts:236 (mobile, three times) and :414 (mobile): ENOENT, another Playwright process removed the shared test-results folder; each passed alone; fixed in GATE-FLAKY-2760, not on this train. The first start tr2750r1 at 46908340f was refused at once (engine drift) until the engine was installed from 46908340f. docs/changes/RELEASE-2750-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "b23a74c6c",
     "actual_cost_usd": null
   },
   {
@@ -46220,7 +46242,7 @@
     "test_ids": [
       "AT-TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -46233,10 +46255,11 @@
       "the expose route in smplwise/routers/tenants_committee_items.py and its service, the board's request, their tests; docs/changes/TENANTS-COMMITTEE-SCHEDULES-RELAY-ACK-2750.md"
     ],
     "evidence": [
-      "2026-12-20: Registered from the SCHEDULES-UI security review R6, question 1a"
+      "2026-12-20: Registered from the SCHEDULES-UI security review R6, question 1a",
+      "2026-12-21: Released in 2.75.0 (tag v2.75.0). Its suites ran in the full gate tr2750r2 at 46908340f (178 min, release_gate2 --full): 8 failed (the spec lint x3, unit-date-format-module:55 at three sizes, test_mfa_stepup_gates_2490, test_tenants_unit_kind_parking_2740's migration test), 4 flaky, fixed by caea356d4 and the UI rebuilt in f28528167 (RELEASE-2750-TRAIN.md section 12); then in the targeted gate tr2750r5 at b23a74c6c (17 min, release_gate2 --after tr2750r2) PASS: 0 hard, 0 failed, 4 flaky; backend 5,711 passed, preview 3,480, dev 18, fixture 1, visual 72, pixel 7. Flaky: evidence-tenants-floor-fit-by-height-2750.spec.ts:236 (mobile, three times) and :414 (mobile): ENOENT, another Playwright process removed the shared test-results folder; each passed alone; fixed in GATE-FLAKY-2760, not on this train. The first start tr2750r1 at 46908340f was refused at once (engine drift) until the engine was installed from 46908340f. docs/changes/RELEASE-2750-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "b23a74c6c",
     "actual_cost_usd": null
   },
   {
@@ -46258,7 +46281,7 @@
     "test_ids": [
       "AT-TENANTS-COMMITTEE-MODE-REDRAW-2750-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -46271,10 +46294,11 @@
       "the committee mode view in frontend/src/resident/ and its unit and evidence specs; docs/changes/TENANTS-COMMITTEE-MODE-REDRAW-2750.md"
     ],
     "evidence": [
-      "2026-12-20: Registered from the TENANTS-COMMITTEE-MODE-2740 links fix report (the whole page redraws on every gate answer and clicks get lost)"
+      "2026-12-20: Registered from the TENANTS-COMMITTEE-MODE-2740 links fix report (the whole page redraws on every gate answer and clicks get lost)",
+      "2026-12-21: Released in 2.75.0 (tag v2.75.0). Its suites ran in the full gate tr2750r2 at 46908340f (178 min, release_gate2 --full): 8 failed (the spec lint x3, unit-date-format-module:55 at three sizes, test_mfa_stepup_gates_2490, test_tenants_unit_kind_parking_2740's migration test), 4 flaky, fixed by caea356d4 and the UI rebuilt in f28528167 (RELEASE-2750-TRAIN.md section 12); then in the targeted gate tr2750r5 at b23a74c6c (17 min, release_gate2 --after tr2750r2) PASS: 0 hard, 0 failed, 4 flaky; backend 5,711 passed, preview 3,480, dev 18, fixture 1, visual 72, pixel 7. Flaky: evidence-tenants-floor-fit-by-height-2750.spec.ts:236 (mobile, three times) and :414 (mobile): ENOENT, another Playwright process removed the shared test-results folder; each passed alone; fixed in GATE-FLAKY-2760, not on this train. The first start tr2750r1 at 46908340f was refused at once (engine drift) until the engine was installed from 46908340f. docs/changes/RELEASE-2750-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "b23a74c6c",
     "actual_cost_usd": null
   },
   {
@@ -46296,7 +46320,7 @@
     "test_ids": [
       "AT-TENANTS-NOSCROLL-WIDTH-CHECK-2750-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -46309,10 +46333,11 @@
       "the 2690 and 2740 no-scroll evidence specs; docs/changes/TENANTS-NOSCROLL-WIDTH-CHECK-2750.md"
     ],
     "evidence": [
-      "2026-12-20: Registered from the TENANTS-EN-LAYOUT-PHONE-2750 report"
+      "2026-12-20: Registered from the TENANTS-EN-LAYOUT-PHONE-2750 report",
+      "2026-12-21: Released in 2.75.0 (tag v2.75.0). Its suites ran in the full gate tr2750r2 at 46908340f (178 min, release_gate2 --full): 8 failed (the spec lint x3, unit-date-format-module:55 at three sizes, test_mfa_stepup_gates_2490, test_tenants_unit_kind_parking_2740's migration test), 4 flaky, fixed by caea356d4 and the UI rebuilt in f28528167 (RELEASE-2750-TRAIN.md section 12); then in the targeted gate tr2750r5 at b23a74c6c (17 min, release_gate2 --after tr2750r2) PASS: 0 hard, 0 failed, 4 flaky; backend 5,711 passed, preview 3,480, dev 18, fixture 1, visual 72, pixel 7. Flaky: evidence-tenants-floor-fit-by-height-2750.spec.ts:236 (mobile, three times) and :414 (mobile): ENOENT, another Playwright process removed the shared test-results folder; each passed alone; fixed in GATE-FLAKY-2760, not on this train. The first start tr2750r1 at 46908340f was refused at once (engine drift) until the engine was installed from 46908340f. docs/changes/RELEASE-2750-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "b23a74c6c",
     "actual_cost_usd": null
   },
   {
@@ -46334,7 +46359,7 @@
     "test_ids": [
       "AT-GATE-ESLINT-TESTS-2750-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -46347,10 +46372,11 @@
       "scripts/gate/ release gate step and its selftest; docs/changes/GATE-ESLINT-TESTS-2750.md"
     ],
     "evidence": [
-      "2026-12-20: Registered from ESLINT-TESTS-2730 question 1a"
+      "2026-12-20: Registered from ESLINT-TESTS-2730 question 1a",
+      "2026-12-21: Released in 2.75.0 (tag v2.75.0). Its suites ran in the full gate tr2750r2 at 46908340f (178 min, release_gate2 --full): 8 failed (the spec lint x3, unit-date-format-module:55 at three sizes, test_mfa_stepup_gates_2490, test_tenants_unit_kind_parking_2740's migration test), 4 flaky, fixed by caea356d4 and the UI rebuilt in f28528167 (RELEASE-2750-TRAIN.md section 12); then in the targeted gate tr2750r5 at b23a74c6c (17 min, release_gate2 --after tr2750r2) PASS: 0 hard, 0 failed, 4 flaky; backend 5,711 passed, preview 3,480, dev 18, fixture 1, visual 72, pixel 7. Flaky: evidence-tenants-floor-fit-by-height-2750.spec.ts:236 (mobile, three times) and :414 (mobile): ENOENT, another Playwright process removed the shared test-results folder; each passed alone; fixed in GATE-FLAKY-2760, not on this train. The first start tr2750r1 at 46908340f was refused at once (engine drift) until the engine was installed from 46908340f. docs/changes/RELEASE-2750-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "b23a74c6c",
     "actual_cost_usd": null
   },
   {
@@ -46372,7 +46398,7 @@
     "test_ids": [
       "AT-TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -46385,10 +46411,11 @@
       "the structure screen's floor step and its evidence spec; docs/changes/TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750.md"
     ],
     "evidence": [
-      "2026-12-20: Registered from TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750 question 1a (207-226 px scroll at 360x640 even with 4 apartments)"
+      "2026-12-20: Registered from TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750 question 1a (207-226 px scroll at 360x640 even with 4 apartments)",
+      "2026-12-21: Released in 2.75.0 (tag v2.75.0). Its suites ran in the full gate tr2750r2 at 46908340f (178 min, release_gate2 --full): 8 failed (the spec lint x3, unit-date-format-module:55 at three sizes, test_mfa_stepup_gates_2490, test_tenants_unit_kind_parking_2740's migration test), 4 flaky, fixed by caea356d4 and the UI rebuilt in f28528167 (RELEASE-2750-TRAIN.md section 12); then in the targeted gate tr2750r5 at b23a74c6c (17 min, release_gate2 --after tr2750r2) PASS: 0 hard, 0 failed, 4 flaky; backend 5,711 passed, preview 3,480, dev 18, fixture 1, visual 72, pixel 7. Flaky: evidence-tenants-floor-fit-by-height-2750.spec.ts:236 (mobile, three times) and :414 (mobile): ENOENT, another Playwright process removed the shared test-results folder; each passed alone; fixed in GATE-FLAKY-2760, not on this train. The first start tr2750r1 at 46908340f was refused at once (engine drift) until the engine was installed from 46908340f. docs/changes/RELEASE-2750-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "b23a74c6c",
     "actual_cost_usd": null
   },
   {
@@ -46410,7 +46437,7 @@
     "test_ids": [
       "AT-TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -46423,10 +46450,11 @@
       "the structure screen's floor step and its evidence spec; docs/changes/TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750.md"
     ],
     "evidence": [
-      "2026-12-20: Registered from TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750 question 2a (8 px scroll on the tablet)"
+      "2026-12-20: Registered from TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750 question 2a (8 px scroll on the tablet)",
+      "2026-12-21: Released in 2.75.0 (tag v2.75.0). Its suites ran in the full gate tr2750r2 at 46908340f (178 min, release_gate2 --full): 8 failed (the spec lint x3, unit-date-format-module:55 at three sizes, test_mfa_stepup_gates_2490, test_tenants_unit_kind_parking_2740's migration test), 4 flaky, fixed by caea356d4 and the UI rebuilt in f28528167 (RELEASE-2750-TRAIN.md section 12); then in the targeted gate tr2750r5 at b23a74c6c (17 min, release_gate2 --after tr2750r2) PASS: 0 hard, 0 failed, 4 flaky; backend 5,711 passed, preview 3,480, dev 18, fixture 1, visual 72, pixel 7. Flaky: evidence-tenants-floor-fit-by-height-2750.spec.ts:236 (mobile, three times) and :414 (mobile): ENOENT, another Playwright process removed the shared test-results folder; each passed alone; fixed in GATE-FLAKY-2760, not on this train. The first start tr2750r1 at 46908340f was refused at once (engine drift) until the engine was installed from 46908340f. docs/changes/RELEASE-2750-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "b23a74c6c",
     "actual_cost_usd": null
   },
   {
@@ -46486,7 +46514,7 @@
     "test_ids": [
       "AT-TENANTS-COMMITTEE-SCHEDULES-RESET-2750-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -46499,10 +46527,11 @@
       "frontend/src/resident/ committee mode reset and the schedules part, unit spec; docs/changes/TENANTS-COMMITTEE-SCHEDULES-RESET-2750.md"
     ],
     "evidence": [
-      "2026-12-20: Registered from the TENANTS-COMMITTEE-SCHEDULES-UI-2750 security review R10, question 1a (after MODE joined 2.74)"
+      "2026-12-20: Registered from the TENANTS-COMMITTEE-SCHEDULES-UI-2750 security review R10, question 1a (after MODE joined 2.74)",
+      "2026-12-21: Released in 2.75.0 (tag v2.75.0). Its suites ran in the full gate tr2750r2 at 46908340f (178 min, release_gate2 --full): 8 failed (the spec lint x3, unit-date-format-module:55 at three sizes, test_mfa_stepup_gates_2490, test_tenants_unit_kind_parking_2740's migration test), 4 flaky, fixed by caea356d4 and the UI rebuilt in f28528167 (RELEASE-2750-TRAIN.md section 12); then in the targeted gate tr2750r5 at b23a74c6c (17 min, release_gate2 --after tr2750r2) PASS: 0 hard, 0 failed, 4 flaky; backend 5,711 passed, preview 3,480, dev 18, fixture 1, visual 72, pixel 7. Flaky: evidence-tenants-floor-fit-by-height-2750.spec.ts:236 (mobile, three times) and :414 (mobile): ENOENT, another Playwright process removed the shared test-results folder; each passed alone; fixed in GATE-FLAKY-2760, not on this train. The first start tr2750r1 at 46908340f was refused at once (engine drift) until the engine was installed from 46908340f. docs/changes/RELEASE-2750-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "b23a74c6c",
     "actual_cost_usd": null
   },
   {
@@ -46526,7 +46555,7 @@
     "test_ids": [
       "AT-TENANTS-COMMITTEE-SCHEDULES-FRESH-READ-2750-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -46539,10 +46568,12 @@
       "the committee schedules executor (services/committee_schedules.py) and its tests; docs/changes/TENANTS-COMMITTEE-SCHEDULES-FRESH-READ-2750.md"
     ],
     "evidence": [
-      "2026-12-20: Registered from the independent review of the committee schedules chain (private review file of 2026-12-20): findings C2 (an answered edit that left a disabled schedule running is applied when the re-read fails), C3 (an ok answer is recorded applied without looking at the value) and I1, question 2a. Covers rows UNKNOWN, LEFT-ENABLED and RELAY-ACK. Required before the feature is switched on in a building"
+      "2026-12-20: Registered from the independent review of the committee schedules chain (private review file of 2026-12-20): findings C2 (an answered edit that left a disabled schedule running is applied when the re-read fails), C3 (an ok answer is recorded applied without looking at the value) and I1, question 2a. Covers rows UNKNOWN, LEFT-ENABLED and RELAY-ACK. Required before the feature is switched on in a building",
+      "2026-12-21: Built on pilot/TENANTS-COMMITTEE-SCHEDULES-FRESH-READ-2750 (9c11450f5); docs/changes/TENANTS-COMMITTEE-SCHEDULES-FRESH-READ-2750.md. Cherry-picked into pilot/TRAIN-2760 as 7c89fee6b, 49d6a5262, ad4458e8d; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run.",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bd934e3ae",
     "actual_cost_usd": null
   },
   {
@@ -46566,7 +46597,7 @@
     "test_ids": [
       "AT-TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -46579,10 +46610,12 @@
       "the item patch route and service (routers/tenants_committee_items.py, services/committee_schedules.py), the management board's bound dialog, their tests; docs/changes/TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750.md"
     ],
     "evidence": [
-      "2026-12-20: Registered from the independent review of the committee schedules chain (private review file of 2026-12-20): finding C4 (widening the bound of a relay item moves the responsibility to an administrator who never confirmed the relay), question 1a. Required before the feature is switched on in a building"
+      "2026-12-20: Registered from the independent review of the committee schedules chain (private review file of 2026-12-20): finding C4 (widening the bound of a relay item moves the responsibility to an administrator who never confirmed the relay), question 1a. Required before the feature is switched on in a building",
+      "2026-12-21: Built on pilot/TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750 (b2e6a4910); docs/changes/TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750.md. Cherry-picked into pilot/TRAIN-2760 as dc4df734b, d0acf35d1, bc0f68d3a, d0a95082e; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run.",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bd934e3ae",
     "actual_cost_usd": null
   },
   {
@@ -46646,7 +46679,7 @@
     "test_ids": [
       "AT-TENANTS-LOBBY-POSTER-WARNING-2750-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -46659,10 +46692,11 @@
       "services/tenants/lobby_poster.py, routers/tenants_link.py, the link dialog (frontend/src/tenants/), their tests; docs/changes/TENANTS-LOBBY-POSTER-WARNING-2750.md"
     ],
     "evidence": [
-      "2026-12-20: Registered from the independent review of TENANTS-LOBBY-QR-2750 (private review file of 2026-12-20): finding L1-3 (GET routes that write; the warning disappears without a print), answer 2a"
+      "2026-12-20: Registered from the independent review of TENANTS-LOBBY-QR-2750 (private review file of 2026-12-20): finding L1-3 (GET routes that write; the warning disappears without a print), answer 2a",
+      "2026-12-21: Released in 2.75.0 (tag v2.75.0). Its suites ran in the full gate tr2750r2 at 46908340f (178 min, release_gate2 --full): 8 failed (the spec lint x3, unit-date-format-module:55 at three sizes, test_mfa_stepup_gates_2490, test_tenants_unit_kind_parking_2740's migration test), 4 flaky, fixed by caea356d4 and the UI rebuilt in f28528167 (RELEASE-2750-TRAIN.md section 12); then in the targeted gate tr2750r5 at b23a74c6c (17 min, release_gate2 --after tr2750r2) PASS: 0 hard, 0 failed, 4 flaky; backend 5,711 passed, preview 3,480, dev 18, fixture 1, visual 72, pixel 7. Flaky: evidence-tenants-floor-fit-by-height-2750.spec.ts:236 (mobile, three times) and :414 (mobile): ENOENT, another Playwright process removed the shared test-results folder; each passed alone; fixed in GATE-FLAKY-2760, not on this train. The first start tr2750r1 at 46908340f was refused at once (engine drift) until the engine was installed from 46908340f. docs/changes/RELEASE-2750-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "b23a74c6c",
     "actual_cost_usd": null
   },
   {
@@ -46686,7 +46720,7 @@
     "test_ids": [
       "AT-GATE-JOIN-CODE-EXHAUSTED-HINT-2750-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -46699,10 +46733,11 @@
       "the join code card model and dialog (services/tenants/, frontend/src/tenants/) and their tests; docs/changes/GATE-JOIN-CODE-EXHAUSTED-HINT-2750.md"
     ],
     "evidence": [
-      "2026-12-20: Registered from the independent review of GATE-JOIN-CODE-EDGES and TENANTS-LOBBY-QR-2750 (private review file of 2026-12-20): question 3a, a join code whose attempts were used up by a stranger"
+      "2026-12-20: Registered from the independent review of GATE-JOIN-CODE-EDGES and TENANTS-LOBBY-QR-2750 (private review file of 2026-12-20): question 3a, a join code whose attempts were used up by a stranger",
+      "2026-12-21: Released in 2.75.0 (tag v2.75.0). Its suites ran in the full gate tr2750r2 at 46908340f (178 min, release_gate2 --full): 8 failed (the spec lint x3, unit-date-format-module:55 at three sizes, test_mfa_stepup_gates_2490, test_tenants_unit_kind_parking_2740's migration test), 4 flaky, fixed by caea356d4 and the UI rebuilt in f28528167 (RELEASE-2750-TRAIN.md section 12); then in the targeted gate tr2750r5 at b23a74c6c (17 min, release_gate2 --after tr2750r2) PASS: 0 hard, 0 failed, 4 flaky; backend 5,711 passed, preview 3,480, dev 18, fixture 1, visual 72, pixel 7. Flaky: evidence-tenants-floor-fit-by-height-2750.spec.ts:236 (mobile, three times) and :414 (mobile): ENOENT, another Playwright process removed the shared test-results folder; each passed alone; fixed in GATE-FLAKY-2760, not on this train. The first start tr2750r1 at 46908340f was refused at once (engine drift) until the engine was installed from 46908340f. docs/changes/RELEASE-2750-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "b23a74c6c",
     "actual_cost_usd": null
   },
   {
@@ -46726,7 +46761,7 @@
     "test_ids": [
       "AT-TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -46739,10 +46774,11 @@
       "the structure screen's floor step in frontend/src/tenants/ and its unit and evidence specs; docs/changes/TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750.md"
     ],
     "evidence": [
-      "2026-12-20: Registered from the TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750 change note, question 1a (short windows still scroll a little), together with TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750 question 1a"
+      "2026-12-20: Registered from the TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750 change note, question 1a (short windows still scroll a little), together with TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750 question 1a",
+      "2026-12-21: Released in 2.75.0 (tag v2.75.0). Its suites ran in the full gate tr2750r2 at 46908340f (178 min, release_gate2 --full): 8 failed (the spec lint x3, unit-date-format-module:55 at three sizes, test_mfa_stepup_gates_2490, test_tenants_unit_kind_parking_2740's migration test), 4 flaky, fixed by caea356d4 and the UI rebuilt in f28528167 (RELEASE-2750-TRAIN.md section 12); then in the targeted gate tr2750r5 at b23a74c6c (17 min, release_gate2 --after tr2750r2) PASS: 0 hard, 0 failed, 4 flaky; backend 5,711 passed, preview 3,480, dev 18, fixture 1, visual 72, pixel 7. Flaky: evidence-tenants-floor-fit-by-height-2750.spec.ts:236 (mobile, three times) and :414 (mobile): ENOENT, another Playwright process removed the shared test-results folder; each passed alone; fixed in GATE-FLAKY-2760, not on this train. The first start tr2750r1 at 46908340f was refused at once (engine drift) until the engine was installed from 46908340f. docs/changes/RELEASE-2750-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "b23a74c6c",
     "actual_cost_usd": null
   },
   {
@@ -46806,7 +46842,7 @@
     "test_ids": [
       "AT-RESIDENT-FRAME-REDRAW-2760-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -46819,10 +46855,12 @@
       "frontend/src/resident/app.ts and the tabs' views, their unit and evidence specs; docs/changes/RESIDENT-FRAME-REDRAW-2760.md"
     ],
     "evidence": [
-      "2026-12-20: Registered from the TENANTS-COMMITTEE-MODE-REDRAW-2750 change note, question 2a and its known limit (the frame and the other tabs still draw the whole page). Target 2.76, not 2.75"
+      "2026-12-20: Registered from the TENANTS-COMMITTEE-MODE-REDRAW-2750 change note, question 2a and its known limit (the frame and the other tabs still draw the whole page). Target 2.76, not 2.75",
+      "2026-12-21: Built on pilot/RESIDENT-FRAME-REDRAW-2760 (937477d24); docs/changes/RESIDENT-FRAME-REDRAW-2760.md. Merged into pilot/TRAIN-2760 at 7f7337b37; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run.",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "bd934e3ae",
     "actual_cost_usd": null
   },
   {
@@ -46977,6 +47015,373 @@
     ],
     "owner": null,
     "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760",
+    "title": "Residents' page, committee mode: the schedule value routes act in the building picked, like the other committee routes",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-COMMITTEE-BUILDING-PICKER-2750",
+      "TENANTS-COMMITTEE-SCHEDULES-UI-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "The gate's committee schedule-value routes (services/tenants/gate_committee_items.py: the list, a value's history, a change request and its answers) read the picked building of the header X-Gate-Committee like the other committee routes: a member of two buildings sees and changes only the values of the building picked; a header that names a building the member has no committee seat in is refused with the same answer as on the other committee routes; without the header the rule is the other routes' rule for no pick; the phone sends the header on these routes too; every item's building is still checked against the member's seats; tests for one seat, two seats, a foreign building and an ended seat; no migration; change note"
+    ],
+    "requirement_ids": [
+      "R-TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "services/tenants/gate_committee_items.py, the residents' page's schedules part and their tests; docs/changes/TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760.md"
+    ],
+    "evidence": [
+      "2026-12-21: Registered from docs/changes/RELEASE-2750-TRAIN.md question 1a (a consistency gap, not a security gap: each item's building is checked against the member's seats)",
+      "2026-12-21: Built on pilot/TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760 (7d12d2dab); docs/changes/TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760.md. Merged into pilot/TRAIN-2760 at 7996fceaf; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run.",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
+    ],
+    "owner": null,
+    "commit": "bd934e3ae",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "HEALTH-SUPPORT-DOC-RULE-2760",
+    "title": "Health: one rule for every check the support document leaves out - it does not count in the document's overall status either",
+    "epic": "ADMIN",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-STEPUP-NO-MFA-WARNING-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "One rule instead of the hand-kept LOCAL_ONLY_CHECKS list: a health check that the support document's allow-list drops (step_up_methods, tenants_pair_holds, public_origin, tenants_privacy, tenants_gate* and any later one) does not count in that document's overall status, so the document never says 'warning' without a check that explains it; the health screen and every other reader of the report keep counting all checks; a new check needs no second list; tests cover each dropped check today and an invented new one; change note"
+    ],
+    "requirement_ids": [
+      "R-HEALTH-SUPPORT-DOC-RULE-2760-1"
+    ],
+    "test_ids": [
+      "AT-HEALTH-SUPPORT-DOC-RULE-2760-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "services/health_report.py, services/support_technical.py and their tests; docs/changes/HEALTH-SUPPORT-DOC-RULE-2760.md"
+    ],
+    "evidence": [
+      "2026-12-21: Registered from docs/changes/RELEASE-2750-TRAIN.md question 2a (LOCAL_ONLY_CHECKS holds step_up_methods only)",
+      "2026-12-21: Built on pilot/HEALTH-SUPPORT-DOC-RULE-2760 (61f33d504); docs/changes/HEALTH-SUPPORT-DOC-RULE-2760.md. Merged into pilot/TRAIN-2760 at b2c592739; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run.",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
+    ],
+    "owner": null,
+    "commit": "bd934e3ae",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760",
+    "title": "Structure screen: the building picture pages its floors by the height it has, not by a fixed count of 10",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The building picture's step of the structure screen shows as many floors per page as its free height holds, with the previous/next keys only when needed, instead of a fixed page of 10 floors; the chosen floor stays on the page shown after a resize; no scroll in Hebrew or English at 360x640, 412x915, 390x844, 1024x700, 1024x768, 1280x600, 1280x720 and 1440x900 with buildings of 1, 10 and 30 floors; unit test of the fit and evidence at three sizes; change note"
+    ],
+    "requirement_ids": [
+      "R-TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "the structure screen's building picture in frontend/src/tenants/ and its unit and evidence specs; docs/changes/TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760.md"
+    ],
+    "evidence": [
+      "2026-12-21: Registered from docs/changes/TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750.md question 4 (the building picture pages by count, not by height)",
+      "2026-12-21: Built on pilot/TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760 (c1939646c); docs/changes/TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760.md. Merged into pilot/TRAIN-2760 at 3a272448c; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run.",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
+    ],
+    "owner": null,
+    "commit": "bd934e3ae",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-STRUCTURE-QUICKSTART-SHORTER-2760",
+    "title": "Structure screen: the quick start panel fits a 1280x600 computer window without scrolling",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The quick start panel of the structure screen fits a computer window of 1280x600 without scrolling in Hebrew and English (today it is 8 px taller than the screen there, and it fits from 610 px); every choice, field and key stays, with touch targets of the design; the larger sizes look as before; unit or evidence check of the panel's height at 1280x600, 1280x720 and 1440x900 in both languages; change note"
+    ],
+    "requirement_ids": [
+      "R-TENANTS-STRUCTURE-QUICKSTART-SHORTER-2760-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-STRUCTURE-QUICKSTART-SHORTER-2760-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "the structure screen's quick start in frontend/src/tenants/ and its evidence spec; docs/changes/TENANTS-STRUCTURE-QUICKSTART-SHORTER-2760.md"
+    ],
+    "evidence": [
+      "2026-12-21: Registered from docs/changes/TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750.md question 6a (measured: 8 px over at 1280x600, fits from 610 px)",
+      "2026-12-21: Built on pilot/TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760 (c1939646c); docs/changes/TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760.md. Merged into pilot/TRAIN-2760 at 3a272448c; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run.",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
+    ],
+    "owner": null,
+    "commit": "bd934e3ae",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-FLAKY-2760",
+    "title": "Gate: the tests that were flaky in the two gate runs of 2.75 pass on the first try",
+    "epic": "QA",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Every test the two 2.75 gate runs (tr2750r2 at 46908340f, tr2750r3 at f28528167) reported flaky - evidence-tenants-floor-paging-phone-2750.spec.ts (mobile English at 2 sizes, desktop), unit-arx-local-login.spec.ts (desktop) and the three of the second run - has its cause found and fixed in the test or in the gate, not hidden by a retry, a longer wait or a quarantine; no assertion is weakened; each fixed test passes 20 of 20 runs without retries under the gate's worker count; a self-test covers a fix in the gate engine; change note with the cause of each"
+    ],
+    "requirement_ids": [
+      "R-GATE-FLAKY-2760-1"
+    ],
+    "test_ids": [
+      "AT-GATE-FLAKY-2760-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "the flaky specs in frontend/tests/ and, where the cause is there, the Playwright configs or scripts/gate/ with its self-test; docs/changes/GATE-FLAKY-2760.md"
+    ],
+    "evidence": [
+      "2026-12-21: Registered from docs/changes/RELEASE-2750-TRAIN.md section 12 (4 flaky in the full run) and the targeted run after it (3 flaky, 0 failures)",
+      "2026-12-21: Built on pilot/GATE-FLAKY-2760 (f72211ed5); docs/changes/GATE-FLAKY-2760.md. Merged into pilot/TRAIN-2760 at 515ea8d0b; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run.",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
+    ],
+    "owner": null,
+    "commit": "bd934e3ae",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2750-TRAIN",
+    "title": "Release train 2.75.0: the structure screen on phones and tablets, the lobby poster with the join QR code, the residents' page in Arabic and Russian, the committee's building picker, photos and schedules on the phone, the number-change clock, eslint over the tests and the gate engine's recycle, memory and pool changes",
+    "epic": "RELEASE",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "Every boarding branch has a green runner entry check; the branches merge onto 2.74.0 as published (origin/main 101fc2330) in the lead's order, with the generated files regenerated, never hand-merged; migrations stay contiguous (0259 after 2.74's 0258); the UI is rebuilt with the bundle budget enforced; a full runner gate is green (or its failures fixed and a targeted re-run is green); the train document lists every row, merge, conflict and NOT_RUN."
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2750-TRAIN-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2750-TRAIN-1"
+    ],
+    "status": "DONE",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "release/2750-all, docs/changes/RELEASE-2750-TRAIN.md, the 2.75.0 release commit, tag and add-on branch"
+    ],
+    "evidence": [
+      "2026-12-21: Registered in the 2.75.0 release commit: the row was missing from the registry; the train was assembled from 2026-12-20 under docs/changes/RELEASE-2750-TRAIN.md.",
+      "2026-12-21: Released in 2.75.0 (tag v2.75.0). Its suites ran in the full gate tr2750r2 at 46908340f (178 min, release_gate2 --full): 8 failed (the spec lint x3, unit-date-format-module:55 at three sizes, test_mfa_stepup_gates_2490, test_tenants_unit_kind_parking_2740's migration test), 4 flaky, fixed by caea356d4 and the UI rebuilt in f28528167 (RELEASE-2750-TRAIN.md section 12); then in the targeted gate tr2750r5 at b23a74c6c (17 min, release_gate2 --after tr2750r2) PASS: 0 hard, 0 failed, 4 flaky; backend 5,711 passed, preview 3,480, dev 18, fixture 1, visual 72, pixel 7. Flaky: evidence-tenants-floor-fit-by-height-2750.spec.ts:236 (mobile, three times) and :414 (mobile): ENOENT, another Playwright process removed the shared test-results folder; each passed alone; fixed in GATE-FLAKY-2760, not on this train. The first start tr2750r1 at 46908340f was refused at once (engine drift) until the engine was installed from 46908340f. docs/changes/RELEASE-2750-TRAIN.md."
+    ],
+    "owner": null,
+    "commit": "b23a74c6c",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-ANCHOR-CHAIN-2760",
+    "title": "Gate engine: a chain of targeted runs anchors on the full run it began from, a full run instead of a targeted one is announced, and no job without tests",
+    "epic": "QA",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "A targeted run after a green targeted run finds the red full run at the start of its chain as its anchor, when every failure of that run was run again and passed in one of the links; any doubt keeps the full tier, with the reason in the anchor record; a requested targeted run that becomes a full one says so in gate_status.json (tier_fallback: the reason and the expected minutes) from the first write; a planned Playwright job whose files hold no test for its projects is left out only when another job runs them; the engine's self-tests are green."
+    ],
+    "requirement_ids": [
+      "R-GATE-ANCHOR-CHAIN-2760-1"
+    ],
+    "test_ids": [
+      "AT-GATE-ANCHOR-CHAIN-2760-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "scripts/gate/gate_entry.py, release_gate.py, release_gate2.sh, engine_sync.py, selftest_gate_anchor_chain_2760.py; docs/changes/GATE-ANCHOR-CHAIN-2760.md"
+    ],
+    "evidence": [
+      "2026-12-21: Registered from the 2.75 gates of 2026-12-21: a targeted run after a green targeted run became a full one of 181 minutes, and that run was red for a planned job without tests",
+      "2026-12-21: Built on pilot/GATE-ANCHOR-CHAIN-2760 (20c295b9f); docs/changes/GATE-ANCHOR-CHAIN-2760.md. Merged into pilot/TRAIN-2760 at 4d752b85d; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run.",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
+    ],
+    "owner": null,
+    "commit": "bd934e3ae",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "REVIEW-FIX-2760",
+    "title": "Committee schedules: the findings of the review of what 2.76 adds on 2.75 (a waiting request that could not be closed, a bound written over a moved item, the diagnostics file's status, the new value alone as proof, the value on the phone's screen)",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "A request that waits for a manager ends expired with its reason when its item is paused or stops or when the approval finds something changed; a bound is never written over an item another administrator changed or withdrew during the fresh read (409 tenants_committee_item_moved), and the relay confirmation is judged on the item as it is now; the support window's diagnostics file counts in its overall status only the checks it lists; the read that settles a change takes the new value as done only in the schedule that was handed over, anything else changed beside it is changed_outside and the item stops; the phone's screen knows its value by its id; red tests first."
+    ],
+    "requirement_ids": [
+      "R-REVIEW-FIX-2760-1"
+    ],
+    "test_ids": [
+      "AT-REVIEW-FIX-2760-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "services/committee_schedules.py, services/tenants/committee_items.py, services/support_technical.py, the committee schedules part of the residents' page and the operator's panel, with their tests; docs/changes/REVIEW-FIX-2760.md"
+    ],
+    "evidence": [
+      "2026-12-21: Registered from the review of 2.76 (findings 1, 2, 5, 6 and 7; findings 3, 4, 8 and 9 go to 2.77)",
+      "2026-12-21: Built on pilot/REVIEW-FIX-2760 (069f6c7c3); docs/changes/REVIEW-FIX-2760.md. Merged into pilot/TRAIN-2760 at cde93b188; boards 2.76 (docs/changes/RELEASE-2760-TRAIN.md). The release gate of 2.76 has not run.",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
+    ],
+    "owner": null,
+    "commit": "bd934e3ae",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2760-TRAIN",
+    "title": "Release train 2.76.0: the residents' page drawn in place, the committee schedules' fresh read, relay confirmation and picked building, the review's fixes, one rule for the support document and the gate engine's anchor chain",
+    "epic": "RELEASE",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "Every boarding branch has a green runner entry check; the branches merge onto 2.75.0 as published (release/2750-all 435f27f16) in the lead's order, with the generated files regenerated, never hand-merged; no migration; the residents' page entry stays within 44 KiB gzip; the UI is rebuilt with the bundle budget enforced; a full runner gate is green (or its failures fixed and a targeted re-run is green); the train document lists every row, merge, conflict and NOT_RUN."
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2760-TRAIN-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2760-TRAIN-1"
+    ],
+    "status": "DONE",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "release/2760-all, docs/changes/RELEASE-2760-TRAIN.md, the 2.76.0 release commit, tag and add-on branch"
+    ],
+    "evidence": [
+      "2026-12-21: Registered with the train's registry commit; assembled under docs/changes/RELEASE-2760-TRAIN.md",
+      "2026-12-22: Released in 2.76.0 (tag v2.76.0). The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone). docs/changes/RELEASE-2760-TRAIN.md."
+    ],
+    "owner": null,
+    "commit": "bd934e3ae",
     "actual_cost_usd": null
   }
 ]

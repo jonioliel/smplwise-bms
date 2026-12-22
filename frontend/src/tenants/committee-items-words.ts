@@ -76,6 +76,12 @@ export function reasonText(ch: Pick<TenantCommitteeChange, 'state' | 'reason' | 
   return (FAIL_WORDS[r] ?? OTHER_WORDS[r])?.() ?? '';
 }
 
+/** What an approval ended in: the approval itself reads the schedule, and what changed meanwhile closes the request (REVIEW-FIX-2760). */
+export function approvedText(ch: Pick<TenantCommitteeChange, 'state' | 'reason' | 'wait_reason'>): string {
+  if (ch.state !== 'expired' && ch.state !== 'failed') return tr('הבקשה אושרה ונשלחה לביצוע.');
+  return [stateText(ch.state), reasonText(ch)].filter(Boolean).join(': ');
+}
+
 export const brokenText = (r: string | null | undefined): string => (r ? BROKEN_WORDS[r]?.() ?? '' : '');
 
 export const declineText = (r: DeclineReason | string): string => ({

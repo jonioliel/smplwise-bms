@@ -75,6 +75,13 @@ export function boundProblem(field: ValueField, lo: number, hi: number, step: nu
   return null;
 }
 
+/** The new bound offers a value the item's bound did not (min, min + step, ... max): a lower start, a higher end, or a grid that is not a
+ * sub-grid of the old one - the server's offers_more (services/committee_schedules.py). Such a bound of a schedule with a relay needs the
+ * relay confirmation (row TENANTS-COMMITTEE-SCHEDULES-WIDEN-RELAY-ACK-2750), so the bound dialog sends it only while this holds. */
+export function offersMore(old: { min: number; max: number; step: number }, lo: number, hi: number, step: number): boolean {
+  return lo < old.min || hi > old.max || (lo - old.min) % old.step !== 0 || step % old.step !== 0;
+}
+
 /** A first bound for an exposure: the largest closed step the current value sits on (at most 15 minutes), an hour each side, inside
  * the field's range. The administrator changes it before the preview; the server judges the slot. */
 export function defaultBound(field: ValueField, current: number): { min: number; max: number; step: number } {
