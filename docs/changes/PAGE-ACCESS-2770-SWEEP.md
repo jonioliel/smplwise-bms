@@ -29,6 +29,11 @@ before the choice changed, and code that works out rights by itself.
   over the installation for an imported one. A recording the person may not play is left out of the ZIP he makes and counted in
   `hidden_items`; a ready ZIP is judged by what it holds (`services/bundle.holds`) and refused as a whole; the file of an imported
   recording is refused. Pictures and time ranges without a copy follow the case. A link to evidence needs `video.export` on every camera.
+- Incidents and the plan comparison, for every person: a camera is closed to the reader by a deny on it (or on its floor, building or
+  site) or by his recorder choice, and both count the same (`CameraScope.denied`). An incident that started at such a camera is not listed,
+  counted, opened or announced to him; opening one from the camera's event or its marker needs `events.read` and `events.ack` on the camera;
+  a trigger added to an incident he may read stays in the chain without its name; what he opens is merged only into an incident he may
+  read. The comparison of two plan versions keeps its counts and does not name the camera.
 - The dry run of a rule replays only the events the person may read (`RowScope` of `events.read`), so its counts are his as well.
 
 ## What stays, on purpose
@@ -69,7 +74,7 @@ ask the choice.
 - every write route whose path names a recorder or a camera is refused for a closed one;
 - one by one: rows without a camera, the cached event window and storage day, recorder pages, the first recorder closed, settings lists
   that keep what the person was not shown, cases, incidents, exports, reports, acknowledging, "without recordings", the health report,
-  the file of a case, the dry run of a rule, messages, the implied door right, the callers that identify themselves, two roles, a service request's map element, Home Assistant cameras, door stations, sockets.
+  the file of a case, the dry run of a rule, messages, an incident and a plan comparison for a person with a deny on one camera, the implied door right, the callers that identify themselves, two roles, a service request's map element, Home Assistant cameras, door stations, sockets.
 
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)
 

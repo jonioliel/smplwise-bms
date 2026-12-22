@@ -110,6 +110,38 @@ def wiskey_bundle_check(root: Path, release_version: str | None) -> tuple[bool, 
     return False, "refused: " + ", ".join(scan.codes[:8]) + " (scripts/wiskey_bundle.py check prints every finding)"
 
 
+RESIDENT_PACKAGE = ("SmplWiseResident.apk", "SmplWiseResident.apk.json")
+
+
+def resident_package_check(downloads: Path) -> tuple[bool, str]:
+    """TENANTS-RESIDENT-KEY-2730: the residents' app package in the add-on's downloads folder is either absent or exactly what the server
+    would offer (services/tenants/app_release.py: the recorded certificate, the version, the SHA-256). Half a package, or a check that
+    cannot be loaded, fails."""
+    present = [n for n in RESIDENT_PACKAGE if (downloads / n).exists()]
+    if not present:
+        return True, "none placed: the residents' page offers no app"
+    backend = str(Path(__file__).resolve().parents[1] / "smplwise_vms" / "backend")
+    if backend not in sys.path:
+        sys.path.insert(0, backend)
+    try:
+        from smplwise.services.tenants import app_release
+
+        st = app_release.status(downloads)
+    except Exception as exc:  # noqa: BLE001 - unverifiable is a failure, never a pass
+        return False, f"{', '.join(present)} present but the server's check cannot be loaded ({type(exc).__name__})"
+    if st.release is None:
+        return False, f"refused: {st.problem} (scripts/resident_package.py builds, verifies and places it)"
+    return True, f"version {st.release.version_name} (code {st.release.version_code}), sha256 {st.release.sha256[:12]}..., {st.release.size} bytes"
+
+
+def forbidden_tracked(tracked: list[str], resident_ok: bool) -> list[str]:
+    """The tracked files that must not be: every app package and signing key. The add-on is built on each site from the public branch, so
+    the residents' package reaches a site only from the release tree: its two files may be tracked, by exact path, and only while they
+    verify against the recorded key."""
+    allowed = {"smplwise_vms/downloads/README.txt"} | ({f"smplwise_vms/downloads/{n}" for n in RESIDENT_PACKAGE} if resident_ok else set())
+    return [t for t in tracked if t not in allowed]
+
+
 def dir_identical(a: Path, b: Path) -> tuple[bool, list[str]]:
     diffs: list[str] = []
 
@@ -897,12 +929,14 @@ def run_checks(root: Path, require_green: bool = False, green_dirs: list[Path] |
         check("bundled APK staged and valid", ok, detail)
     else:
         check("bundled APK staged and valid", True, "none staged: the login offer stays off unless an administrator saves a download address")
+    resident_ok, detail = resident_package_check(dl)   # TENANTS-RESIDENT-KEY-2730: the residents' app package, when one is placed
+    check("residents' app package: none, or signed with the recorded key", resident_ok, detail)
     try:
-        tracked = subprocess.run(["git", "-C", str(root), "ls-files", "*.apk", "*.aab", "*.jks", "*.keystore", "smplwise_vms/downloads"],
+        tracked = subprocess.run(["git", "-C", str(root), "ls-files", "*.apk", "*.aab", "*.jks", "*.keystore", "*.p12", "*.pfx", "smplwise_vms/downloads"],
                                  capture_output=True, text=True, timeout=20).stdout.split()
     except (OSError, subprocess.SubprocessError):
         tracked = []
-    bad = [t for t in tracked if not t.endswith("downloads/README.txt")]
+    bad = forbidden_tracked(tracked, resident_ok)
     check("no APK or signing key tracked in git", not bad, ", ".join(bad) if bad else "none")
     # WISKEY-PKG-2590 / WISKEY-BUNDLE-2631 (owner decision 11.12): a WisKey package may be tracked ONLY in the bundle slot
     # smplwise_vms/wiskey_bundled/ (the retired smplwise_vms/vendor/ holds nothing), and the slot holds nothing that does not verify

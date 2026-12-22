@@ -604,7 +604,7 @@ export class SystemAutomations extends LitElement {
     return html`<sw-card heading=${tr('מצב')} data-card="status">
       ${this.row('Home Assistant', `${a.ha_version} · ${tr('ממשק התצורה {state}', { state: a.config_api === 'ok' ? tr('זמין') : tr('לא זמין') })}`, html`<span class=${`tag ${a.config_api === 'ok' ? 'ok' : 'warn'}`}>${a.config_api === 'ok' ? tr('תקין') : tr('לא זמין')}</span>`)}
       ${this.row('Arx Bridge', a.bridge_version ? `${a.bridge_version} (${tr('נדרש {version}+', { version: a.bridge_required })})` : tr('לא מותקן'), html`<span class=${`tag ${bridgeOk ? 'ok' : 'warn'}`}>${bridgeOk ? tr('תקין') : tr('דורש עדכון')}</span>`)}
-      ${this.status?.last_sync_at ? this.row(tr('סנכרון אחרון'), whenText(this.status.last_sync_at, this.now), nothing) : nothing}
+      ${this.status ? this.row(tr('סנכרון אחרון'), this.status.last_sync_at ? whenText(this.status.last_sync_at, this.now) : tr('עוד לא סונכרן'), nothing) : nothing}
       ${this.row(tr('האוטומציות במוצר'), tr('כיבוי מסתיר את הלשונית לכולם'), this.tog(tr('האוטומציות במוצר'), this.draft.enabled, (v) => this.set({ enabled: v }), 'enabled'))}
     </sw-card>`;
   }

@@ -2,6 +2,7 @@ import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import './sw-badge';
 import './sw-button';
+import { ReadBack } from './read-back';
 import { api, describeError, get } from '../api/client';
 import { patchSettings } from '../api/media';
 import { dayMonthTimeText } from '../api/day-format';
@@ -44,14 +45,24 @@ export class SwCspReports extends LitElement {
     void this.load();
   }
 
-  private async load() {
+  /** '' when the data was read, else why it was not. */
+  private async load(): Promise<string> {
     try {
       this.data = await get<CspReports>('csp-reports');
       this.error = '';
+      this.back.landed();
     } catch (err) {
       this.error = describeError(err);
     }
+    return this.error;
   }
+
+  /** SCREEN-FIXES-2780: "enforced from now on" only beside the mode that proves it (a failed read is told in its row). */
+  private readonly back = new ReadBack(this, async () => {
+    const failed = await this.load();
+    this.error = '';
+    return failed;
+  });
 
   private async setEnforce(on: boolean) {
     if (!this.armed) {
@@ -60,10 +71,11 @@ export class SwCspReports extends LitElement {
     }
     this.armed = false;
     this.busy = true;
+    this.message = '';
+    this.error = '';
     try {
       await patchSettings({ 'remote.csp_enforce': on ? 'true' : 'false' });
-      this.message = on ? tr('המדיניות המחמירה נאכפת מעכשיו.') : tr('המדיניות המחמירה חזרה לדיווח בלבד.');
-      await this.load();
+      await this.back.confirm(() => (this.message = on ? tr('המדיניות המחמירה נאכפת מעכשיו.') : tr('המדיניות המחמירה חזרה לדיווח בלבד.')), () => (this.data?.mode === 'enforce') === on);
     } catch (err) {
       this.error = describeError(err);
     } finally {
@@ -125,6 +137,7 @@ export class SwCspReports extends LitElement {
           </div>`
         : nothing}
       ${this.message ? html`<div class="ok" role="status">${this.message}</div>` : nothing}
+      ${this.back.note()}
       ${this.error ? html`<div class="err" role="alert">${this.error}</div>` : nothing}
     `;
   }

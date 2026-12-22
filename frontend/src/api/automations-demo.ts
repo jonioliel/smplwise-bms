@@ -29,6 +29,8 @@ export interface DemoControl {
   available?: 'ok' | 'ha_unavailable' | 'config_api_unavailable' | 'feature_disabled' | 'not_configured' | 'error';
   scheduler?: boolean;
   empty?: boolean;
+  /** ACCESS-NAMES-AUTOMATIONS-2780: an installation that was just installed - nothing was read from the home yet. */
+  neverSynced?: boolean;
   error?: boolean;
   noPermission?: boolean;
   offline?: boolean;
@@ -94,12 +96,15 @@ export function autoApi(): AutomationsAdapter {
         await autoReady();
         const c = demoControl();
         if (name === 'status' && c.noPermission) return fail(403, 'forbidden', 'אין הרשאה לפעולה זו בהיקף המבוקש.');
-        if (name === 'status' && c.offline) { const st = await automations().status(); return { ...st, available: 'ha_unavailable', stale: true }; }
+        if (name === 'status' && (c.offline || c.neverSynced)) {
+          const st = await automations().status();
+          return { ...st, stale: true, ...(c.offline ? { available: 'ha_unavailable' } : {}), ...(c.neverSynced ? { last_sync_at: null } : {}) };
+        }
         if (name === 'list') {
           if (c.error) return fail(503, 'ha_unavailable', 'תשתית המערכת אינה זמינה כרגע.');
-          if (c.empty) return { items: [], total: 0 };
+          if (c.empty || c.neverSynced) return { items: [], total: 0 };
         }
-        if (name === 'trash' && c.empty) return [];
+        if (name === 'trash' && (c.empty || c.neverSynced)) return [];
         const target = automations() as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>;
         return target[name](...args);
       };

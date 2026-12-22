@@ -108,8 +108,8 @@ export interface AccessWiskeyVisitsReconcileLink {
 export interface AccessWiskeyVisitsTemplates {
   state: string;
   last_error: unknown;
-  fetched_at: string;
-  templates: AccessWiskeyVisitsTemplatesTemplates;
+  fetched_at: string | null;
+  templates: AccessWiskeyVisitsTemplatesTemplates | null;
 }
 
 export interface AccessWiskeyVisitsTemplatesTemplates {
@@ -130,8 +130,8 @@ export interface AccessWiskeyVisitsTemplatesTemplatesItem {
 export interface AccessWiskeyVisitsVisits {
   state: string;
   last_error: unknown;
-  fetched_at: string;
-  visits: AccessWiskeyVisitsVisitsVisits;
+  fetched_at: string | null;
+  visits: AccessWiskeyVisitsVisitsVisits | null;
 }
 
 export interface AccessWiskeyVisitsVisitsVisits {

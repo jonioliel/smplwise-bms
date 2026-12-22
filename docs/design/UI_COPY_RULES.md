@@ -13,6 +13,13 @@ the HA bridge tab of כללי, בריאות ועבודות / health, the wizard'
 diagnostics). Inside those settings screens the technical truth stays exact: the bridge, the add-on, the
 Supervisor and Home Assistant itself are real, named things an admin needs to see accurately.
 
+**The users page is not an exception any more** (owner instruction, 2026-12-22, row ACCESS-NAMES-AUTOMATIONS-2780): הגדרות ›
+משתמשים והרשאות - all its tabs, the role cards and the permission names - never names the platform. It is read by whoever manages people,
+not by an installer. On this page the platform is "מערכת הבית" ("the home system" in English), the word its own tab "משתמשי מערכת הבית"
+already used. Only the service identity card at the top of "משתמשי Arx" keeps the exact name: it asks for the id of an account that exists
+there. A permission is shown by its name (`services/rbac_admin_text.py`), never by its code; a code may appear only where an administrator's
+detail already showed it (the code line of the electricity permission table).
+
 This applies to both the frontend (`frontend/src/**/*.ts`, outside `frontend/src/screens/system-*.ts` and the
 wizard step texts in `smplwise/services/setup_wizard.py`) and the backend (Hebrew strings returned to the UI:
 `smplwise_vms/backend/smplwise/routers/*.py`, `services/*.py`). Audit action names, log lines and code comments
@@ -44,10 +51,10 @@ Two patterns that come up often:
 
 ## Kept exact
 
-- `frontend/src/screens/system-*.ts` (all of them: diagnostics, setup, access, storage, audit, wizard).
+- `frontend/src/screens/system-*.ts` (diagnostics, setup, storage, audit, wizard) but the users page: `system-access.ts` and the tabs it
+  draws (`USERS_PAGE` in `frontend/tests/unit-no-ha-branding-2443.spec.ts`, the guard of this rule).
 - `smplwise_vms/backend/smplwise/services/setup_wizard.py` (the wizard's own step text and problem/action copy).
-- Backend modules that serve only settings screens: `routers/access.py`, `routers/access_groups.py`,
-  `routers/skins.py` (the 3D control-image privacy notice, shown verbatim on the settings screen),
+- Backend modules that serve only settings screens: `routers/skins.py` (the 3D control-image privacy notice, shown verbatim on the settings screen),
   `services/health_report.py`'s `build()` (the diagnostics tab's `checks` list), `services/nvr_system.py`'s
   Supervisor errors (surfaced only from the connections tab's save-NVR flow).
 - `frontend/src/pwa/notifications-settings.ts`, routed at `#/system/notifications` alongside diagnostics/access/

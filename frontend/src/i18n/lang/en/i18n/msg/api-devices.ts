@@ -6,8 +6,8 @@ export const en = {
   // api/access.ts
   'מסונכרן': 'Synced',
   'סנכרון מיושן': 'Sync out of date',
-  'מושבת / נמחק ב־HA': 'Disabled / deleted in HA',
-  'לא בספריית HA': 'Not in the HA directory',
+  'מושבת / נמחק במערכת הבית': 'Disabled / deleted in the home system',
+  'לא ברשימת מערכת הבית': 'Not in the home system\'s list',
   'טרם סונכרן': 'Not synced yet',
   'משתמש פיתוח': 'Development user',
   'שיוך תפקיד': 'Assign a role',
@@ -22,8 +22,8 @@ export const en = {
   'עדכון תפקיד': 'Role updated',
   'מחיקת תפקיד': 'Delete role',
   'מנהל ראשון (bootstrap)': 'First administrator (bootstrap)',
-  'משתמש הושבת (HA)': 'User disabled (HA)',
-  'משתמש הופעל (HA)': 'User enabled (HA)',
+  'משתמש הושבת במערכת הבית': 'User disabled in the home system',
+  'משתמש הופעל במערכת הבית': 'User enabled in the home system',
   'סנכרון ספרייה': 'Directory sync',
   // api/alarm.ts
   'דריכה מלאה': 'Arm away',
