@@ -355,6 +355,7 @@ def list_streams(request: Request, principal: Principal = Depends(current_princi
     # GO2RTC-STREAM-SYNC-2436: `online` is "go2rtc pulls it right now"; an on-demand stream nobody watches is `state` "idle" (ready), not down
     ours = [{"name": s.name, "online": s.online, "state": s.state, "consumers": s.consumers, "sources": [g2.redact_source(s.name, u) for u in s.sources]}
             for s in streams.values() if s.name.startswith(g2.STREAM_PREFIX)]
+    foreign = len(streams) - len(ours)
     closed = Sources(conn, principal).closed_cameras("sources.configure")
     if closed:  # PAGE-ACCESS-2770-SWEEP: only the streams of the cameras left open to him
         mine = _open_streams(conn, closed)
@@ -362,7 +363,7 @@ def list_streams(request: Request, principal: Principal = Depends(current_princi
     info = client.info()
     # CR-LIVE-SOCKET-CAPS (03:F23, lead decision L9): go2rtc's whole `/api` answer carries its host and its configuration file
     # path; the one screen that reads this route (system diagnostics) shows the version only, so only the version leaves
-    return {"go2rtc": {"version": info.get("version")}, "streams": ours, "foreign_streams": len(streams) - len(ours)}
+    return {"go2rtc": {"version": info.get("version")}, "streams": ours, "foreign_streams": foreign}
 
 
 @router.get("/media/sessions")

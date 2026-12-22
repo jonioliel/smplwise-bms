@@ -40,6 +40,15 @@ before the choice changed, and code that works out rights by itself.
 The emergency-opening grant (`services/door_emergency_grants.py`) is the one way to give access that does not go through `rbac.assign`. It
 gives doors alone, never to oneself, always for a limited time, and closes with its page; it is left as it is.
 
+## Seen beside it, not changed
+
+- `routers/tickets_map.py`: a person WITHOUT a choice who holds `map.read` on a whole floor and has an explicit deny on one camera of it can
+  still attach that camera to a service request and read its name and place. The same check is one condition away (`_sees_element`); it is
+  left because this work must not change what a person without a choice gets.
+- Most of the recorder administration (`sources.configure`, `nvr.configure`, `system.configure`, `backup.manage`) is held by the built-in
+  system administrator alone, who is never limited, so the checks on those routes are a second lock: they decide only for somebody whose
+  stored custom role carries such a permission.
+
 ## Rights that lapse in the background
 
 Two existing rules ask again, at run time, whether the person who set something up still may: a door step in an automation (the person
@@ -57,7 +66,7 @@ ask the choice.
 - every write route whose path names a recorder or a camera is refused for a closed one;
 - one by one: rows without a camera, the cached event window and storage day, recorder pages, the first recorder closed, settings lists
   that keep what the person was not shown, cases, incidents, exports, reports, acknowledging, "without recordings", the health report,
-  messages, the implied door right, the callers that identify themselves, two roles, Home Assistant cameras, door stations, sockets.
+  messages, the implied door right, the callers that identify themselves, two roles, a service request's map element, Home Assistant cameras, door stations, sockets.
 
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)
 
