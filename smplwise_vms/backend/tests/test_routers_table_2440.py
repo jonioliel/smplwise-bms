@@ -24,7 +24,7 @@ NESTED = {("wiskey_installer_clock", "router"), ("wiskey_installer_technical", "
 # the parts of the three split routers (CR-SPLIT-ACCESS-2440, CR-SPLIT-ACCESS-CONTROL-2440, CR-SPLIT-TICKETS-ADMIN-2440): the table
 # mounts the re-export module, whose `router` includes the parts in the old route order (its `PARTS`)
 SPLIT_PARTS = {
-    "access": ("access_directory", "access_roles", "access_bindings", "access_audit", "access_custom_roles"),
+    "access": ("access_directory", "access_roles", "access_bindings", "access_audit", "access_custom_roles", "page_access"),
     "access_control": ("access_control_entry", "access_control_stills", "access_control_credentials", "access_control_door",
                        "access_control_calls", "access_control_people", "access_control_capture", "access_control_ws"),
     "tickets_admin": ("tickets_admin_settings", "tickets_admin_departments", "tickets_admin_catalogue", "tickets_admin_people",
