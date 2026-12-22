@@ -5,7 +5,7 @@ rebase, no force, no stash. No install, no site or device contact.
 
 ## State and next step
 
-* **In the train:** everything of section 1, the registry, the version 2.77.0. The full gate follows the UI build.
+* **In the train:** everything of section 1, the registry, the version 2.77.0. The full gate and its targeted re-run are in section 6: green at `8eafb4bee`.
 * **Migration:** 0260 (`page_access`, one new table). 0261 to 0263 are reserved for rows of 2.78.
 * **Going back to 2.76.0:** it does not know the page and recorder limits; a person who was limited sees there everything his permissions
   open, until the system is upgraded again. Said in the CHANGELOG.
@@ -70,3 +70,24 @@ in their change notes, because the watcher was still busy with earlier heads; ts
 
 * The browser suites on the merged tree: each row ran its own and its neighbours' on its branch; the gate runs them all.
 * A real phone, a real site, a real recorder or station.
+
+## 6. The release gate and the publish (2026-12-22)
+
+* **Run 1, full:** tr2770r1 (`release_gate2 --full`, 3 backend shards, 10 Playwright slots) at `41c165cc5`, 14:46:34 to 18:01:49 UTC, 195 min:
+  0 hard failures, 13 failed, 0 quarantined, 2 flaky (`layout-alarm-stats-2670.spec.ts:162` desktop and `evidence-wiskey-people.spec.ts:411` desktop:
+  failed once, passed alone). Browser suites: preview 33,780 passed, dev 1,193, fixture 323, visual 72, pixel 537; every backend shard passed;
+  tsc, build, build_resident, fe_static 4, release_check, requirements and addon_build passed.
+* **The 13 failures are four specs, and none is a defect of the product:**
+
+  | Spec | Cause | Fix |
+  |---|---|---|
+  | `unit-i18n-en-ratchet-2490` (3 sizes) | the key scanner read an example `tr('...')` inside a comment of `read-back.ts` as a text without English | `scripts/i18n_missing_keys.mjs` skips comment lines; `55e90ca11` |
+  | `evidence-camera-screen-2630` (2) | the spec's person had no `map.read`; since 2.77 the map is offered only to who may open it | the spec gives the permission, and a new case holds that without it the map is not offered; `55e90ca11` |
+  | `pixel-mfa-screens-2510` (5 pictures) | the page access tab and the names of permissions changed these screens on purpose | the baselines are the runner's own pictures of run 1; `55e90ca11` |
+  | `unit-no-native-dialogs` (3) | a method named `confirm` whose parameter is a function was read as the browser's dialog | the rule for a declaration takes parentheses inside the parameters, with a case each way; `8eafb4bee` |
+
+  `git diff 41c165cc5 8eafb4bee` holds nothing under `smplwise_vms/backend/smplwise` or `frontend/src`: the built UI is the one run 1 checked.
+* **Run 2, targeted** (`--after` run 1: the files of the failed tests, everything the fixes touch, and the core): tr2770r2 at `8eafb4bee`, 18:03:58 to 18:18:17 UTC, 14 min: PASS, 0 failed, 0 flaky, 0 quarantined; backend 5,428 passed (197 of 1,432 files), preview 1,077, dev 18, fixture 1, pixel 6; tsc, build, build_resident, fe_static 4, release_check, requirements and addon_build passed; the four specs of run 1 ran and passed in every size.
+* Registry: the eight rows of this train stay REVIEW with commit `8eafb4bee` and a release evidence line; their acceptance rows are PASS;
+  RELEASE-2770-TRAIN is DONE; TENANTS-RESIDENT-KEY-2730 stays IN_PROGRESS (two USB copies of the key, then the first package).
+* `release/2770-all` starts at the release commit; tag `v2.77.0`, `main` and the add-on branch follow by the publish script.
