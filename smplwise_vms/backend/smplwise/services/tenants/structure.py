@@ -93,7 +93,7 @@ TEXTS: dict[str, tuple[str, str]] = {
     "unit_not_empty": ("ביחידה יש כרטיסים, ולכן אי אפשר לסמן אותה כריקה. יש להעביר את הכרטיסים קודם.",
                        "The unit holds cards, so it cannot be marked vacant. Move the cards first."),
     # UNIT-TYPES-2780: `{unit}` is the unit's own name ("חדר 304"), so no sentence writes a word before it or bends to its gender
-    "unit_vacant": ("{unit}: מסומן כפנוי ולכן לא מקבל כרטיסים. יש לבטל קודם את הסימון, או לבחור מקום אחר.",
+    "unit_vacant": ("{unit}: היחידה מסומנת כריקה ולכן לא מקבלת כרטיסים. יש לבטל קודם את הסימון, או לבחור יחידה אחרת.",
                     "{unit} is marked vacant and takes no cards. Clear the mark first, or choose another one."),
     "move_phone_taken": ("לא בוצע: ל{who} כבר יש כרטיס עם אותו מספר טלפון במקום היעד ({unit}). יש למחוק את אחד משני הכרטיסים ואז לנסות שוב.",
                          "Not done: the phone number of {who} already has a card in {unit}. Remove one of the two cards, then try again."),

@@ -25,11 +25,6 @@ export function unitName(row: NamedUnit | null | undefined, lang?: string): stri
   return inLang(row?.unit_name, lang) || row?.unit_label || row?.label || row?.unit || '';
 }
 
-/** A Hebrew prefix letter (ל, ב, מ, ה) before a name in a Hebrew sentence: joined to a Hebrew word, with a hyphen before anything else
- * ("לחדר 304", "ל-Room 3"). On a page in another language the name alone: its sentence has the preposition. */
-export const withPrefix = (letter: string, name: string, lang: string = docLangRaw()): string =>
-  !lang.startsWith('he') ? name : /^[א-ת]/.test(name) ? letter + name : `${letter}-${name}`;
-
 /** Whether every one of these units is an apartment. A unit without a type (marked vacant before types existed) does not decide. */
 export const allApartments = (units: Iterable<{ type?: string | null }>): boolean => [...units].every((u) => (u.type ?? 'apartment') === 'apartment');
 

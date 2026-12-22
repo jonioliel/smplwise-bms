@@ -20,9 +20,7 @@ export const en = {
   mode: 'Mode',
   // TENANTS-EN-LAYOUT-PHONE-2750: short keys - the page's title already says "Building structure", and the long pair left the phone's
   // lead a column of some 90 px (the switch beside it); 'mode.import' is also the import panel's heading before a file is chosen
-  'mode.edit': 'Edit',
   'mode.import': 'Import a file',
-  'mode.types': 'Types',
   steps: 'View',
   'step.wizard': 'Quick start',
   'step.building': 'The building',
@@ -194,8 +192,8 @@ export const en = {
   'e.floor_range': 'Floor out of range',
   'e.floor_ambiguous': 'Two floors with this number',
   'e.unit_other_floor': 'The {unit} is on another floor',
-  'e.unit_missing': 'Unit number missing',
-  'e.unit_too_long': 'Unit name too long',
+  'e.unit_missing': 'The {unit} number is missing',
+  'e.unit_too_long': 'The {unit} name is too long',
   'e.kind_unknown': 'Type not recognised: choose one for it',
   'e.unit_ambiguous': 'Several units have this number: add the type',
   'e.name_too_long': 'Name too long',

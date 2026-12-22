@@ -54,7 +54,7 @@ export const removeTreeFloor = (floorId: string) => api<TenantsFloorRemoved>(pat
  * letter (23 -> 23א). */
 export const addUnit = (floorId: string, label?: string) => post<TenantsUnitAnswer>('tenants/units', { floor_id: floorId, ...(label ? { label } : {}) });
 
-interface UnitChange {
+export interface UnitChange {
   label?: string;
   /** UNIT-TYPES-2780: what the unit is called (a key of GET tenants/unit-types), and whether it is vacant (it keeps its type) */
   type?: string;

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { BASES, newTypeForm, typeForm, typeFormValid, typeInput, typeWord, unanswered, wordsOfKind } from '../src/tenants/unit-types-logic';
 import { kindWord } from '../src/tenants/payments-words';
 import { moveTargets, storedRows, wizardInput } from '../src/tenants/structure-logic';
-import { allApartments, inLang, unitName, unitsWord, withPrefix } from '../src/i18n/unit-name';
+import { allApartments, inLang, unitName, unitsWord } from '../src/i18n/unit-name';
 import { tw, unitsW } from '../src/i18n/tenants-structure';
 import type { TenantUnitType } from '../src/api/generated/wire-tenants-unit-types';
 import type { TenantsEditorFloor } from '../src/api/tenants-structure';
@@ -30,12 +30,6 @@ test.describe('UNIT-TYPES-2780 the name of a unit', () => {
     expect(unitName({ unit_label: '12' }, 'he')).toBe('12');
     expect(unitName(null)).toBe('');
     expect(inLang({ he: 'חדר', en: '', ar: 'غرفة', ru: 'Номер' }, 'en')).toBe('חדר');
-  });
-
-  test('a Hebrew prefix letter joins a Hebrew word and keeps a hyphen before anything else', () => {
-    expect(withPrefix('ל', 'חדר 304', 'he')).toBe('לחדר 304');
-    expect(withPrefix('ב', 'Room 304', 'he')).toBe('ב-Room 304');
-    expect(withPrefix('ל', 'Room 304', 'en')).toBe('Room 304');
   });
 
   test('several units are "apartments" only while every one of them is an apartment', () => {

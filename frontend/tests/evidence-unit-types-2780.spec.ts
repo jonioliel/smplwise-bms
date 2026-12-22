@@ -388,6 +388,22 @@ test.describe('UNIT-TYPES-2780 extreme data', () => {
     }
   });
 
+  test('the editor\'s pages follow the tabs settings: a dropdown, the order and a hidden page', async ({ page }, info) => {
+    await install(page);
+    await page.route('**/api/v1/settings', (route) => route.fulfill({ status: 200, contentType: 'application/json',
+      body: JSON.stringify({ settings: { 'ui.design': 'a', 'ui.tabs_mode': 'dropdown', 'ui.tabs': { 'tenants.structure': { order: ['types', 'edit'], hidden: ['import'] } } }, can_edit: false }) }));
+    const s = await openStructure(page);
+    const row = s.locator('[data-structure-mode]');
+    await expect(row.locator('[data-dropdown-chip]')).toContainText('עריכת המבנה');
+    await row.locator('[data-dropdown-chip]').click();
+    await expect(row.locator('.opt')).toHaveText(['סוגים', 'עריכת המבנה']);
+    await shot(page, info.project.name, '16-pages-dropdown');
+    await row.locator('.opt[data-id="types"]').click();
+    await expect(s.locator('tenants-structure-types')).toBeVisible();
+    await expect(row.locator('[data-dropdown-chip]')).toContainText('סוגים');
+    await noScroll(page, 'the types page under a dropdown');
+  });
+
   test('English: the names, the settings and the types mode', async ({ page }, info) => {
     await install(page, { lang: 'en' });
     const list = await openTypes(page);

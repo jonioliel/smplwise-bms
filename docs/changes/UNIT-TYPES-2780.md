@@ -36,11 +36,15 @@ twice under one; a vacant unit without a type holds its number against every typ
 * **Types** - Settings > Tenant Relations > "Unit types": the list (name, plural, icon, what it behaves like, how many units), add, edit,
   remove. A type in use is removed only with the type that replaces it; its units and defaults move, cards and payments do not change. Up to
   60 types, a name up to 24 characters. Needs `tenants.configure` for the installation.
-* **Structure editor** - the unit card has a list of every type and a "vacant" key beside it. A new mode "Types": the type of new units (the
+* **Structure editor** - the unit card has a list of every type and a "vacant" key beside it. A new page "Types": the type of new units (the
   building and each floor; `tenant_unit_type_defaults`), and one change of many units - chosen across floors, a type, the vacant state or both,
   all or nothing. Needs `tenants.structure` on the building, as the rest of the editor.
-* **New units** (by hand, by the quick start, by an import row without a type) take the floor's default, else the building's, else an office in a
-  commercial building and an apartment elsewhere - what the product did before.
+* **The editor's pages follow the tabs settings** (owner's rule of 22.12). Editing, Types and Import were a fixed switch; they are the
+  level-2 row `tenants.structure` of the tab registry now (`shell/nav.ts` `TAB_SECTIONS`), so Settings › General › Tabs orders and hides
+  them and sets the bar's look, and the installation's or the person's choice of tabs, hybrid or dropdown (and the dropdown's look) applies.
+  With nothing configured the row takes the look of every inner row (the compact underline).
+* **New units** (by hand, by the quick start, by an import row without a type) take the floor's default, else the building's, else what the
+  product did before: an apartment, and in a commercial building an office (by hand, the quick start) or the neutral "unit" (an import row).
 * **Import** - an unknown type is a question, not a refusal. The preview lists the unknown words; each is mapped to a type (a similar one is
   offered first), made into a new type (only by people who may manage types), read as vacant, or left out with its rows. The answers travel as
   `kind_map`; saving opens when every word has one. A number that two units of the building carry needs the type column

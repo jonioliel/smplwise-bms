@@ -23,7 +23,7 @@ import { CONSENT_TEXT, ROLE_TEXT } from './residents-words';
 import { residentsCss } from './residents-styles';
 import { tenantsWordFor } from './shell';
 import { tr } from '../i18n/msg/tenants-file';
-import { unitName, withPrefix } from '../i18n/unit-name';
+import { unitName } from '../i18n/unit-name';
 
 /** Rows of the side list per page (the unit's residents). */
 const SIDE_PER_PAGE = 6;
@@ -584,7 +584,7 @@ export class TenantsFile extends LitElement {
     const page = Math.min(this.sidePage, pages);
     const unit = unitName(this.head?.card ?? this.unitHead?.unit);
     return html`<aside class="panel fside" data-file-side>
-      <h3>${tr('הדיירים {unit}', { unit: withPrefix('ב', unit) })}</h3>
+      <h3>${tr('הדיירים: {unit}', { unit })}</h3>
       <div class="list">${!this.side ? html`<sw-state-panel state="loading" compact></sw-state-panel>` : all.slice((page - 1) * SIDE_PER_PAGE, page * SIDE_PER_PAGE).map((c) => this.residentLink(c))}</div>
       ${pages > 1 ? html`<sw-pager .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.sidePage = e.detail.page)}></sw-pager>` : nothing}
       <p class="foot-note">${tr('התיק המלא מוצג לחברת הניהול ולמנהל המערכת. ועד הבית רואה רק מה שהותר לו בהגדרות. כל הצגת קוד וכל ייצוא נרשמים ביומן.')}</p>

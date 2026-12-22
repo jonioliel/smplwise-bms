@@ -3,6 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import '../components/sw-state-panel';
 import '../components/sw-segmented';
+import '../components/sw-tabs';
 import '../components/sw-field';
 import '../components/sw-button';
 import '../components/sw-icon';
@@ -21,6 +22,9 @@ import {
   wizardInput, type FitRestart, type FloorFit, type FloorFitRead, type Ground, type PicFloor, type PicUnit, type WizardForm,
 } from './structure-logic';
 import { typeWord } from './unit-types-logic';
+import { TENANTS_STRUCTURE_PAGES } from './shell';
+import { configureTabs, onTabsConfig, tabStyleOf } from '../shell/nav';
+import { TabsModeController } from '../shell/tabs-mode';
 import { siteKindOf, tw, unitsW, type SiteKind, type TsKey } from '../i18n/tenants-structure';
 import { inLang, unitName } from '../i18n/unit-name';
 import { areaOf, areaText } from './payments-logic';
@@ -42,9 +46,9 @@ const ROWS_PHONE = 2;
 const ROWS_TABLET = 3;
 /** A tablet: wider than a phone and narrower than 1280 px (768-1279 px; the tablet evidence size is 1024x768). */
 const TABLET_MQ = '(min-width: 48em) and (max-width: 79.9375em)';
-/** UNIT-TYPES-2780: `types` - the type of new units and the change of many units (structure-types.ts). */
-const MODES = ['edit', 'types', 'import'] as const;
-type Mode = (typeof MODES)[number];
+/** The pages of this screen (tenants/shell.ts TENANTS_STRUCTURE_PAGES). UNIT-TYPES-2780: `types` - the type of new units and the change of
+ * many units (structure-types.ts). */
+type Mode = 'edit' | 'types' | 'import';
 type Step = 'wizard' | 'building' | 'floor';
 type Ask = { what: 'remove' | 'merge' | 'drop' | 'floor'; key: string } | null;
 /** What held the focus before a new layout: the element, the shadow root it is in (this screen's or the picture's), a selector to find it
@@ -68,7 +72,10 @@ export class TenantsStructure extends LitElement {
   @state() private summary: TenantsSummary | null = null;
   @state() private bid = '';
   @state() private view: TenantsStructureEditor | null = null;
-  @state() private mode: Mode = 'edit';
+  @state() private picked: Mode = 'edit';
+  /** UNIT-TYPES-2780: the row of the pages follows the tabs settings (order, hidden pages, bar, hybrid or dropdown) */
+  private tabsMode = new TabsModeController(this, 'area');
+  private stopTabs?: () => void;
   /** UNIT-TYPES-2780: what a unit can be here, read with the building */
   @state() private types: TenantUnitTypes | null = null;
   @state() private stepShown: Step = 'building';
@@ -286,11 +293,13 @@ export class TenantsStructure extends LitElement {
     document.fonts?.addEventListener?.('loadingdone', this.onFonts);
     this.addEventListener('pointerdown', this.onWork);
     this.addEventListener('focusin', this.onWork);
+    this.stopTabs = onTabsConfig(() => this.requestUpdate());
     void this.load();
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    this.stopTabs?.();
     this.phoneMq?.removeEventListener('change', this.onPhone);
     this.phoneMq = null;
     this.tabletMq?.removeEventListener('change', this.onTablet);
@@ -302,6 +311,27 @@ export class TenantsStructure extends LitElement {
     document.fonts?.removeEventListener?.('loadingdone', this.onFonts);
     this.removeEventListener('pointerdown', this.onWork);
     this.removeEventListener('focusin', this.onWork);
+  }
+
+  /** The pages this reader has here, in the installation's order and without the ones it hides; none for a reader of the picture alone. */
+  private get pages() {
+    if (!this.view || !(this.view.can_edit || this.view.can_manage)) return [];
+    return configureTabs('tenants.structure', TENANTS_STRUCTURE_PAGES.filter((p) => p.id !== 'types' || this.view!.can_edit));
+  }
+
+  private get mode(): Mode {
+    const pages = this.pages;
+    return !pages.length || pages.some((p) => p.id === this.picked) ? this.picked : (pages[0].id as Mode);
+  }
+
+  private pageRow() {
+    const pages = this.pages;
+    if (pages.length < 2) return nothing;
+    const m = this.tabsMode.props(tabStyleOf('tenants.structure'));
+    return html`<sw-tabs controlled data-structure-mode group-label=${this.t('mode')} .variant=${m.variant} ?adaptive=${m.adaptive}
+      dd-style=${this.tabsMode.ddStyle} dd-size=${this.tabsMode.ddSize} dd-ring=${this.tabsMode.ddRing} dd-panel=${this.tabsMode.ddPanel}
+      .items=${pages.map((p) => ({ id: p.id, label: p.label, attrs: { 'data-mode': p.id } }))} .active=${this.mode}
+      @change=${(e: CustomEvent<{ id: string }>) => { this.picked = e.detail.id as Mode; this.clearPlan(); this.note = ''; }}></sw-tabs>`;
   }
 
   protected willUpdate(changed: Map<PropertyKey, unknown>) {
@@ -340,7 +370,7 @@ export class TenantsStructure extends LitElement {
   private fitKey(sc = scrollParentOf(this)): string {
     const r = sc?.getBoundingClientRect();
     return [Math.round(r?.width ?? 0), Math.round(r?.height ?? 0), this.bid, this.floorKey, this.floor?.units.length ?? 0, this.canEdit,
-      !!this.plan, docLangRaw(), this.shape].join('|');
+      !!this.plan, docLangRaw(), this.tabsMode.value, this.shape].join('|');
   }
 
   /** Watch the scroller and the panels' grid: a new size of either (the window, the shell's bars, a late layout) measures again. */
@@ -1071,9 +1101,7 @@ export class TenantsStructure extends LitElement {
     if (!this.summary) return html`<sw-state-panel state="loading"></sw-state-panel>`;
     if (!this.summary.buildings.length) return html`<sw-state-panel icon="building" state="empty" heading=${this.t('noBuildings')} hint=${this.t('noBuildingsHint')} data-structure-state="no-buildings"></sw-state-panel>`;
     const head = html`<div class="top" ?data-brief=${this.summary.buildings.length > 1 || !!this.plan}><div class="t"><h2>${this.t('title')}</h2><p class="sub">${this.t('sub')}</p></div>${this.chooser()}
-      ${this.view && (this.view.can_edit || this.view.can_manage) ? html`<sw-segmented size="sm" label=${this.t('mode')} data-structure-mode .value=${this.mode}
-        .options=${MODES.filter((m) => m !== 'types' || this.view!.can_edit).map((m) => ({ value: m, label: this.t(`mode.${m}`), attrs: { 'data-mode': m } }))}
-        @change=${(e: CustomEvent<SegmentedChange>) => { this.mode = e.detail.value as Mode; this.clearPlan(); this.note = ''; }}></sw-segmented>` : nothing}</div>`;
+      ${this.pageRow()}</div>`;
     if (this.error) return html`${head}<sw-state-panel state="error" heading=${this.t('loadError')} hint=${this.error} actionLabel=${this.t('retry')} @action=${() => void this.load()}></sw-state-panel>`;
     if (!this.view) return html`${head}<sw-state-panel state="loading"></sw-state-panel>`;
     if (this.mode === 'import') {

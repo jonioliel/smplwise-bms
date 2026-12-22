@@ -32,7 +32,7 @@ export const en = {
   'דרישת תשלום נפתחה': 'Payment demand opened',
   'הדייר או היחידה לא נמצאו, או שאין לכם הרשאה לראות את התיק.': 'The resident or the unit was not found, or you may not see this file.',
   'הדייר': 'The resident',
-  'הדיירים {unit}': 'Residents of {unit}',
+  'הדיירים: {unit}': 'Residents of {unit}',
   'הדיירים ביחידה': 'Residents of the unit',
   'ההגדרות לא מאפשרות להציג קודים': 'The settings do not allow showing codes',
   'הודעה התקבלה': 'Message delivered',
