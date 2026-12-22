@@ -21159,5 +21159,85 @@
     "test_ids": [
       "AT-STATION-AKUVOX-NO-ACCOUNT-2780-1"
     ]
+  },
+  {
+    "id": "R-METERS-EASY-CONNECT-2780-1",
+    "title": "Many electricity meters connected in one action, SATEC meters included",
+    "statement": "The wizard finds the meters of the infrastructure, proposes a name, a floor and a unit, and connects them together; one that fails does not stop the others; A transformer ratio is applied once, also to a number a person types from the face of the meter; with ratio 1 nothing changes; A main meter is not counted twice in the totals; A meter that reports in mWh is refused with the reason",
+    "task_ids": [
+      "METERS-EASY-CONNECT-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METERS-EASY-CONNECT-2780-1"
+    ]
+  },
+  {
+    "id": "R-METER-CONTROL-SERVER-2780-1",
+    "title": "Meter control, the server: every value of a meter, what feeds what, history and alerts",
+    "statement": "One read answers every meter with its present values, an absent value with its reason and never 0; The meter tree is saved with a revision and refuses a loop; The history is kept in a file of its own for the periods that are set, and a damaged file takes no page and no backup down; An alert is sent only for a kind that was turned on; The arithmetic of the existing meters and bills does not change",
+    "task_ids": [
+      "METER-CONTROL-SERVER-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-CONTROL-SERVER-2780-1"
+    ]
+  },
+  {
+    "id": "R-METER-CONTROL-2780-1",
+    "title": "Meter control: every meter with every value, a line diagram, compare, alerts and one page for a meter (owner approval 2026-12-22)",
+    "statement": "The page is a tab of electricity and its two inner rows follow the tab settings in every style, mode and size; A fresh 0 is 0, a missing value is a dash with a reason, a late value shows its hour, a computed value is marked; One address for the page of a meter, opened from the meters, the account and the customer; The tree and the limits are set by energy.manage; messages are off until turned on; A server without the routes gets one clear message; No scroll on a desktop with 107 meters; Hebrew and English; light and dark",
+    "task_ids": [
+      "METER-CONTROL-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-CONTROL-2780-1"
+    ]
+  },
+  {
+    "id": "R-ELEC-ONE-PLACE-2780-1",
+    "title": "Everything new in the electricity screens joins what is there: the ledger of the abilities of today and its permanent spec",
+    "statement": "Each ability of the electricity and water screens of 2.77 is there at a desktop, a tablet and a phone, or its move is registered with a way from the same screen; A meter, an account and a bill show the same number and the same word for a state everywhere; One page of a meter and one card of a customer open from every screen that names them; Every row of tabs of these screens is a section of the tab settings",
+    "task_ids": [
+      "ELEC-ONE-PLACE-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ELEC-ONE-PLACE-2780-1"
+    ]
+  },
+  {
+    "id": "R-CAMERA-DENY-REPORTS-2780-1",
+    "title": "The pages of the whole installation follow a deny on a camera",
+    "statement": "A page whose permission is held over the installation names no camera that a deny or a recorder choice closes to the reader; A save by a person who was not shown a camera leaves it as it was; The hand-over document says in one sentence that it is partial when something was left out; Whoever has no deny and no choice, and a system administrator, reads exactly what he had",
+    "task_ids": [
+      "CAMERA-DENY-REPORTS-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CAMERA-DENY-REPORTS-2780-1"
+    ]
   }
 ]

@@ -32983,5 +32983,125 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-METERS-EASY-CONNECT-2780-1",
+    "requirement_ids": [
+      "R-METERS-EASY-CONNECT-2780-1"
+    ],
+    "task_ids": [
+      "METERS-EASY-CONNECT-2780"
+    ],
+    "title": "Many electricity meters connected in one action, SATEC meters included",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "See docs/changes/METERS-EASY-CONNECT-2780.md"
+    ],
+    "expected": "The wizard finds the meters of the infrastructure, proposes a name, a floor and a unit, and connects them together; one that fails does not stop the others; A transformer ratio is applied once, also to a number a person types from the face of the meter; with ratio 1 nothing changes; A main meter is not counted twice in the totals; A meter that reports in mWh is refused with the reason",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-22 with the 2.78 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-METER-CONTROL-SERVER-2780-1",
+    "requirement_ids": [
+      "R-METER-CONTROL-SERVER-2780-1"
+    ],
+    "task_ids": [
+      "METER-CONTROL-SERVER-2780"
+    ],
+    "title": "Meter control, the server: every value of a meter, what feeds what, history and alerts",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "See docs/changes/METER-CONTROL-SERVER-2780.md"
+    ],
+    "expected": "One read answers every meter with its present values, an absent value with its reason and never 0; The meter tree is saved with a revision and refuses a loop; The history is kept in a file of its own for the periods that are set, and a damaged file takes no page and no backup down; An alert is sent only for a kind that was turned on; The arithmetic of the existing meters and bills does not change",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-22 with the 2.78 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-METER-CONTROL-2780-1",
+    "requirement_ids": [
+      "R-METER-CONTROL-2780-1"
+    ],
+    "task_ids": [
+      "METER-CONTROL-2780"
+    ],
+    "title": "Meter control: the rules of a value, the alerts, the tree, the examples of the contract",
+    "kind": "unit",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "npx playwright test -c playwright.unit.config.ts tests/unit-meter-control-2780.spec.ts --workers=1"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-22 with the 2.78 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-ELEC-ONE-PLACE-2780-1",
+    "requirement_ids": [
+      "R-ELEC-ONE-PLACE-2780-1"
+    ],
+    "task_ids": [
+      "ELEC-ONE-PLACE-2780"
+    ],
+    "title": "No ability of the electricity and water screens of 2.77 is lost, and nothing is there twice",
+    "kind": "e2e",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npm run build && npx playwright test tests/elec-existing-abilities-2780.spec.ts"
+    ],
+    "expected": "All tests pass on the desktop, tablet and mobile projects",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-22 with the 2.78 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-CAMERA-DENY-REPORTS-2780-1",
+    "requirement_ids": [
+      "R-CAMERA-DENY-REPORTS-2780-1"
+    ],
+    "task_ids": [
+      "CAMERA-DENY-REPORTS-2780"
+    ],
+    "title": "The pages of the whole installation follow a deny on a camera",
+    "kind": "integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest tests/test_camera_deny_reports_2780.py tests/test_page_access_sweep_2770.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-22 with the 2.78 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

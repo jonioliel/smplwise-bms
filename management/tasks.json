@@ -47952,5 +47952,216 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "METERS-EASY-CONNECT-2780",
+    "title": "Many electricity meters connected in one action, SATEC meters included",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The wizard finds the meters of the infrastructure, proposes a name, a floor and a unit, and connects them together; one that fails does not stop the others; A transformer ratio is applied once, also to a number a person types from the face of the meter; with ratio 1 nothing changes; A main meter is not counted twice in the totals; A meter that reports in mWh is refused with the reason"
+    ],
+    "requirement_ids": [
+      "R-METERS-EASY-CONNECT-2780-1"
+    ],
+    "test_ids": [
+      "AT-METERS-EASY-CONNECT-2780-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/METERS-EASY-CONNECT-2780.md"
+    ],
+    "evidence": [
+      "docs/changes/METERS-EASY-CONNECT-2780.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "METER-CONTROL-SERVER-2780",
+    "title": "Meter control, the server: every value of a meter, what feeds what, history and alerts",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "METERS-EASY-CONNECT-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "One read answers every meter with its present values, an absent value with its reason and never 0; The meter tree is saved with a revision and refuses a loop; The history is kept in a file of its own for the periods that are set, and a damaged file takes no page and no backup down; An alert is sent only for a kind that was turned on; The arithmetic of the existing meters and bills does not change"
+    ],
+    "requirement_ids": [
+      "R-METER-CONTROL-SERVER-2780-1"
+    ],
+    "test_ids": [
+      "AT-METER-CONTROL-SERVER-2780-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/METER-CONTROL-SERVER-2780.md"
+    ],
+    "evidence": [
+      "docs/changes/METER-CONTROL-SERVER-2780.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "METER-CONTROL-2780",
+    "title": "Meter control: every meter with every value, a line diagram, compare, alerts and one page for a meter (owner approval 2026-12-22)",
+    "epic": "UX",
+    "phase": "V2",
+    "dependencies": [
+      "METERS-EASY-CONNECT-2780",
+      "METER-CONTROL-SERVER-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The page is a tab of electricity and its two inner rows follow the tab settings in every style, mode and size; A fresh 0 is 0, a missing value is a dash with a reason, a late value shows its hour, a computed value is marked; One address for the page of a meter, opened from the meters, the account and the customer; The tree and the limits are set by energy.manage; messages are off until turned on; A server without the routes gets one clear message; No scroll on a desktop with 107 meters; Hebrew and English; light and dark"
+    ],
+    "requirement_ids": [
+      "R-METER-CONTROL-2780-1"
+    ],
+    "test_ids": [
+      "AT-METER-CONTROL-2780-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/meter-control/*",
+      "frontend/src/screens/electricity/settings-tree.ts",
+      "frontend/src/screens/electricity/settings-alerts.ts",
+      "docs/user-guide/he/53-meter-control_HE.md",
+      "docs/changes/METER-CONTROL-2780.md"
+    ],
+    "evidence": [
+      "docs/design/evidence/METER-CONTROL-2780/"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "ELEC-ONE-PLACE-2780",
+    "title": "Everything new in the electricity screens joins what is there: the ledger of the abilities of today and its permanent spec",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "CUSTOMER-CARD-2780",
+      "CUSTOMER-TWO-DOORS-2780",
+      "CUSTOMER-TURNOVER-2780",
+      "METERS-EASY-CONNECT-2780",
+      "UNIT-TYPES-2780",
+      "METER-CONTROL-SERVER-2780",
+      "METER-CONTROL-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Each ability of the electricity and water screens of 2.77 is there at a desktop, a tablet and a phone, or its move is registered with a way from the same screen; A meter, an account and a bill show the same number and the same word for a state everywhere; One page of a meter and one card of a customer open from every screen that names them; Every row of tabs of these screens is a section of the tab settings"
+    ],
+    "requirement_ids": [
+      "R-ELEC-ONE-PLACE-2780-1"
+    ],
+    "test_ids": [
+      "AT-ELEC-ONE-PLACE-2780-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/tests/helpers/elec-abilities-2780.ts",
+      "frontend/tests/elec-existing-abilities-2780.spec.ts",
+      "docs/changes/ELEC-ONE-PLACE-2780.md"
+    ],
+    "evidence": [],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "CAMERA-DENY-REPORTS-2780",
+    "title": "The pages of the whole installation follow a deny on a camera",
+    "epic": "ACCESS",
+    "phase": "V2",
+    "dependencies": [
+      "PAGE-ACCESS-2770-SWEEP"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A page whose permission is held over the installation names no camera that a deny or a recorder choice closes to the reader; A save by a person who was not shown a camera leaves it as it was; The hand-over document says in one sentence that it is partial when something was left out; Whoever has no deny and no choice, and a system administrator, reads exactly what he had"
+    ],
+    "requirement_ids": [
+      "R-CAMERA-DENY-REPORTS-2780-1"
+    ],
+    "test_ids": [
+      "AT-CAMERA-DENY-REPORTS-2780-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/page_sources.py",
+      "smplwise_vms/backend/smplwise/services/closed_names.py",
+      "docs/changes/CAMERA-DENY-REPORTS-2780.md"
+    ],
+    "evidence": [
+      "2026-12-22: built on pilot/CAMERA-DENY-REPORTS-2780; the results are in the agent's report"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]
