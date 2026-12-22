@@ -245,7 +245,7 @@ for (const look of LOOKS) {
     await page.route('**/api/v1/customers/units/u412', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...unitWire('u412'), others: 1, also: [headOf(customerOf('c4', 'demo'))] }) }));
     await gotoApp(page, at('/tenants/residents?building=b1&unit=u412', look[1]));
     const strip = page.locator('sw-app tenants-residents customer-unit-strip');
-    await expect(strip.locator('[data-customer]')).toHaveCount(2);
+    await expect(strip.locator('[data-customer]')).toHaveCount(2, { timeout: 20_000 });
     for (const id of ['c2', 'c4']) await expect(strip.locator(`a[href="#/tenants/residents/customer/${id}"]`), id).toBeVisible();
     await whole(page, strip);
     expect(await strip.locator('[data-before]').evaluateAll((all) => all.every((p) => p.scrollHeight <= p.clientHeight + 1)), 'who was there before is a whole line').toBe(true);

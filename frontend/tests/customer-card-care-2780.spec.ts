@@ -274,3 +274,41 @@ test('after "the same customer" the focus goes to the next pair', async ({ page 
   await expect(match.locator(`[data-pair="${was}"]`)).toHaveCount(0);
   await expect.poll(() => focused(page)).toContain(`data-pair=${next}`);
 });
+
+test('the months of a chart are one stop of the keyboard, and the arrows go between them', async ({ page }) => {
+  await bills(page);
+  await gotoApp(page, at('/mockup/customer-card/card?part=use', 'light'));
+  const bars = page.locator('customer-use-bars');
+  const months = bars.locator('.m');
+  await expect(months.first()).toBeVisible();
+  await expect(bars.locator('.m[tabindex="0"]')).toHaveCount(1);
+  const last = (await months.count()) - 1;
+  const on = () => bars.evaluate((b) => [...(b.shadowRoot?.querySelectorAll('.m') ?? [])].indexOf(b.shadowRoot?.activeElement as Element));
+  await months.nth(last).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(on, 'in Hebrew the right arrow goes to the month before').toBe(last - 1);
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(on).toBe(last);
+  await page.keyboard.press('Home');
+  await expect.poll(on).toBe(0);
+});
+
+for (const [name, dues] of [['with nothing to pay', false], ['beside a charge of the building', true]] as const) {
+  test(`after a restore from before him, the card says that his bills are not there and offers to match him again, ${name}`, async ({ page }) => {
+    await bills(page);
+    const c = customerOf('c2', 'demo');
+    const parts = partsWire(c);
+    const due = { id: 'd1', charge_id: 'd1', title: 'ועד הבית', unit_id: '', label: '', due_date: '2026-12-31', amount_minor: 45_000, currency: 'ILS', state: 'unpaid' };
+    await page.route('**/api/v1/customers/c2', (route) => json(route, { ...cardWire(c), billing: null }));
+    await page.route('**/api/v1/customers/c2/parts', (route) => json(route, { ...parts, bills: { to_pay: '0.00', open: 0, late: 0, items: [] }, bills_lost: true, dues: dues ? [due] : [], meters: [], use: { power: null, water: null } }));
+    await gotoApp(page, at('/infra/electricity/customers/card/c2?part=bills', 'light'));
+    const part = page.locator('customer-card-view [data-part="bills"]');
+    await expect(part).toContainText('חשבונות הלקוח לא נמצאים בגיבוי ששוחזר.');
+    await expect(part.locator('[role="listitem"]')).toHaveCount(dues ? 1 : 0);
+    await expect(page.locator('customer-card-view .kpis'), 'no amount is told when the bills are not known').not.toContainText('חשמל ומים לתשלום');
+    expect(await inside(page, 'customer-card-view', '[data-part="bills"]', '.note-box, .note-box *, .none *')).toEqual([]);
+    await part.locator('[data-match-again]').click();
+    await expect(page).toHaveURL(/#\/infra\/electricity\/customers\/match$/);
+    await expect(page.locator('customer-match-view')).toBeVisible();
+  });
+}
