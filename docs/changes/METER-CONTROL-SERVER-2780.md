@@ -274,11 +274,15 @@ together a day costs 210.7 MB in 92,210 writes, with the readings of one moment 
 
 ## Tests
 
-Row, 22.12.2026, test runner: 111 tests passed, 0 failed (`test_meter_control_server_2780.py` 35, `test_meter_history_server_2780.py` 37,
-`test_meter_alerts_server_2780.py` 30, `test_meter_control_upgrade_2780.py` 9). The meters in them are simulated; nothing was run against real meters or an
+Row, 22.12.2026, test runner: 134 tests passed, 0 failed (`test_meter_control_server_2780.py` 35, `test_meter_history_server_2780.py` 37,
+`test_meter_alerts_server_2780.py` 30, `test_meter_control_upgrade_2780.py` 9, `test_meter_control_review_2780.py` 23). The meters in them are simulated; nothing was run against real meters or an
 installed add-on.
 
-With the neighbours (electricity, bills, notifications, translations, backup, migrations, page access, wire models, water, health): 128 files, 2,478 tests, the
+After the corrections of the independent review (a damaged history, the tree that is not complete, several mains, the monthly report, the beginning of an alert that
+could not be written): 57 files of the electricity, the bills, the backup, the databases, the migrations, the translations, the monthly report and the wire
+models, 939 tests on the runner: 934 passed, 5 skipped, 0 failed.
+
+Before them, with the neighbours (electricity, bills, notifications, translations, backup, migrations, page access, wire models, water, health): 128 files, 2,478 tests, the
 last run of each file. 2,471 passed, 5 were skipped or are expected failures, 2 failed for the place they ran in:
 
 | file | on the runner | in a full checkout (workstation) |
