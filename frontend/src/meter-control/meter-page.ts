@@ -216,7 +216,7 @@ export class ElecMeterPage extends ElecMeterCard {
     // beside the name where there is room for it: two entries on a desktop, one menu on a tablet
     const beside = layout === 'wide' || (layout === 'mid' && this.rows.asMenu(items.length));
     return html`${this.top(d, this.meter, beside ? tabs : nothing)}${this.banner(this.meter)}${beside ? nothing : tabs}
-      ${care ? this.care(d, this.meter, at.parts) : this.live(d, this.meter, at.parts)}${this.renderDialogs()}`;
+      ${care ? this.care(d, this.meter, at.parts) : this.liveParts(d, this.meter, at.parts)}${this.renderDialogs()}`;
   }
 
   // ---- who it is, whom it belongs to, its state, when it was read
@@ -249,7 +249,7 @@ export class ElecMeterPage extends ElecMeterCard {
   }
 
   // ---- 1 now, 2 charts, 3 consumption (the card's chart and ranges, with the three figures of the meters page)
-  private live(d: MeterDetail, m: ControlMeter, parts: readonly string[]): TemplateResult {
+  private liveParts(d: MeterDetail, m: ControlMeter, parts: readonly string[]): TemplateResult {
     const use = html`<div class="card pane" slot="use" data-meter-use>${this.renderUse()}
       <div class="figs">${([['counterNow', d.reading_kwh], ['today', d.today_kwh], ['month', d.month_kwh]] as const).map(([k, v]) => html`<span>${mt(k)} <b class="num" data-fig=${k}>${fmtKwh(v)}</b></span>`)}<span class="mut">${mt('kwh')}</span></div></div>`;
     if (parts.every((p) => p === 'use')) return use;
