@@ -123,19 +123,19 @@ def test_a_role_choice_narrows_that_role_alone_and_the_users_own_replaces_it(wor
     try:
         with _read(w) as conn:
             assert authorize(conn, _p("both"), "video.live", INSTALLATION).allowed
-            d = authorize(conn, _p("both"), "map.read", INSTALLATION)
+            d = authorize(conn, _p("both"), "calendar.view", INSTALLATION)
             assert not d.allowed and d.reason == "page_closed" and d.role_id == "viewer"
             assert pa.open_pages(conn, _p("both")) == {WALL}
         _binding(w["settings"], "both", "door_opener", "installation", "*")
         with _read(w) as conn:
             assert authorize(conn, _p("both"), "access.doors.open", INSTALLATION).allowed, "a role without a choice is not narrowed by another role's"
-            assert not authorize(conn, _p("both"), "map.read", INSTALLATION).allowed
+            assert not authorize(conn, _p("both"), "calendar.view", INSTALLATION).allowed
         _choose(w["settings"], "user", "dev-both")  # his own: everything by permission
         with _read(w) as conn:
-            assert authorize(conn, _p("both"), "map.read", INSTALLATION).allowed and pa.me_block(conn, _p("both"))["open"] is None
+            assert authorize(conn, _p("both"), "calendar.view", INSTALLATION).allowed and pa.me_block(conn, _p("both"))["open"] is None
         _choose(w["settings"], "user", "dev-both", mode="only", open=["#/explore/floors/f0"])
         with _read(w) as conn:
-            assert authorize(conn, _p("both"), "map.read", INSTALLATION).allowed and not authorize(conn, _p("both"), "video.live", INSTALLATION).allowed
+            assert authorize(conn, _p("both"), "map.read", INSTALLATION).allowed and not authorize(conn, _p("both"), "calendar.view", INSTALLATION).allowed
             assert not authorize(conn, _p("both"), "access.doors.open", INSTALLATION).allowed, "his own choice covers every role"
     finally:
         with Database(w["settings"].db_path).connection() as conn:
@@ -308,7 +308,7 @@ def test_me_names_the_open_pages(world):
     h = _person(w, "mepages", mode="only", open=[WALL, EVENTS, "#/system/general"], home=EVENTS, each={w["main"]: {"live": True}})
     me = c.get("/api/v1/me", headers=h).json()
     assert me["page_access"] == {"open": sorted([WALL, EVENTS]), "home": EVENTS, "recordings": False, "views": None, "sources_limited": True}, "a chosen page without its permission is not open"
-    assert "video.live" in me["permissions_any"] and not {"video.playback", "video.export", "map.read"} & set(me["permissions_any"])
+    assert "video.live" in me["permissions_any"] and not {"video.playback", "video.export", "calendar.view"} & set(me["permissions_any"])
     assert c.get(f"/api/v1/media/live/{cams['cam2']}", headers=h).status_code == 200 and c.get(f"/api/v1/media/live/{cams['cam3']}", headers=h).status_code == 403
     h2 = _person(w, "noview", views=["gone"])
     assert c.get("/api/v1/cameras", headers=h2).json()["cameras"] == [], "every assigned view was deleted: no camera, never every camera"
@@ -458,6 +458,13 @@ def test_a_saved_choice_ends_what_it_took_away(fresh):
     assert revocation.generation("dev-dana") > before + 1, "a role's choice reaches everybody who holds the role"
 
 
+def test_a_deleted_role_takes_its_choice_with_it(fresh):
+    c = fresh["c"]
+    rid = c.post("/api/v1/access/roles", json={"name_he": "זמני", "permissions": ["video.live", "map.read"]}).json()["id"]
+    assert _put(c, rid, {"mode": "only", "open": [WALL]}, kind="role").status_code == 200
+    assert c.delete(f"/api/v1/access/roles/{rid}").status_code == 200 and c.get(URL).json()["subjects"] == []
+
+
 def test_a_backup_carries_the_choice():
     from smplwise.services import backup
 
@@ -468,4 +475,4 @@ def test_permissions_anywhere_before_the_choice(world):
     w = world
     _person(w, "raw", "viewer", mode="only", open=[WALL])
     with _read(w) as conn:
-        assert "map.read" in permissions_anywhere(conn, _p("raw"), limited=False) and "map.read" not in permissions_anywhere(conn, _p("raw"))
+        assert "calendar.view" in permissions_anywhere(conn, _p("raw"), limited=False) and "calendar.view" not in permissions_anywhere(conn, _p("raw"))
