@@ -5,11 +5,11 @@
 | | |
 |---|---|
 | Branch | `pilot/STATION-LIVE-TOGGLE-2770`, from `bd934e3ae` (the 2.76 train head) |
-| Status | **REVIEW** - built and tested on the PC (numbers below); the runner gate has not run |
+| Status | **REVIEW** - tested on the PC and on the runner (numbers below); the full gate runs with the 2.77 train |
 | Owner's words (21.12) | "בשני המסכים האלה צריך לאפשר להציג וידאו חי או תמונה עם כפתור שמשנה את זה לכל התחנות או לתחנה ספציפית" |
 | Screens | "תחנות ודלתות" (`screens/wiskey-stations*.ts`), "מרכז הכניסה" (`screens/wiskey-overview.ts`) |
 | Server | no change: no new route, no new setting, no migration |
-| Next step | the 2.77 train merges it; the runner refreshes the pixel baselines named below |
+| Next step | the 2.77 train merges it; no pixel baseline needs a refresh (runner, 2026-12-22) |
 
 ## What the user sees
 
@@ -98,7 +98,25 @@ not have - committed first, red, as `211dabee9`; the screen spec looks for the c
 `data-still-phase` and `data-wiskey-lock-fact`, none of which the base draws), but that run was not made; a real station (no lab or
 customer site was touched).
 
+## Tests (runner, 2026-12-22, `4899ae158`, the branch's own build, committed Linux baselines)
+
+| Check | Result |
+|---|---|
+| `tsc` (app and tests), `npm run build` | clean |
+| Unit suite (`playwright.unit.config.ts`) | 7116 passed, 34 skipped, 0 failed |
+| Screen specs: evidence of WisKey, stations, Akuvox; layout of WisKey, overview, no-scroll and audit30h - desktop, tablet, phone | 1080 passed, 957 skipped, 0 failed |
+| Every `pixel-*` spec, desktop and phone | 631 passed, 99 skipped, 1 failed |
+
+The one failure is `pixel-medium-rest-2540.spec.ts:36` [mobile], the kiosk's counters: a 5 s wait for a word ran out while the machine's
+load was above 40. The branch does not touch that screen; the file alone passed 5 of 5 on the same build. Every WisKey and station
+picture matched, `layout-audit30h-wiskey` included.
+
+**NOT_RUN**: the full release gate; a real station.
+
 ## Pixel baselines
+
+**Checked on the runner on 2026-12-22: none changed.** What was expected before that run:
+
 
 Expected to change: **none** of the committed baselines shows the new controls - the personas of the pixel mocks
 (`tests/wiskey-stations-mocks.ts`, `tests/access-control-mocks.ts`) do not hold `video.live`, so neither the common choice nor the
