@@ -136,7 +136,7 @@ test.describe('TENANTS-MULTI-UNIT the residents\' page', () => {
     await page.locator('nav [data-tab="inquiries"]').click();
     await page.locator('[data-action="inquiry-new"]').click();
     const sel = page.locator('select[data-field="card"]');
-    await expect(sel.locator('option')).toHaveText(['מגדל האלה · 23', 'מגדל האלה · 24']);
+    await expect(sel.locator('option')).toHaveText(['מגדל האלה · דירה 23', 'מגדל האלה · דירה 24']);
     await sel.selectOption('c1|u24');
     await page.locator('[data-field="subject"]').fill('נזילה בחניה');
     await sideways(page);

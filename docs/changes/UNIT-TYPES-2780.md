@@ -85,7 +85,33 @@ else in any existing row changes. Both tables are in the backup list.
 
 ## 5. Tests
 
-@@TESTS@@
+State at the push of 2026-12-23, 01:25, before the last round. "Server" is the project's Linux check machine, "PC" the development computer.
+
+**Ran (server, migration number 0264):**
+
+* pytest, the tenants module and its neighbours, 20 parts: 1472 passed, 1 skipped, 1 failed (pending the merge, below).
+* Migrations, upgrade and backup: 74 passed, 2 failed (pending the merge, below). The upgrade is also checked on data made by 2.76.
+* Rights and page access: 143 passed, 1 skipped. Wire models: 47 passed. Shared texts, routes and health: 169 passed.
+* Browser, this row's evidence in three sizes: 24 passed (46 pictures in `docs/design/evidence/UNIT-TYPES-2780/`); its behaviour specs: 72 passed.
+* Frontend unit tests, six shards: 7247 passed, 34 skipped, 2 failed. Both expected an answer without the unit's name; corrected, and the two files
+  passed when run again (11).
+* Browser, the neighbouring screens in three sizes, 25 parts. What failed was corrected; run again and green: the structure editor with its floor
+  paging (71 passed), its fit by height (42), the residents' several units (15).
+* Guards: downgrade check from v2.76.0 PASS, generated types and API inventory current, eslint clean. Design ratchet (PC): no count above the baseline.
+
+**Pending the merge (3):** `test_migration_numbers_2750` (the sequence has no gap), `test_migrations_263_upgrade` (the numbers are contiguous) and
+`test_tenants_privacy_2690::test_migration_0249_is_the_next_number_and_the_sequence_is_contiguous`. They need 0261 to 0263.
+
+**NOT green or NOT run yet** (the server is taken by the release check; these follow it):
+
+* `evidence-tenants-structure-building-page-2760`, tablet, English: **fails, open.** With 40 floors of long names, a window 1024 px wide and 820 px
+  or taller scrolls sideways by 22 px.
+* The same spec on a 360x640 phone: 3 tests failed; the fix (the title is heard, not drawn, on a low phone) is written and NOT_RUN.
+* `evidence-resident-multi-unit-2700`, a new inquiry: 3 failed on the old text of a choice; the expectation is corrected, NOT_RUN.
+* TypeScript: the sources and the specs were clean; one mock's type was then corrected, NOT_RUN since.
+* `tabs-mode-apply`: 9 of 45 need the Vite development server; my run did not reach one, so it says nothing yet. NOT_RUN there.
+* Pixel baselines: not compared on this branch. NOT_RUN.
+* The branch entry check: NOT_RUN.
 
 ## 6. For the merge
 
