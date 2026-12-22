@@ -50,7 +50,8 @@ the card of who left never names who entered, and the other way round.
 Refusals of the save (409): `turnover_changed` (something changed since the preview: ask again), `turnover_blocked` (details:
 `blockers`), `turnover_missing` (details: `missing`), `customer_same` (details: `same`, as in `POST /customers`). Sending the same
 `client_request_id` again answers the turnover that was made, and makes nothing; for another customer it is `request_reused`. Of the
-undo (409): `turnover_kept` (details: `why`).
+undo (409): `turnover_kept` (details: `why`). A rule of a resident's card that refuses one step keeps its own code
+(`tenants_...`, 409), and nothing is saved.
 
 ### Preview
 
@@ -109,7 +110,7 @@ Answer:
 |---|---|
 | `no_closing_reading` / `no_opening_reading` | No reading around that midnight. `manual` says where a manual one goes. |
 | `not_reported` | The meter did not report until the last day ended: the final bill ends at its last report. |
-| `resident_unlinked` | A resident card in the place (`card_id`) belongs to no customer, so the action does not touch it and the phone stays signed in. Link it first, or confirm. |
+| `resident_unlinked` | One per resident card (`card_id`) in the place that belongs to no customer. The action does not touch it, so that phone stays connected to the place. The screen offers to link the card to the customer who leaves or enters (`POST /customers/{id}/contacts`, or `next.contacts`) and then a new preview; or the person confirms that it stays. |
 | `unbilled_before` | More than a year without a bill: the final draft covers the last cycle only, `days` are the others. |
 
 | `permanent` | |
@@ -144,12 +145,13 @@ On the card of who entered, `side` is `entering`, `opened` has the new accounts,
 screen of the next customer is found by `GET /customers` (the new customer's card), never through the old one's.
 
 `undo.why` (when `possible` is false): `bill_issued` (a bill of it was issued), `changed_since` (the place, an account or the stay was
-changed by hand since, or a later turnover of the same place comes first), `not_allowed`.
+changed by hand since, or a later turnover of the same place comes first), `not_allowed`, and always on the card of who entered
+`other_card`: the undo is on the card of who left.
 
 ### Undo
 
-No body. The path is of who left. `not_restored` may also have `draft_lost`: a draft that the final one replaced and that can no
-longer be computed. Answer:
+No body. The path is of who left. `not_restored` may also have `draft_lost` (a draft that the final one replaced and that can
+no longer be computed), `unit_left`, and `link_lost` (a resident's extra unit that could not be added again). Answer:
 
 ```json answer:TurnoverUndone
 {"id": "t-1", "not_restored": [{"code": "phones_disconnected", "text": "הטלפונים שנותקו לא יחוברו מחדש.", "card_id": "card-1"}]}
