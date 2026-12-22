@@ -110,6 +110,10 @@ invented customers (`00a` customers, `00b` the side sheet, `00c` residents of a 
 - **Initials** are those of the whole product (`components/avatar-initials.ts`); a business has the building. With the switch off the list
   keeps its two letters of today.
 - **Tab rows** (the parts of the card on a tablet, the groups of the matching) follow the tab settings of the system.
+- **Hebrew kept on purpose** (`docs/i18n/EN_RATCHET.json`, `keptTotal` 953 -> 960, a raise to review): six names of the three new tab rows in
+  `i18n/nav-labels.ts`, a table that holds the four languages side by side, and one matcher of a company's legal suffix in
+  `customer-card/model.ts`. Every one of them has its reason in the source; no text of a screen is outside the catalogues. At a merge with
+  another row that raised the count, the number is the merged one.
 - **`unit_name`** (UNIT-TYPES-2780): `placeText()` in `customer-card/words.ts` is the one place to take it from.
 
 ## 4. Not built
