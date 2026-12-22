@@ -36,6 +36,8 @@ export class ElecSettingsMeterTree extends LitElement {
   @state() private error = '';
   @state() private draft: TreeDraft = new Map();
   @state() private picked: ReadonlySet<string> = new Set();
+  /** Several meters are being chosen: each row has its switch. */
+  @state() private many = false;
   @state() private only: 'all' | 'left' = 'all';
   @state() private q = '';
   @state() private page = 1;
@@ -243,7 +245,7 @@ export class ElecSettingsMeterTree extends LitElement {
     const where = [item.place?.floor_name, item.status === 'paused' ? mt('paused') : null].filter(Boolean).join(', ');
     const label = mt('feederOf', { name: item.name });
     return html`<div class="r" data-tree-row=${id} ?data-changed=${this.draft.has(id)}>
-      <label class="who" style="--d:${this.q ? 0 : Math.min(depth, 5)}">${editable ? html`<sw-toggle size="sm" labelHidden in-label label=${item.name} data-tree-pick .checked=${this.picked.has(id)} @change=${(e: Event) => this.pick(id, toggled(e))}></sw-toggle>` : nothing}<b title=${item.name}>${item.name}</b>${where ? html`<small>${where}</small>` : nothing}</label>
+      <label class="who" style="--d:${this.q ? 0 : Math.min(depth, 5)}">${editable && this.many ? html`<sw-toggle size="sm" labelHidden in-label label=${item.name} data-tree-pick .checked=${this.picked.has(id)} @change=${(e: Event) => this.pick(id, toggled(e))}></sw-toggle>` : nothing}<b title=${item.name}>${item.name}</b>${where ? html`<small>${where}</small>` : nothing}</label>
       ${offer === undefined || !editable ? html`<span class="gapcell"></span>` : html`<button class="btn sm sug" type="button" data-tree-offer title=${`${mt('takeOffer')}: ${offer ? this.nameOf(offer) : mt('fromOutside')}${item.suggestion ? ` (${mt(`sg_${item.suggestion}` as MeterControlKey)})` : ''}`} @click=${() => this.feed([id], offer ?? TOP)}>${mt('offer', { name: offer ? this.nameOf(offer) : mt('fromOutside') })}</button>`}
       ${editable ? html`<sw-dropdown block label=${label} placeholder=${mt('notChosen')} .items=${this.options([id], false)} .value=${placed ? (at ?? TOP) : ''} @change=${(e: CustomEvent<{ id: string }>) => this.feed([id], e.detail.id)}></sw-dropdown>` : html`<span>${placed ? (at ? this.nameOf(at) : mt('fromOutside')) : mt('notChosen')}</span>`}
     </div>`;
@@ -269,13 +271,14 @@ export class ElecSettingsMeterTree extends LitElement {
     const firstLeft = here.findIndex((r) => !r.placed);
     return html`<div class="card" data-elec="meter-tree" data-state="ready">
       <div class="top"><h3>${mt('treeTitle')}</h3><span class="mut" data-tree-left>${left ? (left === 1 ? mt('leftOne') : mt('leftN', { n: left })) : mt('allPlaced')}</span><span class="sp"></span>
+        ${editable && !this.many ? html`<sw-button variant="ghost" size="sm" data-tree-many @click=${() => (this.many = true)}>${mt('pickMany')}</sw-button>` : nothing}
         ${offers.size && editable ? html`<sw-button variant="primary" size="sm" data-tree-take-all @click=${() => { this.draft = takeAll(data.items, draft); this.note = null; }}>${mt('takeAll', { n: offers.size })}</sw-button>` : nothing}</div>
       <div class="top"><input type="search" placeholder=${mt('search')} aria-label=${mt('search')} .value=${q} @input=${(e: Event) => { this.q = (e.target as HTMLInputElement).value; this.page = 1; }} />
         <sw-segmented size="sm" label=${mt('treeTitle')} .value=${this.only} .options=${[{ value: 'all', label: `${mt('all')} (${data.items.length})` }, { value: 'left', label: `${mt('notPlacedShort')} (${left})` }]}
           @change=${(e: CustomEvent<SegmentedChange>) => { this.only = e.detail.value as 'all' | 'left'; this.page = 1; }}></sw-segmented></div>
-      ${picked.length ? html`<div class="bulk" data-tree-bulk><b>${picked.length === 1 ? mt('pickedOne') : mt('pickedN', { n: picked.length })}</b><span>${mt('fedBy')}</span>
-          <sw-dropdown label=${mt('fedBy')} placeholder=${mt('notChosen')} .items=${this.options(picked, true)} .value=${''} @change=${(e: CustomEvent<{ id: string }>) => { this.feed(picked, e.detail.id); this.picked = new Set(); }}></sw-dropdown>
-          <span class="sp"></span><button class="btn sm ghost" type="button" @click=${() => (this.picked = new Set())}>${mt('clearPicked')}</button></div>` : nothing}
+      ${this.many ? html`<div class="bulk" data-tree-bulk><b>${!picked.length ? mt('pickSome') : picked.length === 1 ? mt('pickedOne') : mt('pickedN', { n: picked.length })}</b>${picked.length ? html`<span>${mt('fedBy')}</span>
+          <sw-dropdown label=${mt('fedBy')} placeholder=${mt('notChosen')} .items=${this.options(picked, true)} .value=${''} @change=${(e: CustomEvent<{ id: string }>) => { this.feed(picked, e.detail.id); this.picked = new Set(); }}></sw-dropdown>` : nothing}
+          <span class="sp"></span><button class="btn sm ghost" type="button" data-tree-many-done @click=${() => { this.many = false; this.picked = new Set(); }}>${mt('pickDone')}</button></div>` : nothing}
       <div class="rows">${here.length ? here.map((r, i) => html`${i === firstLeft && this.only === 'all' && !q ? html`<div class="left">${mt('notPlacedYet')}</div>` : nothing}${this.row(r, offers, editable)}`) : html`<sw-state-panel compact state="empty" icon="check" heading=${mt(q ? 'nothingFound' : 'allPlaced')}></sw-state-panel>`}</div>
       ${this.note?.bad ? html`<div class="alert err" role="alert" data-save-error style="margin-block-start:var(--sw-s-3)">${this.note.text}</div>` : nothing}
       <div class="foot">${changes ? html`<span class="mut" data-tree-changes>${changes === 1 ? mt('changesOne') : mt('changesN', { n: changes })}</span>` : nothing}${this.note && !this.note.bad ? html`<span class="ok" role="status" data-saved>${this.note.text}</span>` : nothing}

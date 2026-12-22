@@ -105,7 +105,8 @@ const lost = (page: Page, scrolls: boolean) =>
       if (!b.width) return;
       if (e.localName === 'main' && (e.scrollWidth > e.clientWidth + 1 || (!mayScroll && e.scrollHeight > e.clientHeight + 1))) out.push(`main ${e.scrollWidth}x${e.scrollHeight} in ${e.clientWidth}x${e.clientHeight}`);
       if (['sw-tabs', 'sw-dropdown', 'sw-segmented', 'sw-field'].includes(e.localName) && (b.left < -1 || b.right > innerWidth + 1)) out.push(`${e.localName} ${Math.round(b.left)}..${Math.round(b.right)} of ${innerWidth}`);
-      if (e.localName === 'sw-tabs' && e.hasAttribute('data-more')) out.push(`a row hides entries: ${e.getAttribute('data-mc-tabs')}`);
+      // the two rows of this page; the row of the area above them is the product's, and on a phone it slides under its arrows when it is long
+      if (e.localName === 'sw-tabs' && e.hasAttribute('data-mc-tabs') && e.hasAttribute('data-more')) out.push(`a row hides entries: ${e.getAttribute('data-mc-tabs')}`);
     });
     return out;
   }, scrolls);
