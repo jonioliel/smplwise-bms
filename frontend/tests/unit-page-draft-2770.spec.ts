@@ -3,7 +3,7 @@ import type { PageAccessDocument, PageAccessMark } from '../src/api/page-access'
 import { bodyOf, canOf, draftOf, fromRoles, inherited, limiting, markText, sourceName, unsaved, type PageDraft } from '../src/page-access/draft';
 import { VIEWS_PAGE, WALL_PAGE, allPages, applyTemplate, chosen, grantsAccess, pageAreas, permitted, withPages } from '../src/page-access/model';
 import { applyPageLimits } from '../src/shell/page-gate';
-import { OPERATOR, RECORDINGS, VIEWER, pageDoc, sampleDocs } from './page-access-fixtures';
+import { ADMIN, OPERATOR, RECORDINGS, VIEWER, pageDoc, sampleDocs } from './page-access-fixtures';
 
 // PAGE-ACCESS-2770: the server's document <-> what the screen edits, and the words of the mark on a card. No page of the app is opened here.
 //   npx playwright test -c playwright.unit.config.ts tests/unit-page-draft-2770.spec.ts --workers=1
@@ -133,4 +133,14 @@ test('a choice that really limits takes away handing out access to others; one t
   expect(allPages(pageAreas()).filter((p) => grantsAccess(p.href)).map((p) => p.href)).toEqual(['#/system/access']);
   const home: PageDraft = { ...free, access: { ...free.access, mode: 'only', open: new Set([WALL_PAGE, '#/system/access']), home: '#/system/access' } };
   expect(bodyOf(home, doc('user/noa')).access.home, 'a page that cannot open is no home page').toBe('');
+});
+
+test('the pages by the roles: a role that limits gives no page of users and roles, a second one without a choice still does', () => {
+  const limited = pageDoc('role', 'night', 'night', ADMIN, 'all', { access: { mode: 'only', open: [WALL_PAGE, '#/system/access'] } });
+  const free = pageDoc('role', 'operator', 'operator', ADMIN, 'all');
+  const he = pageDoc('user', 'noa', 'night', ADMIN, 'all');
+  he.subject.roles = [{ id: 'night', name: 'א', scope_name: 'ב', choice: true }];
+  expect([...(inherited(he, [limited, free]) ?? [])]).toEqual([WALL_PAGE]);
+  he.subject.roles.push({ id: 'operator', name: 'ג', scope_name: 'ב', choice: false });
+  expect(inherited(he, [limited, free])?.has('#/system/access')).toBe(true);
 });

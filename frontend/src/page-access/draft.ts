@@ -58,7 +58,11 @@ export function inherited(d: PageAccessDocument, roles: readonly PageAccessDocum
   if (d.own || d.subject.admin || d.subject.kind !== 'user' || !d.subject.roles.some((r) => r.choice)) return null;
   const held = roles.filter((r) => d.subject.roles.some((x) => x.id === r.subject.id));
   const out = new Set<string>();
-  for (const page of allPages(pageAreas())) if (held.some((r) => (!r.own || chosen(draftOf(r).access, page.href)) && permitted(page.href, canOf(r)))) out.add(page.href);
+  const lets = (r: PageAccessDocument, href: string): boolean => {
+    const own = draftOf(r);
+    return chosen(own.access, href) && !(limiting(own) && grantsAccess(href));
+  };
+  for (const page of allPages(pageAreas())) if (held.some((r) => (!r.own || lets(r, page.href)) && permitted(page.href, canOf(r)))) out.add(page.href);
   return out;
 }
 

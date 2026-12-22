@@ -728,7 +728,7 @@ export class PageAccessScreen extends LitElement {
 
   /** A page that hands out access, for a person this choice limits: it stays closed, and no permission would open it. */
   private barred(href: string): boolean {
-    return !this.doc?.subject.admin && grantsAccess(href) && limiting(this.shown);
+    return !this.doc?.subject.admin && !this.byRole && grantsAccess(href) && limiting(this.shown); // by his roles: `inherited` has weighed each of them
   }
 
   /** Really open: the mode lets it in, the permission is there and its module is on (a system administrator: always). */
