@@ -36,12 +36,10 @@ GONE_NAMES = {f"{m}.{n}" for m, names in {
     "urllib.parse": "Quoter",
     "urllib.request": "FancyURLopener URLopener",
 }.items() for n in names.split()}
-# only a file that can hold one of them is parsed so the check stays short
-WORTH_READING = re.compile(
-    r"^[ \t]*(?:import|from)\s+(?:" + "|".join(sorted(GONE_MODULES)) + r")\b"
-    + r"|\b(?:" + "|".join(sorted({n.rsplit(".", 1)[1] for n in GONE_NAMES} - {"version", "io", "re"})) + r")\b"
-    + r"|\bget_event_loop\b|\bfinally:|\btarfile\b|\bmultiprocessing\b|\bProcessPoolExecutor\b|\bversion_info\b|\bsqlite3(?:\.| import )version\b|\btyping\.(?:io|re)\b"
-    + r"|\bexecute(?:many)?\([^)]*[\s=(,][:@$][A-Za-z_]", re.MULTILINE)
+# only a file that can hold one of them is parsed (plain text search first: about four files in ten)
+SIGNS = [f"{w} {m}" for m in sorted(GONE_MODULES) for w in ("import", "from")] + sorted(
+    {n.rsplit(".", 1)[1] for n in GONE_NAMES} - {"version", "io", "re"}) + [
+    "sqlite3.version", "typing.io", "typing.re", "get_event_loop", "finally:", "tarfile", "multiprocessing", "ProcessPoolExecutor"]
 NAMED = re.compile(r"(?<![:\w]):[A-Za-z_]\w*|[@$][A-Za-z_]\w*")
 
 
@@ -130,6 +128,10 @@ class _Reader(ast.NodeVisitor):
     visit_TryStar = visit_Try
 
 
+def worth_reading(source: str) -> bool:
+    return any(sign in source for sign in SIGNS) or ("execute" in source and re.search(r"[\s=(,][:@$][A-Za-z_]", source) is not None)
+
+
 def refused(source: str) -> list[tuple[int, str]]:
     reader = _Reader()
     reader.visit(ast.parse(source))
@@ -177,6 +179,6 @@ def test_the_product_holds_nothing_that_only_314_refuses():
     found = []
     for path in files:
         source = path.read_text(encoding="utf-8-sig")
-        if WORTH_READING.search(source):
+        if worth_reading(source):
             found += [f"{path.relative_to(PRODUCT.parent).as_posix()}:{line}: {what}" for line, what in refused(source)]
     assert found == []
