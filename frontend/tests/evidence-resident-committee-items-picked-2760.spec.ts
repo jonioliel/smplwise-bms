@@ -186,6 +186,7 @@ test.describe('TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760 the schedule changes
     await s.locator('[data-action="more"]').click();
     await s.locator('[data-action="check"]').click();
     await expect(s.locator('[data-review="i8"] [data-from-to]')).toHaveText('מ־07:00 ל־07:30');
+    await expect(s.locator('[data-review="i8"] [data-where="b2"]')).toHaveText(`הבניין: ${B_NAME}`); // SCREEN-FIXES-2780: in the check itself too
     await expect(heading(page)).toHaveText(B_NAME);
     await fits(page, info, '3-review-building-b');
     await s.locator('[data-action="send"]').click();
@@ -193,6 +194,24 @@ test.describe('TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760 the schedule changes
     expect(gate.asked.slice(from).every((x) => x.endsWith('@b2')), gate.asked.slice(from).join(', ')).toBe(true);
     expect(gate.asked).toContain('POST /c/items/i8/value@b2');
     expect(gate.places[0].items.every((x) => x.change === null), 'nothing was asked in building A').toBe(true);
+  });
+
+  // SCREEN-FIXES-2780: the check with the longest names: the building's line takes the lines it needs, and the screen still fits
+  test('the check before sending with a long building name and a long value name still fits', async ({ page }, info) => {
+    const gate = newGate();
+    const long = 'מתחם המגורים שדרות הנרקיסים והיסמין, בניין צפוני 14 ב׳, כניסה מזרחית';
+    gate.places[1].name = long;
+    gate.places[1].items = [item('i8', 'תריס חשמלי ותאורה בחדר הכושר ובמסדרון הצמוד אליו', 'Gym shutter', { value: 420, min: 360, max: 480, step: 30 })];
+    await open(page, gate);
+    await pick(page, 'b2', long);
+    await row(page).click();
+    const s = screen(page);
+    await s.locator('[data-action="more"]').click();
+    await s.locator('[data-action="check"]').click();
+    const where = s.locator('[data-review="i8"] [data-where="b2"]');
+    await expect(where).toHaveText(`הבניין: ${long}`);
+    expect(await where.evaluate((el) => el.scrollWidth - el.clientWidth), 'the whole name is readable').toBeLessThanOrEqual(0);
+    await fits(page, info, '6-review-long-names');
   });
 
   test('building A\'s list that lands after building B was opened is not drawn', async ({ page }) => {
@@ -253,6 +272,7 @@ test.describe('TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760 in English', () => {
     await s.locator('[data-action="less"]').click();
     await s.locator('[data-action="check"]').click();
     await expect(s.locator('[data-from-to]')).toHaveText('From 07:00 to 06:30');
+    await expect(s.locator('[data-review="i8"] [data-where="b2"]')).toHaveText(`Building: ${B_NAME}`); // SCREEN-FIXES-2780
     await fits(page, info, '5-review-building-b-en');
     expect([...new Set(gate.asked)]).toEqual(['GET /c/items@b2']);
   });

@@ -286,6 +286,31 @@ test.describe('TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760 the schedule values 
     expect(w.shown()).toEqual(['i1']);
     expect(w.asked()).toEqual(['c/items@-']);
   });
+
+  // SCREEN-FIXES-2780: the last look before the request leaves names the building it acts in, like the reply, the payment and the message
+  test('the review before sending names the picked building - the value screen, a member of one building and an older gate do not need it', async () => {
+    const w = world([place('b1', 'מגדל האלה'), place('b2', 'בית הדקל')]);
+    await w.start();
+    for (const [id, name] of [['b1', 'מגדל האלה'], ['b2', 'בית הדקל']] as const) {
+      await w.pick(id);
+      await w.press('schedules');
+      await w.press('more');
+      await w.press('check');
+      expect(w.one('data-review').having('data-where').map((el) => [el.getAttribute('data-where'), el.textContent])).toEqual([[id, `הבניין: ${name}`]]);
+      expect(w.one('data-where').having('dir', 'auto').map((el) => el.textContent), 'the name keeps its own direction').toEqual([name]);
+      await w.press('edit');
+      await w.press('back');
+    }
+    for (const list of [[place('b1', 'מגדל האלה')], null]) {
+      const one = world(list);
+      await one.start();
+      await one.press('schedules');
+      await one.press('more');
+      await one.press('check');
+      expect(one.has('data-review'), 'the review is on the screen').toBe(true);
+      expect(one.has('data-where')).toBe(false);
+    }
+  });
 });
 
 // REVIEW-FIX-2760, finding 7 (docs/changes/REVIEW-FIX-2760.md): the value on the screen is known by its id. The list is read again under the
