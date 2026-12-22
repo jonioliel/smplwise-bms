@@ -61,7 +61,7 @@ def tick(db: Database, settings: Settings, now: float | None = None, *, require_
         try:
             rows = conn.execute(
                 """SELECT m.id, m.source_ref, m.unit, m.unit_factor, m.ratio, m.max_kw, e.state, e.unit AS e_unit, e.attributes_json, e.removed_at,
-                          (SELECT d.attributes_json FROM energy_meter_sensors s JOIN ha_entities d ON d.entity_id = s.source_ref AND d.removed_at IS NULL
+                          (SELECT d.attributes_json FROM energy_meter_sensors s JOIN ha_entities d ON d.entity_id = s.source_ref AND d.removed_at IS NULL AND d.disabled = 0
                            WHERE s.meter_id = m.id AND s.role = 'diagnostics') AS read_json,
                           (SELECT id FROM energy_meter_epochs p WHERE p.meter_id = m.id AND p.ended_at IS NULL ORDER BY p.started_at DESC LIMIT 1) AS epoch_id
                    FROM energy_meters m LEFT JOIN ha_entities e ON e.entity_id = m.source_ref WHERE m.status = 'active'"""
@@ -207,7 +207,10 @@ def janitor(db: Database, settings: Settings, now: float | None = None) -> dict[
     if "skipped" not in out:
         from . import meter_watch
 
-        out["measurements"] = meter_watch.retention(db, settings, t)  # METER-CONTROL-SERVER-2780: the history of the meters and their ended alerts
+        try:
+            out["measurements"] = meter_watch.retention(db, settings, t)  # METER-CONTROL-SERVER-2780: the history of the meters and their ended alerts
+        except Exception:  # noqa: BLE001 - the next hour retries
+            log.warning("the retention of the measurements failed", exc_info=True)
     try:
         with db.connection(mode="read", label="energy.janitor.tz") as conn:
             tz = site_zone(conn)

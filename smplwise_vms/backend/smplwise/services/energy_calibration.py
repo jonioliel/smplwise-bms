@@ -97,6 +97,18 @@ def reading_wh(value: Any, unit: str) -> tuple[int, str]:
     return wh, format(d.normalize(), "f")
 
 
+def primary_wh(face_wh: int, ratio: float, field: str = "value") -> int:
+    """METERS-EASY-CONNECT-2780: a number a person reads off the face of a meter -> the energy it stands for. A meter behind a current
+    transformer counts on the secondary side, so its face is multiplied by the ratio here, as energy_sampler does with every reading it
+    takes: value_wh, the counter, the calibrations and the consumption are all primary energy. Ratio 1: the number itself."""
+    if ratio == 1:
+        return face_wh
+    wh = round_int(Decimal(face_wh) * Decimal(str(ratio)))
+    if wh > MAX_VALUE_WH:
+        raise ApiError(422, "validation", "הקריאה גדולה מדי.", details={"fields": [field]})
+    return wh
+
+
 def parse_factor(value: Any) -> Decimal:
     f = to_decimal(value, "factor")
     exp = f.as_tuple().exponent
@@ -333,7 +345,8 @@ def _monotonic(conn: sqlite3.Connection, meter_id: str, epoch_id: str, ts: int, 
 
 def save_reading(conn: sqlite3.Connection, store: st.EnergyStore, tz: ZoneInfo, meter: sqlite3.Row, *, read_at: int, value: Any, unit: str,
                  note: str | None, actor: str | None, now: int, dry_run: bool) -> dict[str, Any]:
-    """Validate a typed reading, work out what it does, and - unless dry_run - store it (energy.db first, then the row)."""
+    """Validate a typed reading, work out what it does, and - unless dry_run - store it (energy.db first, then the row). `typed_value`
+    keeps what the person read off the meter, `value_wh` is the energy it stands for (primary_wh)."""
     if meter["status"] == "retired":
         raise conflict("meter_retired", "המונה הוצא משימוש.")
     value_wh, typed = reading_wh(value, unit)
@@ -344,6 +357,8 @@ def save_reading(conn: sqlite3.Connection, store: st.EnergyStore, tz: ZoneInfo, 
     before_meter = read_at < created - FUTURE_SLACK_S
     if epoch is None or (before_meter and read_at < created - HEAD_BACKDATE_S):
         raise ApiError(422, "validation", "זמן הקריאה לפני הוספת המונה למערכת.", details={"fields": ["read_at"]})
+    ratio = float(epoch["ratio"] or meter["ratio"])
+    value_wh = primary_wh(value_wh, ratio)
     _monotonic(conn, meter["id"], epoch["id"], read_at, value_wh)
     segs = segments(conn, meter["id"])
     seg = segment_at(segs, read_at)
@@ -370,7 +385,7 @@ def save_reading(conn: sqlite3.Connection, store: st.EnergyStore, tz: ZoneInfo, 
         "note": (note or "").strip()[:500] or None, "created_by": actor, "created_at": _iso(now), "voided_at": None, "voided_by": None, "void_reason": None,
     }
     if dry_run:
-        return reading_out(row, seg_physical=system_wh, now=now, names={})
+        return reading_out(row, seg_physical=system_wh, now=now, names={}) | ({} if ratio == 1 else {"ratio": ratio})
     rid = new_id()
     row["id"] = rid
     try:
@@ -471,6 +486,18 @@ def replacement_checks(conn: sqlite3.Connection, store: st.EnergyStore, tz: Zone
     return {"epoch": epoch, "lo": lo, "seg": seg, "counter_final": counter_final, "plan": plan}
 
 
+def start_check(*, start_wh: int, shown_wh: int | None, ratio: float, plan: st.FinalPlan | None, at: int, now: int) -> dict[str, Any]:
+    """METERS-EASY-CONNECT-2780: the start reading of the new meter against what the source shows now, for a meter with a ratio: the first
+    sample after the replacement adds the difference, and a slip of the ratio is a slip of thousands of kWh. More than a normal day's use
+    since the replacement - or, with no history to judge by, more than 1 kWh on the face of the meter - needs an explicit yes, and so does
+    a start reading above what the meter shows. `shown_wh` None: nothing to compare with."""
+    added = None if shown_wh is None else shown_wh - start_wh
+    day = (plan.typical_daily_wh if plan is not None else None) or 0
+    slack = round_int(Decimal(str(ratio)) * 1000)
+    jump = added is not None and (added < -slack or added > max(day, st.REPLACE_OUTLIER_FACTOR * day * max(0, now - at) // 86400) + slack)
+    return {"jump": jump, "out": {"ratio": ratio, "reading_kwh": _kwh(start_wh), "shown_kwh": _kwh(shown_wh), "added_kwh": _kwh(added)}}
+
+
 def replacement_preview(chk: dict[str, Any], *, at: int) -> dict[str, Any]:
     """The preview's answer: what the final reading adds (physical kWh, through the calibration in force before the replacement), the
     recent daily use it was judged against, and the warnings that need an explicit confirmation."""
@@ -486,7 +513,11 @@ def replacement_preview(chk: dict[str, Any], *, at: int) -> dict[str, Any]:
             "expected_kwh": None if plan.expected_wh is None else _kwh(round_int(seg.energy(plan.expected_wh))),
         }
     warnings = [{"code": c, "at": _iso(t)} for c, t in (plan.warnings if plan is not None else ())]
-    return {"at": _iso(at), "final": final, "warnings": warnings, "needs_confirm": bool(warnings), "undo_window_hours": UNDO_WINDOW_S // 3600}
+    start = chk.get("start")
+    if start is not None and start["jump"]:
+        warnings.append({"code": "start_jump", "at": None})
+    return {"at": _iso(at), "final": final, "warnings": warnings, "needs_confirm": bool(warnings), "undo_window_hours": UNDO_WINDOW_S // 3600,
+            **({} if start is None else {"start": start["out"]})}
 
 
 def record_replacement_final(conn: sqlite3.Connection, meter: sqlite3.Row, chk: dict[str, Any], plan: st.FinalPlan | None, *, at: int, final_wh: int,

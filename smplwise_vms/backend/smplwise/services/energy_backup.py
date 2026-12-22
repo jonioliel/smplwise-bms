@@ -53,10 +53,10 @@ def include_history(conn: sqlite3.Connection) -> bool:
 
 
 def _add_measurements(settings: Any, z: zipfile.ZipFile) -> bool:
-    store = mh.existing(settings)
-    if store is None:
-        return False
     try:
+        store = mh.existing(settings)
+        if store is None:
+            return False
         with tempfile.TemporaryDirectory() as tmp:
             copy = Path(tmp) / mh.FILE_NAME
             store.copy_to(copy)
@@ -81,7 +81,7 @@ def _restore_measurements(settings: Any, z: zipfile.ZipFile, allowed: set[str], 
         _extract(z, mh.DB_MEMBER, dest)
         try:
             out["measurements"] = mh.store_for(settings).import_file(dest, allowed, replace)
-        except (ValueError, sqlite3.Error) as exc:
+        except (ValueError, sqlite3.Error, OSError) as exc:
             log.warning("the measurements in the backup were not restored: %s", exc)
             out["measurements_refused"] = str(exc)[:80]
 

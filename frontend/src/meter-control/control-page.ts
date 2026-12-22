@@ -169,7 +169,7 @@ export class ElecControlPage extends LitElement {
     if (view === 'diagram') return html`<mc-diagram layout=${layout} .data=${data} .lines=${lines} .params=${params} ?canManage=${manage}></mc-diagram>`;
     if (view === 'compare') return html`<mc-compare layout=${layout} .data=${data} .params=${params}></mc-compare>`;
     if (view === 'alerts') return html`<mc-alerts layout=${layout} .data=${data} .params=${params} ?canManage=${manage}></mc-alerts>`;
-    return html`<mc-overview layout=${layout} .data=${data} .lines=${lines} .params=${params}></mc-overview>`;
+    return html`<mc-overview layout=${layout} .data=${data} .lines=${lines} .params=${params} ?canManage=${manage}></mc-overview>`;
   }
 }
 

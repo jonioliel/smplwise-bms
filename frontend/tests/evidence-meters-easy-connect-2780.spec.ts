@@ -83,4 +83,15 @@ for (const [size, width, height] of SIZES) {
     await w('[data-connect-clocks-open]').click();
     await shots(page, 'he-light')('9-clocks');
   });
+  test(`replacing a meter with a transformer ratio: ${size}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await installElectricityMock(page, { perms: PERMS.bills, ratio: { id: 'm3', ratio: 40, value_kwh: 40000, shown_kwh: 5000 } });
+    await page.goto(url('/infra/electricity/meters?meter=m3'));
+    const card = page.locator(`${PAGE} elec-meter-card`);
+    await card.locator('[data-meter-replace]').click();
+    await card.locator('[data-replace-start]').fill('5000');
+    await card.locator('[data-replace-save]').click();
+    await card.locator('[data-replace-warning]').waitFor();
+    await shots(page, 'he-light')('10-replace-ratio');
+  });
 }

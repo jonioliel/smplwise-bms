@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { demoCheck, demoFound } from '../src/electricity/connect-mock';
 import { approve, byTrouble, draftOf, failedRefs, inFilter, isPending, itemOf, matches, nameErrors, pageRows, pagesOf, partsOf, placeIds, placeKey, ratioOf, savedInParts } from '../src/electricity/connect-logic';
 import { checkText, closedText, doubtText, linkText, measuresText, placeGroups, placeKeyText, problemText } from '../src/electricity/connect-words';
+import { afterRatio } from '../src/electricity/format';
 import { unitName } from '../src/electricity/unit-name';
 import { buildAreaTree, spotOf, spotText, summarize, withoutMain, type Meter } from '../src/api/electricity-meters';
 
@@ -18,6 +19,7 @@ test('a suggestion waits for a yes; another choice settles it', () => {
   const main = draftOf(byName('ראשי שנאי 1'));
   expect([main.suggestMain, main.suggestPlace]).toEqual([true, '']);
   expect(approve(main)).toMatchObject({ main: true, place: '', suggestMain: false });
+  expect(isPending(draftOf(byName('הזנה קומות 1-5')))).toBe(false); // a feeder beside a main meter: nothing is proposed for it
 });
 
 test('a unit brings its floor, a floor alone is a shared meter, a place that is gone is none', () => {
@@ -113,4 +115,9 @@ test('a site larger than one request goes in parts, and a break in the middle ke
   const half = await savedInParts(partsOf(items, 4), save(2));
   expect([half.created, half.failed, half.items.length, failedRefs(half).size]).toEqual([4, 5, 9, 5]);
   await expect(savedInParts(partsOf(items, 4), save(1))).rejects.toThrow('down');
+});
+
+test('the number on the face of a meter times its ratio is the energy', () => {
+  expect([afterRatio('125', 40), afterRatio('1000.2', 40), afterRatio('0', 40), afterRatio('1,5', 80), afterRatio('12.5', 1)]).toEqual([5000, 40008, 0, 120, 12.5]);
+  expect([afterRatio('', 40), afterRatio('  ', 40), afterRatio('-1', 40), afterRatio('abc', 40)]).toEqual([null, null, null, null]);
 });

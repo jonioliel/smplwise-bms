@@ -101,6 +101,26 @@ test.describe('the invented building', () => {
     await expect(page.locator('mc-overview').getByText(reporting, { exact: true }).first()).toBeVisible();
   });
 
+  test('several main meters that nobody placed: a dash, the reason and the way to place them, on both pages and in three sizes', async ({ page }) => {
+    for (const [width, height] of [[1440, 900], [1024, 768], [390, 844]] as const) {
+      await page.setViewportSize({ width, height });
+      for (const [hash, line, total] of [['control', 'mc-overview [data-mc-mains]', 'mc-overview .band .big .num'], ['meters', '[data-several-mains]', '[data-today]']] as const) {
+        await page.goto('about:blank');
+        await page.goto(`/?mockup=meters&data=notree#/infra/electricity/${hash}`);
+        await expect(page.locator(line), `${hash} ${width}`).toBeVisible({ timeout: 60_000 });
+        await expect(page.locator(line).locator('a[href*="meter-tree"]')).toBeVisible();
+        await expect(page.locator(total).first()).toHaveText(/^[-–]/);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${hash} ${width}`).toBe(true);
+      }
+    }
+    // a floor whose own meters are ordinary keeps its total
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('about:blank');
+    await page.goto('/?mockup=meters#/infra/electricity/control');
+    await expect(page.locator('mc-overview .band')).toBeVisible({ timeout: 60_000 });
+    await expect(page.locator('mc-overview [data-mc-mains]')).toHaveCount(0);
+  });
+
   test('from every page to the meter and back: the drawer, the account, the customer; the silent tile opens the alerts', async ({ page }) => {
     await open(page, 'meters?meter=sh4');
     await page.locator('[data-meter-all]').click();

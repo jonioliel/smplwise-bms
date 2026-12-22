@@ -218,14 +218,12 @@ def _iso(ts: float) -> str:
 
 
 def _lasted(key: tuple[str, str, str], v: Verdict, minutes: int) -> Verdict | None:
-    """The first reading of a state that has lasted long enough, or None while it has not."""
+    """The first reading of a state that has lasted long enough, or None while it has not. It is remembered until the alert is stored
+    (`changes` forgets it when the row says so): what could not be written is tried again with the same beginning."""
     first = _HOLD.get(key)
     if first is None or first.bad != v.bad:
         first = _HOLD[key] = v
-    if v.at - first.at < minutes * 60:
-        return None
-    _HOLD.pop(key, None)
-    return first
+    return first if v.at - first.at >= minutes * 60 else None
 
 
 def standing(conn: sqlite3.Connection) -> list[sqlite3.Row]:

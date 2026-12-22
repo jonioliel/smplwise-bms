@@ -3,7 +3,7 @@ import { CONNECT_WORDS as T } from './fixtures';
 
 /**
  * METERS-EASY-CONNECT-2780: invented meters for the static demo, the specs and the evidence pictures - no real building, device or
- * number. `demoFound(n)` is a mixed building behind one gateway: main and feeder meters, offices, shops, shared meters, one meter that
+ * number. `demoFound(n)` is a mixed building behind one gateway: one main meter, a feeder, offices, shops, shared meters, one meter that
  * does not answer, one whose reading format is still being found, one with only a counter and a transformer ratio to type.
  */
 let FLOORS: FoundMeters['floors'] = [
@@ -38,7 +38,7 @@ export function demoFound(n = 24, long = false): FoundMeters {
   const silent = (state: FoundMeter['link']['state']) => ({ link: { state, power_read_at: null, detail_read_at: null }, reasons: ['counter', 'known_layout', 'no_reading', state] });
   const items: FoundMeter[] = [
     meter(0, { name: T.names[0], main: true }),
-    meter(1, { name: T.names[1], main: true }),
+    meter(1, { name: T.names[1] }), // a feeder beside a main meter: proposed as nothing, a person decides
     meter(2, { name: T.names[2], ...at(3) }),
     meter(3, { name: T.names[3], place: { floor_id: 'fl0', unit_id: null }, place_from: 'area' }),
     meter(4, { name: T.names[4], ...at(14), ...silent('communication_error') }),

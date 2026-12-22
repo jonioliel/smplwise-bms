@@ -2,6 +2,8 @@
 --   ratio               the current-transformer ratio of a meter that counts on the secondary side (400/5 = 80). Every reading is
 --                       multiplied by it when it is taken (services/energy_sampler.py), so all stored energy is the real energy.
 --                       1 = no ratio, exactly as before for every meter that exists.
+--                       energy_meter_epochs.ratio: the ratio of a counter life that ended (its readings were taken with it), written when the
+--                       meter is replaced; NULL = the ratio of the meter.
 --   is_main             1 = a main or feeder meter: the meters behind it are counted by it too, so a sum never takes both.
 --   floor_id, unit_id   the place in the building: floors.id and tenant_units.id, the keys of the tenants module. NULL unit = a shared
 --                       meter (a lift, the stairs), a normal state. No foreign key: a removed or merged unit is followed when read
@@ -14,6 +16,7 @@
 -- Rollback: an older version ignores the columns and the table. NOTE: it then reads a meter with a ratio on its secondary scale again.
 
 ALTER TABLE energy_meters ADD COLUMN ratio REAL NOT NULL DEFAULT 1 CHECK (ratio > 0 AND ratio <= 10000);
+ALTER TABLE energy_meter_epochs ADD COLUMN ratio REAL;
 ALTER TABLE energy_meters ADD COLUMN is_main INTEGER NOT NULL DEFAULT 0 CHECK (is_main IN (0, 1));
 ALTER TABLE energy_meters ADD COLUMN floor_id TEXT;
 ALTER TABLE energy_meters ADD COLUMN unit_id TEXT;

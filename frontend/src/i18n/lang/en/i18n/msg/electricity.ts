@@ -658,6 +658,12 @@ export const en = {
   'בדקתי את הקריאה, להחליף בכל זאת': 'I checked the reading, replace anyway',
   'אפשר לבטל את הקריאה הסופית תוך {h} שעות ברשימת הקריאות הידניות, כל עוד לא הופק חיוב.': 'The final reading can be undone within {h} hours in the manual readings list, as long as no bill was issued.',
   'בדיקה לפני החלפה': 'Check before replacing',
+  // METERS-EASY-CONNECT-2780: a reading typed off the face of a meter with a transformer ratio
+  'כמו שכתוב על המונה': 'As shown on the meter',
+  'כמו שכתוב על המונה. אחרי יחס {ratio}: {kwh} קוט״ש': 'As shown on the meter. After ratio {ratio}: {kwh} kWh',
+  'אחרי יחס {ratio}': 'After ratio {ratio}',
+  'המונה מראה עכשיו {shown}, וקריאת ההתחלה היא {start}. ההפרש יתווסף לצריכה: {kwh} קוט״ש.': 'The meter shows {shown} now and the start reading is {start}. The difference will be added to the consumption: {kwh} kWh.',
+  'המונה מראה עכשיו {shown}, פחות מקריאת ההתחלה {start}. בדקו שהקלדתם את המספר שכתוב על המונה.': 'The meter shows {shown} now, less than the start reading {start}. Check that you typed the number shown on the meter.',
   // METERS-EASY-CONNECT-2780: connecting several meters, the place of a meter
   'בחירה': 'Choose',
   'שם ומיקום': 'Name and place',

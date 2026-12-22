@@ -54,7 +54,8 @@ below. The provider never writes.
 
 One row per counter life: `id`, `meter_id`, `started_at`, `ended_at` (NULL = current), `start_reading_wh`,
 `end_reading_wh`, `reason` (`'first'`, `'replaced'`, `'source_changed'`), `source_ref` (the entity of that epoch), `note`,
-`created_by`. Bills show both segments of a replaced meter from this table (via `EnergyReadingsProvider.epochs`).
+`created_by`, `ratio` (0261: the transformer ratio of a life that ended; NULL = the meter's). `start_reading_wh` and `end_reading_wh` are energy: what
+was typed times the ratio. Bills show both segments of a replaced meter from this table (via `EnergyReadingsProvider.epochs`).
 
 ### 1.3 `energy_meter_sensors` (main DB, 0261)
 
@@ -314,6 +315,11 @@ in `docs/changes/METERS-EASY-CONNECT-2780.md`.
 `PATCH /energy/meters/{id}` gains `main`, `floor_id`, `unit_id`; `POST /energy/meters/{id}/replace` gains `ratio` (the ratio belongs to the
 physical meter, so it changes with it and not on a running one).
 
+Every reading a person types (`old_final_reading_kwh`, `new_start_reading_kwh`, `manual-readings` `value`) is the number on the face of the meter;
+the server multiplies it by the ratio of that meter, and every reading it answers is energy. `typed_value` keeps what was typed. With a ratio the
+preview of a replacement has `start` (`{ratio, reading_kwh, shown_kwh, added_kwh}`) and may have the warning `start_jump`, and the dry run of a
+manual reading has `ratio`.
+
 Other modules in the server ask `services.meter_places.placed_meters(conn, unit_id=..., floor_id=...)` for the meters of a unit or a floor.
 
 ### 3.7 The meter control page (METER-CONTROL-SERVER-2780)
@@ -347,7 +353,8 @@ Per meter, per epoch; P = last accepted reading (t0), R = new reading (t1); cap 
 - Replacement (`/replace`): closes the epoch; the typed final reading adds `final - P` (if >= 0) over [t0, at]; the new
   epoch starts at the typed start reading (or the first reading seen, contributing nothing).
 - A meter that has a reading sensor (`diagnostics`) and was not read for 20 minutes gives no sample: what the mirror still shows is an old
-  reading. A constant value of a fresh reading is a sample like any other (METERS-EASY-CONNECT-2780).
+  reading. A constant value of a fresh reading is a sample like any other. A reading sensor that was disabled or removed is ignored
+  (METERS-EASY-CONNECT-2780).
 - Readings are stored at most once a minute per meter, when the value changes, and as a 15-minute heartbeat when it does
   not (so boundary readings are never more than 15 minutes apart while the meter reports).
 - A unit change of the entity (e.g. to W) pauses the meter (`status_reason = 'unit_changed'`), nothing converted.
@@ -403,8 +410,8 @@ months x HOUR_ROW_BYTES), the two constants measured (`services/meter_history.py
 ## Change log
 - 2026-12-22 (METER-CONTROL-SERVER-2780): migration `0262_meter_control.sql`, the file `measure.db`, section 3.7, settings `energy.measure_*` and
   `energy.alert_*`, notification sources `meters.*`.
-- 2026-12-22 (METERS-EASY-CONNECT-2780): migration `0261_meters_easy_connect.sql`, sections 1.3 and 3.6, transformer ratio, main meters, the place
-  of a meter, freshness by the meter's own reading time.
+- 2026-12-22 (METERS-EASY-CONNECT-2780): migration `0261_meters_easy_connect.sql`, sections 1.3 and 3.6, transformer ratio (also of every typed reading), main
+  meters, the place of a meter, freshness by the meter's own reading time.
 - 2026-10-05 (EL6, `pilot/EL6-manual-reading`): manual readings and calibration - migration `0058_energy_manual_readings.sql`, the
   routes above, `Meter.calibration`, the provider applies the calibration (2.6), reading flag 512 `manual_reading`, billing bills
   up to `data_until`. Design: `docs/changes/EL6-MANUAL-READING-CALIBRATION.md`.
