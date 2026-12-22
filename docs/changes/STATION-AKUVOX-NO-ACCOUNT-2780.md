@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| Branch | `pilot/STATION-AKUVOX-NO-ACCOUNT-2780`, from `9906e1688` (`pilot/STATION-LIVE-TOGGLE-2770`); `pilot/TRAIN-2770` (`6bdaff9a6`) is merged into it, the base of 2.78 |
+| Branch | `pilot/STATION-AKUVOX-NO-ACCOUNT-2780`, from `9906e1688` (`pilot/STATION-LIVE-TOGGLE-2770`); 2.77.0 as released (`release/2770-all`, `97669d080`) is merged into it, the base of 2.78 |
 | Status | **REVIEW** |
 | Found | on a real installation with WisKey rc.27, 2026-12-21; built and tested without any site, lab or station |
 | Migration / new setting / new route | none |
-| Next step | the 2.78 train merges it after the runner's screen and pixel run (see NOT_RUN) |
+| Next step | the 2.78 train merges it |
 
 ## 1. The picture's path when Arx has no video account
 
@@ -47,7 +47,8 @@ removing a station's account no longer promises that the picture is gone: it may
 
 The state badge stood in the name's row and took a third of it. It moved to the line under the name, beside the small text, so the name has
 the head's whole width. The badge is 5 px taller than that text line; the 5 px come out of the space under the head, so a card whose name
-fits one line keeps its height, and a name that wrapped only because of the badge takes a line less. The clamp is three lines (it was
+fits one line keeps its height, and a name that wrapped only because of the badge takes a line less. That line is running text: the last
+contact of an offline station starts beside the badge and wraps under it, so a narrow card does not grow by a line. The clamp is three lines (it was
 two), and the whole name stays the tooltip. At a read-only station with nothing to show under the facts there is no empty action row.
 
 ## 4. The station's drawer: capabilities and actions
@@ -111,19 +112,38 @@ video as supported and its still as `unknown` is shown (`canStill`); a still rep
 
 The row's own evidence spec after the correction of its measure (`27dc000d9`, PC): 18 passed (desktop, tablet, phone).
 
-**After the merge** (`50ee927ac`): the design ratchet (PC): no count above the baseline.
+**On the head merged with 2.77.0** (`6519c3539`, runner):
 
-**NOT_RUN on the merged head, planned on the runner after the 2.77 gate**: the backend neighbours (45 files, the four page-access files of
-2.77 among them), the build and the row's evidence spec, 41 neighbour files of screens, layouts and pixel pictures (1008 tests), the unit
-specs, the types of the tests (one error found at `d921de0f5`, corrected in `a5e0ef189`, not run again yet) and ESLint, the branch's entry
-check.
+| Check | Result |
+|---|---|
+| `npm run build`, the types of the tests, ESLint on the changed files | clean |
+| The row's evidence spec (desktop, tablet, phone) | 18 passed |
+| Backend neighbours, 45 files, the four page-access files of 2.77 among them (2054 tests) | 2053 passed, 1 skipped |
+| Unit specs of stations, Akuvox, i18n, RTL and the entry center | 195 passed, 2 skipped |
+| Neighbour screens and layouts (evidence and layout specs) | shards 1, 3 and 4 of 4: 230 passed, 176 skipped, 0 failed; shard 2 was stopped by the clock at 41 of 203 and runs again by file (below) |
+| Specs with pixel pictures | 230 passed, 159 skipped, 10 different: nine of the entry center, intended and taken again (then 28 passed, 0 failed), and one of the people screen (below) |
 
-**NOT_RUN at all**: a real station, a real installation, a real WisKey.
+The design ratchet (PC, `50ee927ac`): no count above the baseline.
+
+The evidence spec found one real fault on the way: at 1024 px the last contact of an offline station moved to a line of its own and the card
+grew by 21 px; corrected in `ba9030ceb` (part 3), the test unchanged.
+
+**Seen once in the people screen, which this row does not touch**, on a runner under load:
+
+* `pixel-wiskey-people-writes` "the cards with a removal question and the photo ready to save" (phone): a focus ring around one button in the
+  picture; not taken again. 3 of 3 passed when run again.
+* `layout-wiskey-messaging` "domus light": the message dialog did not open within 5 s.
+
+Both run on 2.77.0 as released and on this branch under the same conditions; the result is reported to the train.
+
+**NOT_RUN**: a real station, a real installation, a real WisKey; the evidence specs that need the WisKey fixture backend
+(`evidence-wiskey-camera`, `-credentials`, `-actions`, and part of `-stations`), which are not part of the gate either.
 
 ## Pixel baselines
 
-NOT_RUN yet: the station card's head changed (part 3), so pictures of the entry center are expected to differ. They are compared, looked at
-and refreshed on the runner, in this branch, before it boards.
+Nine pictures of the entry center are taken again on the runner, after each kind of difference was looked at: the state badge stands on the
+line under the station's name, and the card of an offline station is 3 px taller. `layout-audit30h-wiskey` (`overview-classic-light-1440`)
+and `pixel-round4-leftovers-2390` (`wk-overview-` classic and domus, light and dark, 1440 and 390).
 
 ## Evidence
 
