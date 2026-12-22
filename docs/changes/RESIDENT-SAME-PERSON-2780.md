@@ -30,12 +30,11 @@
 * **`app.ts`** - the sections have one door to the gate (`ask` in `sectionCtx`): it names the device the page is drawn for; once the
   person is gone it neither sends nor answers. `personChanged` takes the person off the page and shows the new screen; its one button
   starts the page again as whoever is signed in now. Every answer the frame itself waits for is checked against the page's generation
-  before it is used (three had no check). A sign-out the gate has not heard yet is remembered with its device. The saved record is
+  before it is used. A sign-out the gate has not heard yet is remembered with its device. The saved record is
   forgotten, changed or read only when it is this page's person's; a new pairing starts with nothing that was saved before.
 * **`store.ts`** - two fields: `who`, the device the saved person and parts are of (a record from an earlier version: the saved
   person's), and `signoutOf`, the device of a sign-out not told yet. A saved person of another device starts with no parts.
-* **`section-inquiries.ts`, `section-payments.ts`** - their state belongs to the page's generation and the device (it was the device
-  only), every answer asks `live(ctx)` first, and the reset covers all of it (the sending flag and the retry timer, the "I paid" note).
+* **`section-inquiries.ts`, `section-payments.ts`** - their state belongs to the page's generation and the device, every answer asks `live(ctx)` first, and the reset covers all of it (the sending flag and the retry timer, the "I paid" note).
 * **`text.ts`, `lang-ar.ts`, `lang-ru.ts`** - three words of the new screen in Hebrew, English, Arabic and Russian. The Arabic and the
   Russian are preliminary like the rest of their packs (no native speaker has read them).
 * **`docs/security/TENANTS_RESIDENT_GATE.md`** section 1 - the rule, for later rows.
@@ -82,7 +81,7 @@ Two neighbour specs pinned the exact text of the old pass-through line (`unit-re
 |---|---|---|
 | the row's spec, first version, on the base code (`9a9b70f5c`) | PC | **35 failed**, 13 passed, by assertion; one of them (every tab at once) failed on the spec's own mistake, corrected since |
 | the row's spec, final (`fede3b2aa`), on the base code `v2.76.0` | server | **38 failed**, 14 passed |
-| the row's spec, final, on this branch | server | **52 passed** |
+| the row's spec, final, on this branch | server and PC | **52 passed**, each |
 | every unit spec of the residents' page: `unit-resident*`, `unit-tenants-inbox-2690`, `unit-tenants-messages-2690`, `unit-tenants-multi-unit-2700`, with the built bundle | server | **215 passed** |
 | tsc (`tsconfig.json`) | PC at `17b92a492`; server on the final source | passed |
 | eslint: `src/resident`, the row's specs, the two neighbours changed | server | passed |
