@@ -51,7 +51,7 @@ places, an import in the routes of the meters and the document of the API, and b
 |---|---|---|
 | `tsc` of the tests (it holds the sources) | `a2c3bacea` | exit 0; after it only a word list, a document and pictures changed, and `tsc` of the app ran again in the build |
 | `eslint` on the 154 changed files of `src` and `tests` | `ded5e30ce` | exit 0 |
-| `npm run build:addon`, with the budgets | `ded5e30ce`; again at `08e254cde` after row 9 | exit 0; exit 0; 2,533 input files, stamp `` |
+| `npm run build:addon`, with the budgets | `ded5e30ce`; again at `08e254cde` after row 9 | exit 0; exit 0; 2,533 input files, stamp `120f5921ab7d` |
 | `scripts/count_forms_check.mjs` | `a2c3bacea`, then `ded5e30ce` | 10 findings in the texts of the meters ("1 phases"), then 0 in 53,843 texts; `ff4f167dc` |
 | `scripts/design_ratchet.py`, `scripts/gen_wire_types.py --check`, `scripts/project_status.py` | `ded5e30ce` | exit 0, 0, 0 |
 | `scripts/api_inventory.py` | `ded5e30ce` | 2,184 routes (2,172 in 2.77.0) |
