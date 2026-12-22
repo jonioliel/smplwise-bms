@@ -22,6 +22,7 @@ import { SkinController } from '../design/skin';
 import { bubbleChrome } from '../styles/bubble-chrome';
 import { tr } from '../i18n/msg/live';
 import { viewLimit } from '../shell/page-gate';
+import { replaceRoute } from '../router';
 
 const EMPTY: ViewBody = { name: '', cameras: [], cols: 2, rows: 2, shared: false, kiosk: false };
 

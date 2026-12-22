@@ -5,8 +5,8 @@
 import { api, get, path, post, put } from './client';
 
 export type SubjectKind = 'user' | 'role';
-export type PageMode = 'perm' | 'only' | 'except';
-export interface RecorderLine {
+type PageMode = 'perm' | 'only' | 'except';
+interface RecorderLine {
   live: boolean;
   rec: boolean;
   exp: boolean;
@@ -22,14 +22,14 @@ export interface PageAccessMark {
   recorders: 'all' | 'list';
   limited: boolean;
 }
-export interface PageAccessChoice {
+interface PageAccessChoice {
   mode: PageMode;
   open: string[];
   closed: string[];
   home: string;
   views: string[];
 }
-export interface RecorderChoice {
+interface RecorderChoice {
   mode: 'all' | 'list';
   all: RecorderLine;
   each: Record<string, RecorderLine>;
