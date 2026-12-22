@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..errors import ApiError, not_found
 from ..i18n import localize_for, t
-from ..rbac import INSTALLATION, Principal, audited_refusal, require
+from ..rbac import INSTALLATION, Principal, audited_refusal, effective_permissions, require
 from ..services import page_access as pa
 from ..services import page_access_admin as admin
 from ..wire import page_access as W
@@ -66,15 +66,18 @@ def _subject(conn: sqlite3.Connection, kind: str, sid: str) -> None:
 
 def _writer(conn: sqlite3.Connection, principal: Principal, kind: str, sid: str, request: Request) -> None:
     """Who may change a choice. Both permissions go through require(): the refusal is audited and the step-up gate is asked."""
-    require(conn, principal, "rbac.assign", INSTALLATION)
-    require(conn, principal, "rbac.roles.manage", INSTALLATION)
+    mine = pa.limits(conn, principal)
+    # a limited person holds neither permission (page_access.GRANTING): he is told why, once it is known that he would hold them otherwise
+    if mine is None or not pa.GRANTING <= set(effective_permissions(conn, principal, INSTALLATION, limited=False)):
+        require(conn, principal, "rbac.assign", INSTALLATION)
+        require(conn, principal, "rbac.roles.manage", INSTALLATION)
     _subject(conn, kind, sid)
 
     def refuse(status: int, code: str) -> ApiError:
         return audited_refusal(conn, principal, ApiError(status, f"page_access_{code}", t(f"page_access.{code}")), action="page_access.save", resource_type=kind,
                                resource_id=sid, reason=f"page_access_{code}", request_id=_rid(request))
 
-    if pa.limits(conn, principal) is not None:
+    if mine is not None:
         raise refuse(403, "limited_actor")
     if kind == "user" and sid == principal.user_id:
         raise refuse(403, "own")

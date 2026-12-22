@@ -293,18 +293,26 @@ def _drop_dead_allows(conn: sqlite3.Connection, rows: list[sqlite3.Row]) -> list
     return [b for b in rows if b["effect"] == "deny" or (b["scope_type"], b["scope_id"]) not in dead]
 
 
+# `page_limits` (PAGE-ACCESS-2770): does anybody carry a page or recorder choice? Asked here, in the statement every decision runs anyway,
+# so a loop over many people pays nothing for the feature and no cache can go stale (services/page_access.limits reads it).
+_BINDINGS_SQL = """SELECT b.*, {limits} AS page_limits FROM bindings b
+           WHERE b.revoked_at IS NULL AND (b.expires_at IS NULL OR b.expires_at > ?)
+             AND ((b.subject_kind = 'user' AND b.subject_id = ?)
+                  OR (b.subject_kind = 'group' AND b.subject_id IN (SELECT group_id FROM group_members WHERE user_id = ?)))"""
+
+
 def _active_bindings(conn: sqlite3.Connection, principal: Principal) -> list[sqlite3.Row]:
     """The principal's bindings in force (direct and through a group). An allow bound on a deleted / orphaned place is left out
     (`_drop_dead_allows`): every reader of this list - authorize, effective_permissions, permissions_anywhere, the camera scope,
     bindings_of (/me and the role checks built on it), has_any_binding - then agrees that it grants nothing."""
     now = now_iso()
-    rows = conn.execute(
-        """SELECT b.* FROM bindings b
-           WHERE b.revoked_at IS NULL AND (b.expires_at IS NULL OR b.expires_at > ?)
-             AND ((b.subject_kind = 'user' AND b.subject_id = ?)
-                  OR (b.subject_kind = 'group' AND b.subject_id IN (SELECT group_id FROM group_members WHERE user_id = ?)))""",
-        (now, principal.user_id, principal.user_id),
-    ).fetchall()
+    args = (now, principal.user_id, principal.user_id)
+    try:
+        rows = conn.execute(_BINDINGS_SQL.format(limits="EXISTS(SELECT 1 FROM page_access)"), args).fetchall()
+    except sqlite3.OperationalError as exc:
+        if "no such table: page_access" not in str(exc):
+            raise
+        rows = conn.execute(_BINDINGS_SQL.format(limits="0"), args).fetchall()  # a database from before migration 0260: nobody is limited
     if str(principal.user_id or "").startswith(LOCAL_ID_PREFIX):
         # USR2 defence in depth: a local identity never holds system_admin, and never anything through a group (the routes refuse
         # both; a row written behind their back - a restored archive, a hand edit - still grants nothing)
@@ -583,11 +591,12 @@ def permissions_fingerprint(conn: sqlite3.Connection, principal: Principal) -> s
     from .services.active_users import is_disabled
 
     parts = [f"active={0 if is_disabled(conn, principal.user_id) else 1}"]  # moves when either side disables the user
-    for b in sorted(_active_bindings(conn, principal), key=lambda r: r["id"]):
+    bindings = _active_bindings(conn, principal)
+    for b in sorted(bindings, key=lambda r: r["id"]):
         parts.append("|".join((b["id"], b["role_id"], ",".join(sorted(role_permissions(conn, b["role_id"]))), b["scope_type"], b["scope_id"], b["effect"], b["expires_at"] or "")))
     from .services import page_access
 
-    lim = page_access.limits(conn, principal)
+    lim = page_access.limits(conn, principal, bindings)
     if lim is not None:  # PAGE-ACCESS-2770: the choice moves the fingerprint, so an open shell follows it at once
         parts.append("page_access=" + lim.digest)
     return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()[:16]

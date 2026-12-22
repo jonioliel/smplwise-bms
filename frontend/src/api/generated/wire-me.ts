@@ -68,6 +68,7 @@ export interface Me {
   permission_revision: number;
   permissions_fingerprint: string;
   permissions_changed: boolean;
+  page_access: MePageAccess | null;
   bootstrap_state: string;
   mode: "full" | "ha_only";
   capabilities: Record<string, unknown>;
@@ -119,6 +120,18 @@ export interface MeModules {
   shift: boolean;
   tenants: boolean;
   tenants_kind: "commercial" | "mixed" | "residential";
+}
+
+/**
+ * What an administrator left open to this person (services/page_access.me_block). `open` None: every page by permission (the choice
+ * sets only a home page, saved views or recorders); `views` None: not limited to saved views.
+ */
+export interface MePageAccess {
+  open: string[] | null;
+  home: string;
+  recordings: boolean;
+  views: string[] | null;
+  sources_limited: boolean;
 }
 
 /** CR-READY96: the last recorded readiness score (services/readiness.chip). */

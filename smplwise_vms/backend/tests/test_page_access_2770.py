@@ -417,17 +417,20 @@ def test_a_limited_person_hands_out_no_access(fresh):
     _binding(w["settings"], "boss", "boss", "installation", "*")
     gid = c.post("/api/v1/access/groups", json={"name": "צוות"}).json()["id"]
 
+    def rev() -> int:
+        return next(g["revision"] for g in c.get("/api/v1/access/groups").json()["groups"] if g["id"] == gid)
+
     def roads(user: str) -> dict[str, int]:
         h = as_user(user)
         bind = {"role_id": "viewer", "scope_type": "site", "scope_id": w["site"], "effect": "allow"}
         return {"bind": c.post("/api/v1/access/bindings", json={"subject_kind": "user", "subject_id": "dev-dana", **bind}, headers=h).status_code,
                 "bulk": c.post("/api/v1/access/bindings/bulk", json={"items": [{"subject_kind": "user", "subject_id": "dev-dana", **bind}]}, headers=h).status_code,
-                "group binding": c.post(f"/api/v1/access/groups/{gid}/bindings", json=bind, headers=h).status_code,
-                "group members": c.put(f"/api/v1/access/groups/{gid}/members", json={"user_ids": [f"dev-{user}"]}, headers=h).status_code,
+                "group binding": c.post(f"/api/v1/access/groups/{gid}/bindings", json={**bind, "revision": rev()}, headers=h).status_code,
+                "group members": c.put(f"/api/v1/access/groups/{gid}/members", json={"user_ids": ["dev-dana"], "revision": rev()}, headers=h).status_code,
                 "role": c.post("/api/v1/access/roles", json={"name": f"חדש {user}", "permissions": ["video.live"]}, headers=h).status_code}
 
     before = roads("boss")
-    assert 403 not in (before["bind"], before["group binding"], before["role"]), before
+    assert set(before.values()) <= {200, 201, 409}, before  # 409: the bulk road meets the binding the first road made
     for kind, sid, who in (("user", "dev-boss", "boss"), ("role", "boss", "boss"), ("role", "site_admin", "site")):
         _choose(w["settings"], kind, sid, mode="except", closed=RECORDINGS)
         assert set(roads(who).values()) == {403}, (kind, sid, roads(who))
