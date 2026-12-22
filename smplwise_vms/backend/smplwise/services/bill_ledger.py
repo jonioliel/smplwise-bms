@@ -29,6 +29,7 @@ from typing import Any
 from ..audit import audit as _audit_row
 from ..db import new_id, now_iso
 from ..errors import ApiError, conflict, not_found
+from . import account_span
 from . import energy_periods as per
 from . import energy_pricing as px
 from ..error_text import tpl
@@ -238,6 +239,7 @@ def insert_draft(kind: BillKind, conn: sqlite3.Connection, account: sqlite3.Row,
                  request_id: str | None, client_request_id: str | None, replaces: sqlite3.Row | None = None) -> str:
     """The write half of "create a draft" (inside the caller's write transaction; the computation was done before). `comp` carries the
     snapshot, `total` and the `kind.quantity` attribute; they are stored exactly as computed."""
+    account_span.refuse_bill(conn, kind.name, account["id"], p)  # CUSTOMER-TURNOVER-2780: never the days of the next or the previous customer
     if replaces is None:
         hit = overlapping(kind, conn, account["id"], p)
         if hit:

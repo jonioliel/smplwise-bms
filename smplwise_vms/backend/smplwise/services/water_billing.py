@@ -33,6 +33,7 @@ from ..db import Database, has_table, new_id, now_iso
 from ..errors import ApiError, conflict, not_found
 from ..i18n import DEFAULT_LANG
 from ..sysnote import note
+from . import account_span
 from . import bill_ledger as bl
 from . import energy_billing as eb
 from . import energy_counter as ec
@@ -479,6 +480,7 @@ def update_account(conn: sqlite3.Connection, provider: WaterReadings, aid: str, 
     f = _account_fields(conn, provider, body, row, installation_tz)
     meters = f.pop("_meters", None)
     bl.guard_cycle_change(KIND, conn, row, f)  # DATA-RULES-2540 (review D-01): a cycle change never leaves days unbilled
+    account_span.refuse_change(conn, KIND.name, row, f)  # CUSTOMER-TURNOVER-2780
     if f:
         sets = ", ".join(f"{k} = ?" for k in f)
         conn.execute(f"UPDATE water_accounts SET {sets}, revision = revision + 1, updated_at = ? WHERE id = ?", (*f.values(), now_iso(), aid))
@@ -729,6 +731,9 @@ def account_status(conn: sqlite3.Connection, provider: WaterReadings, acc: sqlit
     p = per.period_containing(c, max(today, c.first_start))
     out: dict[str, Any] = {"period": p.as_api() if p else None, "day_of_period": None, "days": None, "m3_so_far": None, "meters": [], "stale": [],
                            "billing_gaps": [g.as_api() for g in bl.billing_gaps(KIND, conn, acc["id"])]}  # DATA-RULES-2-2550
+    last = account_span.of(conn, KIND.name, acc["id"]).last
+    if last is not None and today > last:  # CUSTOMER-TURNOVER-2780: the meter counts for the next customer now
+        out["period"] = p = None
     if p is None:
         return out
     out["day_of_period"], out["days"] = min(p.days, (today - p.start).days + 1), p.days
@@ -828,6 +833,7 @@ def account_history(conn: sqlite3.Connection, provider: WaterReadings, account: 
         return {"periods": []}
     rows: list[dict[str, Any]] = []
     started = [p for p in per.previous_like(ref, cycle, past) + [ref] if p.start <= today]
+    started = account_span.of(conn, KIND.name, account["id"]).clip(started)  # CUSTOMER-TURNOVER-2780
     sealed, shown = bl.period_bills(KIND, conn, account["id"], started)  # one read of the account's bills, not two per period (04:F26)
     for p in started:
         entry = period_m3(conn, provider, account, p, comp, sealed)
