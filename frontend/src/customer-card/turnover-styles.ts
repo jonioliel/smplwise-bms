@@ -43,6 +43,7 @@ export const turnoverCss = css`
   .issue .keys { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sw-s-1h); flex: none; }
   .before { display: flex; flex-direction: column; gap: var(--sw-s-1h); flex: none; }
 
+  .issue.waits { inline-size: 100%; border: 0; font: inherit; font-size: var(--sw-fs-sm); font-weight: var(--sw-fw-semibold); text-align: start; cursor: pointer; }
   .foot { inline-size: 100%; }
   .foot .keys { display: flex; gap: var(--sw-s-2); flex: none; }
   .sum { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sw-s-1h); color: var(--sw-text-2); font-size: var(--sw-fs-sm); flex: 1; min-inline-size: 0; }
@@ -50,7 +51,9 @@ export const turnoverCss = css`
   .rows { display: flex; flex-direction: column; gap: var(--sw-s-2); }
 
   :host([data-layout='mid']) .two { gap: var(--sw-s-4); }
-  :host([data-layout='phone']) .stage { min-block-size: 0; }
+  :host([data-layout='phone']) .stage { min-block-size: 0; scroll-margin-block-start: var(--sw-s-10); }
+  :host([data-layout='phone']) .before { scroll-margin-block-start: var(--sw-s-3); }
+  :host([data-layout='phone']) .well .tx small { white-space: normal; }
   :host([data-layout='phone']) .two { grid-template-columns: minmax(0, 1fr); gap: var(--sw-s-4); }
   :host([data-layout='phone']) .over .gap { padding-inline: var(--sw-s-3); }
   :host([data-layout='phone']) .over b { font-size: var(--sw-fs-md); }

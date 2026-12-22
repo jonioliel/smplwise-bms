@@ -7,6 +7,7 @@ import { addDays, daysInclusive } from '../format/day-key';
 import type { AccountRef, NextAsk, TurnoverAsk } from '../api/customer-turnover';
 import type { CustomerHolding } from '../api/generated/wire-customers';
 import type { Turnover, TurnoverIssue, TurnoverManual, TurnoverPreview, TurnoverSame } from '../api/generated/wire-customer-turnover';
+import type { TurnoverStart } from './turnover';
 
 export type Who = 'new' | 'known' | 'none';
 
@@ -29,11 +30,17 @@ export interface Choice {
   leaving: readonly string[] | null;
 }
 
-/** The form as it opens: the last day was yesterday, the next customer starts today. */
-export const freshChoice = (today: string, endedOn: string | null = null): Choice => ({
-  endsOn: endedOn ?? addDays(today, -1), startsOn: today, who: 'new', kind: 'person', name: '', phone: '', taxId: '', email: '', customerId: '', billingId: '',
-  contacts: [], notSame: [], accounts: null, leaving: null,
-});
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** The day another form already said the next customer comes in; '' when it said none. */
+export const saidStart = (start: TurnoverStart | null): string => (start?.startsOn && DAY.test(start.startsOn) ? start.startsOn : '');
+/** The form as it opens: the last day was yesterday, the next customer starts today. `start`: what was already typed about him in another form. */
+export function freshChoice(today: string, endedOn: string | null = null, start: TurnoverStart | null = null): Choice {
+  const startsOn = saidStart(start) || today;
+  return {
+    endsOn: endedOn ?? addDays(startsOn, -1), startsOn, who: 'new', kind: start?.kind ?? 'person', name: start?.name?.trim() ?? '', phone: start?.phone?.trim() ?? '', taxId: '', email: '',
+    customerId: '', billingId: '', contacts: [], notSame: [], accounts: null, leaving: null,
+  };
+}
 
 /** The stay the dialog is about: of this unit (or floor) the one that runs, else the one that ended last. Never another place of the customer. */
 export function stayOf(holdings: readonly CustomerHolding[], placeId: string): CustomerHolding | null {
@@ -43,7 +50,6 @@ export function stayOf(holdings: readonly CustomerHolding[], placeId: string): C
 /** The customer already left: the last day is known, and only who enters is still open. */
 export const hasLeft = (h: Pick<CustomerHolding, 'running' | 'ends_on'>, today: string): boolean => !h.running && !!h.ends_on && h.ends_on < today;
 
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
 export type Problem = 'end' | 'start' | 'order' | 'name' | 'customer';
 export function problemsOf(c: Choice): Problem[] {
   const out: Problem[] = [];
@@ -86,7 +92,7 @@ export function askOf(c: Choice, holdingId: string, left: boolean): TurnoverAsk 
 /** What the person can do about it here. */
 export type Fix = 'dates' | 'bill' | 'same' | 'accounts' | 'account' | 'next' | 'enter' | 'choice';
 const BLOCKER_FIX: Readonly<Record<string, Fix>> = {
-  day_not_over: 'dates', billed_after: 'bill', place_held: 'dates', customer_same: 'same', choose_accounts: 'accounts', bill_failed: 'account',
+  day_not_over: 'dates', billed_after: 'bill', paid_after: 'dates', place_held: 'dates', customer_same: 'same', choose_accounts: 'accounts', bill_failed: 'account',
   account_failed: 'account', account_taken: 'accounts', customer_closed: 'next', already_left: 'enter',
 };
 /** An unknown blocker leads back to the choices: whatever it is, something there has to change. */

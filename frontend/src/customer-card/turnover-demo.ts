@@ -22,12 +22,12 @@ export function demoTurnovers(state: DemoState): TurnoverSource {
   const leaver = worst ? LONG : 'נועה ברקת';
   const place: TurnoverPlace = { holding_id: HOLDING, unit_id: 'u412', floor_id: null, label: '412', kind: 'apartment', floor_name: 'קומה 4', building_id: 'b1', building_name: 'מגדל האלה' };
   const customers = [
-    head('c2', leaver, '1042', '050-555-0142'), head('c5', 'אופק מזור', '1077', '050-555-0177'), head('c6', 'סטודיו אופק', '1083', '050-555-0183', 'company'),
+    head('c2', leaver, '1067', '050-555-0171'), head('c5', 'אופק מזור', '1077', '050-555-0177'), head('c6', 'סטודיו אופק', '1083', '050-555-0183', 'company'),
     head('c7', 'ענבר גלים דפוס', '1055', '050-555-0155', 'company'), head('c8', 'תמר ניב', '', '050-555-0168'), head('c9', 'רועי אשכול', '1091', '050-555-0191'), head('c10', 'גליה שקד', '1096', '050-555-0196'),
   ];
   const card: CustomerCard = {
-    id: 'c2', kind: 'person', name: leaver, revision: 3, billing: { id: 'e-c2', customer_number: '1042', closed: false }, phone: '050-555-0142',
-    holdings: [{ id: HOLDING, unit_id: 'u412', floor_id: null, label: '412', kind: 'apartment', floor_name: 'קומה 4', building_id: 'b1', building_name: 'מגדל האלה', starts_on: '2023-05-01', ends_on: null, running: true, together: false }],
+    id: 'c2', kind: 'person', name: leaver, revision: 3, billing: { id: 'e-c2', customer_number: '1067', closed: false }, phone: '050-555-0171',
+    holdings: [{ id: HOLDING, unit_id: 'u412', floor_id: null, label: '412', kind: 'apartment', floor_name: 'קומה 4', building_id: 'b1', building_name: 'מגדל האלה', starts_on: '2026-03-01', ends_on: null, running: true, together: false }],
     contacts: ['נועה ברקת', 'איתן ברקת', 'חיה דרורי'].map((name, i) => ({ card_id: `p${i + 1}`, name, role: i === 2 ? 'owner' : 'renter', unit_id: 'u412', left: false, sees_bills: i === 0 })), elsewhere: false,
   };
   let last: TurnoverPreview | null = null;
@@ -52,7 +52,7 @@ export function demoTurnovers(state: DemoState): TurnoverSource {
     const month = `${endsOn.slice(0, 7)}-01`;
     return {
       medium, id, name, chosen: true,
-      final: { period: days(month, endsOn), quantity: power ? (worst ? '92843.10' : '206.00') : '5.50', unit, total: power ? (worst ? '128430.55' : '206.30') : '44.20', bill_id: null },
+      final: { period: days(month, endsOn), quantity: power ? (worst ? '92843.10' : silent ? '194.40' : '206.00') : '5.50', unit, total: power ? (worst ? '128430.55' : silent ? '194.68' : '206.30') : '44.20', bill_id: null },
       meters: [{
         meter_id: meter, name: power ? 'מונה חשמל 412' : 'מונה מים 412',
         closing: silent ? { at: `${addDays(endsOn, -1)}T09:20:00+02:00`, value: '84198.400', kind: 'last_report' } : { at: midnight(addDays(endsOn, 1)), value: power ? '84210.000' : '1184.200', kind: 'reading' },

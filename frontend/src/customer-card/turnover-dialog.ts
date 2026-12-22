@@ -12,7 +12,7 @@ import '../components/sw-skeleton';
 import '../components/sw-state-panel';
 import { ApiError, describeError } from '../api/client';
 import { turnovers, type AccountRef, type TurnoverAsk, type UnitPerson } from '../api/customer-turnover';
-import type { CustomerCard, CustomerHead, CustomerHolding } from '../api/generated/wire-customers';
+import type { CustomerCard, CustomerHead, CustomerHolding, CustomerSame } from '../api/generated/wire-customers';
 import type { Turnover, TurnoverAccount, TurnoverIssue, TurnoverPerson, TurnoverPreview, TurnoverUndone } from '../api/generated/wire-customer-turnover';
 import { commandId } from '../api/request-id';
 import { TabsModeController } from '../shell/tabs-mode';
@@ -20,15 +20,17 @@ import { addDays } from '../format/day-key';
 import { tr } from '../i18n/msg/customer-turnover';
 import { residentsCss } from '../tenants/residents-styles';
 import type { Layout } from './base';
-import type { Customer, Person, SameHit } from './model';
+import type { Typed } from './doors';
 import { customerCss } from './styles';
+import type { TurnoverStart } from './turnover';
 import { mayTurnOver } from './turnover-access';
 import {
-  askOf, choosesAccounts, chosenAccounts, emptyDays, fixOfBlocker, freshChoice, hasLeft, idsOfSame, mayApprove, missingOf, pageOf, problemsOf, stayOf, textsOf, turnoverOf, withAccount, withLeaving,
+  askOf, choosesAccounts, chosenAccounts, emptyDays, fixOfBlocker, freshChoice, hasLeft, idsOfSame, mayApprove, missingOf, pageOf, problemsOf, saidStart, stayOf, textsOf, turnoverOf, withAccount, withLeaving,
   type Choice, type Missing, type Problem, type Who,
 } from './turnover-logic';
 import { turnoverCss } from './turnover-styles';
-import { accountHref, adviceText, amount, autoText, billHref, billState, day, emptyText, mediumIcon, mediumText, money, personText, placeLine, placeText, readingText, span } from './turnover-words';
+import { accountHref, adviceText, amount, autoText, billHref, billState, day, emptyText, mediumIcon, mediumText, money, personText, placeLine, readingText, span } from './turnover-words';
+import { placeText } from './words';
 
 type Phase = 'loading' | 'error' | 'forbidden' | 'nowhere' | 'choose' | 'preview' | 'saved' | 'undone';
 /** What was done, for whoever opened the dialog. It stays open and shows the result; `close` follows when the person is finished. */
@@ -36,12 +38,15 @@ export type TurnoverDone = { kind: 'saved'; turnover: Turnover } | { kind: 'undo
 /** The answers of a save after which only a new preview can say what is true now. */
 const LOOK_AGAIN: readonly string[] = ['turnover_changed', 'turnover_blocked', 'turnover_missing', 'customer_same', 'request_reused'];
 const MID_QUERY = '(max-width: 1099px)';
+/** A low screen: with something missing there is room for one person in a list. */
+const LOW = '(max-height: 859px)';
 const PHONE = '(max-width: 767px)';
 
 /**
  * CUSTOMER-TURNOVER-UI-2780 `<customer-turnover-dialog>`: one customer leaves a unit and the next one enters, in one action. Choose (the last
  * day, who enters and when), look at what will happen, approve; afterwards the drafts of the last bills and one undo.
- * `customerId`: who leaves. `unitId`: the unit (or the floor) that passes on. Events: `done` (TurnoverDone, after a save and after an undo)
+ * `customerId`: who leaves. `unitId`: the unit (or the floor) that passes on. `start`: what another form already knows about who enters, read
+ * once when the dialog opens. Events: `done` (TurnoverDone, after a save and after an undo)
  * and `close`. The server computes every figure and every sentence; this screen decides by `code` and shows `text`.
  */
 @customElement('customer-turnover-dialog')
@@ -49,6 +54,7 @@ export class CustomerTurnoverDialog extends LitElement {
   @property({ type: Boolean }) open = false;
   @property() customerId = '';
   @property() unitId = '';
+  @property({ attribute: false }) start: TurnoverStart | null = null;
   @property({ reflect: true, attribute: 'data-layout' }) layout: Layout = 'wide';
 
   @state() private phase: Phase = 'loading';
@@ -69,7 +75,8 @@ export class CustomerTurnoverDialog extends LitElement {
   @state() private done: Turnover | null = null;
   @state() private undone: TurnoverUndone | null = null;
   @state() private askUndo = false;
-  @state() private hits: readonly SameHit<Customer>[] = [];
+  @state() private hits: readonly CustomerSame[] = [];
+  @state() private low = false;
   @state() private reading: Missing | null = null;
   private asked: TurnoverAsk | null = null;
   private requestId = '';
@@ -78,13 +85,14 @@ export class CustomerTurnoverDialog extends LitElement {
   private readonly tabs = new TabsModeController(this, 'area');
   private readonly onWidth = () => {
     this.layout = this.widths[1]?.matches ? 'phone' : this.widths[0]?.matches ? 'mid' : 'wide';
+    this.low = !!this.widths[2]?.matches;
   };
 
   static styles = [residentsCss, customerCss, turnoverCss];
 
   connectedCallback() {
     super.connectedCallback();
-    this.widths = [window.matchMedia(MID_QUERY), window.matchMedia(PHONE)];
+    this.widths = [window.matchMedia(MID_QUERY), window.matchMedia(PHONE), window.matchMedia(LOW)];
     for (const w of this.widths) w.addEventListener('change', this.onWidth);
     this.onWidth();
   }
@@ -102,7 +110,10 @@ export class CustomerTurnoverDialog extends LitElement {
 
   protected updated(changed: Map<PropertyKey, unknown>) {
     // the pressed key is gone with its step: the reader (and the keyboard) goes on from the top of the new one
-    if (changed.has('phase') && changed.get('phase') !== undefined && this.open) this.renderRoot.querySelector<HTMLElement>('.stage')?.focus({ preventScroll: true });
+    if (!changed.has('phase') || changed.get('phase') === undefined || !this.open) return;
+    const stage = this.renderRoot.querySelector<HTMLElement>('.stage');
+    stage?.focus({ preventScroll: true });
+    if (this.layout === 'phone') stage?.scrollIntoView({ block: 'start' }); // a phone scrolls: a new step starts at its top
   }
 
   // ------------------------------------------------------------------------------------------------ the steps
@@ -132,8 +143,8 @@ export class CustomerTurnoverDialog extends LitElement {
   private take(stay: CustomerHolding, made: Turnover | null) {
     this.stay = stay;
     const today = turnovers().today();
-    this.choice = freshChoice(today, hasLeft(stay, today) ? stay.ends_on : null);
-    this.startTouched = this.left;
+    this.choice = freshChoice(today, hasLeft(stay, today) ? stay.ends_on : null, this.start);
+    this.startTouched = this.left || !!saidStart(this.start);
     this.done = made;
     this.phase = made?.starts_on ? 'saved' : 'choose';
     this.residents = [];
@@ -255,31 +266,29 @@ export class CustomerTurnoverDialog extends LitElement {
     this.hits = view.same.map((s, i) => {
       const c = cards[i];
       return {
-        reasons: s.reasons as SameHit['reasons'],
-        customer: {
-          id: s.id ?? s.energy_customer_id ?? '', kind: c?.kind === 'company' ? 'company' : 'person', name: s.name, number: c?.billing?.customer_number ?? '', taxId: c?.tax_id ?? '', phone: c?.phone ?? '', email: '', since: '',
-          holdings: (c?.holdings ?? []).filter((h) => h.running).map((h) => ({ id: h.id, what: placeText(h), where: h.building_name ?? '', from: '', until: null })),
-          contacts: [], bills: [], inquiries: [], access: [], power: [], water: [], accounts: { power: 0, water: 0 },
-        },
+        id: s.id, energy_customer_id: s.energy_customer_id, card_id: null, name: s.name, customer_number: c?.billing?.customer_number ?? null, reasons: s.reasons as CustomerSame['reasons'], sure: true,
+        can_link: !c?.billing?.closed, places: (c?.holdings ?? []).filter((h) => h.running), ...(c?.phone ? { phone: c.phone } : {}), ...(c?.tax_id ? { tax_id: c.tax_id } : {}),
       };
     });
   }
 
-  private onSame(d: { same: boolean; id: string }) {
+  /** '' : another customer; else the one it is. */
+  private onSame(id: string) {
     const same = this.view?.same ?? [];
     this.hits = [];
-    if (!d.same) this.set({ notSame: [...new Set([...this.choice.notSame, ...idsOfSame(same)])] });
-    else if (same.some((s) => s.id === d.id)) {
-      this.set({ who: 'known', customerId: d.id });
+    if (!id) this.set({ notSame: [...new Set([...this.choice.notSame, ...idsOfSame(same)])] });
+    else if (same.some((s) => s.id === id)) {
+      this.set({ who: 'known', customerId: id });
       void this.needCustomers();
-    } else this.set({ billingId: d.id });
+    } else this.set({ billingId: id });
     void this.look();
   }
 
   private sameDialog() {
-    const typed: Person = { name: this.choice.name, phone: this.choice.phone, taxId: this.choice.taxId };
-    return html`<customer-same-dialog .open=${this.hits.length > 0} .layout=${this.layout} .typed=${typed} place=${this.stay ? placeText(this.stay) : ''} .hits=${this.hits}
-      @close=${(e: Event) => { e.stopPropagation(); this.hits = []; }} @answer=${(e: CustomEvent<{ same: boolean; id: string }>) => { e.stopPropagation(); this.onSame(e.detail); }}></customer-same-dialog>`;
+    const { name, phone, taxId } = this.choice;
+    const typed: Typed = { name, phone, taxId, place: this.stay ? placeText(this.stay) : '' };
+    return html`<customer-same-dialog .open=${this.hits.length > 0} .typed=${typed} .hits=${this.hits}
+      @close=${(e: Event) => { e.stopPropagation(); this.hits = []; }} @answer=${(e: CustomEvent<{ id: string }>) => { e.stopPropagation(); this.onSame(e.detail.id); }}></customer-same-dialog>`;
   }
 
   // ------------------------------------------------------------------------------------------------ what is missing: the existing reading forms, or a resident's customer
@@ -467,7 +476,7 @@ export class CustomerTurnoverDialog extends LitElement {
   private preview() {
     const v = this.view;
     if (!v) return nothing;
-    const tight = this.layout !== 'phone' && v.blockers.length + v.missing.length > 0;
+    const tight = this.layout !== 'phone' && v.blockers.length + v.missing.length > 0 && (this.low || v.blockers.length > 0);
     const missing = missingOf(v);
     const out = this.page('out', v.accounts, 2);
     const into = this.page('in', v.accounts.filter((a) => a.opens), 2);
@@ -485,7 +494,7 @@ export class CustomerTurnoverDialog extends LitElement {
         <section class="col" aria-label=${tr('הלקוח הבא')}><div class="hd"><h3>${tr('חשבונות חדשים')}</h3><span class="sp"></span>${this.pager('in', into)}</div>
           ${into.rows.length ? html`<p class="dim">${tr('אותם מונים ואותו מחיר, מקריאת יום הכניסה.')}</p><div class="list">${into.rows.map((a) => this.inAccount(a))}</div>` : html`<p class="dim">${v.next ? tr('לא נפתח חשבון חדש.') : tr('אין לקוח בא, ולכן לא נפתח חשבון חדש.')}</p>`}
           ${come.rows.length ? html`<div class="hd"><h3>${tr('באפליקציה')}</h3><span class="sp"></span>${this.pager('entering', come)}</div><div class="list">${come.rows.map((p) => this.person(p))}</div>` : nothing}</section></div>
-      ${permanent.length || missing.length ? html`<div class="before" role="group" aria-label=${tr('לפני האישור')}>
+      ${permanent.length || missing.length ? html`<div class="before" role="group" aria-label=${tr('לפני האישור')} data-before>
         ${permanent.length ? html`<div class="note-box calm" data-permanent><sw-icon name="info" size="16"></sw-icon><span>${permanent.join(' ')}</span></div>` : nothing}
         ${lacks.rows.map((m) => this.lack(m))}
         ${missing.length ? html`<div class="row"><sw-checkbox data-accept label=${tr('ראיתי מה חסר, ואפשר להמשיך כך')} .checked=${this.accepted} ?disabled=${!!this.busy || v.blockers.length > 0} @change=${(e: CustomEvent<{ checked: boolean }>) => (this.accepted = e.detail.checked)}></sw-checkbox><span class="sp"></span>${this.pager('lacks', lacks)}</div>` : nothing}</div>` : nothing}`;
@@ -551,6 +560,15 @@ export class CustomerTurnoverDialog extends LitElement {
     return html`<div class="sum">${tags.length ? html`<span>${tr('ייווצר:')}</span>${tags.map((t) => html`<span class="tag acc">${t}</span>`)}` : nothing}</div>`;
   }
 
+  /** On a phone what is missing lies below the first screen: while it holds the approval, the way to it stands beside the locked key. */
+  private waits() {
+    const v = this.view;
+    if (this.layout !== 'phone' || !v || v.blockers.length || !v.missing.length || this.accepted) return null;
+    const n = missingOf(v).length;
+    const go = () => this.renderRoot.querySelector('[data-before]')?.scrollIntoView({ block: 'start' });
+    return html`<button type="button" class="issue waits" data-waits @click=${go}><sw-icon name="warning" size="18"></sw-icon><span class="say">${n === 1 ? tr('חסר דבר אחד. לצפייה ולאישור') : tr('חסרים {n} דברים. לצפייה ולאישור', { n })}</span></button>`;
+  }
+
   private footer() {
     const close = html`<button type="button" class="pill" data-shut @click=${() => this.shut()}>${tr('סגירה')}</button>`;
     if (this.phase === 'choose') {
@@ -559,7 +577,7 @@ export class CustomerTurnoverDialog extends LitElement {
     }
     if (this.phase === 'preview' && this.view) {
       const ok = !this.busy && mayApprove(this.view, this.accepted);
-      return html`<div class="foot" slot="footer">${this.outcome()}<div class="keys"><button type="button" class="pill" data-back ?disabled=${this.busy === 'save'} @click=${() => { this.refusal = ''; this.phase = 'choose'; }}>${tr('חזרה')}</button>
+      return html`<div class="foot" slot="footer">${this.waits() || this.outcome()}<div class="keys"><button type="button" class="pill" data-back ?disabled=${this.busy === 'save'} @click=${() => { this.refusal = ''; this.phase = 'choose'; }}>${tr('חזרה')}</button>
         <button type="button" class="pill primary" data-approve ?disabled=${!ok} @click=${(e: MouseEvent) => void this.save(e)}><sw-icon name="check" size="16"></sw-icon>${this.busy === 'save' ? tr('שומרים...') : this.view.next ? tr('אישור ההחלפה') : tr('אישור העזיבה')}</button></div></div>`;
     }
     return html`<div class="foot" slot="footer"><span class="sp"></span><div class="keys">${close}</div></div>`;
