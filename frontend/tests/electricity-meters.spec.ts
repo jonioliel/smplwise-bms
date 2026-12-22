@@ -289,6 +289,45 @@ test.describe('electricity: retention settings', () => {
     expect(patch?.body).toEqual({ 'energy.raw_retention_days': 120 });
   });
 
+  test('METER-SETTINGS-2790: a shorter time says from what date it deletes and asks first; a time that leaves nothing out is saved at once', async ({ page }) => {
+    const ago = (days: number) => new Date(Date.now() - days * 86_400_000);
+    const day = (d: Date) => new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Jerusalem' }).format(d).replaceAll('/', '.');
+    const mock = await open(page, '/system/infra/retention', { perms: PERMS.admin, volume: { free: 40 * 1_073_741_824, oldest: { measure_detail: ago(88).toISOString(), raw: ago(20).toISOString() } } });
+    const root = page.locator(`${SECTION} [data-elec="retention"][data-state="ready"]`);
+    await expect(root.locator('[data-size="free"]')).toContainText('40.0', { timeout: 15_000 });
+    await expect(root.locator('[data-size="used"]')).toContainText('314');
+    await expect(root.locator('[data-retention-fixed]')).toContainText('30 ימים');
+    const asked = page.locator('sw-confirm-dialog');
+    const sent = () => mock.calls.filter((c) => c.method === 'PATCH' && c.path === 'settings').map((c) => c.body);
+    // the oldest reading is 20 days old: 30 days leave nothing out
+    await root.locator('[data-retention-input="raw_retention_days"]').fill('30');
+    await expect(root.locator('[data-retention-cut]')).toHaveCount(0);
+    await root.locator('[data-retention-save]').click();
+    await expect(root.locator('[data-saved]')).toBeVisible();
+    await expect(asked).toHaveCount(0);
+    expect(sent()).toEqual([{ 'energy.raw_retention_days': 30 }]);
+    // the measurements go back 88 days
+    await root.locator('[data-retention-input="measure_detail_days"]').fill('10');
+    await expect(root.locator('[data-retention="measure_detail_days"] [data-retention-cut]')).toHaveText(`יימחק מה שלפני ${day(ago(10))}`);
+    await root.locator('[data-retention-save]').click();
+    await expect(asked.locator('[data-retention-gone]')).toContainText(day(ago(10)));
+    await page.keyboard.press('Escape');
+    await expect(asked).toHaveCount(0);
+    expect(sent(), 'nothing is saved before the answer').toHaveLength(1);
+    await root.locator('[data-retention-save]').click();
+    await expect(asked.locator('[data-confirm-ok]')).toContainText('קיצור ומחיקה');
+    await asked.locator('[data-confirm-ok]').click();
+    await expect(root.locator('[data-saved]')).toBeVisible();
+    expect(sent()[1]).toEqual({ 'energy.measure_detail_days': 10 });
+  });
+
+  test('METER-SETTINGS-2790: a server that does not name the times of the measurements shows no field for them', async ({ page }) => {
+    await open(page, '/system/infra/retention', { perms: PERMS.admin });
+    const root = page.locator(`${SECTION} [data-elec="retention"][data-state="ready"]`);
+    await expect(root.locator('[data-retention]')).toHaveCount(4, { timeout: 15_000 });
+    await expect(root.locator('[data-size="free"], [data-retention-fixed]')).toHaveCount(0);
+  });
+
   test('a manager without the system permission edits only the drafts', async ({ page }) => {
     await open(page, '/system/infra/retention', { perms: PERMS.bills });
     const root = page.locator(`${SECTION} [data-elec="retention"][data-state="ready"]`);

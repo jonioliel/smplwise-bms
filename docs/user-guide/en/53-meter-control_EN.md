@@ -31,7 +31,7 @@ The address keeps the choices, so a link opens the same view or the same meter.
 | 0 | The meter was read now and the value is 0 |
 | A dash | No value. The reason is written next to it. A missing value is never shown as 0 |
 | "Late" and a time | The last reading is more than 20 minutes old. This is the last value, from the time written |
-| "Not reporting" | No reading within the time set for a meter that does not report: 60 minutes unless changed, the same as on the meters page |
+| "Not reporting" | No reading within the time that was set: 60 minutes unless changed. The meters list, the control page, the alert and the bill all use it. One meter can have a time of its own |
 | "computed" | The system calculated it: an imbalance, a board difference, the sum of a floor |
 | "Partial" | The sum lacks meters that were not read |
 
@@ -56,7 +56,7 @@ Settings > System and infrastructure > Infrastructure > **Meter alerts**.
 
 | Alert | When | Default |
 |---|---|---|
-| Not reporting | the same time after which the meters page says "not reporting" | 60 minutes |
+| Not reporting | no reading for the time that was set; the meters list, the control page and the bill use the same time | 60 minutes (15 to 1440) |
 | Voltage out of range | a phase outside the range | 230 V, 10% |
 | Phase imbalance | the current of a phase far from the mean | 40%, from 5 A |
 | Low power factor | under the limit, with a real load | 0.92, from 2 kVA |
@@ -65,8 +65,32 @@ Settings > System and infrastructure > Infrastructure > **Meter alerts**.
 
 An alert opens and closes after 10 minutes and is kept for 12 months. These times can be changed.
 
+**A meter that reports at another pace.** A meter that reports once a day was "not reporting" for most of the day. Under "Not reporting after" press **A different time for a
+meter**, then choose the meter and a time, 26 hours for example. The same is on the page of the meter: Manage > **Reporting time**. "As all the meters" gives it back to the
+general time. One meter can have from 15 minutes to 14 days.
+
 **Messages are off by default.** The alerts always show on the screen, and a message is turned on for each kind apart. Who gets it and how is set in the notification settings of the
 system. Only a person with `energy.view` can get one.
+
+## Setting: how long the data is kept (`system.configure`)
+
+Settings > System and infrastructure > Infrastructure > **Data retention**.
+
+| What | How long | Range |
+|---|---|---|
+| Measurements, every 5 minutes | 90 days | 1 to 366 |
+| Hourly summary | 26 months | 1 to 120 |
+| Raw readings | 90 days | 7 to 366 |
+| Quarter-hour data | 26 months | 3 to 120 |
+| Bills and PDF files, electricity and water | 7 years | 1 to 15 |
+| Drafts that were not issued | 30 days | 7 to 365 |
+| State history of the meters, in the main database | 30 days | fixed |
+
+At the top: the space in use now, the most it can be when the times are full (by the number of your meters), and the free space on the disk. If the space will not be enough, it
+says so.
+
+**A shorter time deletes data.** The date is written next to the field, and a question with the same date comes before it is saved. The data is deleted within the hour and
+cannot be restored. A longer time does not bring back what was deleted.
 
 ## Who sees what
 
@@ -75,7 +99,8 @@ system. Only a person with `energy.view` can get one.
 | The screen, the charts and the alerts | `energy.view` |
 | The name of the customer | `energy.bills` or `energy.manage` |
 | Readings and calibration | read only without `energy.manage` |
-| Managing a meter, and the two settings | `energy.manage` |
+| Managing a meter, its time, which meter feeds which, and the meter alerts | `energy.manage` |
+| How long the data is kept | `system.configure` (the drafts: `energy.manage`) |
 
 ## Tabs
 

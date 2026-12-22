@@ -46,6 +46,7 @@ below. The provider never writes.
 | `max_kw` | REAL | plausibility cap for the jump rule (default 100) |
 | `ratio` | REAL | 0261: the current-transformer ratio every reading is multiplied by when it is taken (default 1). For a meter that counts on the secondary side only |
 | `is_main` | INTEGER | 0261: 1 = a main or feeder meter; the meters behind it are counted by it too, so a sum never takes both |
+| `stale_after_minutes` | INTEGER NULL | METER-SETTINGS-2790: the meter's own time until it is not reporting, 15-20160; NULL = `energy.stale_after_minutes` |
 | `floor_id`, `unit_id` | TEXT NULL | 0261: the place, `floors.id` and `tenant_units.id`. NULL unit = a shared meter, a normal state |
 | `revision` | INTEGER | optimistic concurrency, starts at 1 |
 | `created_at`, `created_by`, `updated_at`, `retired_at` | TEXT | UTC ISO |
@@ -106,7 +107,7 @@ class MeterStatus:
     state: MeterState
     last_report_at: dt.datetime | None   # last time a valid numeric value was seen (None = never)
     last_value_wh: int | None            # the counter value at last_report_at
-    stale_after_minutes: int             # the setting that decides reporting / not_reporting
+    stale_after_minutes: int             # what decides reporting / not_reporting: the meter's own time, or the setting
 
 @dataclass(frozen=True)
 class MeterEvent:
@@ -190,7 +191,7 @@ class EnergyReadingsProvider(Protocol):
 3. **Coverage.** `coverage == 'full'` means no unknown time in the range. A meter that started reporting inside the range,
    or has not reported since some instant inside the range, gives `'partial'` and `wh` counts only the covered part (bill
    only what was measured, D7). A long gap between two readings is covered (the counter closes it), so it is `'full'`.
-4. **Not reporting.** `meter_status(...).state == 'not_reporting'` when `now - last_report_at > energy.stale_after_minutes`
+4. **Not reporting.** `meter_status(...).state == 'not_reporting'` when `now - last_report_at >` the meter's own time, or `energy.stale_after_minutes` when it has none
    (default 60) or never reported. Billing allows issuing and prints `last_report_at` (owner round 2, answer 6). Energy after
    the last report lands in a later period when the meter reports again (allocated by time across the gap).
    A meter with a reading sensor of its own (role `diagnostics`) reports as of its last detail read: `last_report_at` is that time (METERS-EASY-CONNECT-2780).
@@ -367,7 +368,7 @@ Per meter, per epoch; P = last accepted reading (t0), R = new reading (t1); cap 
 | `energy.interval_retention_months` | 26 | 3-120 | system.configure |
 | `energy.bill_retention_years` | 7 | 1-15 | system.configure (also the retention of `daily` totals) |
 | `energy.draft_retention_days` | 30 | 7-365 | energy.manage |
-| `energy.stale_after_minutes` | 60 | 15-1440 | energy.manage |
+| `energy.stale_after_minutes` | 60 | 15-1440 | energy.manage (one meter: `energy_meters.stale_after_minutes`) |
 | `energy.include_history_in_backup` | false | bool | backup.manage |
 
 Billing registers its key at import time: `energy.billing` (one JSON document - price mode default, payment terms, business
@@ -408,6 +409,8 @@ months x HOUR_ROW_BYTES), the two constants measured (`services/meter_history.py
   (`energy/measure.db`) is in the archive with the same setting as `energy.db`, and is restored the same way.
 
 ## Change log
+- 2026-12-23 (METER-SETTINGS-2790): migration `meter_own_time`; `stale_after_minutes` on a meter and `not_reporting_after_seconds` on each measured
+  meter; `storage` of the settings adds `oldest_at` per class, `disk_free_bytes` and `state_history`.
 - 2026-12-22 (METER-CONTROL-SERVER-2780): migration `0262_meter_control.sql`, the file `measure.db`, section 3.7, settings `energy.measure_*` and
   `energy.alert_*`, notification sources `meters.*`.
 - 2026-12-22 (METERS-EASY-CONNECT-2780): migration `0261_meters_easy_connect.sql`, sections 1.3 and 3.6, transformer ratio (also of every typed reading), main

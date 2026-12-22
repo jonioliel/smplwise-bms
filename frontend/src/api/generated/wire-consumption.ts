@@ -944,6 +944,7 @@ export interface EnergySettings {
 export interface EnergyStateHistory {
   days: number;
   sensors: number;
+  rows: number;
   bytes: number;
 }
 

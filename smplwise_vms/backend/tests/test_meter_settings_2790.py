@@ -13,7 +13,7 @@ from test_meters_easy_connect_2780 import w  # noqa: F401 - the fixture
 
 from smplwise import db as dbmod
 from smplwise.services import energy_billing as eb
-from smplwise.services import energy_sampler, exports, meter_connect
+from smplwise.services import energy_sampler, exports
 
 DAY = 24 * 60
 
@@ -21,6 +21,12 @@ DAY = 24 * 60
 @pytest.fixture()
 def world(w, monkeypatch):  # noqa: F811
     return World(w, monkeypatch)
+
+
+def quiet(world: World, n: int, name: str = "א") -> None:
+    """A meter that was read now, and is not read any more."""
+    world.put(n, name)
+    world.put(n, read=False)
 
 
 def own(world: World, n: int, minutes: int | None, expect: int = 200, user: str | None = None) -> dict:
@@ -47,7 +53,7 @@ def said(world: World) -> dict[int, tuple[str, str, str, bool]]:
 # ---------------------------------------------------------------- the time
 
 def test_without_a_change_every_meter_is_judged_by_the_hour_as_before(world):
-    world.put(1, "א", read=False)
+    quiet(world, 1)
     world.look()
     m = world.get(f"{ENERGY}/meters")
     assert (m["stale_after_minutes"], m["items"][0]["stale_after_minutes"]) == (60, None)
@@ -59,7 +65,7 @@ def test_without_a_change_every_meter_is_judged_by_the_hour_as_before(world):
 
 
 def test_the_time_of_all_the_meters_is_one_number_everywhere(world):
-    world.put(1, "א", read=False)
+    quiet(world, 1)
     world.look()
     world.patch(stale_after_minutes=120)
     world.step(24)
@@ -70,8 +76,8 @@ def test_the_time_of_all_the_meters_is_one_number_everywhere(world):
 
 
 def test_a_meter_that_reports_once_a_day_has_a_time_of_its_own(world):
-    world.put(1, "אחת ליום", read=False)
-    world.put(2, "כמו כולם", read=False)
+    quiet(world, 1, "אחת ליום")
+    quiet(world, 2, "כמו כולם")
     world.look()
     out = own(world, 1, 26 * 60)
     assert out["stale_after_minutes"] == 26 * 60
@@ -86,7 +92,7 @@ def test_a_meter_that_reports_once_a_day_has_a_time_of_its_own(world):
 
 
 def test_a_meter_may_also_be_watched_more_closely(world):
-    world.put(1, "א", read=False)
+    quiet(world, 1)
     world.look()
     own(world, 1, 30)
     world.step(1, minutes=35)
@@ -94,7 +100,7 @@ def test_a_meter_may_also_be_watched_more_closely(world):
 
 
 def test_giving_a_silent_meter_a_longer_time_ends_its_alert(world):
-    world.put(1, "א", read=False)
+    quiet(world, 1)
     world.look()
     world.step(1, minutes=70)
     assert said(world)[1][3]
@@ -128,13 +134,12 @@ def test_the_time_of_a_meter_needs_the_permission_to_manage(world):
     own(world, 1, DAY, expect=403, user="dana")
 
 
-def test_the_clock_that_is_offered_says_the_state_by_the_time_of_the_meter(world, monkeypatch):
-    world.put(1, "א")
+def test_the_clock_that_is_offered_says_the_state_by_the_time_of_the_meter(world):
+    quiet(world, 1)
     with world.db.connection() as conn:
         conn.execute("DELETE FROM energy_meter_sensors WHERE role = 'diagnostics'")
     world.at += dt.timedelta(minutes=90)
     after = lambda: [c["state_after"] for c in world.get(f"{ENERGY}/connect")["clocks"]]  # noqa: E731
-    monkeypatch.setattr(meter_connect.md, "age_s", lambda at, now: 90 * 60)
     world.look()
     assert after() == ["not_reporting"]
     own(world, 1, DAY)
@@ -197,7 +202,9 @@ def test_the_oldest_bill_is_of_the_electricity_or_the_water(billing):  # noqa: F
     b = _draft(c, acc["id"])
     assert b["origin"] == "manual"
     s = c.get(f"{ENERGY}/settings").json()["storage"]["classes"]
-    assert s["drafts"]["oldest_at"] == b["updated_at"] and s["daily"]["oldest_at"].startswith("2025-08-31T2"), "the first day that has a total"
+    with db.connection(mode="read") as conn:
+        changed = conn.execute("SELECT updated_at FROM energy_bills").fetchone()[0]
+    assert s["drafts"]["oldest_at"] == changed and s["daily"]["oldest_at"].startswith("2025-08-31T2"), "the first day that has a total"
     assert c.post(f"{ENERGY}/bills/{b['id']}/issue", json={"row_version": b["row_version"], "client_request_id": rid()}).status_code == 200
     with db.connection() as conn:
         conn.execute("UPDATE energy_bills SET period_end = '2021-05-01'")
@@ -215,9 +222,11 @@ def test_the_state_history_is_beside_the_files(world):
 # ---------------------------------------------------------------- the database
 
 def test_the_migration_is_guarded_and_leaves_every_meter_as_it_was(world):
-    assert [f.name for f in dbmod.MIGRATIONS_DIR.glob("*_meter_own_time.sql")] == ["0263_meter_own_time.sql"] and "0263" in dbmod.GUARDED_MIGRATIONS
+    [file] = dbmod.MIGRATIONS_DIR.glob("*_meter_own_time.sql")  # its number is set by the order of release, so it is read from the file
+    number = file.name[:4]
+    assert number in dbmod.GUARDED_MIGRATIONS
     world.put(1, "א")
     assert [r["stale_after_minutes"] for r in rows(world.w, "SELECT stale_after_minutes FROM energy_meters")] == [None]
     with world.db.connection() as conn:
-        conn.execute("DELETE FROM schema_migrations WHERE version = 263")
-    assert world.db.migrate() == [263], "a database that has the column already is numbered, not broken"
+        conn.execute("DELETE FROM schema_migrations WHERE version = ?", (int(number),))
+    assert world.db.migrate() == [int(number)], "a database that has the column already is numbered, not broken"

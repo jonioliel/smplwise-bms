@@ -805,4 +805,17 @@ export const en = {
   'השלמה ל-{n} מונים': 'Add to {n} meters',
   'שעון הקריאה הושלם למונה אחד.': 'The reading clock was added to one meter.',
   'שעון הקריאה הושלם ל-{n} מונים.': 'The reading clock was added to {n} meters.',
+  // METER-SETTINGS-2790
+  '{n} דקות': '{n} minutes',
+  '{n} ימים': '{n} days',
+  '{n} שעות': '{n} hours',
+  '{t}, למונה שמדווח פעם ביום': '{t}, for a meter that reports once a day',
+  '{t}, למונה שמדווח פעם בשבוע': '{t}, for a meter that reports once a week',
+  'בחירת מונה': 'Choose a meter',
+  'זמן אחר למונה': 'A different time for a meter',
+  'זמן דיווח': 'Reporting time',
+  'כמו כל המונים': 'As all the meters',
+  'כמו כל המונים, {t}': 'As all the meters, {t}',
+  'לא מדווח אחרי': 'Not reporting after',
+  'מתי המונה נחשב לא מדווח': 'When the meter counts as not reporting',
 };

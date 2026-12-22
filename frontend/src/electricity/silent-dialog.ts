@@ -8,7 +8,7 @@ import { controlApi } from '../api/electricity-control';
 import { getMeter, setSilentAfter, spotOf, type Meter } from '../api/electricity-meters';
 import { SkinController } from '../design/skin';
 import { bubbleChrome } from '../styles/bubble-chrome';
-import { tr } from '../i18n/msg/screens';
+import { tr } from '../i18n/msg/electricity';
 import { elecCss } from './styles';
 import { silentText, silentTimes } from './silent-time';
 

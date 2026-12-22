@@ -36,6 +36,7 @@ const plain = (list: readonly Meter[]): ControlBuilding => ({
     connected: true, fresh_for_seconds: 1200, not_reporting_after_seconds: 3600,
     items: list.map((m) => ({
       meter_id: m.id, name: m.name, status: m.status === 'paused' ? 'paused' : 'active', state: m.status === 'stale' ? 'not_reporting' : m.status, main: !!m.main, place: m.place ?? null, link: { state: NO_LINE, power_read_at: null, detail_read_at: null },
+      not_reporting_after_seconds: 60 * (m.silent_after ?? 60),
       values: [{ key: 'energy_import', slot: null, value: m.status === 'reporting' ? m.reading_kwh : null, unit: 'kWh', state: m.status === 'reporting' ? 'ok' : 'stale', reason: m.status === 'reporting' ? null : 'old_reading', read_at: m.last_report_at, last_value: m.reading_kwh }],
     })),
   }),

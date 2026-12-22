@@ -12,7 +12,7 @@ import * as base from '../electricity/fixtures';
 import type { FormulaAst } from '../electricity/elec-formula';
 import { demoControlBuilding } from '../electricity/control-mock';
 import { mt } from '../i18n/meter-control';
-import { FAMILIES, FLOORS, INSTALLED, NOW, OFFICES, SHOPS, counterAt, dayOf, floorName, historyAnswer, hoursOf, lastReport, linesNow, measurementsNow, nextDay, sinceOf, specs, usedIn, usedThisMonth, usedToday, usedYesterdayByNow } from './fixtures';
+import { FAMILIES, FLOORS, INSTALLED, NOW, OFFICES, OWN_TIME, SHOPS, counterAt, dayOf, floorName, historyAnswer, hoursOf, lastReport, linesNow, measurementsNow, nextDay, sinceOf, specs, usedIn, usedThisMonth, usedToday, usedYesterdayByNow } from './fixtures';
 import { standStill } from './time';
 
 const TODAY = '2026-12-22';
@@ -61,8 +61,6 @@ function accountsOf(r: Rented): Account[] {
 }
 
 // ---- the meters, as the meters page reads them
-/** METER-SETTINGS-2790: the meters with a time of their own until they are not reporting, in minutes. */
-const OWN_TIME: Readonly<Record<string, number>> = { st2: 1560, fans: 120 };
 function meters(accounts: readonly Account[]): Meter[] {
   return specs().map((s): Meter => {
     const last = lastReport(s.id);
