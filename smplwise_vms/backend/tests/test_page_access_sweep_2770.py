@@ -5,7 +5,8 @@ test_page_access_2770. This file proves the rest: whatever names a recorder, ans
 installation", keeps a socket open, sends a message, or serves the cameras without a recorder.
 
 1. Two sweeps over EVERY read route of the application, asked by people who hold every permission there is:
-   a) somebody whose recorder list closes one recorder, and somebody limited to one saved view, never read a name, an id or a row of it;
+   a) somebody whose recorder list closes one recorder, somebody limited to one saved view, and (CAMERA-DENY-REPORTS-2780) somebody with a
+      deny on the camera never read a name, an id or a row of it;
    b) somebody whose choice closes nothing reads exactly what somebody without a choice reads.
    And one over every write route whose path names a recorder or a camera.
 2. The places one by one, with what must stay open next to what is closed.
@@ -109,7 +110,9 @@ def _seed(w: dict[str, Any]) -> dict[str, Any]:
 
 @pytest.fixture(scope="module")
 def world(tmp_path_factory) -> dict[str, Any]:
-    return _seed(_world(_settings(tmp_path_factory.mktemp("sweep"))))
+    w = _seed(_world(_settings(tmp_path_factory.mktemp("sweep"))))
+    _apart(w)
+    return w
 
 
 @pytest.fixture()
@@ -150,7 +153,7 @@ def reads(world) -> dict[str, dict[str, tuple[int, str]]]:
     c = TestClient(w["app"], raise_server_exceptions=False)  # one answer that fails its own schema in this bare world must not end the sweep
     for _path, url in _urls(w, "GET"):
         out[url] = {}
-        for u in ("free", "full", "shut", "view"):
+        for u in ("free", "full", "shut", "view", "apart"):
             r = c.get(API + url, headers=as_user(u))
             out[url][u] = (r.status_code, r.text)
     return out
@@ -160,28 +163,29 @@ def reads(world) -> dict[str, dict[str, tuple[int, str]]]:
 STAYS = {
     "/exports": "the person's own job, made while the camera was open; its file is refused",
     "/exports/x-shut": "the same job",
-    "/rules": "a rule of the installation names the cameras of its scope by id alone",
-    "/rules/rshut": "the same rule",
 }
 
 
 def test_no_read_answer_names_a_closed_source(world, reads):
     cam = world["cams"]["cam3"]
     leaks, named = [], set()
+    of_the_camera = (CAM_NAME, cam, '"e3"', '"a3"')
     for url, got in reads.items():
-        for u in ("shut", "view"):
+        for u in ("shut", "view", "apart"):
             status, text = got[u]
-            # a refusal may repeat the id the request itself used; a name, never
-            marks = (REC_NAME, CAM_NAME) if status >= 400 else (REC_NAME, CAM_NAME, cam, f'"{CLOSED}"', '"e3"', '"a3"', "erec-shut", "closed-host")
+            # a refusal may repeat the id the request itself used; a name, never. A deny on a camera leaves its recorder open
+            marks = (CAM_NAME,) if status >= 400 else of_the_camera
+            if u != "apart":
+                marks += (REC_NAME,) if status >= 400 else (REC_NAME, f'"{CLOSED}"', "erec-shut", "closed-host")
             hits = [m for m in marks if m in text]
-            if hits and url not in STAYS:
+            if hits and (u == "apart" or url not in STAYS):
                 leaks.append((u, status, url, hits))
         if got["free"][0] < 400 and any(m in got["free"][1] for m in (REC_NAME, CAM_NAME, cam, f'"{CLOSED}"', "erec-shut")):
             named.add(url)
     assert not leaks, "\n".join(map(str, leaks))
     # the sweep is worth something: these answers name the closed source to a person who may see it
     for must in ("/cameras", "/events", "/events/windows", "/recorders", "/nvr/recorders", "/nvr/cameras", "/nvr/changes", "/rules/alerts", "/views", "/occupancy/mappings", "/recording-proof",
-                 "/recording-proof/month", "/reports/viewing", "/equipment-register", "/storage/recordings-by-camera", "/devices/camera-card/sources", "/setup/state",
+                 "/recording-proof/month", "/reports/viewing", "/equipment-register", "/storage/recordings-by-camera", "/devices/camera-card/sources", "/setup/state", "/rules",
                  f"/floors/{world['floor3']}/map", f"/plan-versions/{world['versions'][world['floor3']]}/diff"):
         assert must in named, must
     assert len(reads) > 600 and len(named) > 45, (len(reads), len(named))
