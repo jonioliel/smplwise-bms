@@ -56,7 +56,7 @@ test.describe('the action', () => {
     await expect(page.locator('[data-field=starts]'), 'the first day follows until it is chosen').toHaveValue('2026-12-16');
     await fill(page);
     await expect(page.locator('[data-field=name]'), 'the resident who enters names the new customer').toHaveValue('עומר דגן');
-    await expect(page.locator('[data-gap]')).toContainText('2 ימים ריקים');
+    await expect(page.locator('[data-gap]')).toContainText('יומיים ריקים');
     await page.locator('[data-field=phone]').fill('050-555-0186');
     await look(page);
     const ask = { holding_id: 'h412', ends_on: '2026-12-15', starts_on: '2026-12-18', next: { name: 'עומר דגן', kind: 'person', phone: '050-555-0186', contacts: ['p9'] } };
@@ -122,11 +122,11 @@ test.describe('the action', () => {
     const m = await open(page);
     await page.getByRole('button', { name: 'לקוח קיים' }).click();
     await expect(page.locator('[data-customer=c5]')).toBeVisible();
-    await expect(page.locator('[data-customer=c2]')).toHaveCount(0);
+    await expect(page.locator('.choice[data-customer=c2]')).toHaveCount(0);
     await page.locator('[data-look]').click();
-    await expect(page.getByRole('alert')).toHaveText('בחרו לקוח מהרשימה.');
+    await expect(page.locator('customer-turnover-dialog').getByRole('alert')).toHaveText('בחרו לקוח מהרשימה.');
     await page.locator('[data-find] input').fill('1091');
-    await expect(page.locator('[data-customer]')).toHaveCount(1);
+    await expect(page.locator('.choice[data-customer]')).toHaveCount(1);
     await page.locator('[data-customer=c9]').click();
     await look(page);
     expect(lastBody<{ next: unknown }>(m, 'preview').next).toEqual({ customer_id: 'c9', contacts: [] });
@@ -137,7 +137,7 @@ test.describe('the action', () => {
     const m = await open(page);
     await page.locator('[data-field=starts]').fill('2026-12-20');
     await page.locator('[data-look]').click();
-    await expect(page.getByRole('alert')).toHaveText(['היום הראשון חייב להיות אחרי היום האחרון.', 'חובה למלא שם.']);
+    await expect(page.locator('customer-turnover-dialog').getByRole('alert')).toHaveText(['היום הראשון חייב להיות אחרי היום האחרון.', 'חובה למלא שם.']);
     expect(calls(m, 'preview')).toHaveLength(0);
   });
 
@@ -176,7 +176,7 @@ test.describe('the action', () => {
     await expect(page.getByRole('button', { name: 'היחידה נשארת ריקה' })).toHaveCount(0);
     await page.locator('[data-made]').click();
     await expect(page.locator('[data-undo]')).toBeVisible();
-    await page.locator('[data-enter]').click();
+    await page.locator('button[data-enter]').click();
     await page.locator('[data-field=name]').fill('עומר דגן');
     await look(page);
     expect(lastBody(m, 'preview')).toEqual({ holding_id: 'h412', starts_on: TODAY, next: { name: 'עומר דגן', kind: 'person', contacts: [] } });
@@ -467,7 +467,7 @@ test.describe('the states', () => {
       const holders = x.source.holders.bind(x.source);
       x.source.holders = async (unit) => [{ id: 'c9', kind: 'person', name: 'רועי אשכול', revision: 1, billing: null }, ...(await holders(unit))];
     } });
-    await expect(page.locator('[data-others]')).toHaveText('מתחלף כאן רק הלקוח נועה ברקת. ביחידה נשארים גם: רועי אשכול.');
+    await expect(page.locator('[data-others]')).toHaveText('מתחלף כאן רק הלקוח \u2068נועה ברקת\u2069. ביחידה נשארים גם: \u2068רועי אשכול\u2069.');
   });
 
   test('one customer in the unit: nothing is said about others, also when they cannot be read', async ({ page }) => {
@@ -506,7 +506,7 @@ test.describe('the states', () => {
       x.source.card = async (id) => { const c = await card(id); return { ...c, holdings: c.holdings.map((h) => ({ ...h, unit_id: 'u-other' })) }; };
     } });
     await expect(stage(page, 'nowhere').locator('sw-dropdown')).toBeVisible();
-    await expect(page.locator('[data-look]')).toHaveCount(0);
+    await expect(page.locator('button[data-look]')).toHaveCount(0);
   });
 });
 
@@ -530,7 +530,21 @@ for (const lang of ['he', 'en'] as const) {
       await check('choose, filled');
       await look(page);
       await check('preview');
-      if (state === 'worst') return;
+      if (state === 'worst') {
+        // a name in the other direction than the screen is shortened at its end, never at its beginning
+        const starts = await page.locator('[data-over] b, [data-person] b').evaluateAll((all) => all.map((b) => {
+          const text = [...b.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.textContent);
+          if (!text) return true;
+          const range = document.createRange();
+          range.setStart(text, 0);
+          range.setEnd(text, 1);
+          const [at, box] = [range.getBoundingClientRect(), b.getBoundingClientRect()];
+          return at.left >= box.left - 1 && at.right <= box.right + 1;
+        }));
+        expect(starts.length).toBeGreaterThan(2);
+        expect(starts, 'the first letter of every name is on the screen').toEqual(starts.map(() => true));
+        return;
+      }
       if (state === 'missing') await page.locator('[data-accept]').click();
       await approve(page).click();
       await expect(stage(page, 'saved')).toBeVisible();
