@@ -116,16 +116,6 @@ class WiskeyManagedPutSwitchInstalledMarkers(ExactModel):
     config: str
 
 
-class WiskeyManagedPutSwitchInstalled(ExactModel):
-    state: str
-    ownership: str
-    version: str | None
-    label: str | None
-    digest: str | None
-    profile: str | None
-    markers: WiskeyManagedPutSwitchInstalledMarkers
-
-
 class WiskeyManagedPutSwitch(ExactModel):
     """WISKEY-MANAGED-INSTALL-2382: turn the managed installation (or the accepted Core-image risk) on with the typed phrase, or off (system administrator)."""
     switches: WiskeyManagedManagedSwitches
@@ -134,8 +124,9 @@ class WiskeyManagedPutSwitch(ExactModel):
     keep_runs_range: list[Num]
     backup_max_age_h: Num
     startup_attempt: Any
-    bundle: WiskeyManagedPutSwitchBundle
-    installed: WiskeyManagedPutSwitchInstalled
+    # SMALL-FINDINGS-2780: the same view as GET /wiskey/managed - also where no WisKey is installed and none is shipped
+    bundle: WiskeyManagedManagedBundle
+    installed: WiskeyManagedManagedInstalled
     plan: str
     runnable: bool
     adoptable: bool
@@ -150,11 +141,12 @@ class WiskeyManagedPostCheckItem(ExactModel):
     name: str
     state: str
     code: str | None
+    plan: str = None  # SMALL-FINDINGS-2780: a preflight that failed may name the plan it stopped at
 
 
 class WiskeyManagedPostCheck(ExactModel):
     """WISKEY-MANAGED-INSTALL-2382: the dry run of a managed upgrade - preflight, Core gate, full-backup check; reads only (system administrator)."""
-    plan: str
+    plan: str | None  # SMALL-FINDINGS-2780: null when the preflight found nothing to run
     items: list[WiskeyManagedPostCheckItem]
     ready: bool
 
