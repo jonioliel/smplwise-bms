@@ -175,7 +175,8 @@ def test_the_migration_widens_the_check_and_keeps_every_unit_column_and_child_ro
     assert old.db.ensure_migration_objects() == []
     with old.db.connection(mode="read") as conn:
         assert _snapshot(conn, cols) == before, "every unit (the area, the revision, the storage kind) and every row that points at one is kept"
-        assert [r[1] for r in conn.execute("PRAGMA table_info(tenant_units)")] == UNIT_COLUMNS, "the same columns in the same order"
+        now = [r[1] for r in conn.execute("PRAGMA table_info(tenant_units)")]
+        assert now[:len(UNIT_COLUMNS)] == UNIT_COLUMNS, "the same columns in the same order; a later migration may add its own after them"
         assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
         assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
         index_after = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'idx_tenant_units_floor'").fetchone()[0]
