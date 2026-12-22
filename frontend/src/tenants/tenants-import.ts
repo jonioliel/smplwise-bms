@@ -102,7 +102,9 @@ export class TenantsImport extends LitElement {
     input[type='file'] { display: none; }
     input.in { font: inherit; min-block-size: var(--sw-ctl-h-sm); padding: 0 var(--sw-s-2); border-radius: var(--sw-r-md); border: thin solid var(--sw-border-strong);
       background: var(--sw-surface); color: var(--sw-text); inline-size: 100%; box-sizing: border-box; }
-    .steps { display: none; margin-block-end: var(--sw-s-2); }
+    .steps { display: none; margin-block-end: var(--sw-s-2); --sw-seg-key-pad: var(--sw-s-2); }
+    /* SMALL-FINDINGS-2780: the keys share the row, and none is narrower than its own word (English at 360 px) */
+    .steps::part(key) { min-inline-size: max-content; }
     @media (max-width: 63.9375em) {
       .steps { display: block; }
       .cols { grid-template-columns: minmax(0, 1fr); }

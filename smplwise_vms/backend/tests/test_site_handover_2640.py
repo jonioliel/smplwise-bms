@@ -201,9 +201,10 @@ def test_a_camera_the_caller_may_not_watch_has_no_picture(w):
     ids = seed(db)
     put_picture(s, ids["cam_on"])
     bind(c, s, "sam", "site_admin", "installation", "*")
-    with db.connection() as conn:  # an explicit deny of live video on that one camera
+    with db.connection() as conn:  # an explicit deny of live video alone on that one camera (CAMERA-DENY-REPORTS-2780: he still has it in his camera list)
+        conn.execute("INSERT INTO custom_roles(id, name_he, permissions_json, created_at, updated_at) VALUES ('liveonly', 'שידור חי', '[\"video.live\"]', ?, ?)", (now_iso(), now_iso()))
         conn.execute("INSERT INTO bindings(id, subject_kind, subject_id, role_id, scope_type, scope_id, effect, permission_revision, assigned_by, created_at) "
-                     "VALUES (?, 'user', 'dev-sam', 'viewer', 'camera', ?, 'deny', ?, 'test', ?)", (new_id(), ids["cam_on"], permission_revision(conn), now_iso()))
+                     "VALUES (?, 'user', 'dev-sam', 'liveonly', 'camera', ?, 'deny', ?, 'test', ?)", (new_id(), ids["cam_on"], permission_revision(conn), now_iso()))
     assert c.get(f"{API}/reports/handover.pdf", headers=as_user("sam")).status_code == 200
     m, pics = w["captured"]["model"], w["captured"]["pictures"]
     cam = next(x for x in m["cameras"] if x["id"] == ids["cam_on"])

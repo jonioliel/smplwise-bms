@@ -1311,7 +1311,7 @@ export const en = {
   '{v} ההסרה נרשמת באודיט.': '{v} The removal is recorded in the audit log.',
   'הרשומה תימחק מבסיס הנתונים של Arx.': 'The record will be deleted from the Arx database.',
   'העמדה תחזור לחשבון המשותף, והתמונה מהמצלמה תילקח מחדש איתו.': 'The station goes back to the shared account, and the camera picture will be fetched again with it.',
-  'לעמדה לא יישאר חשבון, ולא תהיה ממנה תמונה עד שיוגדר אחד.': 'The station will have no account, and no picture from it until one is set.',
+  'לעמדה לא יישאר חשבון. אם אין לתמונה שלה דרך אחרת, היא לא תוצג עד שיוגדר חשבון.': 'The station will have no account. If its picture has no other path, it is not shown until an account is set.',
   'מסיר…': 'Removing…',
   'הסר': 'Remove',
   '{v} Notify Surveillance Center ב־{n} ערוצים{v2}': '{v} Notify Surveillance Center on {n} channels{v2}',

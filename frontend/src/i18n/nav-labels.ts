@@ -178,7 +178,7 @@ export const NAV_ANNOUNCE: Record<Lang4, Record<NavAnnounceKey, string>> = {
 };
 
 /** i18n/tab-sections.ts: the names and surfaces of the tab registry sections. */
-export type NavTstKey = 'areasLabel' | 'areasWhere' | 'devicesLabel' | 'devicesWhere' | 'securityLabel' | 'securityWhere' | 'securityLiveLabel' | 'securityLiveWhere' | 'securityInvestigateLabel' | 'securityInvestigateWhere' | 'exploreLabel' | 'exploreWhere' | 'multimediaLabel' | 'multimediaWhere' | 'wiskeyLabel' | 'wiskeyWhere' | 'infraLabel' | 'infraWhere' | 'infraElectricityLabel' | 'infraElectricityWhere' | 'infraGeneratorLabel' | 'infraGeneratorWhere' | 'infraWaterLabel' | 'infraWaterWhere' | 'ticketsWhere' | 'ticketsSectionLabel' | 'ticketsSectionWhere' | 'ticketsScopesLabel' | 'ticketsScopesWhere' | 'systemLabel' | 'systemWhere' | 'systemSecurityLabel' | 'systemSecurityWhere' | 'infraElectricityAccountLabel' | 'infraElectricityAccountWhere' | 'infraWaterAccountLabel' | 'infraWaterAccountWhere' | 'infraWaterSettingsLabel' | 'infraWaterSettingsWhere' | 'systemInfraLabel' | 'systemInfraWhere';
+export type NavTstKey = 'areasLabel' | 'areasWhere' | 'devicesLabel' | 'devicesWhere' | 'securityLabel' | 'securityWhere' | 'securityLiveLabel' | 'securityLiveWhere' | 'securityInvestigateLabel' | 'securityInvestigateWhere' | 'exploreLabel' | 'exploreWhere' | 'multimediaLabel' | 'multimediaWhere' | 'wiskeyLabel' | 'wiskeyWhere' | 'infraLabel' | 'infraWhere' | 'infraElectricityLabel' | 'infraElectricityWhere' | 'infraControlLabel' | 'infraControlWhere' | 'infraMeterLabel' | 'infraMeterWhere' | 'infraGeneratorLabel' | 'infraGeneratorWhere' | 'infraWaterLabel' | 'infraWaterWhere' | 'ticketsWhere' | 'ticketsSectionLabel' | 'ticketsSectionWhere' | 'ticketsScopesLabel' | 'ticketsScopesWhere' | 'systemLabel' | 'systemWhere' | 'systemSecurityLabel' | 'systemSecurityWhere' | 'infraElectricityAccountLabel' | 'infraElectricityAccountWhere' | 'infraWaterAccountLabel' | 'infraWaterAccountWhere' | 'infraWaterSettingsLabel' | 'infraWaterSettingsWhere' | 'systemInfraLabel' | 'systemInfraWhere';
 export const NAV_TST: Record<Lang4, Record<NavTstKey, string>> = {
   he: {
     // i18n-keep-start: the Hebrew side of a table whose English is beside it
@@ -202,6 +202,10 @@ export const NAV_TST: Record<Lang4, Record<NavTstKey, string>> = {
     infraWhere: 'לשוניות התשתיות',
     infraElectricityLabel: 'תשתיות ‹ מוני חשמל',
     infraElectricityWhere: 'דפי מוני החשמל',
+    infraControlLabel: 'תשתיות ‹ בקרת מונים',
+    infraControlWhere: 'התצוגות של בקרת המונים',
+    infraMeterLabel: 'תשתיות ‹ דף מונה',
+    infraMeterWhere: 'חלקי הדף של מונה אחד',
     infraGeneratorLabel: 'תשתיות ‹ גנרטור',
     infraGeneratorWhere: 'דפי הגנרטור',
     infraWaterLabel: 'תשתיות ‹ מים',
@@ -246,6 +250,10 @@ export const NAV_TST: Record<Lang4, Record<NavTstKey, string>> = {
     infraWhere: 'The infrastructure tabs',
     infraElectricityLabel: 'Infrastructure › Electricity meters',
     infraElectricityWhere: 'The electricity meter pages',
+    infraControlLabel: 'Infrastructure › Meter control',
+    infraControlWhere: 'The views of meter control',
+    infraMeterLabel: 'Infrastructure › Meter page',
+    infraMeterWhere: 'The parts of a single meter\'s page',
     infraGeneratorLabel: 'Infrastructure › Generator',
     infraGeneratorWhere: 'The generator pages',
     infraWaterLabel: 'Infrastructure › Water',
@@ -289,6 +297,10 @@ export const NAV_TST: Record<Lang4, Record<NavTstKey, string>> = {
     infraWhere: 'علامات تبويب البنية التحتية',
     infraElectricityLabel: 'البنية التحتية ‹ عدادات الكهرباء',
     infraElectricityWhere: 'صفحات عدادات الكهرباء',
+    infraControlLabel: 'البنية التحتية ‹ مراقبة العدادات',
+    infraControlWhere: 'طرق عرض مراقبة العدادات',
+    infraMeterLabel: 'البنية التحتية ‹ صفحة العداد',
+    infraMeterWhere: 'أقسام صفحة العداد',
     infraGeneratorLabel: 'البنية التحتية ‹ المولد',
     infraGeneratorWhere: 'صفحات المولد',
     infraWaterLabel: 'البنية التحتية ‹ المياه',
@@ -332,6 +344,10 @@ export const NAV_TST: Record<Lang4, Record<NavTstKey, string>> = {
     infraWhere: 'Вкладки инфраструктуры',
     infraElectricityLabel: 'Инфраструктура › Электросчётчики',
     infraElectricityWhere: 'Страницы электросчётчиков',
+    infraControlLabel: 'Инфраструктура › Контроль счётчиков',
+    infraControlWhere: 'Виды контроля счётчиков',
+    infraMeterLabel: 'Инфраструктура › Страница счётчика',
+    infraMeterWhere: 'Разделы страницы счётчика',
     infraGeneratorLabel: 'Инфраструктура › Генератор',
     infraGeneratorWhere: 'Страницы генератора',
     infraWaterLabel: 'Инфраструктура › Вода',
@@ -442,8 +458,75 @@ export const NAV_IT: Record<Lang2, Record<NavItKey, string>> = {
   },
 };
 
+/** METER-CONTROL-2780: the meter control page, its views and the parts of a meter's page (`...Short`: the phone label). */
+type NavMcKey = 'tab' | 'overview' | 'overviewShort' | 'diagram' | 'diagramShort' | 'compare' | 'alerts' | 'now' | 'charts' | 'use' | 'readings' | 'readingsShort' | 'manage';
+const NAV_MC: Record<Lang4, Record<NavMcKey, string>> = {
+  he: {
+    // i18n-keep-start: the Hebrew side of a table whose English is beside it
+    tab: 'בקרת מונים',
+    overview: 'כל המונים',
+    overviewShort: 'מונים',
+    diagram: 'תרשים חשמל',
+    diagramShort: 'תרשים',
+    compare: 'השוואה',
+    alerts: 'התראות',
+    now: 'עכשיו',
+    charts: 'גרפים',
+    use: 'צריכה',
+    readings: 'קריאות וכיול',
+    readingsShort: 'קריאות',
+    manage: 'ניהול',
+    // i18n-keep-end
+  },
+  en: {
+    tab: 'Meter control',
+    overview: 'All meters',
+    overviewShort: 'Meters',
+    diagram: 'Line diagram',
+    diagramShort: 'Diagram',
+    compare: 'Compare',
+    alerts: 'Alerts',
+    now: 'Now',
+    charts: 'Charts',
+    use: 'Usage',
+    readings: 'Readings and calibration',
+    readingsShort: 'Readings',
+    manage: 'Manage',
+  },
+  ar: {
+    tab: 'مراقبة العدادات',
+    overview: 'كل العدادات',
+    overviewShort: 'العدادات',
+    diagram: 'مخطط الكهرباء',
+    diagramShort: 'المخطط',
+    compare: 'مقارنة',
+    alerts: 'التنبيهات',
+    now: 'الآن',
+    charts: 'الرسوم البيانية',
+    use: 'الاستهلاك',
+    readings: 'القراءات والمعايرة',
+    readingsShort: 'القراءات',
+    manage: 'الإدارة',
+  },
+  ru: {
+    tab: 'Контроль счётчиков',
+    overview: 'Все счётчики',
+    overviewShort: 'Счётчики',
+    diagram: 'Схема питания',
+    diagramShort: 'Схема',
+    compare: 'Сравнение',
+    alerts: 'Оповещения',
+    now: 'Сейчас',
+    charts: 'Графики',
+    use: 'Потребление',
+    readings: 'Показания и калибровка',
+    readingsShort: 'Показания',
+    manage: 'Управление',
+  },
+};
+
 /** ELEC-ONE-PLACE-2780: the parts of an electricity or a water account, of the water settings and of the infrastructure settings. */
-type NavIrKey = 'status' | 'history' | 'bills' | 'waterPrices' | 'waterAlerts' | 'prices' | 'calendar' | 'business' | 'retention' | 'generator' | 'elevators' | 'temperature' | 'insights';
+type NavIrKey = 'status' | 'history' | 'bills' | 'waterPrices' | 'waterAlerts' | 'prices' | 'calendar' | 'business' | 'meter-tree' | 'meter-alerts' | 'retention' | 'generator' | 'elevators' | 'temperature' | 'insights';
 const NAV_IR: Record<Lang2, Record<NavIrKey, string>> = {
   he: {
     // i18n-keep-start: the Hebrew side of a table whose English is beside it
@@ -455,6 +538,8 @@ const NAV_IR: Record<Lang2, Record<NavIrKey, string>> = {
     prices: 'מחירים ומע״מ',
     calendar: 'ימים מיוחדים',
     business: 'פרטי העסק',
+    'meter-tree': 'איזה מונה מזין איזה', // METER-CONTROL-2780
+    'meter-alerts': 'התראות מונים',
     retention: 'שמירת נתונים',
     generator: 'גנרטור',
     elevators: 'מעליות',
@@ -471,6 +556,8 @@ const NAV_IR: Record<Lang2, Record<NavIrKey, string>> = {
     prices: 'Prices and VAT',
     calendar: 'Special days',
     business: 'Business details',
+    'meter-tree': 'Which meter feeds which',
+    'meter-alerts': 'Meter alerts',
     retention: 'Data retention',
     generator: 'Generator',
     elevators: 'Elevators',
@@ -523,4 +610,6 @@ export const navHo = (key: NavHoKey, vars?: Vars, lang: Lang2 = lang2()): string
 export const navXs = (key: NavXsKey, vars?: Vars, lang: Lang2 = lang2()): string => col(NAV_XS, lang, key, vars);
 export const navPt = (key: NavPtKey, vars?: Vars, lang: Lang2 = lang2()): string => col(NAV_PT, lang, key, vars);
 export const navIt = (key: NavItKey, vars?: Vars, lang: Lang2 = lang2()): string => col(NAV_IT, lang, key, vars);
+/** METER-CONTROL-2780 (four columns). */
+export const navMc = (key: NavMcKey, vars?: Vars, lang: Lang4 = lang4()): string => col(NAV_MC, lang, key, vars);
 export const navIr = (key: NavIrKey, vars?: Vars, lang: Lang2 = lang2()): string => col(NAV_IR, lang, key, vars);

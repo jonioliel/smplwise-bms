@@ -50,6 +50,9 @@ class StationCapabilities(ExactModel):
     # AKUVOX-READONLY-2610: a station of a manufacturer Arx connects read only (only video, snapshot and events can be offered), and
     # where its health comes from (null for a manufacturer this reader does not know)
     read_only: bool
+    # STATION-AKUVOX-NO-ACCOUNT-2780: the report says nothing about this station's actions and the administrator's switch keeps today's
+    # behaviour: what is `unknown` is offered as before (never at a read-only station)
+    unknown_as_before: bool
     health_source: Literal["hikvision_health_get", "akuvox_diagnostics_sensor"] | None
 
 

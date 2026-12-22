@@ -72,6 +72,8 @@ export const en = {
   slot_evacuation_round: 'Evacuation round', slot_elevator_inspection: 'Elevator inspection',
   sThresholds: 'Thresholds', sReset: 'Default', sDefault: 'Default: {v}',
   sCameras: 'Emergency cameras', sCamerasHint: 'A marked camera that is offline makes the camera check critical and red.',
+  sCamerasHiddenOne: 'One more camera that is not open to you is marked. It stays marked.',
+  sCamerasHidden: '{n} more cameras that are not open to you are marked. They stay marked.',
   sNa: 'Not applicable to the building', sNaNote: 'Note (for example: no generator in the building)', sNaSet: 'Mark', sNaClear: 'Clear mark',
   sSaved: 'Saved', sConflict: 'The settings changed meanwhile and were reloaded', sHistory: 'Readiness history is kept for {n} days',
   files: 'Approval files',

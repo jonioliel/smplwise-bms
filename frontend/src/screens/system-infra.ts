@@ -22,7 +22,7 @@ import { bubbleChrome } from '../styles/bubble-chrome';
 // the sections register themselves (`screens/electricity/settings-*.ts`); see docs/architecture/ELECTRICITY_UI_SHELL.md
 import.meta.glob('./electricity/{page,settings}-*.ts', { eager: true });
 
-type Section = 'insights' | 'prices' | 'calendar' | 'business' | 'retention' | 'generator' | 'elevators' | 'temperature' | 'maintenance';
+type Section = 'insights' | 'prices' | 'calendar' | 'business' | 'meter-tree' | 'meter-alerts' | 'retention' | 'generator' | 'elevators' | 'temperature' | 'maintenance';
 interface SectionDef {
   id: Section;
   tag: string;
@@ -35,6 +35,9 @@ const SECTIONS: SectionDef[] = [
   // EL5: the holidays and eves of time-of-use tariffs
   { id: 'calendar', tag: 'elec-settings-calendar', allowed: (a) => a.manage },
   { id: 'business', tag: 'elec-settings-business', allowed: (a) => a.manage },
+  // METER-CONTROL-2780: which meter feeds which, and when a meter raises an alert (energy.manage)
+  { id: 'meter-tree', tag: 'elec-settings-meter-tree', allowed: (a) => a.manage },
+  { id: 'meter-alerts', tag: 'elec-settings-meter-alerts', allowed: (a) => a.manage },
   { id: 'retention', tag: 'elec-settings-retention', allowed: (a) => a.system || a.manage },
   // CR-031 GEN1: the generator's detection, sensor mapping, thresholds and alert routing (generator.manage)
   { id: 'generator', tag: 'gen-settings', allowed: (_a, g) => g.manage },

@@ -245,6 +245,8 @@ def _draw(model: dict[str, Any], pictures: dict[str, bytes], max_pages: int, tot
     who = " · ".join(f'{L[k]}: {site[k]}' for k in ("customer", "installer") if site.get(k))
     meta = f'{L["copy_" + model["copy"]]} · {L["generated"]} {generated_text(model)} ({model.get("zone", "")})' + (f" · {who}" if who else "")
     text(meta, 9, GREY, gap=1)
+    if model.get("partial"):
+        text(L["partial"], 9, NAVY, bold=True, gap=1)
 
     # ---------------------------------------------------------------- summary tiles
     k, ready = model["counts"], model["readiness"]

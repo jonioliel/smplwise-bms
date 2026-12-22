@@ -460,7 +460,7 @@ export const en = {
   // ---- access centre (wiskey-overview.ts)
   'העמדה אינה מחוברת - אין תמונה עדכנית': 'The station is offline - no current picture',
   'אין תמונה מהמצלמה כרגע': 'No picture from the camera right now',
-  'לא הוגדרו פרטי גישה למצלמות העמדות (הגדרות ה־Add-on)': 'No access details are set for the station cameras (add-on settings)',
+  'לא הוגדר חשבון וידאו לעמדה. מגדירים בהגדרות ‹ חיבורים ‹ "מצלמות עמדות WisKey"': 'No video account is set for the station. Set it in Settings \u203a Connections \u203a “WisKey station cameras”',
   'WisKey לא מסר את כתובת העמדה, ולכן אין ממנה תמונה': "WisKey did not give the station's address, so there is no picture from it",
   'שרת המדיה לא הוגדר, ולכן אין תמונות מצלמה': 'The media server is not set up, so there are no camera pictures',
   'רכיב החיבור ישן מדי להצגת מצלמת העמדה - יש לעדכן אותו לגרסה 0.3.1 ומעלה':

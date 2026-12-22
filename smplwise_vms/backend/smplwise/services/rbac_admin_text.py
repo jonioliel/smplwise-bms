@@ -243,6 +243,9 @@ TEXTS: dict[str, tuple[str, str]] = {
                         "A local administrator does not change their own assignments (not through a group they belong to either)."),
     "delegation_group_scope": ("הקבוצה משויכת מחוץ להיקף שבאחריותך (או שאין לה שיוך); רק מנהל המערכת מנהל אותה.",
                                "The group is assigned outside the scope you are responsible for (or has no assignment); only the system administrator manages it."),
+    # SMALL-FINDINGS-2780: POST /identity/sync when the installed bridge does not take the request (it sends the list every minute anyway)
+    "directory_updates_itself": ("הגשר המותקן לא עדכן את הרשימה לפי הבקשה. רשימת המשתמשים מתעדכנת ממנו לבד כל דקה.",
+                                 "The installed bridge did not update the list on request. The user list updates from it by itself every minute."),
     "last_admin": ("השינוי משאיר את ההתקנה בלי מנהל מערכת פעיל; הקצה מנהל אחר קודם.",
                    "The change leaves the installation without an active system administrator; assign another administrator first."),
     "role_unknown": ("תפקיד לא מוכר.", "Unknown role."),

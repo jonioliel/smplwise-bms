@@ -1,26 +1,26 @@
 # Project status — generated view
 
-Generated: 2026-12-22T18:19:36.806307+00:00
+Generated: 2026-12-22T21:59:33.861249+00:00
 
-Tasks: 1137 | Requirements: 1253 | Tests: 1270 | Screens: 32
+Tasks: 1147 | Requirements: 1263 | Tests: 1280 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 22
+- BACKLOG: 23
 - BLOCKED: 27
 - DONE: 559
 - IN_PROGRESS: 3
-- REVIEW: 526
+- REVIEW: 535
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 168
+- V2: 178
 - V3: 3
 
 ## Blockers
@@ -1192,3 +1192,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [RESIDENT-SAME-PERSON-2780](tasks/RESIDENT-SAME-PERSON-2780.md) | V2 | REVIEW | The residents' page: a request and its answer belong to one person | — |
 | [SCREEN-FIXES-2780](tasks/SCREEN-FIXES-2780.md) | V2 | REVIEW | Results announced with the state that proves them; the committee's review names the building; the file import fits its height | — |
 | [ACCESS-NAMES-AUTOMATIONS-2780](tasks/ACCESS-NAMES-AUTOMATIONS-2780.md) | V2 | REVIEW | Names instead of codes on the users page, and answers that fit an installation before its first sync | — |
+| [SMALL-FINDINGS-2780](tasks/SMALL-FINDINGS-2780.md) | V2 | REVIEW | Five small faults: the bridge key's times, save answers on an empty installation, the user list message, a permission that does not exist, the import steps | ACCESS-NAMES-AUTOMATIONS-2780 |
+| [SMALL-FINDINGS-ROW-2790](tasks/SMALL-FINDINGS-ROW-2790.md) | V2 | BACKLOG | The compact state row: the tile keeps its size, the heading and the hint start together | SMALL-FINDINGS-2780 |
+| [RELEASE-2780-TRAIN](tasks/RELEASE-2780-TRAIN.md) | V2 | REVIEW | Release train 2.78.0: every electricity meter on one screen, many meters connected in one action, and fixes | — |
+| [TRUE-RESULTS-2780](tasks/TRUE-RESULTS-2780.md) | V2 | REVIEW | Every result is announced with the state that proves it; an inquiry is sent from a browser that keeps nothing | SCREEN-FIXES-2780, RESIDENT-SAME-PERSON-2780 |
+| [STATION-AKUVOX-NO-ACCOUNT-2780](tasks/STATION-AKUVOX-NO-ACCOUNT-2780.md) | V2 | REVIEW | A station's picture without an Arx video account, and only the actions a station supports | STATION-LIVE-TOGGLE-2770 |
+| [METERS-EASY-CONNECT-2780](tasks/METERS-EASY-CONNECT-2780.md) | V2 | REVIEW | Many electricity meters connected in one action, SATEC meters included | — |
+| [METER-CONTROL-SERVER-2780](tasks/METER-CONTROL-SERVER-2780.md) | V2 | REVIEW | Meter control, the server: every value of a meter, what feeds what, history and alerts | METERS-EASY-CONNECT-2780 |
+| [METER-CONTROL-2780](tasks/METER-CONTROL-2780.md) | V2 | REVIEW | Meter control: every meter with every value, a line diagram, compare, alerts and one page for a meter (owner approval 2026-12-22) | METERS-EASY-CONNECT-2780, METER-CONTROL-SERVER-2780 |
+| [CAMERA-DENY-REPORTS-2780](tasks/CAMERA-DENY-REPORTS-2780.md) | V2 | REVIEW | The pages of the whole installation follow a deny on a camera | PAGE-ACCESS-2770-SWEEP |
+| [ELEC-METERS-2780](tasks/ELEC-METERS-2780.md) | V2 | REVIEW | The new meter screens join the electricity screens that are there (the meters part of ELEC-ONE-PLACE-2780) | METERS-EASY-CONNECT-2780, METER-CONTROL-SERVER-2780, METER-CONTROL-2780 |

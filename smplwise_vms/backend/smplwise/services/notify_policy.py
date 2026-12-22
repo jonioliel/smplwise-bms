@@ -28,7 +28,7 @@ RECIPIENT_RULES = ("scope", "managers", "initiator", "users", "generator", "tick
 CHANNELS_V1 = ("inbox", "webpush", "email", "app", "announce", "whatsapp")  # app = the SmplWise Arx phone app through the push relay (CR-027); announce = a spoken announcement (ANN2, services/announce_channel.py); whatsapp = the user's own number through the tickets module's WhatsApp infrastructure (NOTIFWA, services/notify_whatsapp.py)
 CHANNELS_RESERVED = ("ha_mobile",)
 NO_WHATSAPP_SOURCES = ("notify.whatsapp_number",)  # NOTIFWA re-review R2: a notice about the WhatsApp number never goes to WhatsApp
-SUBJECT_KINDS = ("camera", "entity", "area", "alarm_panel", "door", "schedule", "automation", "bulk_job", "system", "session", "generator", "ticket", "rfq", "elevator", "temperature", "energy_bills", "water_bills", "access_denied", "water", "maintenance", "incident", "scenario", "notice", "calendar_event")  # calendar_event: CAL-ATTENDEES-2343; notice: NOTICEPUSH-295; scenario: XSCENARIO109-295; incident: CR-LIVEEVENT100 (events.read at the incident's floor); maintenance: CR-MAINT215; water: CR-WATER78 slice 2; energy_bills: ELECBILL77; rfq: TKRFQ5; elevator: CR-INFRA-ELEVATORS 2.8.0; temperature: CR-INFRA-TEMPERATURE 2.9.1
+SUBJECT_KINDS = ("camera", "entity", "area", "alarm_panel", "door", "schedule", "automation", "bulk_job", "system", "session", "generator", "ticket", "rfq", "elevator", "temperature", "energy_bills", "water_bills", "access_denied", "water", "maintenance", "incident", "scenario", "notice", "calendar_event", "meter")  # meter: METER-CONTROL-SERVER-2780 (energy.view); calendar_event: CAL-ATTENDEES-2343; notice: NOTICEPUSH-295; scenario: XSCENARIO109-295; incident: CR-LIVEEVENT100 (events.read at the incident's floor); maintenance: CR-MAINT215; water: CR-WATER78 slice 2; energy_bills: ELECBILL77; rfq: TKRFQ5; elevator: CR-INFRA-ELEVATORS 2.8.0; temperature: CR-INFRA-TEMPERATURE 2.9.1
 SEVERITY_LABEL_HE = {"info": "מידע", "alert": "התראה", "critical": "קריטי"}
 
 
@@ -327,6 +327,21 @@ SOURCES: tuple[Source, ...] = (
        "מנהל מערכת אישר ידנית שאדם אינו קיים עוד במערכת הכניסה וסגר את הביטול. פרטים במסך גישת חוץ.", who="managers", subject="system", resolves=False),
     _s("access.weekly_digest", "סיכום שבועי של גישת חוץ", "security", "info", "סיכום שבועי של גישת חוץ",
        "יש סיכום שבועי חדש. הפרטים במסך גישת חוץ.", who="managers", subject="system", resolves=False, app=True),
+    # METER-CONTROL-SERVER-2780 (services/meter_alerts.py): the alerts of the electricity meters. The meter control page shows them always; a
+    # message is sent only for a kind an administrator turned on here - OFF by default, for the administrators, subject `meter` = energy.view.
+    # A meter that begins and ends (a voltage, a load) resolves its own row; many meters that begin together are one row.
+    _s("meters.silent", "חשמל: מונה לא מדווח", "device_faults", "alert", "מונה חשמל לא מדווח", "{name}: {detail}.", who="managers", enabled=False,
+       subject="meter", resolve_text="המונה חזר לדווח"),
+    _s("meters.voltage", "חשמל: מתח חריג", "device_faults", "alert", "מתח חריג במונה", "{name}: {detail}.", who="managers", enabled=False,
+       subject="meter", resolve_text="המתח חזר לטווח"),
+    _s("meters.spread", "חשמל: הפרש בין פאזות", "device_faults", "info", "הפרש זרם בין הפאזות", "{name}: {detail}.", who="managers", push=False, enabled=False,
+       subject="meter", resolve_text="ההפרש חזר לטווח"),
+    _s("meters.pf", "חשמל: מקדם הספק נמוך", "device_faults", "info", "מקדם הספק נמוך", "{name}: {detail}.", who="managers", push=False, enabled=False,
+       subject="meter", resolve_text="מקדם ההספק חזר לטווח"),
+    _s("meters.gap", "חשמל: הפרש בין מונים", "device_faults", "info", "הפרש בין מונה למונים שהוא מזין", "{name}: {detail}.", who="managers", push=False, enabled=False,
+       subject="meter", resolve_text="ההפרש חזר לטווח"),
+    _s("meters.never", "חשמל: מונה שלא ספר", "device_faults", "info", "המונה לא ספר עדיין", "{name}: {detail}.", who="managers", push=False, enabled=False,
+       subject="meter", resolve_text="המונה התחיל לספור"),
     # DENYALERT133-295 (services/access_denied.py): a refused entry attempt at a station of the external access - one row per grant + station,
     # folded with a count inside the window; to the holders of access.external.grant on THAT station (subject kind `access_denied`). Station,
     # short grant reference, local time and a closed reason only - never a PIN, a card, a name or a number. Listed and emitted only while its own
