@@ -10,6 +10,8 @@ Medium = Literal["electricity", "water"]
 Confidence = Literal["high", "medium", "low"]
 Role = Literal["power", "reactive_power", "apparent_power", "power_factor", "voltage", "current", "frequency", "energy_import", "energy_export", "tariff"]
 LinkState = Literal["ok", "waiting", "communication_error", "serial_mismatch", "model_mismatch", "identity_error", "format_detection_pending", "read_error", "unknown", "none"]
+# what the meters page says about a meter (services/energy_provider.statuses); the measurements answer the same
+MeterState = Literal["reporting", "not_reporting", "paused", "retired"]
 
 
 class MeterLink(WireModel):
@@ -155,7 +157,7 @@ class MeterValue(WireModel):
     slot: str | None
     value: float | None
     unit: str | None
-    state: Literal["ok", "missing", "stale"]
+    state: Literal["ok", "late", "missing", "stale"]
     reason: str | None
     read_at: str | None
     last_value: float | None
@@ -165,6 +167,7 @@ class MeterMeasurements(WireModel):
     meter_id: str
     name: str
     status: Literal["active", "paused", "retired"]
+    state: MeterState
     main: bool
     place: MeterPlace | None
     link: MeterLink
@@ -174,4 +177,5 @@ class MeterMeasurements(WireModel):
 class MeasurementList(WireModel):
     connected: bool
     fresh_for_seconds: int
+    not_reporting_after_seconds: int
     items: list[MeterMeasurements]

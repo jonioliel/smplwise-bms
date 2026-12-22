@@ -1045,6 +1045,7 @@ export interface FoundSensor {
 export interface MeasurementList {
   connected: boolean;
   fresh_for_seconds: number;
+  not_reporting_after_seconds: number;
   items: MeterMeasurements[];
 }
 
@@ -1059,6 +1060,7 @@ export interface MeterMeasurements {
   meter_id: string;
   name: string;
   status: "active" | "paused" | "retired";
+  state: "not_reporting" | "paused" | "reporting" | "retired";
   main: boolean;
   place: MeterPlace | null;
   link: MeterLink;
@@ -1082,7 +1084,7 @@ export interface MeterValue {
   slot: string | null;
   value: number | null;
   unit: string | null;
-  state: "missing" | "ok" | "stale";
+  state: "late" | "missing" | "ok" | "stale";
   reason: string | null;
   read_at: string | null;
   last_value: number | null;

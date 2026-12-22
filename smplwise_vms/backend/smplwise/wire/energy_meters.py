@@ -9,11 +9,10 @@ from pydantic import Field
 
 from . import WireModel
 from .building_filter import BuildingFilter
-from .energy_connect import MeterPlace
+from .energy_connect import MeterPlace, MeterState
 
 Coverage = Literal["full", "partial", "none"]
 MeterStatus = Literal["active", "paused", "retired"]
-MeterState = Literal["reporting", "not_reporting", "paused", "retired"]
 
 
 # ---------------------------------------------------------------- candidates

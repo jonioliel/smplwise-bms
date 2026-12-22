@@ -694,11 +694,11 @@ def test_not_reporting_is_counted_from_the_real_reading_and_is_the_same_everywhe
 
 def test_a_meter_without_a_reading_clock_and_a_paused_one_keep_the_state_they_had(w):
     device(w, "d9", "Plain", {"plain_energy": ("Energy", "5", KWH)})
-    now = dt.datetime.now(UTC).replace(microsecond=0)
+    now = dt.datetime.now(UTC).replace(second=0, microsecond=0)
     mid = connect(w, [pick("sensor.plain_energy", "ב")])["items"][0]["meter_id"]
-    tick(w, now - dt.timedelta(minutes=59))
+    tick(w, now - dt.timedelta(minutes=58))
     m = w["c"].get(f"{ENERGY}/meters/{mid}").json()
-    assert (m["state"], m["last_report_at"]) == ("reporting", (now - dt.timedelta(minutes=59)).isoformat().replace("+00:00", "Z")), "counted from the last sample"
+    assert (m["state"], m["last_report_at"]) == ("reporting", (now - dt.timedelta(minutes=58)).isoformat().replace("+00:00", "Z")), "counted from the last sample"
     [x] = measurements(w)
     assert (x["state"], [v["state"] for v in x["values"]]) == ("reporting", ["ok"])
     assert w["c"].patch(f"{ENERGY}/meters/{mid}", json={"revision": m["revision"], "status": "paused"}).status_code == 200

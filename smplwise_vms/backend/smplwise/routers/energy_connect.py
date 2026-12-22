@@ -27,7 +27,7 @@ from ..services import meter_measurements as mm
 from ..services import meter_places as mp
 from ..wire import energy_connect as W, wire
 from ._common import raw_body as _raw_body, rid as _rid
-from .energy_meters import _Body, _parse
+from .energy_meters import _Body, _parse, _provider
 
 router = APIRouter()
 MAX_ITEMS = 200
@@ -96,7 +96,7 @@ def connect_meters(request: Request, principal: Principal = Depends(_manager), r
 
 
 @router.get("/energy/measurements", **wire(W.MeasurementList))
-def list_measurements(meter_ids: str | None = Query(None, max_length=20000), principal: Principal = Depends(_viewer),
+def list_measurements(request: Request, meter_ids: str | None = Query(None, max_length=20000), principal: Principal = Depends(_viewer),
                       conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """Every measurement of the meters with its reading time; what is missing or old is null with a reason, never 0 (energy.view)."""
     rows = meters.list_rows(conn)
@@ -105,4 +105,7 @@ def list_measurements(meter_ids: str | None = Query(None, max_length=20000), pri
         if len(wanted) > md.MAX_ITEMS:
             raise ApiError(422, "validation", "יותר מדי מונים בבקשה אחת.", details={"fields": ["meter_ids"]})
         rows = [r for r in rows if r["id"] in wanted]
-    return {"connected": ha_sync.connected(), "fresh_for_seconds": md.FRESH_S, "items": mm.of_meters(conn, rows, mp.Reader(conn, principal))}
+    stale_s = 60 * es.stale_after_minutes(conn)
+    states = {i: s.state for i, s in _provider(request, conn).statuses([r["id"] for r in rows]).items()}
+    return {"connected": ha_sync.connected(), "fresh_for_seconds": md.FRESH_S, "not_reporting_after_seconds": stale_s,
+            "items": mm.of_meters(conn, rows, mp.Reader(conn, principal), states=states, stale_s=stale_s)}
