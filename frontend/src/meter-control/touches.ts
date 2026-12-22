@@ -9,7 +9,7 @@ import { toneOf } from '../electricity/table-tones';
 import { mt } from '../i18n/meter-control';
 import type { Control } from './data';
 import type { MeterLive } from './live';
-import { isLate, isLive, isOld, read, stands, type ControlMeter } from './model';
+import { feederOf, isLate, isLive, isOld, read, stands, type ControlMeter } from './model';
 import { alertsText, controlHref, meterHref, readText, unitOf, val } from './parts';
 
 const WARN = 'display:inline-flex;align-items:center;gap:0.3em;color:var(--sw-warning-text);font-size:var(--sw-fs-sm);white-space:nowrap;vertical-align:middle;margin-inline-start:0.35em';
@@ -27,6 +27,7 @@ export function touches(control: Control): MeterLive {
   };
   return {
     powerTitle: mt('loadTitle'),
+    feeder: feederOf(control.meters),
     hasPower: (ids) => control.meters.some((m) => isLive(m) && ids.includes(m.id)),
     power,
     mark(id) {
