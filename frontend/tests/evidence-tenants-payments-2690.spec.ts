@@ -247,7 +247,7 @@ test.describe('TENANTS-PAY-2690 the payments tab', () => {
     await unit.locator('[data-mark="paid"]').click();
     await expect.poll(() => calls.marks.length).toBe(1);
     expect(calls.marks[0]).toEqual({ path: 'tenants/charges/ch-month/units/u6-2/mark', body: { period: '2027-03', action: 'paid', revision: 2, means: 'cash', reference: 'קבלה 77' } });
-    await expect(s.locator('[data-notice]')).toContainText('שולמה');
+    await expect(s.locator('[data-notice]')).toContainText('התשלום של דירה 62 סומן כשולם');
     await noScroll(page);
   });
 

@@ -2,7 +2,7 @@ import { test, expect, type Page, type Route } from '@playwright/test';
 import { installGeneratorMock } from './generator-mocks';
 import { gotoApp } from './helpers/app-ready';
 import { settle } from './helpers/settle';
-import { named } from './helpers/unit-types';
+import { named, nameOf } from './helpers/unit-types';
 
 // TENANTS-MULTI-UNIT (docs/changes/TENANTS-MULTI-UNIT.md): one person, several units, in the residents tab of Tenant Relations - every
 // project (desktop 1440x900, tablet 1024x768, phone 390x844), against a mocked API. The card lists its extra units; the management
@@ -33,7 +33,7 @@ function card(o: Opts, id: string, name: string, home: string, extras: string[],
   return {
     id, unit_id: home, name, role: 'owner', phone_masked: '••••••01', wa_consent: mgmt ? 'yes' : null, lives_from: null, lives_until: null, lang: mgmt ? 'he' : null,
     revision: 4, app: { state: 'none', link_sent_at: null, devices: 0 }, extra_unit: extraHere,
-    extra_units: extras.map((u) => ({ unit_id: u, label: labels[u], floor_id: floors[u], lives_from: mgmt ? '2027-01-01' : null })),
+    extra_units: extras.map((u) => ({ unit_id: u, label: labels[u], unit_name: nameOf('apartment', labels[u]), floor_id: floors[u], lives_from: mgmt ? '2027-01-01' : null })),
   };
 }
 

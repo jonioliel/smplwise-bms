@@ -2,6 +2,7 @@ import { test, expect, type Page, type Route, type TestInfo } from '@playwright/
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { named } from './helpers/unit-types';
 
 // TENANTS-COMMITTEE-MODE-2740 evidence: committee mode of the residents' page from its BUILT bundle (npm run build:resident ->
 // frontend/dist-resident, or SW_RESIDENT_BUNDLE), served by route interception on an invented https origin with the public listener's
@@ -93,8 +94,9 @@ function newGate(over: Partial<Gate> = {}): Gate {
   };
 }
 
+// UNIT-TYPES-2780: every unit of an answer carries its name, as the gate sends it
 const json = (route: Route, status: number, body: unknown) =>
-  route.fulfill({ status, headers: { ...HEADERS, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  route.fulfill({ status, headers: { ...HEADERS, 'content-type': 'application/json' }, body: JSON.stringify(named(body)) });
 const item = (q: Inq): Omit<Inq, 'messages'> => {
   const { messages, ...rest } = q;
   void messages;

@@ -237,7 +237,7 @@ test.describe("Tenant Relations: residents' inquiries (operator)", () => {
     expect(made).toHaveLength(1);
     // revision 2: the first opening by an addressee moved it
     expect(made[0].body).toEqual({ revision: 2, department_id: 'd1', title: 'נזילה בחדר המדרגות', description: 'יש נזילה מהתקרה בקומה 2, ליד המעלית.',
-      category_id: null, place_text: 'בניין הדקל · 3' });
+      category_id: null, place_text: 'בניין הדקל · דירה 3' });
 
     const close = root.locator('sw-button[data-close]');
     await close.click();

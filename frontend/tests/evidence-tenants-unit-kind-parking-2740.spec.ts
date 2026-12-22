@@ -102,7 +102,7 @@ class Mock {
       for (const f of this.floors) {
         const u = f.units.find((x) => x.id === m[1]);
         if (!u) continue;
-        Object.assign(u, { kind: body?.kind ?? u.kind, label: body?.label ?? u.label, revision: u.revision + 1 });
+        Object.assign(u, { kind: body?.type ?? body?.kind ?? u.kind, label: body?.label ?? u.label, revision: u.revision + 1 });
         this.rev++;
         return json(route, { unit: this.unitView(u, f), structure: this.editor() });
       }
