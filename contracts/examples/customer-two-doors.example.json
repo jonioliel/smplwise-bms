@@ -747,6 +747,7 @@
     "details": {
      "unit_id": "u-412",
      "floor_id": null,
+     "floor_name": null,
      "customer_id": "c-67",
      "holding_id": "h-5",
      "held_by": "Noa Bareket"
