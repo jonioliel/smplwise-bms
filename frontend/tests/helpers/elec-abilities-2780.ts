@@ -197,4 +197,12 @@ export const WATER: Ability[] = [
   ]),
 ];
 
-export const ABILITIES: Ability[] = [...ELECTRICITY, ...WATER];
+/** METERS-EASY-CONNECT-2780: "add meters" opens the connection of several meters; choosing one sensor by hand is a click behind its first step. */
+const BY_HAND: Ability['moved'] = {
+  to: 'Choose by hand, on the first step of connecting meters',
+  via: '[data-connect-manual]',
+  reason: 'The system finds the meters by itself, so choosing a sensor by hand is the second way and not the first. One click more.',
+};
+const MOVED: Readonly<Record<string, Ability['moved']>> = { 'EM-11': BY_HAND, 'EM-12': BY_HAND, 'EM-13': BY_HAND };
+
+export const ABILITIES: Ability[] = [...ELECTRICITY, ...WATER].map((a) => (MOVED[a.id] ? { ...a, moved: MOVED[a.id] } : a));
