@@ -928,6 +928,51 @@ def test_the_migration_keeps_the_existing_meters_as_they_are(tmp_path, monkeypat
         assert conn.execute("SELECT COUNT(*) FROM energy_meter_sensors").fetchone()[0] == 0
 
 
+METER_COLUMNS = (("energy_meters", "ratio"), ("energy_meters", "is_main"), ("energy_meters", "floor_id"), ("energy_meters", "unit_id"),
+                 ("water_meters", "floor_id"), ("water_meters", "unit_id"))
+
+
+def _has_the_meter_objects(conn) -> list[bool]:
+    return [c in {r[1] for r in conn.execute(f"PRAGMA table_info({t})")} for t, c in METER_COLUMNS] + [
+        conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'energy_meter_sensors'").fetchone() is not None]
+
+
+@pytest.mark.parametrize("history", ["ran_as_0262", "261_was_another_file"])
+def test_the_migration_is_0261_and_guarded_for_other_numberings(settings, tmp_path, monkeypatch, history):
+    """The row's branch numbered it 0262, and another row of the round had 0261: both databases start with the columns and the table."""
+    import shutil
+
+    real = dbmod.MIGRATIONS_DIR
+    assert [f.name for f in real.glob("*_meters_easy_connect.sql")] == ["0261_meters_easy_connect.sql"] and "0261" in dbmod.GUARDED_MIGRATIONS
+    pilot = tmp_path / "pilot"
+    pilot.mkdir()
+    for f in real.glob("*.sql"):
+        if int(f.name[:4]) < 261:
+            shutil.copy(f, pilot / f.name)
+    if history == "ran_as_0262":
+        shutil.copy(real / "0261_meters_easy_connect.sql", pilot / "0262_meters_easy_connect.sql")
+    else:
+        (pilot / "0261_other_row.sql").write_text("CREATE TABLE IF NOT EXISTS other_row (id TEXT PRIMARY KEY);\n", encoding="utf-8")
+    monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", pilot)
+    db = Database(settings.db_path)
+    recorded = db.migrate()[-1]
+    with db.connection() as conn:
+        conn.execute("""INSERT INTO energy_meters(id, source_ref, display_name, unit, unit_factor, created_at, updated_at)
+                        VALUES ('m1', 'sensor.x', 'א', 'kWh', 1000, 'x', 'x')""")
+    monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", real)
+    applied = db.migrate()
+    assert (261 in applied) == (history == "ran_as_0262") and recorded not in applied
+    created = db.ensure_migration_objects()
+    assert bool(created) == (history == "261_was_another_file")
+    TestClient(create_app(settings)).get(f"{API}/me")  # the start-up: nothing fails
+    with db.connection(mode="read") as conn:
+        assert all(_has_the_meter_objects(conn))
+        r = conn.execute("SELECT * FROM energy_meters").fetchone()
+        assert (r["display_name"], r["ratio"], r["is_main"], r["floor_id"], r["unit_id"]) == ("א", 1.0, 0, None, None)
+        assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    assert db.migrate() == [] and db.ensure_migration_objects() == [], "idempotent"
+
+
 def test_the_measurements_of_a_meter_travel_in_the_backup():
     from smplwise.services import backup, energy_backup
 

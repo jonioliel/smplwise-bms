@@ -1,6 +1,7 @@
 # METERS-EASY-CONNECT-2780 - connecting many meters in one action
 
-Row `METERS-EASY-CONNECT-2780`, version 2.78. Branch `pilot/METERS-EASY-CONNECT-2780` on `pilot/PAGE-ACCESS-2770`. Migration `0262`.
+Row `METERS-EASY-CONNECT-2780`, version 2.78. Branch `pilot/METERS-EASY-CONNECT-2780`, cut from `pilot/PAGE-ACCESS-2770` and
+merged with 2.77.0 (`97669d080`). Migration `0261`.
 
 The owner has sites with tens of meters behind one gateway and wants them in the product without adding each by hand. The product now finds
 the meters among the devices it already mirrors, proposes a name, a place and whether each is a main meter, shows the reading each gives
@@ -172,23 +173,42 @@ Passed:
 | `test_meters_easy_connect_2780` (81), `test_page_routes_2770` (27) | `57e158cc0` | PC | 108 passed |
 | `test_backup`, `test_backup_drill`, `test_core_reliability_2540_backup`, `test_data_rules_2_water_2550`, `test_data_rules_water_2540`, `test_energy_api`, `test_energy_billing_api`, `test_energy_counter`, `test_energy_elecbill77`, `test_energy_integration`, `test_energy_manual_readings` | `57e158cc0` | PC | 142 passed, 1 skipped |
 | `unit-meters-connect-2780.spec.ts`, in plain Node without the Playwright runner | after `a2e4aa89e` | PC | 12 passed |
+| `test_meters_easy_connect_2780` (81), `test_page_routes_2770` (27), after the merge of 2.77.0 | `37688b78c` | server | 108 passed |
+| `test_page_access_2770`, `test_page_access_review_2770`, `test_page_access_sweep_2770` | `ef79195fe` | server | 134 passed, 1 skipped |
+| `test_wire_consumption_2450`, `test_wire_drift_2550`, `test_wire_ratchet_2480`, `test_wire_route_coverage_2460` | `37688b78c` | server | 40 passed |
+| `test_energy_store`, `test_util_a_electricity_2570` | `37688b78c` | server | 18 passed |
+| `test_meters_easy_connect_2780` (83), `test_migration_numbers_2750`, `test_migrations_263_upgrade`, `test_i18n_errors_en_2520`, `test_i18n_runtime_errors_2520` | `6e5f0338c` | server | 106 passed |
+| `test_migrations`, `test_migration_numbers_2740`, `test_migration_downgrade_check`, `test_calendar_attendees_2343`, `test_calendar_feed_review_2351` | `6e5f0338c` | server | 77 passed |
+| `test_backup`, `test_backup_drill`, `test_core_reliability_2540_backup` | `6e5f0338c` | server | 25 passed |
+| `meters-easy-connect-2780.spec.ts` (13), `unit-meters-connect-2780.spec.ts` (12) | `6e5f0338c` | server | 25 passed |
+| `evidence-meters-easy-connect-2780.spec.ts` | `ef79195fe` | server | 15 passed |
+| `electricity-meters`, `electricity-meter-device-name`, `electricity-meter-rename`, `layout-electricity-meters` | `ef79195fe` | server | 31 passed |
+| `electricity-accounts`, `electricity-readings`, `electricity-bills`, `electricity-tou`, `electricity-wizard` | `37688b78c` | server | 59 passed |
+| `home-perms-warn-2550`, `home-v3-followup-a` | `37688b78c` | server | 19 passed, 4 skipped |
+| the unit specs of the texts, the water, the electricity, the page access and the infrastructure pages | `37688b78c` | server | 177 passed, 1 skipped |
+| `tsc` on the sources; `unused-exports.mjs --enforce`; `design_ratchet.py` | `6e5f0338c` and the three exports taken back | server; server; PC | no error; OK; no count above the baseline |
 
-The skipped one is `test_engine_self_check_reports_the_real_engine` (`test_energy_integration`): it needs the package `fpdf`, which this workstation does
-not have. It is about the PDF of a bill, not about meters. The second run was stopped on purpose after its eleventh file, so it has no summary line of its own; the numbers are counted from its output.
+The one skipped on the PC is `test_engine_self_check_reports_the_real_engine` (`test_energy_integration`): it needs the package `fpdf`, which this
+workstation does not have. It is about the PDF of a bill, not about meters. That run was stopped on purpose after its eleventh file, so it has
+no summary line of its own; the numbers are counted from its output.
 
-NOT_RUN so far (waiting for the test server):
+Before the migration had its final number, a trial merge with `pilot/CUSTOMER-CARD-2780` (never pushed) ran the five migration files on the server:
+45 passed, 2 skipped. In that merge `test_page_routes_2770::test_a_page_keeps_every_read_its_own_routes_ask_for` failed on the reads of
+`GET /customers/{customer_id}/parts`, a route of the customer card and not of this row.
 
-- `test_energy_store`, `test_error_contract_inventory_2490`, `test_fix_fe4_2572_water`, `test_ha_sync_1000`, `test_i18n_errors_en_2520`,
-  `test_migration_downgrade_check`, `test_migration_numbers_2740`, `test_migration_numbers_2750`, `test_migrations`, `test_migrations_263_upgrade`,
-  `test_page_access_2770`, `test_page_access_review_2770`, `test_page_access_sweep_2770`, `test_util_a_electricity_2570`, `test_util_a_water_2570`,
-  `test_water_alerts_s2`, `test_water_billing_s3`, `test_water_meters_s1`, `test_wire_consumption_2450`, `test_wire_drift_2550`, `test_wire_ratchet_2480`,
-  `test_wire_route_coverage_2460`.
-- The screen specs after the merge of the 2.77 train, the types and the lint.
+Two files were red on the first server run because of this row, and `6e5f0338c` fixed both: `test_water_meters_s1` (the gap in the migration
+numbers; the rest of its group, with `test_water_alerts_s2`, `test_water_billing_s3`, `test_util_a_water_2570` and `test_fix_fe4_2572_water`: 66 passed)
+and `test_i18n_errors_en_2520` (two refusals without English; with `test_ha_sync_1000` and `test_error_contract_inventory_2490`: 16 passed).
+
+NOT_RUN: the full gate, the pixel comparison of all screens, a real browser other than Chromium, and any real site or meter.
 
 ## Migration and rollback
 
-`0262_meters_easy_connect.sql` adds columns with defaults and one table; existing meters read exactly as before. `0261` belongs to
-`CUSTOMER-CARD-2780`, so on this branch alone there is a gap in the numbers until both are merged. The table is part of the backup.
+`0261_meters_easy_connect.sql` adds columns with defaults and one table; existing meters read exactly as before. The table is part of the backup.
+
+The numbers of the round follow the order in which its rows are released, with no gap (a restore compares the highest number). This row is the
+first, so its migration, 0262 on the branch until 22.12, is 0261. It is guarded: a database that ran the branch under the earlier number, or
+that recorded 261 for another row's file, gets what is missing at start-up. Such a database keeps 262 recorded.
 
 Rollback: an older version ignores the columns and the table. A meter with a ratio other than 1 would then be read on its secondary scale again:
 pause those meters before going back.
