@@ -138,6 +138,7 @@ const he = {
   clearAsk: 'לבטל את הבחירה של {name}?',
   clearPermText: 'כל הדפים שההרשאות מתירות ייפתחו.',
   clearRoleText: 'התפקיד {role} יקבע שוב מה פתוח.',
+  clearTakes: 'הרשאות שנוספו מכאן יוסרו גם הן.',
   clearGo: 'לבטל את הבחירה',
   clearStay: 'להשאיר',
   byRole: 'התפקיד {role} קובע עכשיו מה פתוח.',
@@ -145,6 +146,7 @@ const he = {
   // adding a permission
   needSave: 'הבחירה תישמר קודם, ואז תתווסף ההרשאה.',
   needSaveGo: 'שמירה והוספה',
+  needLocal: 'משתמש Arx מחזיק תפקיד אחד, ולכן אי אפשר להוסיף לו הרשאה כאן. אפשר לתת לו תפקיד שכולל את ההרשאה.',
   needBuiltin: 'לתפקיד מובנה אי אפשר להוסיף הרשאה. אפשר ליצור תפקיד מותאם.',
   // new recorders, saved views that are gone
   newRec: 'מקליט חדש, עוד לא נקבע: {name}. חסום עד שתחליטו.',

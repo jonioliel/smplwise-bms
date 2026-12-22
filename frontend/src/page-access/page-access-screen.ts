@@ -637,12 +637,18 @@ export class PageAccessScreen extends LitElement {
     this.conflict = { ...c, other: draft, showing: c.showing === 'saved' ? 'mine' : 'saved' };
   }
 
+  /** What happens without the choice. For a user, what "add permission" gave goes with it; a role keeps what was added to it. */
+  private clearText(role: string): string {
+    const next = role ? pt('clearRoleText', { role }) : pt('clearPermText');
+    return this.kind === 'user' ? `${next} ${pt('clearTakes')}` : next;
+  }
+
   private async clear(): Promise<void> {
     const { doc } = this;
     if (!doc || this.busy) return;
     const role = this.deciding(doc);
     const ok = await confirmDialog({
-      heading: pt('clearAsk', { name: doc.subject.name }), body: role ? pt('clearRoleText', { role }) : pt('clearPermText'), confirmLabel: pt('clearGo'), cancelLabel: pt('clearStay'), danger: true,
+      heading: pt('clearAsk', { name: doc.subject.name }), body: this.clearText(role), confirmLabel: pt('clearGo'), cancelLabel: pt('clearStay'), danger: true,
     });
     if (!ok || this.doc !== doc) return;
     const turn = this.turn;
@@ -1111,7 +1117,7 @@ export class PageAccessScreen extends LitElement {
     const may = doc.can_add_permission;
     const wait = !!this.busy;
     return html`<sw-dialog ?open=${this.needDlg && miss.length > 0} heading=${pt('needAsk', { name: doc.subject.name })} @close=${() => (this.needDlg = false)} data-need-dialog>
-      <p class="dtext">${may ? pt('needAskText') : pt('needBuiltin')}</p>
+      <p class="dtext">${pt(may ? 'needAskText' : doc.subject.kind === 'user' ? 'needLocal' : 'needBuiltin')}</p>
       <ul class="needlist">${miss.map((h) => html`<li>${this.label(h)}</li>`)}</ul>
       ${may && this.dirty ? html`<p class="dnote" data-need-save>${pt('needSave')}</p>` : nothing}
       ${this.needError ? html`<p class="dnote err" role="alert">${this.needError}</p>` : nothing}
