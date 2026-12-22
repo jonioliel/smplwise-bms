@@ -672,6 +672,16 @@ custom role.
 - **From 2.73:** if "Lives here from" is earlier than the day of the move, it becomes the day of the move (7.3).
 - To another building: first remove the card's extra units.
 
+### 11.7 Electricity and water bills when a unit passes to another customer (from 2.78, not published when this was written)
+- **One action, "replace the customer in a unit":** the account of who leaves closes the day before the entry, and a new account opens for
+  who enters. The final bill is a draft until a person issues it.
+- **A bill that was issued and not paid yet,** and covers days after the leaving: cancel it on the bills screen, then do the replacement.
+- **Limit: a bill that was already paid.** The system has no credit, so the unit can pass only from the day after the paid bill.
+  **Example:** a customer left on 14 September, paid the bill for the whole of September, and the replacement is recorded in October. The
+  unit passes from 1 October. The entering customer gets no bill for 15 to 30 September, and the payment for these days is settled between
+  the customers outside the system.
+- **To avoid it,** record the replacement before the bill of the last month is paid.
+
 ---
 
 ## 12. What the committee sees

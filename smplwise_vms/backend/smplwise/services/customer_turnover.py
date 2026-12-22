@@ -51,8 +51,8 @@ register("customer_turnover", {
     "already_left": ("הלקוח כבר עזב את המקום ב־{day}.", "The customer already left this place on {day}."),
     "billed_after": ("חשבון {number} של הלקוח שעוזב כבר הופק עד {last}, וכולל ימים אחרי {day}. יש לבטל אותו במסך החשבונות ולבדוק שוב: הימים עד {day} ייכנסו לחשבון הסופי. אפשר גם לבחור יום אחר.",
                      "Bill {number} of the leaving customer was issued until {last}, and covers days after {day}. Cancel it on the bills screen and check again: the days until {day} go into the final bill. Or choose another day."),
-    "paid_after": ("חשבון {number} של הלקוח שעוזב כבר שולם עד {last}, וכולל ימים אחרי {day}. חשבון ששולם אי אפשר לבטל, ולכן המקום יכול לעבור רק אחרי {last}.",
-                   "Bill {number} of the leaving customer was paid until {last}, and covers days after {day}. A paid bill cannot be cancelled, so the place can pass only after {last}."),
+    "paid_after": ("חשבון {number} של הלקוח שעוזב כבר שולם, והוא כולל את הימים עד {last}. המקום יכול לעבור ללקוח הבא מ־{next}. את התשלום על הימים שאחרי {day} מסדרים בין הלקוחות מחוץ למערכת.",
+                   "Bill {number} of the leaving customer is already paid, and it covers the days until {last}. The place can pass to the next customer from {next}. The payment for the days after {day} is settled between the customers outside the system."),
     "place_held": ("המקום רשום על לקוח נוסף בתקופה הזו.", "Another customer holds this place in this period."),
     "customer_same": ("יש כבר לקוח עם אותם פרטים. זה אותו לקוח?", "There is already a customer with the same details. Is it the same customer?"),
     "customer_closed": ("כרטיס החשבונות של הלקוח שנכנס סגור, ואי אפשר לפתוח בו חשבון.", "The billing card of the entering customer is closed, so no account can be opened on it."),
@@ -367,8 +367,9 @@ def _final(conn: sqlite3.Connection, a: _Account, view: dict[str, Any], last: dt
     bills = m.rows(conn, row["id"])
     over = [b for b in bills if b["state"] != "draft" and _day(b["period_end"]) > end]
     if over:  # nobody pays for the days of the next customer: only an issued bill that was not paid can be cancelled
+        paid_to = max((_day(b["period_end"]) for b in over if b["state"] == "paid"), default=end)
         blockers += [_issue("paid_after" if b["state"] == "paid" else "billed_after", {**about, "bill_id": b["id"], "days": _days(_period(b))}, number=b["number"],
-                            day=_he(last), last=_he(_period(b).last_day)) for b in over]
+                            day=_he(last), last=_he(_period(b).last_day), next=_he(paid_to)) for b in over]
         return None
     closed = account_span.of(conn, m.name, row["id"]).last is not None
     # a draft a person made of exactly these days is made again too: the monthly clean-up would take it, and nobody bills them later

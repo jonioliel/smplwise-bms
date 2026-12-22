@@ -97,7 +97,7 @@ Answer:
 |---|---|
 | `day_not_over` | The last day has not ended yet, so there is no last reading. |
 | `billed_after` | An issued bill of who leaves (`bill_id`, `days`) covers days after the last day. A person cancels it (`POST .../bills/{id}/void`) and asks for a new preview; the days until the last day then go into the final bill. Or another day. A correction keeps the days of its bill, so it does not help here. |
-| `paid_after` | The same with a bill that was paid. A paid bill cannot be cancelled, so the place passes only after the last day of that bill. |
+| `paid_after` | The same with a bill that was paid. A paid bill has no cancel, so the text names the first day the place can pass on, and says that the days after the last day are settled outside the system. There is no action beside it, only another day. |
 | `already_left` | He left on another day, or the next customer already entered here. |
 | `place_held` | Another customer holds the place from the first day on. |
 | `customer_same` | An existing customer looks like the new one (`same`): choose them, or send their id in `not_same`. |
@@ -180,6 +180,10 @@ no longer be computed), `unit_left`, and `link_lost` (a resident's extra unit th
 ## 4. Not built
 
 - The screen (the customer card's row).
+- **A credit for a bill that was paid** (a known limit of 2.78, in the management guide 11.7 too). Example: a customer left on 14 September,
+  paid the bill of the whole of September, and the turnover is told in October. The place can pass from 1 October only; the leaving
+  customer stays on the card until 30 September, the entering one gets no bill for 15 to 30 September, and what they owe each other for
+  these days is settled outside the system. A credit is a row of its own, because it changes the rules of issued bills.
 - A turnover in advance: the last day must be over, because the last reading is part of what the person approves.
 - Splitting a floor into units, or several units into a floor, while it passes on.
 - Offering the unit's own meters when he holds several places (needs the unit of a meter: METERS-EASY-CONNECT-2780); until then the
