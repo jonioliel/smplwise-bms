@@ -86,6 +86,14 @@ export const WORDS = {
   browserOff: { he: 'הכניסה מהדפדפן כבויה בבניין הזה. היכנסו מהאפליקציה.', en: 'Signing in from a browser is off for this building. Use the app.' },
   failedAction: { he: 'הפעולה לא הצליחה. נסו שוב.', en: 'That did not work. Try again.' },
 
+  // RESIDENT-SAME-PERSON-2780: a new sign-in in this browser (or app) since the page was drawn: what was just sent did not leave
+  changedTitle: { he: 'נכנסו לכאן מחדש', en: 'Someone signed in here again' },
+  changedBody: {
+    he: 'מאז שהדף נפתח נכנסו לכאן שוב. אם שלחתם משהו עכשיו, הוא לא נשלח.',
+    en: 'There was a new sign-in here after this page was opened. If you were sending something just now, it was not sent.',
+  },
+  changedGo: { he: 'להמשיך', en: 'Continue' },
+
   // the other ways in
   needLinkTitle: { he: 'פתחו את הקישור של הבניין', en: 'Open your building\'s link' },
   needLinkBody: {

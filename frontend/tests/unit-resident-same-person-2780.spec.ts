@@ -28,6 +28,7 @@ const settle = async (): Promise<void> => { for (let i = 0; i < 12; i++) await n
 interface Person { id: string; building: string; unit: string; words: string }
 const A: Person = { id: 'dev-a', building: 'מגדל האלה', unit: '23', words: 'של הראשון' };
 const B: Person = { id: 'dev-b', building: 'מגדל הברוש', unit: '7', words: 'של השני' };
+const C: Person = { id: 'dev-c', building: 'מגדל האורן', unit: '3', words: 'של השלישי' };
 const meOf = (p: Person, over: Partial<Me> = {}): Me => ({
   device: { id: p.id, kind: 'browser', label: 'x', paired_at: '2026-12-15T09:00:00Z' },
   cards: [{ id: `card-${p.id}`, name: 'שם', role: 'tenant', building: p.building, unit: p.unit, lang: 'he' }],
@@ -61,6 +62,9 @@ class Gate {
   exchanges = 0;
   sent: Sent[] = [];
   offline = false;
+  /** who a code signs in, and whether the connection is lost right after it */
+  pairs: Person = C;
+  lostAfterPairing = false;
   /** while a list: a section's read is answered, but the answer waits on the way (each entry lets one go) */
   held: Array<() => void> | null = null;
   private live = new Map<string, Person>();
@@ -87,6 +91,12 @@ class Gate {
       return s ? reply(200, s) : reply(401, { code: 'credential_invalid' });
     }
     if (route === 'GET building') return reply(200, this.answers[route](A));
+    if (route === 'POST pair/start') return reply(200, { attempt: 'attempt', expires_in: 300, resend_in: 60 });
+    if (route === 'POST pair/verify') {
+      this.holds = this.pairs;
+      this.offline = this.lostAfterPairing;
+      return reply(200, { device_id: this.pairs.id, state: 'active', kind: 'browser' });
+    }
     const who = this.live.get((init.headers as Record<string, string>)['x-gate-session'] ?? '');
     if (!who) return reply(401, { code: 'session_required' });
     this.sent.push({ route, as: who.id, body: init.body ? JSON.parse(String(init.body)) as Record<string, unknown> : null });
@@ -385,6 +395,45 @@ test.describe('RESIDENT-SAME-PERSON-2780 the page says it, and goes on as the pe
     expect(asked.filter((r) => !gate.as(B).includes(r)), 'asked for the first person and not for the second').toEqual([]);
   });
 
+  test('a page that is still signed in as the first person neither shows nor changes what is saved for the second', async () => {
+    const storage = new FakeStorage();
+    const p = await opened(new Gate(), storage);
+    const theirs = new SavedState(storage);
+    theirs.patch({ me: meOf(B), paired: true }); // another tab; this page's own session still stands
+    theirs.writePart('charges', chargesOf(B));
+    await press(p, 'nav [data-tab="settings"]');
+    await press(p, '[data-action="consent-switch"]');
+    expect(p.gate.as(A)).toContain('POST consent');
+    expect(theirs.read().me?.device.id, 'the answer of `me` is kept only over this page\'s own person').toBe(B.id);
+    expect(theirs.readPart('charges')).toEqual(chargesOf(B));
+    p.gate.offline = true;
+    await press(p, 'nav [data-tab="payments"]');
+    nothingOf(p, B, 'the payments tab of the first person');
+  });
+
+  test('a new pairing starts with nothing that was saved here before', async () => {
+    const storage = new FakeStorage();
+    const p = await opened(new Gate(), storage);
+    const theirs = new SavedState(storage);
+    theirs.patch({ me: meOf(B), paired: true });
+    await press(p, 'nav [data-tab="settings"]');
+    await press(p, '[data-action="signout"]');
+    await press(p, '[data-action="signout-confirm"]');
+    p.gate.lostAfterPairing = true;
+    const phone = p.$('#res-phone')!;
+    phone.value = '050-000-0000';
+    p.$('form')!.dispatch('submit');
+    await settle();
+    const box = p.$('#res-code')!;
+    box.value = '123456';
+    box.dispatch('input');
+    await settle();
+    expect(p.gate.holds).toBe(C);
+    await press(p, '[data-screen="offline"] button');
+    nothingOf(p, B, 'offline, right after the third person signed in');
+    expect(theirs.read().me).toBeNull();
+  });
+
   test('offline after a new sign-in was seen: what was saved for the previous person is not shown again', async () => {
     const p = await opened();
     otherTab(p);
@@ -477,6 +526,20 @@ test.describe('RESIDENT-SAME-PERSON-2780 rule 2: a late answer reaches nobody el
     }
   });
 
+  test('inquiries: the same conversation open again after a new sign-in - the earlier reading\'s failure does not close it', async () => {
+    const a = bare(A, 1015);
+    const again = bare(A, 1016);
+    for (const x of [a, again]) {
+      draw('inquiries', x);
+      await answer(x, 'GET inquiries', ok(listOf(A)));
+      draw('inquiries', x).querySelector('[data-action="inquiry-open"]')!.click();
+    }
+    await answer(a, `GET inquiries/q-${A.id}`, no(500));
+    const now = draw('inquiries', again);
+    expect(now.getAttribute('data-view')).toBe('open');
+    expect(!!now.querySelector('[data-role="inquiries-note"]')).toBe(false);
+  });
+
   test('inquiries: sending what waits stops with the person - the next item does not go, and the next person\'s own goes', async () => {
     const box = (p: Person) => [1, 2].map((n) => ({ id: `item-${p.id}-${n}`, kind: 'create', path: 'inquiries', body: { to: 'committee', subject: `${n} ${p.words}` }, at: '2026-12-20T08:00:00Z', subject: `${n} ${p.words}` }));
     const a = bare(A, 1020, new Map<string, unknown>([['inquiries.outbox', box(A)]]));
@@ -515,6 +578,30 @@ test.describe('RESIDENT-SAME-PERSON-2780 rule 2: a late answer reaches nobody el
       await answer(a, 'GET charges', late);
       expect(draw('payments', b).textContent).toContain(B.words);
       draw('payments', bare(A, 1042)); // the next round starts from another person
+    }
+  });
+
+  test('payments: a payment link the previous person copied is not marked on the next one\'s page', async () => {
+    const nav = globalThis.navigator;
+    let copied = (): void => {};
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { writeText: () => new Promise<void>((r) => { copied = r; }) } } });
+    try {
+      const rows = { can_report: true, charges: [{ ...chargesOf(A).charges[0], id: 'r-shared', pay_link: 'https://pay.example.test/x' }] };
+      const a = bare(A, 1045);
+      const b = bare(B, 1046);
+      draw('payments', a);
+      await answer(a, 'GET charges', ok(rows));
+      draw('payments', a).querySelector('[data-action="copy-link"]')!.click();
+      const before = a.drawn;
+      draw('payments', b);
+      await answer(b, 'GET charges', ok(rows));
+      const label = draw('payments', b).querySelector('[data-action="copy-link"]')!.textContent;
+      copied();
+      await settle();
+      expect(draw('payments', b).querySelector('[data-action="copy-link"]')!.textContent).toBe(label);
+      expect(a.drawn).toBe(before);
+    } finally {
+      Object.defineProperty(globalThis, 'navigator', { configurable: true, value: nav });
     }
   });
 
@@ -613,6 +700,9 @@ test.describe('RESIDENT-SAME-PERSON-2780 the guard over every request of the pag
       expect(calls.map((c) => c.name), 'nothing is asked for a person who is gone').toEqual([]);
       expect(arrived).toHaveLength(1);
       expect((seen as unknown as SectionCtx).saved.read('probe')).toBeNull();
+      void ctx.signout();
+      await settle();
+      expect(m.doc.querySelector('header h1')!.textContent, 'an old page signs nobody out').toBe(B.building);
     } finally {
       registerSection({ id: 'probe-2780', order: 1, feature: 'no-such-feature', label: { he: 'x', en: 'x' }, icon: 'M0 0', render: () => document.createElement('div') });
     }
