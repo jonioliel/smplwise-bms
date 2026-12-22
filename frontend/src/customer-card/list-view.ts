@@ -57,7 +57,10 @@ export class CustomerListView extends CustomerScreen {
     .cust .mut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .cust .kv { margin-block-start: var(--sw-s-2); gap: var(--sw-s-1) var(--sw-s-3h); }
     .cust .kv dd { min-inline-size: 0; overflow-wrap: anywhere; }
-    .cust .kv .mail:not(:first-child) { margin-inline-start: var(--sw-s-3); font-weight: var(--sw-fw-regular); color: var(--sw-text-2); }
+    .cust .kv .ways { display: flex; flex-wrap: wrap; gap: 0 var(--sw-s-3); }
+    .cust .kv .tel { white-space: nowrap; }
+    .cust .kv .mail { min-inline-size: 0; }
+    .cust .kv .mail:not(:first-child) { font-weight: var(--sw-fw-regular); color: var(--sw-text-2); }
     .cust .kv .chip { padding-block: 0; min-block-size: 0; line-height: inherit; }
     .cust .owes { flex: none; align-self: flex-start; font-weight: var(--sw-fw-bold); color: var(--sw-heading); font-variant-numeric: tabular-nums; }
     .cust .owes.late { color: var(--sw-danger-text); }
@@ -66,6 +69,8 @@ export class CustomerListView extends CustomerScreen {
     :host([data-layout='phone']) input { flex: 1; min-inline-size: 0; }
     /* a phone has no room for a hint over a cut name: everything of a row is whole, in as many lines as it takes */
     :host([data-layout='phone']) .cust :is(.rowlink, .mut) { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+    /* the narrowest phones: the filter and the matching stay on one line, its icon alone */
+    @media (max-width: 24em) { :host([data-layout='phone']) .say { display: none; } }
     .more { display: flex; flex-wrap: wrap; gap: 0 var(--sw-s-3); margin-block-start: var(--sw-s-1); font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
     .more > * { min-inline-size: 0; overflow-wrap: anywhere; }
   `];
@@ -83,9 +88,9 @@ export class CustomerListView extends CustomerScreen {
         <div class="who"><a class="rowlink h3" title=${c.name} href=${c.href}>${c.name}</a>
           <div class="mut">${phone ? c.where || tr('לא משויך ליחידה') : c.number ? html`${tr('מספר לקוח')} <bdi>${c.number}</bdi>` : tr('בלי מספר')}</div></div>
         ${c.owes ? html`<bdi class="owes ${c.late ? 'late' : ''}" title=${c.late ? tr('לתשלום, חלק באיחור') : tr('לתשלום')}>${money(c.owes)}</bdi>` : nothing}</div>
-      ${phone ? html`<div class="more"><span>${c.number ? html`${tr('מספר לקוח')} <bdi>${c.number}</bdi>` : tr('בלי מספר')}</span><span>${tr('חשבונות')} <bdi>${c.accounts ?? 0}</bdi></span>${c.phone ? html`<bdi>${c.phone}</bdi>` : nothing}${c.email ? html`<bdi>${c.email}</bdi>` : nothing}</div>` : html`<dl class="kv"><dt>${tr('יחידה')}</dt><dd title=${c.where}>${c.where || free}</dd>
+      ${phone ? html`<div class="more"><span>${c.number ? html`${tr('מספר לקוח')} <bdi>${c.number}</bdi>` : tr('בלי מספר')}</span><span>${tr('חשבונות')} <bdi>${c.accounts ?? 0}</bdi></span>${c.phone ? html`<span><bdi>${c.phone}</bdi></span>` : nothing}${c.email ? html`<span><bdi>${c.email}</bdi></span>` : nothing}</div>` : html`<dl class="kv"><dt>${tr('יחידה')}</dt><dd title=${c.where}>${c.where || free}</dd>
         <dt>${tr('חשבונות')}</dt><dd>${c.accounts ?? 0}</dd>
-        ${c.phone || c.email ? html`<dt>${c.phone ? tr('טלפון') : tr('דוא״ל')}</dt><dd title=${[c.phone, c.email].filter(Boolean).join(' · ')}>${c.phone ? html`<bdi>${c.phone}</bdi>` : nothing}${c.email ? html`<span class="mail"><bdi>${c.email}</bdi></span>` : nothing}</dd>` : nothing}</dl>`}</div>`;
+        ${c.phone || c.email ? html`<dt>${c.phone ? tr('טלפון') : tr('דוא״ל')}</dt><dd class="ways">${c.phone ? html`<bdi class="tel">${c.phone}</bdi>` : nothing}${c.email ? html`<span class="mail"><bdi>${c.email}</bdi></span>` : nothing}</dd>` : nothing}</dl>`}</div>`;
   }
 
   render() {
@@ -96,7 +101,7 @@ export class CustomerListView extends CustomerScreen {
     const options = [{ value: 'all', label: tr('הכול') }, ...(debts ? [{ value: 'debt', label: tr('עם חוב') }] : []), { value: 'free', label: free ? tr('בלי יחידה ({n})', { n: free }) : tr('בלי יחידה') }];
     const filter = html`<sw-segmented class="turn" size="sm" label=${tr('סינון')} .options=${options} .value=${this.show}
       @change=${(e: CustomEvent<{ value: string }>) => { this.show = e.detail.value as Show; this.goTo('customers', 1); }}></sw-segmented>`;
-    const match = this.match ? html`<a class="btn ${phone ? 'sm' : ''}" data-open-match href=${this.match}><sw-icon name="link" size="16"></sw-icon>${phone ? tr('התאמה') : tr('התאמה לדיירים')}</a>` : nothing;
+    const match = this.match ? html`<a class="btn ${phone ? 'sm' : ''}" data-open-match aria-label=${tr('התאמה לדיירים')} href=${this.match}><sw-icon name="link" size="16"></sw-icon><span class="say">${phone ? tr('התאמה') : tr('התאמה לדיירים')}</span></a>` : nothing;
     return html`<div class="row"><input type="search" data-search aria-label=${tr('חיפוש לקוח')} placeholder=${tr('חיפוש לקוח')} .value=${this.query} @input=${(e: Event) => { this.query = (e.target as HTMLInputElement).value; this.goTo('customers', 1); }} />
         ${phone ? nothing : html`${filter}<span class="sp"></span>${match}`}
         ${this.create ? html`<a class="btn pri ${phone ? 'sm' : ''}" data-new-customer href=${this.create}>${tr('+ לקוח חדש')}</a>` : nothing}</div>

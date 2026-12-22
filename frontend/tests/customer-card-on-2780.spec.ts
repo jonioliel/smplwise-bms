@@ -50,6 +50,7 @@ for (const look of LOOKS) {
     await expect(page.locator('customer-card-page [data-back]')).toBeVisible();
     await whole(page, card);
     expect(await card.locator('.fit .well small').evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent?.trim())), 'no date of a row is cut').toEqual([]);
+    if (test.info().project.name === 'tablet') await expect(card.locator('[data-fit="units"] > *'), 'four places fit without a pager').toHaveCount(4);
     await shot(page, '01-card-company-real', look);
 
     await gotoApp(page, at('/infra/electricity/customers/e-c1?edit=1', look[1]));
@@ -113,6 +114,9 @@ for (const look of LOOKS) {
       }).map((e) => `${e.className}: ${e.textContent?.trim().slice(0, 40)}`);
     }, phone() ? '[data-customer-row], [data-customer-row] *' : '[data-customer-row], [data-customer-row] dd');
     expect(cut, 'nothing of a row is cut').toEqual([]);
+    const phones = await page.locator('customer-list-view .tel').evaluateAll((all) => all.map((e) => e.getBoundingClientRect().height));
+    expect(Math.max(0, ...phones), 'a phone number stays on one line').toBeLessThan(30);
+    if (phone()) expect(await page.locator('customer-list-view [data-customer-row]').count(), 'a long name leaves room for another row').toBeGreaterThan(1);
     await whole(page, page.locator('customer-list-view'));
     await shot(page, '05b-customers-long', look);
   });
