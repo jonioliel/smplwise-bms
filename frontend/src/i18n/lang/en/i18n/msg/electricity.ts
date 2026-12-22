@@ -805,4 +805,10 @@ export const en = {
   'השלמה ל-{n} מונים': 'Add to {n} meters',
   'שעון הקריאה הושלם למונה אחד.': 'The reading clock was added to one meter.',
   'שעון הקריאה הושלם ל-{n} מונים.': 'The reading clock was added to {n} meters.',
+  'סכום היחידות': 'The sum of the units',
+  'סכום היחידות. המונה הראשי לא מדווח': 'The sum of the units. The main meter is not reporting',
+  'נמדד ביחידות {n}, הפרש {g}': 'Measured in the units {n}, difference {g}',
+  'נמדד ביחידות {n}, {g} יותר מהראשי': 'Measured in the units {n}, {g} more than the main meter',
+  'אין נתון ממונה אחד': 'one meter has no number',
+  'אין נתון מ־{n} מונים': '{n} meters have no number',
 };

@@ -10,6 +10,7 @@ import type { TableColumn } from '../../components/sw-table';
 import '../../electricity/meter-picker';
 import '../../electricity/meter-card';
 import { addMeters, buildAreaTree, listMeters, meterBuildingFilter, spotOf, spotText, summarize, type Meter } from '../../api/electricity-meters';
+import { belowText, lackText, totalsOf, type EnergyTotal } from '../../electricity/totals';
 import { alsoNote, shows } from '../../components/building-filter-logic';
 import { energyAccess, onEnergyAccess, type EnergyAccess } from '../../electricity/access';
 import { fmtInt, fmtKwh, fmtTime } from '../../electricity/format';
@@ -233,14 +234,23 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
   }
 
   protected renderTiles() {
-    const s = summarize(this.scoped(), meterLive()?.feeder);
+    // the tiles count what the list shows: the building, or the area that was chosen in it
+    const area = this.areaFilter;
+    const here = area ? this.scoped().filter((m) => this.inArea(m, area)) : this.scoped();
+    const feeder = meterLive()?.feeder ?? (() => undefined);
+    const s = summarize(here, feeder);
+    const all = totalsOf(here, this.scoped(), feeder, () => null);
+    const below = (t: EnergyTotal) => {
+      const [text, lack] = [belowText(t, { top: all.main_ids.length > 0, several: all.reason === 'several_mains' }), lackText(t)];
+      return !early && text ? html`<div class="mut below" data-below>${text}${lack ? html`<span> · ${lack}</span>` : nothing}</div>` : nothing;
+    };
     // the tree is in an answer of its own. Until it comes nothing is said to be missing, and no total: it might add a board to the meters it feeds
     const early = !liveSettled();
     const waits = s.several_mains && early;
     const why = (v: number | null, text: string) => (v !== null || !s.total || (s.several_mains && !waits) ? nothing : html`<div class="mut">${waits ? tr('טוען…') : text}</div>`);
     return html`<div class="tiles" data-tiles>
-      <div class="tile"><div class="k">${tr('היום')}</div><div class="v"><span class="num" data-today>${fmtInt(early ? null : s.today_kwh)}</span><span class="u">${tr('קוט״ש')}</span></div>${why(s.today_kwh, tr('אין נתון להיום'))}</div>
-      <div class="tile"><div class="k">${tr('מתחילת החודש')}</div><div class="v"><span class="num" data-month>${fmtInt(early ? null : s.month_kwh)}</span><span class="u">${tr('קוט״ש')}</span></div>${why(s.month_kwh, tr('אין נתון לחודש הזה'))}</div>
+      <div class="tile"><div class="k">${tr('היום')}</div><div class="v"><span class="num" data-today>${fmtInt(early ? null : all.today.total)}</span><span class="u">${tr('קוט״ש')}</span></div>${below(all.today)}${why(all.today.total, tr('אין נתון להיום'))}</div>
+      <div class="tile"><div class="k">${tr('מתחילת החודש')}</div><div class="v"><span class="num" data-month>${fmtInt(early ? null : all.month.total)}</span><span class="u">${tr('קוט״ש')}</span></div>${below(all.month)}${why(all.month.total, tr('אין נתון לחודש הזה'))}</div>
       <div class="tile"><div class="k">${tr('מדווחים')}</div><div class="v"><span class="num" data-count="reporting">${s.reporting}</span><span class="u">${tr('מתוך {n}', { n: s.total })}</span></div></div>
       <div class="tile" ?data-warn=${s.stale > 0} style=${meterLive() ? 'position:relative' : nothing}><div class="k">${tr('לא מדווחים')}</div><div class="v" style=${s.stale ? 'color:var(--sw-warning-text)' : ''}><span class="num" data-count="stale">${s.stale}</span></div>${s.stale ? meterLive()?.silentTile() : nothing}</div>
     </div>${s.several_mains && !waits ? html`<div class="row mut" style="flex-wrap:nowrap" role="status" data-several-mains><sw-icon name="route" size="16" style="flex:none"></sw-icon><span>${tr('יש כמה מונים ראשיים. כדי להציג סכום, סדרו מי מזין את מי')}${this.access.manage ? html` <a class="lnk" style="display:inline" href=${href.settings('meter-tree')}>${tr('סידור המונים')}</a>` : nothing}</span></div>` : nothing}`;

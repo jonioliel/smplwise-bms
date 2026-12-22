@@ -222,6 +222,16 @@ def _table(head: list[str], rows: list[list[str]]) -> str:
     return f"<table><thead><tr>{th}</tr></thead><tbody>{body}</tbody></table>"
 
 
+def _below(t: dict[str, Any] | None, lang: str) -> str:
+    """What the units measured and the difference from the meter at the top, under the total of the month; '' without one."""
+    if not t or t.get("of") != "main" or t.get("units") is None or t.get("gap") is None:
+        return ""
+    gap = round(t["total"]) - round(t["units"])
+    words = {"he": "נמדד ביחידות {n} קוט״ש, הפרש {g} קוט״ש" if gap >= 0 else "נמדד ביחידות {n} קוט״ש, {g} קוט״ש יותר מהמונה הראשי",
+             "en": "Measured in the units {n} kWh, difference {g} kWh" if gap >= 0 else "Measured in the units {n} kWh, {g} kWh more than the main meter"}[lang]
+    return f'<p class="sub" data-below>{E(words.format(n=extra._num(round(t["units"])), g=extra._num(abs(gap))))}</p>'
+
+
 def body_of(s: str, d: dict[str, Any], lang: str) -> str:
     """The body of one section: the 2.64.0 sections and the charted ones here, every other section as building_report prints it."""
     L = br.LABELS[lang]
@@ -229,7 +239,7 @@ def body_of(s: str, d: dict[str, Any], lang: str) -> str:
     if s == "energy" and d.get("available"):
         ch = "—" if d["change_pct"] is None else f'{d["change_pct"]:+.1f}%'
         total = "—" if d["total_kwh"] is None else f'{extra._num(d["total_kwh"])} {L["kwh"]}'
-        out = _kpis([(L["total"], total), (L["prev"], extra._num(d["prev_total_kwh"])), (L["change"], ch)]) + br.no_total(d, lang)
+        out = _kpis([(L["total"], total), (L["prev"], extra._num(d["prev_total_kwh"])), (L["change"], ch)]) + _below(d.get("totals"), lang) + br.no_total(d, lang)
         out += _chart(d.get("daily"), "kwh", f'{L["daily_kwh"]} · {avg}')
         return out + _table([L["meter"], L["kwh"], L["prev"], L["last_year"], L["coverage"]],
                             [[E(m["name"]), _n(m["kwh"]), _n(m["prev_kwh"]), _n(m["last_year_kwh"]), f'<span class="n">{m["coverage"]}%</span>'] for m in d["meters"]])

@@ -12,6 +12,7 @@ import type { TableColumn } from '../components/sw-table';
 import type { PlaceRow } from '../screens/wiskey-stations-logic';
 import { mt, type MeterControlKey } from '../i18n/meter-control';
 import { buildAreaTree, summarize, totalParts, type Meter } from '../api/electricity-meters';
+import { belowText, lackText, totalsOf } from '../electricity/totals';
 import { clock } from './chart';
 import { href } from '../electricity/elec-routes';
 import { STATUS_CLASS, STATUS_LABEL } from '../electricity/meter-card';
@@ -648,7 +649,7 @@ export class McOverview extends LitElement {
     const total = totalParts(src, feeder);
     const counted = new Set(total?.map((m) => m.id));
     const parts = here.filter((m) => counted.has(m.id));
-    const both = parts.filter((m) => m.today !== null && m.yesterday !== null);
+    const said = totalsOf(src, this.source, feeder, (id) => here.find((m) => m.id === id)?.yesterday ?? null);
     const sum = (list: readonly ControlMeter[], f: (m: ControlMeter) => number | null) => {
       const v = list.map(f).filter((x): x is number => x !== null);
       return v.length ? v.reduce((a, b) => a + b, 0) : null;
@@ -668,7 +669,7 @@ export class McOverview extends LitElement {
     const one = top.length === 1 ? top[0] : undefined;
     const last = one && stands(read(one, 'power')) ? read(one, 'power') : null;
     return {
-      mains, computed: whole ? s.source === 'meters' : top.length > 1, list: here, counts: mains ? { ...counts, today_kwh: null } : counts, load: mains ? null : whole ? s.power_kw : sum(top, (m) => num(m, 'power')), last, today: sum(both, (m) => m.today), before: sum(both, (m) => m.yesterday),
+      mains, computed: whole ? s.source === 'meters' : top.length > 1, list: here, counts, load: mains ? null : whole ? s.power_kw : sum(top, (m) => num(m, 'power')), last, said, today: said.today.total, before: said.yesterday.total,
       silent: mains ? 0 : whole ? s.missing : top.filter((m) => m.status !== 'paused' && num(m, 'power') === null).length, measured: top.some(isLive), line, prev: dayLine(this.lines, top.map((m) => m.id), true),
       peak: mains ? null : whole && s.peak_kw !== null && s.peak_at ? { v: s.peak_kw, t: Date.parse(s.peak_at) } : peakOf(line),
     };
@@ -678,6 +679,7 @@ export class McOverview extends LitElement {
     const s = this.scope();
     const kinds = ALERT_KINDS.map((k) => ({ k, n: s.list.filter((m) => (this.alerts.get(m.id) ?? []).some((a) => a.kind === k)).length })).filter((x) => x.n);
     const phone = this.layout === 'phone';
+    const below = [belowText(s.said.today, { top: s.said.main_ids.length > 0, several: s.said.reason === 'several_mains' }), lackText(s.said.today)].filter(Boolean).join(' · ');
     const diff = s.before ? Math.round((((s.today ?? 0) - s.before) / s.before) * 100) : null;
     const max = Math.max(s.today ?? 0, s.before ?? 0, 0.001);
     const reporting = html`<span class="big ${phone ? '' : 'mid'}"><span class="num">${s.counts.reporting}</span><span class="u">${phone ? `/ ${s.counts.total}` : mt('outOf', { n: s.counts.total })}</span></span>`;
@@ -694,14 +696,15 @@ export class McOverview extends LitElement {
         ${phone ? nothing : s.line.some((p) => p.v !== null) ? html`<mc-chart small zero label=${mt('load24')} unit="kW" digits="1" .from=${to - 86_400_000} .to=${to}
           .lines=${[{ id: 'now', name: mt('today'), tone: 1 as const, points: s.line }, { id: 'prev', name: mt('yesterday'), tone: 'soft' as const, points: s.prev }]}></mc-chart>` : html`<span class="sub none">${s.measured && this.lines ? mt('noHistory') : ''}</span>`}</div>
       <div class="cell"><span class="lbl">${mt('useToday')}</span>
-        <span class="big ${phone ? '' : 'mid'}"><span class="num">${s.counts.today_kwh === null ? '–' : fmtInt(s.counts.today_kwh)}</span><span class="u">${mt('kwh')}</span></span>
-        ${s.counts.today_kwh === null && !s.mains && !s.counts.several_mains ? html`<span class="sub">${mt('noToday')}</span>` : nothing}
+        <span class="big ${phone ? '' : 'mid'}"><span class="num">${s.today === null ? '–' : fmtInt(s.today)}</span><span class="u">${mt('kwh')}</span></span>
+        ${s.today === null && !s.mains && !s.counts.several_mains ? html`<span class="sub">${mt('noToday')}</span>` : nothing}${!phone && below ? html`<span class="sub" data-below>${below}</span>` : nothing}
         ${phone || diff === null ? nothing : html`<div class="pair"><i style="inline-size:${((s.today ?? 0) / max) * 100}%"></i><i class="prev" style="inline-size:${((s.before ?? 0) / max) * 100}%"></i>${slim ? nothing : html`<span>${diff ? mt(diff > 0 ? 'moreThan' : 'lessThan', { n: Math.abs(diff) }) : mt('sameAs')}</span>`}</div>`}</div>
       ${phone ? html`<div class="cell"><span class="lbl">${mt('answering')}</span>${reporting}</div>`
         : html`<div class="cell"><span class="lbl">${mt('answering')}</span>${reporting}
           ${slim || !wall ? html`<span class="sub">${this.updatedAt()}</span>` : html`<div class="wall" role="group" aria-label=${mt('wall')} style=${this.meters.length > 108 ? 'grid-template-columns:repeat(30,minmax(0,1fr))' : nothing}>${this.meters.map((m) => html`<a href=${meterHref(m.id)} data-s=${this.st(m)} ?data-off=${!this.inPlace(m, this.q.place)} title=${`${m.name}: ${sayState(m, this.alerts.get(m.id) ?? [])}`} aria-label=${m.name} tabindex="-1"></a>`)}</div>`}</div>
         <div class="cell"><span class="lbl">${mt('alerts')}</span>
           ${kinds.length ? html`<ul class="kinds">${kinds.map(({ k, n }) => html`<li><a class=${k} href=${controlHref({ view: 'alerts', kind: k })}><sw-icon name=${ALERT_ICON[k]} size="15"></sw-icon><span class="cut" title=${alertName(k)}>${alertName(k)}</span><b>${n}</b></a></li>`)}</ul>` : html`<span class="sub">${mt('noAlerts')}</span>`}</div>`}
+      ${phone && below ? html`<p class="mains" data-below><span>${mt('useToday')}: ${below}</span></p>` : nothing}
       ${s.mains || s.counts.several_mains ? html`<p class="mains" role="status" data-mc-mains><sw-icon name="route" size="16"></sw-icon><span>${mt('severalMains')}${this.canManage ? html` <a class="linkbtn" href=${href.settings('meter-tree')}>${mt('arrange')}</a>` : nothing}</span></p>` : nothing}
     </section>`;
   }

@@ -6,7 +6,9 @@ import type { HomeModuleP3 } from './home-p3-logic'; // HOME-V3-P3-2432
 import { get, put } from '../api/client';
 import type * as HiWire from '../api/generated/wire-home-interface';
 import { listCameras } from '../api/maps';
-import { listMeters, meterSeries, withoutMain } from '../api/electricity-meters';
+import { listMeters, meterSeries } from '../api/electricity-meters';
+import { controlApi } from '../api/electricity-control';
+import { belowText, totalsOf } from '../electricity/totals';
 import { notify, type Notification } from '../api/notifications';
 import { httpAutomations, type Item as AutoItem } from '../api/automations';
 import { canAnywhere } from '../api/session';
@@ -113,7 +115,7 @@ export interface HFloor { id: string; name: string; short: string }
 export interface HCamera { id: string; name: string; ok: boolean; room: string | null }
 export interface HScene { id: string; name: string; rooms: string[]; canRun: boolean; canEdit: boolean; sensitive: boolean; unknownEffects?: boolean; icon: string; does: string; lastRun?: string | null }
 export interface HAlert { id: string; tone: 'warn' | 'info' | 'ok'; icon: string; text: string; when: string; open: boolean; canAck: boolean; link: string; door: Notification['door'] }
-interface HEnergy { today: number[]; usual: number[]; week: [string, number | null, number][]; byRoom: [string, number, string?][]; price: number | null }
+interface HEnergy { /** What the units measured and the difference, beside the number of today. */ below?: string; today: number[]; usual: number[]; week: [string, number | null, number][]; byRoom: [string, number, string?][]; price: number | null }
 
 export interface HomeData {
   floors: HFloor[];
@@ -265,9 +267,14 @@ export async function loadEnergy(keep?: (area: string | null) => string | null):
       return n !== null;
     });
   }
-  meters = withoutMain(meters); // METERS-EASY-CONNECT-2780: a main meter is not added to the meters behind it
+  // ELEC-ONE-PLACE-2790: the number of the meters page - what the meter at the top measured, else the sum of the units; the rooms are the units'
+  const tree = await controlApi().tree().then((t) => new Map(t.items.filter((x) => x.placed).map((x) => [x.meter_id, x.parent_id])), () => new Map<string, string | null>());
+  const said = totalsOf(meters, meters, (id) => tree.get(id), () => null);
+  const ids = new Set(said.today.of === 'main' ? said.main_ids : said.unit_ids);
+  const counted = meters.filter((m) => ids.has(m.id));
+  meters = meters.filter((m) => said.unit_ids.includes(m.id) || said.unit_ids.length === 0);
   if (!meters.length) return { today: [], usual: [], week: [], byRoom: [], price: null };
-  const top = [...meters].sort((a, b) => (b.today_kwh ?? 0) - (a.today_kwh ?? 0)).slice(0, 12);
+  const top = [...counted].sort((a, b) => (b.today_kwh ?? 0) - (a.today_kwh ?? 0)).slice(0, 12);
   const now = Date.now();
   const d0 = startOfDayLocal(now);
   const hourNow = new Date(now).getHours();
@@ -300,6 +307,7 @@ export async function loadEnergy(keep?: (area: string | null) => string | null):
   const byRoom = [...byArea.entries()].sort((a, b) => b[1] - a[1]);
   const round = (v: number) => Math.round(v * 100) / 100;
   return {
+    below: belowText(said.today, { top: said.main_ids.length > 0, several: said.reason === 'several_mains' }),
     today: today.map(round),
     usual: usualSum.map(round),
     week: HE_DAYS.map((label, i) => [label, weekDays[i] == null ? null : round(weekDays[i] as number), round(usualDay[i])]),
