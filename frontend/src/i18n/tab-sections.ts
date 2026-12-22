@@ -50,6 +50,14 @@ const he = {
   systemWhere: NAV_TST.he.systemWhere,
   systemSecurityLabel: NAV_TST.he.systemSecurityLabel,
   systemSecurityWhere: NAV_TST.he.systemSecurityWhere,
+  infraElectricityAccountLabel: NAV_TST.he.infraElectricityAccountLabel,
+  infraElectricityAccountWhere: NAV_TST.he.infraElectricityAccountWhere,
+  infraWaterAccountLabel: NAV_TST.he.infraWaterAccountLabel,
+  infraWaterAccountWhere: NAV_TST.he.infraWaterAccountWhere,
+  infraWaterSettingsLabel: NAV_TST.he.infraWaterSettingsLabel,
+  infraWaterSettingsWhere: NAV_TST.he.infraWaterSettingsWhere,
+  systemInfraLabel: NAV_TST.he.systemInfraLabel,
+  systemInfraWhere: NAV_TST.he.systemInfraWhere,
   noteOffered: 'לשונית מוצגת רק כשיש במערכת פריטים מסוגה; עד אז היא שומרת את המקום שנקבע לה.',
   level1Hint: 'הסרגל הראשון של כל אזור',
   level2Hint: 'הדפים של לייב, חקירה ותשתיות, ואבטחה בהגדרות',
@@ -95,6 +103,14 @@ const en: Record<Key, string> = withEntries(packTable<typeof import('./lang/en/i
   systemWhere: NAV_TST.en.systemWhere,
   systemSecurityLabel: NAV_TST.en.systemSecurityLabel,
   systemSecurityWhere: NAV_TST.en.systemSecurityWhere,
+  infraElectricityAccountLabel: NAV_TST.en.infraElectricityAccountLabel,
+  infraElectricityAccountWhere: NAV_TST.en.infraElectricityAccountWhere,
+  infraWaterAccountLabel: NAV_TST.en.infraWaterAccountLabel,
+  infraWaterAccountWhere: NAV_TST.en.infraWaterAccountWhere,
+  infraWaterSettingsLabel: NAV_TST.en.infraWaterSettingsLabel,
+  infraWaterSettingsWhere: NAV_TST.en.infraWaterSettingsWhere,
+  systemInfraLabel: NAV_TST.en.systemInfraLabel,
+  systemInfraWhere: NAV_TST.en.systemInfraWhere,
 });
 
 // initial translation - needs a native review (dev-marked)
@@ -136,6 +152,14 @@ const ar: Record<Key, string> = withEntries(packTable<typeof import('./lang/ar/i
   systemWhere: NAV_TST.ar.systemWhere,
   systemSecurityLabel: NAV_TST.ar.systemSecurityLabel,
   systemSecurityWhere: NAV_TST.ar.systemSecurityWhere,
+  infraElectricityAccountLabel: NAV_TST.ar.infraElectricityAccountLabel,
+  infraElectricityAccountWhere: NAV_TST.ar.infraElectricityAccountWhere,
+  infraWaterAccountLabel: NAV_TST.ar.infraWaterAccountLabel,
+  infraWaterAccountWhere: NAV_TST.ar.infraWaterAccountWhere,
+  infraWaterSettingsLabel: NAV_TST.ar.infraWaterSettingsLabel,
+  infraWaterSettingsWhere: NAV_TST.ar.infraWaterSettingsWhere,
+  systemInfraLabel: NAV_TST.ar.systemInfraLabel,
+  systemInfraWhere: NAV_TST.ar.systemInfraWhere,
 });
 
 // initial translation - needs a native review (dev-marked)
@@ -177,6 +201,14 @@ const ru: Record<Key, string> = withEntries(packTable<typeof import('./lang/ru/i
   systemWhere: NAV_TST.ru.systemWhere,
   systemSecurityLabel: NAV_TST.ru.systemSecurityLabel,
   systemSecurityWhere: NAV_TST.ru.systemSecurityWhere,
+  infraElectricityAccountLabel: NAV_TST.ru.infraElectricityAccountLabel,
+  infraElectricityAccountWhere: NAV_TST.ru.infraElectricityAccountWhere,
+  infraWaterAccountLabel: NAV_TST.ru.infraWaterAccountLabel,
+  infraWaterAccountWhere: NAV_TST.ru.infraWaterAccountWhere,
+  infraWaterSettingsLabel: NAV_TST.ru.infraWaterSettingsLabel,
+  infraWaterSettingsWhere: NAV_TST.ru.infraWaterSettingsWhere,
+  systemInfraLabel: NAV_TST.ru.systemInfraLabel,
+  systemInfraWhere: NAV_TST.ru.systemInfraWhere,
 });
 
 type TstLang = 'he' | 'en' | 'ar' | 'ru';

@@ -110,7 +110,7 @@ test('a section never ends up empty, and the way back to the editor cannot be hi
 test('every registry section comes from the arrays of nav.ts (nothing duplicated) and the map lost its device tab', () => {
   // TABSET-293: multimedia, infrastructure (+ its two page rows) and the tickets area joined the registry
   // SERVICEIA1-295: the tickets area's level-1 row is its sections, and the two sections with several pages have their page rows; CR-WATER78: the water page row
-  expect(TAB_SECTIONS.map((s) => s.id)).toEqual(['areas', 'devices', 'security', 'security.live', 'security.investigate', 'explore', 'multimedia', 'wiskey', 'infra', 'infra.electricity', 'infra.electricity.control', 'infra.electricity.meter', 'infra.generator', 'infra.water', 'tickets', 'tickets.requests', 'tickets.vendors', 'tickets.scopes', 'tenants', 'system', 'system.security']); // + tenants: RELEASE-2690-TRAIN
+  expect(TAB_SECTIONS.map((s) => s.id)).toEqual(['areas', 'devices', 'security', 'security.live', 'security.investigate', 'explore', 'multimedia', 'wiskey', 'infra', 'infra.electricity', 'infra.electricity.control', 'infra.electricity.meter', 'infra.electricity.account', 'infra.generator', 'infra.water', 'infra.water.account', 'infra.water.settings', 'tickets', 'tickets.requests', 'tickets.vendors', 'tickets.scopes', 'tenants', 'system', 'system.security', 'system.infra']); // + tenants: RELEASE-2690-TRAIN; the parts of an account, the water settings and the infrastructure settings: ELEC-ONE-PLACE-2780
   const byId = Object.fromEntries(TAB_SECTIONS.map((s) => [s.id, ids(s.tabs())]));
   expect(byId['areas']).toEqual(['devices', 'security', 'explore', 'multimedia', 'wiskey', 'infra', 'tickets']); // CR-015: multimedia sits between the map and WisKey; CR-023: תשתיות after WisKey; CR-038: the optional tickets area last
   expect(byId['devices']).toEqual(['building', 'synoptic', 'calendars', 'automations', 'announce']); // CALENDARS-UI-2310: + יומנים (hidden unless the module is on in the home menu); 2.29.0 (owner decision 6): the synoptic map tab between מבט על and קברניט; ANNOUNCE-295: + הכרזות; NOTICEADD-295: לוח הודעות moved to the rail; 0.1.154: the home area's tabs (the schedules became the first segment of the second, קברניט)
@@ -212,6 +212,16 @@ test('tabStyleOf: the section override, else the level default, else the built-i
   expect(tabStyleOf('security.live')).toBe('underline-compact');
   expect(areaRowSection('security', 'live')).toBe('security.live');
   expect(areaRowSection('explore', null)).toBe('explore');
+});
+
+test('a row that had a look of its own before it joined the settings keeps it until somebody chooses another (ELEC-ONE-PLACE-2780)', () => {
+  const rows = ['infra.electricity.account', 'infra.water.account', 'infra.water.settings', 'system.infra'];
+  for (const id of rows) expect(tabStyleOf(id), id).toBe('pill');
+  applyTabsConfig({ 'ui.tabs': { styles: { level2: 'underline' }, 'infra.water.settings': { order: ['alerts', 'prices'], hidden: [], style: 'underline-compact' } } });
+  expect(tabStyleOf('infra.electricity')).toBe('underline');
+  expect(tabStyleOf('infra.electricity.account'), 'the default of the level is for the rows that had none').toBe('pill');
+  expect(tabStyleOf('infra.water.settings'), 'its own choice wins').toBe('underline-compact');
+  expect(ids(configureTabs('infra.water.settings', TAB_SECTIONS.find((s) => s.id === 'infra.water.settings')!.tabs()))).toEqual(['alerts', 'prices']);
 });
 
 test('the map default floor: the setting when it is in the user tree, else the first readable floor', () => {

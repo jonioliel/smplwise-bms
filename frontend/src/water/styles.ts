@@ -229,9 +229,6 @@ const waterExtraCss = css`
   .chips-ed .chip button:focus-visible {
     background: var(--sw-surface-3);
   }
-  .sect-nav {
-    align-self: flex-start;
-  }
   /* WKWATER-POLISH-2331: the page rules that were inline styles - a tile whose figure is an alarm, the end column of a phone row (the
      chip over the reading), its amount line, the skeleton rows, the bill log rows */
   /* a time window (01:00-05:00) is one LTR unit: it never breaks at its dash, never reads backwards in RTL */
