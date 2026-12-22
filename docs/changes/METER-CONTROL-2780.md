@@ -58,7 +58,12 @@ All under `/api/v1`. `api/electricity-control.ts` is the only module that asks f
 
 The page computes none of these a second time. What it does compute (imbalance, the sum of a floor or a tile group) carries the mark "computed", and a sum that lacks a meter says so.
 
-- A value nobody read is a dash with its reason, never 0. A fresh 0 is 0. The writers of numbers turn null into a dash themselves, because `Intl` writes null as 0.
+- A value nobody read is a dash with its reason, never 0. A fresh 0 is 0. The writers of numbers turn null into a dash themselves, because `Intl` writes null as 0. The same for the use of today and of the month, here and
+  on the meters page (`summarize`): when no meter has a number there is a dash and "no number for today".
+- **Several main meters.** When a building has two main meters or more and the tree does not say which feeds which, there is no total: a dash, one sentence and a link to the tree for `energy.manage`. The load follows the
+  server (`summary.power_reason` = `several_mains`); the use follows the same rule in `totalParts` (`api/electricity-meters.ts`), on both pages. A main meter that another one feeds is not added; main meters at the top of
+  the tree, or in different buildings, are. The meters page learns the tree from the answer of `GET /energy/control`; until it comes the tiles say "loading", and when it does not come the sentence stands.
+- The hours under a chart (`timesOf`, `meter-control/model.ts`) are hours of the clock, at whatever hour the chart begins and on the days the clock changes.
 - One rule of time (`meter-control/rules.ts`), both numbers from the answer: up to `fresh_for_seconds` (20 minutes in this server) a value is fresh; up to `not_reporting_after_seconds` (the setting
   `energy.stale_after_minutes`, 60 minutes by default) it is late: it still shows, in the ordinary colour, with its hour; after that the meter is "not reporting" and its value is a dash with the last value beside it.
 - The history starts when the server starts to collect it. Until then a chart says that there is no history yet.
@@ -134,9 +139,56 @@ Harmonics, voltage angles, waveforms, the 15-minute peak demand. An installation
 3. `api/electricity-meters.ts` writes a missing interval of the consumption chart as 0 (`i.kwh ?? 0`). It was so before this row.
 4. The contract names no gateway, so the communication block of a meter shows the address on the gateway without which gateway.
 
+## Follow-up for 2.79 (not built here)
+
+`METER-CONTROL-SETTINGS-2790`: in the settings of the electricity area, a field for the time after which a meter is "not reporting" (`energy.stale_after_minutes`), two fields for how long the measurements are kept
+(`energy.measure_detail_days`, `energy.measure_summary_months`), and the estimate of their size that the server already gives (`storage.estimate`). The server side of all four exists; until then they are changed through the API.
+
+```json
+{"id": "METER-CONTROL-SETTINGS-2790", "title": "Meter control settings: the time of not reporting, how long the measurements are kept and the estimate of their size", "epic": "UX", "phase": "V2",
+ "dependencies": ["METER-CONTROL-2780", "METER-CONTROL-SERVER-2780"], "chapters": [], "screens": ["#/system/infra"], "owner_role": "frontend", "requires_hardware": false,
+ "acceptance": ["The three values are changed in the settings, within the limits of the server", "The estimate of the size follows the values before they are saved", "A person without the permission sees the values and cannot change them"],
+ "requirement_ids": [], "test_ids": [], "status": "BACKLOG", "blocker": null, "priority": "P2", "deliverables": [], "evidence": [], "owner": null, "commit": null, "actual_cost_usd": null}
+```
+
 ## Tests
 
-TESTS_PLACEHOLDER
+All of these ran on the project's test server on 2026-12-22, in a checkout without the media files. `ff9cdf28a` is the last commit with code. What ran on an earlier commit only names it: `ba7bf8d70`, `07335f793` and `8d1a172db` differ from the
+last one in the hours under a chart narrower than about 90 pixels, two inline styles, the sentence about several main meters on a phone, one type annotation and the server's own corrections (`0362e4c85`); `c42d02ac7` is the branch before the independent review.
+
+| Check | Command (in `frontend/`) | Commit | Result |
+| --- | --- | --- | --- |
+| Types, source | `npx tsc --noEmit -p tsconfig.json` | `ff9cdf28a` | exit 0 |
+| Types, tests | `npx tsc --noEmit -p tsconfig.tests.json` | `07335f793` | exit 0 |
+| Lint | eslint on the files of this row | `27bea97c5` to `ba7bf8d70` (the checkout moved on while it ran) | exit 0 |
+| Guards | `scripts/lazy-tags-check.mjs`, `scripts/unused-exports.mjs --enforce`, `scripts/design_ratchet.py` | `ff9cdf28a` | OK, no count above the baseline |
+| English for every Hebrew text | `node ../scripts/i18n_missing_keys.mjs --ratchet` | `8d1a172db` | exit 0, no count above the baseline |
+| Build | `npx vite build` | `07335f793` | built, exit 0 |
+| Unit: electricity, meter control, tabs, page access | `npx playwright test -c playwright.unit.config.ts`, 11 files (`unit-meter-control*`, `unit-tab*`, `unit-page-*-2770`, `unit-nav-labels-2436`, `unit-meters-connect-2780`, `unit-electricity-*`) | `ff9cdf28a` | 126 passed |
+| Unit: the rules of the repository | the same config, `unit-(entry-chunk, shell-lazy, mocks-lazy, i18n, token-lint, design-tokens, lang, no-ha, page-access-2770, texts, notif)*` | `07335f793` | 247 passed, 1 skipped (it judges a committed add-on build) |
+| The two rows of tabs | `SW_UNIT_PAGES=1`, a development server, `tests/unit-meter-control-tabs-2780.spec.ts` | `07335f793` | 11 passed |
+| The pages in the invented building | `SW_UNIT_PAGES=1`, a development server, `tests/unit-meter-control-pages-2780.spec.ts` | `ff9cdf28a` | 12 passed |
+| Meters, readings, names, connecting several meters: desktop / tablet / phone | `electricity-meter*.spec.ts`, `electricity-readings.spec.ts`, `meters-easy-connect-2780.spec.ts`, on a preview of a build of the commit | `07335f793` | 49 passed / 36 passed, 13 skipped / 35 passed, 14 skipped |
+| Accounts, bills, time of use, wizard: desktop / tablet / phone | `electricity-accounts`, `-bills`, `-tou`, `-wizard` `.spec.ts`, on a development server | `c42d02ac7` | 53 passed / 53 passed / 53 passed |
+| Layout of the meters page, its card and dialogs | `LAYOUT_QUICK=1`, `tests/layout-electricity-meters.spec.ts` | `c42d02ac7`, before the tiles changed | 1 passed, 48 checks, 0 findings |
+| Layout of the accounts and the bills, light and dark, ten widths | `tests/layout-electricity.spec.ts` | classic, domus, tesla: `c42d02ac7`; crystal: `07335f793` | each skin passed, 840 checks, 0 findings |
+| The page against a running server with 23 invented meters | screenshots and a comparison with the answer of the server (a script outside the repository) | `c42d02ac7` | 16 pages opened; 54 cells of power, voltage and current equal the answer, 0 differ |
+
+NOT_RUN on `ff9cdf28a`: the types of the tests, lint and the build (they run on the merged tree of the version), the two rows of tabs, the electricity suites and the layout guards.
+
+NOT_RUN at all: the page against a running server that answers `several_mains` (the server sends it since `0362e4c85`; the page was tried with the invented building only, `&data=notree`).
+
+An independent reading of the branch found three faults, all corrected with a test: the hours under a 24-hour chart were missing at most hours of the day (`timesOf`: 24 hours, four widths, the two days the clock changes, and one hour alone where two have no room); "used today" said 0 when
+no meter had a number; several main meters without a tree were added up (300 that feeds 180 and 120 was 600).
+
+Two things from the first round, for whoever repeats it:
+
+- The specs of the accounts, bills, time of use and wizard open a harness page that only the development server has. Against a preview of the build they wait a minute and fail.
+- Three phone tests failed once, when the server was loaded by several runs (load average 31): a page that was not ready in 15 seconds, a loading state that had passed before it was looked at, and a screenshot that took over a minute.
+  The same three passed in the next run, with no change to the code.
+
+NOT_RUN on this branch: the full gate, the pixel comparison, the suites of the other modules, the full layout sweep of the meters page (all skins, ten widths), and the server's own tests (they are in the server's row). Nothing was tried
+with a real meter.
 
 ## Documentation
 
