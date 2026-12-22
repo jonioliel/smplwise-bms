@@ -13,6 +13,7 @@ import { waterBarChart, type Bar } from '../water/ui';
 import { zonedParts } from '../water/zone-time';
 import { tr } from '../i18n/msg/customer-card';
 import type { MeterLink } from './model';
+import { meterUseHref } from './routes';
 import { whole } from './words';
 
 const RANGES: readonly { value: MeterRange; label: string; step: '1h' | '1d'; days: number }[] = [
@@ -54,6 +55,7 @@ export class CustomerMeterUse extends LitElement {
     :host { display: flex; flex-direction: column; gap: var(--sw-s-2); min-block-size: 0; min-inline-size: 0; }
     .top { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sw-s-1h) var(--sw-s-3); flex: none; min-inline-size: 0; }
     .top sw-dropdown { min-inline-size: 0; max-inline-size: 100%; }
+    .nm { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--sw-fs-sm); }
     .to { display: inline-flex; align-items: center; gap: var(--sw-s-1h); min-inline-size: 0; color: var(--sw-accent-text); font-weight: var(--sw-fw-semibold); font-size: var(--sw-fs-sm); text-decoration: none; }
     .to span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .to sw-icon { flex: none; }
@@ -116,7 +118,7 @@ export class CustomerMeterUse extends LitElement {
   render() {
     const m = this.meter;
     if (!m) return nothing;
-    const link = html`<a class="to" data-meter href=${m.href} title=${tr('לדף המונה "{meter}"', { meter: m.name })}><sw-icon name=${m.utility === 'water' ? 'drop' : 'bolt'} size="15"></sw-icon><span>${this.meters.length > 1 ? tr('לדף המונה') : m.name}</span></a>`;
+    const link = html`${this.meters.length > 1 ? nothing : html`<b class="nm" title=${m.name}>${m.name}</b>`}<a class="to" data-meter href=${meterUseHref(m)} title=${tr('הצריכה של המונה "{meter}"', { meter: m.name })}><sw-icon name=${m.utility === 'water' ? 'drop' : 'bolt'} size="15"></sw-icon><span>${tr('לצריכה המלאה')}</span></a>`;
     return html`<div class="top">
         ${this.meters.length > 1 ? html`<sw-dropdown ?tall=${this.tall} dd-style=${this.tabsMode.ddStyle} dd-size=${this.tabsMode.ddSize} dd-ring=${this.tabsMode.ddRing} dd-panel=${this.tabsMode.ddPanel} label=${tr('מונה')} .value=${m.id}
           .items=${this.meters.map((x) => ({ id: x.id, label: x.name }))} @change=${(e: CustomEvent<{ id: string }>) => (this.picked = e.detail.id)}></sw-dropdown>` : nothing}${link}<span class="sp"></span>
