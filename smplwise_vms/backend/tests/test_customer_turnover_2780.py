@@ -787,8 +787,13 @@ def test_who_left_never_pays_for_the_days_after(w):
     assert bill["number"] in blocked[0]["text"] and "14.09.2026" in blocked[0]["text"]
     assert w.save(accept=True, expect=409)["code"] == "turnover_blocked"
     paid = w.ask("POST", f"{API}/energy/bills/{bill['id']}/paid", {"row_version": bill["row_version"]})
-    assert codes(w.preview()["blockers"]) == ["paid_after"]
-    assert w.preview(starts_on="2026-10-01")["blockers"] == [], "the day after the bill he paid"
+    stop = w.preview()["blockers"]
+    assert codes(stop) == ["paid_after"]
+    assert "01.10.2026" in stop[0]["text"] and "מחוץ למערכת" in stop[0]["text"], "what can be done now: from which day, and where the difference is settled"
+    w.ask("PUT", f"{API}/me/prefs", {"ui.lang": "en"})
+    english = w.preview()["blockers"][0]["text"]
+    assert "from 01.10.2026" in english and "outside the system" in english
+    assert w.preview(starts_on="2026-10-01")["blockers"] == [], "the day the sentence names"
     with w.db.connection() as conn:
         conn.execute("UPDATE energy_bills SET state = 'issued', paid_at = NULL WHERE id = ?", (bill["id"],))
     w.ask("POST", f"{API}/energy/bills/{bill['id']}/void", {"row_version": paid["row_version"], "reason": "עזיבה באמצע החודש"})
