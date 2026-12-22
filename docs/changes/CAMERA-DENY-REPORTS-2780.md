@@ -9,11 +9,18 @@ A page whose permission is held over the whole installation gives a person the c
 - a deny on a camera, or on its floor, building or site, counts like a recorder choice that closes the camera. It counts for the
   permissions its role carries, and always when it takes the camera list (`map.read`) away: a camera that is not in a person's camera
   list is not named to him by any of these pages;
-- a page that is read with any of several permissions keeps the camera while one of those he holds is left on it (the equipment register:
-  the report's permission or the settings'). A deny of one permission leaves the pages of the others as they were;
 - a list leaves the camera out, or says how many more there are and never which;
 - a save by somebody who was not shown a camera leaves everything about it as it is; naming a camera that is closed to him is refused;
 - a system administrator, and whoever has no deny and no recorder choice, reads exactly what he always read.
+
+A camera that is open to a person stays with him:
+
+1. A deny of one permission counts on the pages of that permission alone. A page that is read with any of several permissions has the camera
+   while one of those he holds is left on it: the equipment register (the report's permission or the settings'), the emergency settings.
+2. The preview of sharing a room names every camera of his camera list.
+3. The image health of a camera that he may watch live is shown to him, whatever his settings permission on it is.
+4. The name of an open camera is its own: its rows in the action log and its issues in the hand-over report are whole, also when a closed
+   camera has the same name or a part of it.
 
 ## The parts
 
@@ -21,7 +28,7 @@ A page whose permission is held over the whole installation gives a person the c
   `camera_named(id, *permissions)`; `narrowed` (does anything narrow this person). `require_camera` answers `recorder_closed` for the
   choice and `forbidden` (reason `camera_denied`) for a deny; both are audited. For a person with neither, his bindings are read and nothing more.
 - `services/closed_names.py`: `ClosedNames` finds the ids, the stream names and the names of closed cameras and recorders inside a stored
-  text or document (the name of an open camera is its own, also when a closed one has the same name or a part of it); `LogReader` reads the action log with it.
+  text or document; `LogReader` reads the action log with it.
 
 | Page | What a person with a closed camera gets |
 |---|---|

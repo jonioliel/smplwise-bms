@@ -105,6 +105,7 @@ def paper(w, monkeypatch):
     monkeypatch.setattr(cam_router, "_fetch_snapshot", no_device)
     with Database(w["settings"].db_path).connection() as conn:
         set_setting(conn, "handover.snapshot_budget_s", "120")  # a slow machine still asks every camera
+        conn.execute("UPDATE notifications SET body = ? WHERE id = 'n-cam'", (f"{CAM_NAME} לא מקליטה",))  # an English document gives a fault its own title and keeps the stored body
     hpdf.set_renderer(fake)
     yield got
     hpdf.set_renderer(None)
