@@ -898,8 +898,9 @@ def test_only_the_manager_of_the_meters_and_before_the_body_is_read(w):
 def test_the_routes_belong_to_the_meters_page():
     from smplwise.services import page_routes as pr
 
-    for method, path in (("GET", "/energy/connect"), ("POST", "/energy/connect"), ("POST", "/energy/connect/check"), ("POST", "/energy/connect/clocks"), ("GET", "/energy/measurements")):
+    for method, path in (("GET", "/energy/connect"), ("POST", "/energy/connect"), ("POST", "/energy/connect/check"), ("POST", "/energy/connect/clocks")):
         assert pr.rule_for(f"{API}{path}", method=method).pages == ("#/infra/electricity/meters",)
+    assert "#/infra/electricity/meters" in pr.rule_for(f"{API}/energy/measurements", method="GET").pages  # the page of meter control reads it too
 
 
 # ---------------------------------------------------------------- the schema
@@ -962,7 +963,7 @@ def test_the_migration_is_0261_and_guarded_for_other_numberings(settings, tmp_pa
     monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", real)
     applied = db.migrate()
     assert (261 in applied) == (history == "ran_as_0262") and recorded not in applied
-    created = db.ensure_migration_objects()
+    created = [x for x in db.ensure_migration_objects() if "energy_meter_feeds" not in x and "energy_meter_alerts" not in x]  # those are of 0262_meter_control.sql
     assert bool(created) == (history == "261_was_another_file")
     TestClient(create_app(settings)).get(f"{API}/me")  # the start-up: nothing fails
     with db.connection(mode="read") as conn:

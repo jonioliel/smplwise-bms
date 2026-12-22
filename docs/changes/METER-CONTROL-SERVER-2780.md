@@ -1,6 +1,6 @@
 # METER-CONTROL-SERVER-2780 - the server of the meter control page
 
-Row `METER-CONTROL-SERVER-2780`, version 2.78. Branch `pilot/METER-CONTROL-SERVER-2780` on `pilot/METERS-EASY-CONNECT-2780`. Migration `0264`.
+Row `METER-CONTROL-SERVER-2780`, version 2.78. Branch `pilot/METER-CONTROL-SERVER-2780` on `pilot/METERS-EASY-CONNECT-2780`. Migration `0262`.
 
 The meter control page (`METER-CONTROL-2780`) shows every electricity meter live, a diagram of what feeds what, a comparison, alerts and
 charts. This row gives it what the server did not have: which meter feeds which, the history of power, voltage, current and power factor, alerts
@@ -220,14 +220,44 @@ the alerts always. Only a person with `energy.view` can get one, whoever is chos
 
 ## Measured
 
-107 three-phase meters with every measurement, read every five minutes, through the code of the product (`services/meter_history.py`), synthetic values.
+107 three-phase meters read every five minutes, each with the 14 measurements such a meter usually gives (the power and the power factor of the whole
+meter; the power, voltage, current and power factor of each phase), through the code of the product (`services/meter_history.py`), synthetic values.
+Machine: the test runner (i7-1260P, 15 GB, SSD), while other tests ran on it. A small computer was not measured; times there will be longer, the volume and
+the number of writes are the same.
 
-@@MEASURED@@
+| | one day | 31 days | 90 days |
+|---|---|---|---|
+| readings kept | 30,816 | 955,296 | 2,773,440 |
+| bytes for each reading / for each hour of a meter | 58.9 / 168.1 | 57.8 / 155.6 | 57.8 / 155.3 |
+| size of `measure.db` | 2.5 MB | 75.8 MB | 219.5 MB |
+| written to the disk in a day (bytes, writes) | 31.7 MB, 16,855 | 76.2 MB, 34,783 | 79.1 MB, 35,969 |
+| storing one look at all the meters: readings + hours, mean | 2.0 + 1.5 ms | 2.4 + 2.2 ms | 2.7 + 3.0 ms |
+| the slowest look | 15 ms | 850 ms | 4.9 s |
+| history of an hour, 4 meters, 3 phases | 5 ms | 5 ms | 6 ms |
+| history of a day | 17 ms | 19 ms | 20 ms |
+| history of a week | - | 10 ms | 17 ms |
+| history of a month | - | 104 ms | 111 ms |
+| lines of 24 / 48 hours, all the meters | 43 / 28 ms | 53 / 77 ms | 43 / 85 ms |
+| deleting one day that is past its time | 52 ms | 74 ms | 104 ms |
+
+The history of a week and of a month over a single day of data says nothing and is left out. A meter that gives all 21 measurements takes 70 and 195 bytes.
+
+The routes, with 31 days of history (median of five requests): `/energy/control` 394 ms, `/lines` 95 ms for 24 hours and 157 ms for 48, `/history` of one
+measurement of four meters 40 ms (hour), 50 ms (day), 47 ms (week), 67 ms (month), 133 ms for the voltage of three phases in a month, `/alerts` 16 ms,
+`/meter-tree` 24 ms. For comparison, what exists today: `/energy/meters` 190 ms, `/energy/measurements` 129 ms. One whole look (reading the mirror, storing,
+judging the alerts) takes 91 ms every five minutes.
+
+**The defaults that follow:** 90 days of readings are about 160 MB and 26 months of hours about 315 MB, so 107 meters end at about half a gigabyte, and 20 meters
+at about 90 MB. The settings page shows the estimate for the meters of the installation, rounded up. About 80 MB a day are written, spread over the day.
+
+**The order of the rows on the disk** was chosen by measuring too (one day of readings, without the hours, on a busy computer): with the readings of one meter
+together a day costs 210.7 MB in 92,210 writes, with the readings of one moment together 10.1 MB in 4,424 writes, at the same size.
 
 ## Migration and rollback
 
-- `0264_meter_control.sql` (main database): two new tables, nothing else is changed. It is guarded (`db.GUARDED_MIGRATIONS`). `0261` belongs to
-  `CUSTOMER-CARD-2780` and `0262` to `METERS-EASY-CONNECT-2780`, so on this branch alone there is a gap in the numbers.
+- `0262_meter_control.sql` (main database): two new tables, nothing else is changed. The numbers follow the order of release: `0261` is
+  `METERS-EASY-CONNECT-2780`, and the rows that come later take the next ones. It was `0264` on the branch until 22.12. It is guarded
+  (`db.GUARDED_MIGRATIONS`): a database that ran the branch under the earlier number, or that recorded 262 for another file, starts with both tables.
 - `migrations_measure/M001_core.sql`: the new file `measure.db`. `scripts/migration_downgrade_check.py` and `scripts/gate/gate2_select.py` know the folder.
 - Rollback: an older version ignores both tables, the file and the settings. The history stops growing and is not deleted; `measure.db` can be removed
   by hand while the add-on is stopped. After going forward again the time between is a gap in the charts, and a bill is the same in all three.
@@ -235,12 +265,30 @@ the alerts always. Only a person with `energy.view` can get one, whoever is chos
 
 ## Tests
 
-@@TESTS@@
+Row, 22.12.2026, test runner: 111 tests passed, 0 failed (`test_meter_control_server_2780.py` 35, `test_meter_history_server_2780.py` 37,
+`test_meter_alerts_server_2780.py` 30, `test_meter_control_upgrade_2780.py` 9). The meters in them are simulated; nothing was run against real meters or an
+installed add-on.
+
+With the neighbours (electricity, bills, notifications, translations, backup, migrations, page access, wire models, water, health): 128 files, 2,478 tests, the
+last run of each file. 2,471 passed, 5 were skipped or are expected failures, 2 failed for the place they ran in:
+
+| file | on the runner | in a full checkout (workstation) |
+|---|---|---|
+| `test_no_ip_literals.py` | failed: the copy there is no git repository | passed |
+| `test_release_check.py` | failed: the copy there has no built UI | the sequence of the migrations is right; one test fails because `www` is older than the sources, as on every branch that changes the screens. The release build closes it |
+
+The electricity, bills, notifications and wire files ran before the migration got its final number; the migrations, the backup, the page access, the refusal texts
+and the row itself ran after it. `scripts/migration_downgrade_check.py --from v2.77.0`: PASS. `scripts/gen_wire_types.py --check`: no difference.
+
+**The same bill before and after.** A bill that was issued, its fingerprint and its stored rows are identical after there is a tree, a history, an alert and a
+deletion by age, and so are the counter readings. A new draft of the same period differs in one field, the random id every new draft gets.
+
+NOT_RUN: the full suite, `tsc`, the screens, a small computer, real meters.
 
 ## For the merge
 
 - The menu entry, `TAB_SECTIONS` and the page are in `METER-CONTROL-2780`.
-- The two tests of the migration numbers wait for `0261` of `CUSTOMER-CARD-2780`.
+- The migration needs `0261` of `METERS-EASY-CONNECT-2780` before it; the sequence has no gap.
 - `tests/fixtures/bill_ledger_b_sql_golden.json` got the six new rows of `notify_policies` (a new source adds its row to the seed); no statement of a bill changed.
 
 ## Registry lines (for `management/*.json`; this row does not edit them)

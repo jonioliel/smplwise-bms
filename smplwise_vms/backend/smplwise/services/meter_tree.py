@@ -1,4 +1,4 @@
-"""METER-CONTROL-SERVER-2780: which meter feeds which (`energy_meter_feeds`, migration 0264).
+"""METER-CONTROL-SERVER-2780: which meter feeds which (`energy_meter_feeds`, migration 0262).
 
 A row says who feeds a meter: another meter, or nobody (`parent_id` NULL = fed from outside the building). A meter without a row was not
 placed yet. What is stored is what a person saved; a proposal is computed on every read and is used in no calculation.
