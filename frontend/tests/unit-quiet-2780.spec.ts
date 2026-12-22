@@ -10,9 +10,10 @@ const ORIGIN = 'http://quiet.test/';
 
 async function open(page: Page, script = '') {
   await page.route(`${ORIGIN}**`, async (route) => {
-    const p = new URL(route.request().url()).pathname;
+    const u = new URL(route.request().url());
+    const p = u.pathname;
     if (p === '/slow') {
-      await new Promise((r) => setTimeout(r, 900));
+      await new Promise((r) => setTimeout(r, Number(u.searchParams.get('ms') ?? 900)));
       return route.fulfill({ status: 200, contentType: 'text/plain', body: 'late' }).catch(() => undefined);
     }
     if (p === '/never') return;
@@ -64,6 +65,15 @@ test.describe('quiet(): the page is at rest', () => {
     expect(await page.evaluate(() => (window as unknown as { got: string }).got)).toBe('late');
   });
 
+  test('the still time starts again when an answer arrives: what the page draws from it is waited for', async ({ page }) => {
+    watchRequests(page);
+    for (const ms of [500, 550, 600, 650, 700]) {
+      await open(page, `fetch('/slow?ms=${ms}').then((r) => r.text()).then(() => setTimeout(() => { document.body.append('drawn'); window.done = 1; }, 90));`);
+      await quiet(page, { cap: 8000, still: 200 });
+      expect(await page.evaluate(() => (window as unknown as { done?: number }).done), `answered after ${ms} ms`).toBe(1);
+    }
+  });
+
   test('a picture or a font on its way keeps it waiting too: it can still move the page', async ({ page }) => {
     watchRequests(page);
     await open(page, "const i = new Image(); i.onload = i.onerror = () => { window.pic = 1; }; i.src = '/slow'; document.body.append(i);");
@@ -89,6 +99,14 @@ test.describe('quiet(): the page is at rest', () => {
     await page.goto('about:blank');
     await open(page);
     expect(await took(() => quiet(page, { cap: 6000, still: 200 }))).toBeLessThan(3000);
+  });
+
+  test('a page that got no processor time is not a page at rest: the still time counts only with three looks at it', async ({ page }) => {
+    // the page works for 700 ms without a break and only then draws: the first look after it sees nothing new and 700 ms gone
+    await open(page, "window.go = () => setTimeout(() => { const t = performance.now(); while (performance.now() - t < 700); setTimeout(() => { document.body.append('drawn'); window.done = 1; }, 60); }, 70);");
+    await page.evaluate(() => (window as unknown as { go: () => void }).go());
+    await quiet(page, { cap: 8000, still: 200 });
+    expect(await page.evaluate(() => (window as unknown as { done?: number }).done)).toBe(1);
   });
 
   test('ready: a condition of the caller that is not met yet keeps it waiting', async ({ page }) => {
