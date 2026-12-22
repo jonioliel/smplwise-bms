@@ -214,3 +214,11 @@ GATE-ANCHOR-CHAIN-2760, REVIEW-FIX-2760 and RELEASE-2760-TRAIN. The test catalog
 3. **The room left in the entry for the rows that still board: 977 B.** a) A row that needs more moves code into a part of its own (the
    committee rows' code already is one) (recommended; the lead's word: the ceiling is not raised); b) the download page (`/d`, about 4 KB)
    becomes a part of its own, a row of its own (FRAME-REDRAW's question 1b).
+
+## 9. The release gate and the publish (2026-12-22)
+
+* The full gate tr2760r1 (release_gate2 --full, 3 backend shards, 10 Playwright slots) at bd934e3ae: PASS in 181 min (19:22:36 to 22:24:01 UTC), 0 hard failures, 0 failed, 0 quarantined, 2 flaky (evidence-wiskey-stations.spec.ts:765 desktop keyboard hygiene and evidence-mb-home-2500.spec.ts:83 desktop building level - phone; each passed alone).
+* Suites: backend 52,763 passed, preview 33,151, dev 1,193, fixture 324, visual 72, pixel 542; tsc, build, build_resident, fe_static 4, release_check, requirements and addon_build passed.
+* Registry: the 12 rows of this train stay REVIEW with commit `bd934e3ae` and a release evidence line; their acceptance rows
+  are PASS; RELEASE-2760-TRAIN is DONE. The CHANGELOG is not changed (the version bump wrote 2.76.0's date).
+* `release/2760-all` starts at the release commit; tag `v2.76.0`, `main` and the add-on branch follow by the publish script.

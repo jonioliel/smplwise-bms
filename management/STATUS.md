@@ -1,6 +1,6 @@
 # Project status — generated view
 
-Generated: 2026-12-21T18:41:40.185873+00:00
+Generated: 2026-12-21T22:28:45.037733+00:00
 
 Tasks: 1128 | Requirements: 1244 | Tests: 1261 | Screens: 32
 
@@ -11,8 +11,8 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 ## Status counts
 - BACKLOG: 23
 - BLOCKED: 27
-- DONE: 557
-- IN_PROGRESS: 3
+- DONE: 558
+- IN_PROGRESS: 2
 - REVIEW: 518
 
 ## Release scope counts
@@ -1182,4 +1182,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [RELEASE-2750-TRAIN](tasks/RELEASE-2750-TRAIN.md) | V2 | DONE | Release train 2.75.0: the structure screen on phones and tablets, the lobby poster with the join QR code, the residents' page in Arabic and Russian, the committee's building picker, photos and schedules on the phone, the number-change clock, eslint over the tests and the gate engine's recycle, memory and pool changes | — |
 | [GATE-ANCHOR-CHAIN-2760](tasks/GATE-ANCHOR-CHAIN-2760.md) | V2 | REVIEW | Gate engine: a chain of targeted runs anchors on the full run it began from, a full run instead of a targeted one is announced, and no job without tests | — |
 | [REVIEW-FIX-2760](tasks/REVIEW-FIX-2760.md) | V2 | REVIEW | Committee schedules: the findings of the review of what 2.76 adds on 2.75 (a waiting request that could not be closed, a bound written over a moved item, the diagnostics file's status, the new value alone as proof, the value on the phone's screen) | — |
-| [RELEASE-2760-TRAIN](tasks/RELEASE-2760-TRAIN.md) | V2 | IN_PROGRESS | Release train 2.76.0: the residents' page drawn in place, the committee schedules' fresh read, relay confirmation and picked building, the review's fixes, one rule for the support document and the gate engine's anchor chain | — |
+| [RELEASE-2760-TRAIN](tasks/RELEASE-2760-TRAIN.md) | V2 | DONE | Release train 2.76.0: the residents' page drawn in place, the committee schedules' fresh read, relay confirmation and picked building, the review's fixes, one rule for the support document and the gate engine's anchor chain | — |
