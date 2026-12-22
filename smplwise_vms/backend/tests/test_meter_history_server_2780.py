@@ -171,8 +171,8 @@ def test_four_meters_side_by_side_and_not_five(world):
     world.look()
     assert [(s["meter_id"], s["v"]) for s in history(world, 4, 2, 3, 1, range="hour")] == [(world.meter[n], [float(n)]) for n in (4, 2, 3, 1)]
     five = ",".join(world.meter.values())
-    assert world.get(f"{CONTROL}/history", expect=422, meter_ids=five)["error"]["code"] == "validation"
-    assert world.get(f"{CONTROL}/history", expect=404, meter_ids="nope")["error"]["code"]
+    assert world.get(f"{CONTROL}/history", expect=422, meter_ids=five)["code"] == "validation"
+    assert world.get(f"{CONTROL}/history", expect=404, meter_ids="nope")["code"]
 
 
 def test_why_there_is_no_line(world):
@@ -262,6 +262,18 @@ def test_the_settings_show_what_the_history_takes(world):
     assert s["storage"]["measure_db_bytes"] > 0 and s["storage"]["estimate"]["measure_detail_bytes"] > 0
     e = s["storage"]["estimate"]
     assert e["total_bytes"] == sum(e[k] for k in ("raw_bytes", "intervals_bytes", "daily_bytes", "measure_detail_bytes", "measure_summary_bytes"))
+
+
+def test_a_big_file_is_not_counted_row_by_row(tmp_path, monkeypatch):
+    store, start = mh.MeasureStore(tmp_path / mh.FILE_NAME), int(NOON.timestamp()) // HOUR * HOUR
+    full = {c: 1000 + i for i, c in enumerate(mh.COLS)}
+    store.add([(f"m{m}", start + 300 * i, full) for i in range(5 * 288) for m in range(6)])
+    store.roll(start + 6 * 86400)
+    exact = store.held()
+    assert exact == store.counts() == {"detail": 8640, "hours": 720}
+    monkeypatch.setattr(mh, "COUNT_UP_TO", 0)
+    near = store.held()
+    assert near["hours"] == 720 and near["detail"] == pytest.approx(8640, rel=0.25)
 
 
 def test_the_estimate_for_a_building_of_107_meters_stays_under_a_gigabyte():

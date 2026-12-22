@@ -262,6 +262,24 @@ def test_a_kind_that_is_on_sends_one_message_and_ends_it(world):
     assert rows(world.w, "SELECT state FROM notifications WHERE source = 'meters.voltage'")[0]["state"] == "resolved"
 
 
+def test_many_meters_that_begin_together_are_one_message(world):
+    turn_on(world, "voltage")
+    for n in range(1, 6):
+        world.put(n, f"M{n}", **GOOD, l3_voltage="204.6")
+    world.look()
+    world.step(2)
+    assert len(world.alerts()) == 5
+    [n] = rows(world.w, "SELECT * FROM notifications WHERE source = 'meters.voltage'")
+    assert "M1, M2, M3" in n["params_json"] and "M4" not in n["params_json"] and n["link"].endswith("?view=alerts")
+    for one_of in range(1, 5):
+        world.put(one_of, l3_voltage="230.0")
+    world.step(3)
+    assert len(world.alerts()) == 1 and rows(world.w, "SELECT state FROM notifications WHERE source = 'meters.voltage'")[0]["state"] == "open"
+    world.put(5, l3_voltage="230.0")
+    world.step(3)
+    assert world.alerts() == [] and rows(world.w, "SELECT state FROM notifications WHERE source = 'meters.voltage'")[0]["state"] == "resolved"
+
+
 def test_a_kind_turned_on_later_does_not_send_what_already_stands(world):
     world.put(1, "א", **GOOD, l3_voltage="204.6")
     world.look()
