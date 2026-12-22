@@ -54,6 +54,7 @@ export const W = {
   waiting: { he: 'ממתין לשליחה', en: 'Waiting to be sent' },
   outboxFull: { he: 'יש כבר כמה פניות שממתינות לשליחה. נסו שוב כשהחיבור יחזור.', en: 'Several inquiries are already waiting to be sent. Try again when the connection returns.' },
   failed: { he: 'השליחה לא הצליחה. נסו שוב.', en: 'Sending did not work. Try again.' },
+  notSent: { he: 'השליחה לא הצליחה. השאירו את הדף פתוח ונסו שוב.', en: 'Sending did not work. Leave this page open and try again.' },
   loadFailed: { he: 'לא הצלחנו לטעון את הפניות.', en: 'We could not load your inquiries.' },
   offlineCopy: { he: 'מוצג מה שנשמר בטלפון.', en: 'Showing what this phone saved.' },
   closedNote: { he: 'הפנייה סגורה. אפשר לפתוח פנייה חדשה.', en: 'The inquiry is closed. You can open a new one.' },
@@ -141,7 +142,8 @@ export interface OutboxItem {
   /** the gate path relative to /<prefix>/api/ */
   path: string;
   body: Record<string, unknown>;
-  at: string;
+  /** only on items a phone kept before 2.78; nobody reads it */
+  at?: string;
   /** for the list while it waits */
   subject?: string;
   inquiry?: string;
