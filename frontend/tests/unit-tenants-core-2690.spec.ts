@@ -167,7 +167,7 @@ test('the building picture pages its floors from the roof down', () => {
 });
 
 test('the settings page: every key in a group, numbers checked against the range (0 where it means off)', () => {
-  expect(SETTING_GROUPS).toEqual(['general', 'pairing', 'messages', 'payments', 'committee', 'privacy', 'app', 'page', 'gate']);
+  expect(SETTING_GROUPS).toEqual(['general', 'types', 'pairing', 'messages', 'payments', 'committee', 'privacy', 'app', 'page', 'gate']);
   expect(groupOf('gate.request_ms')).toBe('gate'); // TENANTS-ANSWERS-A-2690
   expect(groupOf('page.name')).toBe('page');
   expect(groupOf('invite.resend')).toBe('page');

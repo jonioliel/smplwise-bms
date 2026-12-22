@@ -2,6 +2,7 @@ import { test, expect, type Page, type Route } from '@playwright/test';
 import { installGeneratorMock } from './generator-mocks';
 import { gotoApp } from './helpers/app-ready';
 import { settle } from './helpers/settle';
+import { named } from './helpers/unit-types';
 
 // TENANTS-MULTI-UNIT (docs/changes/TENANTS-MULTI-UNIT.md): one person, several units, in the residents tab of Tenant Relations - every
 // project (desktop 1440x900, tablet 1024x768, phone 390x844), against a mocked API. The card lists its extra units; the management
@@ -9,7 +10,8 @@ import { settle } from './helpers/settle';
 // confirmation; the person appears in the extra unit with the "extra unit" mark (the unit's people, the card, the list row); the
 // committee sees the units without the keys; nothing scrolls. Invented data only.
 
-const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+// UNIT-TYPES-2780: every unit of an answer carries its type and its name, as the server sends them
+const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(named(body)) });
 
 interface Opts { canManage?: boolean; refuse?: string }
 interface Calls { adds: Record<string, unknown>[]; removes: string[] }
@@ -109,7 +111,7 @@ async function open(page: Page, o: Opts = {}) {
   const calls = await install(page, o);
   await gotoApp(page, '/?design=a&skin=classic&scheme=light#/tenants/residents');
   await expect(scr(page)).toBeVisible({ timeout: 30_000 });
-  if (isPhone(page)) await scr(page).locator('sw-segmented.steps').getByText('הדירה').click();
+  if (isPhone(page)) await scr(page).locator('sw-segmented.steps').getByText('היחידה').click();
   await expect(scr(page).locator('[data-tenants-unit="u5"]')).toBeVisible();
   return calls;
 }
@@ -161,7 +163,7 @@ test.describe('TENANTS-MULTI-UNIT the residents tab', () => {
     const dlg = scr(page).locator('[data-unit-dialog]');
     await dlg.locator('sw-dropdown').evaluate((el) => el.dispatchEvent(new CustomEvent('change', { detail: { id: 'u9' }, bubbles: true, composed: true })));
     await scr(page).locator('[data-unit-save]').click();
-    await expect(dlg.locator('[data-unit-error]')).toContainText('כבר רשום בכרטיס אחר באותה דירה');
+    await expect(dlg.locator('[data-unit-error]')).toContainText('כבר רשום בכרטיס אחר באותה יחידה');
   });
 
   test('removing an extra unit asks first, then calls the route with the revision', async ({ page }) => {
@@ -180,7 +182,7 @@ test.describe('TENANTS-MULTI-UNIT the residents tab', () => {
     const s = scr(page);
     if (isPhone(page)) await s.locator('sw-segmented.steps').getByText('הבניין').click();
     await s.locator('tenants-residents-picture button.u[data-unit="u6"]').click();
-    if (isPhone(page)) await s.locator('sw-segmented.steps').getByText('הדירה').click();
+    if (isPhone(page)) await s.locator('sw-segmented.steps').getByText('היחידה').click();
     await expect(s.locator('[data-tenants-unit="u6"]')).toBeVisible();
     await expect(s.locator('[data-person="c-dana"]')).toHaveAttribute('data-extra-unit', '');
     await expect(s.locator('tenants-resident-card [data-extra-here]')).toHaveText('יחידה נוספת');

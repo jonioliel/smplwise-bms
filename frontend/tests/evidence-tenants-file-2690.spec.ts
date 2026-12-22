@@ -3,6 +3,7 @@ import { installGeneratorMock } from './generator-mocks';
 import { gotoApp } from './helpers/app-ready';
 import { settle } from './helpers/settle';
 import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
+import { named } from './helpers/unit-types';
 
 // TENANTS-FILE-2690: the resident file and the apartment file of Tenant Relations (#/tenants/residents/file/<card|unit>/<id>: the
 // residents tab draws `<tenants-file>` in place of its lists), every project (desktop 1440x900, tablet 1024x768, phone 390x844),
@@ -11,7 +12,8 @@ import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 // the logged "show" of a hidden code, the export, the apartment file with all its residents, the committee's file as the settings allow,
 // a file the caller may not open, and no scrolling in the control screen (long Hebrew names, many rows). Invented data only.
 
-const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+// UNIT-TYPES-2780: every unit of an answer carries its type and its name, as the server sends them
+const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(named(body)) });
 const LONG = 'אלכסנדרה-מרגריטה בן־שושן־וייסנברג-רוזנטל';
 const PARTS = ['details', 'inquiries', 'access', 'payments', 'messages', 'activity'] as const;
 type Part = (typeof PARTS)[number];
@@ -335,7 +337,7 @@ test.describe('TENANTS-FILE-2690 the resident file', () => {
   test('the apartment file: from the resident to the whole apartment - all its residents, each a way to their file', async ({ page }) => {
     await open(page);
     const s = scr(page);
-    await s.locator('sw-segmented[data-file-scope]').getByText('כל הדירה').click();
+    await s.locator('sw-segmented[data-file-scope]').getByText('כל היחידה').click();
     await expect(s.locator('[data-file-head="unit"]')).toBeVisible();
     await expect(s.locator('[data-file-head="unit"] [data-file-name]')).toHaveText('תיק דירה 5');
     await expect(s.locator('[data-file-residents]')).toHaveText('3 דיירים');

@@ -3,6 +3,7 @@ import { installGeneratorMock } from './generator-mocks';
 import { gotoApp } from './helpers/app-ready';
 import { settle } from './helpers/settle';
 import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
+import { named } from './helpers/unit-types';
 
 // TENANTS-RESIDENTS-2690: the residents tab of Tenant Relations (#/tenants/residents: the category page of TENANTS-CORE-2690 draws
 // `<tenants-residents>` from its screen registry), every project
@@ -12,7 +13,8 @@ import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 // building, the worst case (long Hebrew names, 12 cards and 12 numbers in one apartment), the module off, and no scrolling in the
 // control screen in either long-lists mode. Invented data only.
 
-const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+// UNIT-TYPES-2780: every unit of an answer carries its type and its name, as the server sends them
+const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(named(body)) });
 const LONG = 'אלכסנדרה-מרגריטה בן־שושן־וייסנברג-רוזנטל';
 
 interface Opts {
@@ -247,7 +249,7 @@ async function open(page: Page, o: Opts = {}, extra = '') {
 
 /** On the phone the unit is its own step. */
 async function toUnit(page: Page) {
-  if (isPhone(page)) await scr(page).locator('sw-segmented.steps').getByText('הדירה').click();
+  if (isPhone(page)) await scr(page).locator('sw-segmented.steps').getByText('היחידה').click();
 }
 
 test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
@@ -297,7 +299,7 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
     await expect(card.locator('[data-reveal]')).toHaveCount(0);
     await expect(card.locator('[data-edit]')).toHaveCount(0);
     await expect(s.locator('[data-new-card]')).toHaveCount(0);
-    await expect(s.locator('[data-search]')).toHaveAttribute('placeholder', 'חיפוש לפי שם או דירה');
+    await expect(s.locator('[data-search]')).toHaveAttribute('placeholder', 'חיפוש לפי שם או יחידה');
     expect(calls.reveals).toEqual([]);
     // the consent, WhatsApp-only and the former residents are the management's: no consent row, no such counters
     await expect(card.locator('[data-consent]')).toHaveCount(0);

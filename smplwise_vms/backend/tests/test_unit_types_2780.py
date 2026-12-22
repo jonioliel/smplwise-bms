@@ -9,6 +9,7 @@ floor's default; an unknown type word in a file is a question, not a refusal; th
 the backup carries the types. The last tests read the source: no text puts a fixed word before a unit's number. Fakes only."""
 from __future__ import annotations
 
+import ast
 import json
 import re
 import shutil
@@ -96,8 +97,8 @@ def many(w, ids: list[str], user: str | None = None, revision: str | None = None
     return call(w, "post", "/tenants/units/type", {"unit_ids": ids, "revision": revision or editor(w)["revision"], **body}, user)
 
 
-def preview(w, lines: list[str], head: str = "קומה,דירה,סוג", kind_map: dict | None = None, expect: int = 200) -> dict:
-    params = {"building_id": w.ids["building"], **({"kind_map": json.dumps(kind_map, ensure_ascii=False)} if kind_map else {})}
+def preview(w, lines: list[str], head: str = "קומה,דירה,סוג", kind_map: dict | None = None, expect: int = 200, building: str = "building") -> dict:
+    params = {"building_id": w.ids[building], **({"kind_map": json.dumps(kind_map, ensure_ascii=False)} if kind_map else {})}
     r = w.c.post(f"{API}/tenants/import/preview", params=params, content="\r\n".join([head, *lines]).encode("utf-8"),
                  headers={"Content-Type": "application/octet-stream"})
     assert r.status_code == expect, r.text
@@ -171,11 +172,13 @@ def test_a_built_in_type_is_never_removed_and_keeps_what_it_behaves_like(w):
 
 def test_the_built_in_types_with_the_floor_and_the_room_in_four_languages(w):
     t = types_of(w)
-    assert list(t) == ["apartment", "shop", "office", "floor", "room", "storage", "parking"]
-    assert {k: v["base"] for k, v in t.items()} == {"apartment": "apartment", "shop": "shop", "office": "office", "floor": "office", "room": "apartment",
-                                                    "storage": "storage", "parking": "parking"}
+    assert list(t) == ["apartment", "unit", "shop", "office", "floor", "room", "storage", "parking"]
+    assert {k: v["base"] for k, v in t.items()} == {"apartment": "apartment", "unit": "apartment", "shop": "shop", "office": "office", "floor": "office",
+                                                    "room": "apartment", "storage": "storage", "parking": "parking"}
     assert t["floor"]["one"]["he"] == "קומה" and t["floor"]["many"]["he"] == "קומות" and t["room"]["one"] == {"he": "חדר", "en": "Room", "ar": "غرفة", "ru": "Номер"}
     assert all(v["builtin"] and v["icon"] and set(v["one"]) == set(LANGS) and all(v["one"].values()) and all(v["many"].values()) for v in t.values())
+    icons = set(ok(call(w, "get", "/tenants/unit-types"))["icons"])
+    assert {v["icon"] for v in t.values()} <= icons and len({v["icon"] for v in t.values()}) == len(t), "a built-in icon can be drawn, and no two look alike"
     assert t["apartment"]["units"] == 4 and t["storage"]["units"] == 1, "live units of every building; the vacant one has no type"
 
 
@@ -531,10 +534,44 @@ def test_the_migration_changes_no_unit_of_a_released_database(released, monkeypa
     assert released.migrate() == [], "a second start finds nothing to do"
 
 
+def test_the_migration_keeps_the_word_of_a_commercial_building(released, monkeypatch):
+    """A commercial building read "unit 12" for an apartment before types existed: its units go on reading so, the other building's do not."""
+    from smplwise.services.tenants import unit_types
+
+    with released.connection() as conn:
+        for sql in ("INSERT INTO buildings(id, site_id, name, created_at, updated_at) VALUES ('o', 's', 'מגדל משרדים', '2026-12-01', '2026-12-01')",
+                    "INSERT INTO floors(id, building_id, name, level, created_at, updated_at) VALUES ('f2', 'o', 'קומה 1', 1, '2026-12-01', '2026-12-01')",
+                    "INSERT INTO tenant_units(id, floor_id, label, kind, created_at, updated_at) VALUES ('o1', 'f2', '1', 'apartment', '2026-12-01', '2026-12-01')",
+                    "INSERT INTO tenant_units(id, floor_id, label, kind, created_at, updated_at) VALUES ('o2', 'f2', '2', 'shop', '2026-12-01', '2026-12-01')"):
+            conn.execute(sql)
+        doc = {"revision": 3, "values": {"site.kind": "residential"}, "buildings": {"o": {"site.kind": "commercial"}}}
+        conn.execute("INSERT INTO settings(key, value) VALUES ('tenants.settings', ?)", (json.dumps(doc),))
+    monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", REAL)
+    released.migrate()
+    with released.connection(mode="read") as conn:
+        named = {k: v["he"] for k, v in unit_types.unit_names(conn, ["u0", "u6", "o1", "o2"]).items()}
+        assert named == {"u0": "דירה 1", "u6": "דירה 7", "o1": "יחידה 1", "o2": "חנות 2"}
+        assert {r["kind"] for r in conn.execute("SELECT kind FROM tenant_units WHERE id = 'o1'")} == {"apartment"}, "what it behaves like is as it was"
+
+
+def test_a_commercial_building_starts_from_offices_and_reads_a_file_without_types_as_units(w):
+    from smplwise.services.tenants import settings_doc
+
+    with w.db.connection() as conn:
+        doc = settings_doc.read(conn)
+        doc["buildings"].setdefault(w.ids["building_b"], {})["site.kind"] = "commercial"
+        conn.execute("INSERT INTO settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", (settings_doc.SETTING_KEY, json.dumps(doc)))
+    u = add_unit(w, label="41", floor="floor_b1")
+    assert (u["type"], u["unit_name"]["he"]) == ("office", "משרד 41")
+    p = preview(w, ["1,42"], head="קומה,יחידה", building="building_b")
+    assert [(x["type"], x["unit_name"]["he"]) for x in p["units_new"]] == [("unit", "יחידה 42")]
+
+
 def test_the_migration_is_additive_and_a_kind_an_older_version_changed_wins(w):
     sql = re.sub(r"--[^\n]*", "", (REAL / MIGRATION).read_text(encoding="utf-8"))
     statements = [s.strip() for s in re.split(r";\s*\n", sql) if s.strip()]
-    assert [re.match(r"CREATE TABLE IF NOT EXISTS|ALTER TABLE \w+ ADD COLUMN", s) is not None for s in statements] == [True] * 3
+    assert [re.match(r"CREATE TABLE IF NOT EXISTS|ALTER TABLE \w+ ADD COLUMN", s) is not None for s in statements] == [True] * 3 + [False]
+    assert re.match(r"UPDATE tenant_units SET type_key = 'unit' WHERE", statements[3]), "the one write is of the new column"
     u = add_unit(w, label="304", type="room")
     with w.db.connection() as conn:
         conn.execute("UPDATE tenant_units SET kind = 'storage' WHERE id = ?", (u["id"],))  # what 2.76 does after a rollback
@@ -580,6 +617,33 @@ def test_no_server_text_puts_a_fixed_word_before_a_units_number():
             if "tenants" in line and FIXED_WORD.search(line):
                 bad.append(f"{f.name}:{n}: {line.strip()[:120]}")
     assert not bad, "write the unit's own name (services/tenants/unit_types.unit_names), not a fixed word:\n" + "\n".join(bad)
+
+
+# the words of the types themselves, and the headers and words a customer's own file may use
+WORD_FILES = {"gate_unit_names.py", "import_template.py", "importer.py", "vocabulary.py"}
+TYPE_WORD = re.compile(r"(?<![א-ת])[ובלהמשכ]{0,3}(?:דירה|דירת|דירות|חנות|חנויות)(?![א-ת])|(?<!['\"\w.])(?:[Aa]partments?|[Ss]hops?|[Ff]lats?)(?!['\"\w])")
+
+
+def _texts(source: str):
+    """The strings of a module that are neither documentation nor an identifier (`"apartment"` is a kind, not a word people read)."""
+    tree = ast.parse(source)
+    docs = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant)}
+    return [(n.lineno, n.value) for n in ast.walk(tree)
+            if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs and not re.fullmatch(r"[a-z_]+", n.value)]
+
+
+def test_no_server_text_calls_every_unit_an_apartment_or_a_shop():
+    """A sentence about "a unit" of an unknown type says יחידה / unit; a known one is written with its own name."""
+    bad = [f"{f.name}:{n}: {t.strip()[:120]!r}" for folder, pattern in (*SCANNED, ("wire", "tenants*.py")) for f in sorted((PKG / folder).glob(pattern))
+           if f.name not in WORD_FILES for n, t in _texts(f.read_text(encoding="utf-8")) if TYPE_WORD.search(t)]
+    assert not bad, "a type's word in a text of the server:\n" + "\n".join(bad)
+
+
+def test_the_type_word_scan_finds_a_word_and_leaves_identifiers():
+    for text in ("'הדירה לא נמצאה'", "'כל הדירות בבניין'", "'The apartment is gone'", "f'{n} shops'"):
+        assert any(TYPE_WORD.search(t) for _, t in _texts(f"x = {text}")), text
+    for text in ("'apartment'", "'היחידה לא נמצאה'", '"SELECT id FROM t WHERE kind=\'apartment\'"', "'המשרד'"):
+        assert not any(TYPE_WORD.search(t) for _, t in _texts(f"x = {text}")), text
 
 
 def test_the_scan_finds_a_fixed_word():
