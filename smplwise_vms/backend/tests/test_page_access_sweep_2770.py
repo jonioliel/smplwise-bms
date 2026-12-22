@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import re
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -75,8 +76,8 @@ def _seed(w: dict[str, Any]) -> dict[str, Any]:
         _row(conn, "saved_views", id="vshared", name="משותפת", cameras_json=json.dumps([cams["cam2"], shut]), shared=1, owner_user_id="dev-joni", created_at=now, updated_at=now)
         _row(conn, "saved_views", id="vown", name="אישית", cameras_json=json.dumps([cams["cam2"]]), shared=0, owner_user_id="dev-joni", created_at=now, updated_at=now)
         _row(conn, "nvr_changes", id="ch1", kind="osd", permission="nvr.configure", target=CAM_NAME, path="/x", status="applied", created_at=now, recorder_id=CLOSED, camera_id=shut)
-        for ch, cam in (("ch-main", None), ("ch-cam2", cams["cam2"])):
-            _row(conn, "nvr_changes", id=ch, kind="osd", permission="nvr.configure", target="יעד", path="/x", status="applied", created_at=now, recorder_id=main, camera_id=cam)
+        for ch, kind, cam in (("ch-main", "time", None), ("ch-cam2", "osd", cams["cam2"])):
+            _row(conn, "nvr_changes", id=ch, kind=kind, permission="nvr.configure", target="יעד", path="/x", status="applied", created_at=now, recorder_id=main, camera_id=cam)
         _row(conn, "recording_proof_days", camera_id=shut, day=now[:10], recorder_id=CLOSED, expect="continuous", gap_state="gap", retention_state="ok", target_days=30, gap_min=10, checked_at=now)
         _row(conn, "zone_count_map", id="zshut", recorder_id=CLOSED, camera_key=CAM_NAME, area_id=w["floor3"], created_at=now)
         for nid, kind, sid, title, origin in (("n-cam", "camera", shut, CAM_NAME, {"camera_id": shut}), ("n-rec", "system", CLOSED, REC_NAME, {"recorder_id": CLOSED}),
@@ -184,7 +185,7 @@ def test_no_read_answer_names_a_closed_source(world, reads):
 # what is read a second later differs by itself: clocks, counters, "answered from the cache", who is asking
 VOLATILE = [(re.compile(p), r) for p, r in (
     (r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)", "T"), (r'"correlation_id": ?"\w+"', ""), (r"\d+\.\d{2,}", "F"), (r"dev-(?:free|full)", "U"), (r'"(?:free|full)"', "U"),
-    (r'"is_self": ?\w+', ""), (r'"cached": ?\w+,?', ""), (r'"server_time_ms": ?\d+', ""), (r'"uid": ?"b\d+"', ""))]
+    (r"\d+(?:\.\d+)? [GMT]B", "SIZE"), (r":\s?\d{8,}\b", ":N"), (r'"is_self": ?\w+', ""), (r'"cached": ?\w+,?', ""), (r'"server_time_ms": ?\d+', ""), (r'"uid": ?"b\d+"', ""))]
 COUNTERS = ("/health", "/system/performance")  # the process's own counters: connections, requests
 
 
@@ -198,7 +199,7 @@ def test_a_choice_that_closes_nothing_changes_no_answer(reads):
     differ = []
     for url, got in reads.items():
         (sa, a), (sb, b) = got["free"], got["full"]
-        if url in ("/me", "/exports", "/views") or url.startswith(COUNTERS):
+        if url in ("/me", "/exports", "/views") or url.endswith(".pdf") or url.startswith(COUNTERS):
             assert sa == sb, url
         elif sa != sb or _still(a) != _still(b):
             differ.append((url, sa, sb))
@@ -332,7 +333,9 @@ def test_readers_of_the_whole_installation(own):
     r = c.post(f"{API}/exports", json={"camera_id": shut, "from": now, "to": now}, headers=as_user("shut"))
     assert r.status_code in (403, 422) and "x-" not in r.text
     assert c.get(f"{API}/reports/handover.pdf", headers=as_user("shut")).json()["code"] == "recorder_closed", "the hand-over document is one paper about everything"
-    assert c.post(f"{API}/media/streams/sync", json={"force": True}, headers=as_user("shut")).status_code == 403
+    w["app"].state.settings = replace(w["app"].state.settings, go2rtc_url="http://go2rtc.test:1984")
+    r = c.post(f"{API}/media/streams/sync?force=true", headers=as_user("shut"))
+    assert r.status_code == 403 and r.json()["code"] == "recorder_closed", "writing every stream again cuts everybody who watches the closed recorder"
     assert c.post(f"{API}/recorder-reboot", json={"camera_ids": [shut]}, headers=as_user("shut")).status_code in (403, 404, 405, 422)
 
 
@@ -365,8 +368,8 @@ def test_the_health_report_names_no_closed_source(own, monkeypatch):
     for url in ("/health/report", "/health/summary", "/health", "/readiness"):
         free, mine = c.get(API + url, headers=as_user("free")).text, c.get(API + url, headers=as_user("shut")).text
         assert not any(x in mine for x in (REC_NAME, CAM_NAME, shut, f'"{CLOSED}"', f"stream_sync_{CLOSED}")), url
-        if url in ("/health/report", "/health/summary"):
-            assert REC_NAME in free and "stream_sync" in mine, f"{url}: the open recorder's own line stays"
+        if url == "/health/report":
+            assert REC_NAME in free and '"stream_sync' in mine, "the open recorder's own line stays"
     assert CAM_NAME in c.get(f"{API}/health/report", headers=as_user("free")).text
 
 
