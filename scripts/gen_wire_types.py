@@ -193,11 +193,12 @@ FAMILIES_E: dict[str, tuple[str, tuple[str, ...]]] = {
     "ShiftHandover": ("wire-shift-handover.ts", ("shift_handover",)),  # SHIFT-HANDOVER-2640: write, acknowledge, history, settings
     "ShiftSummary": ("wire-shift-summary.ts", ("shift_summary",)),  # SHIFT-HANDOVER-2640: the CR-SHIFT114 summary, now read by a screen
     "CustomerParts": ("wire-customer-parts.ts", ("customer_parts",)),  # CUSTOMER-CARD-2780: what other modules keep about a customer
-    "Customers": ("wire-customers.ts", ("customers", "customer_doors")),  # CUSTOMER-CARD-2780: one customer behind the bills, the units and the residents
-    "ResidentBills": ("wire-resident-bills.ts", ("resident_bills",)),  # RESIDENT-BILLS-2790: the reports residents sent, for whoever keeps the bills
+    "CustomerDoors": ("wire-customer-doors.ts", ("customer_doors",)),  # CUSTOMER-TWO-DOORS-2780: what the creation form shows before it saves
+    "Customers": ("wire-customers.ts", ("customers",)),  # CUSTOMER-CARD-2780: one customer behind the bills, the units and the residents
     "Tenants": ("wire-tenants.ts", ("tenants",)),  # TENANTS-CORE-2690: Tenant Relations - settings, summary, building picture, resident cards
     "TenantsStructure": ("wire-tenants-structure.ts", ("tenants_structure",)),  # TENANTS-STRUCT-2690: the structure editor and the file import
     "TenantsResidents": ("wire-tenants-residents.ts", ("tenants_residents",)),  # TENANTS-RESIDENTS-2690: the residents screen's reads
+    "ResidentBills": ("wire-resident-bills.ts", ("resident_bills",)),  # RESIDENT-BILLS-2790: the reports residents sent, for whoever keeps the bills
     "TenantsGate": ("wire-tenants-gate.ts", ("tenants_devices",)),  # TENANTS-GATE-2690: residents' paired phones, pairing state, residents' link
     "TenantsMessages": ("wire-tenants-messages.ts", ("tenants_messages",)),  # TENANTS-MSG-2690: messages to residents
     "TenantsLink": ("wire-tenants-link.ts", ("tenants_link",)),  # TENANTS-LINK-2690: the app link, the release offer, sending the link

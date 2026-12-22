@@ -13,7 +13,7 @@ import { checkedOf } from '../components/sw-checkbox-logic';
 import { CUSTOMER_EMAIL } from '../components/customer-form';
 import { dateInputLang } from '../api/day-format';
 import { describeError } from '../api/client';
-import type { CustomerPreview } from '../api/generated/wire-customers';
+import type { CustomerPreview } from '../api/generated/wire-customer-doors';
 import { TabsModeController } from '../shell/tabs-mode';
 import { residentsCss } from '../tenants/residents-styles';
 import { tr } from '../i18n/msg/customer-card';
@@ -22,6 +22,7 @@ import { accountsOf, savingCustomer, type Ask, type BillsSaid, type Medium } fro
 import type { DoorFloor, DoorSource, Made } from './door-source';
 import { customerCss, formCss } from './styles';
 import { accountsList, madeTags } from './door-parts';
+import { canTurnover, turnoverDialog, turnoverNext, type TurnoverEnd } from './turnover';
 import { own } from './words';
 
 export type Where = 'one' | 'some' | 'floor' | 'none';
@@ -39,6 +40,7 @@ export interface DoorStart {
 }
 type Text = 'name' | 'phone' | 'tax_id' | 'email' | 'customer_number' | 'address' | 'notes';
 const EMPTY: Record<Text, string> = { name: '', phone: '', tax_id: '', email: '', customer_number: '', address: '', notes: '' };
+type Holder = CustomerPreview['customers'][number];
 /** A phone fills the form in three steps. */
 const STEPS = 3;
 const PREVIEW_MS = 300;
@@ -48,7 +50,8 @@ const PREVIEW_MS = 300;
  * customer form of before), and where: a unit, several, a whole floor, or no unit yet. Whoever is registered there is offered as the
  * customer; the meters of the place are offered an account. What one press makes is said beside it, and nothing is worked out here: the
  * server answers for the choices as they are now (`preview`), and asks about the same customer before it saves.
- * Events: `saved` {made}, `close`.
+ * A unit that is taken says by whom before it is chosen, and choosing it goes on in the turnover: this form never ends another customer's stay.
+ * Events: `saved` {made}, `turned` {id} (the customer who came in through the turnover), `close`.
  */
 @customElement('customer-create-dialog')
 export class CustomerCreateDialog extends LitElement {
@@ -79,7 +82,11 @@ export class CustomerCreateDialog extends LitElement {
   @state() private missing: Partial<Record<Text, boolean>> = {};
   @state() private error = '';
   @state() private busy = false;
+  /** Who holds each unit of the chosen floor on the chosen day. */
+  @state() private held: readonly Holder[] = [];
+  @state() private turning: Holder | null = null;
   private seq = 0;
+  private heldSeq = 0;
   private timer = 0;
 
   static styles = [residentsCss, customerCss, formCss, css`
@@ -112,6 +119,8 @@ export class CustomerCreateDialog extends LitElement {
     this.preview = null;
     this.missing = {};
     this.error = '';
+    this.held = [];
+    this.turning = null;
     void this.source.number(this.door).then((n) => { if (!this.text.customer_number) this.text = { ...this.text, customer_number: n }; }).catch(() => undefined);
     try {
       this.buildings = await this.source.buildings();
@@ -136,6 +145,23 @@ export class CustomerCreateDialog extends LitElement {
     this.floor = this.floors.find((f) => f.id === s.floor)?.id ?? this.floors.find((f) => f.units.some((u) => u.free))?.id ?? this.floors[0]?.id ?? '';
     this.picked = s.units ?? [];
     this.changed();
+    void this.askHeld();
+  }
+
+  /** The units of the floor that are taken on that day, in the server's own answer for the whole floor. */
+  private async askHeld() {
+    const mine = ++this.heldSeq;
+    const floor = this.floor;
+    if (!floor) return;
+    try {
+      const p = await this.source.preview({ door: this.door, name: '', phone: '', tax_id: '', customer: { kind: this.kind, place: { floor_id: floor, ...(this.from ? { starts_on: this.from } : {}) } } });
+      if (mine === this.heldSeq) this.held = p.customers;
+    } catch {
+      if (mine === this.heldSeq) this.held = []; // a chosen unit still gets its own answer
+    }
+  }
+  private holdersOf(unit: string): Holder[] {
+    return this.held.filter((h) => (h.unit_id ? h.unit_id === unit : h.floor_id === this.floor));
   }
 
   private get units() {
@@ -148,6 +174,21 @@ export class CustomerCreateDialog extends LitElement {
   }
   private get placed(): boolean {
     return this.where === 'floor' ? !!this.floor : this.where !== 'none' && this.picked.length > 0;
+  }
+
+  /** The one customer of the chosen place, when the new one can only come in his place. */
+  private get swaps(): Holder | null {
+    const [h, ...more] = this.preview?.customers ?? [];
+    if (!this.placed || this.together || !h || more.length || !canTurnover(!!this.preview?.can_contact)) return null;
+    return (h.unit_id ?? h.floor_id) === (this.where === 'floor' ? this.floor : this.picked.length === 1 ? this.picked[0] : '') ? h : null;
+  }
+  private fromTurnover(end: TurnoverEnd, next: string) {
+    this.turning = null;
+    if (end === 'saved') this.dispatchEvent(new CustomEvent('turned', { detail: { id: next } }));
+    else if (end) {
+      this.changed();
+      void this.askHeld();
+    }
   }
 
   /** The choices as they are now, in the server's words. */
@@ -237,6 +278,14 @@ export class CustomerCreateDialog extends LitElement {
     this.changed();
   }
 
+  /** A unit to choose. A taken one says who is there. */
+  private chip(u: { id: string; name: string }) {
+    const [first, ...more] = this.holdersOf(u.id);
+    if (!first) return { value: u.id, label: u.name };
+    const name = more.length ? tr('{name} ועוד {n}', { name: own(first.name), n: more.length }) : first.name;
+    return { value: u.id, label: u.name, note: name, icon: html`<sw-icon name="user" size="14"></sw-icon>`, title: `${u.name}. ${tr('הלקוח הנוכחי: {name}', { name })}`, attrs: { 'data-held-unit': u.id } };
+  }
+
   private located() {
     const units = this.units;
     const p = this.placed ? this.preview : null;
@@ -248,13 +297,14 @@ export class CustomerCreateDialog extends LitElement {
       ${this.buildings.length ? html`<sw-segmented block label=${tr('איפה הלקוח')} .options=${all} .value=${this.where} @change=${(e: CustomEvent<{ value: string }>) => this.onWhere(e.detail.value as Where)}></sw-segmented>` : nothing}
       ${this.where === 'none' ? html`<div class="note-box calm"><sw-icon name="info" size="16"></sw-icon><span>${tr('הלקוח יסומן "לא משויך ליחידה". אפשר לשייך אותו בכל זמן מהכרטיס שלו.')}</span></div>` : html`
         ${this.buildings.length > 1 ? dd(tr('בניין'), this.buildings.map((b) => ({ id: b.id, label: b.name })), this.building, (id) => void this.onBuilding(id)) : nothing}
-        <div class="pairf">${dd(tr('קומה'), this.floors.map((f) => ({ id: f.id, label: f.name })), this.floor, (id) => { this.floor = id; this.picked = []; this.changed(); })}
-          <sw-field label=${tr('מתאריך')}><input type="date" data-f="from" dir="ltr" lang=${dateInputLang()} .value=${this.from} @input=${(e: Event) => { this.from = (e.target as HTMLInputElement).value; this.changed(); }} /></sw-field></div>
+        <div class="pairf">${dd(tr('קומה'), this.floors.map((f) => ({ id: f.id, label: f.name })), this.floor, (id) => { this.floor = id; this.picked = []; this.changed(); void this.askHeld(); })}
+          <sw-field label=${tr('מתאריך')}><input type="date" data-f="from" dir="ltr" lang=${dateInputLang()} .value=${this.from} @input=${(e: Event) => { this.from = (e.target as HTMLInputElement).value; this.changed(); void this.askHeld(); }} /></sw-field></div>
         ${this.where === 'floor' ? html`<div class="note-box calm"><sw-icon name="layers" size="16"></sw-icon><span>${tr('כל {floor}: {list}.', { floor: this.place, list: units.length > 6 ? tr('{a} ועוד {n}', { a: units.slice(0, 5).map((u) => u.name).join(', '), n: units.length - 5 }) : units.map((u) => u.name).join(', ') })}</span></div>`
-          : html`<sw-chip-choice ?multi=${this.where === 'some'} label=${tr('בחירת יחידה')} .options=${units.map((u) => ({ value: u.id, label: u.name }))} .value=${this.picked[0] ?? ''} .values=${this.picked}
+          : html`<sw-chip-choice ?multi=${this.where === 'some'} label=${tr('בחירת יחידה')} .options=${units.map((u) => this.chip(u))} .value=${this.picked[0] ?? ''} .values=${this.picked}
               @change=${(e: CustomEvent<ChipChoiceChange>) => this.onUnit(e.detail)}></sw-chip-choice>`}
         ${p?.customers.length ? html`<div class="note-box" data-held><sw-icon name="history" size="16"></sw-icon><span>${p.customers.length > 1 ? tr('כאן רשומים כבר {n} לקוחות אחרים. כדי להחליף אותם פותחים את הכרטיס שלהם.', { n: p.customers.length })
-            : tr('ב{unit} רשום כבר לקוח אחר: {name}. כדי להחליף אותו פותחים את הכרטיס שלו.', { unit: nameOf(p.customers[0]?.unit_id ?? null), name: own(p.customers[0]?.name ?? '') })}</span></div>
+            : this.swaps ? tr('ב{unit} רשום כבר לקוח אחר: {name}. אפשר להמשיך ישר להחלפת לקוח, בלי למלא את שאר הטופס.', { unit: nameOf(p.customers[0]?.unit_id ?? null), name: own(p.customers[0]?.name ?? '') })
+              : tr('ב{unit} רשום כבר לקוח אחר: {name}. כדי להחליף אותו פותחים את הכרטיס שלו.', { unit: nameOf(p.customers[0]?.unit_id ?? null), name: own(p.customers[0]?.name ?? '') })}</span></div>
           <sw-checkbox data-together label=${tr('שניהם נמצאים שם יחד')} .checked=${this.together} @change=${(e: Event) => { this.together = checkedOf(e); this.changed(); }}></sw-checkbox>` : nothing}
         ${p?.more ? html`<div class="note-box calm" data-more-there><sw-icon name="lock" size="16"></sw-icon><span>${tr('ייתכן שכבר רשום כאן מישהו שאין לכם הרשאה לראות.')}</span></div>` : nothing}
         ${(p?.people ?? []).filter((x) => !x.customer_ids.length).slice(0, 3).map((x) => {
@@ -267,7 +317,7 @@ export class CustomerCreateDialog extends LitElement {
   }
 
   private meters() {
-    if (!this.placed || !this.preview?.accounts.length) return nothing;
+    if (!this.placed || this.swaps || !this.preview?.accounts.length) return nothing;
     return accountsList(this.preview.accounts, {
       place: this.place, on: this.on, tariffs: this.tariffs, tabs: this.tabsMode, tall: this.layout === 'phone',
       flip: (m, on) => { const next = new Set(this.on); if (on) next.add(m); else next.delete(m); this.on = next; this.changed(); },
@@ -281,8 +331,16 @@ export class CustomerCreateDialog extends LitElement {
 
   render() {
     if (!this.open) return nothing;
+    if (this.turning) {
+      const t = this.text;
+      return turnoverDialog({
+        unitId: this.turning.unit_id ?? this.turning.floor_id ?? '', customerId: this.turning.id,
+        start: { name: t.name, phone: t.phone, startsOn: this.from, kind: this.kind, taxId: t.tax_id, email: t.email }, close: (end, next) => this.fromTurnover(end, next),
+      });
+    }
     const phone = this.layout === 'phone';
-    const next = phone && this.step < STEPS;
+    const swaps = !phone || this.step > 1 ? this.swaps : null;
+    const next = phone && this.step < STEPS && !swaps;
     const back = phone && this.step > 1;
     const everywhere = tr('הלקוח יופיע מיד גם במסך הדיירים והעסקים, בחשמל ובמים.');
     return html`<sw-dialog open xl heading=${tr('לקוח חדש')} subheading=${phone ? tr('שלב {n} מתוך {m}', { n: this.step, m: STEPS }) : everywhere} ?locked=${this.busy} data-new-customer-form @close=${() => this.shut()}>
@@ -290,9 +348,10 @@ export class CustomerCreateDialog extends LitElement {
         : this.step === 1 ? this.who() : this.step === 2 ? this.located()
         : html`<div class="side">${this.meters()}<div class="note-box calm"><sw-icon name="info" size="16"></sw-icon><span>${everywhere}</span></div></div>`}
       ${this.error ? html`<p class="err" role="alert" data-form-error>${this.error}</p>` : nothing}
-      <div class="foot" slot="footer">${next ? nothing : madeTags(this.preview?.makes ?? ['customer'])}<div class="keys">
+      <div class="foot" slot="footer">${next || swaps ? html`<span class="sp"></span>` : madeTags(this.preview?.makes ?? ['customer'])}<div class="keys">
         <button type="button" class="pill" ?disabled=${this.busy} @click=${() => (back ? (this.step -= 1) : this.shut())}>${back ? tr('חזרה') : tr('ביטול')}</button>
         ${next ? html`<button type="button" class="pill primary" data-next @click=${() => (this.step += 1)}>${tr('המשך')}</button>`
+          : swaps ? turnoverNext(() => (this.turning = swaps))
           : html`<button type="button" class="pill primary" data-save ?disabled=${this.busy} @click=${() => void this.save()}><sw-icon name="check" size="16"></sw-icon>${tr('יצירת הלקוח')}</button>`}</div></div>
     </sw-dialog>`;
   }

@@ -1,5 +1,6 @@
 import { css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import '../components/sw-avatar';
 import '../components/sw-icon';
 import '../components/sw-segmented';
 import { elecCss } from '../electricity/styles';
@@ -14,6 +15,7 @@ type Show = 'all' | 'free' | 'debt';
 /** One customer of the list, ready to draw. */
 export interface ListRow {
   key: string;
+  company: boolean;
   name: string;
   number: string;
   phone: string;
@@ -84,7 +86,7 @@ export class CustomerListView extends CustomerScreen {
     const phone = this.layout === 'phone';
     const free = html`<span class="chip c-warn nodot">${tr('לא משויך ליחידה')}</span>`;
     return html`<div class="card cust" role="listitem" data-customer-row=${c.key}>
-      <div class="row"><div class="chip c-acc nodot first" aria-hidden="true">${c.name.slice(0, 2)}</div>
+      <div class="row">${c.company ? html`<span class="face first" aria-hidden="true"><sw-icon name="building" size="18"></sw-icon></span>` : html`<sw-avatar class="first" decorative name=${c.name} size="36"></sw-avatar>`}
         <div class="who"><a class="rowlink h3" title=${c.name} href=${c.href}>${c.name}</a>
           <div class="mut">${phone ? c.where || tr('לא משויך ליחידה') : c.number ? html`${tr('מספר לקוח')} <bdi>${c.number}</bdi>` : tr('בלי מספר')}</div></div>
         ${c.owes ? html`<bdi class="owes ${c.late ? 'late' : ''}" title=${c.late ? tr('לתשלום, חלק באיחור') : tr('לתשלום')}>${money(c.owes)}</bdi>` : nothing}</div>

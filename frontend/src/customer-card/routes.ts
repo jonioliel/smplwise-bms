@@ -21,3 +21,5 @@ export function meterHref(m: { id: string; utility: string }, billingId = ''): s
   if (m.utility === 'water') return `#/infra/water/meters?meter=${encodeURIComponent(m.id)}`;
   return `#/infra/electricity/control?meter=${encodeURIComponent(m.id)}${billingId ? `&from=${encodeURIComponent(`customer:${billingId}`)}` : ''}`;
 }
+/** The same page, on its consumption. */
+export const meterUseHref = (m: { href: string; utility: string }): string => (m.utility === 'water' ? m.href : `${m.href}&part=use`);

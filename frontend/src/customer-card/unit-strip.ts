@@ -11,9 +11,6 @@ import { meterHref } from './routes';
 import { canTurnover, turnoverDialog, turnoverIcon, turnoverKey } from './turnover';
 import { day, money, monthBrief, own, whole } from './words';
 
-/** The other customers of a unit that several share (`together`). */
-type Also = { also?: readonly CustomerHead[] };
-
 /**
  * CUSTOMER-CARD-2780 `<customer-unit-strip>`: the customer of a unit, over the residents of that unit (tenants/tenants-residents.ts) - who he is,
  * what he owes, his last consumption and his meter, the way to his card, and who held the unit before. It only adds: the residents and every
@@ -29,7 +26,7 @@ export class CustomerUnitStrip extends LitElement {
   @property({ type: Boolean }) manages = false;
   /** The customer of the unit who is being replaced. */
   @state() private turning = '';
-  @state() private data: (UnitCustomer & Also) | null = null;
+  @state() private data: UnitCustomer | null = null;
   @state() private error = '';
   private seq = 0;
   private ro?: ResizeObserver;
@@ -161,7 +158,7 @@ export class CustomerUnitStrip extends LitElement {
     if (!d) return html`<div class="well" aria-busy="true"><div class="tx"><small>${tr('טוען את הלקוח של היחידה')}</small></div></div>`;
     const c = d.customer;
     if (!c) return html`<div class="well" data-no-customer><sw-icon name="user" size="16"></sw-icon><div class="tx"><small>${tr('אין לקוח ביחידה הזו')}</small></div></div>${this.earlier(d)}`;
-    const also = d.also ?? [];
+    const { also } = d;
     return html`${this.tight ? html`<div class="lines">${this.line(c, also.length ? '' : 'sum')}${also.map((x) => this.line(x))}</div>`
       : html`<section class="who" data-customer=${c.id} aria-label=${tr('הלקוח של היחידה')}>
         ${c.kind === 'company' ? html`<span class="face" aria-hidden="true"><sw-icon name="building" size="20"></sw-icon></span>` : html`<sw-avatar decorative name=${c.name} size="40"></sw-avatar>`}

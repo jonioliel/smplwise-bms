@@ -3,23 +3,6 @@
 // sent as null instead); `unknown` is a value the backend passes through as stored. Code review 07:F8 step 2.
 /* eslint-disable */
 
-/**
- * One account over all the meters of the place, for one medium. Only for a caller who may open it. `tariffs` empty: a tariff has to be
- * made first. `tariff_id`: the only one, else the one most accounts use, else null.
- */
-export interface AccountOffer {
-  medium: "electricity" | "water";
-  meters: OfferedMeter[];
-  left_out: LeftOutMeter[];
-  tariffs: AccountRef[];
-  tariff_id: string | null;
-}
-
-export interface AccountRef {
-  id: string;
-  name: string;
-}
-
 export interface CustomerAnswers {
   linked: number;
   refused: number;
@@ -90,52 +73,6 @@ export interface CustomerList {
   items: CustomerHead[];
 }
 
-/**
- * What the creation form shows before it saves. Nothing is saved. `more`: this caller may not see who is registered in the place, or in a
- * part of it (whether somebody is there is not said). `can_contact`: this caller may register a new contact there.
- */
-export interface CustomerPreview {
-  makes: ("contact" | "customer" | "electricity_account" | "place" | "resident" | "water_account")[];
-  customers: PlaceCustomer[];
-  people: PlacePerson[];
-  more: boolean;
-  can_contact: boolean;
-  accounts: AccountOffer[];
-  same: CustomerSame[];
-}
-
-/**
- * Somebody who may be the customer that was typed (also `details.same` of the 409 `customer_same`). The answer "yes" sends `same_as`,
- * "no" adds to `not_same`: the first of `id` (a customer), `energy_customer_id` (a billing customer nobody linked yet) and `card_id` (a
- * resident of no customer) that is not null. `reasons`, the strongest first: `tax`, `phone`, `name`, `unit` (holds the chosen place),
- * `person` (a chosen resident is his contact). `can_link` false: "yes" needs a permission of the bills too. The details are absent for a
- * caller who may not see them.
- */
-export interface CustomerSame {
-  id: string | null;
-  energy_customer_id: string | null;
-  card_id: string | null;
-  name: string;
-  customer_number: string | null;
-  reasons: ("name" | "person" | "phone" | "tax" | "unit")[];
-  sure: boolean;
-  can_link: boolean;
-  places: CustomerSamePlace[];
-  phone?: string;
-  email?: string;
-  tax_id?: string;
-}
-
-/** A place a known customer holds now or later: a unit, or a whole floor (`unit_id` null). */
-export interface CustomerSamePlace {
-  unit_id: string | null;
-  floor_id: string | null;
-  label: string | null;
-  kind: string | null;
-  floor_name: string | null;
-  building_name: string | null;
-}
-
 /** A billing customer that looks like the people of a unit. `reasons`: phone / name / unit; `sure`: two of them agree. */
 export interface CustomerSuggestion {
   energy_customer_id: string;
@@ -157,51 +94,6 @@ export interface CustomerSuggestions {
   items: CustomerSuggestion[];
 }
 
-/**
- * A meter of the place the account does not count. `shared`: the floor's own meter beside the meters of its units (it would be counted
- * twice); `charged`: `account` counts it already; `paused`: it does not work now.
- */
-export interface LeftOutMeter {
-  id: string;
-  name: string;
-  unit_id: string | null;
-  value: number | null;
-  read_at: string | null;
-  why: "charged" | "paused" | "shared";
-  account: AccountRef | null;
-}
-
-/** A meter of the place with its last reading (kWh, or cubic metres of water). `unit_id` null: a shared meter of the floor. */
-export interface OfferedMeter {
-  id: string;
-  name: string;
-  unit_id: string | null;
-  value: number | null;
-  read_at: string | null;
-}
-
-/** Who holds the chosen place, or a part of it, on the first day or later. */
-export interface PlaceCustomer {
-  id: string;
-  kind: string;
-  name: string;
-  customer_number: string | null;
-  unit_id: string | null;
-  floor_id: string | null;
-  starts_on: string | null;
-  ends_on: string | null;
-  together: boolean;
-}
-
-/** A resident registered in the chosen place. `customer_ids` empty: he belongs to no customer yet. */
-export interface PlacePerson {
-  card_id: string;
-  name: string;
-  role: string;
-  unit_id: string;
-  customer_ids: string[];
-}
-
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */
 export interface CustomersRoutes {
   "GET /api/v1/customers": CustomerList;
@@ -215,5 +107,4 @@ export interface CustomersRoutes {
   "PATCH /api/v1/customers/{customer_id}/holdings/{holding_id}": CustomerCard;
   "POST /api/v1/customers/{customer_id}/contacts": CustomerCard;
   "DELETE /api/v1/customers/{customer_id}/contacts/{card_id}": CustomerCard;
-  "POST /api/v1/customers/preview": CustomerPreview;
 }

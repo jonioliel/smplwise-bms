@@ -17,7 +17,7 @@ import sqlite3
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from functools import partial
-from typing import Any
+from typing import Any, NoReturn
 
 from ..audit import audit
 from ..errors import ApiError, conflict, not_found
@@ -40,8 +40,10 @@ PLACE = ("unit_id", "floor_id", "label", "kind", "floor_name", "building_name")
 STRENGTH = {"tax": 8, "phone": 4, "person": 3, "name": 2, "unit": 1}
 
 register("customer_doors", {
-    "choose": ("ביחידה הזו רשומים כמה לקוחות. יש לבחור למי מהם להצטרף, או את מי להחליף.", "Several customers share this unit. Choose who to join, or who to replace."),
-    "holds_floor": ("הלקוח הזה מחזיק בכל הקומה. את התקופה משנים בכרטיס הלקוח.", "This customer holds the whole floor. Change the period on the customer card."),
+    "choose": ("ביחידה הזו רשומים כמה לקוחות. יש לבחור למי מהם להצטרף.", "Several customers share this unit. Choose who to join."),
+    "turnover_needed": ("ביחידה הזו כבר יש לקוח. כדי להכניס לקוח אחר במקומו משתמשים בהחלפת לקוח.", "This unit already has a customer. Another one takes its place by a customer turnover."),
+    "holds_floor": ("הלקוח מחזיק בכל הקומה. החלפת לקוח אפשרית כרגע רק לכל הקומה, ולא ליחידה אחת ממנה.",
+                    "This customer holds the whole floor. For now only the whole floor can pass to another customer, not one unit of it."),
     "meter_taken": ("אחד המונים כבר נכלל בחשבון, או שהוא לא שייך למקום הזה. יש לרענן ולבחור שוב.", "One of the meters is already in an account, or does not belong to this place. Refresh and choose again."),
     "start_needed": ("צריך תאריך התחלה, כי לקוח אחר היה כאן קודם.", "A start date is needed, because another customer was here before."),
     "tariff_needed": ("צריך לבחור תעריף לחשבון.", "Choose a tariff for the account."),
@@ -113,7 +115,6 @@ class Plan:
     accounts: list[dict[str, Any]] = field(default_factory=list)
     known: Known = Known()
     joins: str | None = None                                       # the unit's customer the person joins
-    leaves: dict[str, Any] | None = None                           # the stay that ends the day before
     same: list[dict[str, Any]] = field(default_factory=list)       # who has to be asked about
 
     @property
@@ -183,7 +184,7 @@ def _holder_views(reach: Door, rows: list[dict[str, Any]]) -> list[dict[str, Any
         c = dict(reach.conn.execute(f"{cs._SQL} WHERE c.id = ?", (h["customer_id"],)).fetchone())
         if reach.sees(c):
             out.append({"id": c["id"], "kind": c["kind"], "name": c["name"], "customer_number": c["customer_number"] if reach.bills_view else None,
-                        **{k: h[k] for k in ("unit_id", "floor_id", "starts_on", "ends_on")}, "together": bool(h["together"])})
+                        "holding_id": h["id"], **{k: h[k] for k in ("unit_id", "floor_id", "starts_on", "ends_on")}, "together": bool(h["together"])})
     return out
 
 
@@ -394,23 +395,20 @@ def _bills_plan(reach: Door, typed: dict[str, Any], said: Mapping[str, Any], doo
 
 
 def _resident_plan(reach: Door, typed: dict[str, Any], said: Mapping[str, Any], unit_id: str | None, starts_on: str | None, role: str) -> Plan:
-    """A person in a unit. With one customer in it he joins him; `join` and `replace` name one of several, or the one who leaves."""
+    """A person in a unit. With one customer in it he joins him; `join` names one of several."""
     plan = Plan(typed, said["kind"] or ("company" if role == "business" else "person"), cards=list(said["contacts"]), contact=True,
                 accounts=[dict(a) for a in said["accounts"]])
     if unit_id:
         _put(reach, plan, [{"unit_id": unit_id, "floor_id": None, "starts_on": starts_on, "ends_on": None, "together": False}])
     here = list(dict.fromkeys(h["customer_id"] for h in plan.holders))
-    if said["replace"] in here:
-        plan.leaves = next(h for h in plan.holders if h["customer_id"] == said["replace"])
-        plan.places[0]["together"] = bool(plan.leaves["together"])
-    elif said["join"] in here:
+    if said["join"] in here:
         plan.joins = said["join"]
     elif not said["same_as"] and len(here) == 1:
         plan.joins = here[0]
     if not plan.joins:
         _answered(reach, plan, said["same_as"])
-        if plan.known == Known() and (plan.leaves or not here):
-            plan.same = _same(reach, plan, [*said["not_same"], *([said["replace"]] if said["replace"] else [])], RESIDENTS)
+        if plan.known == Known() and not here:
+            plan.same = _same(reach, plan, said["not_same"], RESIDENTS)
     _new_links(reach.conn, plan)
     return plan
 
@@ -423,6 +421,20 @@ def _settle(reach: Door, plan: Plan, door: str) -> None:
         raise conflict("customer_same", cs.msg("same"), same=plan.same)
     if plan.customer and (door != RESIDENTS or plan.accounts) and reach.customer(plan.customer)["billing_closed"]:
         raise conflict("customer_closed", msg("closed"))
+    for h in plan.missing:
+        other = next((o for o in h["over"] if o["customer_id"] != plan.customer and not (h["together"] or o["together"])), None)
+        if other:
+            raise _held_by_another(reach, h, other)
+
+
+def _held_by_another(reach: Door, h: Mapping[str, Any], stay: Mapping[str, Any]) -> ApiError:
+    """Nobody's stay is ended here: only the turnover (CUSTOMER-TURNOVER-2780) passes a unit from one customer to the next, with the final
+    bill. The refusal says which stay the screen opens it with. A turnover of a whole floor is not how one of its units is given away."""
+    whole = bool(stay["floor_id"] and h["unit_id"])
+    c = dict(reach.conn.execute(f"{cs._SQL} WHERE c.id = ?", (stay["customer_id"],)).fetchone())
+    who = {"customer_id": c["id"], "holding_id": stay["id"], "held_by": c["name"]} if reach.sees(c) else {"customer_id": None, "holding_id": None, "held_by": None}
+    return conflict("customer_holds_floor" if whole else "customer_turnover_needed", msg("holds_floor" if whole else "turnover_needed"),
+                    unit_id=h["unit_id"] or stay["unit_id"], floor_id=stay["floor_id"], floor_name=stay["floor_name"] if stay["floor_id"] else None, **who)
 
 
 # ---------------------------------------------------------------- the preview
@@ -443,6 +455,8 @@ def preview(reach: Door, settings: Any, door: str, typed: dict[str, Any], said: 
     may_link = [c for c in said["contacts"] if _may_link(reach, c)]
     said = {**said, "contacts": may_link}
     plan = _resident_plan(reach, typed, said, unit_id, starts_on, "") if door == RESIDENTS else _bills_plan(reach, typed, said, door)
+    if door == RESIDENTS and said["replace"]:
+        _instead(reach, plan, said["replace"])
     units = _units(reach.conn, plan.places)
     can_contact = bool(units) and all(reach.manages(u["building_id"]) for u in units)
     plan.contact = plan.contact and (can_contact or door == RESIDENTS)
@@ -496,8 +510,8 @@ def save_bills(reach: Door, settings: Any, door: str, typed: dict[str, Any], sai
         raise ApiError(422, "customer_contact_unit", msg("contact_unit"), details={"fields": ["customer.contact"]})
     for building_id in sorted({u["building_id"] for u in homes}):
         reach.edits(building_id)
-    _check_accounts(reach, settings, plan)
     _settle(reach, plan, door)
+    _check_accounts(reach, settings, plan)
     log = _Log(reach, actor.request_id)
     with cs._whole(reach.conn):
         cards = _new_cards(reach, plan, said["contact"], homes, actor) if plan.contact else []
@@ -523,10 +537,8 @@ def save_resident(reach: Door, settings: Any, unit: Mapping[str, Any], fields: M
         plan = _resident_plan(reach, typed, said, unit["id"], _day(fields.get("lives_from")), str(fields.get("role") or ""))
         card = resident_cards.create_card(reach.conn, unit_id=unit["id"], fields=dict(fields), actor=actor)
         _resident_refusals(reach, plan, said)
-        _check_accounts(reach, settings, plan)
         _settle(reach, plan, RESIDENTS)
-        if plan.leaves:
-            _leave(reach, plan.leaves, plan.places[0]["starts_on"], log)
+        _check_accounts(reach, settings, plan)
         cid = _carry_out(reach, settings, plan, said, [card["id"]], RESIDENTS, log)
     done = _done(reach, plan, cid, log)
     done.card = resident_cards.get_card(reach.conn, card["id"])
@@ -545,21 +557,18 @@ def _day(raw: Any) -> str | None:
 
 def _resident_refusals(reach: Door, plan: Plan, said: Mapping[str, Any]) -> None:
     here = {h["customer_id"] for h in plan.holders}
-    if any(said[k] and said[k] not in here for k in ("join", "replace")):
+    if said["replace"]:
+        _instead(reach, plan, said["replace"])
+    if said["join"] and said["join"] not in here:
         raise conflict("customer_moved", cs.msg("moved"))
-    if plan.leaves and plan.leaves["floor_id"]:
-        raise conflict("customer_holds_floor", msg("holds_floor"))
-    if plan.leaves and plan.places[0]["starts_on"] is None:
-        raise ApiError(422, "customer_start_needed", msg("start_needed"), details={"fields": ["lives_from"]})
-    if len(here) > 1 and not (plan.joins or plan.leaves or said["same_as"]):
+    if len(here) > 1 and not (plan.joins or said["same_as"]):
         raise conflict("customer_choose", msg("choose"), customers=_holder_views(reach, plan.holders))
 
 
-def _leave(reach: Door, stay: Mapping[str, Any], first_day: str, log: _Log) -> None:
-    """The customer before him leaves the unit the day before. His accounts and his bills stay his."""
-    c = reach.customer(stay["customer_id"])
-    cs.change_holding(reach, c, stay["id"], c["revision"], {"ends_on": (dt.date.fromisoformat(first_day) - dt.timedelta(days=1)).isoformat()})
-    log.add("customers.holding.change", "customer", c["id"], holding=stay["id"])
+def _instead(reach: Door, plan: Plan, customer_id: str) -> NoReturn:
+    """"A new customer instead of this one": never made here."""
+    stay = next((h for h in plan.holders if h["customer_id"] == customer_id), None)
+    raise _held_by_another(reach, plan.places[0], stay) if stay else conflict("customer_moved", cs.msg("moved"))
 
 
 def _new_cards(reach: Door, plan: Plan, contact: Mapping[str, Any], homes: list[dict[str, Any]], actor: Any) -> list[str]:
@@ -647,5 +656,5 @@ def _open_account(reach: Door, settings: Any, a: Mapping[str, Any], eid: str, fi
 
 def _done(reach: Door, plan: Plan, cid: str, log: _Log) -> Saved:
     log.write()
-    return Saved({**cs.view(reach, cid), "did": plan.did, "made": plan.makes, "replaced": plan.leaves["customer_id"] if plan.leaves else None},
+    return Saved({**cs.view(reach, cid), "did": plan.did, "made": plan.makes},
                  reach.conn.execute("SELECT energy_customer_id FROM customers WHERE id = ?", (cid,)).fetchone()[0])

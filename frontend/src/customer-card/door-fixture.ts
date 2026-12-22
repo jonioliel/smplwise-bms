@@ -1,5 +1,5 @@
 /** CUSTOMER-CARD-2780: the answers of the creation form for the pictures, from the invented customers, in the server's shape (door-source.ts). */
-import type { CustomerPreview, CustomerSame, OfferedMeter } from '../api/generated/wire-customers';
+import type { CustomerPreview, CustomerSame, OfferedMeter } from '../api/generated/wire-customer-doors';
 import { tr } from '../i18n/msg/customer-card';
 import type { DoorStart, Where } from './create-dialog';
 import type { DoorSource } from './door-source';
@@ -26,7 +26,7 @@ function preview(said: BillsSaid, data: DataSet): CustomerPreview {
     : [];
   return {
     makes: ['customer', ...(units.length > 1 && !floor ? (['place'] as const) : []), ...(said.contact || said.contacts?.length ? (['contact'] as const) : []), ...(said.accounts?.length ? (['electricity_account'] as const) : [])],
-    customers: held.map(({ u, c }) => ({ id: c.id, kind: c.kind, name: c.name, customer_number: c.number, unit_id: u.id, floor_id: null, starts_on: null, ends_on: null, together: false })),
+    customers: held.map(({ u, c }) => ({ id: c.id, kind: c.kind, name: c.name, customer_number: c.number, holding_id: `h-${u.id}`, unit_id: u.id, floor_id: null, starts_on: null, ends_on: null, together: false })),
     people: held.flatMap(({ u, c }) => peopleOf(u.id, data).map((p, i) => ({ card_id: `${u.id}-${i}`, name: p.name, role: 'tenant', unit_id: u.id, customer_ids: [c.id] }))),
     more: false, can_contact: true, accounts, same: [],
   };

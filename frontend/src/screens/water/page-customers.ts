@@ -201,7 +201,7 @@ export class WaterCustomersPage extends LitElement {
   private renderNew() {
     void import('../../customer-card/create-dialog');
     return html`<customer-create-dialog open door="water" .source=${serverDoors} .layout=${matchMedia('(max-width: 40em)').matches ? 'phone' : 'wide'} @close=${() => navigate(BASE)}
-      @saved=${(e: CustomEvent<{ made: Made }>) => { void this.loadList().then(() => navigate(`${BASE}/${e.detail.made.id}`)); }}></customer-create-dialog>`;
+      @saved=${(e: CustomEvent<{ made: Made }>) => { void this.loadList().then(() => navigate(`${BASE}/${e.detail.made.id}`)); }} @turned=${() => { void this.loadList().then(() => navigate(BASE)); }}></customer-create-dialog>`;
   }
 
   render() {

@@ -7,7 +7,8 @@ Behind `customers.enabled` (off). Base: CUSTOMER-CARD-2780 (tables of migration 
 ## 1. The contract
 
 Examples, picture by picture of the approved mockup (06 to 11): `contracts/examples/customer-two-doors.example.json`. Answer types:
-`frontend/src/api/generated/wire-customers.ts` (`CustomerPreview`, `CustomerDone`, `CustomerSame`). Requests: `routers/customer_doors.py`.
+`frontend/src/api/generated/wire-customer-doors.ts` (`CustomerPreview`, `CustomerSame`) and, for a save, `CustomerDone` inside the answers of
+the three routes (`wire-consumption.ts`, `wire-tenants.ts`). Requests: `routers/customer_doors.py`.
 
 ### 1.1 Saving: the three routes of today, with one more key
 
@@ -18,7 +19,7 @@ Examples, picture by picture of the approved mockup (06 to 11): `contracts/examp
 | Residents and businesses | `POST /tenants/cards` | `customer` (`ResidentSaid`) | the card's `unit_id`, from its `lives_from` |
 
 Every other field is as it is today, and so is the answer, with one more key `customer` (`CustomerDone`: the whole customer card, `did`,
-`made`, `replaced`). While the switch is off the key is unknown (the 422 of any unknown key) and no answer carries it.
+`made`). While the switch is off the key is unknown (the 422 of any unknown key) and no answer carries it.
 
 | In the form | In the request |
 |---|---|
@@ -32,7 +33,7 @@ Every other field is as it is today, and so is the answer, with one more key `cu
 | A new contact (from the bills) | `customer.contact: {}` (his own name and number), or `{name, phone, role}` |
 | Open an account | `customer.accounts: [{medium, meter_ids, tariff_id, name}]`; one item = one account that sums its meters |
 | Joins the unit's customer | nothing (one customer in the unit), or `customer.join: id` when several share it |
-| A new customer instead | `customer.replace: id`, with `lives_from` |
+| A new customer instead | Not made here: the screen opens the turnover (CUSTOMER-TURNOVER-2780). `customer.replace: id` is always refused, also in the preview |
 | "Yes, the same customer" | `customer.same_as: id` |
 | "No, another customer" | `customer.not_same: [id, ...]` (everybody the question named) |
 | Two customers share the place | `customer.place.together: true` |
@@ -46,7 +47,7 @@ The same choices (`door`, what was typed, `customer`), at any moment of filling 
 
 - `makes`: the list "will be created", in its order: `customer`, `place` (a known customer gets one more), `contact`, `resident` (a link to
   a registered resident), `electricity_account`, `water_account`. A choice this caller may not make is not in the list.
-- `customers`: who holds the place from the first day on. `people`: who is registered there, and to which customers they belong.
+- `customers`: who holds the place from the first day on, with the stay (`holding_id`). `people`: who is registered there, and to which customers they belong.
   `more`: this caller may not see the residents there (it does not say whether there are any). `can_contact`: a new contact may be
   registered there.
 - `accounts`: one line for each medium - the meters one account would sum (with the last reading), the meters it leaves out and why, the
@@ -59,13 +60,13 @@ The same choices (`door`, what was typed, `customer`), at any moment of filling 
 | Code | When |
 |---|---|
 | 409 `customer_same` | Somebody who may be this customer was not answered about (`details.same`). Nothing was saved |
-| 409 `customer_unit_held` | The place belongs to another customer in the same period (`details.held_by`) |
-| 409 `customer_choose` | Several customers share the unit: `join` or `replace` has to name one (`details.customers`) |
+| 409 `customer_turnover_needed` | A new or another customer in a unit that a customer holds in the same period, from any door and without `together`. `details`: `unit_id`, `floor_id` and `floor_name` (null for a unit), `customer_id`, `holding_id`, `held_by` - what the turnover opens with. The last three are null for a customer this caller may not see |
+| 409 `customer_holds_floor` | The same, when the one who holds the unit has the whole floor: a turnover would pass all of it. The same `details` |
+| 409 `customer_choose` | Several customers share the unit: `join` has to name one (`details.customers`) |
 | 409 `customer_moved` | `join` or `replace` names somebody who does not hold the unit any more |
-| 409 `customer_holds_floor` | `replace` names a customer who holds the whole floor: his stay is changed on his own card |
 | 409 `customer_meter_taken` | A meter of `accounts` is not offered in this place any more (`details.meter_ids`) |
 | 409 `customer_closed` | "Yes" to a customer whose number was closed, from the bills (`can_link` is false for him) |
-| 422 `customer_start_needed` | The first day is needed: another customer held the place before, or one is replaced |
+| 422 `customer_start_needed` | The first day is needed: another customer held the place before |
 | 422 `customer_tariff_needed` | There is no tariff, or more than one and none was chosen |
 | 422 `customer_contact_unit` | A new contact without a unit: a resident card is always in a unit |
 
@@ -78,8 +79,14 @@ Every refusal of today's routes stays as it is (a used customer number, a teleph
 - **An empty body key is a choice too.** While the switch is on, a creation without `customer` still makes the customer (without a place
   from the bills, in the card's unit from the residents), and may be answered with the question.
 - **A person in a unit with a customer** becomes his contact and sees no bills until somebody says so. No second customer is made, so
-  nothing is asked. `replace` ends the stay before him on the day before `lives_from`; the accounts and the bills of the one who left stay
-  his, and so does the meter until his account is closed.
+  nothing is asked.
+- **Nobody's stay is ended here.** Only the turnover (CUSTOMER-TURNOVER-2780) passes a unit from one customer to the next. A creation with
+  another customer in a held unit saves nothing and is refused with the unit and the stay.
+- **Two customers in one unit at the same time** (partners with separate accounts) are made from the bills with `place.together`; the second
+  one's resident card joins him with `join`, or is named in `contacts`. A form offers a meter to
+  one account only, so each needs a meter of his own. The read of a unit names all of them (`GET /customers/units/{id}`: `customer`, `also`).
+- **Limitation: a unit of a floor that one customer holds.** No screen splits a stay on a floor into stays on its units, so one unit of such a
+  floor cannot pass to another customer; only the whole floor can. The refusal `customer_holds_floor` says so. Not built in this row.
 - **A unit with residents and no customer yet** (from before the switch): the new person becomes the customer, and the residents who are
   there are his contacts only when `contacts` names them. The preview lists them (`people`, `customer_ids` empty).
 - **Who may be the same customer**: the tax number, the telephone (also of a contact), the name without its legal form; from the bills also
@@ -124,7 +131,8 @@ replaced; the file import of residents and the demo building, which make residen
 | What | Where | Result |
 |---|---|---|
 | Red, on 32d387c9e: `test_customer_doors_2780.py`, part 1 (the switch off, bad choices, the contract examples) | PC | 26 passed, 8 failed (the 8 bad choices: the preview answers 404) |
-| The rest of the red run, and every run on the code | - | NOT_RUN yet |
+| First run on the code, at ee08ac38e: `test_customer_doors_2780.py` | test server | 63 passed, 2 failed (a helper of the test took `name` twice) |
+| `test_customers_2780.py`, `test_customer_parts_2780.py`, at ee08ac38e | test server | 49 passed |
 
 ## 6. Register rows
 

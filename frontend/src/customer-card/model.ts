@@ -182,6 +182,7 @@ export function phoneDigits(raw: string): string {
 /** The words of a name without the company's legal form, marks and doubled spaces. */
 export function plainName(raw: string): string {
   return raw
+    // i18n-keep: the legal suffix people type in the name of a company, taken off before two names are compared
     .replace(/בע["״”]?מ|\bltd\.?|\binc\.?/gi, ' ')
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
