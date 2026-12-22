@@ -57,7 +57,7 @@ export class CustomerOfCard extends LitElement {
       this.choice = '';
       this.without = new Set();
       this.changed();
-    } else if (['who', 'phone', 'from', 'company'].some((k) => changed.has(k as keyof this))) this.changed(PREVIEW_MS);
+    } else if ((['who', 'phone', 'from', 'company'] as const).some((k) => changed.has(k))) this.changed(PREVIEW_MS);
   }
 
   /** What the card is saved with: the customer the person joins, or the one he opens. */

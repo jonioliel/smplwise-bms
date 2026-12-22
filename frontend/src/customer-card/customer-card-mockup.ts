@@ -17,12 +17,12 @@ import { TYPED, doorsOf, sameHits, startOf } from './door-fixture';
 import './match-view';
 import './place-view';
 import './same-dialog';
-import { TODAY, customerOf, customersOf, metersOf, proposalsOf, type DataSet } from './fixtures';
+import { TODAY, customerOf, metersOf, proposalsOf, type DataSet } from './fixtures';
 import type { Customer } from './model';
 import type { TurnoverStart } from './turnover';
 
 type View = 'card' | 'place' | 'accounts' | 'match' | 'app';
-type Dialog = '' | Door | 'same' | 'turnover';
+type Dialog = '' | 'bills' | 'same' | 'turnover';
 const VIEWS: readonly View[] = ['card', 'place', 'accounts', 'match', 'app'];
 const DATA: readonly DataSet[] = ['demo', 'worst', 'empty'];
 /** An invented customer as the card draws one: the names of his meters (their pages are not in the mockup), and inquiries only. */

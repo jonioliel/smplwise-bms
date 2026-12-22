@@ -291,7 +291,7 @@ export class CustomerCreateDialog extends LitElement {
       ${this.error ? html`<p class="err" role="alert" data-form-error>${this.error}</p>` : nothing}
       <div class="foot" slot="footer">${next ? nothing : madeTags(this.preview?.makes ?? ['customer'])}<div class="keys">
         <button type="button" class="pill" ?disabled=${this.busy} @click=${() => (back ? (this.step -= 1) : this.shut())}>${back ? tr('חזרה') : tr('ביטול')}</button>
-        ${next ? html`<button type="button" class="pill primary" @click=${() => (this.step += 1)}>${tr('המשך')}</button>`
+        ${next ? html`<button type="button" class="pill primary" data-next @click=${() => (this.step += 1)}>${tr('המשך')}</button>`
           : html`<button type="button" class="pill primary" data-save ?disabled=${this.busy} @click=${() => void this.save()}><sw-icon name="check" size="16"></sw-icon>${tr('יצירת הלקוח')}</button>`}</div></div>
     </sw-dialog>`;
   }
