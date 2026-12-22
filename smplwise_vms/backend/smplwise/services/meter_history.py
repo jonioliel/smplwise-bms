@@ -314,6 +314,12 @@ class MeasureStore:
         with self._read("counts") as conn:
             return {t: int(conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]) for t in ("detail", "hours")}
 
+    def oldest(self) -> dict[str, int | None]:
+        """When the first reading and the first hour that are still kept are from, in seconds; None = there is none (METER-SETTINGS-2790)."""
+        with self._read("oldest") as conn:
+            hour = conn.execute("SELECT MIN((SELECT MIN(h) FROM hours WHERE m = meter_id)) FROM meter_map").fetchone()[0]
+            return {"detail": conn.execute("SELECT MIN(ts) FROM detail").fetchone()[0], "hours": None if hour is None else hour * HOUR_S}
+
     def held(self) -> dict[str, int]:
         """The same for the settings page: counted in a small file, worked out from the first and the last hour of each meter and the size
         in a big one (counting half a gigabyte takes seconds on a small computer)."""

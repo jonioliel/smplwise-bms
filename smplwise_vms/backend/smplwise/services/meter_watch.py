@@ -57,7 +57,7 @@ def run(db: Database, settings: Settings, now: float | None = None) -> dict[str,
         active = [r for r in rows if r["status"] == "active"]
         limits = ma.Limits.of(es.values(conn))
         states = EnergyProvider(conn, st.store_for(settings), now=t).statuses([r["id"] for r in active])
-        items = mm.of_meters(conn, active, mh.NoPlaces(), states={i: s.state for i, s in states.items()}, stale_s=60 * limits.silent_after, now=t)
+        items = mm.of_meters(conn, active, mh.NoPlaces(), states={i: s.state for i, s in states.items()}, general=limits.silent_after, now=t)
         tree = meter_tree.load(conn, [r["id"] for r in rows])
     out: dict[str, Any] = {"meters": len(active), "stored": 0}
     failed: Exception | None = None

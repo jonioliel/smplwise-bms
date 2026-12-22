@@ -929,6 +929,13 @@ class EnergyStore:
         with self.db.connection(mode="read", label="energy.counts") as conn:
             return {t: int(conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]) for t in ("readings", "intervals", "daily")}
 
+    def oldest(self) -> dict[str, Any]:
+        """The first of each class that is still kept: `readings` and `intervals` in seconds, `daily` as its date; None = there is none
+        (METER-SETTINGS-2790). Asked meter by meter: the first row of a meter is one step in its key, the whole table is not read."""
+        with self.db.connection(mode="read", label="energy.oldest") as conn:
+            return {t: conn.execute(f"SELECT MIN((SELECT MIN({at}) FROM {t} WHERE {t}.meter_id = m.meter_id)) FROM meter_map m").fetchone()[0]
+                    for t, at in (("readings", "ts"), ("intervals", "bucket"), ("daily", "date"))}
+
     def file_bytes(self) -> int:
         total = 0
         for suffix in ("", "-wal", "-shm"):
