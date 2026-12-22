@@ -62,6 +62,9 @@ test.describe('TENANTS-MULTI-UNIT pure logic', () => {
     expect(unitsOf(rows).map((x) => x.key)).toEqual(['A|5', 'A|6', 'B|5']);
     expect(unitKey(rows[1])).toBe('A|6');
     expect(unitsOf([{ building: 'A', unit: '5' }, { building: 'A', unit: '5' }])).toHaveLength(1);
+    // UNIT-TYPES-2780: one number under two types is two units
+    const name = (he: string) => ({ he, en: he, ar: he, ru: he });
+    expect(unitsOf([{ building: 'A', unit: '5', unit_name: name('דירה 5') }, { building: 'A', unit: '5', unit_name: name('חניה 5') }]).map((x) => x.key)).toEqual(['A|דירה 5', 'A|חניה 5']);
   });
 
   test('the picker\'s words exist in Hebrew and in English', () => {
@@ -79,8 +82,8 @@ test.describe('TENANTS-MULTI-UNIT pure logic', () => {
       cards: [{ id: 'c1', name: 'דנה', role: 'owner', building: 'A', unit: '5', lang: 'he', ...(units === undefined ? {} : { units }) } as Me['cards'][number]],
     });
     const s = new SavedState(st);
-    s.patch({ paired: true, me: me([{ id: 'u5', label: '5', extra: false }, { id: 'u6', label: '6', extra: true, phone: 'x' }, { label: 'no id' }]) });
-    expect(new SavedState(st).read().me?.cards[0].units).toEqual([{ id: 'u5', label: '5', extra: false }, { id: 'u6', label: '6', extra: true }]);
+    s.patch({ paired: true, me: me([{ id: 'u5', label: '5', extra: false, name: { he: 'חדר 5', en: 'Room 5' } }, { id: 'u6', label: '6', extra: true, phone: 'x', name: 'x' }, { label: 'no id' }]) });
+    expect(new SavedState(st).read().me?.cards[0].units).toEqual([{ id: 'u5', label: '5', extra: false, name: { he: 'חדר 5', en: 'Room 5', ar: 'חדר 5', ru: 'חדר 5' } }, { id: 'u6', label: '6', extra: true, name: null }]);
     s.patch({ me: me() });
     const old = new SavedState(st).read().me?.cards[0];
     expect(old?.unit).toBe('5');

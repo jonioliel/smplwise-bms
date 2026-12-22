@@ -20,6 +20,7 @@ import { uiLocale } from '../i18n/locale';
 import { tm, tmAny } from '../i18n/tenants-messages';
 import { tenantsKind } from './shell';
 import { namesOf, type NotReachedGroup } from './logic';
+import { unitName, unitsWord } from '../i18n/unit-name';
 
 /** Up to this many buildings the chooser is a segmented control; more go in a list field. */
 const SEGMENTED_MAX = 4;
@@ -214,7 +215,7 @@ export class TenantsMessages extends LitElement {
   }
 
   private words() {
-    return { people: tenantsWord('residents', this.kind), units: tenantsWord('units', this.kind), unit: tenantsWord('unit', this.kind) };
+    return { people: tenantsWord('residents', this.kind), units: unitsWord((this.compose?.floors ?? []).flatMap((f) => f.units), this.kind) };
   }
 
   private async load(buildingId?: string) {
@@ -380,7 +381,7 @@ export class TenantsMessages extends LitElement {
         <button type="button" class="fno" aria-pressed=${this.floorSel.has(f.id) ? 'true' : 'false'} aria-label=${tm('floorPick', { name: f.name })} title=${tm('floor', { name: f.name })}
           data-floor-pick=${f.id} @click=${() => this.pickFloor(f)}>${f.name}</button>
         <div class="units">${f.units.map((u) => html`<button type="button" class="cell" ?data-empty=${!u.cards} aria-pressed=${covered.has(u.id) ? 'true' : 'false'}
-          aria-label=${`${w.unit} ${u.label}`} data-unit=${u.id} @click=${() => this.pickUnit(f, u.id)}>${u.label}</button>`)}</div>
+          aria-label=${unitName(u)} title=${unitName(u)} data-unit=${u.id} @click=${() => this.pickUnit(f, u.id)}>${u.label}</button>`)}</div>
       </div>`)}
       ${pages > 1 ? html`<div class="pg"><button type="button" class="pill" ?disabled=${page === 0} @click=${() => (this.floorPage = page - 1)}>${tm('floorsUp')}</button>
         <span>${tm('floorsPage', { from: page * FLOORS_PER_PAGE + 1, to: Math.min(floors.length, (page + 1) * FLOORS_PER_PAGE), n: floors.length })}</span>
@@ -397,7 +398,7 @@ export class TenantsMessages extends LitElement {
       <div class="pills" role="group" aria-label=${tm('rules')}>${c.rules.map((r) => html`<button type="button" class="pill" data-rule=${r}
         aria-pressed=${this.rule === r ? 'true' : 'false'} @click=${() => this.applyRule(r)}>${tmAny(`rule.${r}`)}</button>`)}</div>
       ${this.picture()}
-      <div class="row"><p class="hint" style="flex:1">${tm('pictureHint', { unit: w.unit })}</p>
+      <div class="row"><p class="hint" style="flex:1">${tm('pictureHint')}</p>
         ${n ? html`<button type="button" class="pill" data-clear @click=${() => { this.floorSel = new Set(); this.unitSel = new Set(); this.changed(); }}>${tm('clearPick')}</button>` : nothing}</div>
     </section>`;
   }
@@ -462,7 +463,7 @@ export class TenantsMessages extends LitElement {
     if (!names) return html`<p class="miss" data-not-reached=${total}><b>${tm('missTitle')}</b> ${whyLine(groups)}</p>`;
     return html`<div class="miss" data-not-reached=${total} data-not-reached-names><b>${tm('missTitle')}</b>
       ${namesOf(groups).map((g) => html`<p data-miss-reason=${g.reason}><span>${tmAny(`why.${g.reason}`)} ${g.n}:</span>
-        ${g.names.map((p) => tm('missPerson', p)).join(' · ')}${g.more ? ` ${tm('missMore', { n: g.more })}` : ''}</p>`)}</div>`;
+        ${g.names.map((p) => tm('missPerson', { name: p.name, unit: unitName(p) })).join(' · ')}${g.more ? ` ${tm('missMore', { n: g.more })}` : ''}</p>`)}</div>`;
   }
 
   private waLine(e: TenantMessageEstimate) {
@@ -638,7 +639,7 @@ export class TenantsMessages extends LitElement {
       </div>
       ${why ? html`<p class="hint" data-refused-why>${tm('refusedWhy', { why })}</p>` : nothing}
       ${d.receipts === 'names' && d.recipients.length ? html`<b class="muted">${tm('recipients')}</b><ul class="rec" data-recipients-list>
-        ${recs.map((r) => html`<li data-recipient=${r.card_id}><span>${r.name} · ${r.unit}</span><span class="tag ${r.read_at ? 'ok' : 'off'}">${r.read_at ? tm('readYes') : tm('readNo')}</span>
+        ${recs.map((r) => html`<li data-recipient=${r.card_id}><span>${r.name} · ${unitName(r)}</span><span class="tag ${r.read_at ? 'ok' : 'off'}">${r.read_at ? tm('readYes') : tm('readNo')}</span>
           <span class="muted">${tmAny(`reach.${r.reach}`)}</span></li>`)}</ul>
         ${d.recipients.length > PAGE ? html`<div class="pg"><button type="button" class="pill" ?disabled=${this.recPage === 0} @click=${() => (this.recPage -= 1)}>${tm('prev')}</button>
           <span>${tm('page', { from: this.recPage * PAGE + 1, to: Math.min(d.recipients.length, (this.recPage + 1) * PAGE), n: d.recipients.length })}</span>

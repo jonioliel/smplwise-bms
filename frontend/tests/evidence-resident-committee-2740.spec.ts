@@ -2,6 +2,7 @@ import { test, expect, type Page, type Route, type TestInfo } from '@playwright/
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { named } from './helpers/unit-types';
 
 // TENANTS-COMMITTEE-MODE-2740 evidence: committee mode of the residents' page from its BUILT bundle (npm run build:resident ->
 // frontend/dist-resident, or SW_RESIDENT_BUNDLE), served by route interception on an invented https origin with the public listener's
@@ -93,8 +94,9 @@ function newGate(over: Partial<Gate> = {}): Gate {
   };
 }
 
+// UNIT-TYPES-2780: every unit of an answer carries its name, as the gate sends it
 const json = (route: Route, status: number, body: unknown) =>
-  route.fulfill({ status, headers: { ...HEADERS, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  route.fulfill({ status, headers: { ...HEADERS, 'content-type': 'application/json' }, body: JSON.stringify(named(body)) });
 const item = (q: Inq): Omit<Inq, 'messages'> => {
   const { messages, ...rest } = q;
   void messages;
@@ -345,7 +347,7 @@ test.describe('TENANTS-COMMITTEE-MODE-2740 committee mode on the residents\' pag
     expect(sent(gate, 'POST /c/inquiries/q1/close')).toHaveLength(1);
     await page.locator('[data-action="back"]').click();
     await page.locator('[data-view="inq"] [data-action="open"]', { hasText: 'שלכם' }).click();
-    await expect(page.locator('[data-view="conv"]')).toContainText('זו פנייה של הדירה שלכם');
+    await expect(page.locator('[data-view="conv"]')).toContainText('זו פנייה של היחידה שלכם');
     await expect(page.locator('[data-view="conv"] [data-action="reply"], [data-view="conv"] [data-action="close"]')).toHaveCount(0);
     await fits(page, info, '6-own-inquiry');
   });
@@ -385,7 +387,7 @@ test.describe('TENANTS-COMMITTEE-MODE-2740 committee mode on the residents\' pag
     expect(sent(gate, 'POST /c/charges/rows/p2')[0]).toMatchObject({ action: 'reset', revision: 2 });
     expect(Object.keys(sent(gate, 'POST /c/charges/rows/p2')[0]).sort()).toEqual(['action', 'client_request_id', 'revision']);
     await page.locator('[data-view="rows"] [data-action="row"]', { hasText: 'שלכם' }).click();
-    await expect(page.locator('[data-view="row"]')).toContainText('זו הדירה שלכם');
+    await expect(page.locator('[data-view="row"]')).toContainText('זו היחידה שלכם');
     await expect(page.locator('[data-view="row"] [data-action="approve"]')).toHaveCount(0);
     await fits(page, info, '10-own-unit');
   });
@@ -403,7 +405,7 @@ test.describe('TENANTS-COMMITTEE-MODE-2740 committee mode on the residents\' pag
     await fits(page, info, '11-compose');
     await page.locator('[data-action="preview"]').click();
     const pv = page.locator('[data-view="preview"]');
-    await expect(pv).toContainText('תגיע ל-41 אנשים ב-24 דירות');
+    await expect(pv).toContainText('תגיע ל-41 אנשים ב-24 יחידות');
     await expect(pv).toContainText('לא יקבלו: 2');
     await fits(page, info, '12-preview');
     await pv.locator('[data-action="send"]').click();
@@ -573,7 +575,7 @@ test.describe('TENANTS-COMMITTEE-PHOTOS-PHONE-2750 a committee inquiry\'s photo 
     await expect(page.locator('[data-screen="committee"][data-view="inq"]')).toBeVisible();
     await expect.poll(() => blobs(page)).toBe(0); // back to the list: the photos are revoked (review F1)
     await page.locator('[data-view="inq"] [data-action="open"]', { hasText: 'שלכם' }).click();
-    await expect(page.locator('[data-view="conv"]')).toContainText('זו פנייה של הדירה שלכם');
+    await expect(page.locator('[data-view="conv"]')).toContainText('זו פנייה של היחידה שלכם');
     await page.locator('nav [data-tab="home"]').click();
     await page.locator('nav [data-tab="committee"]').click();
     expect(photoCalls(gate)).toEqual(['GET /c/inquiries/q2/photos/ph2', 'GET /c/inquiries/q2/photos/ph1']);

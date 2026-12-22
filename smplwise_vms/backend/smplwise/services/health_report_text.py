@@ -186,7 +186,7 @@ TEXTS: dict[str, tuple[str, str]] = {
     "tenants_pair_holds.label": ("השהיות צימוד חוזרות", "Repeated pairing holds"),
     "tenants_pair_holds.detail": ("הצימוד של טלפונים חדשים הושהה {times} פעמים או יותר ב־{hours} השעות האחרונות אצל: {cards}. ייתכן שמישהו אחר מבקש קודים למספר של הדייר. בכרטיס הדייר אפשר לבדוק ולחדש את הצימוד; האזהרה יורדת כשמחדשים אותו, כשמשנים או מוחקים את המספר בכרטיס, או כשחלון הזמן עובר. הדייר לא מקבל הודעה.",
                                   "New phone pairing was put on hold {times} times or more in the last {hours} hours for: {cards}. Someone else may be requesting codes for the resident's number. Check and resume pairing on the resident card; the warning clears when it is resumed, when the number on the card is changed or removed, or when the time window passes. The resident is not told."),
-    "tenants_pair_holds.card": ("{building} · יחידה {unit} ({n} פעמים)", "{building} · unit {unit} ({n} times)"),
+    "tenants_pair_holds.card": ("{building} · {unit} ({n} פעמים)", "{building} · {unit} ({n} times)"),
     "tenants_pair_holds.more": (" ועוד {n}", " and {n} more"),
     # TENANTS-STEPUP-NO-MFA-WARNING-2750 (residual risk R1 of TENANTS-COMMITTEE-STEPUP-2740): step-up on, and administrators or management
     # users without a step-up method are never asked - the count; the names for a system administrator only

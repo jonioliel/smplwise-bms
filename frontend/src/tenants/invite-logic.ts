@@ -8,6 +8,7 @@
  */
 import qrcode from 'qrcode-generator';
 import { BYTE_UNITS_EN, BYTE_UNITS_HE, formatByteSize } from '../format/bytes';
+import type { UnitWords } from '../i18n/unit-name';
 
 export type AudienceScope = 'building' | 'floor' | 'unit';
 
@@ -35,7 +36,7 @@ type NotReachedReason = 'no_phone' | 'no_consent' | 'marketing_consent' | 'sent_
 type SendBlocker = 'gate_off' | 'no_address' | 'no_channel' | 'no_page';
 export const REASON_ORDER: readonly NotReachedReason[] = ['no_phone', 'no_consent', 'marketing_consent', 'sent_recently', 'sent_enough'];
 
-export interface PreviewPerson { card_id: string; name: string; unit: string }
+export interface PreviewPerson { card_id: string; name: string; unit: string; unit_name?: UnitWords | null }
 export interface PreviewLike {
   gets: PreviewPerson[];
   again: PreviewPerson[];

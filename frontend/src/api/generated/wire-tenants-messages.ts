@@ -97,6 +97,8 @@ export interface TenantMessageComposeUnit {
   id: string;
   label: string;
   kind: string;
+  type?: string | null;
+  unit_name?: UnitName | null;
   cards: number;
 }
 
@@ -162,6 +164,7 @@ export interface TenantMessagePerson {
   card_id: string;
   name: string;
   unit: string;
+  unit_name?: UnitName | null;
 }
 
 /**
@@ -189,6 +192,7 @@ export interface TenantMessageRecipient {
   card_id: string;
   name: string;
   unit: string;
+  unit_name?: UnitName | null;
   reach: "app" | "app_whatsapp" | "none" | "whatsapp";
   reason: string | null;
   delivered_at: string | null;
@@ -245,6 +249,18 @@ export interface TenantRemindPreview {
   reminders: number;
   limit: number;
   token: string;
+}
+
+/**
+ * UNIT-TYPES-2780: a unit as every screen, message and page calls it ("חדר 304", "Room 304") - its type's word and its label; a
+ * language the administrator did not translate holds the Hebrew name. The screen picks by its language (frontend/src/i18n/unit-name.ts)
+ * and never writes a word of its own before a label.
+ */
+export interface UnitName {
+  he: string;
+  en: string;
+  ar: string;
+  ru: string;
 }
 
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */

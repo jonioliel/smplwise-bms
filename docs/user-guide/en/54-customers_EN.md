@@ -209,7 +209,8 @@ customer.
 
 They work also while the "Customer card" switch is off:
 
-- **A mixed building:** the "Residents and businesses" screen shows the whole number of the unit. It used to be cut.
+- **A mixed building:** the list of units on the "Residents and businesses" screen shows the whole number of residents of each unit. It used
+  to be cut.
 - **The resident form:** the fields "Role", "Message language" and "WhatsApp consent" now have a heading.
 
 ## Please note
