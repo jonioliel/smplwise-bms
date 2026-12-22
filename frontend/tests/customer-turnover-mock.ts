@@ -61,3 +61,5 @@ export async function installTurnoverMock(page: Page, state: DemoState = 'previe
 }
 /** The address of the dialog, over the customer card's mockup page. */
 export const TURNOVER = '/mockup/customer-card/card?who=c2&unit=u412&dlg=turnover';
+/** The same, opened from a form that already knows something about who enters. */
+export const turnoverFrom = (start: { name?: string; phone?: string; starts?: string }): string => `${TURNOVER}&${new URLSearchParams(start).toString()}`;
