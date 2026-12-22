@@ -8,7 +8,7 @@ import { mt } from '../i18n/meter-control';
 import { STATUS_LABEL } from '../electricity/meter-card';
 import type { Control } from './data';
 import { dayLine, type Lines } from './lines';
-import { PHASES, childrenOf, fixed, isLate, isLive, isOld, lookOf, num, phasesOf, read, showLoad, shown, type ControlMeter, type Gap, type Look, type MeterAlert } from './model';
+import { childrenOf, fixed, isLate, isLive, isOld, lookOf, num, phasesOf, read, showLoad, shown, type ControlMeter, type Gap, type Look, type MeterAlert } from './model';
 import { BoxController, ago, alertsText, calc, go, meterHref, partSilent, readText, rem, sayState, share, spark, val, whyNot } from './parts';
 import { mcCss, seriesCss } from './styles';
 import { TabRows } from './tabs';

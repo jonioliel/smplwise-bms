@@ -207,7 +207,7 @@ export class ElecSettingsMeterTree extends LitElement {
         await this.load();
         this.note = { text: mt('treeConflict'), bad: true };
       } else {
-        const ids = err instanceof ApiError ? (err.details as { meter_ids?: string[] }).meter_ids : undefined;
+        const ids = err instanceof ApiError ? (err.body.details as { meter_ids?: string[] }).meter_ids : undefined;
         this.note = { text: ids?.length && err instanceof ApiError && err.code === 'tree_cycle' ? mt('treeCycle', { names: ids.map((id) => this.nameOf(id)).join(', ') }) : describeError(err), bad: true };
       }
     } finally {
