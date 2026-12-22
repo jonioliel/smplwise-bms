@@ -90,7 +90,8 @@ The "mockup only" chip, `#/mockup/page-access` and the invented data left the pr
 
 ## Pixel baselines
 
-`pixel-mfa-screens-2510`: `mfa-user-drawer` 1440 and 390 change - the drawer of a user got the button "page access". They are written on the runner.
+`pixel-mfa-screens-2510`: `mfa-user-drawer` 1440 and 390 changed - the drawer of a user got the button "page access". Both were written on the runner
+in this branch and compare clean. All 66 `pixel-*` files ran against the branch before that: 677 passed, 389 skipped, only these two differed.
 
 ## Tests
 
