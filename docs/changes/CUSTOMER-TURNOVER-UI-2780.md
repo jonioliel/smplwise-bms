@@ -5,19 +5,19 @@ customer card is that row's.
 
 ## 1. How it is used
 
-```ts
-import { mayTurnOver } from './turnover-access';      // small: draws the button or not
-await import('./turnover-dialog');                    // the dialog, fetched when it is opened
-html`<customer-turnover-dialog .open=${open} customerId=${who} unitId=${unitOrFloor} @done=${...} @close=${...}></customer-turnover-dialog>`
-```
+Through `turnover.ts` of CUSTOMER-CARD-2780: `canTurnover()` draws the key or not, and `turnoverDialog({unitId, customerId, start, close})`
+fetches the dialog when it is opened.
 
 | | |
 |---|---|
 | `customerId` | who leaves |
 | `unitId` | the unit that passes on; the floor's id (or the holding's) when a whole floor is held |
+| `start` | optional `{name, phone, startsOn, kind}`: what another form already knows about who enters. Read once, when the dialog opens. With `startsOn` the last day is the day before it, unless the customer already left. An empty field keeps the usual start |
 | `done` | after a save `{kind: 'saved', turnover}` and after an undo `{kind: 'undone', id}`. The dialog stays open and shows the result, so the opener only reads its data again |
 | `close` | the person is finished |
-| `mayTurnOver()` | true for whoever holds both sides: `tenants.manage`, `energy.manage` and `energy.bills`. The server decides again, by building and with the water permissions |
+
+Whoever does not hold both sides (`tenants.manage`, `energy.manage` and `energy.bills`) gets a sentence and no request is sent. The server
+decides again, by building and with the water permissions.
 
 Opened again for a stay that already ended, the dialog shows what was done (the drafts and the undo), or, when the place was left empty, asks
 only who enters.
@@ -31,8 +31,16 @@ only who enters.
    reading, who enters). Nothing was written yet.
 3. **Approve.** What an undo does not bring back is said just above the approval. A blocker locks it and says what to do. What is missing
    needs its own confirmation, or is filled: a manual reading through the existing form of the meter, or a resident linked to one of the
-   two customers; then the preview is asked again.
-4. **Done.** The drafts with a link to each, the new accounts, and one undo as long as the server allows it.
+   two customers; then the preview is asked again. An issued bill in the way is opened from here, and after it was cancelled the same choices
+   are checked again; a paid one leaves only another day.
+4. **Done.** The drafts with a link to each, the new accounts, and one undo as long as the server allows it. A turnover told late: the days of
+   who entered that no automatic run makes (`opened[].by_hand`) are shown with a key that drafts a bill for exactly these days, through the
+   existing new bill of the account.
+
+Two customers in one unit: the form says which of them is replaced and who stays. A customer who holds the whole floor, opened from one of its
+units: the dialog says that only the whole floor can pass on, and nothing is chosen for the person.
+
+On a phone each step starts at its top, and while something is missing the way to it stands beside the locked key.
 
 The screen decides by `code` and shows `text`. A code it does not know shows its text and is handled as the general case: a blocker leads
 back to the choices, a missing one needs the confirmation.
@@ -62,9 +70,44 @@ the moment the server asks for; without them nothing changes:
 ## 5. Not built
 
 - The button on the customer card (CUSTOMER-CARD-2780).
-- `customer-create-dialog.ts` was not used for the next customer: it is filled with the mockup's data and reports only a name, a phone and
-  a tax number. The same fields with the same words are in this dialog.
-- `customer-same-dialog.ts` reads "today" from the mockup's fixtures, so they are fetched with it. It should get the day as a property.
-- The names of unit types that an administrator writes (UNIT-TYPES-2780): the place is named by its built-in kind until both rows meet.
+- The creation form of a customer was not used for the next customer: it creates at once, and here nothing may be saved before the approval.
+  The same fields with the same words are in this dialog.
+- No resident card is created for who enters. Cards that exist in the unit are linked; the form of a new resident goes on after the turnover.
+- The names of unit types that an administrator writes (UNIT-TYPES-2780): the place is named by `placeText()` of the customer card, so it follows that function.
 - Arabic and Russian texts.
 
+
+## 6. CHANGELOG line (for the release)
+
+### חדש - Added
+- החלפת לקוח ביחידה (עם כרטיס הלקוח, כבוי כברירת מחדל): דייר או עסק יוצא, והבא נכנס, בפעולה אחת. לפני השמירה רואים מה יקרה: טיוטת החשבון הסופי, הקריאה שממנה הבא מתחיל, הימים שבין השניים, ומי מתנתק מהאפליקציה. מה שחסר נאמר ליד האישור, ואפשר לבטל כל עוד אף חשבון לא הופק. - A unit passes to the next customer (with the customer card, off by default): a resident or a business leaves and the next one enters, in one action. Before anything is saved you see what will happen: the draft of the final bill, the reading the next one starts from, the days between the two, and who is signed out of the app. What is missing is said beside the approval, and one undo is there as long as no bill was issued.
+
+## 7. Tests
+
+TESTS
+
+## 8. Register rows (for the lead; `management/*.json` is not edited on this branch)
+
+`management/tasks.json`:
+
+```json
+{"id": "CUSTOMER-TURNOVER-UI-2780", "title": "The screen of a unit passing from one customer to the next: choose, preview, approve, drafts and one undo", "epic": "TENANTS",
+ "phase": "V2", "dependencies": ["CUSTOMER-CARD-2780", "CUSTOMER-TURNOVER-2780"], "chapters": [], "screens": [], "owner_role": "frontend",
+ "requires_hardware": false,
+ "acceptance": ["A preview in plain words before anything is saved; the final bill is marked as a draft that a person issues", "Every blocker, missing, permanent and undo code of the contract shows its sentence and what can be done; a code the screen does not know shows its sentence and breaks nothing", "Nothing scrolls on a desktop and a tablet; Hebrew and English, light and dark; whoever holds one side of the permissions only gets no request sent"],
+ "requirement_ids": ["R-CUSTOMER-TURNOVER-UI-2780-1"], "test_ids": ["AT-CUSTOMER-TURNOVER-UI-2780-1"], "status": "REVIEW", "blocker": null,
+ "priority": "P1", "deliverables": ["frontend/src/customer-card/turnover-dialog.ts", "frontend/src/customer-card/turnover-logic.ts", "frontend/src/api/customer-turnover.ts", "docs/changes/CUSTOMER-TURNOVER-UI-2780.md"],
+ "evidence": ["docs/design/evidence/CUSTOMER-TURNOVER-UI-2780/"],
+ "owner": null, "commit": null, "actual_cost_usd": null}
+```
+
+`management/test_catalog.json`:
+
+```json
+{"id": "AT-CUSTOMER-TURNOVER-UI-2780-1", "requirement_ids": ["R-CUSTOMER-TURNOVER-UI-2780-1"], "task_ids": ["CUSTOMER-TURNOVER-UI-2780"],
+ "title": "The turnover dialog against the server's contract: every code, every state, what is sent, three sizes", "kind": "acceptance",
+ "preconditions": ["Build tied to a recorded commit"],
+ "procedure": ["npx playwright test -c playwright.unit.config.ts tests/unit-customer-turnover-2780.spec.ts", "npx playwright test tests/customer-turnover-2780.spec.ts"],
+ "expected": "All tests pass", "status": "NOT_RUN", "notes": "Registered 2026-12-22.",
+ "commit": null, "environment": null, "evidence": [], "executed_at": null}
+```
