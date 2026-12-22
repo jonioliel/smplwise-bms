@@ -4,12 +4,16 @@ show, why. Reads the state mirror only.
 The rule of the whole module: a number is a number, also when it is 0 (a flat with nobody in it); what is missing, unavailable or old is
 never a 0 but `value: null` with a reason. How old a reading is comes from the meter's own reading sensor when it has one (the power from
 its power read, everything else from its detail read), never from the moment a value last changed: a constant value of a fresh reading is
-a reading. A meter without such a sensor carries the time of its last update and is not judged by age."""
+a reading. A meter without such a sensor carries the time of its last update and is not judged by age.
+
+One time rule for every page: up to 20 minutes a reading is current; from there to the setting "a meter does not report after" (60 minutes
+unless changed) it is `late`, which is no fault; after that it is `stale` and the meter is not reporting (energy_provider.statuses, counted
+from the same reading). With the setting under 20 minutes there is no `late`."""
 from __future__ import annotations
 
 import sqlite3
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from . import energy_meters as em
@@ -27,7 +31,7 @@ def _units() -> dict[str, str | None]:
 UNITS = _units()
 
 
-def value_of(role: str, slot: str | None, row: Any, link: dict[str, Any], ratio: float, now: float, *, export_off: bool = False) -> dict[str, Any]:
+def value_of(role: str, slot: str | None, row: Any, link: dict[str, Any], ratio: float, now: float, stale_s: int, *, export_off: bool = False) -> dict[str, Any]:
     """One measurement as the API answers it. `row`: the mirror row of its sensor, None when it is gone."""
     out: dict[str, Any] = {"key": role, "slot": slot, "value": None, "unit": UNITS[role], "state": "missing", "reason": None, "read_at": None, "last_value": None}
     if row is None or row["entity_id"] is None or row["removed_at"] is not None:
@@ -44,16 +48,20 @@ def value_of(role: str, slot: str | None, row: Any, link: dict[str, Any], ratio:
         return out
     if own_clock:
         age = md.age_s(out["read_at"], now)
-        if age is None or age > md.FRESH_S:
+        if age is None or age > stale_s:
             out.update(state="stale", reason="never_read" if age is None else "old_reading", last_value=v)
+            return out
+        if age > md.FRESH_S:
+            out.update(state="late", reason="late_reading", last_value=v)
             return out
     out.update(value=v, state="ok")
     return out
 
 
-def of_meters(conn: sqlite3.Connection, rows: Sequence[sqlite3.Row], reader: Reader, now: float | None = None) -> list[dict[str, Any]]:
+def of_meters(conn: sqlite3.Connection, rows: Sequence[sqlite3.Row], reader: Reader, *, states: Mapping[str, str], stale_s: int, now: float | None = None) -> list[dict[str, Any]]:
     """The measurements of registry rows (energy_meters.list_rows): one query for the counters, one for the measurements; a meter saved
-    without its measurements (before this row, or by hand) gets the ones found on its device."""
+    without its measurements (before this row, or by hand) gets the ones found on its device. `states`: the meters' reporting states as the
+    meters page shows them (energy_provider.statuses)."""
     now = time.time() if now is None else now
     ids = {r["id"] for r in rows}
     sensors: dict[str, list[sqlite3.Row]] = {}
@@ -79,10 +87,21 @@ def of_meters(conn: sqlite3.Connection, rows: Sequence[sqlite3.Row], reader: Rea
             mine += [(s.role, s.slot, s.row) for s in f.sensors]
         link = md.link_of(diag)
         export_off = diag is not None and em._attrs(diag).get("energy_export_enabled") is False
-        values = [value_of(role, slot, r, link, ratio, now, export_off=export_off) for role, slot, r in mine]
+        values = [value_of(role, slot, r, link, ratio, now, stale_s, export_off=export_off) for role, slot, r in mine]
         values.sort(key=lambda v: (md._ORDER[v["key"]], v["slot"] or ""))
-        out.append({"meter_id": m["id"], "name": m["display_name"], "status": m["status"], "main": bool(m["is_main"]),
+        out.append({"meter_id": m["id"], "name": m["display_name"], "status": m["status"], "state": states[m["id"]], "main": bool(m["is_main"]),
                     "place": reader.out(m["place_floor_id"], m["place_unit_id"]), "link": link, "values": values})
+    return out
+
+
+def last_reads(conn: sqlite3.Connection) -> dict[str, float]:
+    """{meter id: when its counter was last read} for the meters that have a reading sensor of their own; the others are not in it."""
+    out: dict[str, float] = {}
+    for r in conn.execute("""SELECT s.meter_id, e.attributes_json FROM energy_meter_sensors s JOIN ha_entities e ON e.entity_id = s.source_ref
+                             WHERE s.role = 'diagnostics' AND e.removed_at IS NULL""").fetchall():
+        at = md._iso(em._attrs(r).get("last_detail_read"))
+        if at is not None:
+            out[r["meter_id"]] = -md.age_s(at, 0)
     return out
 
 
