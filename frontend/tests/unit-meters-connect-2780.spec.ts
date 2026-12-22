@@ -3,7 +3,7 @@ import { demoCheck, demoFound } from '../src/electricity/connect-mock';
 import { approve, byTrouble, draftOf, failedRefs, inFilter, isPending, itemOf, matches, nameErrors, pageRows, pagesOf, partsOf, placeIds, placeKey, ratioOf, savedInParts } from '../src/electricity/connect-logic';
 import { checkText, closedText, doubtText, linkText, measuresText, placeGroups, placeKeyText, problemText } from '../src/electricity/connect-words';
 import { unitName } from '../src/electricity/unit-name';
-import { buildAreaTree, spotOf, summarize, withoutMain, type Meter } from '../src/api/electricity-meters';
+import { buildAreaTree, spotOf, spotText, summarize, withoutMain, type Meter } from '../src/api/electricity-meters';
 
 // METERS-EASY-CONNECT-2780: what the wizard decides and says, without a browser.
 
@@ -95,6 +95,14 @@ test('a placed meter stands under its floor and unit in the tree', () => {
   const list = [{ ...base, id: 'a', place }, { ...base, id: 'b', place: { ...place, unit_id: null, unit_label: null } }, { ...base, id: 'c', place: null }] as unknown as Meter[];
   expect(list.map((m) => spotOf(m).name)).toEqual(['משרד 14', 'משותף', 'לובי']);
   expect(buildAreaTree(list)).toEqual([{ floor_id: 'x', name: 'קומה 1', count: 3, areas: [{ area_id: 'unit:un14', name: 'משרד 14', count: 1 }, { area_id: 'shared:fl1', name: 'משותף', count: 1 }, { area_id: 'lobby', name: 'לובי', count: 1 }] }]);
+});
+
+test('a placed meter is still found by the area of its device', () => {
+  const place = { floor_id: 'fl1', floor_name: 'קומה 1', building_id: 'b1', building_name: 'א', unit_id: 'un14', unit_label: '14', unit_kind: 'office' };
+  const m = { area_id: 'lobby', area_name: 'Lobby', place };
+  expect([spotText(m).includes('משרד 14'), spotText(m).includes('lobby')]).toEqual([true, true]);
+  expect(spotText({ ...m, place: null })).toBe('lobby');
+  expect(spotText({ area_id: null, area_name: null, place: null })).toBe('');
 });
 
 test('a site larger than one request goes in parts, and a break in the middle keeps what was saved', async () => {

@@ -244,6 +244,8 @@ export function spotOf(m: Pick<Meter, 'place' | 'area_id' | 'area_name'>): { id:
   if (!p) return { id: m.area_id, name: m.area_name };
   return p.unit_id && p.unit_label ? { id: `unit:${p.unit_id}`, name: unitName(p.unit_kind, p.unit_label) } : { id: `shared:${p.floor_id}`, name: tr('משותף') };
 }
+/** What the search knows about where a meter is: its place, and the area of its device also when it has a place. */
+export const spotText = (m: Pick<Meter, 'place' | 'area_id' | 'area_name'>): string => [...new Set([spotOf(m).name, m.area_name])].filter(Boolean).join(' ').toLowerCase();
 
 function wireDetail(w: WireMeter, floors: Map<string, { id: string; name: string }>): MeterDetail {
   return {
