@@ -171,6 +171,9 @@ export const stationsCss = css`
   }
   .media {
     position: relative;
+    /* STATION-LIVE-TOGGLE-2770: the picture's layers (the still, the live picture, the name, the cover button, the card's own key)
+       stack inside the picture, never over the toolbar or a drawer */
+    isolation: isolate;
     aspect-ratio: 16 / 8;
     overflow: hidden;
     background: var(--sw-surface-3);
@@ -186,6 +189,54 @@ export const stationsCss = css`
   .media.off img {
     filter: grayscale(1) brightness(0.7);
   }
+  /* STATION-LIVE-TOGGLE-2770: the first picture on its way - a calm shimmer and a word, never an empty box with a "still" tag */
+  .media.loading {
+    background: linear-gradient(100deg, var(--sw-surface-3) 30%, var(--sw-surface-2) 50%, var(--sw-surface-3) 70%) 0 0 / 200% 100%;
+    animation: wk-shimmer 1.6s linear infinite;
+  }
+  .media.loading img {
+    opacity: 0;
+  }
+  .loadword {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding-block-end: calc(var(--sw-s-8) + var(--sw-s-1));
+    color: var(--sw-text-3);
+    font-size: var(--sw-fs-xs);
+    pointer-events: none;
+  }
+  @keyframes wk-shimmer {
+    to {
+      background-position: -200% 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .media.loading {
+      animation: none;
+    }
+  }
+  /* the card's own picture / live key sits in the bottom end corner: the name keeps clear of it */
+  .media.has-key .scrim {
+    padding-inline-end: calc(var(--sw-s-10) + var(--sw-s-3));
+  }
+  /* while live the player's own small status dot sits in the bottom start corner: the name stands above it */
+  .media[data-picture-show='live'] .scrim {
+    padding-block-end: var(--sw-s-6);
+  }
+  /* STATION-LIVE-TOGGLE-2770: the common picture / live choice of the toolbar, and why it is off */
+  .picture {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sw-s-2);
+    min-inline-size: 0;
+  }
+  .picture .why {
+    color: var(--sw-text-3);
+    font-size: var(--sw-fs-xs);
+    white-space: nowrap;
+  }
   .none {
     position: absolute;
     inset: 0;
@@ -193,7 +244,7 @@ export const stationsCss = css`
     place-items: center;
     align-content: center;
     gap: var(--sw-s-1);
-    padding-block-end: 36px;
+    padding-block-end: calc(var(--sw-s-8) + var(--sw-s-1));
     color: var(--sw-text-3);
     font-size: var(--sw-fs-xs);
   }

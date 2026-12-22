@@ -84,8 +84,8 @@ class AccessWiskeyVisitsVisitsVisits(ExactModel):
 class AccessWiskeyVisitsVisits(ExactModel):
     state: str
     last_error: Any
-    fetched_at: str
-    visits: AccessWiskeyVisitsVisitsVisits
+    fetched_at: str | None
+    visits: AccessWiskeyVisitsVisitsVisits | None
 
 
 class AccessWiskeyVisitsTemplatesTemplatesItem(ExactModel):
@@ -106,8 +106,8 @@ class AccessWiskeyVisitsTemplatesTemplates(ExactModel):
 class AccessWiskeyVisitsTemplates(ExactModel):
     state: str
     last_error: Any
-    fetched_at: str
-    templates: AccessWiskeyVisitsTemplatesTemplates
+    fetched_at: str | None
+    templates: AccessWiskeyVisitsTemplatesTemplates | None
 
 
 class AccessWiskeyVisitsLinksLink(ExactModel):

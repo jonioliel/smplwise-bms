@@ -31,7 +31,10 @@ import {
 import { CHANNEL_TEXT, CONSENT_TEXT, ROLE_TEXT, STATUS_TEXT } from './residents-words';
 import { residentsCss } from './residents-styles';
 import { tr } from '../i18n/msg/tenants-residents';
-import { tenantsWordFor } from './shell';
+import { tenantsKindFor, tenantsWordFor } from './shell';
+import { customersOn } from '../customer-card/switch'; // CUSTOMER-CARD-2780: the customer of the unit, over its residents
+import { customerRouteOf, residentCardHref } from '../customer-card/routes';
+import { unitNames } from '../customer-card/unit-names';
 
 type Step = 'building' | 'unit';
 
@@ -68,6 +71,8 @@ export class TenantsResidents extends LitElement {
   @state() private buildingId = '';
   @state() private structure: TenantsStructure | null = null;
   @state() private overview: TenantsResidentsOverview | null = null;
+  /** CUSTOMER-CARD-2780: the customer's name by unit; empty while the customer card is off. */
+  @state() private customerNames: ReadonlyMap<string, string> = new Map();
   @state() private buildingError = '';
   @state() private openFloor = '';
   @state() private unitId = '';
@@ -208,12 +213,28 @@ export class TenantsResidents extends LitElement {
     try {
       const s = await tenantsSummary();
       this.summary = s;
-      const first = s.buildings[0]?.id ?? '';
+      const asked = customersOn() ? this.route?.params.get('building') : null;
+      const first = (s.buildings.find((b) => b.id === asked) ?? s.buildings[0])?.id ?? '';
       if (first && !s.buildings.some((b) => b.id === this.buildingId)) await this.pickBuilding(first);
+      await this.openAsked();
     } catch (e) {
       if (e instanceof ApiError && e.status === 404) this.off = true;
       else this.loadError = describeError(e);
     }
+  }
+
+  /** CUSTOMER-CARD-2780: the unit, and one of its residents, that the address names (`?building=…&unit=…&card=…`). */
+  private async openAsked() {
+    const q = customersOn() ? this.route?.params : undefined;
+    const unit = q?.get('unit');
+    if (!q || !unit || !this.summary) return;
+    const b = q.get('building') ?? '';
+    if (b !== this.buildingId && this.summary.buildings.some((x) => x.id === b)) await this.pickBuilding(b);
+    if (unitById(this.structure, unit)) await this.pickUnit(unit, { cardId: q.get('card') ?? '' });
+  }
+
+  protected willUpdate(changed: Map<string, unknown>): void {
+    if (changed.has('route') && this.summary) void this.openAsked();
   }
 
   private async pickBuilding(id: string) {
@@ -221,6 +242,7 @@ export class TenantsResidents extends LitElement {
     this.buildingId = id;
     this.structure = null;
     this.overview = null;
+    this.customerNames = new Map();
     this.buildingError = '';
     this.unitId = '';
     this.openFloor = '';
@@ -236,6 +258,7 @@ export class TenantsResidents extends LitElement {
       if (n !== this.seq.building) return;
       this.structure = structure;
       this.overview = overview;
+      void this.nameUnits();
       // the first unit (from the roof down) that has a current resident opens; else the top floor
       const reach = reachMap(overview.units);
       const floors = floorsTopDown(structure);
@@ -257,9 +280,18 @@ export class TenantsResidents extends LitElement {
       if (id !== this.buildingId) return;
       this.structure = structure;
       this.overview = overview;
+      void this.nameUnits();
     } catch {
       /* the next full load shows the error */
     }
+  }
+
+  /** CUSTOMER-CARD-2780: the customer of every unit, by name; whoever may not see customers keeps the general heading. */
+  private async nameUnits() {
+    const { structure } = this;
+    if (!customersOn() || !structure) return;
+    const names = await unitNames(structure).catch(() => new Map<string, string>());
+    if (structure === this.structure) this.customerNames = names;
   }
 
   private async loadList() {
@@ -282,6 +314,7 @@ export class TenantsResidents extends LitElement {
 
   private async pickUnit(unitId: string, opts: { step?: boolean; cardId?: string } = {}) {
     const n = ++this.seq.unit;
+    if (customersOn()) void import('../customer-card/unit-strip');
     this.unitId = unitId;
     this.openFloor = floorOfUnit(this.structure, unitId) || this.openFloor;
     this.treePage = this.treePageNow(); // the tree's page that shows the unit (a pick in the picture or the results moves the tree with it)
@@ -388,6 +421,12 @@ export class TenantsResidents extends LitElement {
   private openEditor(card: TenantCardDetail | null) {
     this.editorCard = card;
     this.editorOpen = true;
+  }
+
+  /** CUSTOMER-CARD-2780: another customer came into a unit. */
+  private turned(unitId: string) {
+    void this.refreshBuilding();
+    void this.pickUnit(unitId, { step: false });
   }
 
   private async onSaved(card: TenantCardDetail) {
@@ -554,9 +593,11 @@ export class TenantsResidents extends LitElement {
             ${units.slice((page - 1) * per, page * per).map((u) => {
               const r = reach.get(u.id);
               const rc = r?.reach ?? 'empty';
+              const people = u.kind === 'vacant' ? tr('פנויה') : r?.cards ? tenantsWordFor('residentsCount', this.buildingKind(), { n: r.cards }) : tenantsWordFor('noResidents', this.buildingKind());
+              const customer = this.customerNames.get(u.id);
               return html`<button type="button" class="well" data-unit-row=${u.id} aria-current=${u.id === this.unitId ? 'true' : 'false'} @click=${() => void this.pickUnit(u.id)}>
                 <span class="no" title=${u.label}>${u.label}</span>
-                <div class="tx"><b>${u.kind === 'vacant' ? tr('פנויה') : r?.cards ? tenantsWordFor('residentsCount', this.buildingKind(), { n: r.cards }) : tenantsWordFor('noResidents', this.buildingKind())}</b>
+                <div class="tx">${customer ? html`<b data-unit-customer title=${`${customer} · ${people}`}>${customer}</b>` : r?.cards && u.kind !== 'vacant' && tenantsKindFor(this.buildingKind()) === 'mixed' ? html`<b class="count" title=${people}><span data-unit-count>${r.cards}</span><span>${tenantsWordFor('residents', this.buildingKind())}</span></b>` : html`<b>${people}</b>`}
                   <small>${r?.phones ? tr('{n} מספרים', { n: r.phones }) : tr('בלי מספר')}${r?.former ? ` · ${tr('{n} לשעבר', { n: r.former })}` : ''}</small></div>
                 <span class="tag ${rc === 'app' ? 'acc' : rc === 'wa' ? 'ok' : ''}">${this.reachText(rc)}</span></button>`;
             })}
@@ -633,6 +674,7 @@ export class TenantsResidents extends LitElement {
         <span class="tag ${limit && phones >= limit ? 'warn' : ''}" data-unit-phones title=${limit && phones >= limit ? tr('הדירה הגיעה למגבלת המספרים') : tr('מספרי טלפון שונים בדירה, מתוך המגבלה של הבניין')}>${tr('{used}/{limit} מספרים', { used: phones, limit })}</span>
         ${this.opensFiles() ? html`<a class="pill mini" data-open-unit-file href=${fileHref('unit', u.id)} title=${tr('תיק הדירה')}><sw-icon name="case" size="15"></sw-icon><span class="lb">${tr('תיק הדירה')}</span></a>` : nothing}
         ${manage ? html`<button type="button" class="pill mini" data-add-to-unit @click=${() => this.openEditor(null)}><sw-icon name="plus" size="15"></sw-icon><span class="lb">${tr('דייר לדירה')}</span></button>` : nothing}</h2>
+      ${customersOn() ? html`<customer-unit-strip unitId=${u.id} .hrefOf=${residentCardHref} ?manages=${manage} @customer-turned=${() => this.turned(u.id)}></customer-unit-strip>` : nothing}
       ${this.unitError ? html`<sw-state-panel state="error" compact heading=${tr('הדירה לא נטענה')} hint=${this.unitError} actionLabel=${tr('לנסות שוב')} @action=${() => void this.pickUnit(u.id, { step: false })}></sw-state-panel>`
         : !this.unitCards ? html`<sw-state-panel state="loading" compact></sw-state-panel>`
         : !cards.length ? html`<div class="well" data-empty-unit><div class="tx"><b>${u.kind === 'vacant' ? tr('היחידה מסומנת כפנויה') : tr('הדירה ריקה')}</b>
@@ -727,6 +769,11 @@ export class TenantsResidents extends LitElement {
   render() {
     const file = fileRouteOf(this.route?.segments);
     if (file) return html`<tenants-file .scope=${file.scope} .subjectId=${file.id}></tenants-file>`;
+    const customer = customersOn() ? customerRouteOf(this.route?.segments) : '';
+    if (customer) {
+      void import('../customer-card/card-page');
+      return html`<customer-card-page customerId=${customer} back="#/tenants/residents"></customer-card-page>`;
+    }
     if (this.off) return html`<sw-state-panel icon="users" state="empty" heading=${tr('ניהול הדיירים לא פעיל')} hint=${tr('המודול כבוי במערכת הזו, או שאין לכם הרשאה לראות דיירים.')} data-tenants-off></sw-state-panel>`;
     if (this.loadError) return html`<sw-state-panel state="error" heading=${tr('הדיירים לא נטענו')} hint=${this.loadError} actionLabel=${tr('לנסות שוב')} @action=${() => void this.loadSummary()}></sw-state-panel>`;
     const s = this.summary;
@@ -763,7 +810,7 @@ export class TenantsResidents extends LitElement {
       <tenants-resident-editor .open=${this.editorOpen} .card=${this.editorCard} unitId=${this.editorCard?.unit_id ?? this.unitId}
         unitName=${unit ? tr('{unit} {label} · {building}', { unit: this.unitWord(), label: unit.label, building: b?.name ?? '' }) : ''}
         .unitPhones=${reachMap(o?.units).get(this.editorCard?.unit_id ?? this.unitId)?.phones ?? 0} .limit=${o?.limits.phones_per_unit ?? 0}
-        @close=${() => (this.editorOpen = false)} @saved=${(e: CustomEvent<{ card: TenantCardDetail }>) => void this.onSaved(e.detail.card)}></tenants-resident-editor>
+        @close=${() => (this.editorOpen = false)} @saved=${(e: CustomEvent<{ card: TenantCardDetail }>) => void this.onSaved(e.detail.card)} @customer-turned=${() => this.turned(this.unitId)}></tenants-resident-editor>
       ${this.filtersDialog()}
       ${this.moveDialog()}
       ${this.unitDialog()}`;

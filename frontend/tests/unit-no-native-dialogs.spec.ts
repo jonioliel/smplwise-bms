@@ -31,7 +31,7 @@ function stripComments(src: string): string {
 const NATIVE = /(?<![\w$#.])(?:(?:window|globalThis|self|top|parent)\s*\.\s*(?:confirm|alert|prompt)\s*\(|(?:confirm|alert|prompt)\()/g;
 const QUALIFIED = /(?:window|globalThis|self|top|parent)\s*\.\s*(?:confirm|alert|prompt)\s*\(/;
 /** A class method / interface member of the same name (`private async confirm() {`, `prompt(): Promise<void>;`) is not a call. */
-const DEFINITION = /^\s*(?:(?:private|protected|public|static|async|override|readonly)\s+)*(?:confirm|alert|prompt)\s*\([^)]*\)\s*(?::\s*[^={;]+[{;]|\{)\s*$/;
+const DEFINITION = /^\s*(?:(?:private|protected|public|static|async|override|readonly)\s+)*(?:confirm|alert|prompt)\s*\((?:[^()]|\([^()]*\))*\)\s*(?::\s*[^={;]+[{;]|\{)\s*$/;
 
 function nativeDialogCalls(src: string): { line: number; text: string }[] {
   const lines = stripComments(src).split('\n');
@@ -48,6 +48,7 @@ function nativeDialogCalls(src: string): { line: number; text: string }[] {
 test('the guard itself: it catches native calls and leaves methods of the same name alone', () => {
   expect(nativeDialogCalls(`if (!window.confirm('x')) return;`)).toHaveLength(1);
   expect(nativeDialogCalls(`if (confirm(em('a'))) go();`)).toHaveLength(1);
+  expect(nativeDialogCalls(`confirm(em('a')); if (x) {`)).toHaveLength(1);
   expect(nativeDialogCalls(`alert('done');`)).toHaveLength(1);
   expect(nativeDialogCalls(`const v = window.prompt('name?');`)).toHaveLength(1);
   expect(nativeDialogCalls(`globalThis.alert ('x')`)).toHaveLength(1);
@@ -55,6 +56,7 @@ test('the guard itself: it catches native calls and leaves methods of the same n
   // not calls
   expect(nativeDialogCalls(`  private async confirm(): Promise<void> {`)).toHaveLength(0);
   expect(nativeDialogCalls(`  confirm(req: GroupConfirmRequest) {`)).toHaveLength(0);
+  expect(nativeDialogCalls(`  async confirm(say: () => void, holds: () => boolean = () => true): Promise<void> {`)).toHaveLength(0);
   expect(nativeDialogCalls(`  prompt(): Promise<void>;`)).toHaveLength(0);
   expect(nativeDialogCalls(`await this.confirm(cmd);`)).toHaveLength(0);
   expect(nativeDialogCalls(`await ev.prompt();`)).toHaveLength(0);

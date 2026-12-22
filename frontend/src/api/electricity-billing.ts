@@ -19,6 +19,7 @@ import { addDays, billNumber, daysInclusive, fmtRange, monthShort, r2 } from '..
 import type { TouCheck, TouDefinition, TouNamesEn, TouTemplate } from '../electricity/elec-tou';
 import { tr } from '../i18n/msg/api-electricity';
 import type * as Wire from './generated/wire-consumption';
+import type { Said } from '../customer-card/doors';
 
 export type { FormulaAst, TouCheck, TouDefinition, TouTemplate };
 export type BillState = Wire.EnergyBillSummary['state'];
@@ -86,6 +87,8 @@ interface CustomerBody {
   email: string;
   tax_id: string;
   notes: string;
+  /** CUSTOMER-CARD-2780: the answers about the customer behind him (customer-card/doors.ts), only while that switch is on. */
+  customer?: Said;
 }
 
 export type TariffKind = Wire.EnergyTariff['kind'];

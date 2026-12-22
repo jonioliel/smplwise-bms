@@ -17,6 +17,8 @@ import { wt, type WtKey } from '../../water/i18n';
 import { SkinController } from '../../design/skin';
 import { bubbleChrome } from '../../styles/bubble-chrome';
 import { billsTable } from './page-accounts';
+import { serverDoors, type Made } from '../../customer-card/door-source';
+import { customersOn } from '../../customer-card/switch';
 import { blankCustomerForm as blank, customerField, customerFormOf, customerFormProblems, customerMatches, customerSaveBody, withNextNumber, type CustomerForm as Form } from '../../components/customer-form';
 
 const BASE = '/infra/water/customers';
@@ -195,6 +197,13 @@ export class WaterCustomersPage extends LitElement {
     </sw-sheet>`;
   }
 
+  /** CUSTOMER-CARD-2780: a new customer with his place and an account on its meters, while the customer card is on. */
+  private renderNew() {
+    void import('../../customer-card/create-dialog');
+    return html`<customer-create-dialog open door="water" .source=${serverDoors} .layout=${matchMedia('(max-width: 40em)').matches ? 'phone' : 'wide'} @close=${() => navigate(BASE)}
+      @saved=${(e: CustomEvent<{ made: Made }>) => { void this.loadList().then(() => navigate(`${BASE}/${e.detail.made.id}`)); }}></customer-create-dialog>`;
+  }
+
   render() {
     if (!this.access.bills) return html`<sw-state-panel state="forbidden" data-water="customers" data-state="forbidden"></sw-state-panel>`;
     const q = this.q.trim();
@@ -215,7 +224,7 @@ export class WaterCustomersPage extends LitElement {
         <div class="list phone-only" style="flex-direction:column" data-cust-rows>${list.map((c) => html`<a class="li" href=${`#${BASE}/${c.id}`} data-customer-row=${c.id}>
           <div class="grow"><div class="t1">${c.name} · <span class="num">${c.customer_number}</span></div><div class="t2">${c.address ?? ''}${c.phone ? html` · <span class="num">${c.phone}</span>` : nothing}</div></div>
           <div class="rowend"><div class="t2 num">${c.open_balance !== undefined ? fmtIls(c.open_balance) : ''}</div></div></a>`)}</div>`;
-    return html`<div class="page" data-water="customers" data-state=${this.st}>${head}${body}${this.segments[0] ? this.renderCard() : nothing}</div>`;
+    return html`<div class="page" data-water="customers" data-state=${this.st}>${head}${body}${this.segments[0] === 'new' && this.access.manage && customersOn() ? this.renderNew() : this.segments[0] ? this.renderCard() : nothing}</div>`;
   }
 }
 

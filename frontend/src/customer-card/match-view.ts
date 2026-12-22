@@ -2,28 +2,30 @@ import { css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import '../components/sw-checkbox';
 import '../components/sw-dialog';
-import '../components/sw-segmented';
+import { CUSTOMER_MATCH_GROUPS, configureTabs } from '../shell/nav';
 import { residentsCss } from '../tenants/residents-styles';
 import { tr } from '../i18n/msg/customer-card';
 import { CustomerScreen } from './base';
-import { proposalsOf, type Proposal } from './fixtures';
-import { isSure } from './model';
+import type { Proposal } from './model';
 import { customerCss } from './styles';
-import { day, reasonText } from './words';
+import { day, own, reasonText } from './words';
 
 type Group = 'sure' | 'look' | 'none';
-const groupOf = (p: Proposal): Group => (!p.person ? 'none' : isSure(p.reasons) ? 'sure' : 'look');
+const groupOf = (p: Proposal): Group => (!p.person ? 'none' : p.sure ? 'sure' : 'look');
 
 /**
  * CUSTOMER-CARD-2780 `<customer-match-view>`: the first linking of what exists already - each customer of the bills beside the tenant he
  * probably is, with the facts that say so. Two facts that agree are "sure" and can be approved together; one fact waits for a look. Nothing
- * is linked before somebody presses, and what will happen is said before the press.
+ * is linked before somebody presses, and what will happen is said before the press. Says what was pressed (`match-answer`, `match-card`);
+ * whoever holds it asks the server.
  */
 @customElement('customer-match-view')
 export class CustomerMatchView extends CustomerScreen {
   @state() private group: Group = 'sure';
   @state() private off = new Set<string>();
-  @state() private done = new Set<string>();
+  @property({ attribute: false }) proposals: readonly Proposal[] = [];
+  @property({ type: Boolean }) busy = false;
+  @property() problem = '';
   @property() chosen = '';
   @state() private open = false;
 
@@ -37,7 +39,9 @@ export class CustomerMatchView extends CustomerScreen {
     :host([data-layout='mid']) .pair .why { display: none; }
     :host([data-layout='phone']) .pair .well { grid-template-columns: minmax(0, 1fr); gap: 0; }
     :host([data-layout='phone']) .pair .well > sw-icon { display: none; }
-    :host([data-layout='phone']) .pair .why { margin-block-start: var(--sw-s-1); }
+    :host([data-layout='phone']) .pair .why { margin-block-start: var(--sw-s-1h); }
+    :host([data-layout='phone']) .pair .tx + sw-icon + .tx { margin-block-start: var(--sw-s-1h); padding-block-start: var(--sw-s-1h); border-block-start: thin solid var(--sw-border); }
+    :host([data-layout='phone']) .bar .primary { flex: 1 1 100%; justify-content: center; }
     .why { display: flex; flex-wrap: wrap; gap: var(--sw-s-1); max-block-size: calc(var(--sw-s-5) * 2 + var(--sw-s-1)); overflow: hidden; }
     .facts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sw-s-3); }
     .facts li { display: flex; gap: var(--sw-s-2); font-size: var(--sw-fs-base); line-height: 1.45; }
@@ -47,7 +51,7 @@ export class CustomerMatchView extends CustomerScreen {
   `];
 
   private rows(g: Group): Proposal[] {
-    return proposalsOf(this.data).filter((p) => !this.done.has(p.id) && groupOf(p) === g);
+    return this.proposals.filter((p) => groupOf(p) === g);
   }
 
   private flip(id: string) {
@@ -57,16 +61,15 @@ export class CustomerMatchView extends CustomerScreen {
     this.off = next;
   }
 
-  private approve(ids: readonly string[]) {
-    this.done = new Set([...this.done, ...ids]);
+  /** `same: false`: decided the other way - the pair leaves the list and nothing is linked. */
+  private answer(ids: readonly string[], same: boolean) {
     this.open = false;
-    this.say('linked', { n: ids.length });
+    this.say('match-answer', { ids, same });
   }
-
-  /** Decided the other way: the pair leaves the list and nothing is linked. */
-  private leave(id: string) {
-    this.done = new Set([...this.done, id]);
+  /** Nobody was found for him: a card of his own, with a unit chosen next or without one. */
+  private card(id: string, unit: boolean) {
     this.open = false;
+    this.say('match-card', { id, unit });
   }
 
   private row(p: Proposal, chosen: string) {
@@ -83,38 +86,38 @@ export class CustomerMatchView extends CustomerScreen {
 
   private detail(p: Proposal) {
     return html`<ul class="facts">
-        ${p.person ? html`<li><sw-icon name="link" size="16"></sw-icon><span>${tr('{customer} ו{person} יהיו לקוח אחד: {unit}, מ־{from}.', { customer: p.customer.name, person: p.person, unit: p.unit, from: day(p.from) })}</span></li>
-          <li><sw-icon name="list" size="16"></sw-icon><span>${tr('{n} חשבונות יופיעו בכרטיס הלקוח. שום חשבון לא משתנה.', { n: p.bills })}</span></li>
-          ${p.before ? html`<li><sw-icon name="lock" size="16"></sw-icon><span>${tr('לפניו היה שם {name}. החשבונות והפניות של {name} נשארים אצלו ולא יוצגו לדייר הנוכחי.', { name: p.before })}</span></li>` : nothing}
+        ${p.person ? html`<li><sw-icon name="link" size="16"></sw-icon><span>${p.from ? tr('{customer} ו{person} יהיו לקוח אחד: {unit}, מ־{from}.', { customer: own(p.customer.name), person: own(p.person), unit: own(p.unit), from: day(p.from) }) : tr('{customer} ו{person} יהיו לקוח אחד: {unit}.', { customer: own(p.customer.name), person: own(p.person), unit: own(p.unit) })}</span></li>
+          <li><sw-icon name="list" size="16"></sw-icon><span>${p.bills ? tr('{n} חשבונות יופיעו בכרטיס הלקוח. שום חשבון לא משתנה.', { n: p.bills }) : tr('כל החשבונות שלו יופיעו בכרטיס הלקוח. שום חשבון לא משתנה.')}</span></li>
+          ${p.before ? html`<li><sw-icon name="lock" size="16"></sw-icon><span>${tr('לפני כן היה שם לקוח אחר: {name}. החשבונות והפניות שלו נשארים בכרטיס נפרד ולא יוצגו לדייר הנוכחי.', { name: own(p.before) })}</span></li>` : nothing}
           <li><sw-icon name="phone" size="16"></sw-icon><span>${tr('הדייר לא רואה חשבונות באפליקציה עד שתפעילו זאת.')}</span></li>`
           : html`<li><sw-icon name="search" size="16"></sw-icon><span>${tr('לא נמצא דייר עם אותו שם, טלפון או יחידה. אפשר לבחור יחידה, או להשאיר את הלקוח בלי יחידה.')}</span></li>`}
       </ul><span class="sp"></span>
       <div class="keys">${p.person
-        ? html`<button type="button" class="pill primary" @click=${() => this.approve([p.id])}><sw-icon name="check" size="16"></sw-icon>${tr('אותו לקוח')}</button><button type="button" class="pill" @click=${() => this.leave(p.id)}>${tr('לא אותו לקוח')}</button>`
-        : html`<button type="button" class="pill primary" @click=${() => this.say('new-customer')}>${tr('בחירת יחידה')}</button><button type="button" class="pill" @click=${() => this.leave(p.id)}>${tr('בלי יחידה')}</button>`}</div>`;
+        ? html`<button type="button" class="pill primary" ?disabled=${this.busy} data-same @click=${() => this.answer([p.id], true)}><sw-icon name="check" size="16"></sw-icon>${tr('אותו לקוח')}</button><button type="button" class="pill" ?disabled=${this.busy} data-other @click=${() => this.answer([p.id], false)}>${tr('לא אותו לקוח')}</button>`
+        : html`<button type="button" class="pill primary" ?disabled=${this.busy} data-pick-unit @click=${() => this.card(p.id, true)}>${tr('בחירת יחידה')}</button><button type="button" class="pill" ?disabled=${this.busy} data-no-unit @click=${() => this.card(p.id, false)}>${tr('בלי יחידה')}</button>`}</div>`;
   }
 
   render() {
-    const g = this.group;
+    const groups = configureTabs('customers.match', CUSTOMER_MATCH_GROUPS);
+    const g = (groups.some((x) => x.id === this.group) ? this.group : groups[0]?.id ?? 'sure') as Group;
     const rows = this.rows(g);
     const marked = rows.filter((p) => !this.off.has(p.id));
     const chosen = rows.find((p) => p.id === this.chosen) ?? rows[0];
     const phone = this.layout === 'phone';
-    const label = (x: Group, text: string) => ({ value: x, label: `${text} (${this.rows(x).length})` });
     return html`
       <div class="bar">
-        <sw-segmented ?block=${phone} label=${tr('קבוצה')} .options=${[label('sure', tr('בטוחות')), label('look', tr('לבדיקה')), label('none', tr('בלי התאמה'))]} .value=${g}
-          @change=${(e: CustomEvent<{ value: string }>) => { this.group = e.detail.value as Group; this.chosen = ''; }}></sw-segmented>
+        ${this.partTabs('customers.match', tr('קבוצה'), groups.map((x) => ({ ...x, pill: String(this.rows(x.id as Group).length) })), g, (id) => { this.group = id as Group; this.chosen = ''; }, 'pairs')}
         ${phone ? nothing : html`<span class="muted">${g === 'sure' ? tr('שני פרטים או יותר זהים.') : g === 'look' ? tr('רק פרט אחד זהה. כדאי להסתכל.') : tr('לא נמצא אף פרט זהה.')}</span>`}
         <span class="sp"></span>
-        ${g === 'sure' && marked.length ? html`<button type="button" class="pill primary" data-approve-all @click=${() => this.approve(marked.map((p) => p.id))}><sw-icon name="check" size="16"></sw-icon>${tr('לאשר {n} מסומנות', { n: marked.length })}</button>` : nothing}
+        ${g === 'sure' && marked.length ? html`<button type="button" class="pill primary" data-approve-all ?disabled=${this.busy} @click=${() => this.answer(marked.map((p) => p.id), true)}><sw-icon name="check" size="16"></sw-icon>${tr('לאשר {n} מסומנות', { n: marked.length })}</button>` : nothing}
       </div>
-      ${rows.length ? html`<div class="split">
+      ${this.problem ? html`<div class="note-box" role="alert"><sw-icon name="warning" size="16"></sw-icon><span>${this.problem}</span></div>` : nothing}
+      ${rows.length ? html`<div class="split" id="pairs">
           <section class="panel">${this.list('pairs', rows, (p) => this.row(p, phone ? '' : (chosen?.id ?? '')))}</section>
           ${!phone && chosen ? html`<section class="panel" data-detail=${chosen.id}><h2><span class="t">${tr('מה יקרה באישור')}</span></h2>${this.detail(chosen)}</section>` : nothing}
         </div>
         ${phone && chosen ? html`<sw-dialog .open=${this.open} heading=${tr('מה יקרה באישור')} @close=${() => (this.open = false)}>${this.detail(chosen)}</sw-dialog>` : nothing}`
-        : html`<section class="panel">${this.nothingHere('check', proposalsOf(this.data).length ? tr('אין מה לאשר בקבוצה הזו.') : tr('כל הלקוחות כבר מקושרים.'))}</section>`}`;
+        : html`<section class="panel fill" id="pairs">${this.nothingHere('check', this.proposals.length ? tr('אין מה לאשר בקבוצה הזו.') : tr('כל הלקוחות כבר מקושרים.'))}</section>`}`;
   }
 }
 

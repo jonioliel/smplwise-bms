@@ -263,12 +263,18 @@ export function screenKind(status: AutomationsStatus | null, o: { failed: boolea
   return o.loading ? 'loading' : 'ready';
 }
 
-/** The strips above the list. Short on purpose (clean operator screens): what is wrong and what still works. */
+/** ACCESS-NAMES-AUTOMATIONS-2780: the platform's automations were never read (a new installation, or one that is not connected yet): the server
+ * has no copy, so an empty list says nothing about the home. */
+export const neverSynced = (status: AutomationsStatus | null): boolean => status?.last_sync_at === null;
+
+/** The strips above the list. Short on purpose (clean operator screens): what is wrong and what still works. Before the first sync there is
+ * no last information to speak of: the list's own state says so and offers the retry. */
 export function banners(status: AutomationsStatus | null, kind: ItemKind): Banner[] {
   if (!status) return [];
   const out: Banner[] = [];
-  if (status.available === 'ha_unavailable') out.push({ id: 'offline', tone: 'bad', title: '', text: tr('תשתית המערכת אינה זמינה כרגע. מוצג המידע האחרון שנטען.'), retry: true });
-  else if (status.stale || status.available === 'error') out.push({ id: 'stale', tone: 'warn', title: '', text: tr('המידע אינו עדכני. הרענון האחרון נכשל.'), retry: true });
+  const never = neverSynced(status);
+  if (status.available === 'ha_unavailable') out.push({ id: 'offline', tone: 'bad', title: '', text: never ? tr('תשתית המערכת אינה זמינה כרגע.') : tr('תשתית המערכת אינה זמינה כרגע. מוצג המידע האחרון שנטען.'), retry: !never });
+  else if (!never && (status.stale || status.available === 'error')) out.push({ id: 'stale', tone: 'warn', title: '', text: tr('המידע אינו עדכני. הרענון האחרון נכשל.'), retry: true });
   if (manageRight(kind, status) && status.available === 'ok') {
     const b = saveBlocker(kind, status);
     if (b?.code === 'delegation_off') out.push({ id: 'delegation_off', tone: 'warn', title: tr('שמירה דורשת מנהל'), text: '', retry: false });

@@ -2,6 +2,7 @@ import type { Page, Route, WebSocketRoute } from '@playwright/test';
 import type { PageAccessBody, PageAccessDocument } from '../src/api/page-access';
 import type { PageLimits } from '../src/shell/page-gate';
 import { ADMIN, markOf, sampleDocs, word, type Lang } from './page-access-fixtures';
+import { permissionLabels } from './helpers/permission-labels';
 
 /**
  * PAGE-ACCESS-2770: a backend made up for the browser specs. `/access/page-access` behaves as the contract says (revision, 409, the
@@ -53,7 +54,7 @@ export const VIEWS = (lang: Lang = 'he') =>
     id, name: word(id, lang), cameras: [`cam-${i + 1}`, `cam-${i + 3}`], camera_names: [], hidden_cameras: 0, cols: 2, rows: 1, shared: true, kiosk: true, owner_user_id: 'uri', owner_username: 'uri', created_at: AT, updated_at: AT,
   }));
 
-export async function installPageAccessMock(page: Page, opts: { person?: Person; lang?: Lang; settings?: Record<string, unknown>; extra?: Record<string, unknown> } = {}): Promise<PageAccessMock> {
+export async function installPageAccessMock(page: Page, opts: { person?: Person; lang?: Lang; settings?: Record<string, unknown>; extra?: Record<string, unknown>; modules?: Record<string, unknown> } = {}): Promise<PageAccessMock> {
   const lang = opts.lang ?? 'he';
   const docs = sampleDocs(lang);
   const sockets: WebSocketRoute[] = [];
@@ -128,7 +129,7 @@ export async function installPageAccessMock(page: Page, opts: { person?: Person;
           unsupported_reason: null, recorders: [{ id: 'main', vendor: 'hikvision', live: true, playback: true, events: true, write_encodings: true }],
         },
         interface: u.home_only ? { effective: 'home', home_only: true, may_switch: false } : null, page_access: u.page_access ?? null,
-        modules: { notices: true, notices_name: '', tickets: false, incidents: false, shift: false, calendars: false },
+        modules: { notices: true, notices_name: '', tickets: false, incidents: false, shift: false, calendars: false, ...opts.modules },
       });
     }
     if (p === 'me/prefs') return json(route, { prefs: lang === 'en' ? { 'ui.lang': 'en' } : {}, stored: lang === 'en' ? ['ui.lang'] : [] });
@@ -144,7 +145,7 @@ export async function installPageAccessMock(page: Page, opts: { person?: Person;
     }
     if (p === 'cameras') return json(route, { cameras: [] });
     if (p === 'identity/users') return json(route, { users, directory: { paired: true, last_directory_at: AT, users: users.length }, revision: 12, can_assign: true, delegated: false, assign_scopes: [], assignable_roles: [], remote_policy: 'flag' });
-    if (p === 'access/roles') return json(route, { roles: roles.map((r) => ({ ...r, sensitive_included: [], sensitive_missing: [] })), labels: {}, sensitive: [], system_permissions: [], delegable_roles: [], can_manage_roles: true, delegated: false });
+    if (p === 'access/roles') return json(route, { roles: roles.map((r) => ({ ...r, sensitive_included: [], sensitive_missing: [] })), labels: permissionLabels(lang), sensitive: [], system_permissions: [], delegable_roles: [], can_manage_roles: true, delegated: false });
     if (p === 'access/groups') return json(route, { groups: [], can_manage: true, delegated: false });
     if (p === 'sites') return json(route, { sites: [], can_create_site: false });
     if (p === 'access/page-access' || p.startsWith('access/page-access/')) return pageAccess(route, req.method(), p.slice('access/page-access/'.length));

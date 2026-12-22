@@ -7,8 +7,10 @@
  * Security review: a link in the address is kept in memory until the gate confirms it (L1); sign-out forgets the person at once, also
  * without a connection, and home never opens again until the gate has heard it (L2). Follow-up review: the sign-out request leaves before
  * and without the storage (P-L1); every sign-out starts a new generation and an answer of an older one is dropped (P-L2).
+ * RESIDENT-SAME-PERSON-2780: every request names the device the page is drawn for, and every answer is checked against the generation it
+ * was asked in before it is used; when the gate's session is another device's by now, nothing was sent and the page says so (`changed`).
  */
-import type { BuildingFace, GateClient, Me } from './api';
+import { PERSON_CHANGED, type BuildingFace, type GateClient, type Me, type Result } from './api';
 import { logoAddress, type Place } from './base';
 import { appVersionOf, updateOfferOf, type AppBridge, type UpdateOffer } from './bridge';
 import { h, icon, ICONS, logoImage, noticeLink } from './dom';
@@ -30,7 +32,7 @@ interface Env {
   replaceUrl(url: string): void;
 }
 
-type View = 'loading' | 'first' | 'code' | 'approval' | 'needLink' | 'linkDead' | 'unavailable' | 'offline' | 'app' | 'updateRequired';
+type View = 'loading' | 'first' | 'code' | 'approval' | 'needLink' | 'linkDead' | 'unavailable' | 'offline' | 'app' | 'updateRequired' | 'changed';
 
 interface CodeState {
   attempt: string;
@@ -59,8 +61,8 @@ export class ResidentApp {
   private typed = '';
   private timer: ReturnType<typeof setInterval> | null = null;
   private flushing: Promise<boolean> | null = null;
-  /** a sign-out the gate has not heard yet, in memory: a browser that keeps no storage still tells the gate (review P-L1) */
-  private signoutOwed = false;
+  /** the device of a sign-out the gate has not heard yet, in memory: a browser that keeps no storage still tells the gate (review P-L1) */
+  private signoutOwed: string | null = null;
   /** raised by every sign-out: an answer to a request of an older generation is dropped, never shown or kept (review P-L2) */
   private generation = 0;
   /** the tab drawn last: it hears `leave` when the frame draws another, a screen that is not the app, or the person is gone (committee
@@ -114,7 +116,7 @@ export class ResidentApp {
     if (gen !== this.generation) return; // signed out meanwhile: that sign-out leads on
     if (owed) {
       // signed out while the gate could not be told: whatever the device's cookie still opens, home never opens before the gate hears it
-      return this.gone(); // also a copy of the person another tab of this page kept after the sign-out
+      return this.gone(this.signoutOwed); // also a copy of the person another tab of this page kept after the sign-out
     }
     const saved = this.env.store.read();
     const s = await this.env.api.openSession();
@@ -181,20 +183,44 @@ export class ResidentApp {
   }
 
   /** The person is gone without a sign-out on this page (the gate ended the device, another tab signed out): forgotten and off the
-   * screen at once, before the gate is asked which building this is (RELEASE-2760-TRAIN). */
-  private async gone(): Promise<void> {
+   * screen at once, before the gate is asked which building this is (RELEASE-2760-TRAIN). `of`: only that device is gone. */
+  private async gone(of: string | null = null): Promise<void> {
     this.newGeneration();
-    this.env.store.forgetPersonal();
+    this.forgetSaved(of);
     this.me = this.banner = null;
     if (this.view === 'app') this.show('loading');
     return this.link ? this.toFirst() : this.show('needLink');
+  }
+
+  /** RESIDENT-SAME-PERSON-2780: what is saved is of the device `of`, or of nobody (a browser that keeps no storage). */
+  private savedIs(of: string): boolean {
+    return (this.env.store.read().who ?? of) === of;
+  }
+
+  /** Forgets what is saved, unless it is of another person than `of` (another tab signed them in): false then. */
+  private forgetSaved(of: string | null): boolean {
+    const own = !of || this.savedIs(of);
+    if (own) this.env.store.forgetPersonal();
+    return own;
+  }
+
+  /** RESIDENT-SAME-PERSON-2780: there was a new sign-in here since the page was drawn. What was just asked did not leave; the person of
+   * the page goes off the screen, and the page goes on, by a press, as whoever is signed in now. */
+  private personChanged(of: string): void {
+    this.newGeneration();
+    this.forgetSaved(of);
+    this.me = this.banner = null;
+    this.tab = 'home';
+    this.show('changed');
   }
 
   /** The first screen needs the building's public name (from the link). */
   private async toFirst(): Promise<void> {
     this.me = null;
     this.code = null;
+    const gen = this.generation;
     const r = await this.env.api.building();
+    if (gen !== this.generation) return;
     if (r.ok) {
       this.face = r.value;
       this.env.api.useTimeouts(r.value.timeouts);
@@ -236,19 +262,21 @@ export class ResidentApp {
    * and in the storage: either one is enough (a browser that keeps no storage, a page started again). */
   private flushSignout(): Promise<boolean> {
     if (!this.signoutOwed && !this.env.store.read().signoutPending) return Promise.resolve(false);
-    if (!this.flushing) {
-      this.flushing = this.env.api.signout().then((r) => {
-        const heard = r.ok || r.failure.status === 401; // 401: the device is already ended
-        if (heard) {
-          this.signoutOwed = false;
-          this.env.store.patch({ signoutPending: false });
-        }
-        return !heard;
-      }).finally(() => {
-        this.flushing = null;
-      });
+    return this.flushing ??= this.tellSignout().finally(() => { this.flushing = null; });
+  }
+
+  /** The two marks may be of two devices (RESIDENT-SAME-PERSON-2780): each is told for its own, and one's answer never clears the other. */
+  private async tellSignout(): Promise<boolean> {
+    for (let i = 0; i < 2; i += 1) {
+      const saved = this.env.store.read();
+      const of = this.signoutOwed ?? (saved.signoutPending ? saved.signoutOf ?? '' : null);
+      if (of === null) break;
+      const r = await this.env.api.signout(of || undefined);
+      if (!r.ok && r.failure.status !== 401) return true; // 401: the device is ended, or no longer this browser's
+      if (this.signoutOwed === of) this.signoutOwed = null;
+      if ((this.env.store.read().signoutOf ?? '') === of) this.env.store.patch({ signoutPending: false, signoutOf: null });
     }
-    return this.flushing;
+    return false;
   }
 
   // ---------------------------------------------------------------- language
@@ -342,6 +370,7 @@ export class ResidentApp {
                 : v === 'linkDead' ? this.message('link-dead', 'linkDeadTitle', 'linkDead', null, ICONS.alert)
                   : v === 'offline' ? this.message('offline', 'offlineTitle', 'offlineBody', { key: 'retry', run: () => void this.retry() }, ICONS.offline)
                     : v === 'updateRequired' ? this.updateRequired()
+                      : v === 'changed' ? this.message('changed', 'changedTitle', 'changedBody', { key: 'changedGo', run: () => void this.retry() }, ICONS.user)
                       : this.message('unavailable', 'unavailableTitle', 'unavailableBody', { key: 'retry', run: () => void this.retry() }, ICONS.alert);
     // RESIDENT-FRAME-REDRAW-2760: the app's frame on the page is drawn again in place (patch.ts): only what changed changes, a press
     // under the finger, the focus and typed text stay; every other screen is drawn anew
@@ -429,9 +458,11 @@ export class ResidentApp {
     this.busy = true;
     this.firstError = null;
     if (this.view === 'first') this.render();
+    const gen = this.generation;
     await this.flushSignout(); // an earlier sign-out made offline ends that device first (pairing again replaces its cookie)
     const r = await this.env.api.pairStart(this.phone);
     this.busy = false;
+    if (gen !== this.generation) return;
     if (!r.ok) {
       this.firstError = pairRefusal(r.failure);
       if (r.failure.status === 404) return this.show('linkDead');
@@ -525,9 +556,11 @@ export class ResidentApp {
     this.busy = true;
     this.typed = code;
     this.render();
+    const gen = this.generation;
     const r = await this.env.api.pairVerify(c.attempt, code);
     this.typed = '';
     this.busy = false;
+    if (gen !== this.generation) return;
     if (r.ok) {
       this.code = null;
       if (r.value.state === 'pending_approval') return this.show('approval');
@@ -544,8 +577,9 @@ export class ResidentApp {
   }
 
   private async afterPaired(): Promise<void> {
-    this.signoutOwed = false;
-    this.env.store.patch({ paired: true, signoutPending: false }); // a new device: an old sign-out mark no longer concerns this browser
+    this.signoutOwed = null;
+    this.env.store.forgetPersonal(); // a new device: whatever is saved, and an old sign-out mark, are of a device this browser no longer is
+    this.env.store.patch({ paired: true, signoutPending: false, signoutOf: null });
     const gen = this.generation;
     const s = await this.env.api.openSession();
     if (gen !== this.generation) return;
@@ -561,24 +595,43 @@ export class ResidentApp {
   // ---------------------------------------------------------------- the app frame: header, banner, the section, the bottom bar
 
   /** A section's frame. It belongs to the generation it was drawn in: after a sign-out, a late answer that reaches it saves nothing, draws
-   * nothing and asks for the person no more (review P-L2). */
+   * nothing and asks for the person no more (review P-L2).
+   * RESIDENT-SAME-PERSON-2780: `ask` is the one door of a section to the gate. It says for which device it asks, and once the person is
+   * gone it neither sends nor answers; what is saved is read and kept only while it is this person's. */
   private sectionCtx(): SectionCtx {
     const { api, store, bridge } = this.env;
     const gen = this.generation;
+    const me = this.me!;
+    const id = me.device.id;
     const live = (): boolean => gen === this.generation;
+    const ask = <T>(run: () => Promise<Result<T>>): Promise<Result<T>> => new Promise((answer, broken) => {
+      if (!live()) return;
+      run().then((r) => {
+        if (!live()) return;
+        if (!r.ok && r.failure.code === PERSON_CHANGED) this.personChanged(id);
+        else answer(r);
+      }, (e) => { if (live()) broken(e); });
+    });
     return {
       lang: this.lang,
-      me: this.me!,
+      me,
       online: this.banner === null,
-      api: { get: (p, b) => api.get(p, b), send: (m, p, body, b) => api.send(m, p, body, b), image: (p, b) => api.image(p, b) },
-      saved: { read: (k) => store.readPart(k), write: (k, v) => { if (live()) store.writePart(k, v); } },
+      api: { get: (p, b) => ask(() => api.get(p, b, id)), send: (m, p, body, b) => ask(() => api.send(m, p, body, b, id)), image: (p, b) => ask(() => api.image(p, b, id)) },
+      saved: {
+        read: (k) => (live() && this.savedIs(id) ? store.readPart(k) : null),
+        write: (k, v) => {
+          if (!live()) return;
+          if (this.savedIs(id)) store.writePart(k, v);
+          else this.personChanged(id); // never lost without a word (an inquiry waits there to be sent)
+        },
+      },
       t: (w) => pick(this.lang, w),
       go: (tab) => { if (live()) this.go(tab); },
       rerender: () => { if (live()) this.render(); },
       refreshMe: () => (live() ? this.refreshMe() : Promise.resolve()),
       generation: gen,
       setLang: (l) => this.setLang(l),
-      signout: () => this.signout(),
+      signout: () => (live() ? this.signout() : Promise.resolve(true)),
       update: this.offer,
       installUpdate: () => this.installUpdate(),
       appVersion: appVersionOf(bridge),
@@ -619,9 +672,10 @@ export class ResidentApp {
     const r = await this.env.api.me();
     if (gen !== this.generation) return; // asked before a sign-out: dropped, never kept
     if (r.ok) {
+      const same = this.who === r.value.device.id;
       this.here(r.value);
       this.env.api.useTimeouts(r.value.timeouts);
-      this.env.store.patch({ me: r.value });
+      if (!same || this.savedIs(this.who)) this.env.store.patch({ me: r.value }); // never over a person another tab signed in since
     } else if (exchangeOutcome(r.failure) === 'signedOut') return this.gone();
     this.render();
   }
@@ -631,15 +685,17 @@ export class ResidentApp {
    * gate leaves first and does not depend on the storage (P-L1); a new generation drops every answer still on its way (P-L2). */
   private async signout(): Promise<boolean> {
     this.newGeneration();
-    this.signoutOwed = true;
+    const gen = this.generation;
+    const of = this.who;
+    this.signoutOwed = of;
     const told = this.flushSignout();
-    this.env.store.forgetPersonal();
-    this.env.store.patch({ signoutPending: true });
+    if (this.forgetSaved(of)) this.env.store.patch({ signoutPending: true, signoutOf: of });
     this.me = null;
     this.banner = null;
     this.tab = 'home';
     this.show('loading');
     await told;
+    if (gen !== this.generation) return true;
     await (this.link ? this.toFirst() : Promise.resolve(this.show('needLink')));
     return true;
   }

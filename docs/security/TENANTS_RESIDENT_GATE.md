@@ -28,6 +28,11 @@ threat model of the add-on itself).
   ended, and when `me` names another device (another tab of the browser signed another person in). The page starts a new generation, no
   section keeps what it held, the number typed at the sign-in is cleared, and the next person's page is drawn anew, never patched over
   the previous one's (RELEASE-2760-TRAIN, `frontend/tests/unit-resident-person-change-2760.spec.ts`).
+* **One request, one person** (RESIDENT-SAME-PERSON-2780, `frontend/tests/unit-resident-same-person-2780.spec.ts`). Every request of
+  the page names the device it is made for and goes only with a session of that device, the repeat after a renewed session too; when
+  the session is another device's by now, nothing is sent and the page says that there was a new sign-in. An answer reaches only the
+  person it was asked for. What the page keeps in the browser names its device, and is read, changed and sent only for that device. A
+  new request, or a new section that keeps something of a person, must follow both rules: the spec's last part fails until it does.
 
 What a paired phone is **not**: it is not a principal of the product. It has no role, no scope, no binding, no platform account, no
 operator session, and there is no code path that turns it into one.

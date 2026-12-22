@@ -291,6 +291,7 @@ INCIDENTAL = {
     ("services.wiskey_camera.camera_access", "video.live"): "whether a station's picture can be asked for: a flag beside the call, the door and the ring",
     ("services.page_access_admin.document", "video.live"): "how many cameras the chosen person's own location lets in, not the reader's",
     ("services.customers.Reach.__init__", "energy.view"): "the billing part of a customer card, for whoever has the bills",
+    ("services.customer_doors.Door.__init__", "water.view"): "the billing part of a new customer, for whoever has the water's bills",
 }
 
 # (page, permission): a line of another area on the page; without the permission the line is not shown.
@@ -301,6 +302,7 @@ LEFT_OUT = {
     ("#/tenants/inquiries", "devices.read"): "the device of a ticket opened from an inquiry",
     **{(f"#/infra/generator/{tab}", "devices.read"): "the device of a maintenance task" for tab in ("live", "alerts", "charts", "history", "log")},
     ("#/system/wizard", "events.read"): "the recorder's last events beside its cameras",
+    **{(f"#/infra/{medium}/customers", p): "the inquiries on a customer's card" for medium in ("electricity", "water") for p in ("tenants.inbox", "tenants.inbox.committee")},
     ("#/system/security/nvr", "events.read"): "the recorder's last events beside its cameras",
 }
 

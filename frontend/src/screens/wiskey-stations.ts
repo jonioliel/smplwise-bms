@@ -16,6 +16,8 @@ import '../components/wk-announce-dialog';
 import '../components/wk-stations-maintenance'; // WISKEY-STATION-OPS-2390: the list action for station maintenance (its own component)
 import '../components/wk-station-live';
 import '../components/wk-talk-button';
+import '../components/sw-segmented';
+import type { SegmentedChange } from '../components/sw-segmented';
 import type { StateKind } from '../components/sw-badge';
 import { ApiError, describeError } from '../api/client';
 import { getDevicesTree, getEntityRows } from '../api/devices';
@@ -31,8 +33,10 @@ import {
   type AccessStationsReply,
   type ReadHead,
 } from '../api/access-stations';
-import { productSettings } from '../api/prefs';
-import { can, canAnywhere, cap, isApi } from '../api/session';
+import { effectiveTransport, productSettings } from '../api/prefs';
+import { wallProfileOf } from '../api/camera-card';
+import type { ProductSettings } from '../api/media';
+import { can, canAnywhere, cap, isApi, session } from '../api/session';
 import { onRouteChange, parseRoute, replaceRoute, type RouteState } from '../router';
 import { fill, ws } from '../i18n/wiskey-stations';
 import { StationActions } from './wiskey-stations-actions';
@@ -73,6 +77,7 @@ import { loadStationCaps } from '../api/station-capabilities'; // STATION-CAPS-2
 import { can as capCan, capsView, isReadOnly, LEGACY_VIEW, type CapsView } from '../access-control/station-caps-logic';
 import { timeText } from '../api/day-format';
 import { LongListsController } from '../api/long-lists';
+import { cardLive, chooseAll, chooseOne, currentPicture, generalToggle, LIVE_RETRY_MS, pictureOf, PICTURE_EVENT, savePicture, stationMediaFor, StillWatch, videoOf, type PictureChoice, type PictureMode } from '../wiskey/station-picture';
 
 type ViewMode = 'cards' | 'list' | 'table';
 const VIEW_KEY = 'sw.wiskey.stations.view';
@@ -156,6 +161,19 @@ export class WiskeyStations extends LitElement {
   @state() private now = Date.now();
   @state() private poster = Date.now();
   @state() private failed: Record<string, number> = {};
+  /** STATION-LIVE-TOGGLE-2770: the user's picture / live choice (shared with the entry center), and when a card's stream last failed. */
+  @state() private picture: PictureChoice = currentPicture(session.me?.user?.id);
+  @state() private liveFailed: Record<string, number> = {};
+  private liveTimer = 0;
+  private settings: ProductSettings | null = null;
+  /** STATION-LIVE-TOGGLE-2770: which still of each station loaded or failed, and its own retries (wiskey/station-picture.ts). */
+  private stills = new StillWatch(
+    () => {
+      this.failed = Object.fromEntries(Object.entries(this.stills.recs).filter(([, r]) => r.bad).map(([id, r]) => [id, r.bad]));
+      this.requestUpdate();
+    },
+    (id, bust) => intercomSnapshotUrl(id, bust),
+  );
   @state() private table: TableTier = tableTierOf(typeof window === 'undefined' ? 1440 : window.innerWidth);
   /** CR-036 S18: the station drawer's own live video and talk (`access.station_media`, off by default) and the read per station. */
   @state() private mediaMode: StationMediaMode = 'off';
@@ -214,6 +232,8 @@ export class WiskeyStations extends LitElement {
     this.mqn?.addEventListener('change', this.onMedia);
     this.mqd?.addEventListener('change', this.onFitMedia);
     this.stopRoute = onRouteChange((r) => this.onRoute(r));
+    window.addEventListener(PICTURE_EVENT, this.onPicture);
+    this.picture = currentPicture(session.me?.user?.id); // the signed-in user is known by now (the shell draws a screen after `me`)
     if (!isApi()) return;
     if (!canAnywhere('access.read')) {
       this.forbidden = true;
@@ -243,6 +263,9 @@ export class WiskeyStations extends LitElement {
     this.mqm?.removeEventListener('change', this.onMedia);
     this.mqn?.removeEventListener('change', this.onMedia);
     this.mqd?.removeEventListener('change', this.onFitMedia);
+    window.removeEventListener(PICTURE_EVENT, this.onPicture);
+    window.clearTimeout(this.liveTimer);
+    this.stills.dispose();
     this.fitObserver?.disconnect();
     this.fitObserver = null;
     this.fitGrid = null;
@@ -392,6 +415,7 @@ export class WiskeyStations extends LitElement {
   private async readPolicy() {
     try {
       const settings = (await productSettings()) as unknown as Record<string, unknown>;
+      this.settings = settings as unknown as ProductSettings;
       this.policy = parsePolicy(settings);
       this.mediaMode = parseMediaMode(settings);
     } catch {
@@ -496,8 +520,9 @@ export class WiskeyStations extends LitElement {
 
   /** The station's still as the live view's poster (only where the drawer would show one). */
   private posterOf(s: AccessStation): string {
-    if (!s.camera_entity || this.demo() || !cap('go2rtc') || this.failed[s.id] === this.poster) return '';
-    return intercomSnapshotUrl(s.id, this.poster);
+    const bust = this.stills.bust(s.id, this.poster);
+    if (!s.camera_entity || this.demo() || !cap('go2rtc') || this.failed[s.id] === bust) return '';
+    return intercomSnapshotUrl(s.id, bust);
   }
 
   /** The drawer's own live area: the live player and the talk control, when the read offers video the caller may watch or talk;
@@ -569,6 +594,85 @@ export class WiskeyStations extends LitElement {
     // WISKEY-TALK-DIAL-2382: once the media was read, the call section's dial control is the one talk control of the drawer
     if (dialState(this.mediaMode, this.media[s.id]).kind !== 'legacy' && v.rights.call) return nothing;
     return this.liveArea(s, v) ? nothing : undefined;
+  }
+
+  // ------------------------------------------------------------------ STATION-LIVE-TOGGLE-2770: picture or live video on the cards
+
+  private onPicture = () => {
+    this.picture = currentPicture(session.me?.user?.id);
+    this.requestUpdate();
+  };
+
+  private setPicture(next: PictureChoice) {
+    this.picture = next;
+    this.liveFailed = {};
+    savePicture(session.me?.user?.id, next);
+  }
+
+  /** The card's camera: its own key and what it shows (wiskey/station-picture.ts `cardLive`); null without a camera (the card as before). */
+  private cardPicture(s: AccessStation) {
+    if (!s.camera_entity || this.demo()) return null;
+    const mode: PictureMode = pictureOf(this.picture, s.id);
+    const read = this.mediaMode === 'off' || mode !== 'live' ? undefined : stationMediaFor(s.id);
+    const r = cardLive(mode, {
+      mediaMode: this.mediaMode,
+      canLive: canAnywhere('video.live') && cap('go2rtc'),
+      hasCamera: true,
+      online: s.online,
+      capsVideo: capCan(this.caps, s.id, 'video').allowed,
+      video: read === undefined ? undefined : videoOf(read, wallProfileOf(this.settings), effectiveTransport(this.settings)),
+      // the drawer of this station plays (its own live area): no second channel from the card
+      drawer: this.selected === s.id && this.mediaMode !== 'off',
+      failedAt: this.liveFailed[s.id] ?? 0,
+      now: Date.now(),
+    });
+    return { ...r, mode };
+  }
+
+  private onPictureToggle = (e: Event) => {
+    const d = (e as CustomEvent<{ stationId: string; mode: PictureMode }>).detail;
+    if (d?.stationId) this.setPicture(chooseOne(this.picture, d.stationId, d.mode));
+  };
+
+  private onPictureFailed = (e: Event) => {
+    const id = (e as CustomEvent<{ stationId: string }>).detail?.stationId;
+    if (!id || this.liveFailed[id]) return;
+    this.liveFailed = { ...this.liveFailed, [id]: Date.now() };
+    this.armLiveRetry();
+  };
+
+  /** A failed stream is tried again after LIVE_RETRY_MS: one re-render when the earliest wait ends (and again for the next one). */
+  private armLiveRetry() {
+    window.clearTimeout(this.liveTimer);
+    const at = Object.values(this.liveFailed);
+    if (!at.length) return;
+    this.liveTimer = window.setTimeout(() => {
+      const now = Date.now();
+      this.liveFailed = Object.fromEntries(Object.entries(this.liveFailed).filter(([, t]) => now - t < LIVE_RETRY_MS));
+      this.armLiveRetry();
+    }, Math.max(0, Math.min(...at) + LIVE_RETRY_MS - Date.now()) + 50);
+  }
+
+  /** The toolbar's common choice: a picture or live video for every station (cards view only). */
+  private renderPictureChoice(all: readonly AccessStation[]) {
+    const g = generalToggle({ mediaMode: this.mediaMode, canLive: !this.demo() && canAnywhere('video.live') && cap('go2rtc'), cameras: all.filter((s) => s.camera_entity).length });
+    if (g.kind === 'hidden') return nothing;
+    const t = smt().picture;
+    const off = g.kind === 'off';
+    return html`<span class="picture" data-wk-picture-choice=${off ? 'off' : 'on'}>
+      <sw-segmented
+        data-wk-picture-all
+        label=${t.group}
+        ?disabled=${off}
+        value=${off ? 'still' : this.picture.all}
+        .options=${[
+          { value: 'still', label: t.still, icon: html`<sw-icon name="image" size=${15}></sw-icon>`, attrs: { 'data-picture': 'still' }, ...(off ? { title: t.offHint } : {}) },
+          { value: 'live', label: t.live, icon: html`<sw-icon name="live" size=${15}></sw-icon>`, attrs: { 'data-picture': 'live' }, ...(off ? { title: t.offHint } : {}) },
+        ]}
+        @change=${(e: CustomEvent<SegmentedChange>) => this.setPicture(chooseAll(this.picture, e.detail.value as PictureMode))}
+      ></sw-segmented>
+      ${off ? html`<span class="why" data-wk-picture-off title=${t.offHint}>${t.off}</span>` : nothing}
+    </span>`;
   }
 
   // ------------------------------------------------------------------ selection and navigation
@@ -645,7 +749,11 @@ export class WiskeyStations extends LitElement {
         this.announceFor = id;
         this.announceOpen = true;
       },
-      stillError: (id, bust) => (this.failed = { ...this.failed, [id]: bust }),
+      stillError: (id, bust) => this.stills.failed(id, bust),
+      stillBust: (id) => this.stills.bust(id, this.poster),
+      stillLoading: (id) => this.stills.phase(id, this.poster) === 'loading',
+      stillLoad: (id, bust) => this.stills.loaded(id, bust),
+      picture: (s) => this.cardPicture(s),
       toggleDetail: () => (this.detailOpen = !this.detailOpen),
       retryDetail: () => {
         if (this.selected) void this.loadDetail(this.selected);
@@ -720,7 +828,7 @@ export class WiskeyStations extends LitElement {
     const onPage = per ? shown.slice((page - 1) * per, page * per) : shown;
     return html`<sw-page wide heading=${t.title} subheading=${subtitleOf(tl, t)}>
       ${this.renderFeedBadge()}<wk-deep-links slot="actions" place="stations" mode="menu"></wk-deep-links>
-      <div data-wk-stations data-wk-state=${state} data-view=${view} data-live=${String(v.live)}>
+      <div data-wk-stations data-wk-state=${state} data-view=${view} data-live=${String(v.live)} @picture-toggle=${this.onPictureToggle} @picture-failed=${this.onPictureFailed}>
         ${all.length
           ? html`<div class="toolbar">
               <label class="search"><sw-icon name="search" size=${16}></sw-icon><input type="search" data-wk-search aria-label=${t.searchLabel} placeholder=${t.searchLabel} .value=${this.query} @input=${(e: Event) => (this.query = (e.target as HTMLInputElement).value)} /></label>
@@ -728,6 +836,7 @@ export class WiskeyStations extends LitElement {
                 ? html`<wk-action-button icon="volume" data-wk-announce ?disabled=${!v.live} label=${t.announce} @click=${() => v.announce('')}><span class="lbl">${t.announce}</span></wk-action-button>`
                 : nothing}
               <wk-stations-maintenance .stations=${all as AccessStation[]} ?live=${v.live}></wk-stations-maintenance>
+              ${view === 'cards' ? this.renderPictureChoice(all) : nothing}
               <sw-view-switch data-wk-views label=${t.views.label} .value=${view} .options=${[
                 { id: 'cards', label: t.views.cards, icon: 'grid' },
                 { id: 'list', label: t.views.list, icon: 'list' },

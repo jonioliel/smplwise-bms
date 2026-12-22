@@ -92,9 +92,10 @@ test.describe('TENANTS-COMMITTEE-PHOTOS-PHONE-2750 a committee inquiry\'s photo 
       expect(code(f), f).not.toMatch(/\.src\s*=|createObjectURL/);
     }
     // the sections' API carries the picture door, and the page hands the gate client's own to every section
-    // (TENANTS-COMMITTEE-BUILDING-PICKER-2750: with the picked building, passed through as given)
+    // (TENANTS-COMMITTEE-BUILDING-PICKER-2750: with the picked building, passed through as given; RESIDENT-SAME-PERSON-2780: through the
+    // sections' one door, with the device the page is drawn for)
     expect(code('registry.ts')).toMatch(/image\(path: string, building\?: string\): Promise<Result<Blob>>/);
-    expect(code('app.ts')).toMatch(/image: \(p, b\) => api\.image\(p, b\)/);
+    expect(code('app.ts')).toMatch(/image: \(p, b\) => ask\(\(\) => api\.image\(p, b, id\)\)/);
   });
 
   test('the photo words are there in Hebrew and English', () => {

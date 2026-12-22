@@ -1,14 +1,20 @@
+import { namesOf } from '../src/customer-card/unit-names';
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CUSTOMERS, FLOORS, customerOf, proposalsOf, unitCustomer, unitName } from '../src/customer-card/fixtures';
-import { billsInOrder, billsSeenBy, holdingsInOrder, isSure, lastUse, phoneDigits, plainName, sameCustomers, toPay, useSeenBy, type Bill } from '../src/customer-card/model';
-import { whereText } from '../src/customer-card/words';
+import { CUSTOMERS, FLOORS, TODAY, customerOf, floorsOf, metersOf, peopleIn, peopleOf, placeIcon, proposalsOf, reachOf, unitById, unitCustomer, unitName } from '../src/customer-card/fixtures';
+import { billsInOrder, billsSeenBy, holdingsInOrder, isRunning, isSure, lastUse, phoneDigits, plainName, sameCustomers, toPay, useSeenBy, type Bill } from '../src/customer-card/model';
+import { reachText, taxText, whereText } from '../src/customer-card/words';
+import { ICON_PATHS } from '../src/components/icon-paths';
+import { treePageOf, treeRows } from '../src/tenants/residents-logic';
+import { CUSTOMER_CARD_PARTS, CUSTOMER_MATCH_GROUPS, CUSTOMER_PLACE_VIEWS, LOCKED_TABS, TAB_SECTIONS, applyTabsConfig, configureTabs, sectionIdOf, tabStyleOf } from '../src/shell/nav';
+import { applyCustomers } from '../src/customer-card/switch';
 
 // CUSTOMER-CARD-2780 (mockup): the rules of the customer card. No page of the app is opened here.
 //   npx playwright test -c playwright.unit.config.ts tests/unit-customer-card-2780.spec.ts --workers=1
 
+const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src');
 const bill = (id: string, from: string, to: string, amount = 100, state: Bill['state'] = 'open', due = '2027-01-15'): Bill => ({ id, utility: 'power', number: id, from, to, due, amount, state });
 
 test('a new resident never sees a bill of whoever was there before', () => {
@@ -78,11 +84,116 @@ test('a place is named by its own type and number, and a customer of several typ
   expect(whereText([])).toBe('לא משויך ליחידה');
 });
 
-const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src');
+test('the building, the tree, the card and the matching tell one story: who is where comes from the customers alone', () => {
+  const units = FLOORS.flatMap((f) => f.units);
+  expect(new Set(units.map((u) => u.id)).size).toBe(units.length);
+  for (const u of units) {
+    const { customer: c } = unitCustomer(u.id, 'demo');
+    const seen = reachOf('demo').get(u.id);
+    expect(u.kind === 'vacant', `${u.id}: empty in the picture only when nobody is in it`).toBe(!c);
+    const people = peopleOf(u.id, 'demo');
+    expect([u.cards, seen?.cards], `${u.id}: the tree, the picture and the panel count the same people`).toEqual([people.length, people.length]);
+    expect(people.every((p) => c?.contacts.some((x) => x.id === p.id && x.name === p.name)), `${u.id}: his people and nobody else`).toBe(true);
+    expect(seen?.reach === 'empty', u.id).toBe(!people.length);
+    expect(seen?.reach === 'none', `${u.id}: dashed only when nobody there has a phone or the app`).toBe(!!people.length && people.every((p) => !p.app && !p.phone));
+    const owners = CUSTOMERS.filter((x) => x.holdings.some((h) => isRunning(h, TODAY) && (h.place === u.id || h.place === u.floor_id)));
+    expect(owners.length, `${u.id}: two customers in one unit`).toBeLessThan(2);
+  }
+  for (const c of CUSTOMERS) for (const h of c.holdings) {
+    const floor = FLOORS.find((f) => f.id === h.place);
+    expect(floor?.name ?? unitName(unitById(h.place) ?? { type: '', label: '' }), `${c.number}: what he holds is in the building`).toBe(h.what);
+    const inside = floor ? floor.units.map((u) => u.id) : [h.place];
+    for (const id of inside) {
+      if (isRunning(h, TODAY)) expect(unitCustomer(id, 'demo').customer?.number, `${id} belongs to ${c.number}`).toBe(c.number);
+      else expect(unitCustomer(id, 'demo').before.some((b) => b.name === c.name && b.until === h.until), `${id} remembers ${c.number}`).toBe(true);
+    }
+  }
+  for (const id of ['u501', 'u412']) expect(reachOf('demo').get(id)?.reach).toBe('app');
+  expect([reachOf('demo').get('u14')?.reach, unitCustomer('u14', 'demo').customer]).toEqual(['empty', null]);
+  expect(new Set([...reachOf('demo').values()].map((r) => r.reach)).size, 'the legend has nothing the picture lacks').toBe(4);
+  expect(floorsOf('empty').flatMap((f) => f.units).every((u) => u.kind === 'vacant' && !u.cards)).toBe(true);
+  expect(metersOf(customerOf('c1', 'demo')).length).toBe(8);
+  for (const p of proposalsOf('demo')) {
+    const c = CUSTOMERS.find((x) => x.number === p.customer.number);
+    const now = c?.holdings.filter((h) => isRunning(h, TODAY)) ?? [];
+    expect([p.customer.name, p.from, p.before], p.id).toEqual([c?.name, now[0]?.from ?? '', unitCustomer(now[0]?.place ?? '', 'demo').before[0]?.name ?? '']);
+    for (const h of now) expect(p.unit).toContain(h.what);
+  }
+});
+
+test('the floors follow one another, and each person has one home: by unit, by floor and in all the count is the same', () => {
+  const levels = FLOORS.map((f) => f.level);
+  expect(levels).toEqual(Array.from({ length: levels.length }, (_, i) => (levels[0] ?? 0) - i));
+  const five = FLOORS.find((f) => f.id === 'f5')?.units ?? [];
+  expect(peopleIn(five, 'demo')).toBe(customerOf('c1', 'demo').contacts.length);
+  const all = FLOORS.flatMap((f) => f.units);
+  expect(all.flatMap((u) => peopleOf(u.id, 'demo')).length).toBe(new Set(all.flatMap((u) => { const c = unitCustomer(u.id, 'demo').customer; return c ? c.contacts.map((p) => `${c.id}/${p.id}`) : []; })).size);
+});
+
+test('every unit of a long floor is on one of the pages of the tree', () => {
+  const input = { buildingId: 'b', buildingName: '', structure: { floors: [...FLOORS] }, reach: reachOf('demo'), openFloor: 'f4', selectedUnit: 'u412', perPage: 9, unitName: unitName as never, floorName: (f: { name: string }) => f.name };
+  const first = treeRows({ ...input, page: 1 });
+  const all = Array.from({ length: first.pages }, (_, i) => treeRows({ ...input, page: i + 1 }).rows.filter((r) => r.kind === 'area').map((r) => r.id)).flat();
+  expect(all).toEqual(Array.from({ length: 12 }, (_, i) => `u:u${401 + i}`));
+  expect(treeRows({ ...input, page: treePageOf(input) }).rows.some((r) => r.id === 'u:u412')).toBe(true);
+});
+
+test('a private identity number is not on the card; the number of a business is', () => {
+  expect(taxText(customerOf('c1', 'demo'))).toContain('510000142');
+  expect(customerOf('c2', 'demo').taxId).not.toBe('');
+  expect(taxText(customerOf('c2', 'demo'))).toBe('');
+});
+
+test('a place has the icon of its type, and a person the words of the legend', () => {
+  const icons = [...FLOORS.flatMap((f) => f.units.map((u) => u.typeKey)), 'floor'].map(placeIcon);
+  expect(new Set(icons).size).toBe(7);
+  for (const i of icons) expect(Object.keys(ICON_PATHS)).toContain(i);
+  expect([{ app: true, phone: '1' }, { app: false, phone: '1' }, { app: false, phone: '' }].map(reachText)).toEqual(['באפליקציה', 'וואטסאפ בלבד', 'ללא ערוץ קשר']);
+});
+
+test('the rows inside the customer screens are set where every tab row is: order, hiding and look', () => {
+  const rows = { 'customers.card': CUSTOMER_CARD_PARTS, 'customers.match': CUSTOMER_MATCH_GROUPS, 'customers.place': CUSTOMER_PLACE_VIEWS };
+  const listed = () => TAB_SECTIONS.filter((s) => s.id.startsWith('customers.') && s.available?.()).map((s) => s.id);
+  expect(listed(), 'not in the editor while the customer card is off').toEqual([]);
+  applyCustomers(true);
+  try {
+    expect(listed()).toEqual(Object.keys(rows));
+    for (const [id, items] of Object.entries(rows)) {
+      expect(sectionIdOf(items)).toBe(id);
+      expect(TAB_SECTIONS.find((s) => s.id === id)?.tabs().map((t) => t.id)).toEqual(items.map((t) => t.id));
+      expect(tabStyleOf(id)).toBe('underline-compact');
+    }
+    applyTabsConfig({ 'ui.tabs': { 'customers.match': { order: ['look', 'sure'], hidden: ['none'], style: 'pill' }, 'customers.place': { order: [], hidden: ['building', 'unit'] } } });
+    expect(configureTabs('customers.match', CUSTOMER_MATCH_GROUPS).map((t) => t.id)).toEqual(['look', 'sure']);
+    expect(tabStyleOf('customers.match')).toBe('pill');
+    expect(configureTabs('customers.place', CUSTOMER_PLACE_VIEWS).map((t) => t.id), 'a phone shows one of the two, so neither is hidden').toEqual(LOCKED_TABS['customers.place']);
+  } finally {
+    applyTabsConfig({});
+    applyCustomers(false);
+  }
+});
+
+test('no part of the customer card is chosen by a fixed segment: what is left picks a value', () => {
+  const labels = ['card-view', 'match-view', 'place-view', 'accounts-view', 'list-view', 'create-dialog', 'same-dialog'].flatMap((f) => [...readFileSync(path.join(SRC, `customer-card/${f}.ts`), 'utf8').matchAll(/<sw-segmented[^>]*? label=\$\{tr\('([^']+)'\)\}/g)].map((m) => m[1]));
+  expect(labels.sort()).toEqual(['איפה הלקוח', 'חשמל או מים', 'לקוחות דומים', 'סוג הלקוח', 'סינון']);
+});
+
 test('the mockup is fetched only when its address is opened, and the menu does not name it', () => {
   const read = (f: string) => readFileSync(path.join(SRC, f), 'utf8');
   expect(read('shell/lazy-screens.ts')).toContain("'customer-card-mockup': () => import('../customer-card/customer-card-mockup')");
-  expect(read('shell/sw-app.ts')).not.toMatch(/import[^\n]*customer-card/);
-  expect(read('shell/nav.ts')).not.toContain('customer-card');
+  const shell = read('shell/sw-app.ts').match(/^import[^\n]*customer-card[^\n]*/gm) ?? [];
+  expect(shell.map((l) => /'([^']+)'/.exec(l)?.[1]), 'the shell carries the switch and nothing else of the card').toEqual(['../customer-card/switch']);
+  expect(read('shell/nav.ts')).not.toContain('customer-card-mockup');
+  expect(read('shell/nav.ts')).not.toContain('mockup/customer-card');
   expect(read('screens/system-index.ts')).not.toContain('customer-card');
+});
+
+test('the customer of each unit by name: one unit, a whole floor, and several customers of one unit', () => {
+  const place = (unit_id: string | null, floor_id: string | null) => ({ unit_id, floor_id, label: null, kind: null, floor_name: null, building_name: null });
+  const row = (id: string, name: string, ...places: ReturnType<typeof place>[]) => ({ id, energy_customer_id: null, kind: 'person', name, places, bills: null });
+  const names = namesOf([row('1', 'A', place('u1', null)), row('2', 'B', place(null, 'f2')), row('3', 'C', place('u3', null)), row('4', 'D')], { floors: [{ id: 'f1', units: [{ id: 'u1' }, { id: 'u2' }] }, { id: 'f2', units: [{ id: 'u3' }, { id: 'u4' }] }] });
+  expect(names.get('u1')).toBe('A');
+  expect(names.has('u2'), 'nobody there: the list keeps its general heading').toBe(false);
+  expect(names.get('u4'), 'a whole floor is every unit of it').toBe('B');
+  expect(names.get('u3'), 'the first, and how many more').toMatch(/^B.*1/);
 });

@@ -21,9 +21,9 @@ export interface AutomationsAutomationsStatus {
 
 export interface AutomationsAutomationsStatusAdmin {
   ha_version: string;
-  bridge_version: string;
+  bridge_version: string | null;
   bridge_required: string;
-  delegation_changed_at: string;
+  delegation_changed_at: string | null;
   caller_is_ha_admin: boolean;
   config_api: string;
   authoring_block_reason: string | null;
@@ -132,7 +132,7 @@ export interface AutomationsCatalog {
   scripts: AutomationsCatalogScript[];
   floors: AutomationsAutomationsStatusScopeFloor[];
   areas: AutomationsCatalogArea[];
-  shabbat_sensor: string;
+  shabbat_sensor: string | null;
   allowed_actions: string[];
   extension: AutomationsAutomationsStatusUiExt;
 }
@@ -348,7 +348,7 @@ export interface AutomationsItemsItemReadOnly {
 export interface AutomationsItemsStatus {
   available: string;
   stale: boolean;
-  last_sync_at: string;
+  last_sync_at: string | null;
 }
 
 /** §3.1 row 6 - always 200 for a well-formed body; problems are data. */
