@@ -72,7 +72,8 @@ def test_a_damaged_history_file_is_put_aside_and_a_new_one_begins(world, how, ca
         world.get(f"{CONTROL}/lines")
         world.control()
     aside = [p for p in world.settings.data_dir.iterdir() if ".damaged-" in p.name and not p.name.endswith(("-wal", "-shm"))]
-    assert [p.name.split(".damaged-")[0] for p in aside] == [mh.FILE_NAME] and aside[0].read_bytes() == text, "kept as it is, never deleted"
+    assert [p.name.split(".damaged-")[0] for p in aside] == [mh.FILE_NAME]
+    assert aside[0].read_bytes()[100:] == text[100:], "kept as it is, never deleted (opening a file may change its first 100 bytes)"
     assert len([r for r in caplog.records if "history" in r.getMessage() and r.levelno >= logging.WARNING]) == 1, "said once"
     world.step()
     assert world.store().counts()["detail"] == 1
@@ -183,7 +184,9 @@ def summary(world: World) -> dict:
 def test_a_main_that_feeds_meters_and_was_not_placed_itself_is_the_top_of_the_tree(world):
     world.put(1, "ראשי", main=True, total_power="20000")
     a, b = world.put(2, "דירה 1", total_power="12000"), world.put(3, "דירה 2", total_power="8000")
-    world.step(3)
+    for i in range(1, 5):
+        world.put(1, energy=f"{1500 + i}.0")
+        world.step(minutes=15)
     r = world.c.put(TREE, json={"revision": 0, "items": [{"meter_id": a, "parent_id": world.meter[1]}, {"meter_id": b, "parent_id": world.meter[1]}]})
     assert r.status_code == 200, r.text
     c = world.control()

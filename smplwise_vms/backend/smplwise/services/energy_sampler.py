@@ -207,7 +207,10 @@ def janitor(db: Database, settings: Settings, now: float | None = None) -> dict[
     if "skipped" not in out:
         from . import meter_watch
 
-        out["measurements"] = meter_watch.retention(db, settings, t)  # METER-CONTROL-SERVER-2780: the history of the meters and their ended alerts
+        try:
+            out["measurements"] = meter_watch.retention(db, settings, t)  # METER-CONTROL-SERVER-2780: the history of the meters and their ended alerts
+        except Exception:  # noqa: BLE001 - the next hour retries
+            log.warning("the retention of the measurements failed", exc_info=True)
     try:
         with db.connection(mode="read", label="energy.janitor.tz") as conn:
             tz = site_zone(conn)
