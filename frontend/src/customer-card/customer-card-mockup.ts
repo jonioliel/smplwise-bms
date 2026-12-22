@@ -19,7 +19,7 @@ import { customersOf, type DataSet } from './fixtures';
 import { sameCustomers, type Person } from './model';
 
 type View = 'card' | 'place' | 'accounts' | 'match' | 'app';
-type Dialog = '' | Door | 'same';
+type Dialog = '' | Door | 'same' | 'turnover';
 const VIEWS: readonly View[] = ['card', 'place', 'accounts', 'match', 'app'];
 const DATA: readonly DataSet[] = ['demo', 'worst', 'empty'];
 const oneOf = <T extends string>(list: readonly T[], value: string | null, other: T): T => list.find((x) => x === value) ?? other;
@@ -28,7 +28,7 @@ const oneOf = <T extends string>(list: readonly T[], value: string | null, other
  * CUSTOMER-CARD-2780 (MOCKUP, for the owner's approval; nothing is saved and nothing reaches a server): one customer behind the electricity
  * and water bills, the residents and businesses, and the residents' app. `#/mockup/customer-card/<card|place|accounts|match|app>`.
  * Not in the menu; fetched only when its address is opened (shell/lazy-screens.ts). Query: `who` (customer), `unit`, `part`, `dlg`
- * (bills | people | same), `where` (one | some | floor | none), `step`, `page` (home | bill | receipt), `data` (demo | worst | empty).
+ * (bills | people | same | turnover), `where` (one | some | floor | none), `step`, `page` (home | bill | receipt), `data` (demo | worst | empty).
  */
 @customElement('customer-card-mockup')
 export class CustomerCardMockup extends LitElement {
@@ -42,6 +42,7 @@ export class CustomerCardMockup extends LitElement {
   @state() private dialog: Dialog = '';
   @state() private where: Where = 'one';
   @state() private step = 1;
+  @state() private turnover = false;
   @state() private typed: Person & { place: string } = { name: tr('ענבר גלים דפוס'), phone: '+972-50-555-0142', taxId: '510000142', place: tr('חנות {n}', { n: 12 }) };
   private readonly toaster = new ToastController(this, { ms: 3000 });
   private ro?: ResizeObserver;
@@ -82,9 +83,20 @@ export class CustomerCardMockup extends LitElement {
     this.unit = q('unit') || 'u412';
     this.part = q('part');
     this.page = q('page') || 'home';
-    this.dialog = oneOf<Dialog>(['', 'bills', 'people', 'same'], q('dlg'), '');
+    this.dialog = oneOf<Dialog>(['', 'bills', 'people', 'same', 'turnover'], q('dlg'), '');
+    if (this.dialog === 'turnover') void this.openTurnover(q('state'));
     this.where = oneOf<Where>(['one', 'some', 'floor', 'none'], q('where'), 'one');
     this.step = Number(q('step')) || 1;
+  }
+
+  /** CUSTOMER-TURNOVER-UI-2780: the turnover dialog, on invented answers only behind `?mockup=turnover` of the development server. */
+  private async openTurnover(state: string) {
+    if (import.meta.env.DEV && /[?&]mockup=turnover\b/.test(window.location.search)) {
+      const [{ setTurnoverSource }, { demoTurnovers }] = await Promise.all([import('../api/customer-turnover'), import('./turnover-demo')]);
+      setTurnoverSource(demoTurnovers(oneOf(['preview', 'missing', 'blocked', 'worst'] as const, state, 'preview')));
+    }
+    await import('./turnover-dialog');
+    this.turnover = true;
   }
 
   private open(view: View, params: Record<string, string> = {}) {
@@ -119,6 +131,7 @@ export class CustomerCardMockup extends LitElement {
       @same=${(e: CustomEvent<Person & { place: string }>) => { this.typed = e.detail; this.dialog = 'same'; }}></customer-create-dialog>
     <customer-same-dialog .open=${this.dialog === 'same'} .layout=${this.layout} .typed=${this.typed} place=${this.typed.place} .hits=${sameCustomers(this.typed, customersOf('demo'))}
       @close=${() => (this.dialog = '')} @answer=${(e: CustomEvent<{ same: boolean; id: string }>) => { this.dialog = ''; if (e.detail.same) this.open('card', { who: e.detail.id }); else this.toaster.show(tr('נוצר לקוח נפרד.')); }}></customer-same-dialog>
+    ${this.turnover ? html`<customer-turnover-dialog .open=${this.dialog === 'turnover'} .customerId=${this.who} .unitId=${this.unit} @close=${() => (this.dialog = '')}></customer-turnover-dialog>` : nothing}
     ${this.toaster.visible ? html`<div class="toast" role="status"><sw-icon name="check" size="16"></sw-icon>${this.toaster.text}</div>` : nothing}`;
   }
 }

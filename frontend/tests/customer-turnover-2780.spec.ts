@@ -342,7 +342,7 @@ test.describe('the states', () => {
   });
 
   test('one side of the permissions is not enough, and nothing is asked', async ({ page }) => {
-    const m = await open(page, 'preview', { phase: 'forbidden', person: { person: { ...ADMIN, permissions: ['tenants.view', 'tenants.manage', 'energy.view', ...ADMIN.permissions.filter((p) => !p.startsWith('energy') && !p.startsWith('tenants'))] } } });
+    const m = await open(page, 'preview', { phase: 'forbidden', person: { person: { permissions: ['tenants.view', 'tenants.manage', 'energy.view', ...ADMIN.filter((p) => !p.startsWith('energy') && !p.startsWith('tenants'))] } } });
     await expect(page.locator('[data-forbidden]')).toBeVisible();
     expect(m.sent.filter((s) => s.call !== 'customers')).toEqual([]);
   });

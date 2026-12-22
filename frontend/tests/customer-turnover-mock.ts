@@ -28,7 +28,7 @@ export const TODAY = '2026-12-22';
 export const PERMISSIONS = ['tenants.view', 'tenants.manage', 'energy.view', 'energy.manage', 'energy.bills', 'water.view', 'water.manage', 'water.bills'];
 
 export async function installTurnoverMock(page: Page, state: DemoState = 'preview', opts: { lang?: 'he' | 'en'; person?: Person } = {}): Promise<TurnoverMock> {
-  const person = opts.person ?? { ...ADMIN, permissions: [...new Set([...ADMIN.permissions, ...PERMISSIONS])] };
+  const person = opts.person ?? { permissions: [...new Set([...ADMIN, ...PERMISSIONS])] };
   await page.clock.setFixedTime(new Date(`${TODAY}T10:00:00+02:00`));
   await installPageAccessMock(page, { lang: opts.lang ?? 'he', person });
   const st: TurnoverMock = { source: demoTurnovers(state), sent: [], fail: {}, hold: {} };
