@@ -32624,5 +32624,30 @@
       "docs/changes/RELEASE-2760-TRAIN.md section 9; tag v2.76.0"
     ],
     "executed_at": "2026-12-22"
+  },
+  {
+    "id": "AT-STATION-LIVE-TOGGLE-2770-1",
+    "requirement_ids": [
+      "R-STATION-LIVE-TOGGLE-2770-1"
+    ],
+    "task_ids": [
+      "STATION-LIVE-TOGGLE-2770"
+    ],
+    "title": "Entry screens: a picture or live video on the station cards - one common choice for every station and a key per card, kept per user; the entry center's empty still, cut name and 'camera only' line",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Both entry screens (stations and doors, the entry center) offer a common picture / live video choice in their toolbar and a key on every camera card: the common choice switches every station and forgets the cards' own choices, a card's key switches that card only and wins until the next common press; the choice is kept per signed-in user and shared by the two screens; default picture. No camera: no key; a picture-only station stays a picture; access.station_media off: the common choice disabled with its reason (the setting's default unchanged); no video.live: no keys; a failed stream falls back to the picture with a small mark and is tried again after a minute. Live plays only in a card on screen in a visible tab, within the camera cards' live cap, never beside the drawer's own player; no new player, no server change. The entry center's still shows a loading state until its first picture, says so with 'try again' when it fails and asks again by itself; the name wraps to two lines; 'camera only' only with a camera. Red tests first.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-21 with the row; PC results in the change record; NOT_RUN on the runner.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

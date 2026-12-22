@@ -45,6 +45,18 @@ export const en = {
       failed: 'Talk could not be opened',
     },
   },
+  picture: {
+    group: 'Camera view',
+    still: 'Picture',
+    live: 'Live video',
+    off: 'Off in Settings',
+    offHint: 'Live video of the stations is off in the system settings',
+    showLive: 'Show live video · {name}',
+    showStill: 'Show picture · {name}',
+    liveTag: 'Live',
+    connecting: 'Connecting',
+    failed: 'Video unavailable',
+  },
   dial: {
     dial: 'Call the station',
     talk: 'Talk to the station',
