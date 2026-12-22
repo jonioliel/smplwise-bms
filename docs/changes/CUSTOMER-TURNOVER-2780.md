@@ -13,7 +13,8 @@ the customer card's row. Built on CUSTOMER-CARD-2780. No migration.
 3. The next customer (one that exists, or a new one) holds the place from `starts_on`, and gets an account on the same meters, price and
    cycle that starts on that day.
 4. Days between the two belong to nobody: they are on no bill of either.
-5. The residents of who leaves are signed out of this place; the residents of who enters start on `starts_on`.
+5. The residents of who leaves are signed out of this place (one who lives elsewhere too keeps the other unit); the residents of who enters
+   start on `starts_on`.
 
 `next: null` with `ends_on` is a customer who leaves an empty unit. The next one enters later by the same action on the same `holding_id`.
 
@@ -33,9 +34,23 @@ in the reader's language; the screen decides by `code`, never by the text.
 missing needs its own confirmation (`accept_missing: true`), or a manual reading and a new preview (`manual.path` is below `/api/v1`, the
 existing route of the meter).
 
+**Who may.** Whoever turns a place over holds both sides. One side alone gets 403 with the usual text and nothing of the other side: no
+amount, no name. Every 403 is in the audit log.
+
+| Route | Needs |
+|---|---|
+| preview, save, undo | the customer and his place are visible to the caller (else 404), and **all** of: `tenants.manage` of the place's building, `energy.manage`, `energy.bills` |
+| the same, with a water account in it | also `water.manage` and `water.bills` |
+| the same, with residents who enter from another building | also `tenants.manage` of that building |
+| `GET .../turnovers` | whoever sees the customer. `place`: `tenants.view` of the building, or `energy.manage`. `finals` / `opened`: `energy.view` (water: `water.view`). `total`: `energy.bills` / `water.bills`. Without the rights of the undo `undo.possible` is false with `not_allowed` |
+
+A tax number is in no answer and no text here; `same` follows the rule of `POST /customers`. Each customer's card shows his own side only:
+the card of who left never names who entered, and the other way round.
+
 Refusals of the save (409): `turnover_changed` (something changed since the preview: ask again), `turnover_blocked` (details:
-`blockers`), `turnover_missing` (details: `missing`), `customer_same` (details: `same`, as in `POST /customers`). Of the undo (409):
-`turnover_kept` (details: `why`).
+`blockers`), `turnover_missing` (details: `missing`), `customer_same` (details: `same`, as in `POST /customers`). Sending the same
+`client_request_id` again answers the turnover that was made, and makes nothing; for another customer it is `request_reused`. Of the
+undo (409): `turnover_kept` (details: `why`).
 
 ### Preview
 
@@ -81,21 +96,26 @@ Answer:
 |---|---|
 | `day_not_over` | The last day has not ended yet, so there is no last reading. |
 | `billed_after` | An issued bill covers days after the last day. It never changes by itself: correct or cancel it, or choose another day. |
+| `already_left` | He left on another day, or the next customer already entered here. |
 | `place_held` | Another customer holds the place from the first day on. |
 | `customer_same` | An existing customer looks like the new one (`same`): choose them, or send their id in `not_same`. |
 | `choose_accounts` | Who leaves holds more places, so somebody must say which accounts belong to this one (`accounts`). |
 | `bill_failed` | The final bill cannot be computed (`text` says why, for instance no price or no VAT on a day). |
+| `account_failed` | An account like this one cannot be opened (`text` says why, for instance a meter that was deleted). |
+| `customer_closed` | The billing card of who enters is closed. |
 | `account_taken` | A chosen account is not an open account of who leaves. |
 
 | `missing` | |
 |---|---|
 | `no_closing_reading` / `no_opening_reading` | No reading around that midnight. `manual` says where a manual one goes. |
 | `not_reported` | The meter did not report until the last day ended: the final bill ends at its last report. |
+| `resident_unlinked` | A resident card in the place (`card_id`) belongs to no customer, so the action does not touch it and the phone stays signed in. Link it first, or confirm. |
 | `unbilled_before` | More than a year without a bill: the final draft covers the last cycle only, `days` are the others. |
 
 | `permanent` | |
 |---|---|
 | `phones_disconnected` | A resident who left is signed out; an undo does not sign them in again. |
+| `unit_left` | A resident who lives elsewhere too moves to the other unit; an undo does not move the card back. |
 | `customer_number` | A customer number that was given is not given again. |
 
 ### Save
@@ -124,12 +144,75 @@ On the card of who entered, `side` is `entering`, `opened` has the new accounts,
 screen of the next customer is found by `GET /customers` (the new customer's card), never through the old one's.
 
 `undo.why` (when `possible` is false): `bill_issued` (a bill of it was issued), `changed_since` (the place, an account or the stay was
-changed by hand since).
+changed by hand since, or a later turnover of the same place comes first), `not_allowed`.
 
 ### Undo
 
-No body. The path is of who left. Answer:
+No body. The path is of who left. `not_restored` may also have `draft_lost`: a draft that the final one replaced and that can no
+longer be computed. Answer:
 
 ```json answer:TurnoverUndone
 {"id": "t-1", "not_restored": [{"code": "phones_disconnected", "text": "הטלפונים שנותקו לא יחוברו מחדש.", "card_id": "card-1"}]}
+```
+
+## 3. How it is built
+
+- **One plan.** The preview and the save run the same function; the save compares its `plan` (a hash of the days, readings, amounts and
+  row versions) with the one the person saw. The write is inside one savepoint of one write transaction, so two people at once end with
+  one turnover and one `turnover_changed`.
+- **No money rule here.** The final bill is `compute` of `energy_billing` / `water_billing`; the days without a customer are
+  `period_kwh` / `period_m3`. The days of the final bill go from where the account was billed to the last day.
+- **The final draft waits.** It is stored like an automatic draft, which the monthly clean-up leaves alone: the account is closed and
+  nobody would bill those days again. A draft over the last day, or of exactly these days, is replaced by it and comes back with the undo.
+- **The days of an account** (`services/account_span.py`, one settings row per account of a turnover). The meter goes on counting for the
+  next customer, so the history of both accounts, the chart on the paper and the open period stop at the turnover, and
+  `account_passed_on` (409) refuses a bill over the other's days, opening the closed account again, moving it to another customer, and an
+  earlier start of the new one. An account that was never part of a turnover has no row, and nothing about it changes.
+- **What an undo needs** is one settings row per turnover: ids and dates, never a name. No migration.
+- **The account's name** is on the bills of the next customer, so a name that carries a name of who left is written anew from the place.
+- **Audit**: `customers.turnover` and `customers.turnover.undo`, with ids, dates and codes only.
+
+## 4. Not built
+
+- The screen (the customer card's row).
+- A turnover in advance: the last day must be over, because the last reading is part of what the person approves.
+- Splitting a floor into units, or several units into a floor, while it passes on.
+- Offering the unit's own meters when he holds several places (needs the unit of a meter: METERS-EASY-CONNECT-2780); until then the
+  person chooses the accounts.
+- A mark "final" on the paper, and other words there for a meter that did not report: the sentence about the next bill is the one of a
+  regular bill.
+- Water accounts while the water module is off: they are not part of the action.
+- Arabic and Russian texts.
+
+## 5. Tests
+
+`smplwise_vms/backend/tests/test_customer_turnover_2780.py`, committed before the code. By hand, at 0.5000 and VAT 18%:
+
+- electricity: 1 kWh an hour, 1 to 14 September = 14 x 24 = 336.00 kWh x 0.5000 = 168.00, with VAT 198.24;
+- water: 0.020 m3 an hour, the same days = 336 x 0.020 = 6.720 m3; water 67.20 + VAT 12.10, sewage 33.60 + VAT 6.05: 118.95.
+
+## Register rows (for the lead; `management/*.json` is not edited on this branch)
+
+`management/tasks.json`:
+
+```json
+{"id": "CUSTOMER-TURNOVER-2780", "title": "One action when a unit passes from one customer to the next: last day, final draft, new account, undo (server, off)", "epic": "TENANTS",
+ "phase": "V2", "dependencies": ["CUSTOMER-CARD-2780"], "chapters": [], "screens": [], "owner_role": "backend",
+ "requires_hardware": false,
+ "acceptance": ["A preview that writes nothing; saved whole or not at all; the final bill is a draft a person issues; issued bills never change; days between two customers are on no bill", "Neither customer reads a bill, a request, consumption or a document of the other; whoever holds one side of the permissions only is refused without a detail", "One undo as long as no bill was issued; nothing changes while customers.enabled is off"],
+ "requirement_ids": ["R-CUSTOMER-TURNOVER-2780-1"], "test_ids": ["AT-CUSTOMER-TURNOVER-2780-1"], "status": "REVIEW", "blocker": null,
+ "priority": "P1", "deliverables": ["smplwise_vms/backend/smplwise/services/customer_turnover.py", "smplwise_vms/backend/smplwise/services/account_span.py", "smplwise_vms/backend/smplwise/routers/customer_turnover.py", "smplwise_vms/backend/smplwise/wire/customer_turnover.py", "docs/changes/CUSTOMER-TURNOVER-2780.md"],
+ "evidence": [],
+ "owner": null, "commit": null, "actual_cost_usd": null}
+```
+
+`management/test_catalog.json`:
+
+```json
+{"id": "AT-CUSTOMER-TURNOVER-2780-1", "requirement_ids": ["R-CUSTOMER-TURNOVER-2780-1"], "task_ids": ["CUSTOMER-TURNOVER-2780"],
+ "title": "A unit passes from one customer to the next: permissions, preview, two bills by hand, whole or not at all, two people at once, undo, and nothing of one customer is read by the other", "kind": "acceptance",
+ "preconditions": ["Build tied to a recorded commit"],
+ "procedure": ["python -m pytest smplwise_vms/backend/tests/test_customer_turnover_2780.py"],
+ "expected": "All tests pass", "status": "NOT_RUN", "notes": "Registered 2026-12-22.",
+ "commit": null, "environment": null, "evidence": [], "executed_at": null}
 ```

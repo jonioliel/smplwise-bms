@@ -274,7 +274,7 @@ def test_what_changed_since_the_preview_is_shown_again_first(w):
 
 def test_two_people_at_once_only_one_turns_the_unit_over(w):
     """The same unit, the same minute, two different people entering: one is saved, the other is told to look again."""
-    other = {"name": "רות אלמוג", "kind": "person", "phone": "050-000-0105"}
+    other = {"name": "רות אלמוג", "kind": "person", "phone": "050-000-0105", "contacts": [w.g.cards[NEW]["id"]]}
     sends = [{**w.body(), "plan": w.preview()["plan"], "client_request_id": uuid.uuid4().hex},
              {**w.body(next=other), "plan": w.preview(next=other)["plan"], "client_request_id": uuid.uuid4().hex}]
     start, answers = threading.Barrier(2), []
@@ -461,7 +461,7 @@ def test_the_empty_days_are_on_nobodys_bill(w):
 
 
 def test_leaving_first_and_entering_later(w):
-    first = w.save(next=None, starts_on=None, ends_on="2026-09-05")
+    first = w.save(next=None, starts_on=None, ends_on="2026-09-05", accept=True)  # Noam's card is there already, and is nobody's yet
     assert first["starts_on"] is None and w.ask("GET", f"{URL}/{w.old['id']}")["holdings"][0]["ends_on"] == "2026-09-05"
     assert codes(w.preview(next=None, starts_on=None, ends_on="2026-09-06")["blockers"]) == ["already_left"]
     p = w.preview()
@@ -554,20 +554,23 @@ def test_a_bill_that_cannot_be_computed_stands_in_the_way(w):
     assert codes(p["blockers"]) == ["bill_failed"] and "01.09.2026" in p["blockers"][0]["text"] and p["accounts"][0]["final"] is None
 
 
-def test_a_draft_past_the_last_day_is_replaced_and_comes_back_with_the_undo(w):
-    draft = w.draft(w.acc["id"], {"from": "2026-09-01", "to": "2026-09-16"})
+@pytest.mark.parametrize("to, total", [("2026-09-16", "226.56"), ("2026-09-14", "198.24")])
+def test_a_draft_over_the_last_day_is_replaced_and_comes_back_with_the_undo(w, to, total):
+    """Also a draft a person made of exactly these days: such a draft is cleaned away after a month, and nobody would bill them again."""
+    draft = w.draft(w.acc["id"], {"from": "2026-09-01", "to": to})
     before = w.state()
     a = w.preview(leaving=[])["accounts"][0]
-    assert [(d["bill_id"], d["period"]["to"], d["total"]) for d in a["replaces"]] == [(draft["id"], "2026-09-16", "226.56")]
+    assert [(d["bill_id"], d["period"]["to"], d["total"]) for d in a["replaces"]] == [(draft["id"], to, total)]
+    assert (a["final"]["bill_id"], a["final"]["total"]) == (None, "198.24")
     done = w.save(leaving=[])
-    assert [b["period"]["to"] for b in w.bills(w.old) if b["state"] == "draft"] == ["2026-09-14"]
+    assert [(b["period"]["to"], b["origin"]) for b in w.bills(w.old) if b["state"] == "draft"] == [("2026-09-14", "auto")]
     assert codes(w.undo(done)["not_restored"]) == ["customer_number"]
-    assert [b["period"]["to"] for b in w.bills(w.old) if b["state"] == "draft"] == ["2026-09-16"]
+    assert [(b["period"]["to"], b["origin"]) for b in w.bills(w.old) if b["state"] == "draft"] == [(to, "manual")]
     assert w.state()["energy_bills"] == before["energy_bills"]
 
 
 def test_a_customer_without_an_account_just_passes_the_unit_on(w):
-    w.old = w.customer("אלי מזרחי", billing=False, holdings=[{"unit_id": w.ids["a9"], "starts_on": None}])
+    w.old = w.customer("אלי מזרחי", billing=False, holdings=[{"unit_id": w.ids["a9"], "starts_on": None}], contacts=[w.g.cards["אלי מזרחי"]["id"]])
     p = w.preview(next={"name": "רות אלמוג"})
     assert p["ready"] is True and p["accounts"] == [] and p["next"] == {"id": None, "name": "רות אלמוג", "opens_billing": False}
     w.save(next={"name": "רות אלמוג"})
@@ -575,7 +578,7 @@ def test_a_customer_without_an_account_just_passes_the_unit_on(w):
 
 
 def test_a_customer_that_exists_enters(w):
-    known = w.customer("רות אלמוג", billing=False)
+    known = w.customer("רות אלמוג", billing=False, contacts=[w.g.cards[NEW]["id"]])
     p = w.preview(next={"customer_id": known["id"]})
     assert p["next"] == {"id": known["id"], "name": "רות אלמוג", "opens_billing": True}
     w.save(next={"customer_id": known["id"]})
@@ -615,6 +618,14 @@ def test_what_was_changed_by_hand_since_is_not_overwritten(w):
     done = w.save()
     new = w.next_card()
     w.ask("PATCH", f"{URL}/{new['id']}/holdings/{new['holdings'][0]['id']}", {"revision": new["revision"], "ends_on": "2026-12-31"})
+    assert codes(w.undo(done, expect=409)["details"]["why"]) == ["changed_since"]
+
+
+def test_a_new_account_that_was_given_to_somebody_else_since_is_not_deleted(w):
+    done = w.save()
+    new = w.accounts(w.next_card())[0]
+    other = w.customer("אלי מזרחי")
+    w.ask("PATCH", f"{API}/energy/accounts/{new['id']}", {"base_revision": new["revision"], "customer_id": other["billing"]["id"]})
     assert codes(w.undo(done, expect=409)["details"]["why"]) == ["changed_since"]
 
 
@@ -687,6 +698,7 @@ def test_the_closed_accounts_stay_apart(w):
     url = f"{API}/energy/accounts"
     assert w.ask("PATCH", f"{url}/{old['id']}", {"base_revision": old["revision"], "status": "active"}, expect=409)["code"] == "account_passed_on"
     assert w.ask("PATCH", f"{url}/{new['id']}", {"base_revision": new["revision"], "first_period_start": "2026-09-01"}, expect=409)["code"] == "account_passed_on"
+    assert w.ask("PATCH", f"{url}/{old['id']}", {"base_revision": old["revision"], "customer_id": new["customer"]["id"]}, expect=409)["code"] == "account_passed_on"
     for aid, days in ((old["id"], {"from": "2026-09-15", "to": "2026-09-16"}), (new["id"], {"from": "2026-09-10", "to": "2026-09-16"})):
         r = w.c.post(f"{url}/{aid}/bills", json={"period": days, "client_request_id": uuid.uuid4().hex})
         assert r.status_code in (409, 422), r.text
@@ -766,6 +778,26 @@ def test_whoever_stays_is_not_disconnected(w):
     assert [(x["name"], x["action"]) for x in w.preview(leaving=[])["people"]] == [(OLD, "stay"), (NEW, "start")]
     w.save(leaving=[])
     assert w.g.rows("SELECT removed_at FROM tenant_cards WHERE id = ?", w.g.cards[OLD]["id"])[0]["removed_at"] is None
+
+
+def test_a_resident_who_is_nobodys_is_said_before_the_save(w):
+    """A card in the unit that was never linked to a customer stays signed in: whoever turns the unit over hears it first."""
+    change = {"next": {"name": "רות אלמוג", "phone": "050-000-0105"}}
+    p = w.preview(**change)
+    assert [(i["code"], i["card_id"]) for i in p["missing"]] == [("resident_unlinked", w.g.cards[NEW]["id"])] and NEW in p["missing"][0]["text"]
+    assert w.save(expect=409, **change)["code"] == "turnover_missing"
+    w.save(accept=True, **change)
+    assert w.g.rows("SELECT removed_at FROM tenant_cards WHERE id = ?", w.g.cards[NEW]["id"])[0]["removed_at"] is None
+
+
+def test_the_undo_leaves_a_billing_customer_that_was_there_before(w):
+    """Who entered had a customer number and no card here: the undo takes back the card, and the number stays as it was."""
+    known = w.ask("POST", f"{API}/energy/customers", {"name": "רות אלמוג"}, expect=201)
+    before = w.state()
+    done = w.save(leaving=[], accept=True, next={"name": "רות אלמוג", "energy_customer_id": known["id"]})
+    assert done["undo"]["permanent"] == []
+    assert w.undo(done)["not_restored"] == [] and w.state() == before
+    assert w.ask("GET", f"{API}/energy/customers/{known['id']}")["name"] == "רות אלמוג"
 
 
 def test_a_second_unit_is_taken_from_a_card_whose_home_is_elsewhere(w):
