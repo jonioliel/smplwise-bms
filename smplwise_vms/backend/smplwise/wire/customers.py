@@ -195,8 +195,8 @@ class AccountOffer(ExactModel):
 
 
 class CustomerPreview(ExactModel):
-    """What the creation form shows before it saves. Nothing is saved. `more`: somebody is registered in the place whom this caller may not
-    see. `can_contact`: this caller may register a new contact there."""
+    """What the creation form shows before it saves. Nothing is saved. `more`: this caller may not see who is registered in the place, or in a
+    part of it (whether somebody is there is not said). `can_contact`: this caller may register a new contact there."""
     makes: list[Made]
     customers: list[PlaceCustomer]
     people: list[PlacePerson]

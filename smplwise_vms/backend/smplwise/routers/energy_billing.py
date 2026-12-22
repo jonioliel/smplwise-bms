@@ -23,7 +23,7 @@ from ..audit import audit
 from ..errors import ApiError
 from ..i18n import lang_of
 from ..rbac import INSTALLATION, Principal, authorize, require
-from ..services import account_span
+from ..services import account_span, customers
 from ..services import energy_billing as eb
 from ..services import energy_billing_store as store
 from ..services import energy_billing_pdf as pdfseam
@@ -39,6 +39,7 @@ from ..services.energy_billing_provider import get_provider
 from ..services.energy_consumption import meter_window
 from ..wire import energy_billing as W, wire
 from ._common import db_of as _db, is_json as _is_json, raw_body as _raw_body, rid as _rid
+from .customer_doors import BillsSaid, save_bills
 
 router = APIRouter()
 
@@ -70,6 +71,11 @@ class CustomerCreate(_Body):
     email: str | None = Field(default=None, max_length=200)
     tax_id: str | None = Field(default=None, max_length=20)
     notes: str | None = Field(default=None, max_length=1000)
+
+
+class CustomerDoor(CustomerCreate):
+    """CUSTOMER-TWO-DOORS-2780: the body while the customers are on (also the water's)."""
+    customer: BillsSaid = Field(default_factory=BillsSaid)
 
 
 class CustomerPatch(CustomerCreate):
@@ -314,6 +320,9 @@ def next_number(principal: Principal = Depends(_manage), conn: sqlite3.Connectio
 
 @router.post("/energy/customers", status_code=201, **wire(W.EnergyCustomer))
 def create_customer(request: Request, principal: Principal = Depends(_manage), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    if customers.enabled(conn):
+        saved = save_bills(request, conn, principal, "electricity", _parse(request, raw, CustomerDoor))
+        return {**eb.customer_dict(conn, eb.get_customer(conn, str(saved.billing_id)), True), "customer": saved.customer}
     body = _parse(request, raw, CustomerCreate)
     cid = eb.create_customer(conn, principal.user_id, body.model_dump())
     audit(conn, actor=principal, action="energy.customer.create", decision="allowed", resource_type="energy_customer", resource_id=cid, request_id=_rid(request))

@@ -22,16 +22,16 @@ from __future__ import annotations
 import sqlite3
 from typing import Any
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, Query, Request, Response
 from fastapi.routing import APIRoute
-from pydantic import BaseModel, ConfigDict, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
 from starlette.concurrency import run_in_threadpool
 
 from ..audit import audit
-from ..auth import conn_label, current_principal, current_principal_ro, get_conn, get_read_conn, principal_light
+from ..auth import conn_label, current_principal, current_principal_ro, get_conn, get_read_conn, principal_light, settings_of
 from ..errors import ApiError, field_error, not_found
 from ..rbac import INSTALLATION, Principal, require
-from ..services import step_up
+from ..services import customer_doors, customers, step_up
 from ..services.tenants import activity, card_units, privacy, store, unit_types
 from ..services.tenants import settings_doc as sd
 from ..services.tenants import vocabulary  # TENANTS-BOARD-2690: the one reader of the site kind (the screens' words)
@@ -42,6 +42,7 @@ from ..services.tenants.text import msg
 from ..wire import tenants as W
 from ..wire import wire
 from ._common import rid as _rid
+from .customer_doors import ResidentSaid, checked
 
 ERRORS: dict[str, tuple[int, str]] = {
     "tenants_settings_moved": (409, "settings_moved"), "tenants_card_moved": (409, "card_moved"), "tenants_unit_moved": (409, "unit_moved"),
@@ -348,6 +349,11 @@ class CardIn(CardFields):
     unit_id: StrictStr
 
 
+class CardDoor(CardIn):
+    """CUSTOMER-TWO-DOORS-2780: the body of a new card while the customers are on."""
+    customer: ResidentSaid = Field(default_factory=ResidentSaid)
+
+
 class CardPatch(CardFields):
     revision: StrictInt
 
@@ -363,13 +369,19 @@ def _fields(body: BaseModel, *drop: str) -> dict[str, Any]:
 
 
 @router.post("/tenants/cards", status_code=201, **wire(W.TenantCardAnswer))
-def create_card(request: Request, body: CardIn, principal: Principal = Depends(current_principal),
+def create_card(request: Request, sent: Any = Body(), principal: Principal = Depends(current_principal),
                 conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    """TENANTS-CORE-2690: a new resident card in a unit (`tenants.manage` on the unit's building)."""
+    """TENANTS-CORE-2690: a new resident card in a unit (`tenants.manage` on the unit's building). CUSTOMER-TWO-DOORS-2780: while the
+    customers are on, with the customer it belongs to (`CardDoor`); else the body and the answer are the card's alone (`CardIn`)."""
+    body = checked(CardDoor if customers.enabled(conn) else CardIn, sent, "body")
     v = Viewer(conn, principal)
     u = _readable_unit(v, body.unit_id)
     require(conn, principal, MANAGE, ("building", u["building_id"]))
     try:
+        if isinstance(body, CardDoor):
+            saved = customer_doors.save_resident(customer_doors.Door(conn, principal), settings_of(request), u, _fields(body, "unit_id", "customer"),
+                                                 body.customer.model_dump(), activity.user(principal, _rid(request)))
+            return {"card": _card_detail(v, saved.card or {}), "customer": saved.customer}
         c = store.create_card(conn, unit_id=u["id"], fields=_fields(body, "unit_id"), actor=activity.user(principal, _rid(request)))
     except FieldInvalid as e:
         raise _invalid(e) from e

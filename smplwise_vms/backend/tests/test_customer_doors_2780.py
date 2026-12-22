@@ -527,16 +527,16 @@ def test_the_residents_side_is_not_told_about_bills(g):
     tariff(g)
     phone = {"phone": "050-555-0183", "tax_id": "510000183", "email": "t@niv.example"}
     billed = bill(g, "Tamar Niv", kind="company", place=at(g, "a6"), contact={}, details=phone, accounts=[{"medium": "electricity", "meter_ids": [mid]}])["customer"]["id"]
-    plain = person(g, "a7", "Tamar Niv", details={"phone": phone["phone"]}, not_same=[billed], kind="company")["customer"]["id"]
+    plain = person(g, "a7", "Tamar Niv", details={"phone": phone["phone"]}, not_same=[billed], kind="company", tax_id=phone["tax_id"])["customer"]["id"]
     g.bind("alona", "tenants_manager", "building", g.ids["building"])
-    typed = {"name": "Tamar Niv", "phone": phone["phone"], "unit_id": g.ids["a10"], "lives_from": FIRST}
+    typed = {"name": "Tamar Niv", "phone": phone["phone"], "tax_id": phone["tax_id"], "unit_id": g.ids["a10"], "lives_from": FIRST}
     found = {s["id"]: s for s in look(g, "residents", user="alona", **typed)["same"]}
     assert set(found) == {billed, plain}
     for s in found.values():
         assert not {"phone", "email", "tax_id"} & set(s) and s["energy_customer_id"] is None and s["customer_number"] is None
     strip = [{k: v for k, v in found[c].items() if k not in ("id", "places")} for c in (billed, plain)]
-    assert strip[0] == strip[1]
-    r = person(g, "a10", "Tamar Niv", user="alona", details={"phone": phone["phone"]}, expect=409)
+    assert strip[0] == strip[1] and strip[0]["reasons"] == ["tax", "phone", "name"]
+    r = person(g, "a10", "Tamar Niv", user="alona", details={"phone": phone["phone"]}, tax_id=phone["tax_id"], expect=409)
     assert {s["id"]: s for s in r["details"]["same"]} == found, "the refusal says no more than the form did"
     held = look(g, "residents", user="alona", name="Uri", unit_id=g.ids["a6"], lives_from=FIRST)
     assert [c["customer_number"] for c in held["customers"]] == [None] and held["accounts"] == []
@@ -568,6 +568,9 @@ def test_a_private_identity_number_is_not_told_by_the_question(g):
         [s] = same("rita", tax_id=number, name=name, phone=phone)
         assert s["reasons"] == ["phone", "name"] and s["phone"] == phone and "tax_id" not in s
         assert same(tax_id=number)[0]["reasons"] == ["tax"] and same(tax_id=number)[0]["tax_id"] == number
+    g.bind("alona", "tenants_manager", "building", g.ids["building"])
+    person(g, "a7", "Gal Sela", details={"phone": "050-555-0174"}, tax_id="000000083")
+    assert same("alona", tax_id="000000083") == [], "the same answer as for a private customer with bills"
     [firm] = same("rita", tax_id="510000183")
     assert (firm["reasons"], firm["tax_id"]) == (["tax"], "510000183"), "the number of a business is on its bills"
 

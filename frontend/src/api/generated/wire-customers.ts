@@ -91,8 +91,8 @@ export interface CustomerList {
 }
 
 /**
- * What the creation form shows before it saves. Nothing is saved. `more`: somebody is registered in the place whom this caller may not
- * see. `can_contact`: this caller may register a new contact there.
+ * What the creation form shows before it saves. Nothing is saved. `more`: this caller may not see who is registered in the place, or in a
+ * part of it (whether somebody is there is not said). `can_contact`: this caller may register a new contact there.
  */
 export interface CustomerPreview {
   makes: ("contact" | "customer" | "electricity_account" | "place" | "resident" | "water_account")[];
