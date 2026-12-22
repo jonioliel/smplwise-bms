@@ -167,8 +167,8 @@ def build(settings, monkeypatch) -> World:
         return b"%PDF-1.7 " + str(snapshot["bill"]["number"]).encode() + b"\n%%EOF"
 
     pdfseam.set_renderer(draw)
+    g.card("a5", PARTNER, PHONE_PARTNER)  # before the switch: with it on, a new resident comes with a customer of his own
     set_switch(g.db, "customers.enabled", True)
-    g.card("a5", PARTNER, PHONE_PARTNER)
     w.api("POST", "/energy/vat-rates", {"effective_from": "2025-01-01", "rate_percent": "18"}, 201)
     w.tariff = w.api("POST", "/energy/tariffs", {"name": "כללי", "price": "0.5000", "price_mode": "ex_vat", "effective_from": "2026-01-01"}, 201)["id"]
     a5, a9 = g.ids["a5"], g.ids["a9"]
