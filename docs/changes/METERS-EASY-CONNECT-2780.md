@@ -111,6 +111,18 @@ last changed. A meter that was not read for 20 minutes gives no sample, and "not
 and here alike. A meter without a reading sensor of its own, and every meter that was connected before this version, keeps the state it had.
 Bills are not touched.
 
+### The reading clock of meters connected earlier
+
+A meter connected before this version does not know the reading sensor of its device, so it can say "reporting" while its measurements are
+old. Nothing is changed by itself. `GET /energy/connect` lists these meters in `clocks` (name, last real reading, the state now and the state
+after), the first step of the wizard shows them in one line, and `POST /energy/connect/clocks {"meter_ids": [...]}` completes the ones that were
+approved. It needs `energy.manage`, writes one `energy.meter.update` audit row per meter (`"via": "connect", "fields": ["reading_clock"]`), and a
+repeated call does nothing.
+
+It adds rows to `energy_meter_sensors` only. The registry row, the stored readings, the consumption and the bills stay as they are, and
+measurements a person chose are kept. From then on the meter follows the rules above: when its device was not read for 20 minutes no sample is
+taken, and the next real reading closes the gap, so the total is the same.
+
 A page that calls this route has to be added to its rule in `page_routes.json` (today: `#/infra/electricity/meters`).
 
 ### A read every five minutes

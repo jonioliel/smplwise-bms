@@ -1,4 +1,4 @@
-import type { ConnectAdapter, ConnectCheck, ConnectItem, FoundMeter, FoundMeters, MeterPlace } from '../api/electricity-connect';
+import type { ClockMeter, ConnectAdapter, ConnectCheck, ConnectItem, FoundMeter, FoundMeters, MeterPlace } from '../api/electricity-connect';
 
 /**
  * METERS-EASY-CONNECT-2780: invented meters for the static demo, the specs and the evidence pictures - no real building, device or
@@ -58,7 +58,15 @@ export function demoFound(n = 24, long = false): FoundMeters {
     if (items[9]) items[9] = { ...items[9], name: 'לוח חשמל ראשי של אגף המשרדים בקומה התשיעית כולל מזגנים שרתים ותאורת חירום לפי תוכנית הדגמה מספר שתים עשרה מעודכן'.slice(0, 120) };
   }
   const units = long ? UNITS.map((u) => (u.id === 'un16' ? { ...u, label: 'משרדי הנהלת הבניין וחדר הישיבות הגדול באגף המזרחי' } : u)) : UNITS;
-  return { items, truncated: false, floors: FLOORS, units };
+  return { items, truncated: false, floors: FLOORS, units, clocks: [] };
+}
+
+/** Meters that were connected earlier and can get their reading clock; one of them was not read for a long time. */
+export function demoClocks(n = 3, long = false): ClockMeter[] {
+  return Array.from({ length: n }, (_x, i) => ({
+    meter_id: `k${i + 1}`, name: long && i === 0 ? 'לוח חשמל ראשי של אגף המשרדים בקומה התשיעית כולל מזגנים שרתים ותאורת חירום לפי תוכנית הדגמה' : `דירה ${i + 1} קומה ${1 + (i % 6)}`,
+    read_at: i % 3 === 1 ? '2026-12-22T09:15:00Z' : '2026-12-22T12:48:00Z', state: 'reporting' as const, state_after: i % 3 === 1 ? ('not_reporting' as const) : ('reporting' as const),
+  }));
 }
 
 /** The place two ids stand for, as the server answers it. */
@@ -83,7 +91,7 @@ export function demoCheck(found: FoundMeters, items: readonly ConnectItem[]): Co
 }
 
 let demo: FoundMeters | null = null;
-const state = () => (demo ??= demoFound());
+const state = () => (demo ??= { ...demoFound(), clocks: demoClocks() });
 const later = <T>(v: T): Promise<T> => new Promise((r) => setTimeout(() => r(v), 60));
 
 export const demoConnect: ConnectAdapter = {
@@ -99,5 +107,12 @@ export const demoConnect: ConnectAdapter = {
     }
     const n = (s: string) => out.filter((o) => o.status === s).length;
     return later({ items: out, created: n('created'), existing: n('exists'), failed: n('failed') });
+  },
+  addClocks: (ids) => {
+    const s = state();
+    const left = s.clocks.filter((c) => !ids.includes(c.meter_id));
+    const n = s.clocks.length - left.length;
+    s.clocks = left;
+    return later(n);
   },
 };

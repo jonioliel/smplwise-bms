@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, type Page } from '@playwright/test';
 import { installElectricityMock, PERMS, url } from './electricity-mocks';
-import { demoFound } from '../src/electricity/connect-mock';
+import { demoClocks, demoFound } from '../src/electricity/connect-mock';
 import { UI_LANG_MIRROR } from '../src/i18n/ui-lang-boot';
 
 // METERS-EASY-CONNECT-2780: the pictures of the evidence folder (an invented building; no real meter, name or number). Off unless asked for:
@@ -72,5 +72,15 @@ for (const [size, width, height] of SIZES) {
     await page.locator(`${PAGE} elec-meter-card [data-meter-place]`).click();
     await page.locator(`${PAGE} elec-meter-card [data-place-select]`).waitFor();
     await shots(page, 'he-light')('7-place');
+  });
+  test(`the reading clock of meters connected earlier: ${size}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await installElectricityMock(page, { perms: PERMS.bills, found: { ...demoFound(20), clocks: demoClocks(3) } });
+    await page.goto(url('/infra/electricity/meters?connect=1'));
+    const w = (sel: string) => page.locator(`${PAGE} elec-connect-wizard ${sel}`);
+    await w('[data-connect-clocks]').waitFor();
+    await shots(page, 'he-light')('8-clocks-line');
+    await w('[data-connect-clocks-open]').click();
+    await shots(page, 'he-light')('9-clocks');
   });
 }
