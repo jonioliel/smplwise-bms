@@ -516,6 +516,8 @@ export const elecCss = css`
   /* ELEC-ONE-PLACE-2780: a row of tabs of these pages (shell/tab-row.ts) keeps the same key */
   sw-tabs[data-tab-row] {
     --sw-tabs-key-h: var(--elec-key-sm);
+    --sw-tabs-track-r: var(--sw-r-pill);
+    --sw-tabs-key-r: var(--sw-r-pill);
   }
 
   /* chips */
