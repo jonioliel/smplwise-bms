@@ -1,8 +1,8 @@
 /**
  * USR2: the strings of the Arx-only identity screens - the sign-in page's "משתמש Arx" mode, the welcome (set-password) page and
  * Settings › משתמשים והרשאות › משתמשי Arx. Hebrew first; the English column is used when the document language is English (a missing
- * key falls back to the Hebrew). The sign-in page never names the home platform (UI_COPY_RULES: "משתמש תשתית המערכת"); only the
- * settings tab may say "Home Assistant". `{name}` placeholders are filled by `lit(key, { name })`.
+ * key falls back to the Hebrew). No text here names the home platform (UI_COPY_RULES: "משתמש תשתית המערכת" on the sign-in page, "מערכת
+ * הבית" on the users page) but the service identity card's (`si*`), an installer's technical detail. `{name}` placeholders are filled by `lit(key, { name })`.
  */
 import { docLang, fill, registerCatalogue } from './core';
 import { packTable } from './lang-packs';
@@ -61,7 +61,7 @@ const he = {
   setPassword: 'שמירת הסיסמה',
   // settings tab
   tab: 'משתמשי Arx',
-  tabSub: 'אנשים שקיימים רק ב־Arx (עובדים, צוות ספקים) - ללא חשבון ב־Home Assistant. נכנסים בגישה מרחוק בלבד, עם תפקיד אחד בהיקף אחד.',
+  tabSub: 'אנשים שקיימים רק ב־Arx (עובדים, צוות ספקים) - ללא חשבון במערכת הבית. נכנסים בגישה מרחוק בלבד, עם תפקיד אחד בהיקף אחד.',
   // CR-LOCAL-ID-SWITCH-2442: the feature switch lives on this tab (a system administrator); everyone else reads the state
   off: 'משתמשי Arx כבויים: אי אפשר ליצור משתמשים כאלה, ואף אחד מהם לא יכול להיכנס.',
   offNotAdmin: 'רק מנהל מערכת יכול להפעיל אותם.',
@@ -87,7 +87,7 @@ const he = {
   factorOn: 'פעיל',
   factorOff: 'כבוי',
   adminBadge: 'הרשאות ניהול',
-  haBadge: 'גם ב־Home Assistant',
+  haBadge: 'גם במערכת הבית',
   displayName: 'שם תצוגה',
   email: 'דוא״ל (לא חובה)',
   notes: 'הערה (לא חובה)',
@@ -136,7 +136,7 @@ const he = {
   endSessions: 'ניתוק כל הכניסות',
   changeRole: 'שינוי תפקיד',
   export: 'ייצוא CSV',
-  suggestAlso: 'לאדם הזה יש גם חשבון ב־Home Assistant. לשקול להשבית גם אותו (לא נעשה אוטומטית).',
+  suggestAlso: 'לאדם הזה יש גם חשבון במערכת הבית. לשקול להשבית גם אותו (לא נעשה אוטומטית).',
   empty: 'עדיין אין משתמשי Arx.',
   never: 'מעולם לא',
   sessions: 'כניסות פעילות',

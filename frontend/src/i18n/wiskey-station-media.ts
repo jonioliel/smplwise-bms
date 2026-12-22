@@ -51,6 +51,19 @@ const he = {
       failed: 'לא ניתן לפתוח דיבור',
     },
   },
+  // STATION-LIVE-TOGGLE-2770: a card's camera as a picture or live video (the two entry screens' common button and each card's own)
+  picture: {
+    group: 'תצוגת המצלמות',
+    still: 'תמונה',
+    live: 'וידאו חי',
+    off: 'כבוי בהגדרות',
+    offHint: 'וידאו חי של התחנות כבוי בהגדרות המערכת',
+    showLive: 'הצגת וידאו חי · {name}',
+    showStill: 'הצגת תמונה · {name}',
+    liveTag: 'חי',
+    connecting: 'מתחבר',
+    failed: 'וידאו לא זמין',
+  },
   // WISKEY-TALK-DIAL-2382: "dial the station" in the drawer's call section - Arx's own talk session, its in-call state, and why not
   dial: {
     dial: 'חיוג לעמדה',

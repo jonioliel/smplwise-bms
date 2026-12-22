@@ -781,7 +781,7 @@ function previewView(ctx: SectionCtx): Parts {
 
 // ---------------------------------------------------------------- schedule changes: a part of its own (committee-schedules.ts)
 
-interface SchedulesPart { renderSchedules(ctx: SectionCtx, home: () => void, building?: string): Parts; resetSchedules(): void }
+interface SchedulesPart { renderSchedules(ctx: SectionCtx, home: () => void, building?: string, whereLine?: Node | null): Parts; resetSchedules(): void }
 let schedulesPart: SchedulesPart | null = null;
 let partLoading = false;
 let partFailed = false;
@@ -794,7 +794,7 @@ function loadPart(ctx: SectionCtx): void {
 }
 
 function schedulesView(ctx: SectionCtx): Parts {
-  if (schedulesPart) return schedulesPart.renderSchedules(ctx, () => go(ctx, { k: 'home' }), named());
+  if (schedulesPart) return schedulesPart.renderSchedules(ctx, () => go(ctx, { k: 'home' }), named(), whereLine(ctx));
   if (!partLoading && !partFailed) loadPart(ctx);
   return [bar(ctx, say(ctx, 'schedules'), { k: 'home' }), partFailed
     ? h('button', { class: 'btn soft', attrs: { type: 'button', 'data-action': 'retry' }, on: { click: () => loadPart(ctx) } }, say(ctx, 'partFailed'))

@@ -8,6 +8,8 @@
  * was saved for offline reading (the person and the sections' parts) is dropped after MAX_AGE_DAYS; one part is kept only below
  * PART_MAX_CHARS; `me` is rebuilt field by field. Never put into a part: photos, payment references, whole inquiry threads, anything
  * that opens the gate.
+ * RESIDENT-SAME-PERSON-2780: the record is one for every tab of the browser, so it names the device whose person and parts it holds
+ * (`who`); another person starts with no parts, and a page never reads or changes the parts of another one's (app.ts).
  * This module is the only place the page touches localStorage (tests/unit-resident-2690.spec.ts).
  */
 import { timeoutsOf, type BuildingFace, type Me } from './api';
@@ -34,12 +36,15 @@ export interface Saved {
   tab: string | null;
   /** the resident signed out while the gate could not be told: never open home again until it has heard it */
   signoutPending: boolean;
+  /** the device that sign-out ends, and the device the person and the parts are of (RESIDENT-SAME-PERSON-2780) */
+  signoutOf: string | null;
+  who: string | null;
 }
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 export function emptySaved(): Saved {
-  return { link: null, face: null, lang: null, paired: false, me: null, savedAt: null, parts: {}, tab: null, signoutPending: false };
+  return { link: null, face: null, lang: null, paired: false, me: null, savedAt: null, parts: {}, tab: null, signoutPending: false, signoutOf: null, who: null };
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -129,13 +134,15 @@ function clean(raw: unknown, now: Date): { saved: Saved; expired: boolean } {
   s.parts = isObj(raw.parts) ? raw.parts : {};
   s.tab = str(raw.tab, 40);
   s.signoutPending = raw.signoutPending === true;
+  s.signoutOf = str(raw.signoutOf, 64);
+  s.who = str(raw.who, 64) ?? s.me?.device.id ?? null; // a record from before the field: the saved person's
   const at = s.savedAt ? Date.parse(s.savedAt) : Number.NaN;
   let expired = false;
   if (!Number.isFinite(at) || now.getTime() - at > MAX_AGE_DAYS * 86_400_000) {
     expired = raw.me != null || Object.keys(s.parts).length > 0 || raw.savedAt != null;
     s.me = null; // too old (or never stamped): the person and what was shown to them go; the building, its link and the language stay
     s.parts = {};
-    s.savedAt = null;
+    s.savedAt = s.who = null;
   }
   return { saved: s, expired };
 }
@@ -163,9 +170,11 @@ export class SavedState {
     return found.saved;
   }
 
-  /** Merge and keep; writing the person's data or a part stamps the time it was saved. */
+  /** Merge and keep; writing the person's data or a part stamps the time it was saved. Another person starts with no parts. */
   patch(p: Partial<Saved>): void {
-    const next = { ...this.read(), ...p };
+    const was = this.read();
+    const who = p.me?.device.id ?? was.who;
+    const next = { ...was, ...(who === was.who ? {} : { parts: {} }), ...p, who };
     if ('me' in p || 'parts' in p) next.savedAt = this.now().toISOString();
     this.write(next);
   }
@@ -193,7 +202,7 @@ export class SavedState {
    * the gate has not heard yet stays marked). */
   forgetPersonal(): void {
     const s = this.read();
-    this.write({ ...emptySaved(), link: s.link, face: s.face, lang: s.lang, signoutPending: s.signoutPending });
+    this.write({ ...emptySaved(), link: s.link, face: s.face, lang: s.lang, signoutPending: s.signoutPending, signoutOf: s.signoutOf });
   }
 
   private write(saved: Saved): void {

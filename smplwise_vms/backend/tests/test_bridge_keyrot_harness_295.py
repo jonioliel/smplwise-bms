@@ -24,6 +24,7 @@ from fake_bridge_rotation_peer import FakePeer
 from smplwise.db import Database
 from smplwise.main import create_app
 from smplwise.services import bridge_install, bridge_keys as bk, bridge_rotation as br, bridge_rotation_peer as peers, ha_bridge, ha_client
+from smplwise.services import wiskey_feed  # noqa: F401 - it subclasses httpx.Client, so it loads before the harness replaces that class
 
 API = "/api/v1"
 KEY_API = f"{API}/system/bridge-key"

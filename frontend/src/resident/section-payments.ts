@@ -103,9 +103,13 @@ let busy = false;
 let message: { key: PayKey; ok: boolean } | null = null;
 let copied: string | null = null;
 let loadedAt = 0;
-/** whose rows are in memory (the paired device): another device's session never sees them */
-let who: string | null = null;
+let owner = '';
 const FRESH_MS = 60_000;
+/** RESIDENT-SAME-PERSON-2780: whom the state above is of - the page's generation and the device: another person, also one who signed in
+ * without a sign-out here, starts with none of it. */
+const ownerOf = (ctx: SectionCtx): string => `${ctx.generation}:${ctx.me.device.id}`;
+/** Every answer asks this first: a late one of the previous person changes nothing - not the memory, not what is saved, not the screen. */
+const live = (ctx: SectionCtx): boolean => ownerOf(ctx) === owner;
 
 function say(ctx: SectionCtx, key: PayKey, vars: Record<string, string | number> = {}): string {
   return fill(ctx.t(PAY_WORDS[key]), vars);
@@ -142,6 +146,7 @@ function load(ctx: SectionCtx): void {
   loading = true;
   failed = false;
   void ctx.api.get<ChargesAnswer>('charges').then((r: Result<ChargesAnswer>) => {
+    if (!live(ctx)) return;
     loading = false;
     loadedOnce = true;
     loadedAt = Date.now();
@@ -166,6 +171,7 @@ function report(ctx: SectionCtx, c: ResidentCharge): void {
   ctx.rerender();
   const text = note.trim();
   void ctx.api.send<{ charge: ResidentCharge }>('POST', `charges/${c.id}/report`, { ...(means ? { means } : {}), ...(text ? { note: text } : {}) }).then((r) => {
+    if (!live(ctx)) return;
     busy = false;
     if (!r.ok && r.failure.status === 422) {  // the note was refused: the box stays open with the text, to fix it
       message = { key: 'noteRefused', ok: false };
@@ -184,6 +190,7 @@ function report(ctx: SectionCtx, c: ResidentCharge): void {
 
 function copyLink(ctx: SectionCtx, c: ResidentCharge): void {
   const done = () => {
+    if (!live(ctx)) return;
     copied = c.id;
     ctx.rerender();
   };
@@ -252,9 +259,9 @@ function chargeCard(ctx: SectionCtx, c: ResidentCharge, allowed: boolean): HTMLE
 }
 
 function render(ctx: SectionCtx): Node {
-  if (who !== ctx.me.device.id) {
+  if (!live(ctx)) {
     resetPayments();
-    who = ctx.me.device.id;
+    owner = ownerOf(ctx);
   }
   if (!loadedOnce && !loading) {
     const saved = cleanAnswer(ctx.saved.read<ChargesAnswer>(SAVED_KEY));
@@ -323,8 +330,8 @@ function resetPayments(): void {
   means = null;
   message = null;
   copied = null;
+  note = '';
   loadedAt = 0;
-  who = null;
 }
 
 registerSection({

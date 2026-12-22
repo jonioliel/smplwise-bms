@@ -6,8 +6,7 @@ import '../components/sw-segmented';
 import '../components/sw-field';
 import '../components/sw-button';
 import '../components/sw-icon';
-import type { TenantsStructurePicture } from './structure-picture';
-import './structure-picture';
+import { pictureFills, type TenantsStructurePicture } from './structure-picture';
 import './structure-types';
 import './tenants-import';
 import type { SegmentedChange } from '../components/sw-segmented';
@@ -18,8 +17,8 @@ import {
 } from '../api/tenants-structure';
 import { unitTypes, type TenantUnitTypes } from '../api/tenants-unit-types';
 import {
-  STEPPER_MAX, defaultNumbering, fitRestarts, floorFitStep, looseFit, moveTargets, nextLevel, numberingExample, planEmpty, planRows, planTags, storedRows,
-  wizardInput, type FitRestart, type FloorFit, type FloorFitRead, type FloorPages, type Ground, type PicFloor, type PicUnit, type WizardForm,
+  ONE_PAGE, STEPPER_MAX, STEPS_MQ, defaultNumbering, fitRestarts, floorFitStep, looseFit, moveTargets, nextLevel, numberingExample, planEmpty, planRows, planTags, storedRows,
+  wizardInput, type FitRestart, type FloorFit, type FloorFitRead, type Ground, type PicFloor, type PicUnit, type WizardForm,
 } from './structure-logic';
 import { typeWord } from './unit-types-logic';
 import { siteKindOf, tw, unitsW, type SiteKind, type TsKey } from '../i18n/tenants-structure';
@@ -43,8 +42,6 @@ const ROWS_PHONE = 2;
 const ROWS_TABLET = 3;
 /** A tablet: wider than a phone and narrower than 1280 px (768-1279 px; the tablet evidence size is 1024x768). */
 const TABLET_MQ = '(min-width: 48em) and (max-width: 79.9375em)';
-/** Below 1024 px the panels stand one at a time with the steps (the CSS below); wider, side by side while they fit the height. */
-const STEPS_MQ = '(max-width: 63.9375em)';
 /** UNIT-TYPES-2780: `types` - the type of new units and the change of many units (structure-types.ts). */
 const MODES = ['edit', 'types', 'import'] as const;
 type Mode = (typeof MODES)[number];
@@ -53,8 +50,6 @@ type Ask = { what: 'remove' | 'merge' | 'drop' | 'floor'; key: string } | null;
 /** What held the focus before a new layout: the element, the shadow root it is in (this screen's or the picture's), a selector to find it
  * drawn anew, and a field's caret. */
 type FocusMark = { el: HTMLElement; root: ShadowRoot; sel: string | null; range: [number, number] | null };
-/** Every floor of the building on one page: how the picture is drawn to be measured (and shown, when they fit). */
-const ONE_PAGE: FloorPages = { starts: [0], tall: 0 };
 
 /**
  * TENANTS-STRUCT-2690: the "מבנה הבניין" view of Tenant Relations (#/tenants/structure; docs/changes/TENANTS-STRUCT-2690.md) - where
@@ -416,16 +411,6 @@ export class TenantsStructure extends LitElement {
     return this.renderRoot.querySelector('tenants-structure-picture');
   }
 
-  /** The building's panel sets the height: it is on screen, and nothing is left under its last line (side by side the panels are as tall as
-   * the tallest of them). */
-  private buildingFills(): boolean {
-    const panel = this.renderRoot.querySelector<HTMLElement>('[data-structure-building]');
-    const end = panel?.lastElementChild;
-    if (!panel || !end || !panel.getClientRects().length) return false;
-    const cs = getComputedStyle(panel);
-    return panel.getBoundingClientRect().bottom - end.getBoundingClientRect().bottom - parseFloat(cs.paddingBlockEnd) - parseFloat(cs.borderBlockEndWidth) < 1;
-  }
-
   /** What the screen measures for a step of the fit; null while there is nothing to fit (loading, the file import, no floor drawn). */
   private fitRead(): FloorFitRead | null {
     const sc = scrollParentOf(this);
@@ -442,7 +427,7 @@ export class TenantsStructure extends LitElement {
       key: this.fitKey(sc), cap: this.cap, wide, over,
       floor: shown && spare < 1, list: shown && !!cell, canOne: this.canOne,
       step: (cell?.getBoundingClientRect().height ?? 0) + (list ? parseFloat(getComputedStyle(list).rowGap) || 0 : 0),
-      picture: over > 0 && this.buildingFills() ? this.picture?.measure() : undefined,
+      picture: over > 0 && pictureFills(this.renderRoot.querySelector('[data-structure-building]')) ? this.picture?.measure() : undefined,
       wizard: (!wide || this.fit.steps) && this.canEdit && this.step === 'wizard',
     };
   }

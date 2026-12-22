@@ -83,7 +83,7 @@ import '../electricity/permission-rows'; // CR-023: the electricity permission r
 import { energyPermissionLabel } from '../electricity/access';
 import { generatorPermissionLabel } from '../generator/access'; // CR-031 // CR-023: the one source of the energy permission labels
 import { accessControlPermissionLabel } from '../access-control/access'; // CR-036 S3: the access-control permission labels
-import { customRoleSensitive, legacyFiltered } from './system-access-logic'; // WXPERM: legacy permission names in the role editor
+import { customRoleSensitive, legacyFiltered, permissionNames } from './system-access-logic'; // WXPERM: legacy permission names in the role editor
 import { bubbleChrome } from '../styles/bubble-chrome';
 import { secondaryIdentity } from './user-identity'; // UXREST2-295: name and username shown once when equal
 import '../home/sw-home-admin'; // HOME-SIMPLE-2420: the home interface tab
@@ -581,8 +581,11 @@ export class SystemAccess extends LitElement {
     return this.directory?.users.find((u) => u.id === id)?.name ?? id;
   }
 
-  private label(p: string): string {
-    return this.roles?.labels[p] ?? energyPermissionLabel(p) ?? generatorPermissionLabel(p) ?? accessControlPermissionLabel(p) ?? p;
+  /** ACCESS-NAMES-AUTOMATIONS-2780: a permission's name in the reader's language; undefined for one the server does not name. */
+  private nameOf = (p: string): string | undefined => this.roles?.labels[p] ?? energyPermissionLabel(p) ?? generatorPermissionLabel(p) ?? accessControlPermissionLabel(p);
+
+  private names(permissions: readonly string[], more: Record<string, string> = {}): string[] {
+    return permissionNames(permissions, (p) => more[p] ?? this.nameOf(p));
   }
 
   private startWizard(kind: 'user' | 'group', id: string, name: string) {
@@ -704,7 +707,7 @@ export class SystemAccess extends LitElement {
     this.error = '';
     try {
       const r = await syncDirectory();
-      this.flash(r.requested ? tr('הספרייה נדחפה מ־Home Assistant') : r.note ?? tr('הספרייה מתעדכנת אוטומטית כל דקה'));
+      this.flash(r.requested ? tr('רשימת המשתמשים עודכנה ממערכת הבית') : r.note ?? tr('הספרייה מתעדכנת אוטומטית כל דקה'));
       await this.load();
     } catch (err) {
       this.error = describeError(err);
@@ -839,27 +842,27 @@ export class SystemAccess extends LitElement {
       ${onCamera
         ? html`<sw-field label=${tr('מצלמה')}><select data-wizard-camera @change=${(e: Event) => (this.wizard = { ...w, scopeKey: (e.target as HTMLSelectElement).value })}>${cameraOpts.map((s) => html`<option value=${`${s.type}:${s.id}`} ?selected=${`${s.type}:${s.id}` === w.scopeKey}>${s.name.replace(/^מצלמה · /, '')}</option>`)}</select></sw-field>`
         : html`<sw-field label=${tr('היקף')}><select data-wizard-scope @change=${(e: Event) => (this.wizard = { ...w, scopeKey: (e.target as HTMLSelectElement).value })}>${placeOpts.map((s) => html`<option value=${`${s.type}:${s.id}`} ?selected=${`${s.type}:${s.id}` === w.scopeKey} ?disabled=${systemRole && s.type !== 'installation'}>${s.name}</option>`)}</select></sw-field>`}
-      ${onCamera ? html`<div class="hint" data-camera-scope-hint>${tr('היקף מצלמה: ההרשאות חלות על המצלמה הזו בלבד — שידור חי, הקלטות, אירועים וייצוא שלה. במפה תוצג תוכנית הקומה שלה עם המצלמה הזו בלבד, בלי ישויות Home Assistant ובלי מצלמות אחרות. חסימה ברמה רחבה יותר (קומה, אתר, התקנה) גוברת גם עליה.')}</div>` : nothing}
+      ${onCamera ? html`<div class="hint" data-camera-scope-hint>${tr('היקף מצלמה: ההרשאות חלות על המצלמה הזו בלבד — שידור חי, הקלטות, אירועים וייצוא שלה. במפה תוצג תוכנית הקומה שלה עם המצלמה הזו בלבד, בלי התקנים ובלי מצלמות אחרות. חסימה ברמה רחבה יותר (קומה, אתר, התקנה) גוברת גם עליה.')}</div>` : nothing}
       ${this.directory?.delegated ? html`<div class="hint" data-delegated-hint>${tr('כמנהל אתר מוצגים רק התפקידים שמותר לך להאציל וההיקפים שבאחריותך. אינך משנה את השיוכים של עצמך ואינך יוצר חסימות.')}</div>` : nothing}
       ${w.subjectKind === 'group' ? html`<div class="hint">${tr('לפני השמירה תוצג ההשפעה על כל אחד מחברי הקבוצה.')}</div>` : nothing}
       ${role
         ? deny
           ? html`<div class="eff">
-              <div><div class="sec">${tr('ייחסמו ב־{scope}', { scope: scope?.name ?? tr('ההיקף') })}</div>${role.permissions.map((p) => html`<div class="row"><span>${this.label(p)}</span><sw-icon name="close" size=${14} style="color:var(--sw-danger)"></sw-icon></div>`)}</div>
+              <div><div class="sec">${tr('ייחסמו ב־{scope}', { scope: scope?.name ?? tr('ההיקף') })}</div>${this.names(role.permissions).map((n) => html`<div class="row"><span>${n}</span><sw-icon name="close" size=${14} style="color:var(--sw-danger)"></sw-icon></div>`)}</div>
               <div class="hint" style="align-self:start">${tr('חסימה פועלת רק על ההרשאות שהתפקיד הזה מקנה, ורק בהיקף שנבחר. היא גוברת על כל שיוך "הרשאה" אחר לאותו משתמש באותה הרשאה ובאותו היקף (או היקף שמכיל אותו) — לא על שיוכים בהיקפים לא קשורים.')}</div>
             </div>`
           : onCamera
             ? html`<div class="eff" data-camera-effect>
-                <div><div class="sec">${tr('מותר ב־{scope}', { scope: scope?.name ?? tr('המצלמה') })}</div>${role.permissions.filter((p) => CAMERA_PERMISSIONS.has(p)).map((p) => html`<div class="row"><span>${this.label(p)}</span><sw-icon name="check" size=${14} style="color:var(--sw-live)"></sw-icon></div>`)}</div>
-                <div><div class="sec">${tr('ללא השפעה בהיקף מצלמה')}</div>${role.permissions.filter((p) => !CAMERA_PERMISSIONS.has(p)).map((p) => html`<div class="row"><span>${this.label(p)}</span><sw-icon name="close" size=${14} style="color:var(--sw-text-3)"></sw-icon></div>`)}<div class="row"><span>${tr('כל מצלמה אחרת')}</span><sw-icon name="close" size=${14} style="color:var(--sw-danger)"></sw-icon></div></div>
+                <div><div class="sec">${tr('מותר ב־{scope}', { scope: scope?.name ?? tr('המצלמה') })}</div>${this.names(role.permissions.filter((p) => CAMERA_PERMISSIONS.has(p))).map((n) => html`<div class="row"><span>${n}</span><sw-icon name="check" size=${14} style="color:var(--sw-live)"></sw-icon></div>`)}</div>
+                <div><div class="sec">${tr('ללא השפעה בהיקף מצלמה')}</div>${this.names(role.permissions.filter((p) => !CAMERA_PERMISSIONS.has(p))).map((n) => html`<div class="row"><span>${n}</span><sw-icon name="close" size=${14} style="color:var(--sw-text-3)"></sw-icon></div>`)}<div class="row"><span>${tr('כל מצלמה אחרת')}</span><sw-icon name="close" size=${14} style="color:var(--sw-danger)"></sw-icon></div></div>
               </div>`
           : html`<div class="eff">
-              <div><div class="sec">${tr('מותר ב־{scope}', { scope: scope?.name ?? tr('ההיקף') })}</div>${role.permissions.map((p) => html`<div class="row"><span>${this.label(p)}</span><sw-icon name="check" size=${14} style="color:var(--sw-live)"></sw-icon></div>`)}</div>
-              <div><div class="sec">${tr('לא כלול / מחוץ להיקף')}</div>${role.sensitive_missing.map((p) => html`<div class="row"><span>${this.label(p)}</span><sw-icon name="close" size=${14} style="color:var(--sw-danger)"></sw-icon></div>`)}<div class="row"><span>${tr('כל היקף אחר')}</span><sw-icon name="close" size=${14} style="color:var(--sw-danger)"></sw-icon></div></div>
+              <div><div class="sec">${tr('מותר ב־{scope}', { scope: scope?.name ?? tr('ההיקף') })}</div>${this.names(role.permissions).map((n) => html`<div class="row"><span>${n}</span><sw-icon name="check" size=${14} style="color:var(--sw-live)"></sw-icon></div>`)}</div>
+              <div><div class="sec">${tr('לא כלול / מחוץ להיקף')}</div>${this.names(role.sensitive_missing).map((n) => html`<div class="row"><span>${n}</span><sw-icon name="close" size=${14} style="color:var(--sw-danger)"></sw-icon></div>`)}<div class="row"><span>${tr('כל היקף אחר')}</span><sw-icon name="close" size=${14} style="color:var(--sw-danger)"></sw-icon></div></div>
             </div>`
         : nothing}
       ${systemRole ? html`<div class="hint">${tr('תפקיד עם הרשאות מערכת מוקצה רק ברמת ההתקנה כולה.')}</div>` : nothing}
-      <div class="hint">${tr('הרשאות בתוך Arx בלבד. שום דבר לא נכתב ל־Home Assistant. השינוי נרשם באודיט עם diff לפני/אחרי.')}</div>
+      <div class="hint">${tr('הרשאות בתוך Arx בלבד. שום דבר לא נכתב למערכת הבית. השינוי נרשם באודיט עם diff לפני/אחרי.')}</div>
     </div>`;
   }
 
@@ -905,12 +908,12 @@ export class SystemAccess extends LitElement {
       ? []
       : [{ key: 'remote_access', label: tr('מרחוק'), render: (r) => { const u = r as unknown as DirectoryUser; const n = u.remote_sessions ?? 0; return html`<span data-remote-col style="font-size:var(--sw-fs-xs)">${u.remote_access_basis === 'admin_default' ? tr('ברירת מחדל (מנהל)') : u.remote_access ? tr('מופעלת') : tr('כבויה')}${n ? html` · <sw-badge kind="live" label=${n === 1 ? tr('מחובר') : tr('{n} חיבורים', { n })}></sw-badge>` : nothing}</span><div style="font-size:var(--sw-fs-xs);color:var(--sw-text-3)">${u.remote_last_sign_in ? tr('אחרונה {time}', { time: fmtWhen(u.remote_last_sign_in) }) : tr('טרם נכנס')}</div>`; } }];
     const allColumns: TableColumn[] = [
-      { key: 'name', label: tr('שם'), render: (r) => html`<div style="display:flex;align-items:center;gap:10px"><sw-avatar name=${String(r.name)} size=${30}></sw-avatar><div style="min-inline-size:0;white-space:normal;overflow-wrap:anywhere"><strong>${String(r.name)}</strong>${r.is_admin ? html` <sw-badge kind="neutral" label=${tr('מנהל HA · מידע בלבד')}></sw-badge>` : nothing}${r.is_self ? html` <sw-badge kind="recorded" label=${tr('אני')}></sw-badge>` : nothing}${secondaryIdentity(String(r.name), String(r.username ?? ''), String(r.id ?? '')) ? html`<div style="font-size:var(--sw-fs-xs);color:var(--sw-text-3);direction:ltr;text-align:start">${secondaryIdentity(String(r.name), String(r.username ?? ''), String(r.id ?? ''))}</div>` : nothing}${this.pageMark('user', String(r.id))}</div></div>` },
+      { key: 'name', label: tr('שם'), render: (r) => html`<div style="display:flex;align-items:center;gap:10px"><sw-avatar name=${String(r.name)} size=${30}></sw-avatar><div style="min-inline-size:0;white-space:normal;overflow-wrap:anywhere"><strong>${String(r.name)}</strong>${r.is_admin ? html` <sw-badge kind="neutral" label=${tr('מנהל במערכת הבית · מידע בלבד')}></sw-badge>` : nothing}${r.is_self ? html` <sw-badge kind="recorded" label=${tr('אני')}></sw-badge>` : nothing}${secondaryIdentity(String(r.name), String(r.username ?? ''), String(r.id ?? '')) ? html`<div style="font-size:var(--sw-fs-xs);color:var(--sw-text-3);direction:ltr;text-align:start">${secondaryIdentity(String(r.name), String(r.username ?? ''), String(r.id ?? ''))}</div>` : nothing}${this.pageMark('user', String(r.id))}</div></div>` },
       { key: 'bindings', label: tr('תפקיד · היקף'), render: (r) => { const bs = r.bindings as AccessBinding[]; return bs.length ? html`${bs.slice(0, 2).map((b) => html`<div style="font-size:var(--sw-fs-xs);white-space:normal;overflow-wrap:anywhere;min-inline-size:16ch"><strong>${b.role_name}</strong> · ${b.scope_name}${b.via_group ? ` (${tr('קבוצה')})` : ''}${b.effect === 'deny' ? html` <span data-binding-deny style="color:var(--sw-danger-text);font-weight:var(--sw-fw-semibold)">· ${tr('חסימה')}</span>` : nothing}</div>`)}${bs.length > 2 ? html`<div style="font-size:var(--sw-fs-xs);color:var(--sw-text-3)">+${bs.length - 2}</div>` : nothing}` : html`<span style="font-size:var(--sw-fs-xs);color:var(--sw-text-3)">${tr('ללא שיוך · אין גישה לתוכן')}</span>`; } },
       // BREAKUI-297: a user in many groups with long names kept the cell on one line and pushed the status column out of the card
       // (the table scrolled sideways at 1440 px): at most two lines, the full list as the tooltip
       { key: 'groups', label: tr('קבוצות'), render: (r) => { const t = (r.groups as { name: string }[]).map((g) => g.name).join(', '); return html`<span title=${t} style="font-size:var(--sw-fs-xs);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;white-space:normal;overflow-wrap:anywhere;min-inline-size:12ch;max-inline-size:32ch">${t || '—'}</span>`; } },
-      { key: 'active', label: tr('מצב'), render: (r) => html`<span style="display:inline-flex;align-items:center;gap:6px;font-size:var(--sw-fs-xs)"><i style="inline-size:7px;block-size:7px;border-radius:50%;background:${r.active ? 'var(--sw-live)' : 'var(--sw-offline)'}"></i>${r.active ? tr('פעיל') : tr('ללא גישה (HA)')}</span>` },
+      { key: 'active', label: tr('מצב'), render: (r) => html`<span style="display:inline-flex;align-items:center;gap:6px;font-size:var(--sw-fs-xs)"><i style="inline-size:7px;block-size:7px;border-radius:50%;background:${r.active ? 'var(--sw-live)' : 'var(--sw-offline)'}"></i>${r.active ? tr('פעיל') : tr('ללא גישה')}</span>` },
       { key: 'sync_status', label: tr('סנכרון'), render: (r) => html`<span style="font-size:var(--sw-fs-xs)">${SYNC_LABEL[r.sync_status as DirectoryUser['sync_status']]}</span><div style="font-size:var(--sw-fs-xs);color:var(--sw-text-3)">${r.last_seen_at ? tr('נראה {time}', { time: fmtWhen(String(r.last_seen_at)) }) : tr('טרם נכנס')}</div>` },
       ...remoteColumn,
     ];
@@ -920,16 +923,16 @@ export class SystemAccess extends LitElement {
       <div class="stage">
         ${dir.users.length
           ? html`<sw-table .columns=${columns} .rows=${dir.users as unknown as Record<string, unknown>[]} .selected=${this.selected} @row-select=${(e: CustomEvent<{ id: string }>) => { this.selected = e.detail.id; this.wizard = null; }}></sw-table>`
-          : html`<sw-state-panel icon="users" state="empty" heading=${tr('אין משתמשים עדיין')} hint=${dir.directory.paired ? tr('הספרייה תגיע מהגשר תוך דקה.') : tr('צמד את גשר Arx ב־Home Assistant כדי לקבל את רשימת המשתמשים.')}></sw-state-panel>`}
+          : html`<sw-state-panel icon="users" state="empty" heading=${tr('אין משתמשים עדיין')} hint=${dir.directory.paired ? tr('הספרייה תגיע מהגשר תוך דקה.') : tr('צמד את גשר Arx למערכת הבית כדי לקבל את רשימת המשתמשים.')}></sw-state-panel>`}
         ${u
-          ? html`<sw-drawer open modal heading=${u.name} subheading=${`Home Assistant · ${u.username || u.id} · ${u.active ? tr('פעיל') : tr('ללא גישה')}`} data-user-drawer @close=${() => { this.selected = null; this.wizard = null; }}>
+          ? html`<sw-drawer open modal heading=${u.name} subheading=${`${tr('מערכת הבית')} · ${u.username || u.id} · ${u.active ? tr('פעיל') : tr('ללא גישה')}`} data-user-drawer @close=${() => { this.selected = null; this.wizard = null; }}>
               ${this.wizard && this.wizard.subjectKind === 'user'
                 ? this.renderWizard()
                 : html`<dl>
-                    <dt>${tr('מקור זהות')}</dt><dd>Home Assistant · <span class="ltr">${u.id}</span></dd>
+                    <dt>${tr('מקור זהות')}</dt><dd>${tr('מערכת הבית')} · <span class="ltr">${u.id}</span></dd>
                     <dt>${tr('סנכרון')}</dt><dd>${SYNC_LABEL[u.sync_status]}${u.synced_at ? ` · ${fmtWhen(u.synced_at)}` : ''}</dd>
                     <dt>${tr('ב־Arx')}</dt><dd>${u.first_seen_at ? `${tr('מאז {time}', { time: fmtWhen(u.first_seen_at) })} · ${tr('לאחרונה {time}', { time: fmtWhen(u.last_seen_at) })}` : tr('טרם נכנס לממשק')}</dd>
-                    <dt>${tr('מנהל HA')}</dt><dd>${u.is_admin ? tr('כן · מידע בלבד, לא תפקיד במערכת') : tr('לא')}</dd>
+                    <dt>${tr('מנהל במערכת הבית')}</dt><dd>${u.is_admin ? tr('כן · מידע בלבד, לא תפקיד במערכת') : tr('לא')}</dd>
                     <dt>${tr('קבוצות')}</dt><dd>${u.groups.map((g) => g.name).join(', ') || '—'}</dd>
                     ${dir.delegated ? nothing : html`<dt>${tr('גישה מרחוק')}</dt><dd data-remote-access>${can('system.configure')
                       ? html`<sw-toggle label="SmplWise Arx" .checked=${live(!!u.remote_access && this.remoteOff?.userId !== u.id)} ?disabled=${this.busy || u.remote_access_basis === 'admin_default'} data-remote-access-toggle @change=${(e: CustomEvent<{ checked: boolean }>) => this.requestRemote(u, e.detail.checked)}></sw-toggle>`
@@ -949,7 +952,7 @@ export class SystemAccess extends LitElement {
                   </dl>
                   <div class="sec">${tr('שיוכים')}</div>
                   ${u.bindings.length ? u.bindings.map((b) => this.renderBindingRow(b, canAssign)) : html`<div class="hint">${tr('ללא שיוך: אין גישה לתוכן.')}</div>`}
-                  <div class="hint">${tr('אין כפתור לשינוי סיסמת HA או להפיכה למנהל HA. מנהל HA אינו מקבל תפקיד במערכת אוטומטית.')}</div>`}
+                  <div class="hint">${tr('אין כאן כפתור לשינוי הסיסמה של מערכת הבית או להפיכה למנהל שלה. מנהל במערכת הבית אינו מקבל תפקיד ב־Arx אוטומטית.')}</div>`}
               <div slot="footer" class="dfoot">
                 ${this.wizard
                   ? html`<sw-button variant="primary" size="sm" icon="check" data-wizard-save ?disabled=${this.busy} @click=${() => this.saveWizard()}>${tr('שמור שיוך')}</sw-button><sw-button variant="ghost" size="sm" @click=${() => (this.wizard = null)}>${tr('ביטול')}</sw-button>`
@@ -990,7 +993,7 @@ export class SystemAccess extends LitElement {
         <div class="stage groups-stage">
           ${groups.length
             ? html`<sw-table .columns=${columns} .rows=${groups as unknown as Record<string, unknown>[]} .selected=${this.selectedGroup} @row-select=${(e: CustomEvent<{ id: string }>) => { this.selectedGroup = e.detail.id; this.members = null; this.wizard = null; this.renameDraft = null; }}></sw-table>`
-            : html`<sw-state-panel icon="users" state="empty" heading=${tr('אין קבוצות')} hint=${delegated ? tr('אין קבוצה שכל השיוכים שלה בתוך ההיקף שלך.') : tr('קבוצה מקבלת תפקיד בהיקף, וכל חבריה יורשים אותו. קבוצות Arx בלבד, לא קבוצות HA.')}></sw-state-panel>`}
+            : html`<sw-state-panel icon="users" state="empty" heading=${tr('אין קבוצות')} hint=${delegated ? tr('אין קבוצה שכל השיוכים שלה בתוך ההיקף שלך.') : tr('קבוצה מקבלת תפקיד בהיקף, וכל חבריה יורשים אותו. קבוצות Arx בלבד, לא קבוצות של מערכת הבית.')}></sw-state-panel>`}
           ${g
             ? html`<sw-drawer open modal heading=${g.name} subheading=${`${tr('{n} חברים', { n: g.members.length })} · ${tr('{n} שיוכים', { n: g.bindings.length })} · ${tr('רוויזיה {n}', { n: g.revision })}`} data-group-drawer @close=${() => { this.selectedGroup = null; this.members = null; this.wizard = null; this.renameDraft = null; }}>
                 ${this.wizard && this.wizard.subjectKind === 'group'
@@ -1025,7 +1028,6 @@ export class SystemAccess extends LitElement {
     const c = this.groupChange;
     if (!c) return nothing;
     const im = c.impact;
-    const lbl = (p: string) => im.labels[p] ?? this.label(p);
     const changeLabel = { member: tr('חבר'), added: tr('מצטרף'), removed: tr('יוצא') } as const;
     return html`<sw-dialog open heading=${tr('השפעת השינוי')} subheading=${c.heading} data-group-impact @close=${() => (this.groupChange = null)}>
       <div class="impact">
@@ -1034,7 +1036,7 @@ export class SystemAccess extends LitElement {
       ${im.users.length
         ? html`<div class="members" style="margin-block-start:8px">${im.users.map((u) => html`<div class="bind" data-impact-user=${u.id}>
             <div><strong>${u.name}</strong> <sw-badge kind=${u.change === 'removed' ? 'forbidden' : 'recorded'} label=${changeLabel[u.change]}></sw-badge>
-              <div class="sub">${u.added.length ? html`<span class="ok">${tr('יתווספו:')} ${u.added.map(lbl).join(', ')}</span>` : tr('ללא הרשאות חדשות')} · ${u.removed.length ? html`<span class="err">${tr('יוסרו:')} ${u.removed.map(lbl).join(', ')}</span>` : tr('ללא הסרות')}</div></div>
+              <div class="sub">${u.added.length ? html`<span class="ok">${tr('יתווספו:')} ${this.names(u.added, im.labels).join(', ')}</span>` : tr('ללא הרשאות חדשות')} · ${u.removed.length ? html`<span class="err">${tr('יוסרו:')} ${this.names(u.removed, im.labels).join(', ')}</span>` : tr('ללא הסרות')}</div></div>
           </div>`)}</div>`
         : html`<div class="hint" style="margin-block-start:8px">${tr('אין חברים בקבוצה: אף משתמש אינו מושפע כרגע. מי שיצורף בהמשך יירש את השיוך.')}</div>`}
       <div class="hint" style="margin-block-start:8px">${tr('הרשאות בתוך Arx בלבד. השינוי נרשם באודיט (מזהים בלבד) וחל מהבקשה הבאה של כל משתמש.')}</div>
@@ -1185,13 +1187,13 @@ export class SystemAccess extends LitElement {
           <sw-button size="sm" variant="ghost" data-role-sensitive-none @click=${() => this.setAllRolePerms('sensitive', sensitive, false)}>${tr('נקה הכל')}</sw-button>
         </span>
       </div>
-      <div class="perms">${sensitive.map((p) => html`<label class="chk sens"><input type="checkbox" data-role-sensitive=${p} .checked=${e.sensitive.includes(p)} @change=${() => this.toggleRolePerm(p, true)} /> ${roles.labels[p] ?? p}</label>`)}</div>
+      <div class="perms">${sensitive.map((p) => html`<label class="chk sens"><input type="checkbox" data-role-sensitive=${p} .checked=${e.sensitive.includes(p)} @change=${() => this.toggleRolePerm(p, true)} /> ${this.names([p])}</label>`)}</div>
       ${!e.id ? html`<label class="chk" style="margin-block-start:6px"><sw-toggle size="sm" labelHidden in-label label=${tr('שייך את התפקיד אליי מיד (כל המתקן)')} data-role-assign-me .checked=${e.assignMe !== false} @change=${(ev: Event) => (this.roleEdit = { ...e, assignMe: toggled(ev) })}></sw-toggle> ${tr('שייך את התפקיד אליי מיד (כל המתקן)')}</label>` : nothing}
       <label class="chk" style="margin-block-start:6px"><sw-toggle size="sm" labelHidden in-label label=${tr('מנהל אתר רשאי להקצות תפקיד זה בהיקפו (בכפוף להרשאות שהוא מחזיק)')} data-role-delegable ?disabled=${e.sensitive.length > 0 || e.permissions.includes('rbac.assign')} .checked=${e.delegable && !e.sensitive.length && !e.permissions.includes('rbac.assign')} @change=${(ev: Event) => (this.roleEdit = { ...e, delegable: toggled(ev) })}></sw-toggle> ${tr('מנהל אתר רשאי להקצות תפקיד זה בהיקפו (בכפוף להרשאות שהוא מחזיק)')}${e.sensitive.length || e.permissions.includes('rbac.assign') ? html`<span class="hint"> · ${tr('לא זמין: תפקיד עם הרשאה רגישה או עם שיוך תפקידים אינו ניתן להאצלה')}</span>` : nothing}</label>
       ${im
         ? html`<div class="impact" data-role-impact>
             <strong>${tr('השפעת השינוי:')}</strong> ${tr('{n} שיוכים', { n: im.bindings })} · ${tr('{n} משתמשים', { n: im.users.length })}${im.users.length ? ` (${im.users.map((u) => u.name).join(', ')})` : ''}${im.groups.length ? ` · ${tr('{n} קבוצות', { n: im.groups.length })}` : ''}${im.scopes.length ? ` · ${tr('היקפים:')} ${im.scopes.join(', ')}` : ''}
-            <div>${im.added.length ? html`${tr('יתווספו:')} ${im.added.map((p) => roles.labels[p] ?? p).join(', ')}` : tr('ללא הרשאות חדשות')} · ${im.removed.length ? html`<span class="err">${tr('יוסרו:')} ${im.removed.map((p) => roles.labels[p] ?? p).join(', ')}</span>` : tr('ללא הסרות')}</div>
+            <div>${im.added.length ? html`${tr('יתווספו:')} ${this.names(im.added).join(', ')}` : tr('ללא הרשאות חדשות')} · ${im.removed.length ? html`<span class="err">${tr('יוסרו:')} ${this.names(im.removed).join(', ')}</span>` : tr('ללא הסרות')}</div>
           </div>`
         : nothing}
       <sw-button slot="footer" variant="ghost" @click=${() => (this.roleEdit = null)}>${tr('ביטול')}</sw-button>
@@ -1201,7 +1203,7 @@ export class SystemAccess extends LitElement {
 
   private renderRolesApi() {
     const roles = this.roles!;
-    return html`<div class="roles">${roles.roles.map((r) => html`<sw-card class="role" data-role-card=${r.id}><h4><span class="ic"><sw-icon name=${r.custom ? 'user' : r.id === 'viewer' ? 'eye' : r.id === 'operator' ? 'play' : r.id === 'editor' ? 'edit' : r.id === 'site_admin' ? 'building' : r.id === 'kiosk' ? 'grid' : 'shield'} size=${14}></sw-icon></span>${r.name}${r.custom ? html` <sw-badge kind="recorded" label=${tr('מותאם')}></sw-badge>` : nothing}${r.system_role ? html` <sw-badge kind="neutral" label=${tr('הרשאות מערכת')}></sw-badge>` : nothing}${r.delegable ? html` <sw-badge kind="historic" label=${tr('ניתן להאצלה')}></sw-badge>` : nothing}</h4>${r.description ? html`<div class="desc">${r.description}</div>` : nothing}<div class="a">${tr('מותר:')} ${r.permissions.map((p) => this.label(p)).join(', ')}</div><div class="d">${tr('לא כלול אוטומטית:')} ${r.sensitive_missing.map((p) => this.label(p)).join(', ') || '—'}</div>${can('system.configure') ? html`<div class="pol" data-second-factor-policy-role>${t('secondFactor.overrideLabel')}<sw-second-factor-policy kind="role" .subjectId=${r.id}></sw-second-factor-policy></div>` : nothing}${this.pageMark('role', r.id)}<div class="acts">${r.custom && roles.can_manage_roles ? html`<sw-button size="sm" data-role-edit @click=${() => this.openRole(r)}>${tr('עריכה')}</sw-button><sw-button size="sm" variant="ghost" icon="trash" data-role-delete @click=${() => (this.roleDelete = r)}>${tr('מחיקה')}</sw-button>` : nothing}${this.pageButton('role', r.id)}</div></sw-card>`)}</div>
+    return html`<div class="roles">${roles.roles.map((r) => html`<sw-card class="role" data-role-card=${r.id}><h4><span class="ic"><sw-icon name=${r.custom ? 'user' : r.id === 'viewer' ? 'eye' : r.id === 'operator' ? 'play' : r.id === 'editor' ? 'edit' : r.id === 'site_admin' ? 'building' : r.id === 'kiosk' ? 'grid' : 'shield'} size=${14}></sw-icon></span>${r.name}${r.custom ? html` <sw-badge kind="recorded" label=${tr('מותאם')}></sw-badge>` : nothing}${r.system_role ? html` <sw-badge kind="neutral" label=${tr('הרשאות מערכת')}></sw-badge>` : nothing}${r.delegable ? html` <sw-badge kind="historic" label=${tr('ניתן להאצלה')}></sw-badge>` : nothing}</h4>${r.description ? html`<div class="desc">${r.description}</div>` : nothing}<div class="a">${tr('מותר:')} ${this.names(r.permissions).join(', ')}</div><div class="d">${tr('לא כלול אוטומטית:')} ${this.names(r.sensitive_missing).join(', ') || '—'}</div>${can('system.configure') ? html`<div class="pol" data-second-factor-policy-role>${t('secondFactor.overrideLabel')}<sw-second-factor-policy kind="role" .subjectId=${r.id}></sw-second-factor-policy></div>` : nothing}${this.pageMark('role', r.id)}<div class="acts">${r.custom && roles.can_manage_roles ? html`<sw-button size="sm" data-role-edit @click=${() => this.openRole(r)}>${tr('עריכה')}</sw-button><sw-button size="sm" variant="ghost" icon="trash" data-role-delete @click=${() => (this.roleDelete = r)}>${tr('מחיקה')}</sw-button>` : nothing}${this.pageButton('role', r.id)}</div></sw-card>`)}</div>
       ${roles.can_manage_roles
         ? html`<div style="margin-block-start:10px"><sw-button variant="primary" icon="plus" data-role-new @click=${() => this.openRole()}>${tr('תפקיד מותאם חדש')}</sw-button></div>
             <sw-card heading=${tr('האצלת שיוך תפקידים למנהלי אתר')} subheading=${tr('מנהל אתר משייך רק תפקידים מהרשימה הזו, רק הרשאות שהוא מחזיק בעצמו, רק בתוך ההיקף שלו, ולעולם לא לעצמו; קבוצה — רק כשכל השיוכים שלה בהיקף שלו')} style="margin-block-start:12px" data-delegation>
@@ -1240,10 +1242,10 @@ export class SystemAccess extends LitElement {
         <sw-button variant="primary" icon="shield" data-effective-run ?disabled=${this.busy || !this.previewUser} @click=${() => this.runPreview()}>${tr('חשב')}</sw-button>
       </div>
       ${p
-        ? html`<sw-card heading=${`${this.userName(p.user_id)} · ${p.scope_name}`} subheading=${p.active ? tr('רוויזיה {n}', { n: p.revision }) : tr('המשתמש ללא גישה (מושבת או נמחק ב־HA)')}>
+        ? html`<sw-card heading=${`${this.userName(p.user_id)} · ${p.scope_name}`} subheading=${p.active ? tr('רוויזיה {n}', { n: p.revision }) : tr('המשתמש ללא גישה (מושבת או נמחק במערכת הבית)')}>
             <div class="eff">
-              <div><div class="sec">${tr('מותר בהיקף')}</div>${p.allowed.length ? p.allowed.map((x) => html`<div class="row"><span>${this.label(x)}</span><sw-icon name="check" size=${14} style="color:var(--sw-live)"></sw-icon></div>`) : html`<div class="row"><span>${tr('כלום')}</span></div>`}</div>
-              <div><div class="sec">${tr('מחוץ להיקף / לא מוקנה')}</div>${p.denied.map((x) => html`<div class="row"><span>${this.label(x)}</span><sw-icon name="close" size=${14} style="color:var(--sw-danger)"></sw-icon></div>`)}</div>
+              <div><div class="sec">${tr('מותר בהיקף')}</div>${p.allowed.length ? this.names(p.allowed).map((n) => html`<div class="row"><span>${n}</span><sw-icon name="check" size=${14} style="color:var(--sw-live)"></sw-icon></div>`) : html`<div class="row"><span>${tr('כלום')}</span></div>`}</div>
+              <div><div class="sec">${tr('מחוץ להיקף / לא מוקנה')}</div>${this.names(p.denied).map((n) => html`<div class="row"><span>${n}</span><sw-icon name="close" size=${14} style="color:var(--sw-danger)"></sw-icon></div>`)}</div>
             </div>
             ${this.doorPermissionNote(p.allowed)}
             ${p.bindings.length ? html`<div class="sec">${tr('שיוכים שנלקחו בחשבון')}</div>${p.bindings.map((b) => html`<div class="bind"><div>${b.role_name} · ${b.scope_name}${b.via_group ? ` (${tr('קבוצה "{name}"', { name: b.via_group })})` : ''}</div></div>`)}` : nothing}
@@ -1260,7 +1262,7 @@ export class SystemAccess extends LitElement {
     }
     const columns: TableColumn[] = [
       { key: 'at', label: tr('זמן'), render: (r) => html`<span style="font-size:var(--sw-fs-xs)">${fmtWhen(String(r.at))}</span>` },
-      { key: 'actor_username', label: tr('מבצע'), render: (r) => html`${String(r.actor_username ?? tr('מערכת / HA'))}` },
+      { key: 'actor_username', label: tr('מבצע'), render: (r) => html`${String(r.actor_username ?? tr('מערכת'))}` },
       { key: 'action', label: tr('פעולה'), render: (r) => html`${ACTION_LABEL[String(r.action)] ?? String(r.action)}` },
       { key: 'resource_id', label: tr('משאב'), render: (r) => html`${r.resource_type === 'user' ? this.userName(String(r.resource_id)) : r.resource_type === 'group' ? (this.groups?.find((g) => g.id === r.resource_id)?.name ?? String(r.resource_id)) : String(r.resource_id ?? '')}` },
       { key: 'decision', label: tr('החלטה'), render: (r) => html`<sw-badge kind=${r.decision === 'denied' ? 'forbidden' : 'live'} label=${r.decision === 'denied' ? `${tr('נחסם')}${r.reason ? ` · ${String(r.reason)}` : ''}` : tr('הותר')}></sw-badge>` },
@@ -1296,12 +1298,12 @@ export class SystemAccess extends LitElement {
     ];
     const sub = dir.delegated && !this.groupsMeta.can_manage
       ? `${tr('מנהל אתר · שיוך תפקידים מרשימת ההאצלה בתוך ההיקף שלך בלבד')} · ${tr('{n} משתמשים פעילים', { n: dir.users.length })} · ${tr('רוויזיית הרשאות {n}', { n: dir.revision })}`
-      : dir.directory.paired ?`${tr('זהות מ־Home Assistant')} · ${tr('{n} משתמשים בספרייה', { n: dir.directory.users })} · ${tr('עודכן {time}', { time: fmtWhen(dir.directory.last_directory_at) })} · ${tr('רוויזיית הרשאות {n}', { n: dir.revision })}` : tr('זהות מ־Home Assistant · הגשר עדיין לא מצומד: מוצגים רק משתמשים שנכנסו דרך Ingress');
+      : dir.directory.paired ?`${tr('זהות ממערכת הבית')} · ${tr('{n} משתמשים בספרייה', { n: dir.directory.users })} · ${tr('עודכן {time}', { time: fmtWhen(dir.directory.last_directory_at) })} · ${tr('רוויזיית הרשאות {n}', { n: dir.revision })}` : tr('זהות ממערכת הבית · הגשר עדיין לא מצומד: מוצגים רק משתמשים שכבר נכנסו ל־Arx');
     return html`
       <sw-page heading=${tr('משתמשים והרשאות')} subheading=${sub}>
-        ${dir.delegated ? nothing : html`<sw-button slot="actions" icon="refresh" ?disabled=${this.busy} @click=${() => this.sync()}>${tr('סנכרון משתמשים מ־HA')}</sw-button>`}
+        ${dir.delegated ? nothing : html`<sw-button slot="actions" icon="refresh" ?disabled=${this.busy} @click=${() => this.sync()}>${tr('סנכרון משתמשים')}</sw-button>`}
         <sw-tabs data-access-tabs .variant=${this.tabsMode.props('').variant} ?adaptive=${this.tabsMode.props('').adaptive} dd-style=${this.tabsMode.ddStyle} dd-size=${this.tabsMode.ddSize} dd-ring=${this.tabsMode.ddRing} dd-panel=${this.tabsMode.ddPanel} group-label=${tr('הרשאות')} .items=${tabs} .active=${this.tab} @change=${(e: CustomEvent<{ id: string }>) => this.setTab(e.detail.id)}></sw-tabs>
-        <div class="notice"><sw-icon name="shield" size=${14}></sw-icon>${tr('שיוך כאן אינו משנה דבר ב־Home Assistant: לא קבוצות HA, לא דגל מנהל, לא סיסמאות.')} ${can('users.ha_manage') ? tr('משתמש חדש נוצר בלשונית "משתמשי מערכת הבית" (תמיד כמשתמש רגיל) או במסך של מערכת הבית.') : tr('אין "הוספת משתמש" — משתמשים נוצרים ב־HA בלבד.')}</div>
+        <div class="notice"><sw-icon name="shield" size=${14}></sw-icon>${tr('שיוך כאן אינו משנה דבר במערכת הבית: לא קבוצות, לא דגל מנהל, לא סיסמאות.')} ${can('users.ha_manage') ? tr('משתמש חדש נוצר בלשונית "משתמשי מערכת הבית" (תמיד כמשתמש רגיל) או במסך של מערכת הבית.') : tr('אין "הוספת משתמש" — משתמשים נוצרים במערכת הבית בלבד.')}</div>
         ${this.message || this.error ? html`<div class="bar">${this.message ? html`<span class="msg ok" role="status"><sw-icon name="check" size=${13}></sw-icon>${this.message}</span>` : nothing}${this.error ? html`<span class="msg err" role="alert"><sw-icon name="warning" size=${13}></sw-icon>${this.error}</span>` : nothing}</div>` : nothing}
         ${this.tab === 'users' ? this.renderUsersApi() : this.tab === 'groups' ? this.renderGroupsApi() : this.tab === 'roles' ? this.renderRolesApi() : this.tab === 'effective' ? this.renderEffectiveApi() : this.tab === 'doors' ? html`<sw-door-grants data-door-grants></sw-door-grants>` : this.tab === 'ha-users' ? html`<sw-ha-users data-ha-users-tab></sw-ha-users>` : this.tab === 'home' ? html`<sw-home-admin data-home-admin-tab></sw-home-admin>` : this.tab === 'factor' ? html`<sw-factor-policy-admin data-factor-policy-tab ?canEdit=${can('system.configure')}></sw-factor-policy-admin>` : this.tab === 'local' ? html`<system-local-users data-local-users-tab .roles=${localRoles(this.roles.roles)} .scopes=${this.scopeOptions}></system-local-users>` : this.renderAuditApi()}
       </sw-page>
@@ -1311,10 +1313,10 @@ export class SystemAccess extends LitElement {
   // ---- demo (fixtures) ----
 
   private userColumns: TableColumn[] = [
-    { key: 'name', label: tr('שם'), render: (r) => html`<div class="who"><sw-avatar name=${String(r.name)} size=${30}></sw-avatar><div><strong>${String(r.name)}</strong>${r.haAdmin ? html` <sw-badge kind="neutral" label=${tr('מנהל HA · מידע בלבד')}></sw-badge>` : ''}<div class="ltr sub">${String(r.haUser)}@ha.local</div></div></div>` },
+    { key: 'name', label: tr('שם'), render: (r) => html`<div class="who"><sw-avatar name=${String(r.name)} size=${30}></sw-avatar><div><strong>${String(r.name)}</strong>${r.haAdmin ? html` <sw-badge kind="neutral" label=${tr('מנהל במערכת הבית · מידע בלבד')}></sw-badge>` : ''}<div class="ltr sub">${String(r.haUser)}</div></div></div>` },
     { key: 'role', label: tr('תפקיד'), render: (r) => { const b = (r.bindings as { role: string; scope: string }[])[0]; return b ? html`<span class="pillsel">${b.role}<sw-icon name="chevronDown" size=${11}></sw-icon></span>` : html`<span class="pillsel" style="color:var(--sw-text-3)">${tr('ללא שיוך')}<sw-icon name="chevronDown" size=${11}></sw-icon></span>`; } },
     { key: 'scope', label: tr('היקף גישה'), render: (r) => { const b = (r.bindings as { role: string; scope: string }[])[0]; return b ? html`<span class="pillsel">${b.scope}<sw-icon name="chevronDown" size=${11}></sw-icon></span>` : html`<span class="sub">—</span>`; } },
-    { key: 'active', label: tr('מצב'), render: (r) => html`<span class="status ${r.active ? '' : 'off'}"><i></i>${r.active ? tr('פעיל') : tr('מושבת ב־HA')}</span>` },
+    { key: 'active', label: tr('מצב'), render: (r) => html`<span class="status ${r.active ? '' : 'off'}"><i></i>${r.active ? tr('פעיל') : tr('מושבת במערכת הבית')}</span>` },
     { key: 'lastSync', label: tr('סנכרון') },
     { key: 'more', label: '', width: '40px', render: () => html`<sw-button variant="ghost" size="sm" iconOnly icon="more" label=${tr('עוד')}></sw-button>` },
   ];
@@ -1325,7 +1327,7 @@ export class SystemAccess extends LitElement {
       <div class="stage">
         <sw-table .columns=${this.userColumns} .rows=${demoUsers} .selected=${this.selected} @row-select=${(e: CustomEvent<{ id: string }>) => { this.selected = e.detail.id; this.assigning = false; }}></sw-table>
         ${u
-          ? html`<sw-drawer open heading=${u.name} subheading=${`HA: ${u.haUser} · ${u.active ? tr('פעיל') : tr('מושבת')}`} @close=${() => (this.selected = null)}>
+          ? html`<sw-drawer open heading=${u.name} subheading=${`${tr('מערכת הבית')} · ${u.haUser} · ${u.active ? tr('פעיל') : tr('מושבת')}`} @close=${() => (this.selected = null)}>
               ${this.assigning
                 ? html`<div class="wiz">
                     <sw-steps .steps=${[tr('תפקיד'), tr('היקף'), tr('תצוגה מקדימה'), tr('שמירה')]} .current=${this.step}></sw-steps>
@@ -1335,15 +1337,15 @@ export class SystemAccess extends LitElement {
                       <div><div class="sec">${tr('מותר בהיקף')}</div><div class="row"><span>${tr('עריכת תוכנית קומה 2')}</span><sw-icon name="check" size=${14} style="color:var(--sw-live)"></sw-icon></div><div class="row"><span>${tr('הצבת ציוד מורשה')}</span><sw-icon name="check" size=${14} style="color:var(--sw-live)"></sw-icon></div></div>
                       <div><div class="sec">${tr('לא ניתן')}</div><div class="row"><span>${tr('עריכת קומה 3')}</span><sw-icon name="close" size=${14} style="color:var(--sw-danger)"></sw-icon></div><div class="row"><span>${tr('ניהול משתמשים / NVR')}</span><sw-icon name="close" size=${14} style="color:var(--sw-danger)"></sw-icon></div><div class="row"><span>${tr('פתיחת מנעול')}</span><sw-icon name="close" size=${14} style="color:var(--sw-danger)"></sw-icon></div></div>
                     </div>
-                    <div class="hint">${tr('הרשאות בתוך Arx בלבד. שום דבר לא נכתב ל־HA. השינוי ירשם באודיט עם diff לפני/אחרי.')}</div>
+                    <div class="hint">${tr('הרשאות בתוך Arx בלבד. שום דבר לא נכתב למערכת הבית. השינוי ירשם באודיט עם diff לפני/אחרי.')}</div>
                   </div>`
                 : html`<dl>
-                    <dt>${tr('מקור זהות')}</dt><dd>Home Assistant · <span class="ltr">${u.haUser}</span></dd>
+                    <dt>${tr('מקור זהות')}</dt><dd>${tr('מערכת הבית')} · <span class="ltr">${u.haUser}</span></dd>
                     <dt>${tr('סנכרון אחרון')}</dt><dd>${u.lastSync}</dd>
                     <dt>${tr('קבוצות')}</dt><dd>${u.groups.join(', ') || '—'}</dd>
                     <dt>${tr('שיוכים')}</dt><dd>${u.bindings.length ? u.bindings.map((b) => html`<div>${b.role} · ${b.scope}</div>`) : tr('ללא: אין גישה לתוכן')}</dd>
                   </dl>
-                  <div class="hint">${tr('אין כפתור לשינוי סיסמת HA או להפיכה למנהל HA. מנהל HA אינו מקבל תפקיד במערכת אוטומטית.')}</div>`}
+                  <div class="hint">${tr('אין כאן כפתור לשינוי הסיסמה של מערכת הבית או להפיכה למנהל שלה. מנהל במערכת הבית אינו מקבל תפקיד ב־Arx אוטומטית.')}</div>`}
               <div slot="footer" class="dfoot">
                 ${this.assigning
                   ? html`<sw-button variant="primary" size="sm" icon="check">${tr('שמור שיוך')}</sw-button><sw-button variant="ghost" size="sm" @click=${() => (this.assigning = false)}>${tr('ביטול')}</sw-button>`
@@ -1402,10 +1404,10 @@ export class SystemAccess extends LitElement {
   render() {
     if (isApi()) return this.renderApi();
     return html`
-      <sw-page heading=${tr('משתמשים והרשאות')} subheading=${tr('זהות מ־Home Assistant · הרשאות בתוך Arx בלבד · נתוני הדגמה')}>
-        <sw-button slot="actions" icon="refresh">${tr('סנכרון משתמשים מ־HA')}</sw-button>
+      <sw-page heading=${tr('משתמשים והרשאות')} subheading=${tr('זהות ממערכת הבית · הרשאות בתוך Arx בלבד · נתוני הדגמה')}>
+        <sw-button slot="actions" icon="refresh">${tr('סנכרון משתמשים')}</sw-button>
         <sw-tabs data-access-tabs .variant=${this.tabsMode.props('').variant} ?adaptive=${this.tabsMode.props('').adaptive} dd-style=${this.tabsMode.ddStyle} dd-size=${this.tabsMode.ddSize} dd-ring=${this.tabsMode.ddRing} dd-panel=${this.tabsMode.ddPanel} group-label=${tr('הרשאות')} .items=${[...TABS, { id: 'ha-users', label: ht('tab') }]} .active=${this.tab} @change=${(e: CustomEvent<{ id: string }>) => this.setTab(e.detail.id)}></sw-tabs>
-        <div class="notice"><sw-icon name="shield" size=${14}></sw-icon>${tr('שיוך כאן אינו משנה דבר ב־Home Assistant: לא קבוצות HA, לא דגל מנהל, לא סיסמאות.')} ${can('users.ha_manage') ? tr('משתמש חדש נוצר בלשונית "משתמשי מערכת הבית" (תמיד כמשתמש רגיל) או במסך של מערכת הבית.') : tr('אין "הוספת משתמש" — משתמשים נוצרים ב־HA בלבד.')}</div>
+        <div class="notice"><sw-icon name="shield" size=${14}></sw-icon>${tr('שיוך כאן אינו משנה דבר במערכת הבית: לא קבוצות, לא דגל מנהל, לא סיסמאות.')} ${can('users.ha_manage') ? tr('משתמש חדש נוצר בלשונית "משתמשי מערכת הבית" (תמיד כמשתמש רגיל) או במסך של מערכת הבית.') : tr('אין "הוספת משתמש" — משתמשים נוצרים במערכת הבית בלבד.')}</div>
         ${this.tab === 'users' ? this.renderUsers() : this.tab === 'groups' ? this.renderGroups() : this.tab === 'roles' ? this.renderRoles() : this.tab === 'effective' ? this.renderEffective() : this.tab === 'ha-users' ? html`<sw-ha-users data-ha-users-tab></sw-ha-users>` : this.renderAudit()}
       </sw-page>
     `;

@@ -10,7 +10,7 @@ from ..i18n import register
 
 PERMISSIONS: dict[str, tuple[str, str]] = {
     "map.read": ("צפייה במפה", "View the map"),
-    "entity.state.read": ("מצב ישויות HA", "HA entity states"),
+    "entity.state.read": ("מצב ההתקנים", "Device states"),
     "devices.read": ("צפייה בחשמל והתקנים", "View electricity and devices"),
     "devices.control": ("שליטה בהתקן בודד (חשמל והתקנים)", "Control a single device (electricity and devices)"),
     "devices.control_bulk": ("פעולות מרוכזות בחשמל והתקנים: כיבוי תאורה / מיזוג / מסכים וסגירת תריסים לאזור, קומה או מבנה",
@@ -44,7 +44,7 @@ PERMISSIONS: dict[str, tuple[str, str]] = {
     "partner.manage": ("ניהול ממשק השותפים: אסימונים, יעדי הודעות ויומן משלוחים", "Manage the partner API: tokens, message destinations and the delivery log"),
     "video.export": ("ייצוא וידאו", "Video export"),
     "cases.share": ("תיקי חקירה: מסירת תיק לגורם חיצוני בקישור מוגן", "Investigation files: hand a file to an outside party by a protected link"),
-    "ha.entity.control": ("שליטה בישויות HA", "Control HA entities"),
+    "ha.entity.control": ("שליטה בהתקנים", "Control devices"),
     "audio.talk": ("דיבור דו־כיווני", "Two-way talk"),
     "camera.ptz": ("שליטת PTZ", "PTZ control"),
     "analytics.review": ("Frigate: סימון פריטי סקירה כנסקרו גם ב־Frigate", "Frigate: mark review items as reviewed in Frigate too"),
@@ -105,7 +105,7 @@ PERMISSIONS: dict[str, tuple[str, str]] = {
     "nvr.storage.test": ("NVR: בדיקת דיסק", "NVR: disk check"),
     "nvr.system.reboot": ("NVR: הפעלה מחדש", "NVR: restart"),
     "nvr.camera.reboot": ("NVR: הפעלה מחדש של מצלמה", "NVR: restart a camera"),
-    "rules.ha_notify": ("חוקים: התראה דרך Home Assistant (notify)", "Rules: notification through Home Assistant (notify)"),
+    "rules.ha_notify": ("חוקים: התראה דרך מערכת הבית", "Rules: notification through the home system"),
     "access.read": ("צפייה בבקרת כניסה (WisKey)", "View access control (WisKey)"),
     "access.release": ("בקרת כניסה: שחרור דלת (שם קודם של פתיחת דלתות; נשמר לתפקידים קיימים)",
                        "Access control: door release (former name of opening doors; kept for existing roles)"),
@@ -226,7 +226,7 @@ TEXTS: dict[str, tuple[str, str]] = {
     "scope.installation": ("כל ההתקנה", "The whole installation"),
     "scope.site": ("אתר · {name}", "Site · {name}"),
     # refusals of the binding and custom-role writes
-    "user_unknown": ("המשתמש לא נמצא בספריית Home Assistant.", "The user was not found in the Home Assistant directory."),
+    "user_unknown": ("המשתמש לא נמצא בספריית המשתמשים.", "The user was not found in the user directory."),
     "admin_installation_only": ("מנהל מערכת מוקצה רק ברמת ההתקנה כולה.", "A system administrator is assigned only for the whole installation."),
     "assign_not_camera": ("תפקיד שכולל שיוך תפקידים אינו מוקצה ברמת מצלמה.", "A role that includes assigning roles is not assigned at camera level."),
     "assign_not_station": ("תפקיד שכולל שיוך תפקידים אינו מוקצה ברמת עמדת אינטרקום.", "A role that includes assigning roles is not assigned at intercom station level."),

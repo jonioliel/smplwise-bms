@@ -40,11 +40,16 @@ const RETRY_MS = 15_000;
 let flushTriedAt = 0;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
-/** Another device signed in on this page (after a sign-out): nothing of the previous person stays in memory. */
+/** RESIDENT-SAME-PERSON-2780: whom the state above is of - the page's generation and the device: another person, also one who signed in
+ * without a sign-out here, starts with none of it. */
+const ownerOf = (ctx: SectionCtx): string => `${ctx.generation}:${ctx.me.device.id}`;
+/** Every answer asks this first: a late one of the previous person changes nothing - not the memory, not what is saved, not the screen. */
+const live = (ctx: SectionCtx): boolean => ownerOf(ctx) === owner;
+
+/** Another person on this page: nothing of the previous one stays in memory. */
 function forgetIfOther(ctx: SectionCtx): void {
-  const id = ctx.me?.device?.id ?? '';
-  if (id === owner) return;
-  owner = id;
+  if (live(ctx)) return;
+  owner = ownerOf(ctx);
   view = { kind: 'list' };
   list = null;
   listState = 'idle';
@@ -55,7 +60,10 @@ function forgetIfOther(ctx: SectionCtx): void {
   replyText = '';
   problem = null;
   notice = null;
-  loadedAt = 0;
+  loadedAt = flushTriedAt = 0;
+  flushing = false;
+  if (retryTimer) clearTimeout(retryTimer);
+  retryTimer = null;
 }
 
 function loadList(ctx: SectionCtx): void {
@@ -63,6 +71,7 @@ function loadList(ctx: SectionCtx): void {
   listState = 'loading';
   loadedAt = Date.now(); // the time of the try: a failing gate is not asked again on every redraw
   void ctx.api.get<InquiryList>('inquiries').then((r) => {
+    if (!live(ctx)) return;
     if (r.ok) {
       list = r.value;
       fromSaved = false;
@@ -85,7 +94,7 @@ function loadConversation(ctx: SectionCtx, id: string): void {
   if (conversationFor !== id) conversation = null;
   conversationFor = id;
   void ctx.api.get<Conversation>(`inquiries/${id}`).then((r) => {
-    if (conversationFor !== id) return;
+    if (!live(ctx) || conversationFor !== id) return;
     if (r.ok) {
       conversation = r.value;
       if (list) list = { ...list, inquiries: list.inquiries.map((q) => (q.id === id ? { ...q, unread: false } : q)) };
@@ -100,7 +109,7 @@ function loadConversation(ctx: SectionCtx, id: string): void {
 /** Sends what waits in the outbox, one item at a time, while the connection lasts. A redraw tries again at most every RETRY_MS (a
  * gate that keeps failing is not asked on every redraw); a new item tries at once. */
 function flush(ctx: SectionCtx, now = false): void {
-  if (flushing || !ctx.online) return;
+  if (!live(ctx) || flushing || !ctx.online) return;
   if (!now && Date.now() - flushTriedAt < RETRY_MS) return;
   const box = outboxOf(ctx.saved.read(OUTBOX_KEY));
   if (!box.length) return;
@@ -115,6 +124,7 @@ function flush(ctx: SectionCtx, now = false): void {
       return;
     }
     void ctx.api.send<unknown>('POST', item.path, sendBody(item)).then((r: Result<unknown>) => {
+      if (!live(ctx)) return;
       const verdict = afterTry(r.ok ? { ok: true } : { ok: false, status: r.failure.status, offline: r.failure.offline });
       if (verdict === 'keep') {
         flushing = false;
