@@ -8,7 +8,7 @@ import type { AccountOffer, CustomerPreview } from '../api/generated/wire-custom
 import type { TabsModeController } from '../shell/tabs-mode';
 import { tr } from '../i18n/msg/customer-card';
 import type { Medium } from './doors';
-import { whole } from './words';
+import { own, whole } from './words';
 
 const MADE = (m: CustomerPreview['makes'][number]): string =>
   m === 'customer' ? tr('לקוח') : m === 'place' ? tr('יחידה נוספת') : m === 'contact' ? tr('איש קשר') : m === 'resident' ? tr('קישור לדייר הקיים') : m === 'electricity_account' ? tr('חשבון חשמל') : tr('חשבון מים');
@@ -19,7 +19,7 @@ export const madeTags = (makes: CustomerPreview['makes']) => html`<div class="su
 /** Why a meter of the place is not in the account, in one sentence. */
 const leftOut = (m: AccountOffer['left_out'][number]): string =>
   m.why === 'shared' ? tr('המונה הראשי של הקומה, "{meter}", לא נספר, כדי שלא יחויבו פעמיים.', { meter: m.name })
-    : m.why === 'charged' ? tr('"{meter}" כבר נמצא בחשבון {account}.', { meter: m.name, account: m.account?.name ?? '' }) : tr('"{meter}" לא פעיל עכשיו.', { meter: m.name });
+    : m.why === 'charged' ? tr('"{meter}" כבר נמצא בחשבון {account}.', { meter: own(m.name), account: own(m.account?.name ?? '') }) : tr('"{meter}" לא פעיל עכשיו.', { meter: m.name });
 
 export interface AccountsView {
   place: string;

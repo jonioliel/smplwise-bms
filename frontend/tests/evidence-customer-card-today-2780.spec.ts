@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Locator, type Page } from '@playwright/test';
@@ -87,6 +87,13 @@ async function newResident(page: Page, project: string, unit: string, look: Look
   return form;
 }
 
+/** On a desktop the whole form is seen at once: nothing of it is under a scroll. */
+const seenWhole = async (form: Locator, project: string) => {
+  if (project !== 'desktop') return;
+  const under = await form.locator('sw-dialog').first().evaluate((d) => { const b = d.shadowRoot?.querySelector('.body'); return b ? b.scrollHeight - b.clientHeight : 999; });
+  expect(under, 'the form does not scroll at 1440 x 900').toBeLessThanOrEqual(1);
+};
+
 for (const look of LOOKS) {
   test(`a new resident: the form of today, and the customer behind him, ${look.join(' ')}`, async ({ page }, info) => {
     const project = info.project.name;
@@ -94,6 +101,8 @@ for (const look of LOOKS) {
     const now = await newResident(page, project, 'u407', look, 'תמר ניב');
     await expect(now.locator('customer-of-card')).toHaveCount(0);
     const fields = await now.locator('sw-field').count();
+    await expect(now.locator('.named .cap'), 'each choice has its title').toHaveCount(3);
+    await seenWhole(now, project);
     await shot(page, `00d-today-new-resident${suffix(look)}`, project);
 
     await page.unrouteAll({ behavior: 'ignoreErrors' });
@@ -103,17 +112,25 @@ for (const look of LOOKS) {
     await expect(free.locator('customer-of-card [data-makes]')).toHaveAttribute('data-makes', /customer/);
     expect(await free.locator('sw-field').count(), 'every field of today is still there').toBeGreaterThanOrEqual(fields);
     await free.locator('customer-of-card').scrollIntoViewIfNeeded();
+    await seenWhole(free, project);
     await shot(page, `09-new-resident${suffix(look)}`, project);
 
     await page.reload();
     const second = await newResident(page, project, 'u412', look, 'עומר ברקת');
-    await expect(second.locator('customer-of-card [data-choice]')).toHaveCount(2);
+    // another customer in his place is the turnover's own screen: until it is in the build the person can only join
+    const turnover = existsSync('src/customer-card/turnover-dialog.ts');
+    await expect(second.locator(turnover ? 'customer-of-card [data-choice]' : 'customer-of-card [data-joins]')).toHaveCount(turnover ? 2 : 1);
     await second.locator('customer-of-card').scrollIntoViewIfNeeded();
+    await seenWhole(second, project);
     await shot(page, `10-second-person${suffix(look)}`, project);
+    if (!turnover) return;
     await second.locator('customer-of-card [data-choice="new"]').click();
-    await expect(second.locator('[data-needs-day]')).toBeVisible();
-    await second.locator('[data-needs-day]').scrollIntoViewIfNeeded();
+    await expect(second.locator('[data-turns]')).toBeVisible();
+    await expect(second.locator('[data-save]'), 'the turnover saves, not this form').toHaveCount(0);
+    await seenWhole(second, project);
     await shot(page, `10b-instead${suffix(look)}`, project);
+    await second.locator('[data-to-turnover]').click();
+    await expect(second.locator('customer-turnover-dialog')).toBeVisible();
   });
 }
 

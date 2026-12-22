@@ -33,12 +33,15 @@ export class CustomerCardPage extends LitElement {
   @property() backLabel = '';
   /** `unit`: opens on choosing a unit (from the matching). */
   @property() add = '';
+  /** Another number: his details were saved outside this page, and it reads them again. */
+  @property({ type: Number }) version = 0;
   @state() private card: CustomerCard | null = null;
   @state() private parts: CustomerParts | null = null;
   @state() private customer: Customer | null = null;
   @state() private layout: Layout = 'wide';
   @state() private change: CardChange = '';
-  @state() private turning = false;
+  /** The unit whose customer is being replaced, as it was when the dialog opened. */
+  @state() private turning = '';
   @state() private error = '';
   @state() private gone = false;
   @state() private problem = '';
@@ -69,9 +72,9 @@ export class CustomerCardPage extends LitElement {
   protected willUpdate(changed: Map<string, unknown>) {
     if (changed.has('customerId')) {
       this.card = this.parts = this.customer = null;
-      this.turning = false;
+      this.turning = '';
       void this.load();
-    }
+    } else if (changed.has('version')) void this.load();
   }
 
   private async load(card?: CustomerCard) {
@@ -82,10 +85,11 @@ export class CustomerCardPage extends LitElement {
     try {
       const [c, parts] = await Promise.all([card ?? customerCard(this.customerId), customerParts(this.customerId)]);
       if (mine !== this.seq) return;
+      const first = !this.card;
       this.card = c;
       this.parts = parts;
       this.customer = customerFrom(c, parts);
-      if (this.add === 'unit' && !card && parts.can.places) this.change = 'unit';
+      if (this.add === 'unit' && first && parts.can.places) this.change = 'unit';
     } catch (e) {
       if (mine !== this.seq) return;
       if (e instanceof ApiError && e.status === 404) this.gone = true;
@@ -129,9 +133,9 @@ export class CustomerCardPage extends LitElement {
     };
     return html`${back}${this.problem ? html`<p class="err" role="alert">${this.problem}</p>` : nothing}
       <customer-card-view .layout=${this.layout} .customer=${c} .can=${can} today=${zonedDayKey(new Date(), waterZone())} @card-edit=${() => this.edit()} @card-account=${() => void this.account()}
-        @card-turnover=${() => (this.turning = true)} @card-add-unit=${() => (this.change = 'unit')} @card-add-person=${() => (this.change = 'people')}></customer-card-view>
+        @card-turnover=${() => (this.turning = unit)} @card-add-unit=${() => (this.change = 'unit')} @card-add-person=${() => (this.change = 'people')}></customer-card-view>
       <customer-card-changes .card=${this.card} .open=${this.change} ?tall=${this.layout === 'phone'} @close=${() => (this.change = '')} @changed=${(e: CustomEvent<{ card: CustomerCard }>) => void this.load(e.detail.card)}></customer-card-changes>
-      ${turnoverDialog({ open: this.turning, unitId: unit, customerId: this.card.id, close: () => (this.turning = false), done: () => { this.turning = false; void this.load(); } })}`;
+      ${turnoverDialog({ unitId: this.turning, customerId: this.card.id, close: (end) => { this.turning = ''; if (end) void this.load(); } })}`;
   }
 }
 

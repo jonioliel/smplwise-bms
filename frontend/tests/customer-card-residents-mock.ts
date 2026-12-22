@@ -18,7 +18,7 @@ export async function residents(page: Page, customers: boolean, lang: 'he' | 'en
   await page.route('**/api/v1/customers/units/**', (route) => json(route, unitWire(new URL(route.request().url()).pathname.split('/').pop() ?? '')));
   await page.route('**/api/v1/customers/overview', (route) => json(route, rowsWire()));
   await page.route('**/api/v1/customers/preview', (route) => {
-    const body = route.request().postDataJSON() as { unit_id?: string; customer: { replace?: string; accounts?: unknown[] } };
+    const body = route.request().postDataJSON() as { unit_id?: string; customer: { accounts?: unknown[] } };
     return json(route, previewWire(body.unit_id ?? '', body.customer));
   });
   const units = FLOORS.flatMap((f) => f.units);

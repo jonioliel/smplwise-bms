@@ -93,7 +93,7 @@ test('the building, the tree, the card and the matching tell one story: who is w
     expect(u.kind === 'vacant', `${u.id}: empty in the picture only when nobody is in it`).toBe(!c);
     const people = peopleOf(u.id, 'demo');
     expect([u.cards, seen?.cards], `${u.id}: the tree, the picture and the panel count the same people`).toEqual([people.length, people.length]);
-    expect(people.every((p) => c?.contacts.includes(p)), `${u.id}: his people and nobody else`).toBe(true);
+    expect(people.every((p) => c?.contacts.some((x) => x.id === p.id && x.name === p.name)), `${u.id}: his people and nobody else`).toBe(true);
     expect(seen?.reach === 'empty', u.id).toBe(!people.length);
     expect(seen?.reach === 'none', `${u.id}: dashed only when nobody there has a phone or the app`).toBe(!!people.length && people.every((p) => !p.app && !p.phone));
     const owners = CUSTOMERS.filter((x) => x.holdings.some((h) => isRunning(h, TODAY) && (h.place === u.id || h.place === u.floor_id)));
@@ -174,15 +174,17 @@ test('the rows inside the customer screens are set where every tab row is: order
 });
 
 test('no part of the customer card is chosen by a fixed segment: what is left picks a value', () => {
-  const labels = ['card-view', 'match-view', 'place-view', 'accounts-view', 'create-dialog', 'same-dialog'].flatMap((f) => [...readFileSync(path.join(SRC, `customer-card/${f}.ts`), 'utf8').matchAll(/<sw-segmented[^>]*? label=\$\{tr\('([^']+)'\)\}/g)].map((m) => m[1]));
+  const labels = ['card-view', 'match-view', 'place-view', 'accounts-view', 'list-view', 'create-dialog', 'same-dialog'].flatMap((f) => [...readFileSync(path.join(SRC, `customer-card/${f}.ts`), 'utf8').matchAll(/<sw-segmented[^>]*? label=\$\{tr\('([^']+)'\)\}/g)].map((m) => m[1]));
   expect(labels.sort()).toEqual(['איפה הלקוח', 'חשמל או מים', 'לקוחות דומים', 'סוג הלקוח', 'סינון']);
 });
 
 test('the mockup is fetched only when its address is opened, and the menu does not name it', () => {
   const read = (f: string) => readFileSync(path.join(SRC, f), 'utf8');
   expect(read('shell/lazy-screens.ts')).toContain("'customer-card-mockup': () => import('../customer-card/customer-card-mockup')");
-  expect(read('shell/sw-app.ts')).not.toMatch(/import[^\n]*customer-card/);
-  expect(read('shell/nav.ts')).not.toContain('customer-card');
+  const shell = read('shell/sw-app.ts').match(/^import[^\n]*customer-card[^\n]*/gm) ?? [];
+  expect(shell.map((l) => /'([^']+)'/.exec(l)?.[1]), 'the shell carries the switch and nothing else of the card').toEqual(['../customer-card/switch']);
+  expect(read('shell/nav.ts')).not.toContain('customer-card-mockup');
+  expect(read('shell/nav.ts')).not.toContain('mockup/customer-card');
   expect(read('screens/system-index.ts')).not.toContain('customer-card');
 });
 
