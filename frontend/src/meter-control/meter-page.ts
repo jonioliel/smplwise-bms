@@ -12,8 +12,8 @@ import { href } from '../electricity/elec-routes';
 import { mt } from '../i18n/meter-control';
 import './meter-now';
 import { typeName } from './fixtures';
-import { isLate, read, type ControlMeter, type MeterAlert } from './model';
-import { ago, alertText, alertWhy, alertsText, go, meterHref, sinceText, whyNot } from './parts';
+import { isLate, isOld, read, type ControlMeter, type MeterAlert } from './model';
+import { alertText, alertWhy, alertsText, go, meterHref, readText, whyNot } from './parts';
 
 /** The five parts of a meter's page. A desktop shows them on two screens, a tablet on three, a phone one at a time. */
 export const PARTS = ['now', 'charts', 'use', 'readings', 'manage'] as const;
@@ -175,6 +175,9 @@ export class ElecMeterPage extends ElecMeterCard {
       .care .pane {
         overflow: visible;
       }
+      .care .kv {
+        grid-template-columns: 7rem minmax(0, 1fr);
+      }
       .care .kv dd a {
         color: var(--sw-accent-text);
       }
@@ -213,7 +216,7 @@ export class ElecMeterPage extends ElecMeterCard {
     const at = layout === 'phone' ? part : care ? 'readings' : layout === 'mid' && part !== 'now' ? 'charts' : 'now';
     const tabs = html`<sw-segmented size="sm" ?block=${layout === 'phone'} label=${mt('parts')} .value=${at} .options=${parts.map(([value, label]) => ({ value, label, attrs: { 'data-part': value } }))}
       @change=${(e: CustomEvent<SegmentedChange>) => go(this, { part: e.detail.value === 'now' ? null : e.detail.value })}></sw-segmented>`;
-    return html`${this.top(d, this.meter, layout === 'wide' ? tabs : nothing)}${this.note(this.meter)}${layout === 'wide' ? nothing : tabs}
+    return html`${this.top(d, this.meter, layout === 'wide' ? tabs : nothing)}${this.banner(this.meter)}${layout === 'wide' ? nothing : tabs}
       ${care ? this.care(d, this.meter, layout === 'phone' ? part : 'all') : this.live(d, this.meter, at)}${this.renderDialogs()}`;
   }
 
@@ -230,18 +233,18 @@ export class ElecMeterPage extends ElecMeterCard {
       <sw-button variant="ghost" icon="chevronBack" iconOnly data-meter-back label=${mt('backAll')} title=${mt('backAll')} @click=${() => (this.back ? (window.location.hash = this.back) : go(this, { meter: null, part: null, from: null }, true))}></sw-button>
       <div class="who"><h2><span class="cut" title=${d.name} data-meter-name>${d.name}</span><span class="chip ${STATUS_CLASS[d.status]}" data-meter-status=${d.status}>${STATUS_LABEL[d.status]}</span>${d.main && !phone ? html`<span class="chip c-acc nodot" data-meter-main>${mt('of_main')}</span>` : nothing}${alert && !phone ? html`<span class="chip c-warn">${alert}</span>` : nothing}</h2>
         <p>${m.customer ? (bills && m.customerId ? html`<a class="link" href=${href.customer(m.customerId)} data-meter-customer title=${m.customer}><sw-icon name="user" size="14"></sw-icon><span class="cut">${m.customer}</span></a>` : html`<span class="cut" title=${m.customer}>${m.customer}</span>`) : html`<span class="mut">${m.accounts.length > 1 ? mt('sharedMeter') : m.role === 'unit' ? mt('noCustomer') : typeName(m.type)}</span>`}
-          ${m.accounts.map((a) => html`<a class="link" href=${href.account(a.id)} data-meter-account=${a.id} title=${a.name}><sw-icon name="bill" size="14"></sw-icon><span class="cut">${a.name}</span></a>`)}</p></div>
+          ${m.accounts.map((a) => html`<a class="link" href=${href.account(a.id)} data-meter-account=${a.id} title=${a.name}><sw-icon name="list" size="14"></sw-icon><span class="cut">${a.name}</span></a>`)}</p></div>
       <span class="push"></span>
-      ${phone ? nothing : html`<span class="readat" title=${mt('every')}>${d.status === 'paused' ? nothing : isLate(m) && t !== null ? mt('whyLate', { time: sinceText(t) }) : mt('readAgo', { t: ago(t) })}</span>`}
+      ${phone ? nothing : html`<span class="readat" title=${mt('every')}>${d.status === 'paused' ? nothing : isLate(m) || isOld(m) ? readText(m, t) : mt('readAgo', { t: readText(m, t) })}</span>`}
       ${tabs}
       <div class="nav"><sw-button variant="ghost" icon="chevronBack" iconOnly label=${mt('prevMeter')} title=${step(-1)?.name ?? ''} @click=${() => go(this, { meter: step(-1)?.id ?? m.id })}></sw-button>
         <sw-button variant="ghost" icon="chevron" iconOnly label=${mt('nextMeter')} title=${step(1)?.name ?? ''} @click=${() => go(this, { meter: step(1)?.id ?? m.id })}></sw-button></div>
     </div>`;
   }
 
-  private note(m: ControlMeter): TemplateResult | typeof nothing {
+  private banner(m: ControlMeter): TemplateResult | typeof nothing {
     const a = this.alerts[0];
-    if (!a) return isLate(m) ? html`<div class="note late" role="status"><sw-icon name="clock" size="16"></sw-icon><span>${whyNot(read(m, 'power'), 'power')}</span></div>` : nothing;
+    if (!a) return isLate(m) || isOld(m) ? html`<div class="note late" role="status"><sw-icon name="clock" size="16"></sw-icon><span>${whyNot(read(m, 'power'), 'power')}</span></div>` : nothing;
     const text = a.kind === 'silent' ? whyNot(read(m, 'power'), 'power') : [alertText(a), alertWhy(a)].filter(Boolean).join(', ');
     return html`<div class="note ${a.kind}" role="status"><sw-icon name=${a.kind === 'never' ? 'info' : 'warning'} size="16"></sw-icon><span>${text}</span></div>`;
   }
@@ -259,7 +262,7 @@ export class ElecMeterPage extends ElecMeterCard {
     const board = this.meters.find((x) => x.id === m.parent);
     const readings = html`<div class="card pane" data-meter-readings>${this.renderReadings()}</div>`;
     const manage = html`<div class="card pane" data-meter-manage><h3>${mt('part_manage')}</h3>${this.renderFacts(d)}
-        <dl class="kv">${board ? html`<dt>${mt('feeds')}</dt><dd><a href=${meterHref(board.id)}>${board.name}</a></dd>` : nothing}
+        <dl class="kv">${board ? html`<dt>${mt('feeds')}</dt><dd><a href=${meterHref(board.id)}>${board.name}</a> <span class="mut">${mt('treeBy')}</span></dd>` : nothing}
           ${m.model ? html`<dt>${mt('model')}</dt><dd><span class="num">${m.model}</span></dd><dt>${mt('address')}</dt><dd>${mt('addressIs', { g: m.gateway, a: m.address })}</dd>` : nothing}</dl>
         ${this.renderEpochs(d)}${this.renderManage(d)}</div>`;
     return html`<div class="care" data-meter-card=${d.id}>${part === 'manage' ? nothing : readings}${part === 'readings' ? nothing : manage}</div>`;

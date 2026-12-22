@@ -6,7 +6,7 @@ import { mt, type MeterControlKey } from '../i18n/meter-control';
 import { clock, dayMonth } from './chart';
 import { NOW } from './fixtures';
 import { STATUS_LABEL } from '../electricity/meter-card';
-import { UNITS, fixed, show, type AlertKind, type ControlMeter, type MeterAlert, type Pt, type Reading, type ValueKey } from './model';
+import { UNITS, fixed, isLate, isOld, show, stands, type AlertKind, type ControlMeter, type MeterAlert, type Pt, type Reading, type ValueKey } from './model';
 
 /** What a view of the screen asks from the page: a change of the address (`null` takes a word out). `push` makes a history entry. */
 export interface GoDetail {
@@ -40,6 +40,7 @@ export function ago(t: number | null): string {
   if (t === null) return mt('neverRead');
   const s = Math.max(1, Math.round((NOW - t) / 1000));
   if (s < 60) return mt('agoS', { n: s });
+  if (s < 90) return mt('agoM1');
   if (s < 3600) return mt('agoM', { n: Math.round(s / 60) });
   return sinceText(t);
 }
@@ -49,13 +50,18 @@ export function sinceText(t: number): string {
   return today ? clock(t) : clock(t) === '00:00' ? dayMonth(t) : `${dayMonth(t)} ${clock(t)}`;
 }
 
+/** When the values of a meter were read, for a line of a list: "2 min ago", or the hour of a reading that is late or old. */
+export function readText(m: ControlMeter, t: number | null): string {
+  if (m.status === 'paused') return '';
+  return t !== null && isLate(m) ? mt('lateAt', { time: sinceText(t) }) : t !== null && isOld(m) ? mt('oldAt', { time: sinceText(t) }) : ago(t);
+}
 /** A sum that lacks the meters that do not answer says so. */
 export const partSilent = (n: number): string => (n === 1 ? mt('partSilentOne') : mt('partSilent', { n }));
 
 /** Why there is no value now, with the last value that was read. */
 export function whyNot(r: Reading, key: ValueKey): string {
   const time = r.readAt ? sinceText(r.readAt) : '';
-  const why = r.readAt === null ? mt('noRead') : mt(r.state === 'late' ? 'whyLate' : r.reason === 'old_reading' ? 'whyOld' : 'whySilent', { time });
+  const why = r.readAt === null ? mt('noRead') : mt(r.state === 'late' ? 'whyLate' : r.state === 'old' || r.reason === 'old_reading' ? 'whyOld' : 'whySilent', { time });
   return r.last === null ? why : `${why}. ${mt('lastWas', { v: `${show(key, r.last)} ${unitOf(key)}`.trim() })}`;
 }
 
@@ -64,10 +70,13 @@ export const share = (v: number | null, top: number): string => (v === null ? 'â
 
 /** One value: a fresh 0 is a quiet 0; a late one stands as it was read, with its hour beside it; a missing one is a dash that says why. */
 export function val(r: Reading, key: ValueKey, unit = false): TemplateResult {
-  const v = r.state === 'late' ? r.last : r.value;
+  const v = stands(r) ? r.last : r.value;
   if (v === null) return html`<span class="num mut" style="color:var(--sw-text-3)" title=${whyNot(r, key)} aria-label=${whyNot(r, key)} role="img">â€“</span>`;
   const zero = Number(show(key, v).replace(/[^\d.]/g, '')) === 0;
-  return html`<span class="num ${zero ? 'zero' : ''}" title=${r.state === 'late' ? whyNot(r, key) : nothing} style="direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums;white-space:nowrap${zero ? ';color:var(--sw-text-3);font-weight:400' : ''}">${show(key, v)}${unit && unitOf(key) ? html`<span class="u">${unitOf(key)}</span>` : nothing}</span>`;
+  const u = unitOf(key);
+  // a unit in Hebrew stands after the number in the reading order; a Latin one is part of the number
+  if (unit && key.startsWith('energy')) return html`${val(r, key)}<span class="u">${u}</span>`;
+  return html`<span class="num ${zero ? 'zero' : ''}" title=${stands(r) ? whyNot(r, key) : nothing} style="direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums;white-space:nowrap${zero || r.state === 'old' ? ';color:var(--sw-text-3);font-weight:400' : ''}">${show(key, v)}${unit && u ? html`<span class="u">${u}</span>` : nothing}</span>`;
 }
 
 const TONE: Record<ControlMeter['status'], string> = { reporting: 'ok', stale: 'silent', paused: '' };
@@ -97,7 +106,7 @@ export function alertText(a: MeterAlert): string {
 }
 
 /** What to know first about an alert: a difference that holds the load of meters that do not answer, a counter that never moved. */
-export const alertWhy = (a: MeterAlert): string => (a.kind === 'never' ? mt('lim_never') : a.missing ? (a.missing === 1 ? mt('oneSilent') : mt('someSilent', { n: a.missing })) : '');
+export const alertWhy = (a: MeterAlert): string => (a.kind === 'never' ? mt('lim_never') : a.kind === 'gap' ? [a.missing ? (a.missing === 1 ? mt('oneSilent') : mt('someSilent', { n: a.missing })) : '', mt('treeBy')].filter(Boolean).join(', ') : '');
 
 /** A line of the last hours without an axis; a gap stays a gap. */
 export function spark(points: readonly Pt[], w = 96, h = 22): TemplateResult {

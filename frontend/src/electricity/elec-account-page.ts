@@ -21,6 +21,7 @@ import type { TableColumn } from '../components/sw-table';
 import { NO_VALUE, customerName, f0or, f2, f2or, f4, fmtDate, periodLabel, readingText } from './elec-format';
 import { go, href, route } from './elec-routes';
 import { hasComparison } from './elec-chart-data';
+import { meterLive } from '../meter-control/live';
 import { tr } from '../i18n/msg/electricity';
 
 type Tab = 'status' | 'history' | 'bills';
@@ -120,7 +121,8 @@ export class ElecAccountPage extends ElecBase {
    * at the reading end), the total to bill in the foot row. */
   private meterColumns(s: AccountStatus, hasReadings: boolean): TableColumn<AccountStatus['rows'][number]>[] {
     return [
-      { key: 'name', label: tr('מונה'), render: (r) => html`<b>${r.name}</b>${r.stale ? html` <span class="chip" data-tone="warn">${tr('לא מדווח')}</span>` : nothing}`, foot: () => tr('סה״כ לחיוב') },
+      { key: 'name', label: tr('מונה'), render: (r) => html`${meterLive()?.name(r.meter_id, r.name, s.account.id) ?? html`<b>${r.name}</b>`}${r.stale ? html` <span class="chip" data-tone="warn">${tr('לא מדווח')}</span>` : nothing}`, foot: () => tr('סה״כ לחיוב') },
+      ...(meterLive() ? [{ key: 'now', label: meterLive()?.powerTitle ?? '', kind: 'num' as const, render: (r: AccountStatus['rows'][number]) => meterLive()?.power(r.meter_id) }] : []),
       ...(hasReadings
         ? ([
             { key: 'start', label: tr('קריאה בתחילת התקופה'), kind: 'num', render: (r) => readingText(r.start) },
@@ -172,7 +174,7 @@ export class ElecAccountPage extends ElecBase {
       </div>
       <div class="card ${this.phone ? '' : 'flush'}"><div class="hd"><b class="h3">${tr('מונים בנוסחה')}</b><span class="sp"></span><span class="mut">${s.account.formula.sentence_he}</span></div>
         ${this.phone
-          ? html`<div class="list">${rows.map((r) => html`<div class="li"><div class="grow"><div class="t1">${r.name}${r.factor ? html` <span class="mut">(${r.factor})</span>` : nothing}</div><div class="t2">${hasReadings && r.start !== null ? html`${n(f2(r.start))} ${tr('←')} ${n(readingText(r.end))}` : html`${n(f2(r.kwh))} ${tr('קוט״ש')}`}</div></div><b class="num">${f2(r.part)}</b></div>`)}</div>
+          ? html`<div class="list">${rows.map((r) => html`<div class="li"><div class="grow"><div class="t1">${meterLive()?.name(r.meter_id, r.name, s.account.id) ?? r.name}${r.factor ? html` <span class="mut">(${r.factor})</span>` : nothing}</div><div class="t2">${hasReadings && r.start !== null ? html`${n(f2(r.start))} ${tr('←')} ${n(readingText(r.end))}` : html`${n(f2(r.kwh))} ${tr('קוט״ש')}`}${meterLive() ? html` · ${meterLive()?.power(r.meter_id)}` : nothing}</div></div><b class="num">${f2(r.part)}</b></div>`)}</div>
             <div class="row" style="margin-block-start:10px"><b>${tr('סה״כ לחיוב')}</b><span class="sp"></span><b class="num">${f2or(s.kwh)}</b></div>`
           : html`<sw-table bare static-rows class="t" data-elec-meters .columns=${this.meterColumns(s, hasReadings) as unknown as TableColumn[]} .rows=${rows as unknown as Record<string, unknown>[]}></sw-table>`}
       </div>`;

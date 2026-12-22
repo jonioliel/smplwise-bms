@@ -2,7 +2,7 @@
  * METER-CONTROL-2780 (MOCKUP): the one invented building of the mockup, handed to the demo stores the electricity pages already read from: the
  * meters (their list, readings, days, counters, manual readings), the accounts with their customers, bills and prices, and the wizard that
  * connects meters. So the meters page, the meter control page, the meter's page, an account and a customer say the same numbers about the same
- * meter - each through its own real code. Loaded only in the mockup's address (mode.ts); nothing here is in the product.
+ * meter - each through its own real code. Loaded only in the mockup's address (boot.ts); nothing here is in the product.
  */
 import { demoMeterBuilding, type Meter, type MeterEpoch, type MeterStatus } from '../api/electricity-meters';
 import { demoReadingsBuilding, fixtureReadingLog, type ReadingLog } from '../api/electricity-readings';
@@ -98,25 +98,26 @@ function counter(id: string, at: string): number | null {
   const d = new Date(t);
   return counterAt(id, new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime());
 }
-/** The readings a person took: the main meter as in the product's own demo (two readings, a calibration and a suggested factor), a shop with
- * two readings that agree with the system. */
+/** The readings a person took. The main meter: a reading of its own dial and a calibration by it, then a reading a month later that shows a small
+ * drift, so the product offers a factor. A shop: two readings that agree with the system. */
 function readingLog(id: string): ReadingLog {
-  const like = fixtureReadingLog(id === 'main' ? 'm1' : id === 'sh1' ? 'm1' : id);
+  const like = fixtureReadingLog(id === 'main' || id === 'sh1' ? 'm1' : id);
   const log: ReadingLog = { ...like, meter_id: id, billed_until: iso(dayAt('2026-12-01')), first_calibration_date: '2026-12-01' };
   if (!like.items.length) return log;
-  const when = ['2026-12-01T06:10:00Z', '2026-11-02T06:05:00Z'];
-  const more = id === 'main' ? [0, 0] : [0.42, 0.18];
-  log.items = like.items.map((r, i) => {
-    const system = counter(id, when[i] ?? TODAY) ?? 0;
-    // the calibration moved the counter by what the main board's own dial showed
-    const own = Math.round((system - (id === 'main' ? 1385.5 : 0)) * 1000) / 1000;
-    const value = Math.round((system + (more[i] ?? 0)) * 1000) / 1000;
-    return { ...r, read_at: when[i] ?? r.read_at, created_at: when[i] ?? r.created_at, value_kwh: value, value_wh: Math.round(value * 1000), typed_value: String(value), system_kwh: own, deviation_kwh: Math.round((value - own) * 1000) / 1000, note: id === 'main' && i ? mt('rd_note') : null, created_by_name: mt('by_name') };
+  const main = id === 'main';
+  const [later, first] = ['2026-12-01T06:10:00Z', '2026-11-02T06:05:00Z'] as const;
+  const r3 = (v: number) => Math.round(v * 1000) / 1000;
+  const own = (at: string) => r3((counter(id, at) ?? 0) - (main ? 1385.5 : 0));
+  const DRIFT = 0.0021;
+  log.items = like.items.slice(0, 2).map((r, i) => {
+    const at = i ? first : later;
+    const value = r3(own(at) + (main ? 1385.5 + (i ? 0 : (own(later) - own(first)) * DRIFT) : [0.42, 0.18][i] ?? 0));
+    return { ...r, read_at: at, created_at: at, value_kwh: value, value_wh: Math.round(value * 1000), typed_value: String(value), system_kwh: own(at), deviation_kwh: r3(value - own(at)), note: main && i ? mt('rd_note') : null, created_by_name: mt('by_name') };
   });
-  if (id === 'main') {
-    log.calibrations = like.calibrations.map((c) => ({ ...c, effective_date: '2026-12-02', effective_from: iso(dayAt('2026-12-02')), created_at: when[0] ?? c.created_at, created_by_name: mt('by_name') }));
-    log.calibration = { ...like.calibration, effective_date: '2026-12-02' };
-  } else Object.assign(log, { calibrations: [], calibration: fixtureReadingLog('none').calibration, suggestion: null });
+  if (!main) return { ...log, calibrations: [], calibration: fixtureReadingLog('none').calibration, suggestion: null };
+  log.calibrations = like.calibrations.map((c) => ({ ...c, effective_date: '2026-11-02', effective_from: iso(dayAt('2026-11-02')), created_at: first, anchor_reading_id: 'r1', created_by_name: mt('by_name') }));
+  log.calibration = { ...like.calibration, effective_date: '2026-11-02' };
+  log.suggestion = like.suggestion ? { ...like.suggestion, factor: (1 + DRIFT).toFixed(4) } : null;
   return log;
 }
 

@@ -16,7 +16,9 @@ export const PHASES: readonly Slot[] = ['1', '2', '3'];
 type ValueState = 'ok' | 'late' | 'stale' | 'missing';
 export interface Reading {
   value: number | null;
-  state: ValueState;
+  /** `old`: the meter reports (its counter moves), but this value was read long ago - a meter connected before the wizard, without a clock of its
+   * readings. The last value is shown with its hour, never as a current one. */
+  state: ValueState | 'old';
   reason: string | null;
   readAt: number | null;
   /** The last value that was read, when there is no current one. */
@@ -51,7 +53,7 @@ export const clockState = (ageS: number, a: Pick<Measurements, 'fresh_for_second
 
 const ms = (iso: string | null): number | null => (iso ? Date.parse(iso) : null);
 export const readingsOf = (m: Measured): Record<string, Reading> =>
-  Object.fromEntries(m.values.map((v) => [valueId(v.role, (v.slot ?? '') as Slot), { value: v.value, state: v.state, reason: v.reason, readAt: ms(v.read_at), last: v.state === 'ok' ? v.value : v.last_value }]));
+  Object.fromEntries(m.values.map((v) => [valueId(v.role, (v.slot ?? '') as Slot), { value: v.value, state: v.state === 'stale' && m.state === 'reporting' ? 'old' : v.state, reason: v.reason, readAt: ms(v.read_at), last: v.state === 'ok' ? v.value : v.last_value }]));
 export type Role = 'main' | 'board' | 'unit' | 'shared';
 export interface ControlMeter {
   id: string;
@@ -116,10 +118,14 @@ export function spread(m: ControlMeter, key: 'voltage' | 'current'): number | nu
 const answers = (m: ControlMeter): boolean => m.status !== 'paused' && read(m, 'power').state === 'ok';
 /** The reading is late: ordinary, with its hour. */
 export const isLate = (m: ControlMeter): boolean => m.status === 'reporting' && read(m, 'power').state === 'late';
-/** The value the screen shows: the current one, or a late meter's last one (always with its hour). */
+/** The meter reports, and its values were read long ago. */
+export const isOld = (m: ControlMeter): boolean => m.status === 'reporting' && read(m, 'power').state === 'old';
+/** A value that stands with its hour: a late one, or an old one of a meter that reports. */
+export const stands = (r: Reading): boolean => r.state === 'late' || r.state === 'old';
+/** The value the screen shows: the current one, or the last one of a reading that stands with its hour. It is never added to a sum. */
 export const shown = (m: ControlMeter, key: ValueKey, slot: Slot = ''): number | null => {
   const r = read(m, key, slot);
-  return r.state === 'late' ? r.last : r.value;
+  return stands(r) ? r.last : r.value;
 };
 /** The counter never moved and nothing flows now: the wiring is worth a look. */
 export const neverCounted = (m: ControlMeter): boolean => answers(m) && num(m, 'energy_import') === 0 && num(m, 'power') === 0;
@@ -188,12 +194,12 @@ export function alertsOf(m: ControlMeter, all: readonly ControlMeter[], since: (
 }
 
 /** How a meter is drawn: its state, or an alert it has beside the state. A late reading is drawn as an ordinary one. */
-export type Look = 'ok' | 'late' | 'alert' | 'never' | 'silent' | 'paused';
+export type Look = 'ok' | 'late' | 'old' | 'alert' | 'never' | 'silent' | 'paused';
 export function lookOf(m: ControlMeter, alerts: readonly MeterAlert[]): Look {
   if (m.status === 'paused') return 'paused';
   if (m.status === 'stale') return 'silent';
   if (alerts[0]) return alerts[0].kind === 'never' ? 'never' : 'alert';
-  return isLate(m) ? 'late' : 'ok';
+  return isLate(m) ? 'late' : isOld(m) ? 'old' : 'ok';
 }
 
 export type GroupBy = 'floor' | 'type' | 'board';

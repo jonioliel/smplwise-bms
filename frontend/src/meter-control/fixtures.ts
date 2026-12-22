@@ -55,6 +55,8 @@ interface Spec {
   /** The last reading (ms) and why there was none after it, an odd voltage (phase, volts, since), a meter a manager paused. */
   down?: { at: number; reason: 'communication_error' | 'late_reading' };
   paused?: boolean;
+  /** Connected before the wizard, without a clock of its readings: the counter reports, the other values were last read here. */
+  old?: number;
   /** The counter of today's device started here (the meter was replaced), and what the counter showed when it was installed. */
   replaced?: number;
   start?: number;
@@ -150,7 +152,7 @@ export const OFFICES = words('offices');
     ['pumps', 3.4, 'flat', 0.93, 'p1'], ['fans', 5.8, 'flat', 0.71, 'p1'], ['lights', 4.2, 'light', 0.96, 'f0'], ['lobby', 6.8, 'shop', 0.95, 'f0'], ['comm', 1.9, 'flat', -0.98, 'p1'],
   ];
   for (const [id, peak, curve, pf, floor] of shared)
-    push({ id, name: mt(`n_${id}` as MeterControlKey), role: 'shared', parent: 'b_shared', floor, unit: null, type: 'shared', customer: 'house', peak, curve, share: even(peak * 10), pf, model: 'BFM136', ...(id === 'chill2' ? { start: 18_402.6 } : {}) });
+    push({ id, name: mt(`n_${id}` as MeterControlKey), role: 'shared', parent: 'b_shared', floor, unit: null, type: 'shared', customer: 'house', peak, curve, share: even(peak * 10), pf, model: 'BFM136', ...(id === 'chill2' ? { start: 18_402.6 } : {}), ...(id === 'comm' ? { old: at(8, 20) } : {}) });
 })();
 
 /** The first `n` specs only: a building of one meter. */
@@ -342,8 +344,8 @@ export function measurementsNow(): Measurements {
       const quick = s.down?.at ?? (s.role === 'main' || s.role === 'board' ? NOW - 8000 - index * 1300 : detail);
       const k = SCALE.get(s.id) ?? 1;
       const values = ALL_VALUES.map(({ key, slot }): MeasuredValue => {
-        const read = key === 'power' && slot === '' ? quick : detail;
-        const raw = key === 'energy_import' ? counterAt(s.id) : key === 'energy_export' ? (s.seed % 5 === 0 && s.peak ? 0.2 : 0) : truth(s, key, slot, s.down?.at ?? NOW) * (/power$|current/.test(key) ? k : 1);
+        const read = s.old && !key.startsWith('energy') ? s.old : key === 'power' && slot === '' ? quick : detail;
+        const raw = key === 'energy_import' ? counterAt(s.id) : key === 'energy_export' ? (s.seed % 5 === 0 && s.peak ? 0.2 : 0) : truth(s, key, slot, s.down?.at ?? s.old ?? NOW) * (/power$|current/.test(key) ? k : 1);
         const v = round(raw, KEEP[key]);
         const clock = clockState((NOW - read) / 1000, CLOCK);
         const state = clock === 'ok' ? 'ok' : clock === 'late' ? 'late' : s.down?.reason === 'communication_error' ? 'missing' : 'stale';
@@ -352,7 +354,7 @@ export function measurementsNow(): Measurements {
       });
       return {
         meter_id: s.id, state: s.paused ? 'paused' : lastReport(s.id).silent ? 'not_reporting' : 'reporting',
-        link: { state: s.down?.reason === 'communication_error' ? 'communication_error' : 'ok', power_read_at: iso(quick), detail_read_at: iso(detail) }, values,
+        link: { state: s.down?.reason === 'communication_error' ? 'communication_error' : 'ok', power_read_at: iso(s.old ?? quick), detail_read_at: iso(s.old ?? detail) }, values,
       };
     }),
   };
@@ -400,7 +402,7 @@ function pointsOf(s: Spec, key: ValueKey, slot: Slot, range: Range, shift: numbe
   const out: Pt[] = [];
   for (let t = NOW - ms; t <= NOW + 1; t += bin) {
     const last = t + bin > NOW + 1;
-    if (s.down && t > s.down.at) {
+    if (t > (s.down?.at ?? s.old ?? NOW + 1)) {
       out.push({ t, v: null });
       continue;
     }

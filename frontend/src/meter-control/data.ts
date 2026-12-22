@@ -19,13 +19,17 @@ const at = (iso: string | null): number | null => (iso ? Date.parse(iso) : null)
  * that hold each meter. In the product the second one is `GET /energy/measurements`; which meter feeds which, the model and the address on the
  * gateway are not in any answer yet and come from the sample (docs/changes/METER-CONTROL-2780.md, "What the server still has to say").
  */
+let now: Control | null = null;
+/** What was loaded last (the first load is before the mockup shows). */
+export const controlNow = (): Control => now ?? { list: [], meters: [], alerts: new Map(), silentAfter: 0 };
+
 export async function loadControl(): Promise<Control> {
   const [list, accounts] = await Promise.all([listMeters(), elec().listAccounts()]);
   const answer = measurementsNow();
-  const now = new Map(answer.items.map((m) => [m.meter_id, m]));
+  const measured = new Map(answer.items.map((m) => [m.meter_id, m]));
   const spec = new Map(specs().map((s, i) => [s.id, { ...s, address: i + 1, gateway: i < 60 ? 1 : 2 }]));
   const meters = list.map((m): ControlMeter => {
-    const got: Measured | undefined = now.get(m.id);
+    const got: Measured | undefined = measured.get(m.id);
     const s = spec.get(m.id);
     const mine = accounts.map((a) => a.account).filter((a) => a.formula.meter_ids.includes(m.id));
     // whoever rents the unit; a meter two accounts share belongs to the building
@@ -39,5 +43,6 @@ export async function loadControl(): Promise<Control> {
       reading: m.reading_kwh, today: m.today_kwh, month: m.month_kwh,
     };
   });
-  return { list, meters, alerts: new Map(meters.map((m) => [m.id, alertsOf(m, meters, sinceOf)])), silentAfter: Math.round(answer.not_reporting_after_seconds / 60) };
+  now = { list, meters, alerts: new Map(meters.map((m) => [m.id, alertsOf(m, meters, sinceOf)])), silentAfter: Math.round(answer.not_reporting_after_seconds / 60) };
+  return now;
 }

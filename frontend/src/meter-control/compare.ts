@@ -11,7 +11,7 @@ import type { ChartLine, Tone } from './chart';
 import { FLOORS, RANGES, historyOf, spanOf, type Range } from './fixtures';
 import { UNITS, fixed, num, read, show, showLoad, statsOf, type ControlMeter, type Pt } from './model';
 import { calc, go, meterHref, val, vname, whyNot } from './parts';
-import { mcCss, seriesCss } from './styles';
+import { cardLook, mcCss, seriesCss } from './styles';
 
 export const COMPARE_MAX = 4;
 type Metric = 'power' | 'power_factor';
@@ -93,9 +93,7 @@ export class McCompare extends LitElement {
         min-block-size: 0;
         min-inline-size: 0;
         padding: var(--sw-s-3) var(--sw-s-4);
-        background: var(--sw-surface);
-        border: thin solid var(--sw-border);
-        border-radius: var(--sw-r-md);
+        ${cardLook}
       }
       .chart {
         flex: 1 1 0;

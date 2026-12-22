@@ -13,7 +13,7 @@ import {
   type ControlMeter, type ValueKey,
 } from './model';
 import { ago, calc, go, sinceText, unitOf, val, vname, whyNot } from './parts';
-import { mcCss, seriesCss } from './styles';
+import { cardLook, mcCss, seriesCss } from './styles';
 
 const METRICS = ['power', 'voltage', 'current', 'power_factor'] as const;
 type Metric = (typeof METRICS)[number];
@@ -66,9 +66,7 @@ export class McMeterNow extends LitElement {
         min-inline-size: 0;
         min-block-size: 0;
         padding: var(--sw-s-3) var(--sw-s-4);
-        background: var(--sw-surface);
-        border: thin solid var(--sw-border);
-        border-radius: var(--sw-r-md);
+        ${cardLook}
       }
       h3 {
         display: flex;
@@ -400,8 +398,8 @@ export class McMeterNow extends LitElement {
     const phone = this.layout === 'phone';
     const day = statsOf(historyOf(m, 'power', '', 'day'));
     return html`<section class="powerline"><h3>${mt('loadNow')}</h3>
-      <span class="num hero ${v === null ? 'none' : ''}">${v === null ? '–' : html`${show('power', v)}<span class="u">kW</span>`}</span>
-      ${p.value === null ? html`<span class="last">${v === null ? whyNot(p, 'power') : mt('whyLate', { time: p.readAt ? sinceText(p.readAt) : '' })}</span>${phone ? nothing : this.layout === 'wide' && s ? this.triangle(m) : nothing}` : html`${day && day.max.v > 0 ? html`<span class="last">${mt('peakAt', { v: showLoad(day.max.v), time: clock(day.max.t) })}</span>` : nothing}${phone ? nothing : s ? (this.layout === 'wide' ? this.triangle(m) : nothing) : html`<span class="last">${mt('noLoad')}</span>`}`}
+      <span class="num hero ${v === null || p.state === 'old' ? 'none' : ''}">${v === null ? '–' : html`${show('power', v)}<span class="u">kW</span>`}</span>
+      ${p.value === null ? html`<span class="last">${v === null ? whyNot(p, 'power') : mt(p.state === 'late' ? 'whyLate' : 'whyOld', { time: p.readAt ? sinceText(p.readAt) : '' })}</span>${phone ? nothing : this.layout === 'wide' && s ? this.triangle(m) : nothing}` : html`${day && day.max.v > 0 ? html`<span class="last">${mt('peakAt', { v: showLoad(day.max.v), time: clock(day.max.t) })}</span>` : nothing}${phone ? nothing : s ? (this.layout === 'wide' ? this.triangle(m) : nothing) : html`<span class="last">${mt('noLoad')}</span>`}`}
       <span class="pfl">${mt('v_power_factor')} ${pf === null || !s ? html`<span class="mut">–</span>` : html`<b class="num">${show('power_factor', pf)}</b><span class="mut">${mt(pf < 0 ? 'capacitive' : 'inductive')}</span>`}${phone && p.value !== null ? html`<span class="mut read">${mt('readAgo', { t: ago(m.powerReadAt) })}</span>` : nothing}</span></section>`;
   }
   private triangle(m: ControlMeter): TemplateResult {
@@ -462,7 +460,7 @@ export class McMeterNow extends LitElement {
       <div class="rail" role="img" aria-label=${PHASES.map((s, i) => `L${s} ${volts[i] ?? '–'} V`).join(', ')}><span class="track"></span>
         ${PHASES.map((s, i) => (volts[i] === null ? nothing : html`<b class="t${s}" style="inset-inline-start:${X(volts[i] as number)}%"></b>`))}
         <small style="inset-inline-start:${X(VOLT_LOW)}%">${VOLT_LOW.toFixed(0)}</small><small style="inset-inline-start:50%">${LIMITS.nominal}</small><small style="inset-inline-start:${X(VOLT_HIGH)}%">${VOLT_HIGH.toFixed(0)}</small></div>
-      ${gap ? html`<div class="line">${mt('gapUnder')}<span class="push"></span><b class="num">${showLoad(gap.gap)}<span class="u">kW</span></b>${calc()}</div>` : nothing}</section>`;
+      ${gap ? html`<div class="line">${mt('gapUnder')}</div><div class="line"><small class="mut" title=${mt('treeFrom')}>${mt('treeBy')}</small><span class="push"></span><b class="num">${showLoad(gap.gap)}<span class="u">kW</span></b>${calc()}</div>` : nothing}</section>`;
   }
 
   // ---- the history

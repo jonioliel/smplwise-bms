@@ -13,16 +13,17 @@ import type { TableColumn } from '../components/sw-table';
 import type { PlaceRow } from '../screens/wiskey-stations-logic';
 import { mt, type MeterControlKey } from '../i18n/meter-control';
 import { buildAreaTree, summarize, withoutMain, type Meter } from '../api/electricity-meters';
-import { STATUS_LABEL } from '../electricity/meter-card';
+import { STATUS_CLASS, STATUS_LABEL } from '../electricity/meter-card';
+import { toneOf } from '../electricity/table-tones';
 import { fmtInt, fmtKwh } from '../electricity/format';
 import './chart';
 import { FLOORS, BOARDS, TYPES, historyOf, spanOf, typeName, usedYesterdayByNow } from './fixtures';
 import {
-  ALERT_KINDS, PHASES, UNITS, fixed, groupMeters, isLate, lookOf, matches, num, pageLines, read, show, showLoad, shown, spread, tileGrid,
+  ALERT_KINDS, PHASES, UNITS, fixed, groupMeters, isLate, isOld, lookOf, matches, num, pageLines, read, show, showLoad, shown, spread, tileGrid,
   type ControlMeter, type GroupBy, type Look, type MeterAlert, type MeterGroup, type Pt, type ValueKey,
 } from './model';
-import { ALERT_ICON, BoxController, GROUPS, ago, alertName, alertsText, calc, controlHref, go, meterHref, partSilent, rem, sayState, sinceText, spark, stateChip, unitOf, val, whyNot, type Group } from './parts';
-import { mcCss, seriesCss } from './styles';
+import { ALERT_ICON, BoxController, GROUPS, ago, alertName, alertsText, calc, controlHref, go, meterHref, partSilent, readText, rem, sayState, spark, stateChip, unitOf, val, whyNot, type Group } from './parts';
+import { cardLook, mcCss, seriesCss } from './styles';
 
 type Row = Record<string, unknown> & { id: string; m: ControlMeter; head?: { label: string; count: string } };
 const HEAD = 'font-variant-numeric:tabular-nums';
@@ -63,6 +64,11 @@ export class McOverview extends LitElement {
       .tree {
         min-block-size: 0;
         overflow: hidden;
+        align-self: start;
+        max-block-size: 100%;
+        box-sizing: border-box;
+        padding: var(--sw-s-3) var(--sw-s-2);
+        ${cardLook}
         --sw-touch-desktop: 2.25rem;
       }
       .main {
@@ -77,9 +83,7 @@ export class McOverview extends LitElement {
         flex: none;
         display: grid;
         grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1.15fr);
-        background: var(--sw-surface);
-        border: thin solid var(--sw-border);
-        border-radius: var(--sw-r-md);
+        ${cardLook}
       }
       .cell {
         display: flex;
@@ -255,9 +259,7 @@ export class McOverview extends LitElement {
         flex-direction: column;
         min-block-size: 0;
         overflow: hidden;
-        background: var(--sw-surface);
-        border: thin solid var(--sw-border);
-        border-radius: var(--sw-r-md);
+        ${cardLook}
       }
       .card[data-plain] {
         padding: var(--sw-s-2);
@@ -372,6 +374,14 @@ export class McOverview extends LitElement {
       .tile[data-s='paused'] b {
         color: var(--sw-text-3);
         font-size: var(--sw-fs-sm);
+        font-weight: var(--sw-fw-regular);
+      }
+      /* the last value of a meter that was read long ago: there, and not as a current one */
+      .tile[data-s='old'] {
+        background: transparent;
+      }
+      .tile[data-s='old'] b {
+        color: var(--sw-text-3);
         font-weight: var(--sw-fw-regular);
       }
       .tile:focus-visible {
@@ -539,8 +549,7 @@ export class McOverview extends LitElement {
     const open = this.openFloor();
     const dot = (list: readonly ControlMeter[]): PlaceRow['dot'] => (list.some((m) => ['silent', 'alert'].includes(this.st(m))) ? 'warn' : 'ok');
     const rows: PlaceRow[] = [{ id: 'all', kind: 'all', name: mt('allPlaces'), depth: 0, count: this.meters.length, dot: null }];
-    const at = (f: string) => FLOORS.indexOf(f);
-    for (const f of buildAreaTree([...this.source]).sort((a, b) => at(b.floor_id) - at(a.floor_id))) {
+    for (const f of buildAreaTree([...this.source])) {
       const id = `floor:${f.floor_id}`;
       const here = this.meters.filter((m) => this.inPlace(m, id));
       rows.push({ id, kind: 'floor', name: f.name, depth: 0, count: f.count, dot: dot(here), open: open === id });
@@ -589,7 +598,7 @@ export class McOverview extends LitElement {
     const today = s.counts.today_kwh;
     const diff = s.before ? Math.round(((today - s.before) / s.before) * 100) : 0;
     const max = Math.max(today, s.before ?? 0, 0.001);
-    const reporting = html`<span class="num big ${phone ? '' : 'mid'}">${s.counts.reporting}<span class="u">/ ${s.counts.total}</span></span>`;
+    const reporting = html`<span class="big ${phone ? '' : 'mid'}"><span class="num">${s.counts.reporting}</span><span class="u">${phone ? `/ ${s.counts.total}` : mt('outOf', { n: s.counts.total })}</span></span>`;
     const slim = this.q.dense && !phone;
     return html`<section class="band" ?data-slim=${slim} aria-label=${mt('summary')} data-mc-band>
       <div class="cell load"><div><span class="lbl">${mt('loadNow')}${s.whole ? nothing : calc(phone)}</span>
@@ -598,7 +607,7 @@ export class McOverview extends LitElement {
         ${phone ? nothing : html`<mc-chart small zero label=${mt('load24')} unit="kW" digits="1" .from=${span.from} .to=${span.to}
           .lines=${[{ id: 'now', name: mt('today'), tone: 1 as const, points: s.line }, { id: 'prev', name: mt('yesterday'), tone: 'soft' as const, points: s.prev }]}></mc-chart>`}</div>
       <div class="cell"><span class="lbl">${mt('useToday')}</span>
-        <span class="num big ${phone ? '' : 'mid'}">${fmtInt(today)}<span class="u">${mt('kwh')}</span></span>
+        <span class="big ${phone ? '' : 'mid'}"><span class="num">${fmtInt(today)}</span><span class="u">${mt('kwh')}</span></span>
         ${phone ? nothing : html`<div class="pair"><i style="inline-size:${(today / max) * 100}%"></i><i class="prev" style="inline-size:${((s.before ?? 0) / max) * 100}%"></i>${slim ? nothing : html`<span>${mt(diff >= 0 ? 'moreThan' : 'lessThan', { n: Math.abs(diff) })}</span>`}</div>`}</div>
       ${phone ? html`<div class="cell"><span class="lbl">${mt('answering')}</span>${reporting}</div>`
         : html`<div class="cell"><span class="lbl">${mt('answering')}</span>${reporting}
@@ -626,8 +635,7 @@ export class McOverview extends LitElement {
       <span class="sr" role="status">${mt('found', { n: list.length })}</span></div>`;
   }
   private placeItems() {
-    const at = (f: string) => FLOORS.indexOf(f);
-    return [{ id: 'all', label: mt('allPlaces'), count: this.meters.length }, ...buildAreaTree([...this.source]).sort((a, b) => at(b.floor_id) - at(a.floor_id)).map((f) => ({ id: `floor:${f.floor_id}`, label: f.name, count: f.count }))];
+    return [{ id: 'all', label: mt('allPlaces'), count: this.meters.length }, ...buildAreaTree([...this.source]).map((f) => ({ id: `floor:${f.floor_id}`, label: f.name, count: f.count }))];
   }
 
   private groups(list: readonly ControlMeter[]): MeterGroup[] {
@@ -660,9 +668,7 @@ export class McOverview extends LitElement {
 
   /** When the values on the screen were read: the load has its own read, everything else comes with the full one. */
   private when(m: ControlMeter): string {
-    if (m.status === 'paused') return '';
-    const t = this.q.values === 'power' ? m.powerReadAt : m.detailReadAt;
-    return isLate(m) && t !== null ? mt('lateAt', { time: sinceText(t) }) : ago(t);
+    return readText(m, this.q.values === 'power' ? m.powerReadAt : m.detailReadAt);
   }
 
   private columns(): TableColumn[] {
@@ -691,9 +697,9 @@ export class McOverview extends LitElement {
       { key: 'state', label: mt('state'), kind: 'status', render: (r) => {
         const alert = alertsText(this.alerts.get(m(r).id) ?? []);
         const s = m(r).status;
-        return html`<span style="display:inline-flex;align-items:center;gap:0.5em;white-space:nowrap">${s === 'reporting' ? html`<span style="color:var(--sw-text-3)">${STATUS_LABEL[s]}</span>` : html`<span class="chip" data-tone=${s === 'stale' ? 'warn' : nothing}>${STATUS_LABEL[s]}</span>`}${alert ? html`<span style="display:inline-flex;align-items:center;gap:0.3em;color:var(--sw-warning-text)"><sw-icon name="warning" size="14"></sw-icon>${alert}</span>` : nothing}</span>`;
+        return html`<span style="display:inline-flex;align-items:center;gap:0.5em;white-space:nowrap"><span class="chip" data-tone=${toneOf(STATUS_CLASS[s])}>${STATUS_LABEL[s]}</span>${alert ? html`<span style="display:inline-flex;align-items:center;gap:0.3em;color:var(--sw-warning-text)"><sw-icon name="warning" size="14"></sw-icon>${alert}</span>` : nothing}</span>`;
       } },
-      { key: 'read', label: mt('readAt'), kind: 'muted', render: (r) => html`<span style="white-space:nowrap" title=${isLate(m(r)) ? mt('late') : nothing}>${this.when(m(r))}</span>` },
+      { key: 'read', label: mt('readAt'), kind: 'muted', render: (r) => html`<span style="white-space:nowrap" title=${isLate(m(r)) || isOld(m(r)) ? whyNot(read(m(r), 'power'), 'power') : nothing}>${this.when(m(r))}</span>` },
     ];
   }
   private pf(m: ControlMeter): TemplateResult {
@@ -754,7 +760,7 @@ export class McOverview extends LitElement {
         const s = this.st(m);
         const l = this.lead(m);
         const k = heat && l ? 4 + 40 * Math.sqrt(Math.min(1, l.v / top)) : 4;
-        const say = `${m.name}${m.customer ? `, ${m.customer}` : ''}: ${sayState(m, this.alerts.get(m.id) ?? [])}. ${isLate(m) || !l ? whyNot(read(m, 'power'), 'power') : mt('readAgo', { t: this.when(m) })}`;
+        const say = `${m.name}${m.customer ? `, ${m.customer}` : ''}: ${sayState(m, this.alerts.get(m.id) ?? [])}. ${isLate(m) || isOld(m) || !l ? whyNot(read(m, 'power'), 'power') : mt('readAgo', { t: this.when(m) })}`;
         return html`<a class="tile" href=${meterHref(m.id)} data-s=${s} title=${say} style="--k:${k.toFixed(0)}%"><small class="cut">${m.name}</small><b class="num">${s === 'silent' || s === 'paused' ? STATUS_LABEL[m.status] : s === 'never' ? mt('ph_never') : html`${l?.text}${l?.unit ? html`<span class="u">${l.unit}</span>` : nothing}`}</b></a>`;
       })}</div>`;
   }
@@ -774,7 +780,7 @@ export class McOverview extends LitElement {
       const lead = this.lead(m);
       const v = s === 'silent' || s === 'paused' ? stateChip(m) : s === 'never' ? html`<span class="chip">${mt('ph_never')}</span>`
         : values === 'phases' ? html`<span class="v three">${PHASES.map((p) => val(read(m, 'current', p), 'current'))}<span class="u">A</span></span>`
-          : html`<span class="v ${s === 'alert' ? 'bad' : ''}"><span class="num">${lead?.text}${lead?.unit ? html`<span class="u">${lead.unit}</span>` : nothing}</span></span>`;
+          : html`<span class="v ${s === 'alert' ? 'bad' : s === 'old' ? 'mut' : ''}"><span class="num">${lead?.text}${lead?.unit ? html`<span class="u">${lead.unit}</span>` : nothing}</span></span>`;
       return html`<a class="row" href=${meterHref(m.id)}><span class="who"><b class="cut">${m.name}</b><small class="cut">${[s === 'alert' ? alertsText(this.alerts.get(m.id) ?? []) : m.customer, this.when(m)].filter(Boolean).join(', ')}</small></span>${v}</a>`;
     })}</div>`;
   }

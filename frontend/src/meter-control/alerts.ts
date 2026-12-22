@@ -7,7 +7,7 @@ import { mt, type MeterControlKey } from '../i18n/meter-control';
 import { typeName } from './fixtures';
 import { ALERT_KINDS, LIMITS, VOLT_HIGH, VOLT_LOW, type AlertKind, type ControlMeter, type MeterAlert } from './model';
 import { ALERT_ICON, BoxController, alertName, alertText, alertWhy, go, meterHref, sinceText } from './parts';
-import { mcCss, seriesCss } from './styles';
+import { cardLook, mcCss, seriesCss } from './styles';
 
 /**
  * METER-CONTROL-2780 (MOCKUP): what needs a look - by kind, the heaviest first, each line with the value, the limit it passed, since when, and
@@ -114,13 +114,12 @@ export class McAlerts extends LitElement {
         flex-direction: column;
         min-block-size: 0;
         min-inline-size: 0;
-        background: var(--sw-surface);
-        border: thin solid var(--sw-border);
-        border-radius: var(--sw-r-md);
+        ${cardLook}
         overflow: hidden;
       }
       .list {
         flex: 1 1 0;
+        margin-block-start: var(--sw-s-2);
         min-block-size: 0;
         overflow: hidden;
       }
@@ -238,7 +237,7 @@ export class McAlerts extends LitElement {
     return html`<div class="kinds" role="group" aria-label=${mt('alerts')}>${phone ? nothing : card(null, faults.length, mt('allFaults'), mt('lim_all'))}
         ${ALERT_KINDS.map((k) => card(k, all.filter((a) => a.kind === k).length, phone ? mt(`ph_${k}`) : alertName(k), limit(k)))}</div>
       <div class="main"><div class="list" data-mc-alerts>${list.length ? (this.box.h ? list.slice((page - 1) * per, page * per).map((a) => this.row(a)) : nothing) : html`<sw-state-panel state="empty" icon="check" heading=${mt('noAlerts')}></sw-state-panel>`}</div>
-        ${kind === 'never' || pages > 1 ? html`<div class="foot"><span>${kind === 'never' ? mt('neverHint') : ''}</span>${pages > 1 ? html`<sw-pager .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.page = e.detail.page)}></sw-pager>` : nothing}</div>` : nothing}</div>`;
+        ${kind === 'never' || kind === 'gap' || pages > 1 ? html`<div class="foot"><span>${kind === 'never' ? mt('neverHint') : kind === 'gap' ? mt('treeFrom') : ''}</span>${pages > 1 ? html`<sw-pager .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.page = e.detail.page)}></sw-pager>` : nothing}</div>` : nothing}</div>`;
   }
 
   private row(a: MeterAlert): TemplateResult {

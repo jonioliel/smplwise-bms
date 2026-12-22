@@ -7,10 +7,10 @@ import type { TemplateResult } from 'lit';
  * server and only for `?mockup=meters`). The words and the drawing are in touches.ts, so a page holds one line.
  */
 export interface MeterLive {
-  /** An alert beside the state of a meter (a list's row, a card, a phone's row). */
+  /** An alert beside the state of a meter (a row of the list, a card, the drawer). */
   mark(meterId: string): TemplateResult | null;
-  /** The address of the open alerts of the meters that do not report. */
-  readonly silentHref: string;
+  /** Over the tile that counts the meters that do not report: opens their alerts. */
+  silentTile(): TemplateResult;
   /** "All the values": from the meter's drawer to its page. */
   allValues(meterId: string): TemplateResult;
   /** The name of a meter in an account's formula, a link to its page. */
@@ -18,7 +18,7 @@ export interface MeterLive {
   /** The load of a meter now, and the title of its column. */
   power(meterId: string): TemplateResult;
   readonly powerTitle: string;
-  /** The meters of a customer, each with its load and a link to its page. */
+  /** The meters of a customer, each with its state, its load and a link to its page. */
   customer(customerId: string): TemplateResult | null;
 }
 

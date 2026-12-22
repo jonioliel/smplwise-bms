@@ -15,6 +15,15 @@ export const seriesCss = css`
   }
 `;
 
+/** The card of the electricity pages (electricity/styles.ts `.card`), for a box that lays itself out. */
+export const cardLook = css`
+  background: var(--sw-surface);
+  border: thin solid var(--sw-border);
+  border-radius: var(--sw-r-lg);
+  box-shadow: var(--sw-shadow-2), inset 0 0.06rem 0 var(--sw-highlight);
+  -webkit-backdrop-filter: var(--sw-glass-blur-sheet);
+  backdrop-filter: var(--sw-glass-blur-sheet);
+`;
 export const mcCss = css`
   .num {
     direction: ltr;

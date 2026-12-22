@@ -53,11 +53,9 @@ export class ElecControlPage extends LitElement {
       display: flex;
       flex-direction: column;
       gap: var(--sw-s-3);
-      overflow: hidden;
     }
     .in[data-doc] {
       position: static;
-      overflow: visible;
     }
     .in > sw-segmented {
       flex: none;

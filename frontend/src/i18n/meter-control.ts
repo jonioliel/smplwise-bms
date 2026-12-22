@@ -95,6 +95,7 @@ const he = {
   // reading times and missing values
   neverRead: 'עוד לא נקרא',
   agoS: 'לפני {n} שנ׳',
+  agoM1: 'לפני דקה',
   agoM: 'לפני {n} דק׳',
   whySilent: 'אין קריאה מ־{time}',
   whyOld: 'הקריאה האחרונה ישנה, מ־{time}',
@@ -115,6 +116,7 @@ const he = {
   useToday: 'צריכה היום',
   moreThan: '{n}% יותר מאתמול עד השעה הזאת',
   lessThan: '{n}% פחות מאתמול עד השעה הזאת',
+  outOf: 'מתוך {n}',
   answering: 'מדווחים',
   wall: 'כל המונים לפי מצב',
   alerts: 'התראות',
@@ -191,6 +193,8 @@ const he = {
   pickHint: 'אפשר לבחור עד {n} מונים.',
   // the diagram
   gap: 'הפרש',
+  treeFrom: 'הקשר בין המונים: שיוך לדוגמה. המידע הזה עוד לא קיים במערכת',
+  treeBy: 'לפי שיוך לדוגמה',
   gapWhat: 'עומס הלוח פחות סכום המונים שתחתיו: הפסדים, וצרכנים בלי מונה',
   badUnder: '{n} לבדיקה',
   onBoard: 'במונה הלוח',
@@ -199,6 +203,7 @@ const he = {
   allBoards: 'כל הלוחות',
   whyLate: 'הקריאה מתעכבת, האחרונה ב־{time}',
   late: 'הקריאה מתעכבת',
+  oldAt: 'קריאה מ־{time}',
   lateAt: 'מתעכב, {time}',
   counterNow: 'קריאה נוכחית',
   kwh: 'קוט\u05f4ש',

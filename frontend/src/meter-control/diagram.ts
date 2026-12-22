@@ -5,8 +5,8 @@ import '../components/sw-pager';
 import { mt } from '../i18n/meter-control';
 import { historyOf, typeName } from './fixtures';
 import { STATUS_LABEL } from '../electricity/meter-card';
-import { LIMITS, PHASES, childrenOf, fixed, gapOf, lookOf, num, read, showLoad, shown, type ControlMeter, type Gap, type Look, type MeterAlert } from './model';
-import { BoxController, ago, alertsText, calc, go, meterHref, partSilent, rem, sayState, share, spark, val, whyNot } from './parts';
+import { LIMITS, PHASES, childrenOf, fixed, gapOf, isLate, isOld, lookOf, num, read, showLoad, shown, type ControlMeter, type Gap, type Look, type MeterAlert } from './model';
+import { BoxController, ago, alertsText, calc, go, meterHref, partSilent, readText, rem, sayState, share, spark, val, whyNot } from './parts';
 import { mcCss, seriesCss } from './styles';
 
 /**
@@ -175,7 +175,7 @@ export class McDiagram extends LitElement {
         background: var(--sw-surface);
         border: thin solid var(--sw-border);
         border-block-start: 0.5rem solid var(--mc-line);
-        border-radius: var(--sw-r-sm);
+        border-radius: var(--sw-r-sm) var(--sw-r-sm) var(--sw-r-lg) var(--sw-r-lg);
       }
       .phead {
         flex: none;
@@ -198,6 +198,17 @@ export class McDiagram extends LitElement {
       }
       .push {
         margin-inline-start: auto;
+      }
+      /* where the links between the meters come from */
+      .src {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: var(--sw-s-2);
+        margin: 0;
+        padding-block-start: var(--sw-s-2);
+        font-size: var(--sw-fs-sm);
+        color: var(--sw-text-2);
       }
       .kids {
         flex: 1 1 0;
@@ -336,7 +347,7 @@ export class McDiagram extends LitElement {
   private load(m: ControlMeter): TemplateResult {
     const v = shown(m, 'power');
     if (m.status !== 'reporting' || v === null) return html`<b style="font-size:var(--sw-fs-sm);color:${m.status === 'paused' ? 'var(--sw-text-3)' : 'var(--sw-warning-text)'}" title=${whyNot(read(m, 'power'), 'power')}>${m.status === 'reporting' ? mt('noRead') : STATUS_LABEL[m.status]}</b>`;
-    return html`<b class="num ${v === 0 ? 'zero' : ''}" title=${read(m, 'power').state === 'late' ? whyNot(read(m, 'power'), 'power') : nothing}>${v === 0 ? '0' : showLoad(v)}<span class="u">kW</span></b>`;
+    return html`<b class="num ${v === 0 ? 'zero' : ''}" style=${isOld(m) ? 'color:var(--sw-text-3);font-weight:400' : nothing} title=${isLate(m) || isOld(m) ? whyNot(read(m, 'power'), 'power') : nothing}>${v === 0 ? '0' : showLoad(v)}<span class="u">kW</span></b>`;
   }
   private gapNode(g: Gap, small = false): TemplateResult {
     return html`<div class="node gap ${Math.abs(g.pct) > LIMITS.gapPct ? 'warn' : ''}" title=${mt('gapWhat')}><span class="nm cut">${mt('gap')}</span><b class="num">${showLoad(g.gap)}<span class="u">kW</span></b>${small ? nothing : html`<small>${fixed(g.pct, 1)}%</small>`}${calc()}</div>`;
@@ -363,7 +374,11 @@ export class McDiagram extends LitElement {
           <button class="node" type="button" aria-pressed=${b === open} data-s=${this.st(b)} @click=${() => go(this, { board: b.id })}><span class="nm cut">${b.name}</span>${this.load(b)}<small class="cut">${bad ? html`<span class="bad">${mt('badUnder', { n: bad })}</span>` : mt('metersN', { n: n.length })}</small></button></div>`;
       })}${g ? html`<div class="feed"><span class="wire off" style="--w:0.12rem"></span>${this.gapNode(g)}</div>` : nothing}</div>
       <div class="link">${open ? html`<i style="grid-column:${at + 1};--w:${this.weight(num(open, 'power'), top)}"></i>` : nothing}</div>
-      ${open ? this.panel(open) : nothing}`;
+      ${open ? this.panel(open) : nothing}${this.source()}`;
+  }
+
+  private source(): TemplateResult {
+    return html`<p class="src" data-tree-source><sw-icon name="info" size="14"></sw-icon>${mt('treeFrom')}</p>`;
   }
 
   private panel(b: ControlMeter): TemplateResult {
@@ -389,7 +404,7 @@ export class McDiagram extends LitElement {
         ${pages > 1 ? html`<sw-pager .page=${Math.min(this.page, pages)} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.page = e.detail.page)}></sw-pager>` : nothing}</div>
       <div class="kids">${this.box.h ? html`<div class="cells" style="grid-template-columns:repeat(${grid.cols},minmax(0,1fr));grid-auto-rows:${cellH}px">
         ${cells.map(({ k, gap }) => (k ? html`<div class="kid"><span class="wire ${shown(k, 'power') ? '' : 'off'}" style="--w:${this.weight(shown(k, 'power'), most)}"></span>
-            <a class="node" href=${meterHref(k.id)} data-s=${this.st(k)} title=${[k.name, k.customer, sayState(k, this.alerts.get(k.id) ?? []), mt('readAgo', { t: ago(k.powerReadAt) })].filter(Boolean).join(', ')}><span class="nm cut">${k.name}</span>${this.load(k)}${tall ? html`<small class="cut">${this.st(k) === 'never' ? mt('al_never') : (k.customer ?? '\u00a0')}</small><span class="sp">${spark(historyOf(k, 'power', '', 'day'), 84, full ? 40 : 24)}</span>` : nothing}${full ? html`<span class="amps num">${PHASES.map((p) => html`<span><i class="key t${p}"></i>L${p}</span><span>${val(read(k, 'current', p), 'current', true)}</span>`)}</span>` : nothing}</a></div>`
+            <a class="node" href=${meterHref(k.id)} data-s=${this.st(k)} title=${[k.name, k.customer, sayState(k, this.alerts.get(k.id) ?? []), readText(k, k.powerReadAt)].filter(Boolean).join(', ')}><span class="nm cut">${k.name}</span>${this.load(k)}${tall ? html`<small class="cut">${this.st(k) === 'never' ? mt('al_never') : (k.customer ?? '\u00a0')}</small><span class="sp">${spark(historyOf(k, 'power', '', 'day'), 84, full ? 40 : 24)}</span>` : nothing}${full ? html`<span class="amps num">${PHASES.map((p) => html`<span><i class="key t${p}"></i>L${p}</span><span>${val(read(k, 'current', p), 'current', true)}</span>`)}</span>` : nothing}</a></div>`
           : gap ? html`<div class="kid"><span class="wire off" style="--w:0.12rem"></span>${this.gapNode(gap, true)}</div>` : nothing))}</div>` : nothing}</div></div>`;
   }
 
@@ -409,6 +424,7 @@ export class McDiagram extends LitElement {
         const body = html`<span class="nm"><span class="cut">${k.name}</span><small class="cut">${under}</small></span>${s === 'alert' ? html`<sw-icon name="warning" size="15" style="color:var(--sw-warning-text)" title=${alertsText(this.alerts.get(k.id) ?? [])}></sw-icon>` : nothing}${this.load(k)}`;
         return html`<div class="branch"><i class=${shown(k, 'power') ? '' : 'off'} style="--w:${this.weight(shown(k, 'power'), most)}"></i>${drilled ? html`<a class="node" href=${meterHref(k.id)} data-s=${s}>${body}</a>` : html`<button class="node" type="button" data-s=${s} @click=${() => go(this, { board: k.id }, true)}>${body}</button>`}</div>`;
       })}</div>
+      ${this.source()}
       <div class="foot">${drilled ? html`<button class="linkbtn" type="button" @click=${() => go(this, { board: null }, true)}><sw-icon name="chevronBack" size="14"></sw-icon>${mt('allBoards')}</button>` : html`<span></span>`}
         ${pages > 1 ? html`<sw-pager .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.page = e.detail.page)}></sw-pager>` : nothing}</div>`;
   }
