@@ -4,6 +4,15 @@ import { repeat } from 'lit/directives/repeat.js';
 import { floorsPage, pageOfFloor, type FloorFitRead, type FloorPages, type PicFloor, type PicUnit } from './structure-logic';
 import { kindWord, sw, tw, type SiteKind } from '../i18n/tenants-structure';
 
+/** The building's picture sets the height of the screen: its panel is on screen, and nothing is left under its last line (panels side by
+ * side are as tall as the tallest of them). */
+export function pictureFills(panel: HTMLElement | null): boolean {
+  const end = panel?.lastElementChild;
+  if (!panel || !end || !panel.getClientRects().length) return false;
+  const cs = getComputedStyle(panel);
+  return panel.getBoundingClientRect().bottom - end.getBoundingClientRect().bottom - parseFloat(cs.paddingBlockEnd) - parseFloat(cs.borderBlockEndWidth) < 1;
+}
+
 /** A floor name the narrow column would break inside a word, or put on three lines and more: a word of six letters, or 14 characters. */
 const LONG_NAME = /\S{6}|.{14}/u;
 
@@ -16,7 +25,8 @@ const LONG_NAME = /\S{6}|.{14}/u;
  * ({ key, floor }). `current` / `active`: the chosen floor and unit keys.
  * TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760: `pages` divides the floors by the height the screen measured (tenants-structure.ts draws
  * every floor on one page, reads `measure()`, and sets the pages in the same frame); every page keeps the tallest one's height, so
- * nothing moves when the page turns. Without `pages` (the file import) ten floors a page. New pages show the floor the user was at: the
+ * nothing moves when the page turns. The file import does the same (SCREEN-FIXES-2780, tenants-import.ts). Without `pages` ten floors a
+ * page. New pages show the floor the user was at: the
  * chosen one if its page was shown, else the first floor of the page shown. A floor higher than a page can be shows its first lines of
  * cells and a "+N" cell that opens the floor (the floor's own list pages all of them); the chosen unit is always among those shown.
  */
@@ -139,6 +149,13 @@ export class TenantsStructurePicture extends LitElement {
   focusFloor() {
     const key = ['.fl[data-cur] .fno', '.fno', '.pg button'].map((q) => this.renderRoot.querySelector<HTMLElement>(`${q}:not([disabled])`)).find((e) => e);
     key?.focus({ preventScroll: true });
+  }
+
+  /** The focus back on a page key that was drawn anew (`was`: the one that held it), else as `focusFloor`. */
+  focusPageKey(was: Element) {
+    const same = ['data-floors-up', 'data-floors-down'].filter((n) => was.hasAttribute(n)).map((n) => this.renderRoot.querySelector<HTMLElement>(`[${n}]:not([disabled])`))[0];
+    if (same) same.focus({ preventScroll: true });
+    else this.focusFloor();
   }
 
   /** Turn the page. When the key that was pressed turns off (the first or the last page) the focus moves to a floor of the page shown

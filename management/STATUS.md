@@ -1,26 +1,26 @@
 # Project status — generated view
 
-Generated: 2026-12-21T22:28:45.037733+00:00
+Generated: 2026-12-22T18:19:36.806307+00:00
 
-Tasks: 1128 | Requirements: 1244 | Tests: 1261 | Screens: 32
+Tasks: 1137 | Requirements: 1253 | Tests: 1270 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 23
+- BACKLOG: 22
 - BLOCKED: 27
-- DONE: 558
-- IN_PROGRESS: 2
-- REVIEW: 518
+- DONE: 559
+- IN_PROGRESS: 3
+- REVIEW: 526
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 159
+- V2: 168
 - V3: 3
 
 ## Blockers
@@ -1079,7 +1079,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [TENANTS-PRIVACY-PHONE-SWAP-2730](tasks/TENANTS-PRIVACY-PHONE-SWAP-2730.md) | V2 | REVIEW | Tenant Relations: check and close the path where a manager swaps a card's number for their own, pairs the phone and requests erasure from the app without waiting or a second manager | TENANTS-PRIVACY-BEHALF-HARDEN-2720 |
 | [REMOTE-SIGNIN-TESTS-2720](tasks/REMOTE-SIGNIN-TESTS-2720.md) | V2 | REVIEW | Remote sign-in test coverage from review F2 of 2.70 | — |
 | [TENANTS-PAY-BY-SIZE-2730](tasks/TENANTS-PAY-BY-SIZE-2730.md) | V2 | REVIEW | Tenant Relations: the amount of a payment request by unit type or by area, with a preview | — |
-| [TENANTS-RESIDENT-KEY-2730](tasks/TENANTS-RESIDENT-KEY-2730.md) | V2 | BACKLOG | Tenant Relations: a separate signing key for the residents' app, and the first package on the download page | — |
+| [TENANTS-RESIDENT-KEY-2730](tasks/TENANTS-RESIDENT-KEY-2730.md) | V2 | IN_PROGRESS | Tenant Relations: a separate signing key for the residents' app, and the first package on the download page | — |
 | [TENANTS-DEMO-2730](tasks/TENANTS-DEMO-2730.md) | V2 | REVIEW | Tenant Relations in demo mode | — |
 | [TENANTS-LAUNCH-KIT-2730](tasks/TENANTS-LAUNCH-KIT-2730.md) | V2 | REVIEW | Tenant Relations launch kit: a guide for a management company, a draft privacy notice for residents, and a checklist for the first site | — |
 | [TENANTS-1B-CR-2740](tasks/TENANTS-1B-CR-2740.md) | V2 | REVIEW | Tenant Relations phase 1B: change request and security design | — |
@@ -1183,3 +1183,12 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [GATE-ANCHOR-CHAIN-2760](tasks/GATE-ANCHOR-CHAIN-2760.md) | V2 | REVIEW | Gate engine: a chain of targeted runs anchors on the full run it began from, a full run instead of a targeted one is announced, and no job without tests | — |
 | [REVIEW-FIX-2760](tasks/REVIEW-FIX-2760.md) | V2 | REVIEW | Committee schedules: the findings of the review of what 2.76 adds on 2.75 (a waiting request that could not be closed, a bound written over a moved item, the diagnostics file's status, the new value alone as proof, the value on the phone's screen) | — |
 | [RELEASE-2760-TRAIN](tasks/RELEASE-2760-TRAIN.md) | V2 | DONE | Release train 2.76.0: the residents' page drawn in place, the committee schedules' fresh read, relay confirmation and picked building, the review's fixes, one rule for the support document and the gate engine's anchor chain | — |
+| [STATION-LIVE-TOGGLE-2770](tasks/STATION-LIVE-TOGGLE-2770.md) | V2 | REVIEW | Entry screens: a picture or live video on the station cards - one common choice for every station and a key per card, kept per user; the entry center's empty still, cut name and 'camera only' line | — |
+| [PAGE-ACCESS-2770](tasks/PAGE-ACCESS-2770.md) | V2 | REVIEW | Page access and recorder access per user and role: the server (contract, storage, enforcement) and the approved mockup | — |
+| [PAGE-ACCESS-2770-SWEEP](tasks/PAGE-ACCESS-2770-SWEEP.md) | V2 | REVIEW | Page access: the recorder and camera choice holds everywhere on the server | PAGE-ACCESS-2770 |
+| [PAGE-ACCESS-2770-UI](tasks/PAGE-ACCESS-2770-UI.md) | V2 | REVIEW | Page access: the settings screen, the marks and the shell that follows /me.page_access | PAGE-ACCESS-2770 |
+| [NUMBER-CHANGE-CLOCK-TEST-STATE-2770](tasks/NUMBER-CHANGE-CLOCK-TEST-STATE-2770.md) | V2 | REVIEW | The number change clock test gives back the order stamps it moved | — |
+| [RELEASE-2770-TRAIN](tasks/RELEASE-2770-TRAIN.md) | V2 | DONE | Release train 2.77.0: page access and recorder access on the server and the screens, a picture or live video on the station cards, the resident key's public fingerprint | — |
+| [RESIDENT-SAME-PERSON-2780](tasks/RESIDENT-SAME-PERSON-2780.md) | V2 | REVIEW | The residents' page: a request and its answer belong to one person | — |
+| [SCREEN-FIXES-2780](tasks/SCREEN-FIXES-2780.md) | V2 | REVIEW | Results announced with the state that proves them; the committee's review names the building; the file import fits its height | — |
+| [ACCESS-NAMES-AUTOMATIONS-2780](tasks/ACCESS-NAMES-AUTOMATIONS-2780.md) | V2 | REVIEW | Names instead of codes on the users page, and answers that fit an installation before its first sync | — |

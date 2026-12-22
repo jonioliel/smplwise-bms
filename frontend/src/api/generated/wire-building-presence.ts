@@ -48,11 +48,11 @@ export interface BuildingPresenceBuildingSensorsRoom {
 export interface BuildingPresenceBuildingSensorsSensor {
   entity_id: string;
   name: string;
-  area_id: string;
-  area_name: string;
-  device_class: string;
+  area_id: string | null;
+  area_name: string | null;
+  device_class: string | null;
   tagged: boolean;
-  state: string;
+  state: string | null;
 }
 
 /** The live anonymous occupancy of the building and its rooms from the tagged presence sensors (presence.building.view); `configured: false` while none is tagged. */
@@ -73,8 +73,8 @@ export interface BuildingPresenceBuildingSnapshot {
 }
 
 export interface BuildingPresenceBuildingSnapshotRoom {
-  area_id: string;
-  name: string;
+  area_id: string | null;
+  name: string | null;
   floor: unknown;
   status: string;
   sensors: number;
@@ -84,9 +84,9 @@ export interface BuildingPresenceBuildingSnapshotRoom {
 export interface BuildingPresenceBuildingSnapshotSensor {
   entity_id: string;
   name: string;
-  area_id: string;
+  area_id: string | null;
   status: string;
-  since: string;
+  since: string | null;
 }
 
 /** Erase the whole presence history now (system.configure; audited with the number of rows). */
@@ -108,11 +108,11 @@ export interface BuildingPresenceSetBuildingSensorRoom {
 export interface BuildingPresenceSetBuildingSensorRoomSensor {
   entity_id: string;
   name: string;
-  area_id: string;
-  area_name: string;
-  device_class: string;
+  area_id: string | null;
+  area_name: string | null;
+  device_class: string | null;
   tagged: boolean;
-  state: string;
+  state: string | null;
   placed?: boolean;
 }
 
@@ -128,9 +128,9 @@ export interface BuildingPresenceSetBuildingSensorsSensor {
   name: string;
   area_id: string | null;
   area_name: string | null;
-  device_class: string;
+  device_class: string | null;
   tagged: boolean;
-  state: string;
+  state: string | null;
 }
 
 /** The debounce hold (seconds) and the empty timeout (minutes) (system.configure; audited). */

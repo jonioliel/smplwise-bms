@@ -54,6 +54,7 @@
   "test_tenants_android_2690.py": "repository walk (git ls-files): no signing key, key properties file or built app package is tracked, and the shell's .gitignore keeps them out (TENANTS-ANDROID-2690; listed by RELEASE-2690-TRAIN)",
   "test_tenants_board_2690.py": "package walk: no server module but the setting's definition and services/tenants/vocabulary.py reads the site kind - the one reader is vocabulary.site_kind (TENANTS-BOARD-2690; listed by RELEASE-2690-TRAIN)",
   "test_tenants_link_2690.py": "package walk: the residents' app certificate fingerprint RESIDENT_CERT_SHA256 is one line of services/tenants/app_release.py and read nowhere else (TENANTS-LINK-2690 N12; listed by RELEASE-2690-TRAIN)",
+  "test_resident_key_2730.py": "repository: the residents' key fingerprint is one value in the server (app_release.py), the Android build (gradle.properties) and the operations guide - two of them are no Python file, so no import closure reaches a change there (TENANTS-RESIDENT-KEY-2730)",
   "test_tenants_privacy_2690.py": "schema walk: every tenant_* table of the migrated database has a retention rule, an export decision for every column (or is not about a person) and a backup decision - a later row's new table is reached by no import closure (TENANTS-PRIVACY-2690)",
   "test_third_party_notices.py": "repository walk: the notices copy in the add-on, the Dockerfile COPY and the built bundle keep the WisKey MIT notice",
   "test_tickets_monitor.py": "package walk: only the monitor and the bridge read tickets as the system",
