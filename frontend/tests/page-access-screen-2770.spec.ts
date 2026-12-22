@@ -288,6 +288,7 @@ test('who is limited cannot hand out access: the page of the users and roles say
   await expect(line.getByRole('img', { name: 'מי שמוגבל לא יכול לחלק גישה לאחרים' })).toBeVisible();
   // he holds the permission, and it is the same: the choice takes it away
   mock.elsewhere('user/dana', (d) => { d.permissions_any.push('rbac.assign'); d.permissions_installation.push('rbac.assign'); });
-  await gotoApp(page, at('/system/access/pages/user/dana'));
+  await page.reload();
   await expect(s.locator('[data-note="grant"]')).toBeVisible();
+  await expect(s.locator('[data-note="need"]')).toHaveCount(0);
 });

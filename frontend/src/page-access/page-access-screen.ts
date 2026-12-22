@@ -319,6 +319,7 @@ export class PageAccessScreen extends LitElement {
       flex: none;
       aspect-ratio: 10 / 9;
     }
+    :host([data-layout='mid']) .pv page-access-frame,
     :host([data-layout='phone']) .pv page-access-frame {
       flex: 1 1 0;
       min-block-size: 0;
@@ -1073,7 +1074,7 @@ export class PageAccessScreen extends LitElement {
     if (!f) return html`<div class="state"><sw-state-panel state="loading"></sw-state-panel></div>`;
     if (f.state === 'error') return html`<div class="state"><sw-state-panel state="error" hint=${f.text} actionLabel=${t('states.retry')} @action=${() => void this.load()}></sw-state-panel></div>`;
     const missing = f.state === 'missing';
-    return html`<div class="state"><sw-state-panel state=${missing ? 'empty' : 'forbidden'} icon=${missing ? 'users' : 'lock'} heading=${pt(missing ? 'notFound' : 'noRight')} actionLabel=${pt('backAll')} ?data-not-found=${missing}
+    return html`<div class="state"><sw-state-panel icon=${missing ? 'users' : 'lock'} state=${missing ? 'empty' : 'forbidden'} heading=${pt(missing ? 'notFound' : 'noRight')} actionLabel=${pt('backAll')} ?data-not-found=${missing}
       @action=${() => navigate(LIST)}></sw-state-panel></div>`;
   }
 

@@ -870,7 +870,8 @@ export const INFRA_WATER_MANAGE_PAGES: readonly string[] = ['settings'];
  * (never all of them), with a backend only - the static demo shows the defaults, like every other row. The caller passes only the pages
  * this user may open; the items keep their own shape (a count, a device query). PAGE-ACCESS-2770: a closed page leaves the row. */
 export function infraPageTabs<T extends { id: string }>(section: 'infra.electricity' | 'infra.generator' | 'infra.water', items: T[], api: boolean): T[] {
-  return api ? configureTabs(section, items.filter((p) => addressOpen(`#/${section.replace('.', '/')}/${p.id}`))) : items;
+  const open = pagesLimited() ? items.filter((p) => addressOpen(`#/${section.replace('.', '/')}/${p.id}`)) : items;
+  return api ? configureTabs(section, open) : items;
 }
 
 /** The page an infrastructure tab opens on: the first page of its configured row this user may open; while the row is not configured,
