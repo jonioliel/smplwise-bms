@@ -3,11 +3,11 @@ the ones the administrator adds) and THE name of a unit as people read it: "חד
 and page of the residents' app takes the name from here; no caller writes a fixed word before a unit's number.
 
 * `tenant_units.kind` stays what a unit BEHAVES like (apartment / shop / office / storage / parking, and `vacant`): payments by kind,
-  audiences and every rule of the module read it. `tenant_units.type_key` (migration 0263) is what it IS CALLED: NULL = the built-in type
+  audiences and every rule of the module read it. `tenant_units.type_key` (migration 0264) is what it IS CALLED: NULL = the built-in type
   of its kind; `floor`, `room` or an administrator's type (`t_...`) otherwise. A type names the kind it behaves like (`base`), and the two
   columns are written together; a pair that disagrees (an older version changed the kind after a rollback) reads as the kind alone.
 * `vacant` is a state, not a type: a vacant unit keeps its type in `type_key`, so a vacant shop is still "חנות 12". A unit that was marked
-  vacant before 0263 has no type on record and reads with the neutral word ("יחידה 12") until someone chooses one.
+  vacant before 0264 has no type on record and reads with the neutral word ("יחידה 12") until someone chooses one.
 * The names have a singular and a plural in the four languages of the product. A built-in type has the product's words; the administrator
   may give any type his own Hebrew name, and other languages only when he wants to: a language without a word shows the Hebrew one.
 * A label that already begins with the name of a type ("חדר 304" typed as the unit's name) is shown as it is, never "חדר חדר 304".
@@ -52,7 +52,7 @@ class UnitType:
 
 
 # the neutral word: the built-in type `unit` ("יחידה 7": a place nobody calls an apartment or a shop - every unit of a commercial building
-# that was read so before 0263), and a unit whose type is not known (marked vacant before types existed)
+# that was read so before 0264), and a unit whose type is not known (marked vacant before types existed)
 UNKNOWN_FORMS: Forms = {"he": ("יחידה", "יחידות"), "en": ("Unit", "Units"), "ar": ("وحدة", "وحدات"), "ru": ("Помещение", "Помещения")}
 
 # the built-in types, in the order the screens offer them: (base, icon, the words)
@@ -96,7 +96,7 @@ def _shown(own: Forms, product: Forms | None) -> Forms:
 
 
 def load(conn: Any) -> dict[str, UnitType]:
-    """Every type by key, in the order the screens show them (removed ones too: `removed`). A database before 0263 has the built-in ones."""
+    """Every type by key, in the order the screens show them (removed ones too: `removed`). A database before 0264 has the built-in ones."""
     try:
         rows = {r["key"]: dict(r) for r in conn.execute("SELECT * FROM tenant_unit_types").fetchall()}
     except sqlite3.OperationalError:

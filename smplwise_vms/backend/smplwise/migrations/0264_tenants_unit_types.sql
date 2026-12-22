@@ -1,7 +1,7 @@
 -- UNIT-TYPES-2780 (docs/changes/UNIT-TYPES-2780.md; builds on TENANTS-CORE-2690's 0243 and TENANTS-UNIT-KIND-PARKING-2740's 0257): what a
 -- unit is CALLED is the administrator's choice - apartment, shop, whole floor, hotel room, storeroom, parking space or any name he adds.
 --
--- NUMBER: 0263, reserved for this row by the lead (0261 CUSTOMER-CARD-2780, 0262 METERS-EASY-CONNECT-2780).
+-- NUMBER: 0264, reserved for this row by the lead (0261 METERS-EASY-CONNECT-2780, 0262 METER-CONTROL-SERVER-2780, 0263 the customers).
 --
 -- tenant_unit_types: the administrator's types, and his own names for the built-in ones. The built-in types themselves are not rows - they
 --   live in the code (services/tenants/gate_unit_names.BUILTIN) - so an installation that changed nothing has an empty table.

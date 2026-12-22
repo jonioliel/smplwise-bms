@@ -80,7 +80,7 @@ def check_type(types: Mapping[str, UnitType], key: Any, field: str = "type") -> 
 
 
 def columns(types: Mapping[str, UnitType], key: str | None, vacant: bool) -> tuple[str, str | None]:
-    """(kind, type_key) as they are stored for a type and a state. A built-in type of its own kind is NULL, as every unit before 0263."""
+    """(kind, type_key) as they are stored for a type and a state. A built-in type of its own kind is NULL, as every unit before 0264."""
     if vacant:
         return VACANT, key
     if key is None:
