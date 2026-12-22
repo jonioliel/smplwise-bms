@@ -15,7 +15,7 @@ import { turnovers, type AccountRef, type TurnoverAsk, type UnitPerson } from '.
 import type { CustomerCard, CustomerHead, CustomerHolding } from '../api/generated/wire-customers';
 import type { Turnover, TurnoverAccount, TurnoverIssue, TurnoverPerson, TurnoverPreview, TurnoverUndone } from '../api/generated/wire-customer-turnover';
 import { commandId } from '../api/request-id';
-import { TabsModeController } from '../components/tabs-mode-controller';
+import { TabsModeController } from '../shell/tabs-mode';
 import { addDays } from '../format/day-key';
 import { tr } from '../i18n/msg/customer-turnover';
 import { residentsCss } from '../tenants/residents-styles';
