@@ -3048,6 +3048,7 @@ export class SwApp extends LitElement {
         if (s[1] === 'wall') return html`<live-wall .cameras=${r.params.get('cameras') ?? ''} .fromMap=${r.params.get('from') === 'map'} .savedView=${r.params.get('view') ?? ''}></live-wall>`;
         if (s[1] === 'views') return html`<live-views></live-views>`;
         if (s[1] === 'shift') return html`<live-shift></live-shift>`; // SHIFT-HANDOVER-2640
+        if (s[1] === 'on-call') return html`<live-on-call></live-on-call>`; // MOCKUP-2820
         if (s[1] === 'cameras') return html`<live-camera .cameraId=${s[2] ?? 'cam-1'}></live-camera>`;
         return this.snapshotHidden() ?? html`<live-overview></live-overview>`;
       case 'investigate':

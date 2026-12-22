@@ -1,3 +1,4 @@
+import { MOCKUP_2820 } from '../mockup-2820/flag';
 import type { IconName } from '../components/sw-icon';
 import type { TabItem } from '../components/sw-tabs';
 import type { RouteState } from '../router';
@@ -344,6 +345,7 @@ const SECURITY_PRIVACY_MASKS_HREF = '#/system/security/privacy-masks';
 export const ENTITIES_SETTINGS_HREF = '#/system/entities';
 /** SHIFT-HANDOVER-2640: the shift screen (the live section's last tab) and its settings page. */
 export const SHIFT_HREF = '#/live/shift';
+export const ONCALL_HREF = '#/live/on-call'; // MOCKUP-2820
 export const SHIFT_SETTINGS_HREF = '#/system/security/shift';
 /** EVIDENCE-LINK-2680: the switch and the defaults of handing an investigation file over by a temporary link (system.configure, installation). */
 export const EVIDENCE_LINKS_SETTINGS_HREF = '#/system/security/evidence-links';
@@ -1176,6 +1178,10 @@ export function applyShift(on: boolean, pending = false): void {
 export function shiftModuleOn(): boolean {
   return !SHIFT_OFF;
 }
+/** MOCKUP-2820: "תורנות" - who is on call now, the week and the swaps; after "משמרת". Offered in the mockup's address only. */
+const ONCALL_TAB: TabItem = { id: 'on-call', label: tr('תורנות'), href: ONCALL_HREF };
+/** Its parts on a tablet and a phone: a row of the tab settings (`security.live.on-call`), never a fixed bar. */
+export const ONCALL_VIEWS: TabItem[] = [{ id: 'now', label: tr('עכשיו') }, { id: 'week', label: tr('השבוע') }, { id: 'swaps', label: tr('חילופים') }];
 /** The red dot of an area icon (the rail and the bottom bar): the security area while an incident is open and the dots are on. */
 export function areaDot(id: string): boolean {
   return id === 'security' && !INCIDENTS_OFF && INCIDENTS_OPEN > 0 && INCIDENTS_DOT !== 'off';
@@ -1244,6 +1250,7 @@ export const SECTION_TABS: Record<SecuritySection, TabItem[]> = {
     { id: 'wall', label: tr('כל המצלמות'), href: '#/live/wall' },
     { id: 'views', label: tr('תצוגות שמורות'), href: '#/live/views' },
     SHIFT_TAB,
+    ...(MOCKUP_2820 ? [ONCALL_TAB] : []),
   ],
   investigate: [
     { id: 'events', label: tr('מרכז אירועים'), href: '#/investigate/events' },
@@ -1375,6 +1382,7 @@ export function activeAreaTab(r: RouteState | null): string {
   switch (a) {
     case 'security': {
       const sec = sectionOf(r);
+      if (sec === 'live' && s[1] === 'on-call') return 'on-call'; // MOCKUP-2820
       if (sec === 'live') return s[1] === 'views' ? 'views' : s[1] === 'wall' || s[1] === 'cameras' ? (addressOpen('#/live/wall') ? 'wall' : 'views') : 'overview'; // PAGE-ACCESS-2770: a saved view on the wall, for a person whose wall page is closed
       if (sec === 'investigate') return s[1] === 'floors' ? 'history' : s[1] === 'playback' ? (s[2] === 'sync' ? 'sync' : 'playback') : (s[1] ?? 'events');
       return sec === 'alarm' ? 'alarm' : '';
@@ -2120,6 +2128,7 @@ export const TAB_SECTIONS: TabSectionDef[] = [
   tabSection('devices', () => tst('devicesLabel'), () => tst('devicesWhere'), () => plain(DEVICES_TABS), 1),
   tabSection('security', () => tst('securityLabel'), () => tst('securityWhere'), () => plain(SECURITY_SECTIONS), 1),
   tabSection('security.live', () => tst('securityLiveLabel'), () => tst('securityLiveWhere'), () => plain(SECTION_TABS.live), 2),
+  ...(MOCKUP_2820 ? [tabSection('security.live.on-call', () => tr('חלקי מסך התורנות'), () => tr('אבטחה › לייב › תורנות'), () => plain(ONCALL_VIEWS), 2)] : []),
   tabSection('security.investigate', () => tst('securityInvestigateLabel'), () => tst('securityInvestigateWhere'), () => plain(SECTION_TABS.investigate), 2),
   tabSection('explore', () => tst('exploreLabel'), () => tst('exploreWhere'), () => plain(EXPLORE_TABS), 1),
   tabSection('multimedia', () => tst('multimediaLabel'), () => tst('multimediaWhere'), () => plain(MULTIMEDIA_TABS), 1, { offered: true }),

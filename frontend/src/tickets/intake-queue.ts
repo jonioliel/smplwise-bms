@@ -12,6 +12,9 @@ import { intakeApi, type IntakeDraft, type IntakeDraftRow, type IntakeEditKey, t
 import { itx, type IntakeKey } from '../i18n/intake';
 import { allEvidence, fieldValue, flagKeys, PAGE_SIZE, pager, segments, urgencyTone } from './intake-model';
 import { errLineStyles } from '../styles/fragments';
+import '../components/sw-icon'; // MOCKUP-2820
+import { tr as m28 } from '../i18n/msg/mockup-2820';
+import type { IntakeSticker } from '../api/tickets-intake';
 
 const REASONS: RejectReason[] = ['not_a_request', 'duplicate', 'spam', 'abusive', 'out_of_scope', 'test'];
 const PRIORITIES = ['urgent', 'high', 'normal', 'low'] as const;
@@ -45,6 +48,15 @@ export class TicketsIntakeChip extends LitElement {
   static styles = [settingsStyles, ticketSettingsCss, css`
     :host { display: contents; }
     .chip { display: inline-flex; align-items: center; gap: var(--sw-s-1); }
+    /* MOCKUP-2820: a report from a sticker - what and where stand first, as a fact */
+    .from { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 2px var(--sw-s-3); align-items: center; padding: var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-accent-soft); }
+    .from .ic { grid-row: 1 / 3; inline-size: 44px; block-size: 44px; border-radius: var(--sw-r-md); background: var(--sw-surface); color: var(--sw-accent-text); display: grid; place-items: center; }
+    .from b { font-size: var(--sw-fs-lg); color: var(--sw-heading); align-self: end; }
+    .from span.pl { color: var(--sw-text-2); align-self: start; }
+    .from .side { grid-row: 1 / 3; grid-column: 3; display: grid; justify-items: end; gap: 4px; font-size: var(--sw-fs-sm); color: var(--sw-text-2); font-variant-numeric: tabular-nums; }
+    .shot { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem; gap: var(--sw-s-3); align-items: stretch; }
+    .pic { border-radius: var(--sw-r-sm); border: 1px solid var(--sw-border); background: linear-gradient(160deg, var(--sw-surface-3), var(--sw-surface-2)); display: grid; place-items: center; min-block-size: 5rem; color: var(--sw-text-3); }
+    .tag.st { display: inline-flex; align-items: center; gap: 4px; color: var(--sw-accent-text); border-color: var(--sw-accent); }
     .list { display: flex; flex-direction: column; gap: var(--sw-s-2); min-inline-size: min(34rem, 80vw); }
     .item { display: flex; align-items: center; gap: var(--sw-s-2); padding: var(--sw-s-2) var(--sw-s-3); border: 1px solid var(--sw-border);
       border-radius: var(--sw-r-sm); background: var(--sw-surface); color: inherit; font: inherit; text-align: start; cursor: pointer; }
@@ -175,7 +187,7 @@ export class TicketsIntakeChip extends LitElement {
     return html`<div class="list" data-intake-list>
       ${this.rows.length ? this.rows.map((r) => html`<button type="button" class="item" data-intake-row=${r.id} @click=${() => void this.openDraft(r.id)}>
         ${this.rowTag(r)}<span class="line" dir="auto">${r.first_line}</span>
-        <span class="tag" dir="auto">${r.requester?.name ?? itx('unknownRequester')}</span>
+        ${r.sticker ? html`<span class="tag st"><sw-icon name="qr" size="12"></sw-icon>${r.sticker.name}</span>${r.sticker.reports > 1 ? html`<span class="tag">${m28('{n} דיווחים', { n: r.sticker.reports })}</span>` : nothing}` : html`<span class="tag" dir="auto">${r.requester?.name ?? itx('unknownRequester')}</span>`}
         ${r.message_count > 1 ? html`<span class="tag">${r.message_count} ${itx('more')}</span>` : nothing}</button>`)
         : html`<div class="meta" data-intake-empty>${itx('empty')}</div>`}
       ${this.total > PAGE_SIZE ? html`<div class="pager"><sw-button size="sm" ?disabled=${p.prev === null} data-intake-prev @click=${() => p.prev !== null && void this.loadPage(p.prev)}>${itx('prev')}</sw-button>
@@ -189,16 +201,23 @@ export class TicketsIntakeChip extends LitElement {
     return html`<div class="msg" dir="auto" data-intake-text>${segments(d.text, allEvidence(d)).map((s) => (s.hit ? html`<mark>${s.text}</mark>` : s.text))}</div>`;
   }
 
+  /** MOCKUP-2820 */
+  private stickerHead(s: IntakeSticker) {
+    return html`<div class="from" data-intake-sticker><span class="ic"><sw-icon name="elevator" size="24"></sw-icon></span><b>${s.name}</b><span class="pl">${s.place}</span>
+      <span class="side"><span class="tag st"><sw-icon name="qr" size="12"></sw-icon>${m28('ממדבקה')}</span>${s.reports > 1 ? html`<span>${m28('{n} דיווחים, האחרון {t}', { n: s.reports, t: s.last })}</span>` : nothing}</span></div>`;
+  }
+
   private detailView(d: IntakeDraft) {
     const dept = fieldValue(d, 'department_id');
     const cats = this.deptOptions().find((x) => x.id === dept)?.categories ?? [];
     const flags = flagKeys(d.flags);
     return html`<div data-intake-detail style="display:flex;flex-direction:column;gap:var(--sw-s-3)">
+      ${d.sticker ? this.stickerHead(d.sticker) : nothing}
       <div class="meta"><span dir="auto">${d.requester ? `${d.requester.name}${d.requester.org ? ' · ' + d.requester.org : ''}` : itx('unknownRequester')}</span>
         <bdi dir="ltr">${d.requester?.phone_masked ?? ''}</bdi>${d.message_count > 1 ? html`<span>${d.message_count} ${itx('more')}</span>` : nothing}
         ${d.duplicates.ticket_numbers.length || d.duplicates.drafts.length ? html`<span data-intake-dup>${itx('duplicates')}: ${d.duplicates.ticket_numbers.map((n) => `#${n}`).join(' ')}</span>` : nothing}</div>
       ${flags.length ? html`<div class="flags">${flags.map((k) => html`<span class="tag" data-tone=${k === 'safety' ? 'danger' : 'warning'}>${itx(k)}</span>`)}</div>` : nothing}
-      ${this.text(d)}
+      ${d.sticker?.photo ? html`<div class="shot">${this.text(d)}<div class="pic" role="img" aria-label=${m28('תמונה מהדיווח')}><sw-icon name="image" size="28"></sw-icon></div></div>` : this.text(d)}
       <div class="grid">
         <label class="f">${itx('department')}<select data-intake-field="department_id" .value=${dept} @change=${(e: Event) => void this.saveEdit('department_id', (e.target as HTMLSelectElement).value)}>
           <option value="">${itx('pickDept')}</option>${this.deptOptions().map((x) => html`<option value=${x.id} ?selected=${x.id === dept}>${x.name}</option>`)}</select></label>

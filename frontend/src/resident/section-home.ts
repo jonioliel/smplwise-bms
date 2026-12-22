@@ -7,6 +7,7 @@ import type { Result } from './api';
 import { h, icon, ICONS } from './dom';
 import { writeRefusal } from './flow';
 import { partsFor, registerHomePart, registerSection, type SectionCtx } from './registry';
+import { documentsScreen } from './section-documents'; // MOCKUP-2820
 import { WORDS, text, type Key } from './text';
 
 /** Home parts of the page itself sit before 10; a part from 10 on is content (a feed) and replaces the empty state. */
@@ -112,6 +113,8 @@ registerSection({
   label: WORDS.tabHome,
   icon: ICONS.home,
   render: (ctx) => {
+    const doc = documentsScreen(ctx); // MOCKUP-2820
+    if (doc) return doc;
     const first = (ctx.me.cards[0]?.name ?? '').trim().split(/\s+/)[0] ?? '';
     const parts = partsFor(ctx.me);
     const nodes: Node[] = [];

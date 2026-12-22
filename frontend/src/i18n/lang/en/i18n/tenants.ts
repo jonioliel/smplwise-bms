@@ -6,6 +6,8 @@ export const en = {
   'area.r': 'Tenant Relations',
   'area.c': 'Publishing',
   'messages.r': 'Messages to residents',
+  'documents.r': 'Documents',
+  'documents.c': 'Documents',
   'messages.c': 'Messages to businesses',
   'messages.m': 'Messages to residents and businesses',
   'residents.r': 'Residents',

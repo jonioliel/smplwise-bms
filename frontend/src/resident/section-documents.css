@@ -1,0 +1,23 @@
+/* MOCKUP-2820: documents for residents - the page's own tokens and parts (styles.css); no inline style (the gate's CSP). */
+.card.to-read { border-color: var(--sw-accent); background: var(--sw-accent-soft); }
+.card.to-read p { color: var(--sw-text); }
+.doc-row { display: flex; align-items: center; gap: 0.75rem; inline-size: 100%; min-block-size: 3.75rem; padding: 0.5rem 0.875rem; border: var(--sw-hair) solid var(--sw-border); border-radius: var(--sw-r-lg); background: var(--sw-surface); color: var(--sw-text); font: inherit; text-align: start; cursor: pointer; transition: transform 120ms var(--sw-ease); }
+.doc-row:active { transform: scale(0.985); }
+.doc-row .ic { flex: none; color: var(--sw-text-2); }
+.doc-row .grow { display: flex; flex-direction: column; min-inline-size: 0; }
+.doc-row strong { font-weight: 650; overflow-wrap: anywhere; }
+.doc-row small { color: var(--sw-text-2); font-size: 0.875rem; }
+.doc-row .chev { inline-size: 1.125rem; block-size: 1.125rem; color: var(--sw-text-3); }
+[dir='ltr'] .doc-row .chev { transform: scaleX(-1); }
+.doc-head { display: flex; flex-direction: column; gap: 0.125rem; }
+.doc-head p { color: var(--sw-text-2); font-size: 0.9375rem; }
+.changed { padding: 0.75rem 1rem; border-radius: var(--sw-r-md); background: var(--sw-warning-soft); color: var(--sw-text); }
+.changed strong { display: block; color: var(--sw-warning); font-weight: 700; }
+.paper { background: #fff; color: #1b2230; border: var(--sw-hair) solid var(--sw-border); border-radius: var(--sw-r-sm); box-shadow: var(--sw-shadow); padding: 1.25rem 1.25rem 1.5rem; line-height: 1.55; font-size: 0.9375rem; }
+.paper h3 { margin: 0 0 0.75rem; font-size: 1.125rem; text-align: center; }
+.paper h4 { margin: 0.75rem 0 0.125rem; font-size: 0.9375rem; }
+.paper p { margin: 0; color: inherit; font-size: inherit; }
+.paper .pg { margin-block-start: 1rem; text-align: center; color: #6a7384; font-size: 0.8125rem; }
+.confirm-bar { position: sticky; inset-block-end: 4.75rem; z-index: 1; margin-block-start: 0.25rem; padding: 0.625rem; border-radius: var(--sw-r-pill); background: var(--sw-surface); border: var(--sw-hair) solid var(--sw-border); box-shadow: var(--sw-shadow); }
+.confirm-bar .btn { inline-size: 100%; }
+.confirm-bar.done { display: flex; align-items: center; justify-content: center; gap: 0.5rem; min-block-size: 3.125rem; background: var(--sw-success-soft); border-color: transparent; color: var(--sw-success); font-weight: 650; }

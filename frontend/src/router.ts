@@ -9,6 +9,8 @@
 // `calendars` (CALENDARS-UI-2310): the calendars module's rail address - #/calendars/<cal|rooms|approvals|maint|manage>[/<id>] (the same screens
 // answer at #/devices/calendars/... as a tab of the home area; shell/nav.ts CALENDARS_HREF).
 // TENANTS-CORE-2690: `tenants` - the Tenant Relations category, #/tenants/<section> (the notice board tab keeps #/devices/notices)
+import { withoutMockup } from './mockup-2820/flag';
+
 export type Mode = 'live' | 'explore' | 'investigate' | 'system' | 'wiskey' | 'devices' | 'security' | 'multimedia' | 'infra' | 'tickets' | 'calendars' | 'home' | 'tenants';
 
 export interface RouteState {
@@ -32,7 +34,8 @@ export function decodeSegment(segment: string): string {
 }
 
 export function parseRoute(hash: string = window.location.hash): RouteState {
-  const raw = hash.replace(/^#/, '') || '/explore/floors/f0';
+  const raw = withoutMockup(hash).replace(/^#/, '') // MOCKUP-2820: `#/mockup/<address>` is the screen of <address>
+    || '/explore/floors/f0';
   const [pathPart, queryPart = ''] = raw.split('?');
   const path = pathPart.startsWith('/') ? pathPart : `/${pathPart}`;
   const segments = path.split('/').filter(Boolean);

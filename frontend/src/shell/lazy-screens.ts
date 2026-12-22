@@ -111,6 +111,7 @@ export const LAZY_SCREENS: Readonly<Record<string, Loader>> = {
   'live-camera': () => import('../screens/live-camera'),
   'live-views': () => import('../screens/live-views'),
   'live-shift': () => import('../screens/live-shift'), // SHIFT-HANDOVER-2640
+  'live-on-call': () => import('../screens/live-on-call'), // MOCKUP-2820
   'kiosk-wall': () => import('../screens/kiosk-wall'),
   'devices-synoptic': () => import('../screens/devices-synoptic'),
   'system-wall': () => import('../screens/system-wall'),

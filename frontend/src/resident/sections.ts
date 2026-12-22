@@ -2,6 +2,7 @@
 // row MSG './section-messages', row INBOX './section-inquiries', row PAY './section-payments', row LINK './download-page'.
 import './section-home';
 import './section-messages'; // row MSG: the residents' messages feed, a home part (order 10)
+import './section-documents'; // MOCKUP-2820: the building's documents, parts of home (orders 9 and 30)
 import './section-inquiries'; // row INBOX: residents' inquiries
 import './section-settings';
 import './section-payments';

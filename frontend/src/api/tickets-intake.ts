@@ -11,6 +11,8 @@
 import { del, get, post, put } from './client';
 import { isApi } from './session';
 
+/** MOCKUP-2820: a report that came from a sticker - the equipment and its place are the sticker's own, never a guess. */
+export interface IntakeSticker { name: string; place: string; reports: number; last: string; photo: boolean }
 export type IntakeUrgency = 'urgent' | 'high' | 'normal' | 'low';
 type IntakeConfidence = 'high' | 'medium' | 'low' | 'none';
 export type RejectReason = 'not_a_request' | 'duplicate' | 'spam' | 'abusive' | 'out_of_scope' | 'test';
@@ -20,6 +22,7 @@ export interface IntakeDraftRow {
   id: string; state: 'open' | 'approved' | 'merged' | 'rejected' | 'expired'; revision: number; received_at: string; last_message_at: string;
   message_count: number; urgency: IntakeUrgency; flags: string[]; first_line: string; ticket_id: string | null; reject_reason: RejectReason | null;
   requester: { name: string; org: string; phone_masked: string } | null; department_id: string | null; category_id: string | null;
+  sticker?: IntakeSticker; // MOCKUP-2820
 }
 /** [start, end, rule id] offsets into the ORIGINAL text of the draft */
 export type Evidence = [number, number, string];

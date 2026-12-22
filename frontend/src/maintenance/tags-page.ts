@@ -16,6 +16,8 @@ import { mt } from '../i18n/maintenance';
 import type { MaintAccess } from './access';
 import { fmtDate, fmtInstant, kindText, stickerUrl } from './model';
 import { maintCss } from './styles';
+import { MOCKUP_2820 } from '../mockup-2820/flag'; // MOCKUP-2820
+import './stickers-page';
 import { ToastController } from '../components/toast-controller';
 
 /** A sticker's QR code as one inline SVG path (no data: URL - the strict remote CSP stays untouched), like the second-factor enrolment. */
@@ -217,6 +219,7 @@ export class MaintTagsPage extends LitElement {
   }
 
   render() {
+    if (MOCKUP_2820) return html`<maint-stickers-page .access=${this.access}></maint-stickers-page>`;
     if (!this.access.manage) return html`<sw-state-panel state="forbidden" heading=${mt('forbiddenTitle')} hint=${mt('forbiddenTags')} data-state="forbidden"></sw-state-panel>`;
     if (!this.tags) {
       return this.error

@@ -23,6 +23,8 @@ const he = {
   'messages.r': 'הודעות לדיירים',
   'messages.c': 'הודעות לעסקים',
   'messages.m': 'הודעות לדיירים ולעסקים',
+  'documents.r': 'מסמכים', // MOCKUP-2820
+  'documents.c': 'מסמכים',
   'residents.r': 'דיירים',
   'residents.c': 'עסקים',
   'residents.m': 'דיירים ועסקים',

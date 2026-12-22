@@ -1,3 +1,9 @@
+import '../components/sw-dropdown'; // MOCKUP-2820
+import type { DropdownItem } from '../components/sw-dropdown';
+import { tr as m28 } from '../i18n/msg/mockup-2820';
+import { MOCKUP_2820 } from '../mockup-2820/flag';
+import { onCallData } from '../shift/on-call-data';
+import { at, chainOf, type Step } from '../shift/on-call-model';
 import { LitElement, html, css, nothing, type TemplateResult } from 'lit';
 import { liftRef } from '../components/top-layer';
 import { customElement, property, state } from 'lit/decorators.js';
@@ -581,6 +587,14 @@ export class SystemNotifications extends LitElement {
       .qmx td .chk {
         margin-inline: auto;
       }
+      /* MOCKUP-2820: the steps and, beside them, what they come to now */
+      .chain { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: var(--sw-s-5); align-items: start; }
+      .chain.dis { opacity: 0.55; }
+      .chain .steps .frow:first-child { border-block-start: 0; }
+      .pvh { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sw-s-2); margin-block-end: var(--sw-s-3); }
+      .lnkb { display: inline-flex; align-items: center; gap: var(--sw-s-1); min-block-size: 2.75rem; color: var(--sw-accent-text); text-decoration: none; font-weight: var(--sw-fw-semibold); }
+      .lnkb .ic { inline-size: 18px; block-size: 18px; }
+      @media (max-width: 60em) { .chain { grid-template-columns: minmax(0, 1fr); } }
       .escprev {
         padding: 12px 14px;
         border-radius: var(--sw-r-lg);
@@ -1194,7 +1208,45 @@ export class SystemNotifications extends LitElement {
     this.patchSettings({ quiet: { ...this.settings.quiet, [which]: value } });
   }
 
+  // ------------------------------------------------------------------ MOCKUP-2820: every step to somebody else, by who is on call now
+  @state() private steps28: Step[] = [...onCallData('demo').steps];
+  @state() private chainAll = false;
+  @state() private chainTeam = 'care';
+  /** The same section, the same controls: what was one "to" for all the steps is a "to" on each of them. */
+  private renderEscChain() {
+    const s = this.settings as NotifySettings;
+    const on = s.escalation.enabled;
+    const d = onCallData('demo');
+    const now = at('2026-12-22T14:05');
+    const name = (id: string | null) => d.people.find((p) => p.id === id)?.name ?? '';
+    const to: DropdownItem[] = [{ id: 'on_call', label: m28('התורן') }, { id: 'backup', label: m28('הגיבוי') }, { id: 'managers', label: tr('מנהלי התראות') }, { id: 'people', label: tr('משתמשים נבחרים') }];
+    const set = (i: number, patch: Partial<Step>) => { this.steps28 = this.steps28.map((x, j) => (j === i ? { ...x, ...patch } : x)); };
+    const clock = (min: number) => `14:${String(2 + min).padStart(2, '0')}`;
+    const lines = chainOf(this.steps28, d.duties, this.chainTeam, now);
+    const stepper = (x: Step, i: number) => {
+      const lo = (this.steps28[i - 1]?.after ?? 0) + 1;
+      const hi = Math.min(60, (this.steps28[i + 1]?.after ?? 61) - 1);
+      return html`<span class="stp"><button type="button" aria-label=${tr('פחות')} ?disabled=${x.after <= lo} @click=${() => set(i, { after: x.after - 1 })}>${nIcon('minus')}</button><span class="vv"><span class="n">${x.after}</span><small>${tr('דק׳')}</small></span><button type="button" aria-label=${tr('יותר')} ?disabled=${x.after >= hi} @click=${() => set(i, { after: x.after + 1 })}>${nIcon('plus')}</button></span>`;
+    };
+    return html`<section class="glass sec" data-set-section="esc" id="sec-esc"><header><h2>${nIcon('escal')}${SECTIONS[2].label}</h2><div class="sp">${this.tog(on, 'esc-on', tr('הסלמה'), () => this.patchSettings({ escalation: { ...s.escalation, enabled: !on } }))}</div></header>
+      <div class="chain ${on ? '' : 'dis'}"><div class="steps">
+        <div class="frow"><div class="l"><b>${m28('אילו התראות')}</b></div><div class="r"><sw-segmented size="sm" label=${m28('אילו התראות')} value=${this.chainAll ? 'all' : 'critical'} @change=${(ev: CustomEvent<SegmentedChange>) => (this.chainAll = ev.detail.value === 'all')}
+          .options=${[{ value: 'critical', label: m28('קריטיות') }, { value: 'all', label: m28('גם רגילות') }]}></sw-segmented></div></div>
+        ${this.steps28.map((x, i) => html`<div class="frow"><div class="l"><b>${m28('שלב {n}', { n: i + 1 })}</b><small>${i ? m28('בלי אישור') : m28('ברגע שהתראה מגיעה')}</small></div><div class="r">${i ? stepper(x, i) : html`<span class="tag">${m28('מיד')}</span>`}
+          <sw-dropdown label=${m28('אל')} .items=${to} .value=${x.to} @change=${(ev: CustomEvent<{ id: string }>) => set(i, { to: ev.detail.id as Step['to'] })}></sw-dropdown></div></div>`)}
+        <div class="frow"><div class="l"><b>${m28('אין תורן')}</b><small>${m28('או שאין לו ערוץ שעובד')}</small></div><div class="r"><span class="tag ok">${nIcon('lock')}${m28('ישר לשלב הבא')}</span></div></div>
+        <div class="frow"><div class="l"><b>${tr('נעצרת באישור')}</b></div><div class="r"><span class="tag ok">${nIcon('lock')}${tr('תמיד')}</span></div></div>
+      </div>
+      <div class="escprev" data-esc-preview>
+        <div class="pvh"><b>${m28('כך זה יוצא עכשיו')}</b><sw-segmented size="sm" label=${m28('צוות')} value=${this.chainTeam} .options=${d.teams.map((t) => ({ value: t.id, label: t.name }))} @change=${(ev: CustomEvent<SegmentedChange>) => (this.chainTeam = String(ev.detail.value))}></sw-segmented></div>
+        <div class="tl">${lines.map((l, i) => html`<div class="ev ${i ? 'escalated' : 'created'}"><span class="t">${clock(l.minute)}</span><span class="d"><i></i></span><span class="b"><b>${l.who ? name(l.who) : tr('מנהלי התראות')}</b><small>${l.to === 'on_call' ? m28('תורן') : l.to === 'backup' ? m28('גיבוי') : i && !l.who && this.steps28[i]?.to !== 'managers' ? m28('אין גיבוי בצוות הזה') : m28('כולם יחד')}</small></span></div>`)}
+          <div class="ev acknowledged"><span class="t">—</span><span class="d"><i></i></span><span class="b"><b>${tr('אישור')}</b><small>${tr('עוצר את ההסלמה')}</small></span></div></div>
+        <a class="lnkb" href="#/mockup/live/on-call">${nIcon('calendar')}${m28('לוח התורנות')}</a>
+      </div></div></section>`;
+  }
+
   private renderEsc() {
+    if (MOCKUP_2820) return this.renderEscChain();
     const s = this.settings as NotifySettings;
     const e = s.escalation;
     const dis = !e.enabled;

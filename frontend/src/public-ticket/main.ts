@@ -97,6 +97,11 @@ class Page {
     if (isLang(saved)) this.chosenLang = saved;
     // before a ticket answers (an expired link, the redeem screen): the choice made here, else the browser's language
     this.lang = this.chosenLang ?? preferredLang(typeof navigator !== 'undefined' ? navigator.languages : null) ?? 'he';
+    if (window.location.hash.startsWith('#s.')) { // MOCKUP-2820: a report sticker (the token's check and the server are part of the work itself)
+      const query = new URLSearchParams(window.location.search);
+      void import('./report/report-page').then((m) => m.mountReport({ root: this.root, lang: isLang(query.get('lang') ?? '') ? (query.get('lang') as Lang) : this.lang, query }));
+      return;
+    }
     const boot = pickMode(window.location.hash, window.location.pathname, stored(STORE.token), stored(STORE.rfq));
     if (boot.fromFragment || boot.rid) {
       try {
