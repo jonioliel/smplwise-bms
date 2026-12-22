@@ -534,7 +534,7 @@ def test_the_registries_exist_and_are_empty(w):
     assert [p.id for p in registry.file_parts()] == ["details", "inquiries", "access", "payments", "messages", "activity"]
     # TENANTS-COMMITTEE-MODE-2740 and TENANTS-COMMITTEE-SCHEDULES-2740: both committee gate modules are present
     assert [r.gate_module for r in registry.gate_routers()] == ["gate_messages", "gate_inquiries", "gate_payments", "gate_download", "gate_privacy",
-                                                                "gate_committee", "gate_committee_items", "gate_bills"]
+                                                                "gate_bills", "gate_committee", "gate_committee_items"]
     # TENANTS-COMMITTEE-SCREEN-2740: the committee's two gate modules are named for rows MODE and SCHEDULES (absent until they merge)
     assert set(registry.GATE_ROUTER_MODULES) == {"gate_messages", "gate_inquiries", "gate_payments", "gate_download", "gate_privacy", "gate_committee",
                                                "gate_committee_items", "gate_bills"}  # RESIDENT-BILLS-2790

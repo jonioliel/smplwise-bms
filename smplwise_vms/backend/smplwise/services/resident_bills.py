@@ -61,9 +61,6 @@ class Kind:
     ledger: bl.BillKind
     period: Callable[..., dict[str, Any]]  # the kind's own reading of one period
 
-    def file(self) -> bool:
-        return self.name == "electricity" and pdfseam.available()
-
 
 KINDS: dict[str, Kind] = {"electricity": Kind("electricity", "kwh", eb.KIND, eb.period_kwh), "water": Kind("water", "m3", wb.KIND, wb.period_m3)}
 
@@ -172,8 +169,8 @@ def view(conn: sqlite3.Connection, kind: Kind, row: Mapping[str, Any]) -> dict[s
 
 def _views(conn: sqlite3.Connection, found: Sequence[tuple[Kind, Mapping[str, Any]]]) -> list[dict[str, Any]]:
     said = {k.name: _reports(conn, k, [r["id"] for kk, r in found if kk is k]) for k in KINDS.values()}
-    can_file = {k.name: k.file() for k in KINDS.values()}
-    return [_view(kind, r, said[kind.name].get(r["id"]), can_file[kind.name]) for kind, r in found]
+    can_file = pdfseam.available()
+    return [_view(kind, r, said[kind.name].get(r["id"]), can_file) for kind, r in found]
 
 
 def _view(kind: Kind, r: Mapping[str, Any], said: Mapping[str, Any] | None, can_file: bool) -> dict[str, Any]:
@@ -249,11 +246,11 @@ def drawing(app: Any) -> Drawing:
 def file_source(conn: sqlite3.Connection, data_dir: Path, kind: Kind, row: Mapping[str, Any], stay: Stay) -> tuple[bytes | None, dict[str, Any], bytes | None]:
     """What the file is made of, read on `conn` so that it is drawn without a connection: (the stored file when it may be sent as it is,
     the snapshot to draw, the logo)."""
-    if not kind.file():
+    if not pdfseam.available():
         raise FileRefused("file_unavailable")
     bill = bl.get_bill(kind.ledger, conn, row["id"])
     mine, cut = _for_resident(json.loads(bill["snapshot_json"]), stay)
-    stored = None if cut else eb.stored_pdf(data_dir, bill)
+    stored = eb.stored_pdf(data_dir, bill) if kind.ledger.pdf_column and not cut else None  # a water bill has no stored file
     logo = eb.logo_bytes(conn, data_dir, ((mine.get("business") or {}).get("logo") or {}).get("sha256")) if stored is None else None
     return stored, mine, logo
 

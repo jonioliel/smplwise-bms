@@ -1,4 +1,4 @@
-"""RESIDENT-BILLS-2790 (docs/changes/RESIDENT-BILLS-2790.md; docs/security/TENANTS_RESIDENT_GATE.md section 17): a resident's electricity
+"""RESIDENT-BILLS-2790 (docs/changes/RESIDENT-BILLS-2790.md; docs/security/TENANTS_RESIDENT_GATE.md section 16): a resident's electricity
 and water bills on the residents' gate. This module decides WHOSE bills and of WHICH days; services/resident_bills.py reads them.
 
 The rule, in one place (`stays`), read again from the database on every request:
