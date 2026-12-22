@@ -205,16 +205,17 @@ export interface AccessControlPeoplePersonPinGeneratePin {
   pin: string;
 }
 
+/** The session with the access system as every answer describes it (services/intercom_sync.IntercomState.as_dict). */
 export interface AccessControlPeoplePersonPinGenerateSync {
   state: string;
   connected: boolean;
   last_error: unknown;
   reconnects: number;
-  started_at: string;
-  fetched_at: string;
+  started_at: string | null;
+  fetched_at: string | null;
   refreshes: number;
   sequence: number;
-  wiskey_version: string;
+  wiskey_version: string | null;
 }
 
 /** Update a person in WisKey (`users/update`, compare-and-set on `revision`). */
