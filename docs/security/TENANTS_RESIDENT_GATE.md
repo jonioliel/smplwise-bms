@@ -269,6 +269,8 @@ page tells when a building's or the installation's join window was full in the l
 | Session exchange, per device | 12 an hour |
 | Writes (inquiry, reply, "I paid", consent), per device | 20 an hour; photos 10 an hour |
 | Reads, per device | 120 a minute |
+| Files of the resident's bills (section 16) | 10 a minute per device, 30 a minute for the installation; two drawn at the same moment |
+| Consumption by month (section 16) | 20 a minute per device, 60 a minute for the installation |
 | App package download, per client network | 30 an hour (the value in `GateLimits.download_net`; each file address serves 3 fetches) |
 | Decoy and real attempt rows kept | 24 hours; a hard cap on open rows, the oldest expired first |
 | Lobby poster PDF (operator side, 5.5), per manager | 6 a minute, the same per-user window as the reveals and exports (`NumberSearches`); one render at a time installation-wide, a busy renderer answers `pdf_busy` at once (TENANTS-LOBBY-QR-2750) |
@@ -338,6 +340,8 @@ closed vocabularies, counts - never a number, code, link, credential, session, m
 | A copy handed over with the full number in it | `reveal.phone` (beside `privacy.export`) | A |
 | A restore: phones ended, residents erased, purged or removed again; requests given the legacy wait (`held`) or withdrawn again (`withdrawn`) | audit `tenants.restore.after` with the counts; a card removed again also writes `card.removed` with `why: restore` (the restore as the actor) | A |
 | An open inquiry of a purged card closed (section 11) | `inquiry.closed` with `why: resident_left` (the system as the actor) | |
+| A resident opened a bill, or its file (section 16) | `bill.opened` / `bill.file` with the kind and the bill's id; once a day per person and bill | A |
+| A resident reported a bill paid; the management declined the report (section 16) | `bill.reported` with the means when given / `bill.report_declined` | A |
 | Rate limit closed a network or the surface | one row per window and kind | A |
 
 Decoy attempts (unknown numbers) write no activity row - there is no card to write about - and are counted only in the rate-limit row.
@@ -839,3 +843,36 @@ either). The pattern's repeats are bounded: the search stays linear in the text 
 milliseconds). (5) The payments power is the
 membership's capacity at that moment: a capacity changed on the operator's screen is honoured by the next request of an already approved
 phone, so a change of capacity is guarded where the operator makes it (row TENANTS-COMMITTEE-STEPUP-2740).
+
+## 16. The resident's bills (row RESIDENT-BILLS-2790)
+
+Electricity and water bills reach the gate through one module, `gate_bills.py`, and one question, `stays`: which billing customers may this
+session see, and on which days. It is answered from the database on every request and nothing of it is kept.
+
+* **Off by default**, for the whole installation, by the system administrator; both this switch and the customer card's must be on.
+* **The person**: a live card of this session's number that is marked "receives bills" at the customer. Setting the mark asks for the bills
+  permission, as it opens the customer's bills to that person.
+* **The days**: from the later of the customer's entry and the person's own, to the earlier of the two exits. A bill is seen only when its
+  whole period is inside; a place without an entry date opens nothing; the days before a change of the card's number are closed during the
+  watch week (section 11), like every other history of the card.
+* **One refusal.** A bill of another customer, of other days, a draft, a cancelled one, an id that does not exist, the other kind, and an
+  installation that keeps it off are the uniform not-found, the same bytes and the same headers. The list and the consumption answer it too
+  when the person has no bills here at all.
+* **What is sent** is copied field by field from the sealed bill. No note, no payment reference, no identity number of anybody and no id of the
+  customer, the account or a meter is in any answer. The chart of the file shows periods of the stay only, and the snapshot it is
+  drawn from carries no identity number, telephone or e-mail address.
+* **What is told beside a bill** is of this customer too: that a bill was corrected after it was paid (only a payment of his own), and which of his
+  first days wait for a bill (whole periods inside the stay). Neither says why, and neither mentions another customer.
+* **Consumption** is a number of the stay's days only. While the customer held one of several places, the readings of his accounts are not
+  used, because an account does not say which place it measures: only a sealed bill of his counts.
+* **"I paid"** is written once per request id as an event of the bill, by the system as the actor, with the card's id; it changes
+  no state. The answer does not say who of the household reported. Only the holder of `energy.bills` / `water.bills` approves (the bill's own paid mark) or declines.
+* **Failures** of the file are refusals (409 with a closed code), so the edge's blanket for server errors is never needed for them.
+
+`gate_bills.py` imports the application's bills through `services/resident_bills.py` alone, a module without operator identity; the
+import test names it for that file only.
+
+**Residual risks.** (1) A wrong entry date on a card or a customer moves the first day seen: the dates are the control, and the watch
+week does not cover them. (2) A person marked by mistake sees the customer's bills until the mark is taken away; every opening is in the
+log. (3) An account moved to another customer keeps its readings: the consumption shown is that of the account as it stands now, on the days of
+the present customer's stay only.
