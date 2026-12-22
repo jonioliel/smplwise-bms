@@ -15,7 +15,7 @@
   {"href": "#/investigate/playback", "also": [], "area": "security", "tags": ["recordings"], "needs": ["video.playback"], "installation_only": false, "uses": ["events.read", "map.read"]},
   {"href": "#/investigate/playback/sync", "also": [], "area": "security", "tags": ["recordings"], "needs": ["video.playback"], "installation_only": false, "uses": ["events.read", "map.read"]},
   {"href": "#/investigate/floors/f0/history", "also": [], "area": "security", "tags": ["recordings"], "needs": ["video.playback"], "installation_only": false, "uses": ["alarm.view", "devices.read", "entity.state.read", "events.read", "history.presence", "map.read"]},
-  {"href": "#/investigate/reviews", "also": [], "area": "security", "tags": [], "needs": ["events.read", "analytics.read"], "installation_only": false, "uses": ["analytics.events", "analytics.exports", "analytics.review", "map.read", "video.live"]},
+  {"href": "#/investigate/reviews", "also": [], "area": "security", "tags": [], "needs": ["events.read"], "installation_only": false, "uses": ["analytics.events", "analytics.exports", "analytics.review", "map.read", "video.live"]},
   {"href": "#/investigate/search", "also": [], "area": "security", "tags": [], "needs": ["events.read"], "installation_only": false, "uses": ["map.read"]},
   {"href": "#/investigate/cases", "also": [], "area": "security", "tags": [], "needs": ["cases.manage"], "installation_only": false, "uses": ["cases.share", "entity.state.read", "events.read", "map.read"]},
   {"href": "#/investigate/rules", "also": [], "area": "security", "tags": [], "needs": ["rules.manage"], "installation_only": true, "uses": ["events.ack", "events.read", "map.read", "rules.ha_notify"]},

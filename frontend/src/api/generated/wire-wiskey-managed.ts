@@ -125,7 +125,7 @@ export interface WiskeyManagedPostAdoptInstalled {
 
 /** WISKEY-MANAGED-INSTALL-2382: the dry run of a managed upgrade - preflight, Core gate, full-backup check; reads only (system administrator). */
 export interface WiskeyManagedPostCheck {
-  plan: string;
+  plan: string | null;
   items: WiskeyManagedPostCheckItem[];
   ready: boolean;
 }
@@ -134,6 +134,7 @@ export interface WiskeyManagedPostCheckItem {
   name: string;
   state: string;
   code: string | null;
+  plan?: string;
 }
 
 /** WISKEY-MANAGED-INSTALL-2382: put back the WisKey tree the last managed run replaced (Core stop/start, compare). */
@@ -204,8 +205,8 @@ export interface WiskeyManagedPutSwitch {
   keep_runs_range: number[];
   backup_max_age_h: number;
   startup_attempt: unknown;
-  bundle: WiskeyManagedPutSwitchBundle;
-  installed: WiskeyManagedPutSwitchInstalled;
+  bundle: WiskeyManagedManagedBundle;
+  installed: WiskeyManagedManagedInstalled;
   plan: string;
   runnable: boolean;
   adoptable: boolean;
@@ -223,16 +224,6 @@ export interface WiskeyManagedPutSwitchBundle {
   digest: string;
   product_CODE: string;
   files: number;
-}
-
-export interface WiskeyManagedPutSwitchInstalled {
-  state: string;
-  ownership: string;
-  version: string | null;
-  label: string | null;
-  digest: string | null;
-  profile: string | null;
-  markers: WiskeyManagedPutSwitchInstalledMarkers;
 }
 
 export interface WiskeyManagedPutSwitchInstalledMarkers {

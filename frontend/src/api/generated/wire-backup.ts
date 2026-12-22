@@ -110,7 +110,7 @@ export interface BackupDrillRun {
 
 export interface BackupDrillSchedule {
   running: boolean;
-  last: BackupDrillStatusLast;
+  last: BackupDrillStatusLast | null;
   last_offbox: unknown;
   history: BackupDrillStatusHistoryItem[];
   schedule: BackupDrillScheduleSchedule;
@@ -118,7 +118,7 @@ export interface BackupDrillSchedule {
 
 export interface BackupDrillScheduleSchedule {
   monthly: boolean;
-  next_due_at: string;
+  next_due_at: string | null;
   due_now: boolean;
 }
 
