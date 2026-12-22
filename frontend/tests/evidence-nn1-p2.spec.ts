@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { COMBOS, installInstallationMock, type Combo, type HaState } from './nn1-p2-mocks';
 import { inPageCheck, type Finding } from './layout-guard';
+import { quiet, watchRequests } from './helpers/quiet';
 import { SKINS_UNDER_TEST as SKIN_IDS, drawnSkin } from './helpers/frozen-skins';
 
 // NN1 P2 (docs/architecture/CAPABILITIES.md section 4): the shell reacts to the installation's capabilities. Mocked backend
@@ -81,10 +82,12 @@ async function deepText(page: Page, selector = 'sw-app', skipTags: string[] = []
 const BRAND = /Home Assistant|Ingress|Companion|\bHA\b|הום אסיסטנט/;
 
 async function open(page: Page, hash: string, query = '') {
+  watchRequests(page);
   await page.goto('about:blank');
   await page.goto(`/?design=a${query}#${hash}`);
   await page.waitForSelector('sw-app');
-  await page.waitForTimeout(700);
+  // GATE-SHORTER-2780: the first load is over, every answer is in and the page is at rest, not 700 ms
+  await quiet(page, { cap: 700, still: 200, ready: 'sw-app[data-shell-ready]' });
 }
 
 async function shot(page: Page, name: string, project: string) {
@@ -151,7 +154,7 @@ test.describe('NN1 P2: the shell follows the installation capabilities', () => {
       await installInstallationMock(page, combo);
       await open(page, '/devices/building');
       await expect(page.locator(`${sel} a[href="#/devices/building"]`)).toBeVisible({ timeout: 20_000 });
-      await page.waitForTimeout(500); // the alarm presence answer ("no panel") arrives after the first paint
+      await quiet(page, { cap: 500, still: 100 }); // the alarm presence answer ("no panel") arrives after the first paint
       const hrefs = await navHrefs(page, sel);
       seen[combo] = hrefs;
       // the security area (cameras, investigation) is in the bar only when some page of it exists in this installation; since NVRLESS-295
@@ -179,7 +182,7 @@ test.describe('NN1 P2: the shell follows the installation capabilities', () => {
         await installInstallationMock(page, combo, { ha });
         await open(page, '/devices/building');
         await expect(page.locator(`${sel} a[href="#/devices/building"]`)).toBeVisible({ timeout: 20_000 });
-        await page.waitForTimeout(400);
+        await quiet(page, { cap: 400, still: 100 });
         rows[ha] = await navHrefs(page, sel);
         if (ha === 'down') await expect(page.locator('sw-app [data-sys-pill]')).toHaveAttribute('data-status', 'error', { timeout: 20_000 });
         await page.unroute('**/api/v1/**');
@@ -200,7 +203,7 @@ test.describe('NN1 P2: the shell follows the installation capabilities', () => {
     await installInstallationMock(page, 'D', { legacy: true });
     await open(page, '/devices/building');
     await expect(page.locator(`${sel} a[href="#/devices/building"]`)).toBeVisible({ timeout: 20_000 });
-    await page.waitForTimeout(400);
+    await quiet(page, { cap: 400, still: 100 });
     const hrefs = await navHrefs(page, sel);
     expect(hrefs).toContain('#/security');
   });

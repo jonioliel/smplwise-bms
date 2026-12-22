@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { inPageCheck, summarize, type Finding } from './layout-guard';
+import { quiet, watchRequests } from './helpers/quiet';
 import { setLook } from './bubble-chrome-screens';
 import { SKINS_UNDER_TEST as SKIN_IDS, skipIfFrozen } from './helpers/frozen-skins';
 
@@ -65,7 +66,7 @@ const CASES: Case[] = [
     prep: async (page) => {
       await scr(page).locator('article.acard').first().locator('[data-card-menu]').click();
       await expect(scr(page).locator('article.acard [role="menu"]')).toBeVisible();
-      await page.waitForTimeout(400); // the menu's pop-in (scale 0.96 to 1) has ended
+      await quiet(page, { cap: 400, still: 100 }); // the menu's pop-in (scale 0.96 to 1) has ended
     },
   },
   { id: 'drawer', hash: '/devices/schedules/4d6e0a', modal: true },
@@ -96,7 +97,7 @@ async function openCase(page: Page, c: Case, skin: string, theme: string, empty 
     return !!el && !!el.shadowRoot && el.shadowRoot.childElementCount > 0;
   }, outer, { timeout: 20_000 });
   await page.evaluate(() => document.fonts.ready);
-  await page.waitForTimeout(600);
+  await quiet(page, { cap: 600 }); // GATE-SHORTER-2780: at rest with every answer in, not 600 ms
 }
 
 const settle = (page: Page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
@@ -108,7 +109,7 @@ async function scrollScreen(page: Page, to: 'top' | 'bottom') {
       if (el) (el as HTMLElement).scrollTop = t === 'top' ? 0 : (el as HTMLElement).scrollHeight;
     }
   }, to);
-  await page.waitForTimeout(150);
+  await quiet(page, { cap: 150, still: 32 });
 }
 
 async function check(page: Page, results: Finding[], ctx: string, c: Case, classes: Finding['cls'][]) {
@@ -131,6 +132,7 @@ test.describe('layout guard: the schedules screen in the automations screen\'s d
   test.skip(process.env.SW_LIVE === '1', 'demo spec');
   test.describe.configure({ timeout: 30 * 60_000 });
   test.beforeEach(async ({ page }) => {
+    watchRequests(page);
     await page.route('**/api/v1/**', (route) => route.abort());
     await page.emulateMedia({ reducedMotion: 'reduce' });
   });

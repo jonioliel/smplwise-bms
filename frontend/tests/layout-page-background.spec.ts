@@ -1,5 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { skinsUnderTest } from './helpers/frozen-skins';
+import { quiet, watchRequests } from './helpers/quiet';
+import { settle } from './helpers/settle';
 
 // BGFIX-293 (owner 2026-10-20): ONE page background on every screen - the shell's skin canvas (sw-app), as the security screen shows it.
 // The bug: the glass screens (חשמל והתקנים with devices.style=glass, schedules, automations, multimedia, tickets, the notification
@@ -92,14 +94,16 @@ for (const skin of SKINS) {
     test(`every screen shows the shell canvas as its only page background - ${skin} ${scheme}`, async ({ page }, info) => {
       test.skip(info.project.name === 'tablet', 'desktop and phone widths cover it');
       test.setTimeout(ROUTES.length * 6_000 + 30_000);
+      watchRequests(page);
       await page.goto(`./?skin=${skin}&scheme=${scheme}#/security`);
       await page.waitForFunction(() => !!document.querySelector('sw-app')?.shadowRoot?.querySelector('main'));
       const bad: string[] = [];
       for (const route of ROUTES) {
         await page.evaluate((h) => (location.hash = h), route);
-        await page.waitForTimeout(1500);
+        // GATE-SHORTER-2780: the screen is drawn and at rest (its chunk and answers are in), not 1.5 s; then its colours have changed
+        await quiet(page, { cap: 1500, still: 300 });
         await forceGlass(page);
-        await page.waitForTimeout(150);
+        await settle(page);
         const layers = await pageLayers(page);
         expect(layers, `${route}: the shell's <main> is missing`).not.toBeNull();
         for (const l of layers ?? []) if (!ALLOWED.some((a) => a.test(l.el))) bad.push(`${route}: ${l.el} (cover ${l.cover}) bg ${l.bg} img ${l.img} backdrop-filter ${l.bf}`);

@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { inPageCheck, summarize, type Finding } from './layout-guard';
+import { resized } from './helpers/quiet';
 import { installElectricityMock, PERMS, SKINS, url } from './electricity-mocks';
 import { skinsUnderTest } from './helpers/frozen-skins';
 
@@ -96,7 +97,7 @@ test.describe('electricity layout guard', () => {
           await page.evaluate(() => document.fonts.ready);
           for (const w of WIDTHS) {
             await page.setViewportSize({ width: w, height: height(w) });
-            await page.waitForTimeout(150);
+            await resized(page, w); // GATE-SHORTER-2780: at rest, not 150 ms
             runs++;
             await check(page, results, `${shot.name} ${skin} ${theme} ${w}`, skin);
           }

@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { SKINS_UNDER_TEST as SKIN_IDS } from './helpers/frozen-skins';
 import { inPageCheck, summarize, type Finding } from './layout-guard';
+import { resized } from './helpers/quiet';
 import { url } from './tickets-mocks';
 import { installTableMock, type TableMockOptions } from './tickets-table-mocks';
 
@@ -46,8 +47,6 @@ const SCREENS: Screen[] = [
   { name: 'error', wait: `${T} [data-table-state="error"]`, mock: { ...TABLE, failTable: true } },
 ];
 
-const settle = (page: Page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-
 test.describe('tickets table layout guard', () => {
   test.describe.configure({ timeout: 60 * 60_000 });
   for (const skin of SKIN_IDS) {
@@ -71,8 +70,7 @@ test.describe('tickets table layout guard', () => {
           if (s.prep) await s.prep(page);
           for (const w of WIDTHS) {
             await page.setViewportSize({ width: w, height: height(w) });
-            await settle(page);
-            await page.waitForTimeout(60);
+            await resized(page, w); // GATE-SHORTER-2780: at rest, not two frames and 60 ms
             runs++;
             const found = await page.evaluate(inPageCheck, { ctx: `${s.name} ${skin} ${theme} ${w}`, bubble: BUBBLE, skip: SKIP, roots: [], within: 'tickets-list' });
             for (const f of found) (f.cls === 'target' || f.cls === 'floating' ? targets : results).push(f);

@@ -1563,10 +1563,10 @@ def equal_shard_mb(n):
 
 def joint_records():
     """GATE-SHORTER-2780: what the recycled shards of the recorded runs held TOGETHER: [{"report", "n" (balanced shards), "files" (theirs),
-    "top": {m: the highest sum of m of them at one moment, MB}}], the newest GATE_MEM_CAL_REPORTS such runs of report_paths(). top[m]: the highest sum of the m
-    largest shards in one sample of environment.guard.shard_rss_series (every 60 s); top[n] also the highest sum of ALL shards at a 5 s
-    tick (shards_rss_sum_max_mb); never less than the highest single process (its own wait4 peak). A run is a record only when every
-    balanced shard was recycled and the report has the series and the sum."""
+    "top": {m: the highest sum of m of them at one moment, MB}}], the newest GATE_MEM_CAL_REPORTS such runs of report_paths(). top[m]: the
+    highest sum of the m largest shards in one sample of environment.guard.shard_rss_series (every 60 s); top[n] also the highest sum of
+    ALL shards at a 5 s tick (shards_rss_sum_max_mb); never less than the highest single process (its own wait4 peak). A run is a record
+    only when every balanced shard was recycled and the report has the series and the sum."""
     if _JOINT[0] is not None:
         return _JOINT[0]
     out = []

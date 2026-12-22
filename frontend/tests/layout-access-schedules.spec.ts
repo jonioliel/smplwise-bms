@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { inPageCheck, summarize, type Finding } from './layout-guard';
+import { resized } from './helpers/quiet';
 import { installAccessMock, NOW, SKINS, url, type MockOptions } from './access-control-mocks';
 
 // CR-036 S9: the layout guard (tests/layout-guard.ts) over the read-only schedules screen ("לוחות זמנים") - the door view with its week grid,
@@ -79,7 +80,7 @@ test.describe('schedules layout guard', () => {
           // the open sheet is a phone's: it is swept at the phone widths only
           for (const w of shot.name === 'sheet' ? WIDTHS.filter((x) => x < 820) : WIDTHS) {
             await p.setViewportSize({ width: w, height: height(w) });
-            await p.waitForTimeout(150);
+            await resized(p, w); // GATE-SHORTER-2780: at rest, not 150 ms
             await settle(p);
             runs++;
             const found = await p.evaluate(inPageCheck, { ctx: `${shot.name} ${skin} ${theme} ${w}`, bubble: BUBBLE, skip: SKIP, roots: ROOTS });

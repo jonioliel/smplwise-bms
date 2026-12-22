@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { inPageCheck, summarize, type Finding } from './layout-guard';
+import { quiet, resized, watchRequests } from './helpers/quiet';
 import { ADMIN_PERMS, RUN_ID, freshMock, mockBackend, openUpdate, runView, withUpdate, type UpdateMock } from './update-run-mocks';
 import { SKINS_UNDER_TEST as SKIN_IDS } from './helpers/frozen-skins';
 
@@ -69,6 +70,7 @@ test.describe('update and restart screens: the layout guard', () => {
     test.skip(test.info().project.name !== 'desktop', 'one project runs the whole sweep (it resizes the viewport itself)');
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const mock = freshMock();
+    watchRequests(page);
     await mockBackend(page, ADMIN_PERMS, mock);
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
@@ -76,21 +78,25 @@ test.describe('update and restart screens: the layout guard', () => {
     let runs = 0;
     for (const sc of SCENARIOS) {
       Object.assign(mock, freshMock());
-      sc.setup(mock);
       await page.setViewportSize({ width: 1440, height: 900 });
       await openUpdate(page, '/system/update', `&skin=${skin}&scheme=${scheme}`);
       await page.evaluate(([stored, id]) => {
         sessionStorage.clear();
         if (stored) sessionStorage.setItem('sw.update.run', id as string);
       }, [NEEDS_STORED.has(sc.name), RUN_ID] as const);
+      // GATE-SHORTER-2780: the state is served from here on: a run left in the storage by the state before made the first load (only for
+      // its storage) load itself again, on a busy machine in the middle of the lines above
+      sc.setup(mock);
       await page.reload();
       await page.waitForSelector('sw-app');
-      await page.waitForFunction(() => !!document.querySelector('sw-app')?.shadowRoot?.querySelector('system-update')?.shadowRoot?.querySelector('sw-card, sw-update-run'), null, { timeout: 20_000 });
-      await page.waitForTimeout(500);
+      const drawn = () => page.waitForFunction(() => !!document.querySelector('sw-app')?.shadowRoot?.querySelector('system-update')?.shadowRoot?.querySelector('sw-card, sw-update-run'), null, { timeout: 20_000 });
+      await drawn();
+      await quiet(page, { cap: 500 }); // GATE-SHORTER-2780: at rest with every answer in, not 500 ms
+      await drawn(); // "succeeded" loads the new bundle by itself: the check measures the screen, not a page that is loading
       if (sc.act) await sc.act(page);
       for (const w of WIDTHS) {
         await page.setViewportSize({ width: w, height: height(w) });
-        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        await resized(page, w);
         runs++;
         const found = await page.evaluate(inPageCheck, { ctx: `${sc.name} ${skin} ${scheme} ${w}`, bubble: BUBBLE, skip: SKIP, targetSkip: TARGET_SKIP, roots: ['system-update'] });
         // the desktop touch dial (44 px above 1100 px) belongs to the bubble skin; the settings screens of the other skins keep the 26-36 px desktop buttons

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PICKER_SKINS } from './helpers/frozen-skins';
+import { quiet, watchRequests } from './helpers/quiet';
 import { collectTargets, failing, measureContrast, over, parseRgba, pageScroll, pixelAt, ratio, type ContrastRow } from './helpers/skin-qa-probe';
 import { ACCESS, D, FOLDS, foldGeometry, installCardsMock, openAccess } from './settings-cards-mocks';
 import { openWall, tagFacts } from './helpers/skin-qa-wall';
@@ -68,6 +69,7 @@ const pressFollows = (transform: string, token: number) => Math.abs(scaleOf(tran
 const headLoc = (page: Page, id: string) => page.locator(`${FOLDS} [data-fold-toggle="${id}"]`);
 
 async function openCards(page: Page, skin: string, scheme: Scheme, layout: 'cards' | 'accordion' | 'tabs' | 'list' = 'cards', hash = ACCESS) {
+  watchRequests(page);
   await installCardsMock(page, { layout });
   await openAccess(page, hash, { skin, scheme });
   await expect(page.locator('html')).toHaveAttribute('data-skin', skin);
@@ -80,7 +82,7 @@ async function openCards(page: Page, skin: string, scheme: Scheme, layout: 'card
     await page.locator(`${D} .sections[data-access-layout]`).waitFor({ timeout: 30_000 });
   }
   await page.evaluate(() => document.fonts.ready);
-  await page.waitForTimeout(300);
+  await quiet(page, { cap: 300, still: 150 }); // GATE-SHORTER-2780: at rest with every answer in (this file: not 150-400 ms a step)
 }
 
 /** Hover, keyboard focus and press of one header: the state must be visible (hover / press change something, the focus ring reads at 3:1). */
@@ -158,7 +160,7 @@ test.describe('SKIN-QA-2403 · Settings › "מתגי מסכי כניסה" in ev
             await headLoc(page, id).click();
             await page.mouse.move(0, 0);
             await expect(headLoc(page, id)).toHaveAttribute('aria-expanded', 'true');
-            await page.waitForTimeout(400);
+            await quiet(page, { cap: 400, still: 100 });
             let s = await pageScroll(page);
             await expect.poll(async () => { s = await pageScroll(page); return s.vertical; }, { timeout: 4_000 }).toBeLessThanOrEqual(1).catch(() => undefined);
             const g = await foldGeometry(page);
@@ -233,9 +235,9 @@ test.describe('SKIN-QA-2403 · Settings › "מתגי מסכי כניסה" in ev
           if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click();
           await page.mouse.move(0, 0);
           await expect(head).toHaveAttribute('aria-expanded', 'true');
-          await page.waitForTimeout(350);
+          await quiet(page, { cap: 350, still: 100 });
           await head.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-          await page.waitForTimeout(150);
+          await quiet(page, { cap: 150, still: 32 });
           const s = await pageScroll(page);
           const g = await foldGeometry(page);
           if (s.sideways > 1) bad.push(`${id}: sideways scroll ${s.sideways} px`);
@@ -279,7 +281,7 @@ test.describe('SKIN-QA-2403 · Settings › "מתגי מסכי כניסה" in ev
               return el.scrollTop > before;
             });
             if (!moved) break;
-            await page.waitForTimeout(200);
+            await quiet(page, { cap: 200, still: 32 });
           }
         }
         bad.push(...contrastProblems(all, skin, scheme));
@@ -301,9 +303,9 @@ test.describe('SKIN-QA-2403 · Settings › "מתגי מסכי כניסה" in ev
           const head = headLoc(page, id);
           if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click();
           await expect(head).toHaveAttribute('aria-expanded', 'true');
-          await page.waitForTimeout(350);
+          await quiet(page, { cap: 350, still: 100 });
           await head.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-          await page.waitForTimeout(150);
+          await quiet(page, { cap: 150, still: 32 });
           g = await foldGeometry(page);
           const s = await pageScroll(page);
           if (s.sideways > 0) bad.push(`${id}: sideways scroll ${s.sideways} px`);

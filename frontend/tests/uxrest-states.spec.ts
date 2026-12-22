@@ -1,6 +1,7 @@
 import { test } from '@playwright/test';
 import fs from 'node:fs';
 import { PERMS } from './tickets-mocks';
+import { quiet, watchRequests } from './helpers/quiet';
 
 // UXREST-295: loading / API error / offline states, exploratory driver. No backend: every api/v1 call hangs (loading), answers 500 (error)
 // or fails at the network (offline). Records the visible text of each screen and what looks like a raw technical string.
@@ -12,6 +13,7 @@ const RAW = /\b(http_\d{3}|nvr_not_configured|ECONN|Failed to fetch|NetworkError
 
 test('states', async ({ page }, info) => {
   test.setTimeout(900_000);
+  watchRequests(page);
   fs.mkdirSync(OUT, { recursive: true });
   const res: Record<string, unknown> = {};
   for (const mode of ['loading', 'error', 'offline'] as const) {
@@ -31,7 +33,8 @@ test('states', async ({ page }, info) => {
       await page.goto('about:blank');
       await page.goto(`/#${r}`);
       await page.waitForSelector('sw-app');
-      await page.waitForTimeout(mode === 'loading' ? 2500 : 3500);
+      // GATE-SHORTER-2780: the state is drawn and at rest; in `loading` the calls never answer, so the whole 2.5 s pass as before
+      await quiet(page, { cap: mode === 'loading' ? 2500 : 3500, still: 600, ready: 'sw-app[data-shell-ready]' });
       const d = await page.evaluate(() => {
         const texts: string[] = [];
         let panels = 0, alerts = 0, busy = 0;

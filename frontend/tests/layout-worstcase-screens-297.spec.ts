@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { measure } from './breakui-worst';
+import { quiet, watchRequests } from './helpers/quiet';
 import { settle as restingLayout } from './helpers/settle';
 import { installWorstcase } from './fixtures/worstcase/mocks';
 import { DATASETS, type Dataset } from './fixtures/worstcase/devices';
@@ -29,10 +30,12 @@ const SHOTS = process.env.WC_SHOTS;
 const SETS: readonly Dataset[] = DATASETS.filter((d) => d !== 'demo');
 
 async function open(page: Page, skin: string, scheme: string, hash: string, ready: string) {
+  watchRequests(page);
   await page.goto('about:blank');
   await page.goto(`/?design=a&skin=${skin}&scheme=${scheme}${hash}`);
   await expect(page.locator(ready).first()).toBeAttached({ timeout: 30_000 });
-  await page.waitForTimeout(800);
+  // GATE-SHORTER-2780: the first load is over, every answer is in and the page is at rest, not 800 ms
+  await quiet(page, { cap: 800, still: 200, ready: 'sw-app[data-shell-ready]' });
 }
 
 /** Loading panels (sw-state-panel state="loading") anywhere in the app, shadow roots included. */

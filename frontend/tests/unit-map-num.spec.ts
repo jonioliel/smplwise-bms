@@ -69,10 +69,11 @@ test('the three 0.1 mm rules are different functions and each module keeps its o
   // what the modules export is the rule they had
   expect(sceneR4).toBe(r4);
   expect(walkR4).toBe(r4z);
-  for (const v of samples()) {
-    expect(same(sceneR4(v), before.r4scene(v))).toBe(true);
-    expect(same(walkR4(v), before.r4walkWorld(v))).toBe(true);
-  }
+  // GATE-SHORTER-2780: every sample is compared as before, the misses are asserted once: 40,000 expect() calls took 50-60 s a project
+  const all = samples();
+  expect(all.length).toBeGreaterThan(20_000);
+  expect(all.filter((v) => !same(sceneR4(v), before.r4scene(v)))).toEqual([]);
+  expect(all.filter((v) => !same(walkR4(v), before.r4walkWorld(v)))).toEqual([]);
 });
 
 test('the map files of the row import the helpers and keep no private copy', () => {

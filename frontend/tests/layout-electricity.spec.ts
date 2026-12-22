@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { inPageCheck, summarize, type Finding } from './layout-guard';
+import { resized } from './helpers/quiet';
 import { EL, open, type Ctl } from './electricity-ui';
 import { wizardTo } from './electricity-wizard-helpers';
 import { SKINS_UNDER_TEST as SKIN_IDS } from './helpers/frozen-skins';
@@ -91,8 +92,7 @@ test.describe('electricity layout guard', () => {
           if (s.prep) await s.prep(page);
           for (const w of WIDTHS) {
             await page.setViewportSize({ width: w, height: height(w) });
-            await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-            await page.waitForTimeout(80);
+            await resized(page, w); // GATE-SHORTER-2780: at rest, not two frames and 80 ms
             runs++;
             results.push(...(await page.evaluate(inPageCheck, { ctx: `${s.name} ${skin} ${theme} ${w}`, bubble: BUBBLE, skip: SKIP, roots: [] })));
           }

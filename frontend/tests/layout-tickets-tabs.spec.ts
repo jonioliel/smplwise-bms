@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { SKINS_UNDER_TEST as SKIN_IDS } from './helpers/frozen-skins';
 import { inPageCheck, summarize, type Finding } from './layout-guard';
+import { resized } from './helpers/quiet';
 import { url } from './tickets-mocks';
 import { installConvMock, VID } from './tickets-conv-mocks';
 import { CID, installCostsTabMock, type Scenario } from './tickets-costs-tab-mocks';
@@ -72,7 +73,6 @@ async function dialogBoxes(page: Page): Promise<{ l: number; t: number; r: numbe
   });
 }
 
-const settle = (page: Page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 test.use({ timezoneId: 'Asia/Jerusalem', locale: 'he-IL' });
 
 test.describe('tickets drawer tabs layout guard', () => {
@@ -99,8 +99,7 @@ test.describe('tickets drawer tabs layout guard', () => {
           if (s.prep) await s.prep(page);
           for (const w of WIDTHS) {
             await page.setViewportSize({ width: w, height: height(w) });
-            await settle(page);
-            await page.waitForTimeout(60);
+            await resized(page, w); // GATE-SHORTER-2780: at rest, not two frames and 60 ms
             runs++;
             const sc = await drawerScrollers(page);
             if (sc.length !== 1 || sc[0] !== 'div.body') scrollFindings.push(`${s.name} ${skin} ${theme} ${w}: scroll containers [${sc.join(', ')}]`);
