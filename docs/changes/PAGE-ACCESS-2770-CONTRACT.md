@@ -92,6 +92,15 @@ the installation. A person who is limited himself cannot write (403 `page_access
 system administrator cannot carry one (409 `page_access_admin`).
 Both writes pass the step-up gate like every permission change. `kind` is `user` or `role`.
 
+**After the independent review (22.12).** `revision` is the installation's permission revision of the save: it never repeats, also not after a
+clear (0 = no row). "Add permission" stands only where the person has that kind of access already: a camera permission follows the cameras he
+watches live, another one the roles of its own family; when that is not one clear place, 409 `place_unclear` and nothing is written. An
+Arx-only user holds one role: `can_add_permission` is false (409 `local_user_one_binding`). A role that somebody else holds by now is never
+widened: the person gets a new one. `clear` takes the added role back. An assigned view must be shared or the administrator's own, and only
+somebody who may set access adds a camera to an assigned view (403 `view_limits`); a camera that leaves it is closed at once. A backup from
+before the feature keeps the current choices. `cases.manage` and `rules.manage` joined the permissions a custom role can carry: without them "add
+permission" could not serve their two pages.
+
 **A limited person hands out no access.** A choice that closes anything withdraws `rbac.assign` and `rbac.roles.manage` always, whatever pages
 are open (`page_access.GRANTING`): otherwise a second role, which carries no choice, would give him or anybody else what was closed. The
 pages of people and permissions are therefore closed to him even when they are chosen; the screen says so and offers no "add permission".

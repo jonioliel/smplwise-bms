@@ -19,10 +19,12 @@ from fastapi import APIRouter, Depends, Path, Request
 from pydantic import BaseModel, Field
 
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
+from ..config import Settings
 from ..errors import ApiError
 from ..i18n import lang_of, localize, t
 from ..rbac import INSTALLATION, Principal, require
 from ..services import readiness as svc
+from ..services.page_sources import Sources
 from ._common import rid as _rid
 from ..test_reset import register_reset
 
@@ -33,7 +35,10 @@ _last_check: dict[str, float] = {}
 _lock = threading.Lock()
 
 
-def _answer(conn: sqlite3.Connection, principal: Principal, report: dict[str, Any]) -> dict[str, Any]:
+def _answer(conn: sqlite3.Connection, principal: Principal, report: dict[str, Any], settings: Settings) -> dict[str, Any]:
+    closed = Sources(conn, principal).closed_recorders(svc.PERMISSION)  # PAGE-ACCESS-2770-SWEEP: the facts name the recorders
+    if closed:
+        report = svc.evaluate(conn, settings, closed=closed)
     out = {**report, "history": svc.last_history(conn, 10), "settings": svc.settings_view(conn), "check_every_s": int(CHECK_EVERY_S)}
     return localize(out, lang_of(conn, principal))
 
@@ -53,7 +58,7 @@ class SettingsBody(BaseModel):
 @router.get("/readiness")
 def get_readiness(request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     require(conn, principal, svc.PERMISSION, INSTALLATION)
-    return _answer(conn, principal, svc.evaluate(conn, settings_of(request)))
+    return _answer(conn, principal, svc.evaluate(conn, settings_of(request)), settings_of(request))
 
 
 @router.post("/readiness/check")
@@ -68,7 +73,7 @@ def post_check(request: Request, principal: Principal = Depends(current_principa
         _last_check[key] = now
     report = svc.evaluate(conn, settings_of(request))
     svc.record(conn, report)
-    return _answer(conn, principal, report)
+    return _answer(conn, principal, report, settings_of(request))
 
 
 @router.put("/readiness/attest/{check_id}")
@@ -77,7 +82,7 @@ def put_attest(body: AttestBody, request: Request, check_id: str = Path(min_leng
     require(conn, principal, svc.PERMISSION, INSTALLATION)
     payload = {"customer_name": body.customer_name.strip(), "printed_guide": body.printed_guide}
     report = svc.attest(conn, settings_of(request), principal, check_id, body.done, body.note, payload, _rid(request))
-    return _answer(conn, principal, report)
+    return _answer(conn, principal, report, settings_of(request))
 
 
 @router.get("/readiness/settings")

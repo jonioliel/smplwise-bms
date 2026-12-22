@@ -273,11 +273,12 @@ def _water_alerts(conn: sqlite3.Connection, lo: int, hi: int) -> dict[str, Any]:
 
 # ---------------------------------------------------------------- incidents
 
-def incidents(conn: sqlite3.Connection, lo: int, hi: int) -> dict[str, Any]:
+def incidents(conn: sqlite3.Connection, lo: int, hi: int, hidden: frozenset[str] = frozenset()) -> dict[str, Any]:
     a, b = ic.iso(lo), ic.iso(hi)
-    rows = conn.execute("SELECT source, floor_id, opened_at, acked_at, closed_at, status FROM incidents "
+    rows = conn.execute("SELECT id, source, floor_id, opened_at, acked_at, closed_at, status FROM incidents "
                         "WHERE (opened_at >= ? AND opened_at < ?) OR (closed_at >= ? AND closed_at < ?) "
                         "OR (opened_at < ? AND (closed_at IS NULL OR closed_at >= ?))", (a, b, a, b, b, b)).fetchall()
+    rows = [r for r in rows if r["id"] not in hidden]  # PAGE-ACCESS-2770-SWEEP: started at a camera or a recorder closed to the reader
     opened = [r for r in rows if a <= r["opened_at"] < b]
     closed = [r for r in rows if r["closed_at"] and a <= r["closed_at"] < b]
     open_end = [r for r in rows if r["opened_at"] < b and (not r["closed_at"] or r["closed_at"] >= b)]
@@ -589,7 +590,8 @@ def disconnections(conn: sqlite3.Connection, lo: float, hi: float) -> tuple[Span
     return own, silent, blind, spared
 
 
-def uptime(conn: sqlite3.Connection, lo: int, hi: int, now_ts: float | None = None, hidden: frozenset[str] = frozenset()) -> dict[str, Any]:
+def uptime(conn: sqlite3.Connection, lo: int, hi: int, now_ts: float | None = None, hidden: frozenset[str] = frozenset(),
+           hidden_recorders: frozenset[str] = frozenset()) -> dict[str, Any]:
     """Every enabled camera's and every active recorder's share of the month not covered by its offline / unreachable notifications.
     REPORT-UPTIME-2650: a recorder that is down has one alert and its cameras none, so a camera's lost time is its own outages and its
     recorder's, merged (a minute is lost once) - except while the recorder's video was checked and plays. The outage stays ONE in `outages`,
@@ -603,7 +605,8 @@ def uptime(conn: sqlite3.Connection, lo: int, hi: int, now_ts: float | None = No
     Nothing is ever shown at 100 % for a span nobody measured.
     REPORT-MORE-2670 (REPORTS-SCOPE-2660 question 2): the cameras in `hidden` (a deny takes them away from the reader,
     insights_access.build_args) are left out - no row, no name - and every total is over the cameras shown; `hidden` says how many are not
-    shown, and a reader with no camera left does not get the section (`not_permitted`). A recorder is not a camera: its row stays.
+    shown, and a reader with no camera left does not get the section (`not_permitted`). A recorder is not a camera: its row stays, unless
+    the recorder itself is in `hidden_recorders` (PAGE-ACCESS-2770-SWEEP).
     Review F5: `measured_from_day` / `upgrade_day` are the site's local days of those moments (the notes print them)."""
     if not _policy(conn, "camera.offline")[0]:
         return {"unmeasured": "source_off"}
@@ -617,6 +620,7 @@ def uptime(conn: sqlite3.Connection, lo: int, hi: int, now_ts: float | None = No
     if len(cams) < len(every) and not cams:
         return {"unmeasured": "not_permitted"}  # omit_reason reads the builder's own reason
     recs = conn.execute("SELECT id, name, created_at FROM recorders WHERE enabled = 1 AND removed_at IS NULL AND created_at < ?", (b,)).fetchall()
+    recs = [r for r in recs if r["id"] not in hidden_recorders]
     wait = _wait_min(conn, {r["id"] for r in recs})
     own, silent, blind, spared = disconnections(conn, lo_m, hi)
     since = upgrade_at(conn)
@@ -641,7 +645,7 @@ def uptime(conn: sqlite3.Connection, lo: int, hi: int, now_ts: float | None = No
     rec_rows = [row((r["name"] or "")[:80], r["created_at"], silent.get(r["id"], [])) for r in recs
                 if wait["recorder"] is not None or spans(silent.get(r["id"], []), r["created_at"])[1]]
     faults = sum(len(spans(own.get(c["id"], []), c["created_at"])[1]) for c in cams)
-    faults += sum(len(ic.merge(silent.get(rid, []))) for rid in {r["id"] for r in recs} | {c["recorder_id"] for c in cams})
+    faults += sum(len(ic.merge(silent.get(rid, []))) for rid in ({r["id"] for r in recs} | {c["recorder_id"] for c in cams}) - hidden_recorders)
     lowest = sorted((c for c in cam_rows if c["pct"] < 100), key=lambda c: (c["pct"], -c["outages"], c["name"]))[:TOP]
     avg = round(sum(c["pct"] for c in cam_rows) / len(cam_rows), 2) if cam_rows else None
     # review R1-1: rows of before the upgrade to 2.64.1 left out for the cameras (`old_note` says so). Review F6: only a row that changed a

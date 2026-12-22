@@ -433,8 +433,15 @@ def _implied(conn: sqlite3.Connection, principal: Principal, item_id: str | None
     if reach is None:
         return None
     excluded = set(excluded_roles(conn))
-    for b in rbac_active_bindings(conn, principal):
+    from . import page_access
+
+    bindings = rbac_active_bindings(conn, principal)
+    limits = page_access.limits(conn, principal, bindings)  # PAGE-ACCESS-2770-SWEEP: a role whose page choice withdrew one of the two implies nothing
+    needed = frozenset({"automation.manage", AUTOMATE})
+    for b in bindings:
         if b["effect"] != "allow" or b["role_id"] in excluded or "automation.manage" not in role_permissions(conn, b["role_id"]):
+            continue
+        if limits is not None and limits.allowed(b["role_id"], needed) != needed:
             continue
         at = (b["scope_type"], b["scope_id"])
         if reach == "installation" and at == INSTALLATION:

@@ -42,6 +42,7 @@ from ..services import intercom_listen as il
 from ..services import intercom_media as im
 from ..services import wiskey_listen_adapter as adapter
 from ..services.leases import CameraLease
+from ..services.page_sources import SocketGate
 from ._common import raw_body as _raw_body, rid as _rid
 from . import media
 from .intercom_media import CALL, MAX_STATION_ID, READ, _gate, _served_station, _visible_station, run_until_first
@@ -288,6 +289,7 @@ async def listen_ws(websocket: WebSocket, session_id: str) -> None:
         await websocket.close(code=4408)
         return
     lease = ListenLease(db, principal, s.station_id)
+    lease.gate = SocketGate(db, principal, websocket)  # PAGE-ACCESS-2770-SWEEP: the page choice; the recorder line "other" is about video only
     if not await run_in_threadpool(lease.allowed_now):
         if il.LISTEN.finish(s, "access_lost"):
             await run_in_threadpool(_write_end)

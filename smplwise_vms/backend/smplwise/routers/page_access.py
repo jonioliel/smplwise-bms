@@ -113,7 +113,7 @@ def put_choice(kind: Kind, subject_id: str, body: ChoiceBody, request: Request, 
 @router.delete("/access/page-access/{kind}/{subject_id}", **wire(W.PageAccessDocument))
 def delete_choice(kind: Kind, subject_id: str, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     _writer(conn, principal, kind, subject_id, request)
-    admin.clear(conn, settings_of(request), principal, kind, subject_id, _rid(request))
+    admin.clear(conn, settings_of(request), principal, kind, subject_id, request)
     return _document(conn, principal, kind, subject_id)
 
 

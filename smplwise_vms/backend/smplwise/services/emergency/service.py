@@ -110,6 +110,9 @@ def _task_view(t: sqlite3.Row) -> dict[str, Any]:
 
 
 def get_config(conn: sqlite3.Connection, settings: Settings | None, viewer: Viewer) -> dict[str, Any]:
+    from ..page_sources import Sources
+
+    sources = Sources(conn, viewer.principal)  # PAGE-ACCESS-2770-SWEEP: only the cameras left open to him are offered and named
     mviewer = maccess.Viewer(conn, viewer.principal)
     tasks = [t for t in conn.execute("SELECT * FROM maint_tasks WHERE deleted_at IS NULL AND active = 1 ORDER BY title").fetchall() if maccess.visible(mviewer, t)] if maccess.module_on(conn) else []
     bound = {s: [_task_view(t) for t in tasks if t["emergency_slot"] == s] for s in model.SLOTS}
@@ -124,7 +127,7 @@ def get_config(conn: sqlite3.Connection, settings: Settings | None, viewer: View
     return {"revision": config_revision(conn), "slots": bound, "suggestions": suggestions, "not_applicable": _jload(conn, access.SLOTS_NOTE, {}),
             "thresholds": {"effective": eff, "defaults": model.default_thresholds(), "overrides": stored if isinstance(stored, dict) else {},
                            "ranges": {k: [v[1], v[2]] for k, v in model.THRESHOLDS.items()}},
-            "cameras": {"selected": engine.emergency_camera_ids(conn), "choices": [{"id": c["id"], "name": c["alias"] or c["name_source"] or f"ערוץ {c['channel']}", "recorder": c["rec"]} for c in cams]},
+            "cameras": {"selected": [c for c in engine.emergency_camera_ids(conn) if sources.camera_named(c)], "choices": [{"id": c["id"], "name": c["alias"] or c["name_source"] or f"ערוץ {c['channel']}", "recorder": c["rec"]} for c in cams if sources.camera_named(c["id"])]},
             "history_keep_days": int(eff["history_keep_days"])}
 
 
@@ -156,9 +159,13 @@ def put_config(conn: sqlite3.Connection, settings: Settings | None, viewer: View
             if not isinstance(ids, list) or len(ids) > 200 or any(not isinstance(i, str) or len(i) > 128 for i in ids):
                 raise model.Invalid("cameras", "type")
             known = {r["id"] for r in conn.execute("SELECT id FROM cameras").fetchall()}
-            if any(i not in known for i in ids):
+            from ..page_sources import Sources
+
+            sources = Sources(conn, viewer.principal)
+            if any(i not in known or not sources.camera_named(i) for i in ids):
                 raise ApiError(404, "camera_not_found", "מצלמה לא נמצאה.")
-            _jsave(conn, access.CAMERAS_KEY, sorted(set(ids)))
+            hidden = [c for c in engine.emergency_camera_ids(conn) if not sources.camera_named(c)]  # not shown to him, so not dropped by his save
+            _jsave(conn, access.CAMERAS_KEY, sorted({*ids, *hidden}))
             changed.append("cameras")
         if body.get("bindings") is not None:
             _bind(conn, viewer, body["bindings"])

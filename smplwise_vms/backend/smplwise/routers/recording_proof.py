@@ -27,6 +27,7 @@ from ..errors import ApiError, field_error
 from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import recording_proof as rp
 from ..services.access import denied_cameras
+from ..services.page_sources import Sources
 from ._common import rid as _rid
 from ..wire import recording_proof as W
 from ..wire import wire
@@ -68,15 +69,32 @@ def check(principal: Principal = Depends(current_principal), conn: sqlite3.Conne
     return {**_answer(conn, principal), "checked": ran}
 
 
-def _settings_answer(conn: sqlite3.Connection) -> dict[str, Any]:
-    return {"values": rp.load(conn), "ranges": rp.ranges(), "cameras": rp.camera_choices(conn), "source": rp.SOURCE}
+def _settings_answer(conn: sqlite3.Connection, principal: Principal) -> dict[str, Any]:
+    values, closed = rp.load(conn), Sources(conn, principal).closed_cameras(MANAGE)  # PAGE-ACCESS-2770-SWEEP: what is said about a closed camera
+    return {"values": {**values, rp.EXCLUDED_KEY: [c for c in values[rp.EXCLUDED_KEY] if c not in closed],
+                       rp.TARGETS_KEY: {c: v for c, v in values[rp.TARGETS_KEY].items() if c not in closed}},
+            "ranges": rp.ranges(), "cameras": [c for c in rp.camera_choices(conn) if c["id"] not in closed], "source": rp.SOURCE}
+
+
+def _keep_closed(conn: sqlite3.Connection, principal: Principal, changes: dict[str, Any]) -> dict[str, Any]:
+    """A save replaces the two per-camera lists whole and a limited caller was shown only his part of them: the rest stays as it is."""
+    closed = Sources(conn, principal).closed_cameras(MANAGE)
+    if not closed:
+        return changes
+    now, out = rp.load(conn), dict(changes)
+    if rp.EXCLUDED_KEY in out:
+        out[rp.EXCLUDED_KEY] = sorted((set(out[rp.EXCLUDED_KEY]) - closed) | (set(now[rp.EXCLUDED_KEY]) & closed))
+    if rp.TARGETS_KEY in out:
+        out[rp.TARGETS_KEY] = dict(sorted({**{c: v for c, v in out[rp.TARGETS_KEY].items() if c not in closed},
+                                           **{c: v for c, v in now[rp.TARGETS_KEY].items() if c in closed}}.items()))
+    return out
 
 
 @router.get("/recording-proof/settings", **wire(W.RecordingProofSettings))
 def get_settings(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """RECORDING-PROOF-2640: the switch, the required days, the gap threshold, the check hour, excluded cameras and per-camera targets."""
     require(conn, principal, MANAGE, INSTALLATION)
-    return _settings_answer(conn)
+    return _settings_answer(conn, principal)
 
 
 @router.put("/recording-proof/settings", **wire(W.RecordingProofSettings))
@@ -84,11 +102,11 @@ def put_settings(request: Request, body: dict[str, Any] = Body(...), principal: 
                  conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """RECORDING-PROOF-2640: change the settings (validated against their ranges; audited)."""
     require(conn, principal, MANAGE, INSTALLATION)
-    changes = rp.validate(body)
+    changes = _keep_closed(conn, principal, rp.validate(body))
     rp.save(conn, changes)
     audit(conn, actor=principal, action="recording_proof.settings", decision="allowed", resource_type="settings", resource_id=rp.SETTING_KEY,
           request_id=_rid(request), details={"changed": sorted(changes), **({"enabled": changes["enabled"]} if "enabled" in changes else {})})
-    return _settings_answer(conn)
+    return _settings_answer(conn, principal)
 
 
 def _month(conn: sqlite3.Connection, principal: Principal, month: str | None) -> dict[str, Any]:

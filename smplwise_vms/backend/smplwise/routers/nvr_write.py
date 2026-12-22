@@ -31,6 +31,7 @@ from ..services import default_names as dn
 from ..services import video_text  # noqa: F401 - `nvr_smart.*` texts (FIX-VIDEO2-2570)
 from ..services import nvr_write_store as store
 from ..services.access import require_camera
+from ..services.page_sources import Sources, require_recorder
 from ..services.timeutil import zone
 from ..services.settings_store import setting_value
 
@@ -86,7 +87,7 @@ def notify_status(request: Request, principal: Principal = Depends(current_princ
                   recorder_id: str = Query(PRIMARY, max_length=40)) -> dict[str, Any]:
     """Which channels notify the surveillance centre for motion and for the smart events (read-only probe)."""
     _require_read(conn, principal)
-    settings = recorder_settings(request, conn, recorder_id)
+    settings = recorder_settings(request, conn, recorder_id, principal, *READ_PERMISSIONS)
     cams = _cameras(conn, principal, recorder_id=recorder_id)
     with unlocked(conn):
         status = nvr_write.notify_status(settings, [int(c["channel"]) for c in cams])
@@ -123,7 +124,7 @@ def set_notify(body: NotifyIn, request: Request, principal: Principal = Depends(
     """Add (or remove) "Notify Surveillance Center" on the motion trigger - and the smart triggers when asked - of the
     chosen channels. Each trigger is one recorded, reversible change; types a channel does not have are skipped."""
     require(conn, principal, NOTIFY_PERMISSION, INSTALLATION)
-    settings = recorder_settings(request, conn, recorder_id)
+    settings = recorder_settings(request, conn, recorder_id, principal, NOTIFY_PERMISSION)
     every = _cameras(conn, recorder_id=recorder_id)
     cams = _cameras(conn, principal, NOTIFY_PERMISSION, recorder_id=recorder_id)
     wanted = set(body.channels) if body.channels else {int(c["channel"]) for c in cams}
@@ -264,7 +265,7 @@ def system_status(request: Request, principal: Principal = Depends(current_princ
                   recorder_id: str = Query(PRIMARY, max_length=40)) -> dict[str, Any]:
     """Clock + NTP, disks with S.M.A.R.T., alarm outputs - read-only, with what this user may write."""
     _require_read(conn, principal)
-    settings = recorder_settings(request, conn, recorder_id)
+    settings = recorder_settings(request, conn, recorder_id, principal, *READ_PERMISSIONS)
     vendor = str(settings.nvr_vendor or "").strip().lower()
     if vendor not in nvr.ISAPI_VENDORS:
         # TKFRIGLIVE: the clock / disks / outputs card speaks Hikvision ISAPI only. A recorder of another vendor (Frigate,
@@ -304,7 +305,7 @@ class TimeIn(_Body):
 def set_time(body: TimeIn, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn),
              recorder_id: str = Query(PRIMARY, max_length=40)) -> dict[str, Any]:
     require(conn, principal, "nvr.config.time", INSTALLATION)
-    settings = recorder_settings(request, conn, recorder_id)
+    settings = recorder_settings(request, conn, recorder_id, principal, "nvr.config.time")
     if not body.sync_now and not body.mode:
         raise ApiError(422, "validation", "אין מה לכתוב: סנכרון או מצב.")
     _guard(settings, conn, principal, "time", request, "clock")
@@ -325,7 +326,7 @@ class NtpIn(_Body):
 def set_ntp(body: NtpIn, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn),
             recorder_id: str = Query(PRIMARY, max_length=40)) -> dict[str, Any]:
     require(conn, principal, "nvr.config.time", INSTALLATION)
-    settings = recorder_settings(request, conn, recorder_id)
+    settings = recorder_settings(request, conn, recorder_id, principal, "nvr.config.time")
     _guard(settings, conn, principal, "time", request, "ntp")
     with unlocked(conn):
         return nvr_system.set_ntp(settings, conn, principal, host=body.host, port=body.port, interval_min=body.interval_min, request_id=_rid(request))
@@ -348,7 +349,7 @@ class PulseIn(_Body):
 def pulse_output(output_id: int, body: PulseIn, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn),
                  recorder_id: str = Query(PRIMARY, max_length=40)) -> dict[str, Any]:
     require(conn, principal, "nvr.alarm_output", INSTALLATION)
-    settings = recorder_settings(request, conn, recorder_id)
+    settings = recorder_settings(request, conn, recorder_id, principal, "nvr.alarm_output")
     with unlocked(conn):
         return nvr_system.pulse_output(settings, conn, principal, output_id, request_id=_rid(request), client_request_id=body.client_request_id)
 
@@ -361,7 +362,7 @@ class SmartIn(_Body):
 def smart_test(hdd_id: int, body: SmartIn, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn),
                recorder_id: str = Query(PRIMARY, max_length=40)) -> dict[str, Any]:
     require(conn, principal, "nvr.storage.test", INSTALLATION)
-    settings = recorder_settings(request, conn, recorder_id)
+    settings = recorder_settings(request, conn, recorder_id, principal, "nvr.storage.test")
     with unlocked(conn):
         return nvr_system.start_smart_test(settings, conn, principal, hdd_id, body.kind, request_id=_rid(request))
 
@@ -375,7 +376,7 @@ def reboot_nvr(body: RebootIn, request: Request, principal: Principal = Depends(
                recorder_id: str = Query(PRIMARY, max_length=40)) -> dict[str, Any]:
     """The typed word is the second confirmation the owner asked for (no live video / recording for 1-2 minutes)."""
     require(conn, principal, "nvr.system.reboot", INSTALLATION)
-    settings = recorder_settings(request, conn, recorder_id)
+    settings = recorder_settings(request, conn, recorder_id, principal, "nvr.system.reboot")
     if str(settings.nvr_vendor or "").strip().lower() in nvr.ISAPI_VENDORS and not camera_reboot.writes_on(settings):
         # another vendor keeps its own 409 vendor_unsupported from the device layer (nothing built, nothing sent).
         # Owner 07.11 (2א): one rule for every change to the recorder - the NVR reboot also needs the writes switch, like the
@@ -708,6 +709,7 @@ def _require_change_cameras(conn: sqlite3.Connection, principal: Principal, r: s
 
     camera_level, cams = nvr_write.change_cameras(conn, r)
     if not camera_level:
+        require_recorder(conn, principal, r["recorder_id"] or PRIMARY, *permissions)  # PAGE-ACCESS-2770-SWEEP: the recorder it changed
         return
     if not cams:
         if any(camera_scope(conn, principal, perm).everything for perm in permissions):
@@ -727,13 +729,14 @@ def _change_visible(conn: sqlite3.Connection, principal: Principal) -> Callable[
     from ..services.access import camera_scope
 
     scopes = [camera_scope(conn, principal, perm) for perm in READ_PERMISSIONS]
-    if any(sc.everything for sc in scopes):
+    sources = Sources(conn, principal)
+    if any(sc.everything for sc in scopes) and not sources.limited:
         return None
 
     def visible(r: sqlite3.Row) -> bool:
         camera_level, cams = nvr_write.change_cameras(conn, r)
         if not camera_level:
-            return True
+            return sources.recorder(r["recorder_id"] or PRIMARY, *READ_PERMISSIONS)  # PAGE-ACCESS-2770-SWEEP
         return bool(cams) and all(any(sc.allows(cid) for sc in scopes) for cid in cams)
 
     return visible

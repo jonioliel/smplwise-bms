@@ -61,6 +61,7 @@ class Element:
     name: str
     floor_name: str
     room_name: str | None
+    camera_id: str | None = None  # the camera it is, or the camera an object stands on (its place IS that camera's place)
 
     @property
     def x_px(self) -> float:
@@ -185,7 +186,7 @@ def _num(v: Any) -> float | None:
 
 
 def _build(conn: sqlite3.Connection, floor: dict[str, Any], version: dict[str, Any] | None, doc: dict[str, Any] | None, *, kind: str, etype: str,
-           element_id: str, resource_id: str | None, level: str | None, x: Any, y: Any, name: str) -> Element | None:
+           element_id: str, resource_id: str | None, level: str | None, x: Any, y: Any, name: str, camera_id: str | None = None) -> Element | None:
     xf, yf = _num(x), _num(y)
     if xf is None or yf is None or not (-0.01 <= xf <= 1.01 and -0.01 <= yf <= 1.01):
         return None
@@ -195,7 +196,7 @@ def _build(conn: sqlite3.Connection, floor: dict[str, Any], version: dict[str, A
                    plan_version_id=version["id"] if version else None, level_id=lvl, x=xf, y=yf,
                    width_px=float(version["width_px"]) if version else 1000.0, height_px=float(version["height_px"]) if version else 1000.0,
                    name=map_image.clean_text(name, NAME_MAX), floor_name=map_image.clean_text(floor["name"], NAME_MAX),
-                   room_name=room_at(zones, lvl, xf, yf))
+                   room_name=room_at(zones, lvl, xf, yf), camera_id=camera_id)
 
 
 def find(conn: sqlite3.Connection, floor_id: str, kind: str, element_id: str) -> Element | None:
@@ -210,7 +211,7 @@ def find(conn: sqlite3.Connection, floor_id: str, kind: str, element_id: str) ->
             return None
         doc = published_doc(conn, version["id"]) if version else None
         return _build(conn, floor, version, doc, kind="anchor", etype=a["resource_type"], element_id=a["id"], resource_id=a["resource_id"],
-                      level=a["level_id"], x=a["x"], y=a["y"], name=_anchor_name(conn, a))
+                      level=a["level_id"], x=a["x"], y=a["y"], name=_anchor_name(conn, a), camera_id=a["resource_id"] if a["resource_type"] == "camera" else None)
     if version is None:
         return None
     doc = published_doc(conn, version["id"])
@@ -226,7 +227,8 @@ def find(conn: sqlite3.Connection, floor_id: str, kind: str, element_id: str) ->
                 if a is not None:
                     pos = [a["x"], a["y"]]
             return _build(conn, floor, version, doc, kind="object", etype="object", element_id=element_id, resource_id=None,
-                          level=o.get("level_id") if isinstance(o.get("level_id"), str) else None, x=pos[0], y=pos[1], name=_object_name(conn, o))
+                          level=o.get("level_id") if isinstance(o.get("level_id"), str) else None, x=pos[0], y=pos[1], name=_object_name(conn, o),
+                          camera_id=ref.get("resource_id") if isinstance(ref, dict) and ref.get("resource_type") == "camera" else None)
     return None
 
 

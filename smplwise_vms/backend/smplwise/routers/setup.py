@@ -15,8 +15,11 @@ from ..db import unlocked
 from ..errors import ApiError, not_found
 from ..i18n import lang_of, localize, t
 from ..rbac import INSTALLATION, Principal, require
+from ..recorder_scope import PRIMARY
+from ..services import health_for_reader
 from ..services import setup_wizard as wizard
 from ..services import unmapped
+from ..services.page_sources import Sources, require_recorder
 from ..wire import unmapped as W
 from ..wire import wire
 from ._common import db_of as _db, rid as _rid
@@ -29,7 +32,9 @@ def setup_state(request: Request, principal: Principal = Depends(current_princip
     """Every step's status without a device probe: the add-on's own facts, the last on-demand check of a device step
     (kept `live_ttl_s`) or what the background jobs know. Cheap enough for the shell's "complete the setup" hint."""
     require(conn, principal, "system.configure", INSTALLATION)
-    return localize(wizard.build_state(settings_of(request), conn, principal.source), lang_of(conn, principal))
+    settings = settings_of(request)
+    state = health_for_reader.wizard(wizard.build_state(settings, conn, principal.source), conn, settings, Sources(conn, principal))
+    return localize(state, lang_of(conn, principal))
 
 
 @router.post("/setup/check/{step}")
@@ -40,14 +45,17 @@ def setup_check(step: str, request: Request, principal: Principal = Depends(curr
     require(conn, principal, "system.configure", INSTALLATION)
     if step not in wizard.STEPS:
         raise not_found(t("wizard.step_not_found"))
-    previous = wizard.rate_limit(principal.user_id, step)
     settings = settings_of(request)
+    if step == "nvr":  # the check asks the first recorder itself
+        require_recorder(conn, principal, settings.nvr_recorder_id or PRIMARY, "system.configure")
+    previous = wizard.rate_limit(principal.user_id, step)
     try:
         inputs = wizard.prepare(conn, step)
         # the device calls run with no transaction open (not even a read snapshot) and within the check's own deadline
         with unlocked(conn):
             wizard.run_check(settings, step, inputs)
         state = wizard.build_state(settings, conn, principal.source, deep_install=step == "install")
+        state = health_for_reader.wizard(state, conn, settings, Sources(conn, principal))
     except ApiError:
         raise
     except Exception:

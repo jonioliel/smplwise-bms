@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from ..audit import audit
@@ -12,7 +14,7 @@ from ..db import bump_permission_revision, new_id, now_iso, permission_revision
 from ..errors import ApiError, field_error
 from ..i18n import t
 from ..rbac import (
-    INSTALLATION, ROLES, STATION, STATION_PERMISSIONS, Principal, _active_bindings, all_roles, effective_permissions, is_system_admin,
+    INSTALLATION, LOCAL_ID_PREFIX, ROLES, STATION, STATION_PERMISSIONS, Principal, _active_bindings, all_roles, effective_permissions, is_system_admin,
     permissions_anywhere, role_name, role_permissions, scope_name,
 )
 from . import access_custom_roles_store as roles_store
@@ -106,7 +108,7 @@ def document(conn: sqlite3.Connection, actor: Principal, kind: str, sid: str) ->
         "revision": int(row["revision"]) if row is not None else 0,
         "updated_at": row["updated_at"] if row is not None else None, "updated_by": rbac_admin._subject_name(conn, "user", row["updated_by"]) if row is not None else None,
         "can_edit": writable,
-        "can_add_permission": writable and (kind == "user" or sid not in ROLES),
+        "can_add_permission": writable and (not sid.startswith(LOCAL_ID_PREFIX) if kind == "user" else sid not in ROLES),
     }
 
 
@@ -121,13 +123,30 @@ def summary(conn: sqlite3.Connection) -> dict[str, Any]:
     return {"subjects": out, "revision": permission_revision(conn)}
 
 
+def may_set(conn: sqlite3.Connection, actor: Principal) -> bool:
+    """Full authority over access, and not limited himself."""
+    return rbac_admin.full_authority(conn, actor) and pa.limits(conn, actor) is None
+
+
 def can_write(conn: sqlite3.Connection, actor: Principal, kind: str, sid: str) -> bool:
-    return (rbac_admin.full_authority(conn, actor) and pa.limits(conn, actor) is None and not (kind == "user" and sid == actor.user_id))
+    return may_set(conn, actor) and not (kind == "user" and sid == actor.user_id)
+
+
+# ---------------------------------------------------------------- the assigned views (routers/views.py)
+
+def limited_by_view(conn: sqlite3.Connection, view_id: str) -> list[tuple[str, str]]:
+    """The subjects whose choice names this saved view. Its cameras ARE their limit, so whoever adds one opens it to them."""
+    return [k for k, c in sorted(pa.all_choices(conn).items()) if view_id in c.views]
+
+
+def view_changed(conn: sqlite3.Connection, settings: Any, subjects: list[tuple[str, str]]) -> None:
+    """A camera that left an assigned view is closed at once: open streams and playback are judged again."""
+    rbac_admin._terminate(conn, settings, set().union(*(affected(conn, k, i) for k, i in subjects)) if subjects else set())
 
 
 # ---------------------------------------------------------------- the write
 
-def _clean(conn: sqlite3.Connection, access: dict[str, Any], recorders: dict[str, Any], current: pa.Choice | None) -> dict[str, Any]:
+def _clean(conn: sqlite3.Connection, actor: Principal, access: dict[str, Any], recorders: dict[str, Any], current: pa.Choice | None) -> dict[str, Any]:
     """The sent choice, checked and in one canonical form; 422 names the field."""
     cat = page_routes.catalogue()
 
@@ -150,7 +169,8 @@ def _clean(conn: sqlite3.Connection, access: dict[str, Any], recorders: dict[str
         raise field_error(t("page_access.home_closed"), ["access.home"])
     views = list(dict.fromkeys(access["views"]))
     kept = set(current.views) if current is not None else set()  # an assigned view deleted since stays named (it opens no camera)
-    live = {r["id"] for r in conn.execute("SELECT id FROM saved_views WHERE deleted_at IS NULL").fetchall()}
+    # a shared view, or the administrator's own: somebody else's personal view is changed by a person who sets nobody's access
+    live = {r["id"] for r in conn.execute("SELECT id FROM saved_views WHERE deleted_at IS NULL AND (shared = 1 OR owner_user_id = ?)", (actor.user_id,)).fetchall()}
     unknown = [v for v in views if v not in live and v not in kept]
     if unknown:
         raise field_error(t("page_access.view_unknown"), ["access.views"], extra={"view": unknown[0][:200]})
@@ -183,30 +203,33 @@ def save(conn: sqlite3.Connection, settings: Any, actor: Principal, kind: str, s
          request_id: str | None) -> None:
     row = pa.row(conn, kind, sid)
     _check_revision(row, revision)
-    new = _clean(conn, access, recorders, pa._choice(row) if row is not None else None)
+    new = _clean(conn, actor, access, recorders, pa._choice(row) if row is not None else None)
     with rbac_admin.keep_an_admin(conn):
         cols = list(new)
-        conn.execute(
-            f"INSERT INTO page_access(subject_kind, subject_id, {', '.join(cols)}, revision, updated_at, updated_by) VALUES (?,?,{','.join('?' * len(cols))},1,?,?) "
-            f"ON CONFLICT(subject_kind, subject_id) DO UPDATE SET {', '.join(f'{c} = excluded.{c}' for c in cols)}, revision = page_access.revision + 1, "
-            "updated_at = excluded.updated_at, updated_by = excluded.updated_by",
-            [kind, sid, *new.values(), now_iso(), actor.user_id])
+        # the row's revision is the installation's permission revision of this save: it never repeats, also not after a clear, so an editor
+        # window that was opened on an earlier choice is always told
         rev = bump_permission_revision(conn)
+        conn.execute(
+            f"INSERT INTO page_access(subject_kind, subject_id, {', '.join(cols)}, revision, updated_at, updated_by) VALUES (?,?,{','.join('?' * len(cols))},?,?,?) "
+            f"ON CONFLICT(subject_kind, subject_id) DO UPDATE SET {', '.join(f'{c} = excluded.{c}' for c in cols)}, revision = excluded.revision, "
+            "updated_at = excluded.updated_at, updated_by = excluded.updated_by",
+            [kind, sid, *new.values(), rev, now_iso(), actor.user_id])
         audit(conn, actor=actor, action="page_access.save", decision="allowed", resource_type=kind, resource_id=sid, request_id=request_id,
               details={"before": _digest(row), "after": _digest(new), "revision": rev})
     rbac_admin._terminate(conn, settings, affected(conn, kind, sid))
 
 
-def clear(conn: sqlite3.Connection, settings: Any, actor: Principal, kind: str, sid: str, request_id: str | None) -> None:
-    """Back to the role's choice, or to the permissions alone. The permissions the button added stay: they are an ordinary role of the
-    person, listed on his card and revoked there."""
+def clear(conn: sqlite3.Connection, settings: Any, actor: Principal, kind: str, sid: str, request: Any) -> None:
+    """Back to the role's choice, or to the permissions alone - as before the choice, so what "add permission" gave goes with it."""
     row = pa.row(conn, kind, sid)
     if row is None:
         return
     with rbac_admin.keep_an_admin(conn):
+        if kind == "user":
+            _take_back(conn, actor, sid, row["extra_role_id"], request)
         conn.execute("DELETE FROM page_access WHERE subject_kind = ? AND subject_id = ?", (kind, sid))
         rev = bump_permission_revision(conn)
-        audit(conn, actor=actor, action="page_access.clear", decision="allowed", resource_type=kind, resource_id=sid, request_id=request_id,
+        audit(conn, actor=actor, action="page_access.clear", decision="allowed", resource_type=kind, resource_id=sid, request_id=rbac_admin._rid(request),
               details={"before": _digest(row), "after": None, "revision": rev})
     rbac_admin._terminate(conn, settings, affected(conn, kind, sid))  # a role's choice may be the narrower one
 
@@ -237,8 +260,8 @@ def _missing(conn: sqlite3.Connection, kind: str, sid: str, hrefs: list[str]) ->
 def add_permissions(conn: sqlite3.Connection, settings: Any, actor: Principal, kind: str, sid: str, pages: list[str], request: Any) -> list[str]:
     """Give the chosen pages the permissions they ask for - and nothing else: the pages must be chosen in the SAVED choice, and its mode "only
     the chosen pages" (the one mode where a page can be chosen without its permission), so nothing the new permissions would otherwise open
-    opens with them. A user: a custom role of his own, bound on the places his roles are bound
-    on (never wider). A custom role: added to it."""
+    opens with them. A user: a custom role of his own, bound where he has that kind of access already (`_place_of`, never wider). A custom
+    role: added to it, for everybody who holds it."""
     row = pa.row(conn, kind, sid)
     choice = pa._choice(row) if row is not None else None
     cat = page_routes.catalogue()
@@ -278,37 +301,104 @@ def _write_role(conn: sqlite3.Connection, actor: Principal, role_id: str, name: 
           details={"added": sorted(perms - set(before)), "removed": [], "by": "page_access", "revision": rev})
 
 
-def _give_user(conn: sqlite3.Connection, actor: Principal, uid: str, row: sqlite3.Row, perms: list[str], whole: bool, request: Any) -> None:
-    who = rbac_admin._principal_of(conn, uid)
-    extra = row["extra_role_id"]
-    own = [b for b in _active_bindings(conn, who) if b["effect"] != "deny"]
-    places = {(b["scope_type"], b["scope_id"]) for b in own if b["role_id"] != extra}
-    if not places:
-        raise ApiError(409, "no_place", t("page_access.no_place"))
-    if INSTALLATION in places:
-        places = {INSTALLATION}
-    elif whole:  # never silently wider than the person's own places
-        raise ApiError(409, "whole_installation_needed", t("page_access.whole_only"))
-    held = set(perms)
-    if extra and roles_store.live_custom_role(conn, extra) is not None:
-        r = roles_store.live_custom_role(conn, extra)
-        _write_role(conn, actor, extra, r["name_he"], r["description"], set(json.loads(r["permissions_json"])) | set(json.loads(r["sensitive_json"] or "[]")) | held, 0, request)
-    else:
-        extra = f"custom-{new_id()[:8]}"
-        plain, sens = _split(held)
-        base = str(t("page_access.extra_role_name", name=rbac_admin._subject_name(conn, "user", uid)))[:60]
-        name = base if not roles_store.live_name_taken(conn, base) else f"{base[:51]} {extra[-8:]}"
-        roles_store.insert_custom_role(conn, extra, name, str(t("page_access.extra_role_text")), json.dumps(plain), json.dumps(sens), 0, actor.user_id, actor.username, now_iso())
-        rev = bump_permission_revision(conn)
-        audit(conn, actor=actor, action="rbac.role.create", decision="allowed", resource_type="role", resource_id=extra, request_id=rbac_admin._rid(request),
-              details={"name": name, "permissions": plain, "sensitive": sens, "delegable": False, "by": "page_access", "revision": rev})
-        conn.execute("UPDATE page_access SET extra_role_id = ? WHERE subject_kind = 'user' AND subject_id = ?", (extra, uid))
-    bound = {(b["scope_type"], b["scope_id"]) for b in own if b["role_id"] == extra}
-    role_perms = set(role_permissions(conn, extra))
-    for scope in sorted(places - bound):
-        if scope[0] == STATION and role_perms - STATION_PERMISSIONS:
-            continue  # a station carries door permissions only (rbac.STATION_PERMISSIONS)
-        body = rbac_admin.BindingBody(subject_kind="user", subject_id=uid, role_id=extra, scope_type=scope[0], scope_id=scope[1])
-        rbac_admin.validate_binding(conn, actor, body, request)
-        rbac_admin.insert_binding(conn, actor, request, body, extra_audit={"by": "page_access"})
+# Where a missing permission may stand. A camera permission follows the cameras the person watches already (the first of the anchors he holds);
+# any other one follows the roles of its own family. Never a wider place than that, and never a guess (`place_unclear`).
+CAMERA_FAMILIES = frozenset({"video", "events", "map", "camera", "nvr", "cases", "analytics", "rules"})
+CAMERA_ANCHORS = ("video.live", "video.playback", "events.read", "map.read")
 
+
+def _place_of(conn: sqlite3.Connection, own: list[sqlite3.Row], permission: str) -> frozenset[tuple[str, str]] | None:
+    def places(test: Any) -> frozenset[tuple[str, str]]:
+        return frozenset((b["scope_type"], b["scope_id"]) for b in own if test(role_permissions(conn, b["role_id"])))
+
+    family = permission.split(".")[0]
+    if family in CAMERA_FAMILIES:
+        found = next((f for f in (places(lambda held, a=anchor: a in held) for anchor in CAMERA_ANCHORS) if f), frozenset())
+        if INSTALLATION in found:
+            return frozenset({INSTALLATION})  # he watches every camera already
+        if found:
+            return found
+    found = places(lambda held: any(p.split(".")[0] == family for p in held)) or places(lambda held: True)
+    return None if INSTALLATION in found and len(found) > 1 else found
+
+
+def _only_his(conn: sqlite3.Connection, role_id: str, uid: str) -> bool:
+    return conn.execute("SELECT 1 FROM bindings WHERE role_id = ? AND revoked_at IS NULL AND NOT (subject_kind = 'user' AND subject_id = ?) LIMIT 1", (role_id, uid)).fetchone() is None
+
+
+@contextmanager
+def _all_or_nothing(conn: sqlite3.Connection) -> Iterator[None]:
+    """An ApiError commits what the request wrote so far (to keep the audit rows of refusals): this block writes everything or nothing."""
+    conn.execute("SAVEPOINT page_access_grant")
+    try:
+        yield
+    except BaseException:
+        conn.execute("ROLLBACK TO page_access_grant")
+        conn.execute("RELEASE page_access_grant")
+        raise
+    conn.execute("RELEASE page_access_grant")
+
+
+def _give_user(conn: sqlite3.Connection, actor: Principal, uid: str, row: sqlite3.Row, perms: list[str], whole: bool, request: Any) -> None:
+    """The missing permissions as a custom role of this person alone, where he has that kind of access already."""
+    if uid.startswith(LOCAL_ID_PREFIX):  # an Arx-only user holds one role: said before anything is written
+        raise ApiError(409, "local_user_one_binding", t("page_access.local_one_role"))
+    old = row["extra_role_id"] if row["extra_role_id"] and roles_store.live_custom_role(conn, row["extra_role_id"]) is not None else None
+    bindings = [b for b in _active_bindings(conn, rbac_admin._principal_of(conn, uid)) if b["effect"] != "deny"]
+    own = [b for b in bindings if b["role_id"] != old]
+    mine = [b for b in bindings if b["role_id"] == old and b["subject_kind"] == "user"]
+    if not own:
+        raise ApiError(409, "no_place", t("page_access.no_place"))
+    held = set(perms) | set(role_permissions(conn, old) if old else ())
+    # one role stands on one set of places: every permission of it must belong there, those a former press added included
+    wanted = {_place_of(conn, own, p) for p in held}
+    places = next(iter(wanted)) if len(wanted) == 1 else None
+    if whole and (places is None or INSTALLATION not in places):
+        raise ApiError(409, "whole_installation_needed", t("page_access.whole_only"))
+    bound = {(b["scope_type"], b["scope_id"]) for b in mine}
+    if places is not None and held - STATION_PERMISSIONS:
+        places = frozenset(s for s in places if s[0] != STATION)  # a station carries door permissions only (rbac.STATION_PERMISSIONS)
+    if not places or (INSTALLATION not in places and bound - places):
+        raise ApiError(409, "place_unclear", t("page_access.place_unclear"))
+    with _all_or_nothing(conn):
+        if old and _only_his(conn, old, uid):
+            r = roles_store.live_custom_role(conn, old)
+            _write_role(conn, actor, old, r["name_he"], r["description"], held, 0, request)
+            extra = old
+        else:
+            extra = _new_role(conn, actor, uid, held, request)
+            conn.execute("UPDATE page_access SET extra_role_id = ? WHERE subject_kind = 'user' AND subject_id = ?", (extra, uid))
+            for b in mine:  # somebody else holds the former role by now: it stays as it is, and is his no longer
+                rbac_admin.revoke_one(conn, actor, request, b)
+            bound = set()
+        for scope in sorted(places - bound):
+            body = rbac_admin.BindingBody(subject_kind="user", subject_id=uid, role_id=extra, scope_type=scope[0], scope_id=scope[1])
+            rbac_admin.validate_binding(conn, actor, body, request)
+            rbac_admin.insert_binding(conn, actor, request, body, extra_audit={"by": "page_access"})
+
+
+def _new_role(conn: sqlite3.Connection, actor: Principal, uid: str, held: set[str], request: Any) -> str:
+    extra = f"custom-{new_id()[:8]}"
+    plain, sens = _split(held)
+    base = str(t("page_access.extra_role_name", name=rbac_admin._subject_name(conn, "user", uid)))[:60]
+    name = base if not roles_store.live_name_taken(conn, base) else f"{base[:51]} {extra[-8:]}"
+    roles_store.insert_custom_role(conn, extra, name, str(t("page_access.extra_role_text")), json.dumps(plain), json.dumps(sens), 0, actor.user_id, actor.username, now_iso())
+    rev = bump_permission_revision(conn)
+    audit(conn, actor=actor, action="rbac.role.create", decision="allowed", resource_type="role", resource_id=extra, request_id=rbac_admin._rid(request),
+          details={"name": name, "permissions": plain, "sensitive": sens, "delegable": False, "by": "page_access", "revision": rev})
+    return extra
+
+
+def _take_back(conn: sqlite3.Connection, actor: Principal, uid: str, role_id: str | None, request: Any) -> None:
+    """`clear` undoes the button too: the role it made carries no choice, so left behind it would open what the person's own role closes."""
+    if not role_id:
+        return
+    for b in _active_bindings(conn, rbac_admin._principal_of(conn, uid)):
+        if b["role_id"] == role_id and b["subject_kind"] == "user" and b["effect"] != "deny":
+            rbac_admin.revoke_one(conn, actor, request, b)
+    r = roles_store.live_custom_role(conn, role_id)
+    if r is not None and conn.execute("SELECT 1 FROM bindings WHERE role_id = ? AND revoked_at IS NULL LIMIT 1", (role_id,)).fetchone() is None:
+        roles_store.delete_custom_role(conn, role_id, now_iso(), actor.user_id, actor.username)
+        rev = bump_permission_revision(conn)
+        audit(conn, actor=actor, action="rbac.role.delete", decision="allowed", resource_type="role", resource_id=role_id, request_id=rbac_admin._rid(request),
+              details={"name": r["name_he"], "by": "page_access", "revision": rev})

@@ -22,6 +22,7 @@ from ..services import frigate_native_svc as native
 from ..services.recorders import frigate_control as fc
 from .frigate import _camera_row
 from ._common import rid as _rid
+from ..services.page_sources import require_recorder
 from .frigate_control import _adapter, _may_see
 from .recorders import PERMISSION
 
@@ -83,9 +84,10 @@ class EndEventIn(_In):
     supervised: bool = False
 
 
-def _see_native(conn: sqlite3.Connection, principal: Principal, *perms: str) -> None:
+def _see_native(conn: sqlite3.Connection, principal: Principal, recorder_id: str, *perms: str) -> None:
     have = set(permissions_anywhere(conn, principal))
     if PERMISSION in have or have & set(perms):
+        require_recorder(conn, principal, recorder_id, PERMISSION, *perms)  # PAGE-ACCESS-2770-SWEEP
         return
     require(conn, principal, PERMISSION, INSTALLATION)  # the audited 403
 
@@ -96,7 +98,7 @@ def _see_native(conn: sqlite3.Connection, principal: Principal, *perms: str) -> 
 def first_writes(recorder_id: str, request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """Which write kinds already had their first supervised write on this recorder (the wire shapes are unverified until then)."""
     _adapter(conn, request, recorder_id)
-    _may_see(conn, principal)
+    _may_see(conn, principal, recorder_id)
     return {"recorder_id": recorder_id, **native.supervised_view(conn, principal, recorder_id)}
 
 
@@ -106,7 +108,7 @@ def first_writes(recorder_id: str, request: Request, principal: Principal = Depe
 def profile_auto(recorder_id: str, request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """The recorder's automatic-profile setting and the recent alarm-change rows (open suggestions have status `suggested`)."""
     _adapter(conn, request, recorder_id)
-    _may_see(conn, principal)
+    _may_see(conn, principal, recorder_id)
     return {"recorder_id": recorder_id, "setting": auto.get_setting(conn, recorder_id), "items": auto.items(conn, recorder_id), "modes": list(auto.MODES)}
 
 
@@ -114,6 +116,7 @@ def profile_auto(recorder_id: str, request: Request, principal: Principal = Depe
 def put_profile_auto(recorder_id: str, body: AutoSettingIn, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """off | suggest | apply, and the explicit auto-apply consent (system.configure). Default off; `apply` needs the consent."""
     require(conn, principal, PERMISSION, INSTALLATION)
+    require_recorder(conn, principal, recorder_id, PERMISSION)
     _adapter(conn, request, recorder_id)
     return {"recorder_id": recorder_id, "setting": auto.set_setting(conn, principal, recorder_id, body.mode, body.auto_apply_consent, _rid(request))}
 
@@ -127,6 +130,7 @@ def profile_auto_apply(recorder_id: str, item_id: str, body: ApplyIn, request: R
 
 @router.post("/frigate/{recorder_id}/profile-auto/{item_id}/dismiss")
 def profile_auto_dismiss(recorder_id: str, item_id: str, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    require_recorder(conn, principal, recorder_id, PERMISSION, svc.PERMISSION["profile"])
     _adapter(conn, request, recorder_id)
     return {"recorder_id": recorder_id, **auto.dismiss(conn, principal, recorder_id, item_id, _rid(request))}
 
@@ -137,7 +141,7 @@ def profile_auto_dismiss(recorder_id: str, item_id: str, request: Request, princ
 def exports(recorder_id: str, request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """Frigate's exports for the cameras the caller may export; `arx_created` = Arx may rename / delete it."""
     a = _adapter(conn, request, recorder_id)
-    _see_native(conn, principal, svc.PERMISSION["exports"])
+    _see_native(conn, principal, recorder_id, svc.PERMISSION["exports"])
     pol = svc.policy(conn, recorder_id)
     return {"recorder_id": recorder_id, "exports": native.list_exports(conn, principal, a), "enabled": pol["exports"]}
 
@@ -176,7 +180,7 @@ def export_delete(recorder_id: str, export_id: str, body: DeleteIn, request: Req
 @router.get("/frigate/{recorder_id}/cases")
 def cases(recorder_id: str, request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     a = _adapter(conn, request, recorder_id)
-    _see_native(conn, principal, svc.PERMISSION["cases"])
+    _see_native(conn, principal, recorder_id, svc.PERMISSION["cases"])
     pol = svc.policy(conn, recorder_id)
     return {"recorder_id": recorder_id, "cases": native.list_cases(conn, principal, a), "enabled": pol["cases"]}
 
