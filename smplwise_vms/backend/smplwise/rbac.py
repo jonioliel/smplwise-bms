@@ -9,6 +9,7 @@ import sqlite3
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any, Iterable
 
 from .db import database_of, now_iso, permission_revision
 from .errors import forbidden
@@ -339,6 +340,7 @@ class Evaluator:
         self.principal = principal
         self._inactive: bool | None = None
         self._bindings: list[sqlite3.Row] | None = None
+        self._limits: Any = None  # PAGE-ACCESS-2770: what narrows this person's allow bindings (services/page_access.Limits), None = nothing
         self._perms: dict[str, frozenset[str]] = {}
 
     def _role(self, role_id: str) -> frozenset[str]:
@@ -367,7 +369,11 @@ class Evaluator:
         chain = set(scope_chain(self.conn, *target))
         if self._bindings is None:
             self._bindings = _active_bindings(self.conn, self.principal)
+            from .services import page_access
+
+            self._limits = page_access.limits(self.conn, self.principal, self._bindings)
         matched: Decision | None = None
+        withheld: Decision | None = None
         for b in self._bindings:
             if (b["scope_type"], b["scope_id"]) not in chain:
                 continue
@@ -375,8 +381,29 @@ class Evaluator:
                 continue
             if b["effect"] == "deny":
                 return Decision(False, "explicit_deny", b["id"], b["role_id"], (b["scope_type"], b["scope_id"]))
-            matched = matched or Decision(True, "binding", b["id"], b["role_id"], (b["scope_type"], b["scope_id"]))
-        return matched or Decision(False, "no_binding")
+            if matched is not None:
+                continue
+            reason = self._withheld(b["role_id"], permission, target)
+            if reason:
+                withheld = withheld or Decision(False, reason, b["id"], b["role_id"], (b["scope_type"], b["scope_id"]))
+                continue
+            matched = Decision(True, "binding", b["id"], b["role_id"], (b["scope_type"], b["scope_id"]))
+        return matched or withheld or Decision(False, "no_binding")
+
+    def _withheld(self, role_id: str, permission: str, target: tuple[str, str]) -> str | None:
+        """PAGE-ACCESS-2770: why the page or recorder choice keeps this allow binding from granting (None = it grants): every page of the
+        permission is closed, the camera's recorder is closed for it, or the camera is in none of the saved views the person is limited to."""
+        choice = self._limits.choice(role_id) if self._limits is not None else None
+        if choice is None:
+            return None
+        if permission in choice.withdrawn:
+            return "page_closed"
+        if target[0] == "camera":
+            from .services import page_access
+
+            if not page_access.camera_open(self.conn, choice, target[1], permission):
+                return page_access.camera_refusal(choice, self.conn, target[1])
+        return None
 
 
 def authorize(conn: sqlite3.Connection, principal: Principal, permission: str, target: tuple[str, str]) -> Decision:
@@ -440,31 +467,47 @@ def note_grant(decision: Decision | None, permission: str = "") -> None:
         _GRANTS.set(_GRANTS.get() + ((permission, decision),))
 
 
-def effective_permissions(conn: sqlite3.Connection, principal: Principal, target: tuple[str, str]) -> list[str]:
-    return effective_on_chain(conn, principal, set(scope_chain(conn, *target)))
+def effective_permissions(conn: sqlite3.Connection, principal: Principal, target: tuple[str, str], *, limited: bool = True) -> list[str]:
+    """What the person holds on a target. `limited=False`: before the page and recorder choice (PAGE-ACCESS-2770: the editor of the choice
+    asks what the roles give by themselves) - never for a decision."""
+    return effective_on_chain(conn, principal, set(scope_chain(conn, *target)), limited=limited)
 
 
-def effective_on_chain(conn: sqlite3.Connection, principal: Principal, chain: set[tuple[str, str]]) -> list[str]:
+def effective_on_chain(conn: sqlite3.Connection, principal: Principal, chain: set[tuple[str, str]], *, limited: bool = True) -> list[str]:
     """`effective_permissions` for a scope chain the caller supplies - MULTI-BUILDING-SAFETY-2500: the floor-move preview asks what a
     person would hold on a floor whose building is about to change (the floor's chain under its target building), without writing."""
+    from .services import page_access
+
     allowed: set[str] = set()
     denied: set[str] = set()
-    for b in _active_bindings(conn, principal):
+    bindings = _active_bindings(conn, principal)
+    lim = page_access.limits(conn, principal, bindings) if limited else None
+    cameras = [i for kind, i in chain if kind == "camera"] if lim is not None else []
+    for b in bindings:
         if (b["scope_type"], b["scope_id"]) not in chain:
             continue
-        perms = role_permissions(conn, b["role_id"])
+        perms: Iterable[str] = role_permissions(conn, b["role_id"])
+        choice = lim.choice(b["role_id"]) if lim is not None and b["effect"] != "deny" else None
+        if choice is not None:  # PAGE-ACCESS-2770: a deny binding is never weakened by a choice
+            perms = [p for p in perms if p not in choice.withdrawn and all(page_access.camera_open(conn, choice, c, p) for c in cameras)]
         (denied if b["effect"] == "deny" else allowed).update(perms)
     return sorted(p for p in allowed - denied if not local_factor_gate(principal, p))
 
 
-def permissions_anywhere(conn: sqlite3.Connection, principal: Principal) -> list[str]:
+def permissions_anywhere(conn: sqlite3.Connection, principal: Principal, *, limited: bool = True) -> list[str]:
     """Permissions the user holds at any scope: the union of the allow bindings' roles, minus what an installation-wide
     deny takes away everywhere. For the shell's navigation (0.1.81, owner decision 2026-09-22): a floor-scoped viewer
-    has no installation-level permission at all, yet must still see the map and the live area."""
+    has no installation-level permission at all, yet must still see the map and the live area. `limited`: as effective_permissions."""
+    from .services import page_access
+
     allowed: set[str] = set()
     denied_everywhere: set[str] = set()
-    for b in _active_bindings(conn, principal):
-        perms = role_permissions(conn, b["role_id"])
+    bindings = _active_bindings(conn, principal)
+    lim = page_access.limits(conn, principal, bindings) if limited else None
+    for b in bindings:
+        perms: Iterable[str] = role_permissions(conn, b["role_id"])
+        if lim is not None and b["effect"] != "deny":
+            perms = lim.allowed(b["role_id"], perms)
         if b["effect"] == "deny":
             if (b["scope_type"], b["scope_id"]) == INSTALLATION:
                 denied_everywhere.update(perms)
@@ -542,6 +585,11 @@ def permissions_fingerprint(conn: sqlite3.Connection, principal: Principal) -> s
     parts = [f"active={0 if is_disabled(conn, principal.user_id) else 1}"]  # moves when either side disables the user
     for b in sorted(_active_bindings(conn, principal), key=lambda r: r["id"]):
         parts.append("|".join((b["id"], b["role_id"], ",".join(sorted(role_permissions(conn, b["role_id"]))), b["scope_type"], b["scope_id"], b["effect"], b["expires_at"] or "")))
+    from .services import page_access
+
+    lim = page_access.limits(conn, principal)
+    if lim is not None:  # PAGE-ACCESS-2770: the choice moves the fingerprint, so an open shell follows it at once
+        parts.append("page_access=" + lim.digest)
     return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()[:16]
 
 
@@ -634,6 +682,9 @@ def admin_count(conn: sqlite3.Connection) -> int:
     members: dict[str, set[str]] = {}
     for m in conn.execute("SELECT group_id, user_id FROM group_members").fetchall():
         members.setdefault(m["user_id"], set()).add(m["group_id"])
+    from .services import page_access
+
+    choices = page_access.all_choices(conn)
     ha_off = {r[0] for r in conn.execute("SELECT id FROM ha_users WHERE is_active = 0").fetchall()}  # authorize's rule (services/active_users)
     n = 0
     for u in conn.execute("SELECT id, source FROM users WHERE active = 1").fetchall():
@@ -644,7 +695,7 @@ def admin_count(conn: sqlite3.Connection) -> int:
             continue
         local = str(uid or "").startswith(LOCAL_ID_PREFIX)
         groups = members.get(uid, set())
-        allowed = False
+        allowed = system_admin = False
         for b in rows:
             if b["subject_kind"] == "user":
                 if b["subject_id"] != uid:
@@ -654,8 +705,12 @@ def admin_count(conn: sqlite3.Connection) -> int:
             if local and b["role_id"] == "system_admin":
                 continue
             if b["effect"] == "deny":
-                allowed = False
+                allowed = system_admin = False
                 break
-            allowed = True
+            system_admin = system_admin or b["role_id"] == "system_admin"
+            # PAGE-ACCESS-2770: a custom role that manages roles counts only while the choice on it leaves that permission
+            choice = choices.get(("user", uid)) or choices.get(("role", b["role_id"]))
+            allowed = allowed or choice is None or ADMIN_PERMISSION not in choice.withdrawn
+        allowed = allowed or system_admin  # a system administrator is never limited (is_system_admin)
         n += 1 if allowed else 0
     return n

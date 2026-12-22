@@ -17,6 +17,7 @@ from ..db import new_id, now_iso
 from ..errors import ApiError, field_error, forbidden, not_found
 from ..i18n import t as _t
 from ..rbac import INSTALLATION, Principal, audited_refusal, authorize, require
+from ..services import page_access
 from ..services import video_text  # noqa: F401 - `views.*` texts (FIX-VIDEO2-2570)
 from ..services import views_store as store
 from ..services.access import camera_allowed, visible_camera_ids
@@ -94,10 +95,11 @@ def _check_cameras(conn: sqlite3.Connection, principal: Principal, cameras: list
 
 @router.get("/views", **wire(SavedViewList))
 def list_views(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
-    """The caller's own views plus every shared view; cameras the caller may not watch are left out and counted."""
+    """The caller's own views plus every shared view; cameras the caller may not watch are left out and counted. PAGE-ACCESS-2770: a person
+    limited to saved views gets those views (shared or not) and his own, and no other shared one."""
     visible = visible_camera_ids(conn, principal, "video.live")
     names = _names(conn)
-    rows = store.visible_views(conn, principal.user_id)
+    rows = store.visible_views(conn, principal.user_id, page_access.assigned_views(conn, principal))
     return {
         "views": [_view_dict(r, visible, names) for r in rows],
         "can_share": _can_manage_shared(conn, principal),

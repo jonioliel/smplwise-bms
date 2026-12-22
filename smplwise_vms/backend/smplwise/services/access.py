@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from typing import Any, Iterable
 
 from ..rbac import INSTALLATION, Decision, Principal, _active_bindings, authorize, require, role_permissions
+from . import page_access
 
 
 @dataclass(frozen=True)
@@ -67,12 +68,46 @@ def _chains(conn: sqlite3.Connection) -> dict[str, set[tuple[str, str]]]:
     return chains
 
 
-def camera_scope(conn: sqlite3.Connection, principal: Principal, permission: str) -> CameraScope:
+def _limited_scope(conn: sqlite3.Connection, lim: page_access.Limits, permission: str, bindings: list[sqlite3.Row]) -> CameraScope:
+    """PAGE-ACCESS-2770: `camera_scope` of a person whose allow bindings a page / recorder choice narrows. The decision for each camera is
+    rbac.Evaluator's own (a test compares them). A camera the choice closes is reported in `denied`, exactly like an explicit deny: every
+    reader that leaves out or refuses denied cameras (denied_cameras, the reports about every camera) then treats it the same way."""
+    deny = {(b["scope_type"], b["scope_id"]) for b in bindings if b["effect"] == "deny"}
+    allow: dict[page_access.Choice | None, set[tuple[str, str]]] = {}
+    for b in bindings:
+        if b["effect"] != "deny":
+            allow.setdefault(lim.choice(b["role_id"]), set()).add((b["scope_type"], b["scope_id"]))
+    if not deny and any(INSTALLATION in nodes and (c is None or (permission not in c.withdrawn and c.every_camera(permission))) for c, nodes in allow.items()):
+        return CameraScope(permission, True)
+    chains = _chains(conn)
+    recorder = {r["id"]: r["recorder_id"] for r in conn.execute("SELECT id, recorder_id FROM cameras").fetchall()}
+    in_views = {c: page_access.view_cameras(conn, c.views) for c in allow if c is not None and c.views}
+    ids: set[str] = set()
+    denied: set[str] = set()
+    for cid, chain in chains.items():
+        if chain & deny:
+            denied.add(cid)
+            continue
+        sources = [c for c, nodes in allow.items() if chain & nodes]
+        if any(c is None or (permission not in c.withdrawn and c.camera_open(recorder.get(cid), permission, not c.views or cid in in_views[c])) for c in sources):
+            ids.add(cid)
+        elif sources:
+            denied.add(cid)
+    return CameraScope(permission, False, frozenset(ids), frozenset(denied))
+
+
+def camera_scope(conn: sqlite3.Connection, principal: Principal, permission: str, *, limited: bool = True) -> CameraScope:
+    """`limited=False`: what the place and the roles alone let in, before the page and recorder choice (the editor of the choice counts
+    with it) - never for a decision."""
     from .active_users import is_disabled
 
     if is_disabled(conn, principal.user_id):  # CR-ADMIN-GATE-2438: authorize()'s rule - disabled on either side holds nothing
         return CameraScope(permission, False)
-    bindings = [b for b in _active_bindings(conn, principal) if permission in role_permissions(conn, b["role_id"])]
+    active = _active_bindings(conn, principal)
+    bindings = [b for b in active if permission in role_permissions(conn, b["role_id"])]
+    lim = page_access.limits(conn, principal, active) if limited else None
+    if lim is not None:
+        return _limited_scope(conn, lim, permission, bindings)
     allow = {(b["scope_type"], b["scope_id"]) for b in bindings if b["effect"] != "deny"}
     deny = {(b["scope_type"], b["scope_id"]) for b in bindings if b["effect"] == "deny"}
     if not deny and not allow:
