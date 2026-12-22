@@ -2,7 +2,7 @@
 
 A customer who is created in the electricity or the water bills, or in the residents and businesses screen, is the same customer from the
 moment he is created: the customer, his place, his billing number, his contact and his accounts are saved together or not at all.
-Behind `customers.enabled` (off). Base: CUSTOMER-CARD-2780 (tables of migration 0261); no migration here.
+Behind `customers.enabled` (off). Base: CUSTOMER-CARD-2780 (tables of migration 0263); no migration here.
 
 ## 1. The contract
 

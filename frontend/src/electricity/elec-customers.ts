@@ -47,6 +47,8 @@ export class ElecCustomersPage extends ElecBase {
   @state() private confirmDel = false;
   /** CUSTOMER-CARD-2780: every customer with his places and what he owes, by the server; null while the switch is off or it is not read yet. */
   @state() private overview: CustomerRow[] | null = null;
+  /** CUSTOMER-CARD-2780: how many times the form over a customer's card saved: the card under it reads again. */
+  @state() private saves = 0;
   private shown = '';
   private numSeq = 0;
 
@@ -117,6 +119,7 @@ export class ElecCustomersPage extends ElecBase {
     try {
       if (this.card) {
         this.card = await elec().updateCustomer(this.card.id, this.card.revision, customerSaveBody(this.form, this.card));
+        this.saves++;
       } else {
         const c = await elec().createCustomer(customerSaveBody(this.form));
         await this.loadList();
@@ -139,7 +142,7 @@ export class ElecCustomersPage extends ElecBase {
       await elec().deleteCustomer(this.card.id, this.card.revision);
       this.confirmDel = false;
       await this.loadList();
-      this.close();
+      go(route.customers()); // never `close()`: from a customer's card it goes back to the card, and he is gone
     } catch (e) {
       this.confirmDel = false;
       this.error = elecErrorText(e);
@@ -199,7 +202,7 @@ export class ElecCustomersPage extends ElecBase {
     if (key === 'match') return html`<customer-match-page back=${href.customers()} .numbers=${new Map(this.list.map((c) => [c.id, c.customer_number]))} @customers-changed=${() => void this.loadList(true)}></customer-match-page>`;
     const own = key === 'card' ? id : this.overview?.find((r) => r.energy_customer_id === key)?.id;
     const edit = this.params.get('edit') === '1';
-    if (own) return html`<customer-card-page customerId=${own} add=${this.params.get('add') ?? ''} back=${href.customers()} backLabel=${tr('כל הלקוחות')}></customer-card-page>${edit ? this.renderCard() : nothing}`;
+    if (own) return html`<customer-card-page customerId=${own} .version=${this.saves} add=${this.params.get('add') ?? ''} back=${href.customers()} backLabel=${tr('כל הלקוחות')}></customer-card-page>${edit ? this.renderCard() : nothing}`;
     const list = this.st === 'loading' ? skeleton(5) : this.st === 'error' ? stateBox('error', 'warning', tr('לא ניתן לטעון את הלקוחות'), { label: tr('נסה שוב'), run: () => void this.loadList() })
       : html`<customer-list-view .layout=${phone ? 'phone' : 'wide'} .rows=${this.rows()} match=${manage ? matchHref() : ''} create=${manage ? `#${route.customers()}/new` : ''}></customer-list-view>`;
     if (key === 'new' && manage) {

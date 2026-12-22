@@ -21,6 +21,10 @@ export abstract class CustomerScreen extends LitElement {
   @state() private rooms: Readonly<Record<string, number>> = {};
   @state() private pages: Readonly<Record<string, number>> = {};
   protected readonly tabsMode = new TabsModeController(this, 'area');
+  /** The tallest row a list has drawn in this width: rows of different heights never leave the last one cut. */
+  private readonly tallest = new Map<string, { width: number; height: number }>();
+  /** The room in which a list was already seen not to fit without a pager. */
+  private readonly needsPager = new Map<string, string>();
   private ro?: ResizeObserver;
   private stopTabs?: () => void;
 
@@ -44,12 +48,26 @@ export abstract class CustomerScreen extends LitElement {
   private measure() {
     const next: Record<string, number> = { ...this.rooms };
     for (const box of this.renderRoot.querySelectorAll<HTMLElement>('[data-fit]')) {
-      const row = box.firstElementChild as HTMLElement | null;
-      if (!row?.offsetHeight || !box.clientHeight) continue;
+      const id = box.dataset['fit'] ?? '';
+      const all = Number(box.dataset['of']);
+      const rows = [...box.children] as HTMLElement[];
+      const drawn = Math.max(0, ...rows.map((row) => row.offsetHeight));
+      const last = rows.at(-1);
+      if (!drawn || !last || !box.clientHeight) continue;
+      const was = this.tallest.get(id);
+      const tall = was?.width === box.clientWidth ? Math.max(was.height, drawn) : drawn;
+      this.tallest.set(id, { width: box.clientWidth, height: tall });
       const look = getComputedStyle(box);
       const gap = Number.parseFloat(look.rowGap) || 0;
       const across = look.display === 'grid' ? look.gridTemplateColumns.split(' ').length : 1;
-      next[box.dataset['fit'] ?? ''] = across * Math.max(1, Math.floor((box.clientHeight + gap) / (row.offsetHeight + gap)));
+      const holds = (room: number) => across * Math.max(1, Math.floor((room + gap) / (tall + gap)));
+      const pager = box.nextElementSibling instanceof HTMLElement && box.nextElementSibling.localName === 'sw-pager' ? box.nextElementSibling : null;
+      const pagerTakes = pager ? pager.offsetHeight + (Number.parseFloat(getComputedStyle(box.parentElement ?? this).rowGap) || 0) : 0;
+      const whole = !pager && rows.length === all && last.offsetTop + last.offsetHeight - (rows[0]?.offsetTop ?? 0) <= box.clientHeight + 1;
+      const place = `${all}/${box.clientWidth}/${this.clientHeight}`;
+      if (!pager && rows.length === all && !whole) this.needsPager.set(id, place); // tried without a pager and it did not fit: not again in this room
+      // without a pager when everything fits: it never takes the room of the last row
+      next[id] = whole || (holds(box.clientHeight + pagerTakes) >= all && this.needsPager.get(id) !== place) ? Math.max(all, 1) : holds(box.clientHeight);
     }
     if (Object.entries(next).some(([k, v]) => this.rooms[k] !== v)) this.rooms = next;
   }
@@ -63,7 +81,7 @@ export abstract class CustomerScreen extends LitElement {
     const per = this.rooms[id] ?? 3;
     const count = Math.max(1, Math.ceil(rows.length / per));
     const page = Math.min(this.pages[id] ?? 1, count);
-    return html`<div class="fit" data-fit=${id} role="list">${rows.slice((page - 1) * per, page * per).map(draw)}</div>
+    return html`<div class="fit" data-fit=${id} data-of=${rows.length} role="list">${rows.slice((page - 1) * per, page * per).map(draw)}</div>
       ${count > 1 ? html`<sw-pager .page=${page} .pages=${count} @page-change=${(e: CustomEvent<{ page: number }>) => this.goTo(id, e.detail.page)}></sw-pager>` : nothing}`;
   }
 

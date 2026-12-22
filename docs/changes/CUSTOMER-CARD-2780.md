@@ -53,7 +53,9 @@ invented customers (`00a` customers, `00b` the side sheet, `00c` residents of a 
 
 ## 2. The server base
 
-- **Migration 0261** (`customers`, `customer_holdings`, `customer_contacts`, `customer_not_same`); additive, no existing table changes.
+- **Migration 0263** (`customers`, `customer_holdings`, `customer_contacts`, `customer_not_same`); additive, no existing table changes. The numbers follow the order
+  of release (it was 0261 before the meters went first): on this branch alone 0261 and 0262 are missing, so the test of an unbroken sequence
+  (`test_migration_numbers_2750.py`) waits for the merge.
 - **`services/customers.py`**, `routers/customers.py`, `wire/customers.py`: `GET/POST /customers`, `GET/PATCH /customers/{id}`,
   `POST .../billing`, `POST/PATCH .../holdings`, `POST/DELETE .../contacts`, `GET/POST /customers/suggestions`.
 - **The customer number** comes with the first account: until then the customer has a row of his own and no number;
@@ -80,7 +82,7 @@ invented customers (`00a` customers, `00b` the side sheet, `00c` residents of a 
 | Screen | What is added |
 |---|---|
 | `#/infra/electricity/customers` | every customer of the bills with his place and what he owes, customers without an account, the way to the matching |
-| `#/infra/electricity/customers/<billing customer id>`, `.../card/<customer id>` without an account | the customer card; `?edit=1` opens the form of before over it, with every field and action it had |
+| `#/infra/electricity/customers/<billing customer id>`, `.../card/<customer id>` without an account | the customer card; `?edit=1` opens the form of before over it, with every field and action it had: what it saves is on the card at once, and removing the customer goes back to the list |
 | `#/infra/electricity/customers/match` | the first matching of the customers that exist |
 | `#/infra/electricity/customers/new`, `#/infra/water/customers/new` | the form of a new customer: who, where, whoever is registered there, an account on the meters of the place |
 | `#/infra/electricity/accounts/new?customer=<billing customer id>` | the wizard starts with that customer |
@@ -95,8 +97,12 @@ invented customers (`00a` customers, `00b` the side sheet, `00c` residents of a 
   place, and only for whoever may see the payments of that building. Inquiries are of his contacts, or of the unit while he held it.
 - **Replacing the customer of a unit** is CUSTOMER-TURNOVER-2780. The key is shown once `customer-card/turnover-dialog.ts` is in the build
   (`turnover.ts`), to whoever manages the residents, the accounts and the bills: in the card with one unit, else from the unit. The form of a
-  new resident never ends a customer: "a new customer instead" opens the same dialog with the name, the phone and the date that were typed, and
-  while the dialog is not in the build the person can only join.
+  new resident never ends a customer: "a new customer instead" opens the same dialog with the name, the phone and the date that were typed.
+  Closing it returns to the form as it was; after it saved, the form says so and the resident's card is still to be created, unless he has one
+  in the unit already. While the dialog is not in the build the person can only join.
+- **A unit that several customers share** shows all of them, each with the way to his card and, for whoever may, his own key to replace him.
+- **Permissions of the pages**: the inquiries on the card are a line of another area (`LEFT_OUT` in `test_page_routes_2770.py`); the customers
+  pages ask for no new permission.
 - **Tab rows** (the parts of the card on a tablet, the groups of the matching) follow the tab settings of the system.
 - **`unit_name`** (UNIT-TYPES-2780): `placeText()` in `customer-card/words.ts` is the one place to take it from.
 
@@ -111,7 +117,9 @@ built: the file import through the same path, following a unit that is merged in
 - `smplwise_vms/backend/tests/test_customer_parts_2780.py`: the bills, consumption, charges and inquiries of the card by permission and by days.
 - `frontend/tests/customer-card-off-2780.spec.ts`: with the switch off the customers, the wizard, the residents and the inquiries are as today.
 - `frontend/tests/customer-card-on-2780.spec.ts`: with it on the customers, the card, the form of before, the first matching, a new customer
-  and the switch in the settings, on the real screens; the pictures of them with `SW_EVIDENCE=1`.
+  a unit two customers share and the switch in the settings, on the real screens; the pictures of them with `SW_EVIDENCE=1`. Three of its tests
+  were written red (server, `ff7436e81`: 7 failed, 2 passed) for what the standing check of the merged branch found missing against 2.77: the
+  card after its form saved, the way back after a customer was removed, and the details in a row of the list on a phone.
 - `frontend/tests/unit-customer-card-2780.spec.ts`: the rules of `model.ts`, the names of places, the lazy mockup.
 - `frontend/tests/evidence-customer-card-mockup-2780.spec.ts` (`SW_EVIDENCE=1`): the pictures of `docs/design/evidence/CUSTOMER-CARD-2780/`
   and, on each of them, that nothing is cut; demo, worst-case and empty data. `evidence-customer-card-today-2780.spec.ts`: the real
@@ -136,7 +144,7 @@ built: the file import through the same path, following a unit that is merged in
  "requires_hardware": false,
  "acceptance": ["A mockup outside the menu, lazy, from the product's components, with invented data: the customer card, the ways in, one creation form with two doors, the same-customer question, the first matching, the residents' app; desktop, tablet and phone; Hebrew and English; nothing cut", "The server base behind customers.enabled (off): one customer at a time in a place, one copy of the details, nothing linked without an answer, permissions of both sides, audit, erasure, backup"],
  "requirement_ids": ["R-CUSTOMER-CARD-2780-1", "R-CUSTOMER-CARD-2780-2"], "test_ids": ["AT-CUSTOMER-CARD-2780-1", "AT-CUSTOMER-CARD-2780-2"], "status": "REVIEW", "blocker": null,
- "priority": "P1", "deliverables": ["frontend/src/customer-card/*", "smplwise_vms/backend/smplwise/migrations/0261_customers.sql", "smplwise_vms/backend/smplwise/services/customers.py", "smplwise_vms/backend/smplwise/routers/customers.py", "docs/changes/CUSTOMER-CARD-2780.md"],
+ "priority": "P1", "deliverables": ["frontend/src/customer-card/*", "smplwise_vms/backend/smplwise/migrations/0263_customers.sql", "smplwise_vms/backend/smplwise/services/customers.py", "smplwise_vms/backend/smplwise/routers/customers.py", "docs/changes/CUSTOMER-CARD-2780.md"],
  "evidence": ["docs/design/evidence/CUSTOMER-CARD-2780/"],
  "owner": null, "commit": null, "actual_cost_usd": null}
 ```
