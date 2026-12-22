@@ -11,6 +11,7 @@ import '../components/sw-segmented';
 import type { ChipChoiceChange } from '../components/sw-chip-choice';
 import { residentsCss } from '../tenants/residents-styles';
 import { tr } from '../i18n/msg/customer-card';
+import { TabsModeController } from '../shell/tabs-mode';
 import type { Layout } from './base';
 import { BUILDING, FLOORS, customersOf, floorOf, meterName, unitById, unitCustomer, unitName, type DataSet, type TypedUnit } from './fixtures';
 import { sameCustomers, type ContactRole, type Customer, type SameHit } from './model';
@@ -33,6 +34,7 @@ const STEPS = 3;
  */
 @customElement('customer-create-dialog')
 export class CustomerCreateDialog extends LitElement {
+  private readonly tabsMode = new TabsModeController(this, 'area');
   @property({ type: Boolean }) open = false;
   @property() door: Door = 'bills';
   @property() unit = 'u412';
@@ -46,13 +48,13 @@ export class CustomerCreateDialog extends LitElement {
   @state() private taxId = '';
   @state() private email = '';
   @state() private floor = 'f0';
-  @state() private picked: readonly string[] = ['u12'];
+  @state() private picked: readonly string[] = ['u14'];
   @state() private from = '2027-01-01';
   @state() private isHim = true;
   @state() private power = true;
   @state() private water = false;
   @state() private join: 'join' | 'new' = 'join';
-  @state() private role: ContactRole = 'renter';
+  @state() private does: ContactRole = 'renter';
   @state() private missing = false;
 
   static styles = [residentsCss, customerCss, css`
@@ -65,6 +67,7 @@ export class CustomerCreateDialog extends LitElement {
     .side { display: flex; flex-direction: column; gap: var(--sw-s-3); min-inline-size: 0; }
     .pairf { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sw-s-3); align-items: start; }
     .him[aria-pressed='true'] { background: var(--sw-accent-soft); }
+    .him[aria-pressed='true'] sw-avatar { background: var(--sw-surface); }
     .choice { align-items: flex-start; }
     .choice .mark { inline-size: var(--sw-s-4h); block-size: var(--sw-s-4h); border-radius: 50%; border: var(--sw-focus-w) solid var(--sw-border-strong); flex: none; margin-block-start: 0.15em; box-sizing: border-box; }
     .choice[aria-checked='true'] { background: var(--sw-accent-soft); }
@@ -74,7 +77,6 @@ export class CustomerCreateDialog extends LitElement {
     .foot { inline-size: 100%; }
     .foot .keys { display: flex; gap: var(--sw-s-2); flex: none; }
     .err { color: var(--sw-danger-text); font-size: var(--sw-fs-sm); }
-    .stepline { color: var(--sw-text-2); font-size: var(--sw-fs-sm); margin: 0 0 var(--sw-s-2); }
     :host([data-layout='phone']) .foot { flex-wrap: wrap; }
     :host([data-layout='phone']) .foot .keys { flex: 1; }
     :host([data-layout='phone']) .foot .primary { flex: 1; justify-content: center; }
@@ -95,7 +97,7 @@ export class CustomerCreateDialog extends LitElement {
       this.name = long ? tr('קבוצת אלכסנדרוביץ׳-ויסנייבסקי שיווק, הפצה ולוגיסטיקה בינלאומית (2009) בע״מ') : tr('סטודיו אופק');
       this.taxId = '510000183';
       this.email = long ? 'bartholomew.fitzgerald@northwind-industries-holdings.example.com' : 'hello@ofek-studio.example';
-      if (this.where === 'floor') this.floor = 'f5';
+      if (this.where === 'floor') this.floor = 'f1';
       if (this.where === 'some') {
         this.floor = long ? 'f4' : 'f-1';
         this.picked = long ? this.units().map((u) => u.id) : ['u3', 'u22'];
@@ -158,7 +160,7 @@ export class CustomerCreateDialog extends LitElement {
   }
   private onFloor(id: string) {
     this.floor = id;
-    this.picked = this.units().filter((u) => u.kind !== 'vacant').slice(0, 1).map((u) => u.id);
+    this.picked = [this.units().find((u) => u.kind === 'vacant') ?? this.units()[0]].flatMap((u) => (u ? [u.id] : []));
   }
   private onUnit(d: ChipChoiceChange) {
     this.picked = this.where === 'one' ? [d.value] : d.pressed ? [...this.picked, d.value] : this.picked.filter((x) => x !== d.value);
@@ -168,16 +170,18 @@ export class CustomerCreateDialog extends LitElement {
     const units = this.units();
     const long = this.data === 'worst';
     const one = this.where === 'one' ? this.chosen()[0] : undefined;
-    const someone = one?.id === 'u12' ? { name: long ? tr('עבד אל-רחמן אבו-אלהיג׳א (משמרת לילה, קומה 11)') : tr('אופק מזור'), unit: unitName(one) } : null;
+    const someone = one?.id === 'u14' ? { name: long ? tr('עבד אל-רחמן אבו-אלהיג׳א (משמרת לילה, קומה 11)') : tr('אופק מזור'), unit: unitName(one) } : null;
+    const held = this.chosen().flatMap((u) => { const c = unitCustomer(u.id, 'demo').customer; return c ? [{ unit: unitName(u), name: c.name }] : []; });
     return html`<fieldset><legend>${tr('איפה הוא נמצא')}</legend>
       <sw-segmented block label=${tr('איפה הלקוח')} .options=${[{ value: 'one', label: tr('יחידה') }, { value: 'some', label: tr('כמה יחידות') }, { value: 'floor', label: tr('קומה שלמה') }, { value: 'none', label: tr('בלי יחידה') }]} .value=${this.where}
         @change=${(e: CustomEvent<{ value: string }>) => this.onWhere(e.detail.value as Where)}></sw-segmented>
       ${this.where === 'none' ? html`<div class="note-box calm"><sw-icon name="info" size="16"></sw-icon><span>${tr('הלקוח יסומן "לא משויך ליחידה". אפשר לשייך אותו בכל זמן מהכרטיס שלו.')}</span></div>` : html`
-        <div class="pairf"><sw-dropdown block label=${tr('קומה')} .items=${FLOORS.map((f) => ({ id: f.id, label: f.name }))} .value=${this.floor} @change=${(e: CustomEvent<{ id: string }>) => this.onFloor(e.detail.id)}></sw-dropdown>
+        <div class="pairf"><sw-field label=${tr('קומה')}><sw-dropdown block ?tall=${this.layout === 'phone'} dd-style=${this.tabsMode.ddStyle} dd-size=${this.tabsMode.ddSize} dd-ring=${this.tabsMode.ddRing} dd-panel=${this.tabsMode.ddPanel} label=${tr('קומה')} .items=${FLOORS.map((f) => ({ id: f.id, label: f.name }))} .value=${this.floor} @change=${(e: CustomEvent<{ id: string }>) => this.onFloor(e.detail.id)}></sw-dropdown></sw-field>
           ${this.input(tr('מתאריך'), this.from, (v) => (this.from = v), { type: 'date', ltr: true })}</div>
         ${this.where === 'floor' ? html`<div class="note-box calm"><sw-icon name="layers" size="16"></sw-icon><span>${tr('כל {floor}: {list}.', { floor: this.place, list: units.length > 6 ? tr('{a} ועוד {n}', { a: units.slice(0, 5).map(unitName).join(', '), n: units.length - 5 }) : units.map(unitName).join(', ') })}</span></div>`
           : html`<sw-chip-choice ?multi=${this.where === 'some'} label=${tr('בחירת יחידה')} .options=${units.map((u) => ({ value: u.id, label: unitName(u) }))} .value=${this.picked[0] ?? ''} .values=${this.picked}
               @change=${(e: CustomEvent<ChipChoiceChange>) => this.onUnit(e.detail)}></sw-chip-choice>`}
+        ${held[0] ? html`<div class="note-box" data-held><sw-icon name="history" size="16"></sw-icon><span>${held.length > 1 ? tr('ב־{n} מהיחידות רשומים היום לקוחות אחרים. התקופות שלהם יסתיימו יום לפני הכניסה, והחשבונות נשארים בכרטיסים שלהם.', { n: held.length }) : tr('ב{unit} רשום היום לקוח אחר: {name}. התקופה שלו תסתיים יום לפני הכניסה, והחשבונות נשארים בכרטיס שלו.', held[0])}</span></div>` : nothing}
         ${someone ? html`<button type="button" class="well him" aria-pressed=${this.isHim ? 'true' : 'false'} @click=${() => (this.isHim = !this.isHim)}>
           <sw-avatar decorative name=${someone.name} size="30"></sw-avatar><div class="tx"><b title=${someone.name}>${someone.name}</b><small>${tr('כבר רשום ב{unit}', { unit: someone.unit })}</small></div>
           <span class="tag ${this.isHim ? 'acc' : ''}">${this.isHim ? tr('זה הלקוח') : tr('זה הלקוח?')}</span></button>` : nothing}`}
@@ -201,7 +205,7 @@ export class CustomerCreateDialog extends LitElement {
   private outcome() {
     const joins = this.door === 'people' && this.join === 'join' && !!unitCustomer(this.unit, this.data).customer;
     const placed = this.chosen().length > 0;
-    const known = this.door === 'bills' && this.where === 'one' && this.isHim && this.picked[0] === 'u12';
+    const known = this.door === 'bills' && this.where === 'one' && this.isHim && this.picked[0] === 'u14';
     const tags = joins ? [tr('איש קשר')] : [tr('לקוח'), ...(known ? [tr('קישור לדייר הקיים')] : placed ? [tr('איש קשר')] : []), ...(placed && this.power ? [tr('חשבון חשמל')] : []), ...(placed && this.water ? [tr('חשבון מים')] : [])];
     return html`<div class="sum"><span>${tr('ייווצר:')}</span>${tags.map((t) => html`<span class="tag acc">${t}</span>`)}</div>`;
   }
@@ -211,8 +215,7 @@ export class CustomerCreateDialog extends LitElement {
     const more = phone && this.step < STEPS;
     const everywhere = tr('הלקוח יופיע מיד גם במסך הדיירים והעסקים, בחשמל ובמים.');
     const back = phone && this.step > 1;
-    return html`<sw-dialog open xl heading=${tr('לקוח חדש')} subheading=${phone ? '' : everywhere} @close=${() => this.shut()}>
-      ${phone ? html`<p class="stepline">${tr('שלב {n} מתוך {m}', { n: this.step, m: STEPS })}</p>` : nothing}
+    return html`<sw-dialog open xl heading=${tr('לקוח חדש')} subheading=${phone ? tr('שלב {n} מתוך {m}', { n: this.step, m: STEPS }) : everywhere} @close=${() => this.shut()}>
       ${!phone ? html`<div class="two">${this.who()}<div class="side">${this.located()}${this.meters()}</div></div>`
         : this.step === 1 ? this.who() : this.step === 2 ? this.located()
         : html`<div class="side">${this.meters()}<div class="note-box calm"><sw-icon name="info" size="16"></sw-icon><span>${everywhere}</span></div></div>`}
@@ -230,7 +233,7 @@ export class CustomerCreateDialog extends LitElement {
     const c = unitCustomer(this.unit, this.data).customer;
     const option = (id: 'join' | 'new', title: string, text: string) => html`<button type="button" class="well choice" role="radio" aria-checked=${this.join === id ? 'true' : 'false'} @click=${() => (this.join = id)}><span class="mark" aria-hidden="true"></span><div class="tx"><b>${title}</b><small>${text}</small></div></button>`;
     const date = this.input(tr('נכנס בתאריך'), this.from, (v) => (this.from = v), { type: 'date', ltr: true });
-    const role = html`<sw-dropdown block label=${tr('תפקיד')} .items=${(['renter', 'owner', 'main', 'accounts', 'staff'] as const).map((r) => ({ id: r, label: roleText(r) }))} .value=${this.role} @change=${(e: CustomEvent<{ id: string }>) => (this.role = e.detail.id as ContactRole)}></sw-dropdown>`;
+    const role = html`<sw-field label=${tr('תפקיד')}><sw-dropdown block ?tall=${this.layout === 'phone'} dd-style=${this.tabsMode.ddStyle} dd-size=${this.tabsMode.ddSize} dd-ring=${this.tabsMode.ddRing} dd-panel=${this.tabsMode.ddPanel} label=${tr('תפקיד')} .items=${(['renter', 'owner', 'main', 'accounts', 'staff'] as const).map((r) => ({ id: r, label: roleText(r) }))} .value=${this.does} @change=${(e: CustomEvent<{ id: string }>) => (this.does = e.detail.id as ContactRole)}></sw-dropdown></sw-field>`;
     return html`<sw-dialog open wide heading=${c ? tr('איש קשר חדש') : tr('לקוח חדש')} subheading=${u ? `${unitName(u)} · ${floorOf(u.id)?.name ?? ''} · ${BUILDING}` : ''} @close=${() => this.shut()}>
       <fieldset>
         ${c ? this.input(tr('שם'), this.name, (v) => (this.name = v), { error: this.missing ? tr('חובה למלא שם.') : '' })

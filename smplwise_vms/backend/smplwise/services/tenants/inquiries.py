@@ -178,6 +178,15 @@ def page(v: Viewer, *, to: str | None = None, state: str | None = None, building
     return {"inquiries": [view(r) for r in add_names(v.conn, rows[:size])], "next": nxt, "counts": counts}
 
 
+def matching(v: Viewer, where: str, args: list[Any], limit: int = PAGE_MAX) -> list[dict[str, Any]]:
+    """The inquiries this viewer may see that also match `where` (over `i` and its unit `u`), the newest first - for the card of a customer."""
+    cond, own = _scope(v)
+    if not cond or not where:
+        return []
+    return [view(dict(r)) for r in v.conn.execute(f"{_SELECT} WHERE ({cond}) AND ({where}) ORDER BY i.created_at DESC, i.id DESC LIMIT ?",
+                                                  (*own, *args, limit)).fetchall()]
+
+
 # ---------------------------------------------------------------- one inquiry
 
 def tickets_ready(conn: sqlite3.Connection) -> bool:

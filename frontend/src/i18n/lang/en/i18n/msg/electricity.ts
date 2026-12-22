@@ -798,4 +798,5 @@ export const en = {
   'השלמה ל-{n} מונים': 'Add to {n} meters',
   'שעון הקריאה הושלם למונה אחד.': 'The reading clock was added to one meter.',
   'שעון הקריאה הושלם ל-{n} מונים.': 'The reading clock was added to {n} meters.',
+  'כל הלקוחות': 'All customers',
 };

@@ -26,6 +26,29 @@ product's own components with invented data (`src/customer-card/fixtures.ts`). Q
 
 A place is written as its own type and number everywhere. Because the type is free, no sentence assumes its grammatical gender.
 
+**How it joins the screens of today** (owner, 2026-12-22: combine the new with what exists; nothing that exists is lost or built twice):
+
+- *Electricity, customers*: the page of today with the same sheet (`electricity/styles.ts`), tabs, search, key and cards. Added to a
+  card: the unit and what is left to pay; added to the page: the filters "in debt" and "no unit", the matching key, and pages of cards
+  instead of a page that scrolls.
+- *The customer's side sheet of today* (name, number, tax number, address, phone, e-mail, notes, accounts, last bills, save, delete) stays
+  as the form behind "edit"; the card is the wider view around it.
+- *Residents*: the tree, the building picture and the people of a unit stay; above the people comes the unit's customer.
+- *Meters*: every meter of a customer or a unit is a link to the one page of that meter (the meter-control row). No live value, graph or
+  calibration is drawn here again.
+- *Unit types* (UNIT-TYPES-2780): the same words and the same icon for each type; a whole floor, a storage room and a parking space are
+  not a door. The eight lines of `components/icon-paths.ts` are that branch's own, so the two branches merge as one.
+
+**One source of the mockup's data**: `fixtures.ts` keeps the plan of the building and the customers with what they hold; who is in a unit,
+the colours of the picture, the counts of the tree, the vacancies and the proposals are all read from them
+(`unitCustomer`, `reachOf`, `floorsOf`, `proposalsOf`). The unit test goes over every unit and every holding.
+
+**A private identity number** is never on the card: it is only in the form of whoever may edit the customer. The number of a business is
+shown. The server does the same (`tax_id` is absent for a reader who may not edit a private customer).
+
+`frontend/tests/evidence-customer-card-today-2780.spec.ts` takes the "today" half of each pair from the real screens with the same
+invented customers (`00a` customers, `00b` the side sheet, `00c` residents of a unit); the other half is `05`, `01` and `03`.
+
 ## 2. The server base
 
 - **Migration 0261** (`customers`, `customer_holdings`, `customer_contacts`, `customer_not_same`); additive, no existing table changes.
@@ -61,7 +84,8 @@ on the card, following a unit that is merged into another, Arabic and Russian te
 - `smplwise_vms/backend/tests/test_customers_2780.py` (committed before the code: 31 of 32 failed).
 - `frontend/tests/unit-customer-card-2780.spec.ts`: the rules of `model.ts`, the names of places, the lazy mockup.
 - `frontend/tests/evidence-customer-card-mockup-2780.spec.ts` (`SW_EVIDENCE=1`): the pictures of `docs/design/evidence/CUSTOMER-CARD-2780/`
-  and, on each of them, that nothing is cut; demo, worst-case and empty data.
+  and, on each of them, that nothing is cut; demo, worst-case and empty data. `evidence-customer-card-today-2780.spec.ts`: the screens of
+  today with the same customers.
 
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)
 

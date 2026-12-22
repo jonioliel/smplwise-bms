@@ -3,31 +3,42 @@ import { customElement, property, state } from 'lit/decorators.js';
 import '../components/sw-avatar';
 import '../components/sw-segmented';
 import '../components/sw-state-panel';
+import './meter-use';
 import './use-bars';
 import type { IconName } from '../components/sw-icon';
+import { CUSTOMER_CARD_PARTS, configureTabs } from '../shell/nav';
 import { residentsCss } from '../tenants/residents-styles';
 import { tr } from '../i18n/msg/customer-card';
 import { CustomerScreen } from './base';
-import { TODAY, customerOf } from './fixtures';
-import { billsInOrder, holdingsInOrder, isRunning, lastUse, toPay, unpaid, type AccessLine, type Bill, type Contact, type Customer, type Holding, type Inquiry } from './model';
+import { billsInOrder, holdingsInOrder, isRunning, lastUse, owedOf, unpaid, type Bill, type CardPart, type Contact, type Customer, type Holding, type Inquiry } from './model';
 import { customerCss } from './styles';
-import { billTitle, day, inquiryIcon, kindText, money, monthText, numberText, roleText, spanText, stateText, stateTone, utilityIcon, whereText, whole } from './words';
+import { billTitle, day, inquiryIcon, kindText, money, monthText, numberText, placeKindIcon, reachText, roleText, spanText, stateText, stateTone, taxText, utilityIcon, whereText, whole } from './words';
 
-type Part = 'units' | 'people' | 'bills' | 'use' | 'inquiries' | 'access';
+type Part = CardPart;
 type Pair = 'who' | 'money' | 'service';
-const PAIRS: Record<Pair, readonly [Part, Part]> = { who: ['units', 'people'], money: ['bills', 'use'], service: ['inquiries', 'access'] };
-const ALL: readonly Part[] = ['units', 'bills', 'use', 'people', 'inquiries', 'access'];
+const PAIRS: Record<Pair, readonly Part[]> = { who: ['units', 'people'], money: ['bills', 'use'], service: ['inquiries'] };
+const ALL: readonly Part[] = ['units', 'bills', 'people', 'use', 'inquiries'];
+/** What the reader may change; each key is there only for whoever may press it. */
+export interface CardCan {
+  edit: boolean;
+  places: boolean;
+  account: boolean;
+}
+const NOTHING: CardCan = { edit: false, places: false, account: false };
 
 /**
  * CUSTOMER-CARD-2780 `<customer-card-view>`: everything about one customer in one place - what he holds and since when, his people, what is
- * to pay, electricity and water, inquiries and messages, access. Wide: six panels. A tablet: two at a time. A phone: a hub of six lines,
- * each opening its part. A part the caller may not see is not drawn (the server leaves it out), and nothing of a former tenant is here.
+ * to pay, his consumption and his inquiries. Wide: all the parts, the consumption taking the room that is left. A tablet: two at a time. A
+ * phone: a hub of one line for each part, opening it. A part the reader may not see is not drawn (the server leaves it out), and nothing of
+ * a former tenant is here. Every row leads to the screen it comes from.
  */
 @customElement('customer-card-view')
 export class CustomerCardView extends CustomerScreen {
-  @property() who = 'c1';
+  @property({ attribute: false }) customer: Customer | null = null;
+  @property() today = '';
+  @property({ attribute: false }) can: CardCan = NOTHING;
   /** A phone's open part ('' : the hub); a tablet's pair follows it. */
-  @property() part: Part | '' = '';
+  @property() open: Part | '' = '';
   @state() private utility: 'power' | 'water' = 'power';
 
   static styles = [residentsCss, customerCss];
@@ -37,68 +48,85 @@ export class CustomerCardView extends CustomerScreen {
     return html`<section class="panel strip" data-customer=${c.id}>
       ${c.kind === 'company' ? html`<span class="face" aria-hidden="true"><sw-icon name="building" size="24"></sw-icon></span>` : html`<sw-avatar decorative name=${c.name} size="48"></sw-avatar>`}
       <div class="id"><h2 title=${c.name}>${c.name}</h2>
-        <p><span>${kindText(c)}</span><span class="num">${numberText(c)}</span>${phone ? nothing : html`<span>${tr('לקוח מ־{from}', { from: day(c.since) })}</span>`}${c.taxId && !phone ? html`<span>${tr('מספר עוסק {n}', { n: c.taxId })}</span>` : nothing}</p></div>
+        <p><span>${kindText(c)}</span><span class="num">${numberText(c)}</span>${phone || !c.since ? nothing : html`<span>${tr('לקוח מ־{from}', { from: day(c.since) })}</span>`}${taxText(c) && !phone ? html`<span>${taxText(c)}</span>` : nothing}</p></div>
       ${this.layout === 'wide' ? html`<div class="reach">
         ${c.phone ? html`<span><sw-icon name="phone" size="15"></sw-icon><bdi dir="ltr">${c.phone}</bdi></span>` : nothing}
         ${c.email ? html`<span title=${c.email}><sw-icon name="mail" size="15"></sw-icon><bdi dir="ltr">${c.email}</bdi></span>` : nothing}</div>` : nothing}
       <div class="acts">
-        ${phone ? nothing : html`<button type="button" class="pill"><sw-icon name="mail" size="16"></sw-icon>${tr('הודעה')}</button>`}
-        <button type="button" class="pill" aria-label=${tr('עריכת הלקוח')}><sw-icon name="edit" size="16"></sw-icon>${phone ? nothing : tr('עריכה')}</button>
+        ${this.can.edit ? html`<button type="button" class="pill" data-edit aria-label=${tr('עריכת הלקוח')} @click=${() => this.say('card-edit')}><sw-icon name="edit" size="16"></sw-icon>${phone ? nothing : tr('עריכה')}</button>` : nothing}
       </div></section>`;
+  }
+
+  private has(c: Customer, p: Part): boolean {
+    return !c.without?.includes(p);
+  }
+  /** The parts in the order, and without the ones hidden, of הגדרות › לשוניות. A wide screen shows them all at once. */
+  private shownPairs(c: Customer) {
+    return configureTabs('customers.card', CUSTOMER_CARD_PARTS).filter((k) => PAIRS[k.id as Pair].some((p) => this.has(c, p)));
   }
 
   private kpis(c: Customer) {
     const power = lastUse(c.power);
     const water = lastUse(c.water);
-    const late = c.bills.some((b) => b.state === 'late');
+    const { toPay, late } = owedOf(c);
+    const house = unpaid(c.bills).some((b) => b.utility === 'house');
     const open = c.inquiries.filter((i) => i.open).length;
-    const kpi = (color: string, value: TemplateResult | string, label: string) => html`<div class="kpi" style="--c:${color}"><span class="dot"></span><div><b><bdi class="num">${value}</bdi></b><span class="l">${label}</span></div></div>`;
-    return html`<div class="kpis" role="group" aria-label=${tr('הלקוח במספרים')}>
-      ${kpi(late ? 'var(--sw-danger)' : toPay(c.bills) ? 'var(--sw-warning)' : 'var(--sw-success)', money(toPay(c.bills)), late ? tr('לתשלום, חלק באיחור') : tr('לתשלום'))}
-      ${kpi('var(--sw-accent)', power ? html`${whole(power.value)} <small>${tr('קוט״ש')}</small>` : '-', power ? tr('חשמל, {month}', { month: monthText(power.month) }) : tr('חשמל'))}
-      ${kpi('var(--sw-accent)', water ? html`${whole(water.value)} <small>${tr('מ״ק')}</small>` : '-', water ? tr('מים, {month}', { month: monthText(water.month) }) : tr('מים'))}
-      ${kpi(open ? 'var(--sw-warning)' : 'var(--sw-success)', String(open), tr('פניות פתוחות'))}
-    </div>`;
+    const kpi = (color: string, value: TemplateResult | string, label: string) => html`<div class="kpi" style="--c:${color}"><span class="dot"></span><div><b><bdi>${value}</bdi></b><span class="l">${label}</span></div></div>`;
+    const money1 = late ? (house ? tr('חשמל ומים לתשלום, חלק באיחור') : tr('לתשלום, חלק באיחור')) : house ? tr('חשמל ומים לתשלום') : tr('לתשלום');
+    const all = [
+      this.has(c, 'bills') && (!c.without || c.owed) ? kpi(late ? 'var(--sw-danger)' : toPay ? 'var(--sw-warning)' : 'var(--sw-success)', money(toPay), money1) : nothing,
+      this.has(c, 'use') ? kpi('var(--sw-accent)', power ? html`${whole(power.value)} <small>${tr('קוט״ש')}</small>` : '-', power ? tr('חשמל, {month}', { month: monthText(power.month) }) : tr('חשמל')) : nothing,
+      this.has(c, 'use') && (water || !c.without) ? kpi('var(--sw-accent)', water ? html`${whole(water.value)} <small>${tr('מ״ק')}</small>` : '-', water ? tr('מים, {month}', { month: monthText(water.month) }) : tr('מים')) : nothing,
+      this.has(c, 'inquiries') ? kpi(open ? 'var(--sw-warning)' : 'var(--sw-success)', String(open), tr('פניות פתוחות')) : nothing,
+    ].filter((x) => x !== nothing);
+    return all.length ? html`<div class="kpis" style="--n:${all.length}" role="group" aria-label=${tr('הלקוח במספרים')}>${all}</div>` : nothing;
   }
 
-  // ------------------------------------------------------------------------------------------------ the six parts
+  // ------------------------------------------------------------------------------------------------ the parts
 
   private head(icon: IconName, title: string, count: string, side: TemplateResult | typeof nothing = nothing) {
     return html`<h2><sw-icon name=${icon} size="17"></sw-icon><span class="t">${title}</span>${count ? html`<small>${count}</small>` : nothing}<span class="sp"></span>${side}</h2>`;
   }
-  private add(label: string) {
-    return html`<button type="button" class="pill mini"><sw-icon name="plus" size="14"></sw-icon>${label}</button>`;
+  private add(label: string, event: string) {
+    return this.can.places ? html`<button type="button" class="pill mini" data-add=${event} @click=${() => this.say(event)}><sw-icon name="plus" size="14"></sw-icon>${label}</button>` : nothing;
+  }
+  /** A row of a list, leading to the screen it comes from when it has one. */
+  private row(href: string | undefined, inside: TemplateResult, tone = '') {
+    return href ? html`<a class="well ${tone}" role="listitem" href=${href}>${inside}</a>` : html`<div class="well ${tone}" role="listitem">${inside}</div>`;
   }
 
   private units(c: Customer) {
-    const rows = holdingsInOrder(c.holdings, TODAY);
-    const now = rows.filter((h) => isRunning(h, TODAY)).length;
-    return html`${this.head('floor', tr('יחידות'), now ? String(now) : '', this.add(tr('יחידה')))}
+    const rows = holdingsInOrder(c.holdings, this.today);
+    const now = rows.filter((h) => isRunning(h, this.today)).length;
+    return html`${this.head('floor', tr('יחידות'), now ? String(now) : '', this.add(tr('יחידה'), 'card-add-unit'))}
       ${rows.length ? this.list('units', rows, (h: Holding) => {
-        const on = isRunning(h, TODAY);
-        return html`<div class="well ${on ? '' : 'past'}" role="listitem"><sw-icon name=${h.whole ? 'layers' : 'door'} size="18"></sw-icon>
-          <div class="tx"><b title=${h.what}>${h.what}</b><small>${h.where} · ${spanText(h)}</small></div>${on ? nothing : html`<span class="tag">${tr('הסתיים')}</span>`}</div>`;
-      }) : this.nothingHere('floor', tr('הלקוח לא משויך ליחידה. שיוך יציג כאן גם את הדיירים, הפניות והגישה.'))}`;
+        const on = isRunning(h, this.today);
+        return this.row(h.href, html`<sw-icon name=${placeKindIcon(h.type)} size="18"></sw-icon>
+          <div class="tx"><b title=${h.what}>${h.what}</b><small>${h.where} · ${spanText(h)}</small></div>${on ? nothing : html`<span class="tag">${tr('הסתיים')}</span>`}`, on ? '' : 'past');
+      }) : this.nothingHere('floor', tr('הלקוח לא משויך ליחידה. שיוך יציג כאן גם את הדיירים והפניות.'))}`;
   }
 
   private people(c: Customer) {
-    return html`${this.head('users', tr('אנשי קשר'), c.contacts.length ? String(c.contacts.length) : '', this.add(tr('איש קשר')))}
-      ${c.contacts.length ? this.list('people', c.contacts, (p: Contact) => html`<div class="well" role="listitem"><sw-avatar decorative name=${p.name} size="28"></sw-avatar>
-        <div class="tx"><b title=${p.name}>${p.name}</b><small>${roleText(p.role)}${p.bills ? ` · ${tr('מקבל חשבונות')}` : ''}</small></div>
-        <span class="tag ${p.app ? 'acc' : ''}">${p.app ? tr('באפליקציה') : tr('לא מחובר')}</span></div>`)
+    return html`${this.head('users', tr('אנשי קשר'), c.contacts.length ? String(c.contacts.length) : '', this.add(tr('איש קשר'), 'card-add-person'))}
+      ${c.contacts.length ? this.list('people', c.contacts, (p: Contact) => this.row(p.href, html`<sw-avatar decorative name=${p.name} size="28"></sw-avatar>
+        <div class="tx"><b title=${p.name}>${p.name}</b><small>${p.words ?? roleText(p.role)}${p.bills ? ` · ${tr('מקבל חשבונות')}` : ''}</small></div>
+        <span class="tag ${p.left ? '' : p.app ? 'acc' : p.phone || p.channel === 'wa' ? 'ok' : ''}">${p.left ? tr('עזב') : reachText(p)}</span>`, p.left ? 'past' : ''))
         : this.nothingHere('users', tr('אין עדיין אנשי קשר.'))}`;
   }
 
   private bills(c: Customer) {
     const open = unpaid(c.bills);
     return html`${this.head('list', tr('חשבונות ותשלומים'), open.length ? tr('{n} לתשלום', { n: open.length }) : '')}
-      ${c.bills.length ? this.list('bills', billsInOrder(c.bills), (b: Bill) => html`<button type="button" class="well" role="listitem"><sw-icon name=${utilityIcon(b.utility)} size="18"></sw-icon>
-        <div class="tx"><b>${billTitle(b)}</b><small>${b.state === 'paid' ? tr('חשבון {n}', { n: b.number }) : tr('לתשלום עד {date}', { date: day(b.due) })}</small></div>
-        <bdi class="sum num">${money(b.amount)}</bdi><span class="tag ${stateTone(b.state)}">${stateText(b.state)}</span></button>`)
-        : this.nothingHere('list', tr('אין חשבונות. מספר לקוח ייקבע כשייפתח החשבון הראשון.'), html`<button type="button" class="pill"><sw-icon name="bolt" size="15"></sw-icon>${tr('פתיחת חשבון חשמל')}</button>`)}`;
+      ${c.bills.length ? this.list('bills', billsInOrder(c.bills), (b: Bill) => this.row(b.href, html`<sw-icon name=${utilityIcon(b.utility)} size="18"></sw-icon>
+        <div class="tx"><b title=${billTitle(b)}>${billTitle(b)}</b><small>${b.state !== 'paid' && b.due ? tr('לתשלום עד {date}', { date: day(b.due) }) : b.number ? tr('חשבון {n}', { n: b.number }) : b.utility === 'house' ? tr('ועד הבית') : monthText(b.to)}</small></div>
+        <bdi class="sum num">${money(b.amount)}</bdi><span class="tag ${b.said ? '' : stateTone(b.state)}">${b.said ?? stateText(b.state)}</span>`))
+        : this.nothingHere('list', c.number ? tr('אין עדיין חשבונות.') : tr('אין חשבונות. מספר לקוח ייקבע כשייפתח החשבון הראשון.'),
+          this.can.account ? html`<button type="button" class="pill" data-open-account @click=${() => this.say('card-account')}><sw-icon name="bolt" size="15"></sw-icon>${tr('פתיחת חשבון חשמל')}</button>` : undefined)}`;
   }
 
+  /** The product's card shows the chart of the meters themselves; the invented customers have months only. */
   private use(c: Customer) {
+    if (c.meters?.some((m) => m.id)) return html`${this.head('activity', tr('צריכה'), '')}<customer-meter-use class="grow" ?tall=${this.layout === 'phone'} .meters=${c.meters}></customer-meter-use>`;
     const list = this.utility === 'power' ? c.power : c.water;
     const from = list.findIndex((m) => m.value !== null);
     const months = from < 0 ? [] : list.slice(from);
@@ -110,28 +138,30 @@ export class CustomerCardView extends CustomerScreen {
       ${last && months.length ? html`<p class="dim">${last.change === null ? tr('{month}: {n} {unit}', { month: monthText(last.month), n: whole(last.value), unit })
         : last.change <= 0 ? tr('{month}: {n} {unit}, {p}% פחות מלפני שנה', { month: monthText(last.month), n: whole(last.value), unit, p: -last.change })
         : tr('{month}: {n} {unit}, {p}% יותר מלפני שנה', { month: monthText(last.month), n: whole(last.value), unit, p: last.change })}</p>
-        <customer-use-bars class="grow" .months=${months} unit=${unit}></customer-use-bars>`
+        <customer-use-bars class="grow" .months=${months} unit=${unit}></customer-use-bars>${this.meters(c)}`
         : this.nothingHere('activity', tr('אין עדיין קריאות מונה ללקוח הזה.'))}`;
+  }
+
+  /** The customer's meters, each leading to its one page; the values themselves are not drawn here again. */
+  private meters(c: Customer) {
+    const all = c.meters ?? [];
+    if (!all.length) return nothing;
+    const few = all.slice(0, this.layout === 'phone' ? 1 : 2);
+    return html`<div class="meters" data-meters>${few.map((m) => html`<button type="button" class="meter" title=${tr('לדף המונה "{meter}"', { meter: m.name })} @click=${() => this.say('open-meter', { meter: m.name })}><sw-icon name=${this.utility === 'power' ? 'bolt' : 'drop'} size="14"></sw-icon><span>${m.name}</span></button>`)}
+      ${all.length > few.length ? html`<button type="button" class="meter" @click=${() => this.say('open-meter', { meter: '' })}>${tr('ועוד {n} מונים', { n: all.length - few.length })}</button>` : nothing}</div>`;
   }
 
   private inquiries(c: Customer) {
     const open = c.inquiries.filter((i) => i.open).length;
-    return html`${this.head('ticket', tr('פניות והודעות'), open ? tr('{n} פתוחות', { n: open }) : '')}
-      ${c.inquiries.length ? this.list('inquiries', c.inquiries, (i: Inquiry) => html`<button type="button" class="well" role="listitem"><sw-icon name=${inquiryIcon(i)} size="18"></sw-icon>
-        <div class="tx"><b title=${i.title}>${i.title}</b><small>${i.kind === 'ticket' ? tr('פנייה') : tr('הודעה')} · ${day(i.when)}</small></div>
-        ${i.kind === 'ticket' ? html`<span class="tag ${i.open ? 'warn' : 'ok'}">${i.open ? tr('פתוחה') : tr('טופלה')}</span>` : nothing}</button>`)
-        : this.nothingHere('ticket', tr('אין פניות והודעות.'))}`;
-  }
-
-  private access(c: Customer) {
-    return html`${this.head('door', tr('גישה'), '')}
-      ${c.access.length ? this.list('access', c.access, (a: AccessLine) => html`<div class="well" role="listitem"><sw-icon name=${a.kind === 'door' ? 'door' : a.kind === 'card' ? 'qr' : 'user'} size="18"></sw-icon>
-        <div class="tx"><b title=${a.title}>${a.title}</b><small>${a.detail}</small></div></div>`)
-        : this.nothingHere('door', tr('אין הרשאות כניסה.'))}`;
+    return html`${this.head('ticket', tr('פניות'), open ? tr('{n} פתוחות', { n: open }) : '')}
+      ${c.inquiries.length ? this.list('inquiries', c.inquiries, (i: Inquiry) => this.row(i.href, html`<sw-icon name=${inquiryIcon(i)} size="18"></sw-icon>
+        <div class="tx"><b title=${i.title}>${i.title}</b><small>${day(i.when)}</small></div>
+        <span class="tag ${i.open ? 'warn' : 'ok'}">${i.open ? tr('פתוחה') : tr('טופלה')}</span>`))
+        : this.nothingHere('ticket', tr('אין פניות.'))}`;
   }
 
   private draw(p: Part, c: Customer): TemplateResult {
-    return p === 'units' ? this.units(c) : p === 'people' ? this.people(c) : p === 'bills' ? this.bills(c) : p === 'use' ? this.use(c) : p === 'inquiries' ? this.inquiries(c) : this.access(c);
+    return p === 'units' ? this.units(c) : p === 'people' ? this.people(c) : p === 'bills' ? this.bills(c) : p === 'use' ? this.use(c) : this.inquiries(c);
   }
   private panel(p: Part, c: Customer) {
     return html`<section class="panel" data-part=${p}>${this.draw(p, c)}</section>`;
@@ -140,35 +170,41 @@ export class CustomerCardView extends CustomerScreen {
   private hub(c: Customer) {
     const use = lastUse(c.power);
     const open = c.inquiries.filter((i) => i.open).length;
-    const late = c.bills.some((b) => b.state === 'late');
-    const now = c.holdings.filter((h) => isRunning(h, TODAY));
-    const line = (p: Part, icon: IconName, title: string, text: string, side: TemplateResult | string = '', tone = '') => html`<button type="button" class="well" data-open=${p} @click=${() => (this.part = p)}>
+    const { toPay, late } = owedOf(c);
+    const now = c.holdings.filter((h) => isRunning(h, this.today));
+    const line = (p: Part, icon: IconName, title: string, text: string, side: TemplateResult | string = '', tone = '') => html`<button type="button" class="well" data-open=${p} @click=${() => (this.open = p)}>
       <span class="face sm" aria-hidden="true"><sw-icon name=${icon} size="17"></sw-icon></span><div class="tx"><b>${title}</b><small title=${text}>${text}</small></div>
-      ${side ? (tone ? html`<span class="tag ${tone}">${side}</span>` : html`<bdi class="sum num">${side}</bdi>`) : nothing}<sw-icon name="chevron" size="16"></sw-icon></button>`;
-    return html`<nav class="list hub grow" aria-label=${tr('חלקי הכרטיס')}>
-      ${line('units', 'floor', tr('יחידות'), whereText(now))}
-      ${line('bills', 'list', tr('חשבונות ותשלומים'), late ? tr('יש חשבון באיחור') : unpaid(c.bills).length ? tr('{n} לתשלום', { n: unpaid(c.bills).length }) : tr('אין מה לשלם'), money(toPay(c.bills)))}
-      ${line('use', 'activity', tr('צריכה'), use ? monthText(use.month) : tr('אין קריאות'), use ? html`${whole(use.value)} ${tr('קוט״ש')}` : '')}
-      ${line('people', 'users', tr('אנשי קשר'), c.contacts[0]?.name ?? tr('אין עדיין'), c.contacts.length ? String(c.contacts.length) : '')}
-      ${line('inquiries', 'ticket', tr('פניות והודעות'), c.inquiries[0]?.title ?? tr('אין פניות'), open ? tr('{n} פתוחות', { n: open }) : '', 'warn')}
-      ${line('access', 'door', tr('גישה'), c.access[0]?.title ?? tr('אין הרשאות כניסה'))}
-    </nav>`;
+      ${side ? (tone ? html`<span class="tag ${tone}">${side}</span>` : html`<bdi class="sum">${side}</bdi>`) : nothing}<sw-icon name="chevron" size="16"></sw-icon></button>`;
+    const parts: Record<Part, () => TemplateResult> = {
+      units: () => line('units', 'floor', tr('יחידות'), whereText(now)),
+      bills: () => line('bills', 'list', tr('חשבונות ותשלומים'), late ? tr('יש חשבון באיחור') : unpaid(c.bills).length ? tr('{n} לתשלום', { n: unpaid(c.bills).length }) : tr('אין מה לשלם'), c.without && !c.owed ? '' : money(toPay)),
+      use: () => line('use', 'activity', tr('צריכה'), use ? monthText(use.month) : tr('אין קריאות'), use ? html`${whole(use.value)} ${tr('קוט״ש')}` : ''),
+      people: () => line('people', 'users', tr('אנשי קשר'), c.contacts[0]?.name ?? tr('אין עדיין'), c.contacts.length ? String(c.contacts.length) : ''),
+      inquiries: () => line('inquiries', 'ticket', tr('פניות'), c.inquiries[0]?.title ?? tr('אין פניות'), open ? tr('{n} פתוחות', { n: open }) : '', 'warn'),
+    };
+    const shown = this.shownPairs(c).flatMap((k) => PAIRS[k.id as Pair]).filter((p) => this.has(c, p));
+    return html`<nav class="list hub grow" aria-label=${tr('חלקי הכרטיס')}>${shown.map((p) => parts[p]())}</nav>`;
   }
 
   render() {
-    const c = customerOf(this.who, this.data);
+    const c = this.customer;
+    if (!c) return nothing;
     if (this.layout === 'phone') {
-      if (!this.part) return html`${this.strip(c)}${this.hub(c)}`;
-      return html`<button type="button" class="pill back" @click=${() => (this.part = '')}><sw-icon name="back10" size="16" hidden></sw-icon>${tr('חזרה לכרטיס')}</button>
-        <div class="board one">${this.panel(this.part, c)}</div>`;
+      if (!this.open || !this.has(c, this.open)) return html`${this.strip(c)}${this.hub(c)}`;
+      return html`<button type="button" class="pill back" @click=${() => (this.open = '')}>${tr('חזרה לכרטיס')}</button>
+        <div class="board one">${this.panel(this.open, c)}</div>`;
     }
-    if (this.layout === 'wide') return html`${this.strip(c)}${this.kpis(c)}<div class="board">${ALL.map((p) => this.panel(p, c))}</div>`;
-    const part = this.part;
-    const pair = (Object.keys(PAIRS) as Pair[]).find((k) => part && PAIRS[k].includes(part)) ?? 'who';
+    if (this.layout === 'wide') {
+      const parts = ALL.filter((p) => this.has(c, p));
+      return html`${this.strip(c)}${this.kpis(c)}<div class="board" data-parts=${parts.length}>${parts.map((p) => this.panel(p, c))}</div>`;
+    }
+    const part = this.open;
+    const pairs = this.shownPairs(c);
+    const pair = (pairs.find((k) => part && PAIRS[k.id as Pair].includes(part)) ?? pairs[0])?.id as Pair | undefined;
+    const shown = pair ? PAIRS[pair].filter((p) => this.has(c, p)) : [];
     return html`${this.strip(c)}${this.kpis(c)}
-      <sw-segmented block label=${tr('חלקי הכרטיס')} .options=${[{ value: 'who', label: tr('יחידות ואנשים') }, { value: 'money', label: tr('חשבונות וצריכה') }, { value: 'service', label: tr('פניות וגישה') }]} .value=${pair}
-        @change=${(e: CustomEvent<{ value: string }>) => (this.part = PAIRS[e.detail.value as Pair][0])}></sw-segmented>
-      <div class="board two">${PAIRS[pair].map((p) => this.panel(p, c))}</div>`;
+      ${pairs.length > 1 ? this.partTabs('customers.card', tr('חלקי הכרטיס'), pairs, pair ?? '', (id) => (this.open = PAIRS[id as Pair].find((p) => this.has(c, p)) ?? ''), 'parts') : nothing}
+      <div class="board ${shown.length > 1 ? 'two' : 'one'}" id="parts">${shown.map((p) => this.panel(p, c))}</div>`;
   }
 }
 

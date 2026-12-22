@@ -12,10 +12,16 @@ export interface Period {
 
 export interface Holding extends Period {
   id: string;
+  /** The key of the place's own type (a shop, a storage room, a whole floor): its word and its icon come from the site's list. */
+  type: string;
+  /** The unit or the floor of the building it stands for ('' : a place of another building). */
+  place: string;
   /** What is held, in words ("the whole of floor 3", "unit 412"). */
   what: string;
   where: string;
   whole?: boolean;
+  /** The unit in the building's own screen. */
+  href?: string;
 }
 
 export type ContactRole = 'main' | 'owner' | 'renter' | 'accounts' | 'staff';
@@ -28,6 +34,12 @@ export interface Contact {
   app: boolean;
   /** Receives the customer's bills in the residents' app. */
   bills: boolean;
+  /** His role in the words of his resident card ('' : the role above says it). */
+  words?: string;
+  /** How he is reached, when the server says it. */
+  channel?: 'app' | 'wa' | 'none';
+  left?: boolean;
+  href?: string;
 }
 
 export type Utility = 'power' | 'water' | 'house';
@@ -40,9 +52,23 @@ export interface Bill {
   /** The first and the last day the bill covers. */
   from: string;
   to: string;
+  /** '' : no due date was stored, so the bill is never late. */
   due: string;
   amount: number;
   state: BillState;
+  /** What it is for, when the period does not say it (a charge of the building). */
+  title?: string;
+  /** The state in other words than the three (reported as paid, exempt). */
+  said?: string;
+  href?: string;
+}
+
+/** A meter of the customer's accounts; its values, graphs and calibration are on its own page (`href`) and only there. */
+export interface MeterLink {
+  id: string;
+  utility: 'power' | 'water';
+  name: string;
+  href: string;
 }
 
 export interface Inquiry {
@@ -51,6 +77,7 @@ export interface Inquiry {
   title: string;
   when: string;
   open: boolean;
+  href?: string;
 }
 
 export interface AccessLine {
@@ -85,6 +112,19 @@ export interface Customer {
   power: readonly MonthUse[];
   water: readonly MonthUse[];
   accounts: { power: number; water: number };
+  meters?: readonly MeterLink[];
+  /** What waits for payment in electricity and water, as the server counted it (without it: counted from `bills`). */
+  owed?: { toPay: number; open: number; late: boolean };
+  /** The parts this reader does not get: their module is off, or he may not open their screen. */
+  without?: readonly CardPart[];
+}
+
+export type CardPart = 'units' | 'people' | 'bills' | 'use' | 'inquiries';
+
+/** What waits for payment in electricity and water; the charges of the building are other money, and are told beside it. */
+export function owedOf(c: Pick<Customer, 'owed' | 'bills'>): { toPay: number; open: number; late: boolean } {
+  const mine = c.bills.filter((b) => b.utility !== 'house');
+  return c.owed ?? { toPay: toPay(mine), open: unpaid(mine).length, late: mine.some((b) => b.state === 'late') };
 }
 
 export const isRunning = (p: Period, today: string): boolean => p.from <= today && (p.until === null || p.until >= today);
@@ -163,6 +203,21 @@ export function sameCustomers<C extends Person>(typed: Person, known: readonly C
   }
   const weight = (h: SameHit) => (h.reasons.includes('tax') ? 4 : 0) + (h.reasons.includes('phone') ? 2 : 0) + (h.reasons.includes('name') ? 1 : 0);
   return out.sort((a, b) => weight(b) - weight(a));
+}
+
+/** A customer of the bills beside the tenant he may be. */
+export interface Proposal {
+  id: string;
+  customer: { name: string; number: string };
+  /** '' : nobody was found. */
+  person: string;
+  unit: string;
+  reasons: readonly Reason[];
+  sure: boolean;
+  /** Since when, who was there before him, and how many bills he has - when they are known. */
+  from?: string;
+  before?: string;
+  bills?: number;
 }
 
 /** A proposed link is sure when two independent facts agree; one fact is something to look at. Nothing is ever linked without a press. */
