@@ -124,7 +124,7 @@ test('a choice that really limits takes away handing out access to others; one t
   const free = draftOf(doc('user/noa'));
   const all = { live: true, rec: true, exp: true };
   expect(limiting(free)).toBe(false);
-  expect(limiting({ ...free, own: true, access: { ...free.access, home: WALL_PAGE } }), 'a home page alone').toBe(false);
+  expect(limiting({ ...free, access: { ...free.access, home: WALL_PAGE } }), 'a home page alone').toBe(false);
   expect(limiting({ ...free, access: { ...free.access, mode: 'only', open: new Set([WALL_PAGE]) } })).toBe(true);
   expect(limiting({ ...free, access: { ...free.access, mode: 'except' } }), 'nothing closed yet, a mode of its own all the same').toBe(true);
   expect(limiting({ ...free, access: { ...free.access, views: ['v_lobby'] } })).toBe(true);

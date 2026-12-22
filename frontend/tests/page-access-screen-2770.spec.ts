@@ -342,7 +342,7 @@ test('the tab is in the address: a link to it works while the screen is open, an
 });
 
 test('every area is on the screen, whole, in both languages', async ({ page }) => {
-  for (const lang of ['he', 'en']) {
+  for (const lang of ['he', 'en'] as const) {
     await installPageAccessMock(page, { lang });
     await gotoApp(page, at('/system/access/pages/user/dana'));
     await page.reload();
