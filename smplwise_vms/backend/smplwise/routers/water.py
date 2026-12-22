@@ -34,6 +34,7 @@ from ..errors import ApiError
 from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import energy_counter as ec
 from ..services import energy_store as st
+from ..services import meter_places as mp
 from ..services import water_alerts as wa
 from ..services import water_billing as wb
 from ..services.energy_calibration import UNDO_WINDOW_S
@@ -166,7 +167,7 @@ def _consumption(conn: sqlite3.Connection, store: st.EnergyStore, tz: Any, meter
 
 
 def _meter_out(conn: sqlite3.Connection, store: st.EnergyStore, tz: Any, row: sqlite3.Row, cursor: st.CursorInfo | None, now: int, stale_s: int,
-               manage: bool) -> dict[str, Any]:
+               manage: bool, places: mp.Reader) -> dict[str, Any]:
     today = month = None
     if row["status"] != "retired":
         today = store.consumption(row["id"], wm.day_start(now, tz), now, tz=tz, interval_floor=None)["wh"]
@@ -180,6 +181,7 @@ def _meter_out(conn: sqlite3.Connection, store: st.EnergyStore, tz: Any, row: sq
         "state": wm.status_of(row, cursor, now, stale_s), "last_report_at": _iso(cursor.seen_ts if cursor else None),
         "value_l": wm.litres(value), "value": wm.display(value),
         "today_l": wm.litres(today), "today": wm.display(today), "month_l": wm.litres(month), "month": wm.display(month),
+        "place": places.out(row["place_floor_id"], row["place_unit_id"]),  # METERS-EASY-CONNECT-2780
     }
     if manage:
         out["source_ref"] = row["source_ref"]
@@ -200,7 +202,7 @@ def _one(request: Request, conn: sqlite3.Connection, principal: Principal, row: 
     store = wm.store_for(settings_of(request))
     tz = wm.tz_of(conn)
     cur = store.cursor_info([row["id"]]).get(row["id"])
-    out = _meter_out(conn, store, tz, row, cur, int(time.time()), _stale_s(conn), _can(conn, principal, ws.MANAGE))
+    out = _meter_out(conn, store, tz, row, cur, int(time.time()), _stale_s(conn), _can(conn, principal, ws.MANAGE), mp.Reader(conn, principal))
     if detail:
         out["epochs"] = [_epoch_out(e) for e in wm.epochs(conn, row["id"])]
     return out
@@ -265,8 +267,8 @@ def list_meters(request: Request, include_retired: bool = Query(False), principa
     store = wm.store_for(settings_of(request))
     tz = wm.tz_of(conn)
     cursors = store.cursor_info([r["id"] for r in rows])
-    now, stale, manage = int(time.time()), _stale_s(conn), _can(conn, principal, ws.MANAGE)
-    return {"items": [_meter_out(conn, store, tz, r, cursors.get(r["id"]), now, stale, manage) for r in rows], "stale_after_minutes": stale // 60}
+    now, stale, manage, places = int(time.time()), _stale_s(conn), _can(conn, principal, ws.MANAGE), mp.Reader(conn, principal)
+    return {"items": [_meter_out(conn, store, tz, r, cursors.get(r["id"]), now, stale, manage, places) for r in rows], "stale_after_minutes": stale // 60}
 
 
 @router.get(f"{API}/meters/{{meter_id}}", **wire(W.WaterMeter))
@@ -308,6 +310,9 @@ class MeterPatch(_Body):
     kind: Literal["main", "sub", "irrigation", "cooling", "pool", "other"] | None = None
     max_flow_lph: float | None = Field(None, gt=0, le=1_000_000)
     status: Literal["active", "paused"] | None = None
+    # METERS-EASY-CONNECT-2780: the place (the two together: a floor alone = a shared meter, both null = none)
+    floor_id: str | None = Field(None, max_length=80)
+    unit_id: str | None = Field(None, max_length=80)
     rules: dict[str, Any] | None = None  # slice 2: per-meter leak-rule overrides (water_alerts.OVERRIDE_KEYS); null / {} clears
 
 
@@ -318,6 +323,7 @@ def patch_meter(meter_id: str, request: Request, principal: Principal = Depends(
     _manage_check(conn, principal)
     fields = body.model_dump(exclude_unset=True)
     revision = fields.pop("revision")
+    fields = mp.patch(conn, principal, fields, wm.require_row(conn, meter_id))
     if "rules" in fields:
         try:
             fields["rules"] = wa.validate_overrides(fields["rules"])

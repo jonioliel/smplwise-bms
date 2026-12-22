@@ -105,15 +105,8 @@ export const en = {
   'מי רשאי לברר מצב של פעולת אינטרקום ישנה': 'Who may look up the status of an old intercom action',
   'לאישור ההרחבה הקלידו "{word}"': 'To confirm the wider scope, type "{word}"',
   // system-infra.ts
-  'מחירים ומע״מ': 'Prices and VAT',
-  'ימים מיוחדים': 'Special days',
-  'פרטי העסק': 'Business details',
-  'שמירת נתונים': 'Data retention',
-  'גנרטור': 'Generator',
-  'מעליות': 'Elevators',
-  'טמפרטורות': 'Temperatures',
-  'תובנות ודוחות': 'Insights and reports',
   'אין הרשאה להגדרות התשתיות': 'No permission for the infrastructure settings',
+  'הגדרות התשתיות': 'Infrastructure settings',
   'מנהל המערכת מעניק את ההרשאה לכל אזור תשתית בנפרד.': 'The system administrator grants the permission for each infrastructure area separately.',
   'אין מסך': 'No screen',
   // system-mobile-options.ts

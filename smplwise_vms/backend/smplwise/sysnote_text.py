@@ -194,6 +194,17 @@ NOTES: dict[str, tuple[str, str]] = {
     "recproof.rec_nothing": ("לא הוקלט דבר ב־{n} מצלמות ב־{day}", "Nothing was recorded on {n} cameras on {day}"),
     "recproof.hm": ("{h} שע׳ ו־{m} דק׳", "{h} h {m} min"),
     "recproof.m": ("{m} דק׳", "{m} min"),
+    # METER-CONTROL-SERVER-2780 (services/meter_alerts.py): the detail of a meter's alert
+    "meters.silent": ("אין קריאה כבר {minutes} דק׳", "no reading for {minutes} min"),
+    "meters.voltage": ("{value} וולט, מחוץ לגבול של {limit}", "{value} V, outside the limit of {limit}"),
+    "meters.voltage_phase": ("{value} וולט בפאזה {slot}, מחוץ לגבול של {limit}", "{value} V on phase {slot}, outside the limit of {limit}"),
+    "meters.spread": ("הפרש של {value}% בין הפאזות, מעל {limit}%", "{value}% between the phases, above {limit}%"),
+    "meters.pf": ("מקדם הספק {value}, מתחת ל־{limit}", "power factor {value}, below {limit}"),
+    "meters.gap": ("הפרש של {value}% מול המונים שהוא מזין, מעל {limit}%", "{value}% off the sum of the meters it feeds, above {limit}%"),
+    "meters.gap_missing": ("הפרש של {value}% מול המונים שהוא מזין, מעל {limit}%, כולל {n} בלי קריאה", "{value}% off the sum of the meters it feeds, above {limit}%, including {n} without a reading"),
+    "meters.never": ("המונה עומד על 0 ואין עומס, כדאי לבדוק את החיווט", "the counter is at 0 and there is no load, the wiring is worth a check"),
+    "meters.many": ("{n} מונים", "{n} meters"),
+    "meters.names_more": ("{names} ועוד {more}", "{names} and {more} more"),
 
     # ---------------------------------------------------------------- I18N-FOLLOWUP-2632: the other words inside a bell notification's params
     # services/notify_sources.py: the values the bell's own templates take (name / place / detail / channel). A name a person gave (a

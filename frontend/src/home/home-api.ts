@@ -6,7 +6,7 @@ import type { HomeModuleP3 } from './home-p3-logic'; // HOME-V3-P3-2432
 import { get, put } from '../api/client';
 import type * as HiWire from '../api/generated/wire-home-interface';
 import { listCameras } from '../api/maps';
-import { listMeters, meterSeries } from '../api/electricity-meters';
+import { listMeters, meterSeries, withoutMain } from '../api/electricity-meters';
 import { notify, type Notification } from '../api/notifications';
 import { httpAutomations, type Item as AutoItem } from '../api/automations';
 import { canAnywhere } from '../api/session';
@@ -265,6 +265,7 @@ export async function loadEnergy(keep?: (area: string | null) => string | null):
       return n !== null;
     });
   }
+  meters = withoutMain(meters); // METERS-EASY-CONNECT-2780: a main meter is not added to the meters behind it
   if (!meters.length) return { today: [], usual: [], week: [], byRoom: [], price: null };
   const top = [...meters].sort((a, b) => (b.today_kwh ?? 0) - (a.today_kwh ?? 0)).slice(0, 12);
   const now = Date.now();

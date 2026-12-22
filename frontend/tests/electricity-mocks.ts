@@ -1,5 +1,7 @@
 import type { Page, Route } from '@playwright/test';
 import { fixtureCandidates, fixtureEpochs, fixtureMeters, fixtureSeries } from '../src/electricity/fixtures';
+import { demoCheck, demoFound, demoPlace } from '../src/electricity/connect-mock';
+import type { ConnectItem, FoundMeters, MeterPlace } from '../src/api/electricity-connect';
 import { fixtureReadingLog, type ReadingLog } from '../src/api/electricity-readings';
 import { SKINS_UNDER_TEST as SKIN_IDS } from './helpers/frozen-skins';
 
@@ -50,6 +52,10 @@ interface WireMeterM {
   used_in: { account_id: string; name: string }[];
   month_kwh: number;
   floor: { id: string; name: string };
+  /** METERS-EASY-CONNECT-2780 */
+  main?: boolean;
+  ratio?: number;
+  place?: MeterPlace | null;
 }
 
 export interface ElectricityMock {
@@ -71,6 +77,12 @@ export interface MockOptions {
   consumptionFails?: boolean;
   /** the devices tree (the floors of the areas) is refused */
   noFloors?: boolean;
+  /** METERS-EASY-CONNECT-2780: the meters found among the devices; default: a small mixed building */
+  found?: FoundMeters;
+  /** METERS-EASY-CONNECT-2780: refs whose save fails once */
+  saveFails?: string[];
+  /** METERS-EASY-CONNECT-2780: one meter gets a transformer ratio: its last reading in the system and what its source shows now, both in kWh of energy */
+  ratio?: { id: string; ratio: number; value_kwh: number; shown_kwh: number };
 }
 
 function me(perms: string[]) {
@@ -128,11 +140,14 @@ function wireMeters(): WireMeterM[] {
 }
 
 /** The wire form of a meter: the bookkeeping fields the screens must not see are dropped. */
-const out = (m: WireMeterM) => ({ id: m.id, display_name: m.display_name, device_id: m.device_id ?? null, device_name: m.device_name ?? null, entity_name: m.entity_name ?? null, source_ref: m.source_ref, unit: m.unit, area_id: m.area_id, area_name: m.area_name, status: m.status, status_reason: m.status_reason, revision: m.revision, state: m.state, last_report_at: m.last_report_at, value_kwh: m.value_kwh, today_kwh: m.today_kwh });
+const out = (m: WireMeterM) => ({ id: m.id, display_name: m.display_name, device_id: m.device_id ?? null, device_name: m.device_name ?? null, entity_name: m.entity_name ?? null, source_ref: m.source_ref, unit: m.unit, area_id: m.area_id, area_name: m.area_name, status: m.status, status_reason: m.status_reason, revision: m.revision, state: m.state, last_report_at: m.last_report_at, value_kwh: m.value_kwh, today_kwh: m.today_kwh, ratio: m.ratio ?? 1, main: m.main ?? false, place: m.place ?? null });
 
 export async function installElectricityMock(page: Page, opts: MockOptions = {}): Promise<ElectricityMock> {
   const perms = opts.perms ?? PERMS.bills;
   const st: ElectricityMock = { meters: opts.meters === 'empty' ? [] : wireMeters(), settings: { 'energy.raw_retention_days': 90, 'energy.interval_retention_months': 26, 'energy.bill_retention_years': 7, 'energy.draft_retention_days': 30 }, calls: [] };
+  if (opts.ratio) Object.assign(st.meters.find((x) => x.id === opts.ratio!.id)!, { ratio: opts.ratio.ratio, value_kwh: opts.ratio.value_kwh });
+  const found = structuredClone(opts.found ?? demoFound());
+  const failing = new Set(opts.saveFails ?? []);
   const epochs = new Map<string, WireEpochM[]>();
   const epochsOf = (id: string): WireEpochM[] => {
     if (!epochs.has(id)) epochs.set(id, fixtureEpochs(id).filter((e) => e.reason !== 'reset').map((e, i) => ({ id: `e${i}`, started_at: e.started_at, ended_at: e.ended_at, start_reading_wh: (e.start_reading_kwh ?? 0) * 1000, reason: 'first', note: e.note })));
@@ -176,10 +191,38 @@ export async function installElectricityMock(page: Page, opts: MockOptions = {})
       if (opts.meters === 'slow') await new Promise((r) => setTimeout(r, 1500));
       return json(route, { items: st.meters.filter((m) => m.status !== 'retired').map(out), stale_after_minutes: 60 });
     }
+    // METER-CONTROL-2780: this server does not answer for the meter control page yet, so the other pages show nothing of it
+    if (e === 'measurements' || e === 'meter-tree' || e.split(/[/?]/)[0] === 'control') return err(route, 501, 'not_ready', 'עוד לא זמין');
     if (e === 'consumption') {
       if (opts.consumptionFails) return err(route, 500, 'internal', 'השרת לא ענה');
       const ids = (url.searchParams.get('meter_ids') ?? '').split(',').filter(Boolean);
       return json(route, { from: url.searchParams.get('from'), to: url.searchParams.get('to'), items: st.meters.filter((m) => ids.includes(m.id)).map((m) => ({ meter_id: m.id, wh: Math.round(m.month_kwh * 1000), kwh: m.month_kwh, coverage: 'full', covered_seconds: 1, total_seconds: 1, last_report_at: m.last_report_at })) });
+    }
+    if (e === 'connect' || e.startsWith('connect/')) {
+      if (!perms.includes('energy.manage')) return err(route, 403, 'forbidden', 'אין הרשאה');
+      if (e === 'connect' && method === 'GET') return json(route, found);
+      if (e === 'connect/places') return json(route, { floors: found.floors, units: found.units });
+      if (e === 'connect/clocks') {
+        const ids = (body as { meter_ids: string[] }).meter_ids;
+        const done = found.clocks.filter((c) => ids.includes(c.meter_id));
+        found.clocks = found.clocks.filter((c) => !ids.includes(c.meter_id));
+        return json(route, { items: ids.map((id) => ({ meter_id: id, status: done.some((c) => c.meter_id === id) ? 'completed' : 'skipped' })), completed: done.length });
+      }
+      const checks = demoCheck(found, (body as { items: ConnectItem[] }).items);
+      if (e === 'connect/check') return json(route, { items: checks });
+      const saved = checks.map((c, i) => {
+        const item = (body as { items: ConnectItem[] }).items[i];
+        const m = found.items.find((x) => x.counter.ref === c.ref);
+        const fails = failing.delete(c.ref);
+        if (!c.ok || fails || !m) return { ref: c.ref, status: c.problems[0] === 'exists' ? 'exists' : 'failed', meter_id: c.meter_id, problem: c.problems[0] === 'exists' ? null : (c.problems[0] ?? 'not_saved') };
+        const id = `c${st.meters.length + 1}`;
+        Object.assign(m, { already_meter_id: id, already_name: item.name });
+        st.meters.push({ id, display_name: item.name, source_ref: item.ref, unit: 'kWh', area_id: null, area_name: null, status: 'active', status_reason: null, revision: 1, state: 'reporting', last_report_at: '2026-12-22T12:48:00Z',
+          value_kwh: c.value, today_kwh: 0, used_in: [], month_kwh: 0, floor: { id: 'f', name: '' }, main: item.main, ratio: item.ratio, place: demoPlace(item) });
+        return { ref: c.ref, status: 'created', meter_id: id, problem: null };
+      });
+      const n = (s: string) => saved.filter((x) => x.status === s).length;
+      return json(route, { items: saved, created: n('created'), existing: n('exists'), failed: n('failed') });
     }
     if (e.startsWith('candidates')) {
       const q = (url.searchParams.get('q') ?? '').toLowerCase();
@@ -222,7 +265,8 @@ export async function installElectricityMock(page: Page, opts: MockOptions = {})
       }
       if (rd[2] === 'manual-readings') {
         const b = body as { read_at: string; value: string; unit: 'kWh' | 'Wh' | 'MWh'; note?: string; dry_run?: boolean };
-        const kwh = (Number(b.value) * { kWh: 1000, Wh: 1, MWh: 1_000_000 }[b.unit]) / 1000;
+        const ratio = m.ratio ?? 1; // METERS-EASY-CONNECT-2780: typed off the face of the meter
+        const kwh = (Number(b.value) * { kWh: 1000, Wh: 1, MWh: 1_000_000 }[b.unit] * ratio) / 1000;
         if (!Number.isFinite(kwh) || kwh < 0) return err(route, 422, 'validation', 'הערך אינו מספר.', { fields: ['value'] });
         const prev = log.items.filter((x) => !x.voided_at && x.read_at < b.read_at).sort((x, y) => (x.read_at < y.read_at ? 1 : -1))[0];
         if (prev && kwh < prev.value_kwh) return err(route, 422, 'reading_not_monotonic', 'הקריאה נמוכה מקריאה ידנית קודמת של אותו מונה.', { fields: ['value'] });
@@ -233,7 +277,7 @@ export async function installElectricityMock(page: Page, opts: MockOptions = {})
           system_kwh: sys, system_exact: sys != null, deviation_kwh: sys == null ? null : Math.round((kwh - sys) * 1000) / 1000, effect: stale ? 'allocation' : 'record', effect_reason: reason,
           message: stale ? 'הקריאה השלימה את הפער מאז הדיווח האחרון. הצריכה עד הקריאה חולקה לפי זמן.' : 'המונה דיווח בזמן הזה. הקריאה נשמרה להשוואה בלבד.', note: b.note ?? null,
           created_at: '2026-10-04T18:49:00Z', created_by_name: 'דנה', voided_at: null, voided_by_name: null, void_reason: null, can_undo: true, undo_until: '2026-10-05T18:49:00Z' } as const;
-        if (b.dry_run) return json(route, { dry_run: true, reading: r });
+        if (b.dry_run) return json(route, { dry_run: true, reading: ratio === 1 ? r : { ...r, ratio } });
         log.items = [r, ...log.items].sort((x, y) => (x.read_at < y.read_at ? 1 : -1)) as typeof log.items;
         return json(route, { dry_run: false, reading: r, log });
       }
@@ -262,8 +306,17 @@ export async function installElectricityMock(page: Page, opts: MockOptions = {})
       }
       if (one[3] === 'replace/preview') {
         // RELEASE-2570-TRAIN (FIX-UTIL3-2571 CU3-03): the preview the dialog shows before the replacement; nothing changes
-        const b = body as { revision: number; old_final_reading_kwh: number };
+        const b = body as { revision: number; old_final_reading_kwh: number; new_start_reading_kwh: number };
         if (b.revision !== m.revision) return err(route, 409, 'revision_conflict', 'המונה שונה בינתיים');
+        const ratio = m.ratio ?? 1;
+        if (ratio !== 1) {
+          const [last, shown, start] = [m.value_kwh ?? 0, opts.ratio?.shown_kwh ?? 0, b.new_start_reading_kwh * ratio];
+          const jump = Math.abs(shown - start) > ratio;
+          return json(route, { at: '2026-10-04T18:49:00Z', warnings: jump ? [{ code: 'start_jump', at: null }] : [], needs_confirm: jump, undo_window_hours: 24,
+            final: { effect: 'allocation', reason: 'replacement_final', from: '2026-10-04T18:00:00Z', to: '2026-10-04T18:49:00Z', last_reading_kwh: last,
+              added_kwh: Math.max(0, b.old_final_reading_kwh * ratio - last), typical_daily_kwh: null, expected_kwh: null },
+            start: { ratio, reading_kwh: start, shown_kwh: shown, added_kwh: shown - start } });
+        }
         return json(route, { at: '2026-10-04T18:49:00Z', warnings: [], needs_confirm: false, undo_window_hours: 24,
           final: { effect: 'allocation', reason: 'replacement_final', from: '2026-10-04T18:00:00Z', to: '2026-10-04T18:49:00Z', last_reading_kwh: 4598,
             added_kwh: Math.max(0, (b.old_final_reading_kwh ?? 0) - 4598), typical_daily_kwh: null, expected_kwh: null } });
@@ -280,7 +333,7 @@ export async function installElectricityMock(page: Page, opts: MockOptions = {})
       }
       if (method === 'GET') return json(route, { ...out(m), epochs: epochsOf(id), used_in: m.used_in });
       if (method === 'PATCH') {
-        const b = body as { revision: number; status?: 'active' | 'paused'; display_name?: string };
+        const b = body as { revision: number; status?: 'active' | 'paused'; display_name?: string; floor_id?: string | null; unit_id?: string | null; main?: boolean };
         if (b.revision !== m.revision) return err(route, 409, 'revision_conflict', 'המונה שונה בינתיים');
         if (b.display_name !== undefined) {
           const nm = b.display_name.trim();
@@ -292,6 +345,8 @@ export async function installElectricityMock(page: Page, opts: MockOptions = {})
           m.status = b.status;
           m.state = b.status === 'paused' ? 'paused' : 'reporting';
         }
+        if (b.main !== undefined) m.main = b.main;
+        if ('floor_id' in b || 'unit_id' in b) m.place = demoPlace({ floor_id: b.floor_id ?? null, unit_id: b.unit_id ?? null });
         m.revision += 1;
         return json(route, out(m));
       }

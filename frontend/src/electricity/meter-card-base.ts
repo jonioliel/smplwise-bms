@@ -56,11 +56,14 @@ export const meterCardCss = css`
 /** The actions row of the card (shown to a manager): the words and what each button does. */
 interface MeterCardActions {
   rename: string;
+  /** METERS-EASY-CONNECT-2780: where the meter stands (a module without places: no button). */
+  place?: string;
   replace: string;
   pause: string;
   remove: string;
   pauseDisabled: boolean;
   onRename: () => void;
+  onPlace?: () => void;
   onReplace: () => void;
   onPause: () => void;
   onRemove: () => void;
@@ -168,6 +171,7 @@ export abstract class MeterCardBase<D, K extends string> extends LitElement {
   protected actionsRow(a: MeterCardActions) {
     return html`<div class="actions">
             <sw-button data-meter-rename @click=${a.onRename}>${a.rename}</sw-button>
+            ${a.place ? html`<sw-button data-meter-place @click=${a.onPlace}>${a.place}</sw-button>` : nothing}
             <sw-button data-meter-replace @click=${a.onReplace}>${a.replace}</sw-button>
             <sw-button data-meter-pause ?disabled=${a.pauseDisabled} @click=${a.onPause}>${a.pause}</sw-button>
             <span class="sp"></span>

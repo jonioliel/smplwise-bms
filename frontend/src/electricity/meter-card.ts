@@ -1,4 +1,4 @@
-import { html, css, svg, nothing } from 'lit';
+import { html, css, svg, nothing, type TemplateResult } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import '../components/sw-drawer';
 import '../components/sw-dialog';
@@ -8,9 +8,12 @@ import '../components/sw-checkbox';
 import '../components/sw-state-panel';
 import './meter-readings';
 import { ApiError, describeError } from '../api/client';
-import { getMeter, listMeters, meterSeries, pauseMeter, previewReplaceMeter, removeMeter, renameMeter, replaceMeter, resumeMeter, type MeterDetail, type MeterStatus, type ReplacePreview, type SeriesPoint, type SeriesStep } from '../api/electricity-meters';
+import { getMeter, listMeters, meterSeries, pauseMeter, previewReplaceMeter, placeMeter, removeMeter, renameMeter, replaceMeter, resumeMeter, spotOf, type MeterDetail, type MeterStatus, type ReplacePreview, type SeriesPoint, type SeriesStep } from '../api/electricity-meters';
+import { connectPlaces, type ConnectPlaces } from '../api/electricity-connect';
 import { checkedOf } from '../components/sw-checkbox-logic';
-import { fmtDate, fmtDateTime, fmtKwh, fmtTime } from './format';
+import { placeIds, placeKey } from './connect-logic';
+import { placeGroups } from './connect-words';
+import { afterRatio, fmtDate, fmtDateTime, fmtKwh, fmtReading, fmtTime } from './format';
 import { checkMeterName, DUPLICATE_NAME_ERROR, meterNames, RENAME_HINT } from './meter-name';
 import { elecCss } from './styles';
 import { getReadingLog, type ReadingLog } from '../api/electricity-readings';
@@ -18,6 +21,7 @@ import type { OpenDialogDetail, ReadingsDialog } from './meter-readings';
 import { MeterCardBase, meterCardCss, type MeterRange } from './meter-card-base';
 import { tr } from '../i18n/msg/electricity';
 import { chartBandX, chartLtr } from './chart-dir';
+import { LiveTouches, meterLive } from '../meter-control/live';
 
 export const STATUS_LABEL: Record<MeterStatus, string> = { reporting: tr('מדווח'), stale: tr('לא מדווח'), paused: tr('מושהה') };
 export const STATUS_CLASS: Record<MeterStatus, string> = { reporting: 'c-ok', stale: 'c-warn', paused: 'c-mut' };
@@ -60,7 +64,9 @@ function barChart(data: { label: string; value: number }[], ariaLabel: string) {
  * CR-DUP-METERS-2440: the drawer, the guarded load, the range switch and the actions row are electricity/meter-card-base.ts (shared with water).
  */
 @customElement('elec-meter-card')
-export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replace' | 'rename' | Exclude<ReadingsDialog, ''>> {
+export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replace' | 'rename' | 'place' | Exclude<ReadingsDialog, ''>> {
+  /** METER-CONTROL-2780: drawn again when what the meters say now changes. */
+  protected readonly live = new LiveTouches(this);
   @state() private points: SeriesPoint[] = [];
   /** EL6: manual readings and calibrations of the meter, and the dialog's target */
   @state() private log: ReadingLog | null = null;
@@ -73,6 +79,10 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
   @state() private startReading = '0';
   @state() private note = '';
   @state() private replaceError = '';
+  @state() private places: ConnectPlaces | null = null;
+  @state() private newPlace = '';
+  @state() private newMain = false;
+  @state() private placeError = '';
   /** FIX-UTIL3-2571 (CU3-03): what the replacement would do (shown before it is saved), and the explicit confirmation of an outlier */
   @state() private replacePv: ReplacePreview | null = null;
   @state() private replaceOk = false;
@@ -267,8 +277,48 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
     }
   }
 
+  /** METERS-EASY-CONNECT-2780: the place and the "main meter" mark, together. */
+  private openPlace() {
+    const d = this.detail;
+    if (!d) return;
+    this.newPlace = placeKey(d.place);
+    this.newMain = !!d.main;
+    this.placeError = '';
+    this.dlg = 'place';
+    void connectPlaces().then((p) => (this.places = p), (err: unknown) => (this.placeError = describeError(err)));
+  }
+
+  private async savePlace() {
+    const d = this.detail;
+    if (!d || !this.places || this.busy) return;
+    this.busy = true;
+    this.placeError = '';
+    try {
+      await placeMeter(d, { ...placeIds(this.newPlace, this.places), main: this.newMain });
+      this.dlg = '';
+      this.fire('changed');
+      await this.refresh();
+    } catch (err) {
+      this.placeError = describeError(err);
+      if (err instanceof ApiError && err.code === 'revision_conflict') await this.refresh();
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private get ratio(): number {
+    return this.detail?.ratio || 1;
+  }
+
+  /** METERS-EASY-CONNECT-2780: with a transformer ratio a reading is typed as the face of the meter shows it; the energy it stands for is beside it. */
+  private faceHint(typed: string): string {
+    if (this.ratio === 1) return '';
+    const kwh = afterRatio(typed, this.ratio);
+    return kwh == null ? tr('כמו שכתוב על המונה') : tr('כמו שכתוב על המונה. אחרי יחס {ratio}: {kwh} קוט״ש', { ratio: this.ratio, kwh: fmtReading(kwh) });
+  }
+
   private openReplace() {
-    this.finalReading = this.detail?.reading_kwh != null ? String(this.detail.reading_kwh) : '';
+    this.finalReading = this.detail?.reading_kwh != null ? String(Math.round((this.detail.reading_kwh / this.ratio) * 1000) / 1000) : ''; // as the face shows it
     this.startReading = '0';
     this.note = '';
     this.replaceError = '';
@@ -317,6 +367,14 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
     }
   }
 
+  /** The start reading is far from what the new meter shows now, both as numbers on the face of the meter, and the energy that would be added. */
+  private startJump(s: ReplacePreview['start']): string {
+    const face = (kwh: number | null | undefined) => fmtReading(kwh == null ? null : kwh / (s?.ratio || 1));
+    return (s?.added_kwh ?? 0) < 0
+      ? tr('המונה מראה עכשיו {shown}, פחות מקריאת ההתחלה {start}. בדקו שהקלדתם את המספר שכתוב על המונה.', { shown: face(s?.shown_kwh), start: face(s?.reading_kwh) })
+      : tr('המונה מראה עכשיו {shown}, וקריאת ההתחלה היא {start}. ההפרש יתווסף לצריכה: {kwh} קוט״ש.', { shown: face(s?.shown_kwh), start: face(s?.reading_kwh), kwh: fmtKwh(s?.added_kwh) });
+  }
+
   /** FIX-UTIL3-2571 (CU3-03): the preview - the consumption the final reading adds, the recent daily use, the warnings, the undo window. */
   private replacePreview() {
     const p = this.replacePv;
@@ -335,6 +393,8 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
         ${f?.typical_daily_kwh != null ? html`<div class="mut" data-replace-typical>${tr('יום טיפוסי בחודש האחרון: {kwh} קוט״ש. הצפוי לפער הזה: {exp} קוט״ש.', { kwh: fmtKwh(f.typical_daily_kwh), exp: fmtKwh(f.expected_kwh) })}</div>` : nothing}
         ${p.warnings.map((w) => html`<div data-replace-warning=${w.code}><b>${w.code === 'outlier'
           ? tr('הצריכה שתתווסף גבוהה בהרבה מהשימוש בימים האחרונים. בדקו את הקריאה.')
+          : w.code === 'start_jump'
+            ? this.startJump(p.start)
           : tr('המערכת זיהתה איפוס במונה ב-{at} - ייתכן שזו ההחלפה עצמה. קריאה סופית תוסיף את הצריכה פעם שנייה; אפשר להחליף בלי קריאה סופית.', { at: fmtDateTime(w.at) })}</b></div>`)}
         ${p.needs_confirm
           ? html`<sw-checkbox data-replace-confirm .checked=${this.replaceOk} label=${tr('בדקתי את הקריאה, להחליף בכל זאת')} @change=${(e: Event) => { this.replaceOk = checkedOf(e); this.replaceError = ''; }}></sw-checkbox>`
@@ -345,32 +405,62 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
   }
 
   protected renderBody(d: MeterDetail) {
-    const data = this.points.map((p) => ({ label: this.label(p), value: p.kwh }));
     return html`<div class="body" data-meter-card=${d.id}>
-      <div class="row"><span class="chip ${STATUS_CLASS[d.status]}" data-meter-status=${d.status}>${STATUS_LABEL[d.status]}</span></div>
-      <dl class="kv">
-        <dt>${tr('אזור')}</dt><dd>${d.area_name ?? '-'}${d.floor_name ? ` · ${d.floor_name}` : ''}</dd>
+      ${this.renderStatus(d)}
+      ${this.renderFacts(d)}
+      ${this.renderUse()}
+      ${this.renderEpochs(d)}
+      ${this.renderReadings()}
+      ${this.renderManage(d)}
+    </div>`;
+  }
+
+  // ---- the parts of the card (METER-CONTROL-2780: the meter's page puts the same parts side by side, src/meter-control/meter-page.ts)
+  protected renderStatus(d: MeterDetail): TemplateResult {
+    return html`<div class="row"><span class="chip ${STATUS_CLASS[d.status]}" data-meter-status=${d.status}>${STATUS_LABEL[d.status]}</span>${d.main ? html`<span class="chip c-acc nodot" data-meter-main>${tr('מונה ראשי')}</span>` : nothing}${meterLive()?.mark(d.id)}<span class="sp"></span>${meterLive()?.allValues(d.id)}</div>`;
+  }
+
+  protected renderFacts(d: MeterDetail): TemplateResult {
+    return html`<dl class="kv">
+        <dt>${d.place ? tr('מיקום') : tr('אזור')}</dt><dd data-meter-spot>${spotOf(d).name ?? '-'}${d.floor_name ? ` · ${d.floor_name}` : ''}</dd>
+        ${d.place && d.area_name ? html`<dt>${tr('אזור')}</dt><dd data-meter-area>${d.area_name}</dd>` : nothing}
         <dt>${tr('קריאה נוכחית')}</dt><dd><span class="num">${fmtKwh(d.reading_kwh)}</span> <span class="mut">${tr('קוט״ש')}</span></dd>
         <dt>${tr('דיווח אחרון')}</dt><dd><span class="num">${fmtDateTime(d.last_report_at)}</span></dd>
         <dt>${tr('יחידה')}</dt><dd>${tr('קוט״ש')} · ${tr('מונה מצטבר')}</dd>
+        ${d.ratio != null && d.ratio !== 1 ? html`<dt>${tr('מקדם שנאי')}</dt><dd><span class="num" data-meter-ratio>${d.ratio}</span></dd>` : nothing}
         <dt>${tr('בחשבונות')}</dt><dd>${d.accounts.length ? d.accounts.join(', ') : html`<span class="mut">-</span>`}</dd>
-      </dl>
-      <div class="row"><h3>${tr('צריכה')}</h3><span class="sp"></span>
+      </dl>`;
+  }
+
+  protected renderUse(): TemplateResult {
+    const data = this.points.map((p) => ({ label: this.label(p), value: p.kwh }));
+    return html`<div class="row"><h3>${tr('צריכה')}</h3><span class="sp"></span>
         ${this.rangeSeg(tr('טווח'), (r) => RANGE_LABEL[r])}</div>
-      ${this.chartError ? html`<div class="alert err" role="alert">${tr('לא ניתן לטעון את גרף הצריכה')}</div>` : barChart(data, tr('גרף צריכה, {range}', { range: RANGE_LABEL[this.range] }))}
-      <h3>${tr('תקופות מונה')}</h3>
+      ${this.chartError ? html`<div class="alert err" role="alert">${tr('לא ניתן לטעון את גרף הצריכה')}</div>` : barChart(data, tr('גרף צריכה, {range}', { range: RANGE_LABEL[this.range] }))}`;
+  }
+
+  protected renderEpochs(d: MeterDetail): TemplateResult {
+    return html`<h3>${tr('תקופות מונה')}</h3>
       <div class="list" data-epochs>${d.epochs.map((e) => html`<div class="li"><div class="grow"><div class="t1">${REASON_LABEL[e.reason] ?? e.reason} · <span class="num">${fmtDate(e.started_at)}</span></div>
-        <div class="t2 wrap">${tr('קריאת התחלה')} <span class="num">${fmtKwh(e.start_reading_kwh)}</span>${e.ended_at ? html` · ${tr('עד')} <span class="num">${fmtDate(e.ended_at)}</span>` : ''}${e.note ? ` · ${e.note}` : ''}</div></div>${e.ended_at ? nothing : html`<span class="chip acc nodot">${tr('פעיל')}</span>`}</div>`)}</div>
-      <elec-meter-readings .log=${this.log} error=${this.logError} ?canManage=${this.canManage} @open-dialog=${(e: CustomEvent<OpenDialogDetail>) => this.openReadingsDialog(e)}></elec-meter-readings>
-      ${this.actionError ? html`<div class="alert err" role="alert" data-meter-action-error>${this.actionError}</div>` : nothing}
+        <div class="t2 wrap">${tr('קריאת התחלה')} <span class="num">${fmtKwh(e.start_reading_kwh)}</span>${e.ended_at ? html` · ${tr('עד')} <span class="num">${fmtDate(e.ended_at)}</span>` : ''}${e.note ? ` · ${e.note}` : ''}</div></div>${e.ended_at ? nothing : html`<span class="chip acc nodot">${tr('פעיל')}</span>`}</div>`)}</div>`;
+  }
+
+  protected renderReadings(): TemplateResult {
+    return html`<elec-meter-readings .log=${this.log} error=${this.logError} ?canManage=${this.canManage} @open-dialog=${(e: CustomEvent<OpenDialogDetail>) => this.openReadingsDialog(e)}></elec-meter-readings>`;
+  }
+
+  protected renderManage(d: MeterDetail): TemplateResult {
+    return html`${this.actionError ? html`<div class="alert err" role="alert" data-meter-action-error>${this.actionError}</div>` : nothing}
       ${this.canManage
         ? this.actionsRow({
             rename: tr('שינוי שם'),
+            place: tr('מיקום'),
             replace: tr('החלפת מונה'),
             pause: d.status === 'paused' ? tr('חידוש') : tr('השהיה'),
             remove: tr('הסרה'),
             pauseDisabled: this.busy,
             onRename: () => this.openRename(),
+            onPlace: () => this.openPlace(),
             onReplace: () => this.openReplace(),
             onPause: () => void this.toggleStatus(),
             onRemove: () => {
@@ -378,8 +468,7 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
               this.dlg = 'remove';
             },
           })
-        : nothing}
-    </div>`;
+        : nothing}`;
   }
 
   protected renderDialogs() {
@@ -411,10 +500,21 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
         <sw-button slot="footer" variant="primary" data-rename-save ?disabled=${this.busy || (checkMeterName(this.newName, this.otherNames).duplicate && this.newName.trim() !== this.detail?.name)} @click=${() => void this.rename()}>${tr('שמירה')}</sw-button>
         <sw-button slot="footer" @click=${() => (this.dlg = '')}>${tr('ביטול')}</sw-button>
       </sw-dialog>
+      <sw-dialog ?open=${this.dlg === 'place'} heading=${tr('מיקום המונה')} data-meter-place-dialog @close=${() => (this.dlg = '')}>
+        <sw-field class="fld" label=${tr('יחידה או קומה')}>
+          <select id="pl" data-place-select ?disabled=${!this.places} @change=${(e: Event) => (this.newPlace = (e.target as HTMLSelectElement).value)}>
+            <option value="" ?selected=${!this.newPlace}>${this.places ? tr('בלי מיקום') : tr('טוען…')}</option>
+            ${this.places ? placeGroups(this.places).map((g) => html`<optgroup label=${g.label}>${g.options.map((o) => html`<option value=${o.key} ?selected=${o.key === this.newPlace}>${o.label}</option>`)}</optgroup>`) : nothing}</select></sw-field>
+        <div class="mut">${tr('מונה בלי יחידה הוא משותף, למשל מעלית או תאורת מדרגות.')}</div>
+        <sw-checkbox data-place-main label=${tr('מונה ראשי: מודד גם את המונים שאחריו ולא נספר בסך הכול')} ?checked=${this.newMain} @change=${(e: Event) => (this.newMain = checkedOf(e))}></sw-checkbox>
+        ${this.placeError ? html`<div class="alert err" role="alert" data-place-error>${this.placeError}</div>` : nothing}
+        <sw-button slot="footer" variant="primary" data-place-save ?disabled=${this.busy || !this.places} @click=${() => void this.savePlace()}>${tr('שמירה')}</sw-button>
+        <sw-button slot="footer" @click=${() => (this.dlg = '')}>${tr('ביטול')}</sw-button>
+      </sw-dialog>
       <sw-dialog ?open=${this.dlg === 'replace'} heading=${tr('החלפת מונה')} data-meter-replace-dialog @close=${() => (this.dlg = '')}>
         <div class="form">
-          <sw-field class="fld" label=${tr('קריאה סופית של המונה הישן')} unit=${tr('קוט״ש')}><input id="fr" class=${finalBad ? 'err' : ''} aria-invalid=${finalBad ? 'true' : 'false'} data-replace-final inputmode="decimal" .value=${this.finalReading} @input=${(e: Event) => this.replaceInput('finalReading', (e.target as HTMLInputElement).value)} /></sw-field>
-          <sw-field class="fld" label=${tr('קריאת התחלה של המונה החדש')} unit=${tr('קוט״ש')}><input id="sr" data-replace-start inputmode="decimal" .value=${this.startReading} @input=${(e: Event) => this.replaceInput('startReading', (e.target as HTMLInputElement).value)} /></sw-field>
+          <sw-field class="fld" label=${tr('קריאה סופית של המונה הישן')} unit=${tr('קוט״ש')} hint=${this.faceHint(this.finalReading)}><input id="fr" class=${finalBad ? 'err' : ''} aria-invalid=${finalBad ? 'true' : 'false'} data-replace-final inputmode="decimal" .value=${this.finalReading} @input=${(e: Event) => this.replaceInput('finalReading', (e.target as HTMLInputElement).value)} /></sw-field>
+          <sw-field class="fld" label=${tr('קריאת התחלה של המונה החדש')} unit=${tr('קוט״ש')} hint=${this.faceHint(this.startReading)}><input id="sr" data-replace-start inputmode="decimal" .value=${this.startReading} @input=${(e: Event) => this.replaceInput('startReading', (e.target as HTMLInputElement).value)} /></sw-field>
           <sw-field class="fld wide" label=${tr('הערה (לא חובה)')}><input id="nt" data-replace-note .value=${this.note} @input=${(e: Event) => this.replaceInput('note', (e.target as HTMLInputElement).value)} /></sw-field>
           ${this.replacePreview()}
           ${this.replaceError ? html`<div class="alert err wide" role="alert" data-replace-error>${this.replaceError}</div>` : nothing}
@@ -423,7 +523,7 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
         <sw-button slot="footer" @click=${() => (this.dlg = '')}>${tr('ביטול')}</sw-button>
       </sw-dialog>
       ${this.dlg === 'reading' || this.dlg === 'calibrate' || this.dlg === 'undo-reading' || this.dlg === 'undo-calibration'
-        ? html`<elec-reading-dialogs .meterId=${this.meterId} .log=${this.log} .kind=${this.dlg} .targetId=${this.dlgDetail?.id ?? ''} .presetFactor=${this.dlgDetail?.factor ?? ''}
+        ? html`<elec-reading-dialogs .meterId=${this.meterId} .ratio=${this.ratio} .log=${this.log} .kind=${this.dlg} .targetId=${this.dlgDetail?.id ?? ''} .presetFactor=${this.dlgDetail?.factor ?? ''}
             .presetAnchor=${this.dlgDetail?.anchor ?? ''} @close=${() => { this.dlg = ''; this.dlgDetail = null; }} @saved=${(e: CustomEvent<ReadingLog>) => void this.onReadingsSaved(e)}></elec-reading-dialogs>`
         : nothing}`;
   }

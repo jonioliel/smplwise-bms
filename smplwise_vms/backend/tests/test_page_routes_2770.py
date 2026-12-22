@@ -261,6 +261,7 @@ READS = frozenset("""access.admin.read access.events.read access.people.read acc
 
 # A helper that hides the rows of ANOTHER area inside an answer. It asks for the permission; the page does not need it: with that area closed the rows are gone here too.
 INCIDENTAL = {
+    ("services.meter_places.Reader.__init__", "tenants.view"): "the unit a meter stands in; without it the floor alone",
     ("services.app_session._mfa_refused", "identity.directory.read"): "the second factor of the caller's own session",
     ("services.factor_reset.signs_in_remotely", "identity.directory.read"): "the second factor of the caller's own session",
     ("services.automation_scope.entity_ok", "alarm.view"): "the alarm panel among the devices of an automation",

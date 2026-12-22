@@ -224,6 +224,7 @@ test.describe('electricity: adding a meter', () => {
     const mock = await open(page, '/infra/electricity/meters', { perms: PERMS.bills });
     await ready(page);
     await page.locator(`${PAGE} [data-add-meter]`).first().click();
+    await page.locator(`${PAGE} elec-connect-wizard [data-connect-manual]`).click(); // METERS-EASY-CONNECT-2780: one sensor by hand, a step aside from the wizard
     const dlg = page.locator(`${PAGE} [data-add-dialog]`);
     const list = dlg.locator('[data-picker-list]');
     await expect(list).toBeVisible();
