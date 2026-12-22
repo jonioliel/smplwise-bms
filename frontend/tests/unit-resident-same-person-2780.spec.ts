@@ -237,11 +237,15 @@ test.describe('RESIDENT-SAME-PERSON-2780 rule 1: a request goes only with a sess
 
 interface Page { doc: MiniDocument; gate: Gate; app: ResidentApp; store: SavedState; root: MiniElement; $(s: string): MiniElement | null; words(): string }
 let restore: (() => void) | null = null;
+let pages = 0;
 test.afterEach(() => { restore?.(); restore = null; });
 
 function page(gate = new Gate(), storage = new FakeStorage()): Page {
   const m = installMiniDom();
   restore = m.restore;
+  // a browser has one page for a module; here the sections' memory outlives a page: another person's drawing empties it for the next one
+  // (and a confirm step that another spec of this process left open on its own page is closed)
+  for (const id of ['home', 'inquiries', 'payments', 'settings']) draw(id, bare(C, -(pages += 1))).querySelector('[data-action="signout-cancel"]')?.click();
   const root = m.doc.createElement('div');
   m.doc.body.appendChild(root);
   const store = new SavedState(storage);
@@ -333,10 +337,10 @@ test.describe('RESIDENT-SAME-PERSON-2780 the page says it, and goes on as the pe
   test('a sign-out after a new sign-in leaves this page only: the other person stays signed in, with what was saved for them', async () => {
     const storage = new FakeStorage();
     const p = await opened(new Gate(), storage);
+    await press(p, 'nav [data-tab="settings"]'); // its own reads are answered; the next request is the sign-out
     otherTab(p, storage);
     const theirs = new SavedState(storage);
     theirs.writePart('inquiries.list', listOf(B));
-    await press(p, 'nav [data-tab="settings"]');
     await press(p, '[data-action="signout"]');
     await press(p, '[data-action="signout-confirm"]');
     expect(p.gate.as(B)).toEqual([]);
