@@ -144,6 +144,19 @@ test('an event with them keeps its buttons', async ({ page }) => {
   await expect(page.locator('investigate-event-detail').getByText('הנגן המלא עם ציר הזמן')).toBeVisible();
 });
 
+test('the recordings without the exports and the cases: the player has neither button, and has both with their pages', async ({ page }) => {
+  const cameras = { cameras: [{ id: 'cam-1', recorder_id: 'main', channel: 1, name: 'כניסה ראשית', alias: 'כניסה ראשית', enabled: true, status: 'online', can_view_live: true, can_playback: true }], floors: [], rooms: [], can_sync: false };
+  const PLAYBACK = '#/investigate/playback';
+  const player = page.locator('investigate-playback');
+  const mock = await installPageAccessMock(page, { person: guard([PLAYBACK, '#/investigate/events'], { recordings: true }, OPERATOR), extra: { cameras } });
+  await gotoApp(page, at('/investigate/playback'));
+  await expect(player).toBeVisible();
+  await expect(player.locator('[data-export], [data-add-to-case]')).toHaveCount(0);
+  mock.change({ page_access: { open: [PLAYBACK, '#/investigate/exports', '#/investigate/cases'], home: '', recordings: true, views: null, sources_limited: false } });
+  await expect(player.locator('[data-export]')).toBeVisible();
+  await expect(player.locator('[data-add-to-case]')).toBeVisible();
+});
+
 test('nobody is limited: the menu is what it was', async ({ page }) => {
   await installPageAccessMock(page, { person: { permissions: OPERATOR } });
   await gotoApp(page, at('/live/wall'));
