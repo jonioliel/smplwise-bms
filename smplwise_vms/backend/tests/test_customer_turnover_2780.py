@@ -688,6 +688,32 @@ def test_neither_customer_reads_anything_of_the_other(w, water):
     assert done["next"] is None and done["opened"] == [], "her side of the turnover does not name who came"
 
 
+def test_the_list_and_the_log_of_one_customer_say_nothing_of_the_other(w, water):
+    """The list of turnovers for whoever keeps the residents only (no bills), and the audit log: closed to him, and no row of it ties one
+    customer to the other or carries a name or an amount."""
+    everything = f"{API}/audit?prefix=&limit=500"
+    before = {r["id"] for r in w.ask("GET", everything)["rows"]}
+    w.save()
+    old, new = w.ask("GET", f"{URL}/{w.old['id']}"), w.next_card()
+
+    def marks(customer: dict, name: str, phone: str, tax: str) -> list[str]:
+        return [customer["id"], customer["billing"]["id"], customer["holdings"][0]["id"], name, phone, tax, w.g.cards[name]["id"],
+                *(x["id"] for base in (f"{API}/energy", WATER) for x in w.accounts(customer, base) + w.bills(customer, base))]
+
+    of_old, of_new, money = marks(old, OLD, PHONE_A, OLD_TAX), marks(new, NEW, PHONE_D, NEW_TAX), ["198.24", "118.95", "336.00", "6.720"]
+    tenants = manager_of(w)
+    assert w.ask("GET", everything, user=tenants, expect=403)["code"], "the audit log is the system administrators'"
+    for customer, own, foreign in ((new, of_new, of_old), (old, of_old, of_new)):
+        listed = json.dumps(w.ask("GET", w.url(customer=customer), user=tenants), ensure_ascii=False)
+        assert customer["id"] in listed and [x for x in foreign + money if x in listed] == []
+        assert [x for x in own if x in listed and x not in (customer["id"], customer["name"], customer["holdings"][0]["id"])] == [], "no account and no bill either"
+        rows = w.ask("GET", f"{API}/audit?prefix=customers.turnover&resource_id={customer['id']}")["rows"]
+        logged = json.dumps(rows, ensure_ascii=False)
+        assert len(rows) == 1 and [x for x in foreign + money + [customer["name"]] if x in logged] == []
+    made = json.dumps([r for r in w.ask("GET", everything)["rows"] if r["id"] not in before], ensure_ascii=False)
+    assert "customers.turnover" in made and [x for x in [OLD, NEW, PHONE_A, PHONE_D, OLD_TAX, NEW_TAX, *money] if x in made] == [], "ids and codes only"
+
+
 def test_consumption_of_the_other_is_not_in_the_history_nor_on_the_paper(w, water):
     """The history of an account and the chart of a bill reach back to earlier periods of the same meter: they stop at the turnover."""
     w.save()
@@ -831,7 +857,7 @@ def test_the_log_says_what_was_done_without_a_name(w):
     done = w.save()
     w.undo(done)
     rows = w.g.rows("SELECT action, details_json FROM audit_log WHERE action LIKE 'customers.turnover%' ORDER BY rowid")
-    assert [r["action"] for r in rows] == ["customers.turnover", "customers.turnover.undo"]
+    assert [r["action"] for r in rows] == ["customers.turnover"] * 2 + ["customers.turnover.undo"] * 2, "one row for each customer"
     assert [x for x in (OLD, NEW, PHONE_A, PHONE_D, "198.24") if x in json.dumps(rows, ensure_ascii=False)] == []
     with w.db.connection(mode="read") as conn:
         kept = json.dumps([tuple(r) for r in conn.execute("SELECT key, value FROM settings WHERE key LIKE 'customers.%'").fetchall()], ensure_ascii=False)

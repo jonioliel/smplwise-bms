@@ -494,9 +494,7 @@ def save(reach: Reach, settings: Any, customer_id: str, body: Mapping[str, Any],
         raise _refusal(reach, "turnover_missing", "missing", missing=p.view["missing"])
     with _whole(conn):
         record = _write(reach, p, body, request_id)
-    audit(conn, actor=reach.principal, action="customers.turnover", decision="allowed", resource_type="customer", resource_id=customer_id, request_id=request_id,
-          details={"turnover": record["id"], "holding": p.holding["id"], "ends_on": record["ends_on"], "starts_on": record["starts_on"], "next": record["to"],
-                   "accounts": len(p.accounts), "accepted_missing": sorted({i["code"] for i in p.view["missing"]})})
+    _log(reach, "customers.turnover", record, request_id, accounts=len(p.accounts), accepted_missing=sorted({i["code"] for i in p.view["missing"]}))
     return _view(reach, record, customer_id)
 
 
@@ -508,6 +506,15 @@ def _whole(conn: sqlite3.Connection) -> Iterator[None]:
             yield
     except store.TenantsError as e:
         raise conflict(e.code, t("customer_turnover.card_refused")) from None
+
+
+def _log(reach: Reach, action: str, record: Mapping[str, Any], request_id: str | None, **more: Any) -> None:
+    """One row for each customer. Neither names the other: only the id of the turnover joins them, and it opens nothing by itself."""
+    for side, customer_id, holding, day in (("leaving", record["from"], record["holding"], record["ends_on"]),
+                                            ("entering", record["to"], record["new_holding"], record["starts_on"])):
+        if customer_id:
+            audit(reach.conn, actor=reach.principal, action=action, decision="allowed", resource_type="customer", resource_id=customer_id, request_id=request_id,
+                  details={"turnover": record["id"], "side": side, "holding": holding, "day": day, **more})
 
 
 def _write(reach: Reach, p: _Plan, body: Mapping[str, Any], request_id: str | None) -> dict[str, Any]:
@@ -636,6 +643,7 @@ def _view(reach: Reach, record: Mapping[str, Any], customer_id: str) -> dict[str
     c, h = reach.customer(customer_id), _holding(conn, record)
     building = h["building_id"] if h else None
     who = {"id": c["id"], "name": c["name"]}
+    place = _place({**h, "id": record["holding" if side == "leaving" else "new_holding"]}) if h and (reach.bills_edit or reach.building(building)) else None
     finals, opened = [], []
     for a in record["accounts"]:
         m = {"energy": eb, "water": wb}[a["m"]]
@@ -655,7 +663,7 @@ def _view(reach: Reach, record: Mapping[str, Any], customer_id: str) -> dict[str
     else:
         why = _in_the_way(reach, record) if may else [_issue("not_allowed")]
     return {"id": record["id"], "created_at": record["at"], "side": side, "customer": who if side == "leaving" else None,
-            "next": who if side == "entering" else None, "place": _place(h) if h and (reach.bills_edit or reach.building(building)) else None,
+            "next": who if side == "entering" else None, "place": place,
             "ends_on": record["ends_on"], "starts_on": record["starts_on"], "finals": finals, "opened": opened,
             "undo": {"possible": not why, "why": why, "permanent": _stays(reach, record) if side == "leaving" and may else []}}
 
@@ -714,8 +722,7 @@ def undo(reach: Reach, settings: Any, customer_id: str, turnover_id: str, reques
     left = _stays(reach, record)
     with _whole(conn):
         left += _take_back(reach, settings, record, request_id)
-    audit(conn, actor=reach.principal, action="customers.turnover.undo", decision="allowed", resource_type="customer", resource_id=customer_id,
-          request_id=request_id, details={"turnover": record["id"], "holding": record["holding"], "next": record["to"]})
+    _log(reach, "customers.turnover.undo", record, request_id)
     return {"id": record["id"], "not_restored": left}
 
 

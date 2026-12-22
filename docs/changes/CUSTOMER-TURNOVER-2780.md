@@ -172,7 +172,8 @@ no longer be computed), `unit_left`, and `link_lost` (a resident's extra unit th
   earlier start of the new one. An account that was never part of a turnover has no row, and nothing about it changes.
 - **What an undo needs** is one settings row per turnover: ids and dates, never a name. No migration.
 - **The account's name** is on the bills of the next customer, so a name that carries a name of who left is written anew from the place.
-- **Audit**: `customers.turnover` and `customers.turnover.undo`, with ids, dates and codes only.
+- **Audit**: `customers.turnover` and `customers.turnover.undo`, one row for each of the two customers, with ids, dates and codes only. No row
+  names the other customer; the id of the turnover joins the two, and it opens nothing by itself.
 
 ## 4. Not built
 
