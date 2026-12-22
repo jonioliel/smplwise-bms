@@ -152,7 +152,7 @@ test.describe('TENANTS-MULTI-UNIT the residents tab', () => {
     await expect(dlg).toHaveCount(0);
     expect(calls.adds).toEqual([{ revision: 4, unit_id: 'u7' }]);
     await expect(c.locator('[data-extra-unit="u7"]')).toContainText('דירה 7');
-    await expect(scr(page).locator('[data-notice]')).toContainText('נוספה לכרטיס');
+    await expect(scr(page).locator('[data-notice]')).toContainText('נוספה יחידה: דירה 7');
     await noScroll(page);
   });
 
