@@ -110,6 +110,11 @@ def add_mapping(conn: sqlite3.Connection, *, recorder_id: str, camera_key: str, 
     return {"id": mid, "recorder_id": recorder_id, "camera_key": camera_key, "frigate_zone": frigate_zone, "area_id": area_id}
 
 
+def mapping_recorder(conn: sqlite3.Connection, mapping_id: str) -> str | None:
+    row = conn.execute("SELECT recorder_id FROM zone_count_map WHERE id = ?", (mapping_id,)).fetchone()
+    return row["recorder_id"] if row is not None else None
+
+
 def delete_mapping(conn: sqlite3.Connection, mapping_id: str) -> dict[str, Any]:
     row = conn.execute("SELECT * FROM zone_count_map WHERE id = ?", (mapping_id,)).fetchone()
     if row is None:

@@ -113,7 +113,9 @@ ACCESS_TABLES = ["users", "auth_local_credentials", "identity_links", "groups", 
                  # CR-033: where stations sit (station scope), which relay each WisKey lock is, and the door grant card's own bindings
                  "intercom_station_placement", "intercom_door_map", "door_grant_bindings",
                  # HOME-SIMPLE-2420 (migration 0211): who sees the home or the full interface, home-only and wall-panel locks
-                 "home_interface_policy"]
+                 "home_interface_policy",
+                 # PAGE-ACCESS-2770 (migration 0260): the page and recorder choice of a user or a role - losing it would OPEN what was closed
+                 "page_access"]
 # USR2-FIX F9 (CR-USR2 §1a.6 "failure counters never travel in a backup"): the per-account failure counter, the ceiling lock and
 # who last unlocked it are columns of auth_local_credentials. They are left out of every archive and ignored in an archive that
 # has them (an older one), so a restored row starts with the column defaults (no failures, no lock).
@@ -179,6 +181,7 @@ NEVER_EXPORTED_TABLES = NEVER_EXPORTED_TABLES | _tenants_backup.NEVER  # TENANTS
 KEEP_WHEN_ABSENT = frozenset({"door_automations", "device_bulk_protected", "device_switch_classified", "frigate_changes", "frigate_review_state", *DEVICE_TYPE_TABLES, "plan_view_prefs", *MAINTENANCE_TABLES}) | _energy_backup.KEEP_WHEN_ABSENT | _water_backup.KEEP_WHEN_ABSENT
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"camera_rooms"}  # WALL-ROOMS-2630: an older archive does not forget the rooms chosen by hand
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"equipment_register"}  # SITE-HANDOVER-2640: an older archive does not forget the register
+KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"page_access"}  # PAGE-ACCESS-2770: an older archive never opens what was closed to somebody
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | _tenants_backup.KEEP_WHEN_ABSENT  # TENANTS-CORE-2690: an older archive never wipes the residents' list
 OPTIONAL_TABLES = {"audit": ["audit_log"], "events": ["events"]}
 if NEVER_EXPORTED_TABLES & set(PROJECT_TABLES + ACCESS_TABLES + OPTIONAL_TABLES["audit"] + OPTIONAL_TABLES["events"]):

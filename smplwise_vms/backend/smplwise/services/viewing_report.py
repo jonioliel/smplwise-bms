@@ -223,6 +223,10 @@ class Reach:
             self.known_entities = frozenset(self._n.entities)
             self.denied_entities = frozenset(rid for (rt, rid), places in self._n.places.items()
                                              if rt == "ha_entity" and any(self._anchor_chain(pl) & self.deny for pl in places))
+            from .page_sources import Sources
+
+            if not Sources(conn, principal).recorder(None, PERMISSION):  # PAGE-ACCESS-2770-SWEEP: the line of the cameras without a recorder is closed
+                self.known_entities, self.denied_entities = frozenset(), self.known_entities
 
     @staticmethod
     def _anchor_chain(place: tuple[str, str, str]) -> set[tuple[str, str]]:

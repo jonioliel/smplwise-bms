@@ -22,6 +22,7 @@ from ..mode import ensure_nvr  # NVR-less mode: 409 nvr_not_configured, after th
 from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import nvr_settings
 from ..services.access import camera_allowed, camera_scope, require_camera
+from ..services.page_sources import Sources
 from ._common import raw_body as _raw_body, rid as _rid
 from .nvr_write import json_body
 
@@ -50,7 +51,8 @@ def recorders(request: Request, principal: Principal = Depends(current_principal
     require(conn, principal, PERMISSION, INSTALLATION)
     settings = settings_of(request)
     ensure_nvr(settings)
-    return nvr_settings.list_recorders(conn, settings, _can_write(conn, principal))
+    sources = Sources(conn, principal)  # PAGE-ACCESS-2770-SWEEP: a recorder closed to the caller is neither read nor listed
+    return nvr_settings.list_recorders(conn, settings, _can_write(conn, principal), lambda rid: sources.recorder(rid, PERMISSION))
 
 
 @router.get("/nvr/cameras")
@@ -58,7 +60,8 @@ def cameras(request: Request, recorder_id: str | None = RECORDER_ID, principal: 
     require(conn, principal, PERMISSION, INSTALLATION)
     settings = settings_of(request)
     ensure_nvr(settings)
-    result = nvr_settings.list_cameras(conn, settings, camera_scope(conn, principal, PERMISSION), recorder_id, _can_write(conn, principal))
+    scope = camera_scope(conn, principal, PERMISSION)
+    result = nvr_settings.list_cameras(conn, settings, scope, recorder_id, _can_write(conn, principal), Sources(conn, principal).lists_recorder(scope, PERMISSION))
     result["can_batch"] = result["can_write"]  # CR-020 S2C: the batch is always on (owner 2026-10-03) for whoever may write
     audit(conn, actor=principal, action="nvr.cameras.read", decision="allowed", resource_type="installation", resource_id="*", request_id=_rid(request), details=nvr_settings.audit_details(result))
     return result

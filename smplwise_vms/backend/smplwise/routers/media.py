@@ -36,6 +36,8 @@ from ..services import live_codec as lc
 from ..services import support_windows
 from ..services.access import camera_decision, require_camera
 from ..services.leases import CameraLease
+from ..services import page_sources
+from ..services.page_sources import SocketGate, Sources
 from ..services.relay import close_with_error, relay_ws, sanitize_upstream_frame
 from .settings import read_settings
 from ..services.settings_store import setting_value
@@ -309,7 +311,38 @@ def sync_streams(request: Request, force: bool = Query(False), principal: Princi
     require(conn, principal, "sources.configure", INSTALLATION)
     ensure_nvr(settings_of(request))  # NVR-less mode: no camera streams to create (after the permission check)
     ensure_capability(settings_of(request), "live_video")  # NN1: no go2rtc = 409 capability_unavailable, never a 503
-    return autosync.ensure_streams(settings_of(request), conn, actor=principal, request_id=_rid(request), reason="manual", force=force)
+    closed = Sources(conn, principal).closed_recorders("sources.configure")  # PAGE-ACCESS-2770-SWEEP
+    if force:  # reconnects everyone who watches any recorder: not for a person to whom one of them is closed
+        for rid in sorted(closed)[:1]:
+            page_sources.refuse(conn, principal, "recorder", rid, "sources.configure", _rid(request))
+    out = autosync.ensure_streams(settings_of(request), conn, actor=principal, request_id=_rid(request), reason="manual", force=force)
+    return _without_recorders(out, closed) if closed else out
+
+
+def _without_recorders(out: dict[str, Any], closed: frozenset[str]) -> dict[str, Any]:
+    """The sync's answer without the names of the closed recorders (its counts are the installation's)."""
+    details = [d for d in out.get("failed_recorder_details") or [] if d["recorder_id"] not in closed]
+    failed = out.get("failed_recorders")
+    kept = {k: v for k, v in failed.items() if k not in closed} if isinstance(failed, dict) else [r for r in failed or [] if r not in closed]
+    prefixes = tuple(f"{g2.STREAM_PREFIX}{rid}_ch" for rid in closed)
+    return {**out, "streams": [n for n in out.get("streams") or [] if not str(n).startswith(prefixes)],
+            **({"failed_recorder_details": details} if "failed_recorder_details" in out else {}), **({"failed_recorders": kept} if "failed_recorders" in out else {})}
+
+
+def _open_streams(conn: sqlite3.Connection, closed: frozenset[str]) -> tuple[str, ...]:
+    """The beginnings of the stream names that belong to the cameras left open (a recorder's channel, or a camera with its own address)."""
+    from ..services import camera_sources
+
+    out: list[str] = []
+    for r in store.camera_streams(conn):
+        if r["id"] in closed:
+            continue
+        for name in (lambda: g2.stream_name(r["recorder_id"], r["channel"], "sub"), lambda: camera_sources.stream_name(r["id"], "sub")):
+            try:
+                out.append(name().removesuffix("sub"))
+            except (ValueError, TypeError):  # an id that gives no plain stream name has no stream
+                continue
+    return tuple(out)
 
 
 @router.get("/media/streams")
@@ -322,20 +355,29 @@ def list_streams(request: Request, principal: Principal = Depends(current_princi
     # GO2RTC-STREAM-SYNC-2436: `online` is "go2rtc pulls it right now"; an on-demand stream nobody watches is `state` "idle" (ready), not down
     ours = [{"name": s.name, "online": s.online, "state": s.state, "consumers": s.consumers, "sources": [g2.redact_source(s.name, u) for u in s.sources]}
             for s in streams.values() if s.name.startswith(g2.STREAM_PREFIX)]
+    foreign = len(streams) - len(ours)
+    closed = Sources(conn, principal).closed_cameras("sources.configure")
+    if closed:  # PAGE-ACCESS-2770-SWEEP: only the streams of the cameras left open to him
+        mine = _open_streams(conn, closed)
+        ours = [s for s in ours if s["name"].startswith(mine)]
     info = client.info()
     # CR-LIVE-SOCKET-CAPS (03:F23, lead decision L9): go2rtc's whole `/api` answer carries its host and its configuration file
     # path; the one screen that reads this route (system diagnostics) shows the version only, so only the version leaves
-    return {"go2rtc": {"version": info.get("version")}, "streams": ours, "foreign_streams": len(streams) - len(ours)}
+    return {"go2rtc": {"version": info.get("version")}, "streams": ours, "foreign_streams": foreign}
 
 
 @router.get("/media/sessions")
 def list_sessions(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     require(conn, principal, "system.configure", INSTALLATION)
     now = time.time()
+    sources = Sources(conn, principal)  # PAGE-ACCESS-2770-SWEEP: a session names its camera (an id that is no camera is a station's or a home camera's)
+    closed = sources.closed_any("system.configure", "video.live")
+    others = sources.recorder(None, "video.live")
     return {
         "sessions": [
             {"id": s.id, "camera_id": s.camera_id, "stream": s.stream, "username": s.username, "seconds": int(now - s.started_at), "bytes_down": s.bytes_down}
             for s in REGISTRY.sessions.values()
+            if s.camera_id not in closed and (others or store.camera(conn, s.camera_id) is not None)
         ],
         "max_live_sessions": setting_value(conn, "media.max_live_sessions"),
     }
@@ -504,7 +546,9 @@ async def _principal_for_ws(websocket: WebSocket) -> Principal | None:
         # the home interface opens only the home interface's own sockets, and not a category the administrator hid for them.
         # SUPPORT-WINDOW-2670: and the support window's own judgement once more (as auth.shared_steps does for HTTP), whatever kind of
         # session the socket came with - the product session judged it already (local_identity.remote_principal_ws), an app session did not.
-        from ..services import home_interface, presence, service_identity, support_windows
+        # PAGE-ACCESS-2770-SWEEP: and the page choice and the closed recorders (auth.shared_steps runs both for every HTTP request); a choice
+        # that changes while the socket is open is followed by the socket itself (services/page_sources.SocketGate)
+        from ..services import home_interface, page_access, page_sources, presence, service_identity, support_windows
 
         with db.connection() as conn:
             service_identity.refuse_service_principal(conn, principal, None)
@@ -514,6 +558,9 @@ async def _principal_for_ws(websocket: WebSocket) -> Principal | None:
                              root_path=websocket.scope.get("root_path") or "")
             home_interface.enforce(conn, principal, websocket.scope.get("path") or "", None,
                                    root_path=websocket.scope.get("root_path") or "", method="GET")
+            page_access.enforce(conn, principal, websocket.scope.get("path") or "", None,
+                                root_path=websocket.scope.get("root_path") or "", method="GET")
+            page_sources.guard(conn, principal, websocket)
             support_windows.enforce(conn, principal, websocket.scope.get("path") or "", root_path=websocket.scope.get("root_path") or "", socket=True)
 
     try:
@@ -610,6 +657,7 @@ async def _live_relay(
         await _refuse_remote_cap(websocket, db, principal, resource_id, refusal, chain, resource_type)
         return
     REGISTRY.sessions[session.id] = session
+    lease.gate = SocketGate(db, principal, websocket)  # PAGE-ACCESS-2770-SWEEP: a page closed while the video plays ends it too
     if hello is not None:
         # LIVE-H265-2341: which stream the server chose (`arx/stream`), before go2rtc's own signalling; a player that does not
         # know the frame ignores it (an unknown `type`)
@@ -807,9 +855,11 @@ async def live_ha_ws(websocket: WebSocket, entity_id: str,
     def _authorize() -> tuple[Decision | None, int, int]:
         with db.connection() as conn:
             decision = authorize(conn, principal, "video.live", INSTALLATION)
-            if not (decision.allowed and hls.viewer_allowed(conn, principal, entity_id)):
+            # PAGE-ACCESS-2770-SWEEP: a Home Assistant camera belongs to no recorder - the line "other" of the recorder choice
+            other = Sources(conn, principal).recorder(None, "video.live")
+            if not (decision.allowed and other and hls.viewer_allowed(conn, principal, entity_id)):
                 audit(conn, actor=principal, action="video.live", decision="denied", resource_type="ha_entity", resource_id=entity_id,
-                      reason=decision.reason if not decision.allowed else "not_available", under=decision)
+                      reason=decision.reason if not decision.allowed else "not_available" if other else "recorder_closed", under=decision)
                 return None, 0, 0
             s = read_settings(conn)
             return decision, s["media.max_live_sessions"], s["remote.max_live_streams"]

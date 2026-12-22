@@ -729,7 +729,7 @@ def _transit_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
     return None
 
 
-def _self_heal_check(settings: Settings, conn: sqlite3.Connection, ha_only: bool) -> dict[str, Any] | None:
+def _self_heal_check(settings: Settings, conn: sqlite3.Connection, ha_only: bool, skip: frozenset[str] = frozenset()) -> dict[str, Any] | None:
     # SELF-HEAL-2660: the automatic camera restart - shown only while it is on (off, the default, has nothing to say), with its counts; a
     # warning when a camera did not come back, when the tickets module is on without a department for its tickets, or when no supported
     # recorder allows changes. No device I/O.
@@ -749,7 +749,7 @@ def _self_heal_check(settings: Settings, conn: sqlite3.Connection, ha_only: bool
     able = any(sup and writes for sup, writes, _v in (self_heal.recorder_caps(settings, rid) for rid in recs))
     dept = cfg["ticket_department_id"]
     no_dept = taccess.module_on(conn) and (not dept or not (tstore.department(conn, dept) or {}).get("active"))
-    paused = self_heal.paused_recorders(conn, recs, clk)
+    paused = [p for p in self_heal.paused_recorders(conn, recs, clk) if p["id"] not in skip]
     names = {str(r[0]): str(r[1] or r[0]) for r in conn.execute("SELECT id, name FROM recorders").fetchall()} if paused else {}
     zone = site_zone(conn)
     local = lambda iso: (parse_utc(iso).astimezone(zone).strftime("%H:%M") if iso else "")  # noqa: E731
@@ -794,14 +794,14 @@ def _colour_findings(settings: Settings, conn: sqlite3.Connection, summary: bool
         return []
 
 
-def _colour_check(settings: Settings, conn: sqlite3.Connection) -> dict[str, Any] | None:
+def _colour_check(settings: Settings, conn: sqlite3.Connection, skip: frozenset[str] = frozenset()) -> dict[str, Any] | None:
     """COLOR-FOLLOWUP-2621: camera streams whose viewers receive the bad colour flag of COLOR-FLAG-2620 (an identity / GBR colour
     description on ordinary YCbCr video: green and purple in browsers), read from the MSE init segments the live relay forwards and from
     the exports the add-on remuxes (services/colour_evidence.py) - no device call, no poll; and streams whose live codec disagrees with
     the registry, where the codec guard withholds the fix (`mismatch`, vendor_io.live_fix_codec); and streams that did not start with
     the fix, which the guard holds off (`suspect`, M1 - the video plays without it). A WARNING (orange, HEALTH-WARN-2620): the video
     plays, only its colours are wrong. Shown only when there is something to say."""
-    found = _colour_findings(settings, conn)
+    found = [f for f in _colour_findings(settings, conn) if f["camera_id"] not in skip]
     if not found:
         return None
     items = [t("health.colour.item", name=f["name"], stream=t(f"health.colour.stream.{f['profile']}"), reason=t(f"health.colour.reason.{f['reason']}"))
@@ -869,14 +869,14 @@ def _recording_proof_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
                                *[t(f"health.recproof.{k}", n=c[k]) for k in ("filling", "weaker") if c[k]]]), **c)
 
 
-def _warranty_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
+def _warranty_check(conn: sqlite3.Connection, skip: frozenset[str] = frozenset()) -> dict[str, Any] | None:
     """SITE-HANDOVER-2640: a WARNING (orange, never the banner) while a device in the equipment register has a warranty that ends within
     `handover.warranty_notice_days` local days (0 = off). Shown only when there is something to say; never a device call."""
     from . import equipment_register, site_handover
 
     try:
         days = site_handover.number(conn, "handover.warranty_notice_days")
-        soon = equipment_register.warranty_soon(conn, days)
+        soon = [d for d in equipment_register.warranty_soon(conn, days) if d["device_id"] not in skip]
     except Exception:  # noqa: BLE001 - the health report never fails because of the register
         return None
     if not soon:
@@ -1076,9 +1076,10 @@ def _stream_sync_items(conn: sqlite3.Connection) -> list[dict[str, Any]]:
             for rid, name, f in _stream_failures(conn) if rid not in off and not recorder_health.counts(conn, rid)]
 
 
-def _stream_sync_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
-    """NMC-VIDEO-2632: the report's line for the recorders above (None when every recorder was synced)."""
-    failed = _stream_failures(conn)
+def _stream_sync_check(conn: sqlite3.Connection, skip: frozenset[str] = frozenset()) -> dict[str, Any] | None:
+    """NMC-VIDEO-2632: the report's line for the recorders above (None when every recorder was synced). `skip` here and in the other checks
+    that write names into their sentence: what is closed to one reader (services/health_for_reader.py)."""
+    failed = [f for f in _stream_failures(conn) if f[0] not in skip]
     if not failed:
         return None
     listed = ", ".join(t("health.stream_sync.item", name=name, n=int(f.get("streams") or 0), m=int(f.get("of") or f.get("streams") or 0), code=str(f.get("code"))) for _rid, name, f in failed)

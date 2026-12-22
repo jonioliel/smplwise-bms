@@ -311,7 +311,16 @@ def test_the_operations_guide_never_shows_the_key_password():
 def test_no_key_or_package_is_tracked():
     out = subprocess.run(["git", "-C", str(ROOT), "ls-files", "--", "*.jks", "*.keystore", "*.p12", "*.pfx", "*.pem", "*.apk", "*.aab",
                           "*.idsig", "keystore.properties", "*/keystore.properties"], capture_output=True, text=True, check=True)
-    assert out.stdout.strip() == ""
+    # TENANTS-RESIDENT-KEY-2730: the residents' package itself is the one exception - by exact path, with its description, and only while
+    # the server's own check accepts it (the recorded certificate); every site builds the add-on from the public branch
+    tracked = set(out.stdout.split())
+    placed = "smplwise_vms/downloads/SmplWiseResident.apk"
+    if placed in tracked:
+        from smplwise.services.tenants import app_release
+
+        assert app_release.status(ROOT / "smplwise_vms" / "downloads").problem is None
+        tracked.discard(placed)
+    assert tracked == set()
     ignore = _text(SHELL / ".gitignore")
     for pat in ("*.jks", "*.keystore", "*.p12", "*.apk", "keystore.properties"):
         assert pat in ignore.splitlines(), pat

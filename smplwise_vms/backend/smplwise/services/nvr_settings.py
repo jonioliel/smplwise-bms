@@ -109,8 +109,8 @@ def recorder_card(conn: sqlite3.Connection, adapter: RecorderAdapter) -> dict[st
     }
 
 
-def list_recorders(conn: sqlite3.Connection, settings: Settings, can_write: bool = False) -> dict[str, Any]:
-    cards = [recorder_card(conn, registry.adapter_for(conn, settings, rid)) for rid in registry.recorder_ids(conn)]
+def list_recorders(conn: sqlite3.Connection, settings: Settings, can_write: bool = False, recorder_ok: Callable[[str], bool] = lambda _rid: True) -> dict[str, Any]:
+    cards = [recorder_card(conn, registry.adapter_for(conn, settings, rid)) for rid in registry.recorder_ids(conn) if recorder_ok(rid)]
     return {"recorders": cards, "can_write": can_write and any(c["capabilities"]["write_encodings"] for c in cards)}
 
 
@@ -237,10 +237,12 @@ def read_recorder(conn: sqlite3.Connection, adapter: RecorderAdapter) -> dict[st
     return {"cameras": cameras, "stale": streams_error is not None, "error": streams_error}
 
 
-def list_cameras(conn: sqlite3.Connection, settings: Settings, scope: CameraScope, recorder_id: str | None = None, can_write: bool = False) -> dict[str, Any]:
+def list_cameras(conn: sqlite3.Connection, settings: Settings, scope: CameraScope, recorder_id: str | None = None, can_write: bool = False,
+                 recorder_ok: Callable[[str], bool] = lambda _rid: True) -> dict[str, Any]:
     """API section 3.2: every channel of the recorder(s) with every stream. A camera outside the caller's scope (T055 deny) is
     left out; a channel Arx has no camera row for yet (discovery has not run) is shown to installation-wide holders only."""
-    ids = [recorder_id] if recorder_id else registry.recorder_ids(conn)
+    # PAGE-ACCESS-2770-SWEEP: a recorder none of whose cameras can be in the answer is not read (and its state is not told)
+    ids = [recorder_id] if recorder_id else [rid for rid in registry.recorder_ids(conn) if recorder_ok(rid)]
     out: list[dict[str, Any]] = []
     failed: list[str] = []
     stale = False

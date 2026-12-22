@@ -25,7 +25,7 @@ from ..services.rbac_admin import (
     group_reach_problem, in_reach, insert_binding, is_member, keep_an_admin, local_binding_check, rendered_labels, revoke_one, scope_in_reach,
     touch_group, user_known, validate_binding,
 )
-from . import access_audit, access_bindings, access_custom_roles, access_directory, access_roles
+from . import access_audit, access_bindings, access_custom_roles, access_directory, access_roles, page_access
 from .access_audit import (
     PreviewBody, list_audit, preview,
 )
@@ -44,7 +44,7 @@ from .access_roles import (
 )
 
 # the parts that declare routes, in the old route order (a test that walks this router's routes walks these)
-PARTS = (access_directory.router, access_roles.router, access_bindings.router, access_audit.router, access_custom_roles.router)
+PARTS = (access_directory.router, access_roles.router, access_bindings.router, access_audit.router, access_custom_roles.router, page_access.router)
 router = APIRouter()
 for _part in PARTS:
     router.include_router(_part)

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import urlsplit, urlunsplit
 
 import httpx
@@ -241,6 +242,7 @@ def test_media_streams_reports_state_and_viewers(monkeypatch):
     monkeypatch.setattr(media, "require", lambda *a, **k: None)
     monkeypatch.setattr(media, "ensure_capability", lambda *a, **k: None)
     monkeypatch.setattr(media, "settings_of", lambda _r: object())
+    monkeypatch.setattr(media, "Sources", lambda *_a: SimpleNamespace(closed_cameras=lambda *_p: frozenset()))  # nobody's choice closes a camera
 
     class Conn:
         pass

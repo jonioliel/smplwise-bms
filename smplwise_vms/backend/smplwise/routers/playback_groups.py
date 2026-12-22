@@ -23,6 +23,7 @@ from ..services import playback_groups as pg
 from ..services import playback_groups_store as store
 from ..services import recorder_clock
 from ..services.access import camera_scope
+from ..services.page_sources import Sources
 from ..services.timeutil import iso_utc, parse_utc
 from .playback import SeekBody, _segment_for
 from .recordings import camera_for_playback
@@ -46,7 +47,9 @@ def _owned(conn: sqlite3.Connection, principal: Principal, group_id: str) -> pg.
     group = pg.GROUPS.get(group_id)
     if not group:
         raise ApiError(404, "not_found", "קבוצת הניגון לא נמצאה (אולי פגה).")
-    if group.user_id != principal.user_id and not authorize(conn, principal, "system.configure", INSTALLATION).allowed:
+    if group.user_id != principal.user_id and (
+            not authorize(conn, principal, "system.configure", INSTALLATION).allowed
+            or not Sources(conn, principal).closed_any("system.configure", "video.playback").isdisjoint({s.camera_id for s in pg.sessions_of(group)} | set(group.missing))):
         raise audited_refusal(conn, principal, ApiError(403, "forbidden", "קבוצת הניגון שייכת למשתמש אחר."), action="video.playback",  # SA2-04
                               resource_type="playback_group", resource_id=group_id, reason="not_owner")
     return group

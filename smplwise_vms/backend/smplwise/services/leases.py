@@ -34,6 +34,12 @@ class CameraLease:
         self.checked_at = time.time()
         self.lost = False
         self._pending: asyncio.Task[None] | None = None
+        # PAGE-ACCESS-2770-SWEEP: the page gate of the socket that holds the lease (services/page_sources.SocketGate, set by the socket):
+        # asked in every re-check beside the permission, whatever a subclass asks for its own resource
+        self.gate: Any = None
+
+    def _allowed(self) -> bool:
+        return (self.gate is None or self.gate.open_now()) and self.allowed_now()
 
     def allowed_now(self) -> bool:
         """The synchronous check (thread pool): the camera through the one shared rule."""
@@ -49,7 +55,7 @@ class CameraLease:
 
     async def _recheck(self) -> None:
         try:
-            ok = await run_in_threadpool(self.allowed_now)
+            ok = await run_in_threadpool(self._allowed)
         except Exception as exc:  # noqa: BLE001 - a busy database must not kill (or silently keep forever) a stream
             log.warning("lease re-check for camera %s failed: %s", self.camera_id, type(exc).__name__)
             self._pending = None
@@ -77,7 +83,7 @@ class CameraLease:
                 return True
             self.generation = gen
             try:
-                ok = await run_in_threadpool(self.allowed_now)
+                ok = await run_in_threadpool(self._allowed)
             except Exception as exc:  # noqa: BLE001 - fail closed: nothing is published on an unconfirmed permission
                 log.warning("lease confirm for camera %s failed: %s", self.camera_id, type(exc).__name__)
                 self.lost = True
@@ -101,5 +107,5 @@ class CameraLease:
                 self._pending = asyncio.get_running_loop().create_task(self._recheck())
             except RuntimeError:  # no running loop (a synchronous caller): check inline
                 self.checked_at = time.time()
-                self.lost = not self.allowed_now()
+                self.lost = not self._allowed()
         return self.lost

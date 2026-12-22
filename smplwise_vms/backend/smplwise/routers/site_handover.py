@@ -28,6 +28,7 @@ from ..auth import current_principal, current_principal_ro, get_conn, get_read_c
 from ..errors import ApiError
 from ..i18n import lang_of, t
 from ..rbac import INSTALLATION, Principal, authorize, require
+from ..services.page_sources import Sources, refuse
 from ..services import equipment_register as reg
 from ..services import site_handover as svc
 from ..wire import site_handover as W
@@ -52,6 +53,22 @@ def _require_reader(conn: sqlite3.Connection, principal: Principal) -> tuple[boo
     if not (gen or conf):
         require(conn, principal, svc.PERMISSION, INSTALLATION)
     return gen, conf
+
+
+def _shown(conn: sqlite3.Connection, principal: Principal, permission: str) -> Any:
+    """PAGE-ACCESS-2770-SWEEP: which devices of the register the caller's recorder choice leaves him: (kind, id) -> bool."""
+    sources = Sources(conn, principal)
+    cams, recs = sources.closed_cameras(permission), sources.closed_recorders(permission)
+    return lambda kind, device_id: device_id not in (cams if kind == "camera" else recs if kind == "recorder" else ())
+
+
+def _require_whole_site(conn: sqlite3.Connection, principal: Principal) -> None:
+    """The handover is ONE document about the whole site - its score, its issues and its lists cannot be cut to some of the recorders - so a
+    person whose recorder choice closes any of it is refused (PAGE-ACCESS-2770-SWEEP; the rule of the recording certificate)."""
+    sources = Sources(conn, principal)
+    recs, cams = sources.closed_recorders(svc.PERMISSION), sources.closed_cameras(svc.PERMISSION)
+    if recs or cams:
+        refuse(conn, principal, "recorder" if recs else "camera", min(recs or cams), svc.PERMISSION)
 
 
 class SettingsIn(BaseModel):
@@ -153,6 +170,7 @@ def handover_pdf(request: Request, copy: Literal["installer", "customer"] = "ins
     from ..services import site_handover_pdf
 
     require(conn, principal, svc.PERMISSION, INSTALLATION)
+    _require_whole_site(conn, principal)
     lang = lang or lang_of(conn, principal)
     facts, pictures = _pictures(request, conn, principal)
     model = svc.build(conn, settings_of(request), lang=lang, copy=copy, now_ts=now_ts(), snapshots=facts, register_rows=reg.for_report(conn, lang))
@@ -175,7 +193,8 @@ def register_list(principal: Principal = Depends(current_principal_ro), conn: sq
     """The equipment register: every known recorder, camera and intercom station with what was recorded (the serial for an editor only)."""
     _gen, conf = _require_reader(conn, principal)
     lang = lang_of(conn, principal)
-    return {"devices": reg.devices(conn, lang, with_serial=conf), "today": reg.today(conn).isoformat(),
+    shown = _shown(conn, principal, svc.CONFIGURE if conf else svc.PERMISSION)
+    return {"devices": [d for d in reg.devices(conn, lang, with_serial=conf) if shown(d["kind"], d["device_id"])], "today": reg.today(conn).isoformat(),
             "warranty_notice_days": svc.number(conn, "handover.warranty_notice_days"), "can_edit": conf}
 
 
@@ -184,4 +203,6 @@ def register_put(body: RegisterIn, request: Request, kind: Literal["camera", "re
                  principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """Record one device's install date, warranty end, supplier note and serial (all empty = forget it). Audited without the serial."""
     require(conn, principal, svc.CONFIGURE, INSTALLATION)
+    if not _shown(conn, principal, svc.CONFIGURE)(kind, device_id):
+        refuse(conn, principal, kind, device_id, svc.CONFIGURE, _rid(request))
     return reg.save(conn, principal, kind, device_id, body.model_dump(), _rid(request), lang_of(conn, principal))
