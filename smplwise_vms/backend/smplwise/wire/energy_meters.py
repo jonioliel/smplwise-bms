@@ -9,10 +9,10 @@ from pydantic import Field
 
 from . import WireModel
 from .building_filter import BuildingFilter
+from .energy_connect import MeterPlace, MeterState
 
 Coverage = Literal["full", "partial", "none"]
 MeterStatus = Literal["active", "paused", "retired"]
-MeterState = Literal["reporting", "not_reporting", "paused", "retired"]
 
 
 # ---------------------------------------------------------------- candidates
@@ -124,6 +124,10 @@ class EnergyMeter(WireModel):
     epochs: list[EnergyMeterEpoch] = None
     used_in: list[EnergyMeterUse] = None
     warning: str | None = None
+    # METERS-EASY-CONNECT-2780: the current-transformer ratio every reading is multiplied by, a main / feeder meter, the place in the building
+    ratio: float
+    main: bool
+    place: MeterPlace | None
     # MULTI-BUILDING-NEXT-2500: the buildings the meter's area serves - only in a list answer that carries `building_filter`
     buildings: list[str] | None = None
 

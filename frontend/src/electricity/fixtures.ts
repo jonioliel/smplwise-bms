@@ -112,3 +112,22 @@ export function fixtureSettings(): EnergySettings {
     ranges: { raw_retention_days: { min: 7, max: 366 }, interval_retention_months: { min: 3, max: 120 }, bill_retention_years: { min: 1, max: 15 }, draft_retention_days: { min: 7, max: 365 } },
   };
 }
+
+/** METERS-EASY-CONNECT-2780: the words of the invented building of electricity/connect-mock.ts, short ones and ones at the edge of what people type. */
+export const CONNECT_WORDS = {
+  building: 'מגדל הדגמה',
+  ground: 'קומת קרקע',
+  floor: (n: number) => `קומה ${n}`,
+  office: (n: number) => `משרד ${n}`,
+  meter: (n: number) => `מונה ${n}`,
+  flat: (n: number, floor: number) => `דירה ${n} קומה ${floor}`,
+  model: 'רב ערוצי, 3 פאזות',
+  mainModel: 'מונה לוח ראשי',
+  names: ['ראשי שנאי 1', 'הזנה קומות 1-5', 'חנות 3 קרקע', 'מעלית צפונית', 'משרד 14', 'משרד 15', 'מונה חדר מכונות', 'קומה 2 מסדרון'],
+  machineRoom: 'חדר מכונות',
+  oneLetter: 'א',
+  longShop: 'חנות 3 קרקע - סניף הדגמה של רשת עם שם ארוך במיוחד שלא נכנס בשורה אחת גם במסך רחב, אגף מזרחי',
+  longMachineRoom: 'חדר מכונות של המעלית הצפונית בקומת הגג המערבית',
+  longBoard: 'לוח חשמל ראשי של אגף המשרדים בקומה התשיעית כולל מזגנים שרתים ותאורת חירום לפי תוכנית הדגמה מספר שתים עשרה מעודכן',
+  longUnit: 'משרדי הנהלת הבניין וחדר הישיבות הגדול באגף המזרחי',
+};

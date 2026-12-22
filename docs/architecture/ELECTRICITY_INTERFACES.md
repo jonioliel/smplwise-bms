@@ -35,7 +35,7 @@ below. The provider never writes.
 | Column | Type | Meaning |
 |---|---|---|
 | `id` | TEXT PK | `new_id()` (16 hex). Formulas and bills reference this id, never the entity id or the name |
-| `source_kind` | TEXT | `'ha_entity'` (only kind now; `'satec'` reserved) |
+| `source_kind` | TEXT | `'ha_entity'` (only kind; `'satec'` is reserved and not needed: SATEC meters arrive as `'ha_entity'`, see 3.6) |
 | `source_ref` | TEXT | the entity id. Never printed on a bill or a PDF (security: no sensor ids on documents) |
 | `display_name` | TEXT | what bills and screens show |
 | `unit` | TEXT | the unit at registration: `kWh`, `Wh` or `MWh` |
@@ -44,6 +44,9 @@ below. The provider never writes.
 | `status` | TEXT | `'active'`, `'paused'`, `'retired'` |
 | `status_reason` | TEXT NULL | `'manual'`, `'unit_changed'`, `'source_missing'`, null |
 | `max_kw` | REAL | plausibility cap for the jump rule (default 100) |
+| `ratio` | REAL | 0262: the current-transformer ratio every reading is multiplied by when it is taken (default 1). For a meter that counts on the secondary side only |
+| `is_main` | INTEGER | 0262: 1 = a main or feeder meter; the meters behind it are counted by it too, so a sum never takes both |
+| `floor_id`, `unit_id` | TEXT NULL | 0262: the place, `floors.id` and `tenant_units.id`. NULL unit = a shared meter, a normal state |
 | `revision` | INTEGER | optimistic concurrency, starts at 1 |
 | `created_at`, `created_by`, `updated_at`, `retired_at` | TEXT | UTC ISO |
 
@@ -52,6 +55,12 @@ below. The provider never writes.
 One row per counter life: `id`, `meter_id`, `started_at`, `ended_at` (NULL = current), `start_reading_wh`,
 `end_reading_wh`, `reason` (`'first'`, `'replaced'`, `'source_changed'`), `source_ref` (the entity of that epoch), `note`,
 `created_by`. Bills show both segments of a replaced meter from this table (via `EnergyReadingsProvider.epochs`).
+
+### 1.3 `energy_meter_sensors` (main DB, 0262)
+
+The other measurements of a meter: `(meter_id, role, slot)` -> `source_ref`. `role`: `power`, `reactive_power`, `apparent_power`,
+`power_factor`, `voltage`, `current`, `frequency`, `energy_import`, `energy_export`, `tariff`, `diagnostics` (the sensor that tells when the
+meter was read). `slot`: `''` = the whole meter, `1` `2` `3` `n` = a phase, `12` `23` `31` = between phases, the name of a tariff register.
 
 ## 2. Python protocol for billing: `EnergyReadingsProvider`
 
@@ -183,6 +192,7 @@ class EnergyReadingsProvider(Protocol):
 4. **Not reporting.** `meter_status(...).state == 'not_reporting'` when `now - last_report_at > energy.stale_after_minutes`
    (default 60) or never reported. Billing allows issuing and prints `last_report_at` (owner round 2, answer 6). Energy after
    the last report lands in a later period when the meter reports again (allocated by time across the gap).
+   A meter with a reading sensor of its own (role `diagnostics`) reports as of its last detail read: `last_report_at` is that time (METERS-EASY-CONNECT-2780).
 5. **Resets / spikes / replacement** are already resolved in the store (section 4). Billing just reads `events` for notes
    ("כולל איפוס מונה ב-...") and `epochs` for the replaced-meter segments.
 6. **Retention.** Raw readings 90 days (so `reading_at` and `events` are exact for recent periods only), 15-minute data
@@ -285,6 +295,27 @@ Errors: `meter_unit_rejected` 422 (with `details.code` from the candidate codes)
 already an active or paused meter), `meter_in_use` 409 (`details.accounts`), `meter_retired` 409, `revision_conflict` 409,
 `not_found` 404, `validation` 422, `range_too_large` 422.
 
+### 3.6 Finding, connecting and measuring meters (METERS-EASY-CONNECT-2780, router `routers/energy_connect.py`)
+
+| Method | Path | Permission | Request | Response |
+|---|---|---|---|---|
+| GET | `/energy/connect` | energy.manage | - | `{items: [FoundMeter], truncated, floors, units, clocks: [{meter_id, name, read_at, state, state_after}]}` |
+| GET | `/energy/connect/places` | energy.manage | - | `{floors, units}` |
+| POST | `/energy/connect/check` | energy.manage | `{items: [ConnectItem]}` (1..200) | `{items: [ConnectCheck]}`; nothing is written |
+| POST | `/energy/connect` | energy.manage | `{items: [ConnectItem]}` (1..200) | `{items: [{ref, status: 'created'\|'exists'\|'failed', meter_id, problem}], created, existing, failed}` |
+| POST | `/energy/connect/clocks` | energy.manage | `{meter_ids: [string]}` (1..500) | `{items: [{meter_id, status: 'completed'\|'skipped'}], completed}`; the reading clock of meters connected earlier |
+| GET | `/energy/measurements?meter_ids=a,b` | energy.view | - (no ids = every active and paused meter; up to 500) | `{connected, fresh_for_seconds, not_reporting_after_seconds, items: [MeterMeasurements]}`; each meter with its `state` as in the list, each value `ok`, `late`, `stale` or `missing` |
+
+`ConnectItem`: `{ref, medium, name, floor_id?, unit_id?, ratio?, main?, sensors?, accept_no_reading?, seen?}`. A meter is saved whole or not at
+all; a counter that is a meter already answers `exists`. The models are `wire/energy_connect.py`; the rules and the meaning of every field are
+in `docs/changes/METERS-EASY-CONNECT-2780.md`.
+
+`Meter` gains `ratio`, `main` and `place` (`{floor_id, floor_name, building_id, building_name, unit_id, unit_label, unit_kind} | null`);
+`PATCH /energy/meters/{id}` gains `main`, `floor_id`, `unit_id`; `POST /energy/meters/{id}/replace` gains `ratio` (the ratio belongs to the
+physical meter, so it changes with it and not on a running one).
+
+Other modules in the server ask `services.meter_places.placed_meters(conn, unit_id=..., floor_id=...)` for the meters of a unit or a floor.
+
 ## 4. Counter rules implemented in the store (for reference)
 
 Per meter, per epoch; P = last accepted reading (t0), R = new reading (t1); cap = `max_kw` x hours(t1 - t0) x 1.5 x 1000 + 50 Wh.
@@ -298,6 +329,8 @@ Per meter, per epoch; P = last accepted reading (t0), R = new reading (t1); cap 
 - `state_class: total` with a `last_reset` change: treated as a reset.
 - Replacement (`/replace`): closes the epoch; the typed final reading adds `final - P` (if >= 0) over [t0, at]; the new
   epoch starts at the typed start reading (or the first reading seen, contributing nothing).
+- A meter that has a reading sensor (`diagnostics`) and was not read for 20 minutes gives no sample: what the mirror still shows is an old
+  reading. A constant value of a fresh reading is a sample like any other (METERS-EASY-CONNECT-2780).
 - Readings are stored at most once a minute per meter, when the value changes, and as a 15-minute heartbeat when it does
   not (so boundary readings are never more than 15 minutes apart while the meter reports).
 - A unit change of the entity (e.g. to W) pauses the meter (`status_reason = 'unit_changed'`), nothing converted.
@@ -342,6 +375,8 @@ daily ≈ 20 MB. Typical sites (10-30 meters) need tens of MB.
   read-only from a temp copy and must carry the expected schema version; anything else in it is ignored.
 
 ## Change log
+- 2026-12-22 (METERS-EASY-CONNECT-2780): migration `0262_meters_easy_connect.sql`, sections 1.3 and 3.6, transformer ratio, main meters, the place
+  of a meter, freshness by the meter's own reading time.
 - 2026-10-05 (EL6, `pilot/EL6-manual-reading`): manual readings and calibration - migration `0058_energy_manual_readings.sql`, the
   routes above, `Meter.calibration`, the provider applies the calibration (2.6), reading flag 512 `manual_reading`, billing bills
   up to `data_until`. Design: `docs/changes/EL6-MANUAL-READING-CALIBRATION.md`.
