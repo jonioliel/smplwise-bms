@@ -1,0 +1,213 @@
+# Customer card: electricity, water and residents in one place (2.79)
+
+Source: original (English edition of `docs/user-guide/he/53-customers_HE.md`)
+
+> For the system administrator, the management company and whoever handles the bills. **The feature is off after the update**; the
+> system administrator turns it on. Written from the code and the texts of the screens before the release. It was not checked against a
+> live system, and there are no screenshots yet.
+
+## What it is
+
+Until now the same person or business was registered several times: as an electricity customer, as a water customer and as a resident of
+a unit. The **customer card** joins them: units, contacts, bills, usage and inquiries. A customer created in one of the places appears in
+the others too.
+
+A few words used on this page:
+
+- **Customer:** an apartment or a business, not each person. A couple living together is one customer with two contacts.
+- **Customer number:** given when the first account is opened. Until then the card says "No customer number yet".
+- **Unit:** an apartment, a shop, an office, a whole floor, a storeroom, a parking space or any other name. See `55-unit-types_EN.md`.
+
+Passing a unit from one customer to another has its own page: `54-customer-turnover_EN.md`.
+
+## The switch: on and off (system administrator)
+
+**Where:** Settings › Tenant Relations, group "General", with no single building selected. The row is called "Customer card" and only
+people with `system.configure` see it. On a commercial site the category is called "Publishing".
+
+1. Turn on "Customer card". It is saved at once; there is no save button.
+2. The link "Match the existing customers to the residents" appears. That is the next step, see "Matching the existing customers" below.
+
+**What happens when you turn it off:** the screens go back to what they were, and the data is kept. Turn it on again and the cards are
+back. One thing does not go back: a unit that already passed to another customer. The account of the customer who left stays limited to
+their own days, also while the switch is off.
+
+**Turning it on changes no bill, no resident and no phone.** No customer is linked to a resident until somebody approves it.
+
+## How do I... (whoever handles the bills)
+
+### Find a customer
+
+1. Infrastructure › Electricity meters › **Customers**.
+2. "Search customer": by name, customer number or place.
+3. Filter: "All", "Owing", or "No unit" with their number.
+4. Press a customer and the card opens.
+
+A customer who was not matched yet opens in the form that was always there, with "This customer is not linked to a unit yet." and the
+link "Go to matching".
+
+### Read the card
+
+At the top: the name, "Business" or "Private person", the customer number, since when they are a customer, phone and email. Below: how
+much is to pay, the electricity and water usage, and how many inquiries are open. Then the parts:
+
+| Part | What it shows | What you can do |
+|---|---|---|
+| "Units" | Every place and since when. A place they left is marked "Ended" | "Unit": add another place |
+| "Contacts" | Who is registered in their units and how to reach them: "In the app", "WhatsApp only" or "No contact channel" | "Contact": choose who is a contact and who "Receives bills" |
+| "Bills and payments" | Electricity and water bills, and charges of the building committee. "To pay", "Late" or "Paid" | Open a bill. With no bill at all: "Open an electricity account" |
+| "Usage" | A chart for each meter: "24 hours", "30 days" or "12 months" | "Full consumption" |
+| "Inquiries" | Their inquiries, "Open" or "Handled" | Open the inquiry |
+
+- A computer shows everything on one screen. A tablet has three tabs: "Units and people", "Bills and usage" and "Inquiries". On a phone
+  each part opens on its own, and "Back to the card" returns.
+- **"Late"** follows only the due date stored on the bill. A bill without one is "To pay".
+- Drafts and cancelled bills are not on the card. They stay on the bills screen.
+- Inquiries and committee charges are shown only for the days on which the customer held the unit.
+
+### Correct the details
+
+"Edit" at the top of the card. For a customer with a number, the form that was always there opens over the card, with every field and
+"Delete customer". For a customer without a number, a short window opens: "Customer details". **A bill that was already issued does not
+change:** it keeps the details it was issued with.
+
+### Add another unit
+
+1. On the card, in "Units", press "Unit". "Another unit for the customer" opens.
+2. Choose a floor and a unit, or "The whole floor", and the day in "From".
+3. "Add".
+
+The day matters: "Bills, inquiries and house charges from before this day belong to whoever was there before."
+
+## Creating a customer: three places, one customer
+
+| From | The button | What opens |
+|---|---|---|
+| Infrastructure › Electricity meters › Customers | "+ New customer" | The "New customer" form |
+| Infrastructure › Water › Customers | "New customer" | The same form |
+| Tenant Relations › Residents | "New resident card", or "Add resident" beside the unit | The resident's form, with the customer at its bottom |
+
+### From electricity or water
+
+1. **"The customer":** choose "Business" or "Private person" and enter a name. A phone and a tax number help the system recognise a
+   customer who already exists. The other fields are under "Customer number, address and notes".
+2. **"Where":** "Unit", "Several units", "Whole floor" or "No unit". Choose a floor, and the day in "From". A taken unit shows the
+   name of its customer.
+3. **A resident already registered in the unit** appears with the question "Is this the customer?". One press links them, and no second
+   resident card is created.
+4. **"Open an account on the meter?"** appears when the unit has a free meter. Tick "Open an account" and choose a tariff. If there is no
+   tariff yet the screen says so, and you open the account later.
+5. At the bottom, after "Creates:", you see exactly what will be created. Press "Create customer". Everything is saved together, or
+   nothing is.
+
+On a phone the same form is split into steps, with "Next" and "Back". After saving from electricity the customer card opens. After
+saving from water, the water form of the customer opens. The full card is opened from electricity or from the residents screen.
+
+Chose "No unit"? The customer is marked "Not tied to a unit", and can be tied to one at any time from their card.
+
+### From the residents
+
+Fill in the resident card as usual. The customer is below the fields:
+
+- **No customer in the unit:** a new customer is created together with the resident.
+- **One customer:** the resident joins them. "The same customer, with one more contact."
+- **Several customers:** the screen asks "Which customer is this person with?".
+- **The resident replaces the previous customer:** choose "A new customer instead", then "Continue to the turnover". This is offered
+  only when the unit has one customer, and only to people who may replace customers. See `54-customer-turnover_EN.md`.
+
+Finish with "Create the card".
+
+### "Is this the same customer?"
+
+When the details look like an existing customer, the system stops before saving and shows "What you typed" beside "Existing customer".
+A detail that is equal is marked "Same".
+
+- **"Yes, the same customer":** they also get the new place, and no second card is created.
+- **"No, another customer":** a separate customer is created.
+- **Closing the window:** nothing is saved.
+
+Tax number, phone and name are compared. "Ltd" at the end of a name makes no difference.
+
+## Matching the existing customers (once, after turning it on)
+
+The customers of the bills and the residents are already registered, but the system does not know who is who. The matching screen
+suggests, and you approve.
+
+1. Infrastructure › Electricity meters › Customers › **"Match to residents"** (on a phone "Match"), or the link beside the switch.
+2. Start with the first group, **"Sure"**: two details or more are the same. Mark them and press "Approve" with the number of marked
+   ones. They are saved together.
+3. Go on to **"To check"**: only one detail is the same. Go one by one and press "Same customer" or "Not the same". Whoever got "Not the
+   same" is not suggested again.
+4. **"No match"**: no detail is the same. Press "Choose a unit", or "No unit" (an antenna on the roof, for example).
+
+Each suggestion says why it was made: "Same phone", "Same tax number", "Same name" or "Same unit". "What approving does" lists what will
+change.
+
+**What approving does not do:** it changes no bill, and it shows no bills to the resident.
+
+**Check well before you approve.** In this version no screen has a button that undoes a match after it was approved.
+
+## A unit with several customers
+
+Two businesses in one office, or two partners who each get their own bill:
+
+1. Create the second customer from electricity or water (not from the residents screen), and choose the same unit.
+2. The screen says that another customer is already registered there. Tick **"They are both there together"**.
+3. "Create customer".
+
+From now on:
+
+- The residents screen shows the first customer over the list of residents, and the others after them with "Also in this unit". Each has a
+  link to their own card.
+- The list of units shows one name, then how many more there are.
+- Each customer has their own bills. One meter belongs to one account, so a shared meter is divided outside this screen.
+- For a new resident of the unit, the screen asks "Which customer is this person with?".
+- When one of them leaves, only that one is replaced. The others stay.
+
+Without the tick "They are both there together" the system does not add a second customer. It offers to replace the one who is there.
+
+## Who sees what
+
+Permissions are checked on the server, for each part on its own. A part you have no permission for is not on the card. Whoever holds one
+side only sees that side only.
+
+| What | Permission |
+|---|---|
+| The list of customers in electricity | `energy.bills` |
+| The card of a customer | `energy.view` or `energy.bills`, or `tenants.view` in a building where they have a unit |
+| Electricity bills, water bills | `energy.bills`, `water.bills` |
+| Electricity usage, water usage | `energy.view`, `water.view` |
+| Phone, email and address | `energy.manage` or `energy.bills`. For a customer without a number: also whoever may see phone numbers in the building |
+| ID number of a private person | Only whoever may edit the customer |
+| Contacts | `tenants.view` in the building |
+| Committee charges, inquiries | The building's payments and inquiries permissions |
+
+The "Customers" tab opens in electricity only with `energy.bills`, and in water only with `water.bills`. Creating and matching from there
+therefore need them too.
+
+| Action | Permission |
+|---|---|
+| Turning the switch on and off | `system.configure` |
+| Creating a customer from electricity | `energy.manage` |
+| Creating a customer from water | `water.manage`, while the water module is on |
+| Creating a resident card with a customer | `tenants.manage` in the building |
+| Editing a customer | `energy.manage`. Without a number: `tenants.manage` in every building they are in |
+| Adding a unit | `energy.manage`, or `tenants.manage` in the building |
+| Choosing contacts | `tenants.manage` in the building |
+| Matching | `energy.manage`, and also `tenants.manage` in the building |
+| Replacing a customer, and undoing it | `tenants.manage` in the building, `energy.manage` and `energy.bills`. With a water account: also `water.manage` and `water.bills` |
+
+**Of the built-in roles** only the system administrator holds both sides. "Tenant Relations: management company" has no electricity or
+water permissions, and the site administrator has no residents permissions. Whoever has to match or replace customers needs both roles.
+
+When the screen says "Somebody you may not see could already be registered here.", ask someone who may see it before creating another
+customer.
+
+## Please note
+
+- **The resident does not see bills in the app in this version.** The mark "Receives bills" is kept, and starts to matter when bills
+  enter the residents' app in a later version.
+- **The water screen** has the creation form, but no new list, card or matching. Those are opened from electricity.
+- **The card has no** entries or door permissions, and no messages that were sent to the customer.
+- **The first day in a unit:** no screen can correct it after it was saved. Check it before saving.
+- **Arabic and Russian:** the new screens are not translated yet.
