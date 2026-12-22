@@ -34,6 +34,7 @@ import { tr } from '../i18n/msg/tenants-residents';
 import { tenantsWordFor } from './shell';
 import { customersOn } from '../customer-card/switch'; // CUSTOMER-CARD-2780: the customer of the unit, over its residents
 import { customerRouteOf, residentCardHref } from '../customer-card/routes';
+import { unitNames } from '../customer-card/unit-names';
 
 type Step = 'building' | 'unit';
 
@@ -70,6 +71,8 @@ export class TenantsResidents extends LitElement {
   @state() private buildingId = '';
   @state() private structure: TenantsStructure | null = null;
   @state() private overview: TenantsResidentsOverview | null = null;
+  /** CUSTOMER-CARD-2780: the customer's name by unit; empty while the customer card is off. */
+  @state() private customerNames: ReadonlyMap<string, string> = new Map();
   @state() private buildingError = '';
   @state() private openFloor = '';
   @state() private unitId = '';
@@ -239,6 +242,7 @@ export class TenantsResidents extends LitElement {
     this.buildingId = id;
     this.structure = null;
     this.overview = null;
+    this.customerNames = new Map();
     this.buildingError = '';
     this.unitId = '';
     this.openFloor = '';
@@ -254,6 +258,7 @@ export class TenantsResidents extends LitElement {
       if (n !== this.seq.building) return;
       this.structure = structure;
       this.overview = overview;
+      void this.nameUnits();
       // the first unit (from the roof down) that has a current resident opens; else the top floor
       const reach = reachMap(overview.units);
       const floors = floorsTopDown(structure);
@@ -275,9 +280,18 @@ export class TenantsResidents extends LitElement {
       if (id !== this.buildingId) return;
       this.structure = structure;
       this.overview = overview;
+      void this.nameUnits();
     } catch {
       /* the next full load shows the error */
     }
+  }
+
+  /** CUSTOMER-CARD-2780: the customer of every unit, by name; whoever may not see customers keeps the general heading. */
+  private async nameUnits() {
+    const { structure } = this;
+    if (!customersOn() || !structure) return;
+    const names = await unitNames(structure).catch(() => new Map<string, string>());
+    if (structure === this.structure) this.customerNames = names;
   }
 
   private async loadList() {
@@ -573,9 +587,11 @@ export class TenantsResidents extends LitElement {
             ${units.slice((page - 1) * per, page * per).map((u) => {
               const r = reach.get(u.id);
               const rc = r?.reach ?? 'empty';
+              const people = u.kind === 'vacant' ? tr('פנויה') : r?.cards ? tenantsWordFor('residentsCount', this.buildingKind(), { n: r.cards }) : tenantsWordFor('noResidents', this.buildingKind());
+              const customer = this.customerNames.get(u.id);
               return html`<button type="button" class="well" data-unit-row=${u.id} aria-current=${u.id === this.unitId ? 'true' : 'false'} @click=${() => void this.pickUnit(u.id)}>
                 <span class="no" title=${u.label}>${u.label}</span>
-                <div class="tx"><b>${u.kind === 'vacant' ? tr('פנויה') : r?.cards ? tenantsWordFor('residentsCount', this.buildingKind(), { n: r.cards }) : tenantsWordFor('noResidents', this.buildingKind())}</b>
+                <div class="tx">${customer ? html`<b data-unit-customer title=${`${customer} · ${people}`}>${customer}</b>` : html`<b>${people}</b>`}
                   <small>${r?.phones ? tr('{n} מספרים', { n: r.phones }) : tr('בלי מספר')}${r?.former ? ` · ${tr('{n} לשעבר', { n: r.former })}` : ''}</small></div>
                 <span class="tag ${rc === 'app' ? 'acc' : rc === 'wa' ? 'ok' : ''}">${this.reachText(rc)}</span></button>`;
             })}
