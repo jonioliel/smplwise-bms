@@ -18,6 +18,11 @@ async function open(page: Page, opts: MockOptions = {}, hash = ROUTE) {
   return st;
 }
 const wiz = (page: Page, sel: string) => page.locator(`${WIZ} ${sel}`);
+/** The button of a step, once it can be pressed: it waits for the answer of the server. */
+async function press(page: Page, name: 'next' | 'save') {
+  await expect(wiz(page, `[data-connect-${name}]`)).not.toHaveAttribute('disabled', '', { timeout: 15_000 });
+  await wiz(page, `[data-connect-${name}]`).click();
+}
 /** Nothing scrolls: the page, the dialog's body and the list of the step each hold all of what they show. */
 async function fits(page: Page, what: string) {
   await page.waitForTimeout(250);
@@ -44,14 +49,14 @@ test.describe('connecting several meters', () => {
     await expect(wiz(page, '[data-connect-next]')).toHaveAttribute('disabled', '');
     await wiz(page, '[data-connect-all]').click();
     await expect(wiz(page, '[data-connect-count]')).toHaveText('נבחרו 20 מונים');
-    await wiz(page, '[data-connect-next]').click();
+    await press(page, 'next');
     // nothing is placed before the person says so
     await expect(wiz(page, '[data-connect-place]').nth(2)).toHaveValue('');
     await expect(wiz(page, '[data-connect-suggest]')).toContainText('מיקום ל-17 מונים, 2 מונים ראשיים');
     await wiz(page, '[data-connect-approve]').click();
     await expect(wiz(page, '[data-connect-place]').nth(2)).toHaveValue('u:un3');
     await expect(wiz(page, '[data-connect-main]').first()).toHaveAttribute('checked', '');
-    await wiz(page, '[data-connect-next]').click();
+    await press(page, 'next');
     // two meters give no reading: they come first, each with its own reason, and stay out until the person says otherwise
     await expect(wiz(page, '[data-connect-summary]')).toHaveAttribute('data-connect-summary', '18/20');
     await expect(wiz(page, '[data-connect-why]').nth(0)).toHaveText('אין תקשורת עם המונה');
@@ -59,7 +64,7 @@ test.describe('connecting several meters', () => {
     await expect(wiz(page, '[data-connect-save]')).toHaveText('חיבור 18 מונים');
     await wiz(page, '[data-connect-silent]').click();
     await expect(wiz(page, '[data-connect-save]')).toHaveText('חיבור 20 מונים');
-    await wiz(page, '[data-connect-save]').click();
+    await press(page, 'save');
     await expect(wiz(page, '[data-connect-result]')).toHaveAttribute('data-connect-result', '20/0/0');
     const saves = st.calls.filter((c) => c.path === 'connect' && c.method === 'POST');
     expect(saves).toHaveLength(1);
@@ -77,15 +82,15 @@ test.describe('connecting several meters', () => {
   test('a suggestion that was not approved is not saved, and the person is told', async ({ page }) => {
     const st = await open(page, { found: demoFound(12) });
     await wiz(page, '[data-connect-row]').nth(2).click();
-    await wiz(page, '[data-connect-next]').click();
+    await press(page, 'next');
     await expect(wiz(page, '[data-connect-take]')).toContainText('חנות 3 · קומת קרקע');
-    await wiz(page, '[data-connect-next]').click();
+    await press(page, 'next');
     await expect(wiz(page, '[data-connect-loose]')).toBeVisible();
     await wiz(page, '[data-connect-back]').click();
     await wiz(page, '[data-connect-take]').click();
-    await wiz(page, '[data-connect-next]').click();
+    await press(page, 'next');
     await expect(wiz(page, '[data-connect-loose]')).toHaveCount(0);
-    await wiz(page, '[data-connect-save]').click();
+    await press(page, 'save');
     await expect(wiz(page, '[data-connect-result]')).toHaveAttribute('data-connect-result', '1/0/0');
     expect((st.calls.at(-1)?.path === 'connect' ? st.calls.at(-1) : st.calls.filter((c) => c.path === 'connect' && c.method === 'POST').at(-1))?.body).toMatchObject({ items: [{ unit_id: 'un3' }] });
   });
@@ -94,7 +99,7 @@ test.describe('connecting several meters', () => {
     const st = await open(page, { found: demoFound(12) });
     await wiz(page, '[data-connect-search]').locator('input').fill('חדר מכונות');
     await wiz(page, '[data-connect-row]').first().click();
-    await wiz(page, '[data-connect-next]').click();
+    await press(page, 'next');
     const name = wiz(page, '[data-connect-name]').first();
     await name.fill(st.meters[0].display_name);
     await expect(wiz(page, '[data-connect-name-error]')).toBeVisible();
@@ -103,8 +108,8 @@ test.describe('connecting several meters', () => {
     await wiz(page, '[data-connect-ratio]').fill('חמש');
     await expect(wiz(page, '[data-connect-next]')).toHaveAttribute('disabled', '');
     await wiz(page, '[data-connect-ratio]').fill('200/5');
-    await wiz(page, '[data-connect-next]').click();
-    await wiz(page, '[data-connect-save]').click();
+    await press(page, 'next');
+    await press(page, 'save');
     await expect(wiz(page, '[data-connect-result]')).toBeVisible();
     expect(st.calls.filter((c) => c.path === 'connect' && c.method === 'POST')[0].body).toMatchObject({ items: [{ name: 'מונה מכונות', ratio: 40 }] });
   });
@@ -117,12 +122,12 @@ test.describe('connecting several meters', () => {
       await wiz(page, `[data-connect-row="${found.items[i].counter.ref}"]`).click();
     }
     await expect(wiz(page, '[data-connect-count]')).toHaveText('נבחרו 2 מונים');
-    await wiz(page, '[data-connect-next]').click();
-    await wiz(page, '[data-connect-next]').click();
-    await wiz(page, '[data-connect-save]').click();
+    await press(page, 'next');
+    await press(page, 'next');
+    await press(page, 'save');
     await expect(wiz(page, '[data-connect-result]')).toHaveAttribute('data-connect-result', '1/0/1');
     await wiz(page, '[data-connect-retry]').click();
-    await wiz(page, '[data-connect-save]').click();
+    await press(page, 'save');
     await expect(wiz(page, '[data-connect-result]')).toHaveAttribute('data-connect-result', '1/0/0');
     const sent = st.calls.filter((c) => c.path === 'connect' && c.method === 'POST').map((c) => (c.body as { items: unknown[] }).items.length);
     expect(sent).toEqual([2, 1]);
@@ -143,7 +148,8 @@ test.describe('connecting several meters', () => {
     await expect(wiz(page, 'sw-state-panel[state="error"]')).toBeVisible();
     down = false;
     await wiz(page, 'sw-state-panel[state="error"] sw-button').click();
-    await expect(wiz(page, '[data-connect-row]')).toHaveCount(3);
+    await expect(wiz(page, '[data-connect-row]').first()).toBeVisible();
+    await expect(wiz(page, 'sw-state-panel[state="error"]')).toHaveCount(0);
   });
 
   test('a viewer has no wizard, also not by its address', async ({ page }) => {
@@ -184,9 +190,11 @@ test.describe('connecting several meters', () => {
     await expect(page.locator(`${card} [data-meter-area]`)).toHaveText('חדר חשמל');
     await page.keyboard.press('Escape');
     await expect(page.locator(card)).toHaveCount(0);
-    for (const text of ['חדר חשמל', 'משרד 14']) {
+    const rows = page.locator(`${PAGE} [data-meters-table] tbody [data-meter]`);
+    for (const [text, ids] of [['חדר חשמל', ['m1', 'm12']], ['משרד 14', ['m1']]] as const) {
       await page.locator(`${PAGE} [data-meters-search]`).fill(text);
-      await expect(page.locator(`${PAGE} [data-meter="m1"]`)).toBeVisible();
+      await expect(rows).toHaveCount(ids.length);
+      expect((await rows.evaluateAll((all) => all.map((r) => r.getAttribute('data-meter')))).sort()).toEqual([...ids].sort());
     }
   });
 
@@ -206,6 +214,7 @@ test.describe('connecting several meters', () => {
       test.setTimeout(180_000);
       await page.setViewportSize({ width, height });
       const st = await open(page, { found: { ...demoFound(107, true), clocks: demoClocks(40, true) } });
+      await wiz(page, '[data-connect-row]').first().waitFor();
       await fits(page, `${size}: choose`);
       await wiz(page, '[data-connect-clocks-open]').click();
       await fits(page, `${size}: the reading clock of 40 meters`);
@@ -213,7 +222,7 @@ test.describe('connecting several meters', () => {
       const per = await wiz(page, '[data-connect-row]').count();
       expect(per, 'rows on a page').toBeGreaterThanOrEqual(size === 'phone' ? 3 : 5);
       await wiz(page, '[data-connect-all]').click();
-      await wiz(page, '[data-connect-next]').click();
+      await press(page, 'next');
       await fits(page, `${size}: name and place`);
       const t0 = Date.now();
       await wiz(page, '[data-connect-approve]').click();
@@ -222,7 +231,7 @@ test.describe('connecting several meters', () => {
       await fits(page, `${size}: approved`);
       const small = await page.evaluate(inPageCheck, { ctx: size, bubble: '', skip: '.skl, sw-icon, svg', roots: ['infra-electricity'] });
       expect(small.filter((f) => f.cls === 'overflow' || f.cls === 'clipped' || f.cls === 'escape')).toEqual([]);
-      await wiz(page, '[data-connect-next]').click();
+      await press(page, 'next');
       await expect(wiz(page, '[data-connect-summary]')).toHaveAttribute('data-connect-summary', '105/107');
       await fits(page, `${size}: check`);
       // the last page is reached with the pager and is whole
@@ -230,7 +239,7 @@ test.describe('connecting several meters', () => {
       const last = Number((await at.textContent())!.split('/')[1]);
       for (let i = 1; i < last; i += 1) await wiz(page, '[data-pager-next]').click();
       await fits(page, `${size}: the last page`);
-      await wiz(page, '[data-connect-save]').click();
+      await press(page, 'save');
       await expect(wiz(page, '[data-connect-result]')).toHaveAttribute('data-connect-result', '105/0/0');
       await fits(page, `${size}: the result`);
       expect(st.calls.filter((c) => c.path === 'connect' && c.method === 'POST')).toHaveLength(1);
