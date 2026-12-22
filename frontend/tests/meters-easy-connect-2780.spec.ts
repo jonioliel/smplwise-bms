@@ -214,7 +214,7 @@ test.describe('connecting several meters', () => {
     await expect(dlg.locator('[data-replace-save]')).toHaveAttribute('disabled', '');
     await dlg.locator('[data-replace-start]').fill('125');
     await dlg.locator('[data-replace-save]').click();
-    await expect(dlg.locator('[data-replace-preview="ok"]')).toContainText('8 קוט״ש');
+    await expect(dlg.locator('[data-replace-preview="ok"]')).toContainText('תוסיף 8.00 קוט״ש');
     await dlg.locator('[data-replace-save]').click();
     await expect(page.locator(`${card} [data-epochs] .li`)).toHaveCount(2);
     expect(st.calls.filter((c) => c.path.endsWith('/replace') && c.method === 'POST').map((c) => c.body)).toMatchObject([{ old_final_reading_kwh: 1000.2, new_start_reading_kwh: 125 }]);

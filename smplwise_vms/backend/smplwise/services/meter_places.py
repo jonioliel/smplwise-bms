@@ -193,6 +193,7 @@ UNIT_WORDS: dict[str, frozenset[str] | None] = {
 }
 _WORDS = "|".join(sorted(map(re.escape, UNIT_WORDS), key=len, reverse=True))
 _MAIN = re.compile(r"(?<!\w)(?:ה?ראשי(?:ת)?|הזנה|הזנת|שנאי|main|incomer|feeder|transformer)(?!\w)")
+_FEEDER = re.compile(r"(?<!\w)(?:הזנה|הזנת|feeder)(?!\w)")
 _FLOOR = re.compile(r"(?<!\w)(?:קומה|קומת|floor|level) (-?\d{1,3})(?!\w)")
 _GROUND = re.compile(r"(?<!\w)(?:קומת )?ה?קרקע(?!\w)|(?<!\w)(?:ground floor|ground)(?!\w)")
 
@@ -210,6 +211,11 @@ def _names(text: str, phrase: str) -> bool:
 def looks_main(names: list[str]) -> bool:
     """The name says it is a main or a feeder meter."""
     return any(_MAIN.search(_norm(n)) for n in names if n)
+
+
+def only_a_feeder(name: str) -> bool:
+    """The name says feeder and nothing more: beside a meter that says it is the main one, it is a meter behind it."""
+    return _FEEDER.search(text := _norm(name)) is not None and _MAIN.search(_FEEDER.sub(" ", text)) is None
 
 
 def suggest(names: list[str], floors: list[Floor], units: list[Unit]) -> tuple[str, str | None] | None:

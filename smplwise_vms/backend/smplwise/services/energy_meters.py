@@ -228,6 +228,13 @@ def _mirror(conn: sqlite3.Connection, ref: str) -> sqlite3.Row | None:
     return conn.execute("SELECT * FROM ha_entities WHERE entity_id = ? AND removed_at IS NULL", (ref,)).fetchone()
 
 
+def shown_wh(conn: sqlite3.Connection, ref: str) -> int | None:
+    """What a source shows now, in Wh as the meter itself counts them (no transformer ratio); None when there is no usable number."""
+    row = _mirror(conn, ref)
+    factor = None if row is None else judge(row).unit_factor
+    return None if row is None or factor is None else numeric_wh(row["state"], factor)
+
+
 def _check_source(conn: sqlite3.Connection, ref: str, *, ignore_meter: str | None = None) -> Verdict:
     row = _mirror(conn, ref)
     if row is None:
@@ -368,7 +375,7 @@ def replace(conn: sqlite3.Connection, meter_id: str, revision: int, *, at: str, 
     last = current_epoch(conn, meter_id)
     if last is not None and last["started_at"] >= at:
         raise ApiError(422, "validation", "מועד ההחלפה חייב להיות אחרי תחילת המונה הנוכחי.", details={"fields": ["at"]})
-    conn.execute("UPDATE energy_meter_epochs SET ended_at = ?, end_reading_wh = ? WHERE meter_id = ? AND ended_at IS NULL", (at, final_wh, meter_id))
+    conn.execute("UPDATE energy_meter_epochs SET ended_at = ?, end_reading_wh = ?, ratio = ? WHERE meter_id = ? AND ended_at IS NULL", (at, final_wh, row["ratio"], meter_id))
     eid = new_id()
     conn.execute("""INSERT INTO energy_meter_epochs(id, meter_id, started_at, start_reading_wh, reason, source_ref, note, created_by, created_at)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""", (eid, meter_id, at, start_wh, reason, ref, (note or None) and note[:500], actor, now_iso()))

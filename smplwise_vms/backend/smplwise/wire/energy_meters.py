@@ -76,8 +76,17 @@ class EnergyReplaceFinal(WireModel):
 
 
 class EnergyReplaceWarning(WireModel):
-    code: Literal["outlier", "reset_seen"]
+    code: Literal["outlier", "reset_seen", "start_jump"]
     at: str | None
+
+
+class EnergyReplaceStart(WireModel):
+    """METERS-EASY-CONNECT-2780, only with a transformer ratio: the start reading as energy (the face of the meter times `ratio`), what the
+    source shows now and the energy the first sample adds; warning `start_jump` when the two are far apart."""
+    ratio: float
+    reading_kwh: float | None
+    shown_kwh: float | None
+    added_kwh: float | None
 
 
 class EnergyReplacePreview(WireModel):
@@ -87,6 +96,7 @@ class EnergyReplacePreview(WireModel):
     warnings: list[EnergyReplaceWarning]
     needs_confirm: bool
     undo_window_hours: int
+    start: EnergyReplaceStart | None = None
 
 
 class EnergyMeterUse(WireModel):
@@ -168,6 +178,7 @@ class EnergyManualReading(WireModel):
     void_reason: str | None
     can_undo: bool
     undo_until: str | None
+    ratio: float | None = None  # METERS-EASY-CONNECT-2780: only in a dry run on a meter with a transformer ratio: what `typed_value` was multiplied by
 
 
 class EnergyCalibration(WireModel):

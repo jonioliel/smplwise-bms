@@ -59,6 +59,30 @@ feeder above 150 kW.
 are not known to be on the primary side. It can be typed as printed (`200/5`). It belongs to the physical meter: it changes with a
 replacement (`/replace`, field `ratio`) and not on a running meter, because that would change consumption that was already billed.
 
+**A number a person reads off the face of a meter is raw, and the server multiplies it** (`energy_calibration.primary_wh`), as the sampler does
+with every reading it takes. This holds for the final and the start reading of a replacement, an opening reading, a reading by hand and the
+reading a calibration is anchored to. `typed_value` keeps what was typed and `value_wh` is the energy. A final reading takes the ratio of the
+old meter and a start reading the one of the new meter; a reading of an earlier counter life takes the ratio that life had
+(`energy_meter_epochs.ratio`, written when the meter is replaced). The offset of a calibration that is typed directly is a difference in energy
+and is not multiplied. When the readings of a new source carry the ratio already, the meter's ratio becomes 1, and a ratio sent with it is
+refused (422 `ratio_included`).
+
+With a ratio, the preview of a replacement also has `start` (the start reading as energy, what the source shows now, the energy the first sample
+would add) and the warning `start_jump`, which needs `confirm`: the start reading is above what the meter shows, or below it by more than a normal
+day's use (with no history: by more than 1 kWh on the face). While the source still shows the final reading of the old meter there is nothing to
+compare with. On the screen the two readings of a replacement and the reading by hand say "as shown on the meter", with the energy after the
+ratio beside it; the final reading is filled in as the face of the meter shows it.
+
+Without a ratio every answer is the one of 2.77.0: `tests/ratio_story_2780.py` connects, reads, reads by hand, calibrates and replaces one meter;
+its answers, readings and counter lives were recorded on the code of 2.77.0 and are compared as they are. Only the fields this row adds
+(`ratio`, `main`, `place`) are left out of the comparison.
+
+### A replacement by another source
+
+The measurements and the reading sensor of the old device are deleted and the ones of the new device are connected in the same transaction
+(`meter_connect.follow_device`). Before, the old reading sensor stayed, and the counter stopped 20 minutes after that device was last read. A
+meter that had no measurements gets none by moving.
+
 ### The place, and the connection to a customer (`services/meter_places.py`)
 
 `floor_id` is `floors.id` and `unit_id` is `tenant_units.id`, on electricity and on water meters. A meter with a floor and no unit is a shared
@@ -83,6 +107,10 @@ saved before the person approves it.
 
 A main meter also measures the meters behind it. `is_main` keeps it out of the totals of the meters page and of the home page when there are
 other meters in the same building; alone, it is the total. Bills are not touched: an account's formula names its meters.
+
+The wizard proposes at most one main meter for a building and medium, by name, and none where the building has one already. A name that says main
+goes before one that only says feeder, and a meter whose building is not known counts for every building. A feeder that is not proposed is not
+offered a floor or a unit either, and it stays in the total until a person marks it.
 
 ### Every measurement in one read (`services/meter_measurements.py`)
 
@@ -110,6 +138,7 @@ other meters in the same building; alone, it is the total. Bills are not touched
 Freshness comes from the time the meter was read (power from the power read, everything else from the detail read), never from the time a value
 last changed. A meter that was not read for 20 minutes gives no sample, and "not reporting" is counted from its last real reading, on the meters page
 and here alike. A meter without a reading sensor of its own, and every meter that was connected before this version, keeps the state it had.
+A reading sensor that was disabled or removed says nothing any more: the meter goes on counting by the time of its own updates.
 Bills are not touched.
 
 ### The reading clock of meters connected earlier
@@ -204,7 +233,7 @@ NOT_RUN: the full gate, the pixel comparison of all screens, a real browser othe
 
 ## Migration and rollback
 
-`0261_meters_easy_connect.sql` adds columns with defaults and one table; existing meters read exactly as before. The table is part of the backup.
+`0261_meters_easy_connect.sql` adds columns (with defaults, or empty) and one table; existing meters read exactly as before. The table is part of the backup.
 
 The numbers of the round follow the order in which its rows are released, with no gap (a restore compares the highest number). This row is the
 first, so its migration, 0262 on the branch until 22.12, is 0261. It is guarded: a database that ran the branch under the earlier number, or
