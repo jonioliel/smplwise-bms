@@ -65,10 +65,8 @@ const EVERY = allPages(pageAreas()).map((p) => p.href);
 /** What stands under a page: one camera, one floor and its history, one event, one case. */
 async function details(page: Page): Promise<string[]> {
   const get = async <T,>(at: string): Promise<T> => (await (await page.request.get(`/api/v1/${at}`, { headers: { cookie: 'sw_test_person=joni' } })).json()) as T;
-  const cams = await get<{ id: string; alias?: string; name?: string }[] | { items: { id: string }[] }>('cameras');
-  const cam = (Array.isArray(cams) ? cams : cams.items)[0]?.id;
-  const cases = await get<{ id: string }[] | { items: { id: string }[] }>('cases');
-  const one = (Array.isArray(cases) ? cases : cases.items)[0]?.id;
+  const cam = (await get<{ cameras: { id: string }[] }>('cameras')).cameras[0]?.id;
+  const one = (await get<{ cases: { id: string }[] }>('cases')).cases[0]?.id;
   expect(cam && one).toBeTruthy();
   return [`#/live/cameras/${cam}`, '#/investigate/events/e2', `#/investigate/cases/${one}`, `#/investigate/playback?camera=${cam}`];
 }

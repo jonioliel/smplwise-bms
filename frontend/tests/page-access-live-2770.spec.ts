@@ -99,6 +99,14 @@ test('of the saved views he sees the ones he was given', async ({ page }) => {
   await expect(page.locator('live-views [data-view-new]'), 'a view he adds would not be one of his').toHaveCount(0);
 });
 
+test('one page and one view: the bare address ends on the view, and the wall itself stays closed', async ({ page }) => {
+  await installPageAccessMock(page, { person: guard(['#/live/views'], { views: ['v_parking'], home: '#/live/views' }, VIEWER) });
+  await gotoApp(page, '/');
+  await expect(page).toHaveURL(/#\/live\/wall\?view=v_parking$/);
+  await expect(page.locator('live-wall')).toBeVisible();
+  await expect(page.locator('sw-app nav.rail')).toHaveCount(0);
+});
+
 test('one view left of the ones he was given: it opens by itself', async ({ page }) => {
   await installPageAccessMock(page, { person: guard(['#/live/views', '#/live/wall'], { views: ['v_parking', 'v_gone'] }, VIEWER) });
   await gotoApp(page, at('/live/views'));
