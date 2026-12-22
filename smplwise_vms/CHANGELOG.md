@@ -19,12 +19,16 @@ Summary: a new screen, "Meter control", shows every electricity meter of the bui
 
 ### שופר - Improved
 - שורות הלשוניות במסכי החשמל הולכות אחרי ההגדרה הכללית של הלשוניות: כמוסה, קו תחתון או רשימה נפתחת. - The rows of tabs on the electricity screens follow the general setting of the tabs: capsule, underline or dropdown.
+- מרכז הכניסה מציע בכל עמדה רק את הפעולות שהיא תומכת בהן. - The entry center offers at each station only the actions it supports.
 
 ### תוקן - Fixed
 - מונה שמדווח במיליוואט־שעה (mWh) כבר לא נקרא כמגה־וואט־שעה (MWh): הוא נדחה בחיבור, עם הסיבה. - A meter that reports in milliwatt-hours (mWh) is no longer read as megawatt-hours (MWh): it is refused when it is connected, with the reason.
 - תשובת שמירה במערכת שעוד לא רצה בה פעולה ראשונה: המסך מקבל תשובה מסודרת, וזמן שעוד לא היה מוצג כריק. כך גם מצב המפתח של הגשר בכל שלב של החלפתו. - Saving on a system where a first run has not happened yet: the screen gets a proper answer, and a time that has not come is empty. The same holds for the state of the bridge key at every step of its rotation.
 - הודעת סנכרון המשתמשים מוצגת בשפת המשתמש, בלי שם של פקודה פנימית. - The message of the user sync is shown in the user's language, without the name of an internal command.
 - ייבוא מקובץ (קשרי דיירים) בטלפון: שמות השלבים נכנסים לתוך הלחצנים, בעברית ובאנגלית. - Import from a file (Tenant Relations) on a phone: the names of the steps fit inside their keys, in Hebrew and in English.
+- הודעות תוצאה: גם בגישה מרחוק, שם של מצלמה, הודעות ולוחות, פתיחת חירום, משתמשי הבית, תרחישים, אוטומציות, פניות והוצאות, ההודעה מוצגת רק אחרי שהמצב החדש נקרא. אם הוא לא אומת כתוב כך, עם "נסה שוב", והפעולה עצמה לא נשלחת שוב. - Result messages: also in remote access, the name of a camera, notices and boards, the emergency opening, the home's users, scenarios, automations, tickets and expenses, the message is shown only after the new state was read. When it is not confirmed the screen says so, with "Try again", and the action itself is not sent again.
+- דף הדיירים (קשרי דיירים): פנייה נשלחת גם מדפדפן שלא שומר נתונים, או שכתוב שהיא לא נשלחה. - The residents' page (Tenant Relations): an inquiry is sent also from a browser that keeps no data, or the page says it was not sent.
+- עמדת אינטרקום שאין לה חשבון וידאו במערכת מציגה את התמונה דרך המצלמה שלה בתשתית, במקום הודעה שחסרים פרטי כניסה. - An intercom station without a video account in the system shows its picture through its camera in the infrastructure, not a message that sign-in details are missing.
 
 ### שינוי בממשק השרת - API change
 - פירוט הממשק באנגלית (מזהים טכניים). - API details in English (technical identifiers).

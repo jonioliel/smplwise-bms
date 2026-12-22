@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-22T20:57:51.245794+00:00
+Generated: 2026-12-22T21:35:28.087826+00:00
 
-Tasks: 1140 | Requirements: 1256 | Tests: 1273 | Screens: 32
+Tasks: 1142 | Requirements: 1258 | Tests: 1275 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 559
 - IN_PROGRESS: 3
-- REVIEW: 528
+- REVIEW: 530
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 171
+- V2: 173
 - V3: 3
 
 ## Blockers
@@ -1195,3 +1195,5 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [SMALL-FINDINGS-2780](tasks/SMALL-FINDINGS-2780.md) | V2 | REVIEW | Five small faults: the bridge key's times, save answers on an empty installation, the user list message, a permission that does not exist, the import steps | ACCESS-NAMES-AUTOMATIONS-2780 |
 | [SMALL-FINDINGS-ROW-2790](tasks/SMALL-FINDINGS-ROW-2790.md) | V2 | BACKLOG | The compact state row: the tile keeps its size, the heading and the hint start together | SMALL-FINDINGS-2780 |
 | [RELEASE-2780-TRAIN](tasks/RELEASE-2780-TRAIN.md) | V2 | REVIEW | Release train 2.78.0: every electricity meter on one screen, many meters connected in one action, and fixes | — |
+| [TRUE-RESULTS-2780](tasks/TRUE-RESULTS-2780.md) | V2 | REVIEW | Every result is announced with the state that proves it; an inquiry is sent from a browser that keeps nothing | SCREEN-FIXES-2780, RESIDENT-SAME-PERSON-2780 |
+| [STATION-AKUVOX-NO-ACCOUNT-2780](tasks/STATION-AKUVOX-NO-ACCOUNT-2780.md) | V2 | REVIEW | A station's picture without an Arx video account, and only the actions a station supports | STATION-LIVE-TOGGLE-2770 |
