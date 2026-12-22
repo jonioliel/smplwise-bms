@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { stripVTControlCharacters } from 'node:util';
 import { test as base, expect as plain, type Locator, type Page, type Route } from '@playwright/test';
 import { fixtureMeters } from '../src/electricity/fixtures';
@@ -19,6 +19,8 @@ import { installWaterMock, type WaterMockOptions } from './wkwater-mocks';
 // Electricity runs on the demo building of the static preview (src/electricity/fixtures.ts, src/api/electricity-billing-mock.ts), water on
 // tests/wkwater-mocks.ts: invented names and numbers only.
 //   npm run build; SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/elec-existing-abilities-2780.spec.ts --workers=1
+// LEDGER_OUT=<file> adds a line for every claim that was really asked (project, row, held or lost, state of the product): a claim after a time
+// limit has no line, so the file says how many of the abilities a run checked.
 
 type Ctl = { persona?: 'full' | 'view' | 'bills_only'; tou?: boolean; opening?: boolean; pdf_failed?: boolean };
 const expect = plain.configure({ timeout: 12_000 });
@@ -39,26 +41,27 @@ const byId = (id: string): Ability => {
 
 class Ledger {
   readonly lost: string[] = [];
-  constructor(readonly page: Page, readonly phone: boolean) {}
+  constructor(readonly page: Page, readonly phone: boolean, private readonly size: string) {}
 
   /** One claim: the row's ability is here. A failure is kept with the row's words and the next claims go on. */
-  async can(id: string, claim: () => Promise<void>): Promise<void> {
+  async can(id: string, claim: () => Promise<void>, where = ''): Promise<void> {
     const a = byId(id);
+    let held = 'held';
     await base.step(`${id} ${a.ability}`, async () => {
       try {
         await claim();
       } catch (e) {
         const why = stripVTControlCharacters(String((e as Error).message ?? e)).split('\n').filter((l) => l.trim()).slice(0, 5).join(' | ');
-        this.lost.push(`${id} [${a.screen}] ${a.ability}: ${why}`);
+        this.lost.push(`${id} [${a.screen}] ${a.ability}: ${why}${where ? ` (${where})` : ''}`);
+        held = 'lost';
       }
+      if (process.env.LEDGER_OUT) appendFileSync(process.env.LEDGER_OUT, `${[this.size, id, held, where].join('\t')}\n`);
     });
   }
 
   /** The same ability once more, in another state of the product. */
   async still(id: string, where: string, claim: () => Promise<void>): Promise<void> {
-    const before = this.lost.length;
-    await this.can(id, claim);
-    if (this.lost.length > before) this.lost.push(`${this.lost.pop() ?? ''} (${where})`);
+    await this.can(id, claim, where);
   }
 
   see(selector: string): Locator {
@@ -131,7 +134,7 @@ class Ledger {
 
 const test = base.extend<{ led: Ledger }>({
   led: async ({ page }, use, info) => {
-    const led = new Ledger(page, info.project.name === 'mobile');
+    const led = new Ledger(page, info.project.name === 'mobile', info.project.name);
     await use(led);
     plain(led.lost, 'every ability of the ledger is still there').toEqual([]);
   },
@@ -927,23 +930,30 @@ test('electricity: the customers', async ({ page, led }) => {
 });
 
 // The customers of the demo building again, on a server where the customer card is switched on: c2 is matched to a unit, the others are not yet.
-if (CARD) {
-  test('electricity: the customers, with the customer card switched on', async ({ page, led }) => {
-    const ON = 'the customer card is on';
-    const own: Record<string, string> = { c2: 'k2' };
-    const field = (name: string) => led.see(`[data-customer-card] [name="${name}"], [data-customer-card] #f-${name}`);
-    const form = page.locator('[data-customer-card]');
-    const rows = page.locator('[data-customer-row]');
-    const start = async (route: string, perms = PERMS.bills) => {
+const ON = 'the customer card is on';
+function cardOn(page: Page, led: Ledger) {
+  const own: Record<string, string> = { c2: 'k2' };
+  const field = (name: string) => led.see(`[data-customer-card] [name="${name}"], [data-customer-card] #f-${name}`);
+  return {
+    own,
+    field,
+    form: page.locator('[data-customer-card]'),
+    rows: page.locator('[data-customer-row]'),
+    start: async (route: string, perms = PERMS.bills) => {
       await page.unrouteAll({ behavior: 'ignoreErrors' });
       await installCustomersOn(page, perms, own);
       await led.go(route);
       await led.ready('customers');
-    };
-    const edit = async () => {
+    },
+    edit: async () => {
       await led.see('customer-card-view [data-edit]').click();
       await expect(field('name')).toBeVisible();
-    };
+    },
+  };
+}
+if (CARD) {
+  test('electricity: the customers, with the customer card on: the list and the card', async ({ page, led }) => {
+    const { field, form, start, edit } = cardOn(page, led);
     await led.still('EK-01', ON, async () => {
       await start(`${EL}/customers`);
       await expect(led.all('[data-customer-row]')).toHaveCount(4);
@@ -973,6 +983,16 @@ if (CARD) {
       await form.locator('[data-customer-accounts] a').first().click();
       await expect(page).toHaveURL(/#\/infra\/electricity\/accounts\/[\w-]+/);
     });
+    await led.still('EK-04', `${ON}, a customer who is not matched yet`, async () => {
+      await start(`${EL}/customers`);
+      await led.see('[data-customer-row="c3"] a').click();
+      await expect(field('name')).toHaveValue('מאפיית השקד');
+      await expect(page.locator('customer-card-view')).toHaveCount(0);
+    });
+  });
+
+  test('electricity: the customers, with the customer card on: change, make, remove', async ({ page, led }) => {
+    const { own, field, form, rows, start, edit } = cardOn(page, led);
     await led.still('EK-05', ON, async () => {
       await start(`${EL}/customers/c2`);
       await edit();
@@ -986,12 +1006,6 @@ if (CARD) {
       await led.see('[data-customer-card] [data-save]').click();
       await expect(led.all('[data-field-error]')).toHaveCount(0);
       await expect(led.see('customer-card-view [data-customer="k2"]'), 'the card says what was just saved').toContainText('גל-טק פתרונות ובניו');
-    });
-    await led.still('EK-04', `${ON}, a customer who is not matched yet`, async () => {
-      await start(`${EL}/customers`);
-      await led.see('[data-customer-row="c3"] a').click();
-      await expect(field('name')).toHaveValue('מאפיית השקד');
-      await expect(page.locator('customer-card-view')).toHaveCount(0);
     });
     await led.still('EK-03', ON, async () => {
       await start(`${EL}/customers`);
@@ -1023,6 +1037,10 @@ if (CARD) {
       await expect(rows, 'back on the list').toHaveCount(4);
       await expect(form).toHaveCount(0);
     });
+  });
+
+  test('electricity: the customers, with the customer card on: rights, and the page of a meter', async ({ page, led }) => {
+    const { field, start, edit } = cardOn(page, led);
     await led.still('EK-08', ON, async () => {
       await start(`${EL}/customers/c2`, ['energy.view', 'energy.bills']);
       await edit();
