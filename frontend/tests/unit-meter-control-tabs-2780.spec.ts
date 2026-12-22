@@ -6,6 +6,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { partOf, partsOf, viewsOf } from '../src/meter-control/tabs';
+import { href } from '../src/electricity/elec-routes';
 import { INFRA_ELECTRICITY_PAGES, TAB_SECTIONS, applyTabsConfig, infraPageTabs, tabStyleOf } from '../src/shell/nav';
 
 const VIEWS = 'infra.electricity.control';
@@ -25,6 +26,12 @@ test('both rows are sections of the tab registry, and the page itself is one of 
     expect(tabStyleOf(id)).toBe(tabStyleOf('infra.electricity'));
     expect([section(id)?.label, section(id)?.where].every((w) => w && !w.includes('infra'))).toBe(true);
   }
+});
+
+test('the address of the page of a meter is one, for every page that opens it', () => {
+  expect(href.meter('m1')).toBe('#/infra/electricity/control?meter=m1');
+  expect(href.meter('m1', 'customer:c1')).toBe('#/infra/electricity/control?meter=m1&from=customer%3Ac1');
+  expect(href.meter('m1', 'account:a1', 'readings')).toBe('#/infra/electricity/control?meter=m1&from=account%3Aa1&part=readings');
 });
 
 test('the views: the configured order and hidden ones, the first one is where the page opens, an open hidden one stays', () => {
@@ -141,7 +148,7 @@ for (const lang of ['he', 'en']) {
             if (menu) await row.locator('.chip').click();
             const entry = menu ? row.locator('[role=option]').nth(i) : row.locator('[role=tab]').nth(i);
             await entry.click();
-            if (menu) await expect(row.locator('[role=listbox]'), say).toHaveCount(0);
+            if (menu) await expect(row.locator('.chip'), say).toHaveAttribute('aria-expanded', 'false');
             else await expect(entry, say).toHaveAttribute('aria-selected', 'true');
             const at = await page.evaluate(() => new URLSearchParams(location.hash.split('?')[1]).toString());
             if (section === VIEWS) expect(at, say).toBe(`view=${['overview', 'diagram', 'compare', 'alerts'][i]}`);

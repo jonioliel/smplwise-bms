@@ -1,3 +1,4 @@
+import { href } from '../electricity/elec-routes';
 import { html, nothing, svg, type ReactiveController, type ReactiveControllerHost, type TemplateResult } from 'lit';
 import '../components/sw-icon';
 import type { IconName } from '../components/sw-icon';
@@ -22,11 +23,11 @@ export const controlHref = (words: Record<string, string> = {}): string => `#${P
 /** The address of a meter's page (every name of a meter is a real link). Inside the meter control page it keeps the words of the view it was
  * opened from, so "back" returns to the same filter, board or choice; from another page `from` says where back goes. */
 export function meterHref(id: string, from?: string): string {
+  if (from) return href.meter(id, from);
   const here = parseRoute();
-  const q = new URLSearchParams(!from && here.segments[2] === 'control' ? here.params : undefined);
+  const q = new URLSearchParams(here.segments[2] === 'control' ? here.params : undefined);
   q.set('meter', id);
   q.delete('part');
-  if (from) q.set('from', from);
   return `#${PATH}?${q.toString()}`;
 }
 
