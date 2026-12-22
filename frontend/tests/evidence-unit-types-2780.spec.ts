@@ -210,8 +210,10 @@ async function typeRow(s: Locator, key: string): Promise<Locator> {
   const row = s.locator(`[data-type-row="${key}"]`);
   const pager = s.locator('[data-types-pager]');
   await expect(s.locator('[data-type-row]').first()).toBeVisible();
-  while ((await pager.count()) && (await pager.locator('[data-pager-prev]').isEnabled())) await pager.locator('[data-pager-prev]').click();
-  while (!(await row.count()) && (await pager.count()) && (await pager.locator('[data-pager-next]').isEnabled())) await pager.locator('[data-pager-next]').click();
+  // the pager leaves the page when a removed type brings the list back to one page: a button that is gone is a button that is off
+  const on = async (button: string) => (await pager.count()) > 0 && (await pager.locator(button).isEnabled({ timeout: 2000 }).catch(() => false));
+  while (await on('[data-pager-prev]')) await pager.locator('[data-pager-prev]').click();
+  while (!(await row.count()) && (await on('[data-pager-next]'))) await pager.locator('[data-pager-next]').click();
   await expect(row).toHaveCount(1);
   return row;
 }
