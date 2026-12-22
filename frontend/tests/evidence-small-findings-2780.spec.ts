@@ -5,9 +5,12 @@ import { fileURLToPath } from 'node:url';
 import { installGeneratorMock, url } from './generator-mocks';
 import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 import { settle } from './helpers/settle';
+import { installMfaMock } from './mfa-screens-mocks';
 
-// SMALL-FINDINGS-2780, on the REAL build against a mocked backend, Hebrew and English, on a phone: the three steps of the tenants file import.
-// Every step's word stands inside its own key, on one line (360 px wide too).
+// SMALL-FINDINGS-2780, on the REAL build against a mocked backend, Hebrew and English, on a computer, a tablet and a phone:
+//  1. the one-line state row (<sw-state-panel compact>): its tile keeps its own width whatever the words beside it are (the loading circle is
+//     not an oval), and the heading and the hint start on the same line - the shorter of the two is not centred over the other;
+//  2. the three steps of the tenants file import: every step's word stands inside its own key, on one line (360 px wide too).
 // Invented data only.
 //   SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/evidence-small-findings-2780.spec.ts --workers=1
 // Screenshots: test-results/small-findings-2780/, or docs/design/evidence/SMALL-FINDINGS-2780/ with SW_WRITE_EVIDENCE=1 (SW_STAGE=before names
@@ -29,7 +32,106 @@ async function shoot(page: Page, name: string) {
   await page.screenshot({ path: path.join(OUT, `${name}-${STAGE}.png`) });
 }
 
-// ---------------------------------------------------------------- the steps of the tenants file import
+// ---------------------------------------------------------------- 1. the state row
+
+interface Row { state: string; heading: string; hint: string; action?: string }
+const WORDS: Record<Lang, { long: string; short: string; longHeading: string; shortHint: string; again: string; loading: string; loadingHint: string }> = {
+  he: { long: 'אין חיבור לשרת. הנתונים לא נטענו מחדש, ולכן ייתכן שמוצג כאן המצב שלפני הפעולה.', short: 'לא נטען', longHeading: 'הפעולה נשלחה, אבל המצב לא אומת מול השרת, ולכן כדאי לבדוק שוב',
+    shortHint: 'בדקו שוב.', again: 'נסה שוב', loading: 'טוען', loadingHint: 'קורא את רשימת המשתמשים ואת ההרשאות של כל אחד מהם. זה עשוי להימשך כמה שניות.' },
+  en: { long: 'No connection to the server. The data did not load again, so this may still show the state from before.', short: 'Not loaded',
+    longHeading: 'Sent, but the state is not confirmed by the server, so it is worth checking once more', shortHint: 'Check again.', again: 'Try again', loading: 'Loading',
+    loadingHint: 'Reading the list of users and the permissions of each one. This may take a few seconds.' },
+};
+const rowsOf = (lang: Lang): Row[] => {
+  const w = WORDS[lang];
+  return [
+    { state: 'loading', heading: w.loading, hint: w.loadingHint },
+    { state: 'error', heading: w.short, hint: w.long, action: w.again },
+    { state: 'stale', heading: w.longHeading, hint: w.shortHint, action: w.again },
+    { state: 'partial', heading: w.short, hint: w.long },
+    { state: 'empty', heading: w.short, hint: w.shortHint },
+    { state: 'forbidden', heading: w.short, hint: w.long },
+  ];
+};
+
+for (const lang of ['he', 'en'] as const) {
+  test(`${lang}: the state row keeps its tile and starts its words on one line`, async ({ page }, info) => {
+    await english(page, lang);
+    await page.goto('/?design=a#/home');
+    await page.waitForSelector('sw-app');
+    await page.evaluate(() => customElements.whenDefined('sw-state-panel'));
+    await page.evaluate(({ rows, dir }) => {
+      const w = document.createElement('div');
+      w.id = 'state-rows';
+      w.dir = dir;
+      w.style.cssText = 'position:fixed;inset:0;z-index:99999;background:var(--sw-bg);display:grid;align-content:start;gap:12px;padding:16px;overflow:hidden';
+      for (const r of rows) {
+        const p = document.createElement('sw-state-panel') as HTMLElement & { heading: string; hint: string; actionLabel: string };
+        p.setAttribute('state', r.state);
+        p.toggleAttribute('compact', true);
+        p.heading = r.heading;
+        p.hint = r.hint;
+        p.actionLabel = r.action ?? '';
+        p.style.cssText = 'background:var(--sw-surface);border-radius:var(--sw-r-lg)';
+        w.appendChild(p);
+      }
+      document.body.appendChild(w);
+    }, { rows: rowsOf(lang), dir: lang === 'he' ? 'rtl' : 'ltr' });
+    await settle(page);
+    await shoot(page, `state-row-${lang}-${info.project.name}`);
+    const drawn = await page.locator('#state-rows > sw-state-panel').evaluateAll((els) => els.map((el) => {
+      const root = el.shadowRoot!;
+      const rtl = getComputedStyle(el).direction === 'rtl';
+      const box = (s: string) => root.querySelector(s)!.getBoundingClientRect();
+      const start = (r: DOMRect) => (rtl ? r.right : r.left);
+      const [tile, text, h, p] = [box('.icon'), box('.text'), box('h4'), box('p')];
+      const key = root.querySelector('sw-button')?.getBoundingClientRect();
+      return {
+        state: el.getAttribute('state'), tile: [Math.round(tile.width * 10) / 10, Math.round(tile.height * 10) / 10],
+        headingFromStart: Math.round(Math.abs(start(h) - start(text))), hintFromStart: Math.round(Math.abs(start(p) - start(text))),
+        gap: Math.round(rtl ? tile.left - text.right : text.left - tile.right), cut: el.scrollWidth - el.clientWidth,
+        keyInside: !key || (key.left >= el.getBoundingClientRect().left - 0.5 && key.right <= el.getBoundingClientRect().right + 0.5),
+      };
+    }));
+    for (const d of drawn) {
+      expect.soft(d.tile, `${d.state}: the tile keeps its size`).toEqual([34, 34]);
+      expect.soft([d.headingFromStart, d.hintFromStart], `${d.state}: the heading and the hint start together`).toEqual([0, 0]);
+      expect.soft(d.gap, `${d.state}: the words stand beside the tile`).toBe(drawn[0].gap);
+      expect.soft(d.cut, `${d.state}: nothing is cut`).toBeLessThanOrEqual(0);
+      expect.soft(d.keyInside, `${d.state}: the key stays in the row`).toBe(true);
+    }
+    expect(drawn).toHaveLength(6);
+  });
+
+  test(`${lang}: the state row on a real screen (the users could not be read again)`, async ({ page }, info) => {
+    await installMfaMock(page);
+    await english(page, lang);
+    let on = false;
+    let down = false;
+    await page.route('**/api/v1/identity/local-users', (r) => (down ? r.abort('internetdisconnected')
+      : json(r, { enabled: on, can_manage: true, can_switch: true, channel: 'local', users: [], public_url: null })));
+    await page.route('**/api/v1/settings', (r) => {
+      if (r.request().method() !== 'PATCH') return r.fallback();
+      on = true;
+      down = true;
+      return json(r, { settings: {} });
+    });
+    await page.goto('/?design=a#/system/access?tab=local');
+    const tab = page.locator('sw-app system-access system-local-users');
+    await tab.locator('[data-local-switch="on"]').click();
+    await tab.locator('[data-local-switch-confirm]').click();
+    const row = tab.locator('[data-unverified]');
+    await expect(row.locator('p')).toBeVisible();
+    await row.scrollIntoViewIfNeeded();
+    await settle(page);
+    await shoot(page, `users-${lang}-${info.project.name}`);
+    const tile = await row.locator('.icon').evaluate((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
+    expect(tile, 'the tile keeps its size').toEqual([34, 34]);
+    await expectNoSidewaysScroll(page);
+  });
+}
+
+// ---------------------------------------------------------------- 2. the steps of the tenants file import
 
 const PHONES = [{ width: 360, height: 640 }, { width: 390, height: 844 }];
 
