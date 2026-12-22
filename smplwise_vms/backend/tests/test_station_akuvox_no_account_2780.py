@@ -180,7 +180,7 @@ def test_without_an_account_a_camera_outside_the_catalogue_is_not_read(none):
 
 
 def test_the_message_names_where_the_account_is_defined(none):
-    text = still(none, AK).json()["message"]
+    text = still(none, AK).json()["user_message"]
     assert "הגדרות › חיבורים" in text and "מצלמות עמדות WisKey" in text
     for wrong in ("wiskey_username", "Add-on", "Home Assistant"):
         assert wrong not in text, wrong

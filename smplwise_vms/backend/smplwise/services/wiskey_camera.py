@@ -23,6 +23,17 @@ def default_configured(settings: Settings) -> bool:
     return bool(settings.wiskey_user and settings.wiskey_password)
 
 
+def has_account(conn: sqlite3.Connection, settings: Settings, station_id: str) -> bool:
+    """STATION-AKUVOX-NO-ACCOUNT-2780: whether Arx has a video account that applies to the station - its own row, else the shared one.
+    A row whose password cannot be opened is an account too (`credentials` then fails closed): never a reason to take another path."""
+    return default_configured(settings) or conn.execute("SELECT 1 FROM wiskey_station_credentials WHERE station_id = ?", (station_id,)).fetchone() is not None
+
+
+def not_configured() -> ApiError:
+    """503: no account applies to the station. The place is the card of the station cameras in Arx's own settings."""
+    return ApiError(503, "source_not_configured", "לא הוגדר חשבון וידאו למצלמת העמדה. מגדירים אותו בהגדרות › חיבורים › \"מצלמות עמדות WisKey\".")
+
+
 def credentials(conn: sqlite3.Connection, settings: Settings, station_id: str) -> tuple[str, str]:
     """(username, password) for the station: its override, else the shared default, else 503 source_not_configured."""
     row = conn.execute("SELECT username, password, password_enc FROM wiskey_station_credentials WHERE station_id = ?", (station_id,)).fetchone()
@@ -35,7 +46,7 @@ def credentials(conn: sqlite3.Connection, settings: Settings, station_id: str) -
         return row["username"], row["password"]  # not yet converted (the key was unreadable at start-up): the legacy plaintext keeps working
     if default_configured(settings):
         return settings.wiskey_user or "", settings.wiskey_password or ""
-    raise ApiError(503, "source_not_configured", "פרטי הגישה למצלמות עמדות WisKey לא הוגדרו (wiskey_username בהגדרות החיבור של ההתקנה, הסיסמה בהגדרות › חיבורים › סודות).")
+    raise not_configured()
 
 
 def status(conn: sqlite3.Connection, settings: Settings, station_id: str) -> dict[str, Any]:
@@ -90,14 +101,16 @@ def clear_override(conn: sqlite3.Connection, station_id: str) -> bool:
 def camera_access(conn: sqlite3.Connection, settings: Settings, overview: dict[str, Any] | None, viewer: Any = None) -> dict[str, str]:
     """Per station with a camera, whether its still can be asked for at all, so the entry center can say why not
     instead of showing a broken image: `ready`, `no_media` (go2rtc not configured), `no_host` (WisKey sent no host),
-    `no_credentials` (neither an override nor the shared default).
+    `no_credentials` (neither an override nor the shared default, and no way through Home Assistant either).
 
     AKUVOX-MEDIA-2700: a station WisKey sent no host for is shown from its Home Assistant camera when the bridge can read that
     camera's source (services/station_camera_source.py): then `ready` without any Arx credential, `bridge_too_old` when the bridge
     is too old for it, `needs_admin` when neither the camera's live-video opt-in nor `viewer` (the caller, a Principal) may read
     the source and go2rtc holds no earlier read. `no_host` stays what it was: no host, and no way through Home Assistant either.
     AKUVOX-MEDIA-NOMEDIA-2700: `unavailable` for an Akuvox row of WisKey's media contract with a host but no media route (WisKey
-    publishes none now) and no way through Home Assistant: the entry center says "no picture from the camera right now"."""
+    publishes none now) and no way through Home Assistant: the entry center says "no picture from the camera right now".
+    STATION-AKUVOX-NO-ACCOUNT-2780: a station WisKey sent a host for but Arx has no account for goes through its Home Assistant camera
+    as well (station_camera_source.route), and is `no_credentials` only without that path."""
     from . import station_camera_source as scs
 
     stations = [s for s in (overview or {}).get("stations", []) if s.get("camera_entity")]
@@ -111,14 +124,14 @@ def camera_access(conn: sqlite3.Connection, settings: Settings, overview: dict[s
         sid = s["id"]
         if not settings.go2rtc_url:
             out[sid] = "no_media"
-        elif not scs.own_host(settings, sid):  # AKUVOX-MEDIA-NOMEDIA-2700: a contract row without a media route has no host of its own
-            if bridge is None:
-                bridge = scs.bridge_state(conn, settings)  # once per answer, not per station
-            out[sid] = scs.access(conn, settings, s, viewer, bridge=bridge)
-        elif sid not in overrides and not default:
-            out[sid] = "no_credentials"
-        else:
+            continue
+        account = default or sid in overrides
+        if account and scs.own_host(settings, sid):  # AKUVOX-MEDIA-NOMEDIA-2700: a contract row without a media route has no host of its own
             out[sid] = "ready"
+            continue
+        if bridge is None:
+            bridge = scs.bridge_state(conn, settings)  # once per answer, not per station
+        out[sid] = scs.access(conn, settings, s, viewer, bridge=bridge, account=account)
     return out
 
 
