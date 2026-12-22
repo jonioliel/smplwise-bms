@@ -19,6 +19,9 @@ rebase, no force, no stash. No install, no site, meter or device contact.
 | 3 | STATION-AKUVOX-NO-ACCOUNT-2780 | `2db7ff7be` | `d916a8c78` |
 | 4 | ELEC-METERS-2780: METERS-EASY-CONNECT-2780 `e8ccaa589`, METER-CONTROL-SERVER-2780 `0362e4c85`, METER-CONTROL-2780 `ff9cdf28a` and the meters part of ELEC-ONE-PLACE-2780 | `062badbec` | `ae450be7c` |
 | 5 | CAMERA-DENY-REPORTS-2780 | `6cf934f5d` | `be14f40fd` |
+| 6 | METER-CONTROL-2780: its document and pictures, no code | `cf5c30379` | `ded5e30ce` |
+| 7 | METER-CONTROL-SERVER-2780: the ordinary meters of a building without a main meter join the sum of the whole site when another building has a main (36 files, 1,652 passed, 1 skipped, 0 failed; one building alone is the same to the last field) | `c0d0e7453` | `7321b51af` |
+| 8 | ELEC-ONE-PLACE-2780: longer waits in the check of the 123 abilities on a phone; the assertions are the same (21 passed, 1 skipped) | `f29cd1057` | `11f9ee4f4` |
 
 **Not in the train:** the customer rows (CUSTOMER-CARD, CUSTOMER-TWO-DOORS, CUSTOMER-TURNOVER and its screen, UNIT-TYPES) are 2.79; RESIDENT-BILLS is
 2.80; GATE-SHORTER-2780 (the gate engine is not replaced before this gate). Found on the way and open for 2.79: ANNOUNCE-TARGET-2790 (an announcement
