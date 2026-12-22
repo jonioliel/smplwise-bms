@@ -47702,5 +47702,43 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "ACCESS-NAMES-AUTOMATIONS-2780",
+    "title": "Names instead of codes on the users page, and answers that fit an installation before its first sync",
+    "epic": "ACCESS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A permission is shown by its name; every GET route answers on an empty installation without a 500; the automations screen says it was not synced yet"
+    ],
+    "requirement_ids": [
+      "R-ACCESS-NAMES-AUTOMATIONS-2780-1"
+    ],
+    "test_ids": [
+      "AT-ACCESS-NAMES-AUTOMATIONS-2780-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/ACCESS-NAMES-AUTOMATIONS-2780.md"
+    ],
+    "evidence": [
+      "docs/changes/ACCESS-NAMES-AUTOMATIONS-2780.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

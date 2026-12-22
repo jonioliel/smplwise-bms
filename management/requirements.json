@@ -21063,5 +21063,21 @@
     "test_ids": [
       "AT-SCREEN-FIXES-2780-1"
     ]
+  },
+  {
+    "id": "R-ACCESS-NAMES-AUTOMATIONS-2780-1",
+    "title": "Names instead of codes on the users page, and answers that fit an installation before its first sync",
+    "statement": "A permission is shown by its name; every GET route answers on an empty installation without a 500; the automations screen says it was not synced yet",
+    "task_ids": [
+      "ACCESS-NAMES-AUTOMATIONS-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ACCESS-NAMES-AUTOMATIONS-2780-1"
+    ]
   }
 ]

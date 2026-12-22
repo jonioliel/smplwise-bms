@@ -21,6 +21,8 @@ Summary: the system administrator chooses for a user or a role which pages are o
 - דף הדיירים (קשרי דיירים): כל פעולה יוצאת רק בשם האדם שהדף מצויר בשבילו. אם הייתה בדפדפן כניסה חדשה, הדף אומר זאת, לא שולח את מה שעוד לא נשלח, ומבקש להמשיך. - The residents' page (Tenant Relations): an action goes only in the name of the person the page is drawn for. After a new sign-in in the browser the page says so, sends nothing that was not sent yet, and asks to go on.
 - הודעות תוצאה: בחמישה מסכים (משתמשי Arx, מדיניות אימות דו־שלבי, מדיניות התוכן, התראות בדפדפן וניהול הבית) ההודעה מוצגת רק אחרי שהמצב החדש נקרא. אם הקריאה נכשלה כתוב "נשלח, אבל המצב לא אומת", עם "נסה שוב". - Result messages: on five screens (Arx users, the two-step policy, the content policy, browser notifications and home management) a result is announced only once the new state was read. When the read failed the screen says "Sent, but the state is not confirmed", with "Try again".
 - ערכי תזמון לוועד בטלפון (קשרי דיירים): המסך שלפני השליחה מציג את שם הבניין למי שחבר בכמה בניינים, ותמונת הבניין בייבוא מקובץ נכנסת בגובה המסך. - Schedule values on the committee's phone (Tenant Relations): the step before sending names the building for a member of several, and the building picture of the file import fits the height of the screen.
+- משתמשים והרשאות: הרשאה מוצגת בשמה בשפת המשתמש, ולא בקוד. - Users and permissions: a permission is shown by its name in the user's language, not by its code.
+- אוטומציות בהתקנה חדשה: לפני הסנכרון הראשון המסך אומר "עוד לא סונכרן", ולא "אין אוטומציות". - Automations on a new installation: before the first sync the screen says "Not synced yet", not that there are none.
 
 ### שופר - Improved
 - אפליקציית הדיירים (קשרי דיירים): טביעת האצבע הציבורית של מפתח החתימה רשומה במוצר, כך שהמערכת מזהה חבילה שלא נחתמה בו. עדיין לא פורסמה חבילה. - The residents' app (Tenant Relations): the public fingerprint of its signing key is recorded in the product, so a package signed with another key is recognised. No package is published yet.
@@ -30,6 +32,7 @@ Summary: the system administrator chooses for a user or a role which pages are o
 - New: `GET /api/v1/access/page-access`, and `GET`, `PUT`, `DELETE` of `/api/v1/access/page-access/{kind}/{id}`, `POST /api/v1/access/page-access/{kind}/{id}/permissions` (`kind` is `user` or `role`). `GET /api/v1/me` carries `page_access`.
 - To a person with a choice, every API route follows the pages it serves: 403 `page_closed`; a recorder that is closed to him: 403 `recorder_closed`. A route without a rule is refused to him. A person without a choice, and a system administrator, get the same answers as before.
 - `cases.manage` and `rules.manage` joined the permissions a custom role can carry.
+- Answers that may be empty before the first sync are declared so (`GET /api/v1/automations`, `/automations/status`, `/automations/catalog`, the access control diagnostics, stations, visits and the building presence). No field was added or removed.
 
 ### התקנה - Install
 - מיגרציה 0260 (טבלה חדשה אחת, בלי שינוי בנתונים קיימים). אין עדכון גשר; הפעלה מחדש של התוסף בהתקנה מספיקה. - Migration 0260 (one new table, no change to existing data). No bridge update; restarting the add-on on install is enough.
