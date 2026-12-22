@@ -1,0 +1,99 @@
+# CUSTOMER-CARD-2780 - one customer behind the bills, the units and the residents (MOCKUP and SERVER BASE)
+
+Status: **mockup for the owner's approval; the server base is behind a switch that is off** (`customers.enabled`, no screen turns it on).
+Nothing changes for an installation: no menu entry, no new screen, no row is filled in by the upgrade.
+
+Owner, 2026-12-22: the electricity accounts, the residents' app and the residents' management are about the same people; everything
+about one customer - apartment, unit or rented floor - must be seen together, and a customer created on either side exists on both.
+Decided the same day: the customer is the **apartment or the company**, not each person (a couple is one customer with two contacts);
+the name of a unit's type is free (apartment, shop, floor, storage, parking, a hotel's room and so on).
+
+## 1. The mockup
+
+`#/mockup/customer-card/<card|place|accounts|match|app>` (lazy chunk, one route line in `shell/sw-app.ts`, no menu entry), from the
+product's own components with invented data (`src/customer-card/fixtures.ts`). Query: `who`, `unit`, `part`, `dlg=bills|people|same`,
+`where=one|some|floor|none`, `step`, `page=home|bill|receipt`, `data=demo|worst|empty`.
+
+1. **Customer card** (`card-view.ts`): what he holds and since when, bills, consumption, contacts, inquiries, entry. Wide: six panels;
+   tablet: two at a time; phone: a hub and one part. Units he left are listed after the current ones.
+2. **The ways in**: a place in the building (`place-view.ts`) and the electricity customers (`accounts-view.ts`).
+3. **One creation form, two doors** (`create-dialog.ts`): from the bills it asks where the customer is (one unit, several, a whole
+   floor, no unit) and offers whoever is registered there; from the residents an empty unit gets a customer and his first contact
+   together, and in a unit with a customer the person joins him. The unit's meter is offered for a new account.
+4. **"Is it the same customer?"** (`same-dialog.ts`) before a second customer with the same phone, tax number or name is saved.
+5. **First matching** (`match-view.ts`): suggestions with the facts that agree; the sure ones can be approved together.
+6. **The residents' app** (`app-view.ts`): the last bill, the consumption and the receipt, inside the existing payments tab.
+
+A place is written as its own type and number everywhere. Because the type is free, no sentence assumes its grammatical gender.
+
+## 2. The server base
+
+- **Migration 0261** (`customers`, `customer_holdings`, `customer_contacts`, `customer_not_same`); additive, no existing table changes.
+- **`services/customers.py`**, `routers/customers.py`, `wire/customers.py`: `GET/POST /customers`, `GET/PATCH /customers/{id}`,
+  `POST .../billing`, `POST/PATCH .../holdings`, `POST/DELETE .../contacts`, `GET/POST /customers/suggestions`.
+- **The customer number** comes with the first account: until then the customer has a row of his own and no number;
+  `POST .../billing` makes the billing customer. From then on the name and the details live only in `energy_customers`, so a change on
+  either screen is the same change. An issued bill keeps its sealed copy.
+- **One customer at a time in a place.** A whole floor covers its units, also one added later. Two in one place only with `together`.
+- **A new tenant and the one before him**: a stay has a first and a last day; the bills stay with the customer they were issued to.
+  An unknown first day is stored as unknown, and then no bill may be shown to a resident of that place. Showing bills in the
+  residents' app is not part of this row; the rule is written and tested in `src/customer-card/model.ts` (`billsSeenBy`: his customer,
+  and a period that starts on or after his first day).
+- **A write of several steps** (a customer with his places and people, several answers together) is saved whole or not at all; the
+  permissions are asked first, so that a denial stays in the log.
+- **Permissions**: nothing new. The part of the residents follows `tenants.*` of each building (another building's part is only
+  "there is more"); the billing part follows `energy.*` of the installation. Editing the details of a customer with a number needs
+  `energy.manage`, as on the electricity screen.
+- **Page access**: `/customers` serves the residents page and the electricity and water customers pages (`page_routes.json`).
+- **Audit**: `customers.*` rows with the customer's id and field names, never a name or a number.
+- **Privacy**: a purged resident leaves his customer; a private customer without a number goes with his last resident. The details of a
+  billing customer stay with the bills.
+- **Backup**: the four tables travel with the residents' tables; an older archive keeps the current rows.
+
+## 3. Not built
+
+The real screens, the two creation doors in the existing forms, the file import through the same path, the "open an account on the unit's
+meter" offer (needs the unit of a meter: METERS-EASY-CONNECT-2780), bills and consumption in the residents' app, inquiries and entry
+on the card, following a unit that is merged into another, Arabic and Russian texts.
+
+## 4. Tests
+
+- `smplwise_vms/backend/tests/test_customers_2780.py` (committed before the code: 31 of 32 failed).
+- `frontend/tests/unit-customer-card-2780.spec.ts`: the rules of `model.ts`, the names of places, the lazy mockup.
+- `frontend/tests/evidence-customer-card-mockup-2780.spec.ts` (`SW_EVIDENCE=1`): the pictures of `docs/design/evidence/CUSTOMER-CARD-2780/`
+  and, on each of them, that nothing is cut; demo, worst-case and empty data.
+
+## Register rows (for the lead; `management/*.json` is not edited on this branch)
+
+`management/tasks.json`:
+
+```json
+{"id": "CUSTOMER-CARD-2780", "title": "One customer behind the bills, the units and the residents: mockup for the owner's approval and the server base (off)", "epic": "TENANTS",
+ "phase": "V2", "dependencies": ["PAGE-ACCESS-2770"], "chapters": [], "screens": ["#/mockup/customer-card"], "owner_role": "fullstack",
+ "requires_hardware": false,
+ "acceptance": ["A mockup outside the menu, lazy, from the product's components, with invented data: the customer card, the ways in, one creation form with two doors, the same-customer question, the first matching, the residents' app; desktop, tablet and phone; Hebrew and English; nothing cut", "The server base behind customers.enabled (off): one customer at a time in a place, one copy of the details, nothing linked without an answer, permissions of both sides, audit, erasure, backup"],
+ "requirement_ids": ["R-CUSTOMER-CARD-2780-1", "R-CUSTOMER-CARD-2780-2"], "test_ids": ["AT-CUSTOMER-CARD-2780-1", "AT-CUSTOMER-CARD-2780-2"], "status": "REVIEW", "blocker": null,
+ "priority": "P1", "deliverables": ["frontend/src/customer-card/*", "smplwise_vms/backend/smplwise/migrations/0261_customers.sql", "smplwise_vms/backend/smplwise/services/customers.py", "smplwise_vms/backend/smplwise/routers/customers.py", "docs/changes/CUSTOMER-CARD-2780.md"],
+ "evidence": ["docs/design/evidence/CUSTOMER-CARD-2780/"],
+ "owner": null, "commit": null, "actual_cost_usd": null}
+```
+
+`management/test_catalog.json`:
+
+```json
+{"id": "AT-CUSTOMER-CARD-2780-1", "requirement_ids": ["R-CUSTOMER-CARD-2780-1"], "task_ids": ["CUSTOMER-CARD-2780"],
+ "title": "Customer card mockup: a resident sees only his own bills, one customer is recognised, a place has its own type and number", "kind": "acceptance",
+ "preconditions": ["Build tied to a recorded commit"],
+ "procedure": ["npx playwright test -c playwright.unit.config.ts tests/unit-customer-card-2780.spec.ts --workers=1"],
+ "expected": "All tests pass", "status": "NOT_RUN", "notes": "Registered 2026-12-22.",
+ "commit": null, "environment": null, "evidence": [], "executed_at": null}
+```
+
+```json
+{"id": "AT-CUSTOMER-CARD-2780-2", "requirement_ids": ["R-CUSTOMER-CARD-2780-2"], "task_ids": ["CUSTOMER-CARD-2780"],
+ "title": "Customers on the server: permissions of both sides, periods, one copy of the details, the first matching, erasure, backup", "kind": "acceptance",
+ "preconditions": ["Build tied to a recorded commit"],
+ "procedure": ["python -m pytest smplwise_vms/backend/tests/test_customers_2780.py"],
+ "expected": "All tests pass", "status": "NOT_RUN", "notes": "Registered 2026-12-22.",
+ "commit": null, "environment": null, "evidence": [], "executed_at": null}
+```

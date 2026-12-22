@@ -303,7 +303,7 @@ def test_the_log_says_what_was_done_and_never_who(g):
     rows = g.rows("SELECT * FROM audit_log WHERE action LIKE 'customers.%' ORDER BY id")
     assert [r["action"] for r in rows] == ["customers.create", "customers.update"] and all(r["resource_id"] == made["id"] for r in rows)
     text = " ".join(str(v) for r in rows for v in r.values())
-    assert "דנה" not in text and "0101" not in text
+    assert "דנה" not in text and PHONE_A not in text and "972500000101" not in text
 
 
 def test_the_links_travel_with_the_backup(g):
