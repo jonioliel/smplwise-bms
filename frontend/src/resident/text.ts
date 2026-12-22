@@ -86,11 +86,12 @@ export const WORDS = {
   browserOff: { he: 'הכניסה מהדפדפן כבויה בבניין הזה. היכנסו מהאפליקציה.', en: 'Signing in from a browser is off for this building. Use the app.' },
   failedAction: { he: 'הפעולה לא הצליחה. נסו שוב.', en: 'That did not work. Try again.' },
 
-  // RESIDENT-SAME-PERSON-2780: a new sign-in in this browser (or app) since the page was drawn: what was just sent did not leave
+  // RESIDENT-SAME-PERSON-2780: a new sign-in in this browser (or app) since the page was drawn. The words are true for a press that
+  // was refused and for a reading refused after a write that did leave
   changedTitle: { he: 'נכנסו לכאן מחדש', en: 'Someone signed in here again' },
   changedBody: {
-    he: 'מאז שהדף נפתח נכנסו לכאן שוב. אם שלחתם משהו עכשיו, הוא לא נשלח.',
-    en: 'There was a new sign-in here after this page was opened. If you were sending something just now, it was not sent.',
+    he: 'מאז שהדף נפתח נכנסו לכאן שוב. מה שעוד לא נשלח מכאן, לא יישלח.',
+    en: 'There was a new sign-in here after this page was opened. Anything from this page that was not sent yet will not be sent.',
   },
   changedGo: { he: 'להמשיך', en: 'Continue' },
 

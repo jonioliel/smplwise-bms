@@ -39,7 +39,7 @@ const RU: Readonly<Record<string, string>> = {
   'Signing in from a browser is off for this building. Use the app.': 'Вход через браузер в этом доме отключён. Войдите через приложение.',
   'That did not work. Try again.': 'Не получилось. Попробуйте ещё раз.',
   'Someone signed in here again': 'Здесь выполнен новый вход',
-  'There was a new sign-in here after this page was opened. If you were sending something just now, it was not sent.': 'После открытия этой страницы здесь вошли заново. Если вы сейчас что-то отправляли, это не отправлено.',
+  'There was a new sign-in here after this page was opened. Anything from this page that was not sent yet will not be sent.': 'После открытия этой страницы здесь вошли заново. То, что ещё не было отправлено с неё, отправлено не будет.',
   'Continue': 'Продолжить',
   "Open your building's link": 'Откройте ссылку вашего дома',
   'To connect, open the link the building management sent you on WhatsApp, or scan the code in the lobby.': 'Чтобы подключиться, откройте ссылку, которую управляющая компания прислала вам в WhatsApp, или отсканируйте код в холле.',
