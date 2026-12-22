@@ -50,9 +50,9 @@ columns that a narrow table leaves out.
 | EM-08 | A meter opens from its row, by a click and by the keyboard, and the address keeps it | `energy.view` | `screens/meters-page-base.ts` |
 | EM-09 | A meter that does not report says since when | `energy.view` | `screens/electricity/page-meters.ts` |
 | EM-10 | The name of the sensor stands under a name that was given by hand | `energy.view` | `electricity/meter-name.ts` |
-| EM-11 | Add meters: a sensor is chosen by hand, with a search and the areas | `energy.manage` | `electricity/meter-picker.ts` |
-| EM-12 | Add meters: a sensor that cannot be a meter is refused with the reason | `energy.manage` | `electricity/meter-picker.ts` |
-| EM-13 | Add meters: several at once, a name for each, and a name that is taken is refused | `energy.manage` | `screens/electricity/page-meters.ts` |
+| EM-11 | Add meters: a sensor is chosen by hand, with a search and the areas (moved, section 3) | `energy.manage` | `electricity/meter-picker.ts` |
+| EM-12 | Add meters: a sensor that cannot be a meter is refused with the reason (moved, section 3) | `energy.manage` | `electricity/meter-picker.ts` |
+| EM-13 | Add meters: several at once, a name for each, and a name that is taken is refused (moved, section 3) | `energy.manage` | `screens/electricity/page-meters.ts` |
 | EM-14 | Without the manage permission nothing is offered for adding | `energy.view` | `screens/electricity/page-meters.ts` |
 | EM-15 | An empty list and a failed one say so, and a failed one can be tried again | `energy.view` | `screens/meters-page-base.ts` |
 
@@ -251,7 +251,11 @@ columns that a narrow table leaves out.
 
 <!-- moves -->
 
-None on this branch.
+| Row | From | To | How it is reached from the same screen | Why |
+|---|---|---|---|---|
+| EM-11 | Meters | Choose by hand, on the first step of connecting meters | `[data-connect-manual]` | The system finds the meters by itself, so choosing a sensor by hand is the second way and not the first. One click more. |
+| EM-12 | Meters | Choose by hand, on the first step of connecting meters | `[data-connect-manual]` | The system finds the meters by itself, so choosing a sensor by hand is the second way and not the first. One click more. |
+| EM-13 | Meters | Choose by hand, on the first step of connecting meters | `[data-connect-manual]` | The system finds the meters by itself, so choosing a sensor by hand is the second way and not the first. One click more. |
 
 <!-- /moves -->
 

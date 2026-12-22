@@ -5,6 +5,7 @@ import { fixtureMeters } from '../src/electricity/fixtures';
 import { INFRA_ELECTRICITY_PAGES, INFRA_WATER_PAGES, TAB_SECTIONS } from '../src/shell/nav';
 import { ABILITIES, ELECTRICITY, WATER, type Ability } from './helpers/elec-abilities-2780';
 import { installElectricityMock, PERMS } from './electricity-mocks';
+import { anotherCustomer, installCustomersOn } from './helpers/elec-customers-on-2780';
 import { wizardTo } from './electricity-wizard-helpers';
 import { installWaterMock, type WaterMockOptions } from './wkwater-mocks';
 
@@ -27,6 +28,9 @@ const MONEY = /₪/;
 /** 2.78 gives a meter a place (METERS-EASY-CONNECT-2780): the claims about an area hold before a meter has one and after. */
 const PLACES = existsSync(new URL('../src/electricity/connect-wizard.ts', import.meta.url));
 
+/** The customer card (CUSTOMER-CARD-2780) has a switch, `customers.enabled`: the customers are claimed with it off (as in 2.77) and on. */
+const CARD = existsSync(new URL('../src/customer-card/card-page.ts', import.meta.url));
+
 const byId = (id: string): Ability => {
   const a = ABILITIES.find((x) => x.id === id);
   if (!a) throw new Error(`no row ${id} in tests/helpers/elec-abilities-2780.ts`);
@@ -48,6 +52,13 @@ class Ledger {
         this.lost.push(`${id} [${a.screen}] ${a.ability}: ${why}`);
       }
     });
+  }
+
+  /** The same ability once more, in another state of the product. */
+  async still(id: string, where: string, claim: () => Promise<void>): Promise<void> {
+    const before = this.lost.length;
+    await this.can(id, claim);
+    if (this.lost.length > before) this.lost.push(`${this.lost.pop() ?? ''} (${where})`);
   }
 
   see(selector: string): Locator {
@@ -911,6 +922,115 @@ test('electricity: the customers', async ({ page, led }) => {
     for (const sel of ['[data-new-customer]', '[data-customer-card] [data-save]', '[data-customer-card] [data-delete]']) await expect(page.locator(sel)).toHaveCount(0);
   });
 });
+
+// The customers of the demo building again, on a server where the customer card is switched on: c2 is matched to a unit, the others are not yet.
+if (CARD) {
+  test('electricity: the customers, with the customer card switched on', async ({ page, led }) => {
+    const ON = 'the customer card is on';
+    const own: Record<string, string> = { c2: 'k2' };
+    const field = (name: string) => led.see(`[data-customer-card] [name="${name}"], [data-customer-card] #f-${name}`);
+    const form = page.locator('[data-customer-card]');
+    const rows = page.locator('[data-customer-row]');
+    const start = async (route: string, perms = PERMS.bills) => {
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+      await installCustomersOn(page, perms, own);
+      await led.go(route);
+      await led.ready('customers');
+    };
+    const edit = async () => {
+      await led.see('customer-card-view [data-edit]').click();
+      await expect(field('name')).toBeVisible();
+    };
+    await led.still('EK-01', ON, async () => {
+      await start(`${EL}/customers`);
+      await expect(led.all('[data-customer-row]')).toHaveCount(4);
+      for (const text of ['גל-טק פתרונות בע״מ', '0002', '050-0000002', 'office@example.co.il', 'חשבונות']) await expect(led.see('[data-customer-row="c2"]')).toContainText(text, { timeout: 3000 });
+    });
+    await led.still('EK-02', ON, async () => {
+      await led.see('[data-search]').fill('גל');
+      await expect(led.all('[data-customer-row]')).toHaveCount(1);
+      await led.see('[data-search]').fill('0003');
+      await expect(led.all('[data-customer-row]')).toHaveCount(1);
+      await led.see('[data-search]').fill('אין כזה');
+      await expect(led.all('[data-customer-row]')).toHaveCount(0);
+      await expect(led.see('customer-list-view .none')).toBeVisible();
+    });
+    await led.still('EK-04', ON, async () => {
+      await start(`${EL}/customers`);
+      await led.see('[data-customer-row="c2"] a').click();
+      await expect(led.see('customer-card-view [data-customer="k2"]')).toBeVisible();
+      await expect(form).toHaveCount(0);
+      await edit(); // the form of today, one click from the card
+      await expect(field('name')).toHaveValue('גל-טק פתרונות בע״מ');
+      for (const f of ['customer_number', 'tax_id', 'address', 'phone', 'email', 'notes']) await expect(field(f), f).toBeVisible();
+    });
+    await led.still('EK-06', ON, async () => {
+      await expect(form.locator('[data-customer-accounts] a')).toHaveCount(2);
+      await expect(form.locator('[data-bill-row]').first()).toBeVisible();
+      await form.locator('[data-customer-accounts] a').first().click();
+      await expect(page).toHaveURL(/#\/infra\/electricity\/accounts\/[\w-]+/);
+    });
+    await led.still('EK-05', ON, async () => {
+      await start(`${EL}/customers/c2`);
+      await edit();
+      await field('name').fill('');
+      await field('email').fill('x@y');
+      await led.see('[data-customer-card] [data-save]').click();
+      await expect(led.see('[data-field-error="name"]')).toBeVisible();
+      await expect(led.see('[data-field-error="email"]')).toBeVisible();
+      await field('name').fill('גל-טק פתרונות ובניו');
+      await field('email').fill('office@example.co.il');
+      await led.see('[data-customer-card] [data-save]').click();
+      await expect(led.all('[data-field-error]')).toHaveCount(0);
+      await expect(led.see('customer-card-view [data-customer="k2"]'), 'the card says what was just saved').toContainText('גל-טק פתרונות ובניו');
+    });
+    await led.still('EK-04', `${ON}, a customer who is not matched yet`, async () => {
+      await start(`${EL}/customers`);
+      await led.see('[data-customer-row="c3"] a').click();
+      await expect(field('name')).toHaveValue('מאפיית השקד');
+      await expect(page.locator('customer-card-view')).toHaveCount(0);
+    });
+    await led.still('EK-03', ON, async () => {
+      await start(`${EL}/customers`);
+      await led.see('[data-new-customer]').click();
+      await expect(field('customer_number')).toHaveValue('0005');
+      await field('name').fill('לקוח חדש');
+      await led.see('[data-customer-card] [data-save]').click();
+      await expect(rows).toHaveCount(5);
+    });
+    await led.still('EK-07', ON, async () => {
+      await led.see('[data-customer-card] [data-delete]').click();
+      await page.locator('[data-dialog="delete-customer"] [data-confirm]').click();
+      await expect(rows).toHaveCount(4);
+      await expect(form).toHaveCount(0);
+    });
+    await led.still('EK-07', `${ON}, from the card`, async () => {
+      const id = await anotherCustomer('לקוח בלי חשבון');
+      own[id] = 'k9';
+      await start(`${EL}/customers/${id}`);
+      await edit();
+      await led.see('[data-customer-card] [data-delete]').click();
+      await page.locator('[data-dialog="delete-customer"] [data-confirm]').click();
+      await expect(rows, 'back on the list').toHaveCount(4);
+      await expect(form).toHaveCount(0);
+    });
+    await led.still('EK-08', ON, async () => {
+      await start(`${EL}/customers/c2`, ['energy.view', 'energy.bills']);
+      await edit();
+      await expect(field('name')).not.toBeEditable();
+      for (const sel of ['[data-customer-card] [data-save]', '[data-customer-card] [data-delete]']) await expect(page.locator(sel)).toHaveCount(0);
+      await start(`${EL}/customers`, ['energy.view', 'energy.bills']);
+      for (const sel of ['[data-new-customer]', '[data-open-match]']) await expect(page.locator(sel)).toHaveCount(0);
+    });
+    await led.still('EN-04', `${ON}: from the card to the page of a meter, and back`, async () => {
+      await start(`${EL}/customers/c2`);
+      await expect(led.see('customer-card-view [data-customer="k2"]')).toBeVisible();
+      if (!(await led.see('customer-card-view [data-meters] button').isVisible())) await led.see('customer-card-view [data-open="use"]').click();
+      await led.see('customer-card-view [data-meters] button').click();
+      await expect(page).toHaveURL(/electricity\/control\?meter=m5&from=customer%3Ac2/);
+    });
+  });
+}
 
 // ---------------------------------------------------------------------------------------------------------------- settings
 
