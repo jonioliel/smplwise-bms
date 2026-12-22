@@ -85,7 +85,29 @@ the moment the server asks for; without them nothing changes:
 
 ## 7. Tests
 
-TESTS
+Run on 2026-12-22 on the development PC; the built frontend is the source of `0cd370793` (what came after it is one comment, tests and
+documents).
+
+| what | result |
+|---|---|
+| `tests/customer-turnover-2780.spec.ts`: every code of the contract, what is sent, every state; desktop, tablet and phone | 98 passed (69, 14 and 15). What is sent does not depend on the size, so those tests run on the desktop only (112 skipped) |
+| `tests/unit-customer-turnover-2780.spec.ts` with 12 neighbouring unit specs (the customer card, unused exports, modal stack, tokens, menus, accessibility, readings, water billing, entry chunk, lazy tags) | 118 passed, 8 skipped |
+| `tests/evidence-customer-turnover-2780.spec.ts` (54 pictures; it also checks that nothing scrolls on a desktop and a tablet) | 9 passed |
+| `tests/electricity-readings.spec.ts`, desktop | 6 passed |
+| `tests/unit-i18n-*` | 98 passed: 97 in one run, and the one that bundles the public pages, the TV board and the service worker alone with a longer limit (`--timeout=300000`); on the loaded PC it did not end within its 30 s |
+| Type check of the application (`tsconfig.json`) | clean |
+| Type check of the tests | the specs of this row are clean. One error in `tests/customer-card-wire.ts` (97), of CUSTOMER-CARD-2780. The whole `tsconfig.tests.json`: NOT_RUN to its end (over 10 minutes on the PC, waiting in the server's queue) |
+| ESLint on the files of this row | clean |
+| `tests/customer-card-on-2780.spec.ts`, `tests/customer-card-off-2780.spec.ts` | 42 tests, run with the turnover in the build; what fell on time was run again. With the switch off all pass. With it on two tests are red, one on the desktop and both on the tablet (see below); the way from the form of a new customer to the turnover: 3 passed, one in each size |
+| Entry chunk budget, phone skip list | within the budget, clean |
+
+Open, in files of CUSTOMER-CARD-2780, seen only now that the turnover is in the build:
+
+- Desktop, the card of a company with several units: the line that says how to turn one of them over takes a row, so two units are on the first
+  page and not three.
+- Tablet: that test counts four rows, and the consumption chart of a person's card was not drawn within 5 s, twice, on a loaded PC. Not
+  explained yet.
+
 
 ## 8. Register rows (for the lead; `management/*.json` is not edited on this branch)
 
