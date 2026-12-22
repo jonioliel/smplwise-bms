@@ -14,7 +14,7 @@ export const billHref = (b: { id: string; utility: string }): string => (b.utili
 
 /** A unit in the residents' screen of its building, with one of its people open. */
 export const residentHref = (building: string, unit: string, card = ''): string => `#/tenants/residents?${new URLSearchParams({ building, unit, ...(card ? { card } : {}) }).toString()}`;
-export const inquiryHref = (id: string): string => `#/tenants/inbox?inquiry=${encodeURIComponent(id)}`;
+export const inquiryHref = (id: string): string => `#/tenants/inquiries?inquiry=${encodeURIComponent(id)}`;
 
 /** The one page of a meter (METER-CONTROL-2780): its values, graphs and calibration are there and only there. Water has its own meters page. */
 export function meterHref(m: { id: string; utility: string }, billingId = ''): string {

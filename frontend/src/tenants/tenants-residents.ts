@@ -210,7 +210,7 @@ export class TenantsResidents extends LitElement {
     try {
       const s = await tenantsSummary();
       this.summary = s;
-      const asked = this.route?.params.get('building');
+      const asked = customersOn() ? this.route?.params.get('building') : null;
       const first = (s.buildings.find((b) => b.id === asked) ?? s.buildings[0])?.id ?? '';
       if (first && !s.buildings.some((b) => b.id === this.buildingId)) await this.pickBuilding(first);
       await this.openAsked();
@@ -222,7 +222,7 @@ export class TenantsResidents extends LitElement {
 
   /** CUSTOMER-CARD-2780: the unit, and one of its residents, that the address names (`?building=…&unit=…&card=…`). */
   private async openAsked() {
-    const q = this.route?.params;
+    const q = customersOn() ? this.route?.params : undefined;
     const unit = q?.get('unit');
     if (!q || !unit || !this.summary) return;
     const b = q.get('building') ?? '';
