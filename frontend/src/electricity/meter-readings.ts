@@ -170,6 +170,8 @@ export class ElecReadingDialogs extends LitElement {
   @property() targetId = '';
   @property() presetFactor = '';
   @property() presetAnchor = '';
+  /** CUSTOMER-TURNOVER-UI-2780: the moment the reading is asked for (ISO); empty: now. */
+  @property() presetWhen = '';
 
   @state() private when = '';
   @state() private value = '';
@@ -255,7 +257,7 @@ export class ElecReadingDialogs extends LitElement {
     this.reason = '';
     this.note = '';
     if (this.kind === 'reading') {
-      this.when = isoToLocalInput(new Date());
+      this.when = isoToLocalInput(this.presetWhen ? new Date(this.presetWhen) : new Date());
       this.value = '';
       this.unit = 'kWh';
     }
