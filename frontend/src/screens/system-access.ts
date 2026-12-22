@@ -363,6 +363,10 @@ export class SystemAccess extends LitElement {
       margin: 0;
       min-inline-size: 0;
     }
+    /* a message about the row above: it takes the drawer's whole width, not what the labels leave */
+    dd.wide {
+      grid-column: 1 / -1;
+    }
     dd .sub {
       font-size: var(--sw-fs-xs);
       color: var(--sw-text-3);
@@ -959,7 +963,7 @@ export class SystemAccess extends LitElement {
                             <sw-button size="sm" variant="ghost" @click=${() => (this.remoteOff = null)}>${tr('ביטול')}</sw-button>
                           </div>`
                         : nothing}
-                      ${this.remoteFor === u.id ? this.back.note() : nothing}</dd>`}
+                      </dd>${this.remoteFor === u.id && this.back.shown ? html`<dd class="wide">${this.back.note()}</dd>` : nothing}`}
                     ${!dir.delegated && can('system.configure') ? html`<dt>${t('secondFactor.adminLabel')}</dt><dd data-second-factor-user><sw-user-factors .userId=${u.id}></sw-user-factors></dd>` : nothing}
                     ${!dir.delegated && can('system.configure') ? html`<dt>${t('secondFactor.overrideLabel')}</dt><dd data-second-factor-policy-user><sw-second-factor-policy kind="user" .subjectId=${u.id}></sw-second-factor-policy></dd>` : nothing}
                     ${!dir.delegated && can('system.configure') ? html`<dt>${tr('אזעקה')}</dt><dd data-alarm-user-policy><system-alarm-user .userId=${u.id} ?canEdit=${!this.busy}></system-alarm-user></dd>` : nothing}

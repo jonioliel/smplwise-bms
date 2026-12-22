@@ -38,12 +38,14 @@ async function check(page: Page, row: Locator, lang: Lang, name: string, project
     const [r, o] = [el.getBoundingClientRect(), outer.getBoundingClientRect()];
     const key = el.shadowRoot!.querySelector('sw-button')!.shadowRoot!.querySelector('button')!.getBoundingClientRect();
     const text = el.shadowRoot!.querySelector('.text')!.getBoundingClientRect();
-    return { out: Math.max(o.left - r.left, r.right - o.right), cut: el.scrollWidth - el.clientWidth, key: Math.round(key.height), text: Math.round(text.width) };
+    const tile = el.shadowRoot!.querySelector('.icon')!.getBoundingClientRect();
+    return { out: Math.max(o.left - r.left, r.right - o.right), cut: el.scrollWidth - el.clientWidth, key: Math.round(key.height), text: Math.round(text.width), tile: Math.round(tile.width - tile.height) };
   });
   expect(box.out, 'the row stays inside its container').toBeLessThanOrEqual(1);
   expect(box.cut, 'nothing of the row is cut').toBeLessThanOrEqual(0);
   expect(box.key, 'the key is large enough').toBeGreaterThanOrEqual(project === 'mobile' ? 40 : 28);
   expect(box.text, 'the words keep a readable column').toBeGreaterThanOrEqual(140);
+  expect(box.tile, 'the tile keeps its shape').toBe(0);
   await expectNoSidewaysScroll(page);
 }
 
@@ -72,7 +74,7 @@ for (const lang of ['he', 'en'] as const) {
     await screen.getByText('דנה כהן').first().click();
     const field = screen.locator('[data-remote-access]');
     await field.locator('sw-toggle').first().click();
-    const row = field.locator('[data-unverified]');
+    const row = screen.locator('[data-user-drawer] [data-unverified]');
     await check(page, row, lang, 'remote-access', info.project.name);
     down = false;
     await row.locator('sw-button').click();
