@@ -116,61 +116,6 @@ export interface ConnectUnit {
   floor_id: string;
 }
 
-/** The billing customer (electricity and water). None on a customer without an account yet, and for a caller without `energy.view`. */
-export interface CustomerBilling {
-  id: string;
-  customer_number: string;
-  closed: boolean;
-}
-
-export interface CustomerContact {
-  card_id: string;
-  name: string;
-  role: string;
-  unit_id: string;
-  left: boolean;
-  sees_bills: boolean;
-}
-
-/**
- * What one save did on the customer's side: the customer as this caller sees him. `did`: `created` (a new customer), `known` (somebody
- * answered "the same customer") or `joined` (the person became a contact of the unit's customer). `replaced`: the customer whose stay in
- * the unit ended the day before, null when nobody left.
- */
-export interface CustomerDone {
-  id: string;
-  kind: string;
-  name: string;
-  revision: number;
-  billing: CustomerBilling | null;
-  phone?: string;
-  email?: string;
-  tax_id?: string;
-  address?: string;
-  holdings: CustomerHolding[];
-  contacts: CustomerContact[];
-  elsewhere: boolean;
-  did: "created" | "joined" | "known";
-  made: ("contact" | "customer" | "electricity_account" | "place" | "resident" | "water_account")[];
-  replaced: string | null;
-}
-
-/** One place he holds or held: a unit, or a whole floor (`unit_id` null). Local calendar days, both ends included. */
-export interface CustomerHolding {
-  id: string;
-  unit_id: string | null;
-  floor_id: string | null;
-  label: string | null;
-  kind: string | null;
-  floor_name: string | null;
-  building_id: string | null;
-  building_name: string | null;
-  starts_on: string | null;
-  ends_on: string | null;
-  running: boolean;
-  together: boolean;
-}
-
 export interface ControlAccount {
   id: string;
   name: string;
@@ -233,6 +178,61 @@ export interface ControlTree {
   configured: boolean;
   revision: number;
   not_placed: number;
+}
+
+/** The billing customer (electricity and water). None on a customer without an account yet, and for a caller without `energy.view`. */
+export interface CustomerBilling {
+  id: string;
+  customer_number: string;
+  closed: boolean;
+}
+
+export interface CustomerContact {
+  card_id: string;
+  name: string;
+  role: string;
+  unit_id: string;
+  left: boolean;
+  sees_bills: boolean;
+}
+
+/**
+ * What one save did on the customer's side: the customer as this caller sees him. `did`: `created` (a new customer), `known` (somebody
+ * answered "the same customer") or `joined` (the person became a contact of the unit's customer). `replaced`: the customer whose stay in
+ * the unit ended the day before, null when nobody left.
+ */
+export interface CustomerDone {
+  id: string;
+  kind: string;
+  name: string;
+  revision: number;
+  billing: CustomerBilling | null;
+  phone?: string;
+  email?: string;
+  tax_id?: string;
+  address?: string;
+  holdings: CustomerHolding[];
+  contacts: CustomerContact[];
+  elsewhere: boolean;
+  did: "created" | "joined" | "known";
+  made: ("contact" | "customer" | "electricity_account" | "place" | "resident" | "water_account")[];
+  replaced: string | null;
+}
+
+/** One place he holds or held: a unit, or a whole floor (`unit_id` null). Local calendar days, both ends included. */
+export interface CustomerHolding {
+  id: string;
+  unit_id: string | null;
+  floor_id: string | null;
+  label: string | null;
+  kind: string | null;
+  floor_name: string | null;
+  building_id: string | null;
+  building_name: string | null;
+  starts_on: string | null;
+  ends_on: string | null;
+  running: boolean;
+  together: boolean;
 }
 
 export interface EnergyAccount {
