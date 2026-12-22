@@ -11,11 +11,34 @@ const end = (month: string): string => {
 };
 export const wholeMonth = (month: string) => ({ start: `${month}-01`, end: end(month) });
 
+/** Every number of the story adds up: what a quantity costs, line by line, and the readings that follow each other month by month. */
+const PRICES = { electricity: [['energy', 0.6]], water: [['water', 7.86], ['sewage', 2.9384]] } as const;
+const cents = (n: number) => Math.round(n * 100 + 1e-6) / 100;
+function cost(kind: Kind, quantity: string) {
+  const lines = PRICES[kind].map(([what, price]) => {
+    const amount = cents(Number(quantity) * price);
+    const vat = cents(amount * 0.18);
+    return { what, label: null, quantity, unit_price: price.toFixed(4), amount: amount.toFixed(2), vat: vat.toFixed(2), total: (amount + vat).toFixed(2) };
+  });
+  const sum = (k: 'amount' | 'vat' | 'total') => lines.reduce((n, l) => n + Number(l[k]), 0).toFixed(2);
+  return { lines, amount: sum('amount'), vat: sum('vat'), total: sum('total') };
+}
+const USED: Record<string, [string, string]> = { // month: electricity, water
+  '2026-07': ['510.45', '12.450'], '2026-08': ['550.45', '12.650'], '2026-09': ['462.01', '11.950'], '2026-10': ['350.80', '10.750'], '2026-11': ['302.40', '10.350'], '2026-12': ['312.40', '11.250'],
+};
+const usedIn = (kind: Kind, month: string) => (USED[month] ?? ['312.40', '11.250'])[kind === 'water' ? 1 : 0];
+/** what the meter showed when the month began */
+const readAt = (kind: Kind, month: string) => Object.keys(USED).filter((m) => m >= month && m < '2026-12').reduce((n, m) => n - Number(usedIn(kind, m)), kind === 'water' ? 486.11 : 12480.62);
+/** a day of the month after */
+const after = (month: string, day: string) => `${new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 15)).toISOString().slice(0, 7)}-${day}`;
+
 export function row(kind: Kind, month: string, over: Partial<BillRow> = {}): BillRow {
+  const quantity = usedIn(kind, month);
+  const { total } = cost(kind, quantity);
   return {
     kind, id: `${kind[0]}${month.replace('-', '')}`, number: `${month}-1007${kind === 'water' ? '/2' : ''}`, period: wholeMonth(month),
-    issued_on: `${month === '2026-12' ? '2027-01' : month}-04`, due_on: null, quantity: kind === 'water' ? '11.250' : '312.40', unit: kind === 'water' ? 'm3' : 'kwh',
-    total: kind === 'water' ? '143.36' : '221.18', state: 'paid', corrected: null, receipt: { paid_on: '2026-12-15', total: kind === 'water' ? '143.36' : '221.18', name: 'דנה לוי', means: 'transfer' },
+    issued_on: after(month, '04'), due_on: null, quantity, unit: kind === 'water' ? 'm3' : 'kwh',
+    total, state: 'paid', corrected: null, receipt: { paid_on: after(month, '08'), total, name: 'דנה לוי', means: 'transfer' },
     report: null, can_report: false, file: true, ...over,
   };
 }
@@ -33,25 +56,15 @@ export function bills(items: BillRow[], over: Partial<Bills> = {}): Bills {
 export const STORY: Bills = bills([
   toPay('electricity', '2026-12', '2027-01-20'),
   toPay('water', '2026-12', '2027-01-20'),
-  corrected('electricity', '2026-11', { total: '214.10', quantity: '302.40' }),
-  row('water', '2026-11', { total: '131.90', quantity: '10.350' }),
-  ...['2026-10', '2026-09', '2026-08', '2026-07'].flatMap((m, i) => [
-    row('electricity', m, { total: ['248.36', '327.10', '389.72', '361.40'][i], quantity: ['350.80', '462.01', '550.45', '510.45'][i], receipt: { paid_on: `2026-${String(11 - i).padStart(2, '0')}-14`, total: '1.00', name: null, means: null } as BillRow['receipt'] }),
-    row('water', m, { total: ['136.98', '152.30', '161.22', '158.67'][i], quantity: ['10.750', '11.950', '12.650', '12.450'][i], receipt: { paid_on: `2026-${String(11 - i).padStart(2, '0')}-14`, total: '1.00', name: null, means: null } as BillRow['receipt'] }),
-  ]),
+  corrected('electricity', '2026-11'),
+  row('water', '2026-11'),
+  ...['2026-10', '2026-09', '2026-08', '2026-07'].flatMap((m) => [row('electricity', m), row('water', m)]),
 ], { unbilled: [{ kind: 'electricity', period: { start: '2026-06-12', end: '2026-06-30' } }] });
 
 export function billOf(b: BillRow, over: Partial<Bill> = {}): Bill {
-  const water = b.kind === 'water';
-  return {
-    bill: b,
-    lines: water
-      ? [{ what: 'water', label: null, period: b.period, quantity: b.quantity, unit_price: '7.8600', amount: '88.43', vat: '15.92', total: '104.35' },
-        { what: 'sewage', label: null, period: b.period, quantity: b.quantity, unit_price: '2.9384', amount: '33.06', vat: '5.95', total: '39.01' }]
-      : [{ what: 'energy', label: null, period: b.period, quantity: b.quantity, unit_price: '0.6000', amount: '187.44', vat: '33.74', total: b.total }],
-    readings: [water ? { start: '486.110', end: '497.360' } : { start: '12480.620', end: '12793.020' }],
-    amount: water ? '121.49' : '187.44', vat: water ? '21.87' : '33.74', ...over,
-  };
+  const { lines, amount, vat } = cost(b.kind, b.quantity);
+  const start = readAt(b.kind, b.period.start.slice(0, 7));
+  return { bill: b, lines: lines.map((l) => ({ ...l, period: b.period })), readings: [{ start: start.toFixed(3), end: (start + Number(b.quantity)).toFixed(3) }], amount, vat, ...over };
 }
 
 const months = (values: (string | null)[]): UsageKind['months'] => ['2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12', '2027-01'].map((month, i) => ({

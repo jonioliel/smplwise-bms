@@ -15,6 +15,9 @@ const OUT = process.env.SW_BILLS_OUT ?? path.resolve(HERE, '../../docs/design/ev
 const BUNDLE = [process.env.SW_RESIDENT_BUNDLE, path.resolve(HERE, '../dist-resident'), path.resolve(HERE, '../../smplwise_vms/www-resident')]
   .find((d) => d && fs.existsSync(path.join(d, 'index.html')));
 const TODAY_BUNDLE = process.env.SW_BILLS_TODAY;
+/** pictures for the owner from a Windows computer: its font has no Hebrew at the titles' weight (800) and draws them in another face, which no
+ * phone does; `SW_BILLS_TITLES=700` draws the titles one step lighter, on "today" and "after" alike */
+const TITLES = process.env.SW_BILLS_TITLES;
 const ORIGIN = 'https://res-demo.arx.example.test';
 const HEADERS = {
   'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'; manifest-src 'none'",
@@ -38,7 +41,7 @@ interface Gate {
   calls: string[];
   bodies: Array<{ route: string; body: Record<string, unknown> }>;
 }
-const COMMITTEE = [{ id: 'r-jan', title: 'ועד בית - ינואר', amount_minor: 25000, currency: 'ILS', due_date: '2027-01-20', period: '2027-01', state: 'unpaid', notice: null, unit: '23', building: 'מגדל האלה' }];
+const COMMITTEE = [{ id: 'r-jan', title: 'ועד בית - ינואר', amount_minor: 25000, currency: 'ILS', due_date: '2027-01-20', period: '2027-01', state: 'unpaid', can_report: true, notice: null, unit: '23', building: 'מגדל האלה' }];
 const newGate = (over: Partial<Gate> = {}): Gate => ({
   lang: 'he', bundle: BUNDLE!, bills: STORY, usage: USAGE, billsDown: false, gone: new Set(), charges: COMMITTEE, chargesOff: false, calls: [], bodies: [], ...over,
 });
@@ -117,13 +120,18 @@ async function open(page: Page, gate: Gate): Promise<string[]> {
   await serve(page, gate);
   await page.goto(`${ORIGIN}/home/`);
   await expect(page.locator('[data-screen="home"]')).toBeVisible({ timeout: 30_000 });
+  if (gate.lang === 'ar' || gate.lang === 'ru') { // these two are picked by the resident, in the settings
+    await page.locator('nav.tabs [data-tab="settings"]').click();
+    await page.locator(`[data-action="lang-${gate.lang}"]`).click();
+  }
   await expect(page.locator('html')).toHaveAttribute('lang', gate.lang);
+  if (gate.lang === 'ar' || gate.lang === 'ru') await page.locator('nav.tabs [data-tab="home"]').click();
   return errors;
 }
 
 /** Fits the screen, every control is a finger wide, and the gate's CSP refused nothing; then the picture (the whole page). */
 async function shot(page: Page, info: TestInfo, name: string, full = true): Promise<void> {
-  const r = await page.evaluate(() => {
+  const r = await page.evaluate((width) => {
     const small: string[] = [];
     for (const el of Array.from(document.querySelectorAll<HTMLElement>('main button'))) {
       const b = el.getBoundingClientRect();
@@ -131,10 +139,21 @@ async function shot(page: Page, info: TestInfo, name: string, full = true): Prom
     }
     const cut: string[] = [];
     for (const el of Array.from(document.querySelectorAll<HTMLElement>('main *'))) if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible') cut.push(`${el.className} ${el.scrollWidth}>${el.clientWidth}`);
-    return { side: document.documentElement.scrollWidth - window.innerWidth, small, cut, csp: (window as unknown as { __csp: string[] }).__csp };
-  });
+    // (a phone widens its window to what sticks out: the screen's own width is the measure)
+    return { side: document.documentElement.scrollWidth - width, small, cut, csp: (window as unknown as { __csp: string[] }).__csp };
+  }, page.viewportSize()!.width);
   fs.mkdirSync(OUT, { recursive: true });
-  await page.screenshot({ path: path.join(OUT, `${name}-${info.project.name}.png`), fullPage: full, animations: 'disabled' });
+  // the whole page: a taller screen, not Playwright's `fullPage` (it draws the page's sticky header in the middle of the picture)
+  if (TITLES) await page.evaluate((w) => { const s = new CSSStyleSheet(); s.replaceSync(`h1,h2,.section-title{font-weight:${w}!important}`); document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]; }, TITLES);
+  const size = page.viewportSize()!;
+  const tall = full ? await page.evaluate(() => document.documentElement.scrollHeight) : 0;
+  const y = await page.evaluate(() => window.scrollY);
+  if (tall > size.height) await page.setViewportSize({ width: size.width, height: tall });
+  await page.screenshot({ path: path.join(OUT, `${name}-${info.project.name}.png`), animations: 'disabled' });
+  if (tall > size.height) {
+    await page.setViewportSize(size);
+    await page.evaluate((top) => window.scrollTo(0, top), y);
+  }
   expect(r.side, `${name}: no sideways scroll`).toBeLessThanOrEqual(0);
   expect(r.small, `${name}: touch targets`).toEqual([]);
   expect(r.cut, `${name}: nothing is cut`).toEqual([]);
@@ -189,7 +208,8 @@ for (const lang of ['he', 'en'] as const) {
     await from.scrollIntoViewIfNeeded();
     const y = await page.evaluate(() => window.scrollY);
     await from.click();
-    await expect(page.locator('.bl-facts')).toBeVisible();
+    await expect(page.locator('[data-card="details"]')).toBeVisible();
+    await shot(page, info, `${lang}-6b-paid`);
     await tap(page, '[data-action="bills-back"]');
     expect(Math.abs(await page.evaluate(() => window.scrollY) - y)).toBeLessThan(4);
     await tap(page, '[data-view="list"] [data-bill="e202611"]');
@@ -242,8 +262,8 @@ test('states: no answer, no bills yet, all paid, a cancelled bill, moved out, th
 
   const next = async (over: Partial<Gate>) => {
     Object.assign(gate, over);
-    await page.reload();
-    await expect(page.locator('[data-screen="home"]')).toBeVisible();
+    await page.reload(); // (the page opens on the tab it was left on)
+    await expect(page.locator('nav.tabs')).toBeVisible();
     await tap(page, PAYMENTS);
     await expect(page.locator('[data-card="bills"]')).toBeVisible();
   };

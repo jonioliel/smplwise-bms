@@ -103,7 +103,11 @@ test.describe('RESIDENT-BILLS-UI-2800 what the screens decide', () => {
   test('a period reads as its month, or as its days', () => {
     expect(L.periodText('he', wholeMonth('2026-12'))).toBe('דצמבר 2026');
     expect(L.periodText('en', wholeMonth('2028-02'))).toBe('February 2028');
-    expect(L.periodText('en', { start: '2026-12-01', end: '2026-12-15' })).toMatch(/1.*15|12/);
+    // any other days by their dates, the year once when it is the same one
+    const years = (p: { start: string; end: string }) => [...L.periodText('he', p).matchAll(/20\d\d/g)].map((m) => m[0]);
+    expect(years({ start: '2026-12-03', end: '2026-12-29' })).toEqual(['2026']);
+    expect(years({ start: '2026-12-15', end: '2027-01-14' })).toEqual(['2026', '2027']);
+    expect(L.periodText('he', { start: '2026-12-03', end: '2026-12-03' })).not.toContain(' - ');
     expect(L.periodText('en', { start: '2026-12-01', end: '2026-12-30' })).not.toBe('December 2026');
     expect(L.periodText('he', { start: '2026-11-01', end: '2026-12-31' })).not.toMatch(/נובמבר 2026$/);
   });
@@ -217,6 +221,20 @@ test.describe('RESIDENT-BILLS-UI-2800 the card', () => {
     }
   });
 
+  test('the connection came back: the bills are asked for again by themselves', async () => {
+    w = await world({ bills: no(0, 'offline', true) }, { saved: { bills: true } });
+    await w.start();
+    expect(w.words()).toContain('לא נטענו');
+    w.ctx.online = false; // the page has noticed
+    w.ctx.rerender();
+    expect(w.words()).toContain('רק כשיש חיבור');
+    w.gate.bills = ok(STORY);
+    w.ctx.online = true;
+    w.ctx.rerender();
+    await w.settle();
+    expect(w.all('[data-card="bills"] [data-bill]')).toHaveLength(3);
+  });
+
   test('no bill was issued yet; all are paid; one kind only', async () => {
     w = await world({ bills: ok(bills([])) });
     await w.start();
@@ -283,6 +301,20 @@ test.describe('RESIDENT-BILLS-UI-2800 one bill', () => {
     await w.press('[data-action="bills-back"]');
     expect(w.words()).toContain('דווח - ממתין לאישור ההנהלה');
     expect(code('bills.ts')).not.toMatch(/https?:|href|location|window\.open/);
+  });
+
+  test('a paid bill carries the confirmation: when, how much, how and in whose name; a bill to pay has none', async () => {
+    await open(row('electricity', '2026-11'));
+    const facts = w.all('[data-card="receipt"] li').map((li) => li.textContent);
+    expect(facts).toHaveLength(4);
+    expect(facts.join(' ')).toContain('214.10');
+    expect(facts.join(' ')).toContain('העברה בנקאית');
+    expect(facts.join(' ')).toContain('דנה לוי');
+    expect(w.words()).toContain('לא חשבונית מס');
+    expect(w.all('.tag.ok')).toHaveLength(1);
+    w.end();
+    await open();
+    expect(w.all('[data-card="receipt"]')).toHaveLength(0);
   });
 
   test('a refused report is told, and the question stays open', async () => {
