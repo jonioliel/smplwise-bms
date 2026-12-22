@@ -22,8 +22,13 @@ const NAME = /Home[\s -]*Assistant/;
 const ABBR = /\bHA\b/;
 const brandIn = (s: string): boolean => NAME.test(s) || ABBR.test(s);
 
-/** The settings area: the screens of Settings (src/screens/system-*.ts) and their two source-text tables. */
-const isSettings = (rel: string): boolean => /^screens\/system-[a-z0-9-]+\.ts$/.test(rel) || /^i18n\/msg\/system-[ab]\.ts$/.test(rel);
+/** ACCESS-NAMES-AUTOMATIONS-2780 (the owner, 22.12.2026): "users and permissions" is read by building managers, not by an installer - its
+ * tabs and the role cards say "מערכת הבית" ("the home system"). The service identity card (system-service-identity.ts) is an
+ * installer's technical detail and keeps the exact name. */
+const USERS_PAGE = new Set(['system-access', 'system-access-logic', 'system-local-users', 'system-ha-users', 'system-doors', 'system-lookup-scope'].map((n) => `screens/${n}.ts`));
+
+/** The settings area: the screens of Settings (src/screens/system-*.ts) but the users page, and their two source-text tables. */
+const isSettings = (rel: string): boolean => (/^screens\/system-[a-z0-9-]+\.ts$/.test(rel) && !USERS_PAGE.has(rel)) || /^i18n\/msg\/system-[ab]\.ts$/.test(rel);
 
 interface Allowed {
   file: string;
@@ -38,21 +43,12 @@ interface Allowed {
 const ALLOWED: Allowed[] = [
   {
     file: 'i18n/local-identity.ts',
-    why: 'the local users and service identity tabs of Settings (the file\'s header says so)',
-    texts: ['Home Assistant'],
-    readers: ['tabSub', 'haBadge', 'suggestAlso', 'siTitle', 'siSub', 'siUserId', 'siRemote', 'siPolicyRisk'],
-  },
-  {
-    file: 'api/access.ts',
-    why: 'the directory sync and audit action labels of Settings › Access',
-    texts: ['נמחק ב־HA', 'בספריית HA', 'הושבת (HA)', 'הופעל (HA)'],
-    readers: ['SYNC_LABEL', 'ACTION_LABEL'],
-  },
-  {
-    file: 'i18n/msg/api-devices.ts',
-    why: 'the source-text table (Hebrew -> English) of the api/access.ts labels above, read through tr() by text, not by name',
-    texts: ['נמחק ב־HA', 'deleted in HA', 'בספריית HA', 'HA directory', 'הושבת (HA)', 'disabled (HA)', 'הופעל (HA)', 'enabled (HA)'],
-    readers: [],
+    why: 'the service identity card (an installer\'s technical detail: which account of the platform Arx acts through)',
+    texts: [
+      'זהות שירות ב־Home Assistant', 'למשתמשי Arx אין חשבון ב־Home Assistant', 'מזהה משתמש Home Assistant', '(דרך Home Assistant)', 'מנהל ב-Home Assistant',
+      'Service identity in Home Assistant', 'Arx users have no Home Assistant account', 'Home Assistant user id', '(Home Assistant) session', 'a Home Assistant administrator',
+    ],
+    readers: ['siTitle', 'siSub', 'siUserId', 'siRemote', 'siPolicyRisk'],
   },
   {
     file: 'api/setup.ts',
@@ -69,12 +65,6 @@ const ALLOWED: Allowed[] = [
       'ממתין להפעלה מחדש של HA', 'Waiting for an HA restart', 'שעון HA מול', 'HA clock vs', 'מול HA', 'vs HA',
     ],
     readers: [],
-  },
-  {
-    file: 'fixtures/catalog.ts',
-    why: 'demo roles and demo audit rows of Settings › Access / Audit',
-    texts: ['ניהול HA', 'HA אישר', 'HA bridge'],
-    readers: ['demoRoles', 'demoAudit'],
   },
   {
     file: 'fixtures/catalog.ts',
@@ -176,6 +166,7 @@ test('the guard finds the platform name where it is written (self-check)', () =>
   expect(brandTexts('x.ts', 'const h = html`<!-- HA --><b>שלום</b>`;').length).toBe(0);
   expect(isSettings('screens/system-diagnostics.ts')).toBe(true);
   expect(isSettings('screens/live-wall.ts')).toBe(false);
+  for (const f of USERS_PAGE) expect([f, isSettings(f), FILES.some((x) => x.rel === f)]).toEqual([f, false, true]);
 });
 
 test('the sign-in console note names the sign-in service, not the platform (review 08:F26)', () => {

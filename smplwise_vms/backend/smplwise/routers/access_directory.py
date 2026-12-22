@@ -53,7 +53,7 @@ def sync_directory(request: Request, principal: Principal = Depends(current_prin
     require(conn, principal, "system.configure", INSTALLATION)
     settings = settings_of(request)
     if not get_setting(conn, "bridge.paired_at"):
-        raise ApiError(503, "bridge_not_paired", "גשר Arx אינו מצומד ב־Home Assistant.")
+        raise ApiError(503, "bridge_not_paired", "גשר Arx אינו מצומד למערכת הבית.")
     audit(conn, actor=principal, action="identity.sync", decision="allowed", resource_type="installation", resource_id="*", request_id=_rid(request))
     try:
         with unlocked(conn):

@@ -42,7 +42,7 @@ import {
 } from '../api/automations';
 import {
   BASE, NO_FILTERS, STATE_FILTERS_OF, withConflicts, applyFilters, banners, countsOf, confirmLine, editPath, editTarget, filtersActive, filtersFromParams, filtersToParams, floorOptions, hiddenScenes, itemPath,
-  newButton, newPath, offersEnableNow, parseAutomationsRoute, screenKind, segmentOf, segmentOfKind, stateCounts, trashPath, SEGMENTS,
+  neverSynced, newButton, newPath, offersEnableNow, parseAutomationsRoute, screenKind, segmentOf, segmentOfKind, stateCounts, trashPath, SEGMENTS,
   type AutomationsRoute, type ListFilters, type Segment, type StateFilter,
 } from './automations-logic';
 import type { DrawerResult } from './automation-drawer';
@@ -194,6 +194,14 @@ export class DevicesAutomations extends LitElement {
         overscroll-behavior: contain;
         scrollbar-width: thin;
       }
+    }
+    /* ACCESS-NAMES-AUTOMATIONS-2780: the sentence under a state's title (what will happen, not only what is) */
+    .statebox p {
+      margin: 0;
+      max-inline-size: 40ch;
+      color: var(--dv-text-2);
+      font-size: var(--sw-fs-md);
+      text-wrap: balance;
     }
     /* FIX2200: the pager's keys meet the touch dial in the bubble skin (30x30 in the 2.20.0 bubble guard) */
     :host([data-skin='bubble']) sw-pager {
@@ -1084,8 +1092,8 @@ export class DevicesAutomations extends LitElement {
     return html`<div data-auto-state="loading" aria-busy="true">${label}<div class="cgrid">${Array.from({ length: this.phone ? 3 : 6 }, () => card)}</div></div>`;
   }
 
-  private stateBox(icon: Parameters<typeof aIcon>[0], title: string, kind: string, action?: TemplateResult): TemplateResult {
-    return html`<div class="statebox glass" role="status" data-auto-state=${kind}><span class="ring">${aIcon(icon)}</span><b>${title}</b>${action ?? nothing}</div>`;
+  private stateBox(icon: Parameters<typeof aIcon>[0], title: string, kind: string, action?: TemplateResult, text = ''): TemplateResult {
+    return html`<div class="statebox glass" role="status" data-auto-state=${kind}><span class="ring">${aIcon(icon)}</span><b>${title}</b>${text ? html`<p>${text}</p>` : nothing}${action ?? nothing}</div>`;
   }
 
   private bannerRow(seg: Segment): TemplateResult | typeof nothing {
@@ -1107,7 +1115,10 @@ export class DevicesAutomations extends LitElement {
     const rows = applyFilters(this.items ?? [], this.filters, def.kind).filter((i) => !(def.kind === 'scene' && i.hidden));
     const nb = newButton(this.status, def.kind);
     let content: TemplateResult;
-    if (!all.length) {
+    if (!all.length && neverSynced(this.status)) {
+      // ACCESS-NAMES-AUTOMATIONS-2780: "no automations yet" would be a guess - nothing was read from the home yet
+      content = this.stateBox('refresh', tr('עוד לא סונכרן'), 'never-synced', html`<button type="button" class="btn sm" data-auto-retry @click=${() => void this.refresh()}>${aIcon('refresh')}${tr('נסו שוב')}</button>`, tr('הרשימה תופיע כאן אחרי הסנכרון הראשון.'));
+    } else if (!all.length) {
       content = this.stateBox(seg === 'scenes' ? 'sparkle' : seg === 'scripts' ? 'script' : 'bolt', seg === 'scenes' ? tr('אין עדיין סצנות') : seg === 'scripts' ? tr('אין עדיין סקריפטים') : tr('אין עדיין אוטומציות'), 'empty', nb.shown && !nb.disabled ? html`<button type="button" class="btn primary" data-auto-new-empty @click=${() => this.newItem()}>${aIcon('plus')}${def.newLabel}</button>` : undefined);
     } else if (!rows.length) {
       content = this.stateBox('search', seg === 'scenes' ? tr('לא נמצאו סצנות') : seg === 'scripts' ? tr('לא נמצאו סקריפטים') : tr('לא נמצאו אוטומציות'), 'no-match', html`<button type="button" class="btn sm" data-clear-filters @click=${() => { this.filters = { ...NO_FILTERS }; this.syncUrl(); }}>${tr('נקה סינון')}</button>`);

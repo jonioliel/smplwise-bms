@@ -5,16 +5,17 @@ import '../components/sw-segmented';
 import '../components/sw-field';
 import '../components/sw-button';
 import '../components/sw-icon';
-import './structure-picture';
+import { pictureFills, type TenantsStructurePicture } from './structure-picture';
 import type { SegmentedChange } from '../components/sw-segmented';
 import { ApiError, describeError } from '../api/client';
 import { saveBlob } from '../api/download';
 import { importApply, importPreview, importTemplate, type TenantsImportPreview, type TenantsImportRow, type TenantsStructureEditor } from '../api/tenants-structure';
-import { errorRowsCsv, errorsFileName, importRows } from './structure-logic';
-import { docLang } from '../i18n/core';
+import { ONE_PAGE, STEPS_MQ, errorRowsCsv, errorsFileName, fitRestarts, floorFitStep, importRows, looseFit, type FitRestart, type FloorFit, type FloorFitRead } from './structure-logic';
+import { scrollParentOf } from '../screens/devices-shared';
+import { docLang, docLangRaw } from '../i18n/core';
 import { sw, tw, twAny, type SiteKind, type TsKey } from '../i18n/tenants-structure';
 
-/** The file's rows page inside their panel (a control screen never scrolls). */
+/** The file's rows page inside their panel (a control screen never scrolls): the most rows a page shows; a low screen shows fewer. */
 const ROWS_PER_PAGE = 6;
 type Step = 'file' | 'building' | 'will';
 
@@ -28,6 +29,10 @@ type Step = 'file' | 'building' | 'will';
  * TENANTS-IMPORT-TEMPLATE-2740: before a file is chosen, the guidance line points to the template and two buttons download it (Excel
  * and CSV, in the screen's language): every column the import reads and one sample row, written by the server from the importer's own
  * column names.
+ * SCREEN-FIXES-2780: the screen fits the height it is given like the editor beside it, measured and never scrolled (structure-logic.ts
+ * `floorFitStep`): the building's picture pages its floors by the height left for them (it showed ten a page, and 40 floors scrolled the
+ * shell), the file's rows page the same way, a wide screen too low for the three panels shows them one at a time, and a phone too low for
+ * the summary shows its counts two in a row, without their explanations.
  */
 @customElement('tenants-import')
 export class TenantsImport extends LitElement {
@@ -40,9 +45,25 @@ export class TenantsImport extends LitElement {
   @state() private fetching = false;
   @state() private error = '';
   @state() private note = '';
-  @state() private page = 0;
+  /** The first row of the page shown (a page of another size shows it still). */
+  @state() private from = 0;
   @state() private step: Step = 'file';
   @query('input[type=file]') private input!: HTMLInputElement;
+  /** The layout measured for the height the screen is given: the picture's pages, the file's rows a page, the panels one at a time (`steps`)
+   * and the summary's counts close together (`parts`). */
+  @state() private fit: FloorFit = looseFit('', ROWS_PER_PAGE);
+  private fitLog: FitRestart[] = [];
+  private fitting = false;
+  private fitFrame = 0;
+  private fitRo: ResizeObserver | null = null;
+  private fitWatched: Element[] = [];
+  private onFonts = () => this.fitSoon();
+  /** The panel last worked on: the one shown when the measure turns the panels one at a time. */
+  private worked: Step | null = null;
+  private onWork = (e: Event) => {
+    const panel = e.composedPath().find((n): n is HTMLElement => n instanceof HTMLElement && n.matches('.cols > [data-step]'));
+    if (panel) this.worked = panel.dataset.step as Step;
+  };
 
   static styles = css`
     :host { display: block; min-inline-size: 0; }
@@ -87,7 +108,118 @@ export class TenantsImport extends LitElement {
       .cols { grid-template-columns: minmax(0, 1fr); }
       .cols > [data-step]:not([data-on]) { display: none; }
     }
+    /* measured too low for the panels side by side (the same look as below 1024 px) */
+    :host([data-fit-steps]) .steps { display: block; }
+    :host([data-fit-steps]) .cols { grid-template-columns: minmax(0, 1fr); }
+    :host([data-fit-steps]) .cols > [data-step]:not([data-on]) { display: none; }
+    :host([data-fit-steps]) [data-import-summary] .list, [data-close] .list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .foot { display: grid; gap: var(--sw-s-2); }
+    [data-close] .foot { grid-auto-flow: column; justify-content: start; }
+    [data-close] .will { gap: var(--sw-s-1); padding-inline: var(--sw-s-1); }
+    [data-close] .will .tx b { font-size: var(--sw-fs-xs); line-height: var(--sw-lh-tight); }
+    [data-close] .will .tx small { display: none; }
   `;
+
+  connectedCallback() {
+    super.connectedCallback();
+    this.fitRo = new ResizeObserver(() => this.fitSoon());
+    document.fonts?.addEventListener?.('loadingdone', this.onFonts);
+    this.addEventListener('pointerdown', this.onWork);
+    this.addEventListener('focusin', this.onWork);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this.fitRo?.disconnect();
+    this.fitRo = null;
+    this.fitWatched = [];
+    cancelAnimationFrame(this.fitFrame);
+    document.fonts?.removeEventListener?.('loadingdone', this.onFonts);
+    this.removeEventListener('pointerdown', this.onWork);
+    this.removeEventListener('focusin', this.onWork);
+  }
+
+  protected willUpdate() {
+    this.toggleAttribute('data-fit-steps', this.fit.steps);
+  }
+
+  protected updated() {
+    const els = [scrollParentOf(this), this.renderRoot.querySelector('.cols')].filter((e): e is HTMLElement => !!e);
+    if (this.fitRo && (els.length !== this.fitWatched.length || els.some((e, i) => e !== this.fitWatched[i]))) {
+      this.fitRo.disconnect();
+      this.fitWatched = els;
+      for (const e of els) this.fitRo.observe(e);
+    }
+    this.fitSoon();
+  }
+
+  /** Measure in the next frame, once this render is laid out. */
+  private fitSoon() {
+    cancelAnimationFrame(this.fitFrame);
+    this.fitFrame = requestAnimationFrame(() => void this.fitNow());
+  }
+
+  private get picture(): TenantsStructurePicture | null {
+    return this.renderRoot.querySelector('tenants-structure-picture');
+  }
+
+  /** Measure and tighten until the screen fits, all before the frame is painted (as tenants-structure.ts `fitNow`). A page key drawn anew
+   * gets the focus back. */
+  private async fitNow() {
+    if (this.fitting) return;
+    this.fitting = true;
+    const key = this.picture?.shadowRoot?.activeElement;
+    try {
+      for (let i = 0; i < 16; i++) {
+        if (this.isUpdatePending) await this.updateComplete;
+        await this.picture?.updateComplete;
+        const read = this.fitRead();
+        if (!read) break;
+        let hold = false;
+        if (read.key !== this.fit.key) {
+          const r = fitRestarts(this.fitLog, read.key, performance.now());
+          this.fitLog = r.log;
+          hold = r.hold;
+        }
+        const next = floorFitStep(this.fit, read, hold);
+        if (!next) break;
+        if (next.steps && !this.fit.steps) this.step = this.worked ?? this.step;
+        this.fit = next;
+        await this.updateComplete;
+      }
+    } finally {
+      this.fitting = false;
+    }
+    if (key && !this.picture?.shadowRoot?.activeElement) this.picture?.focusPageKey(key);
+  }
+
+  /** What the screen measures for a step of the fit: the panel that sets the height - the building's floors, the file's rows (the `floor`
+   * and `list` of the fit), or the summary alone (its `wizard`: the panel that has a shorter look, not pages). */
+  private fitRead(): FloorFitRead | null {
+    const sc = scrollParentOf(this);
+    const panel = this.renderRoot.querySelector<HTMLElement>('[data-import-building]');
+    const file = this.renderRoot.querySelector<HTMLElement>('[data-import-file]');
+    if (!sc || !panel || !file) return null;
+    const r = sc.getBoundingClientRect();
+    const shape = this.rows.map((f) => `${f.name}:${f.units.length}`).join(',');
+    const over = sc.scrollHeight - sc.clientHeight;
+    const wide = !matchMedia(STEPS_MQ).matches;
+    const row = file.querySelector('.row');
+    return {
+      key: [Math.round(r.width), Math.round(r.height), this.view?.building_id, this.preview?.plan_id ?? '', docLangRaw(), shape].join('|'),
+      cap: ROWS_PER_PAGE, wide, over, canOne: false,
+      floor: file.getClientRects().length > 0 && (file.querySelector('.grow')?.getBoundingClientRect().height ?? 0) < 1,
+      list: !!row?.getClientRects().length,
+      step: (row?.getBoundingClientRect().height ?? 0) + (row ? parseFloat(getComputedStyle(row.parentElement!).rowGap) || 0 : 0),
+      picture: over > 0 && pictureFills(panel) ? this.picture?.measure() : undefined,
+      wizard: (!wide || this.fit.steps) && this.step === 'will',
+    };
+  }
+
+  /** The building as the import will leave it (as stored, before a file is read). */
+  private get rows() {
+    return importRows(this.view?.floors ?? [], this.preview ?? { floors_new: [], units_new: [] });
+  }
 
   private t(key: TsKey, vars?: Record<string, string | number>) {
     return tw(key, this.kind, vars);
@@ -106,10 +238,10 @@ export class TenantsImport extends LitElement {
     this.error = '';
     this.note = '';
     this.preview = null;
-    this.page = 0;
+    this.from = 0;
     try {
       this.preview = await importPreview(this.view.building_id, file, this.word);
-      this.step = 'will';
+      this.step = this.worked = 'will';
     } catch (err) {
       this.error = describeError(err);
     } finally {
@@ -178,9 +310,10 @@ export class TenantsImport extends LitElement {
   private filePanel() {
     const p = this.preview;
     const v = this.view!;
-    const pages = p ? Math.max(1, Math.ceil(p.rows.length / ROWS_PER_PAGE)) : 1;
-    const page = Math.min(this.page, pages - 1);
-    const shown = p ? p.rows.slice(page * ROWS_PER_PAGE, page * ROWS_PER_PAGE + ROWS_PER_PAGE) : [];
+    const per = this.fit.rows;
+    const pages = p ? Math.max(1, Math.ceil(p.rows.length / per)) : 1;
+    const page = Math.min(Math.floor(this.from / per), pages - 1);
+    const shown = p ? p.rows.slice(page * per, page * per + per) : [];
     return html`<section class="panel" data-step="file" ?data-on=${this.step === 'file'} data-import-file>
       <h3><sw-icon name="upload" size="18"></sw-icon><span class="t" dir="auto">${this.file?.name ?? this.t('mode.import')}</span>
         ${p ? html`<small>${this.t('imp.fileRows', { n: p.file.rows })}${p.file.sheet ? html` · <span dir="auto">${p.file.sheet}</span>` : nothing}</small>` : nothing}<span class="sp"></span>
@@ -201,8 +334,8 @@ export class TenantsImport extends LitElement {
         : html`<div class="tags" role="group" aria-label=${this.t('imp.columns')} data-import-columns>${p.columns.map((c) => html`<span class="tag" data-tone=${c.field ? 'ok' : 'off'}
             data-column=${c.field ?? ''} title=${c.field ? '' : this.t('imp.ignored')}>${c.field ? html`<sw-icon name="check" size="12"></sw-icon>` : nothing}<span dir="auto">${c.header || '—'}</span></span>`)}</div>
           <div class="list" data-import-rows>${shown.map((r) => this.rowLine(r))}</div>
-          ${pages > 1 ? html`<div class="pager" data-import-pager><sw-button size="sm" variant="ghost" icon="chevronUp" iconOnly label=${this.t('floorsUp')} ?disabled=${page === 0} @click=${() => (this.page = page - 1)}></sw-button>
-            <span>${page + 1} / ${pages}</span><sw-button size="sm" variant="ghost" icon="chevronDown" iconOnly label=${this.t('floorsDown')} ?disabled=${page >= pages - 1} @click=${() => (this.page = page + 1)}></sw-button></div>` : nothing}
+          ${pages > 1 ? html`<div class="pager" data-import-pager><sw-button size="sm" variant="ghost" icon="chevronUp" iconOnly label=${this.t('floorsUp')} ?disabled=${page === 0} @click=${() => (this.from = (page - 1) * per)}></sw-button>
+            <span>${page + 1} / ${pages}</span><sw-button size="sm" variant="ghost" icon="chevronDown" iconOnly label=${this.t('floorsDown')} ?disabled=${page >= pages - 1} @click=${() => (this.from = (page + 1) * per)}></sw-button></div>` : nothing}
           <div class="grow"></div>
           <p class="hint">${this.t('imp.rowsShown', { shown: p.rows_shown, n: p.totals.rows })}</p>`}
     </section>`;
@@ -222,7 +355,7 @@ export class TenantsImport extends LitElement {
     ].filter((x) => x.n > 0 || x.key === 'errors' || x.key === 'cards') : [];
     const nothingToSave = !!p && p.totals.floors_new + p.totals.units_new + p.totals.cards_new + p.totals.cards_updated + (p.totals.links ?? 0) + (p.totals.areas ?? 0) === 0;
     const allowed = !!p && p.can_apply;
-    return html`<section class="panel" data-step="will" ?data-on=${this.step === 'will'} data-import-summary>
+    return html`<section class="panel" data-step="will" ?data-on=${this.step === 'will'} ?data-close=${this.fit.parts} data-import-summary>
       <h3>${this.t('imp.will')}</h3>
       ${p ? html`<div class="list">${items.map((x) => html`<div class="will" data-tone=${x.tone} data-will=${x.key}><b class="n">${x.n}</b>
           <div class="tx"><b>${x.t}</b>${x.s ? html`<small dir="auto">${x.s}</small>` : nothing}</div></div>`)}</div>`
@@ -232,24 +365,24 @@ export class TenantsImport extends LitElement {
       <div class="grow"></div>
       <p class="who">${this.t('imp.who')}</p>
       ${p && !allowed && !nothingToSave ? html`<p class="hint" data-import-no-right>${this.t('imp.noRight')}</p>` : nothing}
-      <sw-button variant="primary" ?disabled=${!p || this.busy || nothingToSave || !allowed} data-import-save @click=${() => void this.save()}>
+      <div class="foot"><sw-button variant="primary" ?disabled=${!p || this.busy || nothingToSave || !allowed} data-import-save @click=${() => void this.save()}>
         ${nothingToSave ? this.t('imp.saveNothing') : this.t('imp.save')}</sw-button>
-      ${p && p.totals.errors ? html`<sw-button icon="download" ?disabled=${this.busy} data-import-errors @click=${() => this.downloadErrors()}>${this.t('imp.downloadErrors')}</sw-button>` : nothing}
+      ${p && p.totals.errors ? html`<sw-button icon="download" ?disabled=${this.busy} data-import-errors @click=${() => this.downloadErrors()}>${this.t('imp.downloadErrors')}</sw-button>` : nothing}</div>
     </section>`;
   }
 
   render() {
     if (!this.view) return html`<sw-state-panel state="loading"></sw-state-panel>`;
-    const rows = this.preview ? importRows(this.view.floors, this.preview) : importRows(this.view.floors, { floors_new: [], units_new: [] });
+    const rows = this.rows;
     const n = rows.reduce((s, f) => s + f.units.length, 0);
     return html`<sw-segmented class="steps" size="sm" block label=${this.t('steps')} data-import-steps .value=${this.step}
         .options=${(['file', 'building', 'will'] as const).map((s) => ({ value: s, label: this.t(s === 'will' ? 'step.will' : s === 'file' ? 'step.file' : 'step.building'), attrs: { 'data-step-key': s } }))}
-        @change=${(e: CustomEvent<SegmentedChange>) => (this.step = e.detail.value as Step)}></sw-segmented>
+        @change=${(e: CustomEvent<SegmentedChange>) => (this.step = this.worked = e.detail.value as Step)}></sw-segmented>
       <div class="cols" data-import-view>
         ${this.filePanel()}
         <section class="panel" data-step="building" ?data-on=${this.step === 'building'} data-import-building>
           <h3><span class="t">${this.buildingName}</span><small>${this.t('picTitle', { n, floors: rows.length })}</small></h3>
-          <tenants-structure-picture .rows=${rows} kind=${this.kind} .interactive=${false} label=${this.buildingName}></tenants-structure-picture>
+          <tenants-structure-picture .rows=${rows} .pages=${this.fit.pages ?? ONE_PAGE} kind=${this.kind} .interactive=${false} label=${this.buildingName}></tenants-structure-picture>
         </section>
         ${this.willPanel()}
       </div>`;

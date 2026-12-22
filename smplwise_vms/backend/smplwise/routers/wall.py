@@ -291,7 +291,7 @@ def create_profile(body: ProfileCreate, request: Request, principal: Principal =
     _need_admin(conn, principal)
     require(conn, principal, "rbac.assign", INSTALLATION)
     if not user_known(conn, body.user_id):
-        raise ApiError(404, "user_unknown", "המשתמש לא נמצא בספריית Home Assistant.")
+        raise ApiError(404, "user_unknown", "המשתמש לא נמצא בספריית המשתמשים.")
     if wall.profile_row(conn, body.user_id) is not None:
         raise ApiError(409, "wall_profile_exists", "למשתמש הזה כבר יש מסך קיר.")
     count = store.profile_count(conn)

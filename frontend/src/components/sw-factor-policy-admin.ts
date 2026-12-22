@@ -9,6 +9,7 @@ import './sw-icon';
 import './sw-segmented';
 import './sw-toggle';
 import './sw-step-up-status';
+import { ReadBack } from './read-back';
 import type { DropdownChange } from './sw-dropdown';
 import type { SegmentedChange } from './sw-segmented';
 import { describeError, get, patch } from '../api/client';
@@ -101,6 +102,12 @@ export class SwFactorPolicyAdmin extends LitElement {
       .sections {
         max-inline-size: none;
       }
+      /* the "not confirmed" row stands beside the save key, and on a phone under it, never wider than the bar */
+      .foot > [data-unverified] {
+        flex: 0 1 auto;
+        min-inline-size: 0;
+        padding: var(--sw-s-2);
+      }
       .stats {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
@@ -186,7 +193,8 @@ export class SwFactorPolicyAdmin extends LitElement {
     void this.load();
   }
 
-  private async load() {
+  /** '' when the data was read, else why it was not. */
+  private async load(): Promise<string> {
     try {
       const [s, p] = await Promise.all([get<{ settings: Record<string, unknown> }>('settings'), factorPolicy()]);
       const vals: Values = {};
@@ -194,10 +202,15 @@ export class SwFactorPolicyAdmin extends LitElement {
       this.stored = vals;
       this.policy = p;
       this.loadError = '';
+      this.back.landed();
     } catch (err) {
       this.loadError = describeError(err);
     }
+    return this.loadError;
   }
+
+  /** SCREEN-FIXES-2780: "saved" only with the saved values on the screen. */
+  private readonly back = new ReadBack(this, () => this.load());
 
   private value(k: Key): string | number {
     return this.draft[k] ?? this.stored[k] ?? FALLBACK[k];
@@ -243,8 +256,7 @@ export class SwFactorPolicyAdmin extends LitElement {
       await patch('settings', this.draft);
       this.draft = {};
       this.preview = null;
-      await this.load();
-      this.message = tr('נשמר');
+      await this.back.confirm(() => (this.message = tr('נשמר')));
     } catch (err) {
       this.error = describeError(err);
     } finally {
@@ -396,7 +408,7 @@ export class SwFactorPolicyAdmin extends LitElement {
       ${this.canEdit
         ? html`<div class="foot sticky"><sw-button variant="primary" icon="check" data-fp-save ?disabled=${!dirty || this.busy} @click=${() => void this.save()}>${tr('שמור')}</sw-button>
             ${this.message ? html`<span class="msg ok" role="status" data-fp-message><sw-icon name="check" size=${13}></sw-icon>${this.message}</span>` : nothing}
-            ${this.error ? html`<span class="msg err" role="alert" data-fp-error><sw-icon name="warning" size=${13}></sw-icon>${this.error}</span>` : nothing}</div>`
+            ${this.error ? html`<span class="msg err" role="alert" data-fp-error><sw-icon name="warning" size=${13}></sw-icon>${this.error}</span>` : nothing}${this.back.note()}</div>`
         : html`<div class="muted" data-fp-readonly>${tr('שינוי ההגדרות דורש הרשאת מנהל מערכת.')}</div>`}
     </div>`;
   }
