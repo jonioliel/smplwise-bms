@@ -84,7 +84,7 @@ invented customers (`00a` customers, `00b` the side sheet, `00c` residents of a 
 | `#/infra/electricity/customers` | every customer of the bills with his place and what he owes, customers without an account, the way to the matching |
 | `#/infra/electricity/customers/<billing customer id>`, `.../card/<customer id>` without an account | the customer card; `?edit=1` opens the form of before over it, with every field and action it had: what it saves is on the card at once, and removing the customer goes back to the list |
 | `#/infra/electricity/customers/match` | the first matching of the customers that exist |
-| `#/infra/electricity/customers/new`, `#/infra/water/customers/new` | the form of a new customer: who, where, whoever is registered there, an account on the meters of the place |
+| `#/infra/electricity/customers/new`, `#/infra/water/customers/new` | the form of a new customer: who, where, whoever is registered there, an account on the meters of the place; a taken unit says who is there, and choosing it goes on in the turnover |
 | `#/infra/electricity/accounts/new?customer=<billing customer id>` | the wizard starts with that customer |
 | `#/tenants/residents` | the unit's customer over its residents; the customer's name in the list of units; `?building=&unit=&card=` opens a place; `.../customer/<customer id>` is the card |
 | the form of a new resident | every field of today, and the customer behind him: joining the one of the unit, or a first one; another customer in his place goes on in the turnover |
@@ -99,11 +99,21 @@ invented customers (`00a` customers, `00b` the side sheet, `00c` residents of a 
   (`turnover.ts`), to whoever manages the residents, the accounts and the bills: in the card with one unit, else from the unit. The form of a
   new resident never ends a customer: "a new customer instead" opens the same dialog with the name, the phone and the date that were typed.
   Closing it returns to the form as it was; after it saved, the form says so and the resident's card is still to be created, unless he has one
-  in the unit already. While the dialog is not in the build the person can only join.
+  in the unit already. While the dialog is not in the build the person can only join. The form of a new customer opens it too, with everything
+  that was typed: the units of the floor that are taken on the chosen day carry the name of their customer (one `preview` of the whole floor), so
+  nobody fills in a form that would be refused; after it saved, the card of whoever came in opens.
 - **A unit that several customers share** shows all of them, each with the way to his card and, for whoever may, his own key to replace him.
 - **Permissions of the pages**: the inquiries on the card are a line of another area (`LEFT_OUT` in `test_page_routes_2770.py`); the customers
   pages ask for no new permission.
+- **From a meter to its consumption**: the card draws the consumption of each meter (a day, a month, a year) and leads to the full consumption
+  on the one page of that meter (`&part=use`).
+- **Initials** are those of the whole product (`components/avatar-initials.ts`); a business has the building. With the switch off the list
+  keeps its two letters of today.
 - **Tab rows** (the parts of the card on a tablet, the groups of the matching) follow the tab settings of the system.
+- **Hebrew kept on purpose** (`docs/i18n/EN_RATCHET.json`, `keptTotal` 953 -> 960, a raise to review): six names of the three new tab rows in
+  `i18n/nav-labels.ts`, a table that holds the four languages side by side, and one matcher of a company's legal suffix in
+  `customer-card/model.ts`. Every one of them has its reason in the source; no text of a screen is outside the catalogues. At a merge with
+  another row that raised the count, the number is the merged one.
 - **`unit_name`** (UNIT-TYPES-2780): `placeText()` in `customer-card/words.ts` is the one place to take it from.
 
 ## 4. Not built

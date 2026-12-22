@@ -1,6 +1,6 @@
 /** CUSTOMER-CARD-2780: what the form of a new customer asks for, from the server. The mockup answers the same from its invented customers. */
 import { get, post } from '../api/client';
-import type { CustomerPreview } from '../api/generated/wire-customers';
+import type { CustomerPreview } from '../api/generated/wire-customer-doors';
 import { tenantsStructure, tenantsSummary } from '../api/tenants';
 import { previewCustomer, type BillsSaid, type PreviewBody } from './doors';
 import { placeText } from './words';

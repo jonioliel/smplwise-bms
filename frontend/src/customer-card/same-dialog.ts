@@ -3,7 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import '../components/sw-dialog';
 import '../components/sw-icon';
 import '../components/sw-segmented';
-import type { CustomerSame } from '../api/generated/wire-customers';
+import type { CustomerSame } from '../api/generated/wire-customer-doors';
 import { residentsCss } from '../tenants/residents-styles';
 import { tr } from '../i18n/msg/customer-card';
 import { sameId, type Typed } from './doors';

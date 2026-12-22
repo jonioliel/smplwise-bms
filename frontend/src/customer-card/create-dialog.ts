@@ -13,7 +13,7 @@ import { checkedOf } from '../components/sw-checkbox-logic';
 import { CUSTOMER_EMAIL } from '../components/customer-form';
 import { dateInputLang } from '../api/day-format';
 import { describeError } from '../api/client';
-import type { CustomerPreview } from '../api/generated/wire-customers';
+import type { CustomerPreview } from '../api/generated/wire-customer-doors';
 import { TabsModeController } from '../shell/tabs-mode';
 import { residentsCss } from '../tenants/residents-styles';
 import { tr } from '../i18n/msg/customer-card';

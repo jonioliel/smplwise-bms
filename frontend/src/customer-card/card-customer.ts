@@ -2,7 +2,7 @@ import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import '../components/sw-checkbox';
 import '../components/sw-icon';
-import type { CustomerPreview } from '../api/generated/wire-customers';
+import type { CustomerPreview } from '../api/generated/wire-customer-doors';
 import { checkedOf } from '../components/sw-checkbox-logic';
 import { TabsModeController } from '../shell/tabs-mode';
 import { residentsCss } from '../tenants/residents-styles';

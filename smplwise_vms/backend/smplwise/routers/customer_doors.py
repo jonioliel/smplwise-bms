@@ -21,7 +21,7 @@ from ..services.energy_formula import MAX_METERS
 from ..services.tenants import activity
 from ..services.tenants.model import FieldInvalid
 from ..services.tenants.store import TenantsError
-from ..wire import customers as W
+from ..wire import customer_doors as W
 from ..wire import wire
 from ._common import rid as _rid
 from .customers import Day, Id, Name, SwitchFirstRoute, _Body
