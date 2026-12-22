@@ -61,6 +61,7 @@ const he = {
   readinessLink: 'למסך המוכנות',
   readinessCardLink: 'דוח מסירה (PDF) ופנקס ציוד ‹',
   disabledNote: '{n} מצלמות מושבתות לא ייכללו במסמך.',
+  partialNote: 'המסמך יהיה חלקי: חלק מהפריטים באתר אינם פתוחים לך. זה כתוב גם במסמך עצמו.',
 
   // SITE-HANDOVER-TABS-2640: the settings row "מוכנות ומסירה" and its two tabs (the readiness, and this screen)
   navRow: 'מוכנות ומסירה',

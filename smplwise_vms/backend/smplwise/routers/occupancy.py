@@ -58,9 +58,17 @@ def get_settings(principal: Principal = Depends(current_principal_ro), conn: sql
 
 
 def _open_mappings(conn: sqlite3.Connection, principal: Principal) -> list[dict[str, Any]]:
-    """PAGE-ACCESS-2770-SWEEP: the zone mappings of the recorders open to the caller."""
+    """PAGE-ACCESS-2770-SWEEP: the zone mappings of the recorders open to the caller, without the cameras a deny takes away from him."""
     sources = Sources(conn, principal)
-    return [m for m in zc.mappings(conn) if sources.recorder(m["recorder_id"], CONFIGURE)]
+    denied = sources.denied_cameras(CONFIGURE)
+    return [m for m in zc.mappings(conn) if sources.recorder(m["recorder_id"], CONFIGURE) and not (denied and store.camera_of(conn, m["recorder_id"], m["camera_key"]) in denied)]
+
+
+def _require_mapped(conn: sqlite3.Connection, principal: Principal, recorder_id: str, camera_id: str | None) -> None:
+    """The recorder and the camera of a mapping he writes are open to him."""
+    require_recorder(conn, principal, recorder_id, CONFIGURE)
+    if camera_id is not None:
+        Sources(conn, principal).require_camera(camera_id, CONFIGURE)
 
 
 @router.put("/occupancy/settings")
@@ -82,7 +90,7 @@ def list_mappings(principal: Principal = Depends(current_principal_ro), conn: sq
 @router.post("/occupancy/mappings", status_code=201)
 def add_mapping(request: Request, body: MappingIn, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     require(conn, principal, CONFIGURE, INSTALLATION)
-    require_recorder(conn, principal, body.recorder_id, CONFIGURE)
+    _require_mapped(conn, principal, body.recorder_id, store.camera_of(conn, body.recorder_id, body.camera_key))
     out = zc.add_mapping(conn, recorder_id=body.recorder_id, camera_key=body.camera_key, frigate_zone=body.frigate_zone, area_id=body.area_id, actor=principal.user_id)
     audit(conn, actor=principal, action="occupancy.mapping.add", decision="allowed", resource_type="occupancy_mapping", resource_id=out["id"], request_id=_rid(request),
           details={"area_id": body.area_id})
@@ -95,7 +103,7 @@ def delete_mapping(request: Request, mapping_id: str = Path(min_length=1, max_le
     require(conn, principal, CONFIGURE, INSTALLATION)
     recorder_id = zc.mapping_recorder(conn, mapping_id)
     if recorder_id is not None:
-        require_recorder(conn, principal, recorder_id, CONFIGURE)
+        _require_mapped(conn, principal, recorder_id, store.mapping_camera(conn, mapping_id))
     row = zc.delete_mapping(conn, mapping_id)
     audit(conn, actor=principal, action="occupancy.mapping.delete", decision="allowed", resource_type="occupancy_mapping", resource_id=mapping_id, request_id=_rid(request),
           details={"area_id": row["area_id"]})
