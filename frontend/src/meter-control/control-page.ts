@@ -121,6 +121,11 @@ export class ElecControlPage extends LitElement {
     }
   };
 
+  /** The meter was removed: the page says so itself. The dialogs of the page tell their own closing the same way, and that is no reason to leave. */
+  private readonly onRemoved = (e: Event): void => {
+    if (e.composedPath()[0] === e.currentTarget) navigate(PATH);
+  };
+
   /** Where a meter's page goes back to: the page it was opened from (`from`: meters, account:<id>, customer:<id>), else the list here. */
   private back(): string | null {
     const [kind, id = ''] = (this.params.get('from') ?? '').split(':');
@@ -146,7 +151,7 @@ export class ElecControlPage extends LitElement {
       const doc = ['readings', 'manage'].includes(partOf(params));
       return html`<div class="in" ?data-doc=${doc}>${old}${meter
         ? html`<elec-meter-page class="view" layout=${layout} .meterId=${meter.id} ?canManage=${this.access.manage} .meter=${meter} .data=${data} .lines=${lines} .params=${params} .back=${this.back()}
-            @close=${() => navigate(PATH)}></elec-meter-page>`
+            @close=${this.onRemoved}></elec-meter-page>`
         : html`<sw-state-panel state="empty" icon="bolt" heading=${mt('gone')} actionLabel=${INFRA_CONTROL_VIEWS[0]?.label ?? ''} @action=${() => navigate(PATH)}></sw-state-panel>`}</div>`;
     }
     const { items, at } = viewsOf(params);

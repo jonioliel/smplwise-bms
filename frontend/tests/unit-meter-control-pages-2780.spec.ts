@@ -58,8 +58,10 @@ test.describe('the invented building', () => {
     test(`everything the card of a meter has is on its page: ${id}`, async ({ page }) => {
       await open(page, `meters?meter=${id}`);
       await expect(page.locator('elec-meter-card [data-epochs]')).toBeVisible();
+      await expect(page.locator('elec-meter-card [data-chart]')).toBeVisible();
       const card = await inside(page, 'elec-meter-card', KEPT);
       await open(page, `control?meter=${id}`);
+      await expect(page.locator('elec-meter-page [data-meter-use] [data-chart]')).toBeVisible();
       const now = await inside(page, 'elec-meter-page', KEPT);
       await open(page, `control?meter=${id}&part=readings`);
       const care = await inside(page, 'elec-meter-page', KEPT);

@@ -24,7 +24,7 @@ export interface HistoryAsk {
   slots: readonly string[];
   range: 'hour' | 'day' | 'week' | 'month';
 }
-export interface AlertsAsk {
+interface AlertsAsk {
   state: 'open' | 'ended';
   kind: string | null;
   limit: number;
