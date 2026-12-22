@@ -213,6 +213,7 @@ def test_the_last_day_of_every_meter(world):
     assert set(got.get(world.meter[3], [None])) == {None}
     two = world.get(f"{CONTROL}/lines", hours=48)
     assert two["start"] == body["start"] - 86400 and {len(i["values"]) for i in two["items"]} == {192}
+    assert [world.c.get(f"{CONTROL}/lines", params={"hours": h}).status_code for h in (24, 48, 0, 36, 72, "x")] == [200, 200, 422, 422, 422, 422]
 
 
 def test_the_peak_of_the_day_and_the_same_hour_yesterday(world):
@@ -266,7 +267,7 @@ def test_the_settings_show_what_the_history_takes(world):
 
 def test_a_big_file_is_not_counted_row_by_row(tmp_path, monkeypatch):
     store, start = mh.MeasureStore(tmp_path / mh.FILE_NAME), int(NOON.timestamp()) // HOUR * HOUR
-    full = {c: 1000 + i for i, c in enumerate(mh.COLS)}
+    full = {"p": 24000, "f": 936} | {f"{k}{n}": v for n in (1, 2, 3) for k, v in {"p": 8000, "u": 2305, "i": 3710, "f": 936}.items()}  # what a three-phase meter gives
     store.add([(f"m{m}", start + 300 * i, full) for i in range(5 * 288) for m in range(6)])
     store.roll(start + 6 * 86400)
     exact = store.held()
