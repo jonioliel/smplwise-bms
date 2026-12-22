@@ -90,7 +90,8 @@ else in any existing row changes. Both tables are in the backup list.
 ## 6. For the merge
 
 * **Pending the merge: the checks that the numbers are contiguous.** 0261 to 0263 belong to other rows, so those checks fail on this branch
-  alone (section 5) and pass once the three are merged. The rule is unchanged. Should the number move again, it is in the file name, in `GUARDED_MIGRATIONS` (`db.py`) and in `MIGRATION` at the top of `tests/test_unit_types_2780.py`.
+  alone (section 5) and pass once the three are merged. The rule is unchanged. Should the number move again, it is in the file name, in
+  `GUARDED_MIGRATIONS` (`db.py`) and in `MIGRATION` at the top of `tests/test_unit_types_2780.py`.
 * Generated files (`frontend/src/api/generated/`, `contracts/API_INVENTORY.md`): resolve by running `scripts/gen_wire_types.py` and
   `scripts/api_inventory.py` on the merged tree.
 * The built folders (`smplwise_vms/www*`) are not part of the branch.

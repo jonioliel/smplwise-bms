@@ -339,11 +339,12 @@ def _retype(conn: sqlite3.Connection, types: Mapping[str, UnitType], unit_ids: l
     """Write the type and / or the state of live units (inside the caller's transaction rule). Returns the units changed."""
     from . import card_units
 
-    now, changed = now_iso(), 0
+    now, changed, buildings = now_iso(), 0, set()
     for uid in unit_ids:
         u = conn.execute("SELECT u.*, f.building_id FROM tenant_units u JOIN floors f ON f.id = u.floor_id WHERE u.id = ? AND u.deleted_at IS NULL", (uid,)).fetchone()
         if u is None:
             raise TenantsError("tenants_unit_gone", 404)
+        buildings.add(u["building_id"])
         was = type_key_of(types, u)
         empty = (u["kind"] == VACANT) if vacant is None else vacant
         now_key = key or was or (default_for(conn, u["building_id"], u["floor_id"]) if not empty else None)
@@ -361,11 +362,22 @@ def _retype(conn: sqlite3.Connection, types: Mapping[str, UnitType], unit_ids: l
             detail["kind"] = {"from": u["kind"], "to": kind}
         activity.record(conn, action="unit.updated", actor=actor, unit_id=uid, building_id=u["building_id"], detail=detail)
         changed += 1
-    for uid in unit_ids:  # judged on the final set: two units that swap their types never collide on the way
-        u = conn.execute("SELECT u.*, f.building_id FROM tenant_units u JOIN floors f ON f.id = u.floor_id WHERE u.id = ?", (uid,)).fetchone()
-        if changed and label_taken(conn, u["building_id"], u["label"], type_key_of(types, u), exclude=uid):
-            raise TenantsError("tenants_label_taken", 409, {"field": "type", "label": u["label"]})
+    if changed:  # judged on the final set: two units that swap their types never collide on the way
+        for building_id in buildings:
+            _refuse_twins(conn, types, building_id, set(unit_ids))
     return changed
+
+
+def _refuse_twins(conn: sqlite3.Connection, types: Mapping[str, UnitType], building_id: str, changed: set[str]) -> None:
+    """One read of the building: no changed unit may read the same as another live unit (`label_taken`, for many units at once)."""
+    same: dict[bytes, list[sqlite3.Row]] = {}
+    for u in conn.execute("SELECT u.id, u.label, u.kind, u.type_key FROM tenant_units u JOIN floors f ON f.id = u.floor_id "
+                          "WHERE f.building_id = ? AND u.deleted_at IS NULL", (building_id,)):
+        same.setdefault(u["label"].encode().lower(), []).append(u)  # bytes: only A-Z fold, as COLLATE NOCASE does
+    for units in same.values():
+        for u in units:
+            if u["id"] in changed and any(x["id"] != u["id"] and clashes(type_key_of(types, x), type_key_of(types, u)) for x in units):
+                raise TenantsError("tenants_label_taken", 409, {"field": "type", "label": u["label"]})
 
 
 def set_many(conn: sqlite3.Connection, building_id: str, unit_ids: list[str], *, key: Any, vacant: bool | None, revision: str, actor: Actor) -> int:
