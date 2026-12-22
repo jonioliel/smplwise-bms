@@ -26,8 +26,9 @@ test('the form opens on yesterday and today, with no empty day between them', ()
 });
 
 test('what another form already typed about who enters is there when the form opens', () => {
-  const c = freshChoice(TODAY, null, { name: ' עומר דגן ', phone: '050-555-0186', startsOn: '2026-12-18', kind: 'company' });
+  const c = freshChoice(TODAY, null, { name: ' עומר דגן ', phone: '050-555-0186', startsOn: '2026-12-18', kind: 'company', taxId: ' 000000018 ', email: 'omer@mail.example' });
   expect([c.name, c.phone, c.kind, c.who]).toEqual(['עומר דגן', '050-555-0186', 'company', 'new']);
+  expect([c.taxId, c.email]).toEqual(['000000018', 'omer@mail.example']);
   expect([c.endsOn, c.startsOn], 'the last day is the one before').toEqual(['2026-12-17', '2026-12-18']);
   expect(freshChoice(TODAY, '2026-12-10', { startsOn: '2026-12-18' }).endsOn, 'a day the server knows is not moved').toBe('2026-12-10');
   for (const start of [{}, { name: '', phone: '', startsOn: '' }, { startsOn: '18/12/2026' }]) expect(freshChoice(TODAY, null, start)).toEqual(freshChoice(TODAY));

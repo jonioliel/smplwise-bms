@@ -13,7 +13,7 @@ import '../components/sw-state-panel';
 import { ApiError, describeError } from '../api/client';
 import { turnovers, type AccountRef, type TurnoverAsk, type UnitPerson } from '../api/customer-turnover';
 import type { CustomerCard, CustomerHead, CustomerHolding, CustomerSame } from '../api/generated/wire-customers';
-import type { Turnover, TurnoverAccount, TurnoverIssue, TurnoverOpened, TurnoverPerson, TurnoverPreview, TurnoverUndone } from '../api/generated/wire-customer-turnover';
+import type { Turnover, TurnoverAccount, TurnoverIssue, TurnoverOpened, TurnoverPerson, TurnoverPreview, TurnoverUndone, TurnoverWho } from '../api/generated/wire-customer-turnover';
 import { commandId } from '../api/request-id';
 import { TabsModeController } from '../shell/tabs-mode';
 import { addDays } from '../format/day-key';
@@ -66,6 +66,7 @@ export class CustomerTurnoverDialog extends LitElement {
   /** New accounts with days that are over and on no bill, and the drafts made for them here (account -> bill). */
   @state() private byHand: readonly TurnoverOpened[] = [];
   @state() private made: Readonly<Record<string, string>> = {};
+  private untold: Turnover | null = null;
   @state() private customers: readonly CustomerHead[] | 'loading' | 'error' = 'loading';
   @state() private choice: Choice = freshChoice('2000-01-02');
   @state() private startTouched = false;
@@ -153,7 +154,7 @@ export class CustomerTurnoverDialog extends LitElement {
     this.done = made;
     this.phase = made?.starts_on ? 'saved' : 'choose';
     Object.assign(this, { residents: [], others: [], byHand: [], made: {} });
-    if (made) void this.needByHand(made);
+    if (made) void this.entered(made);
     if (stay.unit_id) {
       const my = this.turn;
       if (stay.running) turnovers().holders(stay.unit_id).then((all) => my === this.turn && (this.others = all.filter((c) => c.id !== this.customerId)), () => undefined);
@@ -220,8 +221,9 @@ export class CustomerTurnoverDialog extends LitElement {
       const done = await turnovers().save(this.customerId, { ...this.asked, plan: this.view.plan, accept_missing: this.view.missing.length > 0 && this.accepted, client_request_id: this.requestId });
       if (my !== this.turn) return;
       Object.assign(this, { done, phase: 'saved', busy: '', stay: this.stay && { ...this.stay, running: false, ends_on: done.ends_on } });
-      this.say({ kind: 'saved', turnover: done });
-      void this.needByHand(done);
+      this.untold = done;
+      const next = await this.entered(done);
+      if (this.untold === done) this.tell(next);
     } catch (err) {
       if (my !== this.turn) return;
       this.busy = '';
@@ -231,19 +233,22 @@ export class CustomerTurnoverDialog extends LitElement {
   }
 
   /**
-   * Days of who entered that are over and on no bill (a turnover told late): the automatic run never makes them. They are told on the card of
-   * who entered, under the id of the same turnover; without an answer the sentence of the preview stays.
+   * Who entered, found by this turnover on the cards of whoever holds the unit now: the answer of a save is told from the side of whoever left
+   * and names nobody else. With it come the days that are over and on no bill (a turnover told late), which the automatic run never makes;
+   * without an answer the sentence of the preview stays.
    */
-  private async needByHand(t: Turnover) {
-    if (!t.starts_on) return;
+  private async entered(t: Turnover): Promise<TurnoverWho | null> {
+    if (!t.starts_on) return null;
     const my = this.turn;
+    const known = this.view?.next?.id ? { id: this.view.next.id, name: this.view.next.name } : null;
     try {
-      const known = this.view?.next?.id;
-      const who = known ? [known] : this.stay?.unit_id ? (await turnovers().holders(this.stay.unit_id)).map((c) => c.id).filter((id) => id !== this.customerId) : [];
-      const lists = await Promise.all(who.map((id) => turnovers().list(id)));
-      if (my === this.turn) this.byHand = lists.flat().filter((x) => x.id === t.id && x.side === 'entering').flatMap((x) => x.opened).filter((o) => o.by_hand);
+      const cards = known ? [known] : this.stay?.unit_id ? (await turnovers().holders(this.stay.unit_id)).filter((c) => c.id !== this.customerId) : [];
+      const all = await Promise.all(cards.map(async ({ id, name }) => ({ id, name, his: (await turnovers().list(id)).find((x) => x.id === t.id && x.side === 'entering') })));
+      const hit = all.find((x) => x.his);
+      if (my === this.turn) this.byHand = hit?.his?.opened.filter((o) => o.by_hand) ?? [];
+      return hit ? { id: hit.id, name: hit.name } : known;
     } catch {
-      // the sentence of the preview says it
+      return known;
     }
   }
 
@@ -276,6 +281,7 @@ export class CustomerTurnoverDialog extends LitElement {
       const undone = await turnovers().undo(this.customerId, this.done.id);
       if (my !== this.turn) return;
       Object.assign(this, { undone, phase: 'undone', askUndo: false });
+      this.tell();
       this.say({ kind: 'undone', id: undone.id });
     } catch (err) {
       if (my !== this.turn) return;
@@ -291,7 +297,13 @@ export class CustomerTurnoverDialog extends LitElement {
   private say(detail: TurnoverDone) {
     this.dispatchEvent(new CustomEvent<TurnoverDone>('done', { detail, bubbles: true, composed: true }));
   }
+  /** A save is told once: with who entered when that is found, and at the latest when the person goes on. */
+  private tell(next: TurnoverWho | null = null) {
+    if (this.untold) this.say({ kind: 'saved', turnover: { ...this.untold, next } });
+    this.untold = null;
+  }
   private shut() {
+    this.tell();
     this.dispatchEvent(new CustomEvent('close'));
   }
 

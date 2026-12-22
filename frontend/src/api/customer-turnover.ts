@@ -70,8 +70,8 @@ const server: TurnoverSource = {
   customers: async () => (await get<CustomerList>('customers')).items,
   people: async (unitId) => (await tenantsUnitCards(unitId)).cards.map((c) => ({ id: c.id, name: c.name })),
   holders: async (unitId) => {
-    const u = await get<UnitCustomer & { also?: CustomerHead[] }>(path`customers/units/${unitId}`);
-    return [...(u.customer ? [u.customer] : []), ...(u.also ?? [])];
+    const u = await get<UnitCustomer>(path`customers/units/${unitId}`);
+    return [...(u.customer ? [u.customer] : []), ...u.also];
   },
   link: (id, cardId) => post<CustomerCard>(path`customers/${id}/contacts`, { card_id: cardId }),
   preview: (id, ask) => post<TurnoverPreview>(path`customers/${id}/turnovers/preview`, ask),

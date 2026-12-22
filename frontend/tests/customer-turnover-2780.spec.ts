@@ -360,6 +360,24 @@ test.describe('the days of who entered that no automatic run makes', () => {
     expect(calls(m, 'bill')).toHaveLength(1);
   });
 
+  const said = (page: Page) => page.evaluate(() => (window as unknown as { made: { kind: string; turnover?: Turnover }[] }).made.map((x) => [x.kind, x.turnover?.next ?? null]));
+
+  test('whoever opened the dialog is told once, with the customer who entered', async ({ page }) => {
+    await open(page, 'preview', { set: told });
+    await save(page);
+    await expect.poll(() => said(page)).toEqual([['saved', { id: 'c-new', name: 'עומר דגן' }]]);
+    await page.locator('[data-shut]').click();
+    expect(await said(page)).toHaveLength(1);
+  });
+
+  test('closed before it is known who entered: the save is still told, once', async ({ page }) => {
+    await open(page, 'preview', { set: (m) => { told(m); m.source.holders = () => new Promise(() => undefined); } });
+    await save(page);
+    expect(await said(page)).toEqual([]);
+    await page.locator('[data-shut]').click();
+    expect(await said(page)).toEqual([['saved', null]]);
+  });
+
   test('a refusal of the draft is said, and it can be tried again', async ({ page }) => {
     const m = await open(page, 'preview', { set: told });
     await save(page);
@@ -545,6 +563,17 @@ for (const lang of ['he', 'en'] as const) {
         expect(starts, 'the first letter of every name is on the screen').toEqual(starts.map(() => true));
         return;
       }
+      const apart = await page.locator('[data-over] > .out, [data-over] > .in').evaluateAll((all) => all.map((part) => {
+        const edges = [part.querySelector('small'), part.querySelector('b')].map((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el as Element);
+          const at = range.getBoundingClientRect();
+          return (getComputedStyle(part).direction === 'rtl') === part.classList.contains('out') ? at.right : at.left;
+        }) as [number, number];
+        return Math.round(Math.abs(edges[0] - edges[1]));
+      }));
+      expect(apart.length).toBe(2);
+      expect(Math.max(...apart), 'a name stands under its title, also in the other direction').toBeLessThanOrEqual(2);
       if (state === 'missing') await page.locator('[data-accept]').click();
       await approve(page).click();
       await expect(stage(page, 'saved')).toBeVisible();
