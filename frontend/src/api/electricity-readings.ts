@@ -29,7 +29,7 @@ export type ManualReading = Pick<
   Wire.EnergyManualReading,
   | 'id' | 'read_at' | 'value_wh' | 'typed_value' | 'typed_unit' | 'system_kwh' | 'system_exact' | 'deviation_kwh' | 'effect' | 'message' | 'note'
   | 'created_at' | 'created_by_name' | 'voided_at' | 'voided_by_name' | 'void_reason' | 'can_undo' | 'undo_until'
-> & { value_kwh: number; effect_reason: EffectReason };
+> & { value_kwh: number; effect_reason: EffectReason; ratio?: number | null };
 
 /** A calibration from a date on: physical = factor x counter + offset (`factor` is decimal text). */
 export type Calibration = Pick<
