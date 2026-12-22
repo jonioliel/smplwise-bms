@@ -66,6 +66,7 @@ export const customerCss = css`
   .meter:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); outline-offset: var(--sw-focus-offset); border-radius: var(--sw-r-xs); }
   :host([data-layout='phone']) .meter { min-block-size: var(--sw-ctl-h-lg); }
 
+  .hintline { margin: 0; flex: none; font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
   .note-box { display: flex; gap: var(--sw-s-2); align-items: center; padding: var(--sw-s-2) var(--sw-s-3); border-radius: var(--sw-r-md); font-size: var(--sw-fs-sm); background: var(--sw-warning-soft); color: var(--sw-warning-text); }
   .note-box.calm { background: var(--sw-surface-3); color: var(--sw-text-2); }
   .note-box.good { background: var(--sw-success-soft); color: var(--sw-success-text); }

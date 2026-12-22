@@ -1,4 +1,4 @@
-import { CUSTOMERS, TODAY, metersOf, unitById, unitCustomer, floorOf } from '../src/customer-card/fixtures';
+import { CUSTOMERS, TODAY, meterName, metersOf, peopleOf, unitById, unitCustomer, floorOf } from '../src/customer-card/fixtures';
 import { isRunning, lastUse, toPay, unpaid, type Customer, type Holding } from '../src/customer-card/model';
 
 // CUSTOMER-CARD-2780: the invented customers of the pictures as the server's answers (routers/customers.py, routers/customer_parts.py). The
@@ -48,3 +48,18 @@ export const rowsWire = () => ({
     places: c.holdings.filter((h) => isRunning(h, TODAY)).map((h) => { const x = holdingOf(h); return { unit_id: x.unit_id, floor_id: x.floor_id, label: x.label, kind: x.kind, floor_name: x.floor_name, building_name: x.building_name }; }),
   })),
 });
+
+/** `POST /customers/preview` for a new resident of a unit, as he was typed so far (services/customer_doors.py). */
+export function previewWire(unit: string, said: { replace?: string; accounts?: unknown[] }) {
+  const u = unitById(unit);
+  const { customer: c } = unitCustomer(unit, 'demo');
+  const opens = !c || !!said.replace;
+  const meter = { id: `m-${unit}`, name: u ? meterName(u) : '', unit_id: unit, value: 9120, read_at: `${TODAY}T06:00:00Z` };
+  return {
+    makes: [...(opens ? ['customer'] : []), 'contact', ...(said.accounts?.length ? ['electricity_account'] : [])], more: false, can_contact: true, same: [],
+    customers: c ? [{ id: c.id, kind: c.kind, name: c.name, customer_number: c.number || null, unit_id: unit, floor_id: null, starts_on: null, ends_on: null, together: false }] : [],
+    people: c ? peopleOf(unit, 'demo').map((x, i) => ({ card_id: `${unit}-${i}`, name: x.name, role: 'tenant', unit_id: unit, customer_ids: [c.id] })) : [],
+    accounts: opens ? [{ medium: 'electricity', tariffs: [{ id: 't1', name: 'תעריף הבניין' }], tariff_id: 't1', meters: c ? [] : [meter],
+      left_out: c ? [{ ...meter, why: 'charged', account: { id: 'a1', name: `${meter.name}, ${c.name}` } }] : [] }] : [],
+  };
+}

@@ -125,7 +125,7 @@ export class CustomerCardPage extends LitElement {
     const can = {
       edit: this.card.billing && !this.card.billing.closed ? energy.bills || this.parts.can.details : this.parts.can.details, places: this.parts.can.places,
       account: energy.manage && !this.card.billing?.closed,
-      turnover: !!unit && canTurnover(this.parts.can.places),
+      turnover: !canTurnover(this.parts.can.places) || !now.length ? ('' as const) : unit ? ('here' as const) : ('unit' as const),
     };
     return html`${back}${this.problem ? html`<p class="err" role="alert">${this.problem}</p>` : nothing}
       <customer-card-view .layout=${this.layout} .customer=${c} .can=${can} today=${zonedDayKey(new Date(), waterZone())} @card-edit=${() => this.edit()} @card-account=${() => void this.account()}

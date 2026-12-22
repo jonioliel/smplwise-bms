@@ -414,4 +414,7 @@ export const en = {
   'תעריף': 'Tariff',
   'תעריף הבניין': 'Building tariff',
   'החלפת לקוח': 'Replace the customer',
+  'מחבר את הדיירים, היחידות וחשבונות החשמל והמים לכרטיס אחד, ומוסיף אליו קישורים במסכים הקיימים. אפשר לכבות בכל רגע: המסכים חוזרים להיות כמו קודם, והנתונים נשמרים.': 'Joins the residents, the units and the electricity and water accounts in one card, and adds links to it in the existing screens. It can be turned off at any time: the screens go back to what they were, and the data is kept.',
+  'להתאמת הלקוחות הקיימים לדיירים': 'Match the existing customers to the residents',
+  'להחלפת לקוח באחת היחידות, פותחים את היחידה.': 'To replace the customer of one of the units, open the unit.',
 };

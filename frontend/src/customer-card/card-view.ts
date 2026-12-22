@@ -24,8 +24,8 @@ export interface CardCan {
   edit: boolean;
   places: boolean;
   account: boolean;
-  /** Another customer may come in his place: only with one unit of his, else it is done from the unit. */
-  turnover?: boolean;
+  /** Another customer may come in his place: from here with one unit of his ('here'), else from the unit itself ('unit'), and the card says so. */
+  turnover?: 'here' | 'unit' | '';
 }
 const NOTHING: CardCan = { edit: false, places: false, account: false };
 
@@ -56,7 +56,7 @@ export class CustomerCardView extends CustomerScreen {
         ${c.phone ? html`<span><sw-icon name="phone" size="15"></sw-icon><bdi dir="ltr">${c.phone}</bdi></span>` : nothing}
         ${c.email ? html`<span title=${c.email}><sw-icon name="mail" size="15"></sw-icon><bdi dir="ltr">${c.email}</bdi></span>` : nothing}</div>` : nothing}
       <div class="acts">
-        ${this.can.turnover && !phone ? turnoverKey(() => this.say('card-turnover')) : nothing}
+        ${this.can.turnover === 'here' && !phone ? turnoverKey(() => this.say('card-turnover')) : nothing}
         ${this.can.edit ? html`<button type="button" class="pill" data-edit aria-label=${tr('עריכת הלקוח')} @click=${() => this.say('card-edit')}><sw-icon name="edit" size="16"></sw-icon>${phone ? nothing : tr('עריכה')}</button>` : nothing}
       </div></section>`;
   }
@@ -103,6 +103,7 @@ export class CustomerCardView extends CustomerScreen {
     const rows = holdingsInOrder(c.holdings, this.today);
     const now = rows.filter((h) => isRunning(h, this.today)).length;
     return html`${this.head('floor', tr('יחידות'), now ? String(now) : '', this.add(tr('יחידה'), 'card-add-unit'))}
+      ${this.can.turnover === 'unit' ? html`<p class="hintline" data-turnover-hint>${tr('להחלפת לקוח באחת היחידות, פותחים את היחידה.')}</p>` : nothing}
       ${rows.length ? this.list('units', rows, (h: Holding) => {
         const on = isRunning(h, this.today);
         return this.row(h.href, html`<sw-icon name=${placeKindIcon(h.type)} size="18"></sw-icon>
