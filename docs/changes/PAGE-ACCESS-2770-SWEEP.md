@@ -16,7 +16,8 @@ before the choice changed, and code that works out rights by itself.
     `require_recorder`, `require_camera`, `open_recorders`, `closed_recorders`, `closed_cameras`, `camera_named`. Built per request.
     A person without a choice: one indexed read and every answer is "open".
   - `guard`: the net. Every request (`auth.shared_steps`) and every socket (`routers/media._principal_for_ws`) whose path or query has
-    `recorder_id` or `camera_id` with no right left on it at all is 403 `recorder_closed`, whatever the route asks.
+    `recorder_id` or `camera_id` with no right left on it at all is 403 `recorder_closed`, whatever the route asks. One audit row per
+    person and route a minute, as for a closed page.
   - `SocketGate`: an open socket asks the page gate and its own recorder / camera again when the person's access generation moves
     (`services/revocation`) and at least every 20 s; it closes with 4403.
 - `services/access.RowScope.recorders` and `allows_row(camera_id, recorder_id)`: a row without a camera that a recorder sent needs that
@@ -24,6 +25,11 @@ before the choice changed, and code that works out rights by itself.
 - `services/health_for_reader.py`: the health report, its summary, the capabilities block and the set-up wizard for one reader.
 - `services/notify_visibility.note_recorder`: which recorder a notification is about; the one rule behind the inbox, push, e-mail,
   WhatsApp and the wall (`Reach.can_see`) asks it.
+- The file of a case (`routers/cases.py`): reading a case is `events.read`, a recording in it is `video.playback` - on its own camera, or
+  over the installation for an imported one. A recording the person may not play is left out of the ZIP he makes and counted in
+  `hidden_items`; a ready ZIP is judged by what it holds (`services/bundle.holds`) and refused as a whole; the file of an imported
+  recording is refused. Pictures and time ranges without a copy follow the case. A link to evidence needs `video.export` on every camera.
+- The dry run of a rule replays only the events the person may read (`RowScope` of `events.read`), so its counts are his as well.
 
 ## What stays, on purpose
 
@@ -40,14 +46,11 @@ before the choice changed, and code that works out rights by itself.
 The emergency-opening grant (`services/door_emergency_grants.py`) is the one way to give access that does not go through `rbac.assign`. It
 gives doors alone, never to oneself, always for a limited time, and closes with its page; it is left as it is.
 
-## Seen beside it, not changed
+## Who the checks on recorder administration decide for
 
-- `routers/tickets_map.py`: a person WITHOUT a choice who holds `map.read` on a whole floor and has an explicit deny on one camera of it can
-  still attach that camera to a service request and read its name and place. The same check is one condition away (`_sees_element`); it is
-  left because this work must not change what a person without a choice gets.
-- Most of the recorder administration (`sources.configure`, `nvr.configure`, `system.configure`, `backup.manage`) is held by the built-in
-  system administrator alone, who is never limited, so the checks on those routes are a second lock: they decide only for somebody whose
-  stored custom role carries such a permission.
+Most of the recorder administration (`sources.configure`, `nvr.configure`, `system.configure`, `backup.manage`) is held by the built-in
+system administrator alone, who is never limited, so the checks on those routes are a second lock: they decide only for somebody whose
+stored custom role carries such a permission.
 
 ## Rights that lapse in the background
 
@@ -66,7 +69,7 @@ ask the choice.
 - every write route whose path names a recorder or a camera is refused for a closed one;
 - one by one: rows without a camera, the cached event window and storage day, recorder pages, the first recorder closed, settings lists
   that keep what the person was not shown, cases, incidents, exports, reports, acknowledging, "without recordings", the health report,
-  messages, the implied door right, the callers that identify themselves, two roles, a service request's map element, Home Assistant cameras, door stations, sockets.
+  the file of a case, the dry run of a rule, messages, the implied door right, the callers that identify themselves, two roles, a service request's map element, Home Assistant cameras, door stations, sockets.
 
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)
 

@@ -13,9 +13,11 @@ installation", keeps a socket open, sends a message, or serves the cameras witho
 4. Sockets: the page gate when they open, and seconds after the choice changes."""
 from __future__ import annotations
 
+import io
 import json
 import re
 import time
+import zipfile
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -32,6 +34,7 @@ from test_tickets_map_element import s4  # noqa: F401
 from smplwise import rbac
 from smplwise.db import Database, bump_permission_revision, now_iso
 from smplwise.rbac import Principal
+from smplwise.services import exports as ex
 from smplwise.services import go2rtc as g2
 from smplwise.services import page_access as pa
 from smplwise.services import revocation
@@ -374,6 +377,76 @@ def test_without_recordings_there_is_no_recording_link_and_no_clip(world):
     for url in (f"/cameras/{cam}/recordings?date=2026-12-20", f"/cameras/{cam}/frame?at={at}", "/exports", "/playback/sessions", f"/frigate/{w['main']}/cameras/{cam}/clip.mp4?start=1&end=2"):
         assert c.get(API + url, headers=h).status_code == 403, url
     assert c.post(f"{API}/playback/sessions", json={"camera_id": cam, "start_at": at}, headers=h).status_code == 403
+
+
+def _case_files(w: dict[str, Any]) -> tuple[str, bytes]:
+    """The case with two pictures gets a preserved clip of an open camera, an imported clip and an imported picture; returns its id and the footage."""
+    s, now, data, case = w["settings"], now_iso(), b"\x00\x00\x00\x18ftypisom" + b"FOOTAGE" * 40, w["snap_case"]
+    job = ex.job_dir(s, "jcase")
+    job.mkdir(parents=True)
+    (job / "clip.mp4").write_bytes(data)
+    folder = s.data_dir / "imported" / ("a" * 64)
+    for rel, raw in (("clips/x.mp4", data), ("snapshots/x.jpg", b"\xff\xd8\xff\xe0" + b"\x00" * 32)):
+        (folder / rel).parent.mkdir(parents=True)
+        (folder / rel).write_bytes(raw)
+    with Database(s.db_path).connection() as conn:
+        _row(conn, "export_jobs", id="jcase", owner_user_id="dev-joni", owner_username="joni", camera_id=w["cams"]["cam2"], camera_name="c", requested_from=now, requested_to=now, state="done",
+             payload_json=json.dumps({"files": [], "output": "clip.mp4", "output_name": "clip.mp4", "sha256": "0" * 64}), created_at=now, updated_at=now)
+        for iid, kind, more in (("own-clip", "clip", {"camera_id": w["cams"]["cam2"], "export_job_id": "jcase"}), ("bookmark", "clip", {"camera_id": w["cams"]["cam2"]}),
+                                ("imp-clip", "clip", {"file_path": f"imported/{'a' * 64}/clips/x.mp4"}), ("imp-pic", "snapshot", {"file_path": f"imported/{'a' * 64}/snapshots/x.jpg"})):
+            if iid.startswith("imp"):
+                more |= {"file_sha256": "0" * 64, "origin_json": json.dumps({"bundle_sha256": "a" * 64})}
+            _row(conn, "case_items", id=iid, case_id=case, kind=kind, from_at=now, to_at=now, added_by="dev-joni", created_at=now, **more)
+    return case, data
+
+
+def test_without_recordings_the_file_of_a_case_holds_pictures_and_no_footage(own):
+    """Contract decision 4: without recordings there is no clip of a case either - in a ZIP made by the person or by somebody else, or
+    as the file of one item. The pictures of the case stay."""
+    w, c = own, own["c"]
+    case, data = _case_files(w)
+    made, held = {}, {}
+    for u in ("free", "norec"):
+        r = c.post(f"{API}/cases/{case}/bundle", headers=as_user(u))
+        assert r.status_code == 201, r.text
+        made[u] = r.json()
+        got = c.get(f"{API}/cases/{case}/bundles/{made[u]['name']}", headers=as_user(u))
+        assert got.status_code == 200, (u, got.text)
+        z = zipfile.ZipFile(io.BytesIO(got.content))
+        held[u] = {n for n in z.namelist() if z.read(n) == data}
+        assert sum(n.startswith("snapshots/") for n in z.namelist()) == 3, u
+        items = {i["item_id"] for i in json.loads(z.read("manifest.json"))["items"]}
+        assert "bookmark" in items and ({"own-clip", "imp-clip"} <= items) is (u == "free"), "a time range without a copy is not footage"
+        time.sleep(1.1)  # the name of a ZIP is its second
+    assert len(held["free"]) == 2 and not held["norec"], held
+    assert (made["free"]["hidden_items"], made["norec"]["hidden_items"]) == (0, 2), "what is left out is counted"
+    r = c.get(f"{API}/cases/{case}/bundles/{made['free']['name']}", headers=as_user("norec"))
+    assert r.status_code == 403, "a ready ZIP that holds footage"
+    for iid, want in (("imp-clip", {"free": 200, "norec": 403}), ("imp-pic", {"free": 200, "norec": 200}), (w["snaps"]["cam2"], {"free": 200, "norec": 200})):
+        assert {u: c.get(f"{API}/cases/{case}/items/{iid}/file", headers=as_user(u)).status_code for u in want} == want, iid
+    with Database(w["settings"].db_path).connection() as conn:
+        conn.execute("DELETE FROM case_items WHERE id IN ('own-clip', 'imp-clip')")
+    r = c.get(f"{API}/cases/{case}/bundles/{made['free']['name']}", headers=as_user("norec"))
+    assert r.status_code == 403, "the ZIP keeps what it was made with, whatever the case holds today"
+    assert c.get(f"{API}/cases/{case}/bundles/{made['free']['name']}", headers=as_user("full")).status_code == 200
+
+
+def test_the_dry_run_of_a_rule_replays_only_what_the_person_may_read(own):
+    w, c, now = own, own["c"], now_iso()
+    with Database(w["settings"].db_path).connection() as conn:
+        conn.execute("UPDATE events SET occurred_at = ?", (now,))
+    body = {"rule": {"name": "x", "trigger": {"types": []}, "scope": {}, "window": {}, "cooldown_s": 0, "actions": []}, "hours": 24}
+    got = {}
+    for u in ("free", "full", "shut", "view"):
+        r = c.post(f"{API}/rules/dry-run", json=body, headers=as_user(u))
+        assert r.status_code == 200, r.text
+        d = r.json()
+        got[u] = {x["event_id"] for x in d["would_fire"]}
+        assert d["evaluated"] == len(got[u]) + len(d["suppressed"]) + d["not_matched"], u
+        assert d["evaluated"] == len(_json(w, "/events", u)["events"]), (u, "the counts follow the event list")
+    assert {"e3", "erec-shut", "erec-main", "e2"} <= got["free"] == got["full"]
+    assert got["shut"] == got["free"] - {"e3", "erec-shut"}
+    assert "e2" in got["view"] and not {"e3", "erec-shut"} & got["view"]
 
 
 def test_the_health_report_names_no_closed_source(own, monkeypatch):

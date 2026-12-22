@@ -191,7 +191,7 @@ def dry_run(body: DryRunIn, principal: Principal = Depends(current_principal), c
         rule = svc.row_to_rule(_get(conn, body.rule_id))
     else:
         raise ApiError(422, "validation", "יש לשלוח חוק או מזהה חוק.")
-    return {"rule_name": rule["name"], **svc.dry_run(conn, rule, body.hours, setting_value(conn, "time.zone"))}
+    return {"rule_name": rule["name"], **svc.dry_run(conn, rule, body.hours, setting_value(conn, "time.zone"), reads=row_scope(conn, principal, "events.read"))}
 
 
 @router.get("/rules/{rule_id}", **wire(AlarmRule))

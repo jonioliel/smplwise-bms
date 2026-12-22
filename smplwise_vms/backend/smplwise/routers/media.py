@@ -560,7 +560,7 @@ async def _principal_for_ws(websocket: WebSocket) -> Principal | None:
                                    root_path=websocket.scope.get("root_path") or "", method="GET")
             page_access.enforce(conn, principal, websocket.scope.get("path") or "", None,
                                 root_path=websocket.scope.get("root_path") or "", method="GET")
-            page_sources.guard(conn, principal, websocket.scope.get("path_params"), getattr(websocket, "query_params", None))
+            page_sources.guard(conn, principal, websocket)
             support_windows.enforce(conn, principal, websocket.scope.get("path") or "", root_path=websocket.scope.get("root_path") or "", socket=True)
 
     try:

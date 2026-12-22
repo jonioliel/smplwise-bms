@@ -58,11 +58,11 @@ def _can_edit(seen: Seen) -> bool:
 
 
 def _sees_element(conn: sqlite3.Connection, principal: Principal, floor_id: str, etype: str, resource_id: str | None, camera_id: str | None) -> bool:
-    """map.read reach of the floor: the whole floor, or (camera-scoped reach) this very camera. PAGE-ACCESS-2770-SWEEP: on an open floor a
-    camera that the person's own choice closes is not his, and neither is an object that stands on it (`camera_id`)."""
+    """map.read reach of the floor: the whole floor, or (camera-scoped reach) this very camera. PAGE-ACCESS-2770-SWEEP: a camera of an
+    open floor follows the reader's camera scope, and so does an object that stands on it (`camera_id`)."""
     reach = floor_reach(conn, principal, floor_id)
     if reach == "floor":
-        return camera_id is None or not Sources(conn, principal).limited or camera_scope(conn, principal, "map.read").allows(camera_id)
+        return camera_id is None or camera_scope(conn, principal, "map.read").allows(camera_id)
     return reach == "cameras" and etype == "camera" and bool(resource_id) and camera_scope(conn, principal, "map.read").allows(resource_id)
 
 
@@ -74,7 +74,7 @@ def _answer(conn: sqlite3.Connection, viewer: Viewer, seen: Seen) -> dict[str, A
     el = map_element.live(conn, row)
     camera = row["resource_id"] if row["element_type"] == "camera" else None
     sees = _sees_element(conn, viewer.principal, row["floor_id"], row["element_type"], row["resource_id"], camera or (el.camera_id if el else None))
-    named = Sources(conn, viewer.principal).camera_named(camera)
+    named = camera is None or (Sources(conn, viewer.principal).camera_named(camera) and camera not in camera_scope(conn, viewer.principal, "map.read").denied)
     out: dict[str, Any] = {
         "kind": row["element_kind"], "type": row["element_type"], "name": row["name_snapshot"] if named else map_element.generic_name("camera"),
         "floor_name": row["floor_snapshot"],
