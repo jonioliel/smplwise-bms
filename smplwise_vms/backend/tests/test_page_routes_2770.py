@@ -196,10 +196,6 @@ def test_a_live_only_person_reaches_no_other_area():
 
 # ---------------------------------------------------------------- the catalogue
 
-# asked by shell/nav.ts (TAB_PERMISSIONS) and held by no role of roles.json
-NAV_ONLY = {"analytics.read"}
-
-
 def all_permissions() -> set[str]:
     return {p for r in ROLES["roles"] for p in r["permissions"]} | set(ROLES["sensitive_permissions_not_implied"])
 
@@ -220,7 +216,8 @@ def test_every_permission_is_owned_by_a_page_or_has_a_reason():
     assert lost == [], ("permissions of smplwise/roles.json that no page owns: a closed page cannot withdraw them. Add each to `uses` of the pages whose actions ask for it "
                         f"(smplwise/page_catalogue.json), or to `unowned` with the reason: {lost}")
     assert sorted(set(owners) & set(unowned)) == [], "a permission is both owned by a page and `unowned`"
-    assert sorted((set(owners) | set(unowned)) - all_permissions() - NAV_ONLY) == [], "names that roles.json does not have"
+    # SMALL-FINDINGS-2780: no exception. The catalogue repeats what the menu asks (shell/nav.ts), so a name no role can hold is caught here
+    assert sorted((set(owners) | set(unowned)) - all_permissions()) == [], "names that roles.json does not have"
     assert all(len(str(v).strip()) >= 12 for v in unowned.values()), "every `unowned` permission carries its reason"
 
 
