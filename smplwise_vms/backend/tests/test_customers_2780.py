@@ -43,8 +43,18 @@ def create(g, name: str, user: str | None = None, expect: int = 201, **body) -> 
     return ask(g, "POST", "", {"name": name, **body}, user=user, expect=expect)
 
 
+def before_the_switch(g, do):
+    """What an installation has from before the customers were switched on: a billing customer or a resident of no customer. Since then
+    each of them is made together with his customer (tests/test_customer_doors_2780.py)."""
+    set_switch(g.db, "customers.enabled", False)
+    try:
+        return do()
+    finally:
+        set_switch(g.db, "customers.enabled", True)
+
+
 def energy_customer(g, number: str, name: str, **contact) -> dict:
-    r = g.c.post(f"{API}/energy/customers", json={"customer_number": number, "name": name, **contact})
+    r = before_the_switch(g, lambda: g.c.post(f"{API}/energy/customers", json={"customer_number": number, "name": name, **contact}))
     assert r.status_code == 201, r.text
     return r.json()
 
@@ -236,7 +246,7 @@ def test_one_billing_customer_belongs_to_one_customer(g):
 
 
 def test_two_people_in_one_apartment_are_two_contacts_of_one_customer(g):
-    second = g.card("a5", "אורי לוי", "050-000-0177")
+    second = before_the_switch(g, lambda: g.card("a5", "אורי לוי", "050-000-0177"))
     made = create(g, "דנה לוי", holdings=[unit(g, "a5")], contacts=[g.cards["דנה לוי"]["id"]])
     more = ask(g, "POST", f"/{made['id']}/contacts", {"card_id": second["id"]})
     assert [(c["name"], c["sees_bills"]) for c in more["contacts"]] == [("דנה לוי", False), ("אורי לוי", False)], "nobody sees bills until it is said"
@@ -301,7 +311,7 @@ def test_an_erased_resident_leaves_the_customer(g):
 
 
 def test_an_erased_resident_does_not_take_the_other_one_with_him(g):
-    second = g.card("a5", "אורי לוי", "050-000-0177")
+    second = before_the_switch(g, lambda: g.card("a5", "אורי לוי", "050-000-0177"))
     made = create(g, "דנה לוי", phone=PHONE_A, holdings=[unit(g, "a5")], contacts=[g.cards["דנה לוי"]["id"], second["id"]])
     erase(g, g.cards["דנה לוי"]["id"])
     left = ask(g, "GET", f"/{made['id']}")

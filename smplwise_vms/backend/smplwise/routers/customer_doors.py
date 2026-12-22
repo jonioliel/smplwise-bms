@@ -6,18 +6,24 @@ nothing. While the switch is off the three routes do not know the key and the pr
 from __future__ import annotations
 
 import sqlite3
-from typing import Any, Literal
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import Any, Literal, TypeVar
 
-from fastapi import APIRouter, Depends
-from pydantic import Field, StrictBool, StrictStr, model_validator
+from fastapi import APIRouter, Depends, Request
+from fastapi.exceptions import RequestValidationError
+from pydantic import BaseModel, Field, StrictBool, StrictStr, TypeAdapter, ValidationError, model_validator
 
-from ..auth import current_principal_ro, get_read_conn
-from ..errors import not_found
+from ..auth import current_principal_ro, get_read_conn, settings_of
 from ..rbac import Principal
-from ..services import customers as svc
+from ..services import customer_doors as svc
 from ..services.energy_formula import MAX_METERS
+from ..services.tenants import activity
+from ..services.tenants.model import FieldInvalid
+from ..services.tenants.store import TenantsError
 from ..wire import customers as W
 from ..wire import wire
+from ._common import rid as _rid
 from .customers import Day, Id, Name, SwitchFirstRoute, _Body
 
 router = APIRouter(route_class=SwitchFirstRoute)
@@ -100,7 +106,40 @@ class PreviewIn(_Body):
     customer: dict[str, Any] = Field(default_factory=dict)
 
 
+M = TypeVar("M", bound=BaseModel)
+
+
+def checked(model: type[M], value: Any, *at: str) -> M:
+    """`value` as this model, with FastAPI's own answer when it is not: the model of a body can depend on the switch."""
+    try:
+        return TypeAdapter(model).validate_python(value, from_attributes=True)
+    except ValidationError as e:
+        raise RequestValidationError([{**err, "loc": (*at, *err["loc"])} for err in e.errors(include_url=False)]) from None
+
+
+@contextmanager
+def card_refusals(*at: str) -> Iterator[None]:
+    """The refusals of a resident card, as the residents' own routes answer them; `at`: where its fields are in this body."""
+    from . import tenants
+
+    try:
+        yield
+    except FieldInvalid as e:
+        raise tenants._invalid(FieldInvalid(".".join((*at, e.field)), e.code)) from e
+    except TenantsError as e:
+        raise tenants._refusal(e) from e
+
+
+def save_bills(request: Request, conn: sqlite3.Connection, principal: Principal, door: str, body: Any) -> svc.Saved:
+    """The electricity's and the water's creation while the customers are on (`body`: the route's own fields and `customer`)."""
+    with card_refusals("customer", "contact"):
+        return svc.save_bills(svc.Door(conn, principal), settings_of(request), door, body.model_dump(exclude={"customer"}), body.customer.model_dump(),
+                              activity.user(principal, _rid(request)))
+
+
 @router.post("/customers/preview", **wire(W.CustomerPreview))
-def preview(body: PreviewIn, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+def preview(body: PreviewIn, request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """What this form would make, who may already be the same customer, and the accounts that can be opened. Saves nothing."""
-    raise not_found(svc.msg("not_found"))  # the contract only: the rules land with services/customer_doors.py
+    said = checked(ResidentSaid if body.door == "residents" else BillsSaid, body.customer, "body", "customer").model_dump()
+    typed = {"name": said.get("name") or body.name, "phone": body.phone, "tax_id": said.get("tax_id") or body.tax_id}
+    return svc.preview(svc.Door(conn, principal), settings_of(request), body.door, typed, said, unit_id=body.unit_id, starts_on=body.lives_from)

@@ -291,6 +291,7 @@ INCIDENTAL = {
     ("services.wiskey_camera.camera_access", "video.live"): "whether a station's picture can be asked for: a flag beside the call, the door and the ring",
     ("services.page_access_admin.document", "video.live"): "how many cameras the chosen person's own location lets in, not the reader's",
     ("services.customers.Reach.__init__", "energy.view"): "the billing part of a customer card, for whoever has the bills",
+    ("services.customer_doors.Door.__init__", "water.view"): "the billing part of a new customer, for whoever has the water's bills",
 }
 
 # (page, permission): a line of another area on the page; without the permission the line is not shown.
