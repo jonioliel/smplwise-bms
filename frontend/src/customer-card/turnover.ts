@@ -1,6 +1,6 @@
 /**
  * CUSTOMER-CARD-2780: the way to "replacing the customer" of a unit. The dialog itself is `<customer-turnover-dialog>` (./turnover-dialog.ts,
- * the row CUSTOMER-TURNOVER-2780): while that file is not in the build no button is shown. It holds both sides, so its button is only for
+ * the row CUSTOMER-TURNOVER-UI-2780), fetched when it is opened. It holds both sides, so its button is only for
  * whoever manages the residents of the building and the accounts and the bills.
  */
 import { html, nothing } from 'lit';
@@ -8,11 +8,9 @@ import '../components/sw-icon';
 import { energyAccess } from '../electricity/access';
 import { tr } from '../i18n/msg/customer-card';
 
-const found = Object.values(import.meta.glob('./turnover-dialog.ts'))[0];
-
 export const canTurnover = (residents: boolean): boolean => {
   const energy = energyAccess();
-  return !!found && residents && energy.manage && energy.bills;
+  return residents && energy.manage && energy.bills;
 };
 
 export const turnoverKey = (press: () => void, mini = false) => html`<button type="button" class="pill ${mini ? 'mini' : ''}" data-turnover @click=${press}><sw-icon name="users" size="15"></sw-icon>${tr('החלפת לקוח')}</button>`;
@@ -48,8 +46,8 @@ interface Done {
  * when it closes: a unit or a customer that changed under it would start it over. `next`: the customer who came in ('' when nobody did).
  */
 export function turnoverDialog(o: { unitId: string; customerId: string; start?: TurnoverStart; close: (end: TurnoverEnd, next: string) => void }) {
-  if (!o.unitId || !o.customerId || !found) return nothing;
-  void found();
+  if (!o.unitId || !o.customerId) return nothing;
+  void import('./turnover-dialog');
   return html`<customer-turnover-dialog .unitId=${o.unitId} .customerId=${o.customerId} .start=${o.start ?? null} .open=${true}
     @done=${(e: CustomEvent<Done | undefined>) => { e.stopPropagation(); if (e.currentTarget) ends.set(e.currentTarget, { end: e.detail?.kind ?? 'saved', next: e.detail?.turnover?.next?.id ?? '' }); }}
     @close=${(e: Event) => { const did = e.currentTarget ? ends.get(e.currentTarget) : undefined; o.close(did?.end ?? '', did?.next ?? ''); }}></customer-turnover-dialog>`;

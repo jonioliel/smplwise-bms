@@ -218,7 +218,7 @@ for (const look of LOOKS) {
     await expect(form.locator('[data-to-turnover]'), 'both are there together: nobody is replaced').toHaveCount(0);
     await form.locator('[data-together]').click();
     await form.locator('[data-to-turnover]').click();
-    await expect(form.locator('customer-turnover-dialog')).toBeVisible();
+    await expect(form.locator('customer-turnover-dialog [data-stage]')).toBeVisible();
     expect(mock.writes).toEqual([]);
   });
 

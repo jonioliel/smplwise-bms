@@ -19,9 +19,10 @@ import './place-view';
 import './same-dialog';
 import { TODAY, customerOf, metersOf, proposalsOf, type DataSet } from './fixtures';
 import type { Customer } from './model';
+import type { TurnoverStart } from './turnover';
 
 type View = 'card' | 'place' | 'accounts' | 'match' | 'app';
-type Dialog = '' | 'bills' | 'same';
+type Dialog = '' | 'bills' | 'same' | 'turnover';
 const VIEWS: readonly View[] = ['card', 'place', 'accounts', 'match', 'app'];
 const DATA: readonly DataSet[] = ['demo', 'worst', 'empty'];
 /** An invented customer as the card draws one: the names of his meters (their pages are not in the mockup), and inquiries only. */
@@ -35,7 +36,7 @@ const oneOf = <T extends string>(list: readonly T[], value: string | null, other
  * CUSTOMER-CARD-2780 (MOCKUP, for the owner's approval; nothing is saved and nothing reaches a server): one customer behind the electricity
  * and water bills, the residents and businesses, and the residents' app. `#/mockup/customer-card/<card|place|accounts|match|app>`.
  * Not in the menu; fetched only when its address is opened (shell/lazy-screens.ts). Query: `who` (customer), `unit`, `part`, `dlg`
- * (bills | people | same), `where` (one | some | floor | none), `step`, `page` (home | bill | receipt), `data` (demo | worst | empty).
+ * (bills | people | same | turnover), `where` (one | some | floor | none), `step`, `page` (home | bill | receipt), `data` (demo | worst | empty).
  */
 @customElement('customer-card-mockup')
 export class CustomerCardMockup extends LitElement {
@@ -52,6 +53,9 @@ export class CustomerCardMockup extends LitElement {
   private doors = doorsOf('demo');
   private start: DoorStart = {};
   @state() private step = 1;
+  @state() private turnover = false;
+  /** What another form typed before the turnover opened: `name`, `phone`, `starts`. */
+  private enters: TurnoverStart = {};
   @state() private decided: ReadonlySet<string> = new Set();
   private readonly toaster = new ToastController(this, { ms: 3000 });
   private ro?: ResizeObserver;
@@ -92,10 +96,22 @@ export class CustomerCardMockup extends LitElement {
     this.unit = q('unit') || 'u412';
     this.section = q('part');
     this.page = q('page') || 'home';
-    this.dialog = oneOf<Dialog>(['', 'bills', 'same'], q('dlg'), '');
+    this.dialog = oneOf<Dialog>(['', 'bills', 'same', 'turnover'], q('dlg'), '');
+    this.enters = { name: q('name'), phone: q('phone'), startsOn: q('starts') };
+    if (this.dialog === 'turnover') void this.openTurnover(q('state'));
     this.doors = doorsOf(this.data);
     this.start = startOf(this.data, oneOf<Where>(['one', 'some', 'floor', 'none'], q('where'), 'one'));
     this.step = Number(q('step')) || 1;
+  }
+
+  /** CUSTOMER-TURNOVER-UI-2780: the turnover dialog, on invented answers only behind `?mockup=turnover` of the development server. */
+  private async openTurnover(state: string) {
+    if (import.meta.env.DEV && /[?&]mockup=turnover\b/.test(window.location.search)) {
+      const [{ setTurnoverSource }, { demoTurnovers }] = await Promise.all([import('../api/customer-turnover'), import('./turnover-demo')]);
+      setTurnoverSource(demoTurnovers(oneOf(['preview', 'missing', 'blocked', 'worst'] as const, state, 'preview')));
+    }
+    await import('./turnover-dialog');
+    this.turnover = true;
   }
 
   private open(view: View, params: Record<string, string> = {}) {
@@ -131,6 +147,7 @@ export class CustomerCardMockup extends LitElement {
       @saved=${() => { this.dialog = ''; this.toaster.show(tr('נשמר. הלקוח מופיע עכשיו בכל המסכים.')); }}></customer-create-dialog>
     <customer-same-dialog .open=${this.dialog === 'same'} .typed=${TYPED} .hits=${sameHits(TYPED)}
       @close=${() => (this.dialog = '')} @answer=${(e: CustomEvent<{ id: string }>) => { this.dialog = ''; if (e.detail.id) this.open('card', { who: e.detail.id }); else this.toaster.show(tr('נוצר לקוח נפרד.')); }}></customer-same-dialog>
+    ${this.turnover ? html`<customer-turnover-dialog .open=${this.dialog === 'turnover'} .customerId=${this.who} .unitId=${this.unit} .start=${this.enters} @close=${() => (this.dialog = '')}></customer-turnover-dialog>` : nothing}
     ${this.toaster.visible ? html`<div class="toast" role="status"><sw-icon name="check" size="16"></sw-icon>${this.toaster.text}</div>` : nothing}`;
   }
 }
