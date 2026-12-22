@@ -310,6 +310,15 @@ def test_with_two_places_a_month_is_counted_only_while_he_held_both(w):
     assert [(m["month"], m["quantity"]) for m in months][:2] == [("2026-10", "745.00"), ("2026-11", None)] and months[2]["quantity"]
 
 
+def test_a_place_held_again_under_a_new_contract_is_one_place(w):
+    w.holding(DANA, ends_on="2026-10-31")
+    w.api("POST", f"/customers/{w.customers[DANA]['id']}/holdings", {"unit_id": w.g.ids["a5"], "starts_on": "2026-11-01"})
+    oct_ = w.bill(DANA, OCT)
+    w.sign_in(DANA, PHONE_A)
+    assert w.ids(DANA) == [oct_["id"]]
+    assert [m["quantity"] for m in w.get(DANA, "/usage")["items"][0]["months"]][:2] == ["745.00", "720.00"]
+
+
 def test_an_account_that_was_closed_long_ago_does_not_make_the_later_months_partial(w):
     """An account of his that ended before the month says nothing about it; two accounts one after the other make one whole month."""
     old = w.accounts[DANA]["id"]

@@ -48,20 +48,19 @@ def stays(conn: Any, who: Resident) -> list[rb.Stay]:
     lived = _lived(conn, who, sorted({k["card_id"] for k in links}))
     found: dict[str, rb.Stay] = {}
     for k in links:
-        places = [_place_days(h, lived[k["card_id"]]) for h in held.get(k["customer_id"], [])]
-        known = [d for d in places if d is not None]
-        some = rb.merged(known)
+        places: dict[tuple[Any, Any], list[rb.Days]] = {}  # held twice, one contract after the other, is one place
+        for h in held.get(k["customer_id"], []):
+            places.setdefault((h["unit_id"], h["floor_id"]), []).extend(_place_days(h, lived[k["card_id"]]))
+        some = rb.merged(d for days in places.values() for d in days)
         if not some:
             continue
-        every = (known[0],)
-        for d in known[1:]:
-            every = rb.common(every, (d,))
-        if len(known) < len(places):  # a place without a date: nobody knows on which days he held all of them
-            every = ()
+        every: tuple[rb.Days, ...] = some
+        for days in places.values():  # a place without a date leaves none: nobody knows on which days he held all of them
+            every = rb.common(every, rb.merged(days))
         card = next(c for c in who.cards if c["id"] == k["card_id"])
         old = found.get(k["energy_customer_id"])
         if old is None:
-            found[k["energy_customer_id"]] = rb.Stay(k["energy_customer_id"], some, rb.merged(every), card["id"], card["unit_id"], card["building_id"])
+            found[k["energy_customer_id"]] = rb.Stay(k["energy_customer_id"], some, every, card["id"], card["unit_id"], card["building_id"])
         else:  # two cards of one person at the same customer: one stay
             found[k["energy_customer_id"]] = rb.Stay(old.customer_id, rb.merged((*old.any_place, *some)), rb.merged((*old.every_place, *every)),
                                                      old.card_id, old.unit_id, old.building_id)
@@ -101,13 +100,13 @@ def _after_change(conn: Any, who: Resident, card_id: str) -> str:
     return (dt.date.fromisoformat(day) + dt.timedelta(days=1)).isoformat() if day else rb.FOREVER
 
 
-def _place_days(h: Any, lived: dict[str, Any]) -> rb.Days | None:
-    """This person's days in one place of the customer; None when nobody said since when the customer holds it, or no day is left."""
+def _place_days(h: Any, lived: dict[str, Any]) -> list[rb.Days]:
+    """This person's days of one holding of the customer; none when nobody said since when he holds it, or no day is left."""
     if not h["starts_on"]:
-        return None
+        return []
     own = lived["units"].get(h["unit_id"]) if h["unit_id"] else lived["floors"].get(h["floor_id"])
     days = (max(h["starts_on"], own or lived["home"]), min(h["ends_on"] or rb.FOREVER, lived["until"]))
-    return days if days[0] <= days[1] else None
+    return [days] if days[0] <= days[1] else []
 
 
 def _mine(conn: Any, request: Request) -> tuple[Resident, list[rb.Stay]]:
