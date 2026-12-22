@@ -9,7 +9,7 @@ import '../../components/sw-table';
 import type { TableColumn } from '../../components/sw-table';
 import '../../electricity/meter-picker';
 import '../../electricity/meter-card';
-import { addMeters, buildAreaTree, listMeters, meterBuildingFilter, spotOf, summarize, type Meter } from '../../api/electricity-meters';
+import { addMeters, buildAreaTree, listMeters, meterBuildingFilter, spotOf, spotText, summarize, type Meter } from '../../api/electricity-meters';
 import { alsoNote, shows } from '../../components/building-filter-logic';
 import { energyAccess, onEnergyAccess, type EnergyAccess } from '../../electricity/access';
 import { fmtInt, fmtKwh, fmtTime } from '../../electricity/format';
@@ -145,7 +145,7 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
   }
 
   protected matchesSearch(m: Meter, needle: string): boolean {
-    return meterSearchText(m).includes(needle) || (spotOf(m).name ?? '').toLowerCase().includes(needle);
+    return meterSearchText(m).includes(needle) || spotText(m).includes(needle);
   }
 
   private flash(text: string) {
