@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { PageAccessDocument, PageAccessMark } from '../src/api/page-access';
-import { bodyOf, canOf, draftOf, fromRoles, inherited, markText, sourceName, unsaved, type PageDraft } from '../src/page-access/draft';
-import { VIEWS_PAGE, WALL_PAGE, allPages, applyTemplate, chosen, pageAreas, permitted, withPages } from '../src/page-access/model';
+import { bodyOf, canOf, draftOf, fromRoles, inherited, limiting, markText, sourceName, unsaved, type PageDraft } from '../src/page-access/draft';
+import { VIEWS_PAGE, WALL_PAGE, allPages, applyTemplate, chosen, grantsAccess, pageAreas, permitted, withPages } from '../src/page-access/model';
 import { applyPageLimits } from '../src/shell/page-gate';
 import { OPERATOR, RECORDINGS, VIEWER, pageDoc, sampleDocs } from './page-access-fixtures';
 
@@ -118,4 +118,19 @@ test('a personal choice starts from what the roles decide: one role as it stands
   expect(two?.access.home).toBe(VIEWS_PAGE);
   expect(two?.recorders.each[src]).toEqual({ live: true, rec: true, exp: false });
   expect(fromRoles({ ...noa, subject: { ...noa.subject, roles: [] } }, []), 'no role decides').toBeNull();
+});
+
+test('a choice that really limits takes away handing out access to others; one that only sets a home page does not', () => {
+  const free = draftOf(doc('user/noa'));
+  const all = { live: true, rec: true, exp: true };
+  expect(limiting(free)).toBe(false);
+  expect(limiting({ ...free, own: true, access: { ...free.access, home: WALL_PAGE } }), 'a home page alone').toBe(false);
+  expect(limiting({ ...free, access: { ...free.access, mode: 'only', open: new Set([WALL_PAGE]) } })).toBe(true);
+  expect(limiting({ ...free, access: { ...free.access, mode: 'except' } }), 'nothing closed yet, a mode of its own all the same').toBe(true);
+  expect(limiting({ ...free, access: { ...free.access, views: ['v_lobby'] } })).toBe(true);
+  expect(limiting({ ...free, recorders: { mode: 'list', all, each: {} } })).toBe(true);
+  expect(limiting({ ...free, recorders: { mode: 'all', all: { ...all, exp: false }, each: {} } }), 'a right closed in the line of all recorders').toBe(true);
+  expect(allPages(pageAreas()).filter((p) => grantsAccess(p.href)).map((p) => p.href)).toEqual(['#/system/access']);
+  const home: PageDraft = { ...free, access: { ...free.access, mode: 'only', open: new Set([WALL_PAGE, '#/system/access']), home: '#/system/access' } };
+  expect(bodyOf(home, doc('user/noa')).access.home, 'a page that cannot open is no home page').toBe('');
 });

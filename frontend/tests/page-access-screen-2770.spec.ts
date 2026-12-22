@@ -137,7 +137,6 @@ test('leaving with something unsaved asks first; staying keeps it, leaving drops
   // the menu of the product is a way out as well
   await mode(page, 1).click();
   await page.locator('sw-app [data-nav="explore"]:visible').click();
-  await expect(ask).toBeVisible();
   await ask.getByRole('button', { name: 'יציאה בלי לשמור' }).click();
   await expect(page).toHaveURL(/#\/explore/);
 });
@@ -187,8 +186,8 @@ test('a permission that cannot be added stays unadded, with the reason of the se
 test('the saved views are the choice of the administrator, from the list of the server', async ({ page }) => {
   const mock = await open(page, 'user/michal');
   const s = screen(page);
-  if (phone()) await s.locator('[data-templates]').selectOption('view').catch(() => undefined);
-  await s.locator('[data-views-edit]').click();
+  if (phone()) await s.locator('[data-templates]').selectOption('view'); // the template opens the list by itself
+  else await s.locator('[data-views-edit]').click();
   const dlg = s.locator('[data-views-dialog]');
   await expect(dlg.locator('[data-view]')).toHaveCount(4);
   await dlg.locator('[data-view="v_parking"] sw-checkbox').click();
@@ -266,10 +265,29 @@ test('it is a control screen: nothing on it scrolls, with the notices and in eve
     const main = app.shadowRoot?.querySelector('main') as HTMLElement;
     const own = main.querySelector('page-access-screen') as HTMLElement;
     const parts = [main, own, ...(own.shadowRoot?.querySelectorAll<HTMLElement>('.main, .grid, .pv') ?? [])];
-    return parts.map((e) => [e.className || e.localName, e.scrollHeight - e.clientHeight, e.scrollWidth - e.clientWidth] as const).filter(([, h, w]) => h > 1 || w > 1);
+    return parts.map((e) => [e.className || e.localName, e.scrollHeight - e.clientHeight, getComputedStyle(e).overflowX === 'visible' ? 0 : e.scrollWidth - e.clientWidth] as const).filter(([, h, w]) => h > 1 || w > 1);
   });
   for (const i of (await s.locator('[data-tabs] button').count()) === 3 ? [0, 1, 2] : [0, 1]) {
     await s.locator('[data-tabs] button').nth(i).click();
     await expect.poll(over, { message: `tab ${i}` }).toEqual([]);
   }
+});
+
+test('who is limited cannot hand out access: the page of the users and roles says so, and no permission is offered for it', async ({ page }) => {
+  const mock = await installPageAccessMock(page);
+  const dana = mock.docs['user/dana'];
+  if (!dana) throw new Error('no sample');
+  dana.access = { ...dana.access, mode: 'only', open: ['#/live/wall', '#/system/access'], home: '#/live/wall' };
+  await gotoApp(page, at('/system/access/pages/user/dana'));
+  const s = screen(page);
+  await expect(s.locator('[data-note="grant"]')).toContainText('מי שמוגבל לא יכול לחלק גישה לאחרים');
+  await expect(s.locator('[data-note="need"]')).toHaveCount(0);
+  await expect(s.locator('[data-need-add]')).toHaveCount(0);
+  const line = s.locator('page-access-tree [data-page="#/system/access"]');
+  await s.locator('page-access-tree input').first().fill('משתמשים והרשאות');
+  await expect(line.getByRole('img', { name: 'מי שמוגבל לא יכול לחלק גישה לאחרים' })).toBeVisible();
+  // he holds the permission, and it is the same: the choice takes it away
+  mock.elsewhere('user/dana', (d) => { d.permissions_any.push('rbac.assign'); d.permissions_installation.push('rbac.assign'); });
+  await gotoApp(page, at('/system/access/pages/user/dana'));
+  await expect(s.locator('[data-note="grant"]')).toBeVisible();
 });
