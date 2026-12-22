@@ -362,6 +362,66 @@ def test_readers_of_the_whole_installation(own, monkeypatch):
     assert {a["foreign_streams"] for a in got.values()} == {1}, "a closed recorder's stream is not counted as somebody else's"
 
 
+def _apart(w: dict[str, Any]) -> None:
+    """`apart`: every permission over the installation, and a deny on the camera cam3."""
+    w["c"].get(f"{API}/me", headers=as_user("apart"))
+    _binding(w["settings"], "apart", "allp", "installation", "*")
+    _binding(w["settings"], "apart", "allp", "camera", w["cams"]["cam3"], effect="deny")
+
+
+def test_an_incident_follows_the_readers_cameras(own):
+    """An incident is read at its floor, and at the camera it started at: a deny on that camera and a recorder choice that closes it count
+    the same. What a person opens himself never disappears into an incident that is not his to read."""
+    from smplwise.services import incidents as inc
+    from smplwise.services.notify_visibility import Reach
+
+    w, c, cam = own, own["c"], own["cams"]["cam3"]
+    _apart(w)
+    assert c.put(f"{API}/incidents/settings", json={"settings": {inc.ENABLED: True}}).status_code == 200
+    with Database(w["settings"].db_path).connection() as conn:
+        anchor = conn.execute("SELECT id FROM map_anchors WHERE resource_id = ? AND effective_to IS NULL", (cam,)).fetchone()[0]
+        _row(conn, "incidents", id="iplain", status="open", source="event", source_ref="gone", title=CAM_NAME, opened_at=now_iso(), opened_by="system", last_trigger_at="2026-01-01T00:00:00Z",
+             facts_json=json.dumps({"cameras": [], "detector": {"kind": "camera", "id": cam, "name": CAM_NAME}}))  # a camera on no floor, its event deleted
+        rows = {i: {"subject_kind": "incident", "subject_id": i, "source": "incident.opened", "origin_json": json.dumps({"incident_id": i})} for i in ("ishut", "irec")}
+        told = {u: {i for i, r in rows.items() if Reach(conn, _p(u)).can_see(r)} for u in ("free", "apart", "shut")}
+    assert told == {"free": {"ishut", "irec"}, "apart": {"irec"}, "shut": set()}
+    listed = {u: {i["id"] for i in _json(w, "/incidents", u)["incidents"]} for u in ("free", "apart", "shut")}
+    assert listed == {"free": {"ishut", "irec", "iplain"}, "apart": {"irec"}, "shut": set()}, listed
+    assert {u: set(_json(w, "/incidents/summary", u)["open_ids"]) for u in listed} == listed
+    for u in ("apart", "shut"):
+        for iid in ("ishut", "iplain"):
+            assert c.get(f"{API}/incidents/{iid}", headers=as_user(u)).status_code == 403, (u, iid)
+        for body in ({"anchor_id": anchor}, {"event_id": "e3"}):
+            r = c.post(f"{API}/incidents", json=body, headers=as_user(u))
+            assert r.status_code == 403 and CAM_NAME not in r.text, (u, body, r.text)
+        mine = {}
+        for turn, merged in (("first", False), ("again", True)):
+            r = c.post(f"{API}/incidents", json={"floor_id": w["floor3"], "title": u}, headers=as_user(u))
+            assert r.status_code == 201 and r.json()["merged"] is merged and CAM_NAME not in r.text, (u, turn, r.text)
+            mine[turn] = r.json()["incident"]["id"]
+        assert mine["first"] == mine["again"] != "ishut"
+        for body in ({"event_id": "e3"}, {"anchor_id": anchor}):  # somebody else adds what the camera saw to that incident
+            r = c.post(f"{API}/incidents", json=body, headers=as_user("free"))
+            assert r.json()["merged"] is True and r.json()["incident"]["id"] == mine["first"], r.text
+        whole, his = _json(w, f"/incidents/{mine['first']}", "free"), c.get(f"{API}/incidents/{mine['first']}", headers=as_user(u))
+        assert his.status_code == 200 and not {m for m in (CAM_NAME, cam, '"e3"') if m in his.text}, u
+        added = {k: [(x["text"], x["ref_id"]) for x in d["steps"] if x["kind"] == "event_added"] for k, d in (("whole", whole), ("his", his.json()))}
+        assert len(added["whole"]) == 3 and sum(CAM_NAME in x[0] for x in added["whole"]) == 2, added
+        assert added["his"] == [added["whole"][0], (None, None), (None, None)], "the step stays, the camera is not named"
+        with Database(w["settings"].db_path).connection() as conn:
+            conn.execute("UPDATE incidents SET last_trigger_at = '2026-01-01T00:00:00Z' WHERE id = ?", (mine["first"],))
+
+
+def test_a_plan_comparison_names_the_readers_cameras(own):
+    w, url = own, f"/plan-versions/{own['versions'][own['floor3']]}/diff"
+    _apart(w)
+    got = {u: _json(w, url, u)["anchors"] for u in ("free", "full", "apart", "shut")}
+    assert got["free"] == got["full"] and CAM_NAME in json.dumps(got["free"], ensure_ascii=False)
+    for u in ("apart", "shut"):
+        assert CAM_NAME not in json.dumps(got[u], ensure_ascii=False) and w["cams"]["cam3"] not in json.dumps(got[u]), u
+        assert {k: got[u][k] for k in ("total", "carried", "needs_alignment")} == {k: got["free"][k] for k in ("total", "carried", "needs_alignment")}, "publishing moves every item"
+
+
 def test_acknowledging_a_row_of_a_closed_recorder(own):
     c = own["c"]
     assert c.post(f"{API}/rules/alerts/a-erec-shut/ack", headers=as_user("shut")).json()["code"] == "recorder_closed"
