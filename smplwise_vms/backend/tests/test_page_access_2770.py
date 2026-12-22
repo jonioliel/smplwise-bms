@@ -465,14 +465,15 @@ def test_a_role_on_one_floor_opens_no_recorder(world):
 def test_an_installation_without_a_choice_pays_no_statement(world):
     """The question "is anybody limited at all" travels with the bindings, so a loop over 200 people asks nothing more (test_notify_fanout)."""
     w, seen = world, []
+    w["c"].get("/api/v1/me", headers=as_user("free"))
+    _binding(w["settings"], "free", "viewer", "installation", "*")
     with _read(w) as conn:
         conn.execute("SELECT 1 FROM page_access").fetchall()
         conn.set_trace_callback(seen.append)
-        authorize(conn, _p("raw"), "video.live", INSTALLATION)
+        assert authorize(conn, _p("free"), "video.live", INSTALLATION).allowed
         conn.set_trace_callback(None)
-    own = [q for q in seen if "page_access" in q and "FROM bindings" not in q]
-    limited_rows = [q for q in own if "SELECT 1 FROM page_access" in q]
-    assert limited_rows == [], limited_rows
+    asked = [q for q in seen if "FROM page_access LIMIT 1" in q]
+    assert seen and asked == [], asked
 
 
 def test_add_permission_opens_the_chosen_pages_and_only_them(fresh):
