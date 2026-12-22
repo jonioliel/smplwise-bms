@@ -80,6 +80,9 @@ export const suggestionsWire = () => ({
   }),
 });
 
+/** The `customers` of `POST /customers/preview` for a whole floor: who holds each of its units. */
+export const heldWire = (floor: string) => (FLOORS.find((f) => f.id === floor)?.units ?? []).flatMap((u) => previewWire(u.id, {}).customers);
+
 /** `POST /customers/preview` for a new resident of a unit, as he was typed so far (services/customer_doors.py). */
 export function previewWire(unit: string, said: { accounts?: unknown[] }) {
   const u = unitById(unit);

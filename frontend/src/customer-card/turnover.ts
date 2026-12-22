@@ -31,20 +31,26 @@ export interface TurnoverStart {
   phone?: string;
   startsOn?: string;
   kind?: 'person' | 'company';
+  taxId?: string;
+  email?: string;
 }
 
 /** What was done in the dialog, told when it closes: '' when it was only closed. */
 export type TurnoverEnd = '' | 'saved' | 'undone';
-const ends = new WeakMap<EventTarget, TurnoverEnd>();
+const ends = new WeakMap<EventTarget, { end: TurnoverEnd; next: string }>();
+interface Done {
+  kind?: TurnoverEnd;
+  turnover?: { next?: { id: string | null } | null };
+}
 
 /**
  * The dialog over a unit and the customer who leaves it. It stays open with its result after it saved, so whoever opened it reads again only
- * when it closes: a unit or a customer that changed under it would start it over.
+ * when it closes: a unit or a customer that changed under it would start it over. `next`: the customer who came in ('' when nobody did).
  */
-export function turnoverDialog(o: { unitId: string; customerId: string; start?: TurnoverStart; close: (end: TurnoverEnd) => void }) {
+export function turnoverDialog(o: { unitId: string; customerId: string; start?: TurnoverStart; close: (end: TurnoverEnd, next: string) => void }) {
   if (!o.unitId || !o.customerId || !found) return nothing;
   void found();
   return html`<customer-turnover-dialog .unitId=${o.unitId} .customerId=${o.customerId} .start=${o.start ?? null} .open=${true}
-    @done=${(e: CustomEvent<{ kind?: TurnoverEnd } | undefined>) => { e.stopPropagation(); if (e.currentTarget) ends.set(e.currentTarget, e.detail?.kind ?? 'saved'); }}
-    @close=${(e: Event) => o.close((e.currentTarget && ends.get(e.currentTarget)) || '')}></customer-turnover-dialog>`;
+    @done=${(e: CustomEvent<Done | undefined>) => { e.stopPropagation(); if (e.currentTarget) ends.set(e.currentTarget, { end: e.detail?.kind ?? 'saved', next: e.detail?.turnover?.next?.id ?? '' }); }}
+    @close=${(e: Event) => { const did = e.currentTarget ? ends.get(e.currentTarget) : undefined; o.close(did?.end ?? '', did?.next ?? ''); }}></customer-turnover-dialog>`;
 }

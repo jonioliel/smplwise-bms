@@ -50,7 +50,8 @@ export class ElecCustomersPage extends ElecBase {
   private numSeq = 0;
 
   static styles = [elecCss, css`
-    .linked { flex: 1; min-block-size: 0; }
+    /* the card and the list take the room down to the edge of the shell */
+    .linked { flex: 1; min-block-size: 0; padding-block-end: var(--sw-s-1); }
     .linked > customer-list-view, .linked > customer-card-page, .linked > customer-match-page { flex: 1 1 0; min-block-size: 0; }
   `];
 
@@ -187,9 +188,14 @@ export class ElecCustomersPage extends ElecBase {
     const mine = new Map(this.list.map((c) => [c.id, c]));
     return (this.overview ?? []).map((r) => {
       const c = r.energy_customer_id ? mine.get(r.energy_customer_id) : undefined;
-      return { key: r.energy_customer_id ?? r.id ?? '', name: r.name, number: c?.customer_number ?? '', phone: c?.phone ?? '', email: c?.email ?? '', accounts: c ? c.account_count : null,
+      return { key: r.energy_customer_id ?? r.id ?? '', company: r.kind === 'company', name: r.name, number: c?.customer_number ?? '', phone: c?.phone ?? '', email: c?.email ?? '', accounts: c ? c.account_count : null,
         where: placesText(r.places), owes: r.bills ? Number(r.bills.to_pay) : null, late: !!r.bills?.late, href: cardHref(r.id ?? '', r.energy_customer_id) };
     });
+  }
+  /** After a turnover from the form of a new customer: the card of whoever came in. */
+  private goToNext(id: string) {
+    const billing = this.overview?.find((r) => r.id === id)?.energy_customer_id;
+    go(billing ? route.customer(billing) : id ? `${route.customers()}/card/${id}` : route.customers());
   }
   private linked() {
     const [key, id] = this.segments;
@@ -203,7 +209,8 @@ export class ElecCustomersPage extends ElecBase {
       : html`<customer-list-view .layout=${phone ? 'phone' : 'wide'} .rows=${this.rows()} match=${manage ? matchHref() : ''} create=${manage ? `#${route.customers()}/new` : ''}></customer-list-view>`;
     if (key === 'new' && manage) {
       return html`${list}<customer-create-dialog open door="electricity" .source=${serverDoors} .layout=${phone ? 'phone' : 'wide'} @close=${() => go(route.customers())}
-        @saved=${(e: CustomEvent<{ made: Made }>) => { void this.loadList(true).then(() => go(route.customer(e.detail.made.id))); }}></customer-create-dialog>`;
+        @saved=${(e: CustomEvent<{ made: Made }>) => { void this.loadList(true).then(() => go(route.customer(e.detail.made.id))); }}
+        @turned=${(e: CustomEvent<{ id: string }>) => { void this.loadList(true).then(() => this.goToNext(e.detail.id)); }}></customer-create-dialog>`;
     }
     return html`${list}${key && this.st !== 'loading' ? this.renderCard() : nothing}`; // one who was not matched yet: the form he always had
   }
