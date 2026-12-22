@@ -18,9 +18,9 @@ import { CONSENT_TEXT, ROLE_TEXT } from './residents-words';
 import { residentsCss } from './residents-styles';
 import { tr } from '../i18n/msg/tenants-residents';
 import { customersOn } from '../customer-card/switch'; // CUSTOMER-CARD-2780: the customer behind a new card, while its switch is on
-import { savingCustomer } from '../customer-card/doors';
+import { residentThere, savingCustomer } from '../customer-card/doors';
 import type { CustomerOfCard } from '../customer-card/card-customer';
-import { turnoverDialog, turnoverDone, turnoverNext } from '../customer-card/turnover';
+import { turnoverDialog, turnoverDone, turnoverNext, type TurnoverEnd } from '../customer-card/turnover';
 
 type FieldName = 'name' | 'phone' | 'lives_until' | 'note';
 // i18n-keep: each language is named in its own language (as in the language switch)
@@ -60,6 +60,7 @@ export class TenantsResidentEditor extends LitElement {
     .full { grid-column: 1 / -1; }
     .usage { display: flex; align-items: center; gap: var(--sw-s-2); font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
     .note-box { display: flex; gap: var(--sw-s-2); align-items: flex-start; padding: var(--sw-s-2) var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-warning-soft); color: var(--sw-warning-text); font-size: var(--sw-fs-sm); }
+    .note-box.saved { background: var(--sw-success-soft); color: var(--sw-success-text); }
     .note-box.bad { background: var(--sw-danger-soft); color: var(--sw-danger-text); }
     .named { display: flex; flex-direction: column; gap: var(--sw-s-1); min-inline-size: 0; }
     .named .cap { font-size: var(--sw-fs-xs); color: var(--sw-text-2); font-weight: var(--sw-fw-medium); }
@@ -108,6 +109,20 @@ export class TenantsResidentEditor extends LitElement {
 
   private close() {
     this.dispatchEvent(new CustomEvent('close'));
+  }
+
+  /** Back from the turnover with everything that was typed. Who came in still gets his own card here, unless he has one in this unit already. */
+  private async fromTurnover(end: TurnoverEnd) {
+    this.turning = false;
+    this.turns = '';
+    if (!end) return;
+    this.turned = end === 'saved';
+    this.dispatchEvent(new CustomEvent('customer-turned', { bubbles: true, composed: true }));
+    if (!this.turned) return;
+    this.busy = true; // nothing is saved from here before it is known who lives there now
+    const there = await residentThere(this.unitId, this.form.name);
+    this.busy = false;
+    if (there) this.close();
   }
 
   private get usage() {
@@ -187,12 +202,7 @@ export class TenantsResidentEditor extends LitElement {
     if (this.turning)
       return turnoverDialog({
         unitId: this.unitId, customerId: this.turns, start: { name: f.name, phone: f.phone, startsOn: f.lives_from, kind: f.role === 'business' ? 'company' : 'person' },
-        close: (end) => { // back to the form with everything that was typed: who comes in still gets his own card here
-          this.turning = false;
-          this.turns = '';
-          this.turned = end === 'saved';
-          if (end) this.dispatchEvent(new CustomEvent('customer-turned', { bubbles: true, composed: true }));
-        },
+        close: (end) => void this.fromTurnover(end),
       });
     const u = this.usage;
     const hadPhone = !creating && (!!this.card?.phone_masked || !!this.card?.phone_shown);
@@ -203,6 +213,7 @@ export class TenantsResidentEditor extends LitElement {
     const fromHint = f.lives_from ? tr('הדייר רואה תשלומים מהחודש הזה.') : tr('ריק: תשלומים מחודש יצירת הכרטיס.');
     return html`<sw-dialog open wide heading=${creating ? tr('כרטיס דייר חדש') : tr('עריכת כרטיס דייר')} subheading=${this.unitName} ?locked=${this.busy} @close=${() => this.close()}>
       <div class="form" data-tenants-editor>
+        ${this.turned ? turnoverDone() : nothing}
         <sw-field class="full" label=${tr('שם')}>
           <input data-f="name" .value=${f.name} maxlength=${NAME_MAX + 20} autocomplete="off" @input=${(e: Event) => this.set({ name: (e.target as HTMLInputElement).value })} />
           ${this.field('name')}
@@ -240,14 +251,13 @@ export class TenantsResidentEditor extends LitElement {
           <textarea data-f="note" rows="2" maxlength=${NOTE_MAX + 50} .value=${f.note} @input=${(e: Event) => this.set({ note: (e.target as HTMLTextAreaElement).value })}></textarea>
           ${this.field('note')}
         </sw-field>
-        ${this.turned ? turnoverDone() : nothing}
         ${creating && customersOn() ? html`<customer-of-card class="full" .unitId=${this.unitId} place=${this.unitName} who=${f.name} phone=${f.phone} from=${f.lives_from} ?company=${f.role === 'business'}
           @turns=${(e: CustomEvent<{ customerId: string }>) => (this.turns = e.detail.customerId)}></customer-of-card>` : nothing}
         ${general ? html`<div class="full note-box bad" role="alert" data-refusal=${this.refusal?.key ?? ''}>${general}</div>` : nothing}
         ${this.failure ? html`<div class="full note-box bad" role="alert" data-failure>${this.failure}</div>` : nothing}
       </div>
       <div class="foot" slot="footer">
-        <button type="button" class="pill" @click=${() => this.close()} ?disabled=${this.busy}>${tr('ביטול')}</button>
+        <button type="button" class="pill" @click=${() => this.close()} ?disabled=${this.busy}>${this.turned ? tr('סגירה') : tr('ביטול')}</button>
         ${this.turns ? turnoverNext(() => (this.turning = true))
           : html`<button type="button" class="pill primary" data-save ?disabled=${this.busy} @click=${() => this.save()}><sw-icon name="check" size="16"></sw-icon>${creating ? tr('יצירת הכרטיס') : tr('שמירה')}</button>`}
       </div>
