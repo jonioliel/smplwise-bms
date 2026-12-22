@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Owner's request | 2026-12-22, approved: a mixed building needs its units called what they are - apartment, shop, floor, storeroom, parking or any other name, for example a hotel room with its number |
-| Branch | `pilot/UNIT-TYPES-2780`, cut from `origin/pilot/PAGE-ACCESS-2770`; base for 2.78 is `pilot/TRAIN-2770` (merged into the branch) |
+| Branch | `pilot/UNIT-TYPES-2780`, cut from `origin/pilot/PAGE-ACCESS-2770`; the base of 2.78 is the published 2.77.0, `release/2770-all` (97669d080, merged into the branch) |
 | Migration | **0263** `0263_tenants_unit_types.sql` (0261 CUSTOMER-CARD-2780, 0262 METERS-EASY-CONNECT-2780; the number closes up at the merge) |
 | Builds on | TENANTS-CORE-2690, TENANTS-STRUCT-2690, TENANTS-UNIT-KIND-PARKING-2740, PAGE-ACCESS-2770 |
 
