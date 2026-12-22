@@ -60,7 +60,7 @@ const ADAPTIVE_MAX_ITEMS = 3;
  * screen's icon); `fill` stretches the bar over its box with equal tabs (always, or on a phone). Knobs of the pill:
  * --sw-tabs-pill-bg / --sw-tabs-pill-on-bg (the wash), --sw-tabs-pill-fg (its ink off the chosen tab), --sw-tabs-pill-pad / --sw-tabs-pill-min-w (its size: `transparent`, 0, 0 make
  * it a plain figure, as a glass toolbar's neighbours show their counts); --sw-tabs-fs (the label size); --sw-tabs-key-h (the pill's
- * key, 28 px; the track is 6 px taller); --sw-tabs-key-pad (the key's side padding, 12 px). A host with its own palette
+ * key, 28 px; the track is 6 px taller); --sw-tabs-key-pad (the key's side padding, 12 px); --sw-tabs-track-r / --sw-tabs-key-r (the corners of the track and of the key). A host with its own palette
  * (the glass screens, the remote) maps the tokens the pill and the skins read (--sw-surface-3, --sw-text-2, --sw-seg-key ...) on it.
  */
 @customElement('sw-tabs')
@@ -414,7 +414,7 @@ export class SwTabs extends LitElement {
       inset-inline: 0;
       inset-block: max(0px, calc((var(--_h) - var(--_trk)) / 2));
       background: var(--sw-surface-3);
-      border-radius: var(--sw-r-md);
+      border-radius: var(--sw-tabs-track-r, var(--sw-r-md));
     }
     :host([data-variant='pill']) a,
     :host([data-variant='pill']) button {
@@ -424,7 +424,7 @@ export class SwTabs extends LitElement {
     :host([data-variant='pill']) .lbl {
       min-block-size: var(--sw-tabs-key-h, 28px);
       padding: 0 var(--sw-tabs-key-pad, 12px);
-      border-radius: var(--sw-r-sm);
+      border-radius: var(--sw-tabs-key-r, var(--sw-r-sm));
       box-sizing: border-box;
       justify-content: center;
     }
