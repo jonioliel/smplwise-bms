@@ -56,7 +56,8 @@ export function sinceText(t: number): string {
 /** How long an alert stood. */
 export function lasted(t: number): string {
   const m = Math.max(1, Math.round(t / 60_000));
-  return m < 60 ? mt('forM', { n: m }) : m < 2880 ? mt('forH', { n: Math.round(m / 60) }) : mt('forD', { n: Math.round(m / 1440) });
+  const [key, one, n] = m < 60 ? (['forM', 'forM1', m] as const) : m < 2880 ? (['forH', 'forH1', Math.round(m / 60)] as const) : (['forD', 'forD', Math.round(m / 1440)] as const);
+  return mt(n === 1 ? one : key, { n });
 }
 
 /** When the values of a meter were read, for a line of a list: "2 min ago", or the hour of a reading that is late or old. */

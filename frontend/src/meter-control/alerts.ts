@@ -285,7 +285,7 @@ export class McAlerts extends LitElement {
     const l = data.limits;
     const limit = (k: AlertKind) => mt(`lim_${k}` as MeterControlKey, { lo: Math.round(l.voltage_low), hi: Math.round(l.voltage_high), pct: l.spread_pct, a: l.spread_min_a, pf: l.pf_min, gap: l.gap_pct, n: l.silent_after_minutes });
     const card = (k: AlertKind | null, n: number, name: string, small: string): TemplateResult => html`<button class="kind" type="button" aria-pressed=${kind === k} ?disabled=${!n && !ended} @click=${() => go(this, { kind: k })}>
-      <span class="ic ${k ?? 'all'}"><sw-icon name=${k ? ALERT_ICON[k] : 'list'} size="17"></sw-icon></span><b class="cut" title=${name}>${name}</b><small class="cut" title=${small}>${small}</small><span class="n num">${n}</span></button>`;
+      <span class="ic ${k ?? 'all'}"><sw-icon name=${k ? ALERT_ICON[k] : 'list'} size="17"></sw-icon></span><b class="cut" title=${name}>${name}</b><small class="cut" title=${small}>${small}</small>${ended ? nothing : html`<span class="n num">${n}</span>`}</button>`;
     const body = ended && this.failed ? html`<sw-state-panel state="error" heading=${mt('historyFailed')} hint=${this.failed} @action=${() => void this.readPast(kind)}></sw-state-panel>`
       : ended && !this.past ? html`<sw-state-panel state="loading"></sw-state-panel>`
         : list.length ? (this.box.h ? list.slice((page - 1) * per, page * per).map((a) => this.row(a)) : nothing) : html`<sw-state-panel state="empty" icon="check" heading=${mt(ended ? 'noPast' : 'noAlerts')}></sw-state-panel>`;
