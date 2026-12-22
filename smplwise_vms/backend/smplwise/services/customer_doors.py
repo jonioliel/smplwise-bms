@@ -42,7 +42,8 @@ STRENGTH = {"tax": 8, "phone": 4, "person": 3, "name": 2, "unit": 1}
 register("customer_doors", {
     "choose": ("ביחידה הזו רשומים כמה לקוחות. יש לבחור למי מהם להצטרף.", "Several customers share this unit. Choose who to join."),
     "turnover_needed": ("ביחידה הזו כבר יש לקוח. כדי להכניס לקוח אחר במקומו משתמשים בהחלפת לקוח.", "This unit already has a customer. Another one takes its place by a customer turnover."),
-    "holds_floor": ("היחידה שייכת ללקוח שמחזיק בכל הקומה. את התקופה משנים בכרטיס הלקוח.", "This unit belongs to a customer who holds the whole floor. Change the period on the customer card."),
+    "holds_floor": ("הלקוח מחזיק בכל הקומה. החלפת לקוח אפשרית כרגע רק לכל הקומה, ולא ליחידה אחת ממנה.",
+                    "This customer holds the whole floor. For now only the whole floor can pass to another customer, not one unit of it."),
     "meter_taken": ("אחד המונים כבר נכלל בחשבון, או שהוא לא שייך למקום הזה. יש לרענן ולבחור שוב.", "One of the meters is already in an account, or does not belong to this place. Refresh and choose again."),
     "start_needed": ("צריך תאריך התחלה, כי לקוח אחר היה כאן קודם.", "A start date is needed, because another customer was here before."),
     "tariff_needed": ("צריך לבחור תעריף לחשבון.", "Choose a tariff for the account."),
@@ -433,7 +434,7 @@ def _held_by_another(reach: Door, h: Mapping[str, Any], stay: Mapping[str, Any])
     c = dict(reach.conn.execute(f"{cs._SQL} WHERE c.id = ?", (stay["customer_id"],)).fetchone())
     who = {"customer_id": c["id"], "holding_id": stay["id"], "held_by": c["name"]} if reach.sees(c) else {"customer_id": None, "holding_id": None, "held_by": None}
     return conflict("customer_holds_floor" if whole else "customer_turnover_needed", msg("holds_floor" if whole else "turnover_needed"),
-                    unit_id=h["unit_id"] or stay["unit_id"], floor_id=stay["floor_id"], **who)
+                    unit_id=h["unit_id"] or stay["unit_id"], floor_id=stay["floor_id"], floor_name=stay["floor_name"] if stay["floor_id"] else None, **who)
 
 
 # ---------------------------------------------------------------- the preview

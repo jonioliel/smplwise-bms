@@ -161,7 +161,9 @@ def unit(reach: Reach, unit_id: str) -> dict[str, Any]:
     c = reach.customer(now[0]["customer_id"]) if now else None
     eid = c["energy_customer_id"] if c else None
     bills = _bills(reach, eid, today) if c else None
-    return {"customer": svc._head(reach, c) if c else None, "holding": svc._holding_view(now[0], today) if now else None, "others": max(0, len(now) - 1),
+    sharing = [reach.customer(i) for i in dict.fromkeys(h["customer_id"] for h in now[1:]) if i != now[0]["customer_id"]]
+    return {"customer": svc._head(reach, c) if c else None, "holding": svc._holding_view(now[0], today) if now else None, "others": len(sharing),
+            "also": [svc._head(reach, x) for x in sharing],
             "bills": {k: bills[k] for k in ("to_pay", "open", "late")} if bills else None, "use": _use(reach, eid), "meters": _meters(reach, eid),
             "before": {"id": before["customer_id"], "name": reach.customer(before["customer_id"])["name"], "starts_on": before["starts_on"], "ends_on": before["ends_on"]} if before else None}
 

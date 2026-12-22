@@ -59,7 +59,7 @@ The same choices (`door`, what was typed, `customer`), at any moment of filling 
 | Code | When |
 |---|---|
 | 409 `customer_same` | Somebody who may be this customer was not answered about (`details.same`). Nothing was saved |
-| 409 `customer_turnover_needed` | A new or another customer in a unit that a customer holds in the same period, from any door and without `together`. `details`: `unit_id`, `floor_id` (null for a unit), `customer_id`, `holding_id`, `held_by` - what the turnover opens with. The last three are null for a customer this caller may not see |
+| 409 `customer_turnover_needed` | A new or another customer in a unit that a customer holds in the same period, from any door and without `together`. `details`: `unit_id`, `floor_id` and `floor_name` (null for a unit), `customer_id`, `holding_id`, `held_by` - what the turnover opens with. The last three are null for a customer this caller may not see |
 | 409 `customer_holds_floor` | The same, when the one who holds the unit has the whole floor: a turnover would pass all of it. The same `details` |
 | 409 `customer_choose` | Several customers share the unit: `join` has to name one (`details.customers`) |
 | 409 `customer_moved` | `join` or `replace` names somebody who does not hold the unit any more |
@@ -83,7 +83,9 @@ Every refusal of today's routes stays as it is (a used customer number, a teleph
   another customer in a held unit saves nothing and is refused with the unit and the stay.
 - **Two customers in one unit at the same time** (partners with separate accounts) are made from the bills with `place.together`; the second
   one's resident card joins him with `join`, or is named in `contacts`. A form offers a meter to
-  one account only, so each needs a meter of his own.
+  one account only, so each needs a meter of his own. The read of a unit names all of them (`GET /customers/units/{id}`: `customer`, `also`).
+- **Limitation: a unit of a floor that one customer holds.** No screen splits a stay on a floor into stays on its units, so one unit of such a
+  floor cannot pass to another customer; only the whole floor can. The refusal `customer_holds_floor` says so. Not built in this row.
 - **A unit with residents and no customer yet** (from before the switch): the new person becomes the customer, and the residents who are
   there are his contacts only when `contacts` names them. The preview lists them (`people`, `customer_ids` empty).
 - **Who may be the same customer**: the tax number, the telephone (also of a contact), the name without its legal form; from the bills also
