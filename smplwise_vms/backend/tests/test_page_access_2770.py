@@ -88,10 +88,11 @@ def test_without_recordings_takes_playback_and_export_everywhere():
     assert "video.playback" not in _parse("except", closed=[EXPORTS]).withdrawn and "video.export" in _parse("except", closed=[EXPORTS]).withdrawn
 
 
-def test_live_only_keeps_live_and_nothing_else_of_the_cameras():
+def test_live_only_keeps_what_the_wall_itself_asks_and_nothing_else():
     c = _parse("only", open=[WALL])
-    assert "video.live" not in c.withdrawn
-    assert {"video.playback", "video.export", "events.read", "map.read", "access.read", "devices.read", "system.configure", "rbac.assign", "nvr.configure"} <= c.withdrawn
+    # the camera list is judged by map.read (routers/cameras.py): the wall keeps it, the map's own routes are closed by the route gate
+    assert not {"video.live", "map.read"} & c.withdrawn
+    assert {"video.playback", "video.export", "events.read", "access.read", "system.configure", "rbac.assign", "nvr.configure"} <= c.withdrawn
 
 
 def test_recorder_lines():
@@ -237,6 +238,7 @@ def test_admin_count_and_the_fingerprint_follow_the_choice(tmp_path):
 def limited(world) -> dict[str, dict[str, str]]:
     """recorder: an operator of the whole installation whose list leaves out cam3's recorder. everything_but_view: the same reach by a view."""
     w, c, cams = world, world["c"], world["cams"]
+    c.post("/api/v1/views", json={"name": "כל המצלמות", "cameras": list(cams.values()), "cols": 3, "rows": 2, "shared": True})
     for user in ("reclist", "viewonly"):
         c.get("/api/v1/me", headers=as_user(user))
         _binding(w["settings"], user, "operator", "installation", "*")
@@ -248,7 +250,27 @@ def limited(world) -> dict[str, dict[str, str]]:
 @pytest.mark.parametrize("persona", ("reclist", "viewonly"))
 @pytest.mark.parametrize("name,check", RESOURCES, ids=[n for n, _ in RESOURCES])
 def test_every_camera_resource_is_closed_by_the_choice(world, limited, persona, name, check):
-    check(world["c"], dict(limited[persona]), world, world["cams"], True)
+    if persona == "viewonly" and name == "saved views":
+        pytest.skip("a person limited to saved views is offered those alone: test_assigned_views_are_the_only_shared_ones_listed")
+    check(_UnknownCameraIsClosed(world["c"]), dict(limited[persona]), world, world["cams"], True)
+
+
+class _UnknownCameraIsClosed:
+    """An installation-wide reader is told 404 for a camera that does not exist; a limited one 403, the answer of a closed camera (no line
+    names it, and he is not told which of the two it is). Everything else is the client itself."""
+
+    def __init__(self, client: TestClient):
+        self._client = client
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._client, name)
+
+    def get(self, url: str, **kw: Any) -> Any:
+        r = self._client.get(url, **kw)
+        if "/no-such-camera/" in url:
+            assert r.status_code == 403
+            r.status_code = 404
+        return r
 
 
 # ---------------------------------------------------------------- 4. the route gate and /me
@@ -375,6 +397,7 @@ def test_who_may_write(fresh):
     with Database(w["settings"].db_path).connection() as conn:
         perms = ["rbac.assign", "rbac.roles.manage", "identity.directory.read"]
         conn.execute("INSERT INTO custom_roles(id, name_he, permissions_json, created_at, updated_at) VALUES ('boss', 'אחראי', ?, ?, ?)", (json.dumps(perms), now_iso(), now_iso()))
+        bump_permission_revision(conn)  # the custom roles are cached per revision
     c.get("/api/v1/me", headers=as_user("boss"))
     _binding(w["settings"], "boss", "boss", "installation", "*")
     assert _put(c, "dev-dana", ok, headers=as_user("boss")).status_code == 200
@@ -425,7 +448,7 @@ def test_a_saved_choice_ends_what_it_took_away(fresh):
     """The change is felt at once: a playback session of a recorder that was closed ends, and the open shell is told."""
     from smplwise.services import revocation
 
-    w, c = fresh, fresh["c"]
+    c = fresh["c"]
     before = revocation.generation("dev-dana")
     fp = c.get("/api/v1/me", headers=as_user("dana")).json()["permissions_fingerprint"]
     assert _put(c, "dev-dana", {"mode": "only", "open": [WALL]}).status_code == 200
