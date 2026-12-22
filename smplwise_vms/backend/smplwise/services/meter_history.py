@@ -502,11 +502,13 @@ def store_for(settings: Any) -> MeasureStore:
             store.db.close_pool()
             if store.damaged and path.exists():
                 _put_aside(path)
+        store = None
         try:
             store = MeasureStore(path)
         except sqlite3.DatabaseError as exc:
             if not _damaged(exc):
                 raise
+        if store is None:  # here and not above: the failed connection is closed by now, and an open file cannot be renamed on Windows
             _put_aside(path)
             store = MeasureStore(path)
         _STORES[_key(path)] = store
