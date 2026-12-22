@@ -14,7 +14,7 @@ import {
 } from '../i18n/nav-labels';
 import { navGeneratorPage, navRfqTitle } from '../i18n/nav-label-bridges'; // the two labels whose dictionaries (i18n/he.ts, tickets/rfq-text.ts) stay as they are
 import { tr } from '../i18n/msg/shell'; // I18N-EN-SWITCH-2438: the shell's own words (areas, sections, tabs written here)
-import { TENANTS_SETTINGS_HREF, TENANTS_SETTINGS_NEED, TENANTS_STRUCTURE_PAGES, TENANTS_TABS, TENANTS_TAB_PERMISSIONS, tenantsAreaLabel, tenantsModuleOn } from '../tenants/shell'; // TENANTS-CORE-2690
+import { TENANTS_SETTINGS_HREF, TENANTS_SETTINGS_NEED, TENANTS_STRUCTURE_PAGES, structureLabel, TENANTS_TABS, TENANTS_TAB_PERMISSIONS, tenantsAreaLabel, tenantsModuleOn } from '../tenants/shell'; // TENANTS-CORE-2690
 import { customersOn } from '../customer-card/switch';
 import { TENANTS_BOARD_HREF, tenantsBoardRedirect } from '../tenants/shell'; // TENANTS-BOARD-2690: the board tab's address and its redirects
 import { addressOpen, openPages, pageLimits, pagesLimited } from './page-gate'; // PAGE-ACCESS-2770: the pages an administrator left open to this person
@@ -2165,7 +2165,7 @@ export const TAB_SECTIONS: TabSectionDef[] = [
   // "The {name} tabs" like the tickets area, named by the site kind ("קשרי דיירים" / "פרסום")
   tabSection('tenants', () => tenantsAreaLabel(), () => tst('ticketsWhere', { name: tenantsAreaLabel() }), () => plain(TENANTS_TABS), 1, { available: () => tenantsModuleOn() }),
   // UNIT-TYPES-2780: the pages of the structure editor (editing, types, import) - a level-2 row like every other inner bar
-  tabSection('tenants.structure', () => tst('tenantsStructureLabel', { name: tenantsAreaLabel() }), () => tst('tenantsStructureWhere'), () => plain(TENANTS_STRUCTURE_PAGES), 2, { available: () => tenantsModuleOn() }),
+  tabSection('tenants.structure', () => tst('ticketsSectionLabel', { name: tenantsAreaLabel(), section: structureLabel() }), () => tst('ticketsSectionWhere', { section: structureLabel() }), () => plain(TENANTS_STRUCTURE_PAGES), 2, { available: () => tenantsModuleOn() }),
   tabSection('customers.card', () => tst('customersCardLabel'), () => tst('customersCardWhere'), () => plain(CUSTOMER_CARD_PARTS), 2, { available: customersOn }),
   tabSection('customers.match', () => tst('customersMatchLabel'), () => tst('customersMatchWhere'), () => plain(CUSTOMER_MATCH_GROUPS), 2, { available: customersOn }),
   tabSection('customers.place', () => tst('customersPlaceLabel'), () => tst('customersPlaceWhere'), () => plain(CUSTOMER_PLACE_VIEWS), 2, { available: customersOn }),
