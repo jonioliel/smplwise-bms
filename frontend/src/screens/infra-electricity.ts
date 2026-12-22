@@ -1,4 +1,4 @@
-import { LitElement, html, css, nothing } from 'lit';
+import { LitElement, html, css, nothing, type TemplateResult } from 'lit';
 import { html as shtml, unsafeStatic } from 'lit/static-html.js';
 import { customElement, property, state } from 'lit/decorators.js';
 import '../components/sw-tabs';
@@ -21,7 +21,7 @@ import { tr } from '../i18n/msg/screens';
 // the other UI branch needs no edit here (docs/architecture/ELECTRICITY_UI_SHELL.md).
 import.meta.glob('./electricity/{page,settings}-*.ts', { eager: true });
 
-type ElectricityPage = 'meters' | 'accounts' | 'bills' | 'customers';
+type ElectricityPage = 'meters' | 'control' | 'accounts' | 'bills' | 'customers';
 
 interface PageDef {
   id: ElectricityPage;
@@ -33,13 +33,17 @@ interface PageDef {
 
 /** TABSET-293: ids, labels and the money flag come from the tab registry (shell/nav.ts INFRA_ELECTRICITY_PAGES), which the tabs editor
  * lists as `infra.electricity`; this screen adds the element of each page. */
-const ELECTRICITY_PAGES: PageDef[] = INFRA_ELECTRICITY_PAGES.map((p) => ({ id: p.id as ElectricityPage, label: p.label, tag: `elec-${p.id}-page`, money: INFRA_MONEY_PAGES.includes(p.id) }));
+const electricityPages = (): PageDef[] => INFRA_ELECTRICITY_PAGES.map((p) => ({ id: p.id as ElectricityPage, label: p.label, tag: `elec-${p.id}-page`, money: INFRA_MONEY_PAGES.includes(p.id) }));
 
 /** The page a route names (`#/infra/electricity/<page>`); the meters page by default. */
 export function pageOf(segments: readonly string[]): ElectricityPage {
   const id = segments[1] === 'electricity' ? segments[2] : undefined;
-  return ELECTRICITY_PAGES.find((p) => p.id === id)?.id ?? 'meters';
+  return electricityPages().find((p) => p.id === id)?.id ?? 'meters';
 }
+
+/** METER-CONTROL-2780: the owner's mockup of the meter control page (`?mockup=meters`) runs inside this screen, in the development server only; a
+ * build of the product has neither this branch nor the files behind it. */
+const MOCKUP = import.meta.env.DEV && /[?&]mockup=meters/.test(window.location.search);
 
 /**
  * תשתיות › מוני חשמל: the sub-tab of the infrastructure area and its page row (מונים, חשבונות, חיובים, לקוחות). The shell owns the rows and the
@@ -51,6 +55,7 @@ export class InfraElectricity extends LitElement {
   readonly bubbleSkin = new SkinController(this);
   @property({ attribute: false }) route: RouteState | null = null;
   @state() private access: EnergyAccess = energyAccess();
+  @state() private mockupMark: TemplateResult | null = null;
   private stop?: () => void;
   private readonly tabsMode = new TabsModeController(this, 'area');
   /** The page row as the shell's second chip (the dropdown form), published after each render; null = drawn here as a tab row. */
@@ -84,6 +89,14 @@ export class InfraElectricity extends LitElement {
     /* NOSCROLL-297 (owner rule: a control screen fits the viewport on a desktop): the meters page takes the height left under the tab
        rows; its table (or cards) and the areas tree scroll inside their own boxes (screens/electricity/page-meters.ts). The other pages
        (accounts, bills, customers) are documents and keep the page scroll. */
+    .body[data-page='control'] {
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+    }
+    .body[data-page='control'] > * {
+      flex: 1 1 auto;
+    }
     @media (min-width: 900px) {
       .body[data-page='meters'] {
         flex: 1 1 auto;
@@ -103,6 +116,7 @@ export class InfraElectricity extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     this.stop = onEnergyAccess((a) => (this.access = a));
+    if (import.meta.env.DEV && MOCKUP && !this.mockupMark) void import('../meter-control/boot').then((m) => m.startMockup(window.location.search)).then((mark) => (this.mockupMark = mark));
   }
 
   disconnectedCallback() {
@@ -113,13 +127,14 @@ export class InfraElectricity extends LitElement {
   }
 
   private pages(): PageDef[] {
-    return ELECTRICITY_PAGES.filter((p) => !p.money || this.access.bills);
+    return electricityPages().filter((p) => !p.money || this.access.bills);
   }
 
   render() {
+    if (MOCKUP && !this.mockupMark) return html`<sw-state-panel state="loading"></sw-state-panel>`;
     const r = this.route;
     const page = pageOf(r?.segments ?? []);
-    const def = ELECTRICITY_PAGES.find((p) => p.id === page)!;
+    const def = electricityPages().find((p) => p.id === page)!;
     // TABSET-293: the page row follows ui.tabs (`infra.electricity`: order, hidden pages) after the money gate
     const items: TabItem[] = infraPageTabs('infra.electricity', this.pages().map((p) => ({ id: p.id, label: p.label, href: `#/infra/electricity/${p.id}` })), isApi());
     // AUDIT30-E2: no area row of one tab here any more (the lone "מוני חשמל" chip only repeated the page title); the navigation draws the
@@ -139,7 +154,7 @@ export class InfraElectricity extends LitElement {
     const row = asChip ? nothing : html`<sw-tabs .items=${items} .active=${page} .variant=${tabStyleOf('infra.electricity')} data-infra-pages></sw-tabs>`;
     // UXFIX-NAV-295 / AUDIT30-E2: the page's one h1 is sw-page's heading, the navigation label of the area
     const heading = INFRA_TABS.find((x) => x.id === 'electricity')?.label ?? tr('מוני חשמל');
-    return html`<sw-page heading=${heading} data-infra-page="electricity">${row === nothing ? nothing : html`<div class="rows" data-elec-shell>${row}</div>`}<div class="body" data-page=${page}>${body}</div></sw-page>`;
+    return html`<sw-page heading=${heading} data-infra-page="electricity">${this.mockupMark}${row === nothing ? nothing : html`<div class="rows" data-elec-shell>${row}</div>`}<div class="body" data-page=${page}>${body}</div></sw-page>`;
   }
 
   protected updated() {

@@ -389,7 +389,14 @@ function demoError(status: number, code: string, user_message: string): never {
 // CR-MOCKS-LAZY-2436 (review 08:F02): the demo's fixtures (src/electricity/fixtures.ts) are fetched on the first demo call - with a
 // backend never. The demo adapter below runs only behind `lazyAdapter`, after they arrived, so `fx()` always has them.
 const fixtures = lazy(() => import('../electricity/fixtures'));
-const fx = () => fixtures.loaded as typeof import('../electricity/fixtures');
+type DemoFixtures = typeof import('../electricity/fixtures');
+/** METER-CONTROL-2780 (mockup): the meters of another invented building (src/meter-control/building.ts), only in the mockup's address. */
+let building: DemoFixtures | null = null;
+export const demoMeterBuilding = (f: DemoFixtures): void => {
+  building = f;
+  demoMeters = null;
+};
+const fx = () => building ?? (fixtures.loaded as DemoFixtures);
 
 let demoMeters: Meter[] | null = null;
 let demoSettings: EnergySettings | null = null;

@@ -17,6 +17,9 @@ export const route = {
   bill: (id: string) => `${ELEC_ROOT}/bills/${id}`,
   customers: () => `${ELEC_ROOT}/customers`,
   customer: (id: string) => `${ELEC_ROOT}/customers/${id}`,
+  /** METER-CONTROL-2780: the one page of a meter. `from` = where its "back" goes: `meters`, `account:<id>`, `customer:<id>`; without it, the list of
+   * meter control. `part` = now | charts | use | readings | manage; without it, the first one. */
+  meter: (id: string, from = '', part = '') => `${ELEC_ROOT}/control?${new URLSearchParams({ meter: id, ...(from ? { from } : {}), ...(part ? { part } : {}) }).toString()}`,
   settings: (section: 'prices' | 'calendar' | 'business' | 'retention') => `${SETTINGS_ROOT}/${section}`,
 };
 /** hash links for <a href> */
@@ -28,6 +31,7 @@ export const href = {
   bill: (id: string) => p(route.bill(id)),
   customers: () => p(route.customers()),
   customer: (id: string) => p(route.customer(id)),
+  meter: (id: string, from = '', part = '') => p(route.meter(id, from, part)),
   settings: (section: 'prices' | 'calendar' | 'business' | 'retention') => p(route.settings(section)),
 };
 export const go = (path: string): void => navigate(path);
