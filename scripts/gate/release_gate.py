@@ -4709,6 +4709,10 @@ def run_frontend_v2(wt, fe, logd, cls, dead):
     early = pick_early(dict(cls, rest={k: v for k, v in cls["rest"].items() if k not in static}), costs)   # GATE-FAST-2291: the early layout stage, then the main pool without both
     units = pick_units(cls, costs, set(static) | set(early))   # GATE-SHORTER-2780: the third early round
     first_specs = {**static, **early, **units}
+    left_out = early_left_out(cls, costs, static, early, units)
+    if first_specs:
+        print(f"early stage: {len(first_specs)} specs; left to the pool by their recorded time: {len(left_out)}"
+              + "".join(f"{', ' if i else ': '}{n} ({sec} s)" for i, (n, sec) in enumerate(left_out)), flush=True)
     cls_main = dict(cls, rest={k: v for k, v in cls["rest"].items() if k not in first_specs}) if first_specs else cls
     jobs = v2_jobs(cls_main, costs, TIER, SKIP_DEV)
     early_jobs = plan_early_jobs(cls, static, costs, "early_static_") + plan_early_jobs(cls, early, costs) + plan_early_jobs(cls, units, costs, "early_units_")
@@ -4802,7 +4806,7 @@ def run_frontend_v2(wt, fe, logd, cls, dead):
             early_jobs = take_resumed(mine)
             nearly += len(early_jobs)
             specs, facts = sorted(picked), {"jobs": [j["label"] for j in early_jobs]}
-            EARLY.update(failfast=EARLY_FAILFAST, stopped=False)
+            EARLY.update(failfast=EARLY_FAILFAST, stopped=False, left_out=[list(x) for x in left_out])
             status("running", f"{what}: {len(specs)} specs, {len(early_jobs)} jobs")
             phase = f"early-{stage}"
             with Phase(phase, f"{what} (Playwright, dist preview)"):
@@ -4945,6 +4949,36 @@ def pick_units(cls, costs, taken):
             out[name] = cls["rest"][name]
             room -= sec
     return out
+
+
+def early_left_out(cls, costs, static, early, units):
+    """GATE-SHORTER-2780: [(spec file, recorded seconds)] that a round of the early stage names or marks but no round took: its recorded
+    time is over a limit of gate_early_layout.json. They run in the pool; the log and the report name each of them, because a spec
+    that gets slower would leave the stage without a word. The longest first. A round that is switched off names nothing."""
+    import fnmatch
+    try:
+        cfg = json.loads((HERE / EARLY_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    u = cfg.get("units") or {}
+    pats = (list(cfg.get("include", [])) if early else []) + (list(u.get("named", [])) + list(u.get("include", [])) if units else [])
+    left = [n for n, v in cls["rest"].items() if n not in static and n not in early and n not in units
+            and ((static and v.get("scan")) or any(fnmatch.fnmatch(n, p) for p in pats))]
+    return sorted(((n, round(float(costs.get(n, 0.0)))) for n in left), key=lambda x: (-x[1], x[0]))
+
+
+def early_md(e):
+    """The lines of the early stage in the gate's report."""
+    md = ["", "## שלב פריסה מוקדם", "", f"- {len(e.get('specs', []))} קבצים, כשלים אחרי ריצה חוזרת: {e.get('failures', 0)}, מדיניות כשל: {e.get('failfast')}"
+          + (", **השער נעצר בשלב זה**" if e.get("stopped") else "")]
+    if e.get("static"):   # GATE-SHORTER-2780: the round before it
+        md += [f"- לפניו, בדיקות שקוראות את הקוד בלבד: {len(e['static']['specs'])} קבצים ב־{e['static']['seconds']} שניות, כשלים: {e['static']['failures']}"]
+    if e.get("units"):    # ... and the one after it
+        md += [f"- אחריו, בדיקות יחידה, לשוניות וגישת הדף: {len(e['units']['specs'])} קבצים ב־{e['units']['seconds']} שניות, כשלים: {e['units']['failures']}"]
+    if e.get("left_out") is not None:
+        md += [f"- נשארו להרצה הגדולה בגלל הזמן שנרשם להם: {len(e['left_out'])} קבצים"
+               + "".join(f"{', ' if i else ': '}{n} ({sec} שניות)" for i, (n, sec) in enumerate(e["left_out"]))]
+    return md
 
 
 def pixel_note(rows):
@@ -5401,13 +5435,7 @@ def write_reports(sha, verdict, extra):
             b = extra["budgets"]
             md += [f"- תקרה כוללת בשימוש: {b.get('used_cap_s')} שניות; תקרה נגזרת מסכום התקציבים: {b.get('total_cap_s')} שניות"]
     if extra.get("early_layout"):
-        e = extra["early_layout"]
-        md += ["", "## שלב פריסה מוקדם", "", f"- {len(e.get('specs', []))} קבצים, כשלים אחרי ריצה חוזרת: {e.get('failures', 0)}, מדיניות כשל: {e.get('failfast')}"
-               + (", **השער נעצר בשלב זה**" if e.get("stopped") else "")]
-        if e.get("static"):   # GATE-SHORTER-2780: the round before it
-            md += [f"- לפניו, בדיקות שקוראות את הקוד בלבד: {len(e['static']['specs'])} קבצים ב־{e['static']['seconds']} שניות, כשלים: {e['static']['failures']}"]
-        if e.get("units"):    # ... and the one after it
-            md += [f"- אחריו, בדיקות יחידה, לשוניות וגישת הדף: {len(e['units']['specs'])} קבצים ב־{e['units']['seconds']} שניות, כשלים: {e['units']['failures']}"]
+        md += early_md(extra["early_layout"])
     if extra.get("selection"):
         s = extra["selection"]
         md += ["", "## בחירת בדיקות לפי השינוי (selection)", ""]
