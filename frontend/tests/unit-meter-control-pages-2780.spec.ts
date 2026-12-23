@@ -95,6 +95,7 @@ test.describe('the invented building', () => {
 
   test('the totals of the meters page are the ones of the control page', async ({ page }) => {
     const n = async (sel: string) => (await page.locator(sel).first().innerText()).replace(/[^\d,.]/g, '');
+    await expect(page.locator('[data-today]')).toHaveText(/\d/); // a dash until the answer about the tree came
     const [today, reporting] = [await n('[data-tiles] .v, [data-tiles] .num'), await n('[data-count="reporting"]')];
     await open(page, 'control');
     await expect(page.locator('mc-overview').getByText(today, { exact: true }).first()).toBeVisible();

@@ -113,11 +113,16 @@ def _month_start(p: EnergyProvider, now: int) -> int:
     return st.day_bounds(st.local_date(now, p.tz).replace(day=1), p.tz)[0]
 
 
-def _meter_out(p: EnergyProvider, row: sqlite3.Row, status: Any, now: int, places: mp.Reader, accounts_count: int = 0) -> dict[str, Any]:
-    today_wh = month_wh = None
-    if row["status"] != "retired":
-        today_wh = p.consumption_live(row["id"], _today_start(p, now), now)
-        month_wh = p.consumption_live(row["id"], _month_start(p, now), now)
+def _used(p: EnergyProvider, rows: list[sqlite3.Row], now: int) -> dict[str, tuple[int | None, int | None]]:
+    """{meter: (Wh today, Wh this month)}, read for all of them at once; a retired meter is not in it."""
+    ids = [r["id"] for r in rows if r["status"] != "retired"]
+    day, month = _today_start(p, now), _month_start(p, now)
+    wh = iter(p.consumption_live_many([(i, start, now) for i in ids for start in (day, month)]))
+    return {i: (next(wh), next(wh)) for i in ids}
+
+
+def _meter_out(p: EnergyProvider, row: sqlite3.Row, status: Any, now: int, places: mp.Reader, used: dict[str, tuple[int | None, int | None]], accounts_count: int = 0) -> dict[str, Any]:
+    today_wh, month_wh = used.get(row["id"], (None, None))
     seg = ecal.segment_at(p.segments(row["id"]), now)
     return {
         "id": row["id"], "display_name": row["display_name"], "source_kind": row["source_kind"], "source_ref": row["source_ref"], "unit": row["unit"],
@@ -145,11 +150,11 @@ def _one(request: Request, conn: sqlite3.Connection, principal: Principal, meter
     p = _provider(request, conn)
     row = meters.require(conn, meter_id)
     now = p.now()
-    used = meters.accounts_using(conn, meter_id)
-    out = _meter_out(p, row, p.statuses([meter_id])[meter_id], now, mp.Reader(conn, principal), len(used))
+    accounts = meters.accounts_using(conn, meter_id)
+    out = _meter_out(p, row, p.statuses([meter_id])[meter_id], now, mp.Reader(conn, principal), _used(p, [row], now), len(accounts))
     if detail:
         out["epochs"] = [_epoch_out(p, meter_id, e) for e in meters.epochs(conn, meter_id)]
-        out["used_in"] = used
+        out["used_in"] = accounts
     return out
 
 
@@ -174,7 +179,8 @@ def list_meters(request: Request, include_retired: bool = Query(False), building
     statuses = p.statuses(ids)
     counts = meters.accounts_counts(conn, ids)
     now, places = p.now(), mp.Reader(conn, principal)
-    out: dict[str, Any] = {"items": [_meter_out(p, r, statuses[r["id"]], now, places, counts[r["id"]]) for r in rows], "stale_after_minutes": int(es.value(conn, "energy.stale_after_minutes"))}
+    used = _used(p, rows, now)
+    out: dict[str, Any] = {"items": [_meter_out(p, r, statuses[r["id"]], now, places, used, counts[r["id"]]) for r in rows], "stale_after_minutes": int(es.value(conn, "energy.stale_after_minutes"))}
     bf = building_filter.prepare(conn, building)
     if bf is not None:
         building_filter.apply(bf, out["items"], [bf.place(areas=[m["area_id"]], floors=[(m["place"] or {}).get("floor_id")]) for m in out["items"]], out, "items")

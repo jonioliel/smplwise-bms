@@ -1475,6 +1475,8 @@ test('one number: a meter, an account and a bill say the same on every screen', 
   if (!led.phone) {
     await led.open(`${EL}/meters`);
     await led.ready('meters');
+    // a dash until the answer about the tree came
+    for (const total of ['[data-today]', '[data-month]']) await expect(led.all(total).first(), total).toHaveText(/\d/);
     const rows = led.all('[data-meters-table] tbody [data-meter]').filter({ hasNot: page.locator('[data-main]') });
     expect.soft(await figures(led.all('[data-tiles] .tile .num').first()), 'today').toEqual([Math.round(sum(await figures(rows.locator('td[data-label="היום"]'))))]);
     expect.soft(await figures(led.all('[data-month]').first()), 'the month').toEqual([Math.round(sum(await figures(rows.locator('td[data-label="מתחילת החודש"]'))))]);
