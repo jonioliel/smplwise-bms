@@ -167,19 +167,20 @@ def _since(state: CounterState) -> int:
     return state.last_ts if state.moved is None else min(state.moved, state.last_ts)
 
 
-def _believable(state: CounterState, jump: int, hts: int, ts: int, max_kw: float, profile: CounterProfile) -> bool:
-    """May a jump that was read at `hts` be confirmed by a pace at `ts`? One that looks like a thousand times the counter waits until the last accepted
-    reading is hours old."""
+def _believable(state: CounterState, jump: int, hts: int, max_kw: float, profile: CounterProfile) -> bool:
+    """May a jump that was read at `hts` be confirmed by a pace? One that looks like a thousand times the counter waits until the last accepted reading is
+    hours old. Counted from that reading and not from when the number last moved: on a register that has only just begun it says nothing yet."""
     p, t0 = state.last_value_wh or 0, state.last_ts or 0
-    return ts - t0 >= PACE_S or jump <= max(JUMP_TIMES * p, CEILING * cap_wh(max_kw, _since(state), hts, profile))
+    return hts - t0 >= PACE_S or jump <= max(JUMP_TIMES * p, CEILING * cap_wh(max_kw, t0, hts, profile))
 
 
 def _jumped_at_pace(state: CounterState, ts: int, value_wh: int, max_kw: float, profile: CounterProfile) -> bool:
-    """The reading after a jump goes on at between half and twice the pace of the jump itself: a load above the meter's limit, however far above."""
-    t0, p, hts, hv = _since(state), state.last_value_wh, state.held_ts, state.held_value_wh
-    assert p is not None and hts is not None and hv is not None
-    pace, before = (value_wh - hv) * (hts - t0), (hv - p) * (ts - hts)
-    return 0 < before <= 2 * pace <= 4 * before and _believable(state, hv - p, hts, ts, max_kw, profile)
+    """The reading after a jump goes on at between half and twice the pace of the jump itself: a load above the meter's limit, however far above. A number
+    that stood still jumped some time between when it last moved and when it was last read."""
+    t0, p, hts, hv = state.last_ts, state.last_value_wh, state.held_ts, state.held_value_wh
+    assert t0 is not None and p is not None and hts is not None and hv is not None
+    step, before = value_wh - hv, (hv - p) * (ts - hts)
+    return 0 < before <= 2 * step * (hts - _since(state)) and step * (hts - t0) <= 2 * before and _believable(state, hv - p, hts, max_kw, profile)
 
 
 def _goes_on(state: CounterState, ts: int, value_wh: int, max_kw: float, profile: CounterProfile) -> bool:
@@ -216,14 +217,17 @@ def _returned(state: CounterState, ts: int, value_wh: int, max_kw: float, profil
 
 def _own_pace(state: CounterState, ts: int, value_wh: int, max_kw: float, profile: CounterProfile) -> Outcome | None:
     """The third of three readings that rise at paces of one size, after a jump that is no more than ten times that pace: the meter
-    measures more than its limit allows. A false number jumps by far more than it goes on."""
+    measures more than its limit allows. A false number jumps by far more than it goes on; on a register that has only just begun it does not, so
+    what is added has to be believable as any jump, and no pace may be more than fifty times what the limit allows."""
     if len(state.run) < 2 or value_wh <= state.run[-1][1] or state.last_ts is None or state.last_value_wh is None or state.held_ts is None:
         return None
     seen, p, t0 = (*state.run, (ts, value_wh)), state.last_value_wh, _since(state)
     paces = [(v1 - v0) / (t1 - t0) for (t0, v0), (t1, v1) in zip(seen, seen[1:], strict=False)]
-    if max(paces) > CEILING * min(paces) or seen[0][1] - p > CEILING * max(paces) * (seen[0][0] - t0) or not _believable(state, seen[0][1] - p, seen[0][0], ts, max_kw, profile):
-        return None
     hts, hv = state.run[-1]
+    if max(paces) > CEILING * min(paces) or seen[0][1] - p > CEILING * max(paces) * (seen[0][0] - t0) or not _believable(state, hv - p, hts, max_kw, profile):
+        return None
+    if any(v1 - v0 > JUMP_CEILING * cap_wh(max_kw, t0, t1, profile) for (t0, v0), (t1, v1) in zip(seen, seen[1:], strict=False)):
+        return None
     out = Outcome(replace(state, last_ts=ts, last_value_wh=value_wh, held_ts=None, held_value_wh=None, held_kind=None), accepted=True)
     out.spans += [Span(state.last_ts, hts, hv - p, Q_SPREAD), _span(hts, ts, value_wh - hv)]
     out.events.append((hts, "jump_accepted", hv - p))
