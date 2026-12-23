@@ -106,7 +106,7 @@ def test_another_meter_with_less_on_it_adds_nothing_for_the_step(medium):
     """As before: a drop that stays and is no restart is a new counter; what is on it is not energy."""
     base, step = MEDIA[medium][2:]
     wh, _s, events = run(medium, lambda m: true_at(medium, m) if m < 100 else base // 2 + step * ((m - 100) // READ))
-    assert wh == (true_at(medium, 99) - true_at(medium, 0)) + step * ((LOOKS - 1 - 100) // READ) and [k for k, _d in events] == ["rebase"]
+    assert wh == (true_at(medium, 99) - true_at(medium, 0)) + step * ((LOOKS - 1 - 100) // READ) and [k for k, _d in events] == ["level_down"]
 
 
 @pytest.mark.parametrize("medium", MEDIA)
@@ -114,7 +114,7 @@ def test_a_real_jump_is_counted_when_the_meter_goes_on(medium):
     """More than the limit allows in the time, and more than a tenth of the counter: held while the number stays, whole as soon as it moves.
     METER-LEVEL-MEMORY-2800: up to fifty times the limit. It was a fifth of any counter."""
     limit, base, step = MEDIA[medium][1:]
-    base, jump = base // 200, int(30 * limit * 1000 / 60)  # thirty times what the limit allows in the minute since the last look
+    base, jump = base // 400, int(30 * limit * 1000 / 60)  # thirty times what the limit allows in the minute since the last look
     flat = lambda m: base + step * (min(m, 99) // READ) + (0 if m < 100 else jump + step * max(0, (m - 400) // READ))  # noqa: E731
     wh, state, _e = run(medium, flat, 400)
     assert (wh, state.held_kind, state.held_value_wh) == (flat(99) - base, "up", flat(100))
@@ -176,7 +176,7 @@ def test_a_lower_number_that_no_meter_can_have_measured_since_is_not_a_restart(m
     """A twentieth of the counter, and it goes on: another counter. As much as ten times the limit allows is still a restart."""
     base, step = MEDIA[medium][2:]
     wh, _s, events = run(medium, lambda m: true_at(medium, m) if m < 100 else base // 20 + step * ((m - 100) // READ))
-    assert wh == (true_at(medium, 99) - true_at(medium, 0)) + step * ((LOOKS - 1 - 100) // READ) and [k for k, _d in events] == ["rebase"]
+    assert wh == (true_at(medium, 99) - true_at(medium, 0)) + step * ((LOOKS - 1 - 100) // READ) and [k for k, _d in events] == ["level_down"]
 
 
 @pytest.mark.parametrize("medium", MEDIA)
@@ -185,7 +185,9 @@ def test_a_thousand_times_the_counter_is_not_confirmed_by_its_pace(medium):
     step = MEDIA[medium][3]
     use = lambda m: step * (2 + m // READ)  # noqa: E731
     wh, state, events = run(medium, lambda m: 1000 * use(m) if 20 <= m < 80 else use(m))
-    assert wh == use(LOOKS - 1) - use(0) and state.held_ts is None and {k for k, _d in events} == {"spike_dropped"}
+    assert wh == use(LOOKS - 1) - use(0) and state.held_ts is None
+    # METER-LEVEL-MEMORY-2800: a young water meter can have measured that at fifty times its limit and begun again, so what was not added is told
+    assert events[0][0] == "spike_dropped" and [e for e in events[1:]] == ([("rebase", events[0][1])] if medium == "water" else [])
 
 
 # a healthy meter whose limit was set too low: what it uses between two readings, in parts of the limit; reading by reading

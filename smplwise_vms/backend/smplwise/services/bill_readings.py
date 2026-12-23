@@ -1,12 +1,14 @@
 """BILL-SAME-DAYS-WARN-2800, BILL-JUMP-HOLD-2800: the steps of a bill's meters that were not an ordinary reading: a jump, counted or not, a
-counter that restarted, a reading that is still held and was not counted. Every meter of the formula, a meter that is taken off too.
+counter that restarted, a reading that is still held and was not counted, what is missing if a counter began again, and what false numbers added
+before the counter was back at its level. Every meter of the formula, a meter that is taken off too.
 
 What such a step is, is decided where the readings are counted (services/energy_counter.py); here it is only told, with its day and amount.
 A restart that the source of the meter announces, and a meter that was replaced, are ordinary.
 
 Most jumps are real: a load above the limit of the meter. So a jump waits for a person only when it rose faster than the meter ordinarily does
-(services/meter_pace.py) and such jumps are together above PART of the rest of the bill. The others are told, and stop nothing. A restart, and
-a held reading that is lower than the one before it, have no pace to judge by, and always wait.
+(services/meter_pace.py) and such jumps are together above PART of the rest of the bill. The others are told, and stop nothing. The last two
+kinds are judged like jumps, by their whole amount (METER-LEVEL-MEMORY-2800). A restart, and a held reading that is lower than the one before it,
+have no pace to judge by, and always wait.
 
 The steps are known from the readings themselves, which are kept for a while. Days whose readings were deleted already cannot be checked:
 `unchecked_until` says so instead of silence."""
@@ -139,7 +141,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
             if fast:
                 put(jumps, day, meter, s, fast)
                 beyond += share * fast
-                counted += share * fast if s.kind == "jump" else 0
+                counted += share * fast if s.kind in ("jump", "overcounted") else 0
             elif s.over_limit is not None:
                 line = put(waits, (m["meter_id"], LOW_LIMIT, dt.date.min), meter, s, s.detail_wh)
                 line.kind, line.pace = LOW_LIMIT, max(line.pace or 0, s.over_limit)

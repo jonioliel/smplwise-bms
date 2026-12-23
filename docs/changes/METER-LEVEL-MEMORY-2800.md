@@ -24,6 +24,11 @@ Release 2.80, on top of `METER-FALSE-READING-2790`. Electricity and water, the s
 | Jumps by more than fifty times its limit, with no pace that explains it | Billed, and told | **Not billed**, and told with the amount |
 | Waits for its next reading for more than an hour | Shown as if it reports | Shown as of its last accepted reading |
 
+**A bill with a doubt waits for a person.** What is missing if the counter began again (`maybe_reset`) and what false numbers added (`overcounted`) are in the dialog
+before a bill is issued, with the amount, and are judged like a jump: when together with the jumps they are more than a hundredth of the rest of the bill, the automatic
+generation leaves a draft, and a person issues it with a reason. Below that they are told and stop nothing. No reading is offered to be taken off: there is no one step
+to take off.
+
 **The last line but one changes a meaning**, and was approved before it was made. `test_energy_counter.py::test_jump_that_persists_is_accepted` had 490 kWh in one minute
 on a limit of 10 kW counted, because the number stayed. No meter of 10 kW measures that. The test now has 2 kWh, which is still counted, and a new test beside it proves
 that 490 kWh is not counted and is told. For the same reason the jump in `test_a_real_jump_is_counted_when_the_meter_goes_on` is thirty times the limit and not a
@@ -57,7 +62,8 @@ are bits that an older version does not look at.
 ## What is still open
 
 - A false number that is as plausible as a true one is counted. The independent check, 25,200 invented meters (300 of each fault, 1,200 pairs of faults, electricity and
-  water), has 159 wrong totals; 2.79 has 1,506. **None that 2.79 counted right is wrong.** 121 of the 159 are told on the bill:
+  water), has 159 wrong totals; 2.79 has 1,506. **None that 2.79 counted right is wrong.** 121 of the 159 are told on the bill. The other
+  38 are the same 38, with the same amounts, that 2.79 did not tell either (14 of electricity, 24 of water): 9 in a reading that still waits, 29 near zero:
 
   | The fault | Wrong totals | Told on the bill | The largest |
   |---|---|---|---|
@@ -70,10 +76,10 @@ are bits that an older version does not look at.
   | A clock that moved | 7 | 0 | 27 kWh; 2.6 m³ are missing, in a reading that still waits |
   | Replaced, stuck, a digit, a thousandth, a thousand times or a zero for an hour | 19 | 19 | 1,099 kWh; 2,432 m³ |
 
-- Two of the 25,200 were counted whole by 2.79 and are not now, and the bill tells exactly what is missing in both: a jump of more than fifty times the limit (3.8 m³, the
+- Two of the 25,200 were counted whole by 2.79 and are not now. Such a bill stays a draft until a person has looked at it, and it tells exactly what is missing in both: a jump of more than fifty times the limit (3.8 m³, the
   meaning that was changed above), and a meter that began again, was wrong for an hour and by then had passed its old number (63 kWh).
 - A meter that is replaced while its last reading waits: the final reading that is typed is not counted when it is above the limit. The list of
-  the typed readings of the meter says that no usage was added; the bill does not say how much. A row of its own.
+  the typed readings of the meter says that no usage was added; the bill does not say how much. A row of its own: `METER-REPLACE-REFUSED-READING-2800`.
 - 640 healthy meters with a limit that is too low: none is counted above its use, none is counted less than in 2.79. In 24 of the 320 whose use is small more than 1% is
   missing and no alert says so, as in 2.79.
 - A clock of the server that jumps far ahead and comes back stops the count until the clock has passed that time. A row of its own.

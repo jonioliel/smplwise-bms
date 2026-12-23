@@ -246,9 +246,9 @@ def _water(app, limit: float, extra: dict[int, int]) -> tuple:
 
 
 def test_water_waits_for_a_false_jump_also_when_the_limit_is_too_low(app):
-    c, d = _water(app, 20.0, {local(10, 5, 8): 3_000_000})
+    c, d = _water(app, 20.0, {local(10, 5, 8): 2_000_000})
     seen = c.get(f"{WAPI}/bills/{d['id']}/before-issue").json()
-    assert d["waits_for"] == "meter_reading" and [(r["kind"], r["day"], r["amount"]) for r in seen["readings"]] == [("jump", "2026-10-05", "3.050")]
+    assert d["waits_for"] == "meter_reading" and [(r["kind"], r["day"], r["amount"]) for r in seen["readings"]] == [("jump", "2026-10-05", "2.050")]
     assert _water_issue(c, d, seen["revision"]).json()["code"] == "issue_reason_required"
     assert _water_issue(c, d, seen["revision"], WHY).status_code == 200
 
@@ -266,7 +266,7 @@ def test_the_automatic_water_bill_waits_and_says_why(app):
     a = account(c, ids, "דירה 12", {"m": ids["apt"]})
     db, at = Database(settings.db_path), local(9, 10)
     with wm.store_for(settings).db.connection() as conn:  # a jump of 20 m3 in September
-        mid = conn.execute("SELECT id FROM meters WHERE ext_id = ?", (ids["apt"],)).fetchone()[0]
+        mid = conn.execute("SELECT meter_id FROM meter_map WHERE ext_id = ?", (ids["apt"],)).fetchone()[0]
         conn.execute("UPDATE readings SET value_wh = value_wh + 20000000 WHERE meter_id = ? AND ts >= ?", (mid, at))
         conn.execute("UPDATE readings SET flags = flags | ? WHERE meter_id = ? AND ts = ?", (ec.F_JUMP_ACCEPTED, mid, at + 3600))
         conn.execute("UPDATE readings SET flags = flags | ? WHERE meter_id = ? AND ts = ?", (ec.F_GLITCH, mid, at))
@@ -281,7 +281,7 @@ def test_the_automatic_water_bill_waits_and_says_why(app):
 @pytest.mark.parametrize("load,extra,waits", [
     (120_000, 0, []),                  # 120 kW all day, a limit of 10: every reading is a jump, and none of them is unusual
     (120_000, 5_000_000, ["jump"]),    # the same meter with one false reading
-    (5_000, 5_000_000, ["jump"]),
+    (5_000, 5_000_000, ["uncounted"]),  # METER-LEVEL-MEMORY-2800: more than fifty times the limit is not counted, and waits all the same
     (5_000, 0, []),
 ])
 def test_the_real_store_of_electricity_tells_a_false_jump_from_a_low_limit(app, load, extra, waits):

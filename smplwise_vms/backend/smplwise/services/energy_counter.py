@@ -238,6 +238,9 @@ def _own_pace(state: CounterState, ts: int, value_wh: int, max_kw: float, profil
     return out
 
 
+DOUBTS = ("maybe_reset", "overcounted")  # of the kinds of `step_event`: a person has to look, there is no pace to judge by
+
+
 def step_event(flags: int, p: int, held: int | None) -> tuple[str, int | None]:
     """What a step that was decided is, from the stored readings: ("jump_accepted", the energy it added), ("rebase", what it showed above P and was not
     counted; None when no held reading is kept), ("level_down", by how much it went down and stayed), ("maybe_reset", what is missing if the counter began

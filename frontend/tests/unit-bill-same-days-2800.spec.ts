@@ -63,6 +63,10 @@ test('a step of the counter: what happened, the day, the amount, and whether it 
   expect(readingsText([step({ kind: 'held' })], 'energy').rows).toEqual(['המונה לוח ראשי שלח ב־10 בספטמבר קריאה שגבוהה מהקודמת ב־412.50 קוט״ש. היא עוד לא נספרה.']);
   expect(readingsText([step({ kind: 'held', amount: null })], 'energy').rows).toEqual(['המונה לוח ראשי שלח ב־10 בספטמבר קריאה נמוכה מהקודמת. היא עוד לא נספרה.']);
   expect(readingsText([step({ kind: 'uncounted', amount: '150066.00' })], 'energy').rows).toEqual(['המונה לוח ראשי קפץ ב־10 בספטמבר ב־150066.00 קוט״ש. הקפיצה לא נספרה בחשבון.']);
+  // METER-LEVEL-MEMORY-2800: what is missing if the counter began again, and what false numbers added
+  expect(readingsText([step({ kind: 'maybe_reset', amount: '63.47' })], 'energy').rows).toEqual(['המונה לוח ראשי הראה ב־10 בספטמבר מספר נמוך וחזר לרמה שלו. אם הוא התאפס אז, חסרים בחשבון 63.47 קוט״ש.']);
+  expect(readingsText([step({ kind: 'overcounted', amount: '9.00' })], 'water').rows).toEqual(['המונה לוח ראשי הראה מספרים שגויים וחזר לרמה שלו ב־10 בספטמבר. בחשבון יש 9.00 מ״ק יותר ממה שהוא מדד.']);
+  expect(smallSteps([step({ kind: 'overcounted', amount: '0.30' })], 'energy').rows[0]).toContain('בחשבון יש 0.30 קוט״ש יותר');
   expect(readingsText([step()], 'water').rows[0]).toContain('412.50 מ״ק');
 });
 

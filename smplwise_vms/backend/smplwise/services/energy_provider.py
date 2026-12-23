@@ -192,15 +192,18 @@ def window_from_daily(rows: dict[dt.date, tuple[int, int, int]], start: dt.date,
     return HistoryWindow(start, end, wh, "full" if full else "partial", with_data, days_total)
 
 
+NO_PACE = ("reset", *ec.DOUBTS)  # not a rise of the meter: there is nothing to compare
+
+
 def odd_events(store: st.EnergyStore, meter_id: str, start: int, end: int, limit: float, scale: Callable[[int, int], int] | None = None) -> list[MeterEvent]:
     """`steps` of a provider, electricity and water: every step of the store with how much of it is beyond the ordinary pace of the meter
     (BILL-JUMP-HOLD-2800). `limit`: of the meter, a second. The readings are read again only when a jump is among the steps."""
     found = store.odd_steps(meter_id, start, end)
-    rises = store.rises(meter_id, start, end) if any(kind != "reset" and wh is not None for _ts, kind, wh in found) else {}
+    rises = store.rises(meter_id, start, end) if any(kind not in NO_PACE and wh is not None for _ts, kind, wh in found) else {}
     out = []
     for ts, kind, wh in found:
         # a jump is told a second before the reading that waited, and at its own time when none did
-        rise = None if kind == "reset" else rises.get(None) if kind == "held" else rises.get(ts + 1, rises.get(ts))
+        rise = None if kind in NO_PACE else rises.get(None) if kind == "held" else rises.get(ts + 1, rises.get(ts))
         beyond, over, parts = (rise.beyond, rise.over(limit), rise.parts) if rise is not None else (None, None, ())
         if scale is not None:
             wh, beyond, over = (None if x is None else scale(ts, x) for x in (wh, beyond, over))

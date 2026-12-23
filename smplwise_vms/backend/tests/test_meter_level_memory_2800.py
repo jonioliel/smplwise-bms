@@ -308,6 +308,17 @@ def test_a_low_number_that_may_have_been_a_restart_is_told_on_the_bill(field):
     assert float(bill["kwh"]) == 28.8 and "3.90" in note["text_he"] and "03:19" in note["text_he"] and note["text_i18n"], (bill["kwh"], note)
 
 
+def test_what_a_false_hour_added_is_told_on_the_bill(field):
+    """Another meter's number for an hour, rising three times as fast: the bill says how much of it stayed in the usage, and not that the counter began again."""
+    field.wrong = lambda k: BASE * 3 + 3 * k if 100 <= k < 112 else None
+    account = field.account()
+    field.minutes(24 * 60 + 5)
+    bill = field.bill(account, 1)
+    [note] = [n for n in bill["snapshot"]["notes"] if n["code"] in ("overcounted", "meter_reset", "jump_counted", "jump_not_counted", "reset_in_doubt")]
+    more = float(bill["kwh"]) - 288.0
+    assert note["code"] == "overcounted" and more > 0 and float(note["text_i18n"]["p"]["amount"]) == pytest.approx(more, abs=0.01), (bill["kwh"], note)
+
+
 def test_a_water_meter_that_measures_above_its_flow_says_so(water):
     """60,000 litres an hour on a meter of 20,000."""
     c, settings, mid, _account = water

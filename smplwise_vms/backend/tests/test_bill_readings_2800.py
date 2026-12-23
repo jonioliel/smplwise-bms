@@ -218,7 +218,7 @@ BEFORE = [(0, 0), (900, 100), (1800, 200)]
     ([(2700, 300 + UP), (3600, 400 + UP)], ("jump", 2699, 900_100)),
     ([(2700, 300 + UP)], ("held", 2700, 900_100)),
     ([(2700, 300 + DROP)], ("held", 2700, None)),                             # lower than the reading before it
-    ([(2700, 300 - 990_000), (3600, 400 - 990_000)], ("reset", 3600, 10_400)),
+    ([(2700, 300 - 990_000), (3600, 400 - 990_000)], ("reset", 2699, 10_300)),  # METER-LEVEL-MEMORY-2800: at the reading that showed it
     ([(2700, 300 + DROP), (3600, 400 + DROP)], ("reset", 2699, 0)),           # a lower level that stayed: nothing was counted in that step
 ])
 def test_the_electricity_provider_tells_each_kind_of_step(app, rows, step):
@@ -273,7 +273,7 @@ def test_a_jump_that_an_earlier_version_counted_at_once_is_not_told_for_the_days
 def test_the_same_number_sent_again_stays_held_from_the_day_it_was_first_sent(app):
     same = [(2700 + 3600 * i, 300 - 990_000) for i in range(5)]
     assert _raw(app, BEFORE + same) == [("held", 2700, None)]
-    assert _raw(app, [(8 * 3600, 400 - 990_000)]) == [("reset", 8 * 3600, 10_400)]
+    assert _raw(app, [(8 * 3600, 400 - 990_000)]) == [("reset", 2699, 10_300)]
 
 
 def test_a_restart_that_an_earlier_version_counted_at_once_is_its_own_reading(app):

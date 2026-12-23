@@ -866,6 +866,8 @@ export const en = {
   'מחכה לאישור: בתקופה יש קריאה חריגה של מונה': 'Waiting for approval: the period has an unusual reading of a meter',
   'המונה {meter} התחיל מחדש ב־{day}. בקריאה הראשונה אחרי האיפוס נספרו {n} {unit}.': 'The meter {meter} restarted on {day}. The first reading after the restart counted {n} {unit}.',
   'המונה {meter} קפץ ב־{day} ב־{n} {unit}. הקפיצה נספרה בחשבון.': 'The meter {meter} jumped on {day} by {n} {unit}. The jump is counted in the bill.',
+  'המונה {meter} הראה ב־{day} מספר נמוך וחזר לרמה שלו. אם הוא התאפס אז, חסרים בחשבון {n} {unit}.': 'The meter {meter} showed a low number on {day} and went back to its level. If it was reset then, {n} {unit} are missing from the bill.',
+  'המונה {meter} הראה מספרים שגויים וחזר לרמה שלו ב־{day}. בחשבון יש {n} {unit} יותר ממה שהוא מדד.': 'The meter {meter} showed wrong numbers and went back to its level on {day}. The bill has {n} {unit} more than it measured.',
   'המונה {meter} קפץ ב־{day} ב־{n} {unit}. הקפיצה לא נספרה בחשבון.': 'The meter {meter} jumped on {day} by {n} {unit}. The jump is not counted in the bill.',
   'הימים עד {day} לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו.': 'The days until {day} were not checked for unusual readings, because the readings were already deleted.',
   'המונה {meter} קפץ ב־{day}. הקפיצה נספרה בחשבון.': 'The meter {meter} jumped on {day}. The jump is counted in the bill.',

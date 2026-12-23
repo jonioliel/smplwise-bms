@@ -970,8 +970,8 @@ class EnergyStore:
             (mid, start, ec.F_JUMP_ACCEPTED | ec.F_REBASE | ec.F_RESET | ec.F_MAYBE_RESET | ec.F_RETURNED, end, NOT_ACCEPTED, end)).fetchall()  # the first accepted one after the end confirms what was held at the end
         undone = self._undone(conn, mid, [(r["ts"], r["value_wh"], r["flags"]) for r in found if r["flags"] & ec.F_RETURNED])
         rows = [(r, self._was_held(conn, mid, r["ts"])) for r in found if r["t0"] is not None and not any(a < r["ts"] <= b for a, b, _over, _level in undone)]
-        out = [(ts, ec.F_RETURNED, wh, None) for _then, ts, wh, _level in undone if wh]
-        out += [(ts, ec.F_MAYBE_RESET, level, 0) for _then, ts, _wh, level in undone if level is not None]
+        out = [(ts - 1, ec.F_RETURNED, wh, None) for _then, ts, wh, _level in undone if wh]  # counted before the reading that was back
+        out += [(ts - 1, ec.F_MAYBE_RESET, level, 0) for _then, ts, _wh, level in undone if level is not None]
         out += [(h[0] - 1, r["flags"], r["p"], h[1]) if h is not None else (r["ts"], r["flags"], r["p"], None) for r, h in rows if not r["flags"] & ec.F_RESET]
         for r, h in rows:
             if r["flags"] & (ec.F_RESET | ec.F_REBASE) and not r["flags"] & ec.F_MANUAL and not (h is not None and h[1] > r["p"]) and (up := conn.execute(
@@ -984,8 +984,9 @@ class EnergyStore:
     def odd_steps(self, ext_id: str, start: int, end: int) -> list[tuple[int, str, int | None]]:
         """BILL-SAME-DAYS-WARN-2800: what was not an ordinary reading and touches (start, end), oldest first: [(ts, kind, amount)]. Only what the counter
         rules wrote on the readings, so only while these are kept: jump (counted), uncounted (a jump that was not), reset (the counter began again: what
-        it shows since; 0 for a lower level that stayed), held (waits for the next reading; None when it is lower). A restart that the source announces
-        and a meter that was replaced are ordinary."""
+        it shows since; 0 for a lower level that stayed), held (waits for the next reading; None when it is lower), maybe_reset (dropped, and this is missing if the
+        counter began again), overcounted (what false numbers added before the counter was back at its level). A restart that the source announces and a
+        meter that was replaced are ordinary."""
         with self.db.connection(mode="read", label="energy.odd_steps") as conn:
             mid = self._mid(conn, ext_id, create=False)
             if mid is None:
@@ -998,9 +999,7 @@ class EnergyStore:
         for ts, flags, p, held in self.steps(ext_id, start, last):  # the second before the reading that jumped, whenever it was confirmed
             if not flags & ordinary and (held is not None or ts > start):
                 kind, up = ec.step_event(flags, p, held)
-                if kind in ("maybe_reset", "overcounted"):
-                    continue  # the bill tells these, with the amount (reset_in_doubt, overcounted)
-                out.append((ts, "jump", up) if kind == "jump_accepted" else (ts, "uncounted", up) if up and kind == "rebase" else (ts, "reset", 0))
+                out.append((ts, "jump", up) if kind == "jump_accepted" else (ts, "uncounted", up) if up and kind == "rebase" else (ts, kind, up) if kind in ec.DOUBTS else (ts, "reset", 0))
         if cur is not None and cur["held_ts"] is not None and cur["last_ts"] < end and cur["held_ts"] > start:
             up = cur["held_value_wh"] - cur["last_value_wh"]
             out.append((cur["held_ts"], "held", up if up > 0 else None))
