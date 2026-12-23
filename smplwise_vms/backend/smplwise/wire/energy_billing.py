@@ -26,6 +26,24 @@ class EnergyPeriod(WireModel):
     to: str
 
 
+class EnergyBillingGap(EnergyPeriod):
+    """BILL-DRAFT-CLEANUP-2800: days on no bill. `cancelled`: a bill of them was cancelled; without it they are between two issued bills."""
+    cancelled: bool = False
+
+
+class EnergyDaysGivenUp(EnergyPeriod):
+    """Days that get no bill because somebody decided so, and why."""
+    reason: str
+    at: str
+    by: str | None
+
+
+class EnergyMissingDays(WireModel):
+    """The days of an account on no bill, after one of the decisions about them (electricity and water)."""
+    billing_gaps: list[EnergyBillingGap]
+    days_given_up: list[EnergyDaysGivenUp]
+
+
 # ---------------------------------------------------------------- time-of-use definition (ELECTRICITY_TOU.md section 2)
 
 class EnergyTouNamed(WireModel):
@@ -240,8 +258,10 @@ class EnergyAccountStatus(WireModel):
     notes: list[EnergyNote]
     error_code: str = None
     amount_so_far: str = None
-    billing_gaps: list[EnergyPeriod] = []
-    """DATA-RULES-2-2550 (additive): the days between the account's issued bills that no bill covers (`to` inclusive), oldest first."""
+    billing_gaps: list[EnergyBillingGap] = []
+    """DATA-RULES-2-2550 (additive): the days that should be on a bill and are on none (`to` inclusive), oldest first."""
+    days_given_up: list[EnergyDaysGivenUp] = None
+    """BILL-DRAFT-CLEANUP-2800 (additive): the days that get no bill by decision; only for a reader of the bills."""
 
 
 class EnergyBillList(WireModel):
@@ -477,6 +497,20 @@ class EnergyPdfEngine(WireModel):
     fallback_after_s: int | float
 
 
+class EnergyHowToPay(WireModel):
+    """How a resident pays a bill (RESIDENT-BILLS-2790): shown in the residents' app beside a bill that is to pay, never printed or sealed.
+    An empty field is `""`. `updated_at`, `updated_by`: the last save that changed one of them; null while nobody wrote any."""
+    text: str
+    payee: str
+    bank: str
+    branch: str
+    account: str
+    link: str
+    phone: str
+    updated_at: str | None
+    updated_by: str | None
+
+
 class EnergyBillingSettings(WireModel):
     """The billing settings (shared with water); `pdf_engine` on GET only (null while a test renderer is registered)."""
     revision: int
@@ -486,6 +520,7 @@ class EnergyBillingSettings(WireModel):
     numbering: EnergyNumbering
     auto: EnergyAutoSettings
     logo: EnergyLogo | None
+    how_to_pay: EnergyHowToPay
     pdf_engine: EnergyPdfEngine | None = None
 
 
@@ -519,6 +554,17 @@ class EnergyBillPdf(WireModel):
     engine: str | None
 
 
+class EnergyChangedDetail(WireModel):
+    field: Literal["name", "address", "phone", "email", "tax_id"]
+    was: str
+    now: str
+
+
+class EnergyAccountCustomerNow(WireModel):
+    id: str
+    name: str
+
+
 class EnergyBill(EnergyBillSummary):
     """A bill with its sealed document (`snapshot`, ELECTRICITY_BILL_SNAPSHOT.md), the life-cycle marks, the allowed actions and the PDF."""
     snapshot: dict[str, Any]
@@ -531,6 +577,10 @@ class EnergyBill(EnergyBillSummary):
     notes: list[EnergyNote]
     """I18N-SYSNOTES-2631: the snapshot's notes for the screens, in the reader's language (outside the sealed snapshot, whose bytes
     and hash do not change)."""
+    changed_details: list[EnergyChangedDetail] = None
+    """BILL-CORRECT-CUSTOMER-2800 (additive, a draft of a correction): the customer's details that differ from the bill it corrects."""
+    account_customer: EnergyAccountCustomerNow = None
+    """BILL-CORRECT-CUSTOMER-2800 (additive, a draft): whose the account is today, when that is not the customer of the draft."""
 
 
 class EnergyBillCounts(WireModel):

@@ -291,6 +291,15 @@ test.describe('electricity: retention settings', () => {
     expect(patch?.body).toEqual({ 'energy.raw_retention_days': 120 });
   });
 
+  test('TURNOVER-HOUR-AND-CARD-2800: the page says that a day which two customers share is not deleted, when there is one', async ({ page }) => {
+    for (const [splitDays, says] of [[undefined, false], [0, false], [3, true]] as const) {
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+      await open(page, '/system/infra/retention', { perms: PERMS.admin, splitDays });
+      const kept = page.locator(`${SECTION} [data-retention-kept]`);
+      await expect(kept).toHaveText(says ? 'נתונים בתוך תקופה של טיוטה פתוחה לא נמחקים, וגם לא רבעי השעה של יום שהתחלק בין שני לקוחות.' : 'נתונים בתוך תקופה של טיוטה פתוחה לא נמחקים.', { timeout: 15_000 });
+    }
+  });
+
   test('METER-SETTINGS-2790: a shorter time says from what date it deletes and asks first; a time that leaves nothing out is saved at once', async ({ page }) => {
     const ago = (days: number) => new Date(Date.now() - days * 86_400_000);
     const day = (d: Date) => new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Jerusalem' }).format(d).replaceAll('/', '.');

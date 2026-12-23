@@ -120,6 +120,13 @@ TEXTS: dict[str, tuple[str, str]] = {
     "backups.none_yet": ("אין עדיין", "none yet"),
     "backups.h_ago": (" · לפני {n} שע׳", " · {n} h ago"),
     "backups.detail": ("{count} גיבויים · אחרון {last}{age}", "{count} backups · last {last}{age}"),
+    # PRE-UPGRADE-COPY-2800: an upgrade that went on without its safety copy
+    "pre_upgrade.none": ("לא נוצר עותק לפני השדרוג ל־{version}: {reason}", "No copy was made before the upgrade to {version}: {reason}"),
+    "pre_upgrade.until": ("ההודעה תיעלם אחרי הגיבוי התקין הבא", "This goes away after the next good backup"),
+    "pre_upgrade.no_space": ("אין מספיק מקום בדיסק", "there is not enough space on the disk"),
+    "pre_upgrade.denied": ("אין אפשרות לכתוב לתיקיית הגיבויים", "the backups folder cannot be written to"),
+    "pre_upgrade.unread": ("קריאת הנתונים נכשלה", "the data could not be read"),
+    "pre_upgrade.failed": ("הכתיבה נכשלה", "the write failed"),
     # optional checks
     "portal.label": ("קליטת בקשות כניסה לפורטל ספקים", "Vendor portal sign-in request intake"),
     "portal.detail": ("{accepted} בקשות התקבלו · {dropped} בקשות נפלו (בשעה האחרונה: {dropped_1h}) · תור {depth}/{max}",

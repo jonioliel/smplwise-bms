@@ -199,6 +199,9 @@ PERMISSIONS: dict[str, tuple[str, str]] = {
     "calendar.configure": ("יומנים: הגדרות המודול", "Calendars: module settings"),
     "calendar.connect": ("יומנים: חיבור יומנים חיצוניים ופידים", "Calendars: connect external calendars and feeds"),
     # TENANTS-CORE-2690: Tenant Relations (CR-TENANTS-2690 section 7.1)
+    "customers.manage": ("לקוחות: הוספה, עריכה, התאמה לדיירים, החלפה, וחשבונות חשמל ומים",
+                         "Customers: add, edit, match with residents, change, and electricity and water accounts"),
+    "customers.bills": ("לקוחות: סכומים, הפקת חיובים וסימון שנשלחו", "Customers: amounts, issuing bills and marking them as sent"),
     "tenants.view": ("קשרי דיירים: צפייה ביחידות ובכרטיסי הדיירים (בלי מספרי טלפון)", "Tenant Relations: view units and resident cards (without phone numbers)"),
     "tenants.manage": ("קשרי דיירים: ניהול כרטיסי דיירים, ייבוא, שליחת קישור לאפליקציה וניתוק טלפונים", "Tenant Relations: manage resident cards, import, send the app link and disconnect phones"),
     "tenants.structure": ("קשרי דיירים: עריכת מבנה היחידות (אשף, קומות, איחוד והסרה)", "Tenant Relations: edit the unit structure (wizard, floors, merge and remove)"),
@@ -266,6 +269,8 @@ TEXTS: dict[str, tuple[str, str]] = {
     "role_needs_permission": ("תפקיד חייב לכלול לפחות הרשאה אחת.", "A role must include at least one permission."),
     "sensitive_role_not_delegable": ("תפקיד עם הרשאה רגישה או עם שיוך תפקידים אינו ניתן להאצלה למנהל אתר.",
                                      "A role with a sensitive permission or with role assignment cannot be delegated to a site administrator."),
+    "customers_installation_only": ("תפקיד עם ניהול לקוחות אפשר לתת כרגע רק על כל ההתקנה, ולא על אתר, בניין או קומה.",
+                                    "For now a role with customer management can only be given for the whole installation, not for a site, a building or a floor."),
 }
 
 register("perm", PERMISSIONS)

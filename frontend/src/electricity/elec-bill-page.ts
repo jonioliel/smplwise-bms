@@ -17,6 +17,7 @@ import { ElecBase, alertBox, billChip, n, skeleton, stateBox, type LoadState } f
 import './elec-bill-paper';
 import { baseNumber, f2, fmtDate, ilsOr, fmtDateTime, fmtRange, isIsoDate, openingSource, readingText } from './elec-format';
 import { addManualReading, effectText, parseReading } from '../api/electricity-readings';
+import { billCustomerNotes } from './bill-customer-note';
 import { go, href, route } from './elec-routes';
 import { dateInputLang } from '../api/day-format';
 import { tr } from '../i18n/msg/electricity';
@@ -191,6 +192,7 @@ export class ElecBillPage extends ElecBase {
       ${this.phone ? html`<div class="row" data-actions>${actions}</div>` : nothing}
       ${this.pdfNotice(b)}
       ${b.state === 'void' && b.void ? alertBox('err', html`<b>${tr('בוטל:')}</b> ${b.void.reason}`) : nothing}
+      ${billCustomerNotes(b)}
       ${warnings.map((x) => alertBox('warn', x.text ?? x.text_he))}
       <div class="cols side-l"><div style="min-inline-size:0"><elec-bill-paper .snapshot=${s} watermark=${wm} .hash=${(b.snapshot_sha256 ?? '').slice(0, 12).replace(/(.{4})/g, '$1 ').trim()} .logo=${this.logoSrc()}></elec-bill-paper></div><div class="col">${side}</div></div>
       ${this.daily && s.tou ? this.dailyTable(s.tou) : nothing}
@@ -355,7 +357,7 @@ export class ElecBillPage extends ElecBase {
         <sw-button variant="primary" slot="actions" data-confirm ?disabled=${this.busy || !isIsoDate(this.date)} @click=${() => void this.act(() => elec().markPaid(b.id, { at: this.date, reference: this.text.trim(), row_version: b.row_version }))}>${tr('שמירה')}</sw-button>${cancel()}
       </elec-dialog>
       <elec-dialog heading=${tr('קריאת פתיחה - {name}', { name: this.openingMeter?.name ?? '' })} ?open=${this.dlg === 'opening'} data-dialog="opening" @close=${() => this.close()}>
-        <div>${tr('מה הראה המונה ב-')}${n(fmtDate(b.period.from))} ${tr('בשעה 00:00. הצריכה מאז ועד הקריאה הראשונה שנקלטה תתווסף לחיוב.')}
+        <div>${tr('מה הראה המונה ב-')}${n(fmtDate(b.period.from))} ${tr('בשעה {time}. הצריכה מאז ועד הקריאה הראשונה שנקלטה תתווסף לחיוב.', { time: b.snapshot.period.from_time ?? '00:00' })}
           ${tr('אם חלק מהזמן הזה כבר נמדד במערכת, תתווסף רק הצריכה שלפני המדידה הראשונה; אם הוא כולו נמדד, לא תתווסף צריכה והקריאה לא תישמר.')}</div>
         <div class="form">
           <div class="fld"><label for="ov">${tr('קריאה (קוט״ש)')}</label><input id="ov" class="ltr ${this.text && parseReading(this.text) === null ? 'err' : ''}" inputmode="decimal" data-opening-value .value=${this.text} @input=${(e: Event) => (this.text = (e.target as HTMLInputElement).value)} /></div>

@@ -64,7 +64,7 @@ BLOCKED_EXACT = frozenset({
     "media.control", "media.power", "media.public", "media.bulk", "media.layout", "media.group", "media.queue", "media.cast", "media.announce",
     "system.update", "backup.manage", "bridge.key.rotate", "users.ha_manage", "identity.local.manage", "rbac.assign", "rbac.roles.manage",
     "script.run", "automation.manage", "scene.manage", "script.manage", "schedule.manage", "rules.ha_notify", "notify.manage",
-    "generator.manage", "energy.manage", "water.manage", "infra.elevators.manage", "infra.temperature.manage",
+    "generator.manage", "energy.manage", "water.manage", "customers.manage", "infra.elevators.manage", "infra.temperature.manage",
     "messaging.accounts.manage", "access.people.message", "access.pin.generate", "access.external.grant", "access.cards.capture",
     "access.visitor.invite",  # EXTERNALBUILD-297: a demo session never invites a visitor (a code would be generated for a real door)
 })

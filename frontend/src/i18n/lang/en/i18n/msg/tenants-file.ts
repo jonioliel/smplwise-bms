@@ -26,7 +26,11 @@ export const en = {
   'גישה ודלתות': 'Access and doors',
   'דווח': 'Reported',
   'דחופה': 'Urgent',
+  'דיווח על תשלום חשבון': 'Bill payment reported',
+  'דיווח תשלום נדחה': 'Payment report declined',
   'דיווח תשלום': 'Payment reported',
+  'חשבון נפתח': 'Bill opened',
+  'קובץ חשבון נפתח': 'Bill file opened',
   'דרישת תשלום נמחקה': 'Payment demand deleted',
   'דרישת תשלום נסגרה': 'Payment demand closed',
   'דרישת תשלום נפתחה': 'Payment demand opened',
@@ -141,6 +145,8 @@ export const en = {
   'עותק המידע מוכן': 'Data copy ready',
   'בקשת פרטיות נדחתה': 'Privacy request declined',
   'בקשה בוטלה': 'Request withdrawn',
+  'אושר שהמספר החדש של אותו דייר': 'New number confirmed as the same resident',
+  'בוטל האישור למספר החדש': 'Confirmation of the new number taken back',
   // TENANTS-MULTI-UNIT: a payment row of a person with several units names its unit
   // UNIT-TYPES-2780: what a unit's history row says changed
   'סוג': 'Type',

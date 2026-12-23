@@ -50,17 +50,17 @@ import re
 import time
 import unicodedata
 from typing import Any
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Request
 from fastapi.responses import Response
 
 from ...audit import audit
-from ...db import get_setting, new_id, now_iso
+from ...db import new_id, now_iso
 from . import activity, gate_card_units
 from . import gate_payments_store as pstore
 from . import settings_doc as sd
 from .gate_app import GateAnswer, resident, write_once
+from .gate_devices import zone
 from .gate_unit_names import add_names
 from .model import UNIT_KINDS, FieldInvalid, clean_text
 
@@ -81,8 +81,6 @@ PERIODS_PER_PASS = 3  # at most this many periods of one demand are opened in on
 RESIDENT_ROWS_MAX = 60  # the settled rows (paid, exempt) a resident is served, the newest first
 RESIDENT_OPEN_MAX = 500  # a safety cap only: every open row is served, the oldest first
 AUDIENCE_MAX = 500
-ZONE_KEY = "time.zone"
-DEFAULT_ZONE = "Asia/Jerusalem"
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
 
 
@@ -220,14 +218,6 @@ def refused_text(field: str, value: str) -> bool:
 
 def _now() -> float:
     return time.time()
-
-
-def zone(conn: Any) -> ZoneInfo:
-    name = get_setting(conn, ZONE_KEY, DEFAULT_ZONE) or DEFAULT_ZONE
-    try:
-        return ZoneInfo(name)
-    except (ZoneInfoNotFoundError, ValueError, OSError):
-        return ZoneInfo(DEFAULT_ZONE)
 
 
 def today(conn: Any) -> str:

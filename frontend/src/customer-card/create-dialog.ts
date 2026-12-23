@@ -13,6 +13,7 @@ import { checkedOf } from '../components/sw-checkbox-logic';
 import { CUSTOMER_EMAIL } from '../components/customer-form';
 import { dateInputLang } from '../api/day-format';
 import { describeError } from '../api/client';
+import { CUSTOMERS_MANAGE, holdsCustomers } from '../electricity/access';
 import type { CustomerPreview } from '../api/generated/wire-customer-doors';
 import { TabsModeController } from '../shell/tabs-mode';
 import { residentsCss } from '../tenants/residents-styles';
@@ -184,7 +185,7 @@ export class CustomerCreateDialog extends LitElement {
   /** The one customer of the chosen place, when the new one can only come in his place. */
   private get swaps(): Holder | null {
     const [h, ...more] = this.preview?.customers ?? [];
-    if (!this.placed || this.together || !h || more.length || !canTurnover(!!this.preview?.can_contact)) return null;
+    if (!this.placed || this.together || !h || more.length || !canTurnover(!!this.preview?.can_contact || holdsCustomers(CUSTOMERS_MANAGE))) return null;
     return (h.unit_id ?? h.floor_id) === (this.where === 'floor' ? this.floor : this.picked.length === 1 ? this.picked[0] : '') ? h : null;
   }
   private fromTurnover(end: TurnoverEnd, next: string) {

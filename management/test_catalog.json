@@ -32906,12 +32906,14 @@
       "The pixel specs that hold the row, on the runner"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-22 with the 2.78 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-22 with the 2.78 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-RELEASE-2780-TRAIN-1",
@@ -33139,12 +33141,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The boarding branches merge onto 2.78.0 as published (v2.78.0, e7b0db713); the generated files are regenerated, never hand-merged; the migrations follow 0262 without a gap; the UI is rebuilt with the bundle budget enforced; a full runner gate is green (or its failures are fixed and a targeted re-run is green); the train document lists what boarded, what did not and what was not run",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-METER-READ-SPEED-2790-1",
@@ -33163,12 +33167,14 @@
       "python -m pytest tests/test_meter_read_speed_2790.py"
     ],
     "expected": "No difference in any number; the two pages open the same number of connections for two meters and for nine",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-METER-RESTORE-KEEP-2790-1",
@@ -33187,12 +33193,14 @@
       "cd smplwise_vms/backend && python -m pytest tests/test_meter_restore_keep_2790.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-HISTORY-SIZE-2790-1",
@@ -33211,12 +33219,14 @@
       "cd smplwise_vms/backend && python -m pytest tests/test_history_size_2790.py tests/test_ha_history.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-SMALL-FINDINGS-2790-1",
@@ -33236,12 +33246,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-true-results-2790.spec.ts tests/unit-rollback-runbook-names-2790.spec.ts tests/unit-announce-after-read-2780.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-FLAKY-LOAD-2790-1",
@@ -33261,12 +33273,14 @@
       "cd frontend && npx playwright test tests/evidence-sw-slow-disk-2790.spec.ts --project=desktop"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-CAMERA-DENY-REST-2790-1",
@@ -33285,12 +33299,14 @@
       "python -m pytest tests/test_camera_deny_rest_2790.py tests/test_camera_deny_reports_2780.py tests/test_rbac_camera_scope.py tests/test_page_access_2770.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-METER-TOTALS-2790-1",
@@ -33309,12 +33325,14 @@
       "cd smplwise_vms/backend && python -m pytest tests/test_meter_parts_2790.py tests/test_meter_totals_2790.py tests/test_meter_totals_bills_2790.py tests/test_damaged_file_closed_2790.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-ELEC-ONE-PLACE-2790-1",
@@ -33334,12 +33352,14 @@
       "cd smplwise_vms/backend && pytest tests/test_meter_totals_2790.py"
     ],
     "expected": "All tests pass on the desktop, tablet and mobile projects",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-CUSTOMER-CARD-2780-1",
@@ -33360,12 +33380,14 @@
       "npx playwright test tests/customer-card-on-2780.spec.ts tests/customer-card-off-2780.spec.ts tests/customer-card-care-2780.spec.ts --workers=2"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-CUSTOMER-TWO-DOORS-2780-1",
@@ -33384,12 +33406,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_customer_doors_2780.py smplwise_vms/backend/tests/test_customers_2780.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-CUSTOMER-TURNOVER-2780-1",
@@ -33408,12 +33432,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_customer_turnover_2780.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-CUSTOMER-TURNOVER-UI-2780-1",
@@ -33433,12 +33459,14 @@
       "npx playwright test tests/customer-turnover-2780.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-UNIT-TYPES-2780-1",
@@ -33459,12 +33487,14 @@
       "npx playwright test tests/evidence-unit-types-2780.spec.ts --workers=1"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-CUSTOMER-FIXUPS-2790-1",
@@ -33484,12 +33514,14 @@
       "npx playwright test tests/customer-fixups-2790.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-CUSTOMERS-2790-1",
@@ -33510,12 +33542,14 @@
       "npx playwright test -c playwright.unit.config.ts unit-customers-2790"
     ],
     "expected": "All tests pass on desktop, tablet and phone",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-CUSTOMER-REVIEW-2790-1",
@@ -33535,12 +33569,14 @@
       "npx playwright test tests/customer-review-2790.spec.ts tests/customer-review-structure-2790.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-CUSTOMERS-SPEED-2790-1",
@@ -33559,12 +33595,14 @@
       "python -m pytest tests/test_customers_speed_2790.py"
     ],
     "expected": "No byte differs from the reads of before; the number of questions and of openings does not grow with the list",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-BILL-PAPER-2790-1",
@@ -33583,12 +33621,14 @@
       "cd smplwise_vms/backend && python -m pytest tests/test_bill_paper_2790.py tests/test_bill_history_own_2790.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-METER-SETTINGS-2790-1",
@@ -33610,12 +33650,14 @@
       "SW_UNIT_PAGES=1 SW_BASE_URL=<dev server> npx playwright test -c playwright.unit.config.ts tests/unit-meter-settings-pages-2790.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-ANNOUNCE-TARGET-2790-1",
@@ -33635,12 +33677,14 @@
       "cd frontend && npx playwright test tests/evidence-announce-target-2790.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-METERS-A11Y-EXTREME-2790-1",
@@ -33659,12 +33703,14 @@
       "SW_UNIT_PAGES=1 SW_BASE_URL=<dev server> npx playwright test -c playwright.unit.config.ts tests/unit-meters-a11y-extreme-2790.spec.ts"
     ],
     "expected": "All 10 tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-TURNOVER-SEAL-2790-1",
@@ -33683,12 +33729,14 @@
       "cd smplwise_vms/backend && python -m pytest tests/test_turnover_seal_2790.py tests/test_account_customer_change_2790.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-GUIDES-2790-1",
@@ -33707,12 +33755,14 @@
       "python scripts/build_guide.py --check"
     ],
     "expected": "Exit code 0",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-FLAKY-TENANTS-2790-1",
@@ -33732,12 +33782,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-load-lab-2790.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-METERS-RATIO-WORD-2790-1",
@@ -33756,12 +33808,14 @@
       "cd frontend && npx playwright test tests/meters-easy-connect-2780.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-TURNOVER-LOCK-REASON-2790-1",
@@ -33780,12 +33834,14 @@
       "cd frontend && npx playwright test tests/customer-approval-2790.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-METER-PLACE-EMPTY-2790-1",
@@ -33804,12 +33860,14 @@
       "cd frontend && npx playwright test tests/meter-place-empty-2790.spec.ts tests/meters-easy-connect-2780.spec.ts --project=desktop"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-BILL-NUMBER-RESTORE-2790-1",
@@ -33828,12 +33886,14 @@
       "cd smplwise_vms/backend && python -m pytest tests/test_bill_number_restore_2790.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-ELEC-VIRTUAL-METER-2790-1",
@@ -33853,12 +33913,14 @@
       "cd smplwise_vms/backend && pytest tests/test_meter_totals_2790.py"
     ],
     "expected": "All tests pass on the desktop, tablet and mobile projects",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-METER-FALSE-READING-2790-1",
@@ -33877,12 +33939,14 @@
       "cd smplwise_vms/backend && python -m pytest tests/test_meter_false_reading_2790.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-METER-ORACLE-2790-1",
@@ -33901,12 +33965,14 @@
       "cd smplwise_vms/backend && python -m pytest tests/test_meter_oracle_2790.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-SCHEDULES-OFF-HINT-2790-1",
@@ -33925,12 +33991,14 @@
       "cd frontend && npx playwright test tests/unit-schedules-off-hint-2790.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-SCHED-BAR-FIT-2790-1",
@@ -33949,8 +34017,1115 @@
       "cd frontend && npx playwright test tests/evidence-noscroll-295.spec.ts --project=desktop"
     ],
     "expected": "All tests pass",
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
+  },
+  {
+    "id": "AT-RESTORE-ERASED-2790-1",
+    "requirement_ids": [
+      "R-RESTORE-ERASED-2790-1"
+    ],
+    "task_ids": [
+      "RESTORE-ERASED-2790"
+    ],
+    "title": "Restore an earlier backup, replacing and merging, after a resident was erased",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd smplwise_vms/backend && python -m pytest tests/test_restore_erased_2790.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-restore-left-out-2790.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
+  },
+  {
+    "id": "AT-METER-NOW-FIT-2790-1",
+    "requirement_ids": [
+      "R-METER-NOW-FIT-2790-1"
+    ],
+    "task_ids": [
+      "METER-NOW-FIT-2790"
+    ],
+    "title": "The first screen of a meter with an alert and of one without, five sizes, two languages",
+    "kind": "ui",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "SW_UNIT_PAGES=1 SW_BASE_URL=<dev server> npx playwright test -c playwright.unit.config.ts tests/unit-meter-now-fit-2790.spec.ts"
+    ],
+    "expected": "All 10 tests pass",
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
+  },
+  {
+    "id": "AT-SITE-DELETE-CUSTOMER-2790-1",
+    "requirement_ids": [
+      "R-SITE-DELETE-CUSTOMER-2790-1"
+    ],
+    "task_ids": [
+      "SITE-DELETE-CUSTOMER-2790"
+    ],
+    "title": "A floor is deleted while a customer holds it, with the customers on and off; an undo, a date and a restore for a place that was removed",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd smplwise_vms/backend && python -m pytest tests/test_site_delete_customer_2790.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
+  },
+  {
+    "id": "AT-RESIDENT-BILLS-2790-1",
+    "requirement_ids": [
+      "R-RESIDENT-BILLS-2790-1"
+    ],
+    "task_ids": [
+      "RESIDENT-BILLS-2790"
+    ],
+    "title": "A resident's bills on the gate: who sees which bill, the file, consumption, the report, limits and the log; The file of a water bill from the electricity bill's renderer; an electricity bill did not change",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_resident_bills_2790.py",
+      "python -m pytest smplwise_vms/backend/tests/test_bill_pdf_water_2790.py smplwise_vms/backend/tests/test_bill_pdf.py"
+    ],
+    "expected": "All tests pass",
     "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-RESIDENT-BILLS-UI-2800-1",
+    "requirement_ids": [
+      "R-RESIDENT-BILLS-UI-2800-1"
+    ],
+    "task_ids": [
+      "RESIDENT-BILLS-UI-2800"
+    ],
+    "title": "The residents' bills on the page: what is to pay, one bill, the list, the consumption, every state, the change of person, the parts' weight; The built page with bills on four sizes, in four languages, light and dark, with the worst realistic data, under the gate's headers; The office's side: how to pay in the settings, the payments residents reported, the bills no resident is shown",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "npx playwright test -c playwright.unit.config.ts tests/unit-resident-bills-2800.spec.ts tests/unit-resident-2690.spec.ts tests/unit-resident-lang-2750.spec.ts tests/unit-resident-same-person-2780.spec.ts",
+      "npx playwright test -c playwright.resident-bills.config.ts --workers=1",
+      "npx playwright test tests/how-to-pay-2800.spec.ts tests/resident-bills-desk-2800.spec.ts --project=desktop --project=tablet --project=mobile",
+      "npx playwright test -c playwright.unit.config.ts tests/unit-how-to-pay-2800.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-BILL-SAME-DAYS-WARN-2800-1",
+    "requirement_ids": [
+      "R-BILL-SAME-DAYS-WARN-2800-1"
+    ],
+    "task_ids": [
+      "BILL-SAME-DAYS-WARN-2800"
+    ],
+    "title": "A person is told before issuing, in electricity and in water, by hand and by the automatic run",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_bill_same_days_2800.py smplwise_vms/backend/tests/test_bill_readings_2800.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-bill-same-days-2800.spec.ts",
+      "cd frontend && npx playwright test tests/bill-same-days-2800.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-METERS-RATIO-2790-1",
+    "requirement_ids": [
+      "R-METERS-RATIO-2790-1"
+    ],
+    "task_ids": [
+      "METERS-RATIO-2790"
+    ],
+    "title": "The transformer ratio of a running meter is corrected from a date on; an issued bill never changes; a bill says the number on the meter; a water meter says its place",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd smplwise_vms/backend && python -m pytest tests/test_meters_ratio_2790.py tests/test_meters_ratio_swap_2790.py tests/test_meters_place_water_2790.py",
+      "cd frontend && npx playwright test tests/meters-ratio-2790.spec.ts",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-meters-ratio-2790.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-HISTORY-DELETE-2800-1",
+    "requirement_ids": [
+      "R-HISTORY-DELETE-2800-1"
+    ],
+    "task_ids": [
+      "HISTORY-DELETE-2800"
+    ],
+    "title": "Old rows go in short transactions, and nobody waits when nothing is old",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_old_rows_2800.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-DOOR-NAMES-AND-STALE-2800-1",
+    "requirement_ids": [
+      "R-DOOR-NAMES-AND-STALE-2800-1"
+    ],
+    "task_ids": [
+      "DOOR-NAMES-AND-STALE-2800"
+    ],
+    "title": "The words of a door on every screen and in the server's texts, and the doors of a guest invitation",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_guest_doors_2800.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-door-names-2800.spec.ts",
+      "cd frontend && npx playwright test tests/evidence-door-names-2800.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-METERS-DIRTY-DATA-2800-1",
+    "requirement_ids": [
+      "R-METERS-DIRTY-DATA-2800-1"
+    ],
+    "task_ids": [
+      "METERS-DIRTY-DATA-2800"
+    ],
+    "title": "Simulated meters, from the report to the bill, in electricity and in water",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_meters_dirty_data_2800.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-SMALL-FINDINGS-2800-1",
+    "requirement_ids": [
+      "R-SMALL-FINDINGS-2800-1"
+    ],
+    "task_ids": [
+      "SMALL-FINDINGS-2800"
+    ],
+    "title": "The plan editor's message outlives the read that follows it, and the guides name rows of the settings",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-true-results-2790.spec.ts tests/unit-rollback-runbook-names-2790.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-NAV-SHIFT-FONT-2800-1",
+    "requirement_ids": [
+      "R-NAV-SHIFT-FONT-2800-1"
+    ],
+    "task_ids": [
+      "NAV-SHIFT-FONT-2800"
+    ],
+    "title": "Every tab marks itself; no text of the pages without a web font is heavier than bold",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-nav-active-tab-2800.spec.ts tests/unit-system-font-weight-2800.spec.ts",
+      "cd frontend && npx playwright test tests/evidence-nav-shift-font-2800.spec.ts",
+      "on Windows, with the dev server: SW_EVIDENCE=1 SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/evidence-nav-shift-font-2800.spec.ts --workers=1"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-A11Y-EXTREME-2800-1",
+    "requirement_ids": [
+      "R-A11Y-EXTREME-2800-1"
+    ],
+    "task_ids": [
+      "A11Y-EXTREME-2800"
+    ],
+    "title": "The customer card, the turnover and the residents' bills in five widths, with long names and large sums",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/A11Y-EXTREME-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-BILL-PAPER-WATER-2800-1",
+    "requirement_ids": [
+      "R-BILL-PAPER-WATER-2800-1"
+    ],
+    "task_ids": [
+      "BILL-PAPER-WATER-2800"
+    ],
+    "title": "The file of a water bill, for the resident and for the staff; an electricity bill did not change",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd smplwise_vms/backend && python -m pytest tests/test_water_bill_pdf_2800.py tests/test_bill_pdf_water_2790.py tests/test_bill_pdf.py",
+      "cd frontend && npx playwright test tests/water-bill-pdf-2800.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-HISTORY-SIZE-2800-1",
+    "requirement_ids": [
+      "R-HISTORY-SIZE-2800-1"
+    ],
+    "task_ids": [
+      "HISTORY-SIZE-2800"
+    ],
+    "title": "The space is given back under load, with repeated stops in the middle",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/HISTORY-SIZE-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANT-COUNT-2800-1",
+    "requirement_ids": [
+      "R-TENANT-COUNT-2800-1"
+    ],
+    "task_ids": [
+      "TENANT-COUNT-2800"
+    ],
+    "title": "A person with two units on two floors: 1 on each floor and 1 in the building, on every screen that shows the sum",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/TENANT-COUNT-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-BILL-DRAFT-CLEANUP-2800-1",
+    "requirement_ids": [
+      "R-BILL-DRAFT-CLEANUP-2800-1"
+    ],
+    "task_ids": [
+      "BILL-DRAFT-CLEANUP-2800"
+    ],
+    "title": "The monthly cleaning with a draft of a correction whose first bill was cancelled: no day of the period is left without a bill or a draft",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd smplwise_vms/backend && python -m pytest tests/test_bill_draft_cleanup_2800.py tests/test_turnover_correction_2800.py",
+      "cd frontend && npx playwright test tests/bill-gaps-2800.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-METER-CLOCK-JUMP-2800-1",
+    "requirement_ids": [
+      "R-METER-CLOCK-JUMP-2800-1"
+    ],
+    "task_ids": [
+      "METER-CLOCK-JUMP-2800"
+    ],
+    "title": "The clock of the server is corrected forward and back while meters report, in electricity and in water",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/METER-CLOCK-JUMP-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-CUSTOMER-ROLE-2800-1",
+    "requirement_ids": [
+      "R-CUSTOMER-ROLE-2800-1"
+    ],
+    "task_ids": [
+      "CUSTOMER-ROLE-2800"
+    ],
+    "title": "The role \"customer management\": every route, what stays outside, who else is not touched, and its screens",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_customer_role_2800.py",
+      "npx playwright test tests/customer-role-2800.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-VIRTUAL-METER-2810-1",
+    "requirement_ids": [
+      "R-VIRTUAL-METER-2810-1"
+    ],
+    "task_ids": [
+      "VIRTUAL-METER-2810"
+    ],
+    "title": "The sum of a virtual meter is the sum of its meters, and a building is not counted twice",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/VIRTUAL-METER-2810.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80; moved to 2.81 the same day.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TURNOVER-HOUR-AND-CARD-2800-1",
+    "requirement_ids": [
+      "R-TURNOVER-HOUR-AND-CARD-2800-1"
+    ],
+    "task_ids": [
+      "TURNOVER-HOUR-AND-CARD-2800"
+    ],
+    "title": "A turnover recorded days later, with an hour, in electricity and in water; the card of whoever enters",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_bill_hours_2800.py smplwise_vms/backend/tests/test_turnover_hour_2800.py smplwise_vms/backend/tests/test_turnover_hour_restore_2800.py smplwise_vms/backend/tests/test_turnover_hour_keeps_2800.py smplwise_vms/backend/tests/test_turnover_hour_beside_2800.py smplwise_vms/backend/tests/test_turnover_card_2800.py smplwise_vms/backend/tests/test_resident_first_day_2800.py smplwise_vms/backend/tests/test_resident_bills_hour_2800.py smplwise_vms/backend/tests/test_meter_and_customer_same_day_2800.py",
+      "cd frontend && npx playwright test tests/turnover-hour-2800.spec.ts tests/customer-turnover-2780.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-MAIL-BY-PERSON-2800-1",
+    "requirement_ids": [
+      "R-MAIL-BY-PERSON-2800-1"
+    ],
+    "task_ids": [
+      "MAIL-BY-PERSON-2800"
+    ],
+    "title": "What each address receives, by person and for the whole installation",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/MAIL-BY-PERSON-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-METER-TOTALS-CHOICE-2800-1",
+    "requirement_ids": [
+      "R-METER-TOTALS-CHOICE-2800-1"
+    ],
+    "task_ids": [
+      "METER-TOTALS-CHOICE-2800"
+    ],
+    "title": "Both choices on every screen and in the monthly report",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/METER-TOTALS-CHOICE-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-BILL-HOW-TO-PAY-2800-1",
+    "requirement_ids": [
+      "R-BILL-HOW-TO-PAY-2800-1"
+    ],
+    "task_ids": [
+      "BILL-HOW-TO-PAY-2800"
+    ],
+    "title": "The text and the details on an unpaid bill, a paid one and without a text; who may change them",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/BILL-HOW-TO-PAY-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-CUSTOMER-SEPARATE-DETAILS-2800-1",
+    "requirement_ids": [
+      "R-CUSTOMER-SEPARATE-DETAILS-2800-1"
+    ],
+    "task_ids": [
+      "CUSTOMER-SEPARATE-DETAILS-2800"
+    ],
+    "title": "A telephone and a mail that were corrected after the match: the list before, the result after, and what each side holds",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/CUSTOMER-SEPARATE-DETAILS-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-METER-LEVEL-MEMORY-2800-1",
+    "requirement_ids": [
+      "R-METER-LEVEL-MEMORY-2800-1"
+    ],
+    "task_ids": [
+      "METER-LEVEL-MEMORY-2800"
+    ],
+    "title": "Invented meters whose truth is known: a drop, a jump, a pace that stays wrong and a limit that is too low",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/METER-LEVEL-MEMORY-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-BILL-CORRECT-CUSTOMER-2800-1",
+    "requirement_ids": [
+      "R-BILL-CORRECT-CUSTOMER-2800-1"
+    ],
+    "task_ids": [
+      "BILL-CORRECT-CUSTOMER-2800"
+    ],
+    "title": "A bill is corrected after a turnover, in electricity and in water: the customer and the days of the correction",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd smplwise_vms/backend && python -m pytest tests/test_bill_correct_customer_2800.py tests/test_bill_correct_details_2800.py tests/test_bill_history_passed_2800.py",
+      "cd frontend && npx playwright test tests/bill-gaps-2800.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-CUSTOMER-RESTORE-CONTACT-2800-1",
+    "requirement_ids": [
+      "R-CUSTOMER-RESTORE-CONTACT-2800-1"
+    ],
+    "task_ids": [
+      "CUSTOMER-RESTORE-CONTACT-2800"
+    ],
+    "title": "A contact is removed after the backup: a merge leaves it removed, a replacement brings it back",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/CUSTOMER-RESTORE-CONTACT-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-BILLS-PAGE-ACCESS-2800-1",
+    "requirement_ids": [
+      "R-BILLS-PAGE-ACCESS-2800-1"
+    ],
+    "task_ids": [
+      "BILLS-PAGE-ACCESS-2800"
+    ],
+    "title": "Every place that shows a bill, for a person with the bills page and for one without it",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/BILLS-PAGE-ACCESS-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-METER-BELL-DEFAULT-2800-1",
+    "requirement_ids": [
+      "R-METER-BELL-DEFAULT-2800-1"
+    ],
+    "task_ids": [
+      "METER-BELL-DEFAULT-2800"
+    ],
+    "title": "The message on a new installation and after an update, switched off, and for whoever is not an administrator",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/METER-BELL-DEFAULT-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-BILL-ADDRESS-APPROVAL-2800-1",
+    "requirement_ids": [
+      "R-BILL-ADDRESS-APPROVAL-2800-1"
+    ],
+    "task_ids": [
+      "BILL-ADDRESS-APPROVAL-2800"
+    ],
+    "title": "A change by a person with the permission and by one without it: where a bill goes before and after the approval",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/BILL-ADDRESS-APPROVAL-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-METER-REPLACE-START-2800-1",
+    "requirement_ids": [
+      "R-METER-REPLACE-START-2800-1"
+    ],
+    "task_ids": [
+      "METER-REPLACE-START-2800"
+    ],
+    "title": "A meter is replaced without a start reading, with a wrong one and with the right one, on the server and on the screen, electricity and water",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/METER-REPLACE-START-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-PRE-UPGRADE-COPY-2800-1",
+    "requirement_ids": [
+      "R-PRE-UPGRADE-COPY-2800-1"
+    ],
+    "task_ids": [
+      "PRE-UPGRADE-COPY-2800"
+    ],
+    "title": "An upgrade whose safety copy could not be written goes on, is said on the health page until the next good backup, and leaves no part of a file",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "Run smplwise_vms/backend/tests/test_pre_upgrade_copy_2800.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-BILL-JUMP-HOLD-2800-1",
+    "requirement_ids": [
+      "R-BILL-JUMP-HOLD-2800-1"
+    ],
+    "task_ids": [
+      "BILL-JUMP-HOLD-2800"
+    ],
+    "title": "An automatic bill with a counted jump, with one that was not counted and without a jump, electricity and water; the approval",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/BILL-JUMP-HOLD-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-CAMERA-DENY-SESSIONS-2800-1",
+    "requirement_ids": [
+      "R-CAMERA-DENY-SESSIONS-2800-1"
+    ],
+    "task_ids": [
+      "CAMERA-DENY-SESSIONS-2800"
+    ],
+    "title": "Live denied, recordings denied, both and neither: each list of sessions follows its own permission",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/CAMERA-DENY-SESSIONS-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-BILL-JUMP-REMOVE-2800-1",
+    "requirement_ids": [
+      "R-BILL-JUMP-REMOVE-2800-1"
+    ],
+    "task_ids": [
+      "BILL-JUMP-REMOVE-2800"
+    ],
+    "title": "A jump is taken off a draft with a reason and without one, and on an issued bill, electricity and water",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/BILL-JUMP-REMOVE-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-RESIDENT-BILLS-PHONE-OK-2800-1",
+    "requirement_ids": [
+      "R-RESIDENT-BILLS-PHONE-OK-2800-1"
+    ],
+    "task_ids": [
+      "RESIDENT-BILLS-PHONE-OK-2800"
+    ],
+    "title": "The bills of the days before a new number: who confirms, taking it back, the setting, a restore, an erasure",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_resident_bills_new_number_2800.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-RELEASE-2800-TRAIN-1",
+    "requirement_ids": [
+      "R-RELEASE-2800-TRAIN-1"
+    ],
+    "task_ids": [
+      "RELEASE-2800-TRAIN"
+    ],
+    "title": "Release train 2.80.0: the bills in the residents' app, the role that keeps the customers, a turnover at an hour, and what is said before a bill is issued",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The boarding branches merge onto 2.79.0 as released (v2.79.0, 274dab673); the generated files are regenerated, never hand-merged; the migrations follow 0265 without a gap; the UI is rebuilt with the bundle budget enforced; a full runner gate is green (or its failures are fixed and a targeted re-run is green); the train document lists what boarded, what did not and what was not run",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.80 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-METER-UNIT-FLIP-2810-1",
+    "requirement_ids": [
+      "R-METER-UNIT-FLIP-2810-1"
+    ],
+    "task_ids": [
+      "METER-UNIT-FLIP-2810"
+    ],
+    "title": "One reading in MWh between readings in kWh: the meter goes on, or says that it stopped, and no consumption is lost",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/METER-UNIT-FLIP-2810.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.81.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-CUSTOMER-CARD-RESIDENT-VIEW-2810-1",
+    "requirement_ids": [
+      "R-CUSTOMER-CARD-RESIDENT-VIEW-2810-1"
+    ],
+    "task_ids": [
+      "CUSTOMER-CARD-RESIDENT-VIEW-2810"
+    ],
+    "title": "What the resident sees, on the card of a customer, is what the residents' app gives",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/CUSTOMER-CARD-RESIDENT-VIEW-2810.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.81.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-METERS-RATIO-REST-2810-1",
+    "requirement_ids": [
+      "R-METERS-RATIO-REST-2810-1"
+    ],
+    "task_ids": [
+      "METERS-RATIO-REST-2810"
+    ],
+    "title": "The rest of the ratio: power and current, the place on the water card, a calibration at the end of a period, a restore that merges",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/METERS-RATIO-REST-2810.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.81.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-EMPTY-DAYS-SUM-2800-1",
+    "requirement_ids": [
+      "R-EMPTY-DAYS-SUM-2800-1"
+    ],
+    "task_ids": [
+      "EMPTY-DAYS-SUM-2800"
+    ],
+    "title": "The sum of the empty days of a turnover, and the accounts by name",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/EMPTY-DAYS-SUM-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-ANNOUNCE-CARD-SAVE-2800-1",
+    "requirement_ids": [
+      "R-ANNOUNCE-CARD-SAVE-2800-1"
+    ],
+    "task_ids": [
+      "ANNOUNCE-CARD-SAVE-2800"
+    ],
+    "title": "Two choices one after the other are both kept; the maps of a published version are not replaced",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/announce-card-save-2800.spec.ts tests/evidence-announceb-295.spec.ts",
+      "cd frontend && npm run sourcemaps:test"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-RESIDENT-BILLS-TURNOVER-HOUR-2810-1",
+    "requirement_ids": [
+      "R-RESIDENT-BILLS-TURNOVER-HOUR-2810-1"
+    ],
+    "task_ids": [
+      "RESIDENT-BILLS-TURNOVER-HOUR-2810"
+    ],
+    "title": "The hour of a turnover on the bill in the residents' app",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/RESIDENT-BILLS-TURNOVER-HOUR-2810.md when the row is built"
+    ],
+    "expected": "A bill that begins or ends at the hour of a turnover shows that hour in the residents' app, as the paper bill does; A bill of whole days looks as before",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.81.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-CUSTOMER-ROLE-MIXED-RIGHTS-2810-1",
+    "requirement_ids": [
+      "R-CUSTOMER-ROLE-MIXED-RIGHTS-2810-1"
+    ],
+    "task_ids": [
+      "CUSTOMER-ROLE-MIXED-RIGHTS-2810"
+    ],
+    "title": "The button of a turnover for whoever holds a mix of permissions",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/CUSTOMER-ROLE-MIXED-RIGHTS-2810.md when the row is built"
+    ],
+    "expected": "The button of a turnover is shown to whoever the server lets carry it out, for every mix of permissions, and to nobody else; The rule is asked in one place, by permission and not by the name of a role",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.81.",
     "commit": null,
     "environment": null,
     "evidence": [],

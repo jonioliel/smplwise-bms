@@ -91,7 +91,7 @@ def end_device(request: Request, device_id: str, principal: Principal = Depends(
     device = gate_devices.get(conn, device_id)
     if device is None or device["state"] not in gate_devices.LIVE_STATES:
         raise _nf()
-    cards = [c for c in gate_devices.cards_of_number(conn, device["phone_key"]) if v.holds(VIEW, c["building_id"])]
+    cards = [c for c in gate_devices.cards_of_number(conn, device["phone_key"], waiting=True) if v.holds(VIEW, c["building_id"])]
     if not cards:
         raise _nf()
     require(conn, principal, MANAGE, ("building", cards[0]["building_id"]))
@@ -133,7 +133,7 @@ def resume_pairing(request: Request, card_id: str, principal: Principal = Depend
     require(conn, principal, MANAGE, ("building", card["building_id"]))
     if not card["phone_key"]:
         raise _nf()
-    cards = gate_devices.cards_of_number(conn, card["phone_key"])
+    cards = gate_devices.cards_of_number(conn, card["phone_key"], waiting=True)
     gate_devices.lift_pause(conn, card["phone_key"], cards, activity.user(principal, _rid(request)))
     return _view(request, v, conn, card)
 
@@ -154,6 +154,8 @@ def join_code(request: Request, card_id: str, principal: Principal = Depends(cur
         raise _nf()
     if not gate_join_codes.needed(conn, card):
         raise ApiError(409, "tenants_join_code_not_needed", join_msg("not_needed"))
+    if not gate_devices.cards_of_number(conn, card["phone_key"]):  # RESIDENT-FIRST-DAY-2800: nothing opens before the first day, a code neither
+        raise ApiError(409, "tenants_join_code_early", join_msg("early", day=".".join(reversed(card["lives_from"].split("-")))))
     # TENANTS-GATE-PAIR-RESUME-2730: a code is made while the number's pairing is paused or at its cap as well - a live code lets the
     # number's next attempt through the hold (gate_join_codes.passes); the hold stays for every attempt without it. This replaced
     # GATE-PUBLIC-HARDEN-2730's 409 `tenants_join_code_paused`, which left the resident no way in while the hold lasted

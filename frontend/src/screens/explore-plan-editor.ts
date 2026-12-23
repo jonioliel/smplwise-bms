@@ -449,8 +449,7 @@ export class ExplorePlanEditor extends LitElement {
     this.busy = true;
     try {
       const r = await realignAnchors(this.bundle.floorId, mode);
-      this.error = r.moved || !r.skipped ? '' : tr('{skipped} פריטים לא ניתנים ליישור אוטומטי (שרטוט אחר) — בדוק ידנית ולחץ "אשר מיקומים".', { skipped: r.skipped });
-      await this.load();
+      await this.loadSaying(r.moved || !r.skipped ? '' : tr('{skipped} פריטים לא ניתנים ליישור אוטומטי (שרטוט אחר) — בדוק ידנית ולחץ "אשר מיקומים".', { skipped: r.skipped }));
     } catch (err) {
       this.error = describeError(err);
     } finally {
@@ -504,6 +503,12 @@ export class ExplorePlanEditor extends LitElement {
     } catch (err) {
       return (this.error = describeError(err));
     }
+  }
+
+  /** SMALL-FINDINGS-2800: reads the floor again and says `what` (a read clears the message, so it is said after). When the floor was not read, the
+   * reason of that stands there instead: `what` tells of a floor that was. */
+  private async loadSaying(what: string): Promise<void> {
+    if (!(await this.load())) this.error = what;
   }
 
   /** SMALL-FINDINGS-2790: "placed" and "published" are said when the floor reads so. The key of its row reads the floor again, and that
@@ -690,8 +695,7 @@ export class ExplorePlanEditor extends LitElement {
     try {
       const r = await this.sendZonePatch(z, body);
       if (r === 'conflict') {
-        this.error = tr('האזור השתנה בינתיים על ידי עורך אחר; נטען מחדש בלי לדרוס.');
-        await this.load();
+        await this.loadSaying(tr('האזור השתנה בינתיים על ידי עורך אחר; נטען מחדש בלי לדרוס.'));
       } else if (r !== 'ok') this.error = r;
     } finally {
       this.zoneBusy = false;
@@ -1194,8 +1198,7 @@ export class ExplorePlanEditor extends LitElement {
         setDirty: (next) => (this.dirty = next),
       });
       if (conflict) {
-        this.error = tr('חלק מהפריטים השתנו בינתיים על ידי עורך אחר; המפה נטענה מחדש בלי לדרוס את השינוי שלו.');
-        await this.load();
+        await this.loadSaying(tr('חלק מהפריטים השתנו בינתיים על ידי עורך אחר; המפה נטענה מחדש בלי לדרוס את השינוי שלו.'));
         return false;
       }
       // MH2-03: a pin moved while the save ran stays unsaved (its mark stays) - the message says so instead of "saved"

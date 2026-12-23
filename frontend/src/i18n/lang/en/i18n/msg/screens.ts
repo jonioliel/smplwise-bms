@@ -97,6 +97,7 @@ export const en = {
   'בשימוש': 'In use',
   'הערכה לערך החדש': 'Estimate for the new value',
   'נתונים בתוך תקופה של טיוטה פתוחה לא נמחקים.': 'Data inside the period of an open draft is not deleted.',
+  'נתונים בתוך תקופה של טיוטה פתוחה לא נמחקים, וגם לא רבעי השעה של יום שהתחלק בין שני לקוחות.': 'Data inside the period of an open draft is not deleted, nor are the quarter hours of a day that was split between two customers.',
   'נשמר': 'Saved',
   'שמירה': 'Save',
 
