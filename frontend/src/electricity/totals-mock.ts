@@ -46,7 +46,7 @@ export function totalsOf(list: readonly M[], all: readonly M[], feeder: Feeder, 
     const below = sum(units.map(of));
     const total = said === 'main' ? sum([main, ...rest.map(of)]) : below;
     return {
-      total, of: total === null ? null : said, main: several ? null : main, units: below, gap: said === 'main' && total !== null && below !== null ? total - below : null,
+      total, of: total === null ? null : said, main: several || silent ? null : main, units: below, gap: said === 'main' && total !== null && below !== null ? total - below : null,
       missing: silent + lacks(said === 'main' ? rest : units, of), units_missing: lacks(units, of),
       behind: (said === 'main' ? [...tops, ...rest] : units).filter((m) => m.status === 'stale' && of(m) !== null).length,
     };

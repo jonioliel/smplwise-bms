@@ -1,0 +1,99 @@
+# ELEC-ONE-PLACE-2790 - how much a building used is one number
+
+## State and next step
+
+- **State:** the screens are written. The owner has not approved the words and the three choices of section 3 yet. Branch `pilot/ELEC-ONE-PLACE-2790`,
+  cut from the 2.78 train.
+- **Next step:** merge `pilot/METER-TOTALS-2790` (the server side, needed: these screens show no sum without it), use its generated types, run section 5.
+
+No migration, no permission changed. All data in the tests is invented; no site and no device was touched.
+
+## 1. Why
+
+2.78 left four rules for one question. A building whose main meter measured 300 and whose units measured 290 was:
+
+| screen | what it said | why |
+|---|---|---|
+| the meters page | 290 | a main meter was left out of the sum |
+| the control page | 290 beside a load of the main meter | two bases in one band |
+| the home page | less than either | it added the twelve biggest meters only |
+| the monthly report | 290 | as the meters page |
+
+The home page was a defect and not only a difference: fifteen meters of 10 kWh were 120.
+
+## 2. The rule
+
+One rule, worked out on the server (`docs/changes/METER-TOTALS-2790.md`), read by every screen:
+
+- the number is what the meter at the top measured;
+- beside it: "נמדד ביחידות 290, הפרש 10";
+- without a main meter the number is the sum of the units, and nothing stands beside it.
+
+The difference on the screen is of the two numbers as they are written, so the reader's own sum agrees. Units that measured more than the main meter (it
+was connected in the middle of the month) are said in words, not as a number below zero. A unit without a number is said beside the difference.
+
+| screen | what it reads | where |
+|---|---|---|
+| the meters page | `GET /energy/totals?building=&area=` | the two tiles, for the building and the place that are chosen |
+| the control page | `summary.totals` of `GET /energy/control`; a chosen place: `GET /energy/totals` | the use of today in the band |
+| the home page, energy | `GET /energy/totals` twice: eight days by hour, the weeks by day | the head, the chart, the rooms, the estimate of the cost |
+| the monthly report | `energy.totals` of the report | a line under the total |
+
+`src/electricity/totals-read.ts` asks again when the choice changes. Until the answer of the new choice came there is a dash: the number of the choice before
+is never said about this one, and a late answer is dropped. `src/electricity/totals.ts` has the words. `src/electricity/totals-mock.ts` is the same rule for
+the demo without a backend; no screen adds meters up.
+
+Also corrected:
+
+- The usual hour and the usual day of the home page are the mean of what was measured. A missing hour was a 0 in them.
+- The home page asks two questions; it asked two for every meter.
+- The control page: the units of a floor that nobody gave a kind (`place=floor:<id>|`) were the whole floor.
+
+## 3. What waits for the owner
+
+| question | written here (recommended) | the other way |
+|---|---|---|
+| the main meter is silent | the sum of the units, and it says so | a dash |
+| several main meters that nobody placed in the tree | the sum of the units, and it says so | a dash, as in 2.78 |
+| the numbers over the list follow the chosen area | yes | always the whole building |
+
+The first two are two constants on the server. In 2.78 the third is already so.
+
+## 4. Tests
+
+- `frontend/tests/unit-energy-totals-2790.spec.ts` - the rule and the words: a main meter, a board nobody marked, three levels, two buildings, a silent main meter, a place.
+- `frontend/tests/unit-home-energy-2790.spec.ts` - fifteen meters are 150 and not 120; the means without the missing hours.
+- `frontend/tests/elec-one-number-2790.spec.ts` - the meters page and the control page say the same number and the same words in five states; a late answer; the home page.
+- `smplwise_vms/backend/tests/test_report_units_line_2790.py` - the line of the monthly report.
+- `unit-meter-control-pages-2780.spec.ts` expects the sum of the units, and not a dash, for several unplaced main meters.
+- The mocks of the home page and of the electricity screens answer `GET /energy/totals`.
+
+## 5. Runs
+
+<!-- runs -->
+
+## 6. Register rows (for the lead; `management/*.json` is not edited on this branch)
+
+`management/tasks.json`:
+
+```json
+{"id": "ELEC-ONE-PLACE-2790", "title": "How much a building used is one number on the meters page, the control page, the home page and the monthly report, with the units and the difference beside it", "epic": "ENERGY",
+ "phase": "V2", "dependencies": ["METER-TOTALS-2790", "ELEC-ONE-PLACE-2780"], "chapters": [], "screens": ["#/infra/electricity/meters", "#/infra/electricity/control", "#/home/energy"], "owner_role": "frontend",
+ "requires_hardware": false,
+ "acceptance": ["The same building and the same place are the same number on every screen", "Beside the number of a main meter stand what the units measured and the difference", "The home page counts every meter the person may see", "Without a main meter, or when it has no number, the screen says the sum of the units and why"],
+ "requirement_ids": ["R-ELEC-ONE-PLACE-2790-1"], "test_ids": ["AT-ELEC-ONE-PLACE-2790-1"], "status": "IN_PROGRESS", "blocker": null,
+ "priority": "P1", "deliverables": ["frontend/src/electricity/totals-read.ts", "frontend/src/electricity/totals.ts", "frontend/src/api/electricity-totals.ts", "frontend/tests/elec-one-number-2790.spec.ts", "docs/changes/ELEC-ONE-PLACE-2790.md"],
+ "evidence": [],
+ "owner": null, "commit": null, "actual_cost_usd": null}
+```
+
+`management/test_catalog.json`:
+
+```json
+{"id": "AT-ELEC-ONE-PLACE-2790-1", "requirement_ids": ["R-ELEC-ONE-PLACE-2790-1"], "task_ids": ["ELEC-ONE-PLACE-2790"],
+ "title": "The use of a building is one number on every screen, with the units and the difference beside it", "kind": "e2e",
+ "preconditions": ["Build tied to a recorded commit", "The server side of METER-TOTALS-2790", "The development server for the invented building"],
+ "procedure": ["cd frontend && npx playwright test tests/elec-one-number-2790.spec.ts tests/unit-energy-totals-2790.spec.ts tests/unit-home-energy-2790.spec.ts", "cd smplwise_vms/backend && pytest tests/test_meter_totals_2790.py tests/test_report_units_line_2790.py"],
+ "expected": "All tests pass on the desktop, tablet and mobile projects", "status": "NOT_RUN", "notes": "Registered 2026-12-23; the runs of the branch are in section 5 of the change document.",
+ "commit": null, "environment": null, "evidence": [], "executed_at": null}
+```
