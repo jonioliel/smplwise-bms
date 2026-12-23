@@ -197,7 +197,7 @@ def change(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provider
             raise conflict("jump_not_removed", t("bill_removed.kept"))
         action, one, have = RESTORED, mine, [r for r in have if r is not mine]
     else:
-        jump = bill_readings.read(kind, provider, snapshot).jumps.get((meter_id, at))
+        jump = bill_readings.read(kind, provider, snapshot, pending(kind, conn, bill, snapshot)).jumps.get((meter_id, at))
         if jump is None:
             raise conflict("jump_gone", t("bill_removed.gone"))
         action, one = REMOVED, Removal(meter_id, _amount(kind, amount, jump), jump)

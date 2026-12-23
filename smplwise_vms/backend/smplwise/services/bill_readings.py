@@ -188,6 +188,6 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
             row["partly"] = any(p < a or q > b for p, q, _wh in jump.parts)
             rate = ordinary(line.meter["id"])
             false = sum((max(Decimal(0), wh - rate * Decimal((q - p).total_seconds())) for p, q, wh in jump.parts), Decimal(0))
-            row["take_off"] = str(((false or Decimal(jump.counted)) / whole).quantize(places))
+            row["take_off"] = next((str(x) for x in ((n / whole).quantize(places) for n in (false, Decimal(jump.counted))) if x), None)
     return Readings(sorted(odd, key=order), sorted(map(said, small.values()), key=order),
                     (until - dt.timedelta(seconds=1)).astimezone(tz).date().isoformat() if until is not None else None, removed, can)
