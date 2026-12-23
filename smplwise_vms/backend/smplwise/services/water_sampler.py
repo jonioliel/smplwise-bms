@@ -40,6 +40,13 @@ def _connected() -> bool:
     return ha_sync.connected()
 
 
+def _billed_until(db: Database, meter_id: str) -> int | None:
+    from . import water_billing
+
+    with db.connection(mode="read", label="water.sampler.billed") as conn:
+        return water_billing.billed_until(conn, meter_id)
+
+
 def tick(db: Database, settings: Settings, now: float | None = None, *, require_connection: bool = True) -> dict[str, Any]:
     """One poll. Returns a small summary (tests, diagnostics)."""
     with db.connection(mode="read", label="water.sampler.read") as conn:
@@ -77,7 +84,12 @@ def tick(db: Database, settings: Settings, now: float | None = None, *, require_
             if isinstance(attrs, dict) and str(attrs.get("state_class") or "") == "total" and attrs.get("last_reset"):
                 last_reset = str(attrs.get("last_reset"))[:40]
         samples.append(st.Sample(r["id"], ts, value, float(r["max_flow_lph"] or wm.DEFAULT_MAX_FLOW_LPH), last_reset, r["epoch_id"]))
-    result = wm.store_for(settings).apply(samples, tz)
+    result = wm.store_for(settings).apply(samples, tz, lambda mid: _billed_until(db, mid))
+    moved = [v["moved_s"] for v in result.values() if "moved_s" in v]
+    if moved:  # METER-CLOCK-JUMP-2810
+        with db.connection(label="water.sampler.clock") as conn:
+            audit(conn, actor=None, action="infra.water.clock.corrected", decision="allowed", resource_type="water_meter", reason=f"{len(moved)} meters, {max(moved)} seconds")
+        log.warning("the clock was ahead by %d seconds: the readings of %d water meter(s) were moved back", max(moved), len(moved))
     if unit_changed:
         with db.connection(label="water.sampler.unit_changed") as conn:
             for mid in unit_changed:
@@ -156,6 +168,8 @@ def retention(db: Database, settings: Settings, now: float | None = None) -> dic
         tz = wm.tz_of(conn)
         keeps = _draft_keeps(conn, tz) + account_span.split_days(conn, "water", tz)
         manual = st.undo_keeps(conn, "water_meter_manual_readings", t)  # FIX-CU5-2573 (CU5-01): undoable readings keep their raw rows
+    if wm.store_for(settings).clock_ahead(t):  # METER-CLOCK-JUMP-2810: the age of what is kept is not known
+        return {"skipped": "clock"}
     raw_before = t - int(vals["water.raw_retention_days"]) * 86400
     intervals_before = t - int(int(vals["water.interval_retention_months"]) * 30.44 * 86400)
     intervals_before -= intervals_before % st.BUCKET_S

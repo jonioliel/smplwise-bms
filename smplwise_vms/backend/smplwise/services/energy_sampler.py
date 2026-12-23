@@ -4,7 +4,7 @@ Sampler: ONE poll a minute for ALL active meters. It reads the state mirror that
 session keeps current (services/ha_sync.py) - no second connection, no service call, nothing written to the
 infrastructure (read-only by construction). While that session is disconnected nothing is sampled (a stale mirror is not
 a reading); the counter closes the gap when it is back. Readings go to energy.db in one transaction under its own gate;
-the main database is only read (a read-mode connection), except the rare pause of a meter whose unit changed.
+the main database is only read (a read-mode connection), except the rare pause of a meter whose unit changed and a clock that was corrected.
 
 Retention (hourly, from the janitor): raw readings after `energy.raw_retention_days`, quarter-hour buckets after
 `energy.interval_retention_months` (never inside the period of an open draft bill), daily totals after
@@ -52,6 +52,13 @@ def _attrs(text: str | None) -> dict[str, Any]:
     return attrs if isinstance(attrs, dict) else {}
 
 
+def _billed_until(db: Database, meter_id: str) -> int | None:
+    from . import energy_calibration
+
+    with db.connection(mode="read", label="energy.sampler.billed") as conn:
+        return energy_calibration.billed_until(conn, meter_id)
+
+
 def tick(db: Database, settings: Settings, now: float | None = None, *, require_connection: bool = True) -> dict[str, Any]:
     """One poll. Returns a small summary (tests, diagnostics)."""
     if require_connection and not _connected():
@@ -93,7 +100,12 @@ def tick(db: Database, settings: Settings, now: float | None = None, *, require_
                 last_reset = str(attrs.get("last_reset"))[:40]
         samples.append(st.Sample(r["id"], ts, value, max_kw if counted == ratio else max_kw * counted / ratio, last_reset, r["epoch_id"]))
     store = st.store_for(settings)
-    result = store.apply(samples, tz)
+    result = store.apply(samples, tz, lambda mid: _billed_until(db, mid))
+    moved = [v["moved_s"] for v in result.values() if "moved_s" in v]
+    if moved:  # METER-CLOCK-JUMP-2810
+        with db.connection(label="energy.sampler.clock") as conn:
+            audit(conn, actor=None, action="energy.clock.corrected", decision="allowed", resource_type="energy_meter", reason=f"{len(moved)} meters, {max(moved)} seconds")
+        log.warning("the clock was ahead by %d seconds: the readings of %d electricity meter(s) were moved back", max(moved), len(moved))
     if unit_changed:
         with db.connection(label="energy.sampler.unit_changed") as conn:
             for mid in unit_changed:
@@ -197,6 +209,8 @@ def retention(db: Database, settings: Settings, now: float | None = None) -> dic
     except ValueError:  # 29 February
         daily_before = today.replace(year=today.year - years, day=28)
     store = st.store_for(settings)
+    if store.clock_ahead(t):  # METER-CLOCK-JUMP-2810: the age of what is kept is not known
+        return {"skipped": "clock"}
     removed = store.prune(raw_before=raw_before, intervals_before=intervals_before, daily_before=daily_before, keep_intervals=keeps, keep_readings=manual)
     return {"removed": removed, "raw_before": raw_before, "intervals_before": intervals_before, "daily_before": daily_before.isoformat(), "kept_drafts": len(keeps),
             "kept_manual": len(manual)}
