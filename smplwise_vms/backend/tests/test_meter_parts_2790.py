@@ -116,6 +116,12 @@ def test_a_board_whose_own_place_nobody_saved_is_not_added_beside_the_main():
     assert said(meters(*values), values, tree(M=None, b="M", board=None, a="board")) == (99, "main", 99, 52, 47, 0, 0, 0), "the tree puts it beside the main"
 
 
+def test_a_second_main_that_is_not_in_the_tree_leaves_the_units_of_the_building():
+    values = {"M1": 20, "M2": 12, "a": 8}
+    assert said(meters(*values), values, tree(M1=None, a="M1")) == (8, "units", None, 8, None, 0, 0, 0)
+    assert said(meters(*values), values, tree(M1=None, a="M1", M2=None)) == (32, "main", 32, 8, 24, 0, 0, 0)
+
+
 def test_a_main_that_was_connected_after_the_tree_was_saved_holds_it():
     values = {"M": 300, "board": 180, "a": 170, "roof": 110}
     assert said(meters(*values), values, tree(board=None, a="board", roof=None)) == (300, "main", 300, 280, 20, 0, 0, 0)

@@ -10,6 +10,7 @@ from typing import Literal
 from . import WireModel
 from .building_filter import BuildingFilter
 from .energy_connect import MeterPlace
+from .energy_totals import EnergyTotals
 
 AlertKind = Literal["silent", "voltage", "spread", "pf", "gap", "never"]
 # main = the top of the building; board = feeds other meters (or is marked main under another one); unit = of a unit; shared = the rest
@@ -144,11 +145,10 @@ class ControlMeterCounts(WireModel):
 
 
 class ControlSummary(WireModel):
-    """The building now. `source`: `main` = read from the main meter(s); `meters` = the sum of the meters nothing feeds, because no one main meter
-    is known; null = nothing measures power. `meter_ids` = those meters. `power_kw` null with `power_reason` when one of the main meters has no
-    value now; a sum of meters says in `missing` how many have none. `several_mains`: meters marked as main that the tree does not put above or
-    beside one another - no sum is right, and everything here is null until the tree says it. `yesterday_kw` = the same quarter hour yesterday, `peak` = the last 24
-    hours. `today_kwh`, `yesterday_kwh` = since midnight, and yesterday until this hour, of the same meters."""
+    """The building now. `totals` = its sums, the same on every screen (wire/energy_totals.py); `power_kw`, `missing`, `today_kwh` and
+    `yesterday_kwh` are the ones in it. `source`: `main` = read from the main meter(s) alone; `meters` = a sum with other meters in it; null = nothing
+    measures power, or no sum is known. `meter_ids` = the meters `power_kw` is made of. `power_reason` = why it is null. `yesterday_kw` = the
+    same meters in the same quarter hour yesterday, `peak` = their most in the last 24 hours."""
     source: Literal["main", "meters"] | None
     meter_ids: list[str]
     power_kw: float | None
@@ -162,6 +162,7 @@ class ControlSummary(WireModel):
     yesterday_kwh: float | None
     meters: ControlMeterCounts
     alerts: AlertCounts
+    totals: EnergyTotals | None = None  # always there; a screen of 2.78 does not know it
 
 
 class ControlTree(WireModel):

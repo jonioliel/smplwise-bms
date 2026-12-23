@@ -85,6 +85,11 @@ meter of a building is marked as main and the tree does not say how they stand t
  "customers_visible": true,
  "summary": {"source": "main", "meter_ids": ["m-main"], "power_kw": 186.4, "power_reason": null, "power_read_at": "2026-12-22T12:36:12Z", "missing": 0,
              "yesterday_kw": 178.2, "peak_kw": 212.9, "peak_at": "2026-12-22T09:15:00Z", "today_kwh": 1911.4, "yesterday_kwh": 1874.0,
+             "totals": {"reason": null, "main_ids": ["m-main"], "unit_ids": ["m-shop3"],
+               "now": {"total": 186.4, "of": "main", "main": 186.4, "units": 171.0, "gap": 15.4, "missing": 0, "units_missing": 1, "behind": 0, "late": false},
+               "today": {"total": 1911.4, "of": "main", "main": 1911.4, "units": 1840.2, "gap": 71.2, "missing": 0, "units_missing": 0, "behind": 0, "late": false},
+               "yesterday": {"total": 1874.0, "of": "main", "main": 1874.0, "units": 1806.5, "gap": 67.5, "missing": 0, "units_missing": 0, "behind": 0, "late": false},
+               "month": {"total": 39120.5, "of": "main", "main": 39120.5, "units": 38011.0, "gap": 1109.5, "missing": 0, "units_missing": 0, "behind": 0, "late": false}},
              "meters": {"total": 107, "reporting": 104, "not_reporting": 2, "paused": 1},
              "alerts": {"silent": 2, "voltage": 1, "spread": 0, "pf": 1, "gap": 1, "never": 6}},
  "meters": [
@@ -109,6 +114,10 @@ No meters:
  "customers_visible": true,
  "summary": {"source": null, "meter_ids": [], "power_kw": null, "power_reason": "no_power", "power_read_at": null, "missing": 0, "yesterday_kw": null,
              "peak_kw": null, "peak_at": null, "today_kwh": null, "yesterday_kwh": null,
+             "totals": {"reason": "no_meters", "main_ids": [], "unit_ids": [], "now": null,
+               "today": {"total": null, "of": null, "main": null, "units": null, "gap": null, "missing": 0, "units_missing": 0, "behind": 0, "late": false},
+               "yesterday": {"total": null, "of": null, "main": null, "units": null, "gap": null, "missing": 0, "units_missing": 0, "behind": 0, "late": false},
+               "month": {"total": null, "of": null, "main": null, "units": null, "gap": null, "missing": 0, "units_missing": 0, "behind": 0, "late": false}},
              "meters": {"total": 0, "reporting": 0, "not_reporting": 0, "paused": 0},
              "alerts": {"silent": 0, "voltage": 0, "spread": 0, "pf": 0, "gap": 0, "never": 0}},
  "meters": [], "alerts": []}
@@ -223,7 +232,7 @@ the alerts always. Only a person with `energy.view` can get one, whoever is chos
 - **A site of several buildings.** The meters of a building without a main meter are added to the main meter of another building. A meter with no building counts
   as behind the main. While it is not known in which building a main meter is (no floor, and the tree puts nothing with a floor under it), it may feed them all,
   so nothing is added to it.
-- **The monthly report of the building** sums by the same rule (`meter_tree.tops`): the main meter and the meters behind it are not added together. Without a
+- **The monthly report of the building** sums by the same rule (`meter_tree.tops`; since METER-TOTALS-2790 `services/meter_parts.py`): the main meter and the meters behind it are not added together. Without a
   mark and without a tree the report is what it was, to the last field. A month from the main meter is not compared with a month without it.
 - **A damaged `measure.db`** stops nothing: it is renamed to `measure.db.damaged-<time>`, said once in the log, and a new history begins. It is never deleted;
   with three of them beside it no new one is begun and there are no charts until somebody removes some. The pages, the alerts, the hourly cleaning and the
