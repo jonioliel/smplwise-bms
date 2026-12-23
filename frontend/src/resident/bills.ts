@@ -446,7 +446,7 @@ function one(ctx: SectionCtx, view: View & { at: 'bill' }, d: Bills): (Node | nu
       ...becameOf(ctx, b),
       s.said ? h('p', { class: s.said.ok ? 'note bl-ok' : 'refusal', attrs: { role: s.said.ok ? 'status' : 'alert', 'data-said': '' } }, s.said.words) : null,
       s.asking && b.can_report && ctx.online ? askMeans(ctx, b) : actions(ctx, b)),
-    settled || isNil(b) ? null : howOf(ctx, s.one?.how_to_pay),
+    settled || isNil(b) ? null : howOf(ctx, s.one),
     b.receipt ? receiptOf(ctx, b.receipt) : null,
     s.wrong ? trouble(ctx) : s.one ? details(ctx, s.one) : h('p', { class: 'hint' }, text(ctx.lang, 'loading')),
   ];
@@ -495,7 +495,8 @@ function askMeans(ctx: SectionCtx, b: BillRow): HTMLElement {
 const fact = (label: string, value: string, cls = '', num = 'num'): HTMLElement | null => (value ? h('li', { class: cls }, h('span', null, label), h('b', { class: num }, h('bdi', null, value))) : null);
 
 /** How to pay, as the management wrote it: the details that were filled, then its own words. The page itself collects nothing. */
-function howOf(ctx: SectionCtx, how: Bill['how_to_pay']): HTMLElement | null {
+function howOf(ctx: SectionCtx, one: Bill | null): HTMLElement | null {
+  const how = one?.how_to_pay;
   const words = how?.text.trim();
   const site = how && noticeLink(how.link, siteOf(how.link));
   if (!how || (!words && !site && !(['payee', 'bank', 'branch', 'account', 'phone'] as const).some((k) => how[k]))) return null;
