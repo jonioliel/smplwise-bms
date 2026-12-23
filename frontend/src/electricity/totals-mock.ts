@@ -4,6 +4,7 @@
  */
 import { controlApi } from '../api/electricity-control';
 import { listMeters, meterSeries, spotOf, type Meter } from '../api/electricity-meters';
+import { shows } from '../components/building-filter-logic';
 import type { EnergyTotal, EnergyTotals, TotalsAdapter, TotalsArea, TotalsPoint } from '../api/electricity-totals';
 
 type M = Pick<Meter, 'id' | 'main' | 'place' | 'status' | 'today_kwh' | 'month_kwh'>;
@@ -58,20 +59,27 @@ export function totalsOf(list: readonly M[], all: readonly M[], feeder: Feeder, 
   };
 }
 
-/** What a place is called in the address of the meters page: a floor, a unit, the shared meters of a floor, an area. */
-const inArea = (m: Meter, area: string): boolean => (area.startsWith('floor:') ? (m.floor_id ?? m.floor_name ?? '_none') === area.slice(6) : (spotOf(m).id ?? '_none') === area);
+/** What a place is called in the address of the meters page: a floor, a unit, the shared meters of a floor, an area; and in the control page one kind of a floor. */
+function inArea(m: Meter, area: string, board: boolean): boolean {
+  if (!area.startsWith('floor:')) return (spotOf(m).id ?? '_none') === area;
+  const [floor, kind] = area.slice(6).split('|');
+  const mine = board || m.main ? 'board' : m.place?.unit_id ? (m.place.unit_kind ?? '') : 'shared';
+  return (m.floor_id ?? m.floor_name ?? '_none') === floor && (kind === undefined || kind === mine);
+}
 
 export const demoTotals: TotalsAdapter = {
   async totals(ask) {
-    const [all, tree] = await Promise.all([listMeters(), controlApi().tree().then((t) => new Map(t.items.filter((x) => x.placed).map((x) => [x.meter_id, x.parent_id])), () => new Map<string, string | null>())]);
-    const { area } = ask;
-    const list = area ? all.filter((m) => inArea(m, area)) : all;
-    const said = totalsOf(list, all, (id) => tree.get(id), () => null);
+    const [all, told] = await Promise.all([listMeters(), controlApi().control(ask.building ?? '').then((c) => new Map(c.meters.map((m) => [m.meter_id, m])), () => null)]);
+    const { area, building } = ask;
+    const known = building ? all.filter((m) => shows(m.buildings, building)) : all;
+    const list = area ? known.filter((m) => inArea(m, area, ['main', 'board'].includes(told?.get(m.id)?.role ?? ''))) : known;
+    const feeder = (id: string) => (told?.get(id)?.placed ? told.get(id)?.parent_id : undefined);
+    const said = totalsOf(list, all, feeder, (id) => told?.get(id)?.yesterday_kwh ?? null);
     const units = list.filter((m) => said.unit_ids.includes(m.id));
     const areas = new Map<string, TotalsArea>();
     for (const m of units) {
       const id = spotOf(m).id ?? '_none';
-      const a = areas.get(id) ?? { id, name: m.place ? null : m.area_name, floor_id: m.floor_id, unit_kind: m.place?.unit_kind ?? null, unit_label: m.place?.unit_label ?? null, today: null, missing: 0 };
+      const a = areas.get(id) ?? { id, name: m.place ? null : m.area_name, floor_id: m.floor_id, floor_name: m.floor_name, unit_kind: m.place?.unit_kind ?? null, unit_label: m.place?.unit_label ?? null, today: null, missing: 0 };
       areas.set(id, { ...a, today: sum([a.today, m.today_kwh]), missing: a.missing + lacks([m], (x) => x.today_kwh) });
     }
     let points: TotalsPoint[] | null = null;

@@ -39,6 +39,7 @@ export interface TotalsArea {
   id: string;
   name: string | null;
   floor_id: string | null;
+  floor_name: string | null;
   unit_kind: string | null;
   unit_label: string | null;
   today: number | null;

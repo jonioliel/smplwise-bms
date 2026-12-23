@@ -132,7 +132,6 @@ export const en = {
   'ו׳': 'Fri',
   'ש׳': 'Sat',
   'שאר הבית': 'Rest of the house',
-  'משותף': 'Shared',
   'סגור היום': 'Closed today',
   'תפוס עד {v1}': 'Busy until {v1}',
   'פנוי היום עד {v1}': 'Free today until {v1}',

@@ -247,8 +247,8 @@ function startOfDayLocal(at: number): number {
   return d.getTime();
 }
 
-/** The place of a sum by its name: an area, a unit, the shared meters of a floor. */
-const placeName = (a: TotalsArea): string => a.name ?? (a.unit_label ? unitName(a.unit_kind, a.unit_label) : a.id.startsWith('shared:') ? tr('משותף') : tr('שאר הבית'));
+/** The place of a sum by its name: an area, a unit, and for shared meters - or for a person who may not see the units - the floor. */
+const placeName = (a: TotalsArea): string => a.name ?? (a.unit_label ? unitName(a.unit_kind, a.unit_label) : (a.floor_name ?? tr('שאר הבית')));
 
 /** The mean of the numbers known; 0 when none is. An hour or a day nobody measured is not a 0 in it. */
 const mean = (v: readonly number[]): number => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0);
