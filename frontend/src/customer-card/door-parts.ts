@@ -21,7 +21,7 @@ const leftOut = (m: AccountOffer['left_out'][number]): string =>
   m.why === 'shared' ? tr('המונה הראשי של הקומה, "{meter}", לא נספר, כדי שלא יחויבו פעמיים.', { meter: m.name })
     : m.why === 'charged' ? tr('"{meter}" כבר נמצא בחשבון {account}.', { meter: own(m.name), account: own(m.account?.name ?? '') }) : tr('"{meter}" לא פעיל עכשיו.', { meter: m.name });
 
-export interface AccountsView {
+interface AccountsView {
   place: string;
   on: ReadonlySet<Medium>;
   tariffs: Partial<Record<Medium, string>>;

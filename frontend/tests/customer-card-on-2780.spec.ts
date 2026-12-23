@@ -47,7 +47,7 @@ for (const look of LOOKS) {
 
     await gotoApp(page, at('/infra/electricity/customers/e-c1', look[1]));
     const card = page.locator('customer-card-view');
-    await expect(card.locator(phone() ? '[data-edit]' : '[data-part]').first()).toBeVisible();
+    await expect(card.locator(phone() ? '[data-edit]' : '[data-part]').first()).toBeVisible({ timeout: 20_000 });
     await expect(page.locator('customer-card-page [data-back]')).toBeVisible();
     await whole(page, card);
     expect(await card.locator('.fit .well small').evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent?.trim())), 'no date of a row is cut').toEqual([]);

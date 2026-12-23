@@ -36,13 +36,13 @@ import { own, placeText } from './words';
 
 type Phase = 'loading' | 'error' | 'forbidden' | 'nowhere' | 'choose' | 'preview' | 'saved' | 'undone';
 /** What was done, for whoever opened the dialog. It stays open and shows the result; `close` follows when the person is finished. */
-export type TurnoverDone = { kind: 'saved'; turnover: Turnover } | { kind: 'undone'; id: string };
+type TurnoverDone = { kind: 'saved'; turnover: Turnover } | { kind: 'undone'; id: string };
 /** The answers of a save after which only a new preview can say what is true now. */
 const LOOK_AGAIN: readonly string[] = ['turnover_changed', 'turnover_blocked', 'turnover_missing', 'customer_same', 'request_reused'];
-const MID_QUERY = '(max-width: 1099px)';
+const MID_QUERY = '(max-width: 68.6875rem)';
 /** A low screen: with something missing there is room for one person in a list. */
-const LOW = '(max-height: 859px)';
-const PHONE = '(max-width: 767px)';
+const LOW = '(max-height: 53.6875rem)';
+const PHONE = '(max-width: 47.9375rem)'; // 767: shell/phone.ts
 
 /**
  * CUSTOMER-TURNOVER-UI-2780 `<customer-turnover-dialog>`: one customer leaves a unit and the next one enters, in one action. Choose (the last
