@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| Branch | `pilot/RESIDENT-BILLS-2790`, from `pilot/CUSTOMER-CARD-2780`, last merged at `e72a7ffa4` (its `431c552f0`); target version 2.79 |
-| Commits | contract `cd1e20cd4`; red tests `4ce5d7f30`; code `f43e74fdf`; red tests of water and its file `574ef3e6d`, code `01e0c8d19`; one place in two contracts `aafd2f449`; a corrected paid bill and unbilled days: red tests `45b4ebc72`, code `46cc6823d`; readings, what was paid, the last day: red tests `f243ea6ad`, code `f16967807`; the mount beside the residents' requests `6dd2969ec` |
-| Status | server only, off by default. The residents' page is a proposal (section "The screen") |
+| Branch | `pilot/RESIDENT-BILLS-2790`, from `pilot/CUSTOMER-CARD-2780` (`431c552f0`, merged at `e72a7ffa4`), with `pilot/CUSTOMER-TURNOVER-2780` (`7bdf2514a`, at `5fbf2d4e5`) and `pilot/CUSTOMER-FIXUPS-2790` (`7a7d02da2`, at `ccd2bc310`); target version 2.80 (the row keeps its name) |
+| Commits | contract `cd1e20cd4`; red tests `4ce5d7f30`; code `f43e74fdf`; red tests of water and its file `574ef3e6d`, code `01e0c8d19`; one place in two contracts `aafd2f449`; a corrected paid bill and unbilled days: red tests `45b4ebc72`, code `46cc6823d`; readings, what was paid, the last day: red tests `f243ea6ad`, code `f16967807`; the mount beside the residents' requests `6dd2969ec`; whose days and place, and a new number: red tests `e56ea7f34` and `3d12ea27a`, code `58b799b0b`; the last day of a mark: red test `4435ae6d4`, code `7839f6c25`; who is told about the mark: red tests `6a7d790a3`, code `2212c16c8` |
+| Status | server only, off by default. **Pushed for review on 23.12 before its tests were done: everything after `6dd2969ec` is NOT_RUN yet and waits in the test server's queue; the results below are of the commits named beside them.** |
 | Data | no migration: a report is an event of the bill's own log |
-| Next step | the screen's row, as a part of its own beside the page's entry |
+| Next step | an independent review of this branch; the residents' screens are RESIDENT-BILLS-UI-2800; the tab of the customer card (section "The tab of the customer card") waits to be assigned |
 
 ## The rules
 
@@ -27,6 +27,7 @@
    **The mark never opens more than the days and the place the person shared with the customer**, whatever it still says: the card has to be of the
    place (its home unit or an extra unit). A bill does not say which place it is of, so a day on which the customer held another place
    too, that is not of this person's card, is closed. The gate works this out by itself on every request.
+   A unit that was merged into another is the unit it became, and two periods of one place that follow each other are one stay.
    A mark may have a last day of its own (`customer_contacts.bills_until`, CUSTOMER-TURNOVER-2780): it is included, and nothing after it is open.
    In the week after the card's number was changed only the days after the change count, until a manager confirms that it is the same person.
 5. **Everything else is one answer**: the uniform 404 of the gate, the same bytes for a bill of somebody else, a bill of other days, a
@@ -133,6 +134,20 @@ The page's entry has 384 B left of its 45,056 (`unit-resident-2690.spec.ts`), so
 | received | התשלום התקבל | Payment received | تم استلام الدفعة | Платёж получен |
 | receipt note | זהו אישור תשלום. הוא אינו חשבונית מס. | This confirms the payment. It is not a tax invoice. | هذا تأكيد للدفع، وليس فاتورة ضريبية. | Это подтверждение оплаты, а не налоговый счёт. |
 
+## The tab of the customer card ("what the resident sees")
+
+It is not in 2.79 (taken out by CUSTOMERS-2790, `3d378603f`) and is meant for 2.80. **Proposed: the agent of the residents' bill screens
+(RESIDENT-BILLS-UI-2800) brings it back; not assigned yet, it waits for the lead to open it as a row of its own.** Agreed between the two rows:
+
+1. It draws the server's answer and works out nothing by itself: the rules of the mockup (`billsSeenBy`, `useSeenBy`) know neither the
+   place, nor the last day of a mark, nor a new number.
+2. Whoever does not see bills does not get the tab, as `sees_bills` and `bills_until` are null for that caller.
+3. It is built from the product's own components and imports nothing of `frontend/src/resident/`: the residents' page's sheet and
+   icons stay out of the product's bundle.
+
+Missing on the server: a read for the staff of what one contact sees. The same calculation as the gate's (`stays`) and the same models
+(`ResidentBills`, `ResidentUsage`) are enough. It is written with that row, not here.
+
 ## Tests
 
 * `smplwise_vms/backend/tests/test_resident_bills_2790.py` (world: `resident_bills_world.py`), negative first.
@@ -156,8 +171,7 @@ The page's entry has 384 B left of its 45,056 (`unit-resident-2690.spec.ts`), so
 | customers, customer parts, two doors | `f16967807` | 114 passed, 1 failed: `test_only_a_stored_due_date_makes_a_bill_late` of CUSTOMER-CARD-2780 reads the server's UTC date and fails between midnight and 02:00; it passed at 23:14 |
 | types of the application; unit specs that read the changed words | `e72a7ffa4` | `tsc` clean; 115 passed |
 
-* Not run: the full gate, and anything in a browser (nothing of the page changed). When the turnover joins the base
-  (`customer_turnover.py`), run the first two files again.
+* Not run: the full gate, and anything in a browser (nothing of the page changed).
 
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)
 
