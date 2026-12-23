@@ -1,6 +1,7 @@
 import { test, expect, type Page, type TestInfo } from '@playwright/test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { settle } from './helpers/settle';
 import { EL, noOverflow, open, screen, watchErrors, type Ctl } from './electricity-ui';
 import { installWaterMock, waterUrl } from './wkwater-mocks';
 // Needs the Vite DEV server (the electricity harness page), as electricity-bills.spec.ts. Every project: desktop, tablet, mobile.
@@ -21,11 +22,14 @@ const elecDialog = async (page: Page, sameDays: Ctl['sameDays']) => {
   return page.locator('[data-dialog="issue"]');
 };
 /** The dialog fits its window: nothing in it has to be scrolled. */
-const fits = (page: Page) => page.evaluate(() => {
-  const dlg = document.querySelector('[data-harness]')?.shadowRoot?.querySelector('[data-dialog="issue"]')?.shadowRoot;
-  const boxes = Array.from(dlg?.querySelectorAll('*') ?? []).filter((e) => /(auto|scroll)/.test(getComputedStyle(e).overflowY));
-  return boxes.every((e) => e.scrollHeight - e.clientHeight <= 1);
-});
+const fits = async (page: Page) => {
+  await settle(page);
+  return page.evaluate(() => {
+    const dlg = document.querySelector('[data-harness]')?.shadowRoot?.querySelector('[data-dialog="issue"]')?.shadowRoot;
+    const boxes = Array.from(dlg?.querySelectorAll('*') ?? []).filter((e) => /(auto|scroll)/.test(getComputedStyle(e).overflowY));
+    return !!dlg && boxes.every((e) => e.scrollHeight - e.clientHeight <= 1);
+  });
+};
 
 test.describe('electricity', () => {
   test('one bill: the sentence, issue anyway, and the log keeps who', async ({ page }, info) => {

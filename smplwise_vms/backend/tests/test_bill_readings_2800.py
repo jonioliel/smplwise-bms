@@ -19,7 +19,7 @@ from smplwise.services import energy_counter as ec
 from smplwise.services import energy_store as st
 from smplwise.services import notify_policy as pol
 from smplwise.services import water_meters as wm
-from test_bill_same_days_2800 import MAIN, _backdate, _days, _draft, _issue, _notices, _water_draft, _water_issue
+from test_bill_same_days_2800 import MAIN, _backdate, _days, _draft, _issue, _notices, _water_issue
 from test_energy_billing_api import API, OCT1, W, golden_readings, setup_billing, w  # noqa: F401 - `w` is the fixture
 from test_water_billing_s3 import TZ, account, app, local  # noqa: F401 - `app` is the fixture
 from test_water_billing_s3 import setup_billing as water_world
