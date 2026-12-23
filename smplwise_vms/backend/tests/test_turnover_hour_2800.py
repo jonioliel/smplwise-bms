@@ -142,7 +142,7 @@ def test_an_hour_that_came_twice_is_asked_about(w):  # noqa: F811
 def test_an_hour_that_never_was_is_refused(w):  # noqa: F811
     w.clock.at = utc(2027, 3, 28, 9)
     r = w.ask("POST", w.url("/preview"), w.body(starts_on="2027-03-26", starts_time="02:30"), expect=422)
-    assert r["details"]["fields"] == ["starts_time"] and "26.03.2027" in r["message"]
+    assert r["details"]["fields"] == ["starts_time"] and "26.03.2027" in r["user_message"]
 
 
 # ================================================================ what stands in the way
@@ -162,7 +162,7 @@ def test_a_draft_of_the_whole_day_is_made_again_for_his_part(w):  # noqa: F811
     p = w.preview(**NOON)
     assert p["blockers"] == [] and [d["bill_id"] for d in p["accounts"][0]["replaces"]] == [draft["id"]] and p["accounts"][0]["final"]["quantity"] == "278.00"
     before = w.state()
-    done = w.save(**NOON)
+    done = w.save(**NOON, leaving=[])
     assert [b["kwh"] for b in w.bills(w.old) if b["state"] == "draft"] == ["278.00"]
     w.undo(done)
     assert w.state() == before and [b["kwh"] for b in w.bills(w.old) if b["state"] == "draft"] == ["288.00"]
@@ -207,7 +207,7 @@ def test_a_third_customer_does_not_fit_into_the_day(w):  # noqa: F811
 
 def test_the_undo_gives_the_day_back(w, water):  # noqa: F811
     before = w.state()
-    w.undo(w.save(**NOON))
+    w.undo(w.save(**NOON, leaving=[]))
     assert w.state() == before
 
 

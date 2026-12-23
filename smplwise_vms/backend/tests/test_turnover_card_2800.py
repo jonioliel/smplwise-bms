@@ -283,9 +283,8 @@ def test_the_undo_of_a_customer_who_existed_leaves_him(w):  # noqa: F811
     assert cards(w, "רות אלמוג") == [] and w.ask("GET", f"{URL}/{known['id']}")["name"] == "רות אלמוג"
 
 
-def test_a_phone_that_is_connected_elsewhere_is_said_in_the_document_only(w):  # noqa: F811
-    """The app follows the telephone: whoever has it connected through another card of this building's app sees the new place as well. That is
-    how a resident card works everywhere (`gate_devices`), and the reason that a second card of a known telephone is never made quietly."""
+def test_a_telephone_whose_app_is_connected_is_asked_about_as_well(w):  # noqa: F811
+    """The app follows the telephone, so from the first day it would show the new place too: a second card of it is never made quietly."""
     eli = w.g.pair(PHONE_B, client=w.g.public(net(63)))
     w.g.session(eli)
     p = w.preview(next={"name": "אלי מזרחי", "phone": PHONE_B, "resident": {}}, leaving=None)

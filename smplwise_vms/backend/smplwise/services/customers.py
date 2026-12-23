@@ -340,7 +340,7 @@ def view(reach: Reach, customer_id: str) -> dict[str, Any]:
            "entry_day": bool(mine) and (reach.bills_edit or not bills_in_use(reach.conn) and any(reach.viewer.holds(TENANTS_MANAGE, h["building_id"]) for h in mine)),
            "separate": reach.bills_edit and reach.tenants and bool(c["energy_customer_id"] and not c["billing_closed"] and (held or people))
            and all(reach.viewer.holds(TENANTS_MANAGE, x["building_id"]) for x in (*held, *people))}
-    return {**_head(reach, c), "holdings": [_holding_view(conn, h, today) for h in mine],
+    return {**_head(reach, c), "holdings": [_holding_view(reach.conn, h, today) for h in mine],
             "contacts": [{"card_id": p["card_id"], "name": p["name"], "role": p["role"], "unit_id": p["unit_id"], "left": p["removed_at"] is not None,
                           "sees_bills": bool(p["sees_bills"]) if reach.bills_view else None,
                           "bills_until": p["bills_until"] if p["sees_bills"] and reach.bills_view else None} for p in seen],
