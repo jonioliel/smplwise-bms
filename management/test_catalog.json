@@ -33414,5 +33414,30 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-CUSTOMER-TURNOVER-UI-2780-1",
+    "requirement_ids": [
+      "R-CUSTOMER-TURNOVER-UI-2780-1"
+    ],
+    "task_ids": [
+      "CUSTOMER-TURNOVER-UI-2780"
+    ],
+    "title": "The turnover dialog against the server's contract: every code, every state, what is sent, three sizes",
+    "kind": "acceptance",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "npx playwright test -c playwright.unit.config.ts tests/unit-customer-turnover-2780.spec.ts",
+      "npx playwright test tests/customer-turnover-2780.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

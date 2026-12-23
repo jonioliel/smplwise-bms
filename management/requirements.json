@@ -21431,5 +21431,21 @@
     "test_ids": [
       "AT-CUSTOMER-TURNOVER-2780-1"
     ]
+  },
+  {
+    "id": "R-CUSTOMER-TURNOVER-UI-2780-1",
+    "title": "The screen of a unit passing from one customer to the next: choose, preview, approve, drafts and one undo",
+    "statement": "A preview in plain words before anything is saved; the final bill is marked as a draft that a person issues; Every blocker, missing, permanent and undo code of the contract shows its sentence and what can be done; a code the screen does not know shows its sentence and breaks nothing; Nothing scrolls on a desktop and a tablet; Hebrew and English, light and dark; whoever holds one side of the permissions only gets no request sent",
+    "task_ids": [
+      "CUSTOMER-TURNOVER-UI-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CUSTOMER-TURNOVER-UI-2780-1"
+    ]
   }
 ]

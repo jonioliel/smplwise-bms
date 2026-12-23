@@ -48685,5 +48685,50 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "CUSTOMER-TURNOVER-UI-2780",
+    "title": "The screen of a unit passing from one customer to the next: choose, preview, approve, drafts and one undo",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "CUSTOMER-CARD-2780",
+      "CUSTOMER-TURNOVER-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A preview in plain words before anything is saved; the final bill is marked as a draft that a person issues; Every blocker, missing, permanent and undo code of the contract shows its sentence and what can be done; a code the screen does not know shows its sentence and breaks nothing; Nothing scrolls on a desktop and a tablet; Hebrew and English, light and dark; whoever holds one side of the permissions only gets no request sent"
+    ],
+    "requirement_ids": [
+      "R-CUSTOMER-TURNOVER-UI-2780-1"
+    ],
+    "test_ids": [
+      "AT-CUSTOMER-TURNOVER-UI-2780-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/customer-card/turnover-dialog.ts",
+      "frontend/src/customer-card/turnover-logic.ts",
+      "frontend/src/api/customer-turnover.ts",
+      "docs/changes/CUSTOMER-TURNOVER-UI-2780.md"
+    ],
+    "evidence": [
+      "docs/changes/CUSTOMER-TURNOVER-UI-2780.md",
+      "docs/design/evidence/CUSTOMER-TURNOVER-UI-2780/"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

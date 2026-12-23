@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-23T05:37:54.767237+00:00
+Generated: 2026-12-23T05:38:15.283557+00:00
 
-Tasks: 1159 | Requirements: 1275 | Tests: 1292 | Screens: 32
+Tasks: 1160 | Requirements: 1276 | Tests: 1293 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 560
 - IN_PROGRESS: 3
-- REVIEW: 547
+- REVIEW: 548
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 190
+- V2: 191
 - V3: 3
 
 ## Blockers
@@ -1214,3 +1214,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [CUSTOMER-CARD-2780](tasks/CUSTOMER-CARD-2780.md) | V2 | REVIEW | One customer behind the bills, the units and the residents: the customer card, the first matching, one creation form (off by default) | PAGE-ACCESS-2770 |
 | [CUSTOMER-TWO-DOORS-2780](tasks/CUSTOMER-TWO-DOORS-2780.md) | V2 | REVIEW | One creation form, two doors: a customer of the bills and of the residents is one customer from the start (off) | CUSTOMER-CARD-2780 |
 | [CUSTOMER-TURNOVER-2780](tasks/CUSTOMER-TURNOVER-2780.md) | V2 | REVIEW | One action when a unit passes from one customer to the next: last day, final draft, new account, undo (server, off) | CUSTOMER-CARD-2780 |
+| [CUSTOMER-TURNOVER-UI-2780](tasks/CUSTOMER-TURNOVER-UI-2780.md) | V2 | REVIEW | The screen of a unit passing from one customer to the next: choose, preview, approve, drafts and one undo | CUSTOMER-CARD-2780, CUSTOMER-TURNOVER-2780 |
