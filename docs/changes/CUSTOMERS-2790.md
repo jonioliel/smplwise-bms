@@ -19,6 +19,10 @@ Migrations: 0263 (customers) and 0264 (unit types), after 0262 of 2.78, with no 
 | One word for one thing | "Customer turnover", "Open bill", "Customer type", "Company or VAT number", "Try again", "From" (the first day in a place), "Usage": the same in the card, the forms of both doors and the turnover, in Hebrew and in English |
 | The turnover window keeps the reader's place | A refusal is focused and brought into view, a field to mend is focused and described by its message, and a key that its own press took away leaves the focus in the step |
 
+Added to the turnover while it was joined (`CUSTOMER-TURNOVER-2780`, second review): when whoever enters already has an account on the same
+meter, that account goes on and no second one is opened; a paused account of whoever leaves is closed without a bill; an earlier draft that
+was not issued is named. The dialog shows each, with a link to the account or the draft and "Check again".
+
 ## 2. What the merge itself had to settle
 
 - `shell/nav.ts`: the tab of the unit types stands before the rows of the customer screens.
@@ -45,7 +49,7 @@ Two mended details of the residents' screens stay also when the customer card is
 belong in the release notes:
 
 1. In a mixed building the list of units shows the number of residents of each unit first, so that it is not cut on a wide screen.
-2. A resident's e-mail that is longer than its place is shortened at its end, with the whole address as a title.
+2. The resident's form has a title over the fields for the role, the language of the messages and the consent to WhatsApp.
 
 ## 5. Tests
 

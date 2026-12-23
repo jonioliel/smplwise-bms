@@ -92,6 +92,8 @@ issued and not cancelled, the turnover cannot be undone.**
 | Another customer holds the place in this period | Choose other dates |
 | The customer holds more places | Mark which accounts pass on |
 | The billing card of whoever enters is closed | Choose another customer, or open the card again |
+| Whoever enters already has an account on the same meter, and it cannot go on | "Open it", pause it, come back and press "Check again" |
+| Two accounts of the leaving customer count the same meter | Pause the one that is not needed, and press "Check again" |
 
 To avoid the case of a paid bill, record the turnover before the bill of the last month is paid.
 
@@ -102,6 +104,9 @@ To avoid the case of a paid bill, record the turnover before the bill of the las
 | A reading of the end of the last day, or of the first day | "Manual reading" |
 | The meter did not report until the end of the day | Go on, and the final bill ends at the last report. Or wait for the meter to report |
 | A resident who belongs to no customer | "Link to the leaving customer" or "Link to the next customer". Without it their phone stays connected to the unit |
+| Whoever enters already has an account on the same meter | That account goes on, and no second one is opened. Check that it is the right one |
+| An account of the leaving customer is paused | It is closed without a final bill. To bill, activate it and press "Check again" |
+| An earlier draft was not issued yet | "Open draft", and issue it. It is kept after the turnover too |
 | More than a year without a bill | The final bill covers the last period only. The days before it need bills of their own |
 | The turnover was recorded late, and the first period of whoever enters is already over | After saving, press "Create a draft" beside the days that have no bill. You can also do it later, from the card of whoever entered |
 
