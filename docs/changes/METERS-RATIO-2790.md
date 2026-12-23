@@ -67,6 +67,10 @@ The record of a replacement (`audit_log`) has the ratio and the limit of before 
 
 `max_kw` is raised by the rule of a new meter when the ratio grows. It is never lowered: a person may have set it.
 
+**Written down late.** A replacement may be sent with its time, after the ratio was already corrected from a later date. The last reading of the old meter is
+then multiplied by the ratio the meter had at the replacement, not by the one of now. The screens never send a time; the API may. A correction from the day of
+a replacement names the ratio of the new meter as the one before it, and the same correction again is refused (`ratio_same`).
+
 ## Counter lives from before 2.78
 
 A life that was closed before there were ratios has no ratio of its own and was read with the ratio of the meter of today. After a replacement by a meter with a
