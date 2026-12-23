@@ -25,6 +25,7 @@ from . import meter_discovery as md
 from . import meter_places as mp
 from . import water_meters as wm
 from . import water_settings as ws
+from .natural_name import by_name
 
 log = logging.getLogger("smplwise.energy")
 
@@ -383,10 +384,9 @@ def connect(conn: sqlite3.Connection, principal: Principal, items: list[Item], r
 
 def _clockless(conn: sqlite3.Connection) -> list[tuple[sqlite3.Row, md.Found, str]]:
     """The connected meters whose device says when it was read, and which do not know it yet: (registry row, its meter, last read)."""
-    rows = conn.execute("""SELECT id, source_ref, display_name, stale_after_minutes, EXISTS (SELECT 1 FROM energy_meter_sensors s WHERE s.meter_id = m.id) AS has_sensors
+    rows = by_name(conn.execute("""SELECT id, source_ref, display_name, stale_after_minutes, EXISTS (SELECT 1 FROM energy_meter_sensors s WHERE s.meter_id = m.id) AS has_sensors
                            FROM energy_meters m WHERE status <> 'retired'
-                           AND NOT EXISTS (SELECT 1 FROM energy_meter_sensors s WHERE s.meter_id = m.id AND s.role = 'diagnostics')
-                           ORDER BY display_name, id""").fetchall()
+                           AND NOT EXISTS (SELECT 1 FROM energy_meter_sensors s WHERE s.meter_id = m.id AND s.role = 'diagnostics')""").fetchall())
     found = md.find_for(conn, [r["source_ref"] for r in rows]) if rows else {}
     out = []
     for r in rows:

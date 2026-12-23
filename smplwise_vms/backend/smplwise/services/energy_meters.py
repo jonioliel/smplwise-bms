@@ -16,6 +16,7 @@ from typing import Any
 
 from ..db import new_id, now_iso
 from ..errors import ApiError, conflict, not_found
+from .natural_name import by_name, name_key
 from .timeutil import iso_from_epoch_or_none
 
 UNITS = {"kwh": ("kWh", 1000), "wh": ("Wh", 1), "mwh": ("MWh", 1_000_000)}
@@ -162,13 +163,13 @@ def candidates(conn: sqlite3.Connection, q: str | None, area_id: str | None, inc
         args.append(area_id)
     rows = conn.execute(
         f"""SELECT e.entity_id, e.unique_id, e.name, e.original_name, e.domain, e.device_class, e.unit, e.state, e.attributes_json, e.area_id, e.area_name, e.device_id,
-                   e.ha_floor_id, e.ha_floor_name, {DEVICE_NAME_SQL} AS device_name
+                   e.ha_floor_id, e.ha_floor_name, {DEVICE_NAME_SQL} AS device_name,
+                   CASE WHEN lower(COALESCE(e.unit, '')) IN ('kwh', 'wh', 'mwh') THEN 0 WHEN e.device_class = 'energy' THEN 1 ELSE 2 END AS likely
             FROM ha_entities e LEFT JOIN ha_devices d ON d.device_id = e.device_id AND d.removed_at IS NULL
-            WHERE {' AND '.join(where)}
-            ORDER BY CASE WHEN lower(COALESCE(e.unit, '')) IN ('kwh', 'wh', 'mwh') THEN 0 WHEN e.device_class = 'energy' THEN 1 ELSE 2 END, e.name, e.entity_id
-            LIMIT ?""",
-        (*args, max(limit * 4, limit)),
+            WHERE {' AND '.join(where)}""",
+        args,
     ).fetchall()
+    rows = sorted(rows, key=lambda r: (r["likely"], name_key(r["name"]), r["entity_id"]))[:max(limit * 4, limit)]
     live = {r["source_ref"]: r["id"] for r in conn.execute("SELECT id, source_ref FROM energy_meters WHERE status <> 'retired'").fetchall()}
     devices = _live_devices(conn)
     out: list[dict[str, Any]] = []
@@ -221,7 +222,7 @@ def get(conn: sqlite3.Connection, meter_id: str) -> sqlite3.Row | None:
 
 def list_rows(conn: sqlite3.Connection, include_retired: bool = False) -> list[sqlite3.Row]:
     where = "" if include_retired else " WHERE m.status <> 'retired'"
-    return conn.execute(f"{AREA_SQL}{where} ORDER BY m.display_name, m.id").fetchall()
+    return by_name(conn.execute(f"{AREA_SQL}{where}").fetchall())
 
 
 def require(conn: sqlite3.Connection, meter_id: str) -> sqlite3.Row:
