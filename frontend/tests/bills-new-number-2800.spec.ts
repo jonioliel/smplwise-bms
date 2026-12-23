@@ -31,11 +31,11 @@ const whole = async (page: Page, r: Locator) => {
     return mine.width > 0 && mine.left >= card.left - 1 && mine.right <= card.right + 1 && mine.bottom <= card.bottom + 1 && [...el.querySelectorAll<HTMLElement>('.v, button')].every((x) => x.scrollWidth <= x.clientWidth + 1);
   }), 'nothing of the row is cut').toBe(true);
 };
-/** The invented server of the residents first: what is registered later answers first. `set`: before the screen opens; then the card itself also has the
- *  number, in its watch week. */
+/** The invented server of the residents first: what is registered later answers first. `set`: before the screen opens, for a card in the
+ *  watch week of its new number. */
 async function openResident(page: Page, number: Parameters<typeof serveNumber>[1] = {}, more = BILLS, lang: 'he' | 'en' = 'he', scheme: 'light' | 'dark' = 'light', set?: (s: NumberServer) => void) {
   let s: NumberServer | undefined;
-  await residents(page, true, lang, more, () => (s && set ? { revision: s.now.revision, number_watch: watchOf(s.now) } : {}));
+  await residents(page, true, lang, more, () => (s ? { revision: s.now.revision, ...(set ? { number_watch: watchOf(s.now) } : {}) } : {}));
   s = await serveNumber(page, number);
   set?.(s);
   await gotoApp(page, at(RESIDENT, scheme));
