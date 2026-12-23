@@ -3,14 +3,11 @@
 Prepared on 2026-12-23. Worktree `C:\cloude\wt-train-2790`, branch `pilot/TRAIN-2790`, on 2.78.0 as published (`v2.78.0`, `e7b0db713`). No
 rebase, no force, no stash. No install, no site, meter or device contact.
 
-**Marks.** `[FILL: ...]` is a fact that is not known yet. It is replaced by what a run printed, or by NOT_RUN with the reason. Before the release
-`grep -n "\[FILL" docs/changes/RELEASE-2790-TRAIN.md` finds nothing.
-
 ## State and next step
 
-* **In the train:** the rows of section 1. The registry holds them as REVIEW; every acceptance row is NOT_RUN until the gate.
-* **Next step:** every row of section 1 is in and nothing waits. The version commit is `30aaeb8e3`, the built interface `f80d852a4`, the engine of the gate `fdda9d952` (installed, its self test passed). What is left:
-  the units, the types and the rules again on the last head, the proof of the upgrade, the review (section 4), then the full gate (section 6).
+* **In the train:** the rows of section 1. The registry holds them as REVIEW with the gated commit; their acceptance rows are PASS from the gate.
+* **Released** as 2.79.0 on 2026-12-23, gated at `8ffb75ce7` (section 6). The version commit is `30aaeb8e3`, the built interface `f80d852a4`, the engine of the gate `fdda9d952`.
+  Nothing is installed at any site by the release.
 * **Migrations:** 0263 (customers), 0264 (unit types), 0265 (a reporting time of one meter). The numbers follow the order
   of release, after 0262 of 2.78. **A gap would be skipped for ever on an installation**, because the backup compares the highest number: when a row with a
   migration does not board, the numbers after it move down before the train is closed. The reporting time boarded first (row 11) as 0266 and was given 0265 (`f78978d6d`) when
@@ -122,7 +119,7 @@ deletion of old history (2.80). The other rows of 2.80 are in the registry on `p
   the test and passes after it; three whole files in three sizes 59, 59 and 47 passed, five neighbours 21, 39 and 23; 49 unit tests passed, 4 skipped; types and lint 0.
 * GUIDES-2790: every quoted name on the pages 53 to 57 was looked up in the code, in the language of the page, and found. Nothing was checked on a running system, and there are no screenshots.
 <!-- end of the entry checks -->
-* The automatic entry check was paused on the morning of 23 December because of the load on the test server; the runs above stand in its place. [FILL: what it checked after it came back]
+* The automatic entry check was paused on the morning of 23 December because of the load on the test server; the runs above stand in its place. It stayed paused until the gate: NOT_RUN on this train.
 
 ## 2. Conflicts and their resolution
 
@@ -141,17 +138,21 @@ Known before the merge, from the rows' documents:
 | `tsc` of the source and of the tests | `30aaeb8e3` | exit 0, both; the source is checked by the build |
 | `eslint` on the changed files of `src` and `tests` | `30aaeb8e3` | 352 files, exit 0 |
 | The spec lint over every changed spec | `30aaeb8e3` | 105 files, one finding, corrected in `182b28110` |
-| The unit specs, in four parts | `30aaeb8e3` | 1,867, 1,888, 1,867 and 1,871 passed; 4 failed, two in the third part and two in the fourth: the first two tests of `unit-read-back-2780` and of `unit-true-results-2780`, each at the limit of 30 seconds. The first file ran again, 54 of 54; the second did not run again yet |
-| The tab specs | [FILL: commit] | [FILL: passed, failed, skipped] |
+| The unit specs, in four parts | `30aaeb8e3` | 1,867, 1,888, 1,867 and 1,871 passed; 4 failed, two in the third part and two in the fourth: the first two tests of `unit-read-back-2780` and of `unit-true-results-2780`, each at the limit of 30 seconds. Both files ran again alone, 54 of 54 and 48 of 48 |
+| The unit specs, in four parts, again on the last source | `b622e44bc` | 1,867, 1,888, 1,869 and 1,873 passed, none failed |
+| Types of the tests, `eslint` (352 files), the spec lint (105 files), the design and translation ratchets, the count forms, the wire types, `project_status.py` | `b622e44bc` | exit 0, no finding |
+| The tab and page specs | `b622e44bc` | exit 0; the last group 37 passed |
+| The static checks of the server | `30aaeb8e3` | 987 passed, 2 skipped, 1 failed: a word was missing in the lists of the count forms. Added in `b622e44bc`; that file and the false reading ran again there, 427 passed, 2 skipped |
+| `npm run build:addon`, again after that word | `b622e44bc` | exit 0; committed in `067c3220c` |
 | The server suites of the rows | `30aaeb8e3` | no failure: a floor that is deleted and a resident who was erased 39; the restore of customers 15; meters and bill numbers after a restore 21; a merged backup and the parts 36; the two doors and the customers 99; customers, review and corrections 96; the turnover 131; the speed 17; a false reading 338 (2 skipped); the reads of the energy, the version and what is new 229 and 394 (2 skipped) |
 | `npm run build:addon`, with the budgets | `30aaeb8e3` | exit 0 at 10:46 UTC, 2,600 input files, stamp `74b11fe4f69d`; committed in `f80d852a4` |
 | `scripts/count_forms_check.mjs`, the check of the translation | `30aaeb8e3` | exit 0 |
 | `scripts/design_ratchet.py`, `scripts/gen_wire_types.py --check` | `30aaeb8e3` | exit 0 |
 | `scripts/project_status.py` | `30aaeb8e3` | exit 0 |
 | `scripts/api_inventory.py` | `6d6ef5ccf` | 2,211 routes (2,184 in 2.78.0) |
-| The migrations 0263 to 0265 over a database of 2.78.0, with a restart in the middle of each | [FILL: commit] | [FILL] |
-| The bills of a database of 2.78.0 before and after the upgrade | [FILL: commit] | [FILL] |
-| `scripts/release_check.py` | [FILL: the commit with the built UI] | [FILL] |
+| The migrations 0263 to 0265 over a database of 2.78.0, with a restart in the middle of each | `30aaeb8e3` | passed: the copy before the upgrade is written first, 7 cuts and one missing migration are repaired by the next start, a second start changes nothing |
+| The bills of a database of 2.78.0 before and after the upgrade | `30aaeb8e3` | passed: every issued bill and draft is the same, and 35 kept PDF files are the same byte for byte. The whole proof is 227 checks, none failed; it holds 922 read routes, 6 restores of an archive, and the way back to 2.78.0 |
+| `scripts/release_check.py` | `067c3220c` | ready for approval; the tag does not exist yet, and the green gate is checked on the test server |
 
 ### Reference pictures
 
@@ -184,7 +185,17 @@ the list of schedules is in a picture, in the matrix. The full gate runs all of 
 
 ## 4. An independent review before the gate
 
-[FILL: who read what, at which commit, and a table: fault, outcome. NOT_RUN when there was none]
+A reviewer who wrote none of the rows read the customers, the bills and the restore, and then wrote eight files of tests of their own. They ran on `30aaeb8e3`, on the test server:
+money, migrations, restore, who sees what, two actions at once, a real database and archive of 2.78.0, the hours of the meters, and a resident who was erased. All passed, with no
+finding that blocks the release.
+
+| Rule that the review asked for | Outcome |
+|---|---|
+| Somebody who was erased does not come back from an archive | RESTORE-ERASED-2790 |
+| A floor that a customer holds is not deleted, and the answer names the customer | SITE-DELETE-CUSTOMER-2790 |
+| The ratio of a meter is corrected without changing days before the replacement of that meter | not in this release: METERS-RATIO-2790 moved to 2.80 |
+
+Known limit: after a return to 2.78.0, a floor removed there, and another upgrade, a stay can point at the removed floor. It is ended on the customer's card (tested).
 
 ## 5. NOT_RUN before the gate
 
@@ -193,17 +204,31 @@ the list of schedules is in a picture, in the matrix. The full gate runs all of 
 * Four load runs of FLAKY-LOAD-2790. A green gate shows that those tests still pass, and not that the failure under load is gone.
 * A meter that begins again under a load above the limit that was set for it: the readings that waited at that moment are not counted, a known difference from 2.78 (METER-FALSE-READING-2790), and
   the bill does not always say all of it.
-* On the merged tree, when this was written: `unit-true-results-2780` again after its two timeouts, and the units, the types and the rules on the last head.
 * RESTORE-ERASED-2790: the backup screen in a browser, and an archive of a real 2.78.0.
 * METER-NOW-FIT-2790: a real tablet, Arabic and Russian. On a phone of 360 x 740 the last row of the card hangs out of it and is read by scrolling; it waits for 2.80.
 
-## 6. The release gate and the publish ([FILL: date])
+## 6. The release gate and the publish (2026-12-23)
 
-* **Run 1, full:** [FILL: run id] at [FILL: commit], [FILL: start to end UTC, minutes]. Backend [FILL: passed, failed]. Browser suites: preview [FILL], dev [FILL],
-  fixture [FILL], visual [FILL], pixel [FILL]; tsc, build, build_resident, fe_static, release_check, requirements and addon_build [FILL].
-* **The failures, one line each:** [FILL: spec, cause, fix and its commit; or "none"]
-* **Run 2, targeted (`--after` run 1), when needed:** [FILL: run id, commit, times, result, what was run again and what was not; or "not needed"]
-* **What changed after the full run:** `git diff [FILL: commit of run 1] [FILL: gated commit]` holds [FILL: which folders; nothing under `smplwise_vms/` and `frontend/src`, or
-  what was run again for it].
-* **Registry:** [FILL: the rows of this train are REVIEW with the gated commit and a release evidence line; their acceptance rows are PASS; RELEASE-2790-TRAIN is DONE]
-* `release/2790-all` starts at the release commit; tag `v2.79.0`, `main` and the add-on branch follow by the publish script. [FILL: the release commit]
+* **Run 1, full:** tr2790r1 (`release_gate2`, full tier, 3 backend shards, 10 Playwright slots) at `067c3220c`, 11:31:07 to 15:02:03 UTC, 210 min.
+  Backend 54,527 passed, 4 failed. Browser suites: preview 35,239 passed, 4 failed; dev 1,207, fixture 324, visual 72, pixel 542 passed; tsc, build,
+  build_resident, fe_static 4, release_check, requirements and addon_build passed. 1 flaky (`unit-public-rfq` on the phone: failed once, passed alone;
+  UNIT-WINDOW-LEAK-2800), 0 quarantined.
+* **The failures are in the tests, none is a defect of the product:**
+
+  | Test | Cause | Fix |
+  |---|---|---|
+  | `evidence-small-findings-2780` (4, phone) | the file import reads the unit types since UNIT-TYPES-2780, and the sample answers of the spec did not have that route | the route is answered, and the editor is wrapped as in the application; `8ffb75ce7` |
+  | `test_reports_access_2660` (1) | it still said that a refusal of one camera takes nothing from the certificate of the recordings; CAMERA-DENY-REST-2790 changed that rule on purpose | the new rule is checked, with a role that holds live viewing only; `df8cd1dc3` |
+  | `test_reports_scope_2660` (1) | the same rule, in the scope of the reports | the new rule is checked; `4b6fc9ec2` |
+  | `test_mfa_stepup_gates_2490` (1) | every write route that uses a guarded permission is guarded or listed; `entry_names` only shapes an answer | listed with its reason; `27f3ca232` |
+  | `test_tenants_board_2690` (1) | it reads every module of the server for the kind of the site; the text of migration 0264 names it | that text may name it; `c6c8ab271` |
+
+* **What changed after the full run:** `git diff 067c3220c 8ffb75ce7` holds this document and those five test files, and nothing of the server or of `frontend/src`:
+  the built interface is the one run 1 checked.
+* **Run 2, targeted** (`--after` run 1): tr2790r2 at `8ffb75ce7`, 15:04:34 to 15:19:39 UTC, 15 min: **PASS**, 0 failed, 0 flaky, 0 quarantined. Backend 5,499
+  passed (201 of 1,476 files, the four above among them), preview 1,057 (53 of 1,625 specs), dev 18, fixture 1; lint, tsc, build, build_resident, fe_static 4,
+  release_check, requirements and addon_build passed. The visual and the pixel specs were not run again: nothing under `frontend/src` changed since run 1, where they passed.
+* From 2.80 on, the tests that read the source of the server, and the specs that answer a screen with samples, run on the merged tree before the full gate: all five files
+  would have been seen there in minutes.
+* Registry: the rows of this train are REVIEW with the gated commit and a release evidence line; their acceptance rows are PASS; RELEASE-2790-TRAIN is DONE.
+* `release/2790-all` starts at the release commit; tag `v2.79.0`, `main` and the add-on branch follow by the publish script.
