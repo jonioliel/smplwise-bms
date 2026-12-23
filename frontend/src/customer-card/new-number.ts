@@ -3,7 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { confirmDialog } from '../components/confirm-dialog';
 import { ApiError, describeError } from '../api/client';
 import { confirmNewNumber, newNumberOf, withdrawNewNumber, type BillsNewNumber } from '../api/resident-bills';
-import { can } from '../api/session';
+import { canAnywhere } from '../api/session';
 import { canOpen } from '../shell/can-open';
 import { tr } from '../i18n/msg/customer-card';
 import { residentsCss } from '../tenants/residents-styles';
@@ -58,8 +58,8 @@ export class NewNumberBills extends LitElement {
 
   private async read() {
     const id = this.cardId;
-    // the server answers whoever manages residents, has their page, and keeps the bills
-    if (!id || !residentBillsOn() || !can('tenants.manage') || !canOpen('#/tenants/residents') || !(can('energy.bills') || can('water.bills'))) return;
+    // the server answers whoever manages the residents of the building, has their page, and keeps the bills
+    if (!id || !residentBillsOn() || !canAnywhere('tenants.manage') || !canOpen('#/tenants/residents') || !(canAnywhere('energy.bills') || canAnywhere('water.bills'))) return;
     this.failed = false;
     try {
       const n = await newNumberOf(id);

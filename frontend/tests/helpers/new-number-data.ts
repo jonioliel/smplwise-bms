@@ -10,8 +10,8 @@ export const SAID: Partial<BillsNewNumber> = { state: 'confirmed', said_at: '202
 
 export interface NumberServer { calls: string[]; now: BillsNewNumber; refuse?: { status: number; code: string; user_message: string } }
 /** The three routes: reading, the word, and taking it back. `refuse`: the next write, or every reading when it is 403 / 404 / 500. */
-export async function serveNumber(page: Page, over: Partial<BillsNewNumber> = {}, refuse?: NumberServer['refuse']): Promise<NumberServer> {
-  const s: NumberServer = { calls: [], now: newNumber(over), ...(refuse ? { refuse } : {}) };
+export async function serveNumber(page: Page, over: Partial<BillsNewNumber> = {}): Promise<NumberServer> {
+  const s: NumberServer = { calls: [], now: newNumber(over) };
   const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
   await page.route('**/api/v1/resident-bills/new-number/**', (route) => {
     const req = route.request();

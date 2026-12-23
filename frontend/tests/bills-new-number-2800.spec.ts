@@ -30,18 +30,20 @@ const whole = async (page: Page, r: Locator) => {
     return mine.width > 0 && mine.left >= card.left - 1 && mine.right <= card.right + 1 && mine.bottom <= card.bottom + 1 && [...el.querySelectorAll<HTMLElement>('.v, button')].every((x) => x.scrollWidth <= x.clientWidth + 1);
   }), 'nothing of the row is cut').toBe(true);
 };
-async function openResident(page: Page, lang: 'he' | 'en' = 'he', more = BILLS, scheme: 'light' | 'dark' = 'light') {
+/** The invented server of the residents first: what is registered later answers first. */
+async function openResident(page: Page, number: Parameters<typeof serveNumber>[1] = {}, more = BILLS, lang: 'he' | 'en' = 'he', scheme: 'light' | 'dark' = 'light') {
   await residents(page, true, lang, more);
+  const s = await serveNumber(page, number);
   await gotoApp(page, at(RESIDENT, scheme));
   const card = page.locator('tenants-resident-card [data-tenants-card]');
   await page.locator('tenants-residents').first().waitFor();
-  if (!(await card.count())) await page.locator('[data-resident]').first().click();
+  if (!(await card.count())) await page.locator('[data-person]').first().click();
   await expect(card).toBeVisible({ timeout: 20_000 });
+  return s;
 }
 
 test('resident: the bills wait for the word, it is given after a question that names what it opens, and it may be taken back', async ({ page }) => {
-  const s = await serveNumber(page);
-  await openResident(page);
+  const s = await openResident(page);
   const r = page.locator(row);
   await expect(r).toContainText('2 חשבונות מחכים לאישור שזה אותו דייר');
   await whole(page, r);
@@ -71,8 +73,7 @@ test('resident: the bills wait for the word, it is given after a question that n
 
 for (const [why, said] of [['wrote_the_number', 'המספר נכתב על ידך, ולכן מנהל אחר מאשר.'], ['writer_unknown', 'לא ידוע מי כתב את המספר, ולכן אי אפשר לאשר.']] as const) {
   test(`resident: who may not give the word reads why, and has no button, ${why}`, async ({ page }) => {
-    await serveNumber(page, { may_confirm: false, why_not: why });
-    await openResident(page);
+    await openResident(page, { may_confirm: false, why_not: why });
     await expect(page.locator(row)).toContainText(said);
     await expect(page.locator(`${row} button`)).toHaveCount(0);
     await whole(page, page.locator(row));
@@ -81,8 +82,8 @@ for (const [why, said] of [['wrote_the_number', 'המספר נכתב על ידך
 }
 
 test('resident: a card that changed in the meantime is read again, and the refusal is said', async ({ page }) => {
-  const s = await serveNumber(page, {}, { status: 409, code: 'tenants_card_moved', user_message: 'הכרטיס השתנה בינתיים.' });
-  await openResident(page);
+  const s = await openResident(page);
+  s.refuse = { status: 409, code: 'tenants_card_moved', user_message: 'הכרטיס השתנה בינתיים.' };
   await expect(page.locator(row)).toContainText('מחכים לאישור');
   s.now = { ...s.now, revision: 9 };
   await page.locator('[data-number-confirm]').click();
@@ -91,23 +92,30 @@ test('resident: a card that changed in the meantime is read again, and the refus
   await page.locator('[data-number-confirm]').click();
   await page.locator('[data-confirm-ok]').click();
   await expect(page.locator(row)).toContainText('אושר שזה אותו דייר');
-  expect(s.calls.at(-1) === undefined || s.calls.some((c) => c.endsWith('{"revision":9}'))).toBe(true);
+  expect(s.calls.at(-1), 'with the revision that was read again').toMatch(/^confirm \S+ \{"revision":9\}$/);
 });
 
 test('resident: no number was replaced, he may not see it, or residents get no bills here: the card is as it was', async ({ page }) => {
-  const s = await serveNumber(page, { state: 'none' });
-  await openResident(page);
+  const s = await openResident(page, { state: 'none' });
   await expect.poll(() => s.calls.length).toBeGreaterThan(0);
   await expect(page.locator(row)).toHaveCount(0);
   s.refuse = { status: 404, code: 'not_found', user_message: 'לא נמצא' };
+  const before = s.calls.length;
   await page.reload();
+  await expect.poll(() => s.calls.length).toBeGreaterThan(before);
   await expect(page.locator('tenants-resident-card')).toHaveCount(1);
   await expect(page.locator(row)).toHaveCount(0);
+  s.refuse = { status: 500, code: 'internal', user_message: 'תקלה' };
+  await page.reload();
+  await expect(page.locator(row), 'a reading that failed says so').toContainText('המצב לא נטען');
+  delete s.refuse;
+  s.now = { ...s.now, state: 'waiting' };
+  await page.locator(`${row} button`).click();
+  await expect(page.locator(row)).toContainText('מחכים לאישור');
 });
 
 test('resident: who does not keep the bills does not ask at all', async ({ page }) => {
-  const s = await serveNumber(page);
-  await openResident(page, 'he', []);
+  const s = await openResident(page, {}, []);
   await expect(page.locator(row)).toHaveCount(0);
   expect(s.calls).toEqual([]);
 });
@@ -127,8 +135,7 @@ test('customer: the same row stands over his people, with the name of whose numb
   await gotoApp(page, at('/infra/electricity/customers/e-c1'));
   const card = page.locator('customer-card-view');
   await expect(card.locator('[data-customer], [data-part]').first()).toBeVisible({ timeout: 20_000 });
-  if (test.info().project.name === 'mobile') await card.locator('[data-open="people"], [data-part="people"]').first().click();
-  else if (!(await card.locator('new-number-bills').count())) await card.locator('[role="tab"]').first().click();
+  if (test.info().project.name === 'mobile') await card.locator('[data-open="people"]').click();
   const r = card.locator('[data-new-number]').first();
   await expect(r).toContainText('2 חשבונות מחכים לאישור שזה אותו דייר');
   await whole(page, r);
@@ -141,8 +148,7 @@ test('customer: the same row stands over his people, with the name of whose numb
 });
 
 test('in English, on a dark screen: the row and the question', async ({ page }) => {
-  await serveNumber(page, { changed_by: 'Example Manager' });
-  await openResident(page, 'en', BILLS, 'dark');
+  await openResident(page, { changed_by: 'Example Manager' }, BILLS, 'en', 'dark');
   const r = page.locator(row);
   await expect(r).toContainText('2 bills wait for the word that it is the same resident');
   await whole(page, r);
