@@ -178,7 +178,31 @@ has to say in `HOW` how it keeps to the building. In the code:
 
 ## 6. Tests
 
-NOT_RUN
+At `769d1e2fd6` (the code), on the server, unless another place is named. The copy was compared with the commit file by file before the last round.
+
+| What | Result |
+|---|---|
+| Red first, on the merged code before the corrections: the cases of the review (kept outside the repository) | 10 failed, 8 of them for the reason they were written for; 2 because of the case itself, corrected |
+| Red first, the same code: `test_customer_turnover_2780.py` | 1 failed: a water account was left out of a turnover without a word. Corrected |
+| `test_customer_role_routes_2810.py`, `test_customer_role_building_2800.py`, the cases of the review | 25, 26 and 13 passed |
+| `test_customer_role_2800.py`, `test_customer_role_pages_2800.py`, `test_customer_page_access_2800.py` | 65 passed |
+| `test_customer_turnover_2780.py`, `test_customer_doors_2780.py`, `test_customer_corrections_2790.py` | 131, 66 and 45 passed |
+| `test_customer_parts_2780.py`, `test_customers_2780.py`, `test_customers_2790.py`, `test_customer_review_2790.py`, `test_account_customer_change_2790.py`, `test_customers_speed_2790.py` | 135 passed |
+| Bills of residents, correction of the customer of a bill, bringing a customer back, erasing (9 files) | passed |
+| `test_energy_billing_api.py`, `test_water_billing_s3.py`, four files of the permissions, three of the page access | passed, 1 skipped |
+| `test_page_routes_2770.py`, `test_get_routes_read_conn.py`, wire drift, ratchet and coverage, `test_docs_settings_2550.py`, `test_error_contract_inventory_2490.py` | passed |
+| A second ring: 27 more files of bills, water, residents, home and notices | passed, 1 skipped |
+| Generated types, types of the application and of the tests, eslint on the changed files, ruff on the changed files | clean |
+| Unit specs of the customer, the residents and the languages | 169 passed |
+| Eight screen specs of the customer and the turnover, three sizes | 371 passed, 161 skipped (written for one size), 2 failed |
+| The two that failed, eight times each | 16 passed |
+
+The two: `customer-approval-2790.spec.ts` "three meters, two without a reading, 360x740", and `customer-turnover-2780.spec.ts` "somebody of the leaving
+side can stay, and an account can stay behind". Each failed once, while the server was busy. The cause was not found; in the second, a click on an account
+while the preview is being asked again is a likely one, and that code is not touched here.
+
+NOT_RUN: the wide round of the backend and of the screens (after 2.80), the full gate, the build of the add-on, mypy (not installed there), a real
+installation, and a look at the screens by eye: nothing is drawn differently, only shown or not.
 
 ## 7. For the register
 
