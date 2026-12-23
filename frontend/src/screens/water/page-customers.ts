@@ -232,7 +232,13 @@ export class WaterCustomersPage extends LitElement {
   private renderNew() {
     void import('../../customer-card/create-dialog');
     return html`<customer-create-dialog open door="water" .source=${serverDoors} .layout=${matchMedia('(max-width: 40em)').matches ? 'phone' : 'wide'} @close=${() => navigate(BASE)}
-      @saved=${(e: CustomEvent<{ made: Made }>) => { void this.loadList().then(() => navigate(`${BASE}/${e.detail.made.id}`)); }} @turned=${() => { void this.loadList().then(() => navigate(BASE)); }}></customer-create-dialog>`;
+      @saved=${(e: CustomEvent<{ made: Made }>) => { void this.loadList().then(() => navigate(`${BASE}/${e.detail.made.id}`)); }} @turned=${(e: CustomEvent<{ id: string }>) => { void this.loadList().then(() => this.goToNext(e.detail.id)); }}></customer-create-dialog>`;
+  }
+
+  /** After a turnover from the form of a new customer: the card of whoever came in, as in the electricity. */
+  private goToNext(id: string) {
+    const billing = this.overview?.find((r) => r.id === id)?.energy_customer_id;
+    navigate(billing ? `${BASE}/${billing}` : id ? `${BASE}/card/${id}` : BASE);
   }
 
   /** CUSTOMER-FIXUPS-2790: the one customer card of the electricity and of the residents, here too. The fields that are the bills' own are
