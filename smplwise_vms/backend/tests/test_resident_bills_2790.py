@@ -467,6 +467,8 @@ def test_an_account_that_was_not_his_yet_is_not_counted(w):
 def test_with_two_places_a_month_is_counted_only_while_he_held_both(w):
     """An account does not say which place it measures, so the days he held one of them only are told by the sealed bills alone."""
     w.api("POST", f"/customers/{w.customers[DANA]['id']}/holdings", {"unit_id": w.g.ids["b1"], "starts_on": "2026-11-10"})
+    w.sql("INSERT INTO tenant_card_units(id, card_id, unit_id, lives_from, created_at) VALUES ('x1', ?, ?, '2026-11-10', '2026-11-10T08:00:00Z')",
+          w.g.cards[DANA]["id"], w.g.ids["b1"])
     w.bill(DANA, OCT)
     w.sign_in(DANA, PHONE_A)
     months = w.get(DANA, "/usage")["items"][0]["months"]
