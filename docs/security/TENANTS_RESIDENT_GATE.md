@@ -274,8 +274,8 @@ page tells when a building's or the installation's join window was full in the l
 | Session exchange, per device | 12 an hour |
 | Writes (inquiry, reply, "I paid", consent), per device | 20 an hour; photos 10 an hour |
 | Reads, per device | 120 a minute |
-| Files of the resident's bills (section 16) | 10 a minute per device, 30 a minute for the installation; two drawn at the same moment |
-| Consumption by month (section 16) | 20 a minute per device, 60 a minute for the installation |
+| Files of the resident's bills (section 16) | 10 a minute per number, on all its phones, 60 a minute for the installation; two drawn at the same moment, one for each number |
+| Consumption by month (section 16) | 20 a minute per number, on all its phones, 60 a minute for the installation |
 | App package download, per client network | 30 an hour (the value in `GateLimits.download_net`; each file address serves 3 fetches) |
 | Decoy and real attempt rows kept | 24 hours; a hard cap on open rows, the oldest expired first |
 | Lobby poster PDF (operator side, 5.5), per manager | 6 a minute, the same per-user window as the reveals and exports (`NumberSearches`); one render at a time installation-wide, a busy renderer answers `pdf_busy` at once (TENANTS-LOBBY-QR-2750) |

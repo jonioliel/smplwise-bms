@@ -112,8 +112,8 @@ how many issued bills of a marked person's own days nobody is shown because of t
 * **Water has a file too**, from the same renderer: `services/bill_pdf_model.py` reads the water snapshot (cubic metres, three places, the
   lines as they were sealed) and both layouts print its unit. The page of an electricity bill is byte for byte what it was (21 samples).
   A water file is drawn on each request; the water screens of the management still print from the browser.
-* Limits a minute: 10 files a phone, 30 an installation, 2 drawn at once; consumption 20 a phone, 60 an installation. The gate's own
-  windows come before them.
+* Limits a minute: 10 files a person (a number, with all its phones), 60 an installation, 2 drawn at once and one of them for a person;
+  consumption 20 a person, 60 an installation. The gate's own windows come before them.
 * **The day an account changed** (`services/account_span.py`): `edited` keeps it when a save of a billing account really changes its customer
   or its formula (one settings row, `billing.account_since.<energy|water>.<account id>`), in both media and with the customer card on or off.
   `since` is the one place of the rule, for whoever shows the past of an account: the later of that day and the end of the last period sealed

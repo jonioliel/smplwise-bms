@@ -45,9 +45,9 @@ MEANS = ("cash", "cheque", "transfer", "app", "other")
 OPEN_STATES = ("issued", "sent")
 LIST_MAX = 120
 USAGE_MONTHS = 13  # this month and the twelve before it
-FILES_PER_DEVICE, FILES_TOTAL = 10, 30  # a minute
-USAGE_PER_DEVICE, USAGE_TOTAL = 20, 60
-DRAWING_MAX = 2  # files drawn for residents at the same moment
+FILES_PER_PERSON, FILES_TOTAL = 10, 60  # a minute; a person is a number, with all its phones
+USAGE_PER_PERSON, USAGE_TOTAL = 20, 60
+DRAWING_MAX = 2  # files drawn for residents at the same moment, one for each person
 NEW_WITHIN_DAYS = 62  # an account that begins this long after the entry is a new resident's (two months: the bill before may be that long)
 EVER, FOREVER = "0001-01-01", "9999-12-31"
 _SEALED = ",".join("?" * len(eb.ISSUED_STATES))
@@ -440,9 +440,21 @@ class Drawing:
     """The limits of what costs work, for one gate (like energy_limits.Guards): files and consumption a minute, files drawn at once."""
 
     def __init__(self) -> None:
-        self.files = ScopedLimiter(FILES_PER_DEVICE, FILES_TOTAL)
-        self.usage = ScopedLimiter(USAGE_PER_DEVICE, USAGE_TOTAL)
-        self.slots = threading.BoundedSemaphore(DRAWING_MAX)
+        self.files = ScopedLimiter(FILES_PER_PERSON, FILES_TOTAL)
+        self.usage = ScopedLimiter(USAGE_PER_PERSON, USAGE_TOTAL)
+        self._lock = threading.Lock()
+        self._people: set[str] = set()  # whose file is drawn now
+
+    def begin(self, person: str) -> bool:
+        with self._lock:
+            if person in self._people or len(self._people) >= DRAWING_MAX:
+                return False
+            self._people.add(person)
+            return True
+
+    def end(self, person: str) -> None:
+        with self._lock:
+            self._people.discard(person)
 
 
 _CREATE_LOCK = threading.Lock()
@@ -472,8 +484,8 @@ def file_source(conn: sqlite3.Connection, data_dir: Path, kind: Kind, row: Mappi
     return stored, mine, logo
 
 
-def draw(drawing: Drawing, snapshot: dict[str, Any], logo: bytes | None) -> bytes:
-    if not drawing.slots.acquire(blocking=False):
+def draw(drawing: Drawing, person: str, snapshot: dict[str, Any], logo: bytes | None) -> bytes:
+    if not drawing.begin(person):
         raise FileRefused("busy")
     try:
         return pdfseam.render(snapshot, logo=logo, watermark=None)
@@ -482,7 +494,7 @@ def draw(drawing: Drawing, snapshot: dict[str, Any], logo: bytes | None) -> byte
     except pdfseam.PdfFailed:
         raise FileRefused("file_failed") from None
     finally:
-        drawing.slots.release()
+        drawing.end(person)
 
 
 # ---------------------------------------------------------------- the bills nobody is shown

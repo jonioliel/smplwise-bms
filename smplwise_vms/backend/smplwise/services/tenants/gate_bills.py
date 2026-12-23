@@ -200,7 +200,7 @@ def my_usage(request: Request) -> Response:
     fam = request.app.state.family
     with fam.db.connection(mode="read", label="tenants.gate.bills.usage") as conn:
         who, found = _mine(conn, request)
-        wait, _scope = _drawing(request).usage.take(who.device_id)
+        wait, _scope = _drawing(request).usage.take(who.device["phone_key"])
         if wait:
             return _slow_down(wait)
         return _json({"items": rb.usage(conn, fam.data_dir, found, gp.today(conn))})
@@ -222,12 +222,12 @@ def my_bill_file(request: Request, kind: str, bill_id: str) -> Response:
     try:
         with fam.db.connection(mode="read", label="tenants.gate.bills.file") as conn:
             who, k, row = _bill(conn, request, kind, bill_id)
-            wait, _scope = drawing.files.take(who.device_id)
+            wait, _scope = drawing.files.take(who.device["phone_key"])
             if wait:
                 return _slow_down(wait)
             content, snapshot, logo = rb.file_source(conn, fam.data_dir, k, row)
         if content is None:
-            content = rb.draw(drawing, snapshot, logo)
+            content = rb.draw(drawing, who.device["phone_key"], snapshot, logo)
     except rb.FileRefused as exc:
         return _slow_down(2) if exc.code == "busy" else _json({"code": exc.code}, 409)
     _log(request, who, row["stay"], "bill.file", k, bill_id)
