@@ -271,6 +271,9 @@ def _names(conn: sqlite3.Connection, user_ids: set[str]) -> dict[str, str]:
     return {r["id"]: (r["display_name"] or r["username"] or "") for r in rows}
 
 
+BILL_KEEPERS = {"electricity": "energy.bills", "water": "water.bills"}  # who keeps the bills of each kind, for the whole installation
+
+
 def _building_rules(v: Viewer, b: str) -> tuple[list[str], list[Any]]:
     """What this viewer may see of the other rows' activity in one building: the same rules as their parts and screens."""
     cond: list[str] = []
@@ -280,6 +283,9 @@ def _building_rules(v: Viewer, b: str) -> tuple[list[str], list[Any]]:
         cond.extend(f"a.action NOT LIKE '{p}%'" for p in COMMITTEE_HIDDEN_PREFIXES)
     if not payments_visible(v, b):
         cond.append("a.action NOT LIKE 'payment.%' AND a.action NOT LIKE 'charge.%'")
+    kept = [kind for kind, permission in BILL_KEEPERS.items() if v.holds_installation(permission)]  # RESIDENT-BILLS-2790: who receives bills is theirs to know
+    cond.append(f"(a.action NOT LIKE 'bill.%' OR json_extract(a.detail_json, '$.kind') IN ({','.join('?' * len(kept))}))")
+    args.extend(kept)
     from .messages import receipts_mode
 
     if receipts_mode(v, b) != "names":

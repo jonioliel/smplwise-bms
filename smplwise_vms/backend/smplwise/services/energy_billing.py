@@ -32,6 +32,7 @@ from .. import sysnote
 from ..sysnote import note, notes_join
 from . import account_span
 from . import bill_ledger as bl
+from . import how_to_pay
 from . import energy_calendar as ecal
 from . import energy_formula as fx
 from . import energy_periods as per
@@ -117,6 +118,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "numbering": {"customer_digits": 4, "format": "YYYY-MM-NNNN"},
     "auto": {"delay_hours": 6},
     "logo": None,
+    "how_to_pay": how_to_pay.DEFAULT,  # RESIDENT-BILLS-2790: the residents' app shows it beside a bill that is to pay
 }
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 # One registry of energy.* settings (services/energy_settings.py): the billing document is registered there with its own route.
@@ -149,7 +151,8 @@ def read_settings(conn: sqlite3.Connection) -> dict[str, Any]:
     return out
 
 
-def update_settings(conn: sqlite3.Connection, patch: dict[str, Any], base_revision: int | None) -> tuple[dict[str, Any], list[str]]:
+def update_settings(conn: sqlite3.Connection, patch: dict[str, Any], base_revision: int | None, by: str = "") -> tuple[dict[str, Any], list[str]]:
+    """`by`: the name of whoever saves, kept beside "how to pay"."""
     cur = read_settings(conn)
     if base_revision is not None and base_revision != cur["revision"]:
         raise conflict("revision_conflict", "ההגדרות שונו בינתיים. יש לרענן ולנסות שוב.", current_revision=cur["revision"])
@@ -183,6 +186,9 @@ def update_settings(conn: sqlite3.Connection, patch: dict[str, Any], base_revisi
             raise _err(422, "validation", "ההשהיה היא 0 עד 72 שעות.", fields=["auto.delay_hours"])
         cur["auto"]["delay_hours"] = h
         changed.append("auto")
+    if "how_to_pay" in patch:
+        cur["how_to_pay"] = how_to_pay.changed(cur["how_to_pay"], patch["how_to_pay"], by, now_iso())
+        changed.append("how_to_pay")
     cur["revision"] += 1
     _store_settings(conn, cur)
     return cur, changed
@@ -948,7 +954,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
     now = now or now_utc()
     final = final or account_span.of(conn, KIND.name, account["id"]).ends_with(period)
     tz = account["timezone"]
-    customer = conn.execute("SELECT * FROM energy_customers WHERE id = ?", (account["customer_id"],)).fetchone()
+    customer = conn.execute("SELECT * FROM energy_customers WHERE id = ?", (bl.customer_of(account, replaces),)).fetchone()
     tariff = conn.execute("SELECT * FROM energy_tariffs WHERE id = ?", (account["tariff_id"],)).fetchone()
     settings = read_settings(conn)
     names_all = meter_names(provider)

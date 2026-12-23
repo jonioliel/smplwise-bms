@@ -3,6 +3,11 @@
 // sent as null instead); `unknown` is a value the backend passes through as stored. Code review 07:F8 step 2.
 /* eslint-disable */
 
+export interface BillHiddenMeter {
+  id: string;
+  name: string;
+}
+
 /**
  * One bill a resident says he paid, waiting for an answer. Approving it is the bill's own "paid" mark (POST /energy/bills/{id}/paid,
  * POST /infra/water/bills/{id}/paid); declining it is here. `means`: what he said he paid with, null when he did not say.
@@ -32,8 +37,29 @@ export interface BillReports {
   items: BillReport[];
 }
 
+/**
+ * The bills of one customer and one kind that nobody of his is shown in the residents' app, although a person of his is marked to
+ * receive them, because nobody can say which of his units they are of. `reason`: `no_place` - a meter of the bill has no unit; `other_unit` - a
+ * meter stands in a unit that was not his on the days of the bill. `meters`: those meters, to be given their place.
+ */
+export interface BillsHidden {
+  kind: "electricity" | "water";
+  customer_id: string;
+  customer_number: string;
+  customer_name: string;
+  bills: number;
+  reason: "no_place" | "other_unit";
+  meters: BillHiddenMeter[];
+}
+
+/** By the customer's name; only the kinds of bills the caller may keep. Empty when every bill says its unit. */
+export interface BillsHiddenList {
+  items: BillsHidden[];
+}
+
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */
 export interface ResidentBillsRoutes {
   "GET /api/v1/resident-bills/reports": BillReports;
+  "GET /api/v1/resident-bills/hidden": BillsHiddenList;
   "POST /api/v1/resident-bills/{kind}/{bill_id}/decline": BillReports;
 }

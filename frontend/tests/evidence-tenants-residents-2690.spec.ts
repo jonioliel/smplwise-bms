@@ -372,8 +372,7 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
         const body = d.shadowRoot!.querySelector('.body') as HTMLElement;
         return body.scrollHeight - body.clientHeight;
       });
-      test.info().annotations.push({ type: 'overflow', description: `${test.info().project.name} ${seesBills}: ${over}` });
-      console.log(`overflow ${test.info().project.name} marked=${seesBills}: ${over}`);
+      expect(over, 'the warning opens no scroll').toBeLessThanOrEqual(0);
       if (seesBills === false) return;
       await expect(ed.locator('[data-bills-note]')).toContainText('יסמן שוב');
       await expect(ed.locator('[data-bills-note]')).toContainText(seesBills ? /^\s*הסימון/ : /^\s*אם הכרטיס מסומן/);

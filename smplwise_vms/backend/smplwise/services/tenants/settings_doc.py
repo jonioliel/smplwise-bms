@@ -150,6 +150,8 @@ SCHEMA: dict[str, Spec] = {
     # RESIDENT-BILLS-2790: a resident marked "receives bills" sees the electricity and water bills of the stay in the residents' app. Off
     # until the system administrator turns it on, for the whole installation: billing is not split by building
     "bills.enabled": _bool(False, "sys"),
+    # how many days after leaving a home a person still sees the bills of his stay there; 0 = nothing from the day after
+    "bills.days_after_leaving": _int(0, 0, 180, "sys"),
     # what the committee sees beyond its permissions (CR section 7.3: a second condition, never a replacement)
     "committee.phones": _bool(True, "mgmt", True),  # owner Q10 (not the recommendation): visible to the whole committee
     "committee.payments": _choice("chair_treasurer", ("chair_treasurer", "committee", "nobody"), "mgmt", True),
