@@ -60,6 +60,8 @@ export class TenantsResidentCard extends LitElement {
   @state() private sameError = '';
   /** RESIDENT-BILLS-PHONE-OK-2800: the row of the earlier bills offers the same word, so the row of the watch week does not */
   @state() private wordBelow = false;
+  /** RESIDENT-BILLS-PHONE-OK-2800: the row of the earlier bills is drawn: on a small screen the lines of the card stand closer, so its last one is still seen. */
+  @state() private numberRow = false;
   /** TENANTS-GATE-PAIR-RESUME-2730: "resume pairing" - busy, its refusal, and the card it lifted (hidden until the card is read again) */
   @state() private resumeBusy = false;
   @state() private resumeError = '';
@@ -72,6 +74,7 @@ export class TenantsResidentCard extends LitElement {
   static styles = [residentsCss, css`
     :host { display: flex; padding: 0; gap: 0; block-size: auto; flex: 1; min-block-size: 0; overflow: hidden; }
     .rcard { display: flex; flex-direction: column; gap: var(--sw-s-1); padding: var(--sw-s-3) var(--sw-s-3h); border-radius: var(--sw-r-md); background: var(--sw-surface-2); min-inline-size: 0; flex: 1; min-block-size: 0; overflow: hidden; }
+    @media (max-width: 45em), (max-height: 50em) { .rcard.close { gap: 0; } }
     h3 { margin: 0 0 var(--sw-s-1); display: flex; align-items: center; gap: var(--sw-s-1h); font-size: var(--sw-fs-lg); color: var(--sw-heading); min-inline-size: 0; flex: none; }
     h3 .nm { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .kv { display: grid; grid-template-columns: calc(var(--sw-s-10) * 2) minmax(0, 1fr) auto; align-items: center; gap: var(--sw-s-2); min-block-size: var(--sw-ctl-h-lg); font-size: var(--sw-fs-sm); border-block-start: thin solid color-mix(in srgb, var(--sw-border) 60%, transparent); flex: none; }
@@ -178,7 +181,8 @@ export class TenantsResidentCard extends LitElement {
       ${this.sameError ? html`<div class="err" role="alert">${this.sameError}</div>` : nothing}`;
   }
 
-  private numberSaid({ read, written }: NewNumberSaid) {
+  private numberSaid({ read, shown, written }: NewNumberSaid) {
+    this.numberRow = shown;
     this.wordBelow = !!read && read.bills.count > 0 && (read.may_confirm || read.why_not !== null);
     if (written) this.fire('card-changed');
   }
@@ -486,7 +490,7 @@ export class TenantsResidentCard extends LitElement {
     if (!c) return nothing;
     const status = statusOf(c, isoToday());
     const dates = c.lives_from || c.lives_until;
-    return html`<div class="rcard" data-tenants-card=${c.id}>
+    return html`<div class="rcard ${this.numberRow ? 'close' : ''}" data-tenants-card=${c.id}>
       <h3><span class="nm" title=${c.name}>${c.name}</span><span class="tag ${COMMITTEE_ROLES.has(c.role) ? 'warn' : ''}">${ROLE_TEXT()[c.role]}</span>
         ${status !== 'current' ? html`<span class="tag ${status === 'former' ? 'bad' : 'acc'}" data-status=${status}>${STATUS_TEXT()[status]}</span>` : nothing}
         ${this.contextUnitId && this.contextUnitId !== c.unit_id ? html`<span class="tag" data-extra-here>${tr('יחידה נוספת')}</span>` : nothing}

@@ -10,8 +10,8 @@ import { residentsCss } from '../tenants/residents-styles';
 import { askedToConfirm, askedToWithdraw, numberWords } from './new-number-words';
 import { residentBillsOn } from './switch';
 
-/** What the row says of itself to the card around it: what was read, and whether it was written here just now. */
-export interface NewNumberSaid { read: BillsNewNumber | null; written: boolean }
+/** What the row says of itself to the card around it: what was read, whether a row is drawn, and whether it was written here just now. */
+export interface NewNumberSaid { read: BillsNewNumber | null; shown: boolean; written: boolean }
 
 /**
  * RESIDENT-BILLS-PHONE-OK-2800: one row on a resident's card and on his customer's card - whether the bills of the days before a new phone number are
@@ -36,9 +36,14 @@ export class NewNumberBills extends LitElement {
     .row:focus { outline: none; }
     .k, small { color: var(--sw-text-2); }
     .k { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
-    .v { min-inline-size: 0; overflow-wrap: anywhere; font-weight: var(--sw-fw-semibold); color: var(--sw-heading); }
+    .v { min-inline-size: 0; overflow-wrap: anywhere; text-wrap: balance; font-weight: var(--sw-fw-semibold); color: var(--sw-heading); }
     small { display: block; font-size: inherit; font-weight: var(--sw-fw-regular); }
     .err { flex: none; font-size: var(--sw-fs-sm); color: var(--sw-danger-text); }
+    /* on a small screen the card is as tall as the screen: the sentence says by itself that it is about bills, and with the whole width it takes fewer lines */
+    @media (max-width: 45em), (max-height: 50em) {
+      .row:not([data-new-number='failed']) { grid-template-columns: minmax(0, 1fr) auto; }
+      .row:not([data-new-number='failed']) .k { display: none; }
+    }
     :host([name]) .row { grid-template-columns: minmax(0, 1fr) auto; padding: var(--sw-s-2) var(--sw-s-3); border: 0; border-radius: var(--sw-r-md); background: var(--sw-surface-3); }
     :host([name]) .row[data-new-number='waiting'], :host([name]) .row[data-new-number='withdrawn'] { background: var(--sw-warning-soft); }
   `];
@@ -53,7 +58,7 @@ export class NewNumberBills extends LitElement {
   }
 
   private say(written: boolean) {
-    this.dispatchEvent(new CustomEvent<NewNumberSaid>('new-number', { detail: { read: this.n, written } }));
+    this.dispatchEvent(new CustomEvent<NewNumberSaid>('new-number', { detail: { read: this.n, shown: this.failed || !!(this.n && numberWords(this.n)), written } }));
   }
 
   private async read() {
