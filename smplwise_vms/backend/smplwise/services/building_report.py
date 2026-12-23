@@ -48,12 +48,14 @@ LABELS: dict[str, dict[str, str]] = {
            "door": "דלת", "unexplained": "לא מוסברות", "openings": "פתיחות", "unverifiable": "לא ניתן לאמת", "not_configured": "לא הוגדרו זוגות דלת",
            "events": "אירועים", "minutes": "דקות", "camera": "מצלמה / מקליט", "recorder": "מקליט",
            "empty_room": "דלוק בחדר ריק", "after_hours": "דלוק בשעות הלילה", "anomalies": "חריגות צריכה בלילה", "night": "לילה",
-           "change": "שינוי", "none": "אין", "no_data": "אין נתונים בחודש הזה", "energy_several_mains": "כמה מונים מסומנים כראשיים, ולא ידוע מי מזין את מי. לכן אין מספר מדוד לבניין.",
+           "change": "שינוי", "none": "אין", "no_data": "אין נתונים בחודש הזה", "energy_several_mains": "כמה מונים מסומנים כראשיים, ולא ידוע מי מזין את מי. לכן אין סכום לבניין.",
+           "energy_several_mains_dash": "כמה מונים מסומנים כראשיים, ולא ידוע מי מזין את מי. לכן אין מספר מדוד לבניין.",
            "energy_several_mains_units": "כמה מונים מסומנים כראשיים, ולא ידוע מי מזין את מי. לכן הסכום הוא של היחידות.",
            "energy_main_units": "המונה הראשי מדד {m} קוט״ש. סכום היחידות {u} קוט״ש. ההפרש {g} קוט״ש.",
            "energy_main_beside": "המונה הראשי מדד {m} קוט״ש, ומונים שאינם מאחוריו {b} קוט״ש. סכום היחידות {u} קוט״ש. ההפרש {g} קוט״ש.",
            "energy_total_units": "סכום היחידות {u} קוט״ש. ההפרש מהסכום שלמעלה {g} קוט״ש.",
            "energy_main_silent": "למונה הראשי אין נתון לכל התקופה הזאת, ולכן אין לה מספר מדוד.",
+           "energy_main_silent_units": "למונה הראשי אין נתון לכל התקופה הזאת, ולכן הסכום הוא של היחידות.",
            "energy_virtual": "מונה וירטואלי: סכום היחידות {u} קוט״ש. זה חישוב ולא מדידה.", "energy_prev_virtual": "בחודש הקודם אין מספר מדוד. מונה וירטואלי: סכום היחידות {u} קוט״ש.", "s_energy_virtual": "מונה וירטואלי, סכום היחידות: {k} קוט״ש",
            "energy_main_late": "המונה הראשי חובר באמצע התקופה הזאת, ולכן הסכום הוא של היחידות.",
            "energy_missing_one": "בסכום חסר מונה אחד בלי נתון.", "energy_missing": "בסכום חסרים {n} מונים בלי נתון.",
@@ -91,11 +93,13 @@ LABELS: dict[str, dict[str, str]] = {
            "events": "Events", "minutes": "Minutes", "camera": "Camera / recorder", "recorder": "Recorder",
            "empty_room": "On in an empty room", "after_hours": "On at night", "anomalies": "Night consumption anomalies", "night": "Night",
            "change": "Change", "none": "None", "no_data": "No data this month", "energy_several_mains": "Several meters are marked as main, and it is not known which feeds which. So there is no total for the building.",
+           "energy_several_mains_dash": "Several meters are marked as main, and it is not known which feeds which. So there is no measured number for the building.",
            "energy_several_mains_units": "Several meters are marked as main, and it is not known which feeds which. So the total is the sum of the units.",
            "energy_main_units": "The main meter measured {m} kWh. The units add up to {u} kWh. The difference is {g} kWh.",
            "energy_main_beside": "The main meter measured {m} kWh, and meters that are not behind it {b} kWh. The units add up to {u} kWh. The difference is {g} kWh.",
            "energy_total_units": "The units add up to {u} kWh. The difference from the total above is {g} kWh.",
            "energy_main_silent": "The main meter has no reading for the whole of this period, so there is no measured number.",
+           "energy_main_silent_units": "The main meter has no reading for the whole of this period, so the total is the sum of the units.",
            "energy_virtual": "Virtual meter: the units add up to {u} kWh. It is worked out, not measured.", "energy_prev_virtual": "The previous month has no measured number. Virtual meter: the units add up to {u} kWh.", "s_energy_virtual": "Virtual meter, sum of the units: {k} kWh",
            "energy_main_late": "The main meter was connected in the middle of this period, so the total is the sum of the units.",
            "energy_missing_one": "One meter without a reading is missing from the total.", "energy_missing": "{n} meters without a reading are missing from the total.",
@@ -250,20 +254,20 @@ def energy(conn: sqlite3.Connection, store: Any, tz: ZoneInfo, lo: int, hi: int)
 def energy_notes(d: dict[str, Any], lang: str) -> str:
     """What stands under the total of the electricity: what the main meter measured against the units, and what is missing from the sum."""
     L, t = LABELS[lang], d.get("totals") or {}
-    said = []
+    said, virtual = [], d.get("virtual_kwh") is not None
     if d.get("total_reason") == meter_tree.SEVERAL:
-        said.append(L["energy_several_mains"] if d.get("total_kwh") is None else L["energy_several_mains_units"])
+        said.append(L["energy_several_mains_dash" if virtual else "energy_several_mains" if d.get("total_kwh") is None else "energy_several_mains_units"])
     if t.get("gap") is not None:
         whole, units = round(t["total"], 1), round(t["units"], 1)  # what is printed adds up as it is printed
         main = None if t["main"] is None else round(t["main"], 1)
         beside = None if main is None else round(whole - main, 1)
         key = "energy_total_units" if beside is None else "energy_main_beside" if beside else "energy_main_units"
         said.append(L[key].format(m=_num(main), b=_num(beside), u=_num(units), g=_num(round(whole - units, 1))))
-    if d.get("virtual_kwh") is not None and not d.get("total_reason"):
+    if virtual and not d.get("total_reason"):
         said.append(L["energy_main_silent"])
-    elif t.get("of") == "units" and t.get("late"):
-        said.append(L["energy_main_late"])
-    if d.get("virtual_kwh") is not None:
+    elif not virtual and t.get("of") == "units" and (t.get("silent_main") or t.get("late")):  # the sum stays the number, and is said as in 2.79
+        said.append(L["energy_main_silent_units" if t.get("silent_main") else "energy_main_late"])
+    if virtual:
         said.append(L["energy_virtual"].format(u=_num(d["virtual_kwh"])))
     if d.get("prev_virtual_kwh") is not None:
         said.append(L["energy_prev_virtual"].format(u=_num(d["prev_virtual_kwh"])))
