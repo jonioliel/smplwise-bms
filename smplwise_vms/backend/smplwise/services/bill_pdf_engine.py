@@ -213,6 +213,12 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
     if s.due_date:
         write(f"לתשלום עד: {dmy(s.due_date)}")
     write(f"סה״כ לתשלום: {money(s.total)} ₪", 15, True)
+    if s.pay:
+        write("איך משלמים", 10, True)
+        for row in s.pay.lines:
+            write("   ".join(f"{name}: {value}" for name, value in row), 9)
+        if s.pay.text:
+            write(s.pay.text, 9)
     pdf.ln(2)
     flagged = [m for m in s.meters if m.last_report is not None]
     table(["מונה", "קריאה בתחילת התקופה", "קריאה בסוף התקופה", f"צריכה ({s.unit})", "חלק", f"לחיוב ({s.unit})"],
