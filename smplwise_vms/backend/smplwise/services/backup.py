@@ -825,6 +825,17 @@ def restore_dependents(conn: sqlite3.Connection, tables: list[str]) -> list[str]
     return out
 
 
+def _set_aside(conn: sqlite3.Connection, kept: list[str], tables: list[str]) -> dict[str, list[dict[str, Any]]]:
+    """METER-RESTORE-KEEP-2790: the current rows of the kept tables (KEEP_WHEN_ABSENT, not in the archive) that hang off a table a `replace` restore
+    empties. Not emptying them is not enough: deleting the parents takes their rows along (ON DELETE CASCADE). They are put back once the
+    archive's rows are in, and a row whose parent did not come back is settled like a dependent's (`_settle_dependents`)."""
+    edges = [(child, parent) for child, parent, action in _fk_edges(conn) if action == "CASCADE" and child in kept]
+    lost = set(tables) - set(kept)
+    while more := {child for child, parent in edges if parent in lost} - lost:
+        lost |= more
+    return {t: [dict(r) for r in conn.execute(f"SELECT * FROM {t}").fetchall()] for t in kept if t in lost}
+
+
 def _fk_violations(conn: sqlite3.Connection, tables: list[str]) -> set[tuple[Any, ...]]:
     out: set[tuple[Any, ...]] = set()
     for t in tables:
@@ -1031,8 +1042,16 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
         settings_invalid = _drop_invalid_settings(data)  # CORE-04: before anything is deleted
         _tenants_backup.rekey_cards(settings.data_dir, data)  # TENANTS-CORE-2690: the residents' number hashes under THIS box's key
         kept_current = [t for t in tables if t in KEEP_WHEN_ABSENT and t not in data]
+        aside = _set_aside(conn, kept_current, tables) if mode == "replace" else {}
+        _energy_backup.keep_what_is_not_said(conn, data, aside)
         door_history = _keep_door_history(conn) if mode == "replace" and "door_automations" in tables else None
         passkeys_now = _keep_passkeys(conn) if "users" in tables else None  # MFA-SECFIX-2500 SR-6
+        from . import customer_restore
+
+        customers_now = customer_restore.remember(conn, kept_current)  # CUSTOMER-CARD-2780: their details, before the billing customers are replaced
+        customers_left_out = customer_restore.leave_out(conn, data) if mode == "merge" else {}
+        if mode == "merge" and (erased := _tenants_backup.leave_out_erased(conn, data)):
+            customers_left_out["residents"] = erased
         fk_check: list[str] = []
         fk_dependents: set[str] = set()
         fk_baseline: set[tuple[Any, ...]] = set()
@@ -1042,6 +1061,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
             # restore instead of on every statement, and the rows that still point nowhere are settled (_settle_dependents).
             fk_dependents = set(restore_dependents(conn, tables))
             fk_check = [*tables, *sorted(fk_dependents)]
+            fk_dependents |= set(aside)
             fk_baseline = _fk_violations(conn, fk_check)
             conn.execute("PRAGMA defer_foreign_keys = ON")  # this transaction only: SQLite switches it off at COMMIT / ROLLBACK
             for t in reversed(tables):  # children before parents; a table missing from the archive is emptied too
@@ -1053,7 +1073,9 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
                     # one rule for what stays (_kept_setting: the keep list, its prefixes and the fail-closed policy families) plus the
                     # sensitive settings the archive does not bring
                     sensitive_kept = set(keep_sensitive) | set(settings_invalid)  # CORE-04: an invalid archive value keeps the current one
-                    gone = [r[0] for r in conn.execute("SELECT key FROM settings").fetchall() if not _kept_setting(r[0]) and r[0] not in sensitive_kept]
+                    with_customers = customer_restore.KEPT_SETTINGS if customers_now is not None else ()  # CUSTOMERS-2790
+                    gone = [r[0] for r in conn.execute("SELECT key FROM settings").fetchall()
+                            if not _kept_setting(r[0]) and r[0] not in sensitive_kept and not r[0].startswith(with_customers)]
                     for i in range(0, len(gone), 400):
                         part = gone[i:i + 400]
                         conn.execute(f"DELETE FROM settings WHERE key IN ({', '.join('?' * len(part))})", part)
@@ -1065,9 +1087,14 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
             log.warning("restore skipped %s setting(s) whose archive value a settings write would refuse", len(settings_invalid))
         door_blocks_dropped, door_blocks_sanitised = _sanitise_door_blocks(data)
         counts: dict[str, int] = {}
+        from .tenants import unit_types
+
+        untyped = unit_types.without_types(conn, data.get("tenant_units") or [])
         for t in tables:
             if t in data:
                 counts[t] = _insert_rows(conn, t, data[t], replace=(mode == "replace" and t not in _tenants_backup.APPEND_ONLY))
+            elif t in aside:
+                _insert_rows(conn, t, aside[t], replace=False)
         door_blocks_disarmed = door_blocks_sanitised + (_disarm_restored_blocks(conn) if "door_automations" in tables else 0)
         if door_history is not None:
             _put_back_door_history(conn, *door_history)
@@ -1159,6 +1186,9 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
     # TENANTS-PRIVACY-2690: no phone pairing outlives a restore (every phone pairs again, T19); whoever was erased after the archive
     # was made is erased again (the log is merged, never replaced); the counts go into the answer
     tenants = _tenants_backup.after_restore(conn, settings.data_dir)
+    for more in (customer_restore.settle(conn, customers_now), customer_restore.forget_again(conn, data) if mode == "merge" else {}):
+        customers_left_out = {k: customers_left_out.get(k, 0) + more.get(k, 0) for k in {**customers_left_out, **more}}
+    unit_types.after_restore(conn, untyped)  # CUSTOMER-REVIEW-2790: "unit 5" of a commercial building stays "unit 5"
     lease_settings = _lease_settings_report(conn, data)
     _akuvox_writes_off(conn, actor_user_id, process_hooks)  # never in the answer: the wire model is closed
     _incidents_switch_audit(conn, incidents_were_on, actor_user_id)
@@ -1179,7 +1209,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
             "settings_invalid": settings_invalid[:100], "dependents_dropped": dependents_dropped,
             "sensitive": {"state": sens_state, "restored": payload is not None or legacy_hashes > 0, "skipped": sens_skipped,
                           "plaintext_ignored": plaintext_ignored, "settings_kept_current": keep_sensitive},
-            "passwords": passwords, "tenants": tenants}
+            "passwords": passwords, "tenants": tenants, "customers_left_out": customers_left_out}
 
 
 def _akuvox_writes_off(conn: sqlite3.Connection, actor_user_id: str | None, process_hooks: bool) -> str:

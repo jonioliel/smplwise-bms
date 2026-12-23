@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import Literal
 
 from . import ExactModel
-from .tenants import TenantCard
+from .tenants import TenantCard, UnitName
 
 # routes without a JSON body
 NO_JSON: frozenset[str] = frozenset()
@@ -60,6 +60,7 @@ class TenantResidentRow(TenantCard):
     TENANTS-MULTI-UNIT: a person with extra units has one row per unit; on the row of an extra unit `extra_unit` is true and `unit_id`,
     `unit_label` and the floor are that unit's."""
     unit_label: str
+    unit_name: UnitName | None = None  # UNIT-TYPES-2780
     floor_id: str
     floor_name: str
     floor_level: int

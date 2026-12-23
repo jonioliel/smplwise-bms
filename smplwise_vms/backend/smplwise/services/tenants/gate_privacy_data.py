@@ -52,6 +52,7 @@ from typing import Any, Callable
 
 from ...db import new_id, now_iso
 from . import activity, gate_number_watch
+from .gate_unit_names import UnitNames, names
 
 NOTICE_VERSION = "wa-consent-2026-12"
 
@@ -82,7 +83,7 @@ EXPORT_COLUMNS: dict[str, tuple[str, ...]] = {
                      # TENANTS-PRIVACY-PHONE-SWAP-2730: when the management last wrote the card's number, and when another manager
                      # confirmed it is the same person - the dates are the person's; who did either is never in a copy
                      "phone_changed_at", "same_person_at"),
-    "tenant_units": ("label", "kind", "entrance", "area_centi"),  # TENANTS-PAY-BY-SIZE-2730: the apartment's area
+    "tenant_units": ("label", "kind", "entrance", "area_centi", "type_key"),  # TENANTS-PAY-BY-SIZE-2730: the apartment's area; UNIT-TYPES-2780: `type_key` leaves as the type's name
     "tenant_activity": ("at", "action", "actor_kind"),
     "tenant_devices": ("kind", "label", "state", "ended_reason", "paired_at", "last_seen_at", "ended_at", "app_version"),
     "tenant_messages": ("title", "body", "urgency", "state", "sent_at", "withdrawn_at"),
@@ -149,6 +150,8 @@ NOT_ABOUT_A_PERSON: frozenset[str] = frozenset({
     # TENANTS-COMMITTEE-SCHEDULES-2740: a schedule value exposed to a building's committee (no person), and the committee's requests -
     # acts of the committee seat (a membership id, the values); the person's own part is the activity row of each request, on the card
     "tenant_committee_items", "tenant_committee_changes",
+    # UNIT-TYPES-2780: the installation's words for its units and the types new units take; a person's own unit is exported by its name
+    "tenant_unit_types", "tenant_unit_type_defaults",
 })
 NEVER_IN_A_COPY: frozenset[str] = frozenset({
     "phone_key", "public_key", "key_id", "attempt_hash", "code_hash", "current_hash", "previous_hash", "sibling_hash", "link_hash",
@@ -242,17 +245,23 @@ def _ids(cards: list[dict[str, Any]]) -> list[str]:
 
 # ---------------------------------------------------------------- the sections of phase 1A
 
+def _typed(namer: UnitNames, unit: dict[str, Any]) -> dict[str, Any]:
+    """UNIT-TYPES-2780: a copy says what the unit is called ("חדר"), never the type's key."""
+    return {**unit, "type_key": namer.forms(namer.type_of(unit))["he"][0]}
+
+
 def _cards(conn: sqlite3.Connection, cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
     ids = _ids(cards)
     rows = conn.execute(f"SELECT c.id AS _id, {_cols('c', 'tenant_cards')}, {_cols('u', 'tenant_units')}, b.name AS building "
                         f"FROM tenant_cards c JOIN tenant_units u ON u.id = c.unit_id JOIN floors f ON f.id = u.floor_id "
                         f"JOIN buildings b ON b.id = f.building_id WHERE c.id IN ({_marks(ids)}) ORDER BY c.created_at, c.id", ids).fetchall()
     out = []
+    namer = names(conn)
     unit_cols = EXPORT_COLUMNS["tenant_units"]
     for r in rows:
         d = dict(r)
         d.pop("_id")
-        apartment = {k: d.pop(k) for k in unit_cols}
+        apartment = _typed(namer, {k: d.pop(k) for k in unit_cols})
         # the card's own columns come first; a unit column of the same name does not exist (checked by the lists)
         out.append({**{k: d[k] for k in EXPORT_COLUMNS["tenant_cards"]}, "building": d["building"], "apartment": apartment})
     return out
@@ -333,9 +342,10 @@ def _extra_units(conn: sqlite3.Connection, cards: list[dict[str, Any]]) -> list[
                         f"FROM tenant_card_units l JOIN tenant_units u ON u.id = l.unit_id WHERE l.card_id IN ({_marks(ids)}) "
                         "ORDER BY l.created_at, l.id", ids).fetchall()
     out = []
+    namer = names(conn)
     for r in rows:
         d = dict(r)
-        apartment = {c: d.pop(f"u_{c}") for c in EXPORT_COLUMNS["tenant_units"]}
+        apartment = _typed(namer, {c: d.pop(f"u_{c}") for c in EXPORT_COLUMNS["tenant_units"]})
         out.append({**d, "apartment": apartment})
     return out
 

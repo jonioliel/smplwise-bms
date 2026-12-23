@@ -77,7 +77,7 @@ def list_found(request: Request, principal: Principal = Depends(_manager), conn:
     """The electricity and water meters found among the synchronised devices, what is proposed for each, and where it can be put; and the
     meters connected earlier that can get their reading clock (energy.manage)."""
     p = _provider(request, conn)
-    clocks = mc.clocks(conn, lambda ids: {i: s.state for i, s in p.statuses(ids).items()}, 60 * es.stale_after_minutes(conn), p.now())
+    clocks = mc.clocks(conn, lambda ids: {i: s.state for i, s in p.statuses(ids).items()}, es.stale_after_minutes(conn), p.now())
     return {**mc.offer(conn, principal), "clocks": clocks}
 
 
@@ -121,7 +121,7 @@ def list_measurements(request: Request, meter_ids: str | None = Query(None, max_
         if len(wanted) > md.MAX_ITEMS:
             raise ApiError(422, "validation", "יותר מדי מונים בבקשה אחת.", details={"fields": ["meter_ids"]})
         rows = [r for r in rows if r["id"] in wanted]
-    stale_s = 60 * es.stale_after_minutes(conn)
+    general = es.stale_after_minutes(conn)
     states = {i: s.state for i, s in _provider(request, conn).statuses([r["id"] for r in rows]).items()}
-    return {"connected": ha_sync.connected(), "fresh_for_seconds": md.FRESH_S, "not_reporting_after_seconds": stale_s,
-            "items": mm.of_meters(conn, rows, mp.Reader(conn, principal), states=states, stale_s=stale_s)}
+    return {"connected": ha_sync.connected(), "fresh_for_seconds": md.FRESH_S, "not_reporting_after_seconds": 60 * general,
+            "items": mm.of_meters(conn, rows, mp.Reader(conn, principal), states=states, general=general)}
