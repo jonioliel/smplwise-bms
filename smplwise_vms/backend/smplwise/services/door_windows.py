@@ -183,7 +183,7 @@ def _sync_doors(conn: sqlite3.Connection) -> list[Door]:
         for lock in s.get("locks") or []:
             relay = lock.get("physical_index")
             if isinstance(relay, int) and not isinstance(relay, bool):
-                out.append(Door(s["id"], relay, lock.get("name") or f"דלת {relay}", s.get("name") or "", zone))
+                out.append(Door(s["id"], relay, lock.get("name") or f"מנעול {relay}", s.get("name") or "", zone))
     return out
 
 
@@ -734,7 +734,7 @@ def preview(conn: sqlite3.Connection, body: dict[str, Any], now: dt.datetime, *,
     rule = RuleDoc("preview", name, kind, "enabled", policy, tuple(doors_), tuple(periods))
     out = []
     for sid, relay in doors_:
-        door = known.get(door_key(sid, relay)) or Door(sid, relay, f"דלת {relay}", "", zone0)
+        door = known.get(door_key(sid, relay)) or Door(sid, relay, f"מנעול {relay}", "", zone0)
         tz = ZoneInfo(door.zone)
         first = local_date(now, tz)
         c = compile_door([rule], door, calendar_for(conn, sid, first, HORIZON_DAYS), first)
@@ -877,7 +877,7 @@ def _compose(conn: sqlite3.Connection, rules: list[RuleDoc], now: dt.datetime, o
     work: list[DoorWork] = []
     for key in sorted(keys):
         station_id, relay = key.rsplit(":", 1)
-        door = known.get(key) or Door(station_id, int(relay), f"דלת {relay}", "", installation_zone(conn))
+        door = known.get(key) or Door(station_id, int(relay), f"מנעול {relay}", "", installation_zone(conn))
         first = local_date(now, ZoneInfo(door.zone))
         compiled = compile_door(rules, door, calendar_for(conn, door.station_id, first, HORIZON_DAYS), first,
                                 max_per_day=int_setting(conn, "doors.windows.max_per_day_per_door"), excluded=exclusions_of(conn, door.station_id, door.relay, first))

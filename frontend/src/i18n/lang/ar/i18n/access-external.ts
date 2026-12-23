@@ -144,7 +144,7 @@ export const ar = {
   dr_removing: 'بانتظار قراءة نظيفة',
   dr_closed: 'مغلق',
   dr_amend: 'ضمن التوسيع المطلوب',
-  doorN: 'باب {n}',
+  doorN: 'قفل {n}',
   peopleUnavailable: 'قائمة الأشخاص من WisKey غير متاحة الآن.',
   windowTitle: 'الصلاحية والساعات',
   dates: 'التواريخ',

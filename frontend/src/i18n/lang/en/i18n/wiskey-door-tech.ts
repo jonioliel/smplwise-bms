@@ -16,7 +16,7 @@ export const en = {
   unsupported: 'The installed intercom version does not offer this action.',
   noDoors: 'The station has no managed doors.',
   tabs: { hold: 'Hold-open schedules', codes: 'Public codes', programs: 'Programs', history: 'Log' },
-  door: 'Door {n}',
+  door: 'Lock {n}',
   days: { Sunday: 'Sun', Monday: 'Mon', Tuesday: 'Tue', Wednesday: 'Wed', Thursday: 'Thu', Friday: 'Fri', Saturday: 'Sat' },
   dayNames: { Sunday: 'Sunday', Monday: 'Monday', Tuesday: 'Tuesday', Wednesday: 'Wednesday', Thursday: 'Thursday', Friday: 'Friday', Saturday: 'Saturday' },
   hold: {

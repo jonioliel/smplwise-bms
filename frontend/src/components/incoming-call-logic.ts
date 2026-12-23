@@ -8,6 +8,7 @@
  * keeps its controls, and "answer" talks from here only when the station's media offers talk - otherwise it opens the station.
  */
 import { askedDoor } from '../access-control/door-question';
+import { canDoor, type CapsView } from '../access-control/station-caps-logic';
 import { ApiError } from '../api/client';
 import { actionOutcome } from '../api/intercom';
 import type { ActiveCalls, CallLogRow, IncomingCall } from '../api/intercom-calls';
@@ -77,7 +78,13 @@ type CallLock = IncomingCall['locks'][number];
 /** ANNOUNCE-TARGET-2790: what this call's buttons and questions call one of its doors ('' = the only door, and it has no name). */
 export const callDoor = (locks: readonly CallLock[], index: number, t: IncomingCallText): string => askedDoor(locks, index, (n) => fill(t.banner.doorNumber, { n }));
 
-/** The doors a banner offers (which one, when a station has more than one). */
+/** DOOR-NAMES-AND-STALE-2800: the doors a call offers to open, the same on every screen that shows a call: the person may open them, the
+ * station is up, and the station can open them (its reported capabilities). */
+export function offeredDoors<L extends { physical_index: number }>(call: { station_id: string; can_open_door: boolean; online: boolean; locks: readonly L[] }, caps: CapsView): readonly L[] {
+  return call.can_open_door && call.online ? call.locks.filter((l) => canDoor(caps, call.station_id, l.physical_index).allowed) : [];
+}
+
+/** The words on a call's door button (which door, when its station has more than one). */
 export function doorLabel(lock: CallLock, locks: readonly CallLock[], t: IncomingCallText): string {
   return locks.length > 1 ? fill(t.banner.doorNamed, { name: callDoor(locks, lock.physical_index, t) }) : t.banner.door;
 }
