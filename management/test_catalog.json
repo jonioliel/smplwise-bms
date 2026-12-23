@@ -32906,12 +32906,14 @@
       "The pixel specs that hold the row, on the runner"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-22 with the 2.78 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-22 with the 2.78 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-RELEASE-2780-TRAIN-1",
@@ -33139,12 +33141,14 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The boarding branches merge onto 2.78.0 as published (v2.78.0, e7b0db713); the generated files are regenerated, never hand-merged; the migrations follow 0262 without a gap; the UI is rebuilt with the bundle budget enforced; a full runner gate is green (or its failures are fixed and a targeted re-run is green); the train document lists what boarded, what did not and what was not run",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-METER-READ-SPEED-2790-1",
@@ -33163,12 +33167,14 @@
       "python -m pytest tests/test_meter_read_speed_2790.py"
     ],
     "expected": "No difference in any number; the two pages open the same number of connections for two meters and for nine",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-METER-RESTORE-KEEP-2790-1",
@@ -33187,12 +33193,14 @@
       "cd smplwise_vms/backend && python -m pytest tests/test_meter_restore_keep_2790.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-HISTORY-SIZE-2790-1",
@@ -33211,12 +33219,14 @@
       "cd smplwise_vms/backend && python -m pytest tests/test_history_size_2790.py tests/test_ha_history.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-SMALL-FINDINGS-2790-1",
@@ -33236,12 +33246,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-true-results-2790.spec.ts tests/unit-rollback-runbook-names-2790.spec.ts tests/unit-announce-after-read-2780.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-FLAKY-LOAD-2790-1",
@@ -33261,12 +33273,14 @@
       "cd frontend && npx playwright test tests/evidence-sw-slow-disk-2790.spec.ts --project=desktop"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-CAMERA-DENY-REST-2790-1",
@@ -33285,12 +33299,14 @@
       "python -m pytest tests/test_camera_deny_rest_2790.py tests/test_camera_deny_reports_2780.py tests/test_rbac_camera_scope.py tests/test_page_access_2770.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-METER-TOTALS-2790-1",
@@ -33309,12 +33325,14 @@
       "cd smplwise_vms/backend && python -m pytest tests/test_meter_parts_2790.py tests/test_meter_totals_2790.py tests/test_meter_totals_bills_2790.py tests/test_damaged_file_closed_2790.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-ELEC-ONE-PLACE-2790-1",
@@ -33334,12 +33352,14 @@
       "cd smplwise_vms/backend && pytest tests/test_meter_totals_2790.py"
     ],
     "expected": "All tests pass on the desktop, tablet and mobile projects",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-CUSTOMER-CARD-2780-1",
@@ -33360,12 +33380,14 @@
       "npx playwright test tests/customer-card-on-2780.spec.ts tests/customer-card-off-2780.spec.ts tests/customer-card-care-2780.spec.ts --workers=2"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-CUSTOMER-TWO-DOORS-2780-1",
@@ -33384,12 +33406,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_customer_doors_2780.py smplwise_vms/backend/tests/test_customers_2780.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-CUSTOMER-TURNOVER-2780-1",
@@ -33408,12 +33432,14 @@
       "python -m pytest smplwise_vms/backend/tests/test_customer_turnover_2780.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-CUSTOMER-TURNOVER-UI-2780-1",
@@ -33433,12 +33459,14 @@
       "npx playwright test tests/customer-turnover-2780.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-UNIT-TYPES-2780-1",
@@ -33459,12 +33487,14 @@
       "npx playwright test tests/evidence-unit-types-2780.spec.ts --workers=1"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-CUSTOMER-FIXUPS-2790-1",
@@ -33484,12 +33514,14 @@
       "npx playwright test tests/customer-fixups-2790.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-CUSTOMERS-2790-1",
@@ -33510,12 +33542,14 @@
       "npx playwright test -c playwright.unit.config.ts unit-customers-2790"
     ],
     "expected": "All tests pass on desktop, tablet and phone",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-CUSTOMER-REVIEW-2790-1",
@@ -33535,12 +33569,14 @@
       "npx playwright test tests/customer-review-2790.spec.ts tests/customer-review-structure-2790.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-CUSTOMERS-SPEED-2790-1",
@@ -33559,12 +33595,14 @@
       "python -m pytest tests/test_customers_speed_2790.py"
     ],
     "expected": "No byte differs from the reads of before; the number of questions and of openings does not grow with the list",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-BILL-PAPER-2790-1",
@@ -33583,12 +33621,14 @@
       "cd smplwise_vms/backend && python -m pytest tests/test_bill_paper_2790.py tests/test_bill_history_own_2790.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-METER-SETTINGS-2790-1",
@@ -33610,12 +33650,14 @@
       "SW_UNIT_PAGES=1 SW_BASE_URL=<dev server> npx playwright test -c playwright.unit.config.ts tests/unit-meter-settings-pages-2790.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-ANNOUNCE-TARGET-2790-1",
@@ -33635,12 +33677,14 @@
       "cd frontend && npx playwright test tests/evidence-announce-target-2790.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-METERS-A11Y-EXTREME-2790-1",
@@ -33659,12 +33703,14 @@
       "SW_UNIT_PAGES=1 SW_BASE_URL=<dev server> npx playwright test -c playwright.unit.config.ts tests/unit-meters-a11y-extreme-2790.spec.ts"
     ],
     "expected": "All 10 tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-TURNOVER-SEAL-2790-1",
@@ -33683,12 +33729,14 @@
       "cd smplwise_vms/backend && python -m pytest tests/test_turnover_seal_2790.py tests/test_account_customer_change_2790.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-GUIDES-2790-1",
@@ -33707,12 +33755,14 @@
       "python scripts/build_guide.py --check"
     ],
     "expected": "Exit code 0",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-FLAKY-TENANTS-2790-1",
@@ -33732,12 +33782,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-load-lab-2790.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-METERS-RATIO-WORD-2790-1",
@@ -33756,12 +33808,14 @@
       "cd frontend && npx playwright test tests/meters-easy-connect-2780.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-TURNOVER-LOCK-REASON-2790-1",
@@ -33780,12 +33834,14 @@
       "cd frontend && npx playwright test tests/customer-approval-2790.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-METER-PLACE-EMPTY-2790-1",
@@ -33804,12 +33860,14 @@
       "cd frontend && npx playwright test tests/meter-place-empty-2790.spec.ts tests/meters-easy-connect-2780.spec.ts --project=desktop"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-BILL-NUMBER-RESTORE-2790-1",
@@ -33828,12 +33886,14 @@
       "cd smplwise_vms/backend && python -m pytest tests/test_bill_number_restore_2790.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-ELEC-VIRTUAL-METER-2790-1",
@@ -33853,12 +33913,14 @@
       "cd smplwise_vms/backend && pytest tests/test_meter_totals_2790.py"
     ],
     "expected": "All tests pass on the desktop, tablet and mobile projects",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-METER-FALSE-READING-2790-1",
@@ -33877,12 +33939,14 @@
       "cd smplwise_vms/backend && python -m pytest tests/test_meter_false_reading_2790.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-METER-ORACLE-2790-1",
@@ -33901,12 +33965,14 @@
       "cd smplwise_vms/backend && python -m pytest tests/test_meter_oracle_2790.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-SCHEDULES-OFF-HINT-2790-1",
@@ -33925,12 +33991,14 @@
       "cd frontend && npx playwright test tests/unit-schedules-off-hint-2790.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-SCHED-BAR-FIT-2790-1",
@@ -33949,12 +34017,14 @@
       "cd frontend && npx playwright test tests/evidence-noscroll-295.spec.ts --project=desktop"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-RESTORE-ERASED-2790-1",
@@ -33974,12 +34044,14 @@
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-restore-left-out-2790.spec.ts"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-METER-NOW-FIT-2790-1",
@@ -33998,12 +34070,14 @@
       "SW_UNIT_PAGES=1 SW_BASE_URL=<dev server> npx playwright test -c playwright.unit.config.ts tests/unit-meter-now-fit-2790.spec.ts"
     ],
     "expected": "All 10 tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   },
   {
     "id": "AT-SITE-DELETE-CUSTOMER-2790-1",
@@ -34022,11 +34096,13 @@
       "cd smplwise_vms/backend && python -m pytest tests/test_site_delete_customer_2790.py"
     ],
     "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-23 with the 2.79 train. | 2026-12-23: PASS recorded from the release gate at 8ffb75ce7.",
+    "commit": "8ffb75ce7",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md section 6; tag v2.79.0"
+    ],
+    "executed_at": "2026-12-23"
   }
 ]

@@ -375,6 +375,7 @@ def test_a_full_request_through_the_app_finds_its_request_context(arx, clock):
 # a reference that is never an authorisation of a gated change (wherever it appears)
 ALLOWED_REFERENCES: dict[str, str] = {
     "rbac.admin_count": "counts the administrators (the last-administrator guard)",
+    "rbac.entry_names": "view: whose entries on a closed camera are named in the answer (CAMERA-DENY-REST-2790); every change is decided by the route's require() calls",
     "routers.plan_view._payload": "view: what the answer shows a configurer",
     "routers.device_layouts._record": "view: who saved a layout is shown to configurers",
     "routers.tenants._may_read_settings": "view: who may open the Tenant Relations settings (TENANTS-CORE-2690); every change is decided by the route's require() calls",

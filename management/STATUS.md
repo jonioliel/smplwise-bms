@@ -1,6 +1,6 @@
 # Project status — generated view
 
-Generated: 2026-12-23T10:33:37.162908+00:00
+Generated: 2026-12-23T15:25:56.283581+00:00
 
 Tasks: 1184 | Requirements: 1300 | Tests: 1317 | Screens: 32
 
@@ -11,9 +11,9 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 ## Status counts
 - BACKLOG: 22
 - BLOCKED: 27
-- DONE: 560
+- DONE: 561
 - IN_PROGRESS: 3
-- REVIEW: 572
+- REVIEW: 571
 
 ## Release scope counts
 - BETA: 20
@@ -1202,7 +1202,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [METER-CONTROL-2780](tasks/METER-CONTROL-2780.md) | V2 | REVIEW | Meter control: every meter with every value, a line diagram, compare, alerts and one page for a meter (owner approval 2026-12-22) | METERS-EASY-CONNECT-2780, METER-CONTROL-SERVER-2780 |
 | [CAMERA-DENY-REPORTS-2780](tasks/CAMERA-DENY-REPORTS-2780.md) | V2 | REVIEW | The pages of the whole installation follow a deny on a camera | PAGE-ACCESS-2770-SWEEP |
 | [ELEC-METERS-2780](tasks/ELEC-METERS-2780.md) | V2 | REVIEW | The new meter screens join the electricity screens that are there (the meters part of ELEC-ONE-PLACE-2780) | METERS-EASY-CONNECT-2780, METER-CONTROL-SERVER-2780, METER-CONTROL-2780 |
-| [RELEASE-2790-TRAIN](tasks/RELEASE-2790-TRAIN.md) | V2 | REVIEW | Release train 2.79.0: one customer card, one number for the use of a building, a reporting time for a single meter, and fixes | — |
+| [RELEASE-2790-TRAIN](tasks/RELEASE-2790-TRAIN.md) | V2 | DONE | Release train 2.79.0: one customer card, one number for the use of a building, a reporting time for a single meter, and fixes | — |
 | [METER-READ-SPEED-2790](tasks/METER-READ-SPEED-2790.md) | V2 | REVIEW | The meters page and the control page read the consumption of all their meters at once | METER-CONTROL-SERVER-2780 |
 | [METER-RESTORE-KEEP-2790](tasks/METER-RESTORE-KEEP-2790.md) | V2 | REVIEW | A backup from before the meter page keeps the tree, the places, the measurements and the ratios of the meters | METER-CONTROL-SERVER-2780, METERS-EASY-CONNECT-2780 |
 | [HISTORY-SIZE-2790](tasks/HISTORY-SIZE-2790.md) | V2 | REVIEW | The state history keeps the numbers of the electricity meters thinned | METER-CONTROL-SERVER-2780 |
